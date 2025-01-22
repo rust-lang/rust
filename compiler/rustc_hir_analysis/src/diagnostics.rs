@@ -14,6 +14,8 @@ pub(crate) mod wrong_number_of_generic_args;
 mod precise_captures;
 pub(crate) use precise_captures::*;
 
+use crate::coherence::orphan::UncoveredTyKind;
+
 pub(crate) mod remove_or_use_generic;
 
 #[derive(Diagnostic)]
@@ -2054,20 +2056,38 @@ pub(crate) struct PinV2OnPacked {
 }
 
 pub(crate) struct UncoveredTyParam<'tcx> {
-    pub(crate) param: Ident,
+    pub(crate) span: Span,
+    pub(crate) kind: UncoveredTyKind<'tcx>,
     pub(crate) local_ty: Option<Ty<'tcx>>,
 }
 
 impl Diagnostic<'_> for UncoveredTyParam<'_> {
     fn into_diag(self, dcx: DiagCtxtHandle<'_>, level: Level) -> Diag<'_> {
-        let Self { param, local_ty } = self;
+        let Self { span, kind, local_ty } = self;
 
-        let mut diag = Diag::new(dcx, level, "")
-            .with_span(param.span)
-            .with_span_label(param.span, "uncovered type parameter");
+        let mut diag = Diag::new(dcx, level, "").with_span(span);
         if diag.is_error() {
             diag.code(E0210);
         }
+
+        let descr = match kind {
+            UncoveredTyKind::TyParam(ident) => Some(("type parameter", ident.to_string())),
+            UncoveredTyKind::OpaqueTy(ty) => Some(("opaque type", ty.to_string())),
+            UncoveredTyKind::Unknown => None,
+        };
+
+        diag.span_label(
+            span,
+            match descr {
+                Some((kind, _)) => format!("uncovered {kind}"),
+                None => "contains an uncovered type".into(),
+            },
+        );
+
+        let subject = match &descr {
+            Some((kind, ty)) => format!("{kind} `{ty}`"),
+            None => "type parameters and opaque types".into(),
+        };
 
         let note = "\
             implementing a foreign trait is only possible if \
@@ -2075,27 +2095,26 @@ impl Diagnostic<'_> for UncoveredTyParam<'_> {
 
         if let Some(local_ty) = local_ty {
             diag.primary_message(format!(
-                "type parameter `{param}` must be covered by another type when \
+                "{subject} must be covered by another type when \
                  it appears before the first local type (`{local_ty}`)"
             ));
 
-            diag.note(format!(
-                "{note},\nand no uncovered type parameters appear before that first local type"
-            ));
+            diag.note(format!("{note},\nand no uncovered type parameters or opaque types appear before that first local type"));
             diag.note(
                 "in this case, 'before' refers to the following order: \
                  `impl<..> ForeignTrait<T1, ..., Tn> for T0`,\n\
                  where `T0` is the first and `Tn` is the last",
             );
         } else {
+            let example =
+                descr.map(|(_, ty)| format!(" (e.g., `MyStruct<{ty}>`)")).unwrap_or_default();
             diag.primary_message(format!(
-                "type parameter `{param}` must be used as an argument to \
-                 some local type (e.g., `MyStruct<{param}>`)"
+                "{subject} must be used as an argument to some local type{example}"
             ));
 
             diag.note(note);
             diag.note(
-                "only traits defined in the current crate can be implemented for a type parameter",
+                "only traits defined in the current crate can be implemented for type parameters and opaque types"
             );
         }
 

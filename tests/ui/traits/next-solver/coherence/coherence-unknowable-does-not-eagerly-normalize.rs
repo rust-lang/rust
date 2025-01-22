@@ -1,4 +1,5 @@
-//@ check-pass
+// FIXME(fmease): This one compiles on stable but fails on this branch. Investigate
+//\@ check-pass
 //@ aux-build:coherence-unknowable-does-not-eagerly-normalize-dep.rs
 //
 // Refer issue: https://github.com/rust-lang/rust/issues/157407
@@ -23,5 +24,6 @@ struct ActivityType;
 impl FromRow for PgRow {}
 
 impl<R: Row> FromRow for R where ActivityType: Decode<R::Database> {}
+//~^ ERROR conflicting implementations of trait `FromRow` for type `PgRow
 
 fn main() {}

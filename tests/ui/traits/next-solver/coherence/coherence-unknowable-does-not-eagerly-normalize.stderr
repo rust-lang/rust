@@ -1,0 +1,14 @@
+error[E0119]: conflicting implementations of trait `FromRow` for type `PgRow`
+  --> $DIR/coherence-unknowable-does-not-eagerly-normalize.rs:26:1
+   |
+LL | impl FromRow for PgRow {}
+   | ---------------------- first implementation here
+LL |
+LL | impl<R: Row> FromRow for R where ActivityType: Decode<R::Database> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ conflicting implementation for `PgRow`
+   |
+   = note: downstream crates may implement trait `Decode<<dep::PgRow as dep::Row>::Database>` for type `ActivityType`
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0119`.

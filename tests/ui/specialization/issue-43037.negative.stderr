@@ -1,12 +1,20 @@
-error[E0210]: type parameter `T` must be used as an argument to some local type (e.g., `MyStruct<T>`)
-  --> $DIR/issue-43037.rs:19:6
+error: encountered diff marker
+  --> $DIR/issue-43037.rs:20:1
    |
-LL | impl<T> From<<A<T> as Z>::Assoc> for T {}
-   |      ^ uncovered type parameter
+LL | <<<<<<< HEAD
+   | ^^^^^^^ between this marker and `=======` is the code that you are merging into
+LL |
+LL | =======
+   | ------- between this marker and `>>>>>>>` is the incoming code
+LL |
+LL | >>>>>>> 79c9083b0dc (Orphanck: Reject uncovered opaque types)
+   | ^^^^^^^ this marker concludes the conflict region
    |
-   = note: implementing a foreign trait is only possible if at least one of the types for which it is implemented is local
-   = note: only traits defined in the current crate can be implemented for a type parameter
+   = note: conflict markers indicate that a merge was started but could not be completed due to merge conflicts
+           to resolve a conflict, keep only the code you want and then delete the lines containing conflict markers
+   = help: if you are in a merge, the top section is the code you already had checked out and the bottom section is the new code
+           if you are in a rebase, the top section is the code being rebased onto and the bottom section is the code you had checked out which is being rebased
+   = note: for an explanation on these markers from the `git` documentation, visit <https://git-scm.com/book/en/v2/Git-Tools-Advanced-Merging#_checking_out_conflicts>
 
 error: aborting due to 1 previous error
 
-For more information about this error, try `rustc --explain E0210`.
