@@ -118,7 +118,7 @@ fn crate_may_have_bundled_libs(libs: &[NativeLib]) -> bool {
 
 // FIXME: this is mostly a copy-paste of `DefaultMetadataLoader::get_rlib_metadata`.
 fn read_from_path(path: &Path, is_like_aix: bool) -> Option<RmetaLink> {
-    let Ok(mmap) = (unsafe { Mmap::map(path) }) else {
+    let Ok(mmap) = Mmap::map(path) else {
         debug!("failed to mmap rlib for rmeta-link: {}", path.display());
         return None;
     };

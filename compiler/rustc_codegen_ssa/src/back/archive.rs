@@ -156,10 +156,8 @@ pub trait ArchiveBuilderBuilder {
         outdir: &Path,
         bundled_lib_file_names: &FxIndexSet<Symbol>,
     ) -> Result<(), ExtractBundledLibsError<'a>> {
-        let archive_map = unsafe {
-            Mmap::map(rlib)
-                .map_err(|e| ExtractBundledLibsError::MmapFile { rlib, error: Box::new(e) })?
-        };
+        let archive_map = Mmap::map(rlib)
+            .map_err(|e| ExtractBundledLibsError::MmapFile { rlib, error: Box::new(e) })?;
         let archive = ArchiveFile::parse(&*archive_map)
             .map_err(|e| ExtractBundledLibsError::ParseArchive { rlib, error: Box::new(e) })?;
 
@@ -443,7 +441,7 @@ pub fn try_extract_macho_fat_archive(
     sess: &Session,
     archive_path: &Path,
 ) -> io::Result<Option<PathBuf>> {
-    let archive_map = unsafe { Mmap::map(&archive_path)? };
+    let archive_map = Mmap::map(&archive_path)?;
     let target_arch = match sess.target.arch {
         Arch::AArch64 => object::Architecture::Aarch64,
         Arch::X86_64 => object::Architecture::X86_64,
@@ -479,7 +477,7 @@ impl<'a> ArchiveBuilder for ArArchiveBuilder<'a> {
             return Ok(());
         }
 
-        let archive_map = unsafe { Mmap::map(&archive_path)? };
+        let archive_map = Mmap::map(&archive_path)?;
         let archive = ArchiveFile::parse(&*archive_map)
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
         let skip = match &ar_kind {
@@ -644,7 +642,7 @@ impl<'a> ArArchiveBuilder<'a> {
                         Box::new(data)
                     }
                 }
-                ArchiveEntrySource::File(file) => unsafe {
+                ArchiveEntrySource::File(file) => {
                     let mmap = Mmap::map(&file).map_err(|err| {
                         io_error_context(
                             &format!("failed to map object file {}", file.display()),
@@ -662,7 +660,7 @@ impl<'a> ArArchiveBuilder<'a> {
                     } else {
                         Box::new(mmap) as Box<dyn AsRef<[u8]>>
                     }
-                },
+                }
             };
 
             entries.push(NewArchiveMember {

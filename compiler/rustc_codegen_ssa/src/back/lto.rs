@@ -52,11 +52,9 @@ pub enum SerializedModule<M: ModuleBufferMethods> {
 
 impl<M: ModuleBufferMethods> SerializedModule<M> {
     pub fn from_file(bc_path: &Path) -> Self {
-        let mmap = unsafe {
-            Mmap::map(bc_path).unwrap_or_else(|e| {
-                panic!("failed to mmap LTO bitcode file `{}`: {}", bc_path.display(), e)
-            })
-        };
+        let mmap = Mmap::map(bc_path).unwrap_or_else(|e| {
+            panic!("failed to mmap LTO bitcode file `{}`: {}", bc_path.display(), e)
+        });
         SerializedModule::FromUncompressedFile(mmap)
     }
 
