@@ -365,16 +365,14 @@ impl CompiledModules {
     ) -> Result<(Self, CrateInfo, EncodedMetadata, OutputFilenames), CodegenError> {
         // The Decodable machinery is not used here because it panics if the input data is invalid
         // and because its internal representation may change.
-        if !data.starts_with(RLINK_MAGIC) {
+        let Some(data) = data.strip_prefix(RLINK_MAGIC) else {
             return Err(CodegenError::WrongFileType);
-        }
-        let data = &data[RLINK_MAGIC.len()..];
-        if data.len() < 4 {
-            return Err(CodegenError::EmptyVersionNumber);
-        }
+        };
 
-        let mut version_array: [u8; 4] = Default::default();
-        version_array.copy_from_slice(&data[..4]);
+        let Some((&version_array, data)) = data.split_first_chunk() else {
+            return Err(CodegenError::EmptyVersionNumber);
+        };
+
         if u32::from_be_bytes(version_array) != RLINK_VERSION {
             return Err(CodegenError::EncodingVersionMismatch {
                 version_array: String::from_utf8_lossy(&version_array).to_string(),
@@ -382,7 +380,7 @@ impl CompiledModules {
             });
         }
 
-        let Ok(mut decoder) = MemDecoder::new(&data[4..], 0) else {
+        let Ok(mut decoder) = MemDecoder::new(data, 0) else {
             return Err(CodegenError::CorruptFile);
         };
         let rustc_version = decoder.read_str();
