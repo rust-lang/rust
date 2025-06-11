@@ -13,7 +13,7 @@ pub(super) fn inferred_outlives_of(
     item_def_id: LocalDefId,
 ) -> &[(ty::Clause<'_>, Span)] {
     match tcx.def_kind(item_def_id) {
-        DefKind::Struct | DefKind::Enum | DefKind::Union | DefKind::OpaqueTy => {}
+        DefKind::Struct | DefKind::Enum | DefKind::Union | DefKind::OpaqueTy | DefKind::Const => {}
         DefKind::TyAlias if tcx.type_alias_is_checked(item_def_id) => {}
         DefKind::AssocTy
             if let Some(ty::ImplTraitInTraitData::Trait { opaque_def_id, .. }) =
