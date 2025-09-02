@@ -164,15 +164,18 @@ pub struct CandidateStep<'tcx> {
     /// `foo.by_raw_ptr()` will work and `foo.by_ref()` won't.
     pub from_unsafe_deref: bool,
     pub unsize: bool,
-    /// We will generate CandidateSteps which are reachable via a chain
-    /// of following `Receiver`. The first 'n' of those will be reachable
-    /// by following a chain of 'Deref' instead (since there's a blanket
-    /// implementation of Receiver for Deref).
-    /// We use the entire set of steps when identifying method candidates
-    /// (e.g. identifying relevant `impl` blocks) but only those that are
-    /// reachable via Deref when examining what the receiver type can
-    /// be converted into by autodereffing.
+    /// This flag is `true` when method autoderef reaches this step without
+    /// following `Receiver`.
+    /// When `arbitrary_self_types` or `arbitrary_self_types_pointers` is
+    /// enabled, each `Deref` step precedes the steps of its own `Receiver`
+    /// chain, which set this flag to `false`.
+    /// Method probing inspects all steps to assemble method candidates.
+    /// Method probing selects the adjusted `self` type only from
+    /// `reachable_via_deref` steps.
     pub reachable_via_deref: bool,
+    /// Number of `Receiver` steps taken from the preceding
+    /// `reachable_via_deref` step.
+    pub receiver_depth: usize,
 }
 
 #[derive(Copy, Clone, Debug, StableHash)]

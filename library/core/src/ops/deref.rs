@@ -304,9 +304,8 @@ unsafe impl<T: ?Sized> DerefPure for &mut T {}
 
 /// Indicates that a struct can be used as a method receiver.
 /// That is, a type can use this type as a type of `self`, like this:
-/// ```compile_fail
-/// # // This is currently compile_fail because the compiler-side parts
-/// # // of arbitrary_self_types are not implemented
+/// ```
+/// #![feature(arbitrary_self_types)]
 /// use std::ops::Receiver;
 ///
 /// struct SmartPointer<T>(T);
@@ -328,13 +327,14 @@ unsafe impl<T: ?Sized> DerefPure for &mut T {}
 ///   ptr.method();
 /// }
 /// ```
-/// This trait is blanket implemented for any type which implements
-/// [`Deref`], which includes stdlib pointer types like `Box<T>`,`Rc<T>`, `&T`,
-/// and `Pin<P>`. For that reason, it's relatively rare to need to
-/// implement this directly. You'll typically do this only if you need
-/// to implement a smart pointer type which can't implement [`Deref`]; perhaps
-/// because you're interfacing with another programming language and can't
-/// guarantee that references comply with Rust's aliasing rules.
+/// Although standard library pointers like `&T`, `&mut T`, `Box<T>`, `Rc<T>`,
+/// `Arc<T>`, and `Pin<P>` implement `Receiver`, a [`Deref`] type does not
+/// automatically implement it.
+/// A custom smart pointer must implement `Receiver` explicitly to serve as a
+/// `self: SmartPointer<Self>` receiver on its pointee, even when it implements
+/// [`Deref`].
+/// A smart pointer that cannot implement [`Deref`] can still implement
+/// `Receiver`.
 ///
 /// When looking for method candidates, Rust will explore a chain of possible
 /// `Receiver`s, so for example each of the following methods work:
@@ -342,7 +342,7 @@ unsafe impl<T: ?Sized> DerefPure for &mut T {}
 /// use std::boxed::Box;
 /// use std::rc::Rc;
 ///
-/// // Both `Box` and `Rc` (indirectly) implement Receiver
+/// // Both `Box` and `Rc` implement `Receiver`.
 ///
 /// struct MyContainedType;
 ///
@@ -376,14 +376,6 @@ pub trait Receiver: PointeeSized {
     type Target: ?Sized;
 }
 
-#[unstable(feature = "arbitrary_self_types", issue = "44874")]
-impl<P: ?Sized, T: ?Sized> Receiver for P
-where
-    P: Deref<Target = T>,
-{
-    type Target = T;
-}
-
 /// Indicates that a struct can be used as a method receiver, without the
 /// `arbitrary_self_types` feature. This is implemented by stdlib pointer types like `Box<T>`,
 /// `Rc<T>`, `&T`, and `Pin<P>`.
@@ -401,6 +393,14 @@ pub trait LegacyReceiver: PointeeSized {
 
 #[unstable(feature = "legacy_receiver_trait", issue = "none")]
 impl<T: PointeeSized> LegacyReceiver for &T {}
+#[unstable(feature = "arbitrary_self_types", issue = "44874")]
+impl<T: ?Sized> Receiver for &T {
+    type Target = T;
+}
 
 #[unstable(feature = "legacy_receiver_trait", issue = "none")]
 impl<T: PointeeSized> LegacyReceiver for &mut T {}
+#[unstable(feature = "arbitrary_self_types", issue = "44874")]
+impl<T: ?Sized> Receiver for &mut T {
+    type Target = T;
+}

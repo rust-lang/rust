@@ -1,0 +1,16 @@
+error[E0624]: method `private` is private
+  --> $DIR/arbitrary-self-types-private-method.rs:19:28
+   |
+LL |     Box::new(m::W(m::Foo)).private();
+   |                            ^^^^^^^ private method
+   |
+note: private method defined here
+  --> $DIR/arbitrary-self-types-private-method.rs:7:12
+   |
+LL |     impl W {
+LL |         fn private(&self) {}
+   |            ^^^^^^^
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0624`.

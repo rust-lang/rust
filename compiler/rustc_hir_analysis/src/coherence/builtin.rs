@@ -16,13 +16,14 @@ use rustc_middle::ty::print::PrintTraitRefExt as _;
 use rustc_middle::ty::{
     self, Ty, TyCtxt, TypeVisitableExt, TypingMode, Unnormalized, suggest_constraining_type_params,
 };
+use rustc_session::diagnostics::feature_err;
 use rustc_span::{DUMMY_SP, Ident, Span, Symbol, sym};
 use rustc_trait_selection::error_reporting::InferCtxtErrorExt;
 use rustc_trait_selection::traits::misc::{
     ConstParamTyImplementationError, CopyImplementationError, InfringingFieldsReason,
     type_allowed_to_implement_const_param_ty, type_allowed_to_implement_copy,
 };
-use rustc_trait_selection::traits::{self, ObligationCause, ObligationCtxt};
+use rustc_trait_selection::traits::{self, NormalizeExt, ObligationCause, ObligationCtxt};
 use tracing::debug;
 
 use crate::diagnostics;
@@ -49,6 +50,7 @@ pub(super) fn check_trait<'tcx>(
         Some(LangItem::CoercePointeeValidated) => {
             visit_implementation_of_coerce_pointee_validity(&checker)
         }
+        Some(LangItem::Receiver) => visit_implementation_of_receiver(&checker),
         _ => Ok(()),
     }
 }
@@ -1059,4 +1061,58 @@ fn visit_implementation_of_coerce_pointee_validity(
         return Err(tcx.dcx().emit_err(diagnostics::CoercePointeeNoField { span }));
     }
     Ok(())
+}
+
+fn visit_implementation_of_receiver(checker: &Checker<'_>) -> Result<(), ErrorGuaranteed> {
+    let tcx = checker.tcx;
+    if tcx.features().arbitrary_self_types_split_chains() {
+        return Ok(());
+    }
+    let impl_did = checker.impl_def_id;
+    let span = tcx.def_span(impl_did);
+    let self_ty = tcx.impl_trait_ref(impl_did).instantiate_identity().skip_norm_wip().self_ty();
+    let param_env = tcx.param_env(impl_did);
+    let infcx = tcx.infer_ctxt().build(TypingMode::non_body_analysis());
+    let ocx = ObligationCtxt::new(&infcx);
+    let cause = ObligationCause::misc(span, impl_did);
+    ocx.register_obligation(Obligation::new(
+        tcx,
+        cause.clone(),
+        param_env,
+        ty::TraitRef::new(tcx, tcx.require_lang_item(LangItem::Deref, span), [self_ty]),
+    ));
+    if !ocx.evaluate_obligations_error_on_ambiguity().no_errors() {
+        // We cannot enforce Deref::Target == Receiver::Target because we cannot find `impl Deref`
+        return Ok(());
+    }
+    let [deref_target_ty, receiver_target_ty] = [LangItem::DerefTarget, LangItem::ReceiverTarget]
+        .map(|item| {
+            let def_id = tcx.require_lang_item(item, span);
+            let proj = Ty::new_projection(tcx, ty::IsRigid::No, def_id, [self_ty]);
+            infcx.normalize(&cause, param_env, Unnormalized::new_wip(proj)).value
+        });
+    if infcx
+        .eq_raw(
+            &cause,
+            param_env,
+            infer::DefineOpaqueTypes::No,
+            deref_target_ty,
+            receiver_target_ty,
+        )
+        .is_ok()
+    {
+        return Ok(());
+    }
+    feature_err(
+        &tcx.sess,
+        sym::arbitrary_self_types_split_chains,
+        span,
+        "`Receiver::Target` diverging from `Deref::Target` is not supported; we look forward to your feedback",
+    )
+    .emit_err();
+    Err(tcx.dcx().emit_err(diagnostics::DerefReceiverTargetDiverge {
+        span,
+        deref_ty: deref_target_ty,
+        recv_ty: receiver_target_ty,
+    }))
 }
