@@ -12,6 +12,4 @@
 // ignore-tidy-file-leading-newlines
 // ignore-tidy-file-tab
 
-#![feature(frontmatter)]
-
 fn main() {}

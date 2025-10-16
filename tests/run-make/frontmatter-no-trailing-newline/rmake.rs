@@ -1,7 +1,6 @@
 // Regression test for issue #151882
 // See https://github.com/rust-lang/rust/issues/151882
 
-//@ only-nightly
 //@ needs-target-std
 
 use run_make_support::{rfs, rustc};
