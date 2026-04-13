@@ -8,6 +8,7 @@ cfg_select! {
         target_os = "hermit",
         target_os = "solid_asp3",
         target_os = "trusty",
+        target_os = "qurt",
         target_os = "wasi",
         target_os = "web",
     ) => {
