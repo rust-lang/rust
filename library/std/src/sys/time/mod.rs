@@ -19,6 +19,7 @@ cfg_select! {
         target_os = "hermit",
         target_os = "teeos",
         target_family = "unix",
+        target_os = "qurt",
         target_os = "wasi",
         target_os = "web"
     ) => {
