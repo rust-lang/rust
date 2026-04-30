@@ -168,11 +168,9 @@ LL | |     };
    |
 help: try instead
    |
-LL ~     {
-LL +         let val = f()?;
-LL +         println!("{val}");
-LL +         val
-LL ~     };
+LL ~     let val = f()?;
+LL +     println!("{val}");
+LL ~     val;
    |
 
 error: this block may be rewritten with the `?` operator
@@ -492,10 +490,8 @@ LL | |     }
    |
 help: try instead
    |
-LL ~     {
-LL +         let n = v?;
-LL +         if n > 10 { Some(42) } else { None }
-LL +     }
+LL ~     let n = v?;
+LL +     if n > 10 { Some(42) } else { None }
    |
 
 error: this `match` expression can be replaced with `?`
@@ -510,10 +506,8 @@ LL | |     }
    |
 help: try instead
    |
-LL ~     {
-LL +         let x = opt?;
-LL +         (a, b) = x
-LL +     }
+LL ~     let x = opt?;
+LL +     (a, b) = x;
    |
 
 error: this `match` expression can be replaced with `?`
@@ -615,5 +609,123 @@ LL | |                 Err(e) => return Err(e),
 LL | |             };
    | |_____________^ help: try instead: `self.res.as_mut()?`
 
-error: aborting due to 56 previous errors
+error: this block may be rewritten with the `?` operator
+  --> tests/ui/question_mark.rs:858:5
+   |
+LL | /     if let Some(w) = Some(1) { todo!() } else {
+LL | |
+LL | |         return None;
+LL | |     }
+   | |_____^
+   |
+help: replace it with
+   |
+LL ~     let w = Some(1)?;
+LL +     todo!();
+   |
+
+error: this block may be rewritten with the `?` operator
+  --> tests/ui/question_mark.rs:863:5
+   |
+LL | /     if let Some(x) = Some(1) {
+LL | |
+LL | |         todo!()
+LL | |     } else {
+LL | |         return None;
+LL | |     }
+   | |_____^
+   |
+help: replace it with
+   |
+LL ~     let x = Some(1)?;
+LL +
+LL +     todo!();
+   |
+
+error: this block may be rewritten with the `?` operator
+  --> tests/ui/question_mark.rs:870:9
+   |
+LL |       _ = if let Some(y) = Some(1) {
+   |  _________^
+LL | |
+LL | |         println!("{y}");
+LL | |         todo!()
+LL | |     } else {
+LL | |         return None;
+LL | |     };
+   | |_____^
+   |
+help: replace it with
+   |
+LL ~     _ = {
+LL +         let y = Some(1)?;
+LL +
+LL +         println!("{y}");
+LL +         todo!()
+LL ~     };
+   |
+
+error: this block may be rewritten with the `?` operator
+  --> tests/ui/question_mark.rs:878:5
+   |
+LL | /     if let Some(x) = Some(1) {
+LL | |
+LL | |         let x = x + 1;
+LL | |         todo!()
+LL | |     } else {
+LL | |         return None;
+LL | |     };
+   | |_____^
+   |
+help: replace it with
+   |
+LL ~     let x = Some(1)?;
+LL +
+LL +     let x = x + 1;
+LL ~     todo!();
+   |
+
+error: this block may be rewritten with the `?` operator
+  --> tests/ui/question_mark.rs:887:5
+   |
+LL | /     if let Some(x) = Some(1) {
+LL | |
+LL | |         todo!()
+LL | |     } else {
+LL | |         return None;
+LL | |     };
+   | |_____^
+   |
+help: replace it with
+   |
+LL ~     {
+LL +         let x = Some(1)?;
+LL +
+LL +         todo!()
+LL ~     };
+   |
+
+error: this block may be rewritten with the `?` operator
+  --> tests/ui/question_mark.rs:895:5
+   |
+LL | /     if let Some(y) = Some(1) {
+LL | |
+LL | |         let x = y + 1;
+LL | |         println!("{x}");
+LL | |     } else {
+LL | |         return None;
+LL | |     };
+   | |_____^
+   |
+help: replace it with
+   |
+LL ~     {
+LL +         let y = Some(1)?;
+LL +
+LL +         let x = y + 1;
+LL +         println!("{x}");
+LL ~     };
+   |
+
+error: aborting due to 62 previous errors
 
