@@ -36,23 +36,16 @@ impl<'tcx> LateResolutionVisitor<'_, '_, '_, 'tcx> {
         generics: Option<&ast::Generics>,
     ) {
         if let Some(rustc_attr_ir::Attribute::Parsed(AttributeKind::Lang(lang_item, attr_span))) =
-            AttributeParser::parse_limited(self.r.tcx.sess, attrs, &|attr| {
-                attr.has_any_name(&[sym::lang, sym::panic_handler])
-            })
+            AttributeParser::parse_limited(self.r.tcx.sess, attrs, &|attr| attr.has_name(sym::lang))
         {
             if actual_target != lang_item.target() {
-                // `#[panic_handler]` is turned into `#[lang = "panic_impl"]`, but in contrast
-                // to the actual lang item attr, is applied to `Fn` instead of `ForeignFn`.
-                if !(lang_item.is_weak()
-                    && actual_target == Target::Fn
-                    && lang_item.target() == Target::ForeignFn
-                    && matches!(lang_item, LangItem::PanicImpl))
-                {
-                    self.r.tcx
-                        .dcx()
-                        .delayed_bug(format!("lang item target is checked in attribute parser: {:?} has {} but expected {}", def_id, actual_target, lang_item.target()));
-                    return;
-                }
+                self.r.tcx.dcx().delayed_bug(format!(
+                    "lang item target is checked in attribute parser: {:?} has {} but expected {}",
+                    def_id,
+                    actual_target,
+                    lang_item.target()
+                ));
+                return;
             }
 
             // Weak lang items are handled separately
