@@ -9,12 +9,16 @@ error[E0451]: field `secret` of struct `Record` is private
    |
 LL | fn f() -> [u8; { let _ = hidden::Record { secret: 1 }; 0 }] {
    |                                           ^^^^^^ private field
+   |
+   = help: initializer expressions cannot construct structs with private fields
 
 error[E0451]: field `secret` of struct `Record` is private
   --> $DIR/privacy-in-params.rs:18:58
    |
 LL |     fn trait_method() -> [u8; { let _ = hidden::Record { secret: 1 }; 0 }];
    |                                                          ^^^^^^ private field
+   |
+   = help: initializer expressions cannot construct structs with private fields
 
 error: aborting due to 3 previous errors
 
