@@ -1,78 +1,79 @@
 // MIR for `uninhabited_variant::{closure#0}` 0 coroutine_drop
 
-fn uninhabited_variant::{closure#0}(_1: &mut {async fn body of uninhabited_variant()}) -> () {
+fn uninhabited_variant::{closure#0}(_1: &mut {static coroutine body of uninhabited_variant()}) -> () {
     debug _task_context => _2;
     let mut _0: ();
     let mut _2: std::future::ResumeTy;
     let _3: {async block@$DIR/async_fn.rs:106:13: 106:18};
-    let mut _4: std::option::Option<Never>;
-    let mut _5: isize;
-    let _6: ();
-    let mut _7: {async block@$DIR/async_fn.rs:106:13: 106:18};
+    let mut _4: {static coroutine@$DIR/async_fn.rs:106:13: 106:18};
+    let mut _5: std::option::Option<Never>;
+    let mut _6: isize;
+    let _7: ();
     let mut _8: {async block@$DIR/async_fn.rs:106:13: 106:18};
-    let mut _10: ();
-    let _11: ();
-    let mut _12: std::task::Poll<()>;
-    let mut _13: std::pin::Pin<&mut {async block@$DIR/async_fn.rs:106:13: 106:18}>;
-    let mut _14: &mut {async block@$DIR/async_fn.rs:106:13: 106:18};
+    let mut _9: {async block@$DIR/async_fn.rs:106:13: 106:18};
+    let mut _11: ();
+    let _12: ();
+    let mut _13: std::task::Poll<()>;
+    let mut _14: std::pin::Pin<&mut {async block@$DIR/async_fn.rs:106:13: 106:18}>;
     let mut _15: &mut {async block@$DIR/async_fn.rs:106:13: 106:18};
-    let mut _16: &mut std::task::Context<'_>;
+    let mut _16: &mut {async block@$DIR/async_fn.rs:106:13: 106:18};
     let mut _17: &mut std::task::Context<'_>;
-    let mut _18: std::future::ResumeTy;
-    let mut _19: isize;
-    let mut _21: std::future::ResumeTy;
-    let mut _22: ();
-    let _24: ();
-    let mut _25: {async fn body of uninhabited_variant::{closure#0}::unreachable()};
+    let mut _18: &mut std::task::Context<'_>;
+    let mut _19: std::future::ResumeTy;
+    let mut _20: isize;
+    let mut _22: std::future::ResumeTy;
+    let mut _23: ();
+    let _25: ();
     let mut _26: {async fn body of uninhabited_variant::{closure#0}::unreachable()};
-    let mut _27: Never;
-    let _29: ();
-    let mut _30: std::task::Poll<()>;
-    let mut _31: std::pin::Pin<&mut {async fn body of uninhabited_variant::{closure#0}::unreachable()}>;
-    let mut _32: &mut {async fn body of uninhabited_variant::{closure#0}::unreachable()};
+    let mut _27: {async fn body of uninhabited_variant::{closure#0}::unreachable()};
+    let mut _28: Never;
+    let _30: ();
+    let mut _31: std::task::Poll<()>;
+    let mut _32: std::pin::Pin<&mut {async fn body of uninhabited_variant::{closure#0}::unreachable()}>;
     let mut _33: &mut {async fn body of uninhabited_variant::{closure#0}::unreachable()};
-    let mut _34: &mut std::task::Context<'_>;
+    let mut _34: &mut {async fn body of uninhabited_variant::{closure#0}::unreachable()};
     let mut _35: &mut std::task::Context<'_>;
-    let mut _36: std::future::ResumeTy;
-    let mut _37: isize;
-    let mut _39: std::future::ResumeTy;
-    let mut _40: ();
-    let mut _41: bool;
-    let mut _42: ();
-    let mut _43: u32;
+    let mut _36: &mut std::task::Context<'_>;
+    let mut _37: std::future::ResumeTy;
+    let mut _38: isize;
+    let mut _40: std::future::ResumeTy;
+    let mut _41: ();
+    let mut _42: bool;
+    let mut _43: ();
+    let mut _44: u32;
     scope 1 {
         debug c => (((*_1) as variant#4).0: {async block@$DIR/async_fn.rs:106:13: 106:18});
-        let mut _9: {async block@$DIR/async_fn.rs:106:13: 106:18};
-        let _23: Never;
+        let mut _10: {async block@$DIR/async_fn.rs:106:13: 106:18};
+        let _24: Never;
         scope 2 {
             debug __awaitee => (((*_1) as variant#3).0: {async block@$DIR/async_fn.rs:106:13: 106:18});
-            let _20: ();
+            let _21: ();
             scope 3 {
-                debug result => _20;
+                debug result => _21;
             }
         }
         scope 4 {
-            debug r => _23;
-            let mut _28: {async fn body of uninhabited_variant::{closure#0}::unreachable()};
+            debug r => _24;
+            let mut _29: {async fn body of uninhabited_variant::{closure#0}::unreachable()};
             scope 5 {
                 debug __awaitee => (((*_1) as variant#4).1: {async fn body of uninhabited_variant::{closure#0}::unreachable()});
-                let _38: ();
+                let _39: ();
                 scope 6 {
-                    debug result => _38;
+                    debug result => _39;
                 }
             }
         }
     }
 
     bb0: {
-        _43 = discriminant((*_1));
+        _44 = discriminant((*_1));
         _0 = const ();
-        switchInt(move _43) -> [0: bb22, 3: bb23, 4: bb24, otherwise: bb25];
+        switchInt(move _44) -> [0: bb22, 3: bb23, 4: bb24, otherwise: bb25];
     }
 
     bb1: {
+        StorageDead(_41);
         StorageDead(_40);
-        StorageDead(_39);
         drop((((*_1) as variant#4).1: {async fn body of uninhabited_variant::{closure#0}::unreachable()})) -> [return: bb2, unwind: bb11];
     }
 
@@ -82,15 +83,15 @@ fn uninhabited_variant::{closure#0}(_1: &mut {async fn body of uninhabited_varia
     }
 
     bb3: {
+        StorageDead(_26);
         StorageDead(_25);
         StorageDead(_24);
-        StorageDead(_23);
         goto -> bb7;
     }
 
     bb4: {
+        StorageDead(_23);
         StorageDead(_22);
-        StorageDead(_21);
         drop((((*_1) as variant#3).0: {async block@$DIR/async_fn.rs:106:13: 106:18})) -> [return: bb5, unwind: bb13];
     }
 
@@ -100,13 +101,13 @@ fn uninhabited_variant::{closure#0}(_1: &mut {async fn body of uninhabited_varia
     }
 
     bb6: {
+        StorageDead(_8);
         StorageDead(_7);
-        StorageDead(_6);
         goto -> bb7;
     }
 
     bb7: {
-        StorageDead(_4);
+        StorageDead(_5);
         goto -> bb18;
     }
 
@@ -130,9 +131,9 @@ fn uninhabited_variant::{closure#0}(_1: &mut {async fn body of uninhabited_varia
     }
 
     bb12 (cleanup): {
+        StorageDead(_26);
         StorageDead(_25);
         StorageDead(_24);
-        StorageDead(_23);
         goto -> bb15;
     }
 
@@ -142,13 +143,13 @@ fn uninhabited_variant::{closure#0}(_1: &mut {async fn body of uninhabited_varia
     }
 
     bb14 (cleanup): {
+        StorageDead(_8);
         StorageDead(_7);
-        StorageDead(_6);
         goto -> bb15;
     }
 
     bb15 (cleanup): {
-        StorageDead(_4);
+        StorageDead(_5);
         goto -> bb20;
     }
 
@@ -183,21 +184,21 @@ fn uninhabited_variant::{closure#0}(_1: &mut {async fn body of uninhabited_varia
     }
 
     bb23: {
-        StorageLive(_4);
-        StorageLive(_6);
+        StorageLive(_5);
         StorageLive(_7);
-        StorageLive(_21);
+        StorageLive(_8);
         StorageLive(_22);
+        StorageLive(_23);
         goto -> bb4;
     }
 
     bb24: {
-        StorageLive(_4);
-        StorageLive(_23);
+        StorageLive(_5);
         StorageLive(_24);
         StorageLive(_25);
-        StorageLive(_39);
+        StorageLive(_26);
         StorageLive(_40);
+        StorageLive(_41);
         goto -> bb1;
     }
 
