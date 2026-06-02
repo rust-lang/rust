@@ -1,12 +1,10 @@
 - // MIR for `b::{closure#0}` before StateTransform
 + // MIR for `b::{closure#0}` after StateTransform
   
-- fn b::{closure#0}(_1: {async fn body of b()}, _2: std::future::ResumeTy) -> ()
+- fn b::{closure#0}(_1: {static coroutine body of b()}, _2: std::future::ResumeTy) -> ()
 - yields ()
 -  {
--     debug _task_context => _2;
--     let mut _0: ();
-+ fn b::{closure#0}(_1: Pin<&mut {async fn body of b()}>, _2: &mut Context<'_>) -> Poll<()> {
++ fn b::{closure#0}(_1: Pin<&mut {static coroutine body of b()}>, _2: std::future::ResumeTy) -> CoroutineState<(), ()> {
 +     coroutine layout {
 +         field _s0: {async fn body of a()};
 +         field _s1: {async fn body of a()};
@@ -19,10 +17,11 @@
 +         }
 +         storage_conflicts = BitMatrix(2x2) {(_s0, _s0), (_s1, _s1)}
 +     }
-+     debug _task_context => _38;
+      debug _task_context => _2;
+-     let mut _0: ();
 +     coroutine debug __awaitee => _s0;
 +     coroutine debug __awaitee => _s1;
-+     let mut _0: std::task::Poll<()>;
++     let mut _0: std::ops::CoroutineState<(), ()>;
       let _3: ();
       let mut _4: {async fn body of a()};
       let mut _5: {async fn body of a()};
@@ -55,9 +54,7 @@
       let mut _34: ();
 +     let mut _35: ();
 +     let mut _36: u32;
-+     let mut _37: &mut {async fn body of b()};
-+     let mut _38: std::future::ResumeTy;
-+     let mut _39: std::ptr::NonNull<std::task::Context<'_>>;
++     let mut _37: &mut {static coroutine body of b()};
       scope 1 {
 -         debug __awaitee => _6;
 +         debug __awaitee => (((*_37) as variant#3).0: {async fn body of a()});
@@ -80,9 +77,7 @@
 -         StorageLive(_4);
 -         StorageLive(_5);
 -         _5 = a() -> [return: bb1, unwind: bb47];
-+         _39 = move _2 as std::ptr::NonNull<std::task::Context<'_>> (Transmute);
-+         _38 = std::future::ResumeTy(move _39);
-+         _37 = copy (_1.0: &mut {async fn body of b()});
++         _37 = copy (_1.0: &mut {static coroutine body of b()});
 +         _36 = discriminant((*_37));
 +         switchInt(move _36) -> [0: bb46, 1: bb45, 2: bb44, 3: bb42, 4: bb43, otherwise: bb7];
       }
@@ -120,9 +115,8 @@
           StorageLive(_13);
           StorageLive(_14);
           StorageLive(_15);
--         _15 = copy _2;
+          _15 = copy _2;
 -         _14 = std::future::get_context::<'_, '_>(move _15) -> [return: bb5, unwind: bb41];
-+         _15 = copy _38;
 +         _14 = copy (_15.0: std::ptr::NonNull<std::task::Context<'_>>) as &mut std::task::Context<'_> (Transmute);
 +         goto -> bb5;
       }
@@ -156,7 +150,7 @@
           StorageLive(_19);
           _19 = ();
 -         _18 = yield(move _19) -> [resume: bb10, drop: bb28];
-+         _0 = Poll::<()>::Pending;
++         _0 = CoroutineState::<(), ()>::Yielded(move _19);
 +         StorageDead(_3);
 +         StorageDead(_4);
 +         StorageDead(_18);
@@ -180,8 +174,7 @@
   
       bb10: {
           StorageDead(_19);
--         _2 = move _18;
-+         _38 = move _18;
+          _2 = move _18;
           StorageDead(_18);
           _7 = const ();
           goto -> bb3;
@@ -235,9 +228,8 @@
           StorageLive(_28);
           StorageLive(_29);
           StorageLive(_30);
--         _30 = copy _2;
+          _30 = copy _2;
 -         _29 = std::future::get_context::<'_, '_>(move _30) -> [return: bb17, unwind: bb33];
-+         _30 = copy _38;
 +         _29 = copy (_30.0: std::ptr::NonNull<std::task::Context<'_>>) as &mut std::task::Context<'_> (Transmute);
 +         goto -> bb17;
       }
@@ -267,7 +259,7 @@
           StorageLive(_34);
           _34 = ();
 -         _33 = yield(move _34) -> [resume: bb21, drop: bb25];
-+         _0 = Poll::<()>::Pending;
++         _0 = CoroutineState::<(), ()>::Yielded(move _34);
 +         StorageDead(_20);
 +         StorageDead(_33);
 +         StorageDead(_34);
@@ -291,8 +283,7 @@
   
       bb21: {
           StorageDead(_34);
--         _2 = move _33;
-+         _38 = move _33;
+          _2 = move _33;
           StorageDead(_33);
           _7 = const ();
           goto -> bb15;
@@ -311,7 +302,7 @@
       }
   
       bb24: {
-+         _0 = Poll::<()>::Ready(move _35);
++         _0 = CoroutineState::<(), ()>::Complete(move _35);
 +         discriminant((*_37)) = 1;
           return;
       }
@@ -500,7 +491,7 @@
 +         StorageLive(_4);
 +         StorageLive(_18);
 +         StorageLive(_19);
-+         _18 = move _38;
++         _18 = move _2;
 +         goto -> bb10;
       }
   
@@ -511,7 +502,7 @@
 +         StorageLive(_20);
 +         StorageLive(_33);
 +         StorageLive(_34);
-+         _33 = move _38;
++         _33 = move _2;
 +         goto -> bb21;
       }
   
@@ -519,7 +510,7 @@
 -         StorageDead(_6);
 -         goto -> bb54;
 +     bb44: {
-+         _0 = Poll::<()>::Pending;
++         _0 = CoroutineState::<(), ()>::Yielded(const ());
 +         return;
       }
   
@@ -528,7 +519,7 @@
 -         StorageDead(_3);
 -         goto -> bb55;
 +     bb45: {
-+         _0 = Poll::<()>::Pending;
++         _0 = CoroutineState::<(), ()>::Yielded(const ());
 +         return;
       }
   

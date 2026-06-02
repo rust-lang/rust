@@ -1,12 +1,10 @@
 - // MIR for `hello_world::{closure#0}` before StateTransform
 + // MIR for `hello_world::{closure#0}` after StateTransform
   
-- fn hello_world::{closure#0}(_1: {async fn body of hello_world()}, _2: std::future::ResumeTy) -> ()
+- fn hello_world::{closure#0}(_1: {static coroutine body of hello_world()}, _2: std::future::ResumeTy) -> ()
 - yields ()
 -  {
--     debug _task_context => _2;
--     let mut _0: ();
-+ fn hello_world::{closure#0}(_1: Pin<&mut {async fn body of hello_world()}>, _2: &mut Context<'_>) -> Poll<()> {
++ fn hello_world::{closure#0}(_1: Pin<&mut {static coroutine body of hello_world()}>, _2: std::future::ResumeTy) -> CoroutineState<(), ()> {
 +     coroutine layout {
 +         field _s0: [u8; 1];
 +         field _s1: &[u8];
@@ -20,9 +18,10 @@
 +         }
 +         storage_conflicts = BitMatrix(4x4) {(_s0, _s0), (_s0, _s1), (_s0, _s2), (_s0, _s3), (_s1, _s0), (_s1, _s1), (_s1, _s2), (_s1, _s3), (_s2, _s0), (_s2, _s1), (_s2, _s2), (_s2, _s3), (_s3, _s0), (_s3, _s1), (_s3, _s2), (_s3, _s3)}
 +     }
-+     debug _task_context => _35;
+      debug _task_context => _2;
+-     let mut _0: ();
 +     coroutine debug data => _s0;
-+     let mut _0: std::task::Poll<()>;
++     let mut _0: std::ops::CoroutineState<(), ()>;
       let _3: [u8; 1];
       let _5: &[u8];
       let mut _6: &[u8; 1];
@@ -50,9 +49,7 @@
       let mut _31: ();
 +     let mut _32: ();
 +     let mut _33: u32;
-+     let mut _34: &mut {async fn body of hello_world()};
-+     let mut _35: std::future::ResumeTy;
-+     let mut _36: std::ptr::NonNull<std::task::Context<'_>>;
++     let mut _34: &mut {static coroutine body of hello_world()};
       scope 1 {
 -         debug data => _3;
 +         debug data => (((*_34) as variant#3).0: [u8; 1]);
@@ -90,9 +87,7 @@
 -         StorageLive(_7);
 -         _7 = RangeFull;
 -         _5 = <[u8; 1] as Index<RangeFull>>::index(move _6, move _7) -> [return: bb1, unwind: bb30];
-+         _36 = move _2 as std::ptr::NonNull<std::task::Context<'_>> (Transmute);
-+         _35 = std::future::ResumeTy(move _36);
-+         _34 = copy (_1.0: &mut {async fn body of hello_world()});
++         _34 = copy (_1.0: &mut {static coroutine body of hello_world()});
 +         _33 = discriminant((*_34));
 +         switchInt(move _33) -> [0: bb32, 1: bb31, 2: bb30, 3: bb29, otherwise: bb8];
       }
@@ -162,9 +157,8 @@
           StorageLive(_25);
           StorageLive(_26);
           StorageLive(_27);
--         _27 = copy _2;
+          _27 = copy _2;
 -         _26 = std::future::get_context::<'_, '_>(move _27) -> [return: bb6, unwind: bb20];
-+         _27 = copy _35;
 +         _26 = copy (_27.0: std::ptr::NonNull<std::task::Context<'_>>) as &mut std::task::Context<'_> (Transmute);
 +         goto -> bb6;
       }
@@ -198,7 +192,7 @@
           StorageLive(_31);
           _31 = ();
 -         _30 = yield(move _31) -> [resume: bb11, drop: bb16];
-+         _0 = Poll::<()>::Pending;
++         _0 = CoroutineState::<(), ()>::Yielded(move _31);
 +         StorageDead(_5);
 +         StorageDead(_9);
 +         StorageDead(_10);
@@ -224,8 +218,7 @@
   
       bb11: {
           StorageDead(_31);
--         _2 = move _30;
-+         _35 = move _30;
+          _2 = move _30;
           StorageDead(_30);
           _19 = const ();
           goto -> bb4;
@@ -262,7 +255,7 @@
       }
   
       bb15: {
-+         _0 = Poll::<()>::Ready(move _32);
++         _0 = CoroutineState::<(), ()>::Complete(move _32);
 +         discriminant((*_34)) = 1;
           return;
       }
@@ -416,7 +409,7 @@
 +         StorageLive(_17);
 +         StorageLive(_30);
 +         StorageLive(_31);
-+         _30 = move _35;
++         _30 = move _2;
 +         goto -> bb11;
       }
   
