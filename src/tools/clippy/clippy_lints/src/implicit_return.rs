@@ -265,7 +265,6 @@ impl<'tcx> LateLintPass<'tcx> for ImplicitReturn {
     ) {
         if let is_closure = matches!(kind, FnKind::Closure)
             && (is_closure || !matches!(decl.output, FnRetTy::DefaultReturn(_)))
-            && span.ctxt() == body.value.span.ctxt()
             && !span.in_external_macro(cx.sess().source_map())
             && (!self.ignore_single_line_closures
                 || !is_closure
@@ -275,6 +274,7 @@ impl<'tcx> LateLintPass<'tcx> for ImplicitReturn {
             && !res_ty.is_unit()
             && !res_ty.is_never()
             && let Some(expr) = extract_expr(cx, kind, body)
+            && span.ctxt() == expr.span.ctxt()
             && !is_from_proc_macro(cx, expr)
         {
             lint_implicit_returns(cx, expr, expr.span.ctxt(), None);
