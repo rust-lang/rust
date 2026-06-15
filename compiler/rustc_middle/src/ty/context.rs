@@ -78,7 +78,7 @@ use crate::ty::{
     Const, ConstKind, FlagComputation, FnSigKind, GenericArg, GenericArgsUnsized,
     GenericParamDefKind, List, ListWithCachedTypeInfo, ParamConst, Pattern, PatternKind,
     PolyExistentialPredicate, PolyFnSig, Predicate, PredicateKind, Region, RegionKind, ReprOptions,
-    TraitObjectVisitor, Ty, TyKind, TyVid, ValTree, ValTreeKind, Visibility,
+    TraitObjectVisitor, Ty, TyKind, TyVid, TypeckResults, ValTree, ValTreeKind, Visibility,
 };
 
 impl<'tcx> rustc_type_ir::inherent::DefId<TyCtxt<'tcx>> for DefId {
@@ -975,6 +975,12 @@ pub struct GlobalCtxt<'tcx> {
     /// Common consts, pre-interned for your convenience.
     pub consts: CommonConsts<'tcx>,
 
+    /// The dummy ownerless typeck results. All attempts to lookup a HIR node in any of
+    /// the contained tables will panic.
+    ///
+    /// FIXME: This cannot be a static as the lifetime argument is invariant.
+    pub dummy_typeck_results: &'tcx TypeckResults<'tcx>,
+
     /// Hooks to be able to register functions in other crates that can then still
     /// be called from rustc_middle.
     pub(crate) hooks: crate::hooks::Providers,
@@ -1193,6 +1199,7 @@ impl<'tcx> TyCtxt<'tcx> {
         let common_types = CommonTypes::new(&interners);
         let common_lifetimes = CommonLifetimes::new(&interners);
         let common_consts = CommonConsts::new(&interners, &common_types);
+        let dummy_typeck_results = arena.alloc(TypeckResults::new_maybe_ownerless(None));
 
         let gcx = gcx_cell.get_or_init(|| GlobalCtxt {
             sess,
@@ -1208,6 +1215,7 @@ impl<'tcx> TyCtxt<'tcx> {
             types: common_types,
             lifetimes: common_lifetimes,
             consts: common_consts,
+            dummy_typeck_results,
             untracked,
             query_system,
             caches: Default::default(),
