@@ -1015,36 +1015,24 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         );
 
         let drops = &mut scope.const_continue_drops;
-
         let drop_idx = self.scopes.scopes[stack_index + 1..]
             .iter()
             .flat_map(|scope| &scope.drops)
             .fold(ROOT_NODE, |drop_idx, &drop| drops.add_drop(drop, drop_idx));
-
         drops.add_entry_point(imaginary_target, drop_idx);
-
-        self.cfg.terminate(imaginary_target, source_info, TerminatorKind::UnwindResume);
-
-        let region_scope = scope.region_scope;
-        let stack_index = self.scopes.stack_index(region_scope, span);
-        let mut drops = DropTree::new();
-
-        let drop_idx = self.scopes.scopes[stack_index + 1..]
-            .iter()
-            .flat_map(|scope| &scope.drops)
-            .fold(ROOT_NODE, |drop_idx, &drop| drops.add_drop(drop, drop_idx));
-
-        drops.add_entry_point(drop_and_continue_block, drop_idx);
-
         // `build_drop_trees` doesn't have access to our source_info, so we
         // create a dummy terminator now. `TerminatorKind::UnwindResume` is used
         // because MIR type checking will panic if it hasn't been overwritten.
         // (See `<ExitScopes as DropTreeBuilder>::link_entry_point`.)
-        self.cfg.terminate(drop_and_continue_block, source_info, TerminatorKind::UnwindResume);
+        self.cfg.terminate(imaginary_target, source_info, TerminatorKind::UnwindResume);
 
-        self.build_exit_tree(drops, region_scope, span, Some(real_target));
+        let region_scope = scope.region_scope;
+        let stack_index = self.scopes.stack_index(region_scope, span);
+        let drop_and_continue_block =
+            self.leave_scopes(drop_and_continue_block, stack_index..self.scopes.scopes.len());
+        self.cfg.terminate(drop_and_continue_block, source_info, TerminatorKind::goto(real_target));
 
-        return self.cfg.start_new_block().unit();
+        self.cfg.start_new_block().unit()
     }
 
     /// Breaks out of the enclosing [`Builder::in_if_then_scope`] due to a
