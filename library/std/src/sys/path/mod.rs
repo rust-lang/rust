@@ -21,27 +21,39 @@ cfg_select! {
     target_os = "windows" => {
         mod windows;
         mod windows_prefix;
+        mod prefixed_paths;
         pub use windows::*;
+        pub use prefixed_paths::*;
     }
     all(target_vendor = "fortanix", target_env = "sgx") => {
         mod sgx;
+        mod nonprefixed_paths;
         pub use sgx::*;
+        pub use nonprefixed_paths::*;
     }
     target_os = "solid_asp3" => {
+        mod prefixed_paths;
         mod solid;
+        pub use prefixed_paths::*;
         pub use solid::*;
     }
     target_os = "uefi" => {
         mod uefi;
+        mod prefixed_paths;
         pub use uefi::*;
+        pub use prefixed_paths::*;
     }
     target_os = "cygwin" => {
         mod cygwin;
+        mod prefixed_paths;
         mod windows_prefix;
         pub use cygwin::*;
+        pub use prefixed_paths::*;
     }
     _ => {
-        mod unix_like;
-        pub use unix_like::*;
+        mod unix;
+        mod nonprefixed_paths;
+        pub use unix::*;
+        pub use nonprefixed_paths::*;
     }
 }
