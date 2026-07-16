@@ -26,5 +26,5 @@ pub(crate) fn absolute(_path: &Path) -> io::Result<PathBuf> {
 }
 
 pub(crate) fn is_absolute(path: &Path) -> bool {
-    path.has_root() && path.prefix().is_some()
+    path.has_root()
 }
