@@ -10,9 +10,8 @@ use crate::intern::Interned as _;
 use crate::{
     Binder, ClauseKind, DebruijnIndex, EarlyBinder, FallibleTypeFolder, Flags, HostEffectClause,
     Interner, OutlivesClause, PredicateKind, PredicateProxy, ProjectionClause, Region,
-    SelectAssocCandidate, TraitClause, TraitRef, TypeFlags, TypeFoldable, TypeFolder,
-    TypeSuperFoldable, TypeSuperVisitable, TypeVisitable, TypeVisitor, Upcast, UpcastFrom,
-    shift_bound_var_indices,
+    SelectAssocCandidate, TraitClause, TraitRef, TypeFlags, TypeFoldable, TypeSuperFoldable,
+    TypeSuperVisitable, TypeVisitable, TypeVisitor, Upcast, UpcastFrom, shift_bound_var_indices,
 };
 
 /// A statement that can be proven by a trait solver.
@@ -414,10 +413,6 @@ impl<I: Interner> TypeFoldable<I> for Predicate<I> {
     fn try_fold_with<F: FallibleTypeFolder<I>>(self, folder: &mut F) -> Result<Self, F::Error> {
         folder.try_fold_predicate(self)
     }
-
-    fn fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
-        folder.fold_predicate(self)
-    }
 }
 
 impl<I: Interner> TypeVisitable<I> for Predicate<I> {
@@ -431,22 +426,9 @@ impl<I: Interner> TypeSuperFoldable<I> for Predicate<I> {
         self,
         folder: &mut F,
     ) -> Result<Self, F::Error> {
-        // This method looks different to `Ty::try_super_fold_with` and `Const::super_fold_with`.
-        // Why is that? `PredicateKind` provides little scope for optimized folding, unlike
-        // `TyKind` and `ConstKind` (which have common variants that don't require recursive
-        // `fold_with` calls on their fields). So we just derive the `TypeFoldable` impl for
-        // `PredicateKind` and call it here because the derived code is as fast as hand-written
-        // code would be.
         let new = self.kind().try_fold_with(folder)?;
 
         if new == self.kind() { Ok(self) } else { Ok(Self::new(folder.cx(), new)) }
-    }
-
-    fn super_fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
-        // See comment in `Predicate::try_super_fold_with`.
-        let new = self.kind().fold_with(folder);
-
-        if new == self.kind() { self } else { Self::new(folder.cx(), new) }
     }
 }
 
@@ -476,12 +458,9 @@ impl<I: Interner> PredicateProxy<I> for Predicate<I> {
 }
 
 impl<I: Interner> TypeFoldable<I> for Clause<I> {
+    #[inline]
     fn try_fold_with<F: FallibleTypeFolder<I>>(self, folder: &mut F) -> Result<Self, F::Error> {
         folder.try_fold_predicate(self)
-    }
-
-    fn fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
-        folder.fold_predicate(self)
     }
 }
 
@@ -497,10 +476,6 @@ impl<I: Interner> TypeSuperFoldable<I> for Clause<I> {
         folder: &mut F,
     ) -> Result<Self, F::Error> {
         self.as_predicate().try_super_fold_with(folder).map(Predicate::expect_clause)
-    }
-
-    fn super_fold_with<F: TypeFolder<I>>(self, folder: &mut F) -> Self {
-        self.as_predicate().super_fold_with(folder).expect_clause()
     }
 }
 
