@@ -138,6 +138,8 @@ symbols! {
         Pin:                "pin",
         Raw:                "raw",
         RawHandle:          "raw_handle",
+        RescopeExtend:      "rescope_extend",
+        RescopeScope:       "rescope_scope",
         Reuse:              "reuse",
         Safe:               "safe",
         TypeAscribe:        "type_ascribe",

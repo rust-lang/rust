@@ -15,7 +15,7 @@ use rustc_ast::{
     self as ast, AnonConst, Arm, AssignOp, AssignOpKind, AttrStyle, AttrVec, BinOp, BinOpKind,
     BlockCheckMode, CaptureBy, ClosureBinder, CoroutineKind, DUMMY_NODE_ID, Expr, ExprField,
     ExprKind, FnDecl, FnRetTy, ForLoop, Guard, Label, MacCall, MetaItemLit, Movability, Param,
-    RangeLimits, StmtKind, Ty, TyKind, UnOp, UnsafeBinderCastKind, YieldKind,
+    RangeLimits, RescopeKind, StmtKind, Ty, TyKind, UnOp, UnsafeBinderCastKind, YieldKind,
 };
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, Diag, PResult, StashKey, Subdiagnostic};
@@ -1715,6 +1715,7 @@ impl<'a> Parser<'a> {
     fn parse_expr_internal_syntax(&mut self, lo: Span) -> PResult<'a, Option<Box<Expr>>> {
         self.parse_internal_syntax(lo, |name| {
             Some(match name {
+                // tidy-alphabetical-start
                 kw::Gca => |this| Ok(ExprKind::Gca(this.parse_expr()?)),
                 kw::OffsetOf => |this| {
                     let container = this.parse_ty()?;
@@ -1723,18 +1724,21 @@ impl<'a> Parser<'a> {
                     Ok(ExprKind::OffsetOf(container, fields))
                 },
                 kw::RawHandle => |this| Ok(ExprKind::RawHandle(this.parse_expr()?)),
+                kw::RescopeExtend => |this| this.parse_expr_rescope(RescopeKind::Extend),
+                kw::RescopeScope => |this| this.parse_expr_rescope(RescopeKind::Scope),
                 kw::TypeAscribe => |this| {
                     let expr = this.parse_expr()?;
                     this.expect(exp!(Comma))?;
                     let ty = this.parse_ty()?;
                     Ok(ExprKind::Type(expr, ty))
                 },
-                kw::WrapBinder => {
-                    |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Wrap)
-                }
                 kw::UnwrapBinder => {
                     |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Unwrap)
                 }
+                kw::WrapBinder => {
+                    |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Wrap)
+                }
+                // tidy-alphabetical-end
                 _ => return None,
             })
         })
@@ -1748,6 +1752,22 @@ impl<'a> Parser<'a> {
         let expr = self.parse_expr()?;
         let ty = if self.eat(exp!(Comma)) { Some(self.parse_ty()?) } else { None };
         Ok(ExprKind::UnsafeBinderCast(kind, expr, ty))
+    }
+
+    /// Used in parsing `k#rescope_scope('label => expr)` and `k#rescope_extend('label => expr)`.
+    fn parse_expr_rescope(&mut self, kind: RescopeKind) -> PResult<'a, ExprKind> {
+        // FIXME(temporary_rescoping): we may be able to recover identifiers into labels here, or
+        // generally provide better diagnostics
+        let Some(label) = self.eat_label() else {
+            let err = self.dcx().create_err(crate::diagnostics::ExpectedLabel {
+                span: self.token.span,
+                token: super::token_descr(&self.token),
+            });
+            return Err(err);
+        };
+        self.expect(exp!(FatArrow))?;
+        let expr = self.parse_expr()?;
+        Ok(ExprKind::Rescope(kind, label, expr))
     }
 
     /// Returns a string literal if the next token is a string literal.
@@ -4003,7 +4023,8 @@ impl MutVisitor for CondChecker<'_> {
             | ExprKind::Call(_, _)
             | ExprKind::MethodCall(_)
             | ExprKind::Tup(_)
-            | ExprKind::Paren(_) => {
+            | ExprKind::Paren(_)
+            | ExprKind::Rescope(_, _, _) => {
                 let forbid_let_reason = self.forbid_let_reason;
                 self.forbid_let_reason =
                     Some(crate::diagnostics::ForbiddenLetReason::OtherForbidden);
