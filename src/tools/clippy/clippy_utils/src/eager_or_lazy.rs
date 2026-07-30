@@ -380,6 +380,7 @@ impl<'tcx> Visitor<'tcx> for ExprEagernessVisitor<'tcx> {
             | ExprKind::Block(Block { stmts: [], .. }, _)
             | ExprKind::OffsetOf(..)
             | ExprKind::RawHandle(..)
+            | ExprKind::Rescope(..)
             | ExprKind::UnsafeBinderCast(..) => (),
 
             // Assignment might be to a local defined earlier, so don't eagerly evaluate.

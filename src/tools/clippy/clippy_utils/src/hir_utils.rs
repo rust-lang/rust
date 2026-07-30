@@ -14,8 +14,8 @@ use rustc_hir::{
     Expr, ExprField, ExprKind, FnDecl, FnRetTy, FnSig, GenericArg, GenericArgs, GenericBound, GenericBounds,
     GenericParam, GenericParamKind, GenericParamSource, Generics, HirId, HirIdMap, InlineAsmOperand, ItemId, ItemKind,
     LetExpr, Lifetime, LifetimeKind, LifetimeParamKind, Node, ParamName, Pat, PatExpr, PatExprKind, PatField, PatKind,
-    Path, PathSegment, PlaceExpr, PlaceExprKind, PreciseCapturingArgKind, PrimTy, QPath, Stmt, StmtKind, StructTailExpr,
-    TraitBoundModifiers, Ty, TyFieldPath, TyKind, TyPat, TyPatKind, UseKind, UseTree, WherePredicate,
+    Path, PathSegment, PlaceExpr, PlaceExprKind, PreciseCapturingArgKind, PrimTy, QPath, Stmt, StmtKind,
+    StructTailExpr, TraitBoundModifiers, Ty, TyFieldPath, TyKind, TyPat, TyPatKind, UseKind, UseTree, WherePredicate,
     WherePredicateKind,
 };
 use rustc_lexer::{FrontmatterAllowed, TokenKind, tokenize};
@@ -611,6 +611,11 @@ impl HirEqInterExpr<'_, '_, '_> {
             (ExprKind::Repeat(le, ll), ExprKind::Repeat(re, rl)) => {
                 self.eq_expr(le, re) && self.eq_const_arg(ll, rl)
             },
+            (ExprKind::Rescope(l_kind, l_target, l_expr), ExprKind::Rescope(r_kind, r_target, r_expr)) => {
+                l_kind == r_kind
+                    && l_target.label.ident.name == r_target.label.ident.name
+                    && self.eq_expr(l_expr, r_expr)
+            }
             (ExprKind::Ret(l), ExprKind::Ret(r)) => both(l.as_ref(), r.as_ref(), |l, r| self.eq_expr(l, r)),
             (ExprKind::Struct(l_path, lf, lo), ExprKind::Struct(r_path, rf, ro)) => {
                 self.eq_qpath(l_path, r_path)
@@ -662,6 +667,7 @@ impl HirEqInterExpr<'_, '_, '_> {
                 | ExprKind::Yield(..)
                 | ExprKind::RawHandle(..)
                 | ExprKind::UnsafeBinderCast(..)
+                | ExprKind::Rescope(..)
 
                 // --- Special cases that do not have a positive branch.
 
@@ -1409,6 +1415,11 @@ impl<'a, 'tcx> SpanlessHash<'a, 'tcx> {
                 }
             },
             ExprKind::RawHandle(expr) => self.hash_place_expr(expr),
+            ExprKind::Rescope(kind, target, expr) => {
+                kind.hash(&mut self.s);
+                self.hash_name(target.label.ident.name);
+                self.hash_expr(expr);
+            },
             ExprKind::Err(_) => {},
         }
     }
