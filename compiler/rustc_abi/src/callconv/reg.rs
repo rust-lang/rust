@@ -1,7 +1,7 @@
 #[cfg(feature = "nightly")]
 use rustc_macros::StableHash;
 
-use crate::{Align, Float, HasDataLayout, Integer, Primitive, Signedness, Size};
+use crate::{Align, Float, HasDataLayout, Primitive, Size};
 
 /// The "kind" of backend type, which combined with a [`Size`] forms a [`Reg`].
 #[cfg_attr(feature = "nightly", derive(StableHash))]
@@ -66,12 +66,7 @@ impl Reg {
     /// A vector of the given size with an unknown (and irrelevant) element type.
     pub fn opaque_vector(size: Size) -> Reg {
         // Default to an i8 vector of the given size.
-        Reg {
-            kind: RegKind::Vector {
-                hint_vector_elem: Primitive::Int(Integer::I8, Signedness::Signed),
-            },
-            size,
-        }
+        Reg { kind: RegKind::Vector { hint_vector_elem: Primitive::I8 }, size }
     }
 }
 

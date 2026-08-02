@@ -1,4 +1,4 @@
-error: Undefined Behavior: enum value has invalid tag: 0x03
+error: Undefined Behavior: enum value has invalid tag: 0xfe
   --> tests/fail/enum-untagged-variant-invalid-encoding.rs:LL:CC
    |
 LL |         assert!(matches!(*invalid, Foo::Var2(_)));

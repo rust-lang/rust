@@ -26,12 +26,12 @@ pub fn test(x: Option<bool>) {
     }
 
     // CHECK-LABEL: void @test(i8{{.+}}%x)
-    // CHECK: %[[IS_NONE:.+]] = icmp eq i8 %x, 2
-    // CHECK: br i1 %[[IS_NONE]], label %[[TRUE:bb[0-9]+]], label %[[FALSE:bb[0-9]+]], !prof ![[NUM:[0-9]+]]
+    // CHECK: %[[IS_NONE:.+]] = icmp eq i8 %x, -1
+    // CHECK: br i1 %[[IS_NONE]], label %[[TRUE:bb.+]], label %[[FALSE:bb.+]], !prof ![[NUM:[0-9]+]]
     // CHECK: [[FALSE]]:
-    // CHECK: path_a
+    // CHECK-NEXT: path_a
     // CHECK: [[TRUE]]:
-    // CHECK: path_b
+    // CHECK-NEXT: path_b
 }
 
 // CHECK: ![[NUM]] = !{!"branch_weights", {{(!"expected", )?}}i32 1, i32 2000}

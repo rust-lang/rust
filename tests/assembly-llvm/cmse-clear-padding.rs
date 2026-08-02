@@ -400,15 +400,18 @@ struct BoolU32 {
     val: u32,
 }
 
-// Bit 0b0010 is used to encode the tag, so `r0 - 2 == 0` checks the tag value.
+// Bit 0b0010 is used to encode the tag, so `r0 - 255 == 0` checks the tag value.
 // Zero-extension clears padding in the tag 32-bit word, the `val` is either 0
 // (stored in r1) when None or the actual value r2 when Some.
+//
+// Note that `None` was previously stored as a `2` at the `flag` field offset,
+// but as of #160376 there's a `-1_i8` stored for that case instead.
 //
 // CHECK-LABEL: cmse_call_niche:
 // CHECK: mov r7, sp
 // CHECK-NEXT: mov r3, r0
 // CHECK-NEXT: uxtb r0, r1
-// CHECK-NEXT: subs r1, r0, #2
+// CHECK-NEXT: subs.w r1, r0, #255
 // CHECK-NEXT: it ne
 // CHECK-NEXT: movne r1, r2
 #[no_mangle]
