@@ -984,6 +984,8 @@ fn clean_ty_generics_inner<'tcx>(
 
     for (idx, mut bounds) in impl_trait {
         let mut has_sized = false;
+        let mut has_forget = false;
+
         bounds.retain(|b| {
             if b.is_sized_bound(cx.tcx) {
                 has_sized = true;
@@ -992,6 +994,9 @@ fn clean_ty_generics_inner<'tcx>(
                 // FIXME(sized-hierarchy): Always skip `MetaSized` bounds so that only `?Sized`
                 // is shown and none of the new sizedness traits leak into documentation.
                 false
+            } else if b.is_forget_bound(cx.tcx) {
+                has_forget = true;
+                false
             } else {
                 true
             }
@@ -999,8 +1004,11 @@ fn clean_ty_generics_inner<'tcx>(
         if !has_sized {
             bounds.push(GenericBound::maybe_sized(cx));
         }
+        if !has_forget {
+            bounds.push(GenericBound::maybe_forget(cx));
+        }
 
-        // Move trait bounds to the front.
+        // Forget trait bounds to the front.
         bounds.sort_by_key(|b| !b.is_trait_bound());
 
         // Add back a `Sized` bound if there are no *trait* bounds remaining (incl. `?Sized`).
