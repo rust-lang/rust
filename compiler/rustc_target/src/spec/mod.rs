@@ -1930,6 +1930,8 @@ crate::target_spec_enum! {
         Nto71 = "nto71",
         Nto71IoSock = "nto71_iosock",
         Ohos = "ohos",
+        // Keep in sync with platform support documentation.
+        OpenBsdCurrent = "openbsd8.0",
         Relibc = "relibc",
         Sgx = "sgx",
         Sim = "sim",

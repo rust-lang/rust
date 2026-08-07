@@ -19,6 +19,18 @@ The target names follow this format: `$ARCH-unknown-openbsd`, where `$ARCH` spec
 
 Note that all OS versions are *major* even if using X.Y notation (`6.8` and `6.9` are different major versions) and could be binary incompatibles (with breaking changes).
 
+<!--
+Whenever a new OpenBSD version releases, the following is in order:
+
+- Update `compiler/rustc_target/src/spec/mod.rs` by updating the `Env`
+  variant used for OpenBSD versions.
+    - This may potentially need adding a new variant instead of updating
+      the current one if OpenBSD deprecates support for some target
+      architecture but we want to continue supporting it.
+
+- Update `src/librustdoc/clean.rs` with a formatted string containing
+  the new version.
+-->
 
 ## Target Maintainers
 
@@ -30,11 +42,25 @@ Further contacts:
 
 Fallback to ports@openbsd.org, OpenBSD third parties public mailing-list (with openbsd developers readers)
 
-
 ## Requirements
 
-These targets are natively compiled and could be cross-compiled.
-C compiler toolchain is required for the purpose of building Rust and functional binaries.
+These targets are natively compiled and could be cross-compiled. C
+compiler toolchain is required for the purpose of building Rust and
+functional binaries.
+
+### Versioning
+
+OpenBSD versioning in rustc follows the latest version in the `-release`
+upstream channel. This affects the `target_os` property of all OpenBSD
+targets because we embed the version in the string.
+
+One such value for that `cfg` is `openbsd8.0`. rustc will bump the
+trailing version number, `8.0` above, as upstream bumps it. The nightly
+that releases next to the new upstream version will reflect this.
+
+If you need to target a version of OpenBSD that differs from the latest
+`-release`, consider using an older rustc release, or using the rustc
+packaged in OpenBSD's ports.
 
 ## Building
 
