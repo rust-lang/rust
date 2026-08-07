@@ -769,6 +769,7 @@ fn human_readable_target_env(env: Symbol) -> Option<&'static str> {
         Nto71 => "QNX SDP 7.1",
         Nto71IoSock => "QNX SDP 7.1 with io-sock",
         Ohos => "OpenHarmony",
+        OpenBsdLatest => "OpenBSD release 8.0",
         P1 => "WASIp1",
         P2 => "WASIp2",
         P3 => "WASIp3",
