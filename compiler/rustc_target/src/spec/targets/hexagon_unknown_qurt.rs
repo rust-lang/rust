@@ -1,6 +1,6 @@
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, Os, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
-    cvs,
+    Arch, Cc, LinkerFlavor, Lld, Os, PanicStrategy, StdCrate, StdSupport, Target, TargetMetadata,
+    TargetOptions, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -14,6 +14,9 @@ pub(crate) fn target() -> Target {
         dynamic_linking: true,
         executables: true,
         families: cvs![],
+        // The SDK's `libc_eh.a` unwinder lacks the `_Unwind_GetIPInfo`
+        // that `eh_personality` requires.
+        panic_strategy: PanicStrategy::Abort,
         has_thread_local: true,
         has_rpath: false,
         crt_static_default: false,
