@@ -14,6 +14,7 @@ use std::fmt::{Debug, Display};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustc_ast::token::{self, Delimiter, MetaVarKind};
+use rustc_ast::tokenarena::TokenArena;
 use rustc_ast::tokenstream::TokenStream;
 use rustc_ast::{AttrArgs, Expr, ExprKind, MetaItemLit, Path, PathSegment, StmtKind, UnOp};
 use rustc_ast_pretty::pprust;
@@ -709,7 +710,7 @@ impl<'a, 'sess> MetaItemListParserContext<'a, 'sess> {
     }
 
     fn parse(
-        tokens: TokenStream,
+        arena: TokenArena,
         psess: &'sess ParseSess,
         span: Span,
         should_emit: ShouldEmit,
@@ -719,7 +720,7 @@ impl<'a, 'sess> MetaItemListParserContext<'a, 'sess> {
             ShouldEmit::ErrorsAndLints { recovery } => recovery,
             _ => Recovery::Forbidden,
         };
-        let mut parser = Parser::new(psess, tokens, None).recovery(recovery);
+        let mut parser = Parser::new(psess, arena, None).recovery(recovery);
 
         let mut this =
             MetaItemListParserContext { parser: &mut parser, should_emit, allow_expr_metavar };
@@ -753,7 +754,7 @@ impl MetaItemListParser {
         allow_expr_metavar: AllowExprMetavar,
     ) -> Result<Self, Diag<'sess>> {
         MetaItemListParserContext::parse(
-            tokens.clone(),
+            TokenArena::from_stream(tokens),
             psess,
             span,
             should_emit,
