@@ -1,7 +1,6 @@
 use rustc_ast::token::{self, Delimiter, IdentKind, NonterminalKind, Token};
 use rustc_ast::tokenarena::ArenaTokenTree;
-use rustc_ast::tokenstream;
-use rustc_ast::tokenstream::{DelimSpacing, DelimSpan};
+use rustc_ast::tokenstream::{DelimSpacing, DelimSpan, TokenStream};
 use rustc_ast_pretty::pprust;
 use rustc_errors::Applicability;
 use rustc_feature::Features;
@@ -227,12 +226,16 @@ fn parse_tree(
             // The delimiter is `{`. This indicates the beginning
             // of a meta-variable expression (e.g. `${count(ident)}`).
             // Try to parse the meta-variable expression.
-            let tokenstream::TokenTree::Delimited(delim_span, _, _, tts) =
-                parser.parse_token_tree()
-            else {
+            let ArenaTokenTree::DelimitedStart(bounds, data) = parser.parse_token_tree() else {
                 unreachable!()
             };
-            match MetaVarExpr::parse(&tts, delim_span.entire(), &sess.psess) {
+            let stream = parser
+                .arena()
+                .iter_delimited(&bounds)
+                .map(|tt| tt.to_token_tree(parser.arena()))
+                .collect();
+            let stream = TokenStream::new(stream);
+            match MetaVarExpr::parse(&stream, data.span.entire(), &sess.psess) {
                 Err(err) => {
                     err.emit();
                     // Returns early the same read `$` to avoid spanning
@@ -244,20 +247,20 @@ fn parse_tree(
                         maybe_emit_macro_metavar_expr_concat_feature(
                             features,
                             sess,
-                            delim_span.entire(),
+                            data.span.entire(),
                             sym::concat,
                         );
                     } else if matches!(elem, MetaVarExpr::ConcatStr(_)) {
                         maybe_emit_macro_metavar_expr_concat_feature(
                             features,
                             sess,
-                            delim_span.entire(),
+                            data.span.entire(),
                             sym::concat_str,
                         );
                     } else {
-                        maybe_emit_macro_metavar_expr_feature(features, sess, delim_span.entire());
+                        maybe_emit_macro_metavar_expr_feature(features, sess, data.span.entire());
                     }
-                    return TokenTree::MetaVarExpr(delim_span, elem);
+                    return TokenTree::MetaVarExpr(data.span, elem);
                 }
             }
         } else if parser.token.kind.open_delim().is_some() {

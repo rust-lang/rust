@@ -7,8 +7,8 @@ use ast::token::IdentKind;
 use rustc_ast::token::NtPatKind::*;
 use rustc_ast::token::TokenKind::*;
 use rustc_ast::token::{self, Delimiter, NonterminalKind, Token, TokenKind};
-use rustc_ast::tokenarena::TokenArena;
-use rustc_ast::tokenstream::{self, DelimSpan, TokenStream};
+use rustc_ast::tokenarena::{ArenaTokenTree, TokenArena};
+use rustc_ast::tokenstream::{DelimSpan, TokenStream};
 use rustc_ast::{self as ast, DUMMY_NODE_ID, NodeId, Safety};
 use rustc_ast_pretty::pprust;
 use rustc_attr_ir::diagnostic::Directive;
@@ -962,13 +962,16 @@ fn check_args_parens(sess: &Session, rule_kw: Symbol, parser: &Parser<'_>) {
     if let Some(delim) = parser.token.kind.open_delim()
         && delim != Delimiter::Parenthesis
     {
-        let tokenstream::TokenTree::Delimited(dspan, ..) = parser.clone().parse_token_tree() else {
+        let ArenaTokenTree::DelimitedStart(_, data) = parser.clone().parse_token_tree() else {
             unreachable!()
         };
 
         sess.dcx().emit_err(diagnostics::MacroArgsBadDelim {
-            span: dspan.entire(),
-            sugg: diagnostics::MacroArgsBadDelimSugg { open: dspan.open, close: dspan.close },
+            span: data.span.entire(),
+            sugg: diagnostics::MacroArgsBadDelimSugg {
+                open: data.span.open,
+                close: data.span.close,
+            },
             rule_kw,
         });
     }
