@@ -1,4 +1,5 @@
 use rustc_ast::token::{self, Delimiter, IdentKind, NonterminalKind, Token};
+use rustc_ast::tokenarena::ArenaTokenTree;
 use rustc_ast::tokenstream;
 use rustc_ast::tokenstream::{DelimSpacing, DelimSpan};
 use rustc_ast_pretty::pprust;
@@ -107,16 +108,14 @@ fn parse_delimited<R>(
     f: impl FnOnce(&mut Parser<'_>) -> R,
 ) -> (DelimSpan, DelimSpacing, Delimiter, R) {
     debug_assert!(parser.token.kind.open_delim().is_some());
-    let tokenstream::TokenTree::Delimited(dspan, dspacing, delim, _) =
-        parser.clone_enclosing_delim()
-    else {
+    let ArenaTokenTree::DelimitedStart(_, data) = parser.clone_enclosing_delim() else {
         unreachable!()
     };
     parser.bump();
     let inner = (f)(parser);
-    debug_assert_eq!(parser.token.kind.close_delim(), Some(delim));
+    debug_assert_eq!(parser.token.kind.close_delim(), Some(data.delimiter));
     parser.bump();
-    (dspan, dspacing, delim, inner)
+    (data.span, data.spacing, data.delimiter, inner)
 }
 
 /// Parse through invisible delimiters, ignoring unused content.
