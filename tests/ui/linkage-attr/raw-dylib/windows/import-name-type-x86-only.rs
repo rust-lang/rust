@@ -9,3 +9,5 @@
 #[link(name = "foo", kind = "raw-dylib", import_name_type = "decorated")]
 //~^ ERROR import name type is only supported on x86
 extern "C" { }
+
+//@ reference: items.extern.attributes.link.import_name_type.platform-specific

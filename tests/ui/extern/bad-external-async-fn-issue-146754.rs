@@ -6,3 +6,5 @@ unsafe extern "C" {
     //~^ ERROR functions in `extern` blocks cannot have `async` qualifier
     //~^^ ERROR mismatched types
 }
+
+//@ reference: items.extern.fn.qualifiers

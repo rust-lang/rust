@@ -20,3 +20,5 @@ pub fn main() {
         assert_eq!(expected, actual);
     }
 }
+
+//@ reference: items.extern.abi.system

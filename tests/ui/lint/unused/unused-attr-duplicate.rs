@@ -129,3 +129,4 @@ fn main() {}
 //@ reference: attributes.codegen.cold.duplicates
 //@ reference: attributes.codegen.inline.duplicates
 //@ reference: attributes.codegen.no_builtins.duplicates
+//@ reference: items.extern.attributes.link_name.duplicates

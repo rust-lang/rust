@@ -20,3 +20,5 @@ pub extern "C" fn foo() {
         link_name_in_foreign_crate::close(1);
     }
 }
+
+//@ reference: items.extern.attributes.link.wasm_import_module

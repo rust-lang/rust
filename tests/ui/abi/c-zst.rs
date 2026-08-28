@@ -79,3 +79,5 @@ extern "C" fn pass_zst(_: Czst) -> Czst {
 #[rustc_dump_layout(debug)]
 type Array = [u8; 0];
 //~^ ERROR: layout_of
+
+//@ reference: items.extern.abi.c

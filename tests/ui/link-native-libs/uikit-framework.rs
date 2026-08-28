@@ -23,3 +23,5 @@ pub fn main() {
         UIApplicationMain(0, core::ptr::null(), core::ptr::null(), core::ptr::null());
     }
 }
+
+//@ reference: items.extern.attributes.link.framework

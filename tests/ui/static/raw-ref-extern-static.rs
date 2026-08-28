@@ -24,3 +24,5 @@ fn main() {
     let raw2somewhere = &raw const SOMEWHERE;
     let raw2somewhere = &raw mut SOMEWHERE;
 }
+
+//@ reference: items.extern.static.safety

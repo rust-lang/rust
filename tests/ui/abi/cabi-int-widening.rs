@@ -12,3 +12,5 @@ fn main() {
 
     assert!(x == -1);
 }
+
+//@ reference: items.extern.abi.c

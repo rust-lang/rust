@@ -10,3 +10,5 @@ mod sha2 {
 }
 
 fn main() {}
+
+//@ reference: items.extern.syntax

@@ -148,3 +148,9 @@ fn custom_ptr(f: unsafe extern "custom" fn()) {
 }
 extern "custom" {}
 //[wasm32,wasm64]~^ ERROR is not a supported ABI
+
+//@ reference: items.extern.abi.aapcs
+//@ reference: items.extern.abi.cdecl
+//@ reference: items.extern.abi.platform-unwind-variants
+//@ reference: items.extern.abi.stdcall
+//@ reference: items.extern.abi.thiscall

@@ -25,3 +25,5 @@ pub fn main() {
     let res = unsafe { kernel32::HeapFree(heap, 0, mem) };
     assert!(res != 0);
 }
+
+//@ reference: items.extern.abi.system

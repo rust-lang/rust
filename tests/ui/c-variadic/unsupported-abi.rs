@@ -120,3 +120,5 @@ impl T for S {
     unsafe extern "thiscall-unwind" fn thiscall_unwind_trait_method(_: ...) {}
     //~^ ERROR `...` is not supported for `extern "thiscall-unwind"` functions
 }
+
+//@ reference: items.extern.variadic.conventions

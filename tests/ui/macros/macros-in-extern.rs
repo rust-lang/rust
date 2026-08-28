@@ -48,3 +48,5 @@ extern "C" {
     emits_nothing!();
     emits_multiple!();
 }
+
+//@ reference: items.extern.syntax
