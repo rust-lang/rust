@@ -19,3 +19,8 @@ fn labeled() {
 }
 
 fn main() {}
+
+//@ reference: lex.token.life.intro
+//@ reference: lex.token.life.raw.allowed
+//@ reference: lex.token.life.raw.intro
+//@ reference: lex.token.life.syntax

@@ -36,3 +36,5 @@ quote! {
     //~^ WARNING parsed as a prefix in Rust 2021 and onward [rust_2021_prefixes_incompatible_syntax]
     //~| WARNING changes meaning in Rust 2021
 }
+
+//@ reference: lex.token.reserved-prefix.edition2021

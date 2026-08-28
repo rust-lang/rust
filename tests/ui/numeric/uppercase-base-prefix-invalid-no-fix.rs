@@ -32,3 +32,6 @@ fn main() {
     //~| NOTE invalid suffix `BCD`
     //~| HELP the suffix must be one of the numeric types (`u32`, `isize`, `f32`, etc.)
 }
+
+//@ reference: lex.token.literal.suffix.parse
+//@ reference: lex.token.literal.suffix.syntax

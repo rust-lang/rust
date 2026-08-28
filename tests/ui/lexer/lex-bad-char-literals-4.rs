@@ -3,3 +3,6 @@
 static c: char =
     '●  //~ ERROR: unterminated character literal
 ;
+
+//@ reference: lex.token.literal.char.intro
+//@ reference: lex.token.literal.char.syntax

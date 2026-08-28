@@ -15,3 +15,6 @@ static s: &'static str =
 ;
 
 fn main() {}
+
+//@ reference: lex.token.literal.char-escape.ascii
+//@ reference: lex.token.literal.char-escape.intro

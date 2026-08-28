@@ -4,3 +4,5 @@ static c: char =
 ;
 
 fn main() {}
+
+//@ reference: lex.token.literal.char.intro

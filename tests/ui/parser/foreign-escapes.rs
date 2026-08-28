@@ -23,3 +23,9 @@ pub const OCTAL_OUT_OF_RANGE: char = '\9'; //~ ERROR unknown character escape
 pub const ESCAPE: char = '\e'; //~ ERROR unknown character escape
 
 fn main() {}
+
+//@ reference: lex.token.literal.char-escape.intro
+//@ reference: lex.token.literal.char-escape.null
+//@ reference: lex.token.literal.char-escape.slash
+//@ reference: lex.token.literal.char-escape.whitespace
+//@ reference: lex.token.literal.char.syntax

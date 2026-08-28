@@ -7,3 +7,5 @@ fn main() {
     //~^ ERROR unterminated character literal
     //[rust2021]~| ERROR prefix `world` is unknown
 }
+
+//@ reference: lex.token.reserved-prefix.edition2021

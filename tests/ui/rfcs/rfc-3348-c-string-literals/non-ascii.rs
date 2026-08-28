@@ -7,3 +7,7 @@ fn main() {
         &[0xEF, 0x80, 0xF0, 0x9F, 0xA6, 0x80, 0xF0, 0x9F, 0xA6, 0x80, 0x00],
     );
 }
+
+//@ reference: lex.token.str-c.char-unicode
+//@ reference: lex.token.str-c.escape-byte
+//@ reference: lex.token.str-c.escape-unicode

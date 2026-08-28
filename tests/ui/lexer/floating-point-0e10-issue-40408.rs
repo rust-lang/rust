@@ -5,3 +5,6 @@ fn main() {
     println!("{}", 00e+10);
     println!("{}", 00E+10);
 }
+
+//@ reference: lex.token.literal.float.form
+//@ reference: lex.token.literal.float.syntax

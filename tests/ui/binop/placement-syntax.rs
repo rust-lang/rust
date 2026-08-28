@@ -4,3 +4,5 @@ fn main() {
         println!("ok");
     }
 }
+
+//@ reference: lex.token.punct.syntax

@@ -23,3 +23,6 @@ fn main() {
         cr#""raw" "c" str"#
     }
 }
+
+//@ reference: lex.token.str-c-raw.content
+//@ reference: lex.token.str-c-raw.syntax

@@ -8,3 +8,6 @@ fn main() {
     //~| HELP: use `br` for a raw byte string
     //~| ERROR: expected one of
 }
+
+//@ reference: lex.token.reserved-prefix.id
+//@ reference: lex.token.reserved-prefix.strings

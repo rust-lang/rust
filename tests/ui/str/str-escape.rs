@@ -30,3 +30,7 @@ fn main() {
     // discussion: https://github.com/rust-lang/rust/pull/108403
     assert_eq!(s, b"a\x0cb");
 }
+
+//@ reference: lex.token.literal.str.linefeed
+//@ reference: lex.token.str-byte.linefeed
+//@ reference: lex.token.str-c.linefeed

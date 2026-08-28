@@ -5,3 +5,5 @@ fn main() {
         bar, "baz", 1, 2.0
     ) //~ ERROR mismatched closing delimiter
 }
+
+//@ reference: lex.token.delim

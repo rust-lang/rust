@@ -16,3 +16,5 @@ check!('r#lt);
 //~| WARNING this changes meaning in Rust 2021
 
 fn main() {}
+
+//@ reference: lex.token.life.raw.edition2021

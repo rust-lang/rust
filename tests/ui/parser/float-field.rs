@@ -91,3 +91,8 @@ fn main() {
     { s.1.1e-1f32; } //~ ERROR unexpected token: `1.1e-1f32`
                     //~| ERROR expected one of `.`, `;`, `?`, `}`, or an operator, found `1.1e-1f32`
 }
+
+//@ reference: lex.token.literal.float.invalid-exponent
+//@ reference: lex.token.literal.int.period
+//@ reference: lex.token.literal.int.tuple-field.eq
+//@ reference: lex.token.literal.int.tuple-field.syntax

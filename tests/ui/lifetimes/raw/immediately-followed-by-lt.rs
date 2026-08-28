@@ -16,3 +16,6 @@ w!('r#long'id);
 //[e2021]~^ ERROR character literal may only contain one codepoint
 
 fn main() {}
+
+//@ reference: lex.token.life.raw.edition2021
+//@ reference: lex.token.life.syntax

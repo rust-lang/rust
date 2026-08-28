@@ -65,3 +65,11 @@ pub fn main() {
     assert_eq!(br###"a"##b"###, expected);
     assert_eq!(br###"a"##b"###, b"a\"##b");
 }
+
+//@ reference: lex.token.byte.intro
+//@ reference: lex.token.literal.str-byte-raw.content
+//@ reference: lex.token.str-byte-raw.body
+//@ reference: lex.token.str-byte.escape-byte
+//@ reference: lex.token.str-byte.escape-null
+//@ reference: lex.token.str-byte.escape-slash
+//@ reference: lex.token.str-byte.escape-whitespace

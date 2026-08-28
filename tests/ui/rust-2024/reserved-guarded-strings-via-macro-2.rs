@@ -16,3 +16,5 @@ fn main() {
     m2024::number_of_tokens_in_a_guarded_unterminated_string_literal!();
     //~^ ERROR invalid string literal
 }
+
+//@ reference: lex.token.reserved-guards.edition2024

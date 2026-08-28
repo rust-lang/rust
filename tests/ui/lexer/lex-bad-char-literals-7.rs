@@ -11,3 +11,6 @@ fn main() {
     let _ = ' hello // here's a comment
     //~^ ERROR: unterminated character literal
 }
+
+//@ reference: lex.token.literal.char-escape.unicode
+//@ reference: lex.token.literal.char.intro

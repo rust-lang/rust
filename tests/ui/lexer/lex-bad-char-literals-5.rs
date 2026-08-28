@@ -5,3 +5,5 @@ fn main() {
     let ch: &str = '\x10\x10';
     //~^ ERROR: character literal may only contain one codepoint
 }
+
+//@ reference: lex.token.literal.char.intro

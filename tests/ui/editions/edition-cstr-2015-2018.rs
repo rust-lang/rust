@@ -61,3 +61,6 @@ fn check_cstr_space() {
 }
 
 fn main() {}
+
+//@ reference: lex.token.str-c-raw.edition2021
+//@ reference: lex.token.str-c.edition2021
