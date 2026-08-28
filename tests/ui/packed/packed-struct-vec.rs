@@ -118,3 +118,7 @@ pub fn main() {
         assert_eq!(foo, Foo4C { bar: 1, baz: 2 });
     }
 }
+
+//@ reference: layout.array
+//@ reference: layout.repr.alignment.packed-fields
+//@ reference: layout.repr.alignment.packed-padding

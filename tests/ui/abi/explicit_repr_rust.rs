@@ -10,3 +10,6 @@ struct B;
 struct C;
 
 fn main() {}
+
+//@ reference: layout.repr.alignment.constraint-exclusive
+//@ reference: layout.repr.rust.intro

@@ -167,3 +167,5 @@ fn read_u8(buf: &mut &[u8]) -> Result<u8, ()> {
     *buf = &buf[1..];
     Ok(val)
 }
+
+//@ reference: layout.repr.primitive.adt
