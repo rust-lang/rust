@@ -16,3 +16,5 @@ fn main() {
     let Foo { present: (), #[cfg(true)] absent: () } = foo;
     //~^ ERROR struct `Foo` does not have a field named `absent`
 }
+
+//@ reference: cfg.attr.allowed-positions

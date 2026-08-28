@@ -53,3 +53,8 @@ struct S14;
 fn f1() {}
 
 fn main() {}
+
+//@ reference: cfg.cfg_attr.syntax
+//@ reference: cfg.option-key-value
+//@ reference: cfg.option-name
+//@ reference: cfg.syntax

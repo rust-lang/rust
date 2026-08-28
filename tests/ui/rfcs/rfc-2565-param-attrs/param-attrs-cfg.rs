@@ -118,3 +118,6 @@ fn main() {
     a(1);
     c(1, 2);
 }
+
+//@ reference: cfg.attr.allowed-positions
+//@ reference: cfg.cfg_attr.allowed-positions

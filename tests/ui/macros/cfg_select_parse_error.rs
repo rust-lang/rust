@@ -15,3 +15,5 @@ cfg_select! {
     //~^ ERROR Rust has no postfix increment operator
     _ => {}
 }
+
+//@ reference: cfg.cfg_select.well-formed

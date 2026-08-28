@@ -5,3 +5,6 @@ fn main() {
     #[cfg(not(r#false))]
     compile_error!("");
 }
+
+//@ reference: cfg.predicate-literal
+//@ reference: cfg.predicate-option
