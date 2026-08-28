@@ -20,3 +20,5 @@ fn main() {
     S { x: a, ..s } = S { x: 3, y: 4 };
     //~^ ERROR functional record updates are not allowed in destructuring assignments
 }
+
+//@ reference: expr.assign.destructure.assignee

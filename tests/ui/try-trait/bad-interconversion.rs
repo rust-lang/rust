@@ -44,3 +44,5 @@ fn control_flow_to_control_flow() -> ControlFlow<i64> {
 }
 
 fn main() {}
+
+//@ reference: expr.try.restricted-types

@@ -33,3 +33,6 @@ fn main() {
 
     a >= a; //~ ERROR: binary operation `>=` cannot be applied to type `A`
 }
+
+//@ reference: expr.arith-logic.behavior
+//@ reference: expr.cmp.behavior

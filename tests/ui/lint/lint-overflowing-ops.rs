@@ -328,3 +328,9 @@ fn main() {
     let _n = [1, 2, 3][4]; //~ ERROR: this operation will panic at runtime
     let _n = &([1, 2, 3][4]); //~ ERROR: this operation will panic at runtime
 }
+
+//@ reference: expr.arith-logic.behavior
+//@ reference: expr.operator.int-overflow.binary-arith
+//@ reference: expr.operator.int-overflow.div
+//@ reference: expr.operator.int-overflow.shift
+//@ reference: expr.operator.int-overflow.unary-neg

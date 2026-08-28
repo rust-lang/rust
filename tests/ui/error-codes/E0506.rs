@@ -9,3 +9,5 @@ fn main() {
 
     println!("Num: {}, Ref: {}", fancy_num.num, fancy_ref.num);
 }
+
+//@ reference: expr.operator.borrow.lifetime

@@ -46,3 +46,5 @@ fn main() {
     { const X: u128 = 1e40 as u128; force(X); }
     { const X: i128 = 1e40 as i128; force(X); }
 }
+
+//@ reference: expr.as.numeric.float-as-int

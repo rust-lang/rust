@@ -35,3 +35,6 @@ fn main() {
     ((a, .., b), .., (..)) = ((4, 5), ());
     assert_eq!((a, b), (4, 5));
 }
+
+//@ reference: expr.assign.destructure.assignee
+//@ reference: expr.assign.destructure.discard-value

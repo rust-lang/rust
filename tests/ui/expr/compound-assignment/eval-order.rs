@@ -74,3 +74,7 @@ fn main() {
     generic_compound::<i32>();
     custom_compound();
 }
+
+//@ reference: expr.compound-assign.operand-order
+//@ reference: expr.compound-assign.primitives
+//@ reference: expr.compound-assign.trait

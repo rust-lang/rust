@@ -13,3 +13,5 @@ fn bar<'a>(a: *mut *mut (dyn Trait + 'a)) -> *mut *mut (dyn Trait + 'static) {
 }
 
 fn main() {}
+
+//@ reference: expr.as.pointer.sized

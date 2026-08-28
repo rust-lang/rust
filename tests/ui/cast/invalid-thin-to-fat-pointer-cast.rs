@@ -8,3 +8,5 @@ fn cast_thin_to_fat(x: *const ()) {
 }
 
 fn main() {}
+
+//@ reference: expr.as.pointer.behavior

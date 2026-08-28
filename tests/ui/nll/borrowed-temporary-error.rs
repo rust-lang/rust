@@ -10,3 +10,5 @@ fn main() {
     });
     println!("{:?}", x);
 }
+
+//@ reference: expr.operator.borrow.temporary

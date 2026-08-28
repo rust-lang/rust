@@ -7,3 +7,5 @@ fn f(p: *const u8) -> u8 {
 
 fn main() {
 }
+
+//@ reference: expr.deref.safety

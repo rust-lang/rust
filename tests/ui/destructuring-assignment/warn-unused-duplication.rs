@@ -19,3 +19,6 @@ fn main() {
 fn foo<'a>(x: &'a mut u32) -> &'a mut u32 {
     x
 }
+
+//@ reference: expr.assign.destructure.repeat-ident
+//@ reference: expr.assign.destructuring-order

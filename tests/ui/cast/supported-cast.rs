@@ -204,3 +204,6 @@ pub fn main() {
   println!("{:?}", 1f64 as f32);
   println!("{:?}", 1f64 as f64);
 }
+
+//@ reference: expr.as.int-as-pointer
+//@ reference: expr.as.pointer-as-int

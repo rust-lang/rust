@@ -70,3 +70,6 @@ pub fn main() {
     arg_mut();
     assign_generic();
 }
+
+//@ reference: expr.deref.mut
+//@ reference: expr.deref.result

@@ -35,3 +35,5 @@ fn main() {
     let mut observer = Observer(&mut bomb);
     foo(&mut observer);
 }
+
+//@ reference: expr.assign.drop-target

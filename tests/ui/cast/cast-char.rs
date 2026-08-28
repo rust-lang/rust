@@ -56,3 +56,5 @@ fn main() {
     const BOUNDARY_3: char = 0x10FFFE as char; // valid, near maximum
     //~^ ERROR only `u8` can be cast into `char`
 }
+
+//@ reference: expr.as.u8-as-char

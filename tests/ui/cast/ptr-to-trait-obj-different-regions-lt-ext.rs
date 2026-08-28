@@ -29,3 +29,5 @@ fn main() {
     drop(s);
     println!("Now it’s gone: {slice}");
 }
+
+//@ reference: expr.as.pointer.unsized.trait

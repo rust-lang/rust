@@ -10,3 +10,5 @@ fn main() {
 
     assert_eq!(Stuff::Bar as isize, QUUX);
 }
+
+//@ reference: expr.as.enum.discriminant

@@ -65,3 +65,5 @@ fn main() {
     evaluate_fru_to_temp_before_assign_slice();
     evaluate_fru_to_temp_before_assign_box();
 }
+
+//@ reference: expr.assign.evaluation-order

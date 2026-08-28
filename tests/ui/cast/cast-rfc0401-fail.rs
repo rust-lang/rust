@@ -75,3 +75,5 @@ fn main() {
 
     vec![0.0].iter().map(|s| s as f32).collect::<Vec<f32>>(); //~ ERROR is invalid
 }
+
+//@ reference: expr.as.coercions

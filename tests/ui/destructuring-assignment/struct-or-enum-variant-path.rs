@@ -38,3 +38,5 @@ impl E {
         (Self::V, a) = (E::V, ());
     }
 }
+
+//@ reference: expr.assign.destructure.assignee

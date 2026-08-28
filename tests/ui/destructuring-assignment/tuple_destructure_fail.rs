@@ -7,3 +7,5 @@ fn main() {
     (C, ..) = (0,1); //~ ERROR invalid left-hand side of assignment
     (_,) = (1, 2); //~ ERROR mismatched types
 }
+
+//@ reference: expr.assign.destructure.assignee

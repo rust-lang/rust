@@ -19,3 +19,5 @@ pub fn main() {
     assert_eq!(b, -1.0f32);
     assert_eq!(d, -1.0f32);
 }
+
+//@ reference: expr.as.coercions

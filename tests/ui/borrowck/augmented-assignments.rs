@@ -29,3 +29,5 @@ fn main() {
     +=
     Int(1);
 }
+
+//@ reference: expr.compound-assign.trait

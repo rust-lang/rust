@@ -9,3 +9,5 @@
 fn main() {
     let _x = 200u8 + 200u8 + 200u8;
 }
+
+//@ reference: expr.operator.int-overflow.binary-arith

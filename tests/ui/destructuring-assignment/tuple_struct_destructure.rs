@@ -32,3 +32,5 @@ fn main() {
     Alias::SingleVariant(a, b) = Alias::SingleVariant(9, 10);
     assert_eq!((a, b), (9, 10));
 }
+
+//@ reference: expr.assign.destructure.assignee

@@ -88,3 +88,7 @@ pub fn main() {
     test_ptr();
     test_class();
 }
+
+//@ reference: expr.arith-logic.behavior
+//@ reference: expr.cmp.behavior
+//@ reference: expr.cmp.place

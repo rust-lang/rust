@@ -11,3 +11,5 @@ fn main() {
     *bar = 64;
     //~^ ERROR cannot assign to `*bar`, which is behind a `&` reference
 }
+
+//@ reference: expr.deref.mut

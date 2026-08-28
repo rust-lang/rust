@@ -33,3 +33,5 @@ pub fn main() {
     let brw = &raw mut foo.baz;
     unsafe { assert_eq!(brw.read_unaligned(), 2); }
 }
+
+//@ reference: expr.borrow.raw.invalid-ref

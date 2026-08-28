@@ -72,3 +72,5 @@ fn unprincipled_wrap3_static<'a>(
 }
 
 fn main() {}
+
+//@ reference: expr.as.pointer.unsized.trait

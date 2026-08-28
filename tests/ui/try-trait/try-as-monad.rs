@@ -22,3 +22,5 @@ fn main() {
     let mz = monad_bind(my, |x| Some(-x));
     assert_eq!(mz, Some(-2));
 }
+
+//@ reference: expr.try.intro
