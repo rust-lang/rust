@@ -9,3 +9,5 @@ fn main() {
     assert_eq!(const_mir().to_string(), expected);
     assert_eq!(original.parse::<f32>().unwrap().to_string(), expected);
 }
+
+//@ reference: expr.literal.float.value

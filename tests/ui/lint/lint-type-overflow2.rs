@@ -14,3 +14,5 @@ fn main() {
     let x = -1.1897314953572317650857593266280075e+4932_f128; //~ ERROR literal out of range for `f128`
     let x =  1.1897314953572317650857593266280075e+4932_f128; //~ ERROR literal out of range for `f128`
 }
+
+//@ reference: expr.literal.float.value

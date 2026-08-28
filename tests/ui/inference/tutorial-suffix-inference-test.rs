@@ -24,3 +24,6 @@ fn main() {
     //~^ ERROR mismatched types
     //~| NOTE expected `u16`, found `isize`
 }
+
+//@ reference: expr.literal.int.inference-error
+//@ reference: expr.literal.int.inference-unique-type

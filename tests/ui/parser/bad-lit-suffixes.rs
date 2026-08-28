@@ -47,5 +47,11 @@ impl S {
     fn woof() { }
 }
 
+//@ reference: expr.literal.byte-char.no-suffix
+//@ reference: expr.literal.byte-string.no-suffix
+//@ reference: expr.literal.char.no-suffix
+//@ reference: expr.literal.float.suffix
+//@ reference: expr.literal.int.suffix
+//@ reference: expr.literal.string.no-suffix
 //@ reference: lex.token.literal.suffix.parse
 //@ reference: lex.token.literal.suffix.syntax

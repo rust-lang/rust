@@ -5,3 +5,5 @@ fn main() {
     //~^ ERROR integer literal is too large
         ; // the span shouldn't point to this.
 }
+
+//@ reference: expr.literal.int.u128-value

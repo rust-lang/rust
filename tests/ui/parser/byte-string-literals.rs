@@ -1,5 +1,6 @@
 static FOO: &'static [u8] = b"\f";  //~ ERROR unknown byte escape
 
+//@ reference: expr.literal.byte-string.escape
 //@ reference: lex.token.str-byte-raw.body
 //@ reference: lex.token.str-byte.escape
 //@ reference: lex.token.str-byte.escape-byte

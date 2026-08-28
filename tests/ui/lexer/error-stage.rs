@@ -79,5 +79,10 @@ fn main() {
     999340282366920938463463374607431768211455999; //~ ERROR integer literal is too large
 }
 
+//@ reference: expr.literal.float.intro
+//@ reference: expr.literal.float.suffix
+//@ reference: expr.literal.int.suffix
+//@ reference: expr.literal.int.u128-value
+//@ reference: expr.literal.string.no-suffix
 //@ reference: lex.token.literal.suffix.parse
 //@ reference: lex.token.literal.suffix.validity

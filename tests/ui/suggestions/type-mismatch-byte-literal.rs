@@ -28,3 +28,5 @@ fn main() {
     foo('\u{1f980}');
     //~^ ERROR: mismatched types [E0308]
 }
+
+//@ reference: expr.literal.char.type

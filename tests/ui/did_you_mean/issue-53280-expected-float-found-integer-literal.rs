@@ -17,3 +17,5 @@ fn main() {
     let and_once_more: f32 = 0o20;
     //~^ ERROR mismatched types
 }
+
+//@ reference: expr.literal.int.inference-error

@@ -5,5 +5,7 @@ fn main() {
     assert_eq!("\u{10_F0FF__}foo\u{1_0_0_0__}", "\u{10F0FF}foo\u{1000}");
 }
 
+//@ reference: expr.literal.char.result
+//@ reference: expr.literal.escape.unicode
 //@ reference: lex.token.literal.char-escape.unicode
 //@ reference: lex.token.literal.char.syntax

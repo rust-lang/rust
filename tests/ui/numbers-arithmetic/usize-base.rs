@@ -23,3 +23,6 @@ pub fn main() {
 fn return_val() -> usize {
     42
 }
+
+//@ reference: expr.literal.int.inference-unique-type
+//@ reference: expr.literal.int.suffix

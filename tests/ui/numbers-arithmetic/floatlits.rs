@@ -11,5 +11,7 @@ pub fn main() {
     assert!(g < 5e-9f64);
 }
 
+//@ reference: expr.literal.float.type-suffix-stripped
+//@ reference: expr.literal.float.value
 //@ reference: lex.token.literal.float.form
 //@ reference: lex.token.literal.float.suffix

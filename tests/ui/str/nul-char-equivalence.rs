@@ -34,4 +34,10 @@ pub fn main() {
     assert!("Hello World" != "Hello World\0");
 }
 
+//@ reference: expr.literal.char.escape
+//@ reference: expr.literal.char.result
+//@ reference: expr.literal.escape.hex-ascii
+//@ reference: expr.literal.escape.simple
+//@ reference: expr.literal.escape.unicode
+//@ reference: expr.literal.string.escape
 //@ reference: lex.token.literal.char-escape.null

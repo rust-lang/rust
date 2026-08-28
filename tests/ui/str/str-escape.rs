@@ -31,6 +31,9 @@ fn main() {
     assert_eq!(s, b"a\x0cb");
 }
 
+//@ reference: expr.literal.byte-string.escape
+//@ reference: expr.literal.c-string.escape
+//@ reference: expr.literal.continuation
 //@ reference: lex.token.literal.str.linefeed
 //@ reference: lex.token.str-byte.linefeed
 //@ reference: lex.token.str-c.linefeed

@@ -7,4 +7,5 @@ fn main() {
     //~^ ERROR invalid suffix `p4f64` for number literal
 }
 
+//@ reference: expr.literal.float.intro
 //@ reference: lex.token.literal.int.period

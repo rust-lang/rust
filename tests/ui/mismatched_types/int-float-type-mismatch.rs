@@ -9,3 +9,5 @@ fn main() {
     //~^ ERROR mismatched types
     //~| NOTE expected integer, found floating-point number
 }
+
+//@ reference: expr.literal.float.inference-error

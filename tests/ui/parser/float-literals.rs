@@ -7,3 +7,5 @@ pub fn main() {
 
     let _: f64 = 1234567890123456789012345678901234567890e-340;
 }
+
+//@ reference: expr.literal.float.value

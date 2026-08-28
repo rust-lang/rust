@@ -16,5 +16,7 @@ static s: &'static str =
 
 fn main() {}
 
+//@ reference: expr.literal.escape.hex-ascii
+//@ reference: expr.literal.escape.simple
 //@ reference: lex.token.literal.char-escape.ascii
 //@ reference: lex.token.literal.char-escape.intro

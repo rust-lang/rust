@@ -18,6 +18,11 @@ pub fn main() {
 
 }
 
+//@ reference: expr.literal.int.radix
+//@ reference: expr.literal.int.radix-prefix-stripped
+//@ reference: expr.literal.int.separators-stripped
+//@ reference: expr.literal.int.type-suffix-stripped
+//@ reference: expr.literal.int.u128-value
 //@ reference: lex.token.literal.int.kind-bin
 //@ reference: lex.token.literal.int.kind-hex
 //@ reference: lex.token.literal.int.kind-oct

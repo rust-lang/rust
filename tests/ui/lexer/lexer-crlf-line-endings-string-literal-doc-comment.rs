@@ -35,6 +35,10 @@ literal";
     assert!(source.contains("string\r\nliteral"));
 }
 
+//@ reference: expr.literal.byte-string.raw
+//@ reference: expr.literal.continuation
+//@ reference: expr.literal.string-representation
+//@ reference: expr.literal.string.raw
 //@ reference: input.crlf
 //@ reference: lex.token.literal.str-raw.body
 //@ reference: lex.token.literal.str.linefeed

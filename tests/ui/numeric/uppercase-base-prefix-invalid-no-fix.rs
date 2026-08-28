@@ -33,5 +33,6 @@ fn main() {
     //~| HELP the suffix must be one of the numeric types (`u32`, `isize`, `f32`, etc.)
 }
 
+//@ reference: expr.literal.int.suffix
 //@ reference: lex.token.literal.suffix.parse
 //@ reference: lex.token.literal.suffix.syntax

@@ -5,4 +5,5 @@ fn main() {
     let a = b"\x00e2";  // ok because byte literal
 }
 
+//@ reference: expr.literal.escape.hex-ascii
 //@ reference: lex.token.literal.char-escape.ascii

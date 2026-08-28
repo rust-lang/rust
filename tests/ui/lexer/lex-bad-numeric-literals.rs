@@ -34,6 +34,8 @@ fn main() {
     0b111.101; //~ ERROR: binary float literal is not supported
 }
 
+//@ reference: expr.literal.float.intro
+//@ reference: expr.literal.int.u128-value
 //@ reference: lex.token.literal.float.invalid-exponent
 //@ reference: lex.token.literal.int.empty-with-radix
 //@ reference: lex.token.literal.int.exp

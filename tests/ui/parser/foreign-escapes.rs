@@ -24,6 +24,8 @@ pub const ESCAPE: char = '\e'; //~ ERROR unknown character escape
 
 fn main() {}
 
+//@ reference: expr.literal.char.escape
+//@ reference: expr.literal.escape.simple
 //@ reference: lex.token.literal.char-escape.intro
 //@ reference: lex.token.literal.char-escape.null
 //@ reference: lex.token.literal.char-escape.slash

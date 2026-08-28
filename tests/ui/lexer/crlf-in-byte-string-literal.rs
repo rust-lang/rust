@@ -11,4 +11,6 @@ assert_eq!(b"\n", b"
 ");
 }
 
+//@ reference: expr.literal.continuation
+//@ reference: expr.literal.string-representation
 //@ reference: lex.token.str-byte.linefeed
