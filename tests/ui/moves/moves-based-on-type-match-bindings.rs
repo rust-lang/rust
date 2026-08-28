@@ -19,3 +19,5 @@ fn f10() {
 }
 
 fn main() {}
+
+//@ reference: patterns.ident.move

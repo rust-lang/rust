@@ -34,3 +34,5 @@ fn main() {
         _ => {}
     }
 }
+
+//@ reference: patterns.ident.syntax

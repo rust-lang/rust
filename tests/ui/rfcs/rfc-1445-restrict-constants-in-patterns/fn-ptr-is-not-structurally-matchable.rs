@@ -131,3 +131,5 @@ fn main() {
     // Final count must be 10 now if all
     assert_eq!(count, 10);
 }
+
+//@ reference: patterns.const.exhaustive

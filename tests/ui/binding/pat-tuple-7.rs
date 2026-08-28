@@ -6,3 +6,5 @@ fn main() {
         (pat) => assert_eq!(pat, 0)
     }
 }
+
+//@ reference: patterns.paren.syntax

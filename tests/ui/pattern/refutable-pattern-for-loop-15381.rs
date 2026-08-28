@@ -10,3 +10,5 @@ fn main() {
         println!("y={}", y);
     }
 }
+
+//@ reference: patterns.slice.refutable-slice

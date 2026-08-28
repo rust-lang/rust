@@ -33,3 +33,6 @@ fn main() {
         _ => {}
     }
 }
+
+//@ reference: patterns.const.exhaustive
+//@ reference: patterns.const.pointer

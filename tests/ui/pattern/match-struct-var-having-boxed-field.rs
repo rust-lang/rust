@@ -31,3 +31,6 @@ fn main() {
     }
 
 }
+
+//@ reference: patterns.destructure.named-field-shorthand
+//@ reference: patterns.struct.binding-shorthand

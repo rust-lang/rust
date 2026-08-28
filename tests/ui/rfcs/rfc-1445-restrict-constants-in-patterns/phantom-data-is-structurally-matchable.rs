@@ -51,3 +51,5 @@ fn main() {
     // Final count must be 4 now if all
     assert_eq!(count, 4);
 }
+
+//@ reference: patterns.const.aggregate

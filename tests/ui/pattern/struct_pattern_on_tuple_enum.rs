@@ -8,3 +8,5 @@ fn main() {
         Foo { i } => () //~ ERROR expected struct, variant or union type, found enum `Foo`
     }
 }
+
+//@ reference: patterns.struct.namespace

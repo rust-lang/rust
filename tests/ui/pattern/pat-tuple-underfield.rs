@@ -65,3 +65,5 @@ fn main() {
         //~| HELP use `..` to ignore the rest of the fields
     }
 }
+
+//@ reference: patterns.destructure.wildcard

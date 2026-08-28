@@ -42,3 +42,8 @@ pub fn main() {
         [a, .., b] => { }
     }
 }
+
+//@ reference: patterns.destructure.wildcard
+//@ reference: patterns.rest.intro
+//@ reference: patterns.rest.refutable
+//@ reference: patterns.struct.ignore-rest

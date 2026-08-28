@@ -7,3 +7,6 @@ pub fn main() {
         _ => panic!(),
     }
 }
+
+//@ reference: patterns.ident.binding.nested-references
+//@ reference: patterns.ident.binding.non-reference

@@ -27,3 +27,6 @@ fn main() {
     };
     f(identifier.clone());
 }
+
+//@ reference: patterns.ident.move
+//@ reference: patterns.ident.ref

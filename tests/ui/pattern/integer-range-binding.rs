@@ -6,3 +6,5 @@ fn main() {
     let -128..=127 = 0i8;
     let '\u{0000}'..='\u{10FFFF}' = 'v';
 }
+
+//@ reference: patterns.range.refutable

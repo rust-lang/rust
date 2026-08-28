@@ -72,3 +72,5 @@ fn field_array() {
 }
 
 fn main() {}
+
+//@ reference: patterns.slice.refutable-array

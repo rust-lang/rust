@@ -17,3 +17,5 @@ pub fn main() {
         }
     }
 }
+
+//@ reference: patterns.ident.binding.auto-deref

@@ -46,3 +46,5 @@ fn trailing() {
     let a | = 0; //~ ERROR a trailing `|` is not allowed in an or-pattern
     let a | ; //~ ERROR a trailing `|` is not allowed in an or-pattern
 }
+
+//@ reference: patterns.syntax

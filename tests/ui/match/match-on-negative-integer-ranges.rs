@@ -5,3 +5,5 @@ fn main() {
 
     assert_eq!(false, if let -128i8..=-101i8 = -50_i8 { true } else { false });
 }
+
+//@ reference: patterns.range.negation

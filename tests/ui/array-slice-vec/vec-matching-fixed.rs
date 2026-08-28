@@ -28,3 +28,5 @@ fn a() {
 pub fn main() {
     a();
 }
+
+//@ reference: patterns.slice.intro
