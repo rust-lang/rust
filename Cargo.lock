@@ -362,6 +362,9 @@ dependencies = [
 name = "build_helper"
 version = "0.1.0"
 dependencies = [
+ "camino",
+ "indexmap",
+ "rustc-hash 2.1.4",
  "serde",
  "serde_derive",
 ]

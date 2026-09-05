@@ -585,6 +585,27 @@ fn escape_dep_filename(filename: &str) -> String {
     filename.replace(' ', "\\ ")
 }
 
+/// Escapes a path so that Make reads it as a target.
+///
+/// Prerequisites are escaped by [`escape_dep_filename`] instead, because Cargo reads those and only
+/// unescapes spaces.
+fn escape_dep_target(path: &str) -> String {
+    let mut escaped = String::with_capacity(path.len());
+    let mut backslashes = 0;
+    for c in path.chars() {
+        match c {
+            ' ' | '\t' | '#' => escaped.extend(iter::repeat_n('\\', backslashes + 1)),
+            ':' if !cfg!(windows) => escaped.extend(iter::repeat_n('\\', backslashes + 1)),
+            '$' => escaped.push('$'),
+            _ => {}
+        }
+        backslashes = if c == '\\' { backslashes + 1 } else { 0 };
+        escaped.push(c);
+    }
+    escaped.extend(iter::repeat_n('\\', backslashes));
+    escaped
+}
+
 // Makefile comments only need escaping newlines and `\`.
 // The result can be unescaped by anything that can unescape `escape_default` and friends.
 fn escape_dep_env(symbol: Symbol) -> String {
@@ -694,14 +715,14 @@ fn write_out_deps(tcx: TyCtxt<'_>, outputs: &OutputFilenames, out_filenames: &[P
             let escaped_files: Vec<_> = files.keys().map(|f| escape_dep_filename(f)).collect();
             let deps = escaped_files.join(" ");
             for path in out_filenames {
-                writeln!(file, "{}: {}\n", escape_dep_filename(&path.to_string_lossy()), deps)?;
+                writeln!(file, "{}: {}\n", escape_dep_target(&path.to_string_lossy()), deps)?;
             }
 
             // Emit a fake target for each input file to the compilation. This
             // prevents `make` from spitting out an error if a file is later
             // deleted. For more info see #28735
-            for path in escaped_files {
-                writeln!(file, "{path}:")?;
+            for path in files.keys() {
+                writeln!(file, "{}:", escape_dep_target(path))?;
             }
 
             // Emit special comments with information about accessed environment variables.
@@ -730,6 +751,9 @@ fn write_out_deps(tcx: TyCtxt<'_>, outputs: &OutputFilenames, out_filenames: &[P
             if checksum_hash_algo.is_some() {
                 files
                     .iter()
+                    // Cargo reads the rest of the line as the path, so a path that contains a line
+                    // break has no valid comment.
+                    .filter(|(path, _)| !path.contains('\n'))
                     .filter_map(|(path, (file_len, hash_algo))| {
                         hash_algo.map(|hash_algo| (path, file_len, hash_algo))
                     })
