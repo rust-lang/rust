@@ -20,7 +20,7 @@ use crate::literal::escape_string_symbol;
 use crate::token::{
     self, CommentKind, Delimiter, DocFragmentKind, InvisibleOrigin, MetaVarKind, Token,
 };
-use crate::tokenarena::TokenArena;
+use crate::tokenarena::ArenaTokenStreamBuilder;
 use crate::tokenstream::{
     DelimSpacing, DelimSpan, LazyTokenStream, Spacing, TokenStream, TokenStreamIter, TokenTree,
 };
@@ -152,7 +152,7 @@ impl Attribute {
         }
     }
 
-    pub fn push_token_trees(&self, arena: &mut TokenArena) {
+    pub fn push_token_trees(&self, arena: &mut ArenaTokenStreamBuilder) {
         match self.kind {
             AttrKind::Normal(ref normal) => {
                 for token_tree in normal

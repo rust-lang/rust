@@ -230,9 +230,9 @@ fn parse_tree(
                 unreachable!()
             };
             let stream = parser
-                .arena()
+                .token_stream()
                 .iter_delimited(&bounds)
-                .map(|tt| tt.to_token_tree(parser.arena()))
+                .map(|tt| tt.to_token_tree(parser.token_stream()))
                 .collect();
             let stream = TokenStream::new(stream);
             match MetaVarExpr::parse(&stream, data.span.entire(), &sess.psess) {
