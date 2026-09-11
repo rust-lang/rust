@@ -103,7 +103,7 @@ fn coerce_shared_target(
         return None;
     }
 
-    let mut parser = cx.new_parser_from_tts(args.tokens.clone());
+    let mut parser = cx.new_parser_from_tts(args.tokens.to_token_stream());
     let mut target = match parser.parse_ty() {
         Ok(target) => target,
         Err(err) => {

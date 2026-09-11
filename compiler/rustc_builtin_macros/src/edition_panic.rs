@@ -1,4 +1,5 @@
 use rustc_ast::token::Delimiter;
+use rustc_ast::tokenarena::ArenaTokenStream;
 use rustc_ast::tokenstream::TokenStream;
 use rustc_expand::base::*;
 use rustc_span::edition::Edition;
@@ -45,7 +46,12 @@ fn expand<'cx>(
 
     ExpandResult::Ready(MacEager::expr(cx.expr_macro_call(
         sp,
-        cx.macro_call(sp, cx.std_path(sp, &[sym::panic, mac]), Delimiter::Parenthesis, tts),
+        cx.macro_call(
+            sp,
+            cx.std_path(sp, &[sym::panic, mac]),
+            Delimiter::Parenthesis,
+            ArenaTokenStream::from_stream(&tts),
+        ),
     )))
 }
 

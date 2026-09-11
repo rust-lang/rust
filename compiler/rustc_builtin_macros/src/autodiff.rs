@@ -8,7 +8,8 @@ use rustc_ast::expand::autodiff_attrs::{
     DiffActivity, DiffMode, valid_input_activity, valid_ret_activity, valid_ty_for_activity,
 };
 use rustc_ast::token::{IdentKind, Lit, LitKind, Token, TokenKind};
-use rustc_ast::tokenstream::*;
+use rustc_ast::tokenarena::ArenaTokenStream;
+    use rustc_ast::tokenstream::*;
 use rustc_ast::visit::AssocCtxt::*;
 use rustc_ast::{
     self as ast, AttrKind, FnRetTy, FnSig, GenericParamKind, Generics, ItemKind, MetaItemInner,
@@ -133,12 +134,12 @@ fn from_ast(
     }
 }
 
-fn meta_item_inner_to_ts(t: &MetaItemInner, ts: &mut Vec<TokenTree>) {
+fn meta_item_inner_to_ts(t: &MetaItemInner, ts: &mut Vec<(Token, Spacing)>) {
     let comma = Token::new(TokenKind::Comma, Span::default());
     let val = t.ident().expect("activities are validated in `from_ast`");
     let t = Token::from_ast_ident(val);
-    ts.push(TokenTree::Token(t, Spacing::Joint));
-    ts.push(TokenTree::Token(comma, Spacing::Alone));
+    ts.push((t, Spacing::Joint));
+    ts.push((comma, Spacing::Alone));
 }
 
 pub(crate) fn expand_forward(
@@ -229,7 +230,7 @@ fn expand_with_mode(
 
     // create TokenStream from vec elemtents:
     // meta_item doesn't have a .tokens field
-    let mut ts: Vec<TokenTree> = vec![];
+    let mut ts: Vec<(Token, Spacing)> = vec![];
     if meta_item_vec.is_empty() {
         // At the bare minimum, we need a fnc name.
         dcx.emit_err(diagnostics::AutoDiffMissingConfig { span: meta_item.span });
@@ -256,8 +257,8 @@ fn expand_with_mode(
 
     // Insert mode token
     let mode_token = Token::new(TokenKind::Ident(mode_symbol, IdentKind::Normal), Span::default());
-    ts.insert(0, TokenTree::Token(mode_token, Spacing::Joint));
-    ts.insert(1, TokenTree::Token(Token::new(TokenKind::Comma, Span::default()), Spacing::Alone));
+    ts.insert(0, (mode_token, Spacing::Joint));
+        ts.insert(1, (Token::new(TokenKind::Comma, Span::default()), Spacing::Alone));
 
     // Now, if the user gave a width (vector aka batch-mode ad), then we copy it.
     // If it is not given, we default to 1 (scalar mode).
@@ -277,8 +278,8 @@ fn expand_with_mode(
     let l = Lit { kind, symbol, suffix: None };
     let t = Token::new(TokenKind::Literal(l), Span::default());
     let comma = Token::new(TokenKind::Comma, Span::default());
-    ts.push(TokenTree::Token(t, Spacing::Joint));
-    ts.push(TokenTree::Token(comma, Spacing::Alone));
+    ts.push((t, Spacing::Joint));
+    ts.push((comma, Spacing::Alone));
 
     for t in meta_item_vec.clone()[start_position..].iter() {
         meta_item_inner_to_ts(t, &mut ts);
@@ -288,12 +289,11 @@ fn expand_with_mode(
         // We don't want users to provide a return activity if the function doesn't return anything.
         // For simplicity, we just add a dummy token to the end of the list.
         let t = Token::new(TokenKind::Ident(sym::None, IdentKind::Normal), Span::default());
-        ts.push(TokenTree::Token(t, Spacing::Joint));
-        ts.push(TokenTree::Token(comma, Spacing::Alone));
-    }
-    // We remove the last, trailing comma.
-    ts.pop();
-    let ts = TokenStream::from_iter(ts);
+        ts.push((t, Spacing::Joint));
+        ts.push((comma, Spacing::Alone));
+        }
+        // We remove the last, trailing comma.
+        ts.pop();
 
     let span = ecx.with_def_site_ctxt(expand_span);
 
@@ -308,24 +308,23 @@ fn expand_with_mode(
 
     let d_fn = ecx.item_fn(d_sig, d_ident, generics, Some(d_body));
 
-    let ts2 = vec![TokenTree::Token(
-        Token::new(TokenKind::Ident(sym::never, IdentKind::Normal), span),
-        Spacing::Joint,
-    )];
-    let never_arg = ast::DelimArgs {
-        dspan: DelimSpan::from_single(span),
-        delim: ast::token::Delimiter::Parenthesis,
-        tokens: TokenStream::from_iter(ts2),
-    };
-    let inline_item = ast::AttrItem {
-        unsafety: ast::Safety::Default,
-        path: ast::Path::from_ident(Ident::with_dummy_span(sym::inline)),
-        args: ast::AttrArgs::Delimited(never_arg),
-        span: DUMMY_SP,
-    };
-    let inline_never_attr = Box::new(ast::NormalAttr { item: inline_item, tokens: None });
-    let new_id = ecx.sess.psess.attr_id_generator.mk_attr_id();
-    let inline_never = outer_normal_attr(&inline_never_attr, new_id, span);
+        let never_arg = ast::DelimArgs {
+            dspan: DelimSpan::from_single(span),
+            delim: ast::token::Delimiter::Parenthesis,
+            tokens: ArenaTokenStream::from_token(
+                Token::new(TokenKind::Ident(sym::never, IdentKind::Normal), span),
+                Spacing::Joint,
+            ),
+        };
+        let inline_item = ast::AttrItem {
+            unsafety: ast::Safety::Default,
+            path: ast::Path::from_ident(Ident::with_dummy_span(sym::inline)),
+            args: ast::AttrArgs::Delimited(never_arg),
+            span: DUMMY_SP,
+        };
+        let inline_never_attr = Box::new(ast::NormalAttr { item: inline_item, tokens: None });
+        let new_id = ecx.sess.psess.attr_id_generator.mk_attr_id();
+        let inline_never = outer_normal_attr(&inline_never_attr, new_id, span);
 
     let mut has_inline_never = false;
     let attrs = match &mut item {
@@ -362,7 +361,7 @@ fn expand_with_mode(
     rustc_ad_attr.item.args = rustc_ast::AttrArgs::Delimited(rustc_ast::DelimArgs {
         dspan: DelimSpan::dummy(),
         delim: rustc_ast::token::Delimiter::Parenthesis,
-        tokens: ts,
+        tokens: ArenaTokenStream::from_token_vec(ts),
     });
 
     let new_id = ecx.sess.psess.attr_id_generator.mk_attr_id();
