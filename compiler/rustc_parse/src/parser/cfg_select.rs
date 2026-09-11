@@ -1,4 +1,3 @@
-use rustc_ast::token;
 use rustc_ast::tokenarena::ArenaTokenTree;
 use rustc_ast::tokenstream::{TokenStream, TokenTree};
 use rustc_ast::{classify, token};
@@ -23,7 +22,6 @@ impl<'a> Parser<'a> {
                         TokenTree::Delimited(_, _, _, tts) => tts,
                     });
                 }
-                _ => unreachable!(),
             }
         }
         let attrs = AttrWrapper::empty(); // FIXME expressions with attributes can be supported here

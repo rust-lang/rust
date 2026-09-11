@@ -159,12 +159,13 @@ impl Attribute {
                     .tokens
                     .as_ref()
                     .unwrap_or_else(|| panic!("attribute is missing tokens: {self:?}"))
-                    .to_attr_token_stream()
-                    .to_token_trees()
+                    .to_token_stream()
+                    .iter()
                 {
                     arena.push_token_tree(&token_tree);
                 }
             }
+            AttrKind::Generated(ref generated) => generated.append_token_trees_to(&mut vec![]),
             // Empty tokens here ensures synthetic attributes are invisible to proc macros.
             AttrKind::Synthetic(..) => {}
             AttrKind::DocComment(comment_kind, data) => arena.push_token_alone(Token::new(

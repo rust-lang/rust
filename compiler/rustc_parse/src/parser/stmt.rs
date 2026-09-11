@@ -369,7 +369,7 @@ impl<'a> Parser<'a> {
         let init_wrapped = self
             .tree_look_ahead(2, |tree| match tree {
                 ArenaTokenTree::Token(tok, _) => tok.is_keyword(kw::Else),
-                ArenaTokenTree::DelimitedStart(..) | ArenaTokenTree::DelimitedEnd => false,
+                ArenaTokenTree::DelimitedStart(..) => false,
             })
             .unwrap_or(false);
 
