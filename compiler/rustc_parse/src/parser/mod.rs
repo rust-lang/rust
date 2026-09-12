@@ -29,9 +29,9 @@ pub use path::PathStyle;
 use rustc_ast::token::{
     self, Case, IdentKind, InvisibleOrigin, MetaVarKind, NtExprKind, NtPatKind, Token, TokenKind,
 };
-use rustc_ast::tokenarena::{ArenaTokenStream, ArenaTokenTree};
+use rustc_ast::tokenarena::{ArenaTokenStream, ArenaTokenStreamBuilder, ArenaTokenTree};
 use rustc_ast::tokenstream::{
-    ParserRange, ParserReplacement, Spacing, TokenCursor, TokenStream, TokenTree, WithTokens,
+    ParserRange, ParserReplacement, Spacing, TokenCursor, TokenTree, WithTokens,
 };
 use rustc_ast::{
     self as ast, AnonConst, AttrArgs, AttrId, BinOpKind, ByRef, Const, CoroutineKind,
@@ -736,10 +736,8 @@ impl<'a> Parser<'a> {
 
         self.is_keyword_ahead(0, &[kw::Const])
             && self.look_ahead(1, |t| match t.uninterpolate().kind {
-                token::Ident(
-                    kw::Move | kw::Use | kw::Static,
-                    IdentKind::Normal | IdentKind::ForcedKeyword,
-                )
+
+                token::Ident(kw::Move | kw::Use | kw::Static, IdentKind::Normal | IdentKind::ForcedKeyword,)
                 | token::OrOr
                 | token::Or => true,
                 _ => false,
@@ -1477,18 +1475,18 @@ impl<'a> Parser<'a> {
         self.token_cursor.clone_enclosing_delim()
     }
 
-    pub fn parse_tokens(&mut self) -> TokenStream {
-        let mut result = Vec::new();
+    pub fn parse_tokens(&mut self) -> ArenaTokenStream {
+        let mut builder = ArenaTokenStreamBuilder::default();
         loop {
             if self.token.kind.is_close_delim_or_eof() {
                 break;
             } else {
-                result.push(self.parse_token_tree());
+                builder.push_token_tree(
+                    &self.parse_token_tree().to_token_tree(&self.token_cursor.stream),
+                );
             }
         }
-        TokenStream::new(
-            result.into_iter().map(|tt| tt.to_token_tree(&self.token_cursor.stream)).collect(),
-        )
+        builder.finish()
     }
 
     /// Evaluates the closure with restrictions in place.
