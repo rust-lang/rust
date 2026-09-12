@@ -569,10 +569,10 @@ fn expand_macro_attr(
             let id = cx.current_expansion.id;
             let tts = transcribe(psess, &named_matches, rhs, *rhs_span, transparency, id)
                 .map_err(|e| e.emit_err())?;
+            let tts = ArenaTokenStream::from_stream(&tts);
 
             if cx.trace_macros() {
-                let msg =
-                    format!("to `{}`", pprust::tts_to_string(&ArenaTokenStream::from_stream(&tts)));
+                let msg = format!("to `{}`", pprust::tts_to_string(&tts));
                 trace_macros_note(&mut cx.expansions, sp, msg);
             }
 
