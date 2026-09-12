@@ -238,7 +238,7 @@ pub struct Parser<'a> {
     current_closure: Option<ClosureSpans> = None,
     /// Whether the parser is allowed to do recovery.
     /// This is disabled when parsing macro arguments, see #103534
-    recovery: Recovery = Recovery::Allowed,
+    pub recovery: Recovery = Recovery::Allowed,
     /// Whether we're parsing a function body.
     in_fn_body: bool = false,
     /// Whether we have detected a missing semicolon in function body.
@@ -736,21 +736,23 @@ impl<'a> Parser<'a> {
 
         self.is_keyword_ahead(0, &[kw::Const])
             && self.look_ahead(1, |t| match t.uninterpolate().kind {
-
-            token::Ident(kw::Move | kw::Use | kw::Static, IdentKind::Normal | IdentKind::ForcedKeyword,)
-            | token::OrOr
-            | token::Or => true,
-            _ => false,
-        })
+                token::Ident(
+                    kw::Move | kw::Use | kw::Static,
+                    IdentKind::Normal | IdentKind::ForcedKeyword,
+                )
+                | token::OrOr
+                | token::Or => true,
+                _ => false,
+            })
     }
 
     fn check_inline_const(&self, dist: usize) -> bool {
         self.is_keyword_ahead(dist, &[kw::Const])
             && self.look_ahead(dist + 1, |t| match &t.kind {
-            token::OpenBrace => true,
-            token::OpenInvisible(InvisibleOrigin::MetaVar(MetaVarKind::Block)) => true,
-            _ => false,
-        })
+                token::OpenBrace => true,
+                token::OpenInvisible(InvisibleOrigin::MetaVar(MetaVarKind::Block)) => true,
+                _ => false,
+            })
     }
 
     /// Checks to see if the next token is either `+` or `+=`.
@@ -1259,7 +1261,7 @@ impl<'a> Parser<'a> {
         } else {
             None
         }
-            .map(|(kind, span)| CoroutineMarker::new(kind, span))
+        .map(|(kind, span)| CoroutineMarker::new(kind, span))
     }
 
     /// Parses fn unsafety: `unsafe`, `safe` or nothing.
@@ -1410,7 +1412,10 @@ impl<'a> Parser<'a> {
             DelimArgs {
                 dspan: data.span,
                 delim: data.delimiter,
-                tokens: ArenaTokenStream::separate_delimited_inner(bounds, &self.token_cursor.stream),
+                tokens: ArenaTokenStream::separate_delimited_inner(
+                    bounds,
+                    &self.token_cursor.stream,
+                ),
             }
         })
     }
