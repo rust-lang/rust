@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::fmt;
 use std::sync::Arc;
 
 use rustc_data_structures::stable_hash::{StableHash, StableHashCtxt, StableHasher};
@@ -7,7 +8,11 @@ use rustc_macros::{Decodable, Encodable, StableHash};
 use rustc_span::Span;
 
 use crate::token::{Delimiter, Token, TokenKind};
-use crate::tokenstream::{DelimSpacing, DelimSpan, Spacing, TokenStream, TokenTree};
+use crate::tokenstream::{
+    ConfigureFn, DelimSpacing, DelimSpan, FlatToken, LazyTokenStream, Spacing, TokenStream,
+    TokenTree,
+};
+use crate::{Attribute, HasTokens};
 
 /// Part of a `TokenArena`.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Encodable, Decodable)]
@@ -121,6 +126,10 @@ impl ArenaTokenStreamBuilder {
         }
     }
 
+    pub fn push_token_stream(&mut self, stream: &TokenStream) {
+        self.fill(stream);
+    }
+
     pub fn start_delimited(&mut self) -> OpenDelimited {
         let index = self.length();
         let parent = self.current_delimited_sequence.replace(index);
@@ -151,9 +160,119 @@ impl ArenaTokenStreamBuilder {
         }
     }
 
+    /// Close a delimited sequence that was never properly closed, as an *empty* sequence.
+    /// Any trees that were pushed after it was opened become its following siblings.
+    /// `open` has to be the innermost currently open delimited sequence.
+    pub fn close_unclosed_delimited_as_empty(
+        &mut self,
+        open: OpenDelimited,
+        delimited_data: DelimitedData,
+    ) {
+        assert_eq!(self.current_delimited_sequence, Some(open.start));
+        let parent = match &mut self.tokens[open.start] {
+            ArenaTokenTree::Token(..) => {
+                unreachable!("Called close_unclosed_delimited_as_empty on a token");
+            }
+            ArenaTokenTree::DelimitedStart(bounds, data) => {
+                bounds.length = 1;
+                *data = delimited_data;
+                bounds.parent
+            }
+        };
+        self.current_delimited_sequence = parent.map(|v| v as usize);
+
+        // The direct children of the sequence now belong to its parent.
+        let start = open.start as u32;
+        for tree in &mut self.tokens[open.start + 1..] {
+            if let ArenaTokenTree::DelimitedStart(bounds, _) = tree
+                && bounds.parent == Some(start)
+            {
+                bounds.parent = parent;
+            }
+        }
+    }
+
+    /// Pops the last tree of the builder, if it is a token that is a sibling of the tree at
+    /// index `first_sibling` (i.e. it is not nested inside of a delimited sequence that starts
+    /// at or after `first_sibling`).
+    /// All delimited sequences starting at or after `first_sibling` have to be closed.
+    pub fn pop_last_sibling_token(&mut self, first_sibling: usize) -> Option<(Token, Spacing)> {
+        let last = self.tokens.len().checked_sub(1)?;
+        let mut index = first_sibling;
+        while index < last {
+            index = match &self.tokens[index] {
+                ArenaTokenTree::Token(..) => index + 1,
+                ArenaTokenTree::DelimitedStart(bounds, _) => bounds.index_of_next_token_tree(),
+            };
+        }
+        if index != last {
+            // The last element is nested inside of a delimited sequence.
+            return None;
+        }
+        let ArenaTokenTree::Token(token, spacing) = self.tokens[last] else { return None };
+        self.tokens.pop();
+        Some((token, spacing))
+    }
+
     pub fn empty_delimited(&mut self, delimited_data: DelimitedData) {
         let start = self.start_delimited();
         self.close_delimited(start, delimited_data);
+    }
+
+    /// Insert trees from `builder` at the start of a delimited sequence specified by
+    /// `bounds`.
+    pub fn insert_at_start_of_delimited(
+        &mut self,
+        bounds: DelimitedBounds,
+        builder: ArenaTokenStreamBuilder,
+    ) {
+        let start = bounds.start as usize;
+        let Some(ArenaTokenTree::DelimitedStart(..)) = self.get_innermost_elem_at(start) else {
+            panic!("insert_at_start_of_delimited called with invalid bounds");
+        };
+        // Insert the trees
+        let inserted_len = builder.tokens.len() as u32;
+        let after_insertion = bounds.start + 1 + inserted_len;
+        self.tokens.splice(start + 1..start + 1, builder.tokens);
+
+        // Fix-up the start indices and parents after what was inserted
+        for tree in &mut self.tokens[after_insertion as usize..] {
+            match tree {
+                ArenaTokenTree::Token(_, _) => {}
+                ArenaTokenTree::DelimitedStart(b, _) => {
+                    b.start += inserted_len;
+                    b.parent =
+                        b.parent.map(|p| if p > start as u32 { p + inserted_len } else { p });
+                }
+            }
+        }
+
+        // Fix-up the length of trees before what was inserted, including the current delimited
+        // sequence.
+        // FIXME: do not iterate all the way to the beginning of the builder, we can probably stop
+        // sooner.
+        for tree in self.tokens[..start + 1].iter_mut().rev() {
+            match tree {
+                ArenaTokenTree::Token(_, _) => {}
+                ArenaTokenTree::DelimitedStart(b, _) => {
+                    if b.index_of_next_token_tree() > start {
+                        b.length += inserted_len;
+                    }
+                }
+            }
+        }
+
+        // Fix-up the start indices and parents in what was inserted
+        let offset = bounds.start + 1;
+        for tree in &mut self.tokens[start + 1..after_insertion as usize] {
+            match tree {
+                ArenaTokenTree::Token(_, _) => {}
+                ArenaTokenTree::DelimitedStart(b, _) => {
+                    b.start += offset;
+                    b.parent = b.parent.map(|p| p + offset);
+                }
+            }
+        }
     }
 
     pub fn get_innermost_elem_at(&self, index: usize) -> Option<&ArenaTokenTree> {
@@ -222,6 +341,13 @@ impl ArenaTokenStream {
         };
         arena.fill(stream);
         arena.finish()
+    }
+
+    pub fn from_ast(node: &(impl HasTokens + fmt::Debug)) -> Self {
+        let tokens = node.tokens().unwrap_or_else(|| panic!("missing tokens for node: {:?}", node));
+        let mut builder = ArenaTokenStreamBuilder::default();
+        attrs_and_tokens_to_token_trees_arena(node.attrs(), tokens, &mut |_| true, &mut builder, 0);
+        builder.finish()
     }
 
     pub fn to_token_stream(&self) -> TokenStream {
@@ -300,6 +426,199 @@ impl ArenaTokenStream {
     /// Does not recurse into delimited sequences.
     pub fn iter_top_level_trees(&self) -> ArenaTokenTreeIter<'_> {
         ArenaTokenTreeIter::new_top_level(self)
+    }
+}
+
+/// Converts a flattened iterator of tokens (including open and close delimiter tokens) into a
+/// sequence of `TokenTree` (appended to `res`), creating a `TokenTree::Delimited` for each
+/// matching pair of open and close delims. Any `FlatToken::AttrsTarget` element will only be
+/// appended if `configure` succeeds, and `configure` can also modify any such element.
+pub fn append_flat_tokens_as_token_trees_to_arena(
+    iter: impl Iterator<Item = FlatToken>,
+    break_last_token: u32,
+    configure: &mut ConfigureFn<'_>,
+    builder: &mut ArenaTokenStreamBuilder,
+) {
+    // Index of the first tree appended by this function.
+    let start = builder.length();
+    // Stack of the delimited sequences that are currently open, together with the delimiter,
+    // span and spacing of their open delimiter token.
+    let mut stack: Vec<(OpenDelimited, Delimiter, Span, Spacing)> = vec![];
+    for flat_token in iter {
+        match flat_token {
+            FlatToken::Token((token @ Token { kind, span }, spacing)) => {
+                if let Some(delim) = kind.open_delim() {
+                    let group = builder.start_delimited();
+                    stack.push((group, delim, span, spacing));
+                } else if let Some(delim) = kind.close_delim() {
+                    // If there's no matching opening delimiter, the token stream is malformed,
+                    // likely due to an improper delimiter position in the source code. It's not
+                    // delimiter mismatch, and lexer can not detect it, so we just ignore it here.
+                    let Some((group, open_delim, open_sp, open_spacing)) = stack.pop() else {
+                        return;
+                    };
+                    assert!(
+                        open_delim.eq_ignoring_invisible_origin(&delim),
+                        "Mismatched open/close delims: open={open_delim:?} close={span:?}"
+                    );
+                    builder.close_delimited(
+                        group,
+                        DelimitedData {
+                            span: DelimSpan::from_pair(open_sp, span),
+                            spacing: DelimSpacing::new(open_spacing, spacing),
+                            delimiter: delim,
+                        },
+                    );
+                } else {
+                    builder.push_token(token, spacing);
+                }
+            }
+            FlatToken::AttrsTarget(mut target) => {
+                if configure(&mut target) {
+                    let target_start = builder.length();
+                    attrs_and_tokens_to_token_trees_arena(
+                        &target.attrs,
+                        &target.tokens,
+                        configure,
+                        builder,
+                        target_start,
+                    );
+                }
+            }
+            FlatToken::Empty => {}
+        }
+    }
+
+    // If some delimiters were opened but never closed, the token stream is malformed. Close them
+    // as empty delimited sequences (innermost first), so that the builder stays consistent; the
+    // tokens that followed the open delimiters become their siblings.
+    while let Some((group, delim, open_sp, open_spacing)) = stack.pop() {
+        builder.close_unclosed_delimited_as_empty(
+            group,
+            DelimitedData {
+                span: DelimSpan::from_single(open_sp),
+                spacing: DelimSpacing::new(open_spacing, open_spacing),
+                delimiter: delim,
+            },
+        );
+    }
+
+    if break_last_token > 0 {
+        // The last tree appended by this function has to be a token, and not a delimited
+        // sequence (whose last arena element might also be a token).
+        let Some((last_token, spacing)) = builder.pop_last_sibling_token(start) else {
+            panic!(
+                "Unexpected last token tree, expected a token: {:?}",
+                builder.get_innermost_elem_at(builder.length().wrapping_sub(1))
+            )
+        };
+        let (unglued, _) = last_token.kind.break_two_token_op(break_last_token).unwrap();
+
+        // Tokens are always ASCII chars, so we can use byte arithmetic here.
+        let mut first_span = last_token.span.shrink_to_lo();
+        first_span = first_span.with_hi(first_span.lo() + rustc_span::BytePos(break_last_token));
+
+        builder.push_token(Token::new(unglued, first_span), spacing);
+    }
+}
+
+// Converts multiple attributes and the tokens for a target AST node into token trees, and appends
+// them to `res`.
+//
+// Example: if the AST node is "fn f() { blah(); }", then:
+// - Simple if no attributes are present, e.g. "fn f() { blah(); }"
+// - Simple if only outer attribute are present, e.g. "#[outer1] #[outer2] fn f() { blah(); }"
+// - Trickier if inner attributes are present, because they must be moved within the AST node's
+//   tokens, e.g. "#[outer] fn f() { #![inner] blah() }"
+pub fn attrs_and_tokens_to_token_trees_arena(
+    attrs: &[Attribute],
+    target_tokens: &LazyTokenStream,
+    configure: &mut ConfigureFn<'_>,
+    builder: &mut ArenaTokenStreamBuilder,
+    start: usize,
+) {
+    let idx = attrs.partition_point(|attr| matches!(attr.style, crate::AttrStyle::Outer));
+    let (outer_attrs, inner_attrs) = attrs.split_at(idx);
+
+    // Add outer attribute tokens.
+    for attr in outer_attrs {
+        attr.push_token_trees(builder);
+    }
+
+    // Add target AST node tokens.
+    target_tokens.append_configured_token_trees_to2(configure, builder);
+
+    // Insert inner attribute tokens.
+    if !inner_attrs.is_empty() {
+        if let Some(bounds) = get_insertion_point(inner_attrs, start, builder.tokens.len(), builder)
+        {
+            // FIXME: implement this in a more efficient way
+            let mut inner = ArenaTokenStreamBuilder::default();
+            for attribute in inner_attrs {
+                attribute.push_token_trees(&mut inner);
+            }
+            builder.insert_at_start_of_delimited(bounds, inner);
+        } else {
+            panic!("Failed to find trailing delimited group in: {builder:?}");
+        }
+    }
+
+    // Inner attributes are only supported on blocks, functions, impls, and
+    // modules. All of these have their inner attributes placed at the
+    // beginning of the rightmost outermost braced group:
+    // e.g. `fn foo() { #![my_attr] }`. (Note: the braces may be within
+    // invisible delimiters.)
+    //
+    // Therefore, we can insert them back into the right location without
+    // needing to do any extra position tracking.
+    //
+    // Note: Outline modules are an exception - they can have attributes like
+    // `#![my_attr]` at the start of a file. Support for custom attributes in
+    // this position is not properly implemented - we always synthesize fake
+    // tokens, so we never reach this code.
+    fn get_insertion_point(
+        inner_attrs: &[Attribute],
+        start: usize,
+        end: usize,
+        builder: &ArenaTokenStreamBuilder,
+    ) -> Option<DelimitedBounds> {
+        let is_top_level =
+            |bounds: &DelimitedBounds| bounds.parent.map(|p| p < start as u32).unwrap_or(true);
+
+        // We need to iterate backwards, only in the range given to us
+        for tree in builder.tokens[start..end].iter().rev() {
+            // We need to find only the "top-level" trees in the given range
+            // We recognize those by them either having no parent, or having a parent that is outside
+            // the range.
+            if let ArenaTokenTree::DelimitedStart(
+                bounds,
+                DelimitedData { delimiter: Delimiter::Brace, .. },
+            ) = tree
+            {
+                if !is_top_level(bounds) {
+                    continue;
+                }
+                // Found it: the rightmost, outermost braced group.
+                return Some(*bounds);
+            } else if let ArenaTokenTree::DelimitedStart(
+                bounds,
+                DelimitedData { delimiter: Delimiter::Invisible(_), .. },
+            ) = tree
+            {
+                if !is_top_level(bounds) {
+                    continue;
+                }
+                // Recurse inside invisible delimiters.
+                // We iterate from the first tree inside of this delimited sequence
+                let end = bounds.index_of_next_token_tree();
+                if let Some(bounds) =
+                    get_insertion_point(inner_attrs, bounds.start() + 1, end, builder)
+                {
+                    return Some(bounds);
+                }
+            }
+        }
+        None
     }
 }
 

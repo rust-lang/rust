@@ -20,7 +20,10 @@ use thin_vec::ThinVec;
 use crate::ast::AttrStyle;
 use crate::ast_traits::HasTokens;
 use crate::token::{self, Delimiter, Token, TokenKind};
-use crate::tokenarena::{ArenaTokenStream, ArenaTokenTree, DelimitedBounds, DelimitedData};
+use crate::tokenarena::{
+    ArenaTokenStream, ArenaTokenStreamBuilder, ArenaTokenTree, DelimitedBounds, DelimitedData,
+    append_flat_tokens_as_token_trees_to_arena,
+};
 use crate::{AttrVec, Attribute};
 
 #[cfg(test)]
@@ -146,6 +149,18 @@ impl LazyTokenStream {
     pub fn append_token_trees_to(&self, res: &mut Vec<TokenTree>) {
         self.0.append_token_trees_to(&mut keep_all, res);
     }
+
+    pub fn append_token_trees_to2(&self, res: &mut ArenaTokenStreamBuilder) {
+        self.0.append_token_trees_to2(&mut keep_all, res);
+    }
+
+    pub(crate) fn append_configured_token_trees_to2(
+        &self,
+        configure: &mut ConfigureFn<'_>,
+        res: &mut ArenaTokenStreamBuilder,
+    ) {
+        self.0.append_token_trees_to2(configure, res);
+    }
 }
 
 impl fmt::Debug for LazyTokenStream {
@@ -248,7 +263,7 @@ enum LazyTokenStreamInner {
 
 /// Fn type used to do (or not do) `cfg` expansion. It can modify attributes. The return value
 /// indicates if the target should be retained. Any children of discarded targets are skipped.
-type ConfigureFn<'a> = dyn FnMut(&mut AttrsTarget) -> bool + 'a;
+pub type ConfigureFn<'a> = dyn FnMut(&mut AttrsTarget) -> bool + 'a;
 
 /// A `ConfigureFn` that keeps the target, i.e. the node and its tokens.
 fn keep_all(_: &mut AttrsTarget) -> bool {
@@ -351,6 +366,100 @@ impl LazyTokenStreamInner {
             }
         }
     }
+
+    fn append_token_trees_to2(
+        &self,
+        configure: &mut ConfigureFn<'_>,
+        res: &mut ArenaTokenStreamBuilder,
+    ) {
+        match self {
+            LazyTokenStreamInner::Direct(stream) => res.push_token_stream(stream),
+            LazyTokenStreamInner::Pending {
+                start_token,
+                cursor_snapshot,
+                num_calls,
+                break_last_token,
+                node_replacements,
+            } => {
+                // The token produced by the final call to `{,inlined_}next_and_bump` was not
+                // actually consumed by the callback. The combination of chaining the
+                // initial token and using `take` produces the desired result - we
+                // produce an empty `TokenStream` if no calls were made, and omit the
+                // final token otherwise.
+                let mut cursor_snapshot = cursor_snapshot.clone();
+                let tokens = iter::once(FlatToken::Token(*start_token))
+                    .chain(iter::repeat_with(|| FlatToken::Token(cursor_snapshot.next_and_bump())))
+                    .take(*num_calls as usize);
+                if node_replacements.is_empty() {
+                    append_flat_tokens_as_token_trees_to_arena(
+                        tokens,
+                        *break_last_token,
+                        configure,
+                        res,
+                    );
+                } else {
+                    let mut tokens: Vec<_> = tokens.collect();
+                    let mut node_replacements = node_replacements.to_vec();
+                    node_replacements.sort_by_key(|(range, _)| range.0.start);
+
+                    #[cfg(debug_assertions)]
+                    for [(node_range, tokens), (next_node_range, next_tokens)] in
+                        node_replacements.array_windows()
+                    {
+                        assert!(
+                            node_range.0.end <= next_node_range.0.start
+                                || node_range.0.end >= next_node_range.0.end,
+                            "Node ranges should be disjoint or nested: ({:?}, {:?}) ({:?}, {:?})",
+                            node_range,
+                            tokens,
+                            next_node_range,
+                            next_tokens,
+                        );
+                    }
+
+                    // Process the replace ranges, starting from the highest start
+                    // position and working our way back. If have tokens like:
+                    //
+                    // `#[cfg(FALSE)] struct Foo { #[cfg(FALSE)] field: bool }`
+                    //
+                    // Then we will generate replace ranges for both
+                    // the `#[cfg(FALSE)] field: bool` and the entire
+                    // `#[cfg(FALSE)] struct Foo { #[cfg(FALSE)] field: bool }`
+                    //
+                    // By starting processing from the replace range with the greatest
+                    // start position, we ensure that any (outer) replace range which
+                    // encloses another (inner) replace range will fully overwrite the
+                    // inner range's replacement.
+                    for (node_range, target) in node_replacements.into_iter().rev() {
+                        assert!(
+                            !node_range.0.is_empty(),
+                            "Cannot replace an empty node range: {:?}",
+                            node_range.0
+                        );
+
+                        // Replace the tokens in range with zero or one `FlatToken::AttrsTarget`s,
+                        // plus enough `FlatToken::Empty`s to fill up the rest of the range. This
+                        // keeps the total length of `tokens` constant throughout the replacement
+                        // process, allowing us to do all replacements without adjusting indices.
+                        let target_len = target.is_some() as usize;
+                        tokens.splice(
+                            (node_range.0.start as usize)..(node_range.0.end as usize),
+                            target.into_iter().map(|target| FlatToken::AttrsTarget(target)).chain(
+                                iter::repeat(FlatToken::Empty)
+                                    .take(node_range.0.len() - target_len),
+                            ),
+                        );
+                    }
+                    append_flat_tokens_as_token_trees_to_arena(
+                        tokens.into_iter(),
+                        *break_last_token,
+                        configure,
+                        res,
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// A helper struct used when building a `TokenStream` from
@@ -359,7 +468,7 @@ impl LazyTokenStreamInner {
 /// is then 'parsed' to build up a `TokenStream` with nested
 /// `TokenTree::Delimited` tokens.
 #[derive(Debug, Clone)]
-enum FlatToken {
+pub enum FlatToken {
     /// A token. Holds both delimiter (e.g. '{' and '}') and non-delimiter tokens.
     Token((Token, Spacing)),
     /// Holds the `AttrsTarget` for an AST node. The `AttrsTarget` is expanded directly into the
