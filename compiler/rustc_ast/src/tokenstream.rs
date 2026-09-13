@@ -373,7 +373,7 @@ impl LazyTokenStreamInner {
         res: &mut ArenaTokenStreamBuilder,
     ) {
         match self {
-            LazyTokenStreamInner::Direct(stream) => res.push_token_stream(stream),
+            LazyTokenStreamInner::Direct(stream) => res.push_token_stream(&stream),
             LazyTokenStreamInner::Pending {
                 start_token,
                 cursor_snapshot,

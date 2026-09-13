@@ -30,9 +30,7 @@ use rustc_ast::token::{
     self, Case, IdentKind, InvisibleOrigin, MetaVarKind, NtExprKind, NtPatKind, Token, TokenKind,
 };
 use rustc_ast::tokenarena::{ArenaTokenStream, ArenaTokenStreamBuilder, ArenaTokenTree};
-use rustc_ast::tokenstream::{
-    ParserRange, ParserReplacement, Spacing, TokenCursor, TokenTree, WithTokens,
-};
+use rustc_ast::tokenstream::{ParserRange, ParserReplacement, Spacing, TokenCursor, WithTokens};
 use rustc_ast::{
     self as ast, AnonConst, AttrArgs, AttrId, BinOpKind, ByRef, Const, CoroutineKind,
     CoroutineMarker, DUMMY_NODE_ID, DelimArgs, Expr, ExprKind, Extern, HasTokens, ImplRestriction,
@@ -1481,7 +1479,7 @@ impl<'a> Parser<'a> {
             if self.token.kind.is_close_delim_or_eof() {
                 break;
             } else {
-                builder.push_token_tree_arena(&self.parse_token_tree(), &self.token_cursor.stream);
+                builder.push_token_tree(&self.parse_token_tree(), &self.token_cursor.stream);
             }
         }
         builder.finish()
@@ -1868,7 +1866,7 @@ impl<'a> Parser<'a> {
 // smaller.
 #[derive(Clone, Debug)]
 pub enum ParseNtResult {
-    Tt(TokenTree),
+    Tt(ArenaTokenTree, ArenaTokenStream),
     Ident(Ident, IdentKind),
     Lifetime(Ident, IdentKind),
     Item(Box<ast::Item>),
