@@ -559,8 +559,6 @@ fn append_flat_tokens_as_token_trees_to(
             panic!("Unexpected last token {last_token:?}")
         }
     }
-
-    *res = stack_top.inner;
 }
 
 // Converts multiple attributes and the tokens for a target AST node into token trees, and appends
