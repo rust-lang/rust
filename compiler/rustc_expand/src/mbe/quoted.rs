@@ -1,6 +1,6 @@
 use rustc_ast::token::{self, Delimiter, IdentKind, NonterminalKind, Token};
 use rustc_ast::tokenarena::ArenaTokenTree;
-use rustc_ast::tokenstream::{DelimSpacing, DelimSpan, TokenStream};
+use rustc_ast::tokenstream::{DelimSpacing, DelimSpan};
 use rustc_ast_pretty::pprust;
 use rustc_errors::Applicability;
 use rustc_feature::Features;
@@ -229,13 +229,8 @@ fn parse_tree(
             let ArenaTokenTree::DelimitedStart(bounds, data) = parser.parse_token_tree() else {
                 unreachable!()
             };
-            let stream = parser
-                .token_stream()
-                .iter_delimited(&bounds)
-                .map(|tt| tt.to_token_tree(parser.token_stream()))
-                .collect();
-            let stream = TokenStream::new(stream);
-            match MetaVarExpr::parse(&stream, data.span.entire(), &sess.psess) {
+            let stream = parser.token_stream().iter_delimited(&bounds);
+            match MetaVarExpr::parse(stream, data.span.entire(), &sess.psess) {
                 Err(err) => {
                     err.emit();
                     // Returns early the same read `$` to avoid spanning
