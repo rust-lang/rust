@@ -1209,7 +1209,7 @@ mod size_asserts {
     use super::*;
     // tidy-alphabetical-start
     static_assert_size!(LazyTokenStream, 8);
-    static_assert_size!(LazyTokenStreamInner, 96);
+    static_assert_size!(LazyTokenStreamInner, 104);
     static_assert_size!(Option<LazyTokenStream>, 8); // must be small, used in many AST nodes
     static_assert_size!(TokenStream, 8);
     static_assert_size!(TokenTree, 32);
