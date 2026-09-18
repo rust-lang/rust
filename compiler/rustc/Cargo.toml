@@ -28,7 +28,7 @@ wasi = "=0.14.2"
 
 
 [dependencies.tikv-jemalloc-sys]
-version = "0.6.1"
+version = "0.8.0"
 optional = true
 features = ['override_allocator_on_supported_platforms']
 
