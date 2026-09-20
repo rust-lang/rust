@@ -5,7 +5,7 @@ extern "C" {
     pub type Foo;
 }
 
-//@ is "$.index[?(@.docs=='c_abi')].name" '"Foo"'
+//@ is "$.index[?(@.docs[0].text=='c_abi')].name" '"Foo"'
 //@ is "$.index[?(@.name=='Foo')].inner.extern_type.extern_abi" '{"C": {"unwind": false}}'
 
 extern "Rust" {
