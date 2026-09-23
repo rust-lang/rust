@@ -58,9 +58,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 // Forward to `panic_bounds_check` lang item.
 
                 // First arg: index.
-                let index = ecx.read_immediate(&ecx.eval_operand(index, None)?)?;
+                let index = ecx.eval_operand(index, None)?;
+                let index = ecx.read_immediate(&index)?;
                 // Second arg: len.
-                let len = ecx.read_immediate(&ecx.eval_operand(len, None)?)?;
+                let len = ecx.eval_operand(len, None)?;
+                let len = ecx.read_immediate(&len)?;
 
                 // Call the lang item.
                 let panic_bounds_check = ecx.tcx.lang_items().panic_bounds_check_fn().unwrap();
@@ -77,9 +79,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 // Forward to `panic_misaligned_pointer_dereference` lang item.
 
                 // First arg: required.
-                let required = ecx.read_immediate(&ecx.eval_operand(required, None)?)?;
+                let required = ecx.eval_operand(required, None)?;
+                let required = ecx.read_immediate(&required)?;
                 // Second arg: found.
-                let found = ecx.read_immediate(&ecx.eval_operand(found, None)?)?;
+                let found = ecx.eval_operand(found, None)?;
+                let found = ecx.read_immediate(&found)?;
 
                 // Call the lang item.
                 let panic_misaligned_pointer_dereference =
