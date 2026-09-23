@@ -677,10 +677,12 @@ impl<'a, 'tcx: 'a, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // Consume the remaining arguments and store them in fresh allocations.
         let mut varargs = Vec::new();
         for (fn_arg, _caller_abi) in caller_args {
-            // FIXME: do we have to worry about in-place argument passing?
             let op = fn_arg.copy_fn_arg();
             let mplace = self.allocate(op.layout, MemoryKind::Stack)?;
             self.copy_op(&op, &mplace)?;
+            if let FnArg::InPlace(mplace) = fn_arg {
+                M::protect_in_place_function_argument(self, mplace)?;
+            }
 
             varargs.push(mplace);
         }
