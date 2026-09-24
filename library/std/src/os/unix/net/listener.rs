@@ -1,4 +1,4 @@
-use super::{SocketAddr, UnixStream, sockaddr_un};
+use super::{SockaddrBuf, SocketAddr, UnixStream};
 use crate::macros::rustdoc_skip_body;
 use crate::os::unix::io::{
     AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd, RawFd, unsafe_impl_fd_asrefs,
