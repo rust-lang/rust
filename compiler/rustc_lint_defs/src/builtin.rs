@@ -7,7 +7,7 @@
 //! When removing a lint, make sure to also add a call to `register_removed` in
 //! compiler/rustc_lint/src/lib.rs.
 
-use crate::declare_lint;
+use crate::{ReportInDeps, declare_lint};
 
 pub mod hardwired {
     use super::*;
@@ -199,7 +199,7 @@ declare_lint! {
     pub FORBIDDEN_LINT_GROUPS,
     Warn,
     "applying forbid to lint-groups",
-    @future_incompatible = future_release_error(81670).report_in_deps(true),
+    @future_incompatible = future_release_error(81670, ReportInDeps::Yes),
     // We exempt `FORBIDDEN_LINT_GROUPS` from `-Dwarnings` because it specifically
     // triggers in cases (like #80988) where you have `forbid(warnings)`,
     // and so if we turned that into an error, it'd defeat the purpose of the
@@ -237,7 +237,7 @@ declare_lint! {
     pub ILL_FORMED_ATTRIBUTE_INPUT,
     Deny,
     "ill-formed attribute inputs that were previously accepted and used in practice",
-    @future_incompatible = future_release_error(57571).report_in_deps(true),
+    @future_incompatible = future_release_error(57571, ReportInDeps::Yes),
     crate_level_only,
 }
 
@@ -1347,7 +1347,7 @@ declare_lint! {
     pub PUB_USE_OF_PRIVATE_EXTERN_CRATE,
     Deny,
     "detect public re-exports of private extern crates",
-    @future_incompatible = future_release_error(127909).report_in_deps(true),
+    @future_incompatible = future_release_error(127909, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -1374,7 +1374,7 @@ declare_lint! {
     pub INVALID_TYPE_PARAM_DEFAULT,
     Deny,
     "type parameter default erroneously allowed in invalid location",
-    @future_incompatible = future_release_error(36887).report_in_deps(true),
+    @future_incompatible = future_release_error(36887, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -1510,7 +1510,7 @@ declare_lint! {
     pub PATTERNS_IN_FNS_WITHOUT_BODY,
     Deny,
     "patterns in functions without body were erroneously allowed",
-    @future_incompatible = future_release_error(35203),
+    @future_incompatible = future_release_error(35203, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -1549,7 +1549,7 @@ declare_lint! {
     pub LATE_BOUND_LIFETIME_ARGUMENTS,
     Warn,
     "detects generic lifetime arguments in path segments with late bound lifetime parameters",
-    @future_incompatible = future_release_error(42868),
+    @future_incompatible = future_release_error(42868, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -1586,7 +1586,7 @@ declare_lint! {
     pub COHERENCE_LEAK_CHECK,
     Warn,
     "distinct impls distinguished only by the leak-check code",
-    @future_incompatible = custom_future_incompatible("the behavior may change in a future release", 56105),
+    @future_incompatible = custom_future_incompatible("the behavior may change in a future release", 56105, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -1998,7 +1998,8 @@ declare_lint! {
     @future_incompatible = custom_future_incompatible(
         "once this associated item is added to the standard library, \
          the ambiguity may cause an error or change in behavior!",
-        48919
+        48919,
+        ReportInDeps::No,
     ),
 }
 
@@ -2124,7 +2125,7 @@ declare_lint! {
     pub PROC_MACRO_DERIVE_RESOLUTION_FALLBACK,
     Deny,
     "detects proc macro derives using inaccessible names from parent modules",
-    @future_incompatible = future_release_error(83583).report_in_deps(true),
+    @future_incompatible = future_release_error(83583, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -2224,7 +2225,7 @@ declare_lint! {
     Deny,
     "macro-expanded `macro_export` macros from the current crate \
      cannot be referred to by absolute paths",
-    @future_incompatible = future_release_error(52234).report_in_deps(true),
+    @future_incompatible = future_release_error(52234, ReportInDeps::Yes),
     crate_level_only,
 }
 
@@ -2374,7 +2375,7 @@ declare_lint! {
     pub AMBIGUOUS_ASSOCIATED_ITEMS,
     Deny,
     "ambiguous associated items",
-    @future_incompatible = future_release_error(57644),
+    @future_incompatible = future_release_error(57644, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -2618,7 +2619,7 @@ declare_lint! {
     pub CONST_EVALUATABLE_UNCHECKED,
     Warn,
     "detects a generic constant is used in a type without a emitting a warning",
-    @future_incompatible = future_release_error(76200),
+    @future_incompatible = future_release_error(76200, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -2674,7 +2675,7 @@ declare_lint! {
     pub UNINHABITED_STATIC,
     Deny,
     "uninhabited static",
-    @future_incompatible = future_release_error(74840).report_in_deps(true),
+    @future_incompatible = future_release_error(74840, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -2836,7 +2837,7 @@ declare_lint! {
     pub SELF_CONSTRUCTOR_FROM_OUTER_ITEM,
     Warn,
     "detect unsupported use of `Self` from outer item",
-    @future_incompatible = future_release_error(124186),
+    @future_incompatible = future_release_error(124186, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -2879,7 +2880,7 @@ declare_lint! {
     pub SEMICOLON_IN_EXPRESSIONS_FROM_MACROS,
     Deny,
     "trailing semicolon in macro body used as expression",
-    @future_incompatible = future_release_error(79813).report_in_deps(true),
+    @future_incompatible = future_release_error(79813, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -2940,7 +2941,7 @@ declare_lint! {
     pub SEMICOLON_IN_EXPRESSIONS_FROM_NON_LOCAL_MACROS,
     Warn,
     "trailing semicolon in macro body used as expression",
-    @future_incompatible = future_release_error(79813).report_in_deps(false),
+    @future_incompatible = future_release_error(79813, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -2984,7 +2985,7 @@ declare_lint! {
     pub LEGACY_DERIVE_HELPERS,
     Deny,
     "detects derive helper attributes that are used before they are introduced",
-    @future_incompatible = future_release_error(79202).report_in_deps(true),
+    @future_incompatible = future_release_error(79202, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -3144,7 +3145,7 @@ declare_lint! {
     pub UNSTABLE_SYNTAX_PRE_EXPANSION,
     Warn,
     "unstable syntax can change at any point in the future, causing a hard error!",
-    @future_incompatible = future_release_error(154045),
+    @future_incompatible = future_release_error(154045, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -3635,7 +3636,7 @@ declare_lint! {
     pub UNSUPPORTED_CALLING_CONVENTIONS,
     Warn,
     "use of unsupported calling convention",
-    @future_incompatible = future_release_error(137018).report_in_deps(false),
+    @future_incompatible = future_release_error(137018, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -3676,7 +3677,7 @@ declare_lint! {
     pub UNSUPPORTED_FN_PTR_CALLING_CONVENTIONS,
     Warn,
     "use of unsupported calling convention for function pointer",
-    @future_incompatible = future_release_error(130260).report_in_deps(true),
+    @future_incompatible = future_release_error(130260, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -4180,7 +4181,7 @@ declare_lint! {
     pub INVALID_MACRO_EXPORT_ARGUMENTS,
     Deny,
     "\"invalid_parameter\" isn't a valid argument for `#[macro_export]`",
-    @future_incompatible = future_release_error(57571).report_in_deps(true),
+    @future_incompatible = future_release_error(57571, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -4247,7 +4248,7 @@ declare_lint! {
     pub AMBIGUOUS_DERIVE_HELPERS,
     Warn,
     "detects derive helper attributes that are ambiguous with built-in attributes",
-    @future_incompatible = future_release_error(151276),
+    @future_incompatible = future_release_error(151276, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -4501,7 +4502,7 @@ declare_lint! {
     pub AMBIGUOUS_GLOB_IMPORTS,
     Deny,
     "detects certain glob imports that require reporting an ambiguity error",
-    @future_incompatible = future_release_error(114095).report_in_deps(true),
+    @future_incompatible = future_release_error(114095, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -4571,7 +4572,7 @@ declare_lint! {
     pub AMBIGUOUS_GLOB_IMPORTED_TRAITS,
     Warn,
     "detects uses of ambiguously glob imported traits",
-    @future_incompatible = future_release_error(152822).report_in_deps(false),
+    @future_incompatible = future_release_error(152822, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -4604,7 +4605,7 @@ declare_lint! {
     pub AMBIGUOUS_PANIC_IMPORTS,
     Warn,
     "detects ambiguous core and std panic imports",
-    @future_incompatible = future_release_error(147319).report_in_deps(false),
+    @future_incompatible = future_release_error(147319, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -4651,7 +4652,7 @@ declare_lint! {
     pub AMBIGUOUS_IMPORT_VISIBILITIES,
     Warn,
     "detects certain glob imports that require reporting an ambiguity error",
-    @future_incompatible = future_release_error(149145),
+    @future_incompatible = future_release_error(149145, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -4807,7 +4808,7 @@ declare_lint! {
     pub PRIVATE_MACRO_USE,
     Deny,
     "detects certain macro bindings that should not be re-exported",
-    @future_incompatible = future_release_error(120192).report_in_deps(true),
+    @future_incompatible = future_release_error(120192, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -4869,7 +4870,7 @@ declare_lint! {
     pub UNCOVERED_PARAM_IN_PROJECTION,
     Warn,
     "impl contains type parameters that are not covered",
-    @future_incompatible = future_release_error(124559),
+    @future_incompatible = future_release_error(124559, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -5021,7 +5022,7 @@ declare_lint! {
     pub OUT_OF_SCOPE_MACRO_CALLS,
     Deny,
     "detects out of scope calls to `macro_rules` in key-value attributes",
-    @future_incompatible = future_release_error(124535).report_in_deps(true),
+    @future_incompatible = future_release_error(124535, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -5251,7 +5252,7 @@ declare_lint! {
     pub AARCH64_SOFTFLOAT_NEON,
     Deny,
     "detects code that could be affected by ABI issues on aarch64 softfloat targets",
-    @future_incompatible = future_release_error(134375).report_in_deps(true),
+    @future_incompatible = future_release_error(134375, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -5287,7 +5288,7 @@ declare_lint! {
     pub X86_SOFTFLOAT_SSE,
     Deny,
     "detects code that could be affected by LLVM backend issues on x86 softfloat targets",
-    @future_incompatible = future_release_error(117938).report_in_deps(true),
+    @future_incompatible = future_release_error(117938, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -5364,7 +5365,7 @@ declare_lint! {
     pub REPR_C_ENUMS_LARGER_THAN_INT,
     Warn,
     "repr(C) enums with discriminant values that do not fit into a C int",
-    @future_incompatible = future_release_error(124403).report_in_deps(false),
+    @future_incompatible = future_release_error(124403, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -5407,7 +5408,7 @@ declare_lint! {
     pub VARARGS_WITHOUT_PATTERN,
     Deny,
     "detects usage of `...` arguments without a pattern in non-foreign items",
-    @future_incompatible = future_release_error(145544).report_in_deps(true),
+    @future_incompatible = future_release_error(145544, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -5504,7 +5505,7 @@ declare_lint! {
     pub FLOAT_LITERAL_F32_FALLBACK,
     Warn,
     "detects unsuffixed floating point literals whose type fallback to `f32`",
-    @future_incompatible = future_release_error(154024).report_in_deps(false),
+    @future_incompatible = future_release_error(154024, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -5583,7 +5584,7 @@ declare_lint! {
     pub METHOD_CALL_ON_DIVERGING_INFER_VAR,
     Warn,
     "detects method calls on a result of never-to-any coercion",
-    @future_incompatible = future_release_error(156047).report_in_deps(true),
+    @future_incompatible = future_release_error(156047, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -5637,7 +5638,7 @@ declare_lint! {
     pub RECURSION_DEPTH_EXCEEDING_LIMIT,
     Warn,
     "detects trait solving overflow that only happens with the next solver",
-    @future_incompatible = future_release_error(159228).report_in_deps(false),
+    @future_incompatible = future_release_error(159228, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -5714,7 +5715,7 @@ declare_lint! {
     pub UNSTABLE_IMPORTS,
     Deny,
     "lints on accidentally allowed unstable imports",
-    @future_incompatible = future_release_error(163160).report_in_deps(true),
+    @future_incompatible = future_release_error(163160, ReportInDeps::Yes),
 }
 
 declare_lint! {
@@ -5751,7 +5752,7 @@ declare_lint! {
     pub UNSAFE_PANIC_HANDLERS,
     Warn,
     "detects unsafe functions with the `#[panic_handler]` attribute",
-    @future_incompatible = future_release_error(163263),
+    @future_incompatible = future_release_error(163263, ReportInDeps::No),
 }
 
 declare_lint! {
@@ -5807,7 +5808,7 @@ declare_lint! {
     pub PARTIAL_STACK_PROTECTOR,
     Warn,
     "partial use of stack-protector that was previously accepted and used in practice",
-    @future_incompatible = future_release_error(154613),
+    @future_incompatible = future_release_error(154613, ReportInDeps::No),
     crate_level_only,
 }
 
@@ -5872,5 +5873,5 @@ declare_lint! {
     pub NO_LINK_ATTRIBUTES,
     Deny,
     "detects usage of `#[no_link]` on `extern crate` items",
-    @future_incompatible = future_release_error(164032).report_in_deps(true),
+    @future_incompatible = future_release_error(164032, ReportInDeps::Yes),
 }
