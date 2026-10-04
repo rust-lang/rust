@@ -213,15 +213,6 @@ pub(crate) struct AssertNotLoaded;
 pub(crate) struct AssertLoaded;
 
 #[derive(Diagnostic)]
-#[diag(
-    "failed to delete invalidated or incompatible incremental compilation session directory contents `{$path}`: {$err}"
-)]
-pub(crate) struct DeleteIncompatible {
-    pub path: PathBuf,
-    pub err: std::io::Error,
-}
-
-#[derive(Diagnostic)]
 #[diag("could not load dep-graph from `{$path}`: {$err}")]
 pub(crate) struct LoadDepGraph {
     pub path: PathBuf,

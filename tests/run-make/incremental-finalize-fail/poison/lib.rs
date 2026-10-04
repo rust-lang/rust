@@ -17,7 +17,7 @@ use proc_macro::TokenStream;
 
 #[proc_macro]
 pub fn poison_finalize(_input: TokenStream) -> TokenStream {
-    let incr_dir = std::env::var("POISON_INCR_DIR").expect("POISON_INCR_DIR must be set");
+    let Ok(incr_dir) = std::env::var("POISON_INCR_DIR") else { return TokenStream::new() };
 
     let crate_dir = find_crate_dir(&incr_dir);
     let working_dir = find_working_dir(&crate_dir);

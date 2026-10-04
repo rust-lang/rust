@@ -189,7 +189,8 @@ pub fn setup_dep_graph(
     let (prev_graph, prev_work_products) = match load_result {
         Ok(prev) => prev,
         Err(()) => {
-            invalidate_old_session_dir(sess, &mut incr_comp_session);
+            // Keep the files: if this session fails, a later one can still use them.
+            incr_comp_session.old_session_directory = None;
             Default::default()
         }
     };

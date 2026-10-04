@@ -351,6 +351,10 @@ pub fn finalize_session_directory(sess: &Session, mut incr_comp_session: IncrCom
             sess.dcx().emit_note(diagnostics::Finalize { path: incr_comp_session_dir, err: e });
 
             debug!("finalize_session_directory() - error");
+
+            // Garbage collection would delete the old session directory, which is still the newest
+            // one that the next session can use.
+            return;
         }
     }
 
@@ -358,24 +362,6 @@ pub fn finalize_session_directory(sess: &Session, mut incr_comp_session: IncrCom
     incr_comp_session.old_session_directory = None;
 
     let _ = garbage_collect_session_directories(sess, &incr_comp_session);
-}
-
-pub(crate) fn invalidate_old_session_dir(sess: &Session, incr_comp_session: &mut IncrCompSession) {
-    if let Some(old_incr_comp_session_dir) = incr_comp_session.old_session_directory.take() {
-        let res = try {
-            let sess_dir_iterator = old_incr_comp_session_dir.read_dir()?;
-            for entry in sess_dir_iterator {
-                let entry = entry?;
-                safe_remove_file(&entry.path())?
-            }
-        };
-        if let Err(err) = res {
-            sess.dcx().emit_err(diagnostics::DeleteIncompatible {
-                path: (*old_incr_comp_session_dir).to_owned(),
-                err,
-            });
-        }
-    }
 }
 
 /// Generates unique directory path of the form:
