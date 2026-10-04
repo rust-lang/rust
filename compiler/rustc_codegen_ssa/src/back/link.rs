@@ -67,6 +67,11 @@ use crate::{
     diagnostics,
 };
 
+/// Deletes a file if it exists.
+///
+/// Call this before writing to a temporary file of a codegen unit. A file that an earlier build
+/// left there can be a hard link to a file in the incremental cache. Writing to the existing file
+/// would change the cache.
 pub fn ensure_removed(dcx: DiagCtxtHandle<'_>, path: &Path) {
     if let Err(e) = fs::remove_file(path) {
         if e.kind() != io::ErrorKind::NotFound {

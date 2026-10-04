@@ -63,6 +63,9 @@ fn write_output_file<'ll>(
     verify_llvm_ir: bool,
 ) {
     debug!("write_output_file output={:?} dwo_output={:?}", output, dwo_output);
+    for path in [Some(output), dwo_output].into_iter().flatten() {
+        ensure_removed(dcx, path);
+    }
     let output_c = path_to_c_string(output);
     let dwo_output_c;
     let dwo_output_ptr = if let Some(dwo_output) = dwo_output {
@@ -966,6 +969,7 @@ fn optimize_inner<'ll>(
                     "LLVM_module_codegen_emit_bitcode_summary",
                     &*module.name,
                 );
+                ensure_removed(dcx, &bc_summary_out);
                 if let Err(err) = fs::write(&bc_summary_out, summary_data) {
                     dcx.emit_err(WriteBytecode { path: &bc_summary_out, err });
                 }
@@ -1025,6 +1029,7 @@ pub(crate) fn codegen(
                         data.len() as u64,
                     );
                 }
+                ensure_removed(dcx, &bc_out);
                 if let Err(err) = fs::write(&bc_out, data) {
                     dcx.emit_err(WriteBytecode { path: &bc_out, err });
                 }
@@ -1045,6 +1050,7 @@ pub(crate) fn codegen(
             let out =
                 cgcx.output_filenames.temp_path_for_cgu(OutputType::LlvmAssembly, &module.name);
             let out_c = path_to_c_string(&out);
+            ensure_removed(dcx, &out);
 
             extern "C" fn demangle_callback(
                 input_ptr: *const c_char,

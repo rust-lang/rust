@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::{env, fs};
 
 use gccjit::{Context, OutputKind};
@@ -11,7 +12,7 @@ use rustc_log::tracing::debug;
 use rustc_session::output::OutputType;
 use rustc_target::spec::SplitDebuginfo;
 
-use crate::diagnostics::{CompileFailed, CopyBitcode};
+use crate::diagnostics::{CompileFailed, CopyBitcode, WriteLlvmIr};
 use crate::gcc_util::{add_pic_option, default_target_options};
 use crate::{GccContext, LtoMode};
 
@@ -22,6 +23,7 @@ pub(crate) fn compile_to_file(
     path: &str,
     dcx: DiagCtxtHandle<'_>,
 ) {
+    ensure_removed(dcx, Path::new(path));
     #[expect(clippy::disallowed_methods)]
     if let Err(gcc_err) = context.compile_to_file(kind, path) {
         dcx.emit_fatal(CompileFailed { path, gcc_err });
@@ -81,7 +83,10 @@ pub(crate) fn codegen(
         let llvm_ir = if config.emit_ir {
             let out =
                 cgcx.output_filenames.temp_path_for_cgu(OutputType::LlvmAssembly, &module.name);
-            std::fs::write(&out, "").expect("write file");
+            ensure_removed(dcx, &out);
+            if let Err(err) = fs::write(&out, "") {
+                dcx.emit_err(WriteLlvmIr { path: &out, err });
+            }
             Some(out)
         } else {
             None
@@ -101,6 +106,15 @@ pub(crate) fn codegen(
         } else {
             None
         };
+
+        let emit_dwarf_obj =
+            cgcx.target_can_use_split_dwarf && cgcx.split_debuginfo == SplitDebuginfo::Unpacked;
+        let dwarf_object = emit_dwarf_obj.then(|| {
+            let dwo_out = cgcx.output_filenames.temp_path_dwo_for_cgu(&module.name);
+            // A leftover file can be a hard link to a file in the incremental cache.
+            ensure_removed(dcx, &dwo_out);
+            dwo_out
+        });
 
         let object = match config.emit_obj {
             EmitObj::ObjectCode(_) => {
@@ -210,12 +224,6 @@ pub(crate) fn codegen(
 
             EmitObj::None => None,
         };
-
-        // FIXME(bjorn3) where is the .dwo path passed to GCC and when does GCC emit .dwo files?
-        let emit_dwarf_obj =
-            cgcx.target_can_use_split_dwarf && cgcx.split_debuginfo == SplitDebuginfo::Unpacked;
-        let dwarf_object =
-            emit_dwarf_obj.then(|| cgcx.output_filenames.temp_path_dwo_for_cgu(&module.name));
 
         let bytecode = config
             .emit_bc

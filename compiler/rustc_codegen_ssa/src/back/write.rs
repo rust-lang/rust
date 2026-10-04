@@ -43,7 +43,7 @@ use crate::{
     diagnostics,
 };
 
-const PRE_LTO_BC_EXT: &str = "pre-lto.bc";
+pub(crate) const PRE_LTO_BC_EXT: &str = "pre-lto.bc";
 
 /// What kind of object file to emit.
 #[derive(Clone, Copy, PartialEq, Encodable, Decodable)]
@@ -849,18 +849,14 @@ fn execute_optimize_work_item<B: WriteBackendMethods>(
         ComputedLtoType::Thin => {
             let thin_buffer = B::serialize_module(module.module_llvm, true);
             if let Some(path) = &bitcode {
-                fs::write(&path, thin_buffer.data()).unwrap_or_else(|e| {
-                    panic!("Error writing pre-lto-bitcode file `{}`: {}", path.display(), e);
-                });
+                write_pre_lto_bitcode(&shared_emitter, path, thin_buffer.data());
             }
             WorkItemResult::NeedsThinLto(module.name, bitcode, thin_buffer)
         }
         ComputedLtoType::Fat => match bitcode {
             Some(path) => {
                 let buffer = B::serialize_module(module.module_llvm, false);
-                fs::write(&path, buffer.data()).unwrap_or_else(|e| {
-                    panic!("Error writing pre-lto-bitcode file `{}`: {}", path.display(), e);
-                });
+                write_pre_lto_bitcode(&shared_emitter, &path, buffer.data());
                 WorkItemResult::NeedsFatLto(FatLtoInput::Serialized {
                     name: module.name,
                     bitcode_path: path,
@@ -868,6 +864,15 @@ fn execute_optimize_work_item<B: WriteBackendMethods>(
             }
             None => WorkItemResult::NeedsFatLto(FatLtoInput::InMemory(module)),
         },
+    }
+}
+
+fn write_pre_lto_bitcode(shared_emitter: &SharedEmitter, path: &Path, bitcode: &[u8]) {
+    let dcx = DiagCtxt::new(Box::new(shared_emitter.clone()));
+    let dcx = dcx.handle();
+    ensure_removed(dcx, path);
+    if let Err(err) = fs::write(path, bitcode) {
+        dcx.emit_fatal(diagnostics::WritePreLtoBitcode { path, err });
     }
 }
 
@@ -2320,7 +2325,7 @@ pub(crate) fn submit_pre_lto_module_to_llvm<B: WriteBackendMethods>(
     .unwrap();
     bitcode_path.disable_cleanup(sess.opts.cg.save_temps);
 
-    match link_or_copy(&old_bitcode_path, &bitcode_path, false /* allow_overwrite */) {
+    match link_or_copy(&old_bitcode_path, &bitcode_path, true /* allow_overwrite */) {
         Ok(_) => {}
         Err(error) => {
             sess.dcx().emit_err(diagnostics::CopyPathBuf {

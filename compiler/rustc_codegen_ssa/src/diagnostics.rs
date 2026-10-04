@@ -116,6 +116,13 @@ pub(crate) struct CopyPathBuf {
     pub error: Error,
 }
 
+#[derive(Diagnostic)]
+#[diag("failed to write pre-LTO bitcode to {$path}: {$err}")]
+pub(crate) struct WritePreLtoBitcode<'a> {
+    pub path: &'a Path,
+    pub err: Error,
+}
+
 // Reports Paths using `Debug` implementation rather than Path's `Display` implementation.
 #[derive(Diagnostic)]
 #[diag("could not copy {$from} to {$to}: {$error}")]
