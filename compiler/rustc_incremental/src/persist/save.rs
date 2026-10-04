@@ -26,13 +26,14 @@ pub(crate) fn save_dep_graph(tcx: TyCtxt<'_>) {
     debug!("save_dep_graph()");
     tcx.dep_graph.with_ignore(|| {
         let sess = tcx.sess;
-        let Some(incr_comp_session) = tcx.incr_comp_session else {
-            return;
-        };
         // This is going to be deleted in finalize_session_directory, so let's not create it.
         if sess.dcx().has_errors_or_delayed_bugs().is_some() {
             return;
         }
+        let Some(incr_comp_session) = tcx.incr_comp_session else {
+            clean::check_clean_annotations(tcx);
+            return;
+        };
 
         let query_cache_path = query_cache_path(incr_comp_session);
         let dep_graph_path = dep_graph_path(incr_comp_session);

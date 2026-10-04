@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use rustc_hashes::Hash64;
-use rustc_middle::dep_graph::{DepGraph, IncrCompSession, SerializedDepGraph, WorkProductMap};
+use rustc_middle::dep_graph::{
+    DepGraph, IncrCompSession, OldSession, SerializedDepGraph, WorkProductMap,
+};
 use rustc_middle::query::on_disk_cache::OnDiskCache;
 use rustc_serialize::opaque::{FileEncoder, MemDecoder};
 use rustc_serialize::{Decodable, Encodable};
@@ -190,7 +192,9 @@ pub fn setup_dep_graph(
         Ok(prev) => prev,
         Err(()) => {
             // Keep the files: if this session fails, a later one can still use them.
-            incr_comp_session.old_session_directory = None;
+            if let OldSession::Found(_) = incr_comp_session.old_session {
+                incr_comp_session.old_session = OldSession::Discarded;
+            }
             Default::default()
         }
     };

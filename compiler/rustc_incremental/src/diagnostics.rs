@@ -100,11 +100,58 @@ pub(crate) struct NotLoaded<'a> {
 }
 
 #[derive(Diagnostic)]
+#[diag("attribute requires `-C incremental` to be checked")]
+pub(crate) struct RequiresIncremental {
+    #[primary_span]
+    pub span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag("there is no previous session to compare with")]
+pub(crate) struct NoPreviousSession {
+    #[primary_span]
+    pub span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag("expected the previous session to be loaded, but it was discarded")]
+pub(crate) struct PreviousSessionDiscarded {
+    #[primary_span]
+    pub span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag("expected the previous session to be discarded, but it was loaded")]
+pub(crate) struct PreviousSessionLoaded {
+    #[primary_span]
+    pub span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag("this session did not encode metadata")]
+#[note("only sessions that produce an rlib, a dylib or a proc macro encode metadata")]
+pub(crate) struct MetadataNotEncoded {
+    #[primary_span]
+    pub span: Span,
+}
+
+#[derive(Diagnostic)]
 #[diag("found unchecked `#[rustc_clean]` attribute")]
 pub(crate) struct UncheckedClean {
     #[primary_span]
     pub span: Span,
 }
+
+#[derive(Diagnostic)]
+#[diag("expected {$component} to be {$expected}, but it was {$actual}")]
+pub(crate) struct UnexpectedIncrementalState<'a> {
+    #[primary_span]
+    pub span: Span,
+    pub component: &'a str,
+    pub expected: &'a str,
+    pub actual: &'a str,
+}
+
 #[derive(Diagnostic)]
 #[diag("unable to delete old {$name} at `{$path}`: {$err}")]
 pub(crate) struct DeleteOld<'a> {

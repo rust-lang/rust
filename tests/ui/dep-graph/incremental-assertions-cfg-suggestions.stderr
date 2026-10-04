@@ -1,0 +1,112 @@
+error: unexpected `cfg` condition name: `known_value`
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:9:40
+   |
+LL | #![rustc_expected_metadata_state(cfg = "known_value", state = "discarded")]
+   |                                        ^^^^^^^^^^^^^
+   |
+   = help: expected names are: `FALSE` and `test` and X more
+   = help: to expect this configuration use `--check-cfg=cfg(known_value)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+note: the lint level is defined here
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:8:9
+   |
+LL | #![deny(unexpected_cfgs)]
+   |         ^^^^^^^^^^^^^^^
+
+error: unexpected `cfg` condition name: `known_value`
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:12:21
+   |
+LL | #[rustc_clean(cfg = "known_value")]
+   |                     ^^^^^^^^^^^^^
+   |
+   = help: to expect this configuration use `--check-cfg=cfg(known_value)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+
+error: unexpected `cfg` condition name: `TRUE`
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:15:21
+   |
+LL | #[rustc_clean(cfg = "TRUE")]
+   |                     ^^^^^^
+   |
+   = help: to expect this configuration use `--check-cfg=cfg(TRUE)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+
+error: unexpected `cfg` condition name: `only_value`
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:18:21
+   |
+LL | #[rustc_clean(cfg = "only_value")]
+   |                     ^^^^^^^^^^^^
+   |
+   = help: to expect this configuration use `--check-cfg=cfg(only_value)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+
+error: unexpected `cfg` condition value: (none)
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:21:21
+   |
+LL | #[rustc_clean(cfg = "only_values")]
+   |                     ^^^^^^^^^^^^^
+   |
+   = note: expected values for `only_values` are: `known_value`
+   = help: to expect this configuration use `--check-cfg=cfg(only_values)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+
+error: unexpected `cfg` condition value: (none)
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:24:21
+   |
+LL | #[rustc_clean(cfg = "never")]
+   |                     ^^^^^^^
+   |
+   = note: no expected values for `never`
+   = help: to expect this configuration use `--check-cfg=cfg(never)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+
+error: unexpected `cfg` condition name: `only_value`
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:27:21
+   |
+LL | #[rustc_clean(cfg = r"only_value")]
+   |                     ^^^^^^^^^^^^^
+   |
+   = help: to expect this configuration use `--check-cfg=cfg(only_value)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+
+error: unexpected `cfg` condition name: `only_value`
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:30:21
+   |
+LL | #[rustc_clean(cfg = r#"only_value"#)]
+   |                     ^^^^^^^^^^^^^^^
+   |
+   = help: to expect this configuration use `--check-cfg=cfg(only_value)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+
+error: unexpected `cfg` condition name: `only_value`
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:35:29
+   |
+LL | macro_rules! assert_clean {
+LL |     ($cfg:literal) => {
+LL |         #[rustc_clean(cfg = $cfg)]
+   |                             ^^^^
+...
+LL | assert_clean!("only_value");
+   | --------------------------- in this macro invocation
+   |
+   = help: to expect this configuration use `--check-cfg=cfg(only_value)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+
+error: unexpected `cfg` condition name: `two words`
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:41:21
+   |
+LL | #[rustc_clean(cfg = "two words")]
+   |                     ^^^^^^^^^^^
+   |
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+
+error: unexpected `cfg` condition name: `1`
+  --> $DIR/incremental-assertions-cfg-suggestions.rs:44:21
+   |
+LL | #[rustc_clean(cfg = "1")]
+   |                     ^^^
+   |
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+
+error: aborting due to 11 previous errors
+

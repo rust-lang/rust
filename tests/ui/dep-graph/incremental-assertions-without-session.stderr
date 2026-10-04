@@ -1,0 +1,14 @@
+error: attribute requires `-C incremental` to be checked
+  --> $DIR/incremental-assertions-without-session.rs:6:1
+   |
+LL | #![rustc_expected_metadata_state(cfg = "active", state = "discarded")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: attribute requires `-C incremental` to be checked
+  --> $DIR/incremental-assertions-without-session.rs:10:1
+   |
+LL | #[rustc_clean(cfg = "active")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 2 previous errors
+

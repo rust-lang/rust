@@ -1,0 +1,26 @@
+error: unexpected `cfg` condition name: `rpas1`
+  --> $DIR/incremental-assertions-unexpected-cfg.rs:8:40
+   |
+LL | #![rustc_expected_metadata_state(cfg = "rpas1", state = "discarded")]
+   |                                        ^^^^^^^
+   |
+   = help: expected names are: `FALSE`, `rpass1`, and `test` and X more
+   = help: to expect this configuration use `--check-cfg=cfg(rpas1)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+note: the lint level is defined here
+  --> $DIR/incremental-assertions-unexpected-cfg.rs:7:9
+   |
+LL | #![deny(unexpected_cfgs)]
+   |         ^^^^^^^^^^^^^^^
+
+error: unexpected `cfg` condition name: `rpass_1`
+  --> $DIR/incremental-assertions-unexpected-cfg.rs:11:21
+   |
+LL | #[rustc_clean(cfg = "rpass_1")]
+   |                     ^^^^^^^^^
+   |
+   = help: to expect this configuration use `--check-cfg=cfg(rpass_1)`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
+
+error: aborting due to 2 previous errors
+

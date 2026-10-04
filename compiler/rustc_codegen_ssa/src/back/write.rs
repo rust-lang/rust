@@ -1089,9 +1089,7 @@ fn do_thin_lto<B: WriteBackendMethods>(
                     &sess.prof,
                     incr_comp_session
                         .as_ref()
-                        .and_then(|incr_comp_session| {
-                            incr_comp_session.old_session_directory.as_deref()
-                        })
+                        .and_then(|incr_comp_session| incr_comp_session.old_session_directory())
                         .map(ToOwned::to_owned),
                     shared_emitter.clone(),
                     Arc::clone(&tm_factory),

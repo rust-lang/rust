@@ -221,6 +221,7 @@ pub static BUILTIN_ATTRIBUTES: &[Symbol] = &[
     sym::rustc_eii_foreign_item,
     sym::rustc_evaluate_where_clauses,
     sym::rustc_expected_cgu_reuse,
+    sym::rustc_expected_metadata_state,
     sym::rustc_force_inline,
     sym::rustc_has_incoherent_inherent_impls,
     sym::rustc_if_this_changed,

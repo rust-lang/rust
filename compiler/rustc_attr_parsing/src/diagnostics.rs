@@ -787,7 +787,7 @@ pub(crate) mod unexpected_cfg_name {
             #[subdiagnostic]
             macro_help: Option<super::UnexpectedCfgRustcMacroHelp>,
             #[subdiagnostic]
-            help: super::UnexpectedCfgRustcHelp,
+            help: Option<super::UnexpectedCfgRustcHelp>,
         },
     }
 }
@@ -832,7 +832,7 @@ pub(crate) mod unexpected_cfg_value {
         #[note("no expected values for `{$name}`")]
         RemoveCondition {
             #[subdiagnostic]
-            suggestion: RemoveConditionSuggestion,
+            suggestion: Option<RemoveConditionSuggestion>,
 
             name: Symbol,
         },

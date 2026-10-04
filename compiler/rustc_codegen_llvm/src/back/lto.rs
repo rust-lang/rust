@@ -481,7 +481,7 @@ fn thin_lto(
         });
 
         let prev_key_map = if let Some(old_incr_comp_session_dir) = incr_comp_session
-            .and_then(|incr_comp_session| incr_comp_session.old_session_directory.as_deref())
+            .and_then(|incr_comp_session| incr_comp_session.old_session_directory())
         {
             let old_path = old_incr_comp_session_dir.join(THIN_LTO_KEYS_INCR_COMP_FILE_NAME);
 
@@ -518,7 +518,7 @@ fn thin_lto(
             if let (Some(prev_key_map), true) =
                 (prev_key_map.as_ref(), green_modules.contains_key(module_name))
             {
-                assert!(incr_comp_session.unwrap().old_session_directory.is_some());
+                assert!(incr_comp_session.unwrap().old_session_directory().is_some());
 
                 // If a module exists in both the current and the previous session,
                 // and has the same LTO cache key in both sessions, then we can re-use it

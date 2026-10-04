@@ -19,12 +19,17 @@
 //! Errors are reported if we are in the suitable configuration but
 //! the required condition is not met.
 
-use rustc_attr_ir::{Attribute, AttributeKind, RustcCleanAttribute, find_attr};
+use rustc_attr_ir::{
+    Attribute, AttributeKind, IncrementalStateAssertion, MetadataStateExpectation,
+    RustcCleanAttribute, find_attr,
+};
 use rustc_data_structures::fx::FxHashSet;
 use rustc_data_structures::unord::UnordSet;
-use rustc_hir::def_id::LocalDefId;
-use rustc_hir::{ImplItemKind, ItemKind as HirItem, Node as HirNode, TraitItemKind, intravisit};
-use rustc_middle::dep_graph::{DepKind, DepNode, dep_kind_from_label};
+use rustc_hir::def_id::{LOCAL_CRATE, LocalDefId};
+use rustc_hir::{
+    CRATE_HIR_ID, ImplItemKind, ItemKind as HirItem, Node as HirNode, TraitItemKind, intravisit,
+};
+use rustc_middle::dep_graph::{DepKind, DepNode, IncrCompSession, OldSession, dep_kind_from_label};
 use rustc_middle::hir::nested_filter;
 use rustc_middle::ty::TyCtxt;
 use rustc_span::{Span, Symbol};
@@ -124,6 +129,25 @@ struct Assertion {
     loaded_from_disk: Labels,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum NodeState {
+    Green,
+    Red,
+    Uncolored,
+}
+
+impl NodeState {
+    fn of(tcx: TyCtxt<'_>, dep_node: &DepNode) -> Self {
+        if tcx.dep_graph.is_green(dep_node) {
+            NodeState::Green
+        } else if tcx.dep_graph.is_red(dep_node) {
+            NodeState::Red
+        } else {
+            NodeState::Uncolored
+        }
+    }
+}
+
 pub(crate) fn check_clean_annotations(tcx: TyCtxt<'_>) {
     if !tcx.sess.opts.unstable_opts.query_dep_graph {
         return;
@@ -133,6 +157,19 @@ pub(crate) fn check_clean_annotations(tcx: TyCtxt<'_>) {
     if !tcx.features().rustc_attrs() {
         return;
     }
+
+    let state_assertions = find_attr!(
+        tcx.hir_attrs(CRATE_HIR_ID),
+        RustcIncrementalStateAssertion(assertions) => assertions.as_slice()
+    )
+    .unwrap_or_default();
+
+    let Some(incr_comp_session) = tcx.incr_comp_session else {
+        report_assertions_without_session(tcx, state_assertions);
+        return;
+    };
+
+    check_metadata_state(tcx, incr_comp_session, state_assertions);
 
     tcx.dep_graph.with_ignore(|| {
         let mut clean_visitor = CleanVisitor { tcx, checked_attrs: Default::default() };
@@ -163,6 +200,93 @@ pub(crate) fn check_clean_annotations(tcx: TyCtxt<'_>) {
         // all codegen-specific attributes are `AssumedUsed` in rustc_ast::feature_gate.
         all_attrs.report_unchecked_attrs(clean_visitor.checked_attrs);
     })
+}
+
+fn report_assertions_without_session(
+    tcx: TyCtxt<'_>,
+    state_assertions: &[(Span, IncrementalStateAssertion)],
+) {
+    for &(span, IncrementalStateAssertion { cfg, state: _ }) in state_assertions {
+        if tcx.sess.config.contains(&(cfg, None)) {
+            tcx.dcx().emit_err(diagnostics::RequiresIncremental { span });
+        }
+    }
+
+    let mut all_attrs = FindAllAttrs { tcx, found_attrs: vec![] };
+    tcx.hir_walk_attributes(&mut all_attrs);
+    for attr in all_attrs.found_attrs {
+        tcx.dcx().emit_err(diagnostics::RequiresIncremental { span: attr.span });
+    }
+}
+
+fn check_metadata_state(
+    tcx: TyCtxt<'_>,
+    incr_comp_session: &IncrCompSession,
+    state_assertions: &[(Span, IncrementalStateAssertion)],
+) {
+    if state_assertions.is_empty() {
+        return;
+    }
+
+    let metadata_hash = tcx.untracked().local_crate_hash.get();
+    if metadata_hash.is_some() {
+        tcx.ensure_ok().crate_hash(LOCAL_CRATE);
+    }
+
+    for &(span, IncrementalStateAssertion { cfg, state }) in state_assertions {
+        if !tcx.sess.config.contains(&(cfg, None)) {
+            continue;
+        }
+
+        if metadata_hash.is_none() {
+            tcx.dcx().emit_err(diagnostics::MetadataNotEncoded { span });
+            continue;
+        }
+        let required = match (&incr_comp_session.old_session, state) {
+            (OldSession::Discarded, MetadataStateExpectation::Discarded) => continue,
+            (
+                OldSession::Discarded,
+                MetadataStateExpectation::Reused | MetadataStateExpectation::Changed,
+            ) => {
+                tcx.dcx().emit_err(diagnostics::PreviousSessionDiscarded { span });
+                continue;
+            }
+            (OldSession::NotFound, _) => {
+                tcx.dcx().emit_err(diagnostics::NoPreviousSession { span });
+                continue;
+            }
+            (OldSession::Found(_), MetadataStateExpectation::Discarded) => {
+                tcx.dcx().emit_err(diagnostics::PreviousSessionLoaded { span });
+                continue;
+            }
+            (OldSession::Found(_), MetadataStateExpectation::Reused) => NodeState::Green,
+            (OldSession::Found(_), MetadataStateExpectation::Changed) => NodeState::Red,
+        };
+        for (component, dep_node, red) in [
+            (
+                "metadata hash",
+                DepNode::construct(tcx, DepKind::crate_hash, &LOCAL_CRATE),
+                "changed",
+            ),
+            ("metadata", tcx.metadata_dep_node(), "rebuilt"),
+        ] {
+            let actual = NodeState::of(tcx, &dep_node);
+            if actual == required {
+                continue;
+            }
+            let describe = |node_state| match node_state {
+                NodeState::Green => "reused",
+                NodeState::Red => red,
+                NodeState::Uncolored => "unavailable",
+            };
+            tcx.dcx().emit_err(diagnostics::UnexpectedIncrementalState {
+                span,
+                component,
+                expected: describe(required),
+                actual: describe(actual),
+            });
+        }
+    }
 }
 
 struct CleanVisitor<'tcx> {

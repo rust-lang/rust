@@ -107,15 +107,33 @@ fn cargo_macro_help(span: Span) -> Option<diagnostics::UnexpectedCfgCargoMacroHe
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CfgNameSyntax {
+    Predicate,
+    StringLiteral,
+}
+
 pub(crate) fn unexpected_cfg_name(
     sess: &Session,
     (name, name_span): (Symbol, Span),
     value: Option<(Symbol, Span)>,
+    syntax: CfgNameSyntax,
 ) -> diagnostics::UnexpectedCfgName {
     #[allow(rustc::potential_query_instability)]
-    let possibilities: Vec<Symbol> = sess.check_config.expecteds.keys().copied().collect();
+    let possibilities: Vec<Symbol> = sess
+        .check_config
+        .expecteds
+        .iter()
+        .filter(|(_, values)| match (syntax, values) {
+            (CfgNameSyntax::Predicate, _) | (CfgNameSyntax::StringLiteral, ExpectedValues::Any) => {
+                true
+            }
+            (CfgNameSyntax::StringLiteral, ExpectedValues::Some(values)) => values.contains(&None),
+        })
+        .map(|(name, _)| *name)
+        .collect();
 
-    let mut names_possibilities: Vec<_> = if value.is_none() {
+    let mut names_possibilities: Vec<_> = if value.is_none() && syntax == CfgNameSyntax::Predicate {
         // We later sort and display all the possibilities, so the order here does not matter.
         #[allow(rustc::potential_query_instability)]
         sess.check_config
@@ -157,6 +175,7 @@ pub(crate) fn unexpected_cfg_name(
     // Suggest a literal `false` instead
     // Detect miscapitalized `False`/`FALSE` etc, ensuring that this isn't `r#false`
     } else if value.is_none()
+        && syntax == CfgNameSyntax::Predicate
         // If this is a miscapitalized False/FALSE, suggest the boolean literal instead
         && let Some(boolean) = miscapitalized_boolean(name)
         // Check this isn't a raw identifier
@@ -170,7 +189,9 @@ pub(crate) fn unexpected_cfg_name(
             literal: boolean,
         }
     // Suggest the most probable if we found one
-    } else if let Some(best_match) = find_best_match_for_name(&possibilities, name, None) {
+    } else if syntax == CfgNameSyntax::Predicate
+        && let Some(best_match) = find_best_match_for_name(&possibilities, name, None)
+    {
         is_feature_cfg |= best_match == sym::feature;
 
         if let Some(ExpectedValues::Some(best_match_values)) =
@@ -269,8 +290,10 @@ pub(crate) fn unexpected_cfg_name(
         to_check_cfg_arg(Ident::new(name, name_span), value.map(|(v, _s)| v), escape_quotes)
     };
 
+    let can_be_declared = rustc_lexer::is_ident(name.as_str());
+
     let invocation_help = if is_from_cargo {
-        let help = if !is_feature_cfg && !is_from_external_macro {
+        let help = if !is_feature_cfg && !is_from_external_macro && can_be_declared {
             Some(cargo_help_sub(sess, &inst))
         } else {
             None
@@ -280,7 +303,8 @@ pub(crate) fn unexpected_cfg_name(
             macro_help: cargo_macro_help(name_span),
         }
     } else {
-        let help = diagnostics::UnexpectedCfgRustcHelp::new(&inst(EscapeQuotes::No));
+        let help = can_be_declared
+            .then(|| diagnostics::UnexpectedCfgRustcHelp::new(&inst(EscapeQuotes::No)));
         diagnostics::unexpected_cfg_name::InvocationHelp::Rustc {
             help,
             macro_help: rustc_macro_help(name_span),
@@ -294,6 +318,7 @@ pub(crate) fn unexpected_cfg_value(
     sess: &Session,
     (name, name_span): (Symbol, Span),
     value: Option<(Symbol, Span)>,
+    syntax: CfgNameSyntax,
 ) -> diagnostics::UnexpectedCfgValue {
     let Some(ExpectedValues::Some(values)) = &sess.check_config.expecteds.get(&name) else {
         panic!(
@@ -357,7 +382,9 @@ pub(crate) fn unexpected_cfg_value(
                     best_match,
                 }
             })
-        } else if let &[first_possibility] = &possibilities[..] {
+        } else if syntax == CfgNameSyntax::Predicate
+            && let &[first_possibility] = &possibilities[..]
+        {
             Some(diagnostics::unexpected_cfg_value::ChangeValueSuggestion::SpecifyValue {
                 span: name_span.shrink_to_hi(),
                 first_possibility,
@@ -383,7 +410,12 @@ pub(crate) fn unexpected_cfg_value(
         } else {
             name_span
         };
-        let suggestion = diagnostics::unexpected_cfg_value::RemoveConditionSuggestion { span };
+        let suggestion = match syntax {
+            CfgNameSyntax::Predicate => {
+                Some(diagnostics::unexpected_cfg_value::RemoveConditionSuggestion { span })
+            }
+            CfgNameSyntax::StringLiteral => None,
+        };
         diagnostics::unexpected_cfg_value::CodeSuggestion::RemoveCondition { suggestion, name }
     };
 
