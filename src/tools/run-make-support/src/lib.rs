@@ -47,10 +47,16 @@ pub mod symbols {
 
 // Re-exports of third-party library crates.
 pub use bstr;
+pub use build_helper::dep_info;
+pub use camino;
 pub use gimli;
+pub use indexmap;
 pub use libc;
+pub use libloading;
 pub use object;
+pub use rand;
 pub use regex;
+pub use rustc_hash;
 pub use rustdoc_json_types;
 pub use serde_json;
 pub use similar;
