@@ -734,8 +734,10 @@ impl<'a> Parser<'a> {
 
         self.is_keyword_ahead(0, &[kw::Const])
             && self.look_ahead(1, |t| match t.uninterpolate().kind {
-
-                token::Ident(kw::Move | kw::Use | kw::Static, IdentKind::Normal | IdentKind::ForcedKeyword,)
+                token::Ident(
+                    kw::Move | kw::Use | kw::Static,
+                    IdentKind::Normal | IdentKind::ForcedKeyword,
+                )
                 | token::OrOr
                 | token::Or => true,
                 _ => false,
