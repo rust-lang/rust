@@ -65,7 +65,6 @@ pub fn errno() -> i32 {
     target_os = "dragonfly",
     target_os = "espidf",
     target_os = "lynxos178",
-    target_os = "qurt",
     target_os = "rtems",
     target_os = "vxworks",
     target_os = "wasi",
@@ -198,7 +197,7 @@ pub fn decode_error_kind(errno: i32) -> io::ErrorKind {
 }
 
 /// Gets a detailed string description for the given error number.
-#[cfg(any(target_family = "unix", target_os = "wasi", target_os = "web"))]
+#[cfg(any(target_family = "unix", target_os = "qurt", target_os = "wasi", target_os = "web"))]
 pub fn format_error(errno: i32, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     const TMPBUF_SZ: usize =
         if cfg!(target_os = "wasi") || cfg!(target_os = "web") { 1024 } else { 128 };
