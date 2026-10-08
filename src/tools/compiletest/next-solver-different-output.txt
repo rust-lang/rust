@@ -155,6 +155,8 @@ closures/2229_closure_analysis/match/partial-move.rs
 closures/closure-arg-borrow-ice-issue-152331.rs
 closures/closure-return-type-must-be-sized.rs
 closures/closure-to-fn-pointer-lifetime-error.rs
+closures/cromulent-copy-closure-captures-fail.rs#edition2018
+closures/cromulent-copy-closure-captures-fail.rs#edition2021
 closures/generic-typed-nested-closures-59494.rs
 closures/hrtb-closure-suggest-type-annotation.rs#old
 closures/issue-25439.rs

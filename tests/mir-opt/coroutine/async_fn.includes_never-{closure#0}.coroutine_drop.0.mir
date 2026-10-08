@@ -9,63 +9,62 @@ fn includes_never::{closure#0}(_1: &mut {async fn body of includes_never()}) -> 
     let _3: bool;
     let mut _6: {async block@$DIR/async_fn.rs:61:18: 61:23};
     let mut _7: {async block@$DIR/async_fn.rs:61:18: 61:23};
-    let mut _8: &u32;
-    let mut _10: ();
-    let _11: ();
-    let mut _12: std::task::Poll<u32>;
-    let mut _13: std::pin::Pin<&mut {async block@$DIR/async_fn.rs:61:18: 61:23}>;
+    let mut _9: ();
+    let _10: ();
+    let mut _11: std::task::Poll<u32>;
+    let mut _12: std::pin::Pin<&mut {async block@$DIR/async_fn.rs:61:18: 61:23}>;
+    let mut _13: &mut {async block@$DIR/async_fn.rs:61:18: 61:23};
     let mut _14: &mut {async block@$DIR/async_fn.rs:61:18: 61:23};
-    let mut _15: &mut {async block@$DIR/async_fn.rs:61:18: 61:23};
+    let mut _15: &mut std::task::Context<'_>;
     let mut _16: &mut std::task::Context<'_>;
-    let mut _17: &mut std::task::Context<'_>;
-    let mut _18: std::future::ResumeTy;
-    let mut _19: isize;
-    let mut _21: std::future::ResumeTy;
-    let mut _22: ();
-    let _23: ();
-    let mut _24: bool;
+    let mut _17: std::future::ResumeTy;
+    let mut _18: isize;
+    let mut _20: std::future::ResumeTy;
+    let mut _21: ();
+    let _22: ();
+    let mut _23: bool;
+    let mut _25: u32;
     let mut _26: u32;
-    let mut _27: u32;
     scope 1 {
         debug crash => (((*_1) as variant#3).0: bool);
         let _4: u32;
         scope 2 {
-            debug x => (((*_1) as variant#3).1: u32);
+            debug x => _4;
             let _5: u32;
-            let mut _9: {async block@$DIR/async_fn.rs:61:18: 61:23};
+            let mut _8: {async block@$DIR/async_fn.rs:61:18: 61:23};
             scope 3 {
                 debug result => _5;
                 scope 6 {
-                    debug bad => _25;
+                    debug bad => _24;
                     scope 8 {
                         scope 9 {
                         }
                     }
                 }
                 scope 7 {
-                    let _25: Never;
+                    let _24: Never;
                 }
             }
             scope 4 {
-                debug __awaitee => (((*_1) as variant#3).2: {async block@$DIR/async_fn.rs:61:18: 61:23});
-                let _20: u32;
+                debug __awaitee => (((*_1) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23});
+                let _19: u32;
                 scope 5 {
-                    debug result => _20;
+                    debug result => _19;
                 }
             }
         }
     }
 
     bb0: {
-        _27 = discriminant((*_1));
+        _26 = discriminant((*_1));
         _0 = const ();
-        switchInt(move _27) -> [0: bb9, 3: bb10, otherwise: bb11];
+        switchInt(move _26) -> [0: bb9, 3: bb10, otherwise: bb11];
     }
 
     bb1: {
-        StorageDead(_22);
         StorageDead(_21);
-        drop((((*_1) as variant#3).2: {async block@$DIR/async_fn.rs:61:18: 61:23})) -> [return: bb2, unwind: bb6];
+        StorageDead(_20);
+        drop((((*_1) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23})) -> [return: bb2, unwind: bb6];
     }
 
     bb2: {
@@ -76,7 +75,7 @@ fn includes_never::{closure#0}(_1: &mut {async fn body of includes_never()}) -> 
     bb3: {
         StorageDead(_6);
         StorageDead(_5);
-        nop;
+        StorageDead(_4);
         nop;
         goto -> bb4;
     }
@@ -97,7 +96,7 @@ fn includes_never::{closure#0}(_1: &mut {async fn body of includes_never()}) -> 
     bb7 (cleanup): {
         StorageDead(_6);
         StorageDead(_5);
-        nop;
+        StorageDead(_4);
         nop;
         goto -> bb5;
     }
@@ -111,10 +110,11 @@ fn includes_never::{closure#0}(_1: &mut {async fn body of includes_never()}) -> 
     }
 
     bb10: {
+        StorageLive(_4);
         StorageLive(_5);
         StorageLive(_6);
+        StorageLive(_20);
         StorageLive(_21);
-        StorageLive(_22);
         goto -> bb1;
     }
 

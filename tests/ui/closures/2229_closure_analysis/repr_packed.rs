@@ -111,7 +111,7 @@ fn test_no_truncation_with_deref() {
         //~| ERROR: Min Capture analysis includes:
         println!("{}", &*foo.x);
         //~^ NOTE: Capturing foo[(0, 0),Deref] -> Immutable
-        //~| NOTE: Min Capture foo[(0, 0),Deref] -> Immutable
+        //~| NOTE: Min Capture foo[(0, 0)] -> ByCopy
     };
 }
 

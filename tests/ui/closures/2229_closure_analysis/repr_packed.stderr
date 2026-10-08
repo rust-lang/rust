@@ -150,7 +150,7 @@ LL | |         println!("{}", &*foo.x);
 LL | |     };
    | |_____^
    |
-note: Min Capture foo[(0, 0),Deref] -> Immutable
+note: Min Capture foo[(0, 0)] -> ByCopy
   --> $DIR/repr_packed.rs:112:25
    |
 LL |         println!("{}", &*foo.x);
