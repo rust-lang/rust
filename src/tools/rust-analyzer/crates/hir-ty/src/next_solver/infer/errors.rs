@@ -133,8 +133,8 @@ fn fulfillment_error_for_no_solution<'db>(
             let ct_ty = match ct.kind() {
                 ConstKind::Unevaluated(uv) => {
                     let ct_ty = match uv.def.0 {
-                        GeneralConstId::ConstId(konst) => db.value_ty(konst.into()).unwrap(),
-                        GeneralConstId::StaticId(statik) => db.value_ty(statik.into()).unwrap(),
+                        GeneralConstId::ConstId(konst) => db.type_for_const(konst),
+                        GeneralConstId::StaticId(statik) => db.type_for_static(statik),
                         GeneralConstId::AnonConstId(konst) => konst.loc(db).ty.get(),
                     };
                     ct_ty.instantiate(interner, uv.args).skip_norm_wip()

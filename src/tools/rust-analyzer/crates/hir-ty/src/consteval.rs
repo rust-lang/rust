@@ -315,13 +315,14 @@ pub(crate) fn path_to_const<'a, 'db>(
             }
             return Ok(Const::new_param(interner, ParamConst { id: param, index }));
         }
+        // FIXME: Don't error on unit structs/variants/`self`, as those are indeed consts
+        ValueNs::ImplSelf(_)
+        | ValueNs::StructId(_)
+        | ValueNs::EnumVariantId(_)
         // These are not valid as consts.
         // FIXME: Report an error?
-        ValueNs::ImplSelf(_)
         | ValueNs::LocalBinding(_)
-        | ValueNs::FunctionId(_)
-        | ValueNs::StructId(_)
-        | ValueNs::EnumVariantId(_) => return Err(CreateConstError::ResolveToNonConst),
+        | ValueNs::FunctionId(_) => return Err(CreateConstError::ResolveToNonConst),
     };
     let args = GenericArgs::empty();
     Ok(Const::new_unevaluated(interner, UnevaluatedConst { def: konst.into(), args }))
