@@ -119,6 +119,7 @@ impl<I: Interner> Predicate<I> {
             | PredicateKind::ConstEquate(_, _)
             | PredicateKind::SelectAssocCandidate(..)
             | PredicateKind::Ambiguous => true,
+            PredicateKind::Clause(ClauseKind::CompressedTrait(_)) => unreachable!(),
         }
     }
 }
