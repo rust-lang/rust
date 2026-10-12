@@ -432,7 +432,7 @@ impl<'tcx> rustc_middle::ty::PredicateEncoder<TyCtxt<'tcx>> for EncodeContext<'t
         &mut self,
         predicate: rustc_middle::ty::predicates::Predicate<TyCtxt<'tcx>>,
     ) {
-        rustc_middle::ty::codec::encode_shared_predicate(self, predicate);
+        rustc_middle::ty::codec::encode_predicate(self, predicate);
     }
 }
 
