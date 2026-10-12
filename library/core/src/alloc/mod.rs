@@ -247,6 +247,8 @@ impl fmt::Display for AllocError {
 /// may be lifted in the future by ensuring unwinding out of an allocating function always
 /// aborts. If an implementor of `Allocator` also has drop glue or directly implements `Drop`,
 /// dropping the allocator must not result in an unwind.
+/// Note however that consumers of the `Allocator` API that handle errors using
+/// [`handle_alloc_error`] may still unwind in the future.
 ///
 /// The methods on this trait must be *correct*; in particular, ownership and validity
 /// must be handled as documented, the layout requested must be respected, calls must zero
@@ -268,6 +270,7 @@ impl fmt::Display for AllocError {
 /// [`layout.size()`]: Layout::size
 /// [*ownership*]: #memory-ownership
 /// [`shrink`]: Allocator::shrink
+/// [`handle_alloc_error`]: ../../std/alloc/fn.handle_alloc_error.html
 #[stable(feature = "allocator_api", since = "1.100.0")]
 #[rustc_const_unstable(feature = "const_heap", issue = "79597")]
 pub const unsafe trait Allocator {
