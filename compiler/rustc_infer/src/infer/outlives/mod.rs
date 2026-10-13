@@ -65,7 +65,8 @@ impl<'tcx> InferCtxt<'tcx> {
         // FIXME(-Zassumptions-on-binders): We probably should rewrite regionck to not use
         // `Constraint(Kind)` after yeeting the legacy constraints. That's a little bit involved.
         let legacy_data = if self.tcx.assumptions_on_binders_any() {
-            let c = storage.solver_data.get_constraint();
+            let solver_data = std::mem::take(storage.data.unwrap_solver_mut());
+            let c = solver_data.get_constraint();
             use rustc_type_ir::region_constraint::LeafRegionConstraint::*;
             let convert_leaf = |(c, span)| {
                 match c {
@@ -106,10 +107,11 @@ impl<'tcx> InferCtxt<'tcx> {
                 c.or_constraint.into_iter().flat_map(|and_constraint| and_constraint.into_iter()),
             );
             let constraints = leafs.flat_map(convert_leaf).collect();
-            RegionConstraintData { constraints, verifys: storage.solver_data.verifys }
+            LegacyRegionConstraintData { constraints, verifys: solver_data.verifys }
         } else {
-            storage.legacy_data.constraints = storage
-                .legacy_data
+            storage.data.unwrap_legacy_mut().constraints = storage
+                .data
+                .unwrap_legacy()
                 .constraints
                 .iter()
                 .flat_map(|(constraint, origin)| {
@@ -120,7 +122,7 @@ impl<'tcx> InferCtxt<'tcx> {
             // Filter out any region-region outlives assumptions that are implied by
             // coroutine well-formedness.
             if self.tcx.sess.opts.unstable_opts.higher_ranked_assumptions {
-                storage.legacy_data.constraints.retain(|(c, _)| match c.kind {
+                storage.data.unwrap_legacy_mut().constraints.retain(|(c, _)| match c.kind {
                     ConstraintKind::RegSubReg => !outlives_env
                         .higher_ranked_assumptions()
                         .contains(&ty::OutlivesClause(c.sup.into(), c.sub)),
@@ -136,7 +138,7 @@ impl<'tcx> InferCtxt<'tcx> {
                     }
                 });
             }
-            std::mem::take(&mut storage.legacy_data)
+            std::mem::take(storage.data.unwrap_legacy_mut())
         };
 
         let (lexical_region_resolutions, errors) =
