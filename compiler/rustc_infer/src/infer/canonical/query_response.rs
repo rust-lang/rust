@@ -146,15 +146,29 @@ impl<'tcx> InferCtxt<'tcx> {
         let type_outlives_constraints = self.take_registered_type_outlives_constraints();
         let region_assumptions = self.take_registered_region_assumptions();
         debug!(?type_outlives_constraints);
-        let solver_constraints = self.take_solver_region_constraints();
-        let region_constraints = self.with_region_constraints(|region_constraints| {
-            make_query_region_constraints(
-                type_outlives_constraints,
-                region_constraints,
-                region_assumptions,
-                solver_constraints,
-            )
-        });
+
+        // FIXME(-Zassumptions-on-binders): we should make `QueryRegionConstraints`
+        // an enum so that it's either legacy constraints or the solver constraints.
+        // And it shouldn't assume the solver region constraint storage is a single
+        // `RegionConstraint` in the future.
+        let region_constraints =
+            self.with_region_constraints(|region_constraints| match region_constraints {
+                RegionConstraintData::Legacy(legacy_data) => make_query_region_constraints(
+                    type_outlives_constraints,
+                    legacy_data,
+                    region_assumptions,
+                    None,
+                ),
+                RegionConstraintData::Solver(solver_data) => {
+                    assert!(type_outlives_constraints.is_empty());
+                    assert!(region_assumptions.is_empty());
+                    QueryRegionConstraints {
+                        constraints: vec![],
+                        assumptions: vec![],
+                        solver_constraints: Some(Box::new(solver_data.combined().without_spans())),
+                    }
+                }
+            });
         debug!(?region_constraints);
 
         let opaque_types = self

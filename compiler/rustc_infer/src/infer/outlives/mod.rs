@@ -13,7 +13,7 @@ use super::region_constraints::{LegacyRegionConstraintData, UndoLog};
 use super::{InferCtxt, RegionResolutionError};
 use crate::infer::free_regions::RegionRelations;
 use crate::infer::region_constraints::{Constraint, ConstraintKind};
-use crate::infer::{SubregionOrigin, lexical_region_resolve};
+use crate::infer::{SolverRegionConstraint, SubregionOrigin, lexical_region_resolve};
 
 pub mod env;
 pub mod obligations;
@@ -65,7 +65,6 @@ impl<'tcx> InferCtxt<'tcx> {
         // FIXME(-Zassumptions-on-binders): We probably should rewrite regionck to not use
         // `Constraint(Kind)` after yeeting the legacy constraints. That's a little bit involved.
         let legacy_data = if self.tcx.assumptions_on_binders_any() {
-            let c = storage.solver_data.combined();
             use rustc_type_ir::region_constraint::LeafRegionConstraint::*;
             let convert_leaf = |(c, span)| {
                 match c {
@@ -102,14 +101,26 @@ impl<'tcx> InferCtxt<'tcx> {
             };
 
             // FIXME(-Zassumptions-on-binders): actually implement OR as an  OR
-            let leafs = c.and_constraint.into_iter().chain(
-                c.or_constraint.into_iter().flat_map(|and_constraint| and_constraint.into_iter()),
-            );
-            let constraints = leafs.flat_map(convert_leaf).collect();
-            RegionConstraintData { constraints, verifys: storage.solver_data.verifys }
+            let leafs = |c: SolverRegionConstraint<'tcx>| {
+                c.and_constraint.into_iter().chain(
+                    c.or_constraint
+                        .into_iter()
+                        .flat_map(|and_constraint| and_constraint.into_iter()),
+                )
+            };
+
+            let solver_data = std::mem::take(storage.data.unwrap_solver_mut());
+            let constraints = solver_data
+                .constraints
+                .into_iter()
+                .flat_map(|(c, _)| leafs(c))
+                .filter_map(convert_leaf)
+                .collect();
+            LegacyRegionConstraintData { constraints, verifys: solver_data.verifys }
         } else {
-            storage.legacy_data.constraints = storage
-                .legacy_data
+            storage.data.unwrap_legacy_mut().constraints = storage
+                .data
+                .unwrap_legacy()
                 .constraints
                 .iter()
                 .flat_map(|(constraint, origin)| {
@@ -120,7 +131,7 @@ impl<'tcx> InferCtxt<'tcx> {
             // Filter out any region-region outlives assumptions that are implied by
             // coroutine well-formedness.
             if self.tcx.sess.opts.unstable_opts.higher_ranked_assumptions {
-                storage.legacy_data.constraints.retain(|(c, _)| match c.kind {
+                storage.data.unwrap_legacy_mut().constraints.retain(|(c, _)| match c.kind {
                     ConstraintKind::RegSubReg => !outlives_env
                         .higher_ranked_assumptions()
                         .contains(&ty::OutlivesClause(c.sup.into(), c.sub)),
@@ -136,7 +147,7 @@ impl<'tcx> InferCtxt<'tcx> {
                     }
                 });
             }
-            std::mem::take(&mut storage.legacy_data)
+            std::mem::take(storage.data.unwrap_legacy_mut())
         };
 
         let (lexical_region_resolutions, errors) =
