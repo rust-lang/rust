@@ -1,5 +1,5 @@
 use ast::StaticItem;
-use rustc_ast::{self as ast, EiiImpl, ModKind, Safety, TraitAlias};
+use rustc_ast::{self as ast, EiiImpl, HasAttrs, ModKind, Safety, TraitAlias};
 use rustc_span::Ident;
 
 use crate::pp::BoxMarker;
@@ -912,6 +912,7 @@ impl<'a> State<'a> {
                 if items.is_empty() {
                     self.word("{}");
                 } else if let [item] = items.as_slice()
+                    && item.attrs.is_empty()
                     && !item
                         .inner
                         .prefix
@@ -927,7 +928,7 @@ impl<'a> State<'a> {
                     let ib = self.ibox(0);
                     for (idx, use_tree) in items.iter().enumerate() {
                         let is_last = idx == items.len() - 1;
-                        self.print_use_tree(&use_tree.inner);
+                        self.print_annotatable_use_tree(&use_tree);
                         if !is_last {
                             self.word(",");
                             if let ast::UseTreeKind::Nested { .. } = use_tree.inner.kind {
@@ -945,5 +946,15 @@ impl<'a> State<'a> {
                 }
             }
         }
+    }
+
+    fn print_annotatable_use_tree(&mut self, tree: &ast::AnnotatableUseTree) {
+        for attr in tree.attrs() {
+            self.print_attribute_inline(attr, true);
+        }
+        if !tree.attrs.is_empty() {
+            self.nbsp();
+        }
+        self.print_use_tree(&tree.inner);
     }
 }

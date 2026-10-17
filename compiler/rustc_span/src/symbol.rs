@@ -547,6 +547,7 @@ symbols! {
         attr_literals,
         attribute,
         attributes,
+        attrs_in_use_trees,
         audit_that,
         augmented_assignments,
         auto_cfg,
