@@ -403,7 +403,9 @@ where
     }
 }
 
-/// Implements comparison of arrays [lexicographically](Ord#lexicographical-comparison).
+/// Implements comparison of arrays [lexicographically].
+///
+/// [lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
 #[stable(feature = "rust1", since = "1.0.0")]
 #[rustc_const_unstable(feature = "const_cmp", issue = "143800")]
 const impl<T: [const] PartialOrd, const N: usize> PartialOrd for [T; N] {
@@ -439,7 +441,9 @@ const impl<T: [const] PartialOrd, const N: usize> PartialOrd for [T; N] {
     }
 }
 
-/// Implements comparison of arrays [lexicographically](Ord#lexicographical-comparison).
+/// Implements comparison of arrays [lexicographically].
+///
+/// [lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
 #[stable(feature = "rust1", since = "1.0.0")]
 #[rustc_const_unstable(feature = "const_cmp", issue = "143800")]
 const impl<T: [const] Ord, const N: usize> Ord for [T; N] {

@@ -4484,7 +4484,9 @@ impl<'a, T: Copy + 'a, A: Allocator> Extend<&'a T> for Vec<T, A> {
     }
 }
 
-/// Implements comparison of vectors, [lexicographically](Ord#lexicographical-comparison).
+/// Implements comparison of vectors, [lexicographically].
+///
+/// [lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
 #[stable(feature = "rust1", since = "1.0.0")]
 impl<T, A1, A2> PartialOrd<Vec<T, A2>> for Vec<T, A1>
 where
@@ -4501,7 +4503,9 @@ where
 #[stable(feature = "rust1", since = "1.0.0")]
 impl<T: Eq, A: Allocator> Eq for Vec<T, A> {}
 
-/// Implements ordering of vectors, [lexicographically](Ord#lexicographical-comparison).
+/// Implements ordering of vectors, [lexicographically].
+///
+/// [lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
 #[stable(feature = "rust1", since = "1.0.0")]
 impl<T: Ord, A: Allocator> Ord for Vec<T, A> {
     #[inline]
