@@ -39,8 +39,8 @@ use crate::ref_mut::CmCell;
 use crate::{
     BindingKey, Decl, DeclData, DeclKind, DelayedVisResolutionError, ExternModule,
     ExternPreludeEntry, Finalize, IdentKey, LocalModule, Module, ModuleKind, ModuleOrUniformRoot,
-    ParentScope, PathResult, Res, ResolutionTable, Resolver, Segment, Used, VisResolutionError,
-    diagnostics,
+    ParentScope, PathResult, Res, ResolutionTable, Resolver, Segment, UseTreeData, Used,
+    VisResolutionError, diagnostics,
 };
 
 impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
@@ -762,6 +762,19 @@ impl<'a, 'ra, 'tcx> DefCollector<'a, 'ra, 'tcx> {
             ast::UseTreeKind::Nested { ref items, .. } => {
                 for tree in items {
                     let id = tree.id;
+
+                    if tree.is_placeholder {
+                        self.r.local_use_tree_map.insert(
+                            id.placeholder_to_expn_id(),
+                            UseTreeData {
+                                item: item.clone(),
+                                prefix: prefix.clone(),
+                                vis,
+                                root_span,
+                            },
+                        );
+                        continue;
+                    }
                     let feed = self.create_def(id, None, DefKind::Use, use_tree.span());
                     self.build_reduced_graph_for_use_tree(
                         item,
@@ -1412,6 +1425,30 @@ impl<'a, 'ra, 'tcx> DefCollector<'a, 'ra, 'tcx> {
 }
 
 impl<'a, 'ra, 'tcx> DefCollector<'a, 'ra, 'tcx> {
+    pub(crate) fn brg_visit_annotatable_use_tree(
+        &mut self,
+        item: &Item,
+        use_tree: &ast::UseTree,
+        id: NodeId,
+        parent_prefix: &[Segment],
+        nested: bool,
+        list_stem: bool,
+        vis: Visibility,
+        root_span: Span,
+        feed: TyCtxtFeed<'tcx, LocalDefId>,
+    ) {
+        self.build_reduced_graph_for_use_tree(
+            item,
+            use_tree,
+            id,
+            parent_prefix,
+            nested,
+            list_stem,
+            vis,
+            root_span,
+            feed,
+        );
+    }
     pub(crate) fn brg_visit_item(&mut self, item: &'a Item, feed: TyCtxtFeed<'tcx, LocalDefId>) {
         let orig_module_scope = self.parent_scope.module;
         self.parent_scope.macro_rules = match item.kind {
