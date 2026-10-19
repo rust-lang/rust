@@ -10,20 +10,22 @@ fn partial_init::{closure#0}(_1: &mut {async fn body of partial_init()}) -> () {
     let mut _6: std::string::String;
     let mut _7: {async block@$DIR/async_fn.rs:80:50: 80:55};
     let mut _8: {async block@$DIR/async_fn.rs:80:50: 80:55};
-    let mut _10: ();
-    let _11: ();
-    let mut _12: std::task::Poll<u32>;
-    let mut _13: std::pin::Pin<&mut {async block@$DIR/async_fn.rs:80:50: 80:55}>;
-    let mut _14: &mut {async block@$DIR/async_fn.rs:80:50: 80:55};
-    let mut _15: &mut {async block@$DIR/async_fn.rs:80:50: 80:55};
-    let mut _16: &mut std::task::Context<'_>;
-    let mut _17: &mut std::task::Context<'_>;
-    let mut _18: std::future::ResumeTy;
-    let mut _19: isize;
-    let mut _21: std::future::ResumeTy;
-    let mut _22: ();
-    let mut _23: u32;
-    let mut _24: u32;
+    let mut _9: std::marker::CopyClosureCaptureContainer<u32>;
+    let mut _10: u32;
+    let mut _12: ();
+    let _13: ();
+    let mut _14: std::task::Poll<u32>;
+    let mut _15: std::pin::Pin<&mut {async block@$DIR/async_fn.rs:80:50: 80:55}>;
+    let mut _16: &mut {async block@$DIR/async_fn.rs:80:50: 80:55};
+    let mut _17: &mut {async block@$DIR/async_fn.rs:80:50: 80:55};
+    let mut _18: &mut std::task::Context<'_>;
+    let mut _19: &mut std::task::Context<'_>;
+    let mut _20: std::future::ResumeTy;
+    let mut _21: isize;
+    let mut _23: std::future::ResumeTy;
+    let mut _24: ();
+    let mut _25: u32;
+    let mut _26: u32;
     scope 1 {
         debug x => _3;
         scope 2 {
@@ -31,26 +33,26 @@ fn partial_init::{closure#0}(_1: &mut {async fn body of partial_init()}) -> () {
         }
         scope 3 {
             let _5: (std::string::String, !);
-            let mut _9: {async block@$DIR/async_fn.rs:80:50: 80:55};
+            let mut _11: {async block@$DIR/async_fn.rs:80:50: 80:55};
             scope 4 {
                 debug __awaitee => (((*_1) as variant#3).1: {async block@$DIR/async_fn.rs:80:50: 80:55});
-                let _20: u32;
+                let _22: u32;
                 scope 5 {
-                    debug result => _20;
+                    debug result => _22;
                 }
             }
         }
     }
 
     bb0: {
-        _24 = discriminant((*_1));
+        _26 = discriminant((*_1));
         _0 = const ();
-        switchInt(move _24) -> [0: bb11, 3: bb12, otherwise: bb13];
+        switchInt(move _26) -> [0: bb11, 3: bb12, otherwise: bb13];
     }
 
     bb1: {
-        StorageDead(_22);
-        StorageDead(_21);
+        StorageDead(_24);
+        StorageDead(_23);
         drop((((*_1) as variant#3).1: {async block@$DIR/async_fn.rs:80:50: 80:55})) -> [return: bb2, unwind: bb7];
     }
 
@@ -111,8 +113,8 @@ fn partial_init::{closure#0}(_1: &mut {async fn body of partial_init()}) -> () {
         StorageLive(_4);
         StorageLive(_5);
         StorageLive(_7);
-        StorageLive(_21);
-        StorageLive(_22);
+        StorageLive(_23);
+        StorageLive(_24);
         goto -> bb1;
     }
 

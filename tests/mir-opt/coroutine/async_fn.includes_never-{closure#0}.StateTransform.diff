@@ -20,61 +20,63 @@
 +         }
 +         storage_conflicts = BitMatrix(2x2) {(_s0, _s0), (_s0, _s1), (_s1, _s0), (_s1, _s1)}
 +     }
-+     debug _task_context => _28;
-+     debug crash => ((*_27).0: bool);
-+     debug x => ((*_27).1: u32);
++     debug _task_context => _30;
++     debug crash => ((*_29).0: bool);
++     debug x => ((*_29).1: u32);
 +     coroutine debug crash => _s0;
 +     let mut _0: std::task::Poll<u32>;
       let _3: bool;
       let mut _6: {async block@$DIR/async_fn.rs:61:18: 61:23};
       let mut _7: {async block@$DIR/async_fn.rs:61:18: 61:23};
-      let mut _9: ();
-      let _10: ();
-      let mut _11: std::task::Poll<u32>;
-      let mut _12: std::pin::Pin<&mut {async block@$DIR/async_fn.rs:61:18: 61:23}>;
-      let mut _13: &mut {async block@$DIR/async_fn.rs:61:18: 61:23};
-      let mut _14: &mut {async block@$DIR/async_fn.rs:61:18: 61:23};
-      let mut _15: &mut std::task::Context<'_>;
-      let mut _16: &mut std::task::Context<'_>;
-      let mut _17: std::future::ResumeTy;
-      let mut _18: isize;
-      let mut _20: std::future::ResumeTy;
-      let mut _21: ();
-      let _22: ();
-      let mut _23: bool;
-+     let mut _25: u32;
-+     let mut _26: u32;
-+     let mut _27: &mut {async fn body of includes_never()};
-+     let mut _28: std::future::ResumeTy;
-+     let mut _29: std::ptr::NonNull<std::task::Context<'_>>;
+      let mut _8: std::marker::CopyClosureCaptureContainer<u32>;
+      let mut _9: u32;
+      let mut _11: ();
+      let _12: ();
+      let mut _13: std::task::Poll<u32>;
+      let mut _14: std::pin::Pin<&mut {async block@$DIR/async_fn.rs:61:18: 61:23}>;
+      let mut _15: &mut {async block@$DIR/async_fn.rs:61:18: 61:23};
+      let mut _16: &mut {async block@$DIR/async_fn.rs:61:18: 61:23};
+      let mut _17: &mut std::task::Context<'_>;
+      let mut _18: &mut std::task::Context<'_>;
+      let mut _19: std::future::ResumeTy;
+      let mut _20: isize;
+      let mut _22: std::future::ResumeTy;
+      let mut _23: ();
+      let _24: ();
+      let mut _25: bool;
++     let mut _27: u32;
++     let mut _28: u32;
++     let mut _29: &mut {async fn body of includes_never()};
++     let mut _30: std::future::ResumeTy;
++     let mut _31: std::ptr::NonNull<std::task::Context<'_>>;
       scope 1 {
 -         debug crash => _3;
-+         debug crash => (((*_27) as variant#3).0: bool);
++         debug crash => (((*_29) as variant#3).0: bool);
           let _4: u32;
           scope 2 {
               debug x => _4;
 +             coroutine debug __awaitee => _s1;
               let _5: u32;
-              let mut _8: {async block@$DIR/async_fn.rs:61:18: 61:23};
+              let mut _10: {async block@$DIR/async_fn.rs:61:18: 61:23};
               scope 3 {
                   debug result => _5;
                   scope 6 {
-                      debug bad => _24;
+                      debug bad => _26;
                       scope 8 {
                           scope 9 {
                           }
                       }
                   }
                   scope 7 {
-                      let _24: Never;
+                      let _26: Never;
                   }
               }
               scope 4 {
--                 debug __awaitee => _8;
-+                 debug __awaitee => (((*_27) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23});
-                  let _19: u32;
+-                 debug __awaitee => _10;
++                 debug __awaitee => (((*_29) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23});
+                  let _21: u32;
                   scope 5 {
-                      debug result => _19;
+                      debug result => _21;
                   }
               }
           }
@@ -88,65 +90,71 @@
 -         StorageLive(_5);
 -         StorageLive(_6);
 -         StorageLive(_7);
--         _7 = {coroutine@$DIR/async_fn.rs:61:18: 61:23 (#0)} { x: copy _4 };
+-         StorageLive(_8);
+-         StorageLive(_9);
+-         _9 = copy _4;
+-         _8 = std::marker::CopyClosureCaptureContainer::<u32>(move _9);
+-         _7 = {coroutine@$DIR/async_fn.rs:61:18: 61:23 (#0)} { x: move _8 };
+-         StorageDead(_9);
+-         StorageDead(_8);
 -         _6 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as IntoFuture>::into_future(move _7) -> [return: bb1, unwind: bb25];
-+         _29 = move _2 as std::ptr::NonNull<std::task::Context<'_>> (Transmute);
-+         _28 = std::future::ResumeTy(move _29);
-+         _27 = copy (_1.0: &mut {async fn body of includes_never()});
-+         _26 = discriminant((*_27));
-+         switchInt(move _26) -> [0: bb29, 1: bb28, 2: bb27, 3: bb26, otherwise: bb6];
++         _31 = move _2 as std::ptr::NonNull<std::task::Context<'_>> (Transmute);
++         _30 = std::future::ResumeTy(move _31);
++         _29 = copy (_1.0: &mut {async fn body of includes_never()});
++         _28 = discriminant((*_29));
++         switchInt(move _28) -> [0: bb29, 1: bb28, 2: bb27, 3: bb26, otherwise: bb6];
       }
   
       bb1: {
           StorageDead(_7);
           PlaceMention(_6);
--         StorageLive(_8);
--         _8 = move _6;
+-         StorageLive(_10);
+-         _10 = move _6;
 +         nop;
-+         (((*_27) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23}) = move _6;
++         (((*_29) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23}) = move _6;
           goto -> bb2;
       }
   
       bb2: {
-          StorageLive(_10);
-          StorageLive(_11);
           StorageLive(_12);
           StorageLive(_13);
           StorageLive(_14);
--         _14 = &mut _8;
-+         _14 = &mut (((*_27) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23});
-          _13 = &mut (*_14);
--         _12 = Pin::<&mut {async block@$DIR/async_fn.rs:61:18: 61:23}>::new_unchecked(move _13) -> [return: bb3, unwind: bb22];
-+         _12 = Pin::<&mut {async block@$DIR/async_fn.rs:61:18: 61:23}>::new_unchecked(move _13) -> [return: bb3, unwind: bb17];
+          StorageLive(_15);
+          StorageLive(_16);
+-         _16 = &mut _10;
++         _16 = &mut (((*_29) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23});
+          _15 = &mut (*_16);
+-         _14 = Pin::<&mut {async block@$DIR/async_fn.rs:61:18: 61:23}>::new_unchecked(move _15) -> [return: bb3, unwind: bb22];
++         _14 = Pin::<&mut {async block@$DIR/async_fn.rs:61:18: 61:23}>::new_unchecked(move _15) -> [return: bb3, unwind: bb17];
       }
   
       bb3: {
-          StorageDead(_13);
-          StorageLive(_15);
-          StorageLive(_16);
+          StorageDead(_15);
           StorageLive(_17);
--         _17 = copy _2;
--         _16 = std::future::get_context::<'_, '_>(move _17) -> [return: bb4, unwind: bb20];
-+         _17 = copy _28;
-+         _16 = copy (_17.0: std::ptr::NonNull<std::task::Context<'_>>) as &mut std::task::Context<'_> (Transmute);
+          StorageLive(_18);
+          StorageLive(_19);
+-         _19 = copy _2;
+-         _18 = std::future::get_context::<'_, '_>(move _19) -> [return: bb4, unwind: bb20];
++         _19 = copy _30;
++         _18 = copy (_19.0: std::ptr::NonNull<std::task::Context<'_>>) as &mut std::task::Context<'_> (Transmute);
 +         goto -> bb4;
       }
   
       bb4: {
-          _15 = &mut (*_16);
-          StorageDead(_17);
--         _11 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as Future>::poll(move _12, move _15) -> [return: bb5, unwind: bb21];
-+         _11 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as Future>::poll(move _12, move _15) -> [return: bb5, unwind: bb16];
+          _17 = &mut (*_18);
+          StorageDead(_19);
+-         _13 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as Future>::poll(move _14, move _17) -> [return: bb5, unwind: bb21];
++         _13 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as Future>::poll(move _14, move _17) -> [return: bb5, unwind: bb16];
       }
   
       bb5: {
+          StorageDead(_18);
+          StorageDead(_17);
           StorageDead(_16);
-          StorageDead(_15);
           StorageDead(_14);
-          StorageDead(_12);
-          PlaceMention(_11);
-          _18 = discriminant(_11);
-          switchInt(move _18) -> [0: bb8, 1: bb7, otherwise: bb6];
+          PlaceMention(_13);
+          _20 = discriminant(_13);
+          switchInt(move _20) -> [0: bb8, 1: bb7, otherwise: bb6];
       }
   
       bb6: {
@@ -154,63 +162,63 @@
       }
   
       bb7: {
-          _10 = const ();
-          StorageDead(_11);
-          StorageDead(_10);
-          StorageLive(_20);
-          StorageLive(_21);
-          _21 = ();
--         _20 = yield(move _21) -> [resume: bb9, drop: bb15];
+          _12 = const ();
+          StorageDead(_13);
+          StorageDead(_12);
+          StorageLive(_22);
+          StorageLive(_23);
+          _23 = ();
+-         _22 = yield(move _23) -> [resume: bb9, drop: bb15];
 +         _0 = Poll::<u32>::Pending;
 +         StorageDead(_4);
 +         StorageDead(_5);
 +         StorageDead(_6);
-+         StorageDead(_20);
-+         StorageDead(_21);
-+         discriminant((*_27)) = 3;
++         StorageDead(_22);
++         StorageDead(_23);
++         discriminant((*_29)) = 3;
 +         return;
       }
   
       bb8: {
-          StorageLive(_19);
-          _19 = copy ((_11 as Ready).0: u32);
-          _5 = copy _19;
-          StorageDead(_19);
-          StorageDead(_11);
-          StorageDead(_10);
--         drop(_8) -> [return: bb10, unwind: bb24];
-+         drop((((*_27) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23})) -> [return: bb10, unwind: bb19];
+          StorageLive(_21);
+          _21 = copy ((_13 as Ready).0: u32);
+          _5 = copy _21;
+          StorageDead(_21);
+          StorageDead(_13);
+          StorageDead(_12);
+-         drop(_10) -> [return: bb10, unwind: bb24];
++         drop((((*_29) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23})) -> [return: bb10, unwind: bb19];
       }
   
       bb9: {
-          StorageDead(_21);
--         _2 = move _20;
-+         _28 = move _20;
-          StorageDead(_20);
-          _9 = const ();
+          StorageDead(_23);
+-         _2 = move _22;
++         _30 = move _22;
+          StorageDead(_22);
+          _11 = const ();
           goto -> bb2;
       }
   
       bb10: {
--         StorageDead(_8);
+-         StorageDead(_10);
 +         nop;
           goto -> bb11;
       }
   
       bb11: {
           StorageDead(_6);
-          StorageLive(_22);
-          StorageLive(_23);
--         _23 = copy _3;
-+         _23 = copy (((*_27) as variant#3).0: bool);
-          switchInt(move _23) -> [0: bb12, otherwise: bb13];
+          StorageLive(_24);
+          StorageLive(_25);
+-         _25 = copy _3;
++         _25 = copy (((*_29) as variant#3).0: bool);
+          switchInt(move _25) -> [0: bb12, otherwise: bb13];
       }
   
       bb12: {
 -         _0 = copy _5;
-+         _25 = copy _5;
-          StorageDead(_23);
-          StorageDead(_22);
++         _27 = copy _5;
+          StorageDead(_25);
+          StorageDead(_24);
           StorageDead(_5);
           StorageDead(_4);
 -         StorageDead(_3);
@@ -220,35 +228,35 @@
       }
   
       bb13: {
-          _22 = const ();
-          StorageDead(_23);
-          StorageDead(_22);
-          StorageLive(_24);
--         _24 = never() -> bb19;
-+         _24 = never() -> bb15;
+          _24 = const ();
+          StorageDead(_25);
+          StorageDead(_24);
+          StorageLive(_26);
+-         _26 = never() -> bb19;
++         _26 = never() -> bb15;
       }
   
       bb14: {
-+         _0 = Poll::<u32>::Ready(move _25);
-+         discriminant((*_27)) = 1;
++         _0 = Poll::<u32>::Ready(move _27);
++         discriminant((*_29)) = 1;
           return;
       }
   
 -     bb15: {
--         StorageDead(_21);
--         StorageDead(_20);
--         drop(_8) -> [return: bb16, unwind: bb30];
+-         StorageDead(_23);
+-         StorageDead(_22);
+-         drop(_10) -> [return: bb16, unwind: bb30];
 +     bb15 (cleanup): {
-+         StorageDead(_24);
++         StorageDead(_26);
 +         goto -> bb23;
       }
   
 -     bb16: {
--         StorageDead(_8);
+-         StorageDead(_10);
 -         goto -> bb17;
 +     bb16 (cleanup): {
-+         StorageDead(_16);
-+         StorageDead(_15);
++         StorageDead(_18);
++         StorageDead(_17);
 +         goto -> bb18;
       }
   
@@ -259,52 +267,52 @@
 -         StorageDead(_3);
 -         drop(_1) -> [return: bb18, unwind: bb29];
 +     bb17 (cleanup): {
-+         StorageDead(_13);
++         StorageDead(_15);
 +         goto -> bb18;
       }
   
 -     bb18: {
 -         coroutine_drop;
 +     bb18 (cleanup): {
++         StorageDead(_16);
 +         StorageDead(_14);
++         StorageDead(_13);
 +         StorageDead(_12);
-+         StorageDead(_11);
-+         StorageDead(_10);
-+         drop((((*_27) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23})) -> [return: bb19, unwind terminate(cleanup)];
++         drop((((*_29) as variant#3).1: {async block@$DIR/async_fn.rs:61:18: 61:23})) -> [return: bb19, unwind terminate(cleanup)];
       }
   
       bb19 (cleanup): {
--         StorageDead(_24);
+-         StorageDead(_26);
 -         goto -> bb28;
 +         nop;
 +         goto -> bb22;
       }
   
       bb20 (cleanup): {
--         StorageDead(_17);
+-         StorageDead(_19);
           goto -> bb21;
       }
   
       bb21 (cleanup): {
--         StorageDead(_16);
--         StorageDead(_15);
+-         StorageDead(_18);
+-         StorageDead(_17);
 -         goto -> bb23;
 +         StorageDead(_7);
 +         goto -> bb22;
       }
   
       bb22 (cleanup): {
--         StorageDead(_13);
+-         StorageDead(_15);
 +         StorageDead(_6);
           goto -> bb23;
       }
   
       bb23 (cleanup): {
+-         StorageDead(_16);
 -         StorageDead(_14);
+-         StorageDead(_13);
 -         StorageDead(_12);
--         StorageDead(_11);
--         StorageDead(_10);
--         drop(_8) -> [return: bb24, unwind terminate(cleanup)];
+-         drop(_10) -> [return: bb24, unwind terminate(cleanup)];
 +         StorageDead(_5);
 +         StorageDead(_4);
 +         nop;
@@ -312,14 +320,14 @@
       }
   
       bb24 (cleanup): {
--         StorageDead(_8);
+-         StorageDead(_10);
 -         goto -> bb27;
 +         goto -> bb25;
       }
   
       bb25 (cleanup): {
 -         goto -> bb26;
-+         discriminant((*_27)) = 2;
++         discriminant((*_29)) = 2;
 +         resume;
       }
   
@@ -330,9 +338,9 @@
 +         StorageLive(_4);
 +         StorageLive(_5);
 +         StorageLive(_6);
-+         StorageLive(_20);
-+         StorageLive(_21);
-+         _20 = move _28;
++         StorageLive(_22);
++         StorageLive(_23);
++         _22 = move _30;
 +         goto -> bb9;
       }
   
@@ -357,7 +365,7 @@
 -     }
 - 
 -     bb30 (cleanup): {
--         StorageDead(_8);
+-         StorageDead(_10);
 -         goto -> bb31;
 -     }
 - 
@@ -369,13 +377,19 @@
 -         drop(_1) -> [return: bb29, unwind terminate(cleanup)];
 +     bb29: {
 +         nop;
-+         (((*_27) as variant#3).0: bool) = copy ((*_27).0: bool);
++         (((*_29) as variant#3).0: bool) = copy ((*_29).0: bool);
 +         StorageLive(_4);
-+         _4 = copy ((*_27).1: u32);
++         _4 = copy ((*_29).1: u32);
 +         StorageLive(_5);
 +         StorageLive(_6);
 +         StorageLive(_7);
-+         _7 = {coroutine@$DIR/async_fn.rs:61:18: 61:23 (#0)} { x: copy _4 };
++         StorageLive(_8);
++         StorageLive(_9);
++         _9 = copy _4;
++         _8 = std::marker::CopyClosureCaptureContainer::<u32>(move _9);
++         _7 = {coroutine@$DIR/async_fn.rs:61:18: 61:23 (#0)} { x: move _8 };
++         StorageDead(_9);
++         StorageDead(_8);
 +         _6 = <{async block@$DIR/async_fn.rs:61:18: 61:23} as IntoFuture>::into_future(move _7) -> [return: bb1, unwind: bb20];
       }
   }

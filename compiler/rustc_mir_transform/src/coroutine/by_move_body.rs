@@ -87,7 +87,7 @@ struct CaptureInfo<'tcx> {
     remapped_idx: FieldIdx,
     /// Type of the capture in the by-move coroutine structure (same as the parent)
     remapped_ty: Ty<'tcx>,
-    peel_deref: bool,
+    peel: Peel,
     /// Projections applied to the `remapped_idx` field of the by-move coroutine
     /// to get to the place captured in the by-ref coroutine
     bridging_projections: Vec<Projection<'tcx>>,
@@ -152,28 +152,42 @@ pub(crate) fn coroutine_by_move_body_def_id<'tcx>(
 
             // If the parent capture is by-ref, then we need to apply an additional
             // deref before applying any further projections to this place.
-            let bridging_projections = if parent_capture.is_by_ref() {
-                [Projection { ty: parent_capture.place.ty(), kind: ProjectionKind::Deref }]
-                    .into_iter()
-                    .chain(child_precise_captures)
-                    .collect()
-            } else {
-                child_precise_captures.collect()
+            let bridging_projections = match parent_capture.info.capture_kind {
+                // FIXME(cromulent_copy_closure_captures): remove this hack once `marker_trait_attr` is usable
+                ty::UpvarCapture::ByCopy => [Projection {
+                    ty: parent_capture.place.ty(),
+                    kind: ProjectionKind::Field(FieldIdx::ZERO, VariantIdx::ZERO),
+                }]
+                .into_iter()
+                .chain(child_precise_captures)
+                .collect(),
+
+                ty::UpvarCapture::ByRef(_) => {
+                    [Projection { ty: parent_capture.place.ty(), kind: ProjectionKind::Deref }]
+                        .into_iter()
+                        .chain(child_precise_captures)
+                        .collect()
+                }
+
+                _ => child_precise_captures.collect(),
             };
             // If the child capture is by-ref, then we need to apply a "ref"
             // projection (i.e. `&`) at the end. But wait! We don't have that
             // as a projection kind. So instead, we can apply its dual and
             // *peel* a deref off of the place when it shows up in the MIR body.
             // Luckily, by construction this is always possible.
-            let peel_deref = if child_capture.is_by_ref() {
-                assert!(
-                    parent_capture.is_by_ref() || coroutine_kind != ty::ClosureKind::FnOnce,
-                    "`FnOnce` coroutine-closures return coroutines that capture from \
+            let peel = match child_capture.info.capture_kind {
+                // FIXME(cromulent_copy_closure_captures): remove this hack once `marker_trait_attr` is usable
+                ty::UpvarCapture::ByCopy => Peel::Field,
+                ty::UpvarCapture::ByRef(_) => {
+                    assert!(
+                        parent_capture.is_by_ref() || coroutine_kind != ty::ClosureKind::FnOnce,
+                        "`FnOnce` coroutine-closures return coroutines that capture from \
                         their body; it will always result in a borrowck error!"
-                );
-                true
-            } else {
-                false
+                    );
+                    Peel::Deref
+                }
+                ty::UpvarCapture::ByUse | ty::UpvarCapture::ByValue => Peel::None,
             };
 
             // Regarding the behavior above, you may think that it's redundant to both
@@ -187,8 +201,16 @@ pub(crate) fn coroutine_by_move_body_def_id<'tcx>(
             // this when building the field projection in the MIR body later on.
             let parent_capture_ty = parent_capture.place.ty();
             let remapped_ty = match parent_capture.info.capture_kind {
-                ty::UpvarCapture::ByValue | ty::UpvarCapture::ByUse | ty::UpvarCapture::ByCopy => {
-                    parent_capture_ty
+                ty::UpvarCapture::ByValue | ty::UpvarCapture::ByUse => parent_capture_ty,
+                // FIXME(cromulent_copy_closure_captures): remove this hack once `marker_trait_attr` is usable
+                ty::UpvarCapture::ByCopy => {
+                    let did = tcx.require_lang_item(
+                        rustc_attr_ir::LangItem::CopyClosureCaptureContainer,
+                        parent_capture.var_ident.span,
+                    );
+                    tcx.type_of(did)
+                        .instantiate(tcx, tcx.mk_args(&[parent_capture_ty.into()]))
+                        .skip_norm_wip()
                 }
                 ty::UpvarCapture::ByRef(kind) => Ty::new_ref(
                     tcx,
@@ -203,7 +225,7 @@ pub(crate) fn coroutine_by_move_body_def_id<'tcx>(
                 CaptureInfo {
                     remapped_idx: FieldIdx::from_usize(parent_field_idx + num_args),
                     remapped_ty,
-                    peel_deref,
+                    peel,
                     bridging_projections,
                 },
             ))
@@ -273,6 +295,14 @@ pub(crate) fn coroutine_by_move_body_def_id<'tcx>(
     body_def.def_id().to_def_id()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Peel {
+    None,
+    /// FIXME(cromulent_copy_closure_captures): remove this hack once `marker_trait_attr` is usable
+    Field,
+    Deref,
+}
+
 struct MakeByMoveBody<'tcx> {
     tcx: TyCtxt<'tcx>,
     field_remapping: IndexMap<FieldIdx, CaptureInfo<'tcx>>,
@@ -296,29 +326,38 @@ impl<'tcx> MutVisitor<'tcx> for MakeByMoveBody<'tcx> {
         if place.local == ty::CAPTURE_STRUCT_LOCAL
             && let Some((&mir::ProjectionElem::Field(idx, _), projection)) =
                 place.projection.split_first()
-            && let Some(&CaptureInfo {
-                remapped_idx,
-                remapped_ty,
-                peel_deref,
-                ref bridging_projections,
-            }) = self.field_remapping.get(&idx)
+            && let Some(&CaptureInfo { remapped_idx, remapped_ty, peel, ref bridging_projections }) =
+                self.field_remapping.get(&idx)
         {
             // As noted before, if the parent closure captures a field by value, and
             // the child captures a field by ref, then for the by-move body we're
             // generating, we also are taking that field by value. Peel off a deref,
             // since a layer of ref'ing has now become redundant.
-            let final_projections = if peel_deref {
-                let Some((mir::ProjectionElem::Deref, projection)) = projection.split_first()
-                else {
-                    bug!(
-                        "There should be at least a single deref for an upvar local initialization, found {projection:#?}"
-                    );
-                };
-                // There may be more derefs, since we may also implicitly reborrow
-                // a captured mut pointer.
-                projection
-            } else {
-                projection
+            let final_projections = match peel {
+                Peel::None => projection,
+                // FIXME(cromulent_copy_closure_captures): remove this hack once `marker_trait_attr` is usable
+                Peel::Field => {
+                    let Some((mir::ProjectionElem::Field(..), projection)) =
+                        projection.split_first()
+                    else {
+                        bug!(
+                            "There should be at least a single field projection for an upvar local initialization, found {projection:#?}"
+                        );
+                    };
+
+                    projection
+                }
+                Peel::Deref => {
+                    let Some((mir::ProjectionElem::Deref, projection)) = projection.split_first()
+                    else {
+                        bug!(
+                            "There should be at least a single deref for an upvar local initialization, found {projection:#?}"
+                        );
+                    };
+                    // There may be more derefs, since we may also implicitly reborrow
+                    // a captured mut pointer.
+                    projection
+                }
             };
 
             // These projections are applied in order to "bridge" the local that we are
@@ -378,7 +417,7 @@ impl<'tcx> MutVisitor<'tcx> for MakeByMoveBody<'tcx> {
                 local: ty::CAPTURE_STRUCT_LOCAL,
                 projection: [mir::ProjectionElem::Field(idx, _)],
             } = place.as_ref()
-            && let Some(CaptureInfo { peel_deref: true, .. }) = self.field_remapping.get(idx)
+            && let Some(CaptureInfo { peel: Peel::Deref, .. }) = self.field_remapping.get(idx)
         {
             statement.kind = mir::StatementKind::Nop;
         }

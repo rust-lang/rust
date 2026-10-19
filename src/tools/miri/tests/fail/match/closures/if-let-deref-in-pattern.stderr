@@ -1,4 +1,4 @@
-error: Undefined Behavior: constructing invalid value:LL:CC}: at .<captured-var(x)>, encountered a dangling reference (use-after-free)
+error: Undefined Behavior: constructing invalid value: encountered a dangling reference (use-after-free)
   --> tests/fail/match/closures/if-let-deref-in-pattern.rs:LL:CC
    |
 LL |       let _ = || {
