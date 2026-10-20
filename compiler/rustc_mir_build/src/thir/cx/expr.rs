@@ -1763,7 +1763,7 @@ impl ToBorrowKind for AutoBorrowMutability {
                     AllowTwoPhase::No => mir::MutBorrowKind::Default,
                 },
             },
-            AutoBorrowMutability::Not => BorrowKind::Shared,
+            AutoBorrowMutability::Not { .. } => BorrowKind::Shared,
         }
     }
 }
