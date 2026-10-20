@@ -1168,11 +1168,10 @@ pub(crate) mod builtin {
     /// developers about the location within the source.
     ///
     /// The expanded expression has type `u32` and is 1-based, so the first line
-    /// in each file evaluates to 1, the second to 2, etc. This is consistent
-    /// with error messages by common compilers or popular editors.
-    /// The returned line is *not necessarily* the line of the `line!` invocation itself,
-    /// but rather the first macro invocation leading up to the invocation
-    /// of the `line!` macro.
+    /// in each file evaluates to 1, the second to 2, etc. This is consistent with the Rust
+    /// compiler's diagnostic output. The returned line is *not necessarily* the place of the
+    /// `line!` invocation itself, but rather the first macro invocation leading up to the
+    /// invocation of the `line!` macro.
     ///
     /// # Examples
     ///
@@ -1195,29 +1194,24 @@ pub(crate) mod builtin {
     /// developers about the location within the source.
     ///
     /// The expanded expression has type `u32` and is 1-based, so the first column
-    /// in each line evaluates to 1, the second to 2, etc. This is consistent
-    /// with error messages by common compilers or popular editors.
-    /// The returned column is *not necessarily* the line of the `column!` invocation itself,
-    /// but rather the first macro invocation leading up to the invocation
-    /// of the `column!` macro.
+    /// in each line evaluates to 1, the second to 2, etc. This is consistent with the Rust
+    /// compiler's diagnostic output. The returned column is *not necessarily* the place of the
+    /// `column!` invocation itself, but rather the first macro invocation leading up to the
+    /// invocation of the `column!` macro.
+    ///
+    /// The exact counting scheme for columns is only guaranteed to be the same within a single
+    /// crate. For the `column!` macro specifically, this means that if the same file is used
+    /// multiple times, the actual value of that column can differ if the file is included in
+    /// multiple crates, but will otherwise be consistent within the same crate. More caveats apply
+    /// for [`Location::column`], whose behavior matches this macro.
+    ///
+    /// [`Location::column`]: crate::panic::Location::column
     ///
     /// # Examples
     ///
     /// ```
     /// let current_col = column!();
     /// println!("defined on column: {current_col}");
-    /// ```
-    ///
-    /// `column!` counts Unicode code points, not bytes or graphemes. As a result, the first two
-    /// invocations return the same value, but the third does not.
-    ///
-    /// ```
-    /// let a = ("foobar", column!()).1;
-    /// let b = ("人之初性本善", column!()).1;
-    /// let c = ("f̅o̅o̅b̅a̅r̅", column!()).1; // Uses combining overline (U+0305)
-    ///
-    /// assert_eq!(a, b);
-    /// assert_ne!(b, c);
     /// ```
     #[stable(feature = "rust1", since = "1.0.0")]
     #[rustc_builtin_macro]

@@ -250,6 +250,8 @@ impl<'a> Location<'a> {
 
     /// Returns the line number from which the panic originated.
     ///
+    /// The line number will be consistent with the [`line!()`] macro.
+    ///
     /// # Examples
     ///
     /// ```should_panic
@@ -274,6 +276,17 @@ impl<'a> Location<'a> {
     }
 
     /// Returns the column from which the panic originated.
+    ///
+    /// The column number will be consistent with the [`column!()`] macro, although there are some
+    /// extra details due to the difference in where `Location` and [`column!()`] can be used.
+    ///
+    /// The exact counting scheme for columns is only guaranteed to be the same within a single
+    /// crate. This means that [`Location::caller`] will count columns according to the crate in
+    /// which its code is located (or, in the case of `#[track_caller]` functions, the caller's code
+    /// is located), regardless of whether other crates use a different scheme. This
+    /// is explicitly required because [`Location::caller`] can be stored in a constant, and if the
+    /// value of that location changes depending on where it's used, said value is no longer
+    /// constant.
     ///
     /// # Examples
     ///
