@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 #[cfg(feature = "master")]
-use gccjit::Region;
+use gccjit::FnAttribute;
 use gccjit::{Block, CType, Context, Function, FunctionType, LValue, Location, RValue, Type};
 use rustc_abi::{Align, HasDataLayout, PointeeInfo, Size, TargetDataLayout, VariantIdx};
 use rustc_codegen_ssa::base::wants_msvc_seh;
@@ -21,6 +21,8 @@ use rustc_middle::ty::{self, ExistentialTraitRef, Instance, Intrinsic, Ty, TyCtx
 use rustc_session::config::DebugInfo;
 use rustc_session::{PointerAuthSchema, Session};
 use rustc_span::{DUMMY_SP, Span};
+#[cfg(feature = "master")]
+use rustc_target::spec::{Arch, Os};
 use rustc_target::spec::{HasTargetSpec, HasX86AbiOpt, Target, TlsModel, X86Abi};
 
 #[cfg(feature = "master")]
@@ -28,12 +30,6 @@ use crate::abi::conv_to_fn_attribute;
 use crate::callee::get_fn;
 use crate::common::SignType;
 use crate::type_::StructTypeKey;
-
-#[cfg(feature = "master")]
-pub struct PendingCleanup<'gcc> {
-    pub region: Region<'gcc>,
-    pub landing_pad: Block<'gcc>,
-}
 
 #[cfg_attr(not(feature = "master"), expect(dead_code))]
 pub struct CodegenCx<'gcc, 'tcx> {
@@ -151,14 +147,19 @@ pub struct CodegenCx<'gcc, 'tcx> {
 
     pub pointee_infos: RefCell<FxHashMap<(Ty<'tcx>, Size), Option<PointeeInfo>>>,
 
-    /// Blocks that are cleanup landing pads, so `invoke` can tell an unwind
-    /// edge into a cleanup from a catch/terminate.
+    /// Cleanup landing pads, with the local holding the exception they unwind with, so `invoke`
+    /// can tell an unwind edge into a cleanup from a catch/terminate.
     #[cfg(feature = "master")]
-    pub landing_pads: RefCell<FxHashSet<Block<'gcc>>>,
-    /// Cleanup regions to be filled in once the function is fully codegened
-    /// (done in `populate_cleanup_regions`).
+    pub landing_pads: RefCell<FxHashMap<Block<'gcc>, LValue<'gcc>>>,
+    /// Catch blocks of `catch_unwind`, with the local their handlers store the exception in.
     #[cfg(feature = "master")]
-    pub pending_cleanups: RefCell<Vec<PendingCleanup<'gcc>>>,
+    pub catch_pads: RefCell<FxHashMap<Block<'gcc>, LValue<'gcc>>>,
+    /// Targets of the current function's normal edges, to check that none is a landing pad: the
+    /// exception local of a landing pad is only set on its unwind edges.
+    #[cfg(all(feature = "master", debug_assertions))]
+    pub normal_edge_targets: RefCell<FxHashSet<Block<'gcc>>>,
+    #[cfg(feature = "master")]
+    unwind_resume: Cell<Option<Function<'gcc>>>,
     /// The alignment of a u128/i128 type.
     // We cache this, since it is needed for alignment checks during loads.
     pub int128_align: Align,
@@ -338,39 +339,63 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             #[cfg(feature = "master")]
             landing_pads: Default::default(),
             #[cfg(feature = "master")]
-            pending_cleanups: Default::default(),
+            catch_pads: Default::default(),
+            #[cfg(all(feature = "master", debug_assertions))]
+            normal_edge_targets: Default::default(),
+            #[cfg(feature = "master")]
+            unwind_resume: Cell::new(None),
         };
         // FIXME(antoyo): instead of doing this, add SsizeT to libgccjit.
         cx.isize_type = usize_type.to_signed(&cx);
         cx
     }
 
-    /// Fill in the member blocks of every pending cleanup region.
-    ///
-    /// Clone all blocks reachable from a cleanup block into the cleanup region.
+    /// A pointer to the function that continues unwinding at the end of a cleanup. It must stay
+    /// an ordinary call: `ipa-pure-const` ignores that `__builtin_unwind_resume` throws.
     #[cfg(feature = "master")]
-    pub fn populate_cleanup_regions(&self) {
-        let pending = std::mem::take(&mut *self.pending_cleanups.borrow_mut());
+    pub fn unwind_resume(&self) -> RValue<'gcc> {
+        let void_pointer = self.type_void().make_pointer();
+        let function = self.unwind_resume.get().unwrap_or_else(|| {
+            // The same choice as std's `unwind` crate, whose unwinder this resumes.
+            let target = &self.tcx.sess.target;
+            let name =
+                if target.is_like_darwin && target.arch == Arch::Arm && target.os != Os::WatchOs {
+                    "_Unwind_SjLj_Resume"
+                } else {
+                    "_Unwind_Resume"
+                };
+            let existing_function = self.functions.borrow().get(name).copied();
+            let function = existing_function.unwrap_or_else(|| {
+                let function = self.declare_func(name, self.type_void(), &[void_pointer], false);
+                function.add_attribute(FnAttribute::Cold);
+                function
+            });
+            self.unwind_resume.set(Some(function));
+            function
+        });
+        // The crate can declare or define the function with another signature, like the
+        // `_Unwind_Resume` stubs of `no_std` programs.
+        let pointer_type =
+            self.context.new_function_pointer_type(None, self.type_void(), &[void_pointer], false);
+        self.context.new_cast(None, function.get_address(None), pointer_type)
+    }
 
-        for cleanup in pending {
-            // The landing pad is the region's entry, so it must come first.
-            let mut blocks = vec![];
-            let mut visited = FxHashSet::default();
-            let mut stack = vec![cleanup.landing_pad];
-            while let Some(block) = stack.pop() {
-                if !visited.insert(block) {
-                    continue;
-                }
-                blocks.push(block);
-                stack.extend(block.get_successors());
-            }
-
-            for clone in gccjit::clone_blocks(&blocks) {
-                cleanup.region.add_block(clone);
-            }
+    /// Forget the landing pads of the function that was just defined.
+    #[cfg(feature = "master")]
+    pub fn finish_landing_pads(&self) {
+        #[cfg(debug_assertions)]
+        {
+            let normal_edge_targets = std::mem::take(&mut *self.normal_edge_targets.borrow_mut());
+            let landing_pads = self.landing_pads.borrow();
+            let catch_pads = self.catch_pads.borrow();
+            let reached_normally = landing_pads
+                .keys()
+                .chain(catch_pads.keys())
+                .any(|block| normal_edge_targets.contains(block));
+            assert!(!reached_normally, "a normal edge reaches a landing pad");
         }
-
         self.landing_pads.borrow_mut().clear();
+        self.catch_pads.borrow_mut().clear();
     }
 
     pub fn is_native_int_type(&self, typ: Type<'gcc>) -> bool {

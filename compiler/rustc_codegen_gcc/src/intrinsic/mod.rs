@@ -1385,9 +1385,9 @@ fn codegen_gnu_try<'gcc, 'tcx>(
         bx.switch_to_block(catch);
         bx.set_personality_fn(bx.eh_personality());
 
-        let eh_pointer_builtin = bx.cx.context.get_target_builtin_function("__builtin_eh_pointer");
-        let zero = bx.cx.context.new_rvalue_zero(bx.int_type);
-        let ptr = bx.cx.context.new_call(None, eh_pointer_builtin, &[zero]);
+        let exception = bx.new_temp(func, None, bx.type_i8p());
+        bx.cx.catch_pads.borrow_mut().insert(catch, exception);
+        let ptr = exception.to_rvalue();
         let catch_ty = bx.type_func(&[bx.type_i8p(), bx.type_i8p()], bx.type_void());
         bx.call(catch_ty, None, None, catch_func, ReturnSlot::Direct, &[data, ptr], None, None);
         bx.ret(bx.const_bool(true));

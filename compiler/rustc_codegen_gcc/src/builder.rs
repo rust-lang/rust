@@ -36,8 +36,6 @@ use crate::abi::FnAbiGccExt;
 use crate::builder;
 use crate::common::{SignType, TypeReflection, type_is_pointer};
 use crate::context::CodegenCx;
-#[cfg(feature = "master")]
-use crate::context::PendingCleanup;
 use crate::intrinsic::llvm;
 use crate::type_of::LayoutGccExt;
 
@@ -59,6 +57,24 @@ pub struct Builder<'a, 'gcc, 'tcx> {
 impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
     fn with_cx(cx: &'a CodegenCx<'gcc, 'tcx>, block: Block<'gcc>) -> Self {
         Builder { cx, block, location: None, value_counter: Cell::new(0) }
+    }
+
+    /// Store the exception being handled; only valid in the body of a handler.
+    #[cfg(feature = "master")]
+    fn store_exception_pointer(&self, handler: Block<'gcc>, exception: LValue<'gcc>) {
+        let eh_pointer_builtin =
+            self.cx.context.get_target_builtin_function("__builtin_eh_pointer");
+        let zero = self.cx.context.new_rvalue_zero(self.int_type);
+        let eh_pointer = self.cx.context.new_call(self.location, eh_pointer_builtin, &[zero]);
+        let eh_pointer =
+            self.cx.context.new_cast(self.location, eh_pointer, exception.to_rvalue().get_type());
+        handler.add_assignment(self.location, exception, eh_pointer);
+    }
+
+    /// Record a normal edge to `target`, so `finish_landing_pads` can check it is no landing pad.
+    fn record_normal_edge(&self, _target: Block<'gcc>) {
+        #[cfg(all(feature = "master", debug_assertions))]
+        self.cx.normal_edge_targets.borrow_mut().insert(_target);
     }
 
     fn next_value_counter(&self) -> u64 {
@@ -589,10 +605,13 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     }
 
     fn br(&mut self, dest: Block<'gcc>) {
+        self.record_normal_edge(dest);
         self.llbb().end_with_jump(self.location, dest)
     }
 
     fn cond_br(&mut self, cond: RValue<'gcc>, then_block: Block<'gcc>, else_block: Block<'gcc>) {
+        self.record_normal_edge(then_block);
+        self.record_normal_edge(else_block);
         self.llbb().end_with_conditional(self.location, cond, then_block, else_block)
     }
 
@@ -602,6 +621,8 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         default_block: Block<'gcc>,
         cases: impl ExactSizeIterator<Item = (u128, Block<'gcc>)>,
     ) {
+        self.record_normal_edge(default_block);
+
         // A switch with no cases is equivalent to an unconditional jump to the
         // default block. Such a `SwitchInt` (one with only an `otherwise` target)
         // is normally simplified into a `goto`, but `-Z mir-preserve-ub` keeps it,
@@ -623,6 +644,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         // This *may* be slower than a native switch, but a slow working solution is better than none at all.
         if typ.is_i128(self) || typ.is_u128(self) {
             for (on_val, dest) in cases {
+                self.record_normal_edge(dest);
                 let on_val = self.const_uint_big(typ, on_val);
                 let is_case =
                     self.context.new_comparison(self.location, ComparisonOp::Equals, value, on_val);
@@ -633,6 +655,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             self.block.end_with_jump(self.location, default_block);
         } else {
             for (on_val, dest) in cases {
+                self.record_normal_edge(dest);
                 let on_val = self.const_uint_big(typ, on_val);
                 gcc_cases.push(self.context.new_case(on_val, on_val, dest));
             }
@@ -668,20 +691,26 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
         try_block.add_assignment(self.location, return_value, call);
 
+        self.record_normal_edge(then);
         try_block.end_with_jump(self.location, then);
 
-        if self.cx.landing_pads.borrow().contains(&catch) {
+        // Handlers only record the exception and jump to the landing pad, so every invoke
+        // unwinding to it shares its code instead of getting its own copy.
+        let landing_pad_exception = self.cx.landing_pads.borrow().get(&catch).copied();
+        if let Some(exception) = landing_pad_exception {
             let cleanup_region = current_func.new_region(self.location);
+            let handler = cleanup_region.new_block("unwind");
+            self.store_exception_pointer(handler, exception);
+            handler.end_with_jump(self.location, catch);
             self.block.add_cleanup(self.location, try_region, cleanup_region);
-            self.cx
-                .pending_cleanups
-                .borrow_mut()
-                .push(PendingCleanup { region: cleanup_region, landing_pad: catch });
         } else {
             let catch_region = current_func.new_region(self.location);
-            for clone in gccjit::clone_blocks(&[catch]) {
-                catch_region.add_block(clone);
+            let handler = catch_region.new_block("catch");
+            let catch_exception = self.cx.catch_pads.borrow().get(&catch).copied();
+            if let Some(exception) = catch_exception {
+                self.store_exception_pointer(handler, exception);
             }
+            handler.end_with_jump(self.location, catch);
             self.block.add_try_catch(self.location, try_region, catch_region);
         }
 
@@ -1646,13 +1675,11 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     fn cleanup_landing_pad(&mut self, pers_fn: Function<'gcc>) -> (RValue<'gcc>, RValue<'gcc>) {
         self.set_personality_fn(pers_fn);
 
-        // NOTE: insert the current block in a variable so that a later call to invoke knows to
-        // generate a try/finally instead of a try/catch for this block.
-        self.cx.landing_pads.borrow_mut().insert(self.block);
+        let exception =
+            self.new_temp(self.current_func(), self.location, self.u8_type.make_pointer());
+        self.cx.landing_pads.borrow_mut().insert(self.block, exception);
 
-        // A cleanup resumes by falling through: it never inspects the exception
-        // object.
-        let value1 = self.context.new_null(self.u8_type.make_pointer());
+        let value1 = exception.to_rvalue();
         let value2 = self.context.new_rvalue_zero(self.i32_type);
         (value1, value2)
     }
@@ -1671,9 +1698,15 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     }
 
     #[cfg(feature = "master")]
-    fn resume(&mut self, _exn0: RValue<'gcc>, _exn1: RValue<'gcc>) {
-        // End the cleanup by falling off the end of its region body.
-        self.block.end_with_fallthrough(self.location);
+    fn resume(&mut self, exn0: RValue<'gcc>, _exn1: RValue<'gcc>) {
+        let unwind_resume = self.cx.unwind_resume();
+        let void_pointer = self.type_void().make_pointer();
+        let exception = self.context.new_cast(self.location, exn0, void_pointer);
+        self.block.add_eval(
+            self.location,
+            self.context.new_call_through_ptr(self.location, unwind_resume, &[exception]),
+        );
+        self.unreachable();
     }
 
     #[cfg(not(feature = "master"))]
