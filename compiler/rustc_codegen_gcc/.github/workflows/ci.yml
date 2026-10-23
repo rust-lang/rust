@@ -56,7 +56,7 @@ jobs:
             commands: "--librsvg-tests"
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     # `rustup show` installs from rust-toolchain.toml
     - name: Setup rust toolchain
@@ -185,7 +185,7 @@ jobs:
   duplicates:
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python tools/check_intrinsics_duplicates.py
 
   build_system:
@@ -193,7 +193,7 @@ jobs:
     # Leaves a test time to fail on its own 60-second timeout, while a hang cannot run for 6 hours.
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test build system
         run: |
           cd build_system
@@ -202,7 +202,7 @@ jobs:
   lint_workflows:
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # This fork of actionlint knows the `ubuntu-26.04` runner labels.
       - name: Install actionlint
         run: |
