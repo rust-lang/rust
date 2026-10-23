@@ -90,7 +90,9 @@ jobs:
 
     #- name: Run tests
       #run: |
-        #./y.sh test --release --clean --build-sysroot ${{ matrix.commands }} --no-default-features
+        #./y.sh test --release --clean --build-sysroot ${MATRIX_COMMANDS} --no-default-features
+      #env:
+        #MATRIX_COMMANDS: ${{ matrix.commands }}
 
   # Summary job for the merge queue.
   # ALL THE PREVIOUS JOBS NEED TO BE ADDED TO THE `needs` SECTION OF THIS JOB!
