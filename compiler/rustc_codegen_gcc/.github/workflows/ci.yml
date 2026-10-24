@@ -152,6 +152,7 @@ jobs:
         if [ "${{ matrix.libgccjit_version.gcc }}" != "gcc-15-without-int128" ]; then
           CARGO_TEST_FLAGS="-Ctarget-feature=+cmpxchg16b" ./y.sh test --cargo-tests -- atomic_u128
         fi
+        ./y.sh unwinding-difftest --start 1 --count 20
 
     - name: Run y.sh cargo build
       if: ${{ matrix.run_checks }}

@@ -15,6 +15,7 @@ mod rust_tools;
 mod rustc_info;
 mod test;
 mod todo;
+mod unwinding_difftest;
 mod utils;
 const BUILD_DIR: &str = "build";
 
@@ -32,6 +33,7 @@ enum Command {
     Fuzz,
     AbiTest,
     CheckTodo,
+    UnwindingDifftest,
 }
 
 fn main() {
@@ -57,6 +59,7 @@ fn main() {
         .with_command("fuzz", "Fuzzes `cg_gcc` using `rustlantis`", Command::Fuzz)
         .with_command("abi-test", "Runs the abi-cafe test suite on the codegen, checking for ABI compatibility with LLVM", Command::AbiTest)
         .with_command("check-todo", "Checks todo in the project", Command::CheckTodo)
+        .with_command("unwinding-difftest", "Compares unwinding with the LLVM backend on generated programs", Command::UnwindingDifftest)
         .parse_args(&mut args)
     {
         Ok(cli::CliParsing::Parsed(command)) => {
@@ -74,6 +77,7 @@ fn main() {
                 Command::AbiTest => abi_test::run(args),
                 Command::Clippy => clippy::run(args),
                 Command::CheckTodo => todo::run(args),
+                Command::UnwindingDifftest => unwinding_difftest::run(args),
             } {
                 eprintln!("Command failed to run: {e}");
                 // CI needs to tell a build system error apart from the test failures some suites expect.
