@@ -111,7 +111,7 @@ impl Thread {
 
             // Run TLS destructors now because they are not
             // called automatically for terminated tasks.
-            unsafe { crate::sys::thread_local::destructors::run() };
+            unsafe { crate::sys::thread_local::native::destructors::run() };
 
             let old_lifecycle = inner
                 .lifecycle
