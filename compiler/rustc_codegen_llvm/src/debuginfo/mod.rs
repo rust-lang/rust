@@ -14,7 +14,9 @@ use rustc_codegen_ssa::mir::debuginfo::VariableKind::*;
 use rustc_codegen_ssa::traits::*;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::unord::UnordMap;
+use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, DefIdMap};
+use rustc_middle::middle::codegen_fn_attrs::BtfTags;
 use rustc_middle::ty::layout::{HasTypingEnv, LayoutOf};
 use rustc_middle::ty::{self, GenericArgs, Instance, Ty, TypeVisitableExt, Unnormalized};
 use rustc_session::Session;
@@ -45,6 +47,7 @@ use crate::llvm::debuginfo::{
 };
 use crate::llvm::{self, Value};
 
+mod btf;
 mod di_builder;
 mod dwarf_const;
 mod gdb;
@@ -85,6 +88,11 @@ pub(crate) struct CodegenUnitDebugContext<'ll, 'tcx> {
     /// (Though it's not guaranteed `f1` will come first.) That means they get a slightly wrong
     /// type in the debugger (e.g. `&[u8]` instead of `&mut [u8]` in `f2`).
     params_seen: RefCell<FxHashMap<(&'ll DISubprogram, usize), &'ll DIVariable>>,
+
+    /// BTF tags of the parameters of functions some of whose parameters are tagged, keyed by the
+    /// function's `DISubprogram`. `create_dbg_var` only gets the scope, so this is how it finds
+    /// the parameter's tags.
+    btf_tagged_params: RefCell<FxHashMap<&'ll DIScope, &'tcx [BtfTags<'tcx>]>>,
 }
 
 impl<'ll, 'tcx> CodegenUnitDebugContext<'ll, 'tcx> {
@@ -140,6 +148,7 @@ impl<'ll, 'tcx> CodegenUnitDebugContext<'ll, 'tcx> {
             recursion_marker_type: OnceCell::new(),
             inlined_function_scopes: Default::default(),
             params_seen: Default::default(),
+            btf_tagged_params: Default::default(),
         }
     }
 
@@ -162,6 +171,10 @@ impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
     /// Attaches `DISubprogram` to a foreign function declaration `llfn`. `def_id`
     /// is the item that declares it: the foreign fn itself, or the foreign static
     /// holding its address for an `extern_weak` one.
+    ///
+    /// The `#[btf_decl_tag]`s of `def_id` go on the subprogram. For a foreign fn, its
+    /// `#[btf_type_tag]`s apply to the return type, and the BTF tags of its parameters are
+    /// applied as for a function with a body.
     pub(crate) fn dbg_declare_foreign_fn(
         &self,
         def_id: DefId,
@@ -172,11 +185,20 @@ impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
             return;
         }
 
-        let span = self.tcx.def_span(def_id);
+        let tcx = self.tcx;
+        let span = tcx.def_span(def_id);
         let loc = self.lookup_debug_loc(span.lo());
         let file_metadata = file_metadata(self, &loc.file);
-        let function_type_metadata =
-            create_subroutine_type(self, &get_function_signature(self, fn_abi, span));
+
+        // For an `extern_weak` static, there is no return type or parameter to tag.
+        let (tagged_params, ret_type_tags) = match tcx.def_kind(def_id) {
+            DefKind::Fn => {
+                (btf::foreign_fn_tagged_params(tcx, def_id), btf::type_tags(tcx, def_id))
+            }
+            _ => (None, &[][..]),
+        };
+        let signature = get_function_signature(self, fn_abi, span, tagged_params, ret_type_tags);
+        let function_type_metadata = create_subroutine_type(self, &signature);
         let name = llvm::get_value_name(llfn);
 
         let mut flags = DIFlags::FlagPrototyped;
@@ -188,7 +210,7 @@ impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
             spflags |= DISPFlags::SPFlagOptimized;
         }
 
-        unsafe {
+        let subprogram = unsafe {
             llvm::LLVMRustDIBuilderCreateFunction(
                 DIB(self),
                 get_namespace_for_item(self, def_id),
@@ -205,7 +227,38 @@ impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
                 Some(llfn),
                 create_DIArray(DIB(self), &[]),
                 None,
-            );
+                btf::decl_tag_annotations(self, btf::decl_tags(tcx, def_id)),
+            )
+        };
+
+        // A declaration has no parameter variables of its own. Like Clang does for extern
+        // functions on BPF, create them to carry the parameters' `#[btf_decl_tag]`s. `DIBuilder`
+        // attaches them to the subprogram's retained nodes, from which the BPF backend emits the
+        // `DECL_TAG`s.
+        let Some(params) = tagged_params else { return };
+        if params.iter().all(|param| param.decl_tags.is_empty()) {
+            return;
+        }
+        let names = tcx.fn_arg_idents(def_id);
+        for (i, (param, ty)) in iter::zip(params, &signature[1..]).enumerate() {
+            let Some(ty) = ty else { continue };
+            let name = names.get(i).copied().flatten().map(|ident| ident.name);
+            let name = name.as_ref().map_or("", |name| name.as_str());
+            unsafe {
+                llvm::LLVMRustDIBuilderCreateParameterVariable(
+                    DIB(self),
+                    subprogram,
+                    name.as_ptr(),
+                    name.len(),
+                    (i + 1) as c_uint,
+                    file_metadata,
+                    loc.line,
+                    ty,
+                    true, // (preserve descriptor during optimizations)
+                    DIFlags::FlagZero,
+                    btf::decl_tag_annotations(self, param.decl_tags),
+                );
+            }
         }
     }
 
@@ -228,6 +281,8 @@ fn get_function_signature<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     fn_abi: &FnAbi<'tcx, Ty<'tcx>>,
     span: Span,
+    tagged_params: Option<&'tcx [BtfTags<'tcx>]>,
+    ret_type_tags: &[Symbol],
 ) -> Vec<Option<&'ll llvm::Metadata>> {
     if cx.sess().opts.debuginfo != DebugInfo::Full {
         return vec![];
@@ -239,7 +294,9 @@ fn get_function_signature<'ll, 'tcx>(
     signature.push(if fn_abi.ret.layout.ty.is_unit() {
         None
     } else {
-        Some(spanned_type_di_node(cx, fn_abi.ret.layout.ty, span))
+        // Like for tagged parameters, the BTF `FUNC_PROTO` return type is derived from this, so a
+        // tagged return pointer has to be created here.
+        Some(btf::tagged_type_di_node(cx, ret_type_tags, fn_abi.ret.layout.ty, span))
     });
 
     // Arguments types
@@ -270,6 +327,15 @@ fn get_function_signature<'ll, 'tcx>(
         );
     }
 
+    // The BTF `FUNC_PROTO` of a function is derived from this subroutine type, so tagged pointer
+    // parameters have to show up here and not just on the parameter variables.
+    if let Some(params) = tagged_params {
+        for (i, (param, arg)) in iter::zip(params, &fn_abi.args).enumerate() {
+            signature[i + 1] =
+                Some(btf::tagged_type_di_node(cx, param.type_tags, arg.layout.ty, span));
+        }
+    }
+
     signature
 }
 
@@ -296,8 +362,13 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         let loc = self.lookup_debug_loc(span.lo());
         let file_metadata = file_metadata(self, &loc.file);
 
-        let function_type_metadata =
-            create_subroutine_type(self, &get_function_signature(self, fn_abi, span));
+        let tagged_params = btf::tagged_params(tcx, instance);
+        let ret_type_tags = btf::ret_type_tags(tcx, instance);
+
+        let function_type_metadata = create_subroutine_type(
+            self,
+            &get_function_signature(self, fn_abi, span, tagged_params, ret_type_tags),
+        );
 
         let mut name = String::with_capacity(64);
         type_names::push_item_name(tcx, def_id, false, &mut name);
@@ -366,7 +437,7 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
             )
         });
 
-        let scope = unsafe {
+        let subprogram = unsafe {
             llvm::LLVMRustDIBuilderCreateFunction(
                 DIB(self),
                 containing_scope,
@@ -383,12 +454,17 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
                 maybe_definition_llfn,
                 template_parameters,
                 decl,
+                btf::decl_tag_annotations(self.cx, btf::decl_tags(tcx, def_id)),
             )
         };
         if maybe_definition_llfn.is_none() {
-            debug_context(self).inlined_function_scopes.borrow_mut().insert(instance, scope);
+            debug_context(self).inlined_function_scopes.borrow_mut().insert(instance, subprogram);
         }
-        return scope;
+        if let Some(params) = tagged_params {
+            debug_context(self).btf_tagged_params.borrow_mut().insert(subprogram, params);
+        }
+
+        return subprogram;
 
         fn get_template_parameters<'ll, 'tcx>(
             cx: &CodegenCx<'ll, 'tcx>,
@@ -559,7 +635,19 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         let loc = self.lookup_debug_loc(span.lo());
         let file_metadata = file_metadata(self, &loc.file);
 
-        let type_metadata = spanned_type_di_node(self, variable_type, span);
+        let tagged_param = match (variable_kind, opt_subprogram) {
+            (ArgumentVariable(arg_index), Some(subprogram)) => debug_context(self)
+                .btf_tagged_params
+                .borrow()
+                .get(&subprogram)
+                .and_then(|params| params.get(arg_index.checked_sub(1)?).copied()),
+            _ => None,
+        };
+
+        let type_metadata = match tagged_param {
+            Some(param) => btf::tagged_type_di_node(self, param.type_tags, variable_type, span),
+            None => spanned_type_di_node(self, variable_type, span),
+        };
 
         let align = self.align_of(variable_type);
 
@@ -568,7 +656,7 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         match variable_kind {
             ArgumentVariable(arg_index) => {
                 let var = unsafe {
-                    llvm::LLVMDIBuilderCreateParameterVariable(
+                    llvm::LLVMRustDIBuilderCreateParameterVariable(
                         DIB(self),
                         scope_metadata,
                         name.as_ptr(),
@@ -577,8 +665,10 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
                         file_metadata,
                         loc.line,
                         type_metadata,
-                        llvm::Bool::TRUE, // (preserve descriptor during optimizations)
+                        true, // (preserve descriptor during optimizations)
                         DIFlags::FlagZero,
+                        tagged_param
+                            .and_then(|param| btf::decl_tag_annotations(self.cx, param.decl_tags)),
                     )
                 };
                 debug_context(self)
