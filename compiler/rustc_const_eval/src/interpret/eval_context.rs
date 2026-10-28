@@ -5,7 +5,8 @@ use std::convert::identity;
 use either::{Left, Right};
 use rustc_abi::{Align, HasDataLayout, Size, TargetDataLayout};
 use rustc_data_structures::fx::FxHashMap;
-use rustc_hir::def_id::DefId;
+use rustc_hir::def::DefKind;
+use rustc_hir::def_id::{CrateNum, DefId};
 use rustc_middle::mir;
 use rustc_middle::mir::interpret::{ErrorHandled, InvalidMetaKind, ReportedErrorInfo};
 use rustc_middle::query::TyCtxtAt;
@@ -266,6 +267,28 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // This deliberately does *not* honor `requires_caller_location` since it is used for much
         // more than just panics.
         self.stack().last().map_or(self.tcx.span, |f| f.current_span())
+    }
+
+    /// Return the crate where the constant we are evaluating has originally been defined.
+    pub fn root_crate(&self) -> CrateNum {
+        let instance =
+            self.stack().first().expect("should have a call frame if we are here").instance();
+
+        let def_id = instance.def_id();
+
+        debug_assert!(
+            matches!(
+                self.tcx.def_kind(def_id),
+                DefKind::AssocConst
+                    | DefKind::Const
+                    | DefKind::ConstParam
+                    | DefKind::AnonConst
+                    | DefKind::Static { .. }
+            ),
+            "evaluating an invalid def type (neither a const nor a static)"
+        );
+
+        def_id.krate
     }
 
     pub(crate) fn stack(&self) -> &[Frame<'tcx, M::Provenance, M::FrameExtra>] {
