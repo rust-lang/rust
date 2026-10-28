@@ -221,12 +221,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
             }
 
             sym::type_id_variant_lookup_table => {
-                let ty = instance
-                    .args
-                    .first()
-                    .expect("has one generic")
-                    .as_type()
-                    .expect("the generic arg is a Ty");
+                let ty = instance.args.first().expect("has one generic").expect_ty();
                 self.write_slice_of_discriminant(dest, ty)?;
             }
 
