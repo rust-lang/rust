@@ -6,7 +6,9 @@ use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::traits::ObligationCause;
 use rustc_middle::mir;
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv};
-use rustc_middle::ty::{self, AssocTag, FieldInfo, GenericArgs, Instance, ScalarInt, Ty, TypeVisitableExt};
+use rustc_middle::ty::{
+    self, AssocTag, FieldInfo, GenericArgs, Instance, ScalarInt, Ty, TypeVisitableExt,
+};
 use rustc_span::{Symbol, span_bug, sym};
 use rustc_trait_selection::traits::ObligationCtxt;
 
@@ -225,12 +227,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
             }
 
             sym::type_id_variant_lookup_table => {
-                let ty = instance
-                    .args
-                    .first()
-                    .expect("has one generic")
-                    .as_type()
-                    .expect("the generic arg is a Ty");
+                let ty = instance.args.first().expect("has one generic").expect_ty();
                 self.write_slice_of_discriminant(dest, ty)?;
             }
 
