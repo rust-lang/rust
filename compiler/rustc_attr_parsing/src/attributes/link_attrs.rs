@@ -620,6 +620,8 @@ impl SingleAttributeParser for LinkSectionParser {
     const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
         // tidy-alphabetical-start
         Allow(Target::Fn),
+        Allow(Target::ForeignFn),
+        Allow(Target::ForeignStatic),
         Allow(Target::Method(MethodKind::Inherent)),
         Allow(Target::Method(MethodKind::Trait { body: true })),
         Allow(Target::Method(MethodKind::TraitImpl)),
@@ -642,9 +644,7 @@ impl SingleAttributeParser for LinkSectionParser {
         Warn(Target::ExternCrate),
         Warn(Target::Field),
         Warn(Target::ForLoop),
-        Warn(Target::ForeignFn),
         Warn(Target::ForeignMod),
-        Warn(Target::ForeignStatic),
         Warn(Target::GlobalAsm),
         Warn(Target::Impl { of_trait: false }),
         Warn(Target::Impl { of_trait: true }),
