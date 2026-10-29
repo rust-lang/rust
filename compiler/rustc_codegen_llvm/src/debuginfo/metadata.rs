@@ -1567,6 +1567,38 @@ pub(crate) fn build_global_var_di_node<'ll>(
     );
 }
 
+/// Attaches a non-defining `DIGlobalVariable` to the declaration of a foreign static.
+/// Without a type, or with `c_void` (C's `void`, which has no debuginfo type), a
+/// typeless foreign declaration is emitted.
+pub(crate) fn build_extern_global_var_di_node<'ll, 'tcx>(
+    cx: &CodegenCx<'ll, 'tcx>,
+    def_id: DefId,
+    variable_type: Option<Ty<'tcx>>,
+    global: Value<'ll>,
+) {
+    let variable_type = variable_type.filter(|&ty| !ty.is_c_void(cx.tcx));
+
+    let var_scope = get_namespace_for_item(cx, def_id);
+    let (file_metadata, line_number) = file_metadata_from_def_id(cx, Some(def_id));
+    let type_di_node = variable_type.map(|ty| type_di_node(cx, ty));
+    let var_name = llvm::get_value_name(global);
+    let align_in_bits = variable_type.map_or(0, |ty| cx.align_of(ty).bits() as u32);
+
+    unsafe {
+        let global_var_expr = llvm::LLVMRustDIBuilderCreateExternGlobalVariableExpression(
+            DIB(cx),
+            Some(var_scope),
+            var_name.as_ptr(),
+            var_name.len(),
+            file_metadata,
+            line_number,
+            type_di_node,
+            align_in_bits,
+        );
+        llvm::LLVMGlobalSetMetadata(global, llvm::MD_dbg, global_var_expr);
+    }
+}
+
 /// Generates LLVM debuginfo for a vtable.
 ///
 /// The vtable type looks like a struct with a field for each function pointer and super-trait

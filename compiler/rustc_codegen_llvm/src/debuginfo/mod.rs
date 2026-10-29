@@ -33,7 +33,9 @@ use self::metadata::{
     UNKNOWN_COLUMN_NUMBER, UNKNOWN_LINE_NUMBER, file_metadata, spanned_type_di_node, type_di_node,
 };
 use self::namespace::mangled_name_of_instance;
-use self::utils::{DIB, create_DIArray, debug_context, is_node_local_to_unit};
+use self::utils::{
+    DIB, create_DIArray, debug_context, get_namespace_for_item, is_node_local_to_unit,
+};
 use crate::builder::Builder;
 use crate::common::CodegenCx;
 use crate::debuginfo::di_builder::DIBuilderBox;
@@ -149,6 +151,76 @@ impl<'ll, 'tcx> CodegenUnitDebugContext<'ll, 'tcx> {
 impl<'ll> Builder<'_, 'll, '_> {
     pub(crate) fn get_dbg_loc(&self) -> Option<&'ll DILocation> {
         unsafe { llvm::LLVMGetCurrentDebugLocation2(self.llbuilder()) }
+    }
+}
+
+impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
+    fn wants_foreign_item_debuginfo(&self) -> bool {
+        self.dbg_cx.is_some() && self.sess().opts.debuginfo == DebugInfo::Full
+    }
+
+    /// Attaches `DISubprogram` to a foreign function declaration `llfn`. `def_id`
+    /// is the item that declares it: the foreign fn itself, or the foreign static
+    /// holding its address for an `extern_weak` one.
+    pub(crate) fn dbg_declare_foreign_fn(
+        &self,
+        def_id: DefId,
+        fn_abi: &FnAbi<'tcx, Ty<'tcx>>,
+        llfn: Value<'ll>,
+    ) {
+        if !self.wants_foreign_item_debuginfo() {
+            return;
+        }
+
+        let span = self.tcx.def_span(def_id);
+        let loc = self.lookup_debug_loc(span.lo());
+        let file_metadata = file_metadata(self, &loc.file);
+        let function_type_metadata =
+            create_subroutine_type(self, &get_function_signature(self, fn_abi, span));
+        let name = llvm::get_value_name(llfn);
+
+        let mut flags = DIFlags::FlagPrototyped;
+        if fn_abi.ret.layout.is_uninhabited() {
+            flags |= DIFlags::FlagNoReturn;
+        }
+        let mut spflags = DISPFlags::SPFlagZero;
+        if self.sess().opts.optimize != config::OptLevel::No {
+            spflags |= DISPFlags::SPFlagOptimized;
+        }
+
+        unsafe {
+            llvm::LLVMRustDIBuilderCreateFunction(
+                DIB(self),
+                get_namespace_for_item(self, def_id),
+                name.as_ptr(),
+                name.len(),
+                "".as_ptr(),
+                0,
+                file_metadata,
+                loc.line,
+                function_type_metadata,
+                loc.line,
+                flags,
+                spflags,
+                Some(llfn),
+                create_DIArray(DIB(self), &[]),
+                None,
+            );
+        }
+    }
+
+    /// Attaches a non-defining `DIGlobalVariable` of type `ty` to `global`, the declaration of
+    /// a foreign static. `def_id` is the item that declares it, as for `dbg_declare_foreign_fn`;
+    /// for an `extern_weak` static, `ty` is the type it points to.
+    pub(crate) fn dbg_declare_foreign_static(
+        &self,
+        def_id: DefId,
+        ty: Option<Ty<'tcx>>,
+        global: Value<'ll>,
+    ) {
+        if self.wants_foreign_item_debuginfo() {
+            metadata::build_extern_global_var_di_node(self, def_id, ty, global);
+        }
     }
 }
 
