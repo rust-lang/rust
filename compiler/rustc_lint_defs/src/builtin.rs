@@ -2583,6 +2583,7 @@ declare_lint! {
     "unsafe operations in unsafe functions without an explicit unsafe block are deprecated",
     @future_incompatible = edition_error(Edition2024, "unsafe-op-in-unsafe-fn").dont_explain_reason(),
     @edition Edition2024 => Warn,
+    @in_external_macro = ReportAndSuggest,
 }
 
 declare_lint! {
