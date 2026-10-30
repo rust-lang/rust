@@ -359,9 +359,8 @@ extern "C" LLVMTargetMachineRef LLVMRustCreateTargetMachine(
     bool FunctionSections, bool DataSections, bool UniqueSectionNames,
     bool TrapUnreachable, bool Singlethread, bool VerboseAsm,
     bool EmitStackSizeSection, bool X86RelaxRelocations, bool UseInitArray,
-    const char *SplitDwarfFile, const char *OutputObjFile,
-    LLVMRustCompressionKind DebugInfoCompression, bool UseEmulatedTls,
-    bool UseWasmEH, uint64_t LargeDataThreshold) {
+    const char *SplitDwarfFile, LLVMRustCompressionKind DebugInfoCompression,
+    bool UseEmulatedTls, bool UseWasmEH, uint64_t LargeDataThreshold) {
 
   auto OptLevel = fromRust(RustOptLevel);
   auto RM = fromRust(RustReloc);
@@ -392,9 +391,6 @@ extern "C" LLVMTargetMachineRef LLVMRustCreateTargetMachine(
   Options.MCOptions.ABIName = ABIStr;
   if (SplitDwarfFile) {
     Options.MCOptions.SplitDwarfFile = SplitDwarfFile;
-  }
-  if (OutputObjFile) {
-    Options.ObjectFilenameForDebug = OutputObjFile;
   }
   // To avoid fatal errors, make sure the Rust-side code only passes a
   // compression kind that is known to be supported by this build of LLVM, via
