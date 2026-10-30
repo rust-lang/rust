@@ -101,7 +101,7 @@ fn write_output_file<'ll>(
 }
 
 pub(crate) fn create_informational_target_machine(sess: &Session) -> OwnedTargetMachine {
-    let config = TargetMachineFactoryConfig { split_dwarf_file: None, output_obj_file: None };
+    let config = TargetMachineFactoryConfig { split_dwarf_file: None };
     target_machine_factory(sess, config::OptLevel::No)(sess.dcx(), config)
 }
 
@@ -116,9 +116,7 @@ pub(crate) fn create_target_machine(tcx: TyCtxt<'_>, mod_name: &str) -> OwnedTar
         None
     };
 
-    let output_obj_file =
-        Some(tcx.output_filenames(()).temp_path_for_cgu(OutputType::Object, mod_name));
-    let config = TargetMachineFactoryConfig { split_dwarf_file, output_obj_file };
+    let config = TargetMachineFactoryConfig { split_dwarf_file };
 
     target_machine_factory(tcx.sess, tcx.sess.opts.optimize)(tcx.dcx(), config)
 }
@@ -260,7 +258,6 @@ pub(crate) fn target_machine_factory(
         };
 
         let split_dwarf_file = path_to_cstring_helper(config.split_dwarf_file);
-        let output_obj_file = path_to_cstring_helper(config.output_obj_file);
 
         OwnedTargetMachine::new(
             &triple,
@@ -281,7 +278,6 @@ pub(crate) fn target_machine_factory(
             relax_x86_elf_relocations,
             use_init_array,
             &split_dwarf_file,
-            &output_obj_file,
             debuginfo_compression,
             use_emulated_tls,
             use_wasm_eh,
