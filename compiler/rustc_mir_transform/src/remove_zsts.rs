@@ -127,7 +127,7 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'_, 'tcx> {
             }
             StatementKind::StorageLive(local) | StatementKind::StorageDead(local) => {
                 if self.known_to_be_zst(self.local_decls[local].ty) {
-                    statement.make_nop(true);
+                    statement.make_nop();
                 }
                 return;
             }
@@ -145,7 +145,7 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'_, 'tcx> {
             && self.known_to_be_zst(ty)
             && place_for_ty.is_indirect()
         {
-            statement.make_nop(true);
+            statement.make_nop();
         } else {
             self.super_statement(statement, loc);
         }

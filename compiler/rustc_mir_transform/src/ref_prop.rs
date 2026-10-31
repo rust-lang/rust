@@ -419,11 +419,9 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'tcx> {
         stmt_debuginfo: &mut StmtDebugInfo<'tcx>,
         location: Location,
     ) {
-        let local = match stmt_debuginfo {
-            StmtDebugInfo::AssignRef(local, _) | StmtDebugInfo::InvalidAssign(local) => local,
-        };
-        if let Some(target) = self.remap_var_debug_infos[*local] {
-            *local = target;
+        let StmtDebugInfo::DeadAssign((place, _)) = stmt_debuginfo;
+        if let Some(target) = self.remap_var_debug_infos[place.local] {
+            place.local = target;
             self.any_replacement = true;
         }
         self.super_statement_debuginfo(stmt_debuginfo, location);
@@ -457,7 +455,7 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'tcx> {
             StatementKind::StorageLive(l) | StatementKind::StorageDead(l)
                 if self.storage_to_remove.contains(l) =>
             {
-                stmt.make_nop(true);
+                stmt.make_nop();
             }
             _ => {}
         }

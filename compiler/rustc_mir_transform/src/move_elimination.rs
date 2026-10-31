@@ -595,7 +595,7 @@ impl<'tcx> MutVisitor<'tcx> for PlaceUpdater<'_, 'tcx> {
             // these markers for all locals, which can also shorten the storage
             // lifetimes of locals that were not merged.
             StatementKind::StorageDead(_) | StatementKind::StorageLive(_) => {
-                statement.make_nop(true);
+                statement.make_nop();
                 return;
             }
             _ => {}
@@ -1137,7 +1137,7 @@ impl<'tcx> MutVisitor<'tcx> for AliasFixup<'_, 'tcx> {
                     if places_directly_alias(self.tcx, self.local_decls, *dest, src) {
                         if src == *dest {
                             debug!("{:?} turned into self-assignment, deleting", location);
-                            statement.make_nop(true);
+                            statement.make_nop();
                         } else {
                             let temp = self.isolate_rvalue_to_local(
                                 rvalue.clone(),

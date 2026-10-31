@@ -909,12 +909,18 @@ impl Debug for Statement<'_> {
 impl Debug for StmtDebugInfo<'_> {
     fn fmt(&self, fmt: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            StmtDebugInfo::AssignRef(local, place) => {
-                write!(fmt, "{local:?} = &{place:?}")
+            StmtDebugInfo::DeadAssign((dest, rval)) => {
+                write!(fmt, "{dest:?} = {rval:?}")
             }
-            StmtDebugInfo::InvalidAssign(local) => {
-                write!(fmt, "{local:?} = &?")
-            }
+        }
+    }
+}
+
+impl Debug for DeadRvalue<'_> {
+    fn fmt(&self, fmt: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            DeadRvalue::Ref(place) => write!(fmt, "&{place:?}"),
+            DeadRvalue::Unknown => write!(fmt, "?"),
         }
     }
 }

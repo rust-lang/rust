@@ -1709,11 +1709,9 @@ impl<'tcx> Visitor<'tcx> for DebuginfoChecker {
         stmt_debuginfo: &StmtDebugInfo<'tcx>,
         location: Location,
     ) {
-        let local = match stmt_debuginfo {
-            StmtDebugInfo::AssignRef(local, _) | StmtDebugInfo::InvalidAssign(local) => *local,
-        };
-        if !self.debuginfo_locals.contains(local) {
-            self.failures.push((location, format!("{local:?} is not in debuginfo")));
+        let StmtDebugInfo::DeadAssign((place, _)) = stmt_debuginfo;
+        if !self.debuginfo_locals.contains(place.local) {
+            self.failures.push((location, format!("{place:?} is not in debuginfo")));
         }
     }
 }
