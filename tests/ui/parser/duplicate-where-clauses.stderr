@@ -82,5 +82,33 @@ LL - enum F where (): Sized, where (): Sized {}
 LL + enum F where (): Sized, (): Sized {}
    |
 
-error: aborting due to 6 previous errors
+error: cannot define duplicate `where` clauses on an item
+  --> $DIR/duplicate-where-clauses.rs:20:34
+   |
+LL | type G where [(); 1]: Copy where String: Clone;
+   |              -                   ^^^^^^
+   |              |
+   |              previous `where` clause starts here
+   |
+help: consider joining the two `where` clauses into one
+   |
+LL - type G where [(); 1]: Copy where String: Clone;
+LL + type G where [(); 1]: Copy, String: Clone;
+   |
+
+error: cannot define duplicate `where` clauses on an item
+  --> $DIR/duplicate-where-clauses.rs:28:28
+   |
+LL |     type A where (): where (): ;
+   |                  -         ^
+   |                  |
+   |                  previous `where` clause starts here
+   |
+help: consider joining the two `where` clauses into one
+   |
+LL -     type A where (): where (): ;
+LL +     type A where ():, (): ;
+   |
+
+error: aborting due to 8 previous errors
 
