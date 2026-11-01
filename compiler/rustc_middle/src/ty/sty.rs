@@ -10,6 +10,7 @@ use hir::def::{CtorKind, DefKind};
 use rustc_abi::{
     ExternAbi, FIRST_VARIANT, FieldIdx, NumScalableVectors, ScalableElt, Signedness, VariantIdx,
 };
+use rustc_ast::Movability;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::{ErrorGuaranteed, MultiSpan};
 use rustc_hir as hir;
@@ -1222,9 +1223,32 @@ impl<'tcx> Ty<'tcx> {
         if let Adt(def, _) = self.kind() { def.is_phantom_data() } else { false }
     }
 
+    /// Returns whether this type is "like" `UnsafeCell`, i.e., whether it is a "root" of interior
+    /// mutability. Aside from `UnsafeCell` itself, immovable coroutines are also considered as
+    /// enabling interior mutability.
     #[inline]
-    pub fn is_unsafe_cell(self) -> bool {
-        if let Adt(def, _) = self.kind() { def.is_unsafe_cell() } else { false }
+    pub fn is_like_unsafe_cell(self, tcx: TyCtxt<'tcx>) -> bool {
+        // Layout code assumes that enums always return `false` here.
+        match self.kind() {
+            // The `HasMutInterior` const-checking qualif assumes that we check IS_UNSAFE_CELL and
+            // nothing else here.
+            ty::Adt(def, _) => def.flags().contains(AdtFlags::IS_UNSAFE_CELL),
+            ty::Coroutine(def, _) => matches!(tcx.coroutine_movability(def), Movability::Static),
+            _ => false,
+        }
+    }
+
+    /// Returns whether this type is "like" `UnsafePinned`, i.e., whether it is a "root" of pinning
+    /// where even mutable references can have aliases. Aside from `UnsafePinned` itself, immovable
+    /// coroutines are also considered as pinned.
+    #[inline]
+    pub fn is_like_unsafe_pinned(self, tcx: TyCtxt<'tcx>) -> bool {
+        // Layout code assumes that enums always return `false` here.
+        match self.kind() {
+            ty::Adt(def, _) => def.flags().contains(AdtFlags::IS_UNSAFE_PINNED),
+            ty::Coroutine(def, _) => matches!(tcx.coroutine_movability(def), Movability::Static),
+            _ => false,
+        }
     }
 
     #[inline]
