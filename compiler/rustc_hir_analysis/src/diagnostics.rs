@@ -122,7 +122,7 @@ pub(crate) enum AssocItemNotFoundLabel<'a> {
 #[derive(Subdiagnostic)]
 pub(crate) enum AssocItemNotFoundSugg<'a> {
     #[suggestion(
-        "there is an associated {$assoc_kind} with a similar name",
+        "there is an associated {$assoc_kind} with similar name `{$suggested_name}`",
         code = "{suggested_name}",
         style = "verbose",
         applicability = "maybe-incorrect"
