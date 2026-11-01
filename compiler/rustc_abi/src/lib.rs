@@ -2276,14 +2276,13 @@ impl Niche {
     }
 }
 
-/// Whether niche optimizations should be performed during layout calculation.
-///
-/// [`UnsafeCell`] and [`UnsafePinned`] both disable niche optimizations.
+/// Whether this type can have niches.
+/// [`UnsafeCell`] and [`UnsafePinned`] both cannot have niches even if their fields do.
 ///
 /// [`UnsafeCell`]: std::cell::UnsafeCell
 /// [`UnsafePinned`]: std::pin::UnsafePinned
 #[derive(PartialEq, Eq, Clone, Copy)]
-pub enum NicheOptimizations {
+pub enum ExposeNiches {
     Enabled,
     Disabled,
 }

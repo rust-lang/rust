@@ -884,6 +884,7 @@ bidirectional_lang_item_map! {
     TryAsDyn,
     Tuple,
     Unpin,
+    UnsafeUnpin,
     Unsize,
 // tidy-alphabetical-end
 }
