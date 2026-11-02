@@ -26,6 +26,7 @@ allow-unauthenticated = [
     "beta-nominated",
     "CI-spurious-*",
     "const-hack",
+    "llm-assisted",
     "llvm-*",
     "needs-fcp",
     "relnotes",
@@ -243,6 +244,7 @@ exclude_labels = [
     "T-infra",
     "T-release",
     "requires-nightly",
+    "requires-internal-features",
     "F-*",
 ]
 
@@ -408,6 +410,166 @@ trigger_files = [
 ]
 exclude_labels = [
     "T-*",
+]
+
+[autolabel."T-testing-devex"]
+trigger_files = [
+    "library/test",
+]
+exclude_labels = [
+    "T-*",
+]
+
+[autolabel."A-libtest"]
+trigger_files = [
+    "library/test",
+]
+
+[autolabel."A-allocators"]
+trigger_files = [
+    "library/{core,alloc,std}/src/alloc{.rs,}",
+]
+
+[autolabel."A-array"]
+trigger_files = [
+    "library/{core,alloc,std}/src/array{.rs,}",
+]
+
+[autolabel."A-atomic"]
+trigger_files = [
+    "library/{core,alloc,std}/src/sync/atomic{.rs,}",
+]
+
+[autolabel."A-backtrace"]
+trigger_files = [
+    "library/backtrace",
+    "library/{core,alloc,std}/src/backtrace{.rs,}",
+]
+
+[autolabel."A-box"]
+trigger_files = [
+    "library/{core,alloc,std}/src/boxed{.rs,}",
+]
+
+[autolabel."A-collections"]
+trigger_files = [
+    "library/{core,alloc,std}/src/collections{.rs,}",
+]
+
+[autolabel."A-binaryheap"]
+trigger_files = [
+    "library/{core,alloc,std}/src/collections/binary_heap{.rs,}",
+]
+
+[autolabel."A-btree"]
+trigger_files = [
+    "library/{core,alloc,std}/src/collections/btree{.rs,}",
+]
+
+[autolabel."A-hashtable"]
+trigger_files = [
+    "library/{core,alloc,std}/src/collections/hash{.rs,}",
+]
+
+[autolabel."A-linkedlist"]
+trigger_files = [
+    "library/{core,alloc,std}/src/collections/linked_list{.rs,}",
+]
+
+[autolabel."A-vecdeque"]
+trigger_files = [
+    "library/{core,alloc,std}/src/collections/vec_deque{.rs,}",
+]
+
+[autolabel."A-env"]
+trigger_files = [
+    "library/{core,alloc,std}/src/env{.rs,}",
+]
+
+[autolabel."A-filesystem"]
+trigger_files = [
+    "library/{core,alloc,std}/src/fs{.rs,}",
+]
+
+[autolabel."A-fmt"]
+trigger_files = [
+    "library/{core,alloc,std}/src/fmt{.rs,}",
+]
+
+[autolabel."A-io"]
+trigger_files = [
+    "library/{core,alloc,std}/src/io{.rs,}",
+]
+
+[autolabel."A-iterators"]
+trigger_files = [
+    "library/{core,alloc,std}/src/iter{.rs,}",
+]
+
+[autolabel."A-networking"]
+trigger_files = [
+    "library/{core,alloc,std}/src/net{.rs,}",
+]
+
+[autolabel."A-option-result"]
+trigger_files = [
+    "library/{core,alloc,std}/src/option{.rs,}",
+    "library/{core,alloc,std}/src/result{.rs,}",
+]
+
+[autolabel."A-path"]
+trigger_files = [
+    "library/{core,alloc,std}/src/path{.rs,}",
+]
+
+[autolabel."A-panic"]
+trigger_files = [
+    "library/{core,alloc,std}/src/panic{.rs,}",
+    "library/{core,alloc,std}/src/panicking{.rs,}",
+]
+
+[autolabel."A-process"]
+trigger_files = [
+    "library/{core,alloc,std}/src/process{.rs,}",
+]
+
+[autolabel."A-raw-pointers"]
+trigger_files = [
+    "library/{core,alloc,std}/src/ptr{.rs,}",
+]
+
+[autolabel."A-random"]
+trigger_files = [
+    "library/{core,alloc,std}/src/random{.rs,}",
+]
+
+[autolabel."A-rc"]
+trigger_files = [
+    "library/{core,alloc,std}/src/rcs{.rs,}",
+]
+
+[autolabel."A-slice-vec"]
+trigger_files = [
+    "library/{core,alloc,std}/src/slice{.rs,}",
+    "library/{core,alloc,std}/src/vec{.rs,}",
+]
+
+[autolabel."A-str"]
+trigger_files = [
+    "library/{core,alloc,std}/src/str{.rs,}",
+    "library/{core,alloc,std}/src/string{.rs,}",
+]
+
+[autolabel."A-thread"]
+trigger_files = [
+    "library/{core,alloc,std}/src/thread{.rs,}",
+    "library/std/src/sys/thread",
+    "library/std/src/sys/thread_local",
+]
+
+[autolabel."A-time"]
+trigger_files = [
+    "library/{core,alloc,std}/src/time{.rs,}",
 ]
 
 [autolabel."O-android"]
@@ -614,7 +776,6 @@ trigger_files = [
     "src/doc/rustc/src/exploit-mitigations.md",
     "src/doc/unstable-book/src/compiler-flags/branch-protection.md",
     "src/doc/unstable-book/src/compiler-flags/cf-protection.md",
-    "src/doc/unstable-book/src/compiler-flags/control-flow-guard.md",
     "src/doc/unstable-book/src/compiler-flags/sanitizer.md",
     "src/doc/unstable-book/src/language-features/cfg-sanitize.md",
     "src/doc/unstable-book/src/language-features/cfi-encoding.md",
@@ -1103,6 +1264,10 @@ cc = ["@BoxyUwU"]
 message = "Some changes occurred in `rustc_ty_utils::consts.rs`"
 cc = ["@BoxyUwU"]
 
+[mentions."compiler/rustc_ty_utils/src/layout/invariant.rs"]
+message = "Layout invariants are being changed"
+cc = ["@RalfJung"]
+
 [mentions."compiler/rustc_trait_selection/src/solve/"]
 message = "Some changes occurred to the core trait solver"
 cc = ["@rust-lang/initiative-trait-system-refactor"]
@@ -1427,9 +1592,6 @@ cc = ["@rust-lang/project-exploit-mitigations", "@rcvalle"]
 cc = ["@rust-lang/project-exploit-mitigations", "@rcvalle"]
 
 [mentions."src/doc/unstable-book/src/compiler-flags/cf-protection.md"]
-cc = ["@rust-lang/project-exploit-mitigations", "@rcvalle"]
-
-[mentions."src/doc/unstable-book/src/compiler-flags/control-flow-guard.md"]
 cc = ["@rust-lang/project-exploit-mitigations", "@rcvalle"]
 
 [mentions."src/doc/unstable-book/src/compiler-flags/sanitizer.md"]

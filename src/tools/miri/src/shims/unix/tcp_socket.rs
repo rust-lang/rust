@@ -12,7 +12,6 @@ use rustc_middle::throw_unsup_format;
 use rustc_target::spec::Os;
 
 use crate::shims::files::{EvalContextExt as _, FdNum, FileDescription, FileDescriptionRef};
-use crate::shims::sig::Varargs;
 use crate::shims::unix::UnixFileDescription;
 use crate::shims::unix::socket::{EvalContextExt, UnixSocketFileDescription};
 use crate::*;
@@ -117,7 +116,11 @@ pub(super) struct TcpSocket {
 }
 
 impl TcpSocket {
-    pub fn new(family: socket2::Domain, is_non_block: bool) -> io::Result<Self> {
+    pub fn new<'tcx>(
+        family: socket2::Domain,
+        is_non_block: bool,
+        ecx: &mut MiriInterpCx<'tcx>,
+    ) -> io::Result<FileDescriptionRef<Self>> {
         let socket =
             socket2::Socket::new(family, socket2::Type::STREAM, Some(socket2::Protocol::TCP))?;
         // The underlying host socket needs to be non-blocking. The actual
@@ -131,7 +134,7 @@ impl TcpSocket {
         // does have a static initial readiness until `connect` or `listen` is
         // invoked on it.
 
-        Ok(TcpSocket {
+        let tcp_socket = TcpSocket {
             family,
             state: RefCell::new(SocketState::Initial(socket)),
             is_non_block: Cell::new(is_non_block),
@@ -141,13 +144,15 @@ impl TcpSocket {
             read_timeout: Cell::new(None),
             write_timeout: Cell::new(None),
             watched: ReadinessWatched::default(),
-        })
+        };
+
+        Ok(ecx.machine.fds.new_ref(tcp_socket))
     }
 }
 
 impl FileDescription for TcpSocket {
     fn name(&self) -> &'static str {
-        "socket"
+        "tcp socket"
     }
 
     fn read<'tcx>(
@@ -233,41 +238,6 @@ impl UnixFileDescription for TcpSocket {
         }
 
         interp_ok(Scalar::from_i32(0))
-    }
-
-    fn ioctl<'tcx>(
-        &self,
-        op: Scalar,
-        args: Varargs<'tcx, '_>,
-        ecx: &mut MiriInterpCx<'tcx>,
-    ) -> InterpResult<'tcx, i32> {
-        assert!(ecx.machine.communicate(), "cannot have `TcpSocket` with isolation enabled!");
-
-        let fionbio = ecx.eval_libc("FIONBIO");
-
-        if op == fionbio {
-            // On these OSes, Rust uses the ioctl, so we trust that it is reasonable and controls
-            // the same internal flag as fcntl.
-            if !matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android | Os::MacOs | Os::FreeBsd)
-            {
-                // FIONBIO cannot be used to change the blocking mode of a socket on solarish targets:
-                // <https://github.com/rust-lang/rust/commit/dda5c97675b4f5b1f6fdab64606c8a1f21021b0a>
-                // Since there might be more targets which do weird things with this option, we use
-                // an allowlist instead of just denying solarish targets.
-                throw_unsup_format!(
-                    "ioctl: setting FIONBIO on sockets is unsupported on target {}",
-                    ecx.tcx.sess.target.os
-                );
-            }
-
-            let ([value_ptr], _) = ecx.check_varargs(shim_varargs![*i32], args, "ioctl")?;
-            let value = ecx.deref_pointer_as(&value_ptr, ecx.machine.layouts.i32)?;
-            let non_block = ecx.read_scalar(&value)?.to_i32()? != 0;
-            self.is_non_block.set(non_block);
-            return interp_ok(0);
-        }
-
-        throw_unsup_format!("ioctl: unsupported operation {op:#x} on socket");
     }
 
     fn as_socket(
@@ -401,29 +371,19 @@ impl UnixSocketFileDescription for TcpSocket {
             unreachable!()
         };
 
-        // FIXME: Rustfmt has a bug where it incorrectly removes the outer braces of {{ .. }} inside
-        // a `cfg_select!` block. See <https://github.com/rust-lang/rustfmt/issues/7045>.
-        #[rustfmt::skip]
         let listener = cfg_select! {
             // Turn the `socket2::Socket` into a `mio::TcpListener`.
             // We follow Tokio's TCP socket implementation:
             // See <https://github.com/tokio-rs/tokio/blob/2120bee/tokio/src/net/tcp/socket.rs#L906-L925>
-            // SAFETY: mio specifies that it is safe to use `from_raw_fd` and
-            // `from_raw_socket` as long as it's ensured that the socket is non-blocking.
-            // Because we immediately make the socket non-blocking after creation, that
-            // is always guaranteed.
-
             unix => {{
-                use std::os::fd::{IntoRawFd, FromRawFd};
-                let raw_fd = socket.into_raw_fd();
-                unsafe { TcpListener::from_raw_fd(raw_fd) }
+                use std::os::fd::OwnedFd;
+                TcpListener::from(OwnedFd::from(socket))
             }},
             windows => {{
-                use std::os::windows::io::{IntoRawSocket, FromRawSocket};
-                let raw_socket = socket.into_raw_socket();
-                unsafe { TcpListener::from_raw_socket(raw_socket) }
+                use std::os::windows::io::OwnedSocket;
+                TcpListener::from(OwnedSocket::from(socket))
             }},
-            _ => unreachable!("unsupported host platform")
+            _ => unreachable!("unsupported host platform"),
         };
 
         *state = SocketState::Listening(listener);
@@ -539,30 +499,20 @@ impl UnixSocketFileDescription for TcpSocket {
             unreachable!()
         };
 
-        // FIXME: Rustfmt has a bug where it incorrectly removes the outer braces of {{ .. }} inside
-        // a `cfg_select!` block. See <https://github.com/rust-lang/rustfmt/issues/7045>.
-        #[rustfmt::skip]
         let stream = cfg_select! {
             // Turn the `socket2::Socket` into a `mio::TcpStream`.
             // We follow Tokio's TCP socket implementation:
             // See <https://github.com/tokio-rs/tokio/blob/2120bee/tokio/src/net/tcp/socket.rs#L841-L869>
-            // SAFETY: mio specifies that it is safe to use `from_raw_fd` and
-            // `from_raw_socket` as long as it's ensured that the socket is non-blocking.
-            // Because we immediately make the socket non-blocking after creation, that
-            // is always guaranteed.
-
-             unix => {{
-                 use std::os::fd::{IntoRawFd, FromRawFd};
-                 let raw_fd = socket.into_raw_fd();
-                 unsafe { TcpStream::from_raw_fd(raw_fd) }
-             }},
-             windows => {{
-                 use std::os::windows::io::{IntoRawSocket, FromRawSocket};
-                 let raw_socket = socket.into_raw_socket();
-                 unsafe { TcpStream::from_raw_socket(raw_socket) }
-             }},
-             _ => unreachable!("unsupported host platform")
-         };
+            unix => {{
+                use std::os::fd::OwnedFd;
+                TcpStream::from(OwnedFd::from(socket))
+            }},
+            windows => {{
+                use std::os::windows::io::OwnedSocket;
+                TcpStream::from(OwnedSocket::from(socket))
+            }},
+            _ => unreachable!("unsupported host platform"),
+        };
 
         *state = SocketState::Connecting(stream);
         drop(state);
@@ -1085,7 +1035,9 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // Register the socket to the blocking I/O manager because
         // there is an associated host socket.
         this.machine.blocking_io.register(fd.clone());
-        let sockfd = this.machine.fds.insert(fd);
+        let Some(sockfd) = this.machine.fds.insert(fd) else {
+            return interp_ok(Err(LibcError("EMFILE")));
+        };
         interp_ok(Ok((sockfd, addr)))
     }
 
