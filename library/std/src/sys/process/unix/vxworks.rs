@@ -231,6 +231,11 @@ impl ExitStatus {
         if self.exited() { Some(libc::WEXITSTATUS(self.0)) } else { None }
     }
 
+    pub fn exit_code(self) -> Option<ExitCode> {
+        // The code is always at most 8 bits.
+        self.code().map(|c| ExitCode::from(c as u8))
+    }
+
     pub fn signal(&self) -> Option<i32> {
         if !self.exited() { Some(libc::WTERMSIG(self.0)) } else { None }
     }
