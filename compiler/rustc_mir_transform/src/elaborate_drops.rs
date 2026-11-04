@@ -307,7 +307,15 @@ impl<'a, 'tcx> ElaborateDropsCtxt<'a, 'tcx> {
                             path,
                             (maybe_init, maybe_uninit)
                         );
-                        if maybe_init && maybe_uninit {
+                        if maybe_init
+                            && maybe_uninit
+                            && (!self.tcx.features().partial_init_locals()
+                                || self.move_data().move_paths[child]
+                                    .place
+                                    .ty(&self.body.local_decls, self.tcx)
+                                    .ty
+                                    .needs_drop(self.tcx, self.typing_env()))
+                        {
                             self.create_drop_flag(child, terminator.source_info.span)
                         }
                     });

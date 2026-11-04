@@ -80,8 +80,13 @@ fn is_needs_drop_and_init<'tcx>(
     ty: Ty<'tcx>,
     mpi: MovePathIndex,
 ) -> bool {
-    // No need to look deeper if the root is definitely uninit or if it has no `Drop` impl.
-    if !maybe_inits.contains(mpi) || !ty.needs_drop(tcx, typing_env) {
+    // No need to look deeper if it is definitely uninit or has no `Drop` impl.
+    let definitely_uninit = if tcx.features().partial_init_locals() {
+        move_data.find_in_move_path_or_its_descendants(mpi, |m| maybe_inits.contains(m)).is_none()
+    } else {
+        !maybe_inits.contains(mpi)
+    };
+    if definitely_uninit || !ty.needs_drop(tcx, typing_env) {
         return false;
     }
 

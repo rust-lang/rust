@@ -1,8 +1,11 @@
 use std::mem;
 
+use rustc_abi::FieldIdx;
 use rustc_index::IndexVec;
+use rustc_index::bit_set::GrowableBitSet;
 use rustc_middle::mir::*;
 use rustc_middle::ty::{self, Ty, TyCtxt, TypeVisitableExt};
+use rustc_span::def_id::LocalModId;
 use rustc_span::{bug, span_bug};
 use smallvec::{SmallVec, smallvec};
 use tracing::debug;
@@ -16,6 +19,8 @@ struct MoveDataBuilder<'a, 'tcx, F> {
     body: &'a Body<'tcx>,
     loc: Location,
     tcx: TyCtxt<'tcx>,
+    partial_init_module: Option<LocalModId>,
+    expanded_parents: GrowableBitSet<MovePathIndex>,
     data: MoveData<'tcx>,
     filter: F,
 }
@@ -47,10 +52,20 @@ impl<'a, 'tcx, F: Fn(Ty<'tcx>) -> bool> MoveDataBuilder<'a, 'tcx, F> {
             })
             .collect();
 
+        let partial_init_module = if tcx.features().partial_init_locals()
+            && let Some(local_def_id) = body.source.def_id().as_local()
+        {
+            Some(tcx.parent_module_from_def_id(local_def_id))
+        } else {
+            None
+        };
+
         MoveDataBuilder {
             body,
             loc: Location::START,
             tcx,
+            partial_init_module,
+            expanded_parents: GrowableBitSet::new_empty(),
             data: MoveData {
                 move_outs: IndexVec::new(),
                 move_out_loc_map: LocationMap::new(body),
@@ -279,7 +294,16 @@ impl<'a, 'tcx, F: Fn(Ty<'tcx>) -> bool> MoveDataBuilder<'a, 'tcx, F> {
 
             let elem_ty = PlaceTy::from_ty(place_ty).projection_ty(tcx, elem).ty;
             if !(self.filter)(elem_ty) {
-                return;
+                let Some(module) = self.partial_init_module else {
+                    return;
+                };
+                if !matches!(move_elem, MoveSubPath::Field(_))
+                    || tcx
+                        .ty_can_partial_init_locals(body.typing_env(tcx), place_ty, module)
+                        .is_none()
+                {
+                    return;
+                }
             }
             if union_path.is_none() {
                 // inlined from add_move_path because of a borrowck conflict with the iterator
@@ -582,20 +606,63 @@ impl<'a, 'tcx, F: Fn(Ty<'tcx>) -> bool> MoveDataBuilder<'a, 'tcx, F> {
             }
         }
 
-        if let LookupResult::Exact(path) = self.data.rev_lookup.find(place) {
-            let init = self.data.inits.push(Init {
-                location: InitLocation::Statement(self.loc),
-                path,
-                kind,
-            });
+        let LookupResult::Exact(mut path) = self.data.rev_lookup.find(place) else {
+            return;
+        };
 
-            debug!(
-                "gather_init({:?}, {:?}): adding init {:?} of {:?}",
-                self.loc, place, init, path
-            );
+        let init =
+            self.data.inits.push(Init { location: InitLocation::Statement(self.loc), path, kind });
 
-            self.data.init_path_map[path].push(init);
-            self.data.init_loc_map[self.loc].push(init);
+        debug!("gather_init({:?}, {:?}): adding init {:?} of {:?}", self.loc, place, init, path);
+
+        self.data.init_path_map[path].push(init);
+        self.data.init_loc_map[self.loc].push(init);
+
+        let Some(module) = self.partial_init_module else {
+            return;
+        };
+        let typing_env = self.body.typing_env(self.tcx);
+        while let Some(parent) = self.data.move_paths[path].parent {
+            if !self.expanded_parents.contains(parent) {
+                let parent_place = self.data.move_paths[parent].place;
+                let parent_ty = parent_place.ty(self.body, self.tcx).ty;
+                let Some(parent_ty) =
+                    self.tcx.ty_can_partial_init_locals(typing_env, parent_ty, module)
+                else {
+                    break;
+                };
+                self.expanded_parents.insert(parent);
+                match parent_ty.kind() {
+                    ty::Adt(def, args) => {
+                        for (field_idx, field) in def.non_enum_variant().fields.iter_enumerated() {
+                            self.add_move_path(parent, MoveSubPath::Field(field_idx), |tcx| {
+                                let field_ty = field.ty(tcx, args);
+                                let field_ty = tcx
+                                    .try_normalize_erasing_regions(typing_env, field_ty)
+                                    .unwrap_or(field_ty.skip_norm_wip());
+                                tcx.mk_place_field(parent_place, field_idx, field_ty)
+                            });
+                        }
+                    }
+                    ty::Tuple(tys) => {
+                        for (idx, field_ty) in tys.iter().enumerate() {
+                            let field_idx = FieldIdx::from_usize(idx);
+                            self.add_move_path(parent, MoveSubPath::Field(field_idx), |tcx| {
+                                let field_ty = tcx
+                                    .try_normalize_erasing_regions(
+                                        typing_env,
+                                        ty::Unnormalized::new_wip(field_ty),
+                                    )
+                                    .unwrap_or(field_ty);
+                                tcx.mk_place_field(parent_place, field_idx, field_ty)
+                            });
+                        }
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            self.data.init_path_map[parent].push(init);
+            path = parent;
         }
     }
 }

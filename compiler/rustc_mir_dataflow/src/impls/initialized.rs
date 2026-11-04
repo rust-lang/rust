@@ -13,7 +13,7 @@ use tracing::instrument;
 
 use crate::drop_flag_effects::{DropFlagState, InactiveVariants};
 use crate::move_paths::{
-    HasMoveData, Init, InitKind, InitLocation, LookupResult, MoveData, MovePathIndex,
+    HasMoveData, Init, InitIndex, InitKind, InitLocation, LookupResult, MoveData, MovePathIndex,
 };
 use crate::{
     Analysis, GenKill, MaybeReachable, SwitchTargetIndex, drop_flag_effects,
@@ -418,13 +418,49 @@ impl<'tcx> MaybeUninitializedPlaces<'_, 'tcx> {
     }
 
     fn update_bits(
+        &self,
         state: &mut <Self as Analysis<'tcx>>::Domain,
         path: MovePathIndex,
         dfstate: DropFlagState,
     ) {
         match dfstate {
             DropFlagState::Absent => state.gen_(path),
-            DropFlagState::Present => state.kill(path),
+            DropFlagState::Present => self.kill_partial_init_ancestors(state, path),
+        }
+    }
+
+    fn kill_partial_init_ancestors(
+        &self,
+        state: &mut <Self as Analysis<'tcx>>::Domain,
+        path: MovePathIndex,
+    ) {
+        state.kill(path);
+        if !self.tcx.features().partial_init_locals() {
+            return;
+        }
+        let Some(local_def_id) = self.body.source.def_id().as_local() else {
+            return;
+        };
+        let move_paths = &self.move_data.move_paths;
+        let typing_env = self.body.typing_env(self.tcx);
+        let module = self.tcx.parent_module_from_def_id(local_def_id);
+        for (parent, parent_mp) in move_paths[path].parents(move_paths) {
+            if state.contains(parent)
+                && self
+                    .tcx
+                    .ty_can_partial_init_locals(
+                        typing_env,
+                        parent_mp.place.ty(self.body, self.tcx).ty,
+                        module,
+                    )
+                    .is_none()
+            {
+                break;
+            }
+            if parent_mp.find_descendant(move_paths, |m| state.contains(m)).is_some() {
+                break;
+            }
+            state.kill(parent);
         }
     }
 }
@@ -469,7 +505,7 @@ impl<'tcx> Analysis<'tcx> for MaybeUninitializedPlaces<'_, 'tcx> {
         location: Location,
     ) {
         drop_flag_effects_for_location(self.body, self.move_data, location, |path, s| {
-            Self::update_bits(state, path, s)
+            self.update_bits(state, path, s)
         });
 
         // Unlike in `MaybeInitializedPlaces` above, we don't need to change the state when a
@@ -498,7 +534,7 @@ impl<'tcx> Analysis<'tcx> for MaybeUninitializedPlaces<'_, 'tcx> {
         location: Location,
     ) {
         drop_flag_effects_for_location(self.body, self.move_data, location, |path, s| {
-            Self::update_bits(state, path, s)
+            self.update_bits(state, path, s)
         });
     }
 
@@ -515,7 +551,7 @@ impl<'tcx> Analysis<'tcx> for MaybeUninitializedPlaces<'_, 'tcx> {
                 self.move_data(),
                 self.move_data().rev_lookup.find(place.as_ref()),
                 |mpi| {
-                    state.kill(mpi);
+                    self.kill_partial_init_ancestors(state, mpi);
                 },
             );
         });
@@ -595,11 +631,16 @@ impl<'tcx> Analysis<'tcx> for MaybeUninitializedPlaces<'_, 'tcx> {
 pub struct EverInitializedPlaces<'a, 'tcx> {
     body: &'a Body<'tcx>,
     move_data: &'a MoveData<'tcx>,
+    partial_init_locals: bool,
 }
 
 impl<'a, 'tcx> EverInitializedPlaces<'a, 'tcx> {
-    pub fn new(body: &'a Body<'tcx>, move_data: &'a MoveData<'tcx>) -> Self {
-        EverInitializedPlaces { body, move_data }
+    pub fn new(tcx: TyCtxt<'tcx>, body: &'a Body<'tcx>, move_data: &'a MoveData<'tcx>) -> Self {
+        EverInitializedPlaces {
+            body,
+            move_data,
+            partial_init_locals: tcx.features().partial_init_locals(),
+        }
     }
 }
 
@@ -663,6 +704,21 @@ impl EverInitializedPlaces<'_, '_> {
         }
         false
     }
+
+    /// Returns the local initialized by `ii`, including root locals reached by
+    /// eligible partial-initialization writes recorded in `init_path_map`.
+    fn init_local(&self, ii: InitIndex) -> Option<Local> {
+        let move_data = self.move_data();
+        let place = move_data.move_paths[move_data.inits[ii].path].place;
+        if let Some(local) = place.as_local() {
+            return Some(local);
+        }
+        if !self.partial_init_locals {
+            return None;
+        }
+        let local_mpi = move_data.rev_lookup.find_local(place.local)?;
+        move_data.init_path_map[local_mpi].contains(&ii).then_some(place.local)
+    }
 }
 
 impl<'tcx> HasMoveData<'tcx> for EverInitializedPlaces<'_, 'tcx> {
@@ -699,11 +755,8 @@ impl<'tcx> Analysis<'tcx> for EverInitializedPlaces<'_, 'tcx> {
         let move_data = self.move_data();
         let init_loc_map = &move_data.init_loc_map;
 
-        // Record inits of locals. Projections can be ignored.
-        state.gen_all(init_loc_map[location].iter().copied().filter_map(|ii| {
-            let init_mpi = move_data.inits[ii].path;
-            move_data.move_paths[init_mpi].place.as_local()
-        }));
+        // Record inits of locals, including eligible partial-init root locals.
+        state.gen_all(init_loc_map[location].iter().copied().filter_map(|ii| self.init_local(ii)));
 
         // Kill on StorageDead, so that an immutable variable can
         // be reinitialized on the next iteration of the loop.
@@ -722,11 +775,11 @@ impl<'tcx> Analysis<'tcx> for EverInitializedPlaces<'_, 'tcx> {
         let move_data = self.move_data();
         let init_loc_map = &move_data.init_loc_map;
 
-        // Record inits of locals. Projections can be ignored.
+        // Record inits of locals, including eligible partial-init root locals.
         state.gen_all(init_loc_map[location].iter().copied().filter_map(|ii| {
             let init = &move_data.inits[ii];
             match init.kind {
-                InitKind::Unconditional => move_data.move_paths[init.path].place.as_local(),
+                InitKind::Unconditional => self.init_local(ii),
                 InitKind::OnReturn => None,
             }
         }));
@@ -741,13 +794,13 @@ impl<'tcx> Analysis<'tcx> for EverInitializedPlaces<'_, 'tcx> {
         let move_data = self.move_data();
         let init_loc_map = &move_data.init_loc_map;
 
-        // Record inits of locals. Projections can be ignored.
+        // Record inits of locals, including eligible partial-init root locals.
         let call_loc = self.body.terminator_loc(block);
         state.gen_all(init_loc_map[call_loc].iter().copied().filter_map(|ii| {
             let init = &move_data.inits[ii];
             match init.kind {
                 InitKind::Unconditional => None,
-                InitKind::OnReturn => move_data.move_paths[init.path].place.as_local(),
+                InitKind::OnReturn => self.init_local(ii),
             }
         }));
     }

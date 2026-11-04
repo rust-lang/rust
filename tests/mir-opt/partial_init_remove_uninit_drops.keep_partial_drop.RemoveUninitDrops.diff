@@ -1,0 +1,51 @@
+- // MIR for `keep_partial_drop` before RemoveUninitDrops
++ // MIR for `keep_partial_drop` after RemoveUninitDrops
+  
+  fn keep_partial_drop() -> () {
+      let mut _0: ();
+      let mut _1: (Droppy, u32);
+      let mut _2: Droppy;
+      scope 1 {
+          debug pair => _1;
+      }
+  
+      bb0: {
+          StorageLive(_1);
+          StorageLive(_2);
+          _2 = Droppy;
+-         drop((_1.0: Droppy)) -> [return: bb1, unwind: bb2];
++         goto -> bb1;
+      }
+  
+      bb1: {
+          (_1.0: Droppy) = move _2;
+-         drop(_2) -> [return: bb3, unwind: bb5];
++         goto -> bb3;
+      }
+  
+      bb2 (cleanup): {
+          (_1.0: Droppy) = move _2;
+-         drop(_2) -> [return: bb5, unwind terminate(cleanup)];
++         goto -> bb5;
+      }
+  
+      bb3: {
+          StorageDead(_2);
+          _0 = const ();
+          drop(_1) -> [return: bb4, unwind: bb6];
+      }
+  
+      bb4: {
+          StorageDead(_1);
+          return;
+      }
+  
+      bb5 (cleanup): {
+          drop(_1) -> [return: bb6, unwind terminate(cleanup)];
+      }
+  
+      bb6 (cleanup): {
+          resume;
+      }
+  }
+  

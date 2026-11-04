@@ -634,7 +634,11 @@ fn get_flow_results<'a, 'tcx>(
     };
     let ever_inits = {
         let _timer = tcx.prof.generic_activity("borrowck_dataflow_ever_inits");
-        EverInitializedPlaces::new(body, move_data).iterate_to_fixpoint(tcx, body, Some("borrowck"))
+        EverInitializedPlaces::new(tcx, body, move_data).iterate_to_fixpoint(
+            tcx,
+            body,
+            Some("borrowck"),
+        )
     };
 
     let analysis = Borrowck {
@@ -1232,7 +1236,11 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                 && let Ok(root_place) =
                     self.is_mutable(place_span.0.as_ref(), is_local_mutation_allowed)
             {
-                self.add_used_mut(root_place, state);
+                self.add_used_mut(
+                    root_place,
+                    Self::is_field_projection(place_span.0.as_ref()),
+                    state,
+                );
             }
 
             return;
@@ -2256,6 +2264,8 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
         debug!("check_if_assigned_path_is_moved place: {:?}", place);
 
         // None case => assigning to `x` does not require `x` be initialized.
+        let tcx = self.infcx.tcx;
+        let partial_init_locals = tcx.features().partial_init_locals();
         for (place_base, elem) in place.iter_projections().rev() {
             match elem {
                 ProjectionElem::Index(_/*operand*/)
@@ -2269,7 +2279,14 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                     {}
 
                 ProjectionElem::UnwrapUnsafeBinder(_) => {
-                    check_parent_of_field(self, location, place_base, span, state);
+                    check_parent_of_field(
+                        self,
+                        location,
+                        place_base,
+                        span,
+                        state,
+                        partial_init_locals,
+                    );
                 }
 
                 // assigning to (*P) requires P to be initialized
@@ -2301,7 +2318,6 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                     // if type of `P` has a dtor, then
                     // assigning to `P.f` requires `P` itself
                     // be already initialized
-                    let tcx = self.infcx.tcx;
                     let base_ty = place_base.ty(self.body(), tcx).ty;
                     match base_ty.kind() {
                         ty::Adt(def, _) if def.has_dtor(tcx) => {
@@ -2317,10 +2333,27 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                             break;
                         }
 
+                        ty::Adt(..) | ty::Tuple(..)
+                            if partial_init_locals
+                                && tcx
+                                    .ty_can_partial_init_locals(
+                                        self.body.typing_env(tcx),
+                                        base_ty,
+                                        tcx.parent_module_from_def_id(self.mir_def_id()),
+                                    )
+                                    .is_some() => {}
+
                         // Once `let s; s.x = V; read(s.x);`,
                         // is allowed, remove this match arm.
                         ty::Adt(..) | ty::Tuple(..) => {
-                            check_parent_of_field(self, location, place_base, span, state);
+                            check_parent_of_field(
+                                self,
+                                location,
+                                place_base,
+                                span,
+                                state,
+                                partial_init_locals,
+                            );
                         }
 
                         _ => {}
@@ -2335,6 +2368,7 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
             base: PlaceRef<'tcx>,
             span: Span,
             state: &BorrowckDomain,
+            partial_init_locals: bool,
         ) {
             // rust-lang/rust#21232: Until Rust allows reads from the
             // initialized parts of partially initialized structs, we
@@ -2372,6 +2406,7 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
             // Find the shortest uninitialized prefix you can reach
             // without going over a Deref.
             let mut shortest_uninit_seen = None;
+            let mut shortest_moved_seen = None;
             for prefix in this.prefixes(base, PrefixSet::Shallow) {
                 let Some(mpi) = this.move_path_for_place(prefix) else { continue };
 
@@ -2382,12 +2417,18 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                         Some((prefix, mpi))
                     );
                     shortest_uninit_seen = Some((prefix, mpi));
+                    if partial_init_locals && this.has_prior_move_out(mpi, location) {
+                        shortest_moved_seen = Some((prefix, mpi));
+                    }
                 } else {
                     debug!("check_parent_of_field {:?} is definitely initialized", (prefix, mpi));
+                    if partial_init_locals {
+                        break;
+                    }
                 }
             }
 
-            if let Some((prefix, mpi)) = shortest_uninit_seen {
+            if let Some((prefix, mpi)) = shortest_moved_seen.or(shortest_uninit_seen) {
                 // Check for a reassignment into an uninitialized field of a union (for example,
                 // after a move out). In this case, do not report an error here. There is an
                 // exception, if this is the first assignment into the union (that is, there is
@@ -2395,9 +2436,8 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                 // of the union - we should error in that case.
                 let tcx = this.infcx.tcx;
                 if base.ty(this.body(), tcx).ty.is_union()
-                    && this.move_data.move_out_path_map[mpi].iter().any(|moi| {
-                        this.move_data.move_outs[*moi].source.is_predecessor_of(location, this.body)
-                    })
+                    && (shortest_moved_seen.is_some()
+                        || (!partial_init_locals && this.has_prior_move_out(mpi, location)))
                 {
                     return;
                 }
@@ -2415,6 +2455,12 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                 this.used_mut.insert(base.local);
             }
         }
+    }
+
+    fn has_prior_move_out(&self, mpi: MovePathIndex, location: Location) -> bool {
+        self.move_data.move_out_path_map[mpi]
+            .iter()
+            .any(|moi| self.move_data.move_outs[*moi].source.is_predecessor_of(location, self.body))
     }
 
     /// Checks the permissions for the given place and read or write kind
@@ -2435,6 +2481,7 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
 
         let error_access;
         let the_place_err;
+        let is_field_projection = Self::is_field_projection(place.as_ref());
 
         match kind {
             Reservation(WriteKind::MutableBorrow(BorrowKind::Mut { kind: mut_borrow_kind }))
@@ -2450,7 +2497,7 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                 };
                 match self.is_mutable(place.as_ref(), is_local_mutation_allowed) {
                     Ok(root_place) => {
-                        self.add_used_mut(root_place, state);
+                        self.add_used_mut(root_place, false, state);
                         return false;
                     }
                     Err(place_err) => {
@@ -2462,7 +2509,7 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
             Reservation(WriteKind::Mutate) | Write(WriteKind::Mutate) => {
                 match self.is_mutable(place.as_ref(), is_local_mutation_allowed) {
                     Ok(root_place) => {
-                        self.add_used_mut(root_place, state);
+                        self.add_used_mut(root_place, is_field_projection, state);
                         return false;
                     }
                     Err(place_err) => {
@@ -2521,23 +2568,26 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
         // errors except for actual mutation (as opposed to an attempt
         // to do a partial initialization).
         let previously_initialized = state.ever_inits.contains(place.local);
+        let partial_init_write = matches!(error_access, AccessKind::Mutate)
+            && is_field_projection
+            && self.infcx.tcx.features().partial_init_locals();
+
+        if !previously_initialized && !partial_init_write {
+            return false;
+        }
 
         // at this point, we have set up the error reporting state.
-        if previously_initialized {
-            if let (AccessKind::Mutate, Some(_)) = (error_access, place.as_local()) {
-                // If this is a mutate access to an immutable local variable with no projections
-                // report the error as an illegal reassignment
-                let init_index = self.first_reaching_init(place.local, location).unwrap();
-                let init = &self.move_data.inits[init_index];
-                let assigned_span = init.span(self.body);
-                self.report_illegal_reassignment((place, span), assigned_span, place);
-            } else {
-                self.report_mutability_error(place, span, the_place_err, error_access, location)
-            }
-            true
+        if let (AccessKind::Mutate, Some(_)) = (error_access, place.as_local()) {
+            // If this is a mutate access to an immutable local variable with no projections
+            // report the error as an illegal reassignment
+            let init_index = self.first_reaching_init(place.local, location).unwrap();
+            let init = &self.move_data.inits[init_index];
+            let assigned_span = init.span(self.body);
+            self.report_illegal_reassignment((place, span), assigned_span, place);
         } else {
-            false
+            self.report_mutability_error(place, span, the_place_err, error_access, location)
         }
+        true
     }
 
     /// Returns the first init of `local` (in gather order) that may have executed on some path
@@ -2550,15 +2600,26 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
         })
     }
 
+    fn is_field_projection(place: PlaceRef<'_>) -> bool {
+        !place.projection.is_empty()
+            && place.projection.iter().all(|elem| matches!(elem, ProjectionElem::Field(..)))
+    }
+
     /// Adds the place into the used mutable variables set
-    fn add_used_mut(&mut self, root_place: RootPlace<'tcx>, state: &BorrowckDomain) {
+    fn add_used_mut(
+        &mut self,
+        root_place: RootPlace<'tcx>,
+        is_field_projection: bool,
+        state: &BorrowckDomain,
+    ) {
         match root_place {
             RootPlace { place_local: local, place_projection: [], is_local_mutation_allowed } => {
                 // If the local may have been initialized, and it is now currently being
                 // mutated, then it is justified to be annotated with the `mut`
                 // keyword, since the mutation may be a possible reassignment.
                 if is_local_mutation_allowed != LocalMutationIsAllowed::Yes
-                    && state.ever_inits.contains(local)
+                    && (state.ever_inits.contains(local)
+                        || (is_field_projection && self.infcx.tcx.features().partial_init_locals()))
                 {
                     self.used_mut.insert(local);
                 }
