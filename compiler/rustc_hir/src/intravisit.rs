@@ -970,7 +970,10 @@ pub fn walk_expr<'v, V: Visitor<'v>>(visitor: &mut V, expression: &'v Expr<'v>) 
                 }
             }
         }
-        ExprKind::Yield(ref subexpression, _) => {
+        ExprKind::Yield(ref subexpression) => {
+            try_visit!(visitor.visit_expr(subexpression));
+        }
+        ExprKind::Await(ref subexpression, _) => {
             try_visit!(visitor.visit_expr(subexpression));
         }
         ExprKind::UnsafeBinderCast(_kind, expr, ty) => {

@@ -122,7 +122,7 @@ impl<'tcx> Visitor<'tcx> for AsyncFnVisitor<'_, 'tcx> {
     type NestedFilter = nested_filter::OnlyBodies;
 
     fn visit_expr(&mut self, ex: &'tcx Expr<'tcx>) {
-        if let ExprKind::Yield(_, YieldSource::Await { .. }) = ex.kind {
+        if let ExprKind::Await(..) = ex.kind {
             if self.async_depth == 1 {
                 self.found_await = true;
             } else if self.await_in_async_block.is_none() {
