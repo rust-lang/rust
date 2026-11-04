@@ -2034,6 +2034,31 @@ impl ExitStatus {
     pub fn code(&self) -> Option<i32> {
         self.0.code()
     }
+
+    /// Returns the exit code of the process, if any, as an [`ExitCode`].
+    ///
+    /// On Unix, this will return `None` if the process was terminated by a signal.
+    /// See [`ExitStatus::code`] for more details.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// #![feature(exitstatus_to_exitcode)]
+    /// use std::process::{Command, ExitCode};
+    ///
+    /// fn main() -> ExitCode {
+    ///     let status = Command::new("mkdir")
+    ///         .arg("projects")
+    ///         .status()
+    ///         .expect("mkdir command should execute successfully");
+    ///
+    ///     status.exit_code().unwrap_or(ExitCode::FAILURE)
+    /// }
+    /// ```
+    #[unstable(feature = "exitstatus_to_exitcode", issue = "152049")]
+    pub fn exit_code(self) -> Option<ExitCode> {
+        self.0.exit_code().map(ExitCode)
+    }
 }
 
 impl AsInner<imp::ExitStatus> for ExitStatus {
