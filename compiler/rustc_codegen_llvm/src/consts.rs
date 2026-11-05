@@ -127,7 +127,7 @@ pub(crate) fn const_alloc_to_llvm<'ll>(
         } else {
             None
         };
-        llvals.push(cx.scalar_to_backend_with_pac(
+        llvals.push(cx.scalar_to_backend_with_ptrauth_schema(
             InterpScalar::from_pointer(Pointer::new(prov, Size::from_bytes(ptr_offset)), &cx.tcx),
             Scalar::Initialized {
                 value: Primitive::Pointer(address_space),

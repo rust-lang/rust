@@ -282,7 +282,11 @@ impl<'gcc, 'tcx> ConstCodegenMethods for CodegenCx<'gcc, 'tcx> {
         None
     }
 
-    fn scalar_to_backend_with_pac(
+    fn scalar_to_backend(&self, cv: Scalar, layout: abi::Scalar, ty: Type<'gcc>) -> RValue<'gcc> {
+        self.scalar_to_backend_with_ptrauth_schema(cv, layout, ty, None)
+    }
+
+    fn scalar_to_backend_with_ptrauth_schema(
         &self,
         cv: Scalar,
         layout: abi::Scalar,
