@@ -223,7 +223,8 @@ impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
                     return Err(alloc.inner().align.bytes());
                 }
 
-                let init = const_alloc_to_llvm(self, alloc.inner(), IsStatic::No, IsInitOrFini::No);
+                let init =
+                    const_alloc_to_llvm(self, alloc.inner(), IsStatic::No, IsInitOrFini::No, &[]);
                 let alloc = alloc.inner();
 
                 let value = match alloc.mutability {
