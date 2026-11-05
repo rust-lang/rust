@@ -75,7 +75,7 @@ impl<'tcx> Stable<'tcx> for rustc_abi::LayoutData<rustc_abi::FieldIdx, rustc_abi
             fields: self.fields.stable(tables, cx),
             variants: self.variants.stable(tables, cx),
             value_repr: self.backend_repr.stable(tables, cx),
-            abi_align: self.align.abi.stable(tables, cx),
+            abi_align: self.align.stable(tables, cx),
             size: self.size.stable(tables, cx),
         }
     }
@@ -90,7 +90,15 @@ impl<'tcx> Stable<'tcx> for callconv::FnAbi<'tcx, ty::Ty<'tcx>> {
         cx: &CompilerCtxt<'cx, BridgeTys>,
     ) -> Self::T {
         assert!(self.args.len() >= self.fixed_count as usize);
-        assert!(!self.c_variadic || matches!(self.conv, CanonAbi::C));
+        assert!(
+            !self.c_variadic
+                || matches!(
+                    self.conv,
+                    CanonAbi::C
+                        | CanonAbi::X86(X86Call::SysV64 | X86Call::Win64)
+                        | CanonAbi::Arm(ArmCall::Aapcs)
+                )
+        );
         FnAbi {
             args: self.args.as_ref().stable(tables, cx),
             ret: self.ret.stable(tables, cx),
