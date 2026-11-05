@@ -15,7 +15,7 @@ use crate::diagnostics::{
     ObjcSelectorExpectedStringLiteral, SanitizeInvalidStatic, TargetFeatureOnLangItem,
     TrackCallerOnLangItem,
 };
-use crate::target_checking::Policy::AllowSilent;
+use crate::target_checking::AllowedResult;
 
 pub(crate) struct OptimizeParser;
 
@@ -53,7 +53,6 @@ pub(crate) struct ColdParser;
 
 impl NoArgsAttributeParser for ColdParser {
     const PATH: &[Symbol] = &[sym::cold];
-    const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
     const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
         // tidy-alphabetical-start
         Allow(Target::Closure),
@@ -63,45 +62,6 @@ impl NoArgsAttributeParser for ColdParser {
         Allow(Target::Method(MethodKind::Inherent)),
         Allow(Target::Method(MethodKind::Trait { body: true })),
         Allow(Target::Method(MethodKind::TraitImpl)),
-        Warn(Target::Arm),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocConst(AssocCtxt::Trait)),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocTy(AssocCtxt::Trait)),
-        Warn(Target::Break),
-        Warn(Target::Const),
-        Warn(Target::ConstParam),
-        Warn(Target::Crate),
-        Warn(Target::Enum),
-        Warn(Target::ExprField),
-        Warn(Target::Expression),
-        Warn(Target::ExternCrate),
-        Warn(Target::Field),
-        Warn(Target::ForLoop),
-        Warn(Target::ForeignMod),
-        Warn(Target::ForeignStatic),
-        Warn(Target::GlobalAsm),
-        Warn(Target::Impl { of_trait: false }),
-        Warn(Target::Impl { of_trait: true }),
-        Warn(Target::LifetimeParam),
-        Warn(Target::Loop),
-        Warn(Target::MacroCall),
-        Warn(Target::MacroDef),
-        Warn(Target::Method(MethodKind::Trait { body: false })),
-        Warn(Target::Mod),
-        Warn(Target::PatField),
-        Warn(Target::Statement),
-        Warn(Target::Static),
-        Warn(Target::Struct),
-        Warn(Target::Trait),
-        Warn(Target::TyAlias),
-        Warn(Target::TypeParam),
-        Warn(Target::Union),
-        Warn(Target::Use),
-        Warn(Target::Variant),
-        Warn(Target::While),
         // tidy-alphabetical-end
     ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
@@ -156,7 +116,6 @@ pub(crate) struct ExportNameParser;
 
 impl SingleAttributeParser for ExportNameParser {
     const PATH: &[rustc_span::Symbol] = &[sym::export_name];
-    const ON_DUPLICATE: OnDuplicate = OnDuplicate::WarnButFutureError;
     const SAFETY: AttributeSafety = AttributeSafety::Unsafe {
         note: "the linker's behavior with multiple libraries exporting duplicate symbol names is undefined and Rust cannot provide guarantees when you manually override them",
         unsafe_since: Some(Edition2024),
@@ -167,10 +126,6 @@ impl SingleAttributeParser for ExportNameParser {
         Allow(Target::Method(MethodKind::Inherent)),
         Allow(Target::Method(MethodKind::Trait { body: true })),
         Allow(Target::Method(MethodKind::TraitImpl)),
-        Warn(Target::Field),
-        Warn(Target::Arm),
-        Warn(Target::MacroDef),
-        Warn(Target::MacroCall),
     ]);
     const TEMPLATE: AttributeTemplate = template!(NameValueStr: "name");
     const STABILITY: AttributeStability = AttributeStability::Stable;
@@ -278,10 +233,18 @@ impl AttributeParser for NakedParser {
         Allow(Target::Method(MethodKind::Inherent)),
         Allow(Target::Method(MethodKind::Trait { body: true })),
         Allow(Target::Method(MethodKind::TraitImpl)),
-        Warn(Target::MacroCall),
     ]);
 
     fn finalize(self, cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+        let span = self.span?;
+
+        if !matches!(NakedParser::ALLOWED_TARGETS.is_allowed(cx.target), AllowedResult::Allowed) {
+            cx.dcx().span_delayed_bug(
+                span,
+                "skipping `naked` attribute incompatibility check for disallowed target",
+            );
+            return None;
+        }
         // FIXME(jdonszelmann): upgrade this list to *parsed* attributes
         // once all of these have parsed forms. That'd make the check much nicer...
         //
@@ -324,8 +287,6 @@ impl AttributeParser for NakedParser {
             // documentation
             sym::doc,
         ];
-
-        let span = self.span?;
 
         let Some(tools) = cx.attr_tools else {
             unreachable!("tools required while parsing attributes");
@@ -411,7 +372,6 @@ impl AttributeParser for NakedParser {
 pub(crate) struct TrackCallerParser;
 impl NoArgsAttributeParser for TrackCallerParser {
     const PATH: &[Symbol] = &[sym::track_caller];
-    const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
     const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
         Allow(Target::Fn),
         Allow(Target::Method(MethodKind::Inherent)),
@@ -420,10 +380,6 @@ impl NoArgsAttributeParser for TrackCallerParser {
         Allow(Target::Method(MethodKind::Trait { body: false })), // `#[track_caller]` is inherited from trait methods
         Allow(Target::ForeignFn),
         Allow(Target::Closure),
-        Warn(Target::MacroDef),
-        Warn(Target::Arm),
-        Warn(Target::Field),
-        Warn(Target::MacroCall),
     ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
     const CREATE: fn(Span) -> AttributeKind = AttributeKind::TrackCaller;
@@ -460,7 +416,6 @@ impl NoArgsAttributeParser for TrackCallerParser {
 pub(crate) struct NoMangleParser;
 impl NoArgsAttributeParser for NoMangleParser {
     const PATH: &[Symbol] = &[sym::no_mangle];
-    const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
     const SAFETY: AttributeSafety = AttributeSafety::Unsafe {
         note: "the linker's behavior with multiple libraries exporting duplicate symbol names is undefined and Rust cannot provide guarantees when you manually override them",
         unsafe_since: Some(Edition2024),
@@ -471,47 +426,10 @@ impl NoArgsAttributeParser for NoMangleParser {
         Allow(Target::Method(MethodKind::Inherent)),
         Allow(Target::Method(MethodKind::TraitImpl)),
         Allow(Target::Static),
-        AllowSilent(Target::Const), // Handled in the `InvalidNoMangleItems` pass
-        Warn(Target::Arm),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocConst(AssocCtxt::Trait)),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocTy(AssocCtxt::Trait)),
-        Warn(Target::Break),
-        Warn(Target::ConstParam),
-        Warn(Target::Crate),
-        Warn(Target::Enum),
-        Warn(Target::ExprField),
-        Warn(Target::Expression),
-        Warn(Target::ExternCrate),
-        Warn(Target::Field),
-        Warn(Target::ForLoop),
-        Warn(Target::ForeignFn),     // #164789: regressions in `sapp-linux`
-        Warn(Target::ForeignMod),    // #164789: regressions in `holochain-wasmer`, `cosnmic-space`
+        Warn(Target::ForeignFn),  // #164789: regressions in `sapp-linux`
+        Warn(Target::ForeignMod), // #164789: regressions in `holochain-wasmer`, `cosnmic-space`
         Warn(Target::ForeignStatic), // #164789: regressions in `rust-cpp`
-        Warn(Target::GlobalAsm),
-        Warn(Target::Impl { of_trait: false }),
-        Warn(Target::Impl { of_trait: true }),
-        Warn(Target::LifetimeParam),
-        Warn(Target::Loop),
-        Warn(Target::MacroCall),
-        Warn(Target::MacroDef),
-        Warn(Target::Method(MethodKind::Trait { body: false })),
-        Warn(Target::Method(MethodKind::Trait { body: true })),
-        Warn(Target::Mod),
-        Warn(Target::PatField),
-        Warn(Target::Statement),
-        Warn(Target::Struct),
-        Warn(Target::Trait),
-        Warn(Target::TyAlias),
-        Warn(Target::TypeParam),
-        Warn(Target::Union),
-        Warn(Target::Use),
-        Warn(Target::Variant),
-        Warn(Target::While),
-        // tidy-alphabetical-end
+                                  // tidy-alphabetical-end
     ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
     const CREATE: fn(Span) -> AttributeKind = AttributeKind::NoMangle;
@@ -608,8 +526,7 @@ impl AttributeParser for UsedParser {
             }
         },
     )];
-    const ALLOWED_TARGETS: AllowedTargets<'_> =
-        AllowedTargets::AllowList(&[Allow(Target::Static), Warn(Target::MacroCall)]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[Allow(Target::Static)]);
 
     fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         // If a specific form of `used` is specified, it takes precedence over generic `#[used]`.
@@ -633,7 +550,7 @@ fn parse_tf_attribute(
     };
     if list.is_empty() {
         let attr_span = cx.attr_span;
-        cx.adcx().warn_empty_attribute(attr_span);
+        cx.adcx().empty_attribute(attr_span);
         return features;
     }
     for item in list.mixed() {
@@ -676,12 +593,8 @@ impl CombineAttributeParser for TargetFeatureParser {
         Allow(Target::Method(MethodKind::Inherent)),
         Allow(Target::Method(MethodKind::Trait { body: true })),
         Allow(Target::Method(MethodKind::TraitImpl)),
-        Warn(Target::Arm),
-        Warn(Target::Field),
         Warn(Target::MacroCall), // #158816: 181 regressions from old versions of `v_escape`
-        Warn(Target::MacroDef),
-        Warn(Target::Statement),
-        // tidy-alphabetical-end
+                                 // tidy-alphabetical-end
     ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
 

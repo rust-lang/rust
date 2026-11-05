@@ -1,63 +1,14 @@
 use rustc_attr_ir::RustcAbiAttrKind;
 use rustc_feature::AttributeStability;
-use rustc_lint_defs::builtin::ILL_FORMED_ATTRIBUTE_INPUT;
 
 use super::prelude::*;
+use crate::context::ExpectStringLiteral;
 
 pub(crate) struct IgnoreParser;
 
 impl SingleAttributeParser for IgnoreParser {
     const PATH: &[Symbol] = &[sym::ignore];
-    const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
-    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
-        // tidy-alphabetical-start
-        Allow(Target::Fn),
-        Warn(Target::Arm),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocConst(AssocCtxt::Trait)),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocTy(AssocCtxt::Trait)),
-        Warn(Target::Break),
-        Warn(Target::Closure),
-        Warn(Target::Const),
-        Warn(Target::ConstParam),
-        Warn(Target::Crate),
-        Warn(Target::Enum),
-        Warn(Target::ExprField),
-        Warn(Target::Expression),
-        Warn(Target::ExternCrate),
-        Warn(Target::Field),
-        Warn(Target::ForLoop),
-        Warn(Target::ForeignFn),
-        Warn(Target::ForeignMod),
-        Warn(Target::ForeignStatic),
-        Warn(Target::GlobalAsm),
-        Warn(Target::Impl { of_trait: false }),
-        Warn(Target::Impl { of_trait: true }),
-        Warn(Target::LifetimeParam),
-        Warn(Target::Loop),
-        Warn(Target::MacroCall),
-        Warn(Target::MacroDef),
-        Warn(Target::Method(MethodKind::Inherent)),
-        Warn(Target::Method(MethodKind::Trait { body: false })),
-        Warn(Target::Method(MethodKind::Trait { body: true })),
-        Warn(Target::Method(MethodKind::TraitImpl)),
-        Warn(Target::Mod),
-        Warn(Target::PatField),
-        Warn(Target::Statement),
-        Warn(Target::Static),
-        Warn(Target::Struct),
-        Warn(Target::Trait),
-        Warn(Target::TyAlias),
-        Warn(Target::TypeParam),
-        Warn(Target::Union),
-        Warn(Target::Use),
-        Warn(Target::Variant),
-        Warn(Target::While),
-        // tidy-alphabetical-end
-    ]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[Allow(Target::Fn)]);
     const TEMPLATE: AttributeTemplate = template!(
         Word, NameValueStr: "reason",
         "https://doc.rust-lang.org/reference/attributes/testing.html#the-ignore-attribute"
@@ -65,27 +16,17 @@ impl SingleAttributeParser for IgnoreParser {
     const STABILITY: AttributeStability = AttributeStability::Stable;
 
     fn convert(cx: &mut AcceptContext<'_, '_>, args: &ArgParser) -> Option<AttributeKind> {
+        let span = cx.attr_span;
         Some(AttributeKind::Ignore {
-            span: cx.attr_span,
+            span,
             reason: match args {
                 ArgParser::NoArgs => None,
-                ArgParser::NameValue(name_value) => {
-                    let Some(str_value) = name_value.value_as_str() else {
-                        cx.adcx().warn_ill_formed_attribute_input(ILL_FORMED_ATTRIBUTE_INPUT);
-                        return None;
-                    };
+                ArgParser::NameValue(nv) => {
+                    let str_value = nv.expect_string_literal(cx)?;
                     Some(str_value)
                 }
-                ArgParser::List(list) => {
-                    let help =
-                        list.as_single().and_then(|item| item.meta_item()).and_then(|item| {
-                            item.args().as_no_args().ok()?;
-                            Some(item.path().to_string())
-                        });
-                    cx.adcx().warn_ill_formed_attribute_input_with_help(
-                        ILL_FORMED_ATTRIBUTE_INPUT,
-                        help,
-                    );
+                ArgParser::List(_) => {
+                    cx.adcx().expected_no_args(span);
                     return None;
                 }
             },
@@ -97,56 +38,7 @@ pub(crate) struct ShouldPanicParser;
 
 impl SingleAttributeParser for ShouldPanicParser {
     const PATH: &[Symbol] = &[sym::should_panic];
-    const ON_DUPLICATE: OnDuplicate = OnDuplicate::WarnButFutureError;
-    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
-        // tidy-alphabetical-start
-        Allow(Target::Fn),
-        Warn(Target::Arm),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocConst(AssocCtxt::Trait)),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocTy(AssocCtxt::Trait)),
-        Warn(Target::Break),
-        Warn(Target::Closure),
-        Warn(Target::Const),
-        Warn(Target::ConstParam),
-        Warn(Target::Crate),
-        Warn(Target::Enum),
-        Warn(Target::ExprField),
-        Warn(Target::Expression),
-        Warn(Target::ExternCrate),
-        Warn(Target::Field),
-        Warn(Target::ForLoop),
-        Warn(Target::ForeignFn),
-        Warn(Target::ForeignMod),
-        Warn(Target::ForeignStatic),
-        Warn(Target::GlobalAsm),
-        Warn(Target::Impl { of_trait: false }),
-        Warn(Target::Impl { of_trait: true }),
-        Warn(Target::LifetimeParam),
-        Warn(Target::Loop),
-        Warn(Target::MacroCall),
-        Warn(Target::MacroDef),
-        Warn(Target::Method(MethodKind::Inherent)),
-        Warn(Target::Method(MethodKind::Trait { body: false })),
-        Warn(Target::Method(MethodKind::Trait { body: true })),
-        Warn(Target::Method(MethodKind::TraitImpl)),
-        Warn(Target::Mod),
-        Warn(Target::PatField),
-        Warn(Target::Statement),
-        Warn(Target::Static),
-        Warn(Target::Struct),
-        Warn(Target::Trait),
-        Warn(Target::TyAlias),
-        Warn(Target::TypeParam),
-        Warn(Target::Union),
-        Warn(Target::Use),
-        Warn(Target::Variant),
-        Warn(Target::While),
-        // tidy-alphabetical-end
-    ]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[Allow(Target::Fn)]);
     const TEMPLATE: AttributeTemplate = template!(
         Word, List: &[r#"expected = "reason""#], NameValueStr: "reason",
         "https://doc.rust-lang.org/reference/attributes/testing.html#the-should_panic-attribute"
