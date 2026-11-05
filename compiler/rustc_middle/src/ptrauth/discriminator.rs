@@ -54,6 +54,10 @@
 //!     through `abi()`)
 //!   - `compute_fn_ptr_type_discriminator`
 //!
+//! - C encoding of a value's type
+//!   - `PtrauthCEncoding`
+//!   - `ptrauth_c_encoding`
+//!
 //! - Clang-compatible type model
 //!   - `ClangDiscTy`
 //!   - `canonicalize_abi_compatible_type`
@@ -174,6 +178,53 @@ where
     match schema.discrimination_kind {
         PointerAuthDiscrimination::Type => compute_fn_ptr_type_discriminator(tcx, &input),
         _ => Some(schema.constant_discriminator),
+    }
+}
+
+/// For a given value shows how it would be signed under `C`'s pointer authentication rules.
+///
+/// Rust signs a function pointer with the discriminator of the function it points to, whatever
+/// type it is stored as. C encodes a code address according to the type of the slot holding it.
+/// Explicit resigns, `ptrauth_c_cast` intrinsic, can be used to convert between the encodings of
+/// two types, the way a C type-cast does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PtrauthCEncoding {
+    /// An `extern "C"`/`"system"` function pointer signed with the discriminator of the function
+    /// pointer type.
+    FnPtr(u16),
+    /// A raw pointer, reference or integer: Clang signs a code address held in one with
+    /// zero-discrimination.
+    Opaque,
+    /// A function pointer with an ABI that pointer authentication does not sign (e.g. `"Rust"`).
+    UnsignedFnPtr,
+    /// Any other type.
+    Unsupported,
+}
+
+impl PtrauthCEncoding {
+    /// The discriminator of this encoding, or `None` if it cannot hold a signed code address.
+    pub fn discriminator(self) -> Option<u16> {
+        match self {
+            PtrauthCEncoding::FnPtr(discriminator) => Some(discriminator),
+            PtrauthCEncoding::Opaque => Some(0),
+            PtrauthCEncoding::UnsignedFnPtr | PtrauthCEncoding::Unsupported => None,
+        }
+    }
+}
+
+/// Returns how a value of type `ty` holds a code address under C's pointer authentication
+/// encoding. See `PtrauthCEncoding`.
+///
+/// Works on a canonicalized type, to honor the ABI-compatibility rules.
+pub fn ptrauth_c_encoding<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> PtrauthCEncoding {
+    let ty = canonicalize_abi_compatible_type(tcx, ty);
+    match ty.kind() {
+        ty::FnPtr(..) => ty
+            .discriminator_input(tcx)
+            .and_then(|input| compute_fn_ptr_type_discriminator(tcx, &input))
+            .map_or(PtrauthCEncoding::UnsignedFnPtr, PtrauthCEncoding::FnPtr),
+        ty::RawPtr(..) | ty::Ref(..) | ty::Int(_) | ty::Uint(_) => PtrauthCEncoding::Opaque,
+        _ => PtrauthCEncoding::Unsupported,
     }
 }
 

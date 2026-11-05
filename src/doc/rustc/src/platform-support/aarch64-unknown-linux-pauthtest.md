@@ -425,6 +425,27 @@ types work, and calls through non-ABI-compatible function pointers, that are UB
 anyway, fail authentication.
 Init/fini entries keep their own discriminator.
 
+C signs a code address with the discriminator of the type of the slot that holds
+it, and a cast to another type resigns it for the new type. Rust signs a
+function pointer with the discriminator of the function it points to, and never
+resigns. So whether a code address needs resigning when it passes between Rust
+and C depends on the type of the slot on the C side:
+
+* a function pointer of the function's own type: C and Rust use the same
+  discriminator, so the pointer is passed as is;
+* a function pointer of another type, such as a generic callback type (for
+  example GLib's `GCallback`), type erased pointers: C uses the discriminator of
+  that type, so the pointer must be resigned;
+* a `void *` or an integer (`dlsym`, user data): C uses discriminator 0, so the
+  pointer must be resigned for 0.
+
+At runtime, `core::intrinsics::ptrauth_c_cast::<Src, Dst>` does the resign, as
+the C type-cast would.
+`core::intrinsics::ptrauth_fn_ptr_discriminator::<F>()` gives the discriminator
+of a function pointer type, as Clang's `__builtin_ptrauth_type_discriminator`
+does, and `core::intrinsics::ptrauth_strip` removes the signature, to compare
+code addresses.
+
 ## Cross-compilation toolchains and C code
 
 This target supports interoperability with C code. A
@@ -466,6 +487,7 @@ The following categories are supported (all present in tree):
   * pauth-fn-ptr-type-discrimination-encoder.rs
   * pauth-fn-ptr-type-discrimination-fn-ptr-return-type.rs
   * pauth-fn-ptr-type-discrimination-instance-signing.rs
+  * pauth-fn-ptr-type-discrimination-intrinsics.rs
   * pauth-fn-ptr-type-discrimination-no-resign.rs
   * pauth-fn-ptr-type-discrimination-option-callback.rs
   * pauth-fn-ptr-type-discrimination-option-return.rs
@@ -521,6 +543,7 @@ x.py test --target aarch64-unknown-linux-pauthtest --force-rerun assembly-llvm \
   tests/codegen-llvm/pauth/pauth-fn-ptr-type-discrimination-encoder.rs \
   tests/codegen-llvm/pauth/pauth-fn-ptr-type-discrimination-fn-ptr-return-type.rs \
   tests/codegen-llvm/pauth/pauth-fn-ptr-type-discrimination-instance-signing.rs \
+  tests/codegen-llvm/pauth/pauth-fn-ptr-type-discrimination-intrinsics.rs \
   tests/codegen-llvm/pauth/pauth-fn-ptr-type-discrimination-no-resign.rs \
   tests/codegen-llvm/pauth/pauth-fn-ptr-type-discrimination-option-callback.rs \
   tests/codegen-llvm/pauth/pauth-fn-ptr-type-discrimination-option-return.rs \
