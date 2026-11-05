@@ -400,7 +400,16 @@ impl<'ll, 'tcx> ConstCodegenMethods for CodegenCx<'ll, 'tcx> {
         })
     }
 
-    fn scalar_to_backend_with_pac(
+    fn scalar_to_backend(&self, cv: Scalar, layout: abi::Scalar, llty: Type<'ll>) -> Value<'ll> {
+        self.scalar_to_backend_with_ptrauth_schema(
+            cv,
+            layout,
+            llty,
+            self.tcx.sess.pointer_authentication_functions(),
+        )
+    }
+
+    fn scalar_to_backend_with_ptrauth_schema(
         &self,
         cv: Scalar,
         layout: abi::Scalar,
