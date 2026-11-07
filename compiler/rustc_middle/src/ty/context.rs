@@ -127,6 +127,10 @@ impl<'tcx> rustc_type_ir::inherent::Features<TyCtxt<'tcx>> for &'tcx rustc_featu
         self.move_trait()
     }
 
+    fn forget_trait(self) -> bool {
+        self.forget_trait()
+    }
+
     fn feature_bound_holds_in_crate(self, symbol: Symbol) -> bool {
         // We don't consider feature bounds to hold in the crate when `staged_api` feature is
         // enabled, even if it is enabled through `#[feature]`.
@@ -1145,6 +1149,7 @@ impl<'tcx> TyCtxt<'tcx> {
         self.is_default_trait(def_id)
             // NOTE: add forget here later
             || self.is_move_trait(def_id)
+            || self.is_forget_trait(def_id)
             || (matches!(including_sized, IncludeSizedImplicitBounds::Yes) && self.is_sizedness_trait(def_id))
     }
 

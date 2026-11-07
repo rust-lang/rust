@@ -201,6 +201,18 @@ where
                 .probe_builtin_trait_candidate(BuiltinImplSource::Trivial)
                 .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes));
         }
+        // Fast path: when the feature is disabled,
+        // assume all types implement `Forget`.
+        //
+        // This will trivially make the addition of
+        // `Forget` backward compatible with trait bounds
+        if !cx.features().forget_trait()
+            && cx.is_trait_lang_item(goal.predicate.def_id(), SolverTraitLangItem::Forget)
+        {
+            return ecx
+                .probe_builtin_trait_candidate(BuiltinImplSource::Trivial)
+                .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes));
+        }
 
         if let Some(result) = ecx.disqualify_auto_trait_candidate_due_to_possible_impl(goal) {
             return result;

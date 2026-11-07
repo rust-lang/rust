@@ -498,6 +498,8 @@ pub trait Features<I: Interner>: Copy {
 
     fn move_trait(self) -> bool;
 
+    fn forget_trait(self) -> bool;
+
     fn feature_bound_holds_in_crate(self, symbol: I::Symbol) -> bool;
 }
 

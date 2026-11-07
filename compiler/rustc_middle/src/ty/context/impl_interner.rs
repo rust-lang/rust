@@ -885,6 +885,7 @@ bidirectional_lang_item_map! {
     FnOnce,
     FnPtrTrait,
     FnStaticTrait,
+    Forget,
     Freeze,
     FusedIterator,
     Future,

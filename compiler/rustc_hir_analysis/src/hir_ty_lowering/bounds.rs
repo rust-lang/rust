@@ -108,7 +108,7 @@ fn collect_bounds<'a, 'tcx>(
 fn collect_sizedness_bounds<'tcx>(
     tcx: TyCtxt<'tcx>,
     hir_bounds: &[hir::GenericBound<'_>],
-    context: ImpliedBoundsContext<'tcx>,
+    context: ImpliedBoundsContext<'_>,
     span: Span,
 ) -> CollectedSizednessBounds {
     let sized_did = tcx.require_lang_item(LangItem::Sized, span);
@@ -154,6 +154,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
             return;
         }
 
+        self.add_implicit_forget_bound(bounds, self_ty, hir_bounds, context, span);
         self.add_default_traits(bounds, self_ty, hir_bounds, context, span);
 
         if let IncludeSizedImplicitBounds::Yes = include_sized {
@@ -174,7 +175,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         bounds: &mut Vec<(ty::Clause<'tcx>, Span)>,
         self_ty: Ty<'tcx>,
         hir_bounds: &[hir::GenericBound<'_>],
-        context: ImpliedBoundsContext<'tcx>,
+        context: ImpliedBoundsContext<'_>,
         span: Span,
     ) {
         let tcx = self.tcx();
@@ -226,12 +227,48 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         }
     }
 
+    fn add_implicit_forget_bound(
+        &self,
+        bounds: &mut Vec<(ty::Clause<'tcx>, Span)>,
+        self_ty: Ty<'tcx>,
+        hir_bounds: &[hir::GenericBound<'_>],
+        context: ImpliedBoundsContext<'_>,
+        span: Span,
+    ) {
+        let tcx = self.tcx();
+        match context {
+            ImpliedBoundsContext::TraitDef(trait_did) => {
+                // Don't add default forget supertrait to default traits.
+                let did = trait_did.to_def_id();
+                if tcx.trait_is_auto(did)
+                    || tcx.is_sizedness_trait(did)
+                    || tcx.is_default_trait(did)
+                {
+                    return;
+                }
+            }
+            ImpliedBoundsContext::AssociatedTypeOrImplTrait | ImpliedBoundsContext::TyParam(..) => {
+            }
+        }
+
+        let Some(forget_trait_def_id) = tcx.lang_items().forget_trait() else {
+            if tcx.features().forget_trait() {
+                let _ = tcx.require_lang_item(LangItem::Forget, span);
+            }
+            return;
+        };
+        let forget_bounds = collect_bounds(hir_bounds, context, forget_trait_def_id);
+        if !forget_bounds.any() {
+            add_trait_bound(tcx, bounds, self_ty, forget_trait_def_id, span);
+        }
+    }
+
     fn add_default_traits(
         &self,
         bounds: &mut Vec<(ty::Clause<'tcx>, Span)>,
         self_ty: Ty<'tcx>,
         hir_bounds: &[hir::GenericBound<'_>],
-        context: ImpliedBoundsContext<'tcx>,
+        context: ImpliedBoundsContext<'_>,
         span: Span,
     ) {
         self.tcx().default_traits().iter().for_each(|default_trait| {
@@ -248,7 +285,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         bounds: &mut Vec<(ty::Clause<'tcx>, Span)>,
         self_ty: Ty<'tcx>,
         hir_bounds: &[hir::GenericBound<'_>],
-        context: ImpliedBoundsContext<'tcx>,
+        context: ImpliedBoundsContext<'_>,
         span: Span,
     ) {
         let tcx = self.tcx();
