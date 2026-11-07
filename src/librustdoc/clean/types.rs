@@ -1133,7 +1133,6 @@ impl GenericBound {
             },
         )
     }
-
     fn lang_item_with(
         cx: &mut DocContext<'_>,
         item: LangItem,
