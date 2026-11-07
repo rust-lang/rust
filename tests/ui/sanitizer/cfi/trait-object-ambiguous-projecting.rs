@@ -12,7 +12,7 @@
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@ needs-sanitizer-cfi
 //@ ignore-backends: gcc
-
+#![feature(forget_trait)]
 use std::hint::black_box;
 
 trait Helper { type This: ?Sized; }
@@ -28,7 +28,9 @@ trait Sub: Super {
 ///
 /// We must still transform the instance in this case, because `Sub` is in fact callable;
 /// otherwise the calls below will trap.
-impl Super for <dyn Sub<Out = u32> as Helper>::This {
+///
+/// We remove forget because cfi doesn't properly consider it.
+impl Super for <(dyn Sub<Out = u32> + ?std::marker::Forget) as Helper>::This {
     // Note the conflicting type.
     type Out = i32;
 }
