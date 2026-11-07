@@ -1,5 +1,6 @@
 //@revisions: speed none
 #![feature(core_intrinsics)]
+#![feature(optimize_speed)]
 use std::{intrinsics, mem};
 
 #[cfg_attr(speed, optimize(speed))]

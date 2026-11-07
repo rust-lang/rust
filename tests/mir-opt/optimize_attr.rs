@@ -6,6 +6,7 @@
 //@[ABSOLUTELY-NO-OPT] compile-flags: -Copt-level=0 -Zmir-opt-level=0
 //@[SPEED-OPT] compile-flags: -Copt-level=3 -Zmir-opt-level=2 -Coverflow-checks=y
 #![feature(core_intrinsics)]
+#![feature(optimize_speed)]
 
 #[optimize(none)]
 pub fn add_noopt() -> i32 {
