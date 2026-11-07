@@ -90,7 +90,8 @@ use rustc_middle::query::Providers;
 use rustc_middle::ty::error::{ExpectedFound, TypeError};
 use rustc_middle::ty::print::with_types_for_signature;
 use rustc_middle::ty::{
-    self, AdtDef, GenericArgs, List, OutlivesClause, Region, Ty, TyCtxt, TypingMode,
+    self, AdtDef, ExcludeImplicitBounds, GenericArgs, List, OutlivesClause, Region, Ty, TyCtxt,
+    TypingMode,
 };
 use rustc_session::diagnostics::feature_err;
 use rustc_span::def_id::CRATE_DEF_ID;
@@ -405,7 +406,7 @@ fn bounds_from_generic_clauses<'tcx>(
             ty::ClauseKind::Trait(trait_predicate) => {
                 let entry = types.entry(trait_predicate.self_ty()).or_default();
                 let def_id = trait_predicate.def_id();
-                if !tcx.is_implicit_trait(def_id, ty::IncludeSizedImplicitBounds::No)
+                if !tcx.is_implicit_trait(def_id, ExcludeImplicitBounds::sized())
                     && !tcx.is_lang_item(def_id, LangItem::Sized)
                 {
                     // Do not add that restriction to the list if it is a positive requirement.
