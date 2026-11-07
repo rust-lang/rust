@@ -52,8 +52,8 @@ cfg_select! {
     }
     _ => {
         mod nonprefixed_paths;
-        mod unix;
+        mod unix_like;
         pub use nonprefixed_paths::*;
-        pub use unix::*;
+        pub use unix_like::*;
     }
 }
