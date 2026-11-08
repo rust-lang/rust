@@ -2086,6 +2086,23 @@ impl fmt::Display for CoroutineDesugaring {
     }
 }
 
+impl IntoDiagArg for CoroutineKind {
+    fn full_string(self) -> DiagArgValue {
+        DiagArgValue::Str(Cow::Owned(match self {
+            CoroutineKind::Coroutine(_) => "a coroutine".to_owned(),
+            CoroutineKind::Desugared(CoroutineDesugaring::Gen, source) => {
+                format!("a `gen` {source}")
+            }
+            CoroutineKind::Desugared(CoroutineDesugaring::Async, source) => {
+                format!("an `async` {source}")
+            }
+            CoroutineKind::Desugared(CoroutineDesugaring::AsyncGen, source) => {
+                format!("an `async gen` {source}")
+            }
+        }))
+    }
+}
+
 #[derive(Copy, Clone, Debug)]
 pub enum BodyOwnerKind {
     /// Functions and methods.
