@@ -11,13 +11,14 @@ use rustc_errors::emitter::HumanReadableErrorType;
 use rustc_lint_defs::Level;
 use rustc_session::config::{
     AnnotateMoves, AssumptionsOnBinders, AutoDiff, BranchProtection, CFGuard, Cfg,
-    CodegenRetagOptions, CoverageLevel, CoverageOptions, DebugInfo, DumpMonoStatsFormat,
-    ExternEntry, ExternLocation, Externs, FmtDebug, FunctionReturn, IncrementalStateAssertion,
-    InliningThreshold, Input, InstrumentCoverage, InstrumentMcount, InstrumentMcountOpts,
-    InstrumentXRay, LinkSelfContained, LinkerPluginLto, LlvmTpde, LocationDetail, LtoCli,
-    MirIncludeSpans, NextSolverConfig, Offload, Options, OutFileName, PAuthKey, PacRet, Passes,
-    PatchableFunctionEntry, Polonius, ProcMacroExecutionStrategy, Strip, SwitchWithOptPath,
-    SymbolManglingVersion, WasiExecModel, build_session_options, rustc_optgroups,
+    CodegenRetagOptions, CoherenceMode, CoverageLevel, CoverageOptions, DebugInfo,
+    DumpMonoStatsFormat, ExternEntry, ExternLocation, Externs, FmtDebug, FunctionReturn,
+    IncrementalStateAssertion, InliningThreshold, Input, InstrumentCoverage, InstrumentMcount,
+    InstrumentMcountOpts, InstrumentXRay, LinkSelfContained, LinkerPluginLto, LlvmTpde,
+    LocationDetail, LtoCli, MirIncludeSpans, NextSolverConfig, Offload, Options, OutFileName,
+    PAuthKey, PacRet, Passes, PatchableFunctionEntry, Polonius, ProcMacroExecutionStrategy, Strip,
+    SwitchWithOptPath, SymbolManglingVersion, WasiExecModel, build_session_options,
+    rustc_optgroups,
 };
 use rustc_session::output::{ErrorOutputType, OutputType, OutputTypes};
 use rustc_session::search_paths::SearchPath;
@@ -819,6 +820,7 @@ fn test_unstable_options_tracking_hash() {
     );
     tracked!(codegen_backend, Some("abc".to_string()));
     tracked!(codegen_emit_retag, Some(CodegenRetagOptions::default()));
+    tracked!(coherence_mode, CoherenceMode::Domain("g".to_string()));
     tracked!(
         coverage_options,
         CoverageOptions {
