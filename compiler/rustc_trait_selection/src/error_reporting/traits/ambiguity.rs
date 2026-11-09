@@ -134,7 +134,7 @@ pub fn compute_applicable_impls_for_diagnostics<'tcx>(
 
     let mut ambiguities = Vec::new();
 
-    tcx.for_each_relevant_impl(
+    tcx.for_each_impl_reject_via_simplified_self_ty(
         obligation.predicate.def_id(),
         obligation.predicate.skip_binder().trait_ref.self_ty(),
         |impl_def_id| {

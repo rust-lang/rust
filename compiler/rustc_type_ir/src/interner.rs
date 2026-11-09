@@ -483,11 +483,22 @@ pub trait Interner:
         def_id: Self::TraitId,
     ) -> impl IntoIterator<Item = Self::DefId>;
 
-    fn for_each_relevant_impl<R: VisitorResult>(
+    fn for_each_impl_reject_via_simplified_self_ty<R: VisitorResult>(
         self,
         trait_ref: TraitRef<Self>,
         f: impl FnMut(Self::ImplId) -> R,
     ) -> R;
+
+    fn for_each_impl_reject_via_simplified_and_ground_self_ty<R: VisitorResult>(
+        self,
+        trait_ref: TraitRef<Self>,
+        f: impl FnMut(Self::ImplId) -> R,
+    ) -> R {
+        // `for_each_impl_reject_via_simplified_and_ground_self_ty` is allowed to consider
+        // groundness when rejecting, but by default it doesn't.
+        self.for_each_impl_reject_via_simplified_self_ty(trait_ref, f)
+    }
+
     fn for_each_blanket_impl<R: VisitorResult>(
         self,
         trait_def_id: Self::TraitId,
