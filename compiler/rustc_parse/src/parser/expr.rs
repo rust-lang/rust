@@ -2065,6 +2065,7 @@ impl<'a> Parser<'a> {
         }
 
         let capture_clause = self.parse_capture_clause()?;
+        let old_bindings_len = self.local_bindings.len();
         let (fn_decl, fn_arg_span) = self.parse_fn_block_decl()?;
         let decl_hi = self.prev_token.span;
         let mut body = match &fn_decl.output {
@@ -2123,7 +2124,7 @@ impl<'a> Parser<'a> {
                 fn_arg_span,
             })),
         );
-
+        self.local_bindings.truncate(old_bindings_len);
         // Disable recovery for closure body
         let spans =
             ClosureSpans { whole_closure: closure.span, closing_pipe: decl_hi, body: body_span };
@@ -2265,11 +2266,18 @@ impl<'a> Parser<'a> {
         // Scoping code checks the top level edition of the `if`; let's match it here.
         // The `CondChecker` also checks the edition of the `let` itself, just to make sure.
         let let_chains_policy = LetChainsPolicy::EditionDependent { current_edition: lo.edition() };
+        let old_bindings_len = self.local_bindings.len();
         let cond = self.parse_expr_cond(let_chains_policy)?;
-        self.parse_if_after_cond(lo, cond)
+        let ret = self.parse_if_after_cond(lo, cond, old_bindings_len);
+        ret
     }
 
-    fn parse_if_after_cond(&mut self, lo: Span, mut cond: Box<Expr>) -> PResult<'a, Box<Expr>> {
+    fn parse_if_after_cond(
+        &mut self,
+        lo: Span,
+        mut cond: Box<Expr>,
+        old_bindings_len: usize,
+    ) -> PResult<'a, Box<Expr>> {
         let cond_span = cond.span;
         // Tries to interpret `cond` as either a missing expression if it's a block,
         // or as an unfinished expression if it's a binop and the RHS is a block.
@@ -2384,6 +2392,7 @@ impl<'a> Parser<'a> {
             block
         };
         self.recover_from_shorthand_struct_literal(&cond, &thn)?;
+        self.local_bindings.truncate(old_bindings_len);
         let els = if self.eat_keyword(exp!(Else)) { Some(self.parse_expr_else()?) } else { None };
         Ok(self.mk_expr(lo.to(self.prev_token.span), ExprKind::If(cond, thn, els)))
     }
@@ -2443,6 +2452,7 @@ impl<'a> Parser<'a> {
             RecoverColon::Yes,
             CommaRecoveryMode::LikelyTuple,
         )?;
+        self.local_bindings.record_bindings(&pat);
         if self.token == token::EqEq {
             self.dcx().emit_err(crate::diagnostics::ExpectedEqForLetExpr {
                 span: self.token.span,
@@ -2516,7 +2526,7 @@ impl<'a> Parser<'a> {
                         else_span,
                         condition_start: cond.span.shrink_to_lo(),
                     });
-                    self.parse_if_after_cond(cond.span.shrink_to_lo(), cond)?
+                    self.parse_if_after_cond(cond.span.shrink_to_lo(), cond,self.local_bindings.len())?
                 }
                 Err(e) => {
                     e.cancel();
@@ -2743,6 +2753,7 @@ impl<'a> Parser<'a> {
     /// Parses a `while` or `while let` expression (`while` token already eaten).
     fn parse_expr_while(&mut self, opt_label: Option<Label>, lo: Span) -> PResult<'a, Box<Expr>> {
         let policy = LetChainsPolicy::EditionDependent { current_edition: lo.edition() };
+        let old_bindings_len = self.local_bindings.len();
         let cond = self.parse_expr_cond(policy).map_err(|mut err| {
             err.span_label(lo, "while parsing the condition of this `while` expression");
             err
@@ -2761,7 +2772,7 @@ impl<'a> Parser<'a> {
 
         self.recover_from_shorthand_struct_literal(&cond, &body)?;
         self.recover_loop_else("while", lo)?;
-
+        self.local_bindings.truncate(old_bindings_len);
         Ok(self.mk_expr_with_attrs(
             lo.to(self.prev_token.span),
             ExprKind::While(cond, body, opt_label),
@@ -2950,6 +2961,7 @@ impl<'a> Parser<'a> {
     pub(super) fn parse_arm(&mut self) -> PResult<'a, Arm> {
         let attrs = self.parse_outer_attributes()?;
         self.collect_tokens(None, attrs, ForceCollect::No, |this, attrs| {
+            let old_bindings_len = this.local_bindings.len();
             let lo = this.token.span;
 
             let pat = Box::new(this.parse_pat_no_top_guard(
@@ -2958,7 +2970,7 @@ impl<'a> Parser<'a> {
                 RecoverColon::Yes,
                 CommaRecoveryMode::EitherTupleOrPipe,
             )?);
-
+            this.local_bindings.record_bindings(&pat);
             let guard = this.parse_match_arm_guard()?;
 
             let span_before_body = this.prev_token.span;
@@ -3133,7 +3145,7 @@ impl<'a> Parser<'a> {
                 });
             }
             result?;
-
+            this.local_bindings.truncate(old_bindings_len);
             Ok((
                 ast::Arm {
                     attrs,
