@@ -50,3 +50,12 @@ pub fn make_raw_module(input: TokenStream) -> TokenStream {
         TokenTree::Group(Group::new(Delimiter::Brace, body)),
     ])
 }
+
+#[proc_macro]
+pub fn roundtrip(input: TokenStream) -> TokenStream {
+    let Some(TokenTree::Ident(ident)) = input.clone().into_iter().next() else {
+        panic!()
+    };
+    assert!(ident.to_string().starts_with("r#"));
+    input
+}

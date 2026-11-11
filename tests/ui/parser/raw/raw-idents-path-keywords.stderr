@@ -1,0 +1,135 @@
+error: incorrect `impl` restriction
+  --> $DIR/raw-idents-path-keywords.rs:44:18
+   |
+LL |         pub impl(r#self) trait TestSelf {}
+   |                  ^^^^^^
+   |
+   = help: some possible `impl` restrictions are:
+           `impl(crate)`: can only be implemented in the current crate
+           `impl(super)`: can only be implemented in the parent module
+           `impl(self)`: can only be implemented in current module
+           `impl(in path::to::module)`: can only be implemented in the specified path
+help: help: use `in` to restrict implementations to the path `r#self`
+   |
+LL |         pub impl(in r#self) trait TestSelf {}
+   |                  ++
+
+error: incorrect `impl` restriction
+  --> $DIR/raw-idents-path-keywords.rs:45:18
+   |
+LL |         pub impl(r#super) trait TestSuper {}
+   |                  ^^^^^^^
+   |
+   = help: some possible `impl` restrictions are:
+           `impl(crate)`: can only be implemented in the current crate
+           `impl(super)`: can only be implemented in the parent module
+           `impl(self)`: can only be implemented in current module
+           `impl(in path::to::module)`: can only be implemented in the specified path
+help: help: use `in` to restrict implementations to the path `r#super`
+   |
+LL |         pub impl(in r#super) trait TestSuper {}
+   |                  ++
+
+error: incorrect `impl` restriction
+  --> $DIR/raw-idents-path-keywords.rs:46:18
+   |
+LL |         pub impl(r#crate) trait TestCrate {}
+   |                  ^^^^^^^
+   |
+   = help: some possible `impl` restrictions are:
+           `impl(crate)`: can only be implemented in the current crate
+           `impl(super)`: can only be implemented in the parent module
+           `impl(self)`: can only be implemented in current module
+           `impl(in path::to::module)`: can only be implemented in the specified path
+help: help: use `in` to restrict implementations to the path `r#crate`
+   |
+LL |         pub impl(in r#crate) trait TestCrate {}
+   |                  ++
+
+error: incorrect `mut` restriction
+  --> $DIR/raw-idents-path-keywords.rs:47:36
+   |
+LL |         pub struct MutSelf(pub mut(r#self) ());
+   |                                    ^^^^^^
+   |
+   = help: some possible `mut` restrictions are:
+           `mut(crate)`: can only be mutated in the current crate
+           `mut(super)`: can only be mutated in the parent module
+           `mut(self)`: can only be mutated in current module
+           `mut(in path::to::module)`: can only be mutated in the specified path
+help: help: use `in` to restrict mutations to the path `r#self`
+   |
+LL |         pub struct MutSelf(pub mut(in r#self) ());
+   |                                    ++
+
+error: incorrect `mut` restriction
+  --> $DIR/raw-idents-path-keywords.rs:48:37
+   |
+LL |         pub struct MutSuper(pub mut(r#super) ());
+   |                                     ^^^^^^^
+   |
+   = help: some possible `mut` restrictions are:
+           `mut(crate)`: can only be mutated in the current crate
+           `mut(super)`: can only be mutated in the parent module
+           `mut(self)`: can only be mutated in current module
+           `mut(in path::to::module)`: can only be mutated in the specified path
+help: help: use `in` to restrict mutations to the path `r#super`
+   |
+LL |         pub struct MutSuper(pub mut(in r#super) ());
+   |                                     ++
+
+error: incorrect `mut` restriction
+  --> $DIR/raw-idents-path-keywords.rs:49:37
+   |
+LL |         pub struct MutCrate(pub mut(r#crate) ());
+   |                                     ^^^^^^^
+   |
+   = help: some possible `mut` restrictions are:
+           `mut(crate)`: can only be mutated in the current crate
+           `mut(super)`: can only be mutated in the parent module
+           `mut(self)`: can only be mutated in current module
+           `mut(in path::to::module)`: can only be mutated in the specified path
+help: help: use `in` to restrict mutations to the path `r#crate`
+   |
+LL |         pub struct MutCrate(pub mut(in r#crate) ());
+   |                                     ++
+
+error: expected one of `!`, `.`, `::`, `;`, `?`, `{`, `}`, or an operator, found keyword `let`
+  --> $DIR/raw-idents-path-keywords.rs:54:13
+   |
+LL |     r#super let _ = ();
+   |             ^^^ expected one of 8 possible tokens
+   |
+help: there is a keyword `super` with a similar name
+   |
+LL -     r#super let _ = ();
+LL +     super let _ = ();
+   |
+
+error[E0463]: can't find crate for `r#self`
+  --> $DIR/raw-idents-path-keywords.rs:57:1
+   |
+LL | extern crate r#self;
+   | ^^^^^^^^^^^^^^^^^^^^ can't find crate
+
+error[E0308]: mismatched types
+  --> $DIR/raw-idents-path-keywords.rs:40:8
+   |
+LL | struct r#self;
+   | ------------- unit struct defined here
+...
+LL | fn foo(r#self: ()) {}
+   |        ^^^^^^  -- expected due to this
+   |        |
+   |        expected `()`, found `r#self`
+   |        `r#self` is interpreted as a unit struct, not a new binding
+   |
+help: introduce a new binding instead
+   |
+LL | fn foo(other_r#self: ()) {}
+   |        ++++++
+
+error: aborting due to 9 previous errors
+
+Some errors have detailed explanations: E0308, E0463.
+For more information about an error, try `rustc --explain E0308`.

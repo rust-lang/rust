@@ -23,4 +23,9 @@ fn main() {
     let _: Option<r#self::Marker> = None;
     let _: Option<r#Self::Marker> = None;
     let _: Option<r#super::Marker> = None;
+
+    let _: Option<roundtrip!(r#crate::Marker)> = None;
+    let _: Option<roundtrip!(r#self::Marker)> = None;
+    let _: Option<roundtrip!(r#Self::Marker)> = None;
+    let _: Option<roundtrip!(r#super::Marker)> = None;
 }
