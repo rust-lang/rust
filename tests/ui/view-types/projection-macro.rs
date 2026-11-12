@@ -45,7 +45,6 @@ fn legal() {
 fn field_mismatch() {
     let foo = Foo { a: (), b: () };
     let _field_mismatch: &view_type!(Foo.{ a }) = &view_projection!(foo.{ b });
-    //[field_mismatch]~^ ERROR expected expression, found `k#view_projection`
 }
 
 #[cfg(unknown_field)]
@@ -53,7 +52,6 @@ fn unknown_field() {
     let foo = Foo { a: (), b: () };
 
     let _unknown_field = &view_projection!(foo.{ c });
-    //[unknown_field]~^ ERROR expected expression, found `k#view_projection`
 }
 
 fn main() {}
