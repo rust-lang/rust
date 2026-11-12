@@ -112,6 +112,9 @@ fn convert_to_hir_projections_and_truncate_for_capture(
                 break;
             }
             ProjectionElem::Wrap(..) => bug!("`Wrap` projections should not occur before borrowck"),
+
+            // FIXME(scrabsha):
+            ProjectionElem::View(_) => unimplemented!(),
         };
         variant = None;
         hir_projections.push(hir_projection);
@@ -814,6 +817,9 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                     | ProjectionElem::Subslice { .. }
                     | ProjectionElem::UnwrapUnsafeBinder(_)
                     | ProjectionElem::Wrap(_) => (),
+
+                    // FIXME(scrabsha):
+                    ProjectionElem::View(_) => unimplemented!(),
                 }
             }
         }

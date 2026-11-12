@@ -452,6 +452,9 @@ impl<'tcx> MutVisitor<'tcx> for TransformVisitor<'tcx> {
             | PlaceElem::Downcast(..)
             | PlaceElem::PhantomDeref
             | PlaceElem::Wrap(_) => None,
+
+            // FIXME(scrabsha):
+            PlaceElem::View(_) => unimplemented!(),
         }
     }
 

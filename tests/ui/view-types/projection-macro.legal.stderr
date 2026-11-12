@@ -1,5 +1,5 @@
 
-thread 'rustc' ($TID) panicked at compiler/rustc_mir_build/src/builder/expr/as_place.rs:601:48:
+thread 'rustc' ($TID) panicked at compiler/rustc_mir_build/src/builder/expr/as_place.rs:604:48:
 not implemented
 stack backtrace:
    0: __rustc::rust_begin_unwind
@@ -11,29 +11,29 @@ stack backtrace:
    3: core::panicking::unimplemented_default_msg
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/core/src/panicking.rs:481:5
    4: <rustc_mir_build::builder::Builder>::expr_as_place
-             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:601:48
+             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:604:48
    5: <rustc_mir_build::builder::Builder>::expr_as_place::{closure#0}
-             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:434:26
+             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:437:26
    6: <rustc_mir_build::builder::Builder>::in_scope::<<rustc_mir_build::builder::Builder>::expr_as_place::{closure#0}, rustc_mir_build::builder::expr::as_place::PlaceBuilder>
              at ./compiler/rustc_mir_build/src/builder/scope.rs:699:34
    7: <rustc_mir_build::builder::Builder>::expr_as_place
-             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:432:22
+             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:435:22
    8: <rustc_mir_build::builder::Builder>::as_read_only_place_builder
-             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:414:14
+             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:417:14
    9: <rustc_mir_build::builder::Builder>::as_read_only_place
-             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:399:50
+             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:402:50
   10: <rustc_mir_build::builder::Builder>::expr_into_dest
              at ./compiler/rustc_mir_build/src/builder/expr/into.rs:587:46
   11: <rustc_mir_build::builder::Builder>::as_temp
              at ./compiler/rustc_mir_build/src/builder/expr/as_temp.rs:117:22
   12: <rustc_mir_build::builder::Builder>::expr_as_place
-             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:596:49
+             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:599:49
   13: <rustc_mir_build::builder::Builder>::expr_as_place
-             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:450:42
+             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:453:42
   14: <rustc_mir_build::builder::Builder>::as_read_only_place_builder
-             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:414:14
+             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:417:14
   15: <rustc_mir_build::builder::Builder>::as_read_only_place
-             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:399:50
+             at ./compiler/rustc_mir_build/src/builder/expr/as_place.rs:402:50
   16: <rustc_mir_build::builder::Builder>::expr_into_dest
              at ./compiler/rustc_mir_build/src/builder/expr/into.rs:587:46
   17: <rustc_mir_build::builder::Builder>::expr_into_dest::{closure#0}
