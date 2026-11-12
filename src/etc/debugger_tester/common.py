@@ -3,12 +3,21 @@ from/into these types, see `./from_lldb.py`"""
 
 import json
 import os
+from abc import ABC
 from dataclasses import asdict, dataclass, field, fields
 from enum import Enum
 from pprint import pformat
 from typing import Any, Callable, Final, Optional, Union
 
 NoneType = type(None)
+
+
+class DbgType(ABC):
+    pass
+
+class DbgValue(ABC):
+    pass
+
 
 char = str
 Primitive = Union[int, float, bool, char]
