@@ -58,6 +58,14 @@ pub(crate) struct Ice;
 #[diag("we would appreciate a bug report: {$bug_report_url}")]
 pub(crate) struct IceBugReport<'a> {
     pub bug_report_url: &'a str,
+    #[subdiagnostic]
+    pub llm_policy: Option<LLMPolicyNote<'a>>,
+}
+
+#[derive(Subdiagnostic)]
+#[note("we do not currently allow LLM-created issues; see our LLM policy: {$llm_policy_url}")]
+pub(crate) struct LLMPolicyNote<'a> {
+    pub llm_policy_url: &'a str,
 }
 
 #[derive(Diagnostic)]

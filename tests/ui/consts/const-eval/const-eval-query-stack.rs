@@ -2,7 +2,7 @@
 //@ failure-status: 101
 //@ rustc-env:RUST_BACKTRACE=1
 //@ normalize-stderr: "\nerror: .*unexpectedly panicked.*\n\n" -> ""
-//@ normalize-stderr: "note: we would appreciate a bug report.*\n\n" -> ""
+//@ normalize-stderr: "note: we would appreciate a bug report.*\n.*\n.*note: we do not currently allow LLM.*\n\n" -> ""
 //@ normalize-stderr: "note: compiler flags.*\n\n" -> ""
 //@ normalize-stderr: "note: rustc.*running on.*\n\n" -> ""
 //@ normalize-stderr: "thread.*panicked.*:\n.*\n" -> ""

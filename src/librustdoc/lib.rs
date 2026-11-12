@@ -128,6 +128,7 @@ pub fn main() -> ExitCode {
     rustc_driver::install_ice_hook(
         "https://github.com/rust-lang/rust/issues/new\
     ?labels=C-bug%2C+I-ICE%2C+T-rustdoc&template=ice.md",
+        Some(rustc_driver::DEFAULT_LLM_POLICY_URL),
         |_| (),
     );
 
