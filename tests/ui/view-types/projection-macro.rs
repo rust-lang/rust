@@ -1,0 +1,53 @@
+//@ revisions: legal field_mismatch unknown_field
+
+#![feature(view_types)]
+#![allow(unused)]
+
+use std::ops::Deref;
+use std::view::{view_projection, view_type};
+//~^ ERROR unresolved import `std::view::view_projection`
+
+struct Foo {
+    a: (),
+    b: (),
+}
+
+struct Bar {
+    a: (),
+}
+
+impl Deref for Bar {
+    type Target = Foo;
+
+    fn deref(&self) -> &Foo {
+        todo!()
+    }
+}
+
+#[cfg(legal)]
+fn legal() {
+    let foo = Foo { a: (), b: () };
+    let foo_ref = &foo;
+    let bar = Bar { a: () };
+
+    let _foo_a: &view_type!(Foo.{ a }) = &view_projection!(foo.{ a });
+    let _through_deref: &view_type!(Foo.{ a }) = &view_projection!(foo_ref.{ a });
+    let _through_deref_impl: &view_type!(Foo.{ b }) = &view_projection!(bar.{ b });
+    let _not_through_deref_impl: &view_type!(Bar.{ a }) = &view_projection!(bar.{ a });
+    let _inferred = &view_projection!(foo.{ a });
+}
+
+#[cfg(field_mismatch)]
+fn field_mismatch() {
+    let foo = Foo { a: (), b: () };
+    let _field_mismatch: &view_type!(Foo.{ a }) = &view_projection!(foo.{ b });
+}
+
+#[cfg(unknown_field)]
+fn unknown_field() {
+    let foo = Foo { a: (), b: () };
+
+    let _unknown_field = &view_projection!(foo.{ c });
+}
+
+fn main() {}
