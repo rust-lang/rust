@@ -1,9 +1,38 @@
-error[E0432]: unresolved import `std::view::view_projection`
-  --> $DIR/borrows.rs:12:17
+error: expected expression, found `k#view_projection`
+  --> $DIR/borrows.rs:27:18
    |
-LL | use std::view::{view_projection, view_type};
-   |                 ^^^^^^^^^^^^^^^ no `view_projection` in `view`
+LL |     let b = &mut view_projection!(s.{ b });
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                  |
+   |                  expected expression
+   |                  in this macro invocation
 
-error: aborting due to 1 previous error
+error: expected expression, found `k#view_projection`
+  --> $DIR/borrows.rs:39:18
+   |
+LL |     let a = &mut view_projection!(s.{ a });
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                  |
+   |                  expected expression
+   |                  in this macro invocation
 
-For more information about this error, try `rustc --explain E0432`.
+error: expected expression, found `k#view_projection`
+  --> $DIR/borrows.rs:40:18
+   |
+LL |     let b = &mut view_projection!(s.{ b });
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                  |
+   |                  expected expression
+   |                  in this macro invocation
+
+error: expected expression, found `k#view_projection`
+  --> $DIR/borrows.rs:41:18
+   |
+LL |     let c = &mut view_projection!(s.{ c });
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                  |
+   |                  expected expression
+   |                  in this macro invocation
+
+error: aborting due to 4 previous errors
+
