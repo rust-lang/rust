@@ -6,6 +6,8 @@ use std::{fmt, mem, ptr, slice};
 
 use rustc_interface::util::{DEFAULT_STACK_SIZE, STACK_SIZE};
 
+use crate::DEFAULT_LLM_POLICY_URL;
+
 /// Signals that represent that we have a bug, and our prompt termination has
 /// been ordered.
 #[rustfmt::skip]
@@ -128,7 +130,8 @@ unsafe extern "C" fn print_stack_trace(signum: libc::c_int) {
         written += 1;
     }
     raw_errln!("note: we would appreciate a report at https://github.com/rust-lang/rust");
-    written += 1;
+    raw_errln!("note: we do not allow LLM-created issues; see {DEFAULT_LLM_POLICY_URL}");
+    written += 2;
     if maybe_stack_overflow {
         // get the current stack size WITHOUT blocking and double it
         let new_size = STACK_SIZE.get().copied().unwrap_or(DEFAULT_STACK_SIZE) * 2;

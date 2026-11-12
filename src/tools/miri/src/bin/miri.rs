@@ -431,7 +431,11 @@ fn main() -> ExitCode {
         };
 
         // Earliest rustc setup.
-        rustc_driver::install_ice_hook(rustc_driver::DEFAULT_BUG_REPORT_URL, |_| ());
+        rustc_driver::install_ice_hook(
+            rustc_driver::DEFAULT_BUG_REPORT_URL,
+            Some(rustc_driver::DEFAULT_LLM_POLICY_URL),
+            |_| (),
+        );
         rustc_driver::init_rustc_env_logger(&early_dcx);
 
         let mut args = args;
@@ -445,7 +449,11 @@ fn main() -> ExitCode {
     }
 
     // Add an ICE bug report hook.
-    rustc_driver::install_ice_hook("https://github.com/rust-lang/miri/issues/new", |_| ());
+    rustc_driver::install_ice_hook(
+        "https://github.com/rust-lang/miri/issues/new",
+        Some("https://github.com/rust-lang/miri/blob/master/CONTRIBUTING.md#ai-policy"),
+        |_| (),
+    );
 
     // Init loggers the Miri way.
     init_early_loggers(&early_dcx);

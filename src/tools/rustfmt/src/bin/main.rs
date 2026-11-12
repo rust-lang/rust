@@ -31,7 +31,11 @@ use rustc_session::EarlyDiagCtxt;
 use rustc_session::output::ErrorOutputType;
 
 fn main() {
-    rustc_driver::install_ice_hook(BUG_REPORT_URL, |_| ());
+    rustc_driver::install_ice_hook(
+        BUG_REPORT_URL,
+        Some(rustc_driver::DEFAULT_LLM_POLICY_URL),
+        |_| ()
+    );
 
     setup_tracing();
 
