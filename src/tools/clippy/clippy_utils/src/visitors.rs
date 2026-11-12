@@ -780,6 +780,9 @@ pub fn for_each_unconsumed_temporary<'tcx, B>(
             | ExprKind::OffsetOf(..)
             | ExprKind::RawHandle(..)
             | ExprKind::Err(_) => (),
+
+            // FIXME(scrabsha):
+            ExprKind::ViewProjection { .. } => unimplemented!(),
         }
         ControlFlow::Continue(())
     }
