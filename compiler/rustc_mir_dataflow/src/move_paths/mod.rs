@@ -432,7 +432,6 @@ impl<'tcx> MoveData<'tcx> {
 enum MoveSubPath<'tcx> {
     Deref,
     Field(FieldIdx),
-    #[expect(unused, reason = "will be used in next commit :sparkles:")]
     Fields(&'tcx [FieldIdx]),
     ConstantIndex(u64),
     Downcast(VariantIdx),
@@ -485,8 +484,7 @@ impl<'tcx> MoveSubPath<'tcx> {
 
             ProjectionElem::Wrap(_) => MoveSubPath::Wrap,
 
-            // FIXME(scrabsha):
-            ProjectionKind::View(_) => unimplemented!(),
+            ProjectionKind::View(fields) => MoveSubPath::Fields(fields),
         };
 
         MoveSubPathResult::One(subpath)

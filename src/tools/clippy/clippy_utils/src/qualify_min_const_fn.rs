@@ -334,6 +334,9 @@ fn check_place<'tcx>(
             | ProjectionElem::UnwrapUnsafeBinder(_)
             | ProjectionElem::PhantomDeref
             | ProjectionElem::Wrap(_) => {},
+
+            // FIXME(scrabsha):
+            ProjectionElem::View(_) => unimplemented!(),
         }
     }
 
