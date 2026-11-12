@@ -1735,6 +1735,7 @@ impl<'a> Parser<'a> {
                 kw::UnwrapBinder => {
                     |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Unwrap)
                 }
+                kw::ViewProjection => |this| this.parse_expr_view_projection(),
                 kw::WrapBinder => {
                     |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Wrap)
                 }
@@ -1768,6 +1769,14 @@ impl<'a> Parser<'a> {
         self.expect(exp!(FatArrow))?;
         let expr = self.parse_expr()?;
         Ok(ExprKind::Rescope(kind, label, expr))
+    }
+
+    fn parse_expr_view_projection(&mut self) -> PResult<'a, ExprKind> {
+        let expr = self.parse_expr_path_start()?;
+        self.expect(exp!(Dot))?;
+        let (fields, _) = self
+            .parse_delim_comma_seq(exp!(OpenBrace), exp!(CloseBrace), |p| p.parse_field_name())?;
+        Ok(ExprKind::ViewProjection(expr, fields))
     }
 
     /// Returns a string literal if the next token is a string literal.
@@ -4074,6 +4083,9 @@ impl MutVisitor for CondChecker<'_> {
             | ExprKind::Dummy => {
                 // These would forbid any let expressions they contain already.
             }
+
+            // FIXME(scrabsha):
+            ExprKind::ViewProjection(..) => unimplemented!(),
         }
         self.depth -= 1;
     }
