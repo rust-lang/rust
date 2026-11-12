@@ -1120,11 +1120,10 @@ macro_rules! common_visitor_and_walkers {
                     visit_visitable!(vis, expr),
                 ExprKind::Rescope(kind, label, expr) =>
                     visit_visitable!(vis, kind, label, expr),
+                ExprKind::ViewProjection(expr, fields) =>
+                    visit_visitable!(vis, expr, fields),
                 ExprKind::Err(_guar) => {}
                 ExprKind::Dummy => {}
-
-                // FIXME(scrabsha):
-                ExprKind::ViewProjection(..) => unimplemented!(),
             }
 
             visit_visitable!(vis, span);

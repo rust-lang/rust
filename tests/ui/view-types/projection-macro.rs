@@ -1,7 +1,6 @@
 //@ revisions: legal field_mismatch unknown_field
 //@[legal] failure-status: 101
 //@[field_mismatch] failure-status: 101
-//@[unknown_field] failure-status: 101
 
 #![feature(view_types)]
 #![allow(unused)]
@@ -43,6 +42,7 @@ fn legal() {
 fn field_mismatch() {
     let foo = Foo { a: (), b: () };
     let _field_mismatch: &view_type!(Foo.{ a }) = &view_projection!(foo.{ b });
+    //[field_mismatch]~^ ERROR `TypeError` when attempting coercion but no error emitted
 }
 
 #[cfg(unknown_field)]
@@ -50,6 +50,7 @@ fn unknown_field() {
     let foo = Foo { a: (), b: () };
 
     let _unknown_field = &view_projection!(foo.{ c });
+    //[unknown_field]~^ ERROR field `c` cannot be viewed from type `Foo`
 }
 
 fn main() {}
