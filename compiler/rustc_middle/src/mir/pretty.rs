@@ -1354,8 +1354,9 @@ fn pre_fmt_projection(projection: &[PlaceElem<'_>], fmt: &mut Formatter<'_>) -> 
                 PlaceWrapperTy::MaybeDangling => write!(fmt, "maybe_dangling!(")?,
             },
 
-            // FIXME(scrabsha):
-            ProjectionElem::View(_) => unimplemented!(),
+            ProjectionElem::View(_) => {
+                write!(fmt, "view!(")?;
+            }
         }
     }
 
@@ -1407,9 +1408,11 @@ fn post_fmt_projection(projection: &[PlaceElem<'_>], fmt: &mut Formatter<'_>) ->
             ProjectionElem::Wrap(_) => {
                 write!(fmt, ")")?;
             }
-
-            // FIXME(scrabsha):
-            ProjectionElem::View(_) => unimplemented!(),
+            ProjectionElem::View(fields) => {
+                with_no_trimmed_paths! {
+                    write!(fmt, ".{{ {fields:?} }}")
+                }?;
+            }
         }
     }
 
