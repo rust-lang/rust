@@ -1,5 +1,5 @@
 
-thread 'rustc' ($TID) panicked at compiler/rustc_ast/src/mut_visit.rs:256:1:
+thread 'rustc' ($TID) panicked at compiler/rustc_hir_typeck/src/method/probe.rs:979:29:
 not implemented
 stack backtrace:
    0: __rustc::rust_begin_unwind
@@ -10,98 +10,157 @@ stack backtrace:
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/core/src/panicking.rs:150:5
    3: core::panicking::unimplemented_default_msg
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/core/src/panicking.rs:481:5
-   4: <rustc_ast::ast::Expr as rustc_ast::mut_visit::MutWalkable<rustc_expand::expand::InvocationCollector>>::walk_mut
-             at ./compiler/rustc_ast/src/visit.rs:1127:49
-   5: <rustc_expand::expand::InvocationCollector>::visit_node::<rustc_ast::ast::Expr>::{closure#0}
-             at ./compiler/rustc_expand/src/expand.rs:2461:66
-   6: <rustc_expand::expand::InvocationCollector>::visit_node::<rustc_ast::ast::Expr>
-             at ./compiler/rustc_expand/src/expand.rs:1216:19
-   7: <rustc_expand::expand::InvocationCollector as rustc_ast::mut_visit::MutVisitor>::visit_expr
-             at ./compiler/rustc_expand/src/expand.rs:2580:14
-   8: <rustc_expand::expand::MacroExpander>::collect_invocations
-             at ./compiler/rustc_expand/src/expand.rs:643:22
-   9: <rustc_expand::expand::MacroExpander>::fully_expand_fragment
-             at ./compiler/rustc_expand/src/expand.rs:571:30
-  10: <rustc_expand::expand::MacroExpander>::expand_crate
-             at ./compiler/rustc_expand/src/expand.rs:462:26
-  11: rustc_interface::passes::configure_and_expand::{closure#1}::{closure#2}
-             at ./compiler/rustc_interface/src/passes.rs:226:75
-  12: <rustc_data_structures::profiling::VerboseTimingGuard>::run::<rustc_ast::ast::Crate, rustc_interface::passes::configure_and_expand::{closure#1}::{closure#2}>
-             at ./compiler/rustc_data_structures/src/profiling.rs:847:9
-  13: <rustc_session::session::Session>::time::<rustc_ast::ast::Crate, rustc_interface::passes::configure_and_expand::{closure#1}::{closure#2}>
-             at ./compiler/rustc_session/src/utils.rs:17:50
-  14: rustc_interface::passes::configure_and_expand::{closure#1}
-             at ./compiler/rustc_interface/src/passes.rs:226:26
-  15: <rustc_data_structures::profiling::VerboseTimingGuard>::run::<rustc_ast::ast::Crate, rustc_interface::passes::configure_and_expand::{closure#1}>
-             at ./compiler/rustc_data_structures/src/profiling.rs:847:9
-  16: <rustc_session::session::Session>::time::<rustc_ast::ast::Crate, rustc_interface::passes::configure_and_expand::{closure#1}>
-             at ./compiler/rustc_session/src/utils.rs:17:50
-  17: rustc_interface::passes::configure_and_expand
-             at ./compiler/rustc_interface/src/passes.rs:174:18
-  18: rustc_interface::passes::resolver_for_lowering_raw
-             at ./compiler/rustc_interface/src/passes.rs:823:17
+   4: <rustc_hir_typeck::method::probe::ProbeContext>::assemble_probe
+             at ./compiler/rustc_hir_typeck/src/method/probe.rs:979:29
+   5: <rustc_hir_typeck::method::probe::ProbeContext>::assemble_inherent_candidates
+             at ./compiler/rustc_hir_typeck/src/method/probe.rs:900:18
+   6: <rustc_hir_typeck::fn_ctxt::FnCtxt>::probe_op::<<rustc_hir_typeck::fn_ctxt::FnCtxt>::probe_for_return_type_for_diagnostic<<rustc_hir_typeck::fn_ctxt::FnCtxt>::get_conversion_methods_for_diagnostic::{closure#0}>::{closure#0}, alloc::vec::Vec<rustc_span::symbol::Ident>>::{closure#6}
+             at ./compiler/rustc_hir_typeck/src/method/probe.rs:611:30
+   7: <rustc_infer::infer::InferCtxt>::probe::<core::result::Result<alloc::vec::Vec<rustc_span::symbol::Ident>, rustc_hir_typeck::method::MethodError>, <rustc_hir_typeck::fn_ctxt::FnCtxt>::probe_op<<rustc_hir_typeck::fn_ctxt::FnCtxt>::probe_for_return_type_for_diagnostic<<rustc_hir_typeck::fn_ctxt::FnCtxt>::get_conversion_methods_for_diagnostic::{closure#0}>::{closure#0}, alloc::vec::Vec<rustc_span::symbol::Ident>>::{closure#6}>
+             at ./compiler/rustc_infer/src/infer/snapshot/mod.rs:106:17
+   8: <rustc_hir_typeck::fn_ctxt::FnCtxt>::probe_op::<<rustc_hir_typeck::fn_ctxt::FnCtxt>::probe_for_return_type_for_diagnostic<<rustc_hir_typeck::fn_ctxt::FnCtxt>::get_conversion_methods_for_diagnostic::{closure#0}>::{closure#0}, alloc::vec::Vec<rustc_span::symbol::Ident>>
+             at ./compiler/rustc_hir_typeck/src/method/probe.rs:592:14
+   9: <rustc_hir_typeck::fn_ctxt::FnCtxt>::probe_for_return_type_for_diagnostic::<<rustc_hir_typeck::fn_ctxt::FnCtxt>::get_conversion_methods_for_diagnostic::{closure#0}>
+             at ./compiler/rustc_hir_typeck/src/method/probe.rs:303:14
+  10: <rustc_hir_typeck::fn_ctxt::FnCtxt>::get_conversion_methods_for_diagnostic
+             at ./compiler/rustc_hir_typeck/src/demand.rs:1166:28
+  11: <rustc_hir_typeck::fn_ctxt::FnCtxt>::suggest_deref_ref_or_into
+             at ./compiler/rustc_hir_typeck/src/fn_ctxt/suggestions.rs:356:18
+  12: <rustc_hir_typeck::fn_ctxt::FnCtxt>::emit_type_mismatch_suggestions
+             at ./compiler/rustc_hir_typeck/src/demand.rs:41:21
+  13: <rustc_hir_typeck::fn_ctxt::FnCtxt>::emit_coerce_suggestions
+             at ./compiler/rustc_hir_typeck/src/demand.rs:102:14
+  14: <rustc_hir_typeck::fn_ctxt::FnCtxt>::demand_coerce_diag
+             at ./compiler/rustc_hir_typeck/src/demand.rs:281:14
+  15: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_coercible_to_type_or_error::<<rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_coercible_to_type::{closure#0}>
+             at ./compiler/rustc_hir_typeck/src/expr.rs:153:20
+  16: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_coercible_to_type
+             at ./compiler/rustc_hir_typeck/src/expr.rs:141:14
+  17: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_decl_initializer
+             at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1204:18
+  18: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_decl
+             at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1214:32
+  19: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_decl_local
+             at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1259:23
+  20: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_stmt
+             at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1283:22
+  21: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_block::{closure#0}
+             at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1353:22
+  22: <rustc_hir_typeck::fn_ctxt::FnCtxt>::with_breakable_ctxt::<<rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_block::{closure#0}, ()>
+             at ./compiler/rustc_hir_typeck/src/fn_ctxt/_impl.rs:1668:22
+  23: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_block
+             at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1351:31
+  24: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_kind
+             at ./compiler/rustc_hir_typeck/src/expr.rs:377:46
+  25: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_with_expectation_and_args
+             at ./compiler/rustc_hir_typeck/src/expr.rs:280:23
+  26: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_with_expectation
+             at ./compiler/rustc_hir_typeck/src/expr.rs:220:14
+  27: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_with_hint
+             at ./compiler/rustc_hir_typeck/src/expr.rs:175:14
+  28: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_return_or_body_tail
+             at ./compiler/rustc_hir_typeck/src/expr.rs:1193:35
+  29: rustc_hir_typeck::check::check_fn
+             at ./compiler/rustc_hir_typeck/src/check.rs:130:9
+  30: rustc_hir_typeck::typeck_with_inspect::{closure#0}
+             at ./compiler/rustc_hir_typeck/src/lib.rs:184:9
+  31: rustc_hir_typeck::typeck_with_inspect
+             at ./compiler/rustc_hir_typeck/src/lib.rs:110:1
       [... omitted 13 frames ...]
-  19: rustc_middle::query::calls::query_get_at::<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 24]>>>
-             at ./compiler/rustc_middle/src/query/calls.rs:154:17
-  20: <rustc_middle::query::calls::TyCtxtAt>::resolver_for_lowering_raw
-             at ./compiler/rustc_middle/src/query/query_api.rs:289:61
-  21: <rustc_middle::ty::context::TyCtxt>::resolver_for_lowering_raw
-             at ./compiler/rustc_middle/src/query/query_api.rs:279:39
-  22: <rustc_middle::ty::context::TyCtxt>::resolver_for_lowering
-             at ./compiler/rustc_middle/src/ty/context.rs:3282:41
-  23: rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}
-             at ./compiler/rustc_driver_impl/src/lib.rs:306:25
-  24: rustc_interface::passes::create_and_enter_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}
+  32: rustc_middle::query::calls::query_ensure_ok::<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>
+             at ./compiler/rustc_middle/src/query/calls.rs:170:13
+  33: <rustc_middle::query::calls::TyCtxtEnsureOk>::typeck_root::<rustc_span::def_id::LocalDefId>
+             at ./compiler/rustc_middle/src/query/query_api.rs:304:21
+  34: <rustc_middle::query::calls::TyCtxtEnsureOk>::typeck::<rustc_span::def_id::LocalDefId>
+             at ./compiler/rustc_middle/src/query/calls.rs:49:14
+  35: rustc_hir_analysis::check_crate::{closure#1}
+             at ./compiler/rustc_hir_analysis/src/lib.rs:190:29
+  36: <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners::<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}
+             at ./compiler/rustc_middle/src/hir/map.rs:382:78
+  37: rustc_data_structures::sync::parallel::par_for_each_in::<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}
+             at ./compiler/rustc_data_structures/src/sync/parallel.rs:277:30
+  38: <core::panic::unwind_safe::AssertUnwindSafe<rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/core/src/panic/unwind_safe.rs:272:9
+  39: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}>, ()>
+             at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:573:43
+  40: std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}>>
+             at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:541:19
+  41: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}>, ()>
+             at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panic.rs:359:14
+  42: <rustc_data_structures::sync::parallel::ParallelGuard>::run::<(), rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}>
+             at ./compiler/rustc_data_structures/src/sync/parallel.rs:44:9
+  43: rustc_data_structures::sync::parallel::par_for_each_in::<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}
+             at ./compiler/rustc_data_structures/src/sync/parallel.rs:277:23
+  44: rustc_data_structures::sync::parallel::parallel_guard::<(), rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}>
+             at ./compiler/rustc_data_structures/src/sync/parallel.rs:60:15
+  45: rustc_data_structures::sync::parallel::par_for_each_in::<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>
+             at ./compiler/rustc_data_structures/src/sync/parallel.rs:272:5
+  46: <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners::<rustc_hir_analysis::check_crate::{closure#1}>
+             at ./compiler/rustc_middle/src/hir/map.rs:382:9
+  47: rustc_hir_analysis::check_crate
+             at ./compiler/rustc_hir_analysis/src/lib.rs:164:9
+  48: rustc_interface::passes::run_required_analyses
+             at ./compiler/rustc_interface/src/passes.rs:1191:5
+      [... omitted 13 frames ...]
+  49: rustc_middle::query::calls::query_ensure_ok::<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>
+             at ./compiler/rustc_middle/src/query/calls.rs:170:13
+  50: <rustc_middle::query::calls::TyCtxtEnsureOk>::required_analysis
+             at ./compiler/rustc_middle/src/query/query_api.rs:304:21
+  51: rustc_interface::passes::full_analysis
+             at ./compiler/rustc_interface/src/passes.rs:1249:21
+  52: rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}
+             at ./compiler/rustc_driver_impl/src/lib.rs:326:13
+  53: rustc_interface::passes::create_and_enter_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}
              at ./compiler/rustc_interface/src/passes.rs:1094:80
-  25: <core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
+  54: <core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/core/src/panic/unwind_safe.rs:272:9
-  26: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}>, core::option::Option<rustc_interface::queries::Linker>>
+  55: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}>, core::option::Option<rustc_interface::queries::Linker>>
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:573:43
-  27: std::panicking::catch_unwind::<core::option::Option<rustc_interface::queries::Linker>, core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}>>
+  56: std::panicking::catch_unwind::<core::option::Option<rustc_interface::queries::Linker>, core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}>>
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:541:19
-  28: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}>, core::option::Option<rustc_interface::queries::Linker>>
+  57: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}>, core::option::Option<rustc_interface::queries::Linker>>
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panic.rs:359:14
-  29: rustc_interface::passes::create_and_enter_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}
+  58: rustc_interface::passes::create_and_enter_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}
              at ./compiler/rustc_interface/src/passes.rs:1094:23
-  30: <rustc_middle::ty::context::GlobalCtxt>::enter::<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}
+  59: <rustc_middle::ty::context::GlobalCtxt>::enter::<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}
              at ./compiler/rustc_middle/src/ty/context.rs:1018:37
-  31: rustc_middle::ty::context::tls::enter_context::<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>::{closure#0}
+  60: rustc_middle::ty::context::tls::enter_context::<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>::{closure#0}
              at ./compiler/rustc_middle/src/ty/context/tls.rs:56:9
-  32: <std::thread::local::LocalKey<core::cell::Cell<*const ()>>>::try_with::<rustc_middle::ty::context::tls::enter_context<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>::{closure#0}, core::option::Option<rustc_interface::queries::Linker>>
+  61: <std::thread::local::LocalKey<core::cell::Cell<*const ()>>>::try_with::<rustc_middle::ty::context::tls::enter_context<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>::{closure#0}, core::option::Option<rustc_interface::queries::Linker>>
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/thread/local.rs:470:12
-  33: <std::thread::local::LocalKey<core::cell::Cell<*const ()>>>::with::<rustc_middle::ty::context::tls::enter_context<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>::{closure#0}, core::option::Option<rustc_interface::queries::Linker>>
+  62: <std::thread::local::LocalKey<core::cell::Cell<*const ()>>>::with::<rustc_middle::ty::context::tls::enter_context<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>::{closure#0}, core::option::Option<rustc_interface::queries::Linker>>
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/thread/local.rs:434:20
-  34: rustc_middle::ty::context::tls::enter_context::<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>
+  63: rustc_middle::ty::context::tls::enter_context::<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>
              at ./compiler/rustc_middle/src/ty/context/tls.rs:53:9
-  35: <rustc_middle::ty::context::GlobalCtxt>::enter::<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>
+  64: <rustc_middle::ty::context::GlobalCtxt>::enter::<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>
              at ./compiler/rustc_middle/src/ty/context.rs:1018:9
-  36: <rustc_middle::ty::context::TyCtxt>::create_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}>
+  65: <rustc_middle::ty::context::TyCtxt>::create_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}>
              at ./compiler/rustc_middle/src/ty/context.rs:1220:13
-  37: rustc_interface::passes::create_and_enter_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>
+  66: rustc_interface::passes::create_and_enter_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>
              at ./compiler/rustc_interface/src/passes.rs:1051:15
-  38: rustc_driver_impl::compiler_entrypoint::{closure#0}
+  67: rustc_driver_impl::compiler_entrypoint::{closure#0}
              at ./compiler/rustc_driver_impl/src/lib.rs:304:22
-  39: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}
+  68: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}
              at ./compiler/rustc_interface/src/interface.rs:511:80
-  40: <core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
+  69: <core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/core/src/panic/unwind_safe.rs:272:9
-  41: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}>, ()>
+  70: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}>, ()>
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:573:43
-  42: std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}>>
+  71: std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}>>
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:541:19
-  43: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}>, ()>
+  72: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}>, ()>
              at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panic.rs:359:14
-  44: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}
+  73: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}
              at ./compiler/rustc_interface/src/interface.rs:511:23
-  45: rustc_interface::util::run_in_thread_pool_with_globals::<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}
+  74: rustc_interface::util::run_in_thread_pool_with_globals::<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}
              at ./compiler/rustc_interface/src/util.rs:268:17
-  46: rustc_interface::util::run_in_thread_with_globals::<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}::{closure#0}
+  75: rustc_interface::util::run_in_thread_with_globals::<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}::{closure#0}
              at ./compiler/rustc_interface/src/util.rs:225:24
-  47: <scoped_tls::ScopedKey<rustc_span::SessionGlobals>>::set::<rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}::{closure#0}, ()>
+  76: <scoped_tls::ScopedKey<rustc_span::SessionGlobals>>::set::<rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}::{closure#0}, ()>
              at /home/sasha/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scoped-tls-1.0.1/src/lib.rs:137:9
-  48: rustc_span::create_session_globals_then::<(), rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}::{closure#0}>
+  77: rustc_span::create_session_globals_then::<(), rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}::{closure#0}>
              at ./compiler/rustc_span/src/lib.rs:161:21
-  49: rustc_interface::util::run_in_thread_with_globals::<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}
+  78: rustc_interface::util::run_in_thread_with_globals::<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}
              at ./compiler/rustc_interface/src/util.rs:221:17
 note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
 
@@ -116,5 +175,253 @@ note: rustc 1.102.0-dev running on x86_64-unknown-linux-gnu
 note: compiler flags: -Z simulate-remapped-rust-src-base=/rustc/FAKE_PREFIX -Z translate-remapped-path-to-local-path=no -Z ignore-directory-in-diagnostics-source-blocks=/home/sasha/.cargo -Z ignore-directory-in-diagnostics-source-blocks=/home/sasha/g/rust/vendor -Z threads=1 -C codegen-units=1 -Z ui-testing -Z deduplicate-diagnostics=no -Z write-long-types-to-disk=no -C strip=debuginfo -C prefer-dynamic -Z next-solver=coherence -C rpath -C debuginfo=0
 
 query stack during panic:
-#0 [resolver_for_lowering_raw] getting the resolver for lowering
+#0 [typeck_root] type-checking `field_mismatch`
+#1 [required_analysis] running required analysis passes on crate `projection_macro`
+end of query stack
+note: no errors encountered even though delayed bugs were created
+
+note: those delayed bugs will now be shown as internal compiler errors
+
+error: internal compiler error: `TypeError` when attempting coercion but no error emitted
+  --> $DIR/projection-macro.rs:44:51
+   |
+LL |     let _field_mismatch: &view_type!(Foo.{ a }) = &view_projection!(foo.{ b });
+   |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: delayed at compiler/rustc_hir_typeck/src/demand.rs:271:47
+         0: <rustc_errors::DiagCtxtInner>::emit_diagnostic
+                   at ./compiler/rustc_errors/src/lib.rs:1193:41
+         1: <rustc_errors::DiagCtxtHandle>::emit_diagnostic
+                   at ./compiler/rustc_errors/src/lib.rs:812:37
+         2: <rustc_errors::diagnostic::Diag>::emit_err
+                   at ./compiler/rustc_errors/src/diagnostic.rs:1226:29
+         3: <rustc_errors::DiagCtxtHandle>::span_delayed_bug::<rustc_span::span_encoding::Span, &str>
+                   at ./compiler/rustc_errors/src/lib.rs:1030:63
+         4: <rustc_hir_typeck::fn_ctxt::FnCtxt>::demand_coerce_diag
+                   at ./compiler/rustc_hir_typeck/src/demand.rs:271:47
+         5: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_coercible_to_type_or_error::<<rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_coercible_to_type::{closure#0}>
+                   at ./compiler/rustc_hir_typeck/src/expr.rs:153:20
+         6: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_coercible_to_type
+                   at ./compiler/rustc_hir_typeck/src/expr.rs:141:14
+         7: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_decl_initializer
+                   at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1204:18
+         8: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_decl
+                   at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1214:32
+         9: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_decl_local
+                   at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1259:23
+        10: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_stmt
+                   at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1283:22
+        11: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_block::{closure#0}
+                   at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1353:22
+        12: <rustc_hir_typeck::fn_ctxt::FnCtxt>::with_breakable_ctxt::<<rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_block::{closure#0}, ()>
+                   at ./compiler/rustc_hir_typeck/src/fn_ctxt/_impl.rs:1668:22
+        13: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_block
+                   at ./compiler/rustc_hir_typeck/src/fn_ctxt/checks.rs:1351:31
+        14: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_kind
+                   at ./compiler/rustc_hir_typeck/src/expr.rs:377:46
+        15: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_with_expectation_and_args
+                   at ./compiler/rustc_hir_typeck/src/expr.rs:280:23
+        16: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_with_expectation
+                   at ./compiler/rustc_hir_typeck/src/expr.rs:220:14
+        17: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_with_hint
+                   at ./compiler/rustc_hir_typeck/src/expr.rs:175:14
+        18: <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_return_or_body_tail
+                   at ./compiler/rustc_hir_typeck/src/expr.rs:1193:35
+        19: rustc_hir_typeck::check::check_fn
+                   at ./compiler/rustc_hir_typeck/src/check.rs:130:9
+        20: rustc_hir_typeck::typeck_with_inspect::{closure#0}
+                   at ./compiler/rustc_hir_typeck/src/lib.rs:184:9
+        21: rustc_hir_typeck::typeck_with_inspect
+                   at ./compiler/rustc_hir_typeck/src/lib.rs:110:1
+        22: rustc_query_impl::query_vtables::typeck_root::invoke_provider_fn::__rust_begin_short_backtrace
+                   at ./compiler/rustc_query_impl/src/query_vtables.rs:130:46
+        23: rustc_query_impl::execution::execute_job_non_incr::<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>::{closure#0}
+                   at ./compiler/rustc_query_impl/src/execution.rs:452:59
+        24: rustc_middle::ty::context::tls::enter_context::<rustc_query_impl::execution::execute_job_non_incr<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 8]>>::{closure#0}
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:56:9
+        25: <std::thread::local::LocalKey<core::cell::Cell<*const ()>>>::try_with::<rustc_middle::ty::context::tls::enter_context<rustc_query_impl::execution::execute_job_non_incr<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 8]>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 8]>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/thread/local.rs:470:12
+        26: <std::thread::local::LocalKey<core::cell::Cell<*const ()>>>::with::<rustc_middle::ty::context::tls::enter_context<rustc_query_impl::execution::execute_job_non_incr<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 8]>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 8]>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/thread/local.rs:434:20
+        27: rustc_middle::ty::context::tls::enter_context::<rustc_query_impl::execution::execute_job_non_incr<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 8]>>
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:53:9
+        28: rustc_query_impl::execution::start_query::<rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_query_impl::execution::execute_job_non_incr<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>::{closure#0}>::{closure#0}
+                   at ./compiler/rustc_query_impl/src/execution.rs:436:9
+        29: rustc_middle::ty::context::tls::with_context::<rustc_query_impl::execution::start_query<rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_query_impl::execution::execute_job_non_incr<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>::{closure#0}>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 8]>>::{closure#0}
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:86:36
+        30: rustc_middle::ty::context::tls::with_context_opt::<rustc_middle::ty::context::tls::with_context<rustc_query_impl::execution::start_query<rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_query_impl::execution::execute_job_non_incr<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>::{closure#0}>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 8]>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 8]>>
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:75:18
+        31: rustc_middle::ty::context::tls::with_context::<rustc_query_impl::execution::start_query<rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_query_impl::execution::execute_job_non_incr<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>::{closure#0}>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 8]>>
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:86:5
+        32: rustc_query_impl::execution::start_query::<rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_query_impl::execution::execute_job_non_incr<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>::{closure#0}>
+                   at ./compiler/rustc_query_impl/src/execution.rs:423:5
+        33: rustc_query_impl::execution::execute_job_non_incr::<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>
+                   at ./compiler/rustc_query_impl/src/execution.rs:452:17
+        34: rustc_query_impl::execution::try_execute_query::<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>, false>
+                   at ./compiler/rustc_query_impl/src/execution.rs:323:17
+        35: rustc_query_impl::execution::execute_query_non_incr_inner::<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>
+                   at ./compiler/rustc_query_impl/src/execution.rs:637:5
+        36: rustc_query_impl::query_vtables::typeck_root::execute_query_non_incr::__rust_end_short_backtrace
+                   at ./compiler/rustc_query_impl/src/query_vtables.rs:94:30
+        37: rustc_middle::query::calls::query_ensure_ok::<rustc_data_structures::vec_cache::VecCache<rustc_span::def_id::LocalDefId, rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph::graph::DepNodeIndex>>
+                   at ./compiler/rustc_middle/src/query/calls.rs:170:13
+        38: <rustc_middle::query::calls::TyCtxtEnsureOk>::typeck_root::<rustc_span::def_id::LocalDefId>
+                   at ./compiler/rustc_middle/src/query/query_api.rs:304:21
+        39: <rustc_middle::query::calls::TyCtxtEnsureOk>::typeck::<rustc_span::def_id::LocalDefId>
+                   at ./compiler/rustc_middle/src/query/calls.rs:49:14
+        40: rustc_hir_analysis::check_crate::{closure#1}
+                   at ./compiler/rustc_hir_analysis/src/lib.rs:190:29
+        41: <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners::<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}
+                   at ./compiler/rustc_middle/src/hir/map.rs:382:78
+        42: rustc_data_structures::sync::parallel::par_for_each_in::<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}
+                   at ./compiler/rustc_data_structures/src/sync/parallel.rs:277:30
+        43: <core::panic::unwind_safe::AssertUnwindSafe<rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}> as core::ops::function::FnOnce<()>>::call_once
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/core/src/panic/unwind_safe.rs:272:9
+        44: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}>, ()>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:573:43
+        45: std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:541:19
+        46: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}>, ()>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panic.rs:359:14
+        47: <rustc_data_structures::sync::parallel::ParallelGuard>::run::<(), rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}::{closure#1}>
+                   at ./compiler/rustc_data_structures/src/sync/parallel.rs:44:9
+        48: rustc_data_structures::sync::parallel::par_for_each_in::<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}
+                   at ./compiler/rustc_data_structures/src/sync/parallel.rs:277:23
+        49: rustc_data_structures::sync::parallel::parallel_guard::<(), rustc_data_structures::sync::parallel::par_for_each_in<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>::{closure#0}>
+                   at ./compiler/rustc_data_structures/src/sync/parallel.rs:60:15
+        50: rustc_data_structures::sync::parallel::par_for_each_in::<rustc_span::def_id::LocalDefId, [rustc_span::def_id::LocalDefId], <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners<rustc_hir_analysis::check_crate::{closure#1}>::{closure#0}>
+                   at ./compiler/rustc_data_structures/src/sync/parallel.rs:272:5
+        51: <rustc_middle::ty::context::TyCtxt>::par_hir_body_owners::<rustc_hir_analysis::check_crate::{closure#1}>
+                   at ./compiler/rustc_middle/src/hir/map.rs:382:9
+        52: rustc_hir_analysis::check_crate
+                   at ./compiler/rustc_hir_analysis/src/lib.rs:164:9
+        53: rustc_interface::passes::run_required_analyses
+                   at ./compiler/rustc_interface/src/passes.rs:1191:5
+        54: rustc_query_impl::query_vtables::required_analysis::invoke_provider_fn::__rust_begin_short_backtrace
+                   at ./compiler/rustc_query_impl/src/query_vtables.rs:130:46
+        55: rustc_query_impl::execution::execute_job_non_incr::<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>::{closure#0}
+                   at ./compiler/rustc_query_impl/src/execution.rs:452:59
+        56: rustc_middle::ty::context::tls::enter_context::<rustc_query_impl::execution::execute_job_non_incr<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 0]>>::{closure#0}
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:56:9
+        57: <std::thread::local::LocalKey<core::cell::Cell<*const ()>>>::try_with::<rustc_middle::ty::context::tls::enter_context<rustc_query_impl::execution::execute_job_non_incr<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 0]>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 0]>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/thread/local.rs:470:12
+        58: <std::thread::local::LocalKey<core::cell::Cell<*const ()>>>::with::<rustc_middle::ty::context::tls::enter_context<rustc_query_impl::execution::execute_job_non_incr<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 0]>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 0]>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/thread/local.rs:434:20
+        59: rustc_middle::ty::context::tls::enter_context::<rustc_query_impl::execution::execute_job_non_incr<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 0]>>
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:53:9
+        60: rustc_query_impl::execution::start_query::<rustc_middle::query::erase::ErasedData<[u8; 0]>, rustc_query_impl::execution::execute_job_non_incr<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>::{closure#0}>::{closure#0}
+                   at ./compiler/rustc_query_impl/src/execution.rs:436:9
+        61: rustc_middle::ty::context::tls::with_context::<rustc_query_impl::execution::start_query<rustc_middle::query::erase::ErasedData<[u8; 0]>, rustc_query_impl::execution::execute_job_non_incr<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>::{closure#0}>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 0]>>::{closure#0}
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:86:36
+        62: rustc_middle::ty::context::tls::with_context_opt::<rustc_middle::ty::context::tls::with_context<rustc_query_impl::execution::start_query<rustc_middle::query::erase::ErasedData<[u8; 0]>, rustc_query_impl::execution::execute_job_non_incr<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>::{closure#0}>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 0]>>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 0]>>
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:75:18
+        63: rustc_middle::ty::context::tls::with_context::<rustc_query_impl::execution::start_query<rustc_middle::query::erase::ErasedData<[u8; 0]>, rustc_query_impl::execution::execute_job_non_incr<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>::{closure#0}>::{closure#0}, rustc_middle::query::erase::ErasedData<[u8; 0]>>
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:86:5
+        64: rustc_query_impl::execution::start_query::<rustc_middle::query::erase::ErasedData<[u8; 0]>, rustc_query_impl::execution::execute_job_non_incr<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>::{closure#0}>
+                   at ./compiler/rustc_query_impl/src/execution.rs:423:5
+        65: rustc_query_impl::execution::execute_job_non_incr::<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>
+                   at ./compiler/rustc_query_impl/src/execution.rs:452:17
+        66: rustc_query_impl::execution::try_execute_query::<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>, false>
+                   at ./compiler/rustc_query_impl/src/execution.rs:323:17
+        67: rustc_query_impl::execution::execute_query_non_incr_inner::<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>
+                   at ./compiler/rustc_query_impl/src/execution.rs:637:5
+        68: rustc_query_impl::query_vtables::required_analysis::execute_query_non_incr::__rust_end_short_backtrace
+                   at ./compiler/rustc_query_impl/src/query_vtables.rs:94:30
+        69: rustc_middle::query::calls::query_ensure_ok::<rustc_middle::query::caches::SingleCache<rustc_middle::query::erase::ErasedData<[u8; 0]>>>
+                   at ./compiler/rustc_middle/src/query/calls.rs:170:13
+        70: <rustc_middle::query::calls::TyCtxtEnsureOk>::required_analysis
+                   at ./compiler/rustc_middle/src/query/query_api.rs:304:21
+        71: rustc_interface::passes::full_analysis
+                   at ./compiler/rustc_interface/src/passes.rs:1249:21
+        72: rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}
+                   at ./compiler/rustc_driver_impl/src/lib.rs:326:13
+        73: rustc_interface::passes::create_and_enter_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}
+                   at ./compiler/rustc_interface/src/passes.rs:1094:80
+        74: <core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/core/src/panic/unwind_safe.rs:272:9
+        75: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}>, core::option::Option<rustc_interface::queries::Linker>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:573:43
+        76: std::panicking::catch_unwind::<core::option::Option<rustc_interface::queries::Linker>, core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:541:19
+        77: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}::{closure#0}>, core::option::Option<rustc_interface::queries::Linker>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panic.rs:359:14
+        78: rustc_interface::passes::create_and_enter_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}
+                   at ./compiler/rustc_interface/src/passes.rs:1094:23
+        79: <rustc_middle::ty::context::GlobalCtxt>::enter::<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}
+                   at ./compiler/rustc_middle/src/ty/context.rs:1018:37
+        80: rustc_middle::ty::context::tls::enter_context::<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>::{closure#0}
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:56:9
+        81: <std::thread::local::LocalKey<core::cell::Cell<*const ()>>>::try_with::<rustc_middle::ty::context::tls::enter_context<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>::{closure#0}, core::option::Option<rustc_interface::queries::Linker>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/thread/local.rs:470:12
+        82: <std::thread::local::LocalKey<core::cell::Cell<*const ()>>>::with::<rustc_middle::ty::context::tls::enter_context<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>::{closure#0}, core::option::Option<rustc_interface::queries::Linker>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/thread/local.rs:434:20
+        83: rustc_middle::ty::context::tls::enter_context::<<rustc_middle::ty::context::GlobalCtxt>::enter<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>::{closure#1}, core::option::Option<rustc_interface::queries::Linker>>
+                   at ./compiler/rustc_middle/src/ty/context/tls.rs:53:9
+        84: <rustc_middle::ty::context::GlobalCtxt>::enter::<rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}, core::option::Option<rustc_interface::queries::Linker>>
+                   at ./compiler/rustc_middle/src/ty/context.rs:1018:9
+        85: <rustc_middle::ty::context::TyCtxt>::create_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_interface::passes::create_and_enter_global_ctxt<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>::{closure#3}>
+                   at ./compiler/rustc_middle/src/ty/context.rs:1220:13
+        86: rustc_interface::passes::create_and_enter_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>
+                   at ./compiler/rustc_interface/src/passes.rs:1051:15
+        87: rustc_driver_impl::compiler_entrypoint::{closure#0}
+                   at ./compiler/rustc_driver_impl/src/lib.rs:304:22
+        88: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}
+                   at ./compiler/rustc_interface/src/interface.rs:511:80
+        89: <core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/core/src/panic/unwind_safe.rs:272:9
+        90: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}>, ()>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:573:43
+        91: std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:541:19
+        92: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}::{closure#0}>, ()>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panic.rs:359:14
+        93: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}
+                   at ./compiler/rustc_interface/src/interface.rs:511:23
+        94: rustc_interface::util::run_in_thread_pool_with_globals::<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}
+                   at ./compiler/rustc_interface/src/util.rs:268:17
+        95: rustc_interface::util::run_in_thread_with_globals::<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}::{closure#0}
+                   at ./compiler/rustc_interface/src/util.rs:225:24
+        96: <scoped_tls::ScopedKey<rustc_span::SessionGlobals>>::set::<rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}::{closure#0}, ()>
+                   at /home/sasha/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scoped-tls-1.0.1/src/lib.rs:137:9
+        97: rustc_span::create_session_globals_then::<(), rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}::{closure#0}>
+                   at ./compiler/rustc_span/src/lib.rs:161:21
+        98: rustc_interface::util::run_in_thread_with_globals::<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}
+                   at ./compiler/rustc_interface/src/util.rs:221:17
+        99: std::sys::backtrace::__rust_begin_short_backtrace::<rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/sys/backtrace.rs:166:18
+       100: std::thread::lifecycle::spawn_unchecked::<rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1}::{closure#0}
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/thread/lifecycle.rs:70:13
+       101: <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/core/src/panic/unwind_safe.rs:272:9
+       102: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1}::{closure#0}>, ()>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:573:43
+       103: std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1}::{closure#0}>>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panicking.rs:541:19
+       104: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1}::{closure#0}>, ()>
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/panic.rs:359:14
+       105: std::thread::lifecycle::spawn_unchecked::<rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1}
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/thread/lifecycle.rs:68:26
+       106: <std::thread::lifecycle::spawn_unchecked<rustc_interface::util::run_in_thread_with_globals<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/core/src/ops/function.rs:250:5
+       107: <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/alloc/src/boxed.rs:2466:9
+       108: <std::sys::thread::unix::Thread>::new::thread_start
+                   at /rustc/bbcdfd90a3f81ca2a5f6d69b943a6ff0d8582102/library/std/src/sys/thread/unix.rs:127:17
+       109: <unknown>
+       110: <unknown>
+      
+  --> $DIR/projection-macro.rs:44:51
+   |
+LL |     let _field_mismatch: &view_type!(Foo.{ a }) = &view_projection!(foo.{ b });
+   |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: we would appreciate a bug report: https://github.com/rust-lang/rust/issues/new?labels=C-bug%2C+I-ICE%2C+T-compiler&template=ice.md
+
+note: please make sure that you have updated to the latest nightly
+
+note: rustc 1.102.0-dev running on x86_64-unknown-linux-gnu
+
+note: compiler flags: -Z simulate-remapped-rust-src-base=/rustc/FAKE_PREFIX -Z translate-remapped-path-to-local-path=no -Z ignore-directory-in-diagnostics-source-blocks=/home/sasha/.cargo -Z ignore-directory-in-diagnostics-source-blocks=/home/sasha/g/rust/vendor -Z threads=1 -C codegen-units=1 -Z ui-testing -Z deduplicate-diagnostics=no -Z write-long-types-to-disk=no -C strip=debuginfo -C prefer-dynamic -Z next-solver=coherence -C rpath -C debuginfo=0
+
+query stack during panic:
 end of query stack
