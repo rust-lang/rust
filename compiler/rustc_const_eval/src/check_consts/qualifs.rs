@@ -306,10 +306,8 @@ where
             | ProjectionElem::Downcast(_, _)
             | ProjectionElem::Index(_)
             | ProjectionElem::UnwrapUnsafeBinder(_)
-            | ProjectionElem::Wrap(_) => {}
-
-            // FIXME(scrabsha):
-            ProjectionElem::View(_) => unimplemented!(),
+            | ProjectionElem::Wrap(_)
+            | ProjectionElem::View(_) => {}
         }
 
         let base_ty = place_base.ty(cx.body, cx.tcx);
