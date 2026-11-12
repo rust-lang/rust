@@ -418,6 +418,9 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 mir::ProjectionElem::Wrap(kind) => {
                     cg_base.project_type(bx, kind.wrap_type(bx.tcx(), cg_base.layout.ty))
                 }
+
+                // FIXME(scrabsha):
+                mir::ProjectionElem::View(_) => unimplemented!(),
             };
         }
         debug!("codegen_place(place={:?}) => {:?}", place_ref, cg_base);
