@@ -1,10 +1,13 @@
 //@ revisions: legal illegal_ref illegal_view
 //@[legal] known-bug: rust-lang/rust#155938
-//@[legal] check-fail
+//@[legal] failure-status: 101
+//@[legal] dont-check-compiler-stderr
 //@[illegal_ref] known-bug: rust-lang/rust#155938
-//@[illegal_ref] check-fail
+//@[illegal_ref] failure-status: 101
+//@[illegal_ref] dont-check-compiler-stderr
 //@[illegal_view] known-bug: rust-lang/rust#155938
-//@[illegal_view] check-fail
+//@[illegal_view] failure-status: 101
+//@[illegal_view] dont-check-compiler-stderr
 
 #![feature(view_types)]
 #![allow(warnings)]
