@@ -372,6 +372,8 @@ declare_features! (
     (unstable, adt_const_params, "1.56.0", Some(95174)),
     /// Allows defining an `#[alloc_error_handler]`.
     (unstable, alloc_error_handler, "1.29.0", Some(51540)),
+    /// Target features on Alpha.
+    (unstable, alpha_target_feature, "CURRENT_RUSTC_VERSION", Some(44839)),
     /// The `apxf` target feature on x86
     (unstable, apx_target_feature, "1.88.0", Some(139284)),
     /// Allows inherent and trait methods with arbitrary self types.

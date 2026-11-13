@@ -281,7 +281,7 @@ impl InlineAsmArch {
             Arch::M68k => Some(Self::M68k),
             Arch::CSky => Some(Self::CSKY),
             Arch::Xtensa => Some(Self::Xtensa),
-            Arch::Other(_) => None,
+            Arch::Alpha | Arch::Other(_) => None,
         }
     }
 }

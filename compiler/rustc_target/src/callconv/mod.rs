@@ -815,7 +815,7 @@ impl<'a, Ty> FnAbi<'a, Ty> {
             Arch::RiscV32 | Arch::RiscV64 => compute_abi::<riscv::RiscvCallConv, _, _>(cx, self),
             Arch::Wasm32 | Arch::Wasm64 => compute_abi::<wasm::WasmCallConv, _, _>(cx, self),
             Arch::Bpf => compute_abi::<bpf::BpfCallConv, _, _>(cx, self),
-            arch @ (Arch::SpirV | Arch::Other(_)) => {
+            arch @ (Arch::SpirV | Arch::Alpha | Arch::Other(_)) => {
                 panic!("no lowering implemented for {arch}")
             }
         }
