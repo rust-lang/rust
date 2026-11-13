@@ -124,6 +124,8 @@ def variable_from_gdb(var: gdb.Value) -> Variable:
     ty = var.type
     ty_name = get_type_name(ty)
 
+    # FIXME: Type Printing API
+    # If we ever start using the Type Printing API, it would be a good idea to exercise it here.
     pretty_type_name = None
 
     for printer in gdb.type_printers:
