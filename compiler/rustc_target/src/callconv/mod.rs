@@ -11,6 +11,7 @@ pub use crate::spec::AbiMap;
 use crate::spec::{Arch, HasTargetSpec, HasX86AbiOpt, RustcAbi};
 
 mod aarch64;
+mod alpha;
 mod amdgpu;
 mod arm;
 mod avr;
@@ -787,6 +788,7 @@ impl<'a, Ty> FnAbi<'a, Ty> {
             Arch::AArch64 | Arch::Arm64EC => {
                 compute_abi::<aarch64::AArch64CallConv, _, _>(cx, self)
             }
+            Arch::Alpha => compute_abi::<alpha::AlphaCallConv, _, _>(cx, self),
             Arch::AmdGpu => compute_abi::<amdgpu::AmdGpuCallConv, _, _>(cx, self),
             Arch::Arm => compute_abi::<arm::ArmCallConv, _, _>(cx, self),
             Arch::Avr => compute_abi::<avr::AvrCallConv, _, _>(cx, self),
@@ -815,7 +817,7 @@ impl<'a, Ty> FnAbi<'a, Ty> {
             Arch::RiscV32 | Arch::RiscV64 => compute_abi::<riscv::RiscvCallConv, _, _>(cx, self),
             Arch::Wasm32 | Arch::Wasm64 => compute_abi::<wasm::WasmCallConv, _, _>(cx, self),
             Arch::Bpf => compute_abi::<bpf::BpfCallConv, _, _>(cx, self),
-            arch @ (Arch::SpirV | Arch::Alpha | Arch::Other(_)) => {
+            arch @ (Arch::SpirV | Arch::Other(_)) => {
                 panic!("no lowering implemented for {arch}")
             }
         }
