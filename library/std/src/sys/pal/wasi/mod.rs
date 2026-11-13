@@ -7,6 +7,7 @@
 use crate::io;
 
 pub mod conf;
+#[cfg(not(target_os = "web"))]
 pub mod stack_overflow;
 #[path = "../unix/time.rs"]
 pub mod time;
