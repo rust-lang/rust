@@ -40,6 +40,7 @@ use crate::ty::{
 #[cfg(test)]
 mod tests;
 
+pub mod alignment;
 pub mod basic_blocks;
 mod consts;
 pub mod coverage;
