@@ -256,9 +256,17 @@ pub enum GlobalAlloc<'tcx> {
     /// The alloc ID is used as a function pointer.
     Function { instance: Instance<'tcx> },
     /// This alloc ID points to a symbolic (not-reified) vtable.
-    /// We remember the full dyn type, not just the principal trait, so that
-    /// const-eval and Miri can detect UB due to invalid transmutes of
-    /// `dyn Trait` types.
+    ///
+    /// When the vtable is part of a program value, we remember the full dyn type, not just the
+    /// principal trait, so that const-eval and Miri can detect UB due to invalid transmutes
+    /// of `dyn Trait` types.
+    ///
+    /// The exception is vtables created via `VtblEntry::TraitVPtr`, which is used when there are
+    /// multiple supertraits with methods. The first supertrait is stored as a prefix of the
+    /// vtable, any subsequent supertraits that have methods get a `TraitVPtr` entry. For these
+    /// non-prefix supertraits we store only the principal trait. This is OK for Miri because such
+    /// vtables are not observable in the program, they are an artifact of how vtables with
+    /// multiple supertraits are represented.
     VTable(Ty<'tcx>, &'tcx ty::List<ty::PolyExistentialPredicate<'tcx>>),
     /// The alloc ID points to a "lazy" static variable that did not get computed (yet).
     /// This is also used to break the cycle in recursive statics.
