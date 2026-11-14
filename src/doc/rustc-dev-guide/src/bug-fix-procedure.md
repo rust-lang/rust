@@ -95,9 +95,9 @@ Adding a new future-compatibility warning can be done as follows.
 declare_lint! {
     pub YOUR_LINT_HERE,
     Warn,
-    "illegal use of foo bar baz"
+    "illegal use of foo bar baz",
     @future_incompatible = FutureIncompatibleInfo {
-        reason: fcw!(FutureReleaseError #1234) // your tracking issue here!
+        reason: fcw!(FutureReleaseError #1234), // your tracking issue here!
     },
 }
 
