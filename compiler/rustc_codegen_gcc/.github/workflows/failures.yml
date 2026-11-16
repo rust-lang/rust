@@ -52,7 +52,7 @@ jobs:
       timeout-minutes: 20
       run: |
         sudo apt-get update
-        sudo apt-get install ninja-build ripgrep
+        sudo apt-get install ninja-build
 
     - name: Install libgccjit12
       if: matrix.libgccjit_version.gcc == 'libgccjit12.so'
