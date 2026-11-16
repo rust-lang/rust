@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
-use std::fs::{File, read_to_string, remove_dir_all};
-use std::io::{BufRead, BufReader};
+use std::fs::{File, OpenOptions, read_to_string, remove_dir_all};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -74,6 +74,7 @@ struct TestArg {
     sysroot_features: Vec<String>,
     keep_lto_tests: bool,
     allow_test_failures: bool,
+    write_step_summary: bool,
 }
 
 impl TestArg {
@@ -110,6 +111,11 @@ impl TestArg {
                 "--allow-test-failures",
                 "Run every requested suite and succeed even if tests fail; build system errors still fail",
                 |obj| obj.allow_test_failures = true,
+            )
+            .with_flag(
+                "--write-step-summary",
+                "Append the `test result` lines to the file named by `GITHUB_STEP_SUMMARY`",
+                |obj| obj.write_step_summary = true,
             )
             .with_arg(
                 "--sysroot-features",
@@ -1421,7 +1427,7 @@ fn run_test_command(
     args: &TestArg,
 ) -> Result<(), String> {
     // Without capture, the output keeps the colours and progress display of a terminal.
-    if !args.allow_test_failures {
+    if !args.allow_test_failures && !args.write_step_summary {
         if let Err(error) = run_command_with_output_and_env(command, Some(rust_path), Some(env)) {
             // The failures themselves were already streamed to the console.
             eprintln!("{error}");
@@ -1432,6 +1438,9 @@ fn run_test_command(
 
     let (exit_status, output) =
         run_command_with_output_env_and_capture(command, Some(rust_path), Some(env))?;
+    if args.write_step_summary {
+        append_to_step_summary(&test_result_lines(&output))?;
+    }
     if let Err(error) = check_exit_status(command, Some(rust_path), exit_status, None, true) {
         eprintln!("{error}");
         return Err(classify_test_command_failure(&output));
@@ -1447,6 +1456,35 @@ fn classify_test_command_failure(output: &[u8]) -> String {
     } else {
         "the test command failed without any test suite reporting failures".to_string()
     }
+}
+
+fn test_result_lines(output: &[u8]) -> Vec<String> {
+    output
+        .split(|&byte| byte == b'\n')
+        .filter(|line| contains_bytes(line, b"test result"))
+        .map(|line| String::from_utf8_lossy(line).trim_end().to_string())
+        .collect()
+}
+
+fn step_summary_path() -> Result<PathBuf, String> {
+    match std::env::var_os("GITHUB_STEP_SUMMARY") {
+        Some(path) if !path.is_empty() => Ok(PathBuf::from(path)),
+        _ => Err("`--write-step-summary` requires `GITHUB_STEP_SUMMARY` to be set".to_string()),
+    }
+}
+
+fn append_to_step_summary(lines: &[String]) -> Result<(), String> {
+    let path = step_summary_path()?;
+    let mut summary = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&path)
+        .map_err(|error| format!("Failed to open `{}`: {error:?}", path.display()))?;
+    for line in lines {
+        writeln!(summary, "{line}")
+            .map_err(|error| format!("Failed to write to `{}`: {error:?}", path.display()))?;
+    }
+    Ok(())
 }
 
 fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
@@ -1607,6 +1645,10 @@ pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
         CliParsing::HelpDisplayed => return Ok(()),
     };
     let mut env: HashMap<String, String> = std::env::vars().collect();
+    // Fail before the tests run rather than after.
+    if args.write_step_summary {
+        step_summary_path()?;
+    }
 
     if !args.use_system_gcc {
         args.config_info.setup_gcc_path()?;
@@ -1708,6 +1750,24 @@ mod tests {
         let no_suite = b"error[E0425]: cannot find value `x` in this scope\n";
         assert_ne!(classify_test_command_failure(no_suite), TESTS_FAILED_ERROR);
         assert_ne!(classify_test_command_failure(b""), TESTS_FAILED_ERROR);
+    }
+
+    #[test]
+    fn test_test_result_lines() {
+        let output = b"running 2 tests\n\
+            test [ui] tests/ui/a.rs ... ok\n\
+            test [ui] tests/ui/\xFF.rs ... FAILED\n\
+            test result: FAILED. 1 passed; 1 failed; 0 ignored\r\n\
+            invalid \xFF byte in test result: ok. 3 passed\n\
+            Build completed unsuccessfully";
+        assert_eq!(
+            test_result_lines(output),
+            [
+                "test result: FAILED. 1 passed; 1 failed; 0 ignored",
+                "invalid \u{FFFD} byte in test result: ok. 3 passed",
+            ]
+        );
+        assert!(test_result_lines(b"").is_empty());
     }
 
     fn parse_test_arguments(arguments: &[&str]) -> TestArg {
