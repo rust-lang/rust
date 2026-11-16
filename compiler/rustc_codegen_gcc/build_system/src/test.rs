@@ -11,9 +11,10 @@ use crate::build;
 use crate::cli::{ArgsHandler, CliParsing};
 use crate::config::{Channel, ConfigInfo};
 use crate::utils::{
-    create_dir, get_sysroot_dir, get_toolchain, git_clone_root_dir, remove_file, run_command,
-    run_command_with_env, run_command_with_output, run_command_with_output_and_env,
-    run_command_with_output_and_env_no_err, setup_rustc_folder, split_args, walk_dir,
+    check_exit_status, create_dir, get_sysroot_dir, get_toolchain, git_clone_root_dir, remove_file,
+    run_command, run_command_with_env, run_command_with_output, run_command_with_output_and_env,
+    run_command_with_output_and_env_no_err, run_command_with_output_env_and_capture,
+    setup_rustc_folder, split_args, walk_dir,
 };
 
 /// Exit code of `y.sh test` when the tests ran and reported failures, as opposed to the build
@@ -1208,7 +1209,7 @@ where
         &"--bypass-ignore-backends",
     ];
 
-    run_test_command(&command, &rust_path, &env)
+    run_test_command(&command, &rust_path, &env, args)
 }
 
 /// Reads the list of tests at `list_path`, checking that each of them still exists in the rust
@@ -1409,7 +1410,7 @@ fn run_ui_tests(env: &Env, args: &TestArg) -> Result<(), String> {
         command.push(test_name);
     }
 
-    run_test_command(&command, &rust_path, &env)
+    run_test_command(&command, &rust_path, &env, args)
 }
 
 /// Runs the command that actually runs a test suite, mapping its failure to `TESTS_FAILED_ERROR`.
@@ -1417,13 +1418,39 @@ fn run_test_command(
     command: &[&dyn AsRef<OsStr>],
     rust_path: &Path,
     env: &Env,
+    args: &TestArg,
 ) -> Result<(), String> {
-    if let Err(error) = run_command_with_output_and_env(command, Some(rust_path), Some(env)) {
-        // The failures themselves were already streamed to the console.
+    // Without capture, the output keeps the colours and progress display of a terminal.
+    if !args.allow_test_failures {
+        if let Err(error) = run_command_with_output_and_env(command, Some(rust_path), Some(env)) {
+            // The failures themselves were already streamed to the console.
+            eprintln!("{error}");
+            return Err(TESTS_FAILED_ERROR.to_string());
+        }
+        return Ok(());
+    }
+
+    let (exit_status, output) =
+        run_command_with_output_env_and_capture(command, Some(rust_path), Some(env))?;
+    if let Err(error) = check_exit_status(command, Some(rust_path), exit_status, None, true) {
         eprintln!("{error}");
-        return Err(TESTS_FAILED_ERROR.to_string());
+        return Err(classify_test_command_failure(&output));
     }
     Ok(())
+}
+
+/// A failed test command counts as failed tests only if a suite reported failures: otherwise the
+/// tests could not be built or run, which `--allow-test-failures` must not hide.
+fn classify_test_command_failure(output: &[u8]) -> String {
+    if contains_bytes(output, b"test result: FAILED") {
+        TESTS_FAILED_ERROR.to_string()
+    } else {
+        "the test command failed without any test suite reporting failures".to_string()
+    }
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|window| window == needle)
 }
 
 fn retain_files_callback<'a>(
@@ -1664,6 +1691,23 @@ mod tests {
         assert_eq!(accept_test_failures(tests_failed(), true), Ok(()));
         assert_eq!(accept_test_failures(build_error(), false), build_error());
         assert_eq!(accept_test_failures(build_error(), true), build_error());
+    }
+
+    #[test]
+    fn test_classify_test_command_failure() {
+        let failed_suite = b"test [ui] tests/ui/a.rs ... FAILED\n\
+            test result: FAILED. 1 passed; 1 failed; 0 ignored\n";
+        assert_eq!(classify_test_command_failure(failed_suite), TESTS_FAILED_ERROR);
+
+        // `x.py` erroring after a suite that passed.
+        let passed_suite = b"test result: ok. 2 passed; 0 failed; 0 ignored\n\
+            Build completed unsuccessfully\n";
+        assert_ne!(classify_test_command_failure(passed_suite), TESTS_FAILED_ERROR);
+
+        // compiletest itself failing to build.
+        let no_suite = b"error[E0425]: cannot find value `x` in this scope\n";
+        assert_ne!(classify_test_command_failure(no_suite), TESTS_FAILED_ERROR);
+        assert_ne!(classify_test_command_failure(b""), TESTS_FAILED_ERROR);
     }
 
     fn parse_test_arguments(arguments: &[&str]) -> TestArg {

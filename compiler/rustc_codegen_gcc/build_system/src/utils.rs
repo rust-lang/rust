@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fmt::Debug;
-use std::fs;
-use std::io::{BufReader, Read};
+use std::io::{self, BufReader, Read, Write};
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Output, Stdio};
+use std::{fs, thread};
 
 fn exec_command(
     input: &[&dyn AsRef<OsStr>],
@@ -138,6 +138,54 @@ pub fn run_command_with_output_and_get_it(
         }
     }
     Ok((status, captured))
+}
+
+/// Runs a command, forwarding its stdout and stderr unchanged while keeping a copy of both.
+pub fn run_command_with_output_env_and_capture(
+    input: &[&dyn AsRef<OsStr>],
+    cwd: Option<&Path>,
+    env: Option<&HashMap<String, String>>,
+) -> Result<(ExitStatus, Vec<u8>), String> {
+    let mut child = get_command_inner(input, cwd, env)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| command_error(input, &cwd, e))?;
+
+    let stdout = child.stdout.take().expect("Failed to capture stdout");
+    let stderr = child.stderr.take().expect("Failed to capture stderr");
+    let stdout_thread = thread::spawn(move || forward_and_capture(stdout, io::stdout()));
+    let stderr_thread = thread::spawn(move || forward_and_capture(stderr, io::stderr()));
+    let stdout_result = stdout_thread.join().expect("stdout forwarding thread panicked");
+    let stderr_result = stderr_thread.join().expect("stderr forwarding thread panicked");
+    let mut captured = stdout_result.map_err(|e| command_error(input, &cwd, e))?;
+    captured.extend(stderr_result.map_err(|e| command_error(input, &cwd, e))?);
+
+    let status = child.wait().map_err(|e| command_error(input, &cwd, e))?;
+    #[cfg(unix)]
+    {
+        if let Some(signal) = status.signal() {
+            // In case the signal didn't kill the current process.
+            return Err(command_error(input, &cwd, format!("Process received signal {signal}")));
+        }
+    }
+    Ok((status, captured))
+}
+
+fn forward_and_capture(mut input: impl Read, mut output: impl Write) -> io::Result<Vec<u8>> {
+    let mut captured = Vec::new();
+    let mut buffer = [0; 8192];
+    loop {
+        let length = match input.read(&mut buffer) {
+            Ok(0) => return Ok(captured),
+            Ok(length) => length,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        output.write_all(&buffer[..length])?;
+        output.flush()?;
+        captured.extend_from_slice(&buffer[..length]);
+    }
 }
 
 pub fn run_command_with_output_and_env(
@@ -535,6 +583,19 @@ pub fn show_help_with_indent(mut commands: Vec<(String, &str)>, add_help: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_run_command_with_output_env_and_capture() {
+        let (exit_status, captured) = run_command_with_output_env_and_capture(
+            &[&"sh", &"-c", &"printf 'out\\377'; printf err >&2; exit 3"],
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(exit_status.code(), Some(3));
+        // Both streams are kept, as bytes since test output is not always UTF-8.
+        assert_eq!(captured, b"out\xFFerr");
+    }
 
     #[test]
     fn test_split_args() {
