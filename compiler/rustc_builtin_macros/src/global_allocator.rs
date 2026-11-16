@@ -101,7 +101,8 @@ fn allocator_fn(
     };
     let attrs = thin_vec![
         cx.attr_word(sym::rustc_std_internal_symbol, span),
-        cx.attr_word(alloc_attr, span)
+        cx.attr_word(alloc_attr, span),
+        cx.attr_nested_word(sym::allow, sym::unsafe_op_in_unsafe_fn, span),
     ];
     let item = cx.item(span, attrs, kind);
     cx.stmt_item(ty_span, item)
