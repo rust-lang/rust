@@ -80,7 +80,7 @@ jobs:
       run: |
         mkdir vm
         sudo mount debian-m68k.img vm
-        sudo cp $(which qemu-m68k) vm/usr/bin/qemu-m68k-static
+        sudo cp "$(which qemu-m68k)" vm/usr/bin/qemu-m68k-static
 
     - name: Build sample project with target defined as JSON spec
       run: |
@@ -115,9 +115,8 @@ jobs:
         cd tests/hello-world
         CARGO_PROFILE_DEV_LTO=no CG_RUSTFLAGS="-Clinker=m68k-unknown-linux-gnu-gcc" ../../y.sh cargo build --target m68k-unknown-linux-gnu
         sudo cp target/m68k-unknown-linux-gnu/debug/hello_world $vm_dir/home/
-        sudo chroot $vm_dir qemu-m68k-static /home/hello_world > hello_world_stdout
-        expected_output="40"
-        test $(cat hello_world_stdout) == $expected_output || (echo "Output differs. Actual output: $(cat hello_world_stdout)"; exit 1)
+        output=$(sudo chroot $vm_dir qemu-m68k-static /home/hello_world)
+        test "$output" == "40" || (echo "Output differs. Actual output: $output"; exit 1)
 
   # Summary job for the merge queue.
   # ALL THE PREVIOUS JOBS NEED TO BE ADDED TO THE `needs` SECTION OF THIS JOB!
