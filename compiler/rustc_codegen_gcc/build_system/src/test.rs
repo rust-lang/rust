@@ -1215,7 +1215,7 @@ where
         &"--bypass-ignore-backends",
     ];
 
-    run_test_command(&command, &rust_path, &env, args)
+    run_test_command(&command, &rust_path, &env, args, run_error_pattern_test)
 }
 
 /// Reads the list of tests at `list_path`, checking that each of them still exists in the rust
@@ -1416,18 +1416,21 @@ fn run_ui_tests(env: &Env, args: &TestArg) -> Result<(), String> {
         command.push(test_name);
     }
 
-    run_test_command(&command, &rust_path, &env, args)
+    run_test_command(&command, &rust_path, &env, args, false)
 }
 
 /// Runs the command that actually runs a test suite, mapping its failure to `TESTS_FAILED_ERROR`.
+/// With `check_for_ice`, an internal compiler error in the output is a distinct error, so that
+/// `--allow-test-failures` never accepts it.
 fn run_test_command(
     command: &[&dyn AsRef<OsStr>],
     rust_path: &Path,
     env: &Env,
     args: &TestArg,
+    check_for_ice: bool,
 ) -> Result<(), String> {
     // Without capture, the output keeps the colours and progress display of a terminal.
-    if !args.allow_test_failures && !args.write_step_summary {
+    if !args.allow_test_failures && !args.write_step_summary && !check_for_ice {
         if let Err(error) = run_command_with_output_and_env(command, Some(rust_path), Some(env)) {
             // The failures themselves were already streamed to the console.
             eprintln!("{error}");
@@ -1440,6 +1443,11 @@ fn run_test_command(
         run_command_with_output_env_and_capture(command, Some(rust_path), Some(env))?;
     if args.write_step_summary {
         append_to_step_summary(&test_result_lines(&output))?;
+    }
+    if check_for_ice && contains_internal_compiler_error(&output) {
+        return Err("the output contains `the compiler unexpectedly panicked`: \
+            a test hit an internal compiler error"
+            .to_string());
     }
     if let Err(error) = check_exit_status(command, Some(rust_path), exit_status, None, true) {
         eprintln!("{error}");
@@ -1456,6 +1464,10 @@ fn classify_test_command_failure(output: &[u8]) -> String {
     } else {
         "the test command failed without any test suite reporting failures".to_string()
     }
+}
+
+fn contains_internal_compiler_error(output: &[u8]) -> bool {
+    contains_bytes(output, b"the compiler unexpectedly panicked")
 }
 
 fn test_result_lines(output: &[u8]) -> Vec<String> {
@@ -1750,6 +1762,15 @@ mod tests {
         let no_suite = b"error[E0425]: cannot find value `x` in this scope\n";
         assert_ne!(classify_test_command_failure(no_suite), TESTS_FAILED_ERROR);
         assert_ne!(classify_test_command_failure(b""), TESTS_FAILED_ERROR);
+    }
+
+    #[test]
+    fn test_contains_internal_compiler_error() {
+        let ice = b"error: the compiler unexpectedly panicked. this is a bug.\n\
+            note: we would appreciate a bug report";
+        assert!(contains_internal_compiler_error(ice));
+        assert!(!contains_internal_compiler_error(b"error[E0308]: mismatched types\n"));
+        assert!(!contains_internal_compiler_error(b""));
     }
 
     #[test]
