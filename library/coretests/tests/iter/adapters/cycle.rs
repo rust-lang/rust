@@ -76,7 +76,7 @@ fn test_cycle_fused() {
     });
     let mut fused = iter.cycle().fuse();
     assert!(fused.next().is_none());
-    assert_eq!(fused.next(), Some("some"));
-    assert_eq!(fused.next(), Some("some"));
-    assert_eq!(fused.next(), Some("some"));
+    assert!(fused.next().is_none());
+    assert!(fused.next().is_none());
+    assert!(fused.next().is_none());
 }
