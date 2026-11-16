@@ -72,6 +72,7 @@ struct TestArg {
     config_info: ConfigInfo,
     sysroot_features: Vec<String>,
     keep_lto_tests: bool,
+    allow_test_failures: bool,
 }
 
 impl TestArg {
@@ -104,6 +105,11 @@ impl TestArg {
             .with_flag("--keep-lto-tests", "If used, the lto tests will be kept", |obj| {
                 obj.keep_lto_tests = true;
             })
+            .with_flag(
+                "--allow-test-failures",
+                "Run every requested suite and succeed even if tests fail; build system errors still fail",
+                |obj| obj.allow_test_failures = true,
+            )
             .with_arg(
                 "--sysroot-features",
                 "Add a new feature to be used when building the sysroot",
@@ -1587,16 +1593,41 @@ pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
 
     args.config_info.setup(&mut env, args.use_system_gcc, true)?;
 
-    if args.runners.is_empty() {
-        run_all(&env, &args)?;
-    } else {
-        let runners = get_runners();
-        for runner in args.runners.iter() {
-            runners.get(runner.as_str()).unwrap().1(&env, &args)?;
+    let result =
+        if args.runners.is_empty() { run_all(&env, &args) } else { run_runners(&env, &args) };
+    accept_test_failures(result, args.allow_test_failures)
+}
+
+/// Runs the requested runners in command-line order. With `--allow-test-failures`, a runner whose
+/// tests failed does not stop the following ones; a build system error always does.
+fn run_runners(env: &Env, args: &TestArg) -> Result<(), String> {
+    let runners = get_runners();
+    let mut result = Ok(());
+    for runner in args.runners.iter() {
+        let runner_result = runners.get(runner.as_str()).unwrap().1(env, args);
+        result = combine_test_results([result, runner_result]);
+        match result {
+            Err(ref error) if args.allow_test_failures && error == TESTS_FAILED_ERROR => {}
+            Err(_) => break,
+            Ok(()) => {}
         }
     }
+    result
+}
 
-    Ok(())
+fn accept_test_failures(
+    result: Result<(), String>,
+    allow_test_failures: bool,
+) -> Result<(), String> {
+    match result {
+        Err(error) if allow_test_failures && error == TESTS_FAILED_ERROR => {
+            println!(
+                "The test suites reported failures, accepted because of `--allow-test-failures`"
+            );
+            Ok(())
+        }
+        result => result,
+    }
 }
 
 #[cfg(test)]
@@ -1620,6 +1651,45 @@ mod tests {
         // A build system error wins, whichever suite reported it.
         assert_eq!(combine_test_results([tests_failed(), build_error()]), build_error());
         assert_eq!(combine_test_results([build_error(), tests_failed()]), build_error());
+    }
+
+    #[test]
+    fn test_accept_test_failures() {
+        let tests_failed = || Err(TESTS_FAILED_ERROR.to_string());
+        let build_error = || Err("could not clone rust".to_string());
+
+        assert_eq!(accept_test_failures(Ok(()), false), Ok(()));
+        assert_eq!(accept_test_failures(Ok(()), true), Ok(()));
+        assert_eq!(accept_test_failures(tests_failed(), false), tests_failed());
+        assert_eq!(accept_test_failures(tests_failed(), true), Ok(()));
+        assert_eq!(accept_test_failures(build_error(), false), build_error());
+        assert_eq!(accept_test_failures(build_error(), true), build_error());
+    }
+
+    fn parse_test_arguments(arguments: &[&str]) -> TestArg {
+        match TestArg::new(arguments.iter().map(|argument| argument.to_string())).unwrap() {
+            CliParsing::Parsed(test_arg) => test_arg,
+            CliParsing::HelpDisplayed => panic!("`--help` was not passed"),
+        }
+    }
+
+    // CI relies on it to run `--std-tests` right after `--build-sysroot`, before the long suites.
+    #[test]
+    fn test_runners_keep_command_line_order() {
+        let test_arg = parse_test_arguments(&[
+            "--release",
+            "--clean",
+            "--build-sysroot",
+            "--std-tests",
+            "--test-failing-rustc",
+            "--allow-test-failures",
+        ]);
+        assert_eq!(
+            test_arg.runners,
+            ["--clean", "--build-sysroot", "--std-tests", "--test-failing-rustc"]
+        );
+        assert!(test_arg.allow_test_failures);
+        assert!(!parse_test_arguments(&["--std-tests"]).allow_test_failures);
     }
 
     #[test]
