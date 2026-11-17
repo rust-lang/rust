@@ -5,18 +5,18 @@ LL |     1_usize.method();
    |             ^^^^^^ multiple `method` found
    |
 note: candidate #1 is defined in an impl of the trait `Bar` for the type `usize`
-  --> $DIR/method-ambig-two-traits-with-default-method.rs:6:13
+  --> $DIR/method-ambig-two-traits-with-default-method.rs:6:16
    |
 LL | trait Bar { fn method(&self) {} }
-   |             ^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+   |                ^^^^^^ the associated item is provided by the trait here
 ...
 LL | impl Bar for usize {}
    | ------------------ the trait is implemented for the type here
 note: candidate #2 is defined in an impl of the trait `Foo` for the type `usize`
-  --> $DIR/method-ambig-two-traits-with-default-method.rs:5:13
+  --> $DIR/method-ambig-two-traits-with-default-method.rs:5:16
    |
 LL | trait Foo { fn method(&self) {} }
-   |             ^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+   |                ^^^^^^ the associated item is provided by the trait here
 ...
 LL | impl Foo for usize {}
    | ------------------ the trait is implemented for the type here

@@ -5,20 +5,20 @@ LL |     ().hello();
    |        ^^^^^ multiple `hello` found
    |
 note: candidate #1 is defined in an impl of the trait `A` for the type `T`
-  --> $DIR/no-common-ancestor.rs:7:5
+  --> $DIR/no-common-ancestor.rs:7:8
    |
 LL | trait A {
 LL |     fn hello(&self) -> &'static str {
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+   |        ^^^^^ the associated item is provided by the trait here
 ...
 LL | impl<T> A for T {
    | --------------- the trait is implemented for the type here
 note: candidate #2 is defined in an impl of the trait `B` for the type `T`
-  --> $DIR/no-common-ancestor.rs:19:5
+  --> $DIR/no-common-ancestor.rs:19:8
    |
 LL | trait B {
 LL |     fn hello(&self) -> &'static str {
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+   |        ^^^^^ the associated item is provided by the trait here
 ...
 LL | impl<T> B for T {
    | --------------- the trait is implemented for the type here
@@ -63,19 +63,19 @@ LL |     let _ = T::CONST;
    |                ^^^^^ multiple `CONST` found
    |
 note: candidate #1 is defined in the trait `A`
-  --> $DIR/no-common-ancestor.rs:11:5
+  --> $DIR/no-common-ancestor.rs:11:11
    |
 LL | trait A {
 ...
 LL |     const CONST: i32;
-   |     ^^^^^^^^^^^^^^^^
+   |           ^^^^^
 note: candidate #2 is defined in the trait `B`
-  --> $DIR/no-common-ancestor.rs:23:5
+  --> $DIR/no-common-ancestor.rs:23:11
    |
 LL | trait B {
 ...
 LL |     const CONST: i32;
-   |     ^^^^^^^^^^^^^^^^
+   |           ^^^^^
 help: use fully-qualified syntax to disambiguate
    |
 LL -     let _ = T::CONST;
