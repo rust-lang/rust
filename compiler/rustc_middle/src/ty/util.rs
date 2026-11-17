@@ -33,7 +33,7 @@ use crate::ty::{
     TypeFolder, TypeSuperFoldable, TypeVisitableExt, Unnormalized,
 };
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Discr<'tcx> {
     /// Bit representation of the discriminant (e.g., `-1i8` is `0xFF_u128`).
     pub val: u128,
