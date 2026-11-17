@@ -5,22 +5,22 @@ LL |     S::foo(&s);
    |        ^^^ multiple `foo` found
    |
 note: candidate #1 is defined in an impl of the trait `A` for the type `T`
-  --> $DIR/disambiguate-multiple-trait.rs:7:5
+  --> $DIR/disambiguate-multiple-trait.rs:7:8
    |
 LL | trait A {
 ...
 LL |     fn foo(&self) {}
-   |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
+   |        ^^^ the associated item is provided by the trait here
 ...
 LL | impl<T: std::fmt::Debug> A for T {}
    | -------------------------------- the trait is implemented for the type here
 note: candidate #2 is defined in an impl of the trait `B` for the type `T`
-  --> $DIR/disambiguate-multiple-trait.rs:15:5
+  --> $DIR/disambiguate-multiple-trait.rs:15:8
    |
 LL | trait B {
 ...
 LL |     fn foo(&self) {}
-   |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
+   |        ^^^ the associated item is provided by the trait here
 ...
 LL | impl<T: std::fmt::Debug> B for T {}
    | -------------------------------- the trait is implemented for the type here
@@ -40,22 +40,22 @@ LL |     let _ = S::CONST;
    |                ^^^^^ multiple `CONST` found
    |
 note: candidate #1 is defined in an impl of the trait `A` for the type `T`
-  --> $DIR/disambiguate-multiple-trait.rs:5:5
+  --> $DIR/disambiguate-multiple-trait.rs:5:11
    |
 LL | trait A {
 LL |     type Type = ();
 LL |     const CONST: usize = 1;
-   |     ^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+   |           ^^^^^ the associated item is provided by the trait here
 ...
 LL | impl<T: std::fmt::Debug> A for T {}
    | -------------------------------- the trait is implemented for the type here
 note: candidate #2 is defined in an impl of the trait `B` for the type `T`
-  --> $DIR/disambiguate-multiple-trait.rs:13:5
+  --> $DIR/disambiguate-multiple-trait.rs:13:11
    |
 LL | trait B {
 LL |     type Type = ();
 LL |     const CONST: usize = 2;
-   |     ^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+   |           ^^^^^ the associated item is provided by the trait here
 ...
 LL | impl<T: std::fmt::Debug> B for T {}
    | -------------------------------- the trait is implemented for the type here

@@ -5,20 +5,20 @@ LL |     r#fn {}.r#struct();
    |             ^^^^^^^^ multiple `r#struct` found
    |
 note: candidate #1 is defined in an impl of the trait `async` for the type `r#fn`
-  --> $DIR/issue-65634-raw-ident-suggestion.rs:8:5
+  --> $DIR/issue-65634-raw-ident-suggestion.rs:8:8
    |
 LL | trait r#async {
 LL |     fn r#struct(&self) {
-   |     ^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+   |        ^^^^^^^^ the associated item is provided by the trait here
 ...
 LL | impl r#async for r#fn {}
    | --------------------- the trait is implemented for the type here
 note: candidate #2 is defined in an impl of the trait `await` for the type `r#fn`
-  --> $DIR/issue-65634-raw-ident-suggestion.rs:14:5
+  --> $DIR/issue-65634-raw-ident-suggestion.rs:14:8
    |
 LL | trait r#await {
 LL |     fn r#struct(&self) {
-   |     ^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+   |        ^^^^^^^^ the associated item is provided by the trait here
 ...
 LL | impl r#await for r#fn {}
    | --------------------- the trait is implemented for the type here
