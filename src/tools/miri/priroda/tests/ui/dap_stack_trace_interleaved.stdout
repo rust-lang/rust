@@ -22,7 +22,7 @@ Content-Length: {CONTENT_LENGTH}
 
 {"seq":11,"type":"response","request_seq":8,"success":true,"command":"scopes","body":{"scopes":[{"name":"Locals (not available for this frame)","variablesReference":0,"expensive":false}]},"error":null}Content-Length: {CONTENT_LENGTH}
 
-{"seq":12,"type":"response","request_seq":9,"success":false,"message":"unknown frameId","error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":12,"type":"response","request_seq":9,"success":false,"message":"unknown frameId","command":"scopes","body":{"scopes":[]},"error":null}Content-Length: {CONTENT_LENGTH}
 
 {"seq":13,"type":"response","request_seq":10,"success":true,"command":"disconnect","error":null}Content-Length: {CONTENT_LENGTH}
 

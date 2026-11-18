@@ -30,7 +30,7 @@ Content-Length: {CONTENT_LENGTH}
 
 {"seq":15,"type":"response","request_seq":11,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":1,"name":"recur","source":{"name":"dap_stack_trace_recursive.rs","path":"{MANIFEST_DIR}/tests/ui/dap_stack_trace_recursive.rs","sourceReference":0},"line":8,"column":24},{"id":2,"name":"recur","source":{"name":"dap_stack_trace_recursive.rs","path":"{MANIFEST_DIR}/tests/ui/dap_stack_trace_recursive.rs","sourceReference":0},"line":8,"column":9},{"id":3,"name":"main","source":{"name":"dap_stack_trace_recursive.rs","path":"{MANIFEST_DIR}/tests/ui/dap_stack_trace_recursive.rs","sourceReference":0},"line":13,"column":5}],"totalFrames":3},"error":null}Content-Length: {CONTENT_LENGTH}
 
-{"seq":16,"type":"response","request_seq":12,"success":false,"message":"unknown frameId","error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":16,"type":"response","request_seq":12,"success":false,"message":"unknown frameId","command":"scopes","body":{"scopes":[]},"error":null}Content-Length: {CONTENT_LENGTH}
 
 {"seq":17,"type":"response","request_seq":13,"success":true,"command":"scopes","body":{"scopes":[{"name":"Locals (not available for this frame)","variablesReference":0,"expensive":false}]},"error":null}Content-Length: {CONTENT_LENGTH}
 
@@ -40,7 +40,7 @@ Content-Length: {CONTENT_LENGTH}
 
 {"seq":20,"type":"response","request_seq":15,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":1,"name":"recur","source":{"name":"dap_stack_trace_recursive.rs","path":"{MANIFEST_DIR}/tests/ui/dap_stack_trace_recursive.rs","sourceReference":0},"line":8,"column":24},{"id":2,"name":"main","source":{"name":"dap_stack_trace_recursive.rs","path":"{MANIFEST_DIR}/tests/ui/dap_stack_trace_recursive.rs","sourceReference":0},"line":13,"column":5}],"totalFrames":2},"error":null}Content-Length: {CONTENT_LENGTH}
 
-{"seq":21,"type":"response","request_seq":16,"success":false,"message":"unknown frameId","error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":21,"type":"response","request_seq":16,"success":false,"message":"unknown frameId","command":"scopes","body":{"scopes":[]},"error":null}Content-Length: {CONTENT_LENGTH}
 
 {"seq":22,"type":"response","request_seq":17,"success":true,"command":"disconnect","error":null}Content-Length: {CONTENT_LENGTH}
 

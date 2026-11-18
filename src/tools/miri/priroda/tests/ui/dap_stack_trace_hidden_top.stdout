@@ -18,9 +18,9 @@ Content-Length: {CONTENT_LENGTH}
 
 {"seq":9,"type":"response","request_seq":6,"success":true,"command":"scopes","body":{"scopes":[{"name":"Locals (not available for this frame)","variablesReference":0,"expensive":false}]},"error":null}Content-Length: {CONTENT_LENGTH}
 
-{"seq":10,"type":"response","request_seq":7,"success":false,"message":"unknown frameId","error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":10,"type":"response","request_seq":7,"success":false,"message":"unknown frameId","command":"scopes","body":{"scopes":[]},"error":null}Content-Length: {CONTENT_LENGTH}
 
-{"seq":11,"type":"response","request_seq":8,"success":false,"message":"unknown variablesReference","error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":11,"type":"response","request_seq":8,"success":false,"message":"unknown variablesReference","command":"variables","body":{"variables":[]},"error":null}Content-Length: {CONTENT_LENGTH}
 
 {"seq":12,"type":"response","request_seq":9,"success":true,"command":"disconnect","error":null}Content-Length: {CONTENT_LENGTH}
 

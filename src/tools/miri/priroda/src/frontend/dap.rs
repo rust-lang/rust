@@ -5,8 +5,8 @@ use emmy_dap_types::errors::ServerError;
 use emmy_dap_types::prelude::events::{ExitedEventBody, StoppedEventBody};
 use emmy_dap_types::prelude::requests::{InitializeArguments, SetBreakpointsArguments};
 use emmy_dap_types::prelude::responses::{
-    ContinueResponse, ScopesResponse, SetBreakpointsResponse, StackTraceResponse, ThreadsResponse,
-    VariablesResponse,
+    ContinueResponse, Response, ScopesResponse, SetBreakpointsResponse, StackTraceResponse,
+    ThreadsResponse, VariablesResponse,
 };
 use emmy_dap_types::prelude::types::{
     Breakpoint as DapBreakpoint, Capabilities, Scope, ScopePresentationhint, Source, StackFrame,
@@ -220,7 +220,7 @@ impl<R: Read, W: Write> DapSession<R, W> {
                 Ok(s) => {
                     let response = match s.response {
                         HandlerResponse::Success(body) => request.success(body),
-                        HandlerResponse::Error(message) => request.error(&message),
+                        HandlerResponse::Error(message) => Self::error_response(request, &message),
                     };
                     self.server.respond(response)?;
                     if let Some(st) = s.state {
@@ -234,7 +234,7 @@ impl<R: Read, W: Write> DapSession<R, W> {
                     }
                 }
                 Err(msg) => {
-                    self.server.respond(request.error(msg))?;
+                    self.server.respond(Self::error_response(request, msg))?;
                 }
             }
         }
@@ -732,6 +732,75 @@ impl<R: Read, W: Write> DapSession<R, W> {
             });
         }
         Ok(())
+    }
+
+    fn error_response(request: Request, message: &str) -> Response {
+        match Self::error_body(&request.command) {
+            Some(body) => request.error_with_body(message, body),
+            None => request.error(message),
+        }
+    }
+
+    /// Return an empty typed body so `emmy_dap_types` populates `command` on error
+    /// responses. `emmy_dap_types` derives `command` from the response body (leaving
+    /// body-bearing requests unnamed and mapping `restart` to `next`) and cannot
+    /// represent `ErrorResponse.body.error`; `success` remains `false`.
+    fn error_body(command: &Command) -> Option<ResponseBody> {
+        match command {
+            Command::Initialize(_) => Some(ResponseBody::Initialize(Capabilities::default())),
+            Command::Threads =>
+                Some(ResponseBody::Threads(ThreadsResponse { threads: Vec::new() })),
+            Command::StackTrace(_) =>
+                Some(ResponseBody::StackTrace(StackTraceResponse {
+                    stack_frames: Vec::new(),
+                    total_frames: None,
+                })),
+            Command::Scopes(_) => Some(ResponseBody::Scopes(ScopesResponse { scopes: Vec::new() })),
+            Command::Variables(_) =>
+                Some(ResponseBody::Variables(VariablesResponse { variables: Vec::new() })),
+            Command::SetBreakpoints(_) =>
+                Some(ResponseBody::SetBreakpoints(SetBreakpointsResponse {
+                    breakpoints: Vec::new(),
+                })),
+            Command::Continue(_) =>
+                Some(ResponseBody::Continue(ContinueResponse { all_threads_continued: None })),
+            // `emmy_dap_types` maps `restart` errors to `command: "next"`.
+            Command::Restart(_) => Some(ResponseBody::Restart),
+            Command::Launch(_)
+            | Command::Attach(_)
+            | Command::ConfigurationDone
+            | Command::Next(_)
+            | Command::StepIn(_)
+            | Command::StepOut(_)
+            | Command::Disconnect(_)
+            | Command::BreakpointLocations(_)
+            | Command::Cancel(_)
+            | Command::Completions(_)
+            | Command::DataBreakpointInfo(_)
+            | Command::Disassemble(_)
+            | Command::Evaluate(_)
+            | Command::ExceptionInfo(_)
+            | Command::Goto(_)
+            | Command::GotoTargets(_)
+            | Command::LoadedSources
+            | Command::Modules(_)
+            | Command::Pause(_)
+            | Command::ReadMemory(_)
+            | Command::RestartFrame(_)
+            | Command::ReverseContinue(_)
+            | Command::SetDataBreakpoints(_)
+            | Command::SetExceptionBreakpoints(_)
+            | Command::SetExpression(_)
+            | Command::SetFunctionBreakpoints(_)
+            | Command::SetInstructionBreakpoints(_)
+            | Command::SetVariable(_)
+            | Command::Source(_)
+            | Command::StepBack(_)
+            | Command::StepInTargets(_)
+            | Command::Terminate(_)
+            | Command::TerminateThreads(_)
+            | Command::WriteMemory(_) => None,
+        }
     }
 
     fn require_stopped(&self) -> Result<(), &'static str> {

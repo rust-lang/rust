@@ -6,7 +6,7 @@ Content-Length: {CONTENT_LENGTH}
 
 {"seq":3,"type":"response","request_seq":2,"success":true,"command":"setBreakpoints","body":{"breakpoints":[{"verified":true,"source":{"path":"tests/ui/dap_breakpoints_preserved_on_reject.rs"},"line":7}]},"error":null}Content-Length: {CONTENT_LENGTH}
 
-{"seq":4,"type":"response","request_seq":3,"success":false,"message":"invalid breakpoint column","error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":4,"type":"response","request_seq":3,"success":false,"message":"invalid breakpoint column","command":"setBreakpoints","body":{"breakpoints":[]},"error":null}Content-Length: {CONTENT_LENGTH}
 
 {"seq":5,"type":"response","request_seq":4,"success":true,"command":"launch","error":null}Content-Length: {CONTENT_LENGTH}
 

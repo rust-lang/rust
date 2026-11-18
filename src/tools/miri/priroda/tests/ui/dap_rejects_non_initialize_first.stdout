@@ -1,5 +1,5 @@
 Content-Length: {CONTENT_LENGTH}
 
-{"seq":1,"type":"response","request_seq":1,"success":false,"message":"initialize must be sent first","error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":1,"type":"response","request_seq":1,"success":false,"message":"initialize must be sent first","command":"threads","body":{"threads":[]},"error":null}Content-Length: {CONTENT_LENGTH}
 
 {"seq":2,"type":"response","request_seq":2,"success":false,"message":"initialize must be sent first","command":"next","error":null}
