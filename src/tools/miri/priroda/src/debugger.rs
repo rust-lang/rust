@@ -292,6 +292,22 @@ impl<'tcx> PrirodaContext<'tcx> {
         interp_ok(())
     }
 
+    /// Replace all breakpoints for `path` (an empty iterator clears the file).
+    /// Shares `set_breakpoint`'s table, so any validation added there applies here too.
+    pub(super) fn replace_breakpoints(
+        &mut self,
+        path: PathBuf,
+        lines: impl IntoIterator<Item = usize>,
+    ) {
+        let path = normalize_path(path);
+        let lines: FxHashSet<usize> = lines.into_iter().collect();
+        if lines.is_empty() {
+            self.breakpoints.remove(&path);
+        } else {
+            self.breakpoints.insert(path, lines);
+        }
+    }
+
     pub(super) fn set_breakpoint(&mut self, path: PathBuf, line: usize) -> BreakpointSetResult {
         // FIXME: validate breakpoints here so every frontend gets the same behavior.
         // Reject empty paths, missing files, directories, and line 0. Decide whether

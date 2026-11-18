@@ -127,6 +127,15 @@ impl Coordinates {
         Self::to_client(column, self.columns_start_at_1)
     }
 
+    /// Convert a client column to 1-based, or `None` if out of range.
+    fn column_from_client(self, column: i64) -> Option<usize> {
+        let column = if self.columns_start_at_1 { column } else { column.checked_add(1)? };
+        if column < 1 {
+            return None;
+        }
+        usize::try_from(column).ok()
+    }
+
     /// Convert a client line to 1-based, or `None` if out of range.
     fn line_from_client(self, line: i64) -> Option<usize> {
         let line = if self.lines_start_at_1 { line } else { line.checked_add(1)? };
@@ -631,31 +640,46 @@ impl<R: Read, W: Write> DapSession<R, W> {
         };
 
         let path = std::path::PathBuf::from(path_str);
+        // Reject the deprecated `lines`-only form; if `breakpoints` is present (including
+        // `[]` to clear), ignore any deprecated `lines` mirror beside it.
+        #[allow(deprecated)]
+        let deprecated_lines_only = args.breakpoints.is_none() && args.lines.is_some();
+        if deprecated_lines_only {
+            return Err("the deprecated lines[] form is not supported");
+        }
         let mut breakpoints = Vec::new();
+        // Validate all entries before mutating state so a rejected request preserves existing breakpoints.
+        let mut lines = Vec::new();
         if let Some(ref req_bps) = args.breakpoints {
-            // Validate every line before registering any, so a rejected request does
-            // not leave the breakpoints it already accepted behind.
-            let lines = req_bps
-                .iter()
-                .map(|req_bp| {
-                    self.coordinates.line_from_client(req_bp.line).ok_or("invalid breakpoint line")
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            for (req_bp, line) in req_bps.iter().zip(lines) {
-                session.set_breakpoint(path.clone(), line);
-                breakpoints.push(DapBreakpoint {
-                    verified: true,
-                    message: None,
-                    source: Some(args.source.clone()),
-                    line: Some(self.coordinates.line_to_client(line)),
-                    column: req_bp.column,
-                    end_line: None,
-                    end_column: None,
-                    id: None,
-                    instruction_reference: None,
-                    offset: None,
-                });
+            for req_bp in req_bps {
+                let line = self
+                    .coordinates
+                    .line_from_client(req_bp.line)
+                    .ok_or("invalid breakpoint line")?;
+                if let Some(column) = req_bp.column {
+                    self.coordinates
+                        .column_from_client(column)
+                        .ok_or("invalid breakpoint column")?;
+                }
+                lines.push(line);
             }
+        }
+        // Empty or omitted `breakpoints` clears the source's breakpoints (omitted is an adapter choice).
+        session.replace_breakpoints(path, lines.iter().copied());
+        for line in &lines {
+            breakpoints.push(DapBreakpoint {
+                verified: true,
+                message: None,
+                source: Some(args.source.clone()),
+                line: Some(self.coordinates.line_to_client(*line)),
+                // Breakpoints are line-only; don't echo an unresolved column.
+                column: None,
+                end_line: None,
+                end_column: None,
+                id: None,
+                instruction_reference: None,
+                offset: None,
+            });
         }
 
         Ok(HandlerSuccess {

@@ -1,8 +1,8 @@
 Content-Length: 131
 
-{"seq":1,"type":"request","command":"initialize","arguments":{"adapterID":"priroda","linesStartAt1":false,"columnsStartAt1":false}}Content-Length: 164
+{"seq":1,"type":"request","command":"initialize","arguments":{"adapterID":"priroda","linesStartAt1":false,"columnsStartAt1":false}}Content-Length: 175
 
-{"seq":2,"type":"request","command":"setBreakpoints","arguments":{"source":{"path":"tests/ui/dap_coordinates_zero_based_breakpoint.rs"},"breakpoints":[{"line":6}]}}Content-Length: 60
+{"seq":2,"type":"request","command":"setBreakpoints","arguments":{"source":{"path":"tests/ui/dap_coordinates_zero_based_breakpoint.rs"},"breakpoints":[{"line":6,"column":0}]}}Content-Length: 60
 
 {"seq":3,"type":"request","command":"launch","arguments":{}}Content-Length: 56
 

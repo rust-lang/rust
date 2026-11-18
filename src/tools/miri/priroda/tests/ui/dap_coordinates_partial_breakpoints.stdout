@@ -4,7 +4,7 @@ Content-Length: {CONTENT_LENGTH}
 
 {"seq":2,"type":"event","event":"initialized"}Content-Length: {CONTENT_LENGTH}
 
-{"seq":3,"type":"response","request_seq":2,"success":false,"message":"invalid breakpoint line","error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":3,"type":"response","request_seq":2,"success":false,"message":"invalid breakpoint column","error":null}Content-Length: {CONTENT_LENGTH}
 
 {"seq":4,"type":"response","request_seq":3,"success":true,"command":"launch","error":null}Content-Length: {CONTENT_LENGTH}
 

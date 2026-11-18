@@ -6,9 +6,9 @@ Content-Length: {CONTENT_LENGTH}
 
 {"seq":3,"type":"response","request_seq":2,"success":true,"command":"setBreakpoints","body":{"breakpoints":[{"verified":true,"source":{"path":"tests/ui/dap_breakpoints_deprecated_lines.rs"},"line":7}]},"error":null}Content-Length: {CONTENT_LENGTH}
 
-{"seq":4,"type":"response","request_seq":3,"success":true,"command":"setBreakpoints","body":{"breakpoints":[]},"error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":4,"type":"response","request_seq":3,"success":false,"message":"the deprecated lines[] form is not supported","error":null}Content-Length: {CONTENT_LENGTH}
 
-{"seq":5,"type":"response","request_seq":4,"success":true,"command":"setBreakpoints","body":{"breakpoints":[]},"error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":5,"type":"response","request_seq":4,"success":false,"message":"the deprecated lines[] form is not supported","error":null}Content-Length: {CONTENT_LENGTH}
 
 {"seq":6,"type":"response","request_seq":5,"success":true,"command":"launch","error":null}Content-Length: {CONTENT_LENGTH}
 
@@ -28,8 +28,6 @@ Content-Length: {CONTENT_LENGTH}
 
 {"seq":14,"type":"response","request_seq":11,"success":true,"command":"continue","body":{"allThreadsContinued":true},"error":null}Content-Length: {CONTENT_LENGTH}
 
-{"seq":15,"type":"event","event":"stopped","body":{"reason":"breakpoint","description":null,"threadId":1,"preserveFocusHint":null,"text":null,"allThreadsStopped":true,"hitBreakpointIds":null}}Content-Length: {CONTENT_LENGTH}
+{"seq":15,"type":"event","event":"exited","body":{"exitCode":0}}Content-Length: {CONTENT_LENGTH}
 
-{"seq":16,"type":"response","request_seq":12,"success":true,"command":"disconnect","error":null}Content-Length: {CONTENT_LENGTH}
-
-{"seq":17,"type":"event","event":"terminated","body":null}
+{"seq":16,"type":"event","event":"terminated","body":null}

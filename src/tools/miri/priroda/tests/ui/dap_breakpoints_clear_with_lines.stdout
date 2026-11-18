@@ -22,4 +22,6 @@ Content-Length: {CONTENT_LENGTH}
 
 {"seq":11,"type":"response","request_seq":8,"success":true,"command":"continue","body":{"allThreadsContinued":true},"error":null}Content-Length: {CONTENT_LENGTH}
 
-{"seq":12,"type":"event","event":"stopped","body":{"reason":"breakpoint","description":null,"threadId":1,"preserveFocusHint":null,"text":null,"allThreadsStopped":true,"hitBreakpointIds":null}}
+{"seq":12,"type":"event","event":"exited","body":{"exitCode":0}}Content-Length: {CONTENT_LENGTH}
+
+{"seq":13,"type":"event","event":"terminated","body":null}
