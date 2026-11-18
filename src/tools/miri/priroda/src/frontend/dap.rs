@@ -10,18 +10,17 @@ use emmy_dap_types::prelude::responses::{
 };
 use emmy_dap_types::prelude::types::{
     Breakpoint as DapBreakpoint, Capabilities, Scope, ScopePresentationhint, Source, StackFrame,
-    StoppedEventReason, Thread, Variable,
+    StackFramePresentationhint, StoppedEventReason, Thread, Variable,
 };
 use emmy_dap_types::prelude::{Command, Event, Request, ResponseBody, Server};
 use miri::{InterpErrorInfo, InterpErrorKind, InterpResult, TerminationInfo};
 use rustc_span::bug;
 
-use crate::debugger::{ExecutionResult, LocalDesc, PrirodaContext, StepResult};
+use crate::debugger::{ExecutionResult, LocalDesc, PrirodaContext, SourceLocation, StepResult};
 
-// Priroda still exposes one interpreted thread and one selected frame to DAP.
-// Keep the ids stable so editor follow-up requests can address the stopped state.
+// Priroda exposes one interpreted thread. Frame ids are depths within that
+// thread; exposing multiple threads will require a session-wide id allocator.
 const THREAD_ID: i64 = 1;
-const STACK_FRAME_ID: i64 = 1;
 const LOCALS_VARIABLES_REFERENCE: i64 = 1;
 
 enum HandlerResponse {
@@ -270,46 +269,45 @@ impl<R: Read, W: Write> DapSession<R, W> {
         session: &PrirodaContext<'tcx>,
     ) -> Result<HandlerSuccess, &'static str> {
         self.require_stopped()?;
-        Self::require_frame_id(frame_id)?;
 
-        let (source, line, column) = match &session.current_location {
-            Some(location) => {
-                let source = session.local_path(location).as_ref().map(|path| {
-                    Source {
-                        name: path.file_name().map(|name| name.to_string_lossy().into_owned()),
-                        path: Some(path.display().to_string()),
-                        source_reference: Some(0),
-                        presentation_hint: None,
-                        origin: None,
-                        sources: None,
-                        checksums: None,
-                    }
-                });
-                let line =
-                    location.line.try_into().unwrap_or_else(|_| bug!("source line exceeds i64"));
-                let column = location
-                    .column
-                    .try_into()
-                    .unwrap_or_else(|_| bug!("source column exceeds i64"));
-                (source, Some(line), Some(column))
-            }
-            None => (None, None, None),
+        let frames = session.frames();
+        let Some(selected) =
+            frames.iter().position(|frame| Self::frame_id(frame.depth) == frame_id)
+        else {
+            return Err("unknown frameId");
+        };
+
+        // FIXME: `list_locals` only reads the innermost raw frame (`depth == 0`), so caller
+        // frames and filtered-top stops cannot expose locals yet (`ghost_local_in_frame_to_op`
+        // on `ecx` can read caller frames, but the renderer is not wired to it).
+        let has_locals = selected == 0 && frames[0].depth == 0;
+        let (source, line, column) = if has_locals {
+            let (source, line, column) = Self::frame_source(session, frames[0].source.as_ref());
+            let has_source = source.is_some();
+            (source, has_source.then_some(line), has_source.then_some(column))
+        } else {
+            (None, None, None)
+        };
+        let scope = Scope {
+            name: if has_locals {
+                "Locals".to_string()
+            } else {
+                "Locals (not available for this frame)".to_string()
+            },
+            presentation_hint: has_locals.then_some(ScopePresentationhint::Locals),
+            variables_reference: if has_locals { LOCALS_VARIABLES_REFERENCE } else { 0 },
+            named_variables: None,
+            indexed_variables: has_locals.then_some(0),
+            expensive: false,
+            source,
+            line,
+            column,
+            end_line: None,
+            end_column: None,
         };
         Ok(HandlerSuccess {
             response: HandlerResponse::Success(ResponseBody::Scopes(ScopesResponse {
-                scopes: vec![Scope {
-                    name: "Locals".to_string(),
-                    presentation_hint: Some(ScopePresentationhint::Locals),
-                    variables_reference: LOCALS_VARIABLES_REFERENCE,
-                    named_variables: None,
-                    indexed_variables: Some(0),
-                    expensive: false,
-                    source,
-                    line,
-                    column,
-                    end_line: None,
-                    end_column: None,
-                }],
+                scopes: vec![scope],
             })),
             state: None,
             events: Vec::new(),
@@ -324,6 +322,11 @@ impl<R: Read, W: Write> DapSession<R, W> {
     ) -> Result<HandlerSuccess, &'static str> {
         self.require_stopped()?;
         Self::require_variables_reference(variables_reference)?;
+        // Re-check that the raw top frame is displayed (matching `handle_scopes`), since
+        // `list_locals` reads the innermost raw frame and `LOCALS_VARIABLES_REFERENCE` has no stop identity.
+        if session.frames().first().is_none_or(|frame| frame.depth != 0) {
+            return Err("unknown variablesReference");
+        }
 
         let variables = if variables_reference == LOCALS_VARIABLES_REFERENCE {
             session.list_locals().into_iter().map(Self::local_to_variable).collect()
@@ -404,7 +407,8 @@ impl<R: Read, W: Write> DapSession<R, W> {
         })
     }
 
-    /// FIXME: report all frames once Priroda exposes a frontend-facing stack model.
+    /// Return the whole displayed stack. `startFrame` and `levels` are ignored
+    /// because delayed stack-trace loading is not advertised.
     fn handle_stack_trace<'tcx>(
         &self,
         thread_id: i64,
@@ -413,41 +417,26 @@ impl<R: Read, W: Write> DapSession<R, W> {
         self.require_stopped()?;
         Self::require_thread_id(thread_id)?;
 
-        let stack_frames = match &session.current_location {
-            Some(location) => {
-                let path = session.local_path(location);
-                vec![StackFrame {
-                    id: STACK_FRAME_ID,
-                    name: session.current_frame_name().unwrap_or_else(|| "<unknown>".to_string()),
-                    source: path.as_ref().map(|path| {
-                        Source {
-                            name: path.file_name().map(|name| name.to_string_lossy().into_owned()),
-                            path: Some(path.display().to_string()),
-                            source_reference: Some(0),
-                            presentation_hint: None,
-                            origin: None,
-                            sources: None,
-                            checksums: None,
-                        }
-                    }),
-                    line: location
-                        .line
-                        .try_into()
-                        .unwrap_or_else(|_| bug!("source line exceeds i64")),
-                    column: location
-                        .column
-                        .try_into()
-                        .unwrap_or_else(|_| bug!("source column exceeds i64")),
+        let stack_frames: Vec<StackFrame> = session
+            .frames()
+            .into_iter()
+            .map(|frame| {
+                let (source, line, column) = Self::frame_source(session, frame.source.as_ref());
+                StackFrame {
+                    id: Self::frame_id(frame.depth),
+                    name: frame.name,
+                    source,
+                    line,
+                    column,
                     end_line: None,
                     end_column: None,
                     can_restart: None,
                     instruction_pointer_reference: None,
                     module_id: None,
-                    presentation_hint: None,
-                }]
-            }
-            None => Vec::new(),
-        };
+                    presentation_hint: frame.fallback.then_some(StackFramePresentationhint::Subtle),
+                }
+            })
+            .collect();
         let total_frames: i64 =
             stack_frames.len().try_into().unwrap_or_else(|_| bug!("frame count exceeds i64"));
         Ok(HandlerSuccess {
@@ -675,11 +664,37 @@ impl<R: Read, W: Write> DapSession<R, W> {
         Ok(())
     }
 
-    fn require_frame_id(frame_id: i64) -> Result<(), &'static str> {
-        if frame_id != STACK_FRAME_ID {
-            return Err("unknown frameId");
-        }
-        Ok(())
+    /// 1-based DAP frame ID derived from raw stack `depth` (valid for the current stop only).
+    fn frame_id(depth: usize) -> i64 {
+        let id = depth.checked_add(1).and_then(|id| i32::try_from(id).ok());
+        i64::from(id.unwrap_or_else(|| bug!("frame depth exceeds the frame id bound")))
+    }
+
+    /// Source and position of one frame. DAP wants line and column zeroed when a
+    /// frame has no source.
+    fn frame_source<'tcx>(
+        session: &PrirodaContext<'tcx>,
+        location: Option<&SourceLocation>,
+    ) -> (Option<Source>, i64, i64) {
+        let Some(location) = location else {
+            return (None, 0, 0);
+        };
+        let Some(path) = session.local_path(location) else {
+            return (None, 0, 0);
+        };
+        let source = Source {
+            name: path.file_name().map(|name| name.to_string_lossy().into_owned()),
+            path: Some(path.display().to_string()),
+            source_reference: Some(0),
+            presentation_hint: None,
+            origin: None,
+            sources: None,
+            checksums: None,
+        };
+        let line = location.line.try_into().unwrap_or_else(|_| bug!("source line exceeds i64"));
+        let column =
+            location.column.try_into().unwrap_or_else(|_| bug!("source column exceeds i64"));
+        (Some(source), line, column)
     }
 
     fn require_variables_reference(variables_reference: i64) -> Result<(), &'static str> {

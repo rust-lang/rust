@@ -44,6 +44,8 @@ pub(super) struct FrameDesc {
     /// True when no frame was user-relevant and this is the fallback frame.
     pub(super) fallback: bool,
     pub(super) source: Option<SourceLocation>,
+    /// Distance from the innermost raw stack frame (`0` is the active frame; differs from CLI ordinals after filtering).
+    pub(super) depth: usize,
 }
 /// Source-level breakpoints indexed by normalized path, then line.
 type BreakpointTable = FxHashMap<PathBuf, FxHashSet<usize>>;
@@ -276,12 +278,6 @@ impl<'tcx> PrirodaContext<'tcx> {
     /// Run until the initial editor-visible stop point.
     pub(super) fn stop_at_first_user_location(&mut self) -> InterpResult<'tcx, ExecutionResult> {
         self.resume(ResumeMode::FirstUserSourceLocation)
-    }
-
-    /// Return the active frame name while DAP still reports only one frame.
-    pub(super) fn current_frame_name(&self) -> Option<String> {
-        let frame = self.ecx.active_thread_stack().last()?;
-        Some(frame.instance().to_string())
     }
 
     /// Continue execution until reaching a breakpoint or propagating termination.
@@ -557,6 +553,7 @@ impl<'tcx> PrirodaContext<'tcx> {
                 name: frame.instance().to_string(),
                 fallback: false,
                 source: SourceLocation::from_span(frame.current_span(), source_map),
+                depth: stack.len() - 1 - index,
             }
         };
 
