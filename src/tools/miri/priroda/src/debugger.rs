@@ -39,14 +39,12 @@ impl SourceLocation {
     }
 }
 
-#[allow(dead_code)]
 pub(super) struct FrameDesc {
     pub(super) name: String,
     /// True when no frame was user-relevant and this is the fallback frame.
     pub(super) fallback: bool,
     pub(super) source: Option<SourceLocation>,
 }
-
 /// Source-level breakpoints indexed by normalized path, then line.
 type BreakpointTable = FxHashMap<PathBuf, FxHashSet<usize>>;
 
@@ -514,6 +512,14 @@ impl<'tcx> PrirodaContext<'tcx> {
                 interp_ok(CommandResult::SingleLocal(self.get_local(local))),
             DebuggerCommand::Follow(alloc_id, offset) =>
                 self.follow_alloc(alloc_id, offset).map(CommandResult::Memory),
+            DebuggerCommand::Backtrace(count) => {
+                let mut frames = self.frames();
+                let total = frames.len();
+                if let Some(count) = count {
+                    frames.truncate(count);
+                }
+                interp_ok(CommandResult::Frames { frames, total })
+            }
             DebuggerCommand::TerminateSession =>
                 self.finish_session().map(|()| CommandResult::TerminateSession),
         }
@@ -542,7 +548,6 @@ impl<'tcx> PrirodaContext<'tcx> {
     ///
     /// Falls back to Miri's `top_user_relevant_frame` (`fallback: true`) when no
     /// frame passes the filter on a non-empty stack.
-    #[allow(dead_code)]
     pub(super) fn frames(&self) -> Vec<FrameDesc> {
         let stack = self.ecx.active_thread_stack();
         let source_map = self.ecx.tcx.sess.source_map();
@@ -579,7 +584,6 @@ impl<'tcx> PrirodaContext<'tcx> {
 
         frames
     }
-
     /// Returns structured descriptions for locals in the innermost stack frame.
     ///
     /// Starts from all MIR locals, then enriches them with source names from
@@ -1053,6 +1057,7 @@ pub(super) enum DebuggerCommand {
     ListLocals,
     Print(usize),
     Follow(AllocId, usize),
+    Backtrace(Option<usize>),
 }
 
 pub(super) enum BreakpointSetResult {
@@ -1064,6 +1069,11 @@ pub(super) enum BreakpointSetResult {
 pub(super) enum CommandResult {
     Execution(ExecutionResult),
     BreakpointResult(BreakpointSetResult),
+    Frames {
+        frames: Vec<FrameDesc>,
+        /// Total displayed frames before applying the count limit.
+        total: usize,
+    },
     Locals(Vec<LocalDesc>),
     SingleLocal(Option<LocalDesc>),
     Memory(String),

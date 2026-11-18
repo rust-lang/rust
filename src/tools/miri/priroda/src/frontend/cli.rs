@@ -6,7 +6,7 @@ use miri::{InterpResult, interp_ok};
 use rustc_middle::mir::interpret::AllocId;
 
 use crate::debugger::{
-    BreakpointSetResult, CommandResult, DebuggerCommand, ExecutionResult, LocalDesc,
+    BreakpointSetResult, CommandResult, DebuggerCommand, ExecutionResult, FrameDesc, LocalDesc,
     PrirodaContext, StepResult,
 };
 
@@ -49,6 +49,7 @@ impl Cli {
         match command_res {
             CommandResult::Execution(result) => Self::print_execution_result(result, session),
             CommandResult::BreakpointResult(res) => Self::print_breakpoint_result(res),
+            CommandResult::Frames { frames, total } => Self::print_frames(&frames, total, session),
             CommandResult::Locals(locals_desc) => Self::print_locals(&locals_desc),
             CommandResult::SingleLocal(local_desc) => Self::print_single_local(local_desc),
             CommandResult::Memory(memory) => println!("{memory}"),
@@ -85,6 +86,29 @@ impl Cli {
                 println!("breakpoint added: {}:{}", path.display(), line)
             }
             BreakpointSetResult::Duplicate => println!("Duplicate breakpoint"),
+        }
+    }
+
+    fn print_frames<'tcx>(frames: &[FrameDesc], total: usize, session: &PrirodaContext<'tcx>) {
+        if frames.is_empty() {
+            println!("no stack");
+            return;
+        }
+        println!("user-relevant frames, innermost first:");
+        for (ordinal, frame) in frames.iter().enumerate() {
+            // Keep each frame on one line (unlike `print_location`, which falls back to a snippet).
+            let location = frame.source.as_ref().and_then(|source| {
+                session.local_path(source).map(|path| format!("{}:{}", path.display(), source.line))
+            });
+            println!(
+                "#{ordinal} {} at {}{}",
+                frame.name,
+                location.unwrap_or_else(|| "<unknown location>".to_string()),
+                if frame.fallback { " (runtime fallback)" } else { "" }
+            );
+        }
+        if let Some(hidden) = total.checked_sub(frames.len()).filter(|n| *n > 0) {
+            println!("... {hidden} more frame{}", if hidden == 1 { "" } else { "s" });
         }
     }
 
@@ -152,6 +176,7 @@ impl Cli {
             "b" | "break" => self.parse_breakpoint(args),
             "l" | "locals" => Some(DebuggerCommand::ListLocals),
             "p" | "print" => self.parse_print_local(args),
+            "bt" | "backtrace" => self.parse_backtrace(args),
             "f" | "follow" => self.parse_follow(args),
             _ => None,
         }
@@ -184,6 +209,14 @@ impl Cli {
     fn parse_print_local(&self, input: &str) -> Option<DebuggerCommand> {
         let local = input.parse().ok()?;
         Some(DebuggerCommand::Print(local))
+    }
+
+    fn parse_backtrace(&self, input: &str) -> Option<DebuggerCommand> {
+        if input.is_empty() {
+            return Some(DebuggerCommand::Backtrace(None));
+        }
+        let count = input.parse::<usize>().ok()?;
+        (count > 0).then_some(DebuggerCommand::Backtrace(Some(count)))
     }
 
     fn parse_follow(&self, input: &str) -> Option<DebuggerCommand> {
