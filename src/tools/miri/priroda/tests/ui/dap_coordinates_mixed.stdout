@@ -14,9 +14,9 @@ Content-Length: {CONTENT_LENGTH}
 
 {"seq":7,"type":"event","event":"stopped","body":{"reason":"step","description":null,"threadId":1,"preserveFocusHint":null,"text":null,"allThreadsStopped":true,"hitBreakpointIds":null}}Content-Length: {CONTENT_LENGTH}
 
-{"seq":8,"type":"response","request_seq":5,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":1,"name":"inner","source":{"name":"dap_coordinates_mixed.rs","path":"{MANIFEST_DIR}/tests/ui/dap_coordinates_mixed.rs","sourceReference":0},"line":5,"column":35},{"id":2,"name":"main","source":{"name":"dap_coordinates_mixed.rs","path":"{MANIFEST_DIR}/tests/ui/dap_coordinates_mixed.rs","sourceReference":0},"line":7,"column":30}],"totalFrames":2},"error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":8,"type":"response","request_seq":5,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":1,"name":"inner","source":{"name":"dap_coordinates_mixed.rs","path":"{MANIFEST_DIR}/tests/ui/dap_coordinates_mixed.rs","sourceReference":0},"line":4,"column":31},{"id":2,"name":"main","source":{"name":"dap_coordinates_mixed.rs","path":"{MANIFEST_DIR}/tests/ui/dap_coordinates_mixed.rs","sourceReference":0},"line":6,"column":26}],"totalFrames":2},"error":null}Content-Length: {CONTENT_LENGTH}
 
-{"seq":9,"type":"response","request_seq":6,"success":true,"command":"scopes","body":{"scopes":[{"name":"Locals","presentationHint":"locals","variablesReference":1,"indexedVariables":0,"expensive":false,"source":{"name":"dap_coordinates_mixed.rs","path":"{MANIFEST_DIR}/tests/ui/dap_coordinates_mixed.rs","sourceReference":0},"line":5,"column":35}]},"error":null}Content-Length: {CONTENT_LENGTH}
+{"seq":9,"type":"response","request_seq":6,"success":true,"command":"scopes","body":{"scopes":[{"name":"Locals","presentationHint":"locals","variablesReference":1,"indexedVariables":0,"expensive":false,"source":{"name":"dap_coordinates_mixed.rs","path":"{MANIFEST_DIR}/tests/ui/dap_coordinates_mixed.rs","sourceReference":0},"line":4,"column":31}]},"error":null}Content-Length: {CONTENT_LENGTH}
 
 {"seq":10,"type":"response","request_seq":7,"success":true,"command":"disconnect","error":null}Content-Length: {CONTENT_LENGTH}
 

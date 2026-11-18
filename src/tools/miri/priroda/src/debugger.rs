@@ -19,18 +19,18 @@ pub(super) struct SourceLocation {
     // rules instead of forcing every caller to use one path representation.
     pub(super) span: Span,
     pub(super) line: usize,
-    pub(super) column: usize,
 }
 
 impl SourceLocation {
     /// Convert `span` to a source location, or `None` for a dummy span.
+    /// Frontends that need a column compute it from `span` in their own unit/base.
     fn from_span(span: Span, source_map: &SourceMap) -> Option<Self> {
         if span.is_dummy() {
             return None;
         }
         let span = span.source_callsite();
         let loc = source_map.lookup_char_pos(span.lo());
-        Some(SourceLocation { span, line: loc.line, column: loc.col_display + 1 })
+        Some(SourceLocation { span, line: loc.line })
     }
 
     fn local_path(&self, source_map: &SourceMap) -> Option<PathBuf> {

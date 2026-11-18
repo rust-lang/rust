@@ -3,7 +3,7 @@ use std::net::{TcpListener, TcpStream};
 
 use emmy_dap_types::errors::ServerError;
 use emmy_dap_types::prelude::events::{ExitedEventBody, StoppedEventBody};
-use emmy_dap_types::prelude::requests::SetBreakpointsArguments;
+use emmy_dap_types::prelude::requests::{InitializeArguments, SetBreakpointsArguments};
 use emmy_dap_types::prelude::responses::{
     ContinueResponse, ScopesResponse, SetBreakpointsResponse, StackTraceResponse, ThreadsResponse,
     VariablesResponse,
@@ -89,10 +89,59 @@ impl Dap {
     }
 }
 
+/// Coordinate base the client asked for during `initialize`.
+#[derive(Clone, Copy)]
+struct Coordinates {
+    lines_start_at_1: bool,
+    columns_start_at_1: bool,
+}
+
+impl Default for Coordinates {
+    fn default() -> Self {
+        Self { lines_start_at_1: true, columns_start_at_1: true }
+    }
+}
+
+impl Coordinates {
+    fn from_initialize(args: &InitializeArguments) -> Self {
+        Self {
+            lines_start_at_1: args.lines_start_at1.unwrap_or(true),
+            columns_start_at_1: args.columns_start_at1.unwrap_or(true),
+        }
+    }
+
+    /// Convert a 1-based position to the client's base.
+    fn to_client(value: usize, start_at_1: bool) -> i64 {
+        if value == 0 {
+            return 0;
+        }
+        let value = i64::try_from(value).unwrap_or_else(|_| bug!("position exceeds i64"));
+        if start_at_1 { value } else { value - 1 }
+    }
+
+    fn line_to_client(self, line: usize) -> i64 {
+        Self::to_client(line, self.lines_start_at_1)
+    }
+
+    fn column_to_client(self, column: usize) -> i64 {
+        Self::to_client(column, self.columns_start_at_1)
+    }
+
+    /// Convert a client line to 1-based, or `None` if out of range.
+    fn line_from_client(self, line: i64) -> Option<usize> {
+        let line = if self.lines_start_at_1 { line } else { line.checked_add(1)? };
+        if line < 1 {
+            return None;
+        }
+        usize::try_from(line).ok()
+    }
+}
+
 /// Owns a DAP transport and dispatches requests into Priroda handlers.
 struct DapSession<R: Read, W: Write> {
     server: Server<R, W>,
     state: DapState,
+    coordinates: Coordinates,
 }
 
 impl DapSession<io::StdinLock<'static>, io::StdoutLock<'static>> {
@@ -103,6 +152,7 @@ impl DapSession<io::StdinLock<'static>, io::StdoutLock<'static>> {
                 BufWriter::new(io::stdout().lock()),
             ),
             state: DapState::Fresh,
+            coordinates: Coordinates::default(),
         }
     }
 }
@@ -126,6 +176,7 @@ impl DapSession<TcpStream, TcpStream> {
         Self {
             server: Server::new(BufReader::new(reader), BufWriter::new(stream)),
             state: DapState::Fresh,
+            coordinates: Coordinates::default(),
         }
     }
 }
@@ -181,7 +232,7 @@ impl<R: Read, W: Write> DapSession<R, W> {
     }
 
     fn dispatch_request<'tcx>(
-        &self,
+        &mut self,
         request: &Request,
         session: &mut PrirodaContext<'tcx>,
     ) -> Result<HandlerSuccess, &'static str> {
@@ -190,7 +241,7 @@ impl<R: Read, W: Write> DapSession<R, W> {
         }
 
         match &request.command {
-            Command::Initialize(_) => self.handle_initialize(),
+            Command::Initialize(args) => self.handle_initialize(args),
             Command::Launch(_) => self.handle_launch(),
             Command::Attach(_) => self.handle_attach(),
             Command::ConfigurationDone => self.handle_configuration_done(session),
@@ -282,9 +333,7 @@ impl<R: Read, W: Write> DapSession<R, W> {
         // on `ecx` can read caller frames, but the renderer is not wired to it).
         let has_locals = selected == 0 && frames[0].depth == 0;
         let (source, line, column) = if has_locals {
-            let (source, line, column) = Self::frame_source(session, frames[0].source.as_ref());
-            let has_source = source.is_some();
-            (source, has_source.then_some(line), has_source.then_some(column))
+            self.frame_source(session, frames[0].source.as_ref())
         } else {
             (None, None, None)
         };
@@ -421,13 +470,13 @@ impl<R: Read, W: Write> DapSession<R, W> {
             .frames()
             .into_iter()
             .map(|frame| {
-                let (source, line, column) = Self::frame_source(session, frame.source.as_ref());
+                let (source, line, column) = self.frame_source(session, frame.source.as_ref());
                 StackFrame {
                     id: Self::frame_id(frame.depth),
                     name: frame.name,
                     source,
-                    line,
-                    column,
+                    line: line.unwrap_or(0),
+                    column: column.unwrap_or(0),
                     end_line: None,
                     end_column: None,
                     can_restart: None,
@@ -451,10 +500,14 @@ impl<R: Read, W: Write> DapSession<R, W> {
     }
 
     /// FIXME: grow capabilities as Priroda adds DAP features.
-    fn handle_initialize(&self) -> Result<HandlerSuccess, &'static str> {
+    fn handle_initialize(
+        &mut self,
+        args: &InitializeArguments,
+    ) -> Result<HandlerSuccess, &'static str> {
         if self.state != DapState::Fresh {
             return Err("initialize may only be sent once");
         }
+        self.coordinates = Coordinates::from_initialize(args);
 
         Ok(HandlerSuccess {
             response: HandlerResponse::Success(ResponseBody::Initialize(Capabilities {
@@ -580,14 +633,21 @@ impl<R: Read, W: Write> DapSession<R, W> {
         let path = std::path::PathBuf::from(path_str);
         let mut breakpoints = Vec::new();
         if let Some(ref req_bps) = args.breakpoints {
-            for req_bp in req_bps {
-                let line = usize::try_from(req_bp.line).unwrap();
+            // Validate every line before registering any, so a rejected request does
+            // not leave the breakpoints it already accepted behind.
+            let lines = req_bps
+                .iter()
+                .map(|req_bp| {
+                    self.coordinates.line_from_client(req_bp.line).ok_or("invalid breakpoint line")
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            for (req_bp, line) in req_bps.iter().zip(lines) {
                 session.set_breakpoint(path.clone(), line);
                 breakpoints.push(DapBreakpoint {
                     verified: true,
                     message: None,
                     source: Some(args.source.clone()),
-                    line: Some(req_bp.line),
+                    line: Some(self.coordinates.line_to_client(line)),
                     column: req_bp.column,
                     end_line: None,
                     end_column: None,
@@ -670,17 +730,33 @@ impl<R: Read, W: Write> DapSession<R, W> {
         i64::from(id.unwrap_or_else(|| bug!("frame depth exceeds the frame id bound")))
     }
 
-    /// Source and position of one frame. DAP wants line and column zeroed when a
-    /// frame has no source.
+    /// 1-based UTF-16 column of `location.span.lo()` (DAP counts UTF-16 code units),
+    /// or `None` if source text is unavailable.
+    fn utf16_column<'tcx>(
+        session: &PrirodaContext<'tcx>,
+        location: &SourceLocation,
+    ) -> Option<usize> {
+        let source_map = session.ecx.tcx.sess.source_map();
+        let loc = source_map.lookup_char_pos(location.span.lo());
+        // Imported source text may need loading before its exact column is known.
+        source_map.ensure_source_file_source_present(&loc.file);
+        loc.line
+            .checked_sub(1)
+            .and_then(|line| loc.file.get_line(line))
+            .map(|text| text.chars().take(loc.col.0).map(char::len_utf16).sum::<usize>() + 1)
+    }
+
+    /// Source and position of one frame in the client's coordinate base.
     fn frame_source<'tcx>(
+        &self,
         session: &PrirodaContext<'tcx>,
         location: Option<&SourceLocation>,
-    ) -> (Option<Source>, i64, i64) {
+    ) -> (Option<Source>, Option<i64>, Option<i64>) {
         let Some(location) = location else {
-            return (None, 0, 0);
+            return (None, None, None);
         };
         let Some(path) = session.local_path(location) else {
-            return (None, 0, 0);
+            return (None, None, None);
         };
         let source = Source {
             name: path.file_name().map(|name| name.to_string_lossy().into_owned()),
@@ -691,9 +767,9 @@ impl<R: Read, W: Write> DapSession<R, W> {
             sources: None,
             checksums: None,
         };
-        let line = location.line.try_into().unwrap_or_else(|_| bug!("source line exceeds i64"));
+        let line = Some(self.coordinates.line_to_client(location.line));
         let column =
-            location.column.try_into().unwrap_or_else(|_| bug!("source column exceeds i64"));
+            Self::utf16_column(session, location).map(|col| self.coordinates.column_to_client(col));
         (Some(source), line, column)
     }
 
