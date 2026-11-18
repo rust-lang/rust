@@ -23,6 +23,16 @@ pub(super) struct SourceLocation {
 }
 
 impl SourceLocation {
+    /// Convert `span` to a source location, or `None` for a dummy span.
+    fn from_span(span: Span, source_map: &SourceMap) -> Option<Self> {
+        if span.is_dummy() {
+            return None;
+        }
+        let span = span.source_callsite();
+        let loc = source_map.lookup_char_pos(span.lo());
+        Some(SourceLocation { span, line: loc.line, column: loc.col_display + 1 })
+    }
+
     fn local_path(&self, source_map: &SourceMap) -> Option<PathBuf> {
         let loc = source_map.lookup_char_pos(self.span.lo());
         loc.file.name.clone().into_local_path().map(normalize_path)
@@ -476,15 +486,7 @@ impl<'tcx> PrirodaContext<'tcx> {
 
     fn resolve_current_location(&self) -> Option<SourceLocation> {
         let span = self.ecx.machine.current_user_relevant_span();
-        if span.is_dummy() {
-            return None;
-        }
-
-        let span = span.source_callsite();
-        let source_map = self.ecx.tcx.sess.source_map();
-        let loc = source_map.lookup_char_pos(span.lo());
-
-        Some(SourceLocation { span, line: loc.line, column: loc.col_display + 1 })
+        SourceLocation::from_span(span, self.ecx.tcx.sess.source_map())
     }
 
     pub(super) fn run_command(
