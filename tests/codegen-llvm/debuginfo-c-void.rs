@@ -15,7 +15,8 @@ use std::ffi::c_void;
 // CHECK: ![[ELEMENTS]] = !{![[A:[0-9]+]], ![[B:[0-9]+]]}
 pub struct Foo {
     // CHECK: ![[A]] = !DIDerivedType(tag: DW_TAG_member, name: "a", {{.*}}baseType: ![[A_BASE_TYPE:[0-9]+]]
-    // CHECK: ![[A_BASE_TYPE]] = !DIDerivedType(tag: DW_TAG_pointer_type, name: "{{.*}}core::ffi::c_void{{.*}}", {{.*}}baseType: null
+    // CHECK: ![[A_BASE_TYPE]] = !DIDerivedType(tag: DW_TAG_pointer_type, name: "{{.*}}core::ffi::c_void{{.*}}", baseType: ![[A_CONST:[0-9]+]]
+    // CHECK: ![[A_CONST]] = !DIDerivedType(tag: DW_TAG_const_type, baseType: null)
     a: *const c_void,
     // CHECK: ![[B]] = !DIDerivedType(tag: DW_TAG_member, name: "b", {{.*}}baseType: ![[B_BASE_TYPE:[0-9]+]]
     // CHECK: ![[B_BASE_TYPE]] = !DIDerivedType(tag: DW_TAG_pointer_type, name: "{{.*}}core::ffi::c_void{{.*}}", {{.*}}baseType: null
