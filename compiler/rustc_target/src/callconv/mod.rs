@@ -719,6 +719,7 @@ where
         arg.layout.has_trivial_abi()
     }
 
+    assert!(fn_abi.ret.layout.is_sized());
     if !ignore_zst(&cc, &fn_abi.ret) {
         cc.compute_ret_abi(cx, &mut fn_abi.ret);
     }
@@ -726,6 +727,11 @@ where
     let c_variadic = fn_abi.c_variadic;
     let fixed_count = fn_abi.fixed_count as usize;
     for (idx, arg) in fn_abi.args.iter_mut().enumerate() {
+        if arg.layout.is_unsized() {
+            // Not touching this...
+            continue;
+        }
+
         if ignore_zst(&cc, arg) {
             continue;
         }
