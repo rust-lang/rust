@@ -1014,7 +1014,10 @@ impl<'ll, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
 
     fn assume(&mut self, val: Self::Value) {
         if self.cx.sess().opts.optimize != rustc_session::config::OptLevel::No {
-            self.call_intrinsic("llvm.assume", &[], &[val]);
+            // Don't emit a trivial `assume(i1 true)`.
+            if self.cx.const_to_opt_uint(val) != Some(1) {
+                self.call_intrinsic("llvm.assume", &[], &[val]);
+            }
         }
     }
 
