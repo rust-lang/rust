@@ -55,7 +55,7 @@ use rustc_session::config::{
     nightly_options, parse_target_triple,
 };
 use rustc_session::getopts::{self, Matches};
-use rustc_session::output::{ErrorOutputType, OutputType, invalid_output_for_target};
+use rustc_session::output::{ErrorOutputType, invalid_output_for_target};
 use rustc_session::{EarlyDiagCtxt, Session, config};
 use rustc_span::def_id::LOCAL_CRATE;
 use rustc_span::{DUMMY_SP, FileName};
@@ -304,6 +304,7 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
         let linker = create_and_enter_global_ctxt(compiler, krate, |tcx| {
             // Make sure name resolution and macro expansion is run.
             let _ = tcx.resolver_for_lowering();
+            let output_types = &sess.opts.output_types;
 
             if callbacks.after_expansion(compiler, tcx) == Compilation::Stop {
                 return None;
@@ -313,9 +314,7 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
 
             passes::write_interface(tcx);
 
-            if sess.opts.output_types.contains_key(&OutputType::DepInfo)
-                && sess.opts.output_types.len() == 1
-            {
+            if !output_types.needs_required_analysis() {
                 return None;
             }
 
@@ -329,13 +328,19 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
                 return None;
             }
 
-            if sess.opts.output_types.contains_key(&OutputType::Mir) {
+            if output_types.needs_mir() {
                 if let Err(error) = pretty::emit_mir(tcx) {
                     tcx.dcx().emit_fatal(CantEmitMIR { error });
                 }
             }
 
             let metadata = passes::finish_and_emit_metadata(tcx);
+
+            if !output_types.needs_codegen() {
+                // We have already emitted metadata earlier.
+                return None;
+            }
+
             let linker = Linker::codegen_and_build_linker(tcx, codegen_backend, metadata);
 
             if let Some(metrics_dir) = &sess.opts.unstable_opts.metrics_dir {
