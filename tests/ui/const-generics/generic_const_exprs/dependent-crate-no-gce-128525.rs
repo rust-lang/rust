@@ -5,10 +5,8 @@
 //@ aux-build: dep-with-gce-128525.rs
 //@ revisions: old next
 //@ ignore-compare-mode-next-solver (explicit revisions)
-//@[old] build-pass
+//@ build-pass
 //@[next] compile-flags: -Znext-solver
-//@[next] check-fail
-//[next]~? ERROR type annotations needed
 
 extern crate dep_with_gce_128525 as library;
 
