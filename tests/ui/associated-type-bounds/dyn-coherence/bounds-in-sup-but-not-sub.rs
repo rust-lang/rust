@@ -1,5 +1,3 @@
-//@ check-pass
-
 // Make sure that the dyn-compatibility check for coherent associated types
 // also checks supertraits.
 // This is done because method confirmation doesn't like it when
@@ -19,6 +17,7 @@ trait Sub<T, U>: Super<T, Assoc = u32> + Super<U, Assoc = u64> {
 trait SubSub: Sub<i32, i64> {}
 
 fn check(x: &dyn SubSub) {
+    //~^ ERROR the trait `SubSub` is not dyn compatible
     x.method();
 }
 

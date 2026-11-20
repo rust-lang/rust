@@ -17,4 +17,5 @@ trait Super {
 trait Sub: Super<Assoc = <Self as Constant>::Output> + Super<Assoc = i32> {}
 
 fn foo(_: &dyn Sub) {}
+
 fn main() {}
