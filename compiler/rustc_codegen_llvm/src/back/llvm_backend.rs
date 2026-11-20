@@ -392,7 +392,7 @@ impl CodegenBackend for LlvmCodegenBackend {
         // this error message with it. The reason it's located here is that we need to know the
         // crate type (including from `#![crate_type]`) and there are offload checks already
         // running here.
-        if tcx.sess.opts.unstable_opts.offload.iter().any(|o| matches!(o, Offload::Host(_)))
+        if tcx.sess.opts.unstable_opts.offload.iter().any(|o| matches!(o, Offload::Host))
             && tcx.crate_types().iter().any(|x| x != &CrateType::Rlib)
             && tcx.sess.lto() != rustc_session::config::Lto::Fat
         {
@@ -400,7 +400,7 @@ impl CodegenBackend for LlvmCodegenBackend {
         }
 
         if tcx.sess.opts.unstable_opts.offload.iter().any(|o| matches!(o, Offload::Device(_)))
-            || tcx.sess.opts.unstable_opts.offload.iter().any(|o| matches!(o, Offload::Host(_)))
+            || tcx.sess.opts.unstable_opts.offload.iter().any(|o| matches!(o, Offload::Host))
         {
             match llvm::RustOffloadWrapper::get_or_init(&tcx.sess.opts.sysroot) {
                 Ok(_) => {}
