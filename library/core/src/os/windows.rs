@@ -58,7 +58,7 @@ pub fn __fastfail(code: crate::ffi::c_uint) -> ! {
         cfg_select! {
             // Miri does not support inline assembly.
             // For `doc`, we just need something that compiles on any platform
-            any(miri, doc) => crate::intrinsics::abort_immediate(),
+            any(miri, doc) => crate::process::crash(),
             any(target_arch = "x86", target_arch = "x86_64") => {
                 crate::arch::asm!("int 0x29", in("ecx") code, options(noreturn, nostack))
             }

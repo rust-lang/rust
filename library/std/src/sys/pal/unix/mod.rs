@@ -272,7 +272,7 @@ pub fn cvt_nz(error: libc::c_int) -> io::Result<()> {
 // Current glibc's abort() function unblocks SIGABRT, raises SIGABRT, clears the
 // SIGABRT handler and raises it again, and then starts to get creative.
 //
-// See the public documentation for `intrinsics::abort_immediate()` and
+// See the public documentation for `process::crash()` and
 // `process::abort()` for further discussion.
 //
 // There is confusion about whether libc::abort() flushes stdio streams.
