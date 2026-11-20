@@ -258,7 +258,7 @@ fn remap_mir_for_const_eval_select<'tcx>(
                 fn_span,
                 ..
             } if let ty::FnDef(def_id, _) = *const_.ty().kind()
-                && tcx.is_intrinsic(def_id, sym::const_eval_select) =>
+                && tcx.is_rustc_intrinsic(def_id, sym::const_eval_select) =>
             {
                 let Ok([tupled_args, called_in_const, called_at_rt]) = take_array(args) else {
                     unreachable!()
@@ -355,6 +355,14 @@ fn mir_keys(tcx: TyCtxt<'_>, (): ()) -> FxIndexSet<LocalDefId> {
                     set.insert(ctor_def_id.expect_local());
                 }
             }
+        }
+    }
+
+    for def_id in tcx.hir_crate_items(()).definitions() {
+        if let DefKind::Const | DefKind::AssocConst = tcx.def_kind(def_id)
+            && tcx.const_of_item(def_id).is_some()
+        {
+            set.insert(def_id);
         }
     }
 

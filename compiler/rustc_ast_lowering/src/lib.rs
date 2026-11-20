@@ -1311,7 +1311,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                             args: Default::default(),
                             constraints: &[],
                             parenthesized: hir::GenericArgsParentheses::ReturnTypeNotation,
-                            span: data.span,
+                            span: constraint.ident.span.to(data.span),
                         }
                     } else {
                         let guar = self.emit_bad_parenthesized_trait_in_assoc_ty(data);
@@ -1952,6 +1952,15 @@ impl<'hir> LoweringContext<'_, 'hir> {
                 }
             },
         ))
+    }
+
+    fn lower_fn_params(&mut self, decl: &FnDecl) -> &'hir [hir::Param<'hir>] {
+        self.arena.alloc_from_iter(
+            decl.inputs
+                .iter()
+                .filter(|param| !param.is_const_param())
+                .map(|param| self.lower_param(param)),
+        )
     }
 
     /// Lowers a function declaration.
