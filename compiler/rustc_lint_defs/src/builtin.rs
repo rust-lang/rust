@@ -5363,9 +5363,9 @@ declare_lint! {
     /// Therefore, `repr(C)` enums in Rust require that either all discriminants to fit into a C
     /// `int` or they all fit into an `unsigned int`.
     pub REPR_C_ENUMS_LARGER_THAN_INT,
-    Warn,
+    Deny,
     "repr(C) enums with discriminant values that do not fit into a C int",
-    @future_incompatible = future_release_error(124403, ReportInDeps::No),
+    @future_incompatible = future_release_error(124403, ReportInDeps::Yes),
 }
 
 declare_lint! {
