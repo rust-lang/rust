@@ -1182,7 +1182,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     shim_sig!(extern "C" fn(*_) -> panic_unwind::imp::uw::_Unwind_Reason_Code),
                     (link_name, abi, args),
                 )?;
-                return ecx.handle_miri_start_unwind(payload);
+                return ecx.handle_miri_start_unwind([payload]);
             }
 
             // Incomplete shims that we "stub out" just to get std to work.

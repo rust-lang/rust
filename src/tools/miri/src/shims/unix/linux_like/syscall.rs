@@ -80,12 +80,12 @@ pub fn syscall<'tcx>(
         }
         num if num == sys_accept4 => {
             // Used on Android.
-            let ([socket, address, address_len, flags], _) = ecx.check_varargs(
+            let ([socket, address, address_len, flags], _) = &ecx.check_varargs(
                 shim_varargs![i32, *libc::sockaddr, *libc::socklen_t, i32],
                 varargs,
                 "syscall(SYS_accept4, ...)",
             )?;
-            ecx.accept4(&socket, &address, &address_len, Some(&flags), dest)?;
+            ecx.accept4([socket, address, address_len], Some(flags), dest)?;
         }
         num if num == sys_copy_file_range => {
             let ([fd_in, off_in, fd_out, off_out, len, flags], _) = &ecx.check_varargs(
