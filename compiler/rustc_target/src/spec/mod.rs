@@ -2096,6 +2096,10 @@ impl StdSupport {
     pub fn empty() -> StdSupport {
         StdSupport { supported: StaticCow::Borrowed(&[]), default: StaticCow::Borrowed(&[]) }
     }
+
+    pub fn is_std_supported(&self) -> bool {
+        matches!(self.supported.as_ref(), [StdCrate::Core, StdCrate::Alloc, StdCrate::Std])
+    }
 }
 
 impl Target {
