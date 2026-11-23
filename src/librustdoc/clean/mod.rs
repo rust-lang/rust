@@ -27,6 +27,7 @@ pub(crate) mod cfg;
 pub(crate) mod inline;
 mod render_macro_matchers;
 mod simplify;
+mod sizedness;
 pub(crate) mod types;
 pub(crate) mod utils;
 
@@ -51,6 +52,7 @@ use rustc_span::hygiene::{AstPass, MacroKind};
 use rustc_span::symbol::{Ident, Symbol, kw};
 use rustc_span::{ExpnKind, bug, span_bug};
 use rustc_trait_selection::traits::wf::object_region_bounds;
+use sizedness::{Sizedness, clean_middle_sizedness_bounds};
 use tracing::{debug, instrument};
 use utils::*;
 
@@ -295,16 +297,26 @@ fn generate_item_with_correct_attrs(
 
 fn clean_generic_bound<'tcx>(
     bound: &hir::GenericBound<'_>,
+    default_sizedness: Option<Sizedness>,
     cx: &mut DocContext<'tcx>,
 ) -> Option<GenericBound> {
     Some(match bound {
         hir::GenericBound::Outlives(lt) => GenericBound::Outlives(clean_lifetime(lt, cx)),
         hir::GenericBound::Trait(t) => {
-            // `T: [const] Destruct` is hidden because `T: Destruct` is a no-op.
-            if let hir::BoundConstness::Maybe(_) = t.modifiers.constness
-                && cx.tcx.lang_items().destruct_trait() == Some(t.trait_ref.trait_def_id().unwrap())
+            let trait_def_id = t.trait_ref.trait_def_id().unwrap();
+
+            if cx.tcx.is_lang_item(trait_def_id, LangItem::Destruct)
+                && let hir::BoundConstness::Maybe(_) = t.modifiers.constness
             {
+                // NOTE(const_trait_impl): Hide anything CTI-related until its design is set in
+                // stone! This not only includes constness modifiers but also `[const] Destruct`
+                // bounds in their entirety (rendering it as `Destruct` wouldn't make sense as
+                // that bound would trivially hold.
                 return None;
+            }
+            if let Some(sizedness) = Sizedness::from_trait_bound(trait_def_id, t.modifiers, cx.tcx)
+            {
+                return sizedness.to_bound_unless_default(default_sizedness, cx);
             }
 
             GenericBound::TraitBound(clean_poly_trait_ref(t, cx), t.modifiers)
@@ -437,26 +449,50 @@ fn clean_where_predicate<'tcx>(
     }
     Some(match predicate.kind {
         hir::WherePredicateKind::BoundPredicate(wbp) => {
+            // If the bounded type is a type parameter `T` defined on the nearest overarching item,
+            // then there will be an implicit `T: Sized` predicate that's a sibling of this
+            // predicate. We use that knowledge to correctly rewrite sizedness bounds.
+            let default_sizedness = if let hir::TyKind::Path(qpath) = &wbp.bounded_ty.kind
+                && let hir::QPath::Resolved(None, path) = qpath
+                && let Res::Def(DefKind::TyParam, param_def_id) = path.res
+                && let enclosing_item_owner_id = cx
+                    .tcx
+                    .hir_parent_owner_iter(predicate.hir_id)
+                    .find_map(|(owner_id, parent)| parent.generics().map(|_| owner_id))
+                    .unwrap()
+                && cx.tcx.parent(param_def_id) == enclosing_item_owner_id.to_def_id()
+            {
+                Some(Sizedness::Sized)
+            } else {
+                None
+            };
+
+            let ty = clean_ty(wbp.bounded_ty, cx);
+            let bounds: Vec<_> = wbp
+                .bounds
+                .iter()
+                .filter_map(|x| clean_generic_bound(x, default_sizedness, cx))
+                .collect();
+
+            // `$ty:` (sic!) means `WellFormed($ty)` but type params are trivially well-formed, so
+            // it's fine to drop the predicate entirely.
+            if let Type::Generic(_) = ty
+                && bounds.is_empty()
+                && wbp.bound_generic_params.is_empty()
+            {
+                return None;
+            }
+
             let bound_params = wbp
                 .bound_generic_params
                 .iter()
                 .map(|param| clean_generic_param(cx, None, param))
                 .collect();
-            let bounds: Vec<GenericBound> =
-                wbp.bounds.iter().filter_map(|x| clean_generic_bound(x, cx)).collect();
-            if bounds.is_empty() && !wbp.bounds.is_empty() {
-                // Hide where-clause when there is only a `[const] Destruct` bound (e.g. core::mem::drop)
-                return None;
-            }
-            WherePredicate::BoundPredicate {
-                ty: clean_ty(wbp.bounded_ty, cx),
-                bounds,
-                bound_params,
-            }
+            WherePredicate::BoundPredicate { ty, bounds, bound_params }
         }
         hir::WherePredicateKind::RegionPredicate(wrp) => WherePredicate::RegionPredicate {
             lifetime: clean_lifetime(wrp.lifetime, cx),
-            bounds: wrp.bounds.iter().filter_map(|x| clean_generic_bound(x, cx)).collect(),
+            bounds: wrp.bounds.iter().filter_map(|x| clean_generic_bound(x, None, cx)).collect(),
         },
     })
 }
@@ -719,7 +755,7 @@ fn clean_generic_param<'tcx>(
                     .bounds_for_param(param.def_id)
                     .filter(|bp| bp.origin != PredicateOrigin::WhereClause)
                     .flat_map(|bp| bp.bounds)
-                    .filter_map(|x| clean_generic_bound(x, cx))
+                    .filter_map(|x| clean_generic_bound(x, Some(Sizedness::Sized), cx))
                     .collect()
             } else {
                 ThinVec::new()
@@ -777,22 +813,21 @@ pub(crate) fn clean_generics<'tcx>(
     gens: &hir::Generics<'tcx>,
     cx: &mut DocContext<'tcx>,
 ) -> Generics {
-    let impl_trait_params = gens
+    let impl_trait_params: Vec<_> = gens
         .params
         .iter()
         .filter(|param| is_impl_trait(param))
         .map(|param| {
             let param = clean_generic_param(cx, Some(gens), param);
-            match param.kind {
-                GenericParamDefKind::Lifetime { .. } => unreachable!(),
-                GenericParamDefKind::Type { ref bounds, .. } => {
-                    cx.impl_trait_bounds.insert(param.def_id.into(), bounds.to_vec());
-                }
-                GenericParamDefKind::Const { .. } => unreachable!(),
+            let GenericParamDefKind::Type { bounds, .. } = &param.kind else { unreachable!() };
+            let mut bounds = bounds.to_vec();
+            if bounds.iter().all(|b| !b.is_trait_bound()) {
+                bounds.insert(0, Sizedness::Sized.to_bound(cx));
             }
+            cx.impl_trait_bounds.insert(param.def_id.into(), bounds);
             param
         })
-        .collect::<Vec<_>>();
+        .collect();
 
     let mut bound_predicates = FxIndexMap::default();
     let mut region_predicates = FxIndexMap::default();
@@ -983,22 +1018,7 @@ fn clean_ty_generics_inner<'tcx>(
         .collect::<Vec<_>>();
 
     for (idx, mut bounds) in impl_trait {
-        let mut has_sized = false;
-        bounds.retain(|b| {
-            if b.is_sized_bound(cx.tcx) {
-                has_sized = true;
-                false
-            } else if b.is_meta_sized_bound(cx.tcx) {
-                // FIXME(sized-hierarchy): Always skip `MetaSized` bounds so that only `?Sized`
-                // is shown and none of the new sizedness traits leak into documentation.
-                false
-            } else {
-                true
-            }
-        });
-        if !has_sized {
-            bounds.push(GenericBound::maybe_sized(cx));
-        }
+        clean_middle_sizedness_bounds(cx, &mut bounds, Sizedness::Sized);
 
         // Move trait bounds to the front.
         bounds.sort_by_key(|b| !b.is_trait_bound());
@@ -1006,7 +1026,7 @@ fn clean_ty_generics_inner<'tcx>(
         // Add back a `Sized` bound if there are no *trait* bounds remaining (incl. `?Sized`).
         // Since all potential trait bounds are at the front we can just check the first bound.
         if bounds.first().is_none_or(|b| !b.is_trait_bound()) {
-            bounds.insert(0, GenericBound::sized(cx));
+            bounds.insert(0, Sizedness::Sized.to_bound(cx));
         }
 
         if let Some(proj) = impl_trait_proj.remove(&idx) {
@@ -1025,7 +1045,7 @@ fn clean_ty_generics_inner<'tcx>(
         where_clauses.into_iter().flat_map(|c| clean_clause(c.kind(), cx)).collect();
 
     let mut generics = Generics { params, where_predicates };
-    simplify::sizedness_bounds(cx, &mut generics);
+    sizedness::clean_middle_sizedness_bounds_on_params(cx, &mut generics);
     generics.where_predicates = simplify::where_clauses(cx.tcx, generics.where_predicates);
     generics
 }
@@ -1329,7 +1349,10 @@ fn clean_trait_item<'tcx>(trait_item: &hir::TraitItem<'tcx>, cx: &mut DocContext
             }
             hir::TraitItemKind::Type(bounds, ty) => {
                 let generics = enter_impl_trait(cx, |cx| clean_generics(trait_item.generics, cx));
-                let bounds = bounds.iter().filter_map(|x| clean_generic_bound(x, cx)).collect();
+                let bounds = bounds
+                    .iter()
+                    .filter_map(|x| clean_generic_bound(x, Some(Sizedness::Sized), cx))
+                    .collect();
                 ItemKind::AssocType(Box::new(AssocType {
                     generics,
                     bounds,
@@ -1547,23 +1570,7 @@ pub(crate) fn clean_middle_assoc_item(assoc_item: &ty::AssocItem, cx: &mut DocCo
                     _ => true,
                 });
 
-                bounds.retain(|b| {
-                    // FIXME(sized-hierarchy): Always skip `MetaSized` bounds so that only `?Sized`
-                    // is shown and none of the new sizedness traits leak into documentation.
-                    !b.is_meta_sized_bound(tcx)
-                });
-
-                // Our Sized/?Sized bound didn't get handled when creating the generics
-                // because we didn't actually get our whole set of bounds until just now
-                // (some of them may have come from the trait). If we do have a sized
-                // bound, we remove it, and if we don't then we add the `?Sized` bound
-                // at the end.
-                match bounds.iter().position(|b| b.is_sized_bound(tcx)) {
-                    Some(i) => {
-                        bounds.remove(i);
-                    }
-                    None => bounds.push(GenericBound::maybe_sized(cx)),
-                }
+                clean_middle_sizedness_bounds(cx, &mut bounds, Sizedness::Sized);
 
                 let type_ = tcx.defaultness(assoc_item.def_id).has_value().then(|| {
                     let ty = tcx.type_of(assoc_item.def_id).instantiate_identity().skip_norm_wip();
@@ -1947,10 +1954,21 @@ pub(crate) fn clean_ty<'tcx>(ty: &hir::Ty<'_>, cx: &mut DocContext<'tcx>) -> Typ
         }
         TyKind::Tup(tys) => Tuple(tys.iter().map(|ty| clean_ty(ty, cx)).collect()),
         TyKind::OpaqueDef(ty) => {
-            ImplTrait(ty.bounds.iter().filter_map(|x| clean_generic_bound(x, cx)).collect())
+            let mut bounds: Vec<_> = ty
+                .bounds
+                .iter()
+                .filter_map(|x| clean_generic_bound(x, Some(Sizedness::Sized), cx))
+                .collect();
+            if bounds.iter().all(|b| !b.is_trait_bound()) {
+                bounds.insert(0, Sizedness::Sized.to_bound(cx));
+            }
+            ImplTrait(bounds)
         }
+
         TyKind::Path(_) => clean_qpath(ty, cx),
         TyKind::TraitObject(bounds, lifetime) => {
+            // NOTE(sized_hierarchy): We don't disguise anything here. `dyn PointeeSized` is illegal
+            // anyway and `dyn MetaSized` cannot be rewritten to `dyn ?Sized` or `dyn`.
             let bounds = bounds.iter().map(|bound| clean_poly_trait_ref(bound, cx)).collect();
             let lifetime = if !lifetime.is_elided() {
                 Some(clean_lifetime(lifetime.pointer(), cx))
@@ -2409,7 +2427,7 @@ fn clean_middle_opaque_bounds<'tcx>(
     impl_trait_def_id: DefId,
     args: ty::GenericArgs<'tcx>,
 ) -> Type {
-    let mut has_sized = false;
+    let mut sizedness = Sizedness::PointeeSized;
 
     let bounds: Vec<_> = cx
         .tcx
@@ -2430,16 +2448,8 @@ fn clean_middle_opaque_bounds<'tcx>(
                 _ => return None,
             };
 
-            // FIXME(sized-hierarchy): Always skip `MetaSized` bounds so that only `?Sized`
-            // is shown and none of the new sizedness traits leak into documentation.
-            if cx.tcx.is_lang_item(trait_ref.def_id(), LangItem::MetaSized) {
-                return None;
-            }
-
-            if let Some(sized) = cx.tcx.lang_items().sized_trait()
-                && trait_ref.def_id() == sized
-            {
-                has_sized = true;
+            if let Some(sz) = Sizedness::from_trait_def_id(trait_ref.def_id(), cx.tcx) {
+                sizedness.add(sz);
                 return None;
             }
 
@@ -2468,9 +2478,7 @@ fn clean_middle_opaque_bounds<'tcx>(
         })
         .collect::<Vec<_>>();
 
-    if !has_sized {
-        bounds.push(GenericBound::maybe_sized(cx));
-    }
+    bounds.extend(sizedness.to_bound_unless_default(Some(Sizedness::Sized), cx));
 
     // Move trait bounds to the front.
     bounds.sort_by_key(|b| !b.is_trait_bound());
@@ -2478,7 +2486,7 @@ fn clean_middle_opaque_bounds<'tcx>(
     // Add back a `Sized` bound if there are no *trait* bounds remaining (incl. `?Sized`).
     // Since all potential trait bounds are at the front we can just check the first bound.
     if bounds.first().is_none_or(|b| !b.is_trait_bound()) {
-        bounds.insert(0, GenericBound::sized(cx));
+        bounds.insert(0, Sizedness::Sized.to_bound(cx));
     }
 
     if let Some(args) = cx.tcx.rendered_precise_capturing_args(impl_trait_def_id) {
@@ -3001,7 +3009,10 @@ fn clean_maybe_renamed_item<'tcx>(
             }),
             hir::ItemKind::TraitAlias(_, _, generics, bounds) => ItemKind::TraitAlias(TraitAlias {
                 generics: clean_generics(generics, cx),
-                bounds: bounds.iter().filter_map(|x| clean_generic_bound(x, cx)).collect(),
+                bounds: bounds
+                    .iter()
+                    .filter_map(|x| clean_generic_bound(x, Some(Sizedness::MetaSized), cx))
+                    .collect(),
             }),
             hir::ItemKind::Union(_, generics, variant_data) => ItemKind::Union(Union {
                 generics: clean_generics(generics, cx),
@@ -3037,7 +3048,10 @@ fn clean_maybe_renamed_item<'tcx>(
                     def_id,
                     items,
                     generics: clean_generics(generics, cx),
-                    bounds: bounds.iter().filter_map(|x| clean_generic_bound(x, cx)).collect(),
+                    bounds: bounds
+                        .iter()
+                        .filter_map(|x| clean_generic_bound(x, Some(Sizedness::MetaSized), cx))
+                        .collect(),
                 }))
             }
             hir::ItemKind::ExternCrate(orig_name, _) => {
@@ -3470,7 +3484,10 @@ fn clean_assoc_item_constraint<'tcx>(
                 AssocItemConstraintKind::Equality { term: clean_hir_term(assoc_item, term, cx) }
             }
             hir::AssocItemConstraintKind::Bound { bounds } => AssocItemConstraintKind::Bound {
-                bounds: bounds.iter().filter_map(|b| clean_generic_bound(b, cx)).collect(),
+                bounds: bounds
+                    .iter()
+                    .filter_map(|b| clean_generic_bound(b, Some(Sizedness::PointeeSized), cx))
+                    .collect(),
             },
         },
     }

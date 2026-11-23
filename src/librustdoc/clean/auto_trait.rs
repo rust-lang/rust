@@ -210,7 +210,7 @@ fn clean_param_env<'tcx>(
     });
 
     let mut generics = clean::Generics { params, where_predicates };
-    simplify::sizedness_bounds(cx, &mut generics);
+    clean::sizedness::clean_middle_sizedness_bounds_on_params(cx, &mut generics);
     generics.where_predicates = simplify::where_clauses(cx.tcx, generics.where_predicates);
     generics
 }
