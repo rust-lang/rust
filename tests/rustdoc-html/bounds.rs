@@ -20,13 +20,14 @@ pub trait T2 {
 }
 
 // Checking that we support empty bounds (we used to crash on empty outlives-bounds).
-// Note that we don't want to hide them since they have a semantic effect.
-// For outlives-bounds, they force the lifetime param to be early-bound instead of late-bound.
-// For trait bounds, it can affect well-formedness (see `ClauseKind::WellFormed`).
+// Note that we don't want to hide them unconditionally since they can have a semantic effect:
+// * Outlives-clauses force the lifetime param to be early-bound instead of late-bound.
+// * Trait clauses require the bounded type to be well-formed meaning it can be seen as a
+//   user-written type-level assertion.
 //@ has 'foo/fn.empty.html'
-//@ has - '//pre[@class="rust item-decl"]' "empty<'a, T>()where T:, 'a:,"
+//@ has - '//pre[@class="rust item-decl"]' "empty<'a, T>()where (T,):, 'a:,"
 pub fn empty<'a, T>()
     where
-        T:,
+        (T,):,
         'a:,
 {}
