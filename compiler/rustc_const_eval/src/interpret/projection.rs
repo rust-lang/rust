@@ -11,8 +11,8 @@ use std::marker::PhantomData;
 use std::ops::Range;
 
 use rustc_abi::{self as abi, FieldIdx, Size, VariantIdx};
-use rustc_middle::ty::Ty;
 use rustc_middle::ty::layout::TyAndLayout;
+use rustc_middle::ty::{List, Ty};
 use rustc_middle::{mir, ty};
 use rustc_span::{Symbol, bug, span_bug};
 use tracing::{debug, instrument};
@@ -207,6 +207,23 @@ where
         fields: [FieldIdx; N],
     ) -> InterpResult<'tcx, [P; N]> {
         fields.try_map(|field| self.project_field(base, field))
+    }
+
+    /// Turns a base of type T into a view type of T over a set of fields.
+    pub fn project_viewed_fields<P: Projectable<'tcx, M::Provenance>>(
+        &self,
+        base: &P,
+        fields: &'tcx List<FieldIdx>,
+    ) -> InterpResult<'tcx, P> {
+        let (def, args) = match base.layout().ty.kind() {
+            ty::Adt(def, args) => (def, args),
+            ty::View(def, args, _) => (def, args),
+            // FIXME(scrabsha): ????
+            _ => unreachable!(),
+        };
+        let layout = self.layout_of(Ty::new_view(self.tcx.tcx, def, args, fields))?;
+
+        base.transmute(layout, self)
     }
 
     /// Downcasting to an enum variant.
@@ -433,7 +450,7 @@ where
             }
 
             // FIXME(scrabsha):
-            View(_) => unimplemented!(),
+            View(fields) => self.project_viewed_fields(base, fields)?,
         })
     }
 

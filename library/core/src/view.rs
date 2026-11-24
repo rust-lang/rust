@@ -23,7 +23,7 @@ pub macro view_type($($arg:tt)*) {
 
 /// Creates an instance of a view type.
 ///
-/// ```compile_fail
+/// ```
 /// #![feature(view_types)]
 ///
 /// use std::view::{view_type, view_projection};
