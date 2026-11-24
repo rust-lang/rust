@@ -1526,6 +1526,21 @@ impl Float {
         }
     }
 
+    #[cfg(feature = "nightly")]
+    pub fn ty_sym(self) -> Symbol {
+        use Float::*;
+
+        match self {
+            F16 => sym::f16,
+            F16B => sym::f16b,
+            F32 => sym::f32,
+            F64 => sym::f64,
+            X87F80 => sym::x87_f80,
+            F128 => sym::f128,
+            PpcF128 => sym::ppcf128,
+        }
+    }
+
     pub fn is_ieee(self) -> bool {
         use Float::*;
 

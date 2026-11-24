@@ -23,7 +23,7 @@
 use std::hash::Hash;
 use std::iter;
 
-use rustc_abi::Align;
+use rustc_abi::{Align, Signedness};
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexSet};
 use rustc_lint_defs::builtin::EXPLICIT_BUILTIN_CFGS_IN_FLAGS;
 use rustc_span::{Symbol, sym};
@@ -314,16 +314,20 @@ pub(crate) fn default_configuration(sess: &Session) -> Cfg {
     }
 
     if sess.is_nightly_build() {
-        let target = &sess.target;
+        ins_sym!(
+            sym::target_c_char,
+            match sess.target.options.c_types.c_char {
+                Signedness::Signed => sym::i8,
+                Signedness::Unsigned => sym::u8,
+            }
+        );
+        ins_sym!(sym::target_c_short, sess.target.options.c_types.c_short.int_ty_sym());
+        ins_sym!(sym::target_c_int, sess.target.c_int.int_ty_sym());
+        ins_sym!(sym::target_c_long, sess.target.options.c_types.c_long.int_ty_sym());
+        ins_sym!(sym::target_c_longlong, sess.target.options.c_types.c_longlong.int_ty_sym());
 
-        ins_sym!(sym::target_c_char, target.infer_c_char());
-        ins_sym!(sym::target_c_short, sym::i16);
-        ins_sym!(sym::target_c_int, target.c_int.int_ty_sym());
-        ins_sym!(sym::target_c_long, target.infer_c_long());
-        ins_sym!(sym::target_c_longlong, sym::i64);
-
-        ins_sym!(sym::target_c_float, sym::f32);
-        ins_sym!(sym::target_c_double, target.infer_c_double());
+        ins_sym!(sym::target_c_float, sess.target.options.c_types.c_float.ty_sym());
+        ins_sym!(sym::target_c_double, sess.target.options.c_types.c_double.ty_sym());
     }
 
     if !sess.target.singlethread(&sess.rust_target_features) {
