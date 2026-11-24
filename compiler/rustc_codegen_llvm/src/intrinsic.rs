@@ -220,6 +220,18 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                     Primitive::Pointer(_) => {
                         // Pointers are always OK.
                     }
+                    Primitive::Bool => {
+                        let target_c_int_width = self.cx().sess().target.options.c_int_width;
+                        if 1 < u64::from(target_c_int_width) {
+                            // Smaller integer types are automatically promototed and `va_arg`
+                            // should not be called on them.
+                            bug!(
+                                "va_arg got i{} but needs at least c_int (an i{})",
+                                1,
+                                target_c_int_width
+                            );
+                        }
+                    }
                     Primitive::Int(..) => {
                         let int_width = self.cx().size_of(result_layout.ty).bits();
                         let target_c_int_width = self.cx().sess().target.options.c_int_width;
@@ -537,6 +549,26 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                 self.call_intrinsic(
                     llvm_name,
                     params,
+                    &args.iter().map(|arg| arg.immediate()).collect::<Vec<_>>(),
+                )
+            }
+
+            sym::scalbn => {
+                let ty = args[0].layout.ty;
+                let ty::Float(f) = ty.kind() else {
+                    span_bug!(
+                        span,
+                        "the `{}` intrinsic requires a floating-point argument, got {:?}",
+                        name,
+                        ty
+                    );
+                };
+                let llty = self.type_float_from_ty(*f);
+
+                // For our floats (that use a radix of 2), scalbn corresponds to ldexp.
+                self.call_intrinsic(
+                    "llvm.ldexp",
+                    &[llty, self.type_i32()],
                     &args.iter().map(|arg| arg.immediate()).collect::<Vec<_>>(),
                 )
             }
