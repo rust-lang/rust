@@ -101,15 +101,12 @@ where
         // For `PhantomData<T>`, we pass `T`.
         ty::Adt(def, args) if def.is_phantom_data() => Ok(ty::Binder::dummy(vec![args.type_at(0)])),
 
-        ty::Adt(def, args) => Ok(ty::Binder::dummy(
+        ty::Adt(def, args) | ty::View(def, args, _) => Ok(ty::Binder::dummy(
             def.all_field_tys(cx)
                 .iter_instantiated(cx, args)
                 .map(Unnormalized::skip_norm_wip)
                 .collect(),
         )),
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     }
 }
 
