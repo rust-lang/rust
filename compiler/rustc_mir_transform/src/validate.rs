@@ -918,10 +918,8 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
             }
             ProjectionElem::Downcast(..)
             | ProjectionElem::PhantomDeref
-            | ProjectionElem::Wrap(_) => {}
-
-            // FIXME(scrabsha):
-            ProjectionElem::View(_) => unimplemented!(),
+            | ProjectionElem::Wrap(_)
+            | ProjectionElem::View(_) => {}
         }
         self.super_projection_elem(place_ref, elem, context, location);
     }

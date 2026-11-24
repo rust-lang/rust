@@ -533,6 +533,11 @@ fn place_projection_conflict<'tcx>(
             debug!("place_element_conflict: DISJOINT-OR-EQ-SLICE-SUBSLICES");
             Overlap::EqualOrDisjoint
         }
+        (ProjectionElem::View(_), ProjectionElem::View(_)) => {
+            debug!("place_element_conflict: DISJOINT-OR-EQ-VIEW-VIEW");
+            // FIXME(scrabsha): this is not correct. see `tests/ui/view-types/borrows.rs`.
+            Overlap::Arbitrary
+        }
         (
             ProjectionElem::Deref
             | ProjectionElem::PhantomDeref
@@ -542,7 +547,8 @@ fn place_projection_conflict<'tcx>(
             | ProjectionElem::OpaqueCast { .. }
             | ProjectionElem::Subslice { .. }
             | ProjectionElem::Downcast(..)
-            | ProjectionElem::Wrap(_),
+            | ProjectionElem::Wrap(_)
+            | ProjectionElem::View(..),
             _,
         ) => bug!(
             "mismatched projections in place_element_conflict: {:?} and {:?}",
@@ -553,8 +559,5 @@ fn place_projection_conflict<'tcx>(
         (ProjectionElem::UnwrapUnsafeBinder(_), _) => {
             unimplemented!()
         }
-
-        // FIXME(scrabsha):
-        (ProjectionElem::View(_), _) => unimplemented!(),
     }
 }
