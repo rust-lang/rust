@@ -47,8 +47,8 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use rustc_abi::{
-    Align, CVariadicStatus, CanonAbi, Endian, ExternAbi, Integer, Size, TargetDataLayout,
-    TargetDataLayoutError,
+    Align, CVariadicStatus, CanonAbi, Endian, ExternAbi, Float, Integer, Signedness, Size,
+    TargetDataLayout, TargetDataLayoutError,
 };
 use rustc_data_structures::fx::FxIndexSet;
 use rustc_error_messages::{DiagArgValue, IntoDiagArg, into_diag_arg_using_display};
@@ -2259,6 +2259,8 @@ pub struct TargetOptions {
     pub endian: Endian = Endian::Little,
     /// The integer type of `c_int`. Defaults to `Integer::I32`.
     pub c_int: Integer = Integer::I32,
+    /// Information about C types (that map to `c_int`, `c_float`, etc.) for the target.
+    pub c_types: CTypes = CTypes::FALLBACK,
     /// OS name to use for conditional compilation (`target_os`). Defaults to [`Os::None`].
     /// [`Os::None`] implies a bare metal target without `std` library.
     /// A couple of targets having `std` also use [`Os::Unknown`] as their `os` value,
@@ -2688,6 +2690,93 @@ pub struct TargetOptions {
 
     /// Whether the targets supports -Z small-data-threshold
     small_data_threshold_support: SmallDataThresholdSupport = SmallDataThresholdSupport::DefaultForArch,
+}
+
+/// Information about C types for the target.
+///
+/// Defines what Rust types FFI types like `c_int` and `c_float` map to,
+/// and what the sign of `c_char` is.
+///
+/// Default field values are used for fields that have the same value across all targets
+/// rust (currently) supports.
+///
+/// Target specifications should not rely on a default, but explicitly set the correct types.
+/// Helpers like [`Self::lp64`] (which covers most Unix systems) make this more ergonomic.
+#[derive(PartialEq, Clone, Debug)]
+pub struct CTypes {
+    pub c_char: Signedness,
+    pub c_short: Integer = Integer::I16,
+    pub c_int: Integer,
+    pub c_long: Integer,
+    pub c_longlong: Integer = Integer::I64,
+
+    pub c_float: Float = Float::F32,
+    pub c_double: Float,
+}
+
+impl CTypes {
+    /// A default used to initialize [`TargetOptions`]. Target specifications should not rely on
+    /// this fallback being a correct default, but should set the correct types explicitly.
+    /// Helpers like [`Self::lp64`] (which covers most Unix systems) make this more ergonomic.
+    pub(crate) const FALLBACK: Self = Self {
+        c_char: Signedness::Unsigned,
+        c_int: Integer::I32,
+        c_long: Integer::I32,
+
+        c_double: Float::F64,
+
+        ..
+    };
+
+    /// Used by most Unix systems.
+    pub(crate) const fn lp64(c_char: Signedness) -> Self {
+        Self {
+            c_char,
+
+            c_short: Integer::I16,
+            c_int: Integer::I32,
+            c_long: Integer::I64,
+
+            c_double: Float::F64,
+
+            ..
+        }
+    }
+
+    /// Used by many 32-bit systems.
+    pub(crate) const fn ilp32(c_char: Signedness) -> Self {
+        Self {
+            c_char,
+
+            c_short: Integer::I16,
+            c_int: Integer::I32,
+            c_long: Integer::I32,
+
+            c_double: Float::F64,
+
+            ..
+        }
+    }
+
+    /// Used by Windows.
+    pub(crate) const fn llp64() -> Self {
+        Self { c_long: Integer::I32, ..Self::lp64(Signedness::Signed) }
+    }
+
+    /// Used by 16-bit systems.
+    pub(crate) const fn ip16(c_char: Signedness) -> Self {
+        Self {
+            c_char,
+
+            c_short: Integer::I16,
+            c_int: Integer::I16,
+            c_long: Integer::I32,
+
+            c_double: Float::F64,
+
+            ..
+        }
+    }
 }
 
 /// Add arguments for the given flavor and also for its "twin" flavors
