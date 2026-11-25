@@ -2531,7 +2531,7 @@ pub struct TargetOptions {
     pub trap_unreachable: bool = true,
 
     /// This target requires everything to be compiled with LTO to emit a final
-    /// executable, aka there is no native linker for this target.
+    /// executable, this forces linker-plugin-lto.
     pub requires_lto: bool = false,
 
     /// This target has no support for threads.

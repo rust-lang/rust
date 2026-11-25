@@ -646,7 +646,7 @@ fn test_codegen_options_tracking_hash() {
     tracked!(instrument_coverage, InstrumentCoverage::Yes);
     tracked!(jump_tables, false);
     tracked!(link_dead_code, Some(true));
-    tracked!(linker_plugin_lto, LinkerPluginLto::LinkerPluginAuto);
+    tracked!(linker_plugin_lto, Some(LinkerPluginLto::LinkerPluginAuto));
     tracked!(llvm_args, vec![String::from("1"), String::from("2")]);
     tracked!(lto, LtoCli::Fat);
     tracked!(metadata, vec![String::from("A"), String::from("B")]);

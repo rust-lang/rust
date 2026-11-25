@@ -367,6 +367,12 @@ pub(crate) struct SplitLtoUnitRequiresLto;
 pub(crate) struct UnstableVirtualFunctionElimination;
 
 #[derive(Diagnostic)]
+#[diag("`-Clinker-plugin-lto=no` is not supported for target {$target_triple} and will be ignored")]
+pub(crate) struct TargetRequiresLinkerPluginLto<'a> {
+    pub(crate) target_triple: &'a TargetTuple,
+}
+
+#[derive(Diagnostic)]
 #[diag("requested DWARF version {$dwarf_version} is not supported")]
 #[help("supported DWARF versions are 2, 3, 4 and 5")]
 pub(crate) struct UnsupportedDwarfVersion {
