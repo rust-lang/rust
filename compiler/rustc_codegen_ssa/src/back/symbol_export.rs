@@ -21,10 +21,9 @@ use rustc_middle::util::Providers;
 use rustc_span::{Span, bug};
 use rustc_structures::CrateType;
 use rustc_symbol_mangling::{is_offload_kernel, mangle_internal_symbol};
-use rustc_target::spec::{Arch, Os, TlsModel};
+use rustc_target::spec::{Arch, TlsModel};
 use tracing::debug;
 
-use crate::SymbolExport;
 use crate::back::symbol_export;
 use crate::base::allocator_shim_contents;
 
@@ -958,29 +957,6 @@ pub(super) fn undecorate_coff_symbol<'a>(
         }
         _ => name,
     }
-}
-
-/// On amdhsa, `gpu-kernel` functions have an associated metadata object with a `.kd` suffix.
-/// Add it to the symbols list for all kernel functions, so that it is exported in the linked
-/// object.
-pub(crate) fn extend_exported_symbols<'tcx>(
-    symbols: &mut Vec<SymbolExport>,
-    tcx: TyCtxt<'tcx>,
-    symbol: ExportedSymbol<'tcx>,
-    instantiating_crate: CrateNum,
-) {
-    let (callconv, _) = calling_convention_for_symbol(tcx, symbol);
-
-    if callconv != CanonAbi::GpuKernel || tcx.sess.target.os != Os::AmdHsa {
-        return;
-    }
-
-    let undecorated = symbol_name_for_instance_in_crate(tcx, symbol, instantiating_crate);
-
-    // Add the symbol for the kernel descriptor (with .kd suffix)
-    // Per https://llvm.org/docs/AMDGPUUsage.html#symbols these will always be `STT_OBJECT` so
-    // export as data.
-    symbols.push(SymbolExport::new(format!("{undecorated}.kd"), SymbolExportKind::Data));
 }
 
 fn maybe_emutls_symbol_name<'tcx>(
