@@ -1251,7 +1251,7 @@ pub fn determine_cgu_reuse<'tcx>(tcx: TyCtxt<'tcx>, cgu: &CodegenUnit<'tcx>) -> 
         // reuse pre-LTO artifacts
         match compute_per_cgu_lto_type(
             &tcx.sess.lto(),
-            tcx.sess.opts.cg.linker_plugin_lto.enabled(),
+            tcx.sess.linker_plugin_lto().enabled(),
             tcx.crate_types(),
         ) {
             ComputedLtoType::No => CguReuse::PostLto,

@@ -897,7 +897,7 @@ impl<'a> Linker for GccLinker<'a> {
     }
 
     fn linker_plugin_lto(&mut self) {
-        match self.sess.opts.cg.linker_plugin_lto {
+        match self.sess.linker_plugin_lto() {
             LinkerPluginLto::Disabled => {
                 // GCC, when used as a linker, will perform LTO even without -flto when it sees
                 // object files with the GCC IR (which can happen when using rustc_codegen_gcc).
@@ -1444,7 +1444,7 @@ impl<'a> Linker for WasmLd<'a> {
     fn windows_subsystem(&mut self, _subsystem: WindowsSubsystemKind) {}
 
     fn linker_plugin_lto(&mut self) {
-        match self.sess.opts.cg.linker_plugin_lto {
+        match self.sess.linker_plugin_lto() {
             LinkerPluginLto::Disabled => {
                 // Nothing to do
             }
@@ -1718,7 +1718,6 @@ fn exported_symbols_for_non_proc_macro(
         // compiler-builtins. Most linkers silently ignore it, but ld64 gives a warning.
         if info.level.is_below_threshold(export_threshold) && !tcx.is_compiler_builtins(cnum) {
             symbols.push(symbol_export_from_exported_symbol(tcx, symbol, info.kind, cnum));
-            symbol_export::extend_exported_symbols(&mut symbols, tcx, symbol, cnum);
         }
     });
 

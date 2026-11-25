@@ -1075,6 +1075,24 @@ impl Session {
         }
     }
 
+    /// Calculates the linker plugin lto to use for this compilation.
+    pub fn linker_plugin_lto(&self) -> config::LinkerPluginLto {
+        match &self.opts.cg.linker_plugin_lto {
+            // Force-enable lto if the target requires it
+            Some(config::LinkerPluginLto::Disabled) if self.target.requires_lto => {
+                config::LinkerPluginLto::LinkerPluginAuto
+            }
+            Some(lto) => lto.clone(),
+            None => {
+                if self.target.requires_lto {
+                    config::LinkerPluginLto::LinkerPluginAuto
+                } else {
+                    config::LinkerPluginLto::Disabled
+                }
+            }
+        }
+    }
+
     pub fn fewer_names(&self) -> bool {
         if let Some(fewer_names) = self.opts.unstable_opts.fewer_names {
             fewer_names
@@ -1569,7 +1587,7 @@ fn validate_commandline_args_with_session_available(sess: &Session) {
     // bitcode during ThinLTO. Therefore we disallow dynamic linking on Windows
     // when compiling for LLD ThinLTO. This way we can validly just not generate
     // the `dllimport` attributes and `__imp_` symbols in that case.
-    if sess.opts.cg.linker_plugin_lto.enabled()
+    if sess.linker_plugin_lto().enabled()
         && sess.opts.cg.prefer_dynamic
         && sess.target.is_like_windows
     {
@@ -1663,7 +1681,7 @@ fn validate_commandline_args_with_session_available(sess: &Session) {
 
     // LLVM CFI requires LTO.
     if sess.is_sanitizer_cfi_enabled()
-        && !(sess.lto() == config::Lto::Fat || sess.opts.cg.linker_plugin_lto.enabled())
+        && !(sess.lto() == config::Lto::Fat || sess.linker_plugin_lto().enabled())
     {
         sess.dcx().emit_err(diagnostics::SanitizerCfiRequiresLto);
     }
@@ -1735,7 +1753,7 @@ fn validate_commandline_args_with_session_available(sess: &Session) {
     if sess.is_split_lto_unit_enabled()
         && !(sess.lto() == config::Lto::Fat
             || sess.lto() == config::Lto::Thin
-            || sess.opts.cg.linker_plugin_lto.enabled())
+            || sess.linker_plugin_lto().enabled())
     {
         sess.dcx().emit_err(diagnostics::SplitLtoUnitRequiresLto);
     }
@@ -1744,6 +1762,15 @@ fn validate_commandline_args_with_session_available(sess: &Session) {
     if sess.lto() != config::Lto::Fat {
         if sess.opts.unstable_opts.virtual_function_elimination {
             sess.dcx().emit_err(diagnostics::UnstableVirtualFunctionElimination);
+        }
+    }
+
+    // Check if target requires lto
+    if sess.opts.cg.linker_plugin_lto == Some(config::LinkerPluginLto::Disabled) {
+        if sess.target.requires_lto {
+            sess.dcx().emit_warn(diagnostics::TargetRequiresLinkerPluginLto {
+                target_triple: &sess.opts.target_triple,
+            });
         }
     }
 

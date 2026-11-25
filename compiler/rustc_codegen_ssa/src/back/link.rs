@@ -3847,7 +3847,7 @@ pub(crate) fn are_upstream_rust_objects_already_included(sess: &Session) -> bool
         config::Lto::Thin => {
             // If we defer LTO to the linker, we haven't run LTO ourselves, so
             // any upstream object files have not been copied yet.
-            !sess.opts.cg.linker_plugin_lto.enabled()
+            !sess.linker_plugin_lto().enabled()
         }
         config::Lto::No | config::Lto::ThinLocal => false,
     }
