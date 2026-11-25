@@ -47,7 +47,6 @@ use rustc_span::{DUMMY_SP, Ident, Span, Symbol, bug, kw, sym};
 use rustc_structures::{CrateType, Limit};
 use rustc_type_ir::TyKind::*;
 pub use rustc_type_ir::lift::Lift;
-use rustc_type_ir::predicates::Predicate as IrPredicate;
 use rustc_type_ir::{
     CollectAndApply, IncludeSizedImplicitBounds, PlaceholderType, TypeFlags, WithCachedTypeInfo,
     elaborate, search_graph,
@@ -238,7 +237,7 @@ impl<'tcx> CtxtInterners<'tcx> {
     /// Interns a predicate. (Use `mk_predicate` instead, where possible.)
     #[inline(never)]
     fn intern_predicate(&self, kind: Binder<'tcx, PredicateKind<'tcx>>) -> Predicate<'tcx> {
-        IrPredicate(Interned::new_unchecked(
+        rustc_type_ir::predicates::Predicate(Interned::new_unchecked(
             self.predicate
                 .intern(kind, |kind| {
                     let flags = ty::FlagComputation::<TyCtxt<'tcx>>::for_predicate(kind);
@@ -2006,7 +2005,6 @@ impl<'a, 'tcx> Lift<TyCtxt<'tcx>> for Interned<'a, WithCachedTypeInfo<ConstKind<
     }
 }
 
-// Lift the interned representation used by the shared Predicate and Clause.
 impl<'a, 'tcx> Lift<TyCtxt<'tcx>>
     for Interned<'a, WithCachedTypeInfo<ty::Binder<'a, ty::PredicateKind<'a>>>>
 {
@@ -2016,8 +2014,8 @@ impl<'a, 'tcx> Lift<TyCtxt<'tcx>>
     fn lift_to_interner(self, tcx: TyCtxt<'tcx>) -> Self::Lifted {
         assert!(tcx.interners.predicate.contains_pointer_to(&InternedInSet(&*self.0)));
 
-        // SAFETY: The predicate is interned in this TyCtxt, so its storage
-        // remains valid for the lifetime of the target context.
+        // SAFETY: we just checked that the predicate is interned in this `TyCtxt`,
+        // so it is valid for the lifetime of the target context.
         unsafe { mem::transmute(self) }
     }
 }
