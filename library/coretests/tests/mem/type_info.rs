@@ -556,3 +556,185 @@ fn test_dynamic_traits() {
         assert!(pred(preds, type_id).trait_ty.is_auto);
     }
 }
+
+#[test]
+fn test_impl_fn() {
+    struct A;
+    impl A {
+        fn a(_: i32, _: ()) -> i64 {
+            0
+        }
+        fn b(self) -> Vec<()> {
+            vec![]
+        }
+    }
+
+    struct AA;
+
+    impl A {
+        unsafe fn c() {}
+        extern "C" fn e() {}
+        fn f(_: &'static str) -> &'static str {
+            "meow"
+        }
+        fn g<'a, 'b>(_: &'a str, _: &'b str) -> &'a str {
+            ""
+        }
+    }
+
+    trait Foo {
+        fn h() -> () {}
+    }
+    impl Foo for A {}
+
+    let (a, b, c, e) = const {
+        let type_id = TypeId::of::<A>();
+
+        let a = type_id.get_impl_fn_ptr::<fn(i32, ()) -> i64>("a").unwrap();
+
+        assert!(type_id.get_impl_fn_ptr::<fn(i32, ())>("a").is_none());
+        assert!(type_id.get_impl_fn_ptr::<extern "Rust" fn(i32, ())>("a").is_none());
+        assert!(type_id.get_impl_fn_ptr::<unsafe fn(i32, ())>("a").is_none());
+
+        let b = type_id.get_impl_fn_ptr::<fn(A) -> Vec<()>>("b").unwrap();
+        assert!(type_id.get_impl_fn_ptr::<fn(AA) -> Vec<()>>("b").is_none());
+
+        let c = type_id.get_impl_fn_ptr::<unsafe fn()>("c").unwrap();
+        assert!(type_id.get_impl_fn_ptr::<fn()>("c").is_none());
+
+        let e = type_id.get_impl_fn_ptr::<extern "C" fn()>("e").unwrap();
+        assert!(type_id.get_impl_fn_ptr::<extern "system" fn() -> ()>("e").is_none());
+
+        assert!(type_id.get_impl_fn_ptr::<fn(&'static str) -> &'static str>("f").is_none()); // FIXME lifetimes from the generic args are erased.
+        assert!(type_id.get_impl_fn_ptr::<for<'a> fn(&'a str) -> &'a str>("f").is_none());
+
+        assert!(
+            type_id.get_impl_fn_ptr::<for<'a, 'b> fn(&'a str, &'b str) -> &'a str>("g").is_some()
+        );
+        assert!(
+            type_id.get_impl_fn_ptr::<for<'b, 'a> fn(&'a str, &'b str) -> &'a str>("g").is_some()
+        );
+
+        assert!(type_id.get_impl_fn_ptr::<for<'b> fn(&'b str, &'b str) -> &'b str>("g").is_none());
+        assert!(
+            type_id.get_impl_fn_ptr::<for<'b, 'c> fn(&'b str, &'c str) -> &'c str>("g").is_none()
+        );
+
+        assert!(type_id.get_impl_fn_ptr::<fn()>("h").is_none());
+
+        assert!(type_id.get_impl_fn_ptr::<fn() -> ()>("non-existent").is_none());
+
+        (a, b, c, e)
+    };
+
+    assert!(a(1, ()) == 0);
+    assert!(b(A) == vec![]);
+    unsafe { c() };
+    e();
+
+    const {
+        let type_id = TypeId::of::<A>();
+        assert!(type_id.get_impl_fn_ty("a").unwrap() == TypeId::of::<fn(i32, ()) -> i64>());
+        assert!(type_id.get_impl_fn_ty("b").unwrap() == TypeId::of::<fn(A) -> Vec<()>>());
+        assert!(type_id.get_impl_fn_ty("c").unwrap() == TypeId::of::<unsafe fn() -> ()>());
+        assert!(type_id.get_impl_fn_ty("e").unwrap() == TypeId::of::<extern "C" fn() -> ()>());
+
+        assert!(
+            type_id.get_impl_fn_ty("f").unwrap()
+                == TypeId::of::<fn(&'static str) -> &'static str>()
+        );
+
+        assert!(type_id.get_impl_fn_ty("non-existent").is_none());
+
+        assert!(type_id.get_impl_fn_ty("h").is_none());
+    }
+
+    struct B<T: 'static> {
+        b: T,
+    }
+    impl<T> B<T> {
+        fn a(_: T) {}
+
+        const B: () = {
+            assert!(TypeId::of::<Self>().get_impl_fn_ptr::<fn(T)>("a").is_none());
+        };
+    }
+
+    const {
+        let type_id = TypeId::of::<B<i32>>();
+        assert!(type_id.get_impl_fn_ptr::<fn(i32)>("a").is_none());
+    }
+}
+
+#[test]
+fn test_impl_const() {
+    struct A;
+    impl A {
+        const ONE: i32 = 1;
+        const TWO: &'static i32 = &Self::ONE;
+        const THREE: i32 = Self::ONE;
+        const STR: &'static str = "hello";
+    }
+
+    trait Foo {
+        const FOUR: i32 = 4;
+    }
+    impl Foo for A {}
+
+    const {
+        let type_id = TypeId::of::<A>();
+
+        let (ty, ptr) = type_id.get_impl_const("ONE").unwrap();
+        assert!(ty == TypeId::of::<i32>());
+        assert!(unsafe { *(ptr as *const i32) } == 1);
+
+        let (ty, ptr) = type_id.get_impl_const("TWO").unwrap();
+        assert!(ty == TypeId::of::<&'static i32>());
+        assert!(unsafe { **(ptr as *const &'static i32) } == 1);
+
+        let (ty, ptr) = type_id.get_impl_const("THREE").unwrap();
+        assert!(ty == TypeId::of::<i32>());
+        assert!(unsafe { *(ptr as *const i32) } == 1);
+
+        let (ty, ptr) = type_id.get_impl_const("STR").unwrap();
+        assert!(ty == TypeId::of::<&'static str>());
+        assert!(unsafe { *(ptr as *const &'static str) } == "hello");
+
+        assert!(type_id.get_impl_const("FOUR").is_none());
+        assert!(type_id.get_impl_const("DOES_NOT_EXIST").is_none());
+    }
+
+    struct B<T: 'static> {
+        _b: T,
+    }
+    impl<Z: 'static> B<Z> {
+        const SIZE: usize = size_of::<Z>();
+
+        const CHECK_GENERIC: () = {
+            assert!(TypeId::of::<Self>().get_impl_const("SIZE").is_none());
+        };
+    }
+    impl B<i32> {
+        const SPECIALIZED: i32 = 99;
+
+        const CHECK_SPECIALIZED: () = {
+            let (ty, ptr) = TypeId::of::<Self>().get_impl_const("SPECIALIZED").unwrap();
+            assert!(ty == TypeId::of::<i32>());
+            assert!(unsafe { *(ptr as *const i32) } == 99);
+        };
+    }
+
+    const {
+        let _ = B::<i32>::CHECK_SPECIALIZED;
+        let _ = B::<i8>::CHECK_GENERIC;
+
+        let type_id = TypeId::of::<B<i32>>();
+        assert!(type_id.get_impl_const("SIZE").is_none());
+
+        let (ty, ptr) = type_id.get_impl_const("SPECIALIZED").unwrap();
+        assert!(ty == TypeId::of::<i32>());
+        assert!(unsafe { *(ptr as *const i32) } == 99);
+
+        assert!(TypeId::of::<B<u8>>().get_impl_const("SPECIALIZED").is_none());
+    }
+}

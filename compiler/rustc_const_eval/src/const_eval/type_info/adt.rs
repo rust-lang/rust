@@ -1,6 +1,13 @@
 use rustc_abi::FieldIdx;
-use rustc_middle::ty::{Const, ConstKind, GenericArgKind, GenericArgs, Region, Ty};
-use rustc_span::{bug, span_bug, sym};
+use rustc_infer::infer::TyCtxtInferExt;
+use rustc_infer::traits::ObligationCause;
+use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv};
+use rustc_middle::ty::{
+    self, AssocItem, AssocTag, Const, ConstKind, GenericArgKind, GenericArgs, Region, Ty,
+    TypeVisitableExt,
+};
+use rustc_span::{Ident, Symbol, bug, span_bug, sym};
+use rustc_trait_selection::traits::ObligationCtxt;
 
 use crate::const_eval::CompileTimeMachine;
 use crate::interpret::{
@@ -80,5 +87,40 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
         self.write_discriminant(variant_idx, &place)?;
         interp_ok(())
+    }
+
+    pub(crate) fn get_vis_impl_itm(
+        &self,
+        ty: Ty<'tcx>,
+        tag: AssocTag,
+        name: Symbol,
+    ) -> Option<&AssocItem> {
+        let const_id = self.stack()[0].instance().def_id(); // the def id of the const block
+        let tcx = self.tcx();
+
+        let (infcx, _param_env) = self.tcx.infer_ctxt().build_with_typing_env(self.typing_env());
+        let ocx = ObligationCtxt::new(&infcx);
+        let cause = ObligationCause::dummy();
+
+        match ty.kind() {
+            ty::Adt(def, _args) => tcx
+                .inherent_impls(def.did())
+                .iter()
+                .filter(|&&did| {
+                    let param_env = tcx.param_env(did);
+                    ocx.deeply_normalize(&cause, param_env, tcx.type_of(did).instantiate_identity())
+                        .is_ok_and(|self_ty| !self_ty.has_param() && self_ty == ty)
+                })
+                .filter_map(|&did| {
+                    tcx.associated_items(did).find_by_ident_and_kind(
+                        tcx,
+                        Ident::with_dummy_span(name),
+                        tag,
+                        did,
+                    )
+                })
+                .find(|itm| itm.visibility(tcx).is_accessible_from(const_id, tcx)),
+            _ => None,
+        }
     }
 }
