@@ -371,11 +371,25 @@ fn fat_lto(
 fn thin_lto(
     sess: &Session,
     incr_comp_session: Option<&IncrCompSession>,
-    modules: Vec<ThinLtoInput<LlvmCodegenBackend>>,
+    mut modules: Vec<ThinLtoInput<LlvmCodegenBackend>>,
     serialized_modules: Vec<(SerializedModule<ModuleBuffer>, CString)>,
     symbols_below_threshold: &[*const libc::c_char],
 ) -> (Vec<ThinModule<LlvmCodegenBackend>>, Vec<CachedModuleCodegen>) {
     let _timer = sess.prof.generic_activity("LLVM_thin_lto_global_analysis");
+
+    // This sort prevents reoptimizing a module because it did not enter
+    // ThinLTO in the same order as before. The order can change which
+    // duplicate definition LLVM keeps, invalidating optimization cache keys.
+    modules.sort_by(|left, right| {
+        let left_name = match left {
+            ThinLtoInput::Red { name, .. } | ThinLtoInput::Green { name, .. } => name,
+        };
+        let right_name = match right {
+            ThinLtoInput::Red { name, .. } | ThinLtoInput::Green { name, .. } => name,
+        };
+        left_name.cmp(right_name)
+    });
+
     unsafe {
         info!("going for that thin, thin LTO");
 
