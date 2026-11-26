@@ -1115,8 +1115,6 @@ symbols! {
         generic_pattern_types,
         generics,
         get_context,
-        global_alloc_dealloc_shim,
-        global_alloc_shim,
         global_alloc_ty,
         global_allocator,
         global_asm,
