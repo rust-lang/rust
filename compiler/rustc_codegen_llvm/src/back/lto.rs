@@ -18,7 +18,8 @@ use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::memmap::Mmap;
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle};
-use rustc_middle::dep_graph::IncrCompSession;
+use rustc_incremental::load_work_product_index;
+use rustc_middle::dep_graph::{IncrCompSession, WorkProductId, WorkProductMap};
 use rustc_session::{Session, config};
 use rustc_span::bug;
 use rustc_structures::SanitizerSet;
@@ -378,11 +379,25 @@ fn thin_lto(
     unsafe {
         info!("going for that thin, thin LTO");
 
+        // Try to load the previous session's dep graph and work products.
+        let prev_work_products = incr_comp_session.map(|incr_comp_session| {
+            load_work_product_index(sess, &incr_comp_session)
+                .unwrap_or_else(|()| WorkProductMap::default())
+        });
+
         let green_modules: FxHashMap<_, _> = modules
             .iter()
             .filter_map(|module| {
-                if let ThinLtoInput::Green { cached_module, .. } = module {
-                    Some((cached_module.name.clone(), cached_module.clone()))
+                if let ThinLtoInput::Green { name, .. } = module {
+                    Some((
+                        name.clone(),
+                        CachedModuleCodegen {
+                            name: name.clone(),
+                            source: prev_work_products.as_ref().unwrap()
+                                [&WorkProductId::from_cgu_name(name)]
+                                .clone(),
+                        },
+                    ))
                 } else {
                     None
                 }
@@ -396,9 +411,9 @@ fn thin_lto(
 
         for (i, module) in modules.into_iter().enumerate() {
             let (name, buffer) = match module {
-                ThinLtoInput::Red { name, buffer } => (name, buffer),
-                ThinLtoInput::Green { bitcode_path, cached_module } => {
-                    (cached_module.name, SerializedModule::from_file(&bitcode_path))
+                ThinLtoInput::Red { name, path: _, buffer } => (name, buffer),
+                ThinLtoInput::Green { name: cgu_name, bitcode_path } => {
+                    (cgu_name, SerializedModule::from_file(&bitcode_path))
                 }
             };
             info!("local module: {} - {}", i, name);

@@ -16,12 +16,10 @@ use rustc_errors::{
     catch_fatal_errors,
 };
 use rustc_fs_util::link_or_copy;
-use rustc_incremental::{
-    copy_cgu_workproduct_to_incr_comp_cache_dir, in_incr_comp_dir_sess, in_old_incr_comp_dir_sess,
-};
+use rustc_incremental::{copy_cgu_workproduct_to_incr_comp_cache_dir, in_old_incr_comp_dir_sess};
 use rustc_macros::{Decodable, Encodable};
 use rustc_metadata::fs::copy_to_stdout;
-use rustc_middle::dep_graph::{BorrowedIncrCompSession, IncrCompSession, WorkProduct};
+use rustc_middle::dep_graph::{BorrowedIncrCompSession, IncrCompSession};
 use rustc_middle::ty::TyCtxt;
 use rustc_session::Session;
 use rustc_session::config::{
@@ -764,7 +762,7 @@ pub(crate) enum WorkItemResult<B: WriteBackendMethods> {
 
     /// The backend has finished compiling a CGU, which now needs to go through
     /// thin LTO.
-    NeedsThinLto(String, B::ModuleBuffer),
+    NeedsThinLto(String, Option<PathBuf>, B::ModuleBuffer),
 }
 
 pub enum FatLtoInput<B: WriteBackendMethods> {
@@ -773,8 +771,8 @@ pub enum FatLtoInput<B: WriteBackendMethods> {
 }
 
 pub enum ThinLtoInput<B: WriteBackendMethods> {
-    Red { name: String, buffer: SerializedModule<B::ModuleBuffer> },
-    Green { bitcode_path: PathBuf, cached_module: CachedModuleCodegen },
+    Red { name: String, path: Option<PathBuf>, buffer: SerializedModule<B::ModuleBuffer> },
+    Green { name: String, bitcode_path: PathBuf },
 }
 
 /// Actual LTO type we end up choosing based on multiple factors.
@@ -844,12 +842,12 @@ fn execute_optimize_work_item<B: WriteBackendMethods>(
         }
         ComputedLtoType::Thin => {
             let thin_buffer = B::serialize_module(module.module_llvm, true);
-            if let Some(path) = bitcode {
+            if let Some(path) = &bitcode {
                 fs::write(&path, thin_buffer.data()).unwrap_or_else(|e| {
                     panic!("Error writing pre-lto-bitcode file `{}`: {}", path.display(), e);
                 });
             }
-            WorkItemResult::NeedsThinLto(module.name, thin_buffer)
+            WorkItemResult::NeedsThinLto(module.name, bitcode, thin_buffer)
         }
         ComputedLtoType::Fat => match bitcode {
             Some(path) => {
@@ -1166,7 +1164,7 @@ pub(crate) enum Message<B: WriteBackendMethods> {
 
     /// Similar to `CodegenDone`, but for reusing a pre-LTO artifact
     /// Sent from the main thread.
-    AddImportOnlyModule { bitcode_path: PathBuf, work_product: WorkProduct },
+    AddImportOnlyModule { bitcode_path: PathBuf, name: String },
 
     /// The frontend has finished generating everything for all codegen units.
     /// Sent from the main thread.
@@ -1678,10 +1676,11 @@ fn start_executing_work<B: WriteBackendMethods>(
                             assert!(needs_thin_lto.is_empty());
                             needs_fat_lto.push(fat_lto_input);
                         }
-                        Ok(WorkItemResult::NeedsThinLto(name, thin_buffer)) => {
+                        Ok(WorkItemResult::NeedsThinLto(name, path, thin_buffer)) => {
                             assert!(needs_fat_lto.is_empty());
                             needs_thin_lto.push(ThinLtoInput::Red {
                                 name,
+                                path,
                                 buffer: SerializedModule::Local(thin_buffer),
                             });
                         }
@@ -1697,10 +1696,10 @@ fn start_executing_work<B: WriteBackendMethods>(
                     }
                 }
 
-                Message::AddImportOnlyModule { bitcode_path, work_product } => {
+                Message::AddImportOnlyModule { bitcode_path, name } => {
                     assert_eq!(codegen_state, Ongoing);
                     assert_eq!(main_thread_state, MainThreadState::Codegenning);
-                    lto_import_only_modules.push((bitcode_path, work_product));
+                    lto_import_only_modules.push((bitcode_path, name));
                     main_thread_state = MainThreadState::Idle;
                 }
             }
@@ -1726,8 +1725,8 @@ fn start_executing_work<B: WriteBackendMethods>(
                 needs_fat_lto.push(FatLtoInput::InMemory(allocator_module));
             }
 
-            for (bitcode_path, wp) in lto_import_only_modules {
-                needs_fat_lto.push(FatLtoInput::Serialized { name: wp.cgu_name, bitcode_path })
+            for (bitcode_path, name) in lto_import_only_modules {
+                needs_fat_lto.push(FatLtoInput::Serialized { name, bitcode_path })
             }
 
             return Ok(MaybeLtoModules::Lto(LtoModules::FatLto { cgcx, needs_fat_lto }));
@@ -1735,11 +1734,8 @@ fn start_executing_work<B: WriteBackendMethods>(
             assert!(compiled_modules.is_empty());
             assert!(needs_fat_lto.is_empty());
 
-            for (bitcode_path, wp) in lto_import_only_modules {
-                needs_thin_lto.push(ThinLtoInput::Green {
-                    bitcode_path,
-                    cached_module: CachedModuleCodegen { name: wp.cgu_name.clone(), source: wp },
-                })
+            for (bitcode_path, name) in lto_import_only_modules {
+                needs_thin_lto.push(ThinLtoInput::Green { name, bitcode_path })
             }
 
             let allocator_module = if let Some(allocator_module) = allocator_module {
@@ -1755,6 +1751,7 @@ fn start_executing_work<B: WriteBackendMethods>(
                     let thin_buffer = B::serialize_module(allocator_module.module_llvm, true);
                     needs_thin_lto.push(ThinLtoInput::Red {
                         name: allocator_module.name,
+                        path: None,
                         buffer: SerializedModule::Local(thin_buffer),
                     });
 
@@ -2143,11 +2140,45 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
 
                 Box::new(compiled_modules) as Box<dyn Any>
             }
-            MaybeLtoModules::Lto(lto_modules) => Box::new(PendingLto {
-                backend: self.backend,
-                output_filenames: self.output_filenames,
-                lto_modules,
-            }),
+            MaybeLtoModules::Lto(lto_modules) => {
+                match &lto_modules {
+                    LtoModules::FatLto { cgcx: _, needs_fat_lto: _ } => {
+                        // FIXME cache local pre-LTO bitcode
+                    }
+                    LtoModules::ThinLto { cgcx: _, needs_thin_lto, allocator_module: _ } => {
+                        if let Some(incr_comp_session) = incr_comp_session {
+                            for module in needs_thin_lto {
+                                match module {
+                                    ThinLtoInput::Green { name, bitcode_path } => {
+                                        copy_cgu_workproduct_to_incr_comp_cache_dir(
+                                            sess,
+                                            incr_comp_session,
+                                            name,
+                                            &[(PRE_LTO_BC_EXT, bitcode_path)],
+                                        );
+                                    }
+                                    ThinLtoInput::Red { name, path, buffer: _ } => {
+                                        if let Some(path) = path {
+                                            copy_cgu_workproduct_to_incr_comp_cache_dir(
+                                                sess,
+                                                incr_comp_session,
+                                                name,
+                                                &[(PRE_LTO_BC_EXT, path)],
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Box::new(PendingLto {
+                    backend: self.backend,
+                    output_filenames: self.output_filenames,
+                    lto_modules,
+                })
+            }
         }
     }
 
@@ -2194,8 +2225,6 @@ impl<B: WriteBackendMethods> PendingLto<B> {
             LtoModules::FatLto { cgcx, needs_fat_lto } => {
                 let tm_factory = self.backend.target_machine_factory(sess);
 
-                // FIXME cache local pre-LTO bitcode
-
                 CompiledModules {
                     modules: vec![do_fat_lto(
                         sess,
@@ -2227,8 +2256,6 @@ impl<B: WriteBackendMethods> PendingLto<B> {
                     allocator_module,
                 };
 
-                // FIXME include pre-LTO bitcode in workproduct tracking
-                // FIXME add separate incr comp session for post-LTO outputs to use during link step
                 if let Some(incr_comp_session) = incr_comp_session {
                     copy_all_cgu_workproducts_to_incr_comp_cache_dir(
                         sess,
@@ -2278,13 +2305,14 @@ pub(crate) fn submit_post_lto_module_to_llvm<B: WriteBackendMethods>(
 
 pub(crate) fn submit_pre_lto_module_to_llvm<B: WriteBackendMethods>(
     sess: &Session,
+    output_filenames: &OutputFilenames,
     incr_comp_session: &IncrCompSession,
     coordinator: &Coordinator<B>,
     module: CachedModuleCodegen,
 ) {
     let filename = pre_lto_bitcode_filename(&module.name);
     let old_bitcode_path = in_old_incr_comp_dir_sess(incr_comp_session, &filename).unwrap();
-    let bitcode_path = in_incr_comp_dir_sess(incr_comp_session, &filename);
+    let bitcode_path = output_filenames.temp_path_ext_for_cgu(PRE_LTO_BC_EXT, &module.name);
 
     match link_or_copy(&old_bitcode_path, &bitcode_path, false /* allow_overwrite */) {
         Ok(_) => {}
@@ -2302,7 +2330,7 @@ pub(crate) fn submit_pre_lto_module_to_llvm<B: WriteBackendMethods>(
     drop(
         coordinator
             .sender
-            .send(Message::AddImportOnlyModule::<B> { bitcode_path, work_product: module.source }),
+            .send(Message::AddImportOnlyModule::<B> { bitcode_path, name: module.name }),
     );
 }
 
