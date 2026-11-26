@@ -3,7 +3,7 @@ use std::num::{IntErrorKind, NonZero};
 use std::path::PathBuf;
 use std::str;
 
-use rustc_abi::Align;
+use rustc_abi::{Align, PackCoroutineLayout};
 use rustc_ast::attr::version::RustcVersion;
 use rustc_data_structures::profiling::TimePassesFormat;
 use rustc_data_structures::stable_hash::StableHasher;
@@ -22,6 +22,7 @@ use rustc_target::spec::{
 };
 
 use crate::config::*;
+use crate::output::{ErrorOutputType, OutputTypes, ResolveDocLinks};
 use crate::search_paths::SearchPath;
 use crate::utils::NativeLib;
 use crate::{EarlyDiagCtxt, Session, lint};
@@ -70,8 +71,8 @@ pub struct ExtendedTargetModifierInfo {
     /// Flag prefix (usually, 'C' for codegen flags or 'Z' for unstable flags). And empty string
     /// indicates a synthetic target modifier, which does not correspond directly to a flag.
     pub prefix: String,
-    /// Flag name. For synthetic features, this is still relevant as the name used to suppress
-    /// the error for mismatches involving this target modifier.
+    /// Flag name. For synthetic target modifiers, this is still relevant as the name is used with
+    /// `-Cunsafe-allow-abi-mismatch`.
     pub name: String,
     /// Flag parsed technical value
     pub tech_value: String,
@@ -175,6 +176,25 @@ mod target_modifier_consistency_check {
         };
         l_tech_value == r_tech_value
     }
+    pub(super) fn codegen_backend_name(
+        sess: &Session,
+        l: &TargetModifier,
+        r: Option<&TargetModifier>,
+    ) -> bool {
+        let l_val = l.value_name.as_str();
+        let r_val = match r {
+            Some(r) => r.value_name.as_str(),
+            None => option_env!("CFG_DEFAULT_CODEGEN_BACKEND").unwrap_or("dummy"),
+        };
+        if l_val == r_val {
+            // Same codegen backend: all good.
+            // (We assume codegen backends with the same name are compatible wrt target features.)
+            return true;
+        }
+        // If the codegen backends differ, there must be no LLVM target features. (Those are
+        // themselves a target modifier so we know they are consistent across the crate graph.)
+        sess.opts.unstable_opts.llvm_target_feature.is_empty()
+    }
 }
 
 impl TargetModifier {
@@ -207,6 +227,9 @@ impl TargetModifier {
                     return target_modifier_consistency_check::target_cpu(sess, self, other);
                 }
             },
+            OptionsTargetModifiers::CodegenBackendName => {
+                return target_modifier_consistency_check::codegen_backend_name(sess, self, other);
+            }
             _ => {}
         };
         match other {
@@ -246,9 +269,14 @@ macro_rules! top_level_options {
                     $tmod_variant($tmod_enum),
                 )?
             )*
+
             // Synthetic target modifiers, manually computed.
+
             /// List of target features that are actually target modifiers.
             TargetFeatures,
+            /// Name of the codegen backend.
+            /// (Not the full path to the .so file to avoid storing file system paths.)
+            CodegenBackendName,
         }
 
         impl OptionsTargetModifiers {
@@ -265,6 +293,13 @@ macro_rules! top_level_options {
                         ExtendedTargetModifierInfo {
                             prefix: String::new(),
                             name: "target-feature".into(),
+                            tech_value: format!("{:?}", user_value),
+                        }
+                    }
+                    Self::CodegenBackendName => {
+                        ExtendedTargetModifierInfo {
+                            prefix: String::new(),
+                            name: "codegen-backend-name".into(),
                             tech_value: format!("{:?}", user_value),
                         }
                     }
@@ -286,7 +321,7 @@ macro_rules! top_level_options {
                 )*
 
                 // Synthetic target modifiers. The names must match `reparse` above.
-                if flag_name == "target-feature" {
+                if flag_name == "target-feature" || flag_name == "codegen-backend-name" {
                     return true;
                 }
 
@@ -350,6 +385,7 @@ macro_rules! top_level_options {
                     )?
                 )*
                 tmod_push_impl(OptionsTargetModifiers::TargetFeatures, &self.target_modifiers, &mut mods);
+                tmod_push_impl(OptionsTargetModifiers::CodegenBackendName, &self.target_modifiers, &mut mods);
                 mods.sort_by(|a, b| a.opt.cmp(&b.opt));
                 mods
             }
@@ -881,6 +917,7 @@ mod desc {
     pub(crate) const parse_panic_strategy: &str = "either `unwind`, `abort`, or `immediate-abort`";
     pub(crate) const parse_on_broken_pipe: &str = "either `kill`, `error`, or `inherit`";
     pub(crate) const parse_patchable_function_entry: &str = "a comma separated list of (prefix_nops,total_nops,section_name), (prefix_nops,total_nops), or (total_nops). Where prefix_nops <= total_nops where 0 < total_nops <= 255 and prefix_nops <= total_nops";
+    pub(crate) const parse_pack_coroutine_layout: &str = "either `classic` or `captures-only`";
     pub(crate) const parse_opt_panic_strategy: &str = parse_panic_strategy;
     pub(crate) const parse_relro_level: &str = "one of: `full`, `partial`, or `off`";
     pub(crate) const parse_sanitizers: &str = "comma separated list of sanitizers: `address`, `cfi`, `dataflow`, `hwaddress`, `kcfi`, `kernel-address`, `kernel-hwaddress`, `leak`, `memory`, `memtag`, `safestack`, `shadow-call-stack`, `thread`, or 'realtime'";
@@ -932,6 +969,7 @@ mod desc {
     pub(crate) const parse_target_feature: &str = parse_string;
     pub(crate) const parse_terminal_url: &str =
         "either a boolean (`yes`, `no`, `on`, `off`, etc), or `auto`";
+    pub(crate) const parse_llvm_tpde: &str = "either no value or one of: `try` (default), `only`";
     pub(crate) const parse_wasi_exec_model: &str = "either `command` or `reactor`";
     pub(crate) const parse_split_debuginfo: &str =
         "one of supported split-debuginfo modes (`off`, `packed`, or `unpacked`)";
@@ -1928,6 +1966,15 @@ pub mod parse {
         true
     }
 
+    pub(crate) fn parse_llvm_tpde(slot: &mut Option<LlvmTpde>, v: Option<&str>) -> bool {
+        *slot = match v {
+            Some("try") | None => Some(LlvmTpde::Try),
+            Some("only") => Some(LlvmTpde::Only),
+            _ => return false,
+        };
+        true
+    }
+
     pub(crate) fn parse_symbol_mangling_version(
         slot: &mut Option<SymbolManglingVersion>,
         v: Option<&str>,
@@ -2127,6 +2174,18 @@ pub mod parse {
         *slot = match v {
             Some("same-thread") => ProcMacroExecutionStrategy::SameThread,
             Some("cross-thread") => ProcMacroExecutionStrategy::CrossThread,
+            _ => return false,
+        };
+        true
+    }
+
+    pub(crate) fn parse_pack_coroutine_layout(
+        slot: &mut PackCoroutineLayout,
+        v: Option<&str>,
+    ) -> bool {
+        *slot = match v {
+            Some("classic") => PackCoroutineLayout::Classic,
+            Some("captures-only") => PackCoroutineLayout::CapturesOnly,
             _ => return false,
         };
         true
@@ -2777,6 +2836,8 @@ options! {
         "behavior of std::io::ErrorKind::BrokenPipe (SIGPIPE)"),
     osx_rpath_install_name: bool = (false, parse_bool, [TRACKED],
         "pass `-install_name @rpath/...` to the macOS linker (default: no)"),
+    pack_coroutine_layout: PackCoroutineLayout = (PackCoroutineLayout::default(), parse_pack_coroutine_layout, [TRACKED],
+        "set strategy to pack coroutine state layout (default: classic)"),
     packed_bundled_libs: bool = (false, parse_bool, [TRACKED],
         "change rlib format to store native libraries as archives"),
     packed_stack: bool = (false, parse_bool, [TRACKED],
@@ -2981,6 +3042,7 @@ written to standard error output)"),
     #[rustc_lint_opt_deny_field_access("use `Session::tls_model` instead of this field")]
     tls_model: Option<TlsModel> = (None, parse_tls_model, [TRACKED],
         "choose the TLS model to use (`rustc --print tls-models` for details)"),
+    llvm_tpde: Option<LlvmTpde> = (None, parse_llvm_tpde, [TRACKED], "enable the experimental TPDE-LLVM codegen backend for debug builds"),
     trace_macros: bool = (false, parse_bool, [UNTRACKED],
         "for every macro invocation, print its name and arguments (default: no)"),
     track_diagnostics: bool = (false, parse_bool, [UNTRACKED],

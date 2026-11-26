@@ -20,14 +20,12 @@ use rustc_codegen_ssa::{CompiledModule, CompiledModules, CrateInfo, ModuleCodege
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle};
 use rustc_metadata::EncodedMetadata;
-use rustc_middle::dep_graph::{WorkProduct, WorkProductMap};
+use rustc_middle::dep_graph::{BorrowedIncrCompSession, IncrCompSession, WorkProduct};
 use rustc_middle::ty::TyCtxt;
-use rustc_session::config::{OutputFilenames, PrintKind, PrintRequest};
-use rustc_session::{
-    BorrowedIncrCompSession, CodegenBackendInit, EarlySession, IncrCompSession, Session,
-};
+use rustc_session::config::{LtoCli, OptLevel, OutputFilenames, PrintKind, PrintRequest};
+use rustc_session::{CodegenBackendInit, EarlySession, Session};
 use rustc_span::{Symbol, sym};
-use rustc_target::spec::{RelocModel, TlsModel};
+use rustc_target::spec::{RelocModel, SplitDebuginfo, TlsModel};
 
 use crate::back::owned_target_machine::OwnedTargetMachine;
 use crate::back::write::{create_informational_target_machine, create_target_machine};
@@ -101,7 +99,7 @@ impl WriteBackendMethods for LlvmCodegenBackend {
         each_linked_rlib_for_lto: &[PathBuf],
         modules: Vec<FatLtoInput<Self>>,
     ) -> CompiledModule {
-        let mut module = back::lto::run_fat(
+        let module = back::lto::run_fat(
             cgcx,
             &sess.prof,
             shared_emitter,
@@ -113,7 +111,7 @@ impl WriteBackendMethods for LlvmCodegenBackend {
 
         let dcx = DiagCtxt::new(Box::new(shared_emitter.clone()));
         let dcx = dcx.handle();
-        back::lto::run_pass_manager(cgcx, &sess.prof, dcx, &mut module, false);
+        back::lto::run_pass_manager(cgcx, &sess.prof, dcx, &module, false);
 
         back::write::codegen(cgcx, &sess.prof, shared_emitter, module, &cgcx.module_config)
     }
@@ -209,6 +207,43 @@ impl CodegenBackend for LlvmCodegenBackend {
             }
         }
 
+        // -Zllvm-tpde requires the TPDE pass plugin, which may not be available. If TPDE is used but not available,
+        // we emit an early error here and abort compilation.
+        {
+            match llvm::TpdeWrapper::get_or_init(
+                &sess.opts.sysroot,
+                &sess.opts.unstable_opts.llvm_tpde,
+            ) {
+                Ok(_) => {}
+                Err(llvm::TpdeLibraryError::NotFound { err }) => {
+                    sess.dcx().emit_fatal(crate::diagnostics::TpdeComponentMissing { err });
+                }
+                Err(llvm::TpdeLibraryError::LoadFailed { err }) => {
+                    sess.dcx().emit_fatal(crate::diagnostics::TpdeComponentUnavailable { err });
+                }
+            }
+
+            if sess.opts.unstable_opts.llvm_tpde.is_some() {
+                if !matches!(sess.opts.optimize, OptLevel::No | OptLevel::Less) {
+                    sess.dcx().emit_warn(crate::diagnostics::TpdeHighOptLevel);
+                }
+
+                if sess.target.requires_lto
+                    || !matches!(sess.early_lto(), LtoCli::No | LtoCli::Unspecified)
+                {
+                    sess.dcx().emit_fatal(crate::diagnostics::TpdeLtoUsed);
+                }
+
+                // JUSTIFICATION: the session doesn't exist at this point.
+                #[allow(rustc::bad_opt_access)]
+                if sess.opts.cg.split_debuginfo.unwrap_or(sess.target.split_debuginfo)
+                    != SplitDebuginfo::Off
+                {
+                    sess.dcx().emit_fatal(crate::diagnostics::TpdeSplitDebugInfoUsed);
+                }
+            }
+        }
+
         // Intrinsics whose fallback body will not be used by the LLVM backend.
         let replaced_intrinsics = {
             #[rustfmt::skip]
@@ -236,7 +271,7 @@ impl CodegenBackend for LlvmCodegenBackend {
                 sym::round, sym::round_ties_even,
                 sym::fma,
 
-                sym::copysignf16, sym::copysignf32, sym::copysignf64, sym::copysignf128,
+                sym::copysign,
             ];
 
             will_not_use_fallback
@@ -251,8 +286,8 @@ impl CodegenBackend for LlvmCodegenBackend {
 
         CodegenBackendInit {
             global_backend_features,
-            replaced_intrinsics,
-            fallback_intrinsics,
+            replaced_rustc_intrinsics: replaced_intrinsics,
+            fallback_rustc_intrinsics: fallback_intrinsics,
             thin_lto_supported: true,
         }
     }
@@ -364,11 +399,11 @@ impl CodegenBackend for LlvmCodegenBackend {
         &self,
         ongoing_codegen: Box<dyn Any>,
         sess: &Session,
-        incr_comp_session: Option<&IncrCompSession>,
+        incr_comp_session: Option<&mut IncrCompSession>,
         outputs: &OutputFilenames,
         crate_info: &CrateInfo,
-    ) -> (CompiledModules, WorkProductMap) {
-        let (compiled_modules, work_products) = ongoing_codegen
+    ) -> CompiledModules {
+        let compiled_modules = ongoing_codegen
             .downcast::<rustc_codegen_ssa::back::write::OngoingCodegen<LlvmCodegenBackend>>()
             .expect("Expected LlvmCodegenBackend's OngoingCodegen, found Box<Any>")
             .join(sess, incr_comp_session, crate_info);
@@ -397,7 +432,7 @@ impl CodegenBackend for LlvmCodegenBackend {
                 llvm::build_string(|s| unsafe { llvm::LLVMRustPrintStatisticsJSON(s) }).unwrap();
 
             if !llvm_stats_json.is_empty() {
-                if let Err(e) = std::fs::write(&out_path, llvm_stats_json) {
+                if let Err(e) = std::fs::write(out_path, llvm_stats_json) {
                     sess.dcx().err(format!("failed to write stats to {out_path}: {e}"));
                 }
             } else {
@@ -408,7 +443,7 @@ impl CodegenBackend for LlvmCodegenBackend {
             }
         }
 
-        (compiled_modules, work_products)
+        compiled_modules
     }
 
     fn link(

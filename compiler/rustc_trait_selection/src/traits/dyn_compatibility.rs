@@ -276,6 +276,8 @@ fn predicate_references_self<'tcx>(
 
         // FIXME(generic_const_exprs): this can mention `Self`
         ty::ClauseKind::ConstEvaluatable(..) => None,
+
+        ty::ClauseKind::CompressedTrait(..) => unreachable!(),
     }
 }
 
@@ -339,6 +341,7 @@ fn generics_require_sized_self(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
         | ty::ClauseKind::ConstEvaluatable(_)
         | ty::ClauseKind::UnstableFeature(_)
         | ty::ClauseKind::HostEffect(..) => false,
+        ty::ClauseKind::CompressedTrait(_) => unreachable!(),
     })
 }
 
@@ -537,10 +540,10 @@ fn virtual_call_violations_for_method<'tcx>(
                 };
                 // Get the `Span` for all of `self: Ty`, not just `Ty`.
                 match trait_fn {
-                    hir::TraitFn::Required([Some(name), ..])
-                        if name.span.ctxt() == sig.decl.inputs[0].span.ctxt() =>
+                    hir::TraitFn::Required([param, ..])
+                        if param.span.ctxt() == sig.decl.inputs[0].span.ctxt() =>
                     {
-                        Some(name.span.to(sig.decl.inputs[0].span))
+                        Some(param.span.to(sig.decl.inputs[0].span))
                     }
                     hir::TraitFn::Provided(body_id)
                         if let body = tcx.hir_body(*body_id)
@@ -816,7 +819,7 @@ fn receiver_is_dispatchable<'tcx>(
 
         normalize_param_env_or_error(
             tcx,
-            ty::ParamEnv::new(tcx, clauses),
+            clauses,
             ObligationCause::dummy_with_span(tcx.def_span(method.def_id)),
         )
     };
@@ -912,6 +915,7 @@ impl<'tcx> IllegalSelfTypeVisitor<'tcx> {
                 self.tcx,
                 ty::Binder::dummy(ty::TraitRef::identity(self.tcx, self.trait_def_id)),
             )
+            .map(Unnormalized::skip_norm_wip)
             .map(|trait_ref| {
                 self.tcx.erase_and_anonymize_regions(
                     self.tcx.instantiate_bound_regions_with_erased(trait_ref),
@@ -1030,27 +1034,30 @@ fn contains_illegal_impl_trait_in_trait<'tcx>(
     fn_def_id: DefId,
     ty: ty::Binder<'tcx, Ty<'tcx>>,
 ) -> Option<MethodViolation> {
+    if !ty.has_aliases() {
+        // RPITIT is a projection, short-circuit if none exist.
+        return None;
+    }
+
     let ty = tcx.liberate_late_bound_regions(fn_def_id, ty);
 
     if tcx.asyncness(fn_def_id).is_async() {
         // Rendering the error as a separate `async-specific` message is better.
         Some(MethodViolation::AsyncFn)
     } else {
-        ty.visit_with(&mut IllegalRpititVisitor { tcx, allowed: None }).break_value()
+        ty.visit_with(&mut IllegalRpititVisitor { tcx }).break_value()
     }
 }
 
 struct IllegalRpititVisitor<'tcx> {
     tcx: TyCtxt<'tcx>,
-    allowed: Option<ty::AliasTy<'tcx>>,
 }
 
 impl<'tcx> TypeVisitor<TyCtxt<'tcx>> for IllegalRpititVisitor<'tcx> {
     type Result = ControlFlow<MethodViolation>;
 
     fn visit_ty(&mut self, ty: Ty<'tcx>) -> Self::Result {
-        if let ty::Alias(_, proj @ ty::AliasTy { kind: ty::Projection { def_id }, .. }) = *ty.kind()
-            && Some(proj) != self.allowed
+        if let ty::Alias(_, ty::AliasTy { kind: ty::Projection { def_id }, .. }) = *ty.kind()
             && self.tcx.is_impl_trait_in_trait(def_id)
         {
             ControlFlow::Break(MethodViolation::ReferencesImplTraitInTrait(

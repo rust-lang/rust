@@ -6,6 +6,8 @@
 #![feature(default_field_values)]
 #![feature(macro_metavar_expr_concat)]
 #![feature(negative_impls)]
+#![feature(register_tool)]
+#![register_tool(lint)]
 // tidy-alphabetical-end
 
 extern crate self as rustc_errors;
@@ -333,6 +335,7 @@ pub enum StashKey {
     /// the case we suppress this message and we give a better suggestion.
     GenericInFieldExpr,
     ReturnTypeNotation,
+    ParenAroundGuardedPatInMatchArm,
 }
 
 fn default_track_diagnostic<R>(diag: DiagInner, f: &mut dyn FnMut(DiagInner) -> R) -> R {

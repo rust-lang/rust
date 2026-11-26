@@ -290,6 +290,12 @@ impl<'tcx> QueryKey for ty::Clauses<'tcx> {
     }
 }
 
+impl<'tcx> QueryKey for ty::ParamEnv<'tcx> {
+    fn default_span(&self, _: TyCtxt<'_>) -> Span {
+        DUMMY_SP
+    }
+}
+
 impl<'tcx> QueryKey for ty::AliasTyKind<'tcx> {
     fn default_span(&self, tcx: TyCtxt<'_>) -> Span {
         let def_id = match self {
@@ -455,6 +461,9 @@ fn def_id_of_type_cached<'a>(ty: Ty<'a>, visited: &mut SsoHashSet<Ty<'a>>) -> Op
         | ty::Error(_)
         | ty::Never
         | ty::Float(_) => None,
+
+        // FIXME(scrabsha)
+        ty::View(..) => unimplemented!(),
     }
 }
 

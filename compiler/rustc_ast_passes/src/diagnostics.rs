@@ -194,14 +194,6 @@ pub(crate) struct SplatNotAllowedOnAbiCall {
 }
 
 #[derive(Diagnostic)]
-#[diag("documentation comments cannot be applied to function parameters")]
-pub(crate) struct FnParamDocComment {
-    #[primary_span]
-    #[label("doc comments are not allowed here")]
-    pub span: Span,
-}
-
-#[derive(Diagnostic)]
 #[diag("`#[{$eii_name}]` is not allowed to have `#[{$attr_name}]`")]
 pub(crate) struct EiiImplAttributeNotSupported<'a> {
     #[primary_span]
@@ -1339,4 +1331,30 @@ pub(crate) struct ShowSpan {
     #[primary_span]
     pub span: Span,
     pub kind: &'static str,
+}
+
+#[derive(Diagnostic)]
+#[diag("unexpected parentheses surrounding `match` arm pattern")]
+#[note("see issue #129967 <https://github.com/rust-lang/rust/issues/129967> for more information")]
+pub(crate) struct ParenAroundGuardedPatInMatchArm {
+    #[primary_span]
+    pub span: Vec<Span>,
+    #[subdiagnostic]
+    pub sugg_removal: RemoveParenFromGuardedPatInMatchArm,
+    #[help(
+        "add `#![feature(guard_patterns)]` to the crate attributes to enable experimental guard patterns"
+    )]
+    pub sugg_feature: Option<Span>,
+}
+
+#[derive(Subdiagnostic)]
+#[multipart_suggestion(
+    "remove parentheses surrounding the pattern",
+    applicability = "machine-applicable"
+)]
+pub(crate) struct RemoveParenFromGuardedPatInMatchArm {
+    #[suggestion_part(code = "")]
+    pub left: Span,
+    #[suggestion_part(code = "")]
+    pub right: Span,
 }

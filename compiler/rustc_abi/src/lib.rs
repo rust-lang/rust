@@ -1,7 +1,9 @@
 // tidy-alphabetical-start
 #![cfg_attr(feature = "nightly", allow(internal_features))]
+#![cfg_attr(feature = "nightly", feature(register_tool))]
 #![cfg_attr(feature = "nightly", feature(rustc_attrs))]
 #![cfg_attr(feature = "nightly", feature(step_trait))]
+#![cfg_attr(feature = "nightly", register_tool(lint))]
 // tidy-alphabetical-end
 
 /*! ABI handling for rustc
@@ -72,7 +74,10 @@ pub use canon_abi::{ArmCall, CanonAbi, InterruptKind, X86Call};
 #[cfg(feature = "nightly")]
 pub use extern_abi::CVariadicStatus;
 pub use extern_abi::{ExternAbi, all_names};
-pub use layout::{FIRST_VARIANT, FieldIdx, LayoutCalculator, LayoutCalculatorError, VariantIdx};
+pub use layout::{
+    FIRST_VARIANT, FieldIdx, LayoutCalculator, LayoutCalculatorError, PackCoroutineLayout,
+    VariantIdx,
+};
 #[cfg(feature = "nightly")]
 pub use layout::{Layout, TyAbiInterface, TyAndLayout};
 pub use wrapping_range::WrappingRange;
@@ -318,8 +323,6 @@ pub struct PointerSpec {
 #[derive(Debug, PartialEq, Eq)]
 pub struct TargetDataLayout {
     pub endian: Endian,
-    pub i1_align: Align,
-    pub i8_align: Align,
     pub i16_align: Align,
     pub i32_align: Align,
     pub i64_align: Align,
@@ -359,8 +362,6 @@ impl Default for TargetDataLayout {
         let align = |bits| Align::from_bits(bits).unwrap();
         TargetDataLayout {
             endian: Endian::Big,
-            i1_align: align(8),
-            i8_align: align(8),
             i16_align: align(16),
             i32_align: align(32),
             i64_align: align(32),
@@ -394,6 +395,7 @@ pub enum TargetDataLayoutError<'a> {
     InvalidBits { kind: &'a str, bit: &'a str, cause: &'a str, err: ParseIntError },
     MissingAlignment { cause: &'a str },
     InvalidAlignment { cause: &'a str, err: AlignFromBytesError },
+    AlignmentTooLargeForType { cause: &'a str, align: Align },
     InconsistentTargetArchitecture { dl: &'a str, target: &'a str },
     InconsistentTargetPointerWidth { pointer_size: u64, target: u16 },
     InvalidBitsSize { err: String },
@@ -425,6 +427,9 @@ impl Diagnostic<'_> for TargetDataLayoutError<'_> {
                 Diag::new(dcx, level, msg!("invalid alignment for `{$cause}` in \"data-layout\": {$err}"))
                     .with_arg("cause", cause)
                     .with_arg("err", err.to_string())
+            }
+            TargetDataLayoutError::AlignmentTooLargeForType { cause, align } => {
+                Diag::new(dcx, level, msg!("alignment of `{$align}` bytes in \"data-layout\" is too large for `{$cause}`")).with_arg("align", align.bytes()).with_arg("cause", cause)
             }
             TargetDataLayoutError::InconsistentTargetArchitecture { dl, target } => {
                 Diag::new(dcx, level, msg!("inconsistent target specification: \"data-layout\" claims architecture is {$dl}-endian, while \"target-endian\" is `{$target}`"))
@@ -477,22 +482,28 @@ impl TargetDataLayout {
             |s: &'a str, cause: &'a str| parse_bits(s, "size", cause).map(Size::from_bits);
 
         // Parse an alignment string.
-        let parse_align_str = |s: &'a str, cause: &'a str| {
+        let parse_align_str = |s: &'a str, cause: &'a str, size_bits: u64| {
             let align_from_bits = |bits| {
                 Align::from_bits(bits)
                     .map_err(|err| TargetDataLayoutError::InvalidAlignment { cause, err })
             };
-            let abi = parse_bits(s, "alignment", cause)?;
-            Ok(align_from_bits(abi)?)
+            let align_bits = parse_bits(s, "alignment", cause)?;
+            let align = align_from_bits(align_bits)?;
+            let max_align_bytes = size_bits.div_ceil(8).next_power_of_two();
+            if align.bytes() > max_align_bytes {
+                Err(TargetDataLayoutError::AlignmentTooLargeForType { cause, align })
+            } else {
+                Ok(align)
+            }
         };
 
         // Parse an alignment sequence, possibly in the form `<align>[:<preferred_alignment>]`,
         // ignoring the secondary alignment specifications.
-        let parse_align_seq = |s: &[&'a str], cause: &'a str| {
+        let parse_align_seq = |s: &[&'a str], cause: &'a str, size_bits: u64| {
             if s.is_empty() {
                 return Err(TargetDataLayoutError::MissingAlignment { cause });
             }
-            parse_align_str(s[0], cause)
+            parse_align_str(s[0], cause, size_bits)
         };
 
         let mut dl = TargetDataLayout::default();
@@ -508,12 +519,12 @@ impl TargetDataLayout {
                 [p] if p.starts_with('P') => {
                     dl.instruction_address_space = parse_address_space(&p[1..], "P")?
                 }
-                ["a", a @ ..] => dl.aggregate_align = parse_align_seq(a, "a")?,
-                ["f16", a @ ..] => dl.f16_align = parse_align_seq(a, "f16")?,
-                ["f32", a @ ..] => dl.f32_align = parse_align_seq(a, "f32")?,
-                ["f64", a @ ..] => dl.f64_align = parse_align_seq(a, "f64")?,
-                ["f80", a @ ..] => dl.x87_f80_align = parse_align_seq(a, "f80")?,
-                ["f128", a @ ..] => dl.f128_align = parse_align_seq(a, "f128")?,
+                ["a", a @ ..] => dl.aggregate_align = parse_align_seq(a, "a", u64::MAX)?,
+                ["f16", a @ ..] => dl.f16_align = parse_align_seq(a, "f16", 16)?,
+                ["f32", a @ ..] => dl.f32_align = parse_align_seq(a, "f32", 32)?,
+                ["f64", a @ ..] => dl.f64_align = parse_align_seq(a, "f64", 64)?,
+                ["f80", a @ ..] => dl.x87_f80_align = parse_align_seq(a, "f80", 80)?,
+                ["f128", a @ ..] => dl.f128_align = parse_align_seq(a, "f128", 128)?,
                 [p, s, a @ ..] if p.starts_with("p") => {
                     let mut p = p.strip_prefix('p').unwrap();
                     let mut _is_fat = false;
@@ -541,7 +552,7 @@ impl TargetDataLayout {
                     };
 
                     let pointer_size = parse_size(s, "p-")?;
-                    let pointer_align = parse_align_seq(a, "p-")?;
+                    let pointer_align = parse_align_seq(a, "p-", pointer_size.bits())?;
                     let info = PointerSpec {
                         pointer_offset: pointer_size,
                         pointer_size,
@@ -585,9 +596,10 @@ impl TargetDataLayout {
                         AddressSpace::ZERO
                     };
 
+                    let pointer_size = parse_size(s, "p-")?;
                     let info = PointerSpec {
-                        pointer_size: parse_size(s, "p-")?,
-                        pointer_align: parse_align_str(a, "p-")?,
+                        pointer_size,
+                        pointer_align: parse_align_str(a, "p-", pointer_size.bits())?,
                         pointer_offset: parse_size(i, "p-")?,
                         _is_fat,
                     };
@@ -609,10 +621,10 @@ impl TargetDataLayout {
                         parse_size(&s[1..], "i")?; // For the user error.
                         continue;
                     };
-                    let a = parse_align_seq(a, s)?;
+                    let a = parse_align_seq(a, s, bits)?;
                     match bits {
-                        1 => dl.i1_align = a,
-                        8 => dl.i8_align = a,
+                        // i1 and i8 always have an alignment of 1 byte - this has already been
+                        // checked by `parse_align_seq` above.
                         16 => dl.i16_align = a,
                         32 => dl.i32_align = a,
                         64 => dl.i64_align = a,
@@ -627,7 +639,7 @@ impl TargetDataLayout {
                 }
                 [s, a @ ..] if s.starts_with('v') => {
                     let v_size = parse_size(&s[1..], "v")?;
-                    let a = parse_align_seq(a, s)?;
+                    let a = parse_align_seq(a, s, v_size.bits())?;
                     if let Some(v) = dl.vector_align.iter_mut().find(|v| v.0 == v_size) {
                         v.1 = a;
                         continue;
@@ -1280,7 +1292,7 @@ impl Integer {
         let dl = cx.data_layout();
 
         match self {
-            I8 => dl.i8_align,
+            I8 => Align::ONE,
             I16 => dl.i16_align,
             I32 => dl.i32_align,
             I64 => dl.i64_align,
@@ -1496,6 +1508,7 @@ impl Numeric {
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "nightly", derive(StableHash))]
 pub enum Primitive {
+    Bool,
     /// The `bool` is the signedness of the `Integer` type.
     ///
     /// One would think we would not care about such details this low down,
@@ -1511,6 +1524,7 @@ pub enum Primitive {
 impl fmt::Debug for Primitive {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = match *self {
+            Primitive::Bool => "bool",
             Primitive::Int(integer, is_signed) => {
                 if is_signed {
                     integer.int_ty_str()
@@ -1537,6 +1551,7 @@ impl Primitive {
         let dl = cx.data_layout();
 
         match self {
+            Bool => Size::from_bits(1),
             Int(i, _) => i.size(),
             Float(f) => f.size(),
             Pointer(a) => dl.pointer_size_in(a),
@@ -1552,6 +1567,7 @@ impl Primitive {
         let dl = cx.data_layout();
 
         match self {
+            Bool => Align::ONE,
             Int(i, _) => i.align(dl),
             Float(f) => f.align(dl),
             Pointer(a) => dl.pointer_align_in(a),
@@ -1586,6 +1602,7 @@ impl fmt::Debug for Scalar {
         match self {
             Scalar::Initialized { value, valid_range } => {
                 let (size, is_signed) = match *value {
+                    Primitive::Bool => (Size::from_bits(1), false),
                     Primitive::Int(integer, is_signed) => (integer.size(), is_signed),
                     Primitive::Float(float) => (float.size(), false),
                     Primitive::Pointer(_) => (Size::from_bits(128), false),
@@ -1602,14 +1619,7 @@ impl fmt::Debug for Scalar {
 impl Scalar {
     #[inline]
     pub fn is_bool(&self) -> bool {
-        use Integer::*;
-        matches!(
-            self,
-            Scalar::Initialized {
-                value: Primitive::Int(I8, false),
-                valid_range: WrappingRange { start: 0, end: 1 }
-            }
-        )
+        matches!(self, Scalar::Initialized { value: Primitive::Bool, valid_range: _ })
     }
 
     /// Get the primitive representation of this type, ignoring the valid range and whether the
@@ -2152,14 +2162,33 @@ impl Niche {
         // In practice this means that enums with `count > 1` are unlikely to claim niche zero,
         // since they have to fit perfectly. If niche zero is already reserved, the selection of
         // bounds are of little interest.
+        //
+        // Because bools still have a size of 1 byte, we may need to potentially adjust the scalar
+        // here to compensate for reserving more space than the single bit. Niche reservation will
+        // never try to go larger than the in-memory size though, so it's always an adjustment
+        // bool -> u8.
         let move_start = |v: WrappingRange| {
             let start = v.start.wrapping_sub(count) & max_value;
-            Some((start, Scalar::Initialized { value, valid_range: v.with_start(start) }))
+            let valid_range = v.with_start(start);
+            let mut value = value;
+            if let Primitive::Bool = value
+                && valid_range.end.wrapping_sub(valid_range.start) >= 2
+            {
+                value = Primitive::Int(Integer::I8, false);
+            }
+            Some((start, Scalar::Initialized { value, valid_range }))
         };
         let move_end = |v: WrappingRange| {
             let start = v.end.wrapping_add(1) & max_value;
             let end = v.end.wrapping_add(count) & max_value;
-            Some((start, Scalar::Initialized { value, valid_range: v.with_end(end) }))
+            let valid_range = v.with_end(end);
+            let mut value = value;
+            if let Primitive::Bool = value
+                && valid_range.end.wrapping_sub(valid_range.start) >= 2
+            {
+                value = Primitive::Int(Integer::I8, false);
+            }
+            Some((start, Scalar::Initialized { value, valid_range }))
         };
         let distance_end_zero = max_value - v.end;
         // FIXME: this ought to work for `bool` too, but that seems to be hitting a miscompilation
@@ -2475,8 +2504,6 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
         *size == other.size
             && *align == other.align
             && backend_repr.eq_up_to_validity(&other.backend_repr)
-            // `is_bool` checks validity and is ABI-relevant, so we need to consider it.
-            && backend_repr.is_bool() == other.backend_repr.is_bool()
     }
 }
 

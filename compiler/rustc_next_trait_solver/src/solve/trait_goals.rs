@@ -10,7 +10,7 @@ use rustc_type_ir::solve::{
     QueryResultOrRerunNonErased, RerunNonErased, RerunReason, RerunResultExt, SizedTraitKind,
 };
 use rustc_type_ir::{
-    self as ty, ClausePolarity, ExistentialPredicate, FieldInfo, IncludeSizedImplicitBounds,
+    self as ty, CallerBoundsIterator, ExistentialPredicate, FieldInfo, IncludeSizedImplicitBounds,
     Interner, MayBeErased, Movability, Region, TraitClause, TraitRef, TypeVisitableExt as _,
     TypingMode, Unnormalized, Upcast as _, elaborate,
 };
@@ -66,20 +66,6 @@ where
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         let cx = ecx.cx();
 
-        let impl_trait_ref = cx.impl_trait_ref(impl_def_id);
-        if !DeepRejectCtxt::relate_rigid_infer(ecx.cx())
-            .args_may_unify(goal_trait_ref.args, impl_trait_ref.skip_binder().args)
-        {
-            return Err(NoSolution.into());
-        }
-
-        // For every `default impl`, there's always a non-default `impl` that will *also* apply.
-        // There's no reason to register a candidate for this impl, since it is *not* proof that
-        // the trait goal holds.
-        if cx.impl_is_default(impl_def_id) {
-            return Err(NoSolution.into());
-        }
-
         match (cx.impl_polarity(impl_def_id), goal.predicate.polarity) {
             // Impl matches polarity
             (ty::ImplPolarity::Positive, ty::ClausePolarity::Positive)
@@ -99,6 +85,7 @@ where
         ecx.probe_trait_candidate(CandidateSource::Impl(impl_def_id)).enter(|ecx| {
             let impl_args = ecx.fresh_args_for_item(impl_def_id.into());
             ecx.record_impl_args(impl_args);
+            let impl_trait_ref = cx.impl_trait_ref(impl_def_id);
             let impl_trait_ref = impl_trait_ref.instantiate(cx, impl_args).skip_norm_wip();
 
             ecx.eq(goal.param_env, goal_trait_ref, impl_trait_ref)?;
@@ -133,44 +120,39 @@ where
             .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes))
     }
 
+    fn non_fast_rejected_caller_bounds(
+        ecx: &mut EvalCtxt<'_, D>,
+        goal: Goal<I, Self>,
+    ) -> impl Iterator<Item = ty::Binder<I, ty::ClauseKind<I>>> {
+        goal.param_env
+            .caller_bounds()
+            .trait_clauses(ecx.cx())
+            .with_polarity(goal.predicate.polarity)
+            .for_trait(goal.predicate.def_id())
+            .filter(move |trait_clause| {
+                DeepRejectCtxt::relate_rigid_rigid(ecx.cx()).args_may_unify(
+                    goal.predicate.trait_ref.args,
+                    trait_clause.skip_binder().trait_ref.args,
+                )
+            })
+            .iter()
+            .map(|i| i.map_bound(|x| ty::ClauseKind::Trait(x)))
+    }
+
     fn fast_reject_assumption(
         ecx: &mut EvalCtxt<'_, D>,
         goal: Goal<I, Self>,
-        goal_lang_item: Option<SolverTraitLangItem>,
         assumption: I::Clause,
     ) -> Result<(), NoSolution> {
-        fn trait_def_id_matches<I: Interner>(
-            cx: I,
-            clause_def_id: I::TraitId,
-            goal_def_id: I::TraitId,
-            polarity: ClausePolarity,
-            goal_lang_item: Option<SolverTraitLangItem>,
-        ) -> bool {
-            clause_def_id == goal_def_id
-            // PERF(sized-hierarchy): Sizedness supertraits aren't elaborated to improve perf, so
-            // check for a `MetaSized` supertrait being matched against a `Sized` assumption.
-            //
-            // `PointeeSized` bounds are syntactic sugar for a lack of bounds so don't need this.
-                || (polarity == ClausePolarity::Positive
-                    && goal_lang_item == Some(SolverTraitLangItem::MetaSized)
-                    && cx.is_trait_lang_item(clause_def_id, SolverTraitLangItem::Sized))
-        }
-
         if let Some(trait_clause) = assumption.as_trait_clause()
             && trait_clause.polarity() == goal.predicate.polarity
-            && trait_def_id_matches(
-                ecx.cx(),
-                trait_clause.def_id(),
-                goal.predicate.def_id(),
-                goal.predicate.polarity,
-                goal_lang_item,
-            )
+            && trait_clause.def_id() == goal.predicate.def_id()
             && DeepRejectCtxt::relate_rigid_rigid(ecx.cx()).args_may_unify(
                 goal.predicate.trait_ref.args,
                 trait_clause.skip_binder().trait_ref.args,
             )
         {
-            return Ok(());
+            Ok(())
         } else {
             Err(NoSolution)
         }
@@ -179,23 +161,16 @@ where
     fn match_assumption(
         ecx: &mut EvalCtxt<'_, D>,
         goal: Goal<I, Self>,
-        assumption: I::Clause,
+        assumption: ty::Binder<I, ty::ClauseKind<I>>,
         then: impl FnOnce(&mut EvalCtxt<'_, D>) -> QueryResultOrRerunNonErased<I>,
     ) -> QueryResultOrRerunNonErased<I> {
-        let trait_clause = assumption.as_trait_clause().unwrap();
-
-        // PERF(sized-hierarchy): Sizedness supertraits aren't elaborated to improve perf, so
-        // check for a `Sized` subtrait when looking for `MetaSized`. `PointeeSized` bounds
-        // are syntactic sugar for a lack of bounds so don't need this.
-        // We don't need to check polarity, `fast_reject_assumption` already rejected non-`Positive`
-        // polarity `Sized` assumptions as matching non-`Positive` `MetaSized` goals.
-        if ecx.cx().is_trait_lang_item(goal.predicate.def_id(), SolverTraitLangItem::MetaSized)
-            && ecx.cx().is_trait_lang_item(trait_clause.def_id(), SolverTraitLangItem::Sized)
-        {
-            let meta_sized_clause =
-                trait_predicate_with_def_id(ecx.cx(), trait_clause, goal.predicate.def_id());
-            return Self::match_assumption(ecx, goal, meta_sized_clause, then);
-        }
+        let trait_clause = assumption
+            .map_bound(|i| match i {
+                ty::ClauseKind::Trait(t) => Some(t),
+                _ => None,
+            })
+            .transpose()
+            .unwrap();
 
         let assumption_trait_pred = ecx.instantiate_binder_with_infer(trait_clause);
         ecx.eq(goal.param_env, goal.predicate.trait_ref, assumption_trait_pred.trait_ref)?;
@@ -842,6 +817,9 @@ where
                 ) => {
                     panic!("unexpected type `{ty:?}`")
                 }
+
+                // FIXME(scrabsha)
+                ty::View(..) => unimplemented!(),
             }
 
             ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
@@ -1012,25 +990,6 @@ where
     }
 }
 
-/// Small helper function to change the `def_id` of a trait predicate - this is not normally
-/// something that you want to do, as different traits will require different args and so making
-/// it easy to change the trait is something of a footgun, but it is useful in the narrow
-/// circumstance of changing from `MetaSized` to `Sized`, which happens as part of the lazy
-/// elaboration of sizedness candidates.
-#[inline(always)]
-fn trait_predicate_with_def_id<I: Interner>(
-    cx: I,
-    clause: ty::Binder<I, ty::TraitClause<I>>,
-    did: I::TraitId,
-) -> I::Clause {
-    clause
-        .map_bound(|c| TraitClause {
-            trait_ref: TraitRef::new_from_args(cx, did, c.trait_ref.args),
-            polarity: c.polarity,
-        })
-        .upcast(cx)
-}
-
 impl<D, I> EvalCtxt<'_, D>
 where
     D: SolverDelegate<Interner = I>,
@@ -1083,7 +1042,7 @@ where
                     a_region,
                     b_data,
                     b_region,
-                    Some(new_a_principal.map_bound(|trait_ref| {
+                    Some(new_a_principal.skip_norm_wip().map_bound(|trait_ref| {
                         ty::ExistentialTraitRef::erase_self_ty(cx, trait_ref)
                     })),
                 ));
@@ -1531,6 +1490,9 @@ where
             ty::Infer(_) | ty::Alias(ty::IsRigid::No, _) | ty::Bound(_, _) => {
                 panic!("unexpected type `{self_ty:?}`")
             }
+
+            // FIXME(scrabsha)
+            ty::View(..) => unimplemented!(),
         }
     }
 

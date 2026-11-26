@@ -424,6 +424,7 @@ impl f32 {
         MANTISSA_MASK = 0x007f_ffff,
         exponent_bias = 127,
         assoc_int_consts = #[stable(feature = "assoc_int_consts", since = "1.43.0")],
+        float_bits_const = #[stable(feature = "float_bits_const", since = "CURRENT_RUSTC_VERSION")],
     }
 
     /// Returns `true` if this value is NaN.
@@ -832,7 +833,7 @@ impl f32 {
     #[rustc_const_stable(feature = "const_float_methods", since = "1.85.0")]
     #[inline]
     pub const fn max(self, other: f32) -> f32 {
-        intrinsics::maximum_number_nsz_f32(self, other)
+        intrinsics::maximum_number_nsz(self, other)
     }
 
     /// Returns the minimum of the two numbers, ignoring NaN.
@@ -859,7 +860,7 @@ impl f32 {
     #[rustc_const_stable(feature = "const_float_methods", since = "1.85.0")]
     #[inline]
     pub const fn min(self, other: f32) -> f32 {
-        intrinsics::minimum_number_nsz_f32(self, other)
+        intrinsics::minimum_number_nsz(self, other)
     }
 
     /// Returns the maximum of the two numbers, propagating NaN.
@@ -884,9 +885,10 @@ impl f32 {
     /// ```
     #[must_use = "this returns the result of the comparison, without modifying either input"]
     #[unstable(feature = "float_minimum_maximum", issue = "91079")]
+    #[rustc_const_unstable(feature = "float_minimum_maximum", issue = "91079")]
     #[inline]
     pub const fn maximum(self, other: f32) -> f32 {
-        intrinsics::maximumf32(self, other)
+        intrinsics::maximum(self, other)
     }
 
     /// Returns the minimum of the two numbers, propagating NaN.
@@ -911,9 +913,10 @@ impl f32 {
     /// ```
     #[must_use = "this returns the result of the comparison, without modifying either input"]
     #[unstable(feature = "float_minimum_maximum", issue = "91079")]
+    #[rustc_const_unstable(feature = "float_minimum_maximum", issue = "91079")]
     #[inline]
     pub const fn minimum(self, other: f32) -> f32 {
-        intrinsics::minimumf32(self, other)
+        intrinsics::minimum(self, other)
     }
 
     /// Calculates the midpoint (average) between `self` and `rhs`.
@@ -1598,7 +1601,84 @@ impl f32 {
     #[stable(feature = "copysign", since = "1.35.0")]
     #[rustc_const_stable(feature = "const_float_methods", since = "1.85.0")]
     pub const fn copysign(self, sign: f32) -> f32 {
-        intrinsics::copysignf32(self, sign)
+        intrinsics::copysign(self, sign)
+    }
+
+    /// Calculates `self * 2.powi(exponent)` efficiently and accurately.
+    ///
+    /// This operation is faster than [`powi`] and does not run into floating point precision
+    /// issues, so it can be better to use than `2.0.powi(n)` or `x.exp2()` with integral values.
+    ///
+    /// This function has the following behavior in edge cases:
+    ///
+    /// * `(±0.0).scalbn(n)` returns the zero unchanged
+    /// * `(±∞).scalbn(n)` returns the infinity unchanged
+    /// * `NaN.scalbn(n)` returns a NaN
+    /// * `x.scalbn(0)` returns x
+    ///
+    /// This function always returns the precise result.
+    ///
+    /// ```
+    /// #![feature(float_exponent_methods)]
+    ///
+    /// assert_eq!(3.0_f32.scalbn(4), 48_f32); // = 3 * 2.powi(4) = 48
+    /// assert_eq!(3.0_f32.scalbn(-1), 1.5_f32); // = 3 * 2.powi(-1) = 1.5
+    ///
+    /// assert_eq!(0.0_f32.scalbn(4), 0.0_f32);
+    /// assert_eq!(4.0_f32.scalbn(0), 4.0_f32);
+    ///
+    /// assert_eq!(f32::INFINITY.scalbn(4), f32::INFINITY);
+    /// assert_eq!(f32::NEG_INFINITY.scalbn(4), f32::NEG_INFINITY);
+    ///
+    /// assert!(f32::NAN.scalbn(4).is_nan());
+    /// ```
+    ///
+    /// [`powi`]: ../std/primitive.f32.html#method.powi
+    #[inline]
+    #[doc(alias = "ldexp")]
+    #[unstable(feature = "float_exponent_methods", issue = "163184")]
+    #[rustc_const_unstable(feature = "float_exponent_methods", issue = "163184")]
+    #[must_use = "method returns a new number and does not mutate the original value"]
+    pub const fn scalbn(self, exponent: i32) -> f32 {
+        intrinsics::scalbn(self, exponent)
+    }
+
+    /// Extract the unbiased exponent of the input value, ignoring the sign.
+    ///
+    /// Returns `None` when `self` is NaN, [`i32::MIN`] when `self` is zero,
+    /// and [`i32::MAX`] when `self` is an infinity.
+    ///
+    /// For non-NaN values this will be close to `x.abs().log2() as i32` (typically within one),
+    /// though due to imprecision of `log2` this may not always be the case.
+    ///
+    /// ```
+    /// #![feature(float_exponent_methods)]
+    ///
+    /// assert_eq!(8.0_f32.ilogb(), Some(3));
+    /// assert_eq!((-8.0_f32).ilogb(), Some(3));
+    ///
+    /// assert_eq!(15.0_f32.ilogb(), Some(3));
+    /// assert_eq!(16.0_f32.ilogb(), Some(4));
+    ///
+    /// assert_eq!(0.5_f32.ilogb(), Some(-1));
+    ///
+    /// assert_eq!(f32::INFINITY.ilogb(), Some(i32::MAX));
+    /// assert_eq!(0.0_f32.ilogb(), Some(i32::MIN));
+    /// assert_eq!(f32::NAN.ilogb(), None);
+    /// ```
+    #[inline]
+    #[unstable(feature = "float_exponent_methods", issue = "163184")]
+    #[rustc_const_unstable(feature = "float_exponent_methods", issue = "163184")]
+    #[must_use = "this returns the result of the operation, without modifying the original"]
+    pub const fn ilogb(self) -> Option<i32> {
+        if self.is_nan() {
+            None
+        } else if self == 0.0 {
+            Some(i32::MIN)
+        } else {
+            // SAFETY: the input is not zero or NaN.
+            Some(unsafe { intrinsics::ilogb(self) })
+        }
     }
 
     /// Float addition that allows optimizations based on algebraic rules.

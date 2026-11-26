@@ -8,8 +8,8 @@ use rustc_type_ir::solve::{
     RerunNonErased, RerunReason, RerunResultExt,
 };
 use rustc_type_ir::{
-    self as ty, Const, FieldInfo, Interner, NormalizesTo, PredicateKind, Region, Unnormalized,
-    Upcast as _,
+    self as ty, CallerBoundsIterator, Const, FieldInfo, Interner, NormalizesTo, PredicateKind,
+    Region, Unnormalized, Upcast as _,
 };
 use tracing::instrument;
 
@@ -180,10 +180,21 @@ where
         self.trait_def_id(cx)
     }
 
+    fn non_fast_rejected_caller_bounds(
+        ecx: &mut EvalCtxt<'_, D>,
+        goal: Goal<I, Self>,
+    ) -> impl Iterator<Item = ty::Binder<I, ty::ClauseKind<I>>> {
+        goal.param_env.caller_bounds().non_trait_clauses().iter().filter_map(move |assumption| {
+            match Self::fast_reject_assumption(ecx, goal, assumption) {
+                Ok(()) => Some(assumption.kind()),
+                Err(NoSolution) => None,
+            }
+        })
+    }
+
     fn fast_reject_assumption(
         ecx: &mut EvalCtxt<'_, D>,
         goal: Goal<I, Self>,
-        _goal_lang_item: Option<SolverTraitLangItem>,
         assumption: I::Clause,
     ) -> Result<(), NoSolution> {
         let alias_def_id = match goal.predicate.alias.kind {
@@ -207,11 +218,18 @@ where
     fn match_assumption(
         ecx: &mut EvalCtxt<'_, D>,
         goal: Goal<I, Self>,
-        assumption: I::Clause,
+        assumption: ty::Binder<I, ty::ClauseKind<I>>,
         then: impl FnOnce(&mut EvalCtxt<'_, D>) -> QueryResultOrRerunNonErased<I>,
     ) -> QueryResultOrRerunNonErased<I> {
         let cx = ecx.cx();
-        let projection_pred = assumption.as_projection_clause().unwrap();
+        let projection_pred = assumption
+            .map_bound(|i| match i {
+                ty::ClauseKind::Projection(p) => Some(p),
+                _ => None,
+            })
+            .transpose()
+            .unwrap();
+
         let assumption_projection_pred = ecx.instantiate_binder_with_infer(projection_pred);
         ecx.eq(goal.param_env, goal.predicate.alias, assumption_projection_pred.projection_term)?;
 
@@ -261,21 +279,6 @@ where
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         let cx = ecx.cx();
 
-        let alias_def_id = goal.predicate.alias.expect_projection_def_id();
-        let impl_trait_ref = cx.impl_trait_ref(impl_def_id);
-        if !DeepRejectCtxt::relate_rigid_infer(ecx.cx())
-            .args_may_unify(goal_trait_ref.args, impl_trait_ref.skip_binder().args)
-        {
-            return Err(NoSolution.into());
-        }
-
-        // For every `default impl`, there's always a non-default `impl` that will *also* apply.
-        // There's no reason to register a candidate for this impl, since it is *not* proof that
-        // the trait goal holds.
-        if cx.impl_is_default(impl_def_id) {
-            return Err(NoSolution.into());
-        }
-
         // We have to ignore negative impls when projecting.
         let impl_polarity = cx.impl_polarity(impl_def_id);
         match impl_polarity {
@@ -285,6 +288,7 @@ where
 
         ecx.probe_trait_candidate(CandidateSource::Impl(impl_def_id)).enter(|ecx| {
             let impl_args = ecx.fresh_args_for_item(impl_def_id.into());
+            let impl_trait_ref = cx.impl_trait_ref(impl_def_id);
             let impl_trait_ref = impl_trait_ref.instantiate(cx, impl_args).skip_norm_wip();
 
             ecx.eq(goal.param_env, goal_trait_ref, impl_trait_ref)?;
@@ -305,6 +309,7 @@ where
             // Add GAT where clauses from the trait's definition. This is necessary
             // for soundness until we properly handle implied bounds on binders,
             // see tests/ui/generic-associated-types/must-prove-where-clauses-on-norm.rs.
+            let alias_def_id = goal.predicate.alias.expect_projection_def_id();
             ecx.add_goals(
                 GoalSource::AliasWellFormed,
                 cx.own_clauses_of(alias_def_id.into())
@@ -816,6 +821,9 @@ where
                 "unexpected self ty `{:?}` when normalizing `<T as Pointee>::Metadata`",
                 goal.predicate.self_ty()
             ),
+
+            // FIXME(scrabsha)
+            ty::View(..) => unimplemented!(),
         };
 
         ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
@@ -1036,6 +1044,9 @@ where
                 "unexpected self ty `{:?}` when normalizing `<T as DiscriminantKind>::Discriminant`",
                 goal.predicate.self_ty()
             ),
+
+            // FIXME(scrabsha)
+            ty::View(..) => unimplemented!(),
         };
 
         ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {

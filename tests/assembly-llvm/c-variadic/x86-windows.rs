@@ -28,11 +28,17 @@
 // ```
 
 extern crate minicore;
+#[cfg(target_arch = "x86")]
+use minicore::arch::x86::x87_f80;
+#[cfg(target_arch = "x86_64")]
+use minicore::arch::x86_64::x87_f80;
 use minicore::ffi::VaList;
 use minicore::*;
 
+// Using the `"C"` ABI for the test function here would make the ASM significantly more verbose on
+// 32-bit x86; and this test is testing `next_arg`, not the C return ABI.
 #[unsafe(no_mangle)]
-unsafe extern "C" fn read_f64(ap: &mut VaList<'_>) -> f64 {
+unsafe fn read_f64(ap: &mut VaList<'_>) -> f64 {
     // CHECK-LABEL: read_f64:
     //
     // X86_64: mov rax, qword ptr [rcx]
@@ -45,7 +51,7 @@ unsafe extern "C" fn read_f64(ap: &mut VaList<'_>) -> f64 {
     // I686-NEXT: mov ecx, dword ptr [eax]
     // I686-NEXT: lea edx, [ecx + 8]
     // I686-NEXT: mov dword ptr [eax], edx
-    // I686-NEXT: fld qword ptr [ecx]
+    // I686-NEXT: movsd xmm0, qword ptr [ecx]
     // I686-NEXT: pop ebp
     // I686-NEXT: ret
     ap.next_arg()
@@ -107,8 +113,42 @@ unsafe extern "C" fn read_i128(ap: &mut VaList<'_>) -> i128 {
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn read_x87_f80(ap: &mut VaList<'_>) -> x87_f80 {
+    // CHECK-LABEL: read_x87_f80:
+    //
+    // X86_64: mov rax, rcx
+    // X86_64-NEXT: mov rcx, qword ptr [rdx]
+    // X86_64-NEXT: lea r8, [rcx + 8]
+    // X86_64-NEXT: mov qword ptr [rdx], r8
+    // X86_64-NEXT: mov rcx, qword ptr [rcx]
+    // X86_64-NEXT: fld tbyte ptr [rcx]
+    // X86_64-NEXT: fstp tbyte ptr [rax]
+    // X86_64-NEXT: ret
+    //
+    // I686_GNU: mov eax, dword ptr [ebp + 8]
+    // I686_GNU-NEXT: mov ecx, dword ptr [eax]
+    // I686_GNU-NEXT: lea edx, [ecx + 12]
+    // I686_GNU-NEXT: mov dword ptr [eax], edx
+    // I686_GNU-NEXT: fld tbyte ptr [ecx]
+    // I686_GNU-NEXT: pop ebp
+    // I686_GNU-NEXT: ret
+    //
+    // I686_MSVC: mov ecx, dword ptr [ebp + 12]
+    // I686_MSVC-NEXT: mov eax, dword ptr [ebp + 8]
+    // I686_MSVC-NEXT: mov edx, dword ptr [ecx]
+    // I686_MSVC-NEXT: lea esi, [edx + 16]
+    // I686_MSVC-NEXT: mov dword ptr [ecx], esi
+    // I686_MSVC-NEXT: fld tbyte ptr [edx]
+    // I686_MSVC-NEXT: fstp tbyte ptr [eax]
+    // I686_MSVC-NEXT: pop esi
+    // I686_MSVC-NEXT: pop ebp
+    // I686_MSVC-NEXT: ret
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn read_ptr(ap: &mut VaList<'_>) -> *const u8 {
     // X86_64: read_ptr = read_i64
-    // X86: _read_ptr = _read_i32
+    // I686: _read_ptr = _read_i32
     ap.next_arg()
 }

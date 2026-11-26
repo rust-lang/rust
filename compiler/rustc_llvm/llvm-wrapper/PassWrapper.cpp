@@ -29,6 +29,7 @@
 #include "llvm/Passes/StandardInstrumentations.h"
 #include "llvm/Plugins/PassPlugin.h"
 #include "llvm/Support/CBindingWrapping.h"
+#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Program.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -62,7 +63,9 @@
 
 using namespace llvm;
 
+#if LLVM_VERSION_LT(24, 0)
 static codegen::RegisterCodeGenFlags CGF;
+#endif
 
 typedef struct LLVMOpaqueTargetMachine *LLVMTargetMachineRef;
 
@@ -453,6 +456,8 @@ extern "C" void LLVMRustSetLLVMOptions(int Argc, char **Argv) {
     return;
   Initialized = true;
 #if LLVM_VERSION_GE(24, 0)
+  for (const cl::LibraryOptions *L : codegen::getToolOptions())
+    cl::addLibraryOptions(*L);
   char *Err;
   if (LLVMParseCommandLineOptionsWithError(Argc, Argv, "", &Err)) {
     // FIXME: Report the error via Rust's diagnostics infrastructure.
@@ -481,11 +486,23 @@ static CodeGenFileType fromRust(LLVMRustFileType Type) {
   }
 }
 
-extern "C" LLVMRustResult
-LLVMRustWriteOutputFile(LLVMTargetMachineRef Target, LLVMModuleRef M,
-                        const char *Path, const char *DwoPath,
-                        LLVMRustFileType RustFileType, bool VerifyIR,
-                        bool DisableSimplifyLibCalls) {
+extern "C" typedef llvm::PassPluginLibraryInfo (*LLVMGetPassPluginInfo)();
+
+enum class LLVMRustTpdeMode {
+  None,
+  Only,
+  Try,
+};
+
+struct LLVMRustTpdeOptions {
+  LLVMRustTpdeMode mode;
+  LLVMGetPassPluginInfo plugin;
+};
+
+extern "C" LLVMRustResult LLVMRustWriteOutputFile(
+    LLVMTargetMachineRef Target, LLVMModuleRef M, const char *Path,
+    const char *DwoPath, LLVMRustFileType RustFileType, bool VerifyIR,
+    bool DisableSimplifyLibCalls, LLVMRustTpdeOptions TpdeOptions) {
   auto FileType = fromRust(RustFileType);
 
   std::string ErrorInfo;
@@ -497,10 +514,10 @@ LLVMRustWriteOutputFile(LLVMTargetMachineRef Target, LLVMModuleRef M,
     LLVMRustSetLastError(ErrorInfo.c_str());
     return LLVMRustResult::Failure;
   }
+  auto BOS = buffer_ostream(OS);
 
   std::unique_ptr<llvm::raw_pwrite_stream> DwoOS = nullptr;
   std::unique_ptr<llvm::raw_pwrite_stream> BDwoOS = nullptr;
-  auto BOS = buffer_ostream(OS);
   if (DwoPath) {
     DwoOS = std::make_unique<raw_fd_ostream>(DwoPath, EC, sys::fs::OF_None);
     if (EC) {
@@ -513,6 +530,28 @@ LLVMRustWriteOutputFile(LLVMTargetMachineRef Target, LLVMModuleRef M,
     }
     if (DwoOS)
       BDwoOS = std::make_unique<llvm::buffer_ostream>(*DwoOS);
+  }
+
+  if (TpdeOptions.mode != LLVMRustTpdeMode::None) {
+    assert(
+        TpdeOptions.plugin &&
+        "rustc_codegen_llvm must set TpdeOptions.plugin if using -Zllvm-tpde");
+    llvm::PassPluginLibraryInfo plugin = TpdeOptions.plugin();
+#if LLVM_VERSION_GE(24, 0)
+    if (plugin.PreCodeGenCallback(*unwrap(Target), *unwrap(M), BOS,
+                                  BDwoOS.get(), FileType, !VerifyIR,
+                                  DisableSimplifyLibCalls, /*MSI=*/nullptr,
+                                  vfs::getRealFileSystem())) {
+#else
+    if (plugin.PreCodeGenCallback(*unwrap(M), *unwrap(Target), FileType, BOS)) {
+#endif
+      return LLVMRustResult::Success;
+    } else if (TpdeOptions.mode == LLVMRustTpdeMode::Only) {
+      std::string error = "Failed to compile module " +
+                          unwrap(M)->getModuleIdentifier() + " with TPDE";
+      LLVMRustSetLastError(error.c_str());
+      return LLVMRustResult::Failure;
+    }
   }
 
 #if LLVM_VERSION_GE(24, 0)
@@ -964,7 +1003,7 @@ extern "C" LLVMRustResult LLVMRustOptimize(
   };
 
   ModulePassManager MPM;
-  bool NeedThinLTOBufferPasses = true;
+  bool NeedThinLTOBufferPasses = ThinLTOBufferRef != nullptr;
   auto ThinLTOBuffer = std::make_unique<LLVMRustBuffer>();
   auto ThinLTOSummaryBuffer = std::make_unique<LLVMRustBuffer>();
   raw_string_ostream ThinLTODataOS(ThinLTOBuffer->data);
@@ -1598,6 +1637,8 @@ extern "C" LLVMRustBuffer *LLVMRustModuleSerialize(LLVMModuleRef M,
       PB.crossRegisterProxies(LAM, FAM, CGAM, MAM);
 
       ModulePassManager MPM;
+      MPM.addPass(CanonicalizeAliasesPass());
+      MPM.addPass(NameAnonGlobalPass());
 #if LLVM_VERSION_GE(23, 0)
       MPM.addPass(AssignGUIDPass());
 #endif

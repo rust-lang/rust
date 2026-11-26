@@ -1422,7 +1422,7 @@ fn foo<const C: u8, T>() -> (impl FnOnce(&str, T), impl Trait<u8>) {
 }
 "#,
         expect![[r#"
-            134..165 '{     ...(C)) }': (impl FnOnce(&'? str, T), impl Trait<u8>)
+            134..165 '{     ...(C)) }': (impl FnOnce(&'? str, T), Bar<u8>)
             140..163 '(|inpu...ar(C))': (impl FnOnce(&'? str, T), Bar<u8>)
             141..154 '|input, t| {}': impl FnOnce(&'? str, T)
             142..147 'input': &'? str
@@ -4574,6 +4574,30 @@ fn derive_macro_bounds() {
               //^ R2
         }
         "#,
+    );
+}
+
+#[test]
+fn derive_macro_bounds_higher_ranked_projection() {
+    check_types(
+        r#"
+//- minicore: clone, derive
+trait Src { type Item<'a, 'b>; }
+
+#[derive(Clone)]
+struct S<I: Src>(for<'a> fn(for<'b> fn(I::Item<'a, 'b>)));
+
+fn without_bound<I: Src + Clone>(s: &S<I>) {
+    let x = s.clone();
+      //^ &'? S<I>
+}
+
+fn with_bound<I: Src + Clone>(s: &S<I>)
+where for<'a, 'b> I::Item<'a, 'b>: Clone {
+    let x = s.clone();
+      //^ S<I>
+}
+"#,
     );
 }
 

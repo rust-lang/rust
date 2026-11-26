@@ -29,9 +29,9 @@ use rustc_middle::ty::print::with_no_trimmed_paths;
 use rustc_middle::ty::region_constraint::{And, LeafRegionConstraint, Or};
 use rustc_middle::ty::trait_def::TraitSpecializationKind;
 use rustc_middle::ty::{
-    self, CallerBoundsIterator, GenericArgKind, GenericArgs, GenericParamDefKind, Ty, TyCtxt,
-    TypeFlags, TypeFoldable, TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor,
-    TypingMode, Unnormalized, Upcast,
+    self, GenericArgKind, GenericArgs, GenericParamDefKind, Ty, TyCtxt, TypeFlags, TypeFoldable,
+    TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, TypingMode, Unnormalized,
+    Upcast,
 };
 use rustc_session::diagnostics::feature_err;
 use rustc_span::{DUMMY_SP, Span, bug, span_bug, sym};
@@ -577,11 +577,10 @@ fn augment_param_env<'tcx>(
         return param_env;
     }
 
-    let bounds =
-        param_env.caller_bounds().all_clauses(tcx).iter().chain(new_clauses.iter().copied());
+    let bounds = param_env.extend(tcx, new_clauses.iter().copied());
     // FIXME(compiler-errors): Perhaps there is a case where we need to normalize this
     // i.e. traits::normalize_param_env_or_error
-    ty::ParamEnv::new(tcx, bounds)
+    bounds
 }
 
 /// We use the following trait as an example throughout this function.
@@ -1974,6 +1973,9 @@ fn receiver_is_valid<'tcx>(
 
         confirm_type_is_not_a_method_generic_param(potential_self_ty, method_generics)?;
 
+        // Treat view types in receiver position like their counterpart.
+        let potential_self_ty = ignore_view(wfcx, potential_self_ty);
+
         // Check if the self type unifies. If it does, then commit the result
         // since it may have region side-effects.
         if let Ok(()) = wfcx.infcx.commit_if_ok(|_| {
@@ -2016,6 +2018,42 @@ fn receiver_is_valid<'tcx>(
 
     debug!("receiver_is_valid: type `{:?}` does not deref to `{:?}`", receiver_ty, self_ty);
     Err(ReceiverValidityError::DoesNotDeref)
+}
+
+fn ignore_view<'tcx>(wfcx: &WfCheckingCtxt<'_, 'tcx>, ty: Ty<'tcx>) -> Ty<'tcx> {
+    match ty.kind() {
+        ty::View(def, args, _) => Ty::new_adt(wfcx.tcx(), *def, *args),
+
+        ty::Bool
+        | ty::Char
+        | ty::Int(_)
+        | ty::Uint(_)
+        | ty::Float(_)
+        | ty::Adt(_, _)
+        | ty::Foreign(_)
+        | ty::Str
+        | ty::Array(_, _)
+        | ty::Pat(_, _)
+        | ty::Slice(_)
+        | ty::RawPtr(_, _)
+        | ty::Ref(_, _, _)
+        | ty::FnDef(_, _)
+        | ty::FnPtr(_, _)
+        | ty::UnsafeBinder(_)
+        | ty::Dynamic(_, _)
+        | ty::Closure(_, _)
+        | ty::CoroutineClosure(_, _)
+        | ty::Coroutine(_, _)
+        | ty::CoroutineWitness(_, _)
+        | ty::Never
+        | ty::Tuple(_)
+        | ty::Alias(_, _)
+        | ty::Param(_)
+        | ty::Bound(_, _)
+        | ty::Placeholder(_)
+        | ty::Infer(_)
+        | ty::Error(_) => ty,
+    }
 }
 
 fn legacy_receiver_is_implemented<'tcx>(
@@ -2439,12 +2477,12 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
             let mut r = Ok(());
 
             let mut validate_and = |and: &And<TyCtxt<'_>, _>| {
-                for c in and.0.iter() {
+                for (c, span) in and.iter() {
                     match c {
-                        LeafRegionConstraint::Ambiguity(_)
+                        LeafRegionConstraint::Ambiguity
                         | LeafRegionConstraint::RegionOutlives(..)
                         | LeafRegionConstraint::AliasTyOutlivesViaEnv(..) => (), // OK
-                        LeafRegionConstraint::PlaceholderTyOutlives(ty, _, span) => {
+                        LeafRegionConstraint::PlaceholderTyOutlives(ty, _) => {
                             // we can't check this during lowering, because the ty is a ty::Bound that gets
                             // instantiated with a placeholder when entering the containing forall.
                             if let ty::Placeholder(_) | ty::Param(_) = ty.kind() {
@@ -2464,7 +2502,7 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
             };
 
             validate_and(&constraint.and_constraint);
-            for and in constraint.or_constraint.0.iter() {
+            for and in constraint.or_constraint.iter() {
                 validate_and(and);
             }
 
@@ -2569,18 +2607,18 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
         actual: &SolverRegionConstraint<'tcx>,
     ) {
         let span_of_and = |c: &And<_, _>| {
-            c.0.iter().map(|leaf| leaf.span()).reduce(|span: Span, acc| acc.to(span))
+            c.iter().map(|(_, span)| *span).reduce(|span: Span, acc: Span| acc.to(span))
         };
 
         let span_of_or = |c: &Or<_, _>| {
-            c.0.iter().flat_map(|and| span_of_and(and)).reduce(|span, acc| acc.to(span))
+            c.iter().flat_map(|and| span_of_and(and)).reduce(|span, acc: Span| acc.to(span))
         };
 
         let check_leaf_constraint =
-            |expected: &LeafRegionConstraint<_, _>, actual: &LeafRegionConstraint<_, _>| {
-                if let LeafRegionConstraint::AliasTyOutlivesViaEnv(expected, expected_span) =
-                    expected
-                    && let LeafRegionConstraint::AliasTyOutlivesViaEnv(actual, actual_span) = actual
+            |(expected, expected_span): &(LeafRegionConstraint<_>, Span),
+             (actual, actual_span): &(LeafRegionConstraint<_>, Span)| {
+                if let LeafRegionConstraint::AliasTyOutlivesViaEnv(expected) = expected
+                    && let LeafRegionConstraint::AliasTyOutlivesViaEnv(actual) = actual
                 {
                     let expected_anon = self.tcx().anonymize_bound_vars(expected.clone());
                     let actual_anon = self.tcx().anonymize_bound_vars(actual.clone());
@@ -2590,19 +2628,19 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
                         Err((Some(*expected_span), Some(*actual_span)))
                     }
                 } else {
-                    if expected.clone().without_span() == actual.clone().without_span() {
+                    if expected == actual {
                         Ok(())
                     } else {
-                        Err((Some(expected.span()), Some(actual.span())))
+                        Err((Some(*expected_span), Some(*actual_span)))
                     }
                 }
             };
 
         let check_and_constraint = |expected: &And<_, _>, actual: &And<_, _>| {
-            if expected.0.len() != actual.0.len() {
+            if expected.len() != actual.len() {
                 Err((span_of_and(expected), span_of_and(actual)))
             } else {
-                for (expected, actual) in expected.0.iter().zip(&actual.0) {
+                for (expected, actual) in expected.iter().zip(actual) {
                     check_leaf_constraint(expected, actual)?;
                 }
                 Ok(())
@@ -2610,10 +2648,10 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
         };
 
         let check_or_constraint = |expected: &Or<_, _>, actual: &Or<_, _>| {
-            if expected.0.len() != actual.0.len() {
+            if expected.len() != actual.len() {
                 Err((span_of_or(expected), span_of_or(actual)))
             } else {
-                for (expected, actual) in expected.0.iter().zip(&actual.0) {
+                for (expected, actual) in expected.iter().zip(actual) {
                     check_and_constraint(expected, actual)?;
                 }
                 Ok(())

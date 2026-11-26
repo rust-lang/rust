@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use rustc_index::bit_set::GrowableBitSet;
 use rustc_span::{Ident, Span, Symbol, sym};
-use smallvec::{SmallVec, smallvec};
 use thin_vec::{ThinVec, thin_vec};
 
 use crate::ast::{
@@ -80,47 +79,6 @@ impl Attribute {
 }
 
 impl AttributeExt for Attribute {
-    fn path_matches(&self, name: &[Symbol]) -> bool {
-        match &self.kind {
-            AttrKind::Normal(normal) => {
-                normal.item.path.segments.len() == name.len()
-                    && normal
-                        .item
-                        .path
-                        .segments
-                        .iter()
-                        .zip(name)
-                        .all(|(s, n)| s.args.is_none() && s.ident.name == *n)
-            }
-            AttrKind::Synthetic(..) | AttrKind::DocComment(..) => false,
-            AttrKind::Generated(generated) => generated.path() == name,
-        }
-    }
-
-    /// Returns the string value in:
-    ///
-    /// ```text
-    /// #[attribute = "value"]
-    ///               ^^^^^^^
-    /// ```
-    ///
-    /// It returns `None` in any other cases, including doc comments if they
-    /// are not under the form `#[doc = "..."]`.
-    ///
-    /// It also returns `None` for:
-    ///
-    /// ```text
-    /// #[attr("value")]
-    /// ```
-    fn value_str(&self) -> Option<Symbol> {
-        match &self.kind {
-            AttrKind::Normal(normal) => normal.item.value_str(),
-            AttrKind::Synthetic(..) => unreachable!(),
-            AttrKind::DocComment(..) => None,
-            AttrKind::Generated(generated) => generated.value_str(),
-        }
-    }
-
     /// Returns the documentation, its kind if this is a doc comment or a sugared doc comment
     /// and the span of the entire comment (or the entire attribute if raw - see the span in
     /// [`DocFragmentKind`] for the literal span.)
@@ -173,15 +131,6 @@ impl Attribute {
         match &self.kind {
             AttrKind::Normal(normal) => normal.item.meta(self.span),
             AttrKind::Synthetic(..) | AttrKind::DocComment(..) | AttrKind::Generated(..) => None,
-        }
-    }
-
-    pub fn meta_kind(&self) -> Option<MetaItemKind> {
-        match &self.kind {
-            AttrKind::Normal(normal) => normal.item.meta_kind(),
-            AttrKind::Synthetic(..) => unreachable!(),
-            AttrKind::DocComment(..) => None,
-            AttrKind::Generated(..) => None,
         }
     }
 
@@ -241,15 +190,6 @@ impl Attribute {
         match &self.kind {
             AttrKind::Normal(normal) => normal.item.meta_item_list(),
             AttrKind::Synthetic(..) | AttrKind::DocComment(..) | AttrKind::Generated(..) => None,
-        }
-    }
-
-    pub fn path_span(&self) -> Option<Span> {
-        match &self.kind {
-            AttrKind::Normal(attr) => Some(attr.item.path.span),
-            AttrKind::Synthetic(..) => unreachable!(),
-            AttrKind::DocComment(_, _) => None,
-            AttrKind::Generated(generated) => generated.path_span(),
         }
     }
 }
@@ -322,6 +262,11 @@ impl AttrItem {
 
     pub fn meta_kind(&self) -> Option<MetaItemKind> {
         MetaItemKind::from_attr_args(&self.args)
+    }
+
+    /// Returns whether the attribute is a path, without any arguments.
+    pub fn is_word(&self) -> bool {
+        matches!(self.args, AttrArgs::Empty)
     }
 }
 
@@ -823,14 +768,6 @@ impl MetaItemLit {
 }
 
 pub trait AttributeExt: Debug + 'static {
-    /// Gets the value literal, as string, when using `#[attr = value]`
-    fn value_str(&self) -> Option<Symbol>;
-
-    /// Checks whether the path of this attribute matches the name.
-    ///
-    /// Matches one segment of the path to each element in `name`
-    fn path_matches(&self, name: &[Symbol]) -> bool;
-
     /// Returns the documentation and its kind if this is a doc comment or a sugared doc comment.
     /// * `///doc` returns `Some(("doc", CommentKind::Line))`.
     /// * `/** doc */` returns `Some(("doc", CommentKind::Block))`.
@@ -849,8 +786,28 @@ pub trait AttributeExt: Debug + 'static {
 }
 
 impl Attribute {
+    /// Returns the string value in:
+    ///
+    /// ```text
+    /// #[attribute = "value"]
+    ///               ^^^^^^^
+    /// ```
+    ///
+    /// It returns `None` in any other cases, including doc comments if they
+    /// are not under the form `#[doc = "..."]`.
+    ///
+    /// It also returns `None` for:
+    ///
+    /// ```text
+    /// #[attr("value")]
+    /// ```
     pub fn value_str(&self) -> Option<Symbol> {
-        AttributeExt::value_str(self)
+        match &self.kind {
+            AttrKind::Normal(normal) => normal.item.value_str(),
+            AttrKind::Synthetic(..) => unreachable!(),
+            AttrKind::DocComment(..) => None,
+            AttrKind::Generated(generated) => generated.value_str(),
+        }
     }
 
     /// Gets the span of the value literal, as string, when using `#[attr = value]`
@@ -866,7 +823,20 @@ impl Attribute {
     }
 
     pub fn path_matches(&self, name: &[Symbol]) -> bool {
-        AttributeExt::path_matches(self, name)
+        match &self.kind {
+            AttrKind::Normal(normal) => {
+                normal.item.path.segments.len() == name.len()
+                    && normal
+                        .item
+                        .path
+                        .segments
+                        .iter()
+                        .zip(name)
+                        .all(|(s, n)| s.args.is_none() && s.ident.name == *n)
+            }
+            AttrKind::Synthetic(..) | AttrKind::DocComment(..) => false,
+            AttrKind::Generated(generated) => generated.path() == name,
+        }
     }
 
     /// Returns `true` if it is a sugared doc comment (`///` or `//!` for example).
@@ -882,10 +852,9 @@ impl Attribute {
 
     /// For a single-segment attribute, returns its name; otherwise, returns `None`.
     pub fn name(&self) -> Option<Symbol> {
-        use SyntheticAttr::*;
         match &self.kind {
             AttrKind::Normal(normal) => normal.item.name(),
-            AttrKind::Synthetic(CfgTrace(_) | CfgAttrTrace(_)) => None,
+            AttrKind::Synthetic(_) => None,
             AttrKind::DocComment(..) => None,
             AttrKind::Generated(generated) => match generated.path() {
                 [name] => Some(*name),
@@ -906,29 +875,6 @@ impl Attribute {
     #[inline]
     pub fn has_any_name(&self, names: &[Symbol]) -> bool {
         names.iter().any(|&name| self.has_name(name))
-    }
-
-    /// Returns whether the attribute is a path, without any arguments.
-    pub fn is_word(&self) -> bool {
-        match &self.kind {
-            AttrKind::Normal(normal) => matches!(normal.item.args, AttrArgs::Empty),
-            AttrKind::Synthetic(..) => unreachable!(),
-            AttrKind::DocComment(..) => false,
-            AttrKind::Generated(generated) => generated.is_word(),
-        }
-    }
-
-    pub fn path(&self) -> SmallVec<[Symbol; 1]> {
-        use SyntheticAttr::*;
-        match &self.kind {
-            AttrKind::Normal(normal) => {
-                normal.item.path.segments.iter().map(|i| i.ident.name).collect()
-            }
-            AttrKind::Synthetic(CfgTrace(_)) => smallvec![sym::cfg],
-            AttrKind::Synthetic(CfgAttrTrace(_)) => smallvec![sym::cfg_attr],
-            AttrKind::DocComment(_, _) => smallvec![sym::doc],
-            AttrKind::Generated(generated) => generated.path().iter().copied().collect(),
-        }
     }
 
     /// Returns the documentation if this is a doc comment or a sugared doc comment.

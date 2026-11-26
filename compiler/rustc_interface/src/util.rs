@@ -18,15 +18,15 @@ use rustc_data_structures::base_n::{CASE_INSENSITIVE, ToBaseN};
 use rustc_data_structures::jobserver::Proxy;
 use rustc_data_structures::sync;
 use rustc_metadata::{DylibError, EncodedMetadata, load_symbol_from_dylib};
-use rustc_middle::dep_graph::WorkProductMap;
+use rustc_middle::dep_graph::IncrCompSession;
 use rustc_middle::ty::{CurrentGcx, TyCtxt};
 use rustc_query_impl::{CollectActiveJobsKind, collect_active_query_jobs};
 pub use rustc_session::config::DEFAULT_STACK_SIZE;
 use rustc_session::config::{
-    Cfg, Jobs, OptionsTargetModifiers, OutFileName, OutputFilenames, OutputTypes, Sysroot,
-    host_tuple,
+    Cfg, Jobs, OptionsTargetModifiers, OutFileName, OutputFilenames, Sysroot, host_tuple,
 };
-use rustc_session::{EarlyDiagCtxt, EarlySession, IncrCompSession, Session, filesearch};
+use rustc_session::output::OutputTypes;
+use rustc_session::{EarlyDiagCtxt, EarlySession, Session, filesearch};
 use rustc_span::edition::Edition;
 use rustc_span::source_map::SourceMapInputs;
 use rustc_span::{SessionGlobals, Symbol, sym};
@@ -95,6 +95,7 @@ pub(crate) fn add_target_modifiers(
     tmod: &mut BTreeMap<OptionsTargetModifiers, String>,
     target_config: &TargetConfig,
     target: &Target,
+    cg_backend: &dyn CodegenBackend,
 ) {
     // Record relevant target features as target modifier.
     // Join all target-modifier target features into a single comma-separated string,
@@ -108,6 +109,9 @@ pub(crate) fn add_target_modifiers(
         .collect::<Vec<_>>()
         .join(",");
     tmod.insert(OptionsTargetModifiers::TargetFeatures, target_feature_modifier);
+
+    // Record the codegen backend name as target modifier.
+    tmod.insert(OptionsTargetModifiers::CodegenBackendName, cg_backend.name().to_string());
 }
 
 /// Ensures that all target features required by the ABI are present.
@@ -476,11 +480,11 @@ impl CodegenBackend for DummyCodegenBackend {
         &self,
         ongoing_codegen: Box<dyn Any>,
         _sess: &Session,
-        _incr_comp_session: Option<&IncrCompSession>,
+        _incr_comp_session: Option<&mut IncrCompSession>,
         _outputs: &OutputFilenames,
         _crate_info: &CrateInfo,
-    ) -> (CompiledModules, WorkProductMap) {
-        (*ongoing_codegen.downcast().unwrap(), WorkProductMap::default())
+    ) -> CompiledModules {
+        *ongoing_codegen.downcast().unwrap()
     }
 
     fn link(
