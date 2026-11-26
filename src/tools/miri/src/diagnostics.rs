@@ -158,6 +158,7 @@ pub enum NonHaltingDiagnostic {
         timezone: String,
     },
     FileModeIgnored,
+    ProcessArg0Ignored,
 }
 
 /// Level of Miri specific diagnostics
@@ -686,6 +687,7 @@ impl<'tcx> MiriMachine<'tcx> {
             SocketAddressResolution { error } => format!("address resolution failed: {error}"),
             UnknownTimezone { timezone } => format!("TZ environment variable is set to unknown timezone {timezone:?}"),
             FileModeIgnored => format!("mode for creating new files is ignored"),
+            ProcessArg0Ignored => format!("non-standard argv[0] value ignored during process spawning"),
         };
 
         let (main_span_label, diag_level) = match &e {
@@ -715,6 +717,8 @@ impl<'tcx> MiriMachine<'tcx> {
                 ("failed to resvoled timezone name".to_string(), DiagLevel::Warning),
             FileModeIgnored =>
                 ("opening file with non-default file creation mode".to_string(), DiagLevel::Warning),
+            ProcessArg0Ignored =>
+                ("spawning process with non-standard argv[0]".to_string(), DiagLevel::Warning),
         };
 
         let extras = match &e {
@@ -837,6 +841,13 @@ impl<'tcx> MiriMachine<'tcx> {
                     note!("this warning is only shown once per program execution"),
                 ]
             }
+            ProcessArg0Ignored =>
+                vec![
+                    note!(
+                        "this process was supposed to be spawned with a value in argv[0] that's different from the program path, which is not supported on Windows hosts"
+                    ),
+                    note!("this warning is only shown once per program execution"),
+                ],
             _ => vec![],
         };
 
