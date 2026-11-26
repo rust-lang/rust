@@ -110,6 +110,33 @@ pub(crate) struct LtoBitcodeFromRlib {
 }
 
 #[derive(Diagnostic)]
+#[diag("failed to load the TPDE backend: {$err}")]
+pub(crate) struct TpdeComponentUnavailable {
+    pub err: String,
+}
+
+#[derive(Diagnostic)]
+#[diag("TPDE backend not found in the sysroot: {$err}")]
+pub(crate) struct TpdeComponentMissing {
+    pub err: String,
+}
+
+#[derive(Diagnostic)]
+#[diag("using -Zllvm-tpde with optimization levels higher than 1 is not recommended")]
+#[note(
+    "compilation with TPDE at higher opt levels is more likely to fail, and to have worse runtime performance than LLVM even if it succeeds"
+)]
+pub(crate) struct TpdeHighOptLevel;
+
+#[derive(Diagnostic)]
+#[diag("using -Zllvm-tpde with LTO enabled is not supported")]
+pub(crate) struct TpdeLtoUsed;
+
+#[derive(Diagnostic)]
+#[diag("using -Zllvm-tpde with split debuginfo is not supported")]
+pub(crate) struct TpdeSplitDebugInfoUsed;
+
+#[derive(Diagnostic)]
 pub(crate) enum LlvmError<'a> {
     #[diag("could not write output to {$path}")]
     WriteOutput { path: &'a Path },
@@ -225,9 +252,9 @@ pub(crate) struct FixedX18InvalidArch<'a> {
 }
 
 #[derive(Diagnostic)]
-#[diag("`-Zpacked-stack` is incompatible with `backchain` target feature")]
+#[diag("`-Zpacked-stack` is incompatible with `-Cforce-frame-pointers` on s390x")]
 #[note(
-    "enabling both `-Zpacked-stack` and the `backchain` target feature is incompatible with the default s390x ABI. Switch to s390x-unknown-none-softfloat if you need both attributes"
+    "`-Zpacked-stack` and `-Cforce-frame-pointers` is incompatible with the default s390x ABI (note that force-frame-pointers is implemented via backchain)"
 )]
 pub(crate) struct PackedStackBackchainNeedsSoftfloat;
 

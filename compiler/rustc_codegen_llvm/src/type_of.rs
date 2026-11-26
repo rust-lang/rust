@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use rustc_abi::Primitive::{self, Float, Int, Pointer};
+use rustc_abi::Primitive::{self, Bool, Float, Int, Pointer};
 use rustc_abi::{Align, BackendRepr, FieldsShape, Scalar, Size, Variants};
 use rustc_codegen_ssa::traits::*;
 use rustc_middle::ty::layout::{LayoutOf, TyAndLayout};
@@ -77,12 +77,7 @@ fn uncached_llvm_type<'ll, 'tcx>(
             let fill = cx.type_padding_filler(layout.size, layout.align);
             match name {
                 None => cx.type_struct(&[fill]),
-                Some(ref name) => {
-                    let llty = cx.type_named_struct(name);
-                    let packed = false;
-                    cx.set_struct_body(llty, &[fill], packed);
-                    llty
-                }
+                Some(ref name) => cx.type_named_struct(name, &[fill]),
             }
         }
         FieldsShape::Array { count, .. } => {
@@ -101,7 +96,7 @@ fn uncached_llvm_type<'ll, 'tcx>(
                 if packed { cx.type_packed_struct(&llfields) } else { cx.type_struct(&llfields) }
             }
             Some(ref name) => {
-                let llty = cx.type_named_struct(name);
+                let llty = cx.type_named_struct_deferred(name);
                 *defer = Some((llty, layout));
                 llty
             }
@@ -121,7 +116,7 @@ fn struct_llfields<'ll, 'tcx>(
     let mut prev_effective_align = layout.align;
     let mut result: Vec<_> = Vec::with_capacity(1 + field_count * 2);
     for i in layout.fields.index_by_increasing_offset() {
-        let target_offset = layout.fields.offset(i as usize);
+        let target_offset = layout.fields.offset(i);
         let field = layout.field(cx, i);
         let effective_field_align =
             layout.align.min(field.align).restrict_for_offset(target_offset);
@@ -269,7 +264,11 @@ impl<'tcx> LayoutLlvmExt<'tcx> for TyAndLayout<'tcx> {
 
         if let Some((llty, layout)) = defer {
             let (llfields, packed) = struct_llfields(cx, layout);
-            cx.set_struct_body(llty, &llfields, packed);
+            if packed {
+                cx.set_struct_body_packed(llty, &llfields)
+            } else {
+                cx.set_struct_body(llty, &llfields)
+            }
         }
         llty
     }
@@ -296,6 +295,7 @@ impl<'tcx> LayoutLlvmExt<'tcx> for TyAndLayout<'tcx> {
 
     fn scalar_llvm_type_at<'ll>(&self, cx: &CodegenCx<'ll, 'tcx>, scalar: Scalar) -> Type<'ll> {
         match scalar.primitive() {
+            Bool => cx.type_i8(),
             Int(i, _) => cx.type_from_integer(i),
             Float(f) => cx.type_from_float(f),
             Pointer(address_space) => cx.type_ptr_ext(address_space),

@@ -23,7 +23,6 @@ use rustc_data_structures::flat_map_in_place::FlatMapInPlace;
 use rustc_errors::PResult;
 use rustc_feature::Features;
 use rustc_hir::def::MacroKinds;
-use rustc_lint_defs::builtin::{UNUSED_ATTRIBUTES, UNUSED_DOC_COMMENTS};
 use rustc_parse::parser::{
     AllowConstBlockItems, AttemptLocalParseRecovery, CommaRecoveryMode, ForceCollect, Parser,
     RecoverColon, RecoverComma, Recovery, token_descr,
@@ -1770,7 +1769,7 @@ impl InvocationCollectorNode for ast::Arm {
 impl InvocationCollectorNode for ast::Stmt {
     const KIND: AstFragmentKind = AstFragmentKind::Stmts;
     fn to_annotatable(self) -> Annotatable {
-        Annotatable::Stmt(Box::new(self))
+        Annotatable::Stmt(self)
     }
     fn fragment_to_output(fragment: AstFragment) -> Self::OutputTy {
         fragment.make_stmts()
@@ -2229,13 +2228,10 @@ impl<'a, 'b> InvocationCollector<'a, 'b> {
     // Run attributes through the attribute parser
     // since they will not be detected after macro expansion.
     fn check_attributes(&self, attrs: &[ast::Attribute], call: &ast::MacCall) {
-        use SyntheticAttr::*;
-        let mut attrs = attrs.iter().peekable();
-        let mut span: Option<Span> = None;
-        while let Some(attr) = attrs.next() {
+        let parse = |group| {
             AttributeParser::parse_limited_all(
                 self.cx.sess,
-                slice::from_ref(attr),
+                group,
                 None,
                 AstTarget::MacroCall,
                 call.span(),
@@ -2243,51 +2239,23 @@ impl<'a, 'b> InvocationCollector<'a, 'b> {
                 Some(self.cx.ecfg.features),
                 ShouldEmit::ErrorsAndLints { recovery: Recovery::Allowed },
                 Some(self.cx.resolver.registered_attr_tools()),
-            );
+                Some(self.cx.resolver.registered_lint_tools()),
+            )
+        };
 
-            let current_span = if let Some(sp) = span { sp.to(attr.span) } else { attr.span };
-            span = Some(current_span);
-
-            if attrs.peek().is_some_and(|next_attr| next_attr.doc_str().is_some()) {
+        let mut doc_attrs = vec![];
+        for attr in attrs {
+            if matches!(attr.kind, AttrKind::DocComment(..)) {
+                doc_attrs.push(attr.clone());
                 continue;
             }
+            parse(slice::from_ref(attr));
+        }
 
-            if match &attr.kind {
-                AttrKind::Normal(normal) => normal.item.name() == Some(sym::doc),
-                AttrKind::DocComment(..) => true,
-                _ => false,
-            } {
-                self.cx.sess.psess.buffer_lint(
-                    UNUSED_DOC_COMMENTS,
-                    current_span,
-                    self.cx.current_expansion.lint_node_id,
-                    crate::diagnostics::MacroCallUnusedDocComment { span: attr.span },
-                );
-                continue;
-            }
-
-            match &attr.kind {
-                AttrKind::Normal(normal)
-                    if rustc_attr_parsing::is_builtin_attr(&normal.item)
-                        && !AttributeParser::is_parsed_attribute(&attr.path()) =>
-                {
-                    let attr_name = attr.name().unwrap();
-                    self.cx.sess.psess.buffer_lint(
-                        UNUSED_ATTRIBUTES,
-                        attr.span,
-                        self.cx.current_expansion.lint_node_id,
-                        crate::diagnostics::UnusedBuiltinAttribute {
-                            attr_name,
-                            macro_name: pprust::path_to_string(&call.path),
-                            invoc_span: call.path.span,
-                            attr_span: attr.span,
-                        },
-                    );
-                }
-                AttrKind::Normal(_) => {}
-                AttrKind::Synthetic(CfgTrace(_) | CfgAttrTrace(_)) | AttrKind::Generated(..) => {}
-                AttrKind::DocComment(..) => unreachable!(), // handled above
-            }
+        // Parse all doc comments together in a group, to prevent a group of
+        // unused doc comments from emitting multiple lints
+        if !doc_attrs.is_empty() {
+            parse(doc_attrs.as_slice());
         }
     }
 

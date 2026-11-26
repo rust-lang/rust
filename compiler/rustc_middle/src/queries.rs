@@ -57,7 +57,8 @@ use rustc_attr_ir::diagnostic_items::DiagnosticItems;
 use rustc_attr_ir::lang_items::{LangItem, LanguageItems};
 use rustc_attr_ir::{CanonicalSymbols, EiiDecl, EiiImpl, NotableTraitColor, StrippedCfgItem};
 use rustc_crate_store::{
-    CrateDepKind, CrateSource, ExternCrate, ForeignModule, LinkagePreference, NativeLib,
+    CrateDepKind, CrateSource, CrateSourceFlags, ExternCrate, ForeignModule, LinkagePreference,
+    NativeLib,
 };
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_data_structures::sorted_map::SortedMap;
@@ -402,10 +403,10 @@ rustc_queries! {
     }
 
     /// The root query triggering all analysis passes like typeck or borrowck.
-    query analysis(key: ()) {
+    query required_analysis(key: ()) {
         eval_always
         desc {
-            "running analysis passes on crate `{}`",
+            "running required analysis passes on crate `{}`",
             tcx.crate_name(LOCAL_CRATE),
         }
     }
@@ -2244,6 +2245,15 @@ rustc_queries! {
         separate_provide_extern
     }
 
+    /// Gets the name of the crate, taking into account crate renames caused by `--extern`,
+    /// `extern crate foo as bar;` or from the extern prelude. A crate might be known by more than
+    /// one extern name, but we only keep track of one of them. This name should *only be used for
+    /// diagnostics*.
+    query crate_name_with_rename(_: CrateNum) -> Symbol {
+        desc { "fetching what name a crate is accessible under" }
+    }
+
+
     /// Iterates over all named children of the given module,
     /// including both proper items and reexports.
     /// Module here is understood in name resolution sense - it can be a `mod` item,
@@ -2363,6 +2373,12 @@ rustc_queries! {
         arena_cache
         eval_always
         desc { "looking at the source for a crate" }
+        separate_provide_extern
+    }
+
+    query used_crate_source_flags(_: CrateNum) -> CrateSourceFlags {
+        eval_always
+        desc { "looking at source presence in a crate" }
         separate_provide_extern
     }
 
@@ -2713,7 +2729,7 @@ rustc_queries! {
         desc { "resolving instance `{}`", ty::Instance::new_raw(key.value.0, key.value.1) }
     }
 
-    query reveal_opaque_types_in_bounds(key: ty::Clauses<'tcx>) -> ty::Clauses<'tcx> {
+    query reveal_opaque_types_in_bounds(key: ty::ParamEnv<'tcx>) -> ty::ParamEnv<'tcx> {
         desc { "revealing opaque types in `{:?}`", key }
     }
 

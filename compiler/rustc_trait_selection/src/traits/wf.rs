@@ -209,6 +209,7 @@ pub fn clause_obligations<'tcx>(
             wf.add_wf_preds_for_term(ct.into());
         }
         ty::ClauseKind::UnstableFeature(_) => {}
+        ty::ClauseKind::CompressedTrait(_) => unreachable!(),
     }
 
     wf.normalize(infcx)
@@ -1122,6 +1123,15 @@ impl<'a, 'tcx> TypeVisitor<TyCtxt<'tcx>> for WfPredicates<'a, 'tcx> {
                     ))),
                 ));
             }
+
+            ty::View(def, args, _fields) => {
+                // FIXME(scrabsha): what should we require from fields?
+
+                // WfNominalType
+                self.nominal_obligations(def.did(), args, |this, obligation| {
+                    this.out.push(obligation)
+                });
+            }
         }
 
         t.super_visit_with(self)
@@ -1344,6 +1354,7 @@ pub fn object_region_bounds<'tcx>(
                 | ty::ClauseKind::WellFormed(_)
                 | ty::ClauseKind::UnstableFeature(_)
                 | ty::ClauseKind::ConstEvaluatable(_) => None,
+                ty::ClauseKind::CompressedTrait(_) => unreachable!(),
             }
         })
         .collect()

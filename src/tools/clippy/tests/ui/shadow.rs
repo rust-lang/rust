@@ -177,4 +177,53 @@ fn issue14377() {
     S { c, d } = S { c: 1, d: 2 };
 }
 
+fn plain_same(x: u8) {
+    let x = x;
+    //~^ shadow_same
+}
+fn tuple_same((x,): (u8,)) {
+    let x = x;
+    //~^ shadow_same
+}
+
+fn plain_reuse(x: u8) {
+    let x = x + 1;
+    //~^ shadow_reuse
+}
+fn tuple_reuse((x,): (u8,)) {
+    let x = x + 1;
+    //~^ shadow_reuse
+}
+
+fn plain_unrelated(x: u8) {
+    let x = 1u8;
+    //~^ shadow_unrelated
+}
+fn tuple_unrelated((x,): (u8,)) {
+    let x = 1u8;
+    //~^ shadow_unrelated
+}
+
+unsafe extern "C" {
+    fn foreign(x: u8);
+}
+
+pub trait Trait {
+    fn required_method(x: u8);
+    fn provided_method(x: u8) {
+        let x = 1u8;
+        //~^ shadow_unrelated
+    }
+}
+
+fn nested() {
+    let x = 1u8;
+    let f = |x: u8| {};
+    //~^ shadow_unrelated
+
+    unsafe extern "C" {
+        fn foreign(x: u8);
+    }
+}
+
 fn main() {}
