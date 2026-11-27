@@ -681,7 +681,8 @@ impl GetOptsOptions {
         }
 
         if let Some(ref edition_str) = matches.opt_str("style-edition") {
-            options.style_edition = Some(style_edition_from_style_edition_str(edition_str)?);
+            let style_edition = style_edition_from_style_edition_str(edition_str)?;
+            options.style_edition = Some(style_edition);
         }
 
         if matches.opt_present("backup") {
@@ -819,7 +820,15 @@ fn style_edition_from_style_edition_str(edition_str: &str) -> Result<StyleEditio
         "2018" => Ok(StyleEdition::Edition2018),
         "2021" => Ok(StyleEdition::Edition2021),
         "2024" => Ok(StyleEdition::Edition2024),
-        "2027" => Ok(StyleEdition::Edition2027),
+        "2027" => {
+            if is_nightly_channel!() {
+                Ok(StyleEdition::Edition2027)
+            } else {
+                Err(format_err!(
+                    "`--style-edition=2027` is only available on the nightly channel"
+                ))
+            }
+        }
         _ => Err(format_err!("Invalid value for `--style-edition`")),
     }
 }
