@@ -1078,4 +1078,60 @@ mod test {
             Some(StyleEdition::Edition2027)
         );
     }
+
+    #[stable_only_test]
+    #[test]
+    fn stable_ignore_unstable_style_edition_fallback_to_stable_edition_defaults_opt_ed_2024() {
+        let mut options = GetOptsOptions::default();
+        // `unstable-style-edition` sets `style_edition=2027`.
+        //
+        // FIXME: implement a `style_edition=future` to have parity with `edition=future` so that we
+        // have a perma-unstable option to use for this test.
+        let config_file = Some(Path::new(
+            "tests/config/style-edition/unstable-style-edition",
+        ));
+        options.edition = Some(Edition::Edition2024);
+        let config = get_config(config_file, Some(options));
+        assert_eq!(config.edition(), Edition::Edition2024);
+        assert_eq!(config.style_edition(), StyleEdition::Edition2024);
+    }
+
+    #[stable_only_test]
+    #[test]
+    fn stable_ignore_unstable_style_edition_fallback_to_stable_edition_defaults() {
+        // `unstable-style-edition-and-stable-edition` sets `style_edition=2027` + `edition=2024`.
+        let config_file = Some(Path::new(
+            "tests/config/style-edition/unstable-style-edition-and-stable-edition",
+        ));
+        let config = get_config(config_file, Some(GetOptsOptions::default()));
+        assert_eq!(config.edition(), Edition::Edition2024);
+        assert_eq!(config.style_edition(), StyleEdition::Edition2024);
+    }
+
+    #[stable_only_test]
+    #[test]
+    fn stable_ignore_unstable_style_edition_fallback_to_stable_edition_defaults_opt_precedence() {
+        // `unstable-style-edition-and-stable-edition` sets `style_edition=2027` + `edition=2024`.
+        let config_file = Some(Path::new(
+            "tests/config/style-edition/unstable-style-edition-and-stable-edition",
+        ));
+        let mut options = GetOptsOptions::default();
+        options.edition = Some(Edition::Edition2021);
+        let config = get_config(config_file, Some(options));
+        assert_eq!(config.edition(), Edition::Edition2021);
+        assert_eq!(config.style_edition(), StyleEdition::Edition2015);
+    }
+
+    // FIXME: close `--config` stability gating loophole.
+    #[stable_only_test]
+    #[test]
+    fn config_flag_silently_accepts_unstable_options_on_stable() {
+        let mut options = GetOptsOptions::default();
+        options.edition = Some(Edition::Edition2024);
+        // `--config=style_edition=2027`
+        options.inline_config = HashMap::from([("style_edition".to_owned(), "2027".to_owned())]);
+        let config = get_config(None, Some(options));
+        assert_eq!(config.edition(), Edition::Edition2024);
+        assert_eq!(config.style_edition(), StyleEdition::Edition2027);
+    }
 }
