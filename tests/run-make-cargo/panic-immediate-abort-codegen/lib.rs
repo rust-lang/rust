@@ -4,7 +4,8 @@
 pub fn panic_noarg() {
     // CHECK-LABEL: @panic_noarg(
     // CHECK-NEXT: start:
-    // CHECK-NEXT: tail call void @llvm.trap()
+    // not-windows-NEXT: tail call void @llvm.trap()
+    // is-windows-NEXT: tail call void asm
     panic!();
 }
 
@@ -12,7 +13,8 @@ pub fn panic_noarg() {
 pub fn panic_str() {
     // CHECK-LABEL: @panic_str(
     // CHECK-NEXT: start:
-    // CHECK-NEXT: tail call void @llvm.trap()
+    // not-windows-NEXT: tail call void @llvm.trap()
+    // is-windows-NEXT: tail call void asm
     panic!("ouch");
 }
 
@@ -26,7 +28,8 @@ pub fn bounds_check(x: &[u8], idx: usize) -> &u8 {
     // CHECK-NEXT: getelementptr inbounds nuw i8
     // CHECK-NEXT: ret ptr
     // CHECK: panic:
-    // CHECK-NEXT: tail call void @llvm.trap()
+    // not-windows-NEXT: tail call void @llvm.trap()
+    // is-windows-NEXT: tail call void asm
     &x[idx]
 }
 
@@ -34,7 +37,8 @@ pub fn bounds_check(x: &[u8], idx: usize) -> &u8 {
 pub fn str_bounds_check(x: &str, idx: usize) -> &str {
     // CHECK-LABEL: @str_bounds_check(
     // CHECK-NOT: call
-    // CHECK: tail call void @llvm.trap()
+    // not-windows: tail call void @llvm.trap()
+    // is-windows: tail call void asm
     // CHECK-NOT: call
     &x[idx..]
 }
@@ -49,7 +53,8 @@ pub fn unsigned_integer_div(x: u16, y: u16) -> u16 {
     // CHECK-NEXT: udiv i16
     // CHECK-NEXT: ret i16
     // CHECK: panic:
-    // CHECK-NEXT: tail call void @llvm.trap()
+    // not-windows-NEXT: tail call void @llvm.trap()
+    // is-windows-NEXT: tail call void asm
     x / y
 }
 
@@ -57,7 +62,8 @@ pub fn unsigned_integer_div(x: u16, y: u16) -> u16 {
 pub fn refcell_already_borrowed() {
     // CHECK-LABEL: @refcell_already_borrowed(
     // CHECK-NOT: call
-    // CHECK: tail call void @llvm.trap()
+    // not-windows: tail call void @llvm.trap()
+    // is-windows: tail call void asm
     // CHECK-NOT: call
     let r = core::cell::RefCell::new(0u8);
     let _guard = r.borrow_mut();
