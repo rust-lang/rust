@@ -1755,71 +1755,78 @@ impl CrateMetadata {
     /// to work for them.
     fn imported_source_file(&self, tcx: TyCtxt<'_>, source_file_index: u32) -> ImportedSourceFile {
         fn filter<'a>(
-            tcx: TyCtxt<'_>,
             real_source_base_dir: &Option<PathBuf>,
             path: Option<&'a Path>,
         ) -> Option<&'a Path> {
             path.filter(|_| {
                 // Only spend time on further checks if we have what to translate *to*.
                 real_source_base_dir.is_some()
-                // Some tests need the translation to be always skipped.
-                && tcx.sess.opts.unstable_opts.translate_remapped_path_to_local_path
-            })
-            .filter(|virtual_dir| {
-                // Don't translate away `/rustc/$hash` if we're still remapping to it,
-                // since that means we're still building `std`/`rustc` that need it,
-                // and we don't want the real path to leak into codegen/debuginfo.
-                !tcx.sess.opts.remap_path_prefix.iter().any(|(_from, to)| to == virtual_dir)
             })
         }
 
-        let try_to_translate_virtual_to_real =
-            |virtual_source_base_dir: Option<&str>,
-             real_source_base_dir: &Option<PathBuf>,
-             name: &mut rustc_span::FileName| {
-                let virtual_source_base_dir = [
-                    filter(tcx, real_source_base_dir, virtual_source_base_dir.map(Path::new)),
-                    filter(
-                        tcx,
-                        real_source_base_dir,
-                        tcx.sess.opts.unstable_opts.simulate_remapped_rust_src_base.as_deref(),
-                    ),
-                ];
+        let try_to_translate_virtual_to_real = |virtual_source_base_dir: Option<&str>,
+                                                real_source_base_dir: &Option<PathBuf>,
+                                                subdir: &str,
+                                                name: &mut rustc_span::FileName|
+         -> Option<PathBuf> {
+            let translate = tcx.sess.opts.unstable_opts.translate_remapped_path_to_local_path;
+            if translate == Some(false) {
+                return None;
+            }
 
-                debug!(
-                    "try_to_translate_virtual_to_real(name={:?}): \
+            let virtual_source_base_dir = [
+                filter(real_source_base_dir, virtual_source_base_dir.map(Path::new)),
+                filter(
+                    real_source_base_dir,
+                    tcx.sess.opts.unstable_opts.simulate_remapped_rust_src_base.as_deref(),
+                ),
+            ];
+
+            debug!(
+                "try_to_translate_virtual_to_real(name={:?}): \
                      virtual_source_base_dir={:?}, real_source_base_dir={:?}",
-                    name, virtual_source_base_dir, real_source_base_dir,
-                );
+                name, virtual_source_base_dir, real_source_base_dir,
+            );
 
-                for virtual_dir in virtual_source_base_dir.iter().flatten() {
-                    if let Some(real_dir) = &real_source_base_dir
-                        && let rustc_span::FileName::Real(old_name) = name
-                        && let virtual_path = old_name.path(RemapPathScopeComponents::MACRO)
-                        && let Ok(rest) = virtual_path.strip_prefix(virtual_dir)
+            for virtual_dir in virtual_source_base_dir.iter().flatten() {
+                if let Some(real_dir) = &real_source_base_dir
+                    && let rustc_span::FileName::Real(old_name) = name
+                    && let virtual_path = old_name.path(RemapPathScopeComponents::MACRO)
+                    && let Ok(rest) = virtual_path.strip_prefix(virtual_dir)
+                    && (Some(*virtual_dir) == virtual_source_base_dir[0]
+                        || rest.starts_with(subdir))
+                {
+                    let new_path = real_dir.join(rest);
+
+                    debug!(
+                        "try_to_translate_virtual_to_real: `{}` -> `{}`",
+                        virtual_path.display(),
+                        new_path.display(),
+                    );
+
+                    // Check if the translated real path is affected by any user-requested
+                    // remaps via --remap-path-prefix. Apply them if so.
+                    // Note that this is a special case for imported rust-src paths specified by
+                    // https://rust-lang.github.io/rfcs/3127-trim-paths.html#handling-sysroot-paths.
+                    // Other imported paths are not currently remapped (see #66251).
+                    if translate == Some(true)
+                        || tcx.sess.source_map().path_mapping().has_matching_remap(&new_path)
                     {
-                        let new_path = real_dir.join(rest);
-
-                        debug!(
-                            "try_to_translate_virtual_to_real: `{}` -> `{}`",
-                            virtual_path.display(),
-                            new_path.display(),
-                        );
-
-                        // Check if the translated real path is affected by any user-requested
-                        // remaps via --remap-path-prefix. Apply them if so.
-                        // Note that this is a special case for imported rust-src paths specified by
-                        // https://rust-lang.github.io/rfcs/3127-trim-paths.html#handling-sysroot-paths.
-                        // Other imported paths are not currently remapped (see #66251).
                         *name = rustc_span::FileName::Real(
                             tcx.sess
                                 .source_map()
                                 .path_mapping()
                                 .to_real_filename(&rustc_span::RealFileName::empty(), new_path),
                         );
+                        return None;
+                    } else {
+                        return Some(new_path);
                     }
                 }
-            };
+            }
+
+            None
+        };
 
         let try_to_translate_real_to_virtual =
             |virtual_source_base_dir: Option<&str>,
@@ -1912,9 +1919,10 @@ impl CrateMetadata {
                 //
                 // NOTE: if you update this, you might need to also update bootstrap's code for generating
                 // the `rust-src` component in `Src::run` in `src/bootstrap/dist.rs`.
-                try_to_translate_virtual_to_real(
+                let rust_source_lookup_path = try_to_translate_virtual_to_real(
                     option_env!("CFG_VIRTUAL_RUST_SOURCE_BASE_DIR"),
                     &tcx.sess.opts.real_rust_source_base_dir,
+                    "library",
                     &mut name,
                 );
 
@@ -1923,14 +1931,16 @@ impl CrateMetadata {
                 //
                 // NOTE: if you update this, you might need to also update bootstrap's code for generating
                 // the `rustc-dev` component in `Src::run` in `src/bootstrap/dist.rs`.
-                try_to_translate_virtual_to_real(
+                let rustc_source_lookup_path = try_to_translate_virtual_to_real(
                     option_env!("CFG_VIRTUAL_RUSTC_DEV_SOURCE_BASE_DIR"),
                     &tcx.sess.opts.real_rustc_dev_source_base_dir,
+                    "compiler",
                     &mut name,
                 );
 
                 let local_version = tcx.sess.source_map().new_imported_source_file(
                     name,
+                    rust_source_lookup_path.or(rustc_source_lookup_path),
                     src_hash,
                     checksum_hash,
                     stable_id,

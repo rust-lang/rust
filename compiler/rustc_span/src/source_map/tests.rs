@@ -239,6 +239,7 @@ fn t10() {
 
     let imported_src_file = sm.new_imported_source_file(
         name,
+        None,
         src_hash,
         checksum_hash,
         stable_id,

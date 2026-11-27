@@ -20,7 +20,7 @@ use rustc_data_structures::sync::DynSend;
 use rustc_error_messages::DiagArgMap;
 use rustc_span::hygiene::{ExpnKind, MacroKind};
 use rustc_span::source_map::SourceMap;
-use rustc_span::{FileName, SourceFile, Span};
+use rustc_span::{SourceFile, Span};
 use tracing::{debug, warn};
 
 use crate::formatting::format_diag_message;
@@ -722,8 +722,7 @@ pub(crate) fn should_show_source_code(
         return false;
     }
 
-    let FileName::Real(name) = &file.name else { return true };
-    name.local_path()
+    file.source_lookup_path()
         .map(|path| ignored_directories.iter().all(|dir| !path.starts_with(dir)))
         .unwrap_or(true)
 }

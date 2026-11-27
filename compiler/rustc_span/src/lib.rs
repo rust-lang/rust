@@ -1982,6 +1982,11 @@ pub struct SourceFile {
     /// originate from files has names between angle brackets by convention
     /// (e.g., `<anon>`).
     pub name: FileName,
+    /// Session-local path used to locate imported source code.
+    ///
+    /// This is not part of the filename identity and is not encoded
+    /// into crate metadata.
+    source_lookup_path: Option<Box<Path>>,
     /// The complete source code.
     pub src: Option<Arc<String>>,
     /// The source code's hash.
@@ -2017,6 +2022,7 @@ impl Clone for SourceFile {
     fn clone(&self) -> Self {
         Self {
             name: self.name.clone(),
+            source_lookup_path: self.source_lookup_path.clone(),
             src: self.src.clone(),
             src_hash: self.src_hash,
             checksum_hash: self.checksum_hash,
@@ -2135,6 +2141,7 @@ impl<D: SpanDecoder> Decodable<D> for SourceFile {
         let cnum: CrateNum = Decodable::decode(d);
         SourceFile {
             name,
+            source_lookup_path: None,
             start_pos: BytePos::from_u32(0),
             normalized_source_len,
             unnormalized_source_len,
@@ -2210,6 +2217,17 @@ impl StableSourceFileId {
 impl SourceFile {
     const MAX_FILE_SIZE: u32 = u32::MAX - 1;
 
+    /// Returns the local path used for loading this source file.
+    ///
+    /// Imported sysroot sources can have a local lookup path without
+    /// changing their remapped filename.
+    pub fn source_lookup_path(&self) -> Option<&Path> {
+        self.source_lookup_path.as_deref().or_else(|| match &self.name {
+            FileName::Real(name) => name.local_path(),
+            _ => None,
+        })
+    }
+
     pub fn new(
         name: FileName,
         mut src: String,
@@ -2243,6 +2261,7 @@ impl SourceFile {
 
         Ok(SourceFile {
             name,
+            source_lookup_path: None,
             src: Some(Arc::new(src)),
             src_hash,
             checksum_hash,

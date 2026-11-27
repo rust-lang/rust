@@ -390,6 +390,7 @@ impl SourceMap {
     pub fn new_imported_source_file(
         &self,
         filename: FileName,
+        source_lookup_path: Option<PathBuf>,
         src_hash: SourceFileHash,
         checksum_hash: Option<SourceFileHash>,
         stable_id: StableSourceFileId,
@@ -405,6 +406,7 @@ impl SourceMap {
 
         let source_file = SourceFile {
             name: filename,
+            source_lookup_path: source_lookup_path.map(PathBuf::into_boxed_path),
             src: None,
             src_hash,
             checksum_hash,
@@ -1063,7 +1065,7 @@ impl SourceMap {
                 return None;
             };
 
-            let local_path: Cow<'_, Path> = match name.local_path() {
+            let local_path: Cow<'_, Path> = match source_file.source_lookup_path() {
                 Some(local) => local.into(),
                 None => {
                     // The compiler produces better error messages if the sources of dependencies
@@ -1249,6 +1251,11 @@ impl FilePathMapping {
                 RemapPathScopeComponents::empty()
             },
         }
+    }
+
+    /// Returns whether a path matches an explicitly configured remapping.
+    pub fn has_matching_remap(&self, path: &Path) -> bool {
+        !path.as_os_str().is_empty() && self.mapping.iter().any(|(from, _)| path.starts_with(from))
     }
 
     /// Attempts to (heuristically) reverse a prefix mapping.
