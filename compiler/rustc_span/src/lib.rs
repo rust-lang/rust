@@ -61,7 +61,7 @@ pub mod def_id;
 use def_id::{CrateNum, DefId, DefIndex, LOCAL_CRATE, LocalDefId, StableCrateId};
 pub mod edit_distance;
 mod span_encoding;
-pub use span_encoding::{DUMMY_SP, OrdSpan, Span};
+pub use span_encoding::{DUMMY_SP, OrdSpan, ParentlessSpan, Span};
 
 pub mod symbol;
 pub use symbol::{

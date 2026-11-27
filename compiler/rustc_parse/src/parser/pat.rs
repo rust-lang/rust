@@ -12,7 +12,7 @@ use rustc_ast::{
 };
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, Diag, DiagArgValue, PResult, StashKey};
-use rustc_span::{BytePos, ErrorGuaranteed, Ident, Span, Spanned, kw, respan, sym};
+use rustc_span::{BytePos, ErrorGuaranteed, Ident, ParentlessSpan, Span, Spanned, kw, respan, sym};
 use thin_vec::{ThinVec, thin_vec};
 
 use super::{ForceCollect, Parser, PathStyle, Restrictions, Trailing, UsePreAttrPos};
@@ -1341,7 +1341,7 @@ impl<'a> Parser<'a> {
         let mut err = self.dcx().struct_span_err(self.token.span, msg);
         err.span_label(self.token.span, format!("expected {expected}"));
 
-        let sp = self.psess.source_map().start_point(self.token.span);
+        let sp = ParentlessSpan::new(self.psess.source_map().start_point(self.token.span));
         if let Some((sp, op)) =
             self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&sp)
         {

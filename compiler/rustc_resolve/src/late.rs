@@ -38,7 +38,9 @@ use rustc_middle::middle::resolve_bound_vars::Set1;
 use rustc_middle::ty::{AssocTag, Visibility};
 use rustc_session::diagnostics::feature_err;
 use rustc_session::output::ResolveDocLinks;
-use rustc_span::{BytePos, DUMMY_SP, Ident, Span, Spanned, Symbol, bug, kw, respan, span_bug, sym};
+use rustc_span::{
+    BytePos, DUMMY_SP, Ident, ParentlessSpan, Span, Spanned, Symbol, bug, kw, respan, span_bug, sym,
+};
 use rustc_structures::CrateType;
 use smallvec::{SmallVec, smallvec};
 use thin_vec::ThinVec;
@@ -5081,7 +5083,7 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
                         }
                     })
                 {
-                    self.r.paths_matching_assoc_types.insert(path_span.with_parent(None));
+                    self.r.paths_matching_assoc_types.insert(ParentlessSpan::new(path_span));
                 }
 
                 if source.is_expected(res) || res == Res::Err {
@@ -5111,8 +5113,12 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
                         // Check if we wrote `str::from_utf8` instead of `std::str::from_utf8`
                         let item_span = path.last().map_or(path_span, |segment| segment.ident.span);
 
-                        self.r.confused_type_with_std_module.insert(item_span, path_span);
-                        self.r.confused_type_with_std_module.insert(path_span, path_span);
+                        self.r
+                            .confused_type_with_std_module
+                            .insert(ParentlessSpan::new(item_span), path_span);
+                        self.r
+                            .confused_type_with_std_module
+                            .insert(ParentlessSpan::new(path_span), path_span);
                     }
                 }
 
