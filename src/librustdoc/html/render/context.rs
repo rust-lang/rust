@@ -103,6 +103,8 @@ pub(crate) struct SharedContext<'tcx> {
     /// The path to the crate root source minus the file name.
     /// Used for simplifying paths to the highlighted source code files.
     pub(crate) src_root: PathBuf,
+    /// The crate's source root after documentation-scoped remapping.
+    pub(crate) doc_src_root: PathBuf,
     /// This describes the layout of each page, and is not modified after
     /// creation of the context (contains info like the favicon and added html).
     pub(crate) layout: layout::Layout,
@@ -383,15 +385,17 @@ impl<'tcx> Context<'tcx> {
 
     pub(crate) fn href_from_span(&self, span: clean::Span, with_lines: bool) -> Option<String> {
         let mut root = self.root_path();
-        let mut path: String;
+        let path: String;
         let cnum = span.cnum(self.sess());
 
         // We can safely ignore synthetic `SourceFile`s.
         let file = match span.filename(self.sess()) {
-            FileName::Real(ref path) => path
-                .local_path()
-                .unwrap_or(path.path(RemapPathScopeComponents::DOCUMENTATION))
-                .to_path_buf(),
+            FileName::Real(ref path) => if cnum == LOCAL_CRATE {
+                path.local_path().unwrap_or(path.path(RemapPathScopeComponents::DOCUMENTATION))
+            } else {
+                path.path(RemapPathScopeComponents::DOCUMENTATION)
+            }
+            .to_path_buf(),
             _ => return None,
         };
         let file = &file;
@@ -418,27 +422,11 @@ impl<'tcx> Context<'tcx> {
                 ExternalLocation::Unknown => return None,
             };
 
-            let components = RefCell::new(Vec::new());
-            sources::clean_path(
-                &src_root,
-                file,
-                |component| {
-                    components.borrow_mut().push(component.to_string_lossy().into_owned());
-                },
-                || {
-                    components.borrow_mut().pop();
-                },
-            );
-
-            path = components.into_inner().iter().fold(String::new(), |mut acc, component| {
-                acc.push_str(component);
-                acc.push('/');
-                acc
-            });
-
-            let mut fname = file.file_name().expect("source has no filename").to_os_string();
-            fname.push(".html");
-            path.push_str(&fname.to_string_lossy());
+            path = sources::source_page_path(&src_root, file)?
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
             krate_sym = krate;
             (krate_sym.as_str(), &path)
         };
@@ -536,6 +524,14 @@ impl<'tcx> Context<'tcx> {
             }
             _ => PathBuf::new(),
         };
+        let doc_src_root = match krate.src(tcx) {
+            FileName::Real(ref p) => p
+                .path(RemapPathScopeComponents::DOCUMENTATION)
+                .parent()
+                .unwrap_or(Path::new(""))
+                .to_path_buf(),
+            _ => PathBuf::new(),
+        };
         // If user passed in `--playground-url` arg, we fill in crate name here
         let mut playground = None;
         if let Some(url) = playground_url {
@@ -582,7 +578,7 @@ impl<'tcx> Context<'tcx> {
         let (local_sources, matches) = collect_spans_and_sources(
             tcx,
             &krate,
-            &src_root,
+            &doc_src_root,
             include_sources,
             generate_link_to_definition,
         );
@@ -591,6 +587,7 @@ impl<'tcx> Context<'tcx> {
         let scx = SharedContext {
             tcx,
             src_root,
+            doc_src_root,
             local_sources,
             issue_tracker_base_url,
             layout,
