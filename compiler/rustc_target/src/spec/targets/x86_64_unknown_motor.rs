@@ -1,10 +1,14 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, CodeModel, LinkSelfContainedDefault, RelocModel, RelroLevel, StdSupport, Target, base,
+    Arch, CTypes, CodeModel, LinkSelfContainedDefault, RelocModel, RelroLevel, StdSupport, Target,
+    base,
 };
 
 pub(crate) fn target() -> Target {
     let mut base = base::motor::opts();
     base.cpu = "x86-64".into();
+    base.c_types = CTypes::lp64(CCharTy::I8);
     base.max_atomic_width = Some(64);
     base.code_model = Some(CodeModel::Small);
 

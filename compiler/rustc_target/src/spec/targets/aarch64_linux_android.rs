@@ -1,6 +1,8 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, FramePointer, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata,
-    TargetOptions, base,
+    Arch, CTypes, FramePointer, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target,
+    TargetMetadata, TargetOptions, base,
 };
 
 // See https://developer.android.com/ndk/guides/abis.html#arm64-v8a
@@ -20,6 +22,7 @@ pub(crate) fn target() -> Target {
         data_layout: "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32".into(),
         arch: Arch::AArch64,
         options: TargetOptions {
+            c_types: CTypes::lp64(CCharTy::U8),
             max_atomic_width: Some(128),
             // As documented in https://developer.android.com/ndk/guides/cpu-features.html
             // the neon (ASIMD) and FP must exist on all android aarch64 targets.

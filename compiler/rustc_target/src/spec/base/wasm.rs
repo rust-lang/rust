@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    BinaryFormat, Cc, LinkArgs, LinkSelfContainedDefault, LinkerFlavor, Os, PanicStrategy,
+    BinaryFormat, CTypes, Cc, LinkArgs, LinkSelfContainedDefault, LinkerFlavor, Os, PanicStrategy,
     RelocModel, TargetOptions, TlsModel, add_link_args, cvs,
 };
 
@@ -145,6 +147,7 @@ pub(crate) fn options() -> TargetOptions {
 pub(crate) fn emscripten_options() -> TargetOptions {
     TargetOptions {
         os: Os::Emscripten,
+        c_types: CTypes::ilp32(CCharTy::I8),
         linker_flavor: LinkerFlavor::EmCc,
         // emcc emits two files - a .js file to instantiate the wasm and supply platform
         // functionality, and a .wasm file.

@@ -1,12 +1,14 @@
-use rustc_abi::Endian;
+use rustc_abi::{CCharTy, Endian};
 
 use crate::spec::{
-    Arch, PanicStrategy, RelocModel, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
+    Arch, CTypes, PanicStrategy, RelocModel, StdCrate, StdSupport, Target, TargetMetadata,
+    TargetOptions,
 };
 
 pub(crate) fn target() -> Target {
     let options = TargetOptions {
         cpu: "M68010".into(),
+        c_types: CTypes::ilp32(CCharTy::I8),
         max_atomic_width: None,
         endian: Endian::Big,
         // LLD currently does not have support for M68k

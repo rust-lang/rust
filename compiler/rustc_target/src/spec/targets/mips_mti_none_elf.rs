@@ -1,7 +1,7 @@
-use rustc_abi::Endian;
+use rustc_abi::{CCharTy, Endian};
 
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, LlvmAbi, PanicStrategy, RelocModel, StdSupport, Target,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, LlvmAbi, PanicStrategy, RelocModel, StdSupport, Target,
     TargetMetadata, TargetOptions, cvs,
 };
 
@@ -21,6 +21,7 @@ pub(crate) fn target() -> Target {
 
         options: TargetOptions {
             vendor: "mti".into(),
+            c_types: CTypes::ilp32(CCharTy::I8),
             linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),
             linker: Some("rust-lld".into()),
             endian: Endian::Big,

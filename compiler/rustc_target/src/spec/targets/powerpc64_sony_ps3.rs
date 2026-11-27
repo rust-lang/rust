@@ -1,5 +1,7 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, Cc, CfgAbi, CodeModel, Endian, FramePointer, LinkerFlavor, Lld, LlvmAbi, Os,
+    Arch, CTypes, Cc, CfgAbi, CodeModel, Endian, FramePointer, LinkerFlavor, Lld, LlvmAbi, Os,
     PanicStrategy, RelocModel, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
 };
 
@@ -66,6 +68,7 @@ pub(crate) fn target() -> Target {
             os: Os::Ps3,
             cfg_abi: CfgAbi::ElfV1,
             llvm_abiname: LlvmAbi::ElfV1,
+            c_types: CTypes::lp64(CCharTy::U8),
             features: "+altivec".into(),
 
             // CellOS requiring ELFv1 makes LLVM's `lld` incompatible.

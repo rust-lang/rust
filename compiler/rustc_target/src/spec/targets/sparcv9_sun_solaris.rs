@@ -1,7 +1,8 @@
-use rustc_abi::Endian;
+use rustc_abi::{CCharTy, Endian};
 
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base,
+    Arch, CTypes, Cc, LinkerFlavor, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
+    base,
 };
 
 pub(crate) fn target() -> Target {
@@ -10,6 +11,7 @@ pub(crate) fn target() -> Target {
         // llvm calls this "v9"
         cpu: "v9".into(),
         vendor: "sun".into(),
+        c_types: CTypes::lp64(CCharTy::I8),
         max_atomic_width: Some(64),
         ..base::solaris::opts()
     };

@@ -1,6 +1,8 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, LlvmAbi, Os, PanicStrategy, RelocModel, StdCrate, StdSupport,
-    Target, TargetMetadata, TargetOptions, cvs,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, LlvmAbi, Os, PanicStrategy, RelocModel, StdCrate,
+    StdSupport, Target, TargetMetadata, TargetOptions, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -24,6 +26,7 @@ pub(crate) fn target() -> Target {
             // See <https://github.com/rust-lang/rust/pull/131168> for details.
             os: Os::Psx,
             vendor: "sony".into(),
+            c_types: CTypes::ilp32(CCharTy::I8),
             linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),
             cpu: "mips1".into(),
             executables: true,

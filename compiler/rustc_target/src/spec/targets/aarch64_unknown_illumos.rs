@@ -1,5 +1,8 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, SanitizerSet, StdCrate, StdSupport, Target, TargetMetadata, base,
+    Arch, CTypes, Cc, LinkerFlavor, SanitizerSet, StdCrate, StdSupport, Target, TargetMetadata,
+    base,
 };
 
 pub(crate) fn target() -> Target {
@@ -8,6 +11,7 @@ pub(crate) fn target() -> Target {
     base.max_atomic_width = Some(128);
     base.supported_sanitizers = SanitizerSet::ADDRESS | SanitizerSet::CFI;
     base.features = "+v8a".into();
+    base.c_types = CTypes::lp64(CCharTy::U8);
 
     Target {
         // LLVM does not currently have a separate illumos target,

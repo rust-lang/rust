@@ -16,8 +16,10 @@
 //! You can see more about wasi at <https://wasi.dev> and the component model at
 //! <https://github.com/WebAssembly/component-model>.
 
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, Env, LinkSelfContainedDefault, Os, RelocModel, StdCrate, StdSupport, Target,
+    Arch, CTypes, Env, LinkSelfContainedDefault, Os, RelocModel, StdCrate, StdSupport, Target,
     TargetMetadata, base, crt_objects,
 };
 
@@ -27,6 +29,7 @@ pub(crate) fn target() -> Target {
     options.os = Os::Wasi;
     options.env = Env::P2;
     options.linker = Some("wasm-component-ld".into());
+    options.c_types = CTypes::ilp32(CCharTy::I8);
 
     options.pre_link_objects_self_contained = crt_objects::pre_wasi_self_contained();
     options.post_link_objects_self_contained = crt_objects::post_wasi_self_contained();

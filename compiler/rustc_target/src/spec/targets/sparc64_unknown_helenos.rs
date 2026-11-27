@@ -1,7 +1,7 @@
-use rustc_abi::Endian;
+use rustc_abi::{CCharTy, Endian};
 
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, StdCrate, StdSupport, Target, TargetMetadata, base,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, StdCrate, StdSupport, Target, TargetMetadata, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -11,6 +11,7 @@ pub(crate) fn target() -> Target {
     base.add_pre_link_args(LinkerFlavor::Gnu(Cc::Yes, Lld::No), &["-m64"]);
     base.max_atomic_width = Some(64);
     base.linker = Some("sparc64-helenos-gcc".into());
+    base.c_types = CTypes::lp64(CCharTy::I8);
 
     Target {
         llvm_target: "sparc64-unknown-helenos".into(),

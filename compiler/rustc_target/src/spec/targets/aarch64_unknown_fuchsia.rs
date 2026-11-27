@@ -1,11 +1,14 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target,
-    TargetMetadata, base,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, SanitizerSet, StackProbeType, StdCrate, StdSupport,
+    Target, TargetMetadata, base,
 };
 
 pub(crate) fn target() -> Target {
     let mut base = base::fuchsia::opts();
     base.cpu = "generic".into();
+    base.c_types = CTypes::lp64(CCharTy::U8);
     base.features = "+v8a,+crc,+aes,+sha2,+neon,+fix-cortex-a53-835769,+outline-atomics".into();
     base.max_atomic_width = Some(128);
     base.stack_probes = StackProbeType::Inline;

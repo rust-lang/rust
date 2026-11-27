@@ -1,6 +1,8 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, Cc, CodeModel, LinkerFlavor, Lld, LlvmAbi, SanitizerSet, StdCrate, StdSupport, Target,
-    TargetMetadata, TargetOptions, base,
+    Arch, CTypes, Cc, CodeModel, LinkerFlavor, Lld, LlvmAbi, SanitizerSet, StdCrate, StdSupport,
+    Target, TargetMetadata, TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -17,6 +19,7 @@ pub(crate) fn target() -> Target {
         data_layout: "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128".into(),
         arch: Arch::LoongArch64,
         options: TargetOptions {
+            c_types: CTypes::lp64(CCharTy::I8),
             code_model: Some(CodeModel::Medium),
             cpu: "generic".into(),
             features: "+f,+d,+lsx,+relax".into(),

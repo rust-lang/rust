@@ -1,8 +1,9 @@
-// Trusty OS target for X86_64.
+use rustc_abi::CCharTy;
 
+// Trusty OS target for X86_64.
 use crate::spec::{
-    Arch, LinkSelfContainedDefault, Os, PanicStrategy, RelroLevel, StackProbeType, StdCrate,
-    StdSupport, Target, TargetMetadata, TargetOptions,
+    Arch, CTypes, LinkSelfContainedDefault, Os, PanicStrategy, RelroLevel, StackProbeType,
+    StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
 };
 
 pub(crate) fn target() -> Target {
@@ -20,6 +21,7 @@ pub(crate) fn target() -> Target {
             "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128".into(),
         arch: Arch::X86_64,
         options: TargetOptions {
+            c_types: CTypes::lp64(CCharTy::I8),
             executables: true,
             max_atomic_width: Some(64),
             panic_strategy: PanicStrategy::Abort,

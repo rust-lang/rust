@@ -1,10 +1,13 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, StackProbeType, StdSupport, Target, TargetMetadata, base,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, StackProbeType, StdSupport, Target, TargetMetadata, base,
 };
 
 pub(crate) fn target() -> Target {
     let mut base = base::redox::opts();
     base.cpu = "pentiumpro".into();
+    base.c_types = CTypes::ilp32(CCharTy::I8);
     base.plt_by_default = false;
     base.max_atomic_width = Some(64);
     base.add_pre_link_args(LinkerFlavor::Gnu(Cc::Yes, Lld::No), &["-m32"]);

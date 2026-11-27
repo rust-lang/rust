@@ -1,12 +1,13 @@
-// Hyperlight Guest target for x86_64
+use rustc_abi::CCharTy;
 
 use crate::spec::{
-    Arch, RelroLevel, SanitizerSet, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
-    base,
+    Arch, CTypes, RelroLevel, SanitizerSet, StdCrate, StdSupport, Target, TargetMetadata,
+    TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
     let opts = TargetOptions {
+        c_types: CTypes::lp64(CCharTy::I8),
         features: "-mmx,+sse,+sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2,-soft-float".into(),
 
         cpu: "x86-64".into(),

@@ -1,6 +1,8 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, LlvmAbi, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
-    base,
+    Arch, CTypes, LlvmAbi, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata,
+    TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -19,6 +21,7 @@ pub(crate) fn target() -> Target {
         options: TargetOptions {
             cpu: "generic-rv64".into(),
             llvm_abiname: LlvmAbi::Lp64d,
+            c_types: CTypes::lp64(CCharTy::U8),
             max_atomic_width: Some(64),
             features: "+m,+a,+f,+d,+c,+zicsr,+zifencei,+relax".into(),
             stack_probes: StackProbeType::Inline,

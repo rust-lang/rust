@@ -1,17 +1,19 @@
+use rustc_abi::CCharTy;
+
 // Generic x86-64 target for bare-metal code - Floating point disabled
 //
 // Can be used in conjunction with the `target-feature` and
 // `target-cpu` compiler flags to opt-in more hardware-specific
 // features.
-
 use crate::spec::{
-    Arch, Cc, CodeModel, LinkerFlavor, Lld, PanicStrategy, RelroLevel, RustcAbi, SanitizerSet,
-    StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
+    Arch, CTypes, Cc, CodeModel, LinkerFlavor, Lld, PanicStrategy, RelroLevel, RustcAbi,
+    SanitizerSet, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
 };
 
 pub(crate) fn target() -> Target {
     let opts = TargetOptions {
         cpu: "x86-64".into(),
+        c_types: CTypes::lp64(CCharTy::I8),
         plt_by_default: false,
         max_atomic_width: Some(64),
         stack_probes: StackProbeType::Inline,

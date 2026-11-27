@@ -1,8 +1,8 @@
-use rustc_abi::Endian;
+use rustc_abi::{CCharTy, Endian};
 
 use crate::spec::{
-    Arch, LinkSelfContainedDefault, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
-    base,
+    Arch, CTypes, LinkSelfContainedDefault, StdCrate, StdSupport, Target, TargetMetadata,
+    TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -24,6 +24,7 @@ pub(crate) fn target() -> Target {
         arch: Arch::M68k,
         options: TargetOptions {
             endian: Endian::Big,
+            c_types: CTypes::ilp32(CCharTy::I8),
             mcount: "_mcount".into(),
 
             // LLD currently does not have support for M68k

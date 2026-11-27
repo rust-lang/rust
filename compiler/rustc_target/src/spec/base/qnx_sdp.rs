@@ -1,6 +1,8 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Cc, LinkArgs, LinkerFlavor, Lld, Os, RelroLevel, StdCrate, StdSupport, Target, TargetMetadata,
-    TargetOptions, cvs,
+    CTypes, Cc, LinkArgs, LinkerFlavor, Lld, Os, RelroLevel, StdCrate, StdSupport, Target,
+    TargetMetadata, TargetOptions, cvs,
 };
 
 pub(crate) fn opts() -> TargetOptions {
@@ -50,6 +52,7 @@ pub(crate) fn aarch64() -> Target {
         data_layout: "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32".into(),
         arch: crate::spec::Arch::AArch64,
         options: TargetOptions {
+            c_types: CTypes::lp64(CCharTy::U8),
             features: "+v8a".into(),
             max_atomic_width: Some(128),
             ..opts()
@@ -67,6 +70,7 @@ pub(crate) fn x86_64() -> Target {
         arch: crate::spec::Arch::X86_64,
         options: TargetOptions {
             cpu: "x86-64".into(),
+            c_types: CTypes::lp64(CCharTy::I8),
             plt_by_default: false,
             max_atomic_width: Some(64),
             vendor: "pc".into(),
