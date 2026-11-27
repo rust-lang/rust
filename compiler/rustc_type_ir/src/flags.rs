@@ -190,6 +190,7 @@ impl<I: Interner> FlagComputation<I> {
             | ty::Uint(_)
             | ty::Never
             | ty::Str
+            | ty::Erased(..)
             | ty::Foreign(..) => Self::new(),
             ty::Error(_) => Self::for_flags(TypeFlags::HAS_NON_REGION_ERROR),
             ty::Param(_) => Self::for_flags(TypeFlags::HAS_TY_PARAM),
@@ -213,6 +214,10 @@ impl<I: Interner> FlagComputation<I> {
             ty::UnsafeBinder(bound_ty) => Self::for_unsafe_binder(bound_ty),
             ty::View(_, args, fields) => Self::for_view(args, fields),
         }
+    }
+
+    pub fn for_erased(_param: Option<I::ParamTy>, _layout: I::ParamLayout) -> FlagComputation<I> {
+        FlagComputation::new()
     }
 
     pub fn for_view(args: I::GenericArgs, fields: I::Ty) -> FlagComputation<I> {

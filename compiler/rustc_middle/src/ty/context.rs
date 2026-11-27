@@ -53,6 +53,7 @@ use rustc_type_ir::{
 };
 use tracing::{debug, instrument};
 
+use super::{ParamLayout, ParamLayoutData};
 use crate::arena::Arena;
 use crate::dep_graph::dep_node::make_metadata;
 use crate::dep_graph::{DepGraph, DepNodeIndex, IncrCompSession};
@@ -164,6 +165,7 @@ pub struct CtxtInterners<'tcx> {
     const_allocation: InternedSet<'tcx, Allocation>,
     bound_variable_kinds: InternedSet<'tcx, List<ty::BoundVariableKind<'tcx>>>,
     layout: InternedSet<'tcx, LayoutData<FieldIdx, VariantIdx>>,
+    param_layout: InternedSet<'tcx, ParamLayoutData>,
     adt_def: InternedSet<'tcx, AdtDefData>,
     external_constraints: InternedSet<'tcx, ExternalConstraintsData<TyCtxt<'tcx>>>,
     predefined_opaques_in_body: InternedSet<'tcx, List<(ty::OpaqueTypeKey<'tcx>, Ty<'tcx>)>>,
@@ -203,6 +205,7 @@ impl<'tcx> CtxtInterners<'tcx> {
             const_allocation: InternedSet::with_capacity(N),
             bound_variable_kinds: InternedSet::with_capacity(N * 2),
             layout: InternedSet::with_capacity(N),
+            param_layout: InternedSet::with_capacity(N),
             adt_def: InternedSet::with_capacity(N),
             external_constraints: InternedSet::with_capacity(N),
             predefined_opaques_in_body: InternedSet::with_capacity(N),
@@ -431,6 +434,15 @@ impl<'tcx> CtxtInterners<'tcx> {
     #[inline(never)]
     pub(super) fn intern_param(&self, param: ty::ParamTy) -> Ty<'tcx> {
         self.intern_ty(Param(param), || FlagComputation::for_flags(ty::TypeFlags::HAS_TY_PARAM))
+    }
+
+    #[inline(never)]
+    pub(super) fn intern_erased(
+        &self,
+        param: Option<ty::ParamTy>,
+        layout: ty::ParamLayout<'tcx>,
+    ) -> Ty<'tcx> {
+        self.intern_ty(Erased(param, layout), || FlagComputation::for_erased(param, layout))
     }
 
     #[inline(never)]
@@ -1980,6 +1992,7 @@ nop_lift! { const_allocation; ConstAllocation<'a> => ConstAllocation<'tcx> }
 nop_lift! { predicate; Predicate<'a> => Predicate<'tcx> }
 nop_lift! { predicate; Clause<'a> => Clause<'tcx> }
 nop_lift! { layout; Layout<'a> => Layout<'tcx> }
+nop_lift! { param_layout; ParamLayout<'a> => ParamLayout<'tcx> }
 nop_lift! { valtree; ValTree<'a> => ValTree<'tcx> }
 
 impl<'a, 'tcx> Lift<TyCtxt<'tcx>> for Interned<'a, RegionKind<'a>> {
@@ -2117,6 +2130,7 @@ impl<'tcx> TyCtxt<'tcx> {
                 View,
                 Bound,
                 Param,
+                Erased,
                 Infer,
                 Alias,
                 Pat,
@@ -2268,6 +2282,7 @@ direct_interners! {
     pat: pub mk_pat(PatternKind<'tcx>): Pattern -> Pattern<'tcx>,
     const_allocation: pub mk_const_alloc(Allocation): ConstAllocation -> ConstAllocation<'tcx>,
     layout: pub mk_layout(LayoutData<FieldIdx, VariantIdx>): Layout -> Layout<'tcx>,
+    param_layout: pub mk_param_layout(ParamLayoutData): ParamLayout -> ParamLayout<'tcx>,
     adt_def: pub mk_adt_def_from_data(AdtDefData): AdtDef -> AdtDef<'tcx>,
     external_constraints: pub mk_external_constraints(ExternalConstraintsData<TyCtxt<'tcx>>):
         ExternalConstraints -> ExternalConstraints<'tcx>,
@@ -2719,6 +2734,7 @@ impl<'tcx> TyCtxt<'tcx> {
             ty::Tuple(types) => self.interners.intern_tuple(types),
             ty::Alias(is_rigid, alias) => self.interners.intern_alias(is_rigid, alias),
             ty::Param(param) => self.interners.intern_param(param),
+            ty::Erased(param, layout) => self.interners.intern_erased(param, layout),
             ty::Bound(index, bound_ty) => self.interners.intern_bound(index, bound_ty),
             ty::Placeholder(placeholder) => self.interners.intern_placeholder(placeholder),
             ty::Infer(infer) => self.interners.intern_infer(infer),
