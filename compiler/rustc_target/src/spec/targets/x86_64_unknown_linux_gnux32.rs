@@ -1,5 +1,7 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, CfgAbi, LinkerFlavor, Lld, StackProbeType, StdCrate, StdSupport, Target,
+    Arch, CTypes, Cc, CfgAbi, LinkerFlavor, Lld, StackProbeType, StdCrate, StdSupport, Target,
     TargetMetadata, base,
 };
 
@@ -7,6 +9,7 @@ pub(crate) fn target() -> Target {
     let mut base = base::linux_gnu::opts();
     base.cpu = "x86-64".into();
     base.cfg_abi = CfgAbi::X32;
+    base.c_types = CTypes::ilp32(Signedness::Signed);
     base.max_atomic_width = Some(64);
     base.add_pre_link_args(LinkerFlavor::Gnu(Cc::Yes, Lld::No), &["-mx32"]);
     base.stack_probes = StackProbeType::Inline;

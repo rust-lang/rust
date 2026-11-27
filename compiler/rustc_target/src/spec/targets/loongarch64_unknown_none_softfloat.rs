@@ -1,6 +1,8 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, CfgAbi, CodeModel, LinkerFlavor, Lld, LlvmAbi, PanicStrategy, RelocModel, StdCrate,
-    StdSupport, Target, TargetMetadata, TargetOptions,
+    Arch, CTypes, Cc, CfgAbi, CodeModel, LinkerFlavor, Lld, LlvmAbi, PanicStrategy, RelocModel,
+    StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
 };
 
 pub(crate) fn target() -> Target {
@@ -18,6 +20,7 @@ pub(crate) fn target() -> Target {
         arch: Arch::LoongArch64,
         options: TargetOptions {
             cpu: "generic".into(),
+            c_types: CTypes::lp64(Signedness::Signed),
             features: "-f,-d".into(),
             cfg_abi: CfgAbi::SoftFloat,
             linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),

@@ -1,7 +1,8 @@
-use rustc_abi::Endian;
+use rustc_abi::{Endian, Signedness};
 
 use crate::spec::{
-    Arch, CfgAbi, LlvmAbi, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base, cvs,
+    Arch, CTypes, CfgAbi, LlvmAbi, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
+    base, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -22,6 +23,7 @@ pub(crate) fn target() -> Target {
             endian: Endian::Big,
             // NOTE(mips64r2) matches C toolchain
             cpu: "mips64r2".into(),
+            c_types: CTypes::lp64(Signedness::Signed),
             features: "+mips64r2,+xgot".into(),
             max_atomic_width: Some(64),
             mcount: "_mcount".into(),

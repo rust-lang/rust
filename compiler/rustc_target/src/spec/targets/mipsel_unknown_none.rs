@@ -2,9 +2,11 @@
 //!
 //! Can be used for MIPS M4K core (e.g. on PIC32MX devices)
 
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, LlvmAbi, PanicStrategy, RelocModel, StdCrate, StdSupport, Target,
-    TargetMetadata, TargetOptions, cvs,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, LlvmAbi, PanicStrategy, RelocModel, StdCrate, StdSupport,
+    Target, TargetMetadata, TargetOptions, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -22,6 +24,7 @@ pub(crate) fn target() -> Target {
         arch: Arch::Mips,
 
         options: TargetOptions {
+            c_types: CTypes::ilp32(Signedness::Signed),
             linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),
             cpu: "mips32r2".into(),
             features: "+mips32r2,+soft-float,+noabicalls".into(),

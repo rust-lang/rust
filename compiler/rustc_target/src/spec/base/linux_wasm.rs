@@ -1,9 +1,11 @@
 //! This target is a confluence of Linux and Wasm models, inheriting most
 //! aspects from their respective base targets
 
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Cc, Env, LinkSelfContainedDefault, LinkerFlavor, Os, PanicStrategy, RelocModel, TargetOptions,
-    TlsModel, add_link_args, crt_objects, cvs,
+    CTypes, Cc, Env, LinkSelfContainedDefault, LinkerFlavor, Os, PanicStrategy, RelocModel,
+    TargetOptions, TlsModel, add_link_args, crt_objects, cvs,
 };
 
 pub(crate) fn opts() -> TargetOptions {
@@ -59,6 +61,7 @@ pub(crate) fn opts() -> TargetOptions {
         families: cvs!["wasm", "unix"],
         os: Os::Linux,
         env: Env::Musl,
+        c_types: CTypes::lp64(Signedness::Signed),
 
         // we allow dynamic linking, but only cdylibs. Basically we allow a
         // final library artifact that exports some symbols (a wasm module) but

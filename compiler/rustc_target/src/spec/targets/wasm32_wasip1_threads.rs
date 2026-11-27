@@ -7,9 +7,11 @@
 //!
 //! Historically this target was known as `wasm32-wasi-preview1-threads`.
 
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, Env, LinkSelfContainedDefault, LinkerFlavor, Os, StdCrate, StdSupport, Target,
-    TargetMetadata, base, crt_objects,
+    Arch, CTypes, Cc, Env, LinkSelfContainedDefault, LinkerFlavor, Os, StdCrate, StdSupport,
+    Target, TargetMetadata, base, crt_objects,
 };
 
 pub(crate) fn target() -> Target {
@@ -17,6 +19,7 @@ pub(crate) fn target() -> Target {
 
     options.os = Os::Wasi;
     options.env = Env::P1;
+    options.c_types = CTypes::ilp32(Signedness::Signed);
 
     options.add_pre_link_args(
         LinkerFlavor::WasmLld(Cc::No),

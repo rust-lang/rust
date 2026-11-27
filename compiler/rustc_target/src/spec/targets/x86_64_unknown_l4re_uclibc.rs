@@ -1,8 +1,11 @@
-use crate::spec::{Arch, Cc, LinkerFlavor, StdSupport, Target, TargetMetadata, base};
+use rustc_abi::Signedness;
+
+use crate::spec::{Arch, CTypes, Cc, LinkerFlavor, StdSupport, Target, TargetMetadata, base};
 
 pub(crate) fn target() -> Target {
     let mut base = base::l4re::opts();
     base.cpu = "x86-64".into();
+    base.c_types = CTypes::lp64(Signedness::Signed);
     base.plt_by_default = false;
     base.max_atomic_width = Some(64);
     let extra_link_args = &["-zmax-page-size=0x1000", "-zcommon-page-size=0x1000"];

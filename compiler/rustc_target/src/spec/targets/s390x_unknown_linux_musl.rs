@@ -1,7 +1,7 @@
-use rustc_abi::{Align, Endian};
+use rustc_abi::{Align, Endian, Signedness};
 
 use crate::spec::{
-    Arch, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, base,
+    Arch, CTypes, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -9,6 +9,7 @@ pub(crate) fn target() -> Target {
     base.endian = Endian::Big;
     // z10 is the oldest CPU supported by LLVM
     base.cpu = "z10".into();
+    base.c_types = CTypes::lp64(Signedness::Unsigned);
     base.max_atomic_width = Some(128);
     base.min_global_align = Some(Align::from_bits(16).unwrap());
     base.static_position_independent_executables = true;

@@ -1,6 +1,8 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, Os, PanicStrategy, StdCrate, StdSupport, Target, TargetMetadata,
-    TargetOptions,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, Os, PanicStrategy, StdCrate, StdSupport, Target,
+    TargetMetadata, TargetOptions,
 };
 
 pub(crate) fn target() -> Target {
@@ -20,6 +22,7 @@ pub(crate) fn target() -> Target {
         options: TargetOptions {
             os: Os::AmdHsa,
             vendor: "amd".into(),
+            c_types: CTypes::lp64(Signedness::Signed),
             linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),
             linker: Some("rust-lld".into()),
 

@@ -1,11 +1,14 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, PanicStrategy, RelroLevel, RustcAbi, SanitizerSet, StackProbeType,
-    StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, PanicStrategy, RelroLevel, RustcAbi, SanitizerSet,
+    StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
 };
 
 pub(crate) fn target() -> Target {
     let opts = TargetOptions {
         cpu: "pentium4".into(),
+        c_types: CTypes::ilp32(Signedness::Signed),
         plt_by_default: false,
         max_atomic_width: Some(32),
         stack_probes: StackProbeType::Inline,

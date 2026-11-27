@@ -1,8 +1,8 @@
-use rustc_abi::Endian;
+use rustc_abi::{Endian, Signedness};
 
 use crate::spec::{
-    Arch, Cc, CfgAbi, LinkerFlavor, Lld, LlvmAbi, StackProbeType, StdCrate, StdSupport, Target,
-    TargetMetadata, TargetOptions, base,
+    Arch, CTypes, Cc, CfgAbi, LinkerFlavor, Lld, LlvmAbi, StackProbeType, StdCrate, StdSupport,
+    Target, TargetMetadata, TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -13,6 +13,7 @@ pub(crate) fn target() -> Target {
     base.stack_probes = StackProbeType::Inline;
     base.cfg_abi = CfgAbi::ElfV1;
     base.llvm_abiname = LlvmAbi::ElfV1;
+    base.c_types = CTypes::lp64(Signedness::Unsigned);
 
     Target {
         llvm_target: "powerpc64-unknown-linux-gnu".into(),
