@@ -1,6 +1,8 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, LlvmAbi, PanicStrategy, RelocModel, StdCrate, StdSupport, Target,
-    TargetMetadata, TargetOptions,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, LlvmAbi, PanicStrategy, RelocModel, StdCrate, StdSupport,
+    Target, TargetMetadata, TargetOptions,
 };
 
 pub(crate) fn target() -> Target {
@@ -18,6 +20,7 @@ pub(crate) fn target() -> Target {
         arch: Arch::LoongArch32,
         options: TargetOptions {
             cpu: "generic".into(),
+            c_types: CTypes::ilp32(Signedness::Signed),
             features: "+f,+d".into(),
             linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),
             linker: Some("rust-lld".into()),

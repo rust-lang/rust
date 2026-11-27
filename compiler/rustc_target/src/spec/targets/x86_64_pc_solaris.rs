@@ -1,11 +1,14 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target,
+    Arch, CTypes, Cc, LinkerFlavor, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target,
     TargetMetadata, TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
     let mut base = TargetOptions {
         cpu: "x86-64".into(),
+        c_types: CTypes::lp64(Signedness::Signed),
         plt_by_default: false,
         vendor: "pc".into(),
         max_atomic_width: Some(64),

@@ -1,5 +1,7 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, LlvmAbi, Os, RelocModel, StdCrate, StdSupport, Target,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, LlvmAbi, Os, RelocModel, StdCrate, StdSupport, Target,
     TargetMetadata, TargetOptions, cvs,
 };
 
@@ -28,6 +30,7 @@ pub(crate) fn target() -> Target {
         options: TargetOptions {
             os: Os::Psp,
             vendor: "sony".into(),
+            c_types: CTypes::ilp32(Signedness::Signed),
             linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),
             cpu: "mips2".into(),
             linker: Some("rust-lld".into()),

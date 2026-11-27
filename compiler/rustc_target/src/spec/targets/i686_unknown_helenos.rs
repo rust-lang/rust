@@ -1,4 +1,8 @@
-use crate::spec::{Arch, Cc, LinkerFlavor, Lld, RustcAbi, StdCrate, StdSupport, Target, base};
+use rustc_abi::Signedness;
+
+use crate::spec::{
+    Arch, CTypes, Cc, LinkerFlavor, Lld, RustcAbi, StdCrate, StdSupport, Target, base,
+};
 
 pub(crate) fn target() -> Target {
     let mut base = base::helenos::opts();
@@ -7,6 +11,7 @@ pub(crate) fn target() -> Target {
     base.linker = Some("i686-helenos-gcc".into());
     base.add_pre_link_args(LinkerFlavor::Gnu(Cc::Yes, Lld::No), &["-m32"]);
     base.rustc_abi = Some(RustcAbi::X86Sse2);
+    base.c_types = CTypes::ilp32(Signedness::Signed);
 
     Target {
         llvm_target: "i686-unknown-helenos".into(),

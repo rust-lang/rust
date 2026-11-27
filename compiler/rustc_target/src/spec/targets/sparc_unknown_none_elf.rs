@@ -1,12 +1,13 @@
-use rustc_abi::Endian;
+use rustc_abi::{Endian, Signedness};
 
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, PanicStrategy, RelocModel, StdCrate, StdSupport, Target,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, PanicStrategy, RelocModel, StdCrate, StdSupport, Target,
     TargetMetadata, TargetOptions,
 };
 
 pub(crate) fn target() -> Target {
     let options = TargetOptions {
+        c_types: CTypes::ilp32(Signedness::Signed),
         linker_flavor: LinkerFlavor::Gnu(Cc::Yes, Lld::No),
         linker: Some("sparc-elf-gcc".into()),
         endian: Endian::Big,

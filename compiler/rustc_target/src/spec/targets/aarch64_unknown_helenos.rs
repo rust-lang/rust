@@ -1,10 +1,13 @@
-use crate::spec::{Arch, StdCrate, StdSupport, Target, base};
+use rustc_abi::Signedness;
+
+use crate::spec::{Arch, CTypes, StdCrate, StdSupport, Target, base};
 
 pub(crate) fn target() -> Target {
     let mut base = base::helenos::opts();
     base.max_atomic_width = Some(128);
     base.features = "+v8a".into();
     base.linker = Some("aarch64-helenos-gcc".into());
+    base.c_types = CTypes::lp64(Signedness::Unsigned);
 
     Target {
         llvm_target: "aarch64-unknown-helenos".into(),

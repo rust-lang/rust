@@ -1,7 +1,7 @@
-use rustc_abi::Integer;
+use rustc_abi::{Integer, Signedness};
 
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, PanicStrategy, RelocModel, StdCrate, StdSupport, Target,
+    Arch, CTypes, Cc, LinkerFlavor, PanicStrategy, RelocModel, StdCrate, StdSupport, Target,
     TargetMetadata, TargetOptions, cvs,
 };
 
@@ -21,6 +21,7 @@ pub(crate) fn target() -> Target {
 
         options: TargetOptions {
             c_int: Integer::I16,
+            c_types: CTypes::ip16(Signedness::Unsigned),
 
             // The LLVM backend currently can't generate object files. To
             // workaround this LLVM generates assembly files which then we feed
