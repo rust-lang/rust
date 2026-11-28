@@ -2186,8 +2186,9 @@ type StaticCow<T> = Cow<'static, T>;
 
 /// Optional aspects of a target specification.
 ///
-/// This has an implementation of `Default`, see each field for what the default is. In general,
-/// these try to take "minimal defaults" that don't assume anything about the runtime they run in.
+/// This type uses default fields. In general, these try to take "minimal defaults"
+/// that don't assume anything about the runtime they run in. However these defaults
+/// are incomplete, and if used for compilation, will certainly not work.
 ///
 /// `TargetOptions` as a separate structure is mostly an implementation detail of `Target`
 /// construction, all its fields logically belong to `Target` and available from `Target`
@@ -2732,14 +2733,6 @@ impl TargetOptions {
                 .map(|(flavor, args)| (flavor.to_cli_counterpart(), args.clone()))
                 .collect();
         }
-    }
-}
-
-impl Default for TargetOptions {
-    /// Creates a set of "sane defaults" for any target. This is still
-    /// incomplete, and if used for compilation, will certainly not work.
-    fn default() -> TargetOptions {
-        TargetOptions { .. }
     }
 }
 
