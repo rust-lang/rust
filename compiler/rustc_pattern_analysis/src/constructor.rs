@@ -954,12 +954,16 @@ pub enum ConstructorSet<Cx: PatCx> {
     /// This type has the following list of constructors. If `variants` is empty and
     /// `non_exhaustive` is false, don't use this; use `NoConstructors` instead.
     Variants { variants: IndexVec<Cx::VariantIdx, VariantVisibility>, non_exhaustive: bool },
-    /// The type is `&T`.
+    /// The type is `&T` or `&mut T`.
     Ref,
     /// The type is a union.
     Union,
     /// Booleans.
     Bool,
+    /// Floats.
+    Float,
+    /// Strings.
+    Str,
     /// The type is spanned by integer values. The range or ranges give the set of allowed values.
     /// The second range is only useful for `char`.
     Integers { range_1: IntRange, range_2: Option<IntRange> },
@@ -967,11 +971,10 @@ pub enum ConstructorSet<Cx: PatCx> {
     /// known. If `subtype_is_empty`, all constructors are empty except possibly the zero-length
     /// slice `[]`.
     Slice { array_len: Option<usize>, subtype_is_empty: bool },
-    /// The constructors cannot be listed, and the type cannot be matched exhaustively. E.g. `str`,
-    /// floats.
-    Unlistable,
     /// The type has no constructors (not even empty ones). This is `!` and empty enums.
     NoConstructors,
+    /// Some other type, that only has opaque and wildcard constructors.
+    Opaque,
 }
 
 /// Identifies a row in the matrix, that a constructor came from.
@@ -1171,45 +1174,40 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
                     }
                 }
             }
-            ConstructorSet::Unlistable => {
-                // Since we can't list constructors, we take the ones in the column. FIXME: this
-                // might list some constructors several times.
+            ConstructorSet::Str => {
+                let mut strs: IndexMap<&Cx::StrLit, RowSet, FxBuildHasher> = IndexMap::default();
+                for (i, ctor) in &seen {
+                    if let Str(val) = &ctor {
+                        strs.entry(val).or_default().push(*i);
+                    }
+                }
+                for (str, covered_rows) in strs {
+                    present.push((Str(str.clone()), covered_rows));
+                }
+                missing.push(NonExhaustive);
+            }
+            ConstructorSet::Float => {
+                // FIXME: this might list some constructors several times.
                 for (_, ctor) in &seen {
-                    let covered_rows = match &ctor {
-                        FloatRange(range) => seen
+                    if let FloatRange(range) = &ctor {
+                        let covered_rows = seen
                             .iter()
                             .filter(|(_, other_ctor)| {
                                 matches!(other_ctor, FloatRange(other_range)
                                     if range.is_subrange(cx, other_range).unwrap_or(false))
                             })
                             .map(|(i, _)| *i)
-                            .collect(),
-                        // FIXME Once valtrees are available we can directly use the bytes
-                        // in the `Str` variant of the valtree for the comparison here.
-                        Str(val) => seen
-                            .iter()
-                            .filter(|(_, other_ctor)| {
-                                matches!(other_ctor, Str(other_val)
-                                    if val == other_val)
-                            })
-                            .map(|(i, _)| *i)
-                            .collect(),
-                        _ => {
-                            return Err(cx.delayed_bug(format_args!(
-                                "unexpected constructor for `Unlistable` case: {ctor:?}"
-                            )));
-                        }
-                    };
-                    present.push((ctor.clone(), covered_rows));
+                            .collect();
+                        present.push((ctor.clone(), covered_rows));
+                    }
                 }
                 missing.push(NonExhaustive);
             }
-            ConstructorSet::NoConstructors => {
-                // In a `MaybeInvalid` place even an empty pattern may be reachable. We therefore
-                // add a dummy empty constructor here, which will be ignored if the place is
-                // `ValidOnly`.
-                missing_empty.push(Never);
-            }
+            // We can't even compare constructors.
+            ConstructorSet::Opaque => missing.push(NonExhaustive),
+            // In a `MaybeInvalid` place even an empty pattern may be reachable. We therefore add a
+            // dummy empty constructor here, which will be ignored if the place is `ValidOnly`.
+            ConstructorSet::NoConstructors => missing_empty.push(Never),
         }
 
         // Add the opaques at the end.
@@ -1235,7 +1233,9 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
             | ConstructorSet::Integers { .. }
             | ConstructorSet::Ref
             | ConstructorSet::Union
-            | ConstructorSet::Unlistable => false,
+            | ConstructorSet::Float
+            | ConstructorSet::Str
+            | ConstructorSet::Opaque => false,
             ConstructorSet::NoConstructors => true,
             ConstructorSet::Struct { empty } => *empty,
             ConstructorSet::Variants { variants, non_exhaustive } => {

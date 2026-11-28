@@ -409,12 +409,11 @@ impl<'p, 'tcx: 'p> RustcPatCtxt<'p, 'tcx> {
                 ConstructorSet::Struct { empty: cx.is_uninhabited(ty.inner()) }
             }
             ty::Ref(..) => ConstructorSet::Ref,
+            ty::Float(_) => ConstructorSet::Float,
+            ty::Str => ConstructorSet::Str,
             ty::Never => ConstructorSet::NoConstructors,
-            // This type is one for which we cannot list constructors, like `str` or `f64`.
-            // FIXME(Nadrieril): which of these are actually allowed?
-            ty::Float(_)
-            | ty::Str
-            | ty::Foreign(_)
+            // FIXME(Nadrieril): which of these are actually possible?
+            ty::Foreign(_)
             | ty::RawPtr(_, _)
             | ty::FnDef(_, _)
             | ty::FnPtr(..)
@@ -426,7 +425,7 @@ impl<'p, 'tcx: 'p> RustcPatCtxt<'p, 'tcx> {
             | ty::UnsafeBinder(_)
             | ty::Alias(_, _)
             | ty::Param(_)
-            | ty::Error(_) => ConstructorSet::Unlistable,
+            | ty::Error(_) => ConstructorSet::Opaque,
             ty::CoroutineWitness(_, _) | ty::Bound(_, _) | ty::Placeholder(_) | ty::Infer(_) => {
                 bug!("Encountered unexpected type in `ConstructorSet::for_ty`: {ty:?}")
             }
