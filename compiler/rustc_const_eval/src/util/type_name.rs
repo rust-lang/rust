@@ -240,6 +240,11 @@ pub fn type_name<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
                     .map(|b| b.skip_binder())
                     .find_map(|pred| match pred {
                         ty::ExistentialPredicate::Trait(tr) => Some(tr.def_id),
+                        ty::ExistentialPredicate::AutoTrait(def_id)
+                            if tcx.is_move_trait(def_id) =>
+                        {
+                            None
+                        }
                         ty::ExistentialPredicate::AutoTrait(def_id) => Some(def_id),
                         _ => None,
                     })
