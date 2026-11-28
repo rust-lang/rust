@@ -30,7 +30,7 @@ pub(crate) fn target() -> Target {
         default_uwtable: true,
         has_thumb_interworking: true,
         link_script: Some(LINKER_SCRIPT.into()),
-        ..Default::default()
+        ..
     };
     Target {
         llvm_target: "thumbv7a-none-eabihf".into(),

@@ -24,6 +24,6 @@ pub(crate) fn opts() -> TargetOptions {
         supported_split_debuginfo: Cow::Borrowed(&[SplitDebuginfo::Packed]),
         debuginfo_kind: DebuginfoKind::Pdb,
 
-        ..Default::default()
+        ..
     }
 }

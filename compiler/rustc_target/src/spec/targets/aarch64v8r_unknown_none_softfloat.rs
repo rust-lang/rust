@@ -21,7 +21,7 @@ pub(crate) fn target() -> Target {
 
         // deviations from aarch64-unknown-none: `+v8a` -> `+v8r`
         features: "+v8r,+strict-align,-neon".into(),
-        ..Default::default()
+        ..
     };
     Target {
         llvm_target: "aarch64-unknown-none".into(),

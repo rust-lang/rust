@@ -25,7 +25,7 @@ pub(crate) fn target() -> Target {
             mcount: "_mcount".into(),
             relocation_model: RelocModel::Static,
             panic_strategy: PanicStrategy::Abort,
-            ..Default::default()
+            ..
         },
     }
 }

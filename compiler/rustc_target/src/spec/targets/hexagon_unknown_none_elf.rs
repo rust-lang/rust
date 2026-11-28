@@ -31,7 +31,7 @@ pub(crate) fn target() -> Target {
             c_enum_min_bits: Some(8),
             linker: Some("rust-lld".into()),
             linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),
-            ..Default::default()
+            ..
         },
     }
 }

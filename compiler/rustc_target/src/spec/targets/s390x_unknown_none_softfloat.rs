@@ -21,7 +21,7 @@ pub(crate) fn target() -> Target {
         stack_probes: StackProbeType::Inline,
         supported_sanitizers: SanitizerSet::KERNELADDRESS,
         supports_fentry: true,
-        ..Default::default()
+        ..
     };
 
     Target {

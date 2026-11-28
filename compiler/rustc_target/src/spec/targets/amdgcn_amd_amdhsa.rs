@@ -52,7 +52,7 @@ pub(crate) fn target() -> Target {
             // Force LTO, object linking does not yet work with amdgpu.
             requires_lto: true,
 
-            ..Default::default()
+            ..
         },
     }
 }

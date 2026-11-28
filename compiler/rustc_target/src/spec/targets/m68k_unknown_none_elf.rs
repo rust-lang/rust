@@ -15,7 +15,7 @@ pub(crate) fn target() -> Target {
         // should be soft-float
         llvm_floatabi: None,
         relocation_model: RelocModel::Static,
-        ..Default::default()
+        ..
     };
 
     Target {

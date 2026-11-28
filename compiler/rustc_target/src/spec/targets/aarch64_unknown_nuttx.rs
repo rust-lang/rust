@@ -31,7 +31,7 @@ pub(crate) fn target() -> Target {
         panic_strategy: PanicStrategy::Abort,
         families: cvs!["unix"],
         os: Os::NuttX,
-        ..Default::default()
+        ..
     };
     Target {
         llvm_target: "aarch64-unknown-none".into(),

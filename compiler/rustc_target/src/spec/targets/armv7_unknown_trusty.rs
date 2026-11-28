@@ -35,7 +35,7 @@ pub(crate) fn target() -> Target {
             position_independent_executables: true,
             static_position_independent_executables: true,
 
-            ..Default::default()
+            ..
         },
     }
 }

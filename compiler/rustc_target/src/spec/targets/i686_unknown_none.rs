@@ -20,7 +20,7 @@ pub(crate) fn target() -> Target {
         disable_redzone: true,
         panic_strategy: PanicStrategy::Abort,
         c_int_width: 32,
-        ..Default::default()
+        ..
     };
     Target {
         llvm_target: "i686-unknown-none-elf".into(),

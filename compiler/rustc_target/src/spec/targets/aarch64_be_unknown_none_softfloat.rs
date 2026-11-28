@@ -28,7 +28,7 @@ pub(crate) fn target() -> Target {
         stack_probes: StackProbeType::Inline,
         panic_strategy: PanicStrategy::Abort,
         endian: Endian::Big,
-        ..Default::default()
+        ..
     };
     Target {
         llvm_target: "aarch64_be-unknown-none".into(),

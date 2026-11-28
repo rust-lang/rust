@@ -99,7 +99,7 @@ pub(crate) fn target() -> Target {
 
             panic_strategy: PanicStrategy::Abort,
             pre_link_args,
-            ..Default::default()
+            ..
         },
     }
 }

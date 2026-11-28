@@ -40,7 +40,7 @@ pub(crate) fn target() -> Target {
             llvm_abiname: LlvmAbi::O32,
             pre_link_args,
             link_script: Some(LINKER_SCRIPT.into()),
-            ..Default::default()
+            ..
         },
     }
 }
