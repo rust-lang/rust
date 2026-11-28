@@ -850,7 +850,6 @@ mod test {
         load_config(path, options).unwrap().0
     }
 
-    #[nightly_only_test]
     #[test]
     fn flag_sets_style_edition_override_correctly() {
         let mut options = GetOptsOptions::default();
@@ -859,7 +858,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2024);
     }
 
-    #[nightly_only_test]
     #[test]
     fn edition_sets_style_edition_override_correctly() {
         let mut options = GetOptsOptions::default();
@@ -868,7 +866,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2024);
     }
 
-    #[nightly_only_test]
     #[test]
     fn version_sets_style_edition_override_correctly() {
         let mut options = GetOptsOptions::default();
@@ -908,7 +905,6 @@ mod test {
         }
     }
 
-    #[nightly_only_test]
     #[test]
     fn version_config_file_sets_style_edition_override_correctly() {
         let options = GetOptsOptions::default();
@@ -917,7 +913,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2024);
     }
 
-    #[nightly_only_test]
     #[test]
     fn style_edition_flag_has_correct_precedence_over_edition() {
         let mut options = GetOptsOptions::default();
@@ -927,7 +922,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2021);
     }
 
-    #[nightly_only_test]
     #[test]
     fn style_edition_flag_has_correct_precedence_over_version() {
         let mut options = GetOptsOptions::default();
@@ -937,7 +931,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2018);
     }
 
-    #[nightly_only_test]
     #[test]
     fn style_edition_flag_has_correct_precedence_over_edition_version() {
         let mut options = GetOptsOptions::default();
@@ -948,7 +941,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2021);
     }
 
-    #[nightly_only_test]
     #[test]
     fn style_edition_inline_has_correct_precedence_over_edition_version() {
         let mut options = GetOptsOptions::default();
@@ -961,7 +953,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2024);
     }
 
-    #[nightly_only_test]
     #[test]
     fn style_edition_config_file_trumps_edition_flag_version_inline() {
         let mut options = GetOptsOptions::default();
@@ -972,7 +963,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2024);
     }
 
-    #[nightly_only_test]
     #[test]
     fn style_edition_config_file_trumps_edition_config_and_version_inline() {
         let mut options = GetOptsOptions::default();
@@ -985,7 +975,6 @@ mod test {
         assert_eq!(config.edition(), Edition::Edition2024);
     }
 
-    #[nightly_only_test]
     #[test]
     fn version_config_trumps_edition_config_and_flag() {
         let mut options = GetOptsOptions::default();
@@ -995,7 +984,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2024);
     }
 
-    #[nightly_only_test]
     #[test]
     fn style_edition_config_file_trumps_version_config() {
         let options = GetOptsOptions::default();
@@ -1006,7 +994,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2021);
     }
 
-    #[nightly_only_test]
     #[test]
     fn style_edition_config_file_trumps_edition_version_config() {
         let options = GetOptsOptions::default();
@@ -1017,7 +1004,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2021);
     }
 
-    #[nightly_only_test]
     #[test]
     fn correct_defaults_for_style_edition_loaded() {
         let mut options = GetOptsOptions::default();
@@ -1026,7 +1012,6 @@ mod test {
         assert_eq!(config.style_edition(), StyleEdition::Edition2024);
     }
 
-    #[nightly_only_test]
     #[test]
     fn style_edition_defaults_overridden_from_config() {
         let options = GetOptsOptions::default();
@@ -1038,7 +1023,6 @@ mod test {
         assert_eq!(config.overflow_delimited_expr(), false);
     }
 
-    #[nightly_only_test]
     #[test]
     fn style_edition_defaults_overridden_from_cli() {
         let mut options = GetOptsOptions::default();
