@@ -2113,11 +2113,7 @@ fn should_rerun_after_erased_canonicalization<I: Interner>(
             TypingMode::PostAnalysis | TypingMode::Codegen | TypingMode::Reflection,
         ) => RerunDecision::Yes,
         (RerunCondition::InPostAnalysisOrAnyOpaqueHasInferAsHidden, TypingMode::Typeck { .. }) => {
-            if let RerunDecision::Yes = any_opaque_has_infer_as_hidden() {
-                RerunDecision::Yes
-            } else {
-                RerunDecision::No
-            }
+            any_opaque_has_infer_as_hidden()
         }
         (
             RerunCondition::InPostAnalysisOrAnyOpaqueHasInferAsHidden,
