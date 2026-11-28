@@ -2432,10 +2432,10 @@ pub struct TargetOptions {
     pub obj_is_bitcode: bool = false,
 
     /// Don't use this field; instead use the `.min_atomic_width()` method.
-    pub min_atomic_width: Option<u64> = None,
+    pub(crate) min_atomic_width: Option<u64> = None,
 
     /// Don't use this field; instead use the `.max_atomic_width()` method.
-    pub max_atomic_width: Option<u64> = None,
+    pub(crate) max_atomic_width: Option<u64> = None,
 
     /// Don't use this field; instead use the `.min_atomic_width()` and
     /// `max_atomic_width()` methods.
