@@ -1,0 +1,45 @@
+error[E0599]: the method `max` exists for enum `Option<NonOrd>`, but its trait bounds were not satisfied
+  --> $DIR/option-max-non-ord.rs:13:15
+   |
+LL | enum NonOrd {
+   | ----------- doesn't satisfy `NonOrd: Ord`
+...
+LL |     let _ = a.max(b);
+   |               ^^^
+   |
+   = note: the following trait bounds were not satisfied:
+           `NonOrd: Ord`
+           which is required by `Option<NonOrd>: Ord`
+           `Option<NonOrd>: Ord`
+           which is required by `&Option<NonOrd>: Ord`
+           `Option<NonOrd>: Ord`
+           which is required by `&mut Option<NonOrd>: Ord`
+           `Option<NonOrd>: Iterator`
+           which is required by `&mut Option<NonOrd>: Iterator`
+help: consider annotating `NonOrd` with `#[derive(Eq, Ord, PartialEq, PartialOrd)]`
+   |
+LL + #[derive(Eq, Ord, PartialEq, PartialOrd)]
+LL | enum NonOrd {
+   |
+
+error[E0277]: the trait bound `NonOrd: Ord` is not satisfied
+  --> $DIR/option-max-non-ord.rs:16:13
+   |
+LL |     let _ = Option::max(
+   |             ^^^^^^ the trait `Ord` is not implemented for `NonOrd`
+   |
+help: the trait `Ord` is conditionally implemented for `Option<T>`
+  --> $SRC_DIR/core/src/option.rs:LL:COL
+   |
+   = note: unsatisfied requirement introduced here: `NonOrd: Ord`
+   = note: required for `Option<NonOrd>` to implement `Ord`
+help: consider annotating `NonOrd` with `#[derive(Ord)]`
+   |
+LL + #[derive(Ord)]
+LL | enum NonOrd {
+   |
+
+error: aborting due to 2 previous errors
+
+Some errors have detailed explanations: E0277, E0599.
+For more information about an error, try `rustc --explain E0277`.

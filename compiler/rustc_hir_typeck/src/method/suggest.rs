@@ -179,6 +179,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             ty::Slice(..)
             | ty::Adt(..)
             | ty::Alias(_, ty::AliasTy { kind: ty::Opaque { .. }, .. }) => {
+                if matches!(ty.kind(), ty::Adt(..))
+                    && unsatisfied_predicates.iter().any(|u| !is_iterator_predicate(u.0))
+                {
+                    return false;
+                }
                 for unsatisfied in unsatisfied_predicates.iter() {
                     if is_iterator_predicate(unsatisfied.0) {
                         return true;
