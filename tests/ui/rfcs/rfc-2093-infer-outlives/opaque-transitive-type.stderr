@@ -1,0 +1,31 @@
+error: rustc_dump_inferred_outlives
+  --> $DIR/opaque-transitive-type.rs:15:1
+   |
+LL | struct StructWrapper<'a, 'b, T>(Foo<'a, 'b, T>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: 'b: 'a
+   = note: T: 'b
+
+error: rustc_dump_inferred_outlives
+  --> $DIR/opaque-transitive-type.rs:24:1
+   |
+LL | struct Wrapper<'a, 'b, T>(Opaque<'a, 'b, T>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: 'b: 'a
+   = note: T: 'a
+   = note: T: 'b
+
+error: rustc_dump_inferred_outlives
+  --> $DIR/opaque-transitive-type.rs:41:1
+   |
+LL | struct ProjectionWrapper<'a, 'b, T: Trait>(Projection<'a, 'b, T>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: 'b: 'a
+   = note: <T as Trait>::Assoc: 'a
+   = note: <T as Trait>::Assoc: 'b
+
+error: aborting due to 3 previous errors
+
