@@ -2344,24 +2344,13 @@ fn restrict_precision_for_unsafe(
     mut place: Place<'_>,
     mut curr_mode: ty::UpvarCapture,
 ) -> (Place<'_>, ty::UpvarCapture) {
-    if place.base_ty.is_raw_ptr() {
-        truncate_place_to_len_and_update_capture_kind(&mut place, &mut curr_mode, 0);
-    }
+    for i in 0..place.projections.len() {
+        let ty_before_projection = place.ty_before_projection(i);
 
-    if place.base_ty.is_union() {
-        truncate_place_to_len_and_update_capture_kind(&mut place, &mut curr_mode, 0);
-    }
-
-    for (i, proj) in place.projections.iter().enumerate() {
-        if proj.ty.is_raw_ptr() {
-            // Don't apply any projections on top of a raw ptr.
-            truncate_place_to_len_and_update_capture_kind(&mut place, &mut curr_mode, i + 1);
-            break;
-        }
-
-        if proj.ty.is_union() {
-            // Don't capture precise fields of a union.
-            truncate_place_to_len_and_update_capture_kind(&mut place, &mut curr_mode, i + 1);
+        // Don't apply deref projections on top of a raw ptr,
+        // and don't capture precise fields of a union.
+        if ty_before_projection.is_raw_ptr() || ty_before_projection.is_union() {
+            truncate_place_to_len_and_update_capture_kind(&mut place, &mut curr_mode, i);
             break;
         }
     }

@@ -1320,24 +1320,13 @@ fn restrict_precision_for_drop_types<'db>(
 ///   them completely.
 /// - No projections are applied on top of Union ADTs, since these require unsafe blocks.
 fn restrict_precision_for_unsafe(mut place: Place, capture_info: &mut CaptureInfo) -> Place {
-    if place.base_ty.as_ref().is_raw_ptr() {
-        truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, 0);
-    }
+    for i in 0..place.projections.len() {
+        let ty_before_projection = place.ty_before_projection(i);
 
-    if place.base_ty.as_ref().is_union() {
-        truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, 0);
-    }
-
-    for (i, proj) in place.projections.iter().enumerate() {
-        if proj.ty.as_ref().is_raw_ptr() {
-            // Don't apply any projections on top of a raw ptr.
-            truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, i + 1);
-            break;
-        }
-
-        if proj.ty.as_ref().is_union() {
-            // Don't capture precise fields of a union.
-            truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, i + 1);
+        // Don't apply deref projections on top of a raw ptr,
+        // and don't capture precise fields of a union.
+        if ty_before_projection.is_raw_ptr() || ty_before_projection.is_union() {
+            truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, i);
             break;
         }
     }
