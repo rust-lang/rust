@@ -72,6 +72,9 @@ fn chunks() {
         ("", b"\xBF"),
         ("bar", b""),
     );
+
+    // an incomplete codepoint at the end
+    assert_chunks!(b"ab\xF0\x9F\x98", ("ab", b"\xF0\x9F\x98"));
 }
 
 #[test]
