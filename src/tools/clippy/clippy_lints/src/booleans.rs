@@ -6,7 +6,7 @@ use clippy_utils::res::MaybeDef as _;
 use clippy_utils::source::{SpanExt as _, snippet_with_context};
 use clippy_utils::sugg::Sugg;
 use clippy_utils::ty::implements_trait;
-use clippy_utils::{eq_expr_value, sym};
+use clippy_utils::{eq_expr_value, get_parent_expr, sym};
 use rustc_ast::ast::LitKind;
 use rustc_attr_ir::RustcVersion;
 use rustc_errors::Applicability;
@@ -534,6 +534,7 @@ fn terminal_stats(b: &Bool) -> Stats {
 }
 
 impl<'tcx> NonminimalBoolVisitor<'_, 'tcx> {
+    #[expect(clippy::too_many_lines)]
     fn bool_expr(&self, e: &'tcx Expr<'_>) {
         let mut h2q = Hir2Qmm {
             terminals: Vec::new(),
@@ -637,7 +638,14 @@ impl<'tcx> NonminimalBoolVisitor<'_, 'tcx> {
                 nonminimal_bool_lint(
                     improvements
                         .into_iter()
-                        .map(|suggestion| suggest(self.cx, self.msrv, suggestion, &h2q.terminals))
+                        .map(|suggestion| {
+                            let sugg = suggest(self.cx, self.msrv, suggestion, &h2q.terminals);
+                            if in_let_chain(self.cx, e) {
+                                format!("({sugg})")
+                            } else {
+                                sugg
+                            }
+                        })
                         .collect(),
                 );
             }
@@ -676,4 +684,9 @@ fn implements_ord(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
     cx.tcx
         .get_diagnostic_item(sym::Ord)
         .is_some_and(|id| implements_trait(cx, ty, id, &[]))
+}
+
+fn in_let_chain(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
+    get_parent_expr(cx, expr)
+        .is_some_and(|p| matches!(p.kind, ExprKind::Binary(op, _, _) if op.node == BinOpKind::And) && has_let_expr(p))
 }

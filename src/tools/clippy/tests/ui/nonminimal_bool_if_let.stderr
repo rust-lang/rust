@@ -1,0 +1,28 @@
+error: this boolean expression can be simplified
+  --> tests/ui/nonminimal_bool_if_let.rs:8:12
+   |
+LL |         && !(a && !b)
+   |            ^^^^^^^^^^
+   |
+   = note: `-D clippy::nonminimal-bool` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::nonminimal_bool)]`
+help: try
+   |
+LL -         && !(a && !b)
+LL +         && (!a || b)
+   |
+
+error: this boolean expression can be simplified
+  --> tests/ui/nonminimal_bool_if_let.rs:12:8
+   |
+LL |     if !(a && !b)
+   |        ^^^^^^^^^^
+   |
+help: try
+   |
+LL -     if !(a && !b)
+LL +     if (!a || b)
+   |
+
+error: aborting due to 2 previous errors
+
