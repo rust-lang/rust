@@ -1,0 +1,42 @@
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/implied-bounds-from-impl-header.rs:12:18
+   |
+LL | impl<'a, T> Foo<'a> for &'a mut T {
+   |      -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
+LL |     fn make() -> impl Sized + 'a {
+   |                  ^^^^^^^^^^^^^^^ ...so that the type `T` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL | impl<'a, T: 'a> Foo<'a> for &'a mut T {
+   |           ++++
+
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/implied-bounds-from-impl-header.rs:22:18
+   |
+LL | impl<'a, T> UsesType<'a, &'a mut T> for () {
+   |      -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
+LL |     fn make() -> impl Sized + 'a {
+   |                  ^^^^^^^^^^^^^^^ ...so that the type `T` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL | impl<'a, T: 'a> UsesType<'a, &'a mut T> for () {
+   |           ++++
+
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/implied-bounds-from-impl-header.rs:32:26
+   |
+LL | impl<'a, T> Ordinary for &'a mut T {
+   |      -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
+LL |     fn method() where T: 'a {}
+   |                          ^^ ...so that the type `T` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL | impl<'a, T: 'a> Ordinary for &'a mut T {
+   |           ++++
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0309`.
