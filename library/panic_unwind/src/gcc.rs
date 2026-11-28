@@ -99,12 +99,10 @@ pub(crate) unsafe fn cleanup(ptr: *mut u8) -> Box<dyn Any + Send> {
         // it can be a foreign Rust exception.
         let canary = (&raw const (*exception).canary).read();
         if !ptr::eq(canary, &CANARY) {
-            // A foreign Rust exception, treat it slightly differently from other
-            // foreign exceptions, because call into `_Unwind_DeleteException` will
-            // call into `__rust_drop_panic` which used to produce a confusing
-            // "Rust panic must be rethrown" message. `__rust_foreign_exception`
-            // will abort the process anyway so leaking the exception doesn't
-            // matter.
+            // A foreign Rust exception. Neither is `Box<dyn Any + Send>` FFI-
+            // safe, nor is the definition of `Exception` guaranteed to remain
+            // unchanged, so we treat this just like any other foreign exception.
+            uw::_Unwind_DeleteException(exception.cast());
             super::__rust_foreign_exception();
         }
 
