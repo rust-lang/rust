@@ -36,18 +36,13 @@ impl<'x> Trait for Equal<'x, 'x> {
     type Ty = ();
 }
 
-// This is a problem under #106569.
 fn make<'a: 'a, 'b: 'b, T: Swap + 'a>(
-    //[nll_current,polonius_current]~^ ERROR lifetime may not live long enough
-    //[nll_current,polonius_current]~| ERROR lifetime may not live long enough
-    //[nll_current,polonius_current]~| ERROR one or more lifetime errors were found in this item
     _: (<Equal<'a, 'b> as Trait>::Ty, Equal<'a, 'b>),
     t: T,
 ) -> impl Swap + 'b {
     t
 }
 
-// This is a not a problem under #106569.
 fn make2<'a: 'a, 'b: 'b, T: Swap + 'a>(_: Equal<'a, 'b>, t: T) -> impl Swap + 'b {
     t
 }

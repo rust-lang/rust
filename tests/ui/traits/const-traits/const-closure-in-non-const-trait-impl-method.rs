@@ -10,6 +10,7 @@ const trait Foo {
 impl<T: Foo> Foo for &mut T {
     const fn test() -> impl [const] Fn() {
         //~^ ERROR functions in trait impls cannot be declared const
+        //~| ERROR the parameter type `T` may not live long enough
         const move || {}
         //~^ ERROR: cannot use `const` closures outside of const contexts
     }
