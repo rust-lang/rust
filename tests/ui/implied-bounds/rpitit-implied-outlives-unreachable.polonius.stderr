@@ -1,0 +1,18 @@
+error[E0309]: the associated type `<Self as Family<'x>>::Item` may not live long enough
+  --> $DIR/rpitit-implied-outlives-unreachable.rs:30:54
+   |
+LL |     fn make_eraser<'a>(_: Option<&'a Self::Item>) -> impl Erase<'a, Self::Item> {}
+   |                    --                                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                    |                                 |
+   |                    |                                 ...so that the type `<Self as Family<'x>>::Item` will meet its required lifetime bounds...
+   |                    |                                 ...that is required by this bound
+   |                    the associated type `<Self as Family<'x>>::Item` must be valid for the lifetime `'a` as defined here...
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL |     fn make_eraser<'a>(_: Option<&'a Self::Item>) -> impl Erase<'a, Self::Item> where <Self as Family<'x>>::Item: 'a {}
+   |                                                                                 ++++++++++++++++++++++++++++++++++++
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0309`.

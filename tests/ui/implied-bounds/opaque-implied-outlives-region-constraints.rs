@@ -230,6 +230,7 @@ mod rpitit {
         }
 
         let reference = cast(type_link, &string);
+        // FIXME: still unsound with Polonius
         drop(string);
         //[nll]~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");

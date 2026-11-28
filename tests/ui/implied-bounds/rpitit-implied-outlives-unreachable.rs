@@ -3,8 +3,8 @@
 //@ revisions: nll polonius
 //@ [nll] compile-flags: -Zpolonius=off
 //@ [polonius] compile-flags: -Zpolonius=next
-//@ check-pass
 //@ known-bug: unknown
+// FIXME: this does error, but in the wrong place
 
 // Type inference uses the unreachable call to `make_eraser` to determine the type
 // of `None`. By the time borrowck runs, the call is gone from MIR, so we must

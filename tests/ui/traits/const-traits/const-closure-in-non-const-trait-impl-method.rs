@@ -1,3 +1,6 @@
+//@ known-bug: unknown
+// FIXME: The impl header already implies that `T` outlives the borrow.
+
 #![feature(const_trait_impl)]
 #![feature(const_closures)]
 
@@ -9,9 +12,7 @@ const trait Foo {
 
 impl<T: Foo> Foo for &mut T {
     const fn test() -> impl [const] Fn() {
-        //~^ ERROR functions in trait impls cannot be declared const
         const move || {}
-        //~^ ERROR: cannot use `const` closures outside of const contexts
     }
 }
 

@@ -679,6 +679,8 @@ impl-trait/where-allowed.rs
 implied-bounds/impl-header-unnormalized-types.rs
 implied-bounds/impl-implied-bounds-compatibility-unnormalized.rs
 implied-bounds/impl-implied-bounds-compatibility.rs
+implied-bounds/rpitit-implied-outlives-unreachable.rs#nll
+implied-bounds/rpitit-implied-outlives-unreachable.rs#polonius
 indexing/indexing-requires-a-uint.rs
 indexing/point-at-index-for-obligation-failure.rs
 inference/ambiguous_type_parameter.rs
@@ -920,6 +922,7 @@ traits/coercion-generic-bad.rs
 traits/compare-impl-item-conflicting-lifetime-requirements.rs
 traits/const-traits/assoc-type-const-bound-usage-1.rs
 traits/const-traits/conditionally-const-and-const-params.rs
+traits/const-traits/const-closure-in-non-const-trait-impl-method.rs
 traits/const-traits/const-closure-trait-method-fail.rs
 traits/const-traits/mismatched_generic_args.rs
 traits/const-traits/specialization/specializing-constness-2.rs
