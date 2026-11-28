@@ -919,6 +919,7 @@ traits/coercion-generic-bad.rs
 traits/compare-impl-item-conflicting-lifetime-requirements.rs
 traits/const-traits/assoc-type-const-bound-usage-1.rs
 traits/const-traits/conditionally-const-and-const-params.rs
+traits/const-traits/const-closure-in-non-const-trait-impl-method.rs
 traits/const-traits/const-closure-trait-method-fail.rs
 traits/const-traits/mismatched_generic_args.rs
 traits/const-traits/specialization/specializing-constness-2.rs
