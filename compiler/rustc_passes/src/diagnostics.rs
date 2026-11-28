@@ -11,13 +11,28 @@ use rustc_span::{DUMMY_SP, Ident, Span, Symbol};
 use crate::check_attr::ProcMacroKind;
 
 #[derive(Diagnostic)]
-#[diag("invalid parameter `{$name}` in `lint::c_buffer_length`")]
-#[help("{$reason}")]
-pub(crate) struct CBufferLengthParameter {
-    #[primary_span]
-    pub span: Span,
-    pub name: Symbol,
-    pub reason: &'static str,
+pub(crate) enum CBufferLengthParameter<'tcx> {
+    #[diag("invalid parameter `{$name}` in `lint::c_buffer_length`")]
+    Missing {
+        #[primary_span]
+        span: Span,
+        #[label("the name must refer to a parameter of this function")]
+        fn_span: Span,
+        name: Symbol,
+    },
+    #[diag("invalid parameter `{$name}` in `lint::c_buffer_length`")]
+    #[help("{$reason}")]
+    WrongType {
+        #[primary_span]
+        span: Span,
+        #[context]
+        fn_span: Span,
+        #[label("this parameter has type `{$ty}`")]
+        param_span: Span,
+        name: Symbol,
+        ty: Ty<'tcx>,
+        reason: &'static str,
+    },
 }
 
 #[derive(Diagnostic)]
