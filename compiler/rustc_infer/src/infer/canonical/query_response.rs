@@ -358,8 +358,10 @@ impl<'tcx> InferCtxt<'tcx> {
                 .map(|&r_c| instantiate_value(self.tcx, &result_args, r_c)),
         );
 
-        let constraint = instantiate_value(self.tcx, &result_args, solver_constraints.clone());
-        output_query_region_constraints.add_solver_constraints(constraint);
+        if !solver_constraints.is_true() {
+            let constraint = instantiate_value(self.tcx, &result_args, solver_constraints.clone());
+            output_query_region_constraints.add_solver_constraints(constraint);
+        }
 
         let user_result: R = instantiate_value(self.tcx, &result_args, value.clone());
 
