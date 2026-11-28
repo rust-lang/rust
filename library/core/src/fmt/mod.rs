@@ -1894,6 +1894,12 @@ impl<'a> Formatter<'a> {
         if is_nonnegative && self.options.width == 0 && !self.sign_plus() && !self.alternate() {
             return self.buf.write_str(buf);
         }
+        self.pad_integral_slow(is_nonnegative, prefix, buf)
+    }
+
+    // Non-inlined part of `pad_integral`.
+    #[inline(never)]
+    fn pad_integral_slow(&mut self, is_nonnegative: bool, prefix: &str, buf: &str) -> Result {
         let mut width = buf.len();
 
         let mut sign = None;
