@@ -364,12 +364,9 @@ pub(super) fn simplify_duplicate_switch_targets(terminator: &mut Terminator<'_>)
 
 pub(super) fn remove_dead_blocks(body: &mut Body<'_>) {
     let should_deduplicate_unreachable = |bbdata: &BasicBlockData<'_>| {
-        // CfgSimplifier::simplify leaves behind some unreachable basic blocks with
-        // dummy terminator. Those blocks will be deleted by remove_dead_blocks, but we run just
-        // before then so we need to handle missing terminators.
-        // We also need to prevent confusing cleanup and non-cleanup blocks. In practice we
+        // We need to prevent confusing cleanup and non-cleanup blocks. In practice, we
         // don't emit empty unreachable cleanup blocks, so this simple check suffices.
-        !has_dummy_terminator(bbdata) && bbdata.is_empty_unreachable() && !bbdata.is_cleanup
+        bbdata.is_empty_unreachable() && !bbdata.is_cleanup
     };
 
     let reachable = traversal::reachable_as_bitset(body);
