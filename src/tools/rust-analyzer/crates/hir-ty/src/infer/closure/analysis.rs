@@ -1121,6 +1121,7 @@ fn should_reborrow_from_env_of_parent_coroutine_closure(
 
 /// Truncate the capture so that the place being borrowed is in accordance with RFC 1240,
 /// which states that it's unsafe to take a reference into a struct marked `repr(packed)`.
+#[must_use]
 fn restrict_repr_packed_field_ref_capture(
     mut place: Place,
     capture_info: &mut CaptureInfo,
@@ -1293,6 +1294,7 @@ impl<'db> euv::Delegate<'db> for InferBorrowKind {
 
 /// Rust doesn't permit moving fields out of a type that implements drop
 #[instrument(skip(fcx), ret, level = "debug")]
+#[must_use]
 fn restrict_precision_for_drop_types<'db>(
     fcx: &mut InferenceContext<'db>,
     mut place: Place,
@@ -1319,6 +1321,7 @@ fn restrict_precision_for_drop_types<'db>(
 /// - No projections are applied to raw pointers, since these require unsafe blocks. We capture
 ///   them completely.
 /// - No projections are applied on top of Union ADTs, since these require unsafe blocks.
+#[must_use]
 fn restrict_precision_for_unsafe(mut place: Place, capture_info: &mut CaptureInfo) -> Place {
     for i in 0..place.projections.len() {
         let ty_before_projection = place.ty_before_projection(i);
@@ -1340,6 +1343,7 @@ fn restrict_precision_for_unsafe(mut place: Place, capture_info: &mut CaptureInf
 ///
 /// Returns the truncated place and updated capture mode.
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn restrict_capture_precision(place: Place, capture_info: &mut CaptureInfo) -> Place {
     let mut place = restrict_precision_for_unsafe(place, capture_info);
 
@@ -1366,6 +1370,7 @@ fn restrict_capture_precision(place: Place, capture_info: &mut CaptureInfo) -> P
 
 /// Truncate deref of any reference.
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn adjust_for_move_closure(mut place: Place, capture_info: &mut CaptureInfo) -> Place {
     let first_deref = place.projections.iter().position(|proj| proj.kind == ProjectionKind::Deref);
 
@@ -1380,6 +1385,7 @@ fn adjust_for_move_closure(mut place: Place, capture_info: &mut CaptureInfo) -> 
 /// Adjust closure capture just that if taking ownership of data, only move data
 /// from enclosing stack frame.
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn adjust_for_non_move_closure(mut place: Place, capture_info: &mut CaptureInfo) -> Place {
     let contains_deref =
         place.projections.iter().position(|proj| proj.kind == ProjectionKind::Deref);
@@ -1530,6 +1536,7 @@ fn determine_place_ancestry_relation(place_a: &Place, place_b: &Place) -> PlaceA
 /// }
 /// ```
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn truncate_capture_for_optimization(mut place: Place, info: &mut CaptureInfo) -> Place {
     let is_shared_ref = |ty: Ty<'_>| matches!(ty.kind(), TyKind::Ref(.., Mutability::Not));
 

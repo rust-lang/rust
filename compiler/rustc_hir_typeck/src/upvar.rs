@@ -2119,6 +2119,7 @@ fn should_reborrow_from_env_of_parent_coroutine_closure<'tcx>(
 
 /// Truncate the capture so that the place being borrowed is in accordance with RFC 1240,
 /// which states that it's unsafe to take a reference into a struct marked `repr(packed)`.
+#[must_use]
 fn restrict_repr_packed_field_ref_capture<'tcx>(
     mut place: Place<'tcx>,
     mut curr_borrow_kind: ty::UpvarCapture,
@@ -2314,6 +2315,7 @@ impl<'a, 'tcx> euv::Delegate<'tcx> for InferBorrowKind<'a, 'tcx> {
 
 /// Rust doesn't permit moving fields out of a type that implements drop
 #[instrument(skip(fcx), ret, level = "debug")]
+#[must_use]
 fn restrict_precision_for_drop_types<'a, 'tcx>(
     fcx: &'a FnCtxt<'a, 'tcx>,
     mut place: Place<'tcx>,
@@ -2340,6 +2342,7 @@ fn restrict_precision_for_drop_types<'a, 'tcx>(
 /// - No projections are applied to raw pointers, since these require unsafe blocks. We capture
 ///   them completely.
 /// - No projections are applied on top of Union ADTs, since these require unsafe blocks.
+#[must_use]
 fn restrict_precision_for_unsafe(
     mut place: Place<'_>,
     mut curr_mode: ty::UpvarCapture,
@@ -2364,6 +2367,7 @@ fn restrict_precision_for_unsafe(
 ///
 /// Returns the truncated place and updated capture mode.
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn restrict_capture_precision(
     place: Place<'_>,
     curr_mode: ty::UpvarCapture,
@@ -2394,6 +2398,7 @@ fn restrict_capture_precision(
 
 /// Truncate deref of any reference.
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn adjust_for_move_closure(
     mut place: Place<'_>,
     mut kind: ty::UpvarCapture,
@@ -2409,6 +2414,7 @@ fn adjust_for_move_closure(
 
 /// Truncate deref of any reference.
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn adjust_for_use_closure(
     mut place: Place<'_>,
     mut kind: ty::UpvarCapture,
@@ -2425,6 +2431,7 @@ fn adjust_for_use_closure(
 /// Adjust closure capture just that if taking ownership of data, only move data
 /// from enclosing stack frame.
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn adjust_for_non_move_closure(
     mut place: Place<'_>,
     mut kind: ty::UpvarCapture,
@@ -2713,6 +2720,7 @@ fn determine_place_ancestry_relation<'tcx>(
 /// }
 /// ```
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn truncate_capture_for_optimization(
     mut place: Place<'_>,
     mut curr_mode: ty::UpvarCapture,
