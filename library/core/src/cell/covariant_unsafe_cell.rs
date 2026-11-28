@@ -1,6 +1,6 @@
 use crate::cell::UnsafeCell;
 use crate::fmt;
-use crate::ops::CoerceUnsized;
+use crate::ops::{CoerceUnsized, DispatchFromDyn};
 use crate::ptr::{self, NonNull};
 
 /// **Co**variant version of [`UnsafeCell`].
@@ -36,7 +36,6 @@ impl<T> CovariantUnsafeCell<T> {
     /// let uc = CovariantUnsafeCell::new(5);
     /// ```
     #[unstable(feature = "covariant_unsafe_cell", issue = "159735")]
-    #[rustc_const_unstable(feature = "covariant_unsafe_cell", issue = "159735")]
     #[inline(always)]
     pub const fn new(value: T) -> CovariantUnsafeCell<T> {
         CovariantUnsafeCell(UnsafeCell::new(value))
@@ -56,7 +55,7 @@ impl<T> CovariantUnsafeCell<T> {
     /// ```
     #[inline(always)]
     #[unstable(feature = "covariant_unsafe_cell", issue = "159735")]
-    #[rustc_const_unstable(feature = "covariant_unsafe_cell", issue = "159735")]
+    #[rustc_allow_const_fn_unstable(const_precise_live_drops)]
     pub const fn into_inner(self) -> T {
         self.0.into_inner()
     }
@@ -86,7 +85,6 @@ impl<T: ?Sized> CovariantUnsafeCell<T> {
     #[lint::as_ptr]
     #[lint::should_not_be_called_on_const_items]
     #[unstable(feature = "covariant_unsafe_cell", issue = "159735")]
-    #[rustc_const_unstable(feature = "covariant_unsafe_cell", issue = "159735")]
     pub const fn get(&self) -> NonNull<T> {
         // We can just cast the pointer from `CovariantUnsafeCell<T>` to `T` because of
         // #[repr(transparent)].
@@ -115,7 +113,6 @@ impl<T: ?Sized> CovariantUnsafeCell<T> {
     /// ```
     #[inline(always)]
     #[unstable(feature = "covariant_unsafe_cell", issue = "159735")]
-    #[rustc_const_unstable(feature = "covariant_unsafe_cell", issue = "159735")]
     pub const fn get_mut(&mut self) -> &mut T {
         self.0.get_mut()
     }
@@ -150,7 +147,6 @@ impl<T: ?Sized> CovariantUnsafeCell<T> {
     /// ```
     #[inline(always)]
     #[unstable(feature = "covariant_unsafe_cell", issue = "159735")]
-    #[rustc_const_unstable(feature = "covariant_unsafe_cell", issue = "159735")]
     pub const fn raw_get(this: *const Self) -> *mut T {
         // We can just cast the pointer from `UnsafeCell<T>` to `T` because of
         // #[repr(transparent)].
@@ -162,7 +158,12 @@ impl<T: ?Sized> CovariantUnsafeCell<T> {
 }
 
 #[unstable(feature = "coerce_unsized", issue = "18598")]
+//#[unstable(feature = "covariant_unsafe_cell", issue = "159735")]
 impl<T: CoerceUnsized<U>, U> CoerceUnsized<CovariantUnsafeCell<U>> for CovariantUnsafeCell<T> {}
+
+#[unstable(feature = "dispatch_from_dyn", issue = "none")]
+//#[unstable(feature = "covariant_unsafe_cell", issue = "159735")]
+impl<T: DispatchFromDyn<U>, U> DispatchFromDyn<CovariantUnsafeCell<U>> for CovariantUnsafeCell<T> {}
 
 #[unstable(feature = "covariant_unsafe_cell", issue = "159735")]
 impl<T: ?Sized> fmt::Debug for CovariantUnsafeCell<T> {

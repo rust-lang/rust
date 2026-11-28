@@ -1,4 +1,4 @@
-use crate::cell::UnsafeCell;
+use crate::cell::CovariantUnsafeCell;
 use crate::marker::Unpin;
 use crate::ops::{CoerceUnsized, DispatchFromDyn};
 use crate::pin::Pin;
@@ -20,15 +20,17 @@ use crate::{fmt, ptr};
 /// the public API of a library. It is an internal implementation detail of libraries that need to
 /// support aliasing mutable references.
 ///
-/// This type blocks niches the same way `UnsafeCell` does.
+/// This type blocks niches the same way `UnsafeCell` does. Unlike `UnsafeCell` which is invariant
+/// over `T`, `UnsafePinned` is covariant over `T`; if invariance is needed, you need to explicitly
+/// opt into it.
 #[lang = "unsafe_pinned"]
 #[repr(transparent)]
 #[unstable(feature = "unsafe_pinned", issue = "125735")]
-pub struct UnsafePinned<T: ?Sized> {
-    value: UnsafeCell<T>,
+pub struct UnsafePinned<#[rustc_assert_variance(covariant)] T: ?Sized> {
+    value: CovariantUnsafeCell<T>,
 }
 
-// Override the manual `!Sync` in `UnsafeCell`.
+// Override the manual `!Sync` in `CovariantUnsafeCell`.
 #[unstable(feature = "unsafe_pinned", issue = "125735")]
 unsafe impl<T: ?Sized + Sync> Sync for UnsafePinned<T> {}
 
@@ -52,7 +54,7 @@ impl<T> UnsafePinned<T> {
     #[must_use]
     #[unstable(feature = "unsafe_pinned", issue = "125735")]
     pub const fn new(value: T) -> Self {
-        UnsafePinned { value: UnsafeCell::new(value) }
+        UnsafePinned { value: CovariantUnsafeCell::new(value) }
     }
 
     /// Unwraps the value, consuming this `UnsafePinned`.
@@ -108,7 +110,7 @@ impl<T: ?Sized> UnsafePinned<T> {
     #[must_use]
     #[unstable(feature = "unsafe_pinned", issue = "125735")]
     pub const fn get(&self) -> *mut T {
-        self.value.get()
+        self.value.get().as_ptr()
     }
 
     /// Gets an immutable pointer to the wrapped value.
