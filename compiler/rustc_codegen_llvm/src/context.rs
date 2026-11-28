@@ -13,6 +13,7 @@ use rustc_data_structures::base_n::{ALPHANUMERIC_ONLY, ToBaseN};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::small_c_str::SmallCStr;
 use rustc_hir::def_id::DefId;
+use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrs;
 use rustc_middle::mono::CodegenUnit;
 use rustc_middle::ty::layout::{
     FnAbiError, FnAbiOfHelpers, FnAbiRequest, HasTypingEnv, LayoutError, LayoutOfHelpers,
@@ -1098,10 +1099,13 @@ impl<'ll, 'tcx> MiscCodegenMethods<'tcx> for CodegenCx<'ll, 'tcx> {
                 llvm::UnnamedAddr::Global,
                 fn_type,
             );
-            attributes::apply_to_llfn(
+            attributes::llfn_attrs_from_instance(
+                self,
+                self.tcx,
                 llfn,
-                llvm::AttributePlace::Function,
-                attributes::target_features_attr(self, self.tcx, vec![]).as_slice(),
+                &CodegenFnAttrs::EMPTY,
+                None,
+                None,
             );
             Some(llfn)
         } else {
