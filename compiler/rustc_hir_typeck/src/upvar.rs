@@ -2379,18 +2379,14 @@ fn restrict_capture_precision(
         return (place, curr_mode);
     }
 
-    for (i, proj) in place.projections.iter().enumerate() {
-        match proj.kind {
-            ProjectionKind::Index | ProjectionKind::Subslice => {
-                // Arrays are completely captured, so we drop Index and Subslice projections
-                truncate_place_to_len_and_update_capture_kind(&mut place, &mut curr_mode, i);
-                return (place, curr_mode);
-            }
-            ProjectionKind::Deref => {}
-            ProjectionKind::OpaqueCast => {}
-            ProjectionKind::Field(..) => {}
-            ProjectionKind::UnwrapUnsafeBinder => {}
-        }
+    // Arrays are completely captured, so we drop Index and Subslice projections
+    let first_index_or_subslice = place
+        .projections
+        .iter()
+        .position(|p| matches!(p.kind, ProjectionKind::Index | ProjectionKind::Subslice));
+
+    if let Some(i) = first_index_or_subslice {
+        truncate_place_to_len_and_update_capture_kind(&mut place, &mut curr_mode, i)
     }
 
     (place, curr_mode)
