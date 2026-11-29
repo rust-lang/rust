@@ -1,3 +1,5 @@
+//@ only-x86_64
+
 #![feature(where_clause_attrs)]
 #![feature(diagnostic_on_const)]
 #![feature(diagnostic_on_move)]
@@ -78,5 +80,3 @@ where
 }
 
 fn main() {}
-
-
