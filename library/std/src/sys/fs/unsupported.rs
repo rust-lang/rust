@@ -17,7 +17,9 @@ pub struct ReadDir(!);
 pub struct DirEntry(!);
 
 #[derive(Clone, Debug)]
-pub struct OpenOptions {}
+pub struct OpenOptions {
+    pub(super) nofollow: bool,
+}
 
 #[derive(Copy, Clone, Debug, Default)]
 pub struct FileTimes {}
@@ -197,7 +199,7 @@ impl DirEntry {
 
 impl OpenOptions {
     pub fn new() -> OpenOptions {
-        OpenOptions {}
+        OpenOptions { nofollow: false }
     }
 
     pub fn read(&mut self, _read: bool) {}
@@ -206,6 +208,9 @@ impl OpenOptions {
     pub fn truncate(&mut self, _truncate: bool) {}
     pub fn create(&mut self, _create: bool) {}
     pub fn create_new(&mut self, _create_new: bool) {}
+    pub fn nofollow(&mut self, nofollow: bool) {
+        self.nofollow = nofollow;
+    }
 }
 
 impl File {
