@@ -178,7 +178,9 @@ use std::cmp::{self, Ordering, max, min};
 use std::fmt;
 use std::iter::once;
 
+use indexmap::IndexMap;
 use rustc_apfloat::ieee::{DoubleS, HalfS, IeeeFloat, QuadS, SingleS};
+use rustc_hash::FxBuildHasher;
 use rustc_index::IndexVec;
 use rustc_index::bit_set::GrowableBitSet;
 use smallvec::{SmallVec, smallvec};
@@ -719,7 +721,7 @@ impl FloatRange {
 }
 
 /// A globally unique id to distinguish `Opaque` patterns.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct OpaqueId(u32);
 
 impl OpaqueId {
@@ -1042,13 +1044,15 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
         // Deref patterns may exist for base types that have other constructors like enums, so only
         // seeing one can tell us whether to expect one in the column.
         let mut seen_deref_pats = false;
+        // Opaque patterns can show up at any type.
+        let mut opaques: IndexMap<OpaqueId, RowSet, FxBuildHasher> = IndexMap::default();
         let mut wildcard_rows = Vec::new();
         for (i, ctor) in ctors.clone() {
             let ctor = ctor.clone();
             seen_deref_pats |= matches!(ctor, DerefPattern(..));
             match ctor {
-                Opaque(..) => present.push((ctor, smallvec![i])),
                 Wildcard => wildcard_rows.push(i),
+                Opaque(id) => opaques.entry(id).or_default().push(i),
                 _ => seen.push((i, ctor)),
             }
         }
@@ -1227,6 +1231,11 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
                 // `ValidOnly`.
                 missing_empty.push(Never);
             }
+        }
+
+        // Add the opaques at the end.
+        for (id, covered_rows) in opaques {
+            present.push((Opaque(id), covered_rows));
         }
 
         // Wildcards cover all constructors.
