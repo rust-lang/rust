@@ -1881,7 +1881,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
         // Find all the requirements that come from a local `impl` block.
         let mut skip_list: UnordSet<_> = Default::default();
-        let mut spanned_predicates = FxIndexMap::default();
+        let mut spanned_predicates: FxIndexMap<Span, SpannedPredicate<'_>> = FxIndexMap::default();
         let mut manually_impl = false;
         for (p, parent_p, cause) in unsatisfied_predicates {
             // Extract the predicate span and parent def id of the cause,
@@ -1936,13 +1936,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 ) =>
                 {
                     let span = self_ty.span.ctxt().outer_expn_data().call_site;
-                    let entry = spanned_predicates.entry(span);
-                    let entry = entry.or_insert_with(|| {
-                        (FxIndexSet::default(), FxIndexSet::default(), Vec::new())
-                    });
-                    entry.0.insert(cause_span);
-                    entry.1.insert((cause_span, cause_msg));
-                    entry.2.push(p);
+                    let entry = spanned_predicates.entry(span).or_default();
+                    entry.primary_spans.insert(cause_span);
+                    entry.span_labels.insert((cause_span, cause_msg));
+                    entry.predicates.push(*p);
                     skip_list.insert(p);
                     manually_impl = true;
                 }
@@ -1981,27 +1978,24 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         let _ = format_pred(*pred);
                     }
                     skip_list.insert(p);
-                    let entry = spanned_predicates.entry(self_ty.span);
-                    let entry = entry.or_insert_with(|| {
-                        (FxIndexSet::default(), FxIndexSet::default(), Vec::new())
-                    });
-                    entry.2.push(p);
+                    let entry = spanned_predicates.entry(self_ty.span).or_default();
+                    entry.predicates.push(*p);
                     if cause_span != *item_span {
-                        entry.0.insert(cause_span);
-                        entry.1.insert((
+                        entry.primary_spans.insert(cause_span);
+                        entry.span_labels.insert((
                             cause_span,
                             "unsatisfied trait bound introduced here".to_string(),
                         ));
                     } else {
                         if let Some(of_trait) = of_trait {
-                            entry.0.insert(of_trait.trait_ref.path.span);
+                            entry.primary_spans.insert(of_trait.trait_ref.path.span);
                         }
-                        entry.0.insert(self_ty.span);
+                        entry.primary_spans.insert(self_ty.span);
                     };
                     if let Some(of_trait) = of_trait {
-                        entry.1.insert((of_trait.trait_ref.path.span, String::new()));
+                        entry.span_labels.insert((of_trait.trait_ref.path.span, String::new()));
                     }
-                    entry.1.insert((self_ty.span, String::new()));
+                    entry.span_labels.insert((self_ty.span, String::new()));
                 }
                 Some(Node::Item(hir::Item {
                     kind: hir::ItemKind::Trait { is_auto: rustc_ast::ast::IsAuto::Yes, .. },
@@ -2025,17 +2019,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     | Node::ImplItem(hir::ImplItem { ident, .. })
                 ) => {
                     skip_list.insert(p);
-                    let entry = spanned_predicates.entry(ident.span);
-                    let entry = entry.or_insert_with(|| {
-                        (FxIndexSet::default(), FxIndexSet::default(), Vec::new())
-                    });
-                    entry.0.insert(cause_span);
-                    entry.1.insert((ident.span, String::new()));
-                    entry.1.insert((
+                    let entry = spanned_predicates.entry(ident.span).or_default();
+                    entry.primary_spans.insert(cause_span);
+                    entry.span_labels.insert((ident.span, String::new()));
+                    entry.span_labels.insert((
                         cause_span,
                         "unsatisfied trait bound introduced here".to_string(),
                     ));
-                    entry.2.push(p);
+                    entry.predicates.push(*p);
                 }
                 _ => {
                     // It's possible to use well-formedness clauses to get obligations
@@ -2047,7 +2038,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         }
         let mut spanned_predicates: Vec<_> = spanned_predicates.into_iter().collect();
         spanned_predicates.sort_by_key(|(span, _)| span.lo_hi());
-        for (_, (primary_spans, span_labels, predicates)) in spanned_predicates {
+        for (_, SpannedPredicate { primary_spans, span_labels, predicates }) in spanned_predicates {
             let mut tracker = TraitBoundDuplicateTracker::new();
             let mut all_trait_bounds_for_rcvr = true;
             for pred in &predicates {
@@ -2071,7 +2062,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             let trait_def_ids = tracker.into_trait_def_ids();
             let mut preds: Vec<_> = predicates
                 .iter()
-                .filter_map(|pred| format_pred(**pred))
+                .filter_map(|pred| format_pred(*pred))
                 .map(|(p, _)| format!("`{p}`"))
                 .collect();
             preds.sort();
@@ -5166,4 +5157,11 @@ struct UnsatisfiedPredicatesResult {
     unsatisfied_bounds: bool,
     custom_span_label: bool,
     bound_spans: SortedMap<OrdSpan, Vec<String>>,
+}
+
+#[derive(Default)]
+struct SpannedPredicate<'tcx> {
+    primary_spans: FxIndexSet<Span>,
+    span_labels: FxIndexSet<(Span, String)>,
+    predicates: Vec<ty::Predicate<'tcx>>,
 }
