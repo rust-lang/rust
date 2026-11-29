@@ -154,8 +154,7 @@ impl Tm {
                 ) => self.gmtoff == tm_gmtoff && (self.zone.is_empty() || self.zone == tm_zone),
                 _ => {{
                     // Ignore non-existent fields.
-                    let _unused = self.gmtoff;
-                    let _unused = self.zone;
+                    let _unused = (self.gmtoff, self.zone);
                     true
                 }}
             };
