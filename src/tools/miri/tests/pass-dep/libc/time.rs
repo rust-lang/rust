@@ -10,14 +10,13 @@ mod libc_utils;
 use libc_utils::errno_check;
 
 fn set_tz(name: &str) {
+    // FIXME: use libc declaration once <https://github.com/rust-lang/libc/pull/5792> is released.
     extern "C" {
         fn tzset();
     }
 
     env::set_var("TZ", name);
-    if !cfg!(miri) {
-        unsafe { tzset() }; // re-read TZ env var (natively, it may be cached)
-    }
+    unsafe { tzset() }; // re-read TZ env var (POSIX allows it to be cached)
 }
 
 fn main() {

@@ -804,6 +804,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.localtime_r(timep, result_op)?;
                 ecx.write_pointer(result, dest)?;
             }
+            "tzset" => {
+                let [] =
+                    &ecx.check_shim_sig(shim_sig!(extern "C" fn() -> ()), (link_name, abi, args))?;
+                // This is supposed to clear any cache information about the TZ env var.
+                // We don't cache anything, so this is a NOP for us.
+                // FIXME: maybe we should do random caching to better mirror native behavior?
+            }
             "clock_gettime" => {
                 let [clk_id, tp] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(libc::clockid_t, *libc::timespec) -> i32),
