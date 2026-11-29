@@ -1012,6 +1012,16 @@ make_backup = false
         assert_eq!(config.unstable_features(), true);
     }
 
+    #[stable_only_test]
+    #[test]
+    fn test_unstable_from_toml_stable() {
+        let config =
+            Config::from_toml("unstable_features = true", Path::new("./rustfmt.toml")).unwrap();
+        // unstable option's can't be set from `rustfmt.toml`
+        assert_eq!(config.was_set().unstable_features(), false);
+        assert_eq!(config.unstable_features(), false);
+    }
+
     #[test]
     fn test_set_cli() {
         let mut config = Config::default();
