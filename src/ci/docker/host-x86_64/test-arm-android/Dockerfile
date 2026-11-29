@@ -11,6 +11,7 @@ RUN . /scripts/android-ndk.sh && \
 RUN dpkg --add-architecture i386 && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
+  gdb \
   libgl1 \
   libglx-mesa0 \
   libpulse0 \
