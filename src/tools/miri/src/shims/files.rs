@@ -792,10 +792,10 @@ pub fn open_file_or_dir(
                 // Convert back to file so it always has the same type.
                 Ok(dir) => Ok(fs::File::from(OwnedHandle::from(dir))),
                 Err(err2) => {
-                    // If this 2nd attempt says "not a directory", preserve the original error. It's
-                    // possible that we lost a race twice if this keeps being changed from directory
-                    // to file and back. However, in that case it was entirely non-existent for a
-                    // little while, so returning an error is still fine.
+                    // It's possible that we lost a race twice if this keeps being changed from
+                    // directory to file and back. However, in that case it was entirely
+                    // non-existent for a little while, so returning an error is still fine.
+                    // If this 2nd attempt says "not a directory", preserve the original error.
                     Err(if err2.kind() == io::ErrorKind::NotADirectory { err } else { err2 })
                 }
             }
@@ -806,8 +806,9 @@ pub fn open_file_or_dir(
     let file = file?;
 
     let file_type = file.metadata().expect("just-opened file/dir should have metadata").file_type();
+    #[cfg(not(bootstrap))]
+    assert!(!file_type.is_symlink()); // we either follow symlinks or error, never open them
     if file_type.is_dir() {
-        assert!(!file_type.is_symlink()); // Rust makes this mutually exclusive with `is_dir`
         // Convert to dir.
         cfg_select! {
             unix => {
