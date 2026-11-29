@@ -207,6 +207,7 @@
 
 use std::cell::OnceCell;
 use std::ops::ControlFlow;
+use std::sync::atomic::AtomicBool;
 
 use rustc_attr_ir::InlineAttr;
 use rustc_attr_ir::lang_items::LangItem;
@@ -254,6 +255,8 @@ struct SharedState<'tcx> {
     mentioned: Lock<UnordSet<MonoItem<'tcx>>>,
     /// Which items are being used where, for better errors.
     usage_map: Lock<UsageMap<'tcx>>,
+    /// If we unwind on one thread, other threads should stop their work.
+    unwinded: AtomicBool,
 }
 
 pub(crate) struct UsageMap<'tcx> {
@@ -608,6 +611,20 @@ fn collect_items_rec<'tcx>(
                 )
                 .collect();
             par_for_each_in(&used_items_vec[..], |&used_item| {
+                if state.unwinded.load(std::sync::atomic::Ordering::Relaxed) {
+                    return;
+                }
+                struct Guard<'a> {
+                    unwinded: &'a AtomicBool,
+                }
+                impl Drop for Guard<'_> {
+                    fn drop(&mut self) {
+                        if std::thread::panicking() {
+                            self.unwinded.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                }
+                let _guard = Guard { unwinded: &state.unwinded };
                 collect_items_rec(
                     tcx,
                     used_item,
@@ -1953,6 +1970,7 @@ pub(crate) fn collect_crate_mono_items<'tcx>(
         visited: Lock::new(UnordSet::default()),
         mentioned: Lock::new(UnordSet::default()),
         usage_map: Lock::new(UsageMap::new()),
+        unwinded: AtomicBool::default(),
     };
     let recursion_limit = tcx.recursion_limit();
 
