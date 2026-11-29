@@ -1176,7 +1176,7 @@ fn libm() {
     assert_approx_eq!(8f32.log2(), 3f32);
     assert_approx_eq!(f64_consts::E.log2(), f64_consts::LOG2_E);
 
-    #[allow(deprecated)]
+    #[expect(deprecated)]
     {
         assert_approx_eq!(5.0f32.abs_sub(3.0), 2.0);
         assert_approx_eq!(3.0f64.abs_sub(5.0), 0.0);
