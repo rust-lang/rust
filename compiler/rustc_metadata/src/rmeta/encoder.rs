@@ -1787,8 +1787,12 @@ impl<'tcx> EncodeContext<'tcx> {
     fn encode_polymorphizable_fns(&mut self) -> LazyArray<LocalDefId> {
         empty_proc_macro!(self);
         let tcx = self.tcx;
-        let polymorphizable_fns = &tcx.polymorphizable_fns(LOCAL_CRATE);
-        self.lazy_array(polymorphizable_fns.iter().map(|cs| cs.expect_local()))
+        if tcx.sess.opts.unstable_opts.polymorphize && tcx.sess.opts.output_types.should_codegen() {
+            let polymorphizable_fns = &tcx.polymorphizable_fns(LOCAL_CRATE);
+            self.lazy_array(polymorphizable_fns.iter().map(|cs| cs.expect_local()))
+        } else {
+            self.lazy_array(std::iter::empty::<LocalDefId>())
+        }
     }
 
     #[instrument(level = "trace", skip(self))]
