@@ -106,7 +106,18 @@ fn get_default_path() -> CString {
         target_os = "aix" => {
             CString::new(":/bin:/usr/bin").expect("the provided string should not have a nul byte")
         }
-        _ => CString::default(),
+        // These platforms do not have a fallback default path to use when the PATH environment
+        // var doesn't exist during execvp invocation. The behavior may vary when this occurs:
+        //  - Cygwin executes the file as is
+        //  - Redox returns `ENOENT` directly
+        //
+        // Sources:
+        // Cygwin: https://github.com/cygwin/cygwin/blob/1e829aee21a4a7199384a283ee292a01d4c02095/newlib/libc/posix/execvp.c#L44-L46
+        // Redox: https://gitlab.redox-os.org/redox-os/relibc/-/blob/fb9c8eb0a7d1cccffa6ba0e541f08e0113091e3a/src/header/unistd/mod.rs#L385-412
+        any(target_os = "cygwin", target_os = "redox") => CString::default(),
+        // FIXME: The following platform needs to be confirmed if they use a default path
+        // for execvp: Hurd, nuttx/NTO/QNX.
+        _ => panic!("It is not known if this platform uses a default PATH or not for execvp"),
     }
 }
 

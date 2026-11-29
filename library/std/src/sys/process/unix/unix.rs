@@ -353,42 +353,34 @@ impl Command {
         self.get_program_cstr().count_bytes() + 1
     }
 
-    /// Retrieves the last error set by `libc::execve` from `Command::execvpe`.
-    unsafe fn last_execvpe_errno(
+    /// This function retrieves the last error set by `libc::execve` from `Command::execvpe` and
+    /// checks if that error is `ENOEXEC`, which indicates that the file is accessible but it is not an
+    /// executable file, so we invoke shell to interpret the file as a script.
+    ///
+    /// In the event that the platform does not invoke the shell on `ENOEXEC` or we did not receive
+    /// `ENOEXEC`, we return the raw value of the last error directly. And in the event that invoking
+    /// the shell still lead to an error, we return the updated errno value.
+    unsafe fn maybe_script_exec(
         &self,
         file: *const libc::c_char,
         shell_argv: Option<&mut Vec<*const libc::c_char>>,
         envp_ptr: *const *const libc::c_char,
-        got_perm_denied: &mut bool,
-    ) -> Result<(), io::Error> {
+    ) -> i32 {
         let err = crate::sys::io::errno();
 
-        // If execve returns `ENOEXEC`, the file is accessible but it is not an
-        // executable file; invoke shell to interpret as a script
-        if err == libc::ENOEXEC
-            && let Some(shell_argv) = shell_argv
-        {
-            shell_argv[1] = file;
-            #[cfg(not(target_os = "aix"))]
-            libc::execve(shell_argv[0], shell_argv.as_ptr(), envp_ptr);
-            #[cfg(target_os = "aix")]
-            libc::execve(c"/usr/bin/sh".as_ptr(), shell_argv.as_ptr(), envp_ptr);
-        }
-
         match err {
-            // Record that we got a 'Permission Denied' error in the event that if we
-            // find no executable to use, we should report that there was a usable
-            // executable but we were denied access to it.
-            libc::EACCES => *got_perm_denied = true,
-            // Try the next path.
-            libc::ENOENT | libc::ESTALE | libc::ENOTDIR | libc::ENODEV | libc::ETIMEDOUT => {}
-            // Any other error returned by execve should be returned. For example,
-            // ENAMETOOLONG is an error that is returned due to security risks on
-            // executing the wrong program through setting a very long path
-            _ => return Err(io::Error::from_raw_os_error(err)),
+            // We do an if let guard here because shell_argv is only set to Some(...)
+            // on platforms that do invoke the shell on `ENOEXEC`
+            libc::ENOEXEC if let Some(shell_argv) = shell_argv => {
+                shell_argv[1] = file;
+                #[cfg(not(target_os = "aix"))]
+                libc::execve(shell_argv[0], shell_argv.as_ptr(), envp_ptr);
+                #[cfg(target_os = "aix")]
+                libc::execve(c"/usr/bin/sh".as_ptr(), shell_argv.as_ptr(), envp_ptr);
+                crate::sys::io::errno()
+            }
+            _ => err,
         }
-
-        Ok(())
     }
 
     /// An internal helper function that replicates the behavior of execvpe for all unix
@@ -408,14 +400,23 @@ impl Command {
         let argv = self.get_argv();
         let envp_ptr =
             maybe_envp.map(|envp| envp.as_ptr()).unwrap_or(unsafe { *sys::env::environ() });
-        let paths = paths.unwrap_or(self.get_default_path().to_bytes());
         let mut got_perm_denied = false;
 
         // Path searching does not occur when our file contains a `/`
-        if file_as_bytes.contains(&b'/') {
+        if file_as_bytes.contains(&b'/')
+            || (cfg!(target_os = "redox") && file_as_bytes.contains(&b':'))
+        {
             libc::execve(file.as_ptr(), argv.as_ptr(), envp_ptr);
-            self.last_execvpe_errno(file.as_ptr(), shell_argv, envp_ptr, &mut got_perm_denied)?;
+            let err = self.maybe_script_exec(file.as_ptr(), shell_argv, envp_ptr);
+            return Err(io::Error::from_raw_os_error(err));
         } else {
+            // Redox does not use a default path; it returns an `ENOENT` error directly if the
+            // PATH environment variable was not found.
+            let paths = paths.unwrap_or(if cfg!(target_os = "redox") {
+                return Err(io::Error::from_raw_os_error(libc::ENOENT));
+            } else {
+                self.get_default_path().to_bytes()
+            });
             for path in paths.split(|b| *b == b':') {
                 let path_len = path.len();
 
@@ -438,12 +439,28 @@ impl Command {
 
                 // Try executing on path
                 libc::execve(buf.as_ptr().cast(), argv.as_ptr(), envp_ptr);
-                self.last_execvpe_errno(
+                let err = self.maybe_script_exec(
                     buf.as_ptr().cast(),
                     shell_argv.as_deref_mut(),
                     envp_ptr,
-                    &mut got_perm_denied,
-                )?;
+                );
+
+                match err {
+                    // Record that we got a 'Permission Denied' error in the event that if we
+                    // find no executable to use, we should report that there was a usable
+                    // executable but we were denied access to it.
+                    libc::EACCES => got_perm_denied = true,
+                    // Try the next path.
+                    libc::ENOENT
+                    | libc::ESTALE
+                    | libc::ENOTDIR
+                    | libc::ENODEV
+                    | libc::ETIMEDOUT => {}
+                    // Any other error returned by execve should be returned. For example,
+                    // ENAMETOOLONG is an error that is returned due to security risks on
+                    // executing the wrong program through setting a very long path
+                    _ => return Err(io::Error::from_raw_os_error(err)),
+                }
             }
         }
 

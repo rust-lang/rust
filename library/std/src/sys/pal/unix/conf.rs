@@ -15,8 +15,7 @@ pub fn confstr(
     key: crate::ffi::c_int,
     size_hint: Option<usize>,
 ) -> crate::io::Result<crate::ffi::CString> {
-    use alloc_crate::ffi::CString;
-
+    use crate::ffi::CString;
     use crate::io;
 
     let mut buf: Vec<u8> = Vec::with_capacity(0);
@@ -58,7 +57,6 @@ pub fn confstr(
     // initialized.
     unsafe {
         buf.set_len(bytes_needed_including_nul);
-        // Remove the NUL-terminator.
         let last_byte = buf.last();
         // ... and smoke-check that it *was* a NUL-terminator.
         assert_eq!(
@@ -67,8 +65,7 @@ pub fn confstr(
             "`confstr` provided a string which wasn't nul-terminated"
         );
     };
-    // SAFETY: From above, we have confirmed that the buffer
-    // contains a nul terminating byte.
+    // SAFETY: `confstr` only returns C string values
     Ok(unsafe { CString::from_vec_with_nul_unchecked(buf) })
 }
 
