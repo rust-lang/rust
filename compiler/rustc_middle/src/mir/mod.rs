@@ -25,6 +25,7 @@ use rustc_index::{Idx, IndexSlice, IndexVec};
 use rustc_macros::{StableHash, TyDecodable, TyEncodable, TypeFoldable, TypeVisitable};
 use rustc_serialize::{Decodable, Encodable};
 use rustc_span::{DUMMY_SP, Span, Spanned, Symbol, bug};
+use thin_vec::ThinVec;
 use tracing::{debug, trace};
 
 pub use self::query::*;
@@ -1317,7 +1318,7 @@ impl BasicBlock {
 #[non_exhaustive]
 pub struct BasicBlockData<'tcx> {
     /// List of statements in this block.
-    pub statements: Vec<Statement<'tcx>>,
+    pub statements: ThinVec<Statement<'tcx>>,
 
     /// All debuginfos happen before the statement.
     /// Put debuginfos here when the last statement is eliminated.
@@ -1335,11 +1336,11 @@ pub struct BasicBlockData<'tcx> {
 
 impl<'tcx> BasicBlockData<'tcx> {
     pub fn new(terminator: Terminator<'tcx>, is_cleanup: bool) -> BasicBlockData<'tcx> {
-        BasicBlockData::new_stmts(Vec::new(), terminator, is_cleanup)
+        BasicBlockData::new_stmts(ThinVec::new(), terminator, is_cleanup)
     }
 
     pub fn new_stmts(
-        statements: Vec<Statement<'tcx>>,
+        statements: ThinVec<Statement<'tcx>>,
         terminator: Terminator<'tcx>,
         is_cleanup: bool,
     ) -> BasicBlockData<'tcx> {
@@ -1710,7 +1711,7 @@ mod size_asserts {
 
     use super::*;
     // tidy-alphabetical-start
-    static_assert_size!(BasicBlockData<'_>, 136);
+    static_assert_size!(BasicBlockData<'_>, 120);
     static_assert_size!(LocalDecl<'_>, 40);
     static_assert_size!(SourceScopeData<'_>, 64);
     static_assert_size!(Statement<'_>, 40);

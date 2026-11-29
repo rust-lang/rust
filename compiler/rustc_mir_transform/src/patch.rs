@@ -1,4 +1,5 @@
 use rustc_data_structures::fx::FxHashMap;
+use rustc_data_structures::thin_vec::ThinVec;
 use rustc_index::Idx;
 use rustc_middle::mir::*;
 use rustc_middle::ty::Ty;
@@ -341,9 +342,9 @@ impl<'tcx> MirPatch<'tcx> {
 }
 
 fn merge<'tcx>(
-    xs: Vec<Statement<'tcx>>,
+    xs: ThinVec<Statement<'tcx>>,
     ys: Vec<(usize, Statement<'tcx>)>,
-    zs: &mut Vec<Statement<'tcx>>,
+    zs: &mut ThinVec<Statement<'tcx>>,
 ) {
     zs.reserve(xs.len() + ys.len());
     let mut xs = xs.into_iter().peekable();
