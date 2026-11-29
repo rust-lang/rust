@@ -1366,10 +1366,11 @@ make_backup = false
             semver::Version::parse(env!("CARGO_PKG_VERSION")).unwrap()
         }
 
-        #[nightly_only_test]
         #[test]
         fn test_required_version_default() {
             let config = Config::default();
+            // The default value is the current rustfmt version so it should
+            // always meet the version requirement
             assert!(config.version_meets_requirement());
         }
 
