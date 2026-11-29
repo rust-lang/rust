@@ -622,7 +622,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                         // 0o666 is the only mode we can faithfully represent on Windows -- readable
                         // and wirtable according to default settings. However, we'd lke to support
                         // `tempfile` which uses mode 0o600. We cannot actually realize that mode
-                        // with std APIs, so we gnore the group/other read/write bits. This risks
+                        // with std APIs, so we ignore the group/other read/write bits. This risks
                         // making the file accessible to too many users. We emit a warning when that
                         // happens, and we *do* document that Miri is not a secure execution
                         // environment. Hopefully users read that...
