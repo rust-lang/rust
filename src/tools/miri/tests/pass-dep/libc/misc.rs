@@ -1,5 +1,6 @@
 //@ignore-target: windows # only very limited libc on Windows
 //@compile-flags: -Zmiri-disable-isolation
+//@run-native
 
 use std::mem::transmute;
 
@@ -50,7 +51,11 @@ fn test_sigrt() {
     // "POSIX.1-2001 requires that an implementation support at least
     // _POSIX_RTSIG_MAX (8) real-time signals."
     assert!(min < max);
-    assert!(max - min >= 8)
+    assert!(max - min >= 8);
+
+    // Also call the internal symbols directly.
+    assert_eq!(min, unsafe { libc::__libc_current_sigrtmin() });
+    assert_eq!(max, unsafe { libc::__libc_current_sigrtmax() });
 }
 
 fn test_dlsym() {
