@@ -1729,18 +1729,6 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         &mut self,
         span: Span,
         scrutinee_span: Span,
-        start_block: BasicBlock,
-        candidates: &mut [&mut Candidate<'tcx>],
-    ) -> BasicBlock {
-        self.match_candidates_inner(span, scrutinee_span, start_block, candidates)
-    }
-
-    /// Construct the decision tree for `candidates`. Don't call this, call `match_candidates`
-    /// instead to reserve sufficient stack space.
-    fn match_candidates_inner(
-        &mut self,
-        span: Span,
-        scrutinee_span: Span,
         mut start_block: BasicBlock,
         candidates: &mut [&mut Candidate<'tcx>],
     ) -> BasicBlock {
