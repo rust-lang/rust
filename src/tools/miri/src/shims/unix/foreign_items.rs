@@ -617,6 +617,14 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(result, dest)?;
             }
 
+            "mkfifo" => {
+                let [path, mode] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*_, libc::mode_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.mkfifo(path, mode, dest)?;
+            }
+
             // Poll
             "poll" => {
                 let [fds, nfds, timeout] = &ecx.check_shim_sig(

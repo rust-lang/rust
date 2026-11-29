@@ -801,7 +801,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         );
         match f_or_d {
             Err(err) => ecx.set_errno_and_return_neg1_i32(err),
-            Ok(Either::Right(dir)) => {
+            Ok((Either::Right(dir), _file_type)) => {
                 // This means it cannot be a symlink, so `nofollow` is fine.
                 if writable {
                     // On Windows, opening a folder writable can succeed.
@@ -814,7 +814,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 };
                 interp_ok(Scalar::from_i32(fd))
             }
-            Ok(Either::Left(file)) => {
+            Ok((Either::Left(file), file_type)) => {
                 if want_directory {
                     return ecx.set_errno_and_return_neg1_i32(LibcError("ENOTDIR"));
                 }
@@ -827,9 +827,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     panic!("we should not get a symlink here");
                 }
 
-                let Some(fd) =
-                    ecx.machine.fds.insert_new(FileHandle { file, writable, readable, append })
-                else {
+                let Some(fd) = ecx.machine.fds.insert_new(FileHandle {
+                    file,
+                    file_type,
+                    writable,
+                    readable,
+                    append,
+                }) else {
                     return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
                 };
                 interp_ok(Scalar::from_i32(fd))
@@ -1213,8 +1217,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // The `_mask_op` parameter specifies the file information that the caller requested.
         // However, `statx` is allowed to return information that was not requested or to not
-        // return information that was requested. This `mask` represents the information we can
-        // actually provide for any target.
+        // return information that was requested.
+        // This `mask` represents the information we can actually provide for any target.
         let mut mask = ecx.eval_libc_u32("STATX_TYPE")
             | ecx.eval_libc_u32("STATX_MODE")
             | ecx.eval_libc_u32("STATX_SIZE");
@@ -2335,9 +2339,12 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             // See if we can create and open this file.
             let file = fopts.open(bytes_to_os_str(template_bytes)?);
             match file {
-                Ok(f) => {
+                Ok(file) => {
+                    let file_type =
+                        file.metadata().expect("just-opened file should have metadata").file_type();
                     let Some(fd) = ecx.machine.fds.insert_new(FileHandle {
-                        file: f,
+                        file,
+                        file_type,
                         writable: true,
                         readable: true,
                         append: false,
@@ -2362,6 +2369,45 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // We ran out of attempts to create the file, return an error.
         ecx.set_errno_and_return_neg1_i32(LibcError("EEXIST"))
+    }
+
+    fn mkfifo(
+        &mut self,
+        path: &OpTy<'tcx>,
+        mode: &OpTy<'tcx>,
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        let path = ecx.read_pointer(path)?;
+        let mode = ecx.read_int::<u32>(mode)?;
+
+        let path = ecx.read_path_from_c_str(path)?;
+
+        // Reject if isolation is enabled.
+        if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
+            ecx.reject_in_isolation("`mkfifo`", reject_with)?;
+            return ecx.set_errno_and_return_neg1(LibcError("EACCES"), dest);
+        }
+
+        let res: io::Result<()> = cfg_select! {
+            unix => {{
+                use std::os::unix::fs::{PermissionsExt, mkfifo};
+
+                mkfifo(path, fs::Permissions::from_mode(mode))
+            }}
+            _ => {{
+                // Wrapping in an `if` to avoid annoying "unreachable code" lint.
+                if true {
+                    let _unused = (mode, path);
+                    throw_unsup_format!("`mkfifo` is only supported on Unix hosts")
+                } else {
+                    Ok(())
+                }
+            }}
+        };
+
+        ecx.return_io_result_via_errno(res.map(|()| 0i32), dest)
     }
 
     /// Only supports null offset pointers, i.e. copying from and advancing the file positions.
@@ -2401,7 +2447,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let as_regular_file = |fd: DynFileDescriptionRef| {
             let file = fd.downcast::<FileHandle>()?;
             // Ensure we catch on-disk FIFOs and unix domain sockets.
-            file.file.metadata().is_ok_and(|metadata| metadata.is_file()).then_some(file)
+            file.file_type.is_file().then_some(file)
         };
         if is_dir(&fd_in) || is_dir(&fd_out) {
             return ecx.set_errno_and_return_neg1(LibcError("EISDIR"), dest);

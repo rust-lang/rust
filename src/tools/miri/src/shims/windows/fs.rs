@@ -292,7 +292,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     }
                     return interp_ok(Handle::Invalid);
                 }
-                Ok(Either::Right(dir)) => {
+                Ok((Either::Right(dir), _file_type)) => {
                     // BACKUP_SEMANTICS is how Windows calls the act of opening a directory handle.
                     if !attributes.contains(FileAttributes::BACKUP_SEMANTICS) {
                         ecx.set_last_error(IoError::WindowsError("ERROR_ACCESS_DENIED"))?;
@@ -308,7 +308,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     };
                     interp_ok(Handle::File(fd_num))
                 }
-                Ok(Either::Left(file)) => {
+                Ok((Either::Left(file), file_type)) => {
                     // CreateAlways | OpenAlways update the status code even on success.
                     if matches!(creation_disposition, CreateAlways | OpenAlways) && exists_already {
                         ecx.set_last_error(IoError::WindowsError("ERROR_ALREADY_EXISTS"))?;
@@ -316,6 +316,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
                     let Some(fd_num) = ecx.machine.fds.insert_new(FileHandle {
                         file,
+                        file_type,
                         writable: desired_write,
                         readable: desired_read,
                         append: false,
