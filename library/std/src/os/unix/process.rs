@@ -911,8 +911,10 @@ pub fn effective_gid() -> u32 {
     sys::process::getegid()
 }
 
-/// Returns the supplementary group IDs of the current process. These are additional group IDs that are used
-/// for permission checks when accessing files and other shared resources.
+/// Returns the supplementary group IDs of the current process.
+///
+/// Unix users and processes are member of a primary group, and an arbitrary number of additional groups referred to as "supplementary groups".
+/// This function returns the IDs of those supplementary groups that the current process is a member of.
 ///
 /// The list may be empty. Whether it includes the [effective group ID](effective_gid)
 /// depends on the platform.
