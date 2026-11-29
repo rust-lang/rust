@@ -989,24 +989,17 @@ make_backup = false
         assert_eq!(config.style_edition(), StyleEdition::Edition2027);
     }
 
-    #[stable_only_test]
     #[test]
-    fn test_as_not_nightly_channel() {
+    fn test_config_set_method_does_not_track_if_the_option_was_set_like_options_set_from_toml_are()
+    {
         let mut config = Config::default();
+        // start off by confirming that the option is unset.
         assert_eq!(config.was_set().unstable_features(), false);
-        config.set().unstable_features(true);
-        assert_eq!(config.was_set().unstable_features(), false);
-    }
-
-    #[nightly_only_test]
-    #[test]
-    fn test_as_nightly_channel() {
-        let mut config = Config::default();
         config.set().unstable_features(true);
         // When we don't set the config from toml or command line options it
         // doesn't get marked as set by the user.
         assert_eq!(config.was_set().unstable_features(), false);
-        config.set().unstable_features(true);
+        // However the option was set correctly.
         assert_eq!(config.unstable_features(), true);
     }
 
