@@ -582,8 +582,8 @@ fn rustfmt_allow_not_a_dir_errors() {
     assert_eq!(exit_code, 0);
 }
 
-// FIXME(cfg_select): ungate when `cfg_select!` formatting can be enabled on stable.
-#[nightly_only_test]
+// On nightly we'll try to parse `cfg_select! {}`, but on stable rustfmt won't
+// format macros with braces. This doesn't need a `#[nightly_only_test]` annotation.
 #[test]
 fn cfg_select_parser_recovery_ice_7087() {
     // See also https://github.com/rust-lang/rustfmt/issues/7087
