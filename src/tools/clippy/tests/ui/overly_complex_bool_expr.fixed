@@ -51,3 +51,14 @@ fn check_never_type() {
         _ = (return) || true;
     }
 }
+
+// #18012: If-let don't allow `||` in this position without brackets
+fn negated_bool_in_let_chain() {
+    let opt = Some(1);
+    let (a, b, c) = (true, false, true);
+
+    if let Some(_) = opt
+        && (a || b)
+    //~^ overly_complex_bool_expr
+    {}
+}

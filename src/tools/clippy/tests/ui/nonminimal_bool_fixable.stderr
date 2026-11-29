@@ -1,5 +1,5 @@
 error: this boolean expression can be simplified
-  --> tests/ui/nonminimal_bool_if_let.rs:8:12
+  --> tests/ui/nonminimal_bool_fixable.rs:9:12
    |
 LL |         && !(a && !b)
    |            ^^^^^^^^^^
@@ -13,7 +13,7 @@ LL +         && (!a || b)
    |
 
 error: this boolean expression can be simplified
-  --> tests/ui/nonminimal_bool_if_let.rs:12:8
+  --> tests/ui/nonminimal_bool_fixable.rs:13:8
    |
 LL |     if !(a && !b)
    |        ^^^^^^^^^^

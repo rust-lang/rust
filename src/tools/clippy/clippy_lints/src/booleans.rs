@@ -467,7 +467,7 @@ fn simplify_not(cx: &LateContext<'_>, curr_msrv: Msrv, expr: &Expr<'_>) -> Optio
     }
 }
 
-fn suggest(cx: &LateContext<'_>, msrv: Msrv, suggestion: &Bool, terminals: &[&Expr<'_>]) -> String {
+fn suggest(cx: &LateContext<'_>, msrv: Msrv, suggestion: &Bool, expr: &Expr<'_>, terminals: &[&Expr<'_>]) -> String {
     let mut suggest_context = SuggestContext {
         terminals,
         cx,
@@ -475,7 +475,15 @@ fn suggest(cx: &LateContext<'_>, msrv: Msrv, suggestion: &Bool, terminals: &[&Ex
         output: String::new(),
     };
     suggest_context.recurse(suggestion);
-    suggest_context.output
+
+    if matches!(suggestion, Bool::Or(_))
+        && let Some(p) = get_parent_expr(cx, expr)
+        && matches!(p.kind, ExprKind::Binary(op, _, _) if op.node == BinOpKind::And)
+    {
+        format!("({})", suggest_context.output)
+    } else {
+        suggest_context.output
+    }
 }
 
 fn simple_negate(b: Bool) -> Bool {
@@ -534,7 +542,6 @@ fn terminal_stats(b: &Bool) -> Stats {
 }
 
 impl<'tcx> NonminimalBoolVisitor<'_, 'tcx> {
-    #[expect(clippy::too_many_lines)]
     fn bool_expr(&self, e: &'tcx Expr<'_>) {
         let mut h2q = Hir2Qmm {
             terminals: Vec::new(),
@@ -585,7 +592,7 @@ impl<'tcx> NonminimalBoolVisitor<'_, 'tcx> {
                                 diag.span_suggestion(
                                     e.span,
                                     "it would look like the following",
-                                    suggest(self.cx, self.msrv, suggestion, &h2q.terminals),
+                                    suggest(self.cx, self.msrv, suggestion, e, &h2q.terminals),
                                     // nonminimal_bool can produce minimal but
                                     // not human readable expressions (#3141)
                                     Applicability::Unspecified,
@@ -638,14 +645,7 @@ impl<'tcx> NonminimalBoolVisitor<'_, 'tcx> {
                 nonminimal_bool_lint(
                     improvements
                         .into_iter()
-                        .map(|suggestion| {
-                            let sugg = suggest(self.cx, self.msrv, suggestion, &h2q.terminals);
-                            if in_let_chain(self.cx, e) {
-                                format!("({sugg})")
-                            } else {
-                                sugg
-                            }
-                        })
+                        .map(|suggestion| suggest(self.cx, self.msrv, suggestion, e, &h2q.terminals))
                         .collect(),
                 );
             }
@@ -684,9 +684,4 @@ fn implements_ord(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
     cx.tcx
         .get_diagnostic_item(sym::Ord)
         .is_some_and(|id| implements_trait(cx, ty, id, &[]))
-}
-
-fn in_let_chain(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
-    get_parent_expr(cx, expr)
-        .is_some_and(|p| matches!(p.kind, ExprKind::Binary(op, _, _) if op.node == BinOpKind::And) && has_let_expr(p))
 }
