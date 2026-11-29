@@ -211,7 +211,7 @@ use std::ops::ControlFlow;
 use rustc_attr_ir::InlineAttr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::FxIndexMap;
-use rustc_data_structures::sync::{Lock, par_for_each_in};
+use rustc_data_structures::sync::{Lock, is_dyn_thread_safe, par_for_each_in};
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_hir as hir;
 use rustc_hir::def::DefKind;
@@ -317,6 +317,10 @@ impl<'tcx> MonoItems<'tcx> {
 
     fn is_empty(&self) -> bool {
         self.items.is_empty()
+    }
+
+    fn len(&self) -> usize {
+        self.items.len()
     }
 
     fn push(&mut self, item: Spanned<MonoItem<'tcx>>) {
@@ -593,15 +597,37 @@ fn collect_items_rec<'tcx>(
     if mode == CollectionMode::MentionedItems {
         assert!(used_items.is_empty(), "'mentioned' collection should never encounter used items");
     } else {
-        for used_item in used_items {
-            collect_items_rec(
-                tcx,
-                used_item,
-                state,
-                recursion_depths,
-                recursion_limit,
-                CollectionMode::UsedItems,
-            );
+        if is_dyn_thread_safe() && used_items.len() > 1 {
+            let used_items_vec: Vec<_> = used_items.into_iter().collect();
+            let next_depths: DefIdMap<usize> = recursion_depths
+                .items()
+                .filter_map(
+                    |(def_id, depth)| {
+                        if *depth > 0 { Some((*def_id, *depth)) } else { None }
+                    },
+                )
+                .collect();
+            par_for_each_in(&used_items_vec[..], |&used_item| {
+                collect_items_rec(
+                    tcx,
+                    used_item,
+                    state,
+                    &mut next_depths.clone(),
+                    recursion_limit,
+                    CollectionMode::UsedItems,
+                );
+            });
+        } else {
+            for used_item in used_items {
+                collect_items_rec(
+                    tcx,
+                    used_item,
+                    state,
+                    recursion_depths,
+                    recursion_limit,
+                    CollectionMode::UsedItems,
+                );
+            }
         }
     }
 
