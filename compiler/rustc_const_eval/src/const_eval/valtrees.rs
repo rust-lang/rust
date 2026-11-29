@@ -17,6 +17,14 @@ use crate::interpret::{
     intern_const_alloc_recursive,
 };
 
+fn add_nodes<'tcx>(num_nodes: &mut usize, count: usize) -> Result<(), ValTreeCreationError<'tcx>> {
+    *num_nodes = num_nodes.saturating_add(count);
+    if *num_nodes > VALTREE_MAX_NODES {
+        return Err(ValTreeCreationError::NodesOverflow);
+    }
+    Ok(())
+}
+
 #[instrument(skip(ecx, visited, settled), level = "debug")]
 fn branches<'tcx>(
     ecx: &CompileTimeInterpCx<'tcx>,
@@ -25,19 +33,27 @@ fn branches<'tcx>(
     variant: Option<VariantIdx>,
     num_nodes: &mut usize,
     visited: &mut FxHashSet<MPlaceTy<'tcx>>,
-    settled: &mut FxHashMap<MPlaceTy<'tcx>, EvalToValTreeResult<'tcx>>,
+    settled: &mut FxHashMap<MPlaceTy<'tcx>, (ty::ValTree<'tcx>, usize)>,
 ) -> EvalToValTreeResult<'tcx> {
     let place = match variant {
-        Some(variant) => ecx.project_downcast(place, variant).unwrap(),
+        Some(variant) => ecx.project_downcast(place, variant).report_err()?,
         None => place.clone(),
     };
     debug!(?place);
 
-    let mut branches = Vec::with_capacity(field_count + variant.is_some() as usize);
+    add_nodes(num_nodes, 1)?;
+
+    let total_branches = field_count + variant.is_some() as usize;
+    if total_branches > VALTREE_MAX_NODES.saturating_sub(*num_nodes) {
+        return Err(ValTreeCreationError::NodesOverflow);
+    }
+
+    let mut branches = Vec::with_capacity(total_branches);
 
     // For enums, we prepend their variant index before the variant's fields so we can figure out
     // the variant again when just seeing a valtree.
     if let Some(variant) = variant {
+        add_nodes(num_nodes, 1)?;
         branches.push(ty::Const::new_value(
             *ecx.tcx,
             ty::ValTree::from_scalar_int(*ecx.tcx, variant.as_u32().into()),
@@ -51,11 +67,6 @@ fn branches<'tcx>(
         branches.push(ty::Const::new_value(*ecx.tcx, valtree, field.layout.ty));
     }
 
-    // Have to account for ZSTs here
-    if branches.len() == 0 {
-        *num_nodes += 1;
-    }
-
     Ok(ty::ValTree::from_branches(*ecx.tcx, branches))
 }
 
@@ -65,13 +76,21 @@ fn slice_branches<'tcx>(
     place: &MPlaceTy<'tcx>,
     num_nodes: &mut usize,
     visited: &mut FxHashSet<MPlaceTy<'tcx>>,
-    settled: &mut FxHashMap<MPlaceTy<'tcx>, EvalToValTreeResult<'tcx>>,
+    settled: &mut FxHashMap<MPlaceTy<'tcx>, (ty::ValTree<'tcx>, usize)>,
 ) -> EvalToValTreeResult<'tcx> {
-    let n = place.len(ecx).unwrap_or_else(|_| panic!("expected to use len of place {place:?}"));
+    let n = place.len(ecx).report_err()?;
+
+    add_nodes(num_nodes, 1)?;
+
+    // Each element produces at least one node, so check the remaining budget
+    // before allocating or casting `n` to `usize`.
+    if n > VALTREE_MAX_NODES.saturating_sub(*num_nodes) as u64 {
+        return Err(ValTreeCreationError::NodesOverflow);
+    }
 
     let mut elems = Vec::with_capacity(n as usize);
     for i in 0..n {
-        let place_elem = ecx.project_index(place, i).unwrap();
+        let place_elem = ecx.project_index(place, i).report_err()?;
         let valtree = const_to_valtree_inner(ecx, &place_elem, num_nodes, visited, settled)?;
         elems.push(ty::Const::new_value(*ecx.tcx, valtree, place_elem.layout.ty));
     }
@@ -85,14 +104,15 @@ fn const_to_valtree_inner<'tcx>(
     place: &MPlaceTy<'tcx>,
     num_nodes: &mut usize,
     visited: &mut FxHashSet<MPlaceTy<'tcx>>,
-    settled: &mut FxHashMap<MPlaceTy<'tcx>, EvalToValTreeResult<'tcx>>,
+    settled: &mut FxHashMap<MPlaceTy<'tcx>, (ty::ValTree<'tcx>, usize)>,
 ) -> EvalToValTreeResult<'tcx> {
     let tcx = *ecx.tcx;
     let ty = place.layout.ty;
     debug!("ty kind: {:?}", ty.kind());
 
-    if let Some(&result) = settled.get(place) {
-        return result;
+    if let Some(&(valtree, subtree_nodes)) = settled.get(place) {
+        add_nodes(num_nodes, subtree_nodes)?;
+        return Ok(valtree);
     }
 
     if visited.contains(place) {
@@ -103,17 +123,18 @@ fn const_to_valtree_inner<'tcx>(
         return Err(ValTreeCreationError::NodesOverflow);
     }
 
+    let prev_nodes = *num_nodes;
     visited.insert(place.clone());
 
     let result = match ty.kind() {
         ty::FnDef(..) => {
-            *num_nodes += 1;
+            add_nodes(num_nodes, 1)?;
             Ok(ty::ValTree::zst(tcx))
         }
         ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Float(_) | ty::Char => {
             let val = ecx.read_immediate(place).report_err()?;
-            let val = val.to_scalar_int().unwrap();
-            *num_nodes += 1;
+            let val = val.to_scalar_int().report_err()?;
+            add_nodes(num_nodes, 1)?;
 
             Ok(ty::ValTree::from_scalar_int(tcx, val))
         }
@@ -142,7 +163,10 @@ fn const_to_valtree_inner<'tcx>(
                 // We are in the CTFE machine, so ptr-to-int casts will fail.
                 // This can only be `Ok` if `val` already is an integer.
                 match val.try_to_scalar_int() {
-                    Ok(val) => Ok(ty::ValTree::from_scalar_int(tcx, val)),
+                    Ok(val) => {
+                        add_nodes(num_nodes, 1)?;
+                        Ok(ty::ValTree::from_scalar_int(tcx, val))
+                    }
                     Err(_) => Err(ValTreeCreationError::NonSupportedType(ty)),
                 }
             }
@@ -214,7 +238,11 @@ fn const_to_valtree_inner<'tcx>(
     };
 
     visited.remove(place);
-    settled.insert(place.clone(), result);
+    if let Ok(valtree) = result {
+        let subtree_nodes = *num_nodes - prev_nodes;
+        debug_assert!(subtree_nodes >= 1);
+        settled.insert(place.clone(), (valtree, subtree_nodes));
+    }
     result
 }
 

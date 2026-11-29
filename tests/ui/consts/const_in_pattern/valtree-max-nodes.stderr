@@ -1,0 +1,80 @@
+error: maximum number of nodes exceeded in constant HUGE_ZST_ARRAY
+  --> $DIR/valtree-max-nodes.rs:66:12
+   |
+LL |     if let HUGE_ZST_ARRAY = x {}
+   |            ^^^^^^^^^^^^^^
+
+error: maximum number of nodes exceeded in constant HUGE_ZST_SLICE
+  --> $DIR/valtree-max-nodes.rs:71:12
+   |
+LL |     if let HUGE_ZST_SLICE = x {}
+   |            ^^^^^^^^^^^^^^
+
+error: maximum number of nodes exceeded in constant OVER_ZST_ARRAY
+  --> $DIR/valtree-max-nodes.rs:76:12
+   |
+LL |     if let OVER_ZST_ARRAY = x {}
+   |            ^^^^^^^^^^^^^^
+
+error: maximum number of nodes exceeded in constant OVER_REF_ARRAY
+  --> $DIR/valtree-max-nodes.rs:81:12
+   |
+LL |     if let OVER_REF_ARRAY = x {}
+   |            ^^^^^^^^^^^^^^
+
+error: maximum number of nodes exceeded in constant OVER_EMPTY_ARRAY
+  --> $DIR/valtree-max-nodes.rs:86:12
+   |
+LL |     if let OVER_EMPTY_ARRAY = x {}
+   |            ^^^^^^^^^^^^^^^^
+
+error: maximum number of nodes exceeded in constant OVER_RAW_PTR_ARRAY
+  --> $DIR/valtree-max-nodes.rs:91:12
+   |
+LL |     if let OVER_RAW_PTR_ARRAY = x {}
+   |            ^^^^^^^^^^^^^^^^^^
+
+error: maximum number of nodes exceeded in constant OVER_UNIT_ENUM_ARRAY
+  --> $DIR/valtree-max-nodes.rs:96:12
+   |
+LL |     if let OVER_UNIT_ENUM_ARRAY = x {}
+   |            ^^^^^^^^^^^^^^^^^^^^
+
+error: maximum number of nodes exceeded in constant OVER_DAG
+  --> $DIR/valtree-max-nodes.rs:101:12
+   |
+LL |     if let OVER_DAG = x {}
+   |            ^^^^^^^^
+
+error: maximum number of nodes exceeded in constant OVER_NESTED_ZST_REF
+  --> $DIR/valtree-max-nodes.rs:106:12
+   |
+LL |     if let OVER_NESTED_ZST_REF = x {}
+   |            ^^^^^^^^^^^^^^^^^^^
+
+error: maximum number of nodes exceeded in constant OVER_NESTED_EMPTY_REF
+  --> $DIR/valtree-max-nodes.rs:111:12
+   |
+LL |     if let OVER_NESTED_EMPTY_REF = x {}
+   |            ^^^^^^^^^^^^^^^^^^^^^
+
+error: maximum number of nodes exceeded in constant OVER_NESTED_RAW_PTR_REF
+  --> $DIR/valtree-max-nodes.rs:116:12
+   |
+LL |     if let OVER_NESTED_RAW_PTR_REF = x {}
+   |            ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: maximum number of nodes exceeded in constant OVER_NESTED_UNIT_ENUM_REF
+  --> $DIR/valtree-max-nodes.rs:121:12
+   |
+LL |     if let OVER_NESTED_UNIT_ENUM_REF = x {}
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: maximum number of nodes exceeded in constant OVER_NESTED_WRAPPER
+  --> $DIR/valtree-max-nodes.rs:126:12
+   |
+LL |     if let OVER_NESTED_WRAPPER = x {}
+   |            ^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 13 previous errors
+
