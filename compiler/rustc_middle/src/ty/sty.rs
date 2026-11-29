@@ -16,10 +16,7 @@ use rustc_data_structures::intern::Interned;
 use rustc_errors::{ErrorGuaranteed, MultiSpan};
 use rustc_hir as hir;
 use rustc_hir::def_id::DefId;
-use rustc_macros::{
-    Decodable_NoContext, Encodable_NoContext, StableHash, TyDecodable, TyEncodable, TypeFoldable,
-    extension,
-};
+use rustc_macros::{StableHash, TyDecodable, TyEncodable, TypeFoldable, extension};
 use rustc_span::{DUMMY_SP, Span, Symbol, bug, kw, sym};
 use rustc_type_ir::TyKind::*;
 use rustc_type_ir::solve::SizedTraitKind;
@@ -368,16 +365,17 @@ impl ParamConst {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, StableHash)]
-pub struct ParamLayout<'tcx>(pub Interned<'tcx, ParamLayoutData>);
+pub struct ParamLayout<'tcx>(pub Interned<'tcx, ParamLayoutData<'tcx>>);
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, StableHash, Encodable_NoContext, Decodable_NoContext)]
-pub struct ParamLayoutData {
+#[derive(Clone, Debug, PartialEq, Eq, Hash, StableHash, TyEncodable, TyDecodable)]
+pub struct ParamLayoutData<'tcx> {
     pub backend_repr: BackendRepr,
     pub largest_niche: Option<Niche>,
     pub align: Align,
     pub size: Size,
     // FIXME: do we need this? can we skip it somehow?
     pub trivial_abi: bool,
+    pub discr_ty: Ty<'tcx>,
 }
 
 /// Constructors for `Ty`
@@ -1769,8 +1767,9 @@ impl<'tcx> Ty<'tcx> {
         match self.kind() {
             ty::Adt(adt, _) if adt.is_enum() => adt.repr().discr_type().to_ty(tcx),
             ty::Coroutine(_, args) => args.as_coroutine().discr_ty(tcx),
+            ty::Erased(_, layout) => layout.0.0.discr_ty,
 
-            ty::Param(_) | ty::Erased(..) | ty::Alias(..) | ty::Infer(ty::TyVar(_)) => {
+            ty::Param(_) | ty::Alias(..) | ty::Infer(ty::TyVar(_)) => {
                 let assoc_items = tcx.associated_item_def_ids(
                     tcx.require_lang_item(LangItem::DiscriminantKind, DUMMY_SP),
                 );

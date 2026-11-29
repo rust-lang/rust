@@ -1147,6 +1147,7 @@ fn assemble_candidates_from_impls<'cx, 'tcx>(
                         | ty::Coroutine(..)
                         | ty::CoroutineWitness(..)
                         | ty::Never
+                        | ty::Erased(..)
                         | ty::Tuple(..)
                         // Integers and floats always have `u8` as their discriminant.
                         | ty::Infer(ty::InferTy::IntVar(_) | ty::InferTy::FloatVar(..)) => true,
@@ -1157,7 +1158,6 @@ fn assemble_candidates_from_impls<'cx, 'tcx>(
                         // a known discriminant and may need to be normalized further or rely
                         // on param env for discriminant projections
                         ty::Param(_)
-                        | ty::Erased(..)
                         | ty::Alias(..)
                         | ty::Bound(..)
                         | ty::Placeholder(..)

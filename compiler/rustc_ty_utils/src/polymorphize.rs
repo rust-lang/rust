@@ -6,6 +6,7 @@ use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LocalDefId};
+use rustc_index::IndexVec;
 use rustc_middle::mir;
 use rustc_middle::mir::visit::Visitor;
 use rustc_middle::queries::Providers;
@@ -61,7 +62,7 @@ fn polymorphize_instance<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> I
                         // (causes issues with comparing layout inhabitedness w/ opsem inhabitedness)
                         && !layout.uninhabited
                     {
-                        let param_layout = make_param_layout(tcx, layout);
+                        let param_layout = make_param_layout(tcx, layout, ty.discriminant_ty(tcx));
                         let erased_ty =
                             tcx.mk_ty_from_kind(ty::Erased(Some(param_ty), param_layout));
                         erased_ty.into()
@@ -75,7 +76,11 @@ fn polymorphize_instance<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> I
     Instance { def: instance.def, args }
 }
 
-fn make_param_layout<'tcx>(tcx: TyCtxt<'tcx>, layout: Layout<'tcx>) -> ty::ParamLayout<'tcx> {
+fn make_param_layout<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    layout: Layout<'tcx>,
+    discr_ty: Ty<'tcx>,
+) -> ty::ParamLayout<'tcx> {
     let LayoutData {
         fields: _,
         variants: _,
@@ -95,11 +100,13 @@ fn make_param_layout<'tcx>(tcx: TyCtxt<'tcx>, layout: Layout<'tcx>) -> ty::Param
         align,
         size,
         trivial_abi,
+        discr_ty,
     })
 }
 
 struct PolyTaintBodyVisitor<'tcx> {
     tcx: TyCtxt<'tcx>,
+    local_decls: &'tcx IndexVec<mir::Local, mir::LocalDecl<'tcx>>,
     has_tainting_op: bool,
     mentions: FxIndexSet<LocalDefId>,
 }
@@ -118,6 +125,14 @@ impl<'tcx> Visitor<'tcx> for PolyTaintBodyVisitor<'tcx> {
                 if operand.has_param() {
                     // taint when a function that is generic or mentions a generic
                     // is coerced to a fnptr
+                    self.has_tainting_op = true;
+                }
+            }
+            mir::Rvalue::Discriminant(place) => {
+                if place.ty(self.local_decls, self.tcx).has_param() {
+                    // FIXME: this is overly conservative since we taint the whole function
+                    // rather than just the parameter. however, the goal is to not taint at all
+                    // and rather pass the discriminant value at runtime to support this read
                     self.has_tainting_op = true;
                 }
             }
@@ -198,8 +213,12 @@ fn compute_polymorphizable_fns<'tcx>(tcx: TyCtxt<'tcx>, _: LocalCrate) -> FxInde
     let mut mentioned_by = FxIndexMap::<LocalDefId, FxIndexSet<LocalDefId>>::default();
     for &def_id in &all_fns {
         let body = tcx.instance_mir(ty::InstanceKind::Item(def_id.into()));
-        let mut visitor =
-            PolyTaintBodyVisitor { tcx, has_tainting_op: false, mentions: FxIndexSet::default() };
+        let mut visitor = PolyTaintBodyVisitor {
+            tcx,
+            local_decls: &body.local_decls,
+            has_tainting_op: false,
+            mentions: FxIndexSet::default(),
+        };
         visitor.visit_body(body);
         if visitor.has_tainting_op || check_fn_sig_tainting(tcx, def_id).is_break() {
             tainted.insert(def_id);
