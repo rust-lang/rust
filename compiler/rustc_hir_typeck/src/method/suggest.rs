@@ -910,13 +910,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         item_kind: &str,
         source: SelfSource<'tcx>,
         unsatisfied_predicates: &UnsatisfiedPredicates<'tcx>,
-        static_candidates: &[CandidateSource],
-    ) -> Result<(bool, bool, bool, bool, SortedMap<OrdSpan, Vec<String>>), ()> {
-        let mut restrict_type_params = false;
-        let mut suggested_derive = false;
-        let mut unsatisfied_bounds = false;
-        let mut custom_span_label = !static_candidates.is_empty();
-        let mut bound_spans: SortedMap<OrdSpan, Vec<String>> = Default::default();
+    ) -> Result<UnsatisfiedPredicatesResult, ()> {
         let tcx = self.tcx;
 
         if item_ident.name == sym::count && self.is_slice_ty(rcvr_ty, span) {
@@ -983,19 +977,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 // `self.suggest_traits_to_import`, so we ignore the `unsatisfied_predicates`
                 // suggestions.
             } else {
-                self.handle_unsatisfied_predicates(
+                return Ok(self.handle_unsatisfied_predicates(
                     err,
                     rcvr_ty,
                     item_ident,
                     item_kind,
                     span,
                     unsatisfied_predicates,
-                    &mut restrict_type_params,
-                    &mut suggested_derive,
-                    &mut unsatisfied_bounds,
-                    &mut custom_span_label,
-                    &mut bound_spans,
-                );
+                ));
             }
         } else if let ty::Adt(def, targs) = rcvr_ty.kind()
             && let SelfSource::MethodCall(rcvr_expr) = source
@@ -1032,13 +1021,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 }
             }
         }
-        Ok((
-            restrict_type_params,
-            suggested_derive,
-            unsatisfied_bounds,
-            custom_span_label,
-            bound_spans,
-        ))
+
+        Ok(UnsatisfiedPredicatesResult::default())
     }
 
     fn suggest_surround_method_call(
@@ -1365,13 +1349,13 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             &no_match_data,
         );
 
-        let Ok((
+        let Ok(UnsatisfiedPredicatesResult {
             restrict_type_params,
             suggested_derive,
             unsatisfied_bounds,
             custom_span_label,
             bound_spans,
-        )) = self.suggest_unsatisfied_ty_or_trait(
+        }) = self.suggest_unsatisfied_ty_or_trait(
             &mut err,
             item_ident.span,
             rcvr_ty,
@@ -1379,7 +1363,6 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             item_kind,
             source,
             unsatisfied_predicates,
-            &static_candidates,
         )
         else {
             return err.emit_err();
@@ -1406,7 +1389,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             no_match_data,
             expected,
             should_label_not_found,
-            custom_span_label,
+            custom_span_label || !static_candidates.is_empty(),
         );
 
         self.suggest_unwrapping_inner_self(&mut err, source, rcvr_ty, item_ident);
@@ -1733,15 +1716,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         item_kind: &str,
         span: Span,
         unsatisfied_predicates: &UnsatisfiedPredicates<'tcx>,
-        restrict_type_params: &mut bool,
-        suggested_derive: &mut bool,
-        unsatisfied_bounds: &mut bool,
-        custom_span_label: &mut bool,
-        bound_spans: &mut SortedMap<OrdSpan, Vec<String>>,
-    ) {
+    ) -> UnsatisfiedPredicatesResult {
         let tcx = self.tcx;
         let rcvr_ty_str = self.tcx.short_string(rcvr_ty, err.long_ty_path());
         let mut type_params = FxIndexMap::default();
+
+        let mut result = UnsatisfiedPredicatesResult::default();
 
         // Pick out the list of unimplemented traits on the receiver.
         // This is used for custom error messages with the `#[rustc_on_unimplemented]` attribute.
@@ -1818,11 +1798,13 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 }
                 false
             };
+
         let mut bound_span_label = |self_ty: Ty<'_>, obligation: &str, quiet: &str| {
             let msg = format!("`{}`", if obligation.len() > 50 { quiet } else { obligation });
             match self_ty.kind() {
                 // Point at the type that couldn't satisfy the bound.
-                ty::Adt(def, _) => bound_spans
+                ty::Adt(def, _) => result
+                    .bound_spans
                     .get_mut_or_insert_default(OrdSpan(tcx.def_span(def.did())))
                     .push(msg),
                 // Point at the trait object that couldn't satisfy the bound.
@@ -1830,7 +1812,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     for pred in preds.iter() {
                         match pred.skip_binder() {
                             ty::ExistentialPredicate::Trait(tr) => {
-                                bound_spans
+                                result
+                                    .bound_spans
                                     .get_mut_or_insert_default(OrdSpan(tcx.def_span(tr.def_id)))
                                     .push(msg.clone());
                             }
@@ -1841,7 +1824,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 }
                 // Point at the closure that couldn't satisfy the bound.
                 ty::Closure(def_id, _) => {
-                    bound_spans
+                    result
+                        .bound_spans
                         .get_mut_or_insert_default(OrdSpan(tcx.def_span(*def_id)))
                         .push(format!("`{quiet}`"));
                 }
@@ -2112,7 +2096,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 span.push_span_label(sp, label);
             }
             err.span_note(span, msg);
-            *unsatisfied_bounds = true;
+            result.unsatisfied_bounds = true;
         }
 
         let mut suggested_bounds = UnordSet::default();
@@ -2160,7 +2144,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
         if !matches!(rcvr_ty.peel_refs().kind(), ty::Param(_)) {
             for ((span, add_where_or_comma), obligations) in type_params.into_iter() {
-                *restrict_type_params = true;
+                result.restrict_type_params = true;
                 // #74886: Sort here so that the output is always the same.
                 let obligations = obligations.into_sorted_stable_ord();
                 err.span_suggestion_verbose(
@@ -2214,7 +2198,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             });
             err.primary_message(primary_message);
             if let Some(label) = label {
-                *custom_span_label = true;
+                result.custom_span_label = true;
                 err.span_label(span, label);
             }
             if !bound_list.is_empty() {
@@ -2238,12 +2222,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 });
             }
 
-            *suggested_derive = self.suggest_derive(err, unsatisfied_predicates);
-            *unsatisfied_bounds = true;
+            result.suggested_derive = self.suggest_derive(err, unsatisfied_predicates);
+            result.unsatisfied_bounds = true;
         }
         if manually_impl {
             err.help("consider manually implementing the trait to avoid undesired bounds");
         }
+
+        result
     }
 
     /// If an appropriate error source is not found, check method chain for possible candidates
@@ -5163,4 +5149,13 @@ fn print_disambiguation_help<'tcx>(
             format!("{trait_ref}::")
         },
     )
+}
+
+#[derive(Default)]
+struct UnsatisfiedPredicatesResult {
+    restrict_type_params: bool,
+    suggested_derive: bool,
+    unsatisfied_bounds: bool,
+    custom_span_label: bool,
+    bound_spans: SortedMap<OrdSpan, Vec<String>>,
 }
