@@ -1708,21 +1708,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         }
     }
 
-    fn handle_unsatisfied_predicates(
+    fn find_unimplemented_traits(
         &self,
-        err: &mut Diag<'_>,
         rcvr_ty: Ty<'tcx>,
-        item_ident: Ident,
-        item_kind: &str,
-        span: Span,
         unsatisfied_predicates: &UnsatisfiedPredicates<'tcx>,
-    ) -> UnsatisfiedPredicatesResult {
-        let tcx = self.tcx;
-        let rcvr_ty_str = self.tcx.short_string(rcvr_ty, err.long_ty_path());
-        let mut type_params = FxIndexMap::default();
-
-        let mut result = UnsatisfiedPredicatesResult::default();
-
+    ) -> (FxIndexMap<DefId, (ty::PolyTraitClause<'tcx>, Obligation<'tcx, ty::Predicate<'tcx>>)>, bool)
+    {
         // Pick out the list of unimplemented traits on the receiver.
         // This is used for custom error messages with the `#[rustc_on_unimplemented]` attribute.
         let mut unimplemented_traits = FxIndexMap::default();
@@ -1765,110 +1756,98 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             }
         }
 
-        let mut collect_type_param_suggestions =
-            |self_ty: Ty<'tcx>, parent_pred: ty::Predicate<'tcx>, obligation: &str| {
-                // We don't care about regions here, so it's fine to skip the binder here.
-                if let (ty::Param(_), ty::PredicateKind::Clause(ty::ClauseKind::Trait(p))) =
-                    (self_ty.kind(), parent_pred.kind().skip_binder())
-                {
-                    let node = match p.trait_ref.self_ty().kind() {
-                        ty::Param(_) => {
-                            // Account for `fn` items like in `issue-35677.rs` to
-                            // suggest restricting its type params.
-                            Some(self.tcx.hir_node_by_def_id(self.body_def_id))
+        (unimplemented_traits, unimplemented_traits_only)
+    }
+
+    fn bound_span_label(
+        &self,
+        result: &mut UnsatisfiedPredicatesResult,
+        self_ty: Ty<'_>,
+        obligation: &str,
+        quiet: &str,
+    ) {
+        let msg = format!("`{}`", if obligation.len() > 50 { quiet } else { obligation });
+        match self_ty.kind() {
+            // Point at the type that couldn't satisfy the bound.
+            ty::Adt(def, _) => result
+                .bound_spans
+                .get_mut_or_insert_default(OrdSpan(self.tcx.def_span(def.did())))
+                .push(msg),
+            // Point at the trait object that couldn't satisfy the bound.
+            ty::Dynamic(preds, _) => {
+                for pred in preds.iter() {
+                    match pred.skip_binder() {
+                        ty::ExistentialPredicate::Trait(tr) => {
+                            result
+                                .bound_spans
+                                .get_mut_or_insert_default(OrdSpan(self.tcx.def_span(tr.def_id)))
+                                .push(msg.clone());
                         }
-                        ty::Adt(def, _) => {
-                            def.did().as_local().map(|def_id| self.tcx.hir_node_by_def_id(def_id))
-                        }
-                        _ => None,
-                    };
-                    if let Some(hir::Node::Item(hir::Item { kind, .. })) = node
-                        && let Some(g) = kind.generics()
-                    {
-                        let key = (
-                            g.tail_span_for_predicate_suggestion(),
-                            g.add_where_or_trailing_comma(),
-                        );
-                        type_params
-                            .entry(key)
-                            .or_insert_with(UnordSet::default)
-                            .insert(obligation.to_owned());
-                        return true;
+                        ty::ExistentialPredicate::Projection(_)
+                        | ty::ExistentialPredicate::AutoTrait(_) => {}
                     }
                 }
-                false
-            };
-
-        let mut bound_span_label = |self_ty: Ty<'_>, obligation: &str, quiet: &str| {
-            let msg = format!("`{}`", if obligation.len() > 50 { quiet } else { obligation });
-            match self_ty.kind() {
-                // Point at the type that couldn't satisfy the bound.
-                ty::Adt(def, _) => result
+            }
+            // Point at the closure that couldn't satisfy the bound.
+            ty::Closure(def_id, _) => {
+                result
                     .bound_spans
-                    .get_mut_or_insert_default(OrdSpan(tcx.def_span(def.did())))
-                    .push(msg),
-                // Point at the trait object that couldn't satisfy the bound.
-                ty::Dynamic(preds, _) => {
-                    for pred in preds.iter() {
-                        match pred.skip_binder() {
-                            ty::ExistentialPredicate::Trait(tr) => {
-                                result
-                                    .bound_spans
-                                    .get_mut_or_insert_default(OrdSpan(tcx.def_span(tr.def_id)))
-                                    .push(msg.clone());
-                            }
-                            ty::ExistentialPredicate::Projection(_)
-                            | ty::ExistentialPredicate::AutoTrait(_) => {}
-                        }
-                    }
-                }
-                // Point at the closure that couldn't satisfy the bound.
-                ty::Closure(def_id, _) => {
-                    result
-                        .bound_spans
-                        .get_mut_or_insert_default(OrdSpan(tcx.def_span(*def_id)))
-                        .push(format!("`{quiet}`"));
-                }
-                _ => {}
+                    .get_mut_or_insert_default(OrdSpan(self.tcx.def_span(*def_id)))
+                    .push(format!("`{quiet}`"));
             }
-        };
+            _ => {}
+        }
+    }
 
-        let mut format_pred = |pred: ty::Predicate<'tcx>| {
-            let bound_predicate = pred.kind();
-            match bound_predicate.skip_binder() {
-                ty::PredicateKind::Clause(ty::ClauseKind::Projection(pred)) => {
-                    let pred = bound_predicate.rebind(pred);
-                    // `<Foo as Iterator>::Item = String`.
-                    let projection_term = pred.skip_binder().projection_term;
-                    if !projection_term.kind.is_trait_projection() {
-                        return None;
-                    }
-
-                    let quiet_projection_term = projection_term
-                        .with_replaced_self_ty(tcx, Ty::new_var(tcx, ty::TyVid::ZERO));
-
-                    let term = pred.skip_binder().term;
-
-                    let obligation = format!("{projection_term} = {term}");
-                    let quiet =
-                        with_forced_trimmed_paths!(format!("{} = {}", quiet_projection_term, term));
-
-                    bound_span_label(projection_term.self_ty(), &obligation, &quiet);
-                    Some((obligation, projection_term.self_ty()))
+    fn format_pred(
+        &self,
+        result: &mut UnsatisfiedPredicatesResult,
+        pred: ty::Predicate<'tcx>,
+    ) -> Option<(String, Ty<'tcx>)> {
+        let bound_predicate = pred.kind();
+        match bound_predicate.skip_binder() {
+            ty::PredicateKind::Clause(ty::ClauseKind::Projection(pred)) => {
+                let pred = bound_predicate.rebind(pred);
+                // `<Foo as Iterator>::Item = String`.
+                let projection_term = pred.skip_binder().projection_term;
+                if !projection_term.kind.is_trait_projection() {
+                    return None;
                 }
-                ty::PredicateKind::Clause(ty::ClauseKind::Trait(poly_trait_ref)) => {
-                    let p = poly_trait_ref.trait_ref;
-                    let self_ty = p.self_ty();
-                    let path = p.print_only_trait_path();
-                    let obligation = format!("{self_ty}: {path}");
-                    let quiet = with_forced_trimmed_paths!(format!("_: {}", path));
-                    bound_span_label(self_ty, &obligation, &quiet);
-                    Some((obligation, self_ty))
-                }
-                _ => None,
+
+                let quiet_projection_term = projection_term
+                    .with_replaced_self_ty(self.tcx, Ty::new_var(self.tcx, ty::TyVid::ZERO));
+
+                let term = pred.skip_binder().term;
+
+                let obligation = format!("{projection_term} = {term}");
+                let quiet =
+                    with_forced_trimmed_paths!(format!("{} = {}", quiet_projection_term, term));
+
+                self.bound_span_label(result, projection_term.self_ty(), &obligation, &quiet);
+                Some((obligation, projection_term.self_ty()))
             }
-        };
+            ty::PredicateKind::Clause(ty::ClauseKind::Trait(poly_trait_ref)) => {
+                let p = poly_trait_ref.trait_ref;
+                let self_ty = p.self_ty();
+                let path = p.print_only_trait_path();
+                let obligation = format!("{self_ty}: {path}");
+                let quiet = with_forced_trimmed_paths!(format!("_: {}", path));
+                self.bound_span_label(result, self_ty, &obligation, &quiet);
+                Some((obligation, self_ty))
+            }
+            _ => None,
+        }
+    }
 
+    fn collect_spanned_predicates(
+        &self,
+        result: &mut UnsatisfiedPredicatesResult,
+        unsatisfied_predicates: &UnsatisfiedPredicates<'tcx>,
+        err: &mut Diag<'_>,
+        rcvr_ty: Ty<'tcx>,
+        rcvr_ty_str: &str,
+        item_ident: Ident,
+    ) -> (UnordSet<ty::Predicate<'tcx>>, bool) {
         // Find all the requirements that come from a local `impl` block.
         let mut skip_list: UnordSet<_> = Default::default();
         let mut spanned_predicates: FxIndexMap<Span, SpannedPredicate<'_>> = FxIndexMap::default();
@@ -1930,7 +1909,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     entry.primary_spans.insert(cause_span);
                     entry.span_labels.insert((cause_span, cause_msg));
                     entry.predicates.push(*p);
-                    skip_list.insert(p);
+                    skip_list.insert(*p);
                     manually_impl = true;
                 }
 
@@ -1965,9 +1944,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     }
                     if let Some(pred) = parent_p {
                         // Done to add the "doesn't satisfy" `span_label`.
-                        let _ = format_pred(*pred);
+                        let _ = self.format_pred(result, *pred);
                     }
-                    skip_list.insert(p);
+                    skip_list.insert(*p);
                     let entry = spanned_predicates.entry(self_ty.span).or_default();
                     entry.predicates.push(*p);
                     if cause_span != *item_span {
@@ -2008,7 +1987,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     | Node::TraitItem(hir::TraitItem { ident, .. })
                     | Node::ImplItem(hir::ImplItem { ident, .. })
                 ) => {
-                    skip_list.insert(p);
+                    skip_list.insert(*p);
                     let entry = spanned_predicates.entry(ident.span).or_default();
                     entry.primary_spans.insert(cause_span);
                     entry.span_labels.insert((ident.span, String::new()));
@@ -2026,6 +2005,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 }
             }
         }
+
         let mut spanned_predicates: Vec<_> = spanned_predicates.into_iter().collect();
         spanned_predicates.sort_by_key(|(span, _)| span.lo_hi());
         for (_, SpannedPredicate { primary_spans, span_labels, predicates }) in spanned_predicates {
@@ -2048,15 +2028,17 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     }
                 }
             }
+
             let has_ref_dupes = tracker.has_ref_dupes();
             let trait_def_ids = tracker.into_trait_def_ids();
             let mut preds: Vec<_> = predicates
                 .iter()
-                .filter_map(|pred| format_pred(*pred))
+                .filter_map(|pred| self.format_pred(result, *pred))
                 .map(|(p, _)| format!("`{p}`"))
                 .collect();
             preds.sort();
             preds.dedup();
+
             let availability_note = if all_trait_bounds_for_rcvr
                 && has_ref_dupes
                 && trait_def_ids.len() > 1
@@ -2064,14 +2046,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             {
                 let mut trait_names = trait_def_ids
                     .into_iter()
-                    .map(|def_id| format!("`{}`", tcx.def_path_str(def_id)))
+                    .map(|def_id| format!("`{}`", self.tcx.def_path_str(def_id)))
                     .collect::<Vec<_>>();
                 trait_names.sort();
                 listify(&trait_names, |name| name.to_string()).map(|traits| {
-                        format!(
-                            "for `{item_ident}` to be available, `{rcvr_ty_str}` must implement {traits}"
-                        )
-                    })
+                    format!(
+                        "for `{item_ident}` to be available, `{rcvr_ty_str}` must implement {traits}"
+                    )
+                })
             } else {
                 None
             };
@@ -2090,19 +2072,66 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             result.unsatisfied_bounds = true;
         }
 
+        (skip_list, manually_impl)
+    }
+
+    fn collect_type_param_suggestions(
+        &self,
+        type_params: &mut FxIndexMap<(Span, &'static str), UnordSet<String>>,
+        self_ty: Ty<'tcx>,
+        parent_pred: ty::Predicate<'tcx>,
+        obligation: &str,
+    ) -> bool {
+        // We don't care about regions here, so it's fine to skip the binder here.
+        let (ty::Param(_), ty::PredicateKind::Clause(ty::ClauseKind::Trait(p))) =
+            (self_ty.kind(), parent_pred.kind().skip_binder())
+        else {
+            return false;
+        };
+        let node = match p.trait_ref.self_ty().kind() {
+            ty::Param(_) => {
+                // Account for `fn` items like in `issue-35677.rs` to
+                // suggest restricting its type params.
+                Some(self.tcx.hir_node_by_def_id(self.body_def_id))
+            }
+            ty::Adt(def, _) => {
+                def.did().as_local().map(|def_id| self.tcx.hir_node_by_def_id(def_id))
+            }
+            _ => None,
+        };
+        if let Some(hir::Node::Item(hir::Item { kind, .. })) = node
+            && let Some(g) = kind.generics()
+        {
+            let key = (g.tail_span_for_predicate_suggestion(), g.add_where_or_trailing_comma());
+            type_params.entry(key).or_insert_with(UnordSet::default).insert(obligation.to_owned());
+            return true;
+        }
+
+        false
+    }
+
+    fn collect_unspanned_bounds(
+        &self,
+        err: &mut Diag<'_>,
+        result: &mut UnsatisfiedPredicatesResult,
+        rcvr_ty: Ty<'tcx>,
+        unsatisfied_predicates: &UnsatisfiedPredicates<'tcx>,
+        skip_list: &UnordSet<ty::Predicate<'tcx>>,
+    ) -> Vec<String> {
+        let mut type_params = FxIndexMap::default();
         let mut suggested_bounds = UnordSet::default();
         // The requirements that didn't have an `impl` span to show.
         let mut bound_list = unsatisfied_predicates
             .iter()
             .filter_map(|(pred, parent_pred, _cause)| {
                 let mut suggested = false;
-                format_pred(*pred).map(|(p, self_ty)| {
+                self.format_pred(result, *pred).map(|(p, self_ty)| {
                     if let Some(parent) = parent_pred
                         && suggested_bounds.contains(parent)
                     {
                         // We don't suggest `PartialEq` when we already suggest `Eq`.
                     } else if !suggested_bounds.contains(pred)
-                        && collect_type_param_suggestions(self_ty, *pred, &p)
+                        && self.collect_type_param_suggestions(&mut type_params, self_ty, *pred, &p)
                     {
                         suggested = true;
                         suggested_bounds.insert(pred);
@@ -2110,13 +2139,18 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     (
                         match parent_pred {
                             None => format!("`{p}`"),
-                            Some(parent_pred) => match format_pred(*parent_pred) {
+                            Some(parent_pred) => match self.format_pred(result, *parent_pred) {
                                 None => format!("`{p}`"),
                                 Some((parent_p, _)) => {
                                     if !suggested
                                         && !suggested_bounds.contains(pred)
                                         && !suggested_bounds.contains(parent_pred)
-                                        && collect_type_param_suggestions(self_ty, *parent_pred, &p)
+                                        && self.collect_type_param_suggestions(
+                                            &mut type_params,
+                                            self_ty,
+                                            *parent_pred,
+                                            &p,
+                                        )
                                     {
                                         suggested_bounds.insert(pred);
                                     }
@@ -2128,7 +2162,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     )
                 })
             })
-            .filter(|(_, pred)| !skip_list.contains(&pred))
+            .filter(|(_, pred)| !skip_list.contains(pred))
             .map(|(t, _)| t)
             .enumerate()
             .collect::<Vec<(usize, String)>>();
@@ -2142,7 +2176,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     span,
                     format!(
                         "consider restricting the type parameter{s} to satisfy the trait \
-                         bound{s}",
+                           bound{s}",
                         s = pluralize!(obligations.len())
                     ),
                     format!("{} {}", add_where_or_comma, obligations.join(", ")),
@@ -2155,9 +2189,43 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         bound_list.dedup_by(|(_, a), (_, b)| a == b); // #35677
         bound_list.sort_by_key(|(pos, _)| *pos); // Keep the original predicate order.
 
+        bound_list.into_iter().map(|(_, path)| path).collect()
+    }
+
+    fn handle_unsatisfied_predicates(
+        &self,
+        err: &mut Diag<'_>,
+        rcvr_ty: Ty<'tcx>,
+        item_ident: Ident,
+        item_kind: &str,
+        span: Span,
+        unsatisfied_predicates: &UnsatisfiedPredicates<'tcx>,
+    ) -> UnsatisfiedPredicatesResult {
+        let rcvr_ty_str = self.tcx.short_string(rcvr_ty, err.long_ty_path());
+        let mut result = UnsatisfiedPredicatesResult::default();
+
+        let (skip_list, manually_impl) = self.collect_spanned_predicates(
+            &mut result,
+            unsatisfied_predicates,
+            err,
+            rcvr_ty,
+            &rcvr_ty_str,
+            item_ident,
+        );
+
+        let bound_list = self.collect_unspanned_bounds(
+            err,
+            &mut result,
+            rcvr_ty,
+            unsatisfied_predicates,
+            &skip_list,
+        );
+
         if !bound_list.is_empty() || !skip_list.is_empty() {
-            let bound_list =
-                bound_list.into_iter().map(|(_, path)| path).collect::<Vec<_>>().join("\n");
+            let (unimplemented_traits, unimplemented_traits_only) =
+                self.find_unimplemented_traits(rcvr_ty, unsatisfied_predicates);
+
+            let bound_list = bound_list.join("\n");
             let actual_prefix = rcvr_ty.prefix_string(self.tcx);
             info!("unimplemented_traits.len() == {}", unimplemented_traits.len());
             let (primary_message, label, notes) = if unimplemented_traits.len() == 1
@@ -2181,9 +2249,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 (None, None, Vec::new())
             };
             let primary_message = primary_message.unwrap_or_else(|| {
-                let ty_str = self.tcx.short_string(rcvr_ty, err.long_ty_path());
                 format!(
-                    "the {item_kind} `{item_ident}` exists for {actual_prefix} `{ty_str}`, \
+                    "the {item_kind} `{item_ident}` exists for {actual_prefix} `{rcvr_ty_str}`, \
                      but its trait bounds were not satisfied"
                 )
             });
