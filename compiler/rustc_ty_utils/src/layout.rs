@@ -925,7 +925,7 @@ fn layout_of_param_layout<'tcx>(
     tcx: TyCtxt<'tcx>,
     param_layout: ty::ParamLayout<'tcx>,
 ) -> Layout<'tcx> {
-    let ty::ParamLayoutData { backend_repr, largest_niche, align, size, trivial_abi } =
+    let ty::ParamLayoutData { backend_repr, largest_niche, align, size, trivial_abi, discr_ty: _ } =
         *param_layout.0.0;
     tcx.mk_layout(LayoutData {
         fields: FieldsShape::Opaque,
