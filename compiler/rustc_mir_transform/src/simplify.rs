@@ -80,12 +80,16 @@ impl SimplifyCfg {
 }
 
 pub(super) fn simplify_cfg<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
-    if CfgSimplifier::new(tcx, body).simplify() {
-        // `simplify` returns that it changed something. We must invalidate the CFG caches as they
-        // are not consistent with the modified CFG any more.
-        body.basic_blocks.invalidate_cfg_cache();
+    if body.basic_blocks.len() == 1 {
+        body.basic_blocks.as_mut_preserves_cfg()[START_BLOCK].strip_nops();
+    } else {
+        if CfgSimplifier::new(tcx, body).simplify() {
+            // `simplify` returns that it changed something. We must invalidate the CFG caches as they
+            // are not consistent with the modified CFG any more.
+            body.basic_blocks.invalidate_cfg_cache();
+        }
+        remove_dead_blocks(body);
     }
-    remove_dead_blocks(body);
 
     // FIXME: Should probably be moved into some kind of pass manager
     body.basic_blocks.as_mut_preserves_cfg().shrink_to_fit();
