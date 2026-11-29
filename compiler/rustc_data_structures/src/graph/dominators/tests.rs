@@ -79,6 +79,18 @@ fn tests() {
             ],
         },
         TestCase {
+            name: "small path 0",
+            start: 0,
+            edges: &[(0, 1)],
+            immediate_dominators: &[(0, None), (1, Some(0))],
+        },
+        TestCase {
+            name: "small path 0-1",
+            start: 0,
+            edges: &[(0, 1), (1, 2)],
+            immediate_dominators: &[(0, None), (1, Some(0)), (2, Some(1))],
+        },
+        TestCase {
             name: "path 1-2-3",
             start: 1,
             edges: &[(1, 2), (2, 3)],
