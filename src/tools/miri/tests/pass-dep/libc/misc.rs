@@ -1,5 +1,6 @@
 //@ignore-target: windows # only very limited libc on Windows
 //@compile-flags: -Zmiri-disable-isolation
+//@run-native
 
 use std::mem::transmute;
 
