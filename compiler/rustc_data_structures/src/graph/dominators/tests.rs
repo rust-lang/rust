@@ -1,5 +1,6 @@
 use super::super::tests::TestGraph;
 use super::*;
+use crate::graph::DirectedGraph;
 
 struct TestCase {
     name: &'static str,
@@ -9,6 +10,19 @@ struct TestCase {
     edges: &'static [(usize, usize)],
     /// Partial list of expected immediate dominators: v -> immediate dominator of v
     immediate_dominators: &'static [(usize, Option<usize>)],
+}
+
+/// Implements `dominates` in terms of `immediate_dominator`.
+fn dominates(d: &Dominators<usize>, a: usize, mut b: usize) -> bool {
+    assert!(d.is_reachable(a));
+    assert!(d.is_reachable(b));
+    while a != b {
+        match d.immediate_dominator(b) {
+            None => return false,
+            Some(c) => b = c,
+        }
+    }
+    true
 }
 
 #[test]
@@ -102,6 +116,18 @@ fn tests() {
         // Verify immediate dominators.
         for (v, i) in test_case.immediate_dominators.iter().copied() {
             assert_eq!(d.immediate_dominator(v), i);
+        }
+        // Verify dominates query.
+        for a in 0..graph.num_nodes() {
+            if !d.is_reachable(a) {
+                continue;
+            }
+            for b in 0..graph.num_nodes() {
+                if !d.is_reachable(b) {
+                    continue;
+                }
+                assert_eq!(d.dominates(a, b), dominates(&d, a, b));
+            }
         }
     }
 }
