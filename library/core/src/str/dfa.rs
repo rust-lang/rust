@@ -7,6 +7,7 @@ use crate::ops::RangeInclusive;
 /// table.
 #[derive(Copy, Clone, Debug)]
 #[unstable(feature = "str_internals", issue = "none")]
+#[doc(hidden)]
 pub struct Utf8Dfa(u32);
 
 #[unstable(feature = "str_internals", issue = "none")]
