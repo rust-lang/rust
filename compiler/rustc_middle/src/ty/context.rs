@@ -442,7 +442,9 @@ impl<'tcx> CtxtInterners<'tcx> {
         param: Option<ty::ParamTy>,
         layout: ty::ParamLayout<'tcx>,
     ) -> Ty<'tcx> {
-        self.intern_ty(Erased(param, layout), || FlagComputation::for_erased(param, layout))
+        self.intern_ty(Erased(param, layout), || {
+            FlagComputation::for_flags(ty::TypeFlags::HAS_ERASED)
+        })
     }
 
     #[inline(never)]

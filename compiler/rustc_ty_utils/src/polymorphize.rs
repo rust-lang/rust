@@ -179,7 +179,7 @@ fn check_fn_sig_tainting<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> Control
         DefKind::Fn | DefKind::AssocFn => tcx.fn_sig(def_id),
         // FIXME: this will be no longer valid if closures ever have non-rustic ABIs
         // or (more likely) we check for other things in the PolyTaintSigVisitor
-        DefKind::Closure => return ControlFlow::Continue(()),
+        DefKind::Closure | DefKind::SyntheticCoroutineBody => return ControlFlow::Continue(()),
         kind => panic!("unexpected defkind {kind:?} for {def_id:?}"),
     };
     let mut visitor = PolyTaintSigVisitor { tcx };

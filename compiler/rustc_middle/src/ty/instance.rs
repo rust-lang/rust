@@ -1007,6 +1007,10 @@ impl<'tcx> Instance<'tcx> {
             }
 
             fn fold_ty(&mut self, t: Ty<'tcx>) -> Ty<'tcx> {
+                if !t.has_erased() {
+                    return t;
+                }
+
                 match *t.kind() {
                     ty::Erased(_, layout) => Ty::new_erased(self.tcx, None, layout),
                     _ => t.super_fold_with(self),
