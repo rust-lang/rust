@@ -185,7 +185,7 @@
 # Whether to enable llvm compilation warnings.
 #llvm.enable-warnings = false
 
-# Custom CMake defines to set when building LLVM.
+# Custom CMake defines to set when building LLVM and LLD.
 #llvm.build-config = {}
 
 # =============================================================================
