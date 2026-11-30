@@ -512,13 +512,11 @@ pub(crate) macro unsafe_impl_fd_asrefs {
     )*}
 }
 
+#[cfg(not(target_os = "trusty"))]
+unsafe_impl_fd_asrefs!(crate::fs::File);
+
 #[cfg(not(any(target_os = "qurt", target_os = "trusty")))]
-unsafe_impl_fd_asrefs!(
-    crate::fs::File,
-    crate::net::TcpStream,
-    crate::net::TcpListener,
-    crate::net::UdpSocket,
-);
+unsafe_impl_fd_asrefs!(crate::net::TcpStream, crate::net::TcpListener, crate::net::UdpSocket,);
 
 #[cfg(unix)]
 unsafe_impl_fd_asrefs!(io::PipeWriter, io::PipeReader);
