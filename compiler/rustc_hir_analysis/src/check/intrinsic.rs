@@ -509,7 +509,7 @@ pub(crate) fn check_intrinsic_type(
             tcx.types.u8,
         ),
 
-        sym::custom_global_alloc => (
+        sym::global_allocator_alloc => (
             0,
             0,
             vec![
@@ -521,7 +521,7 @@ pub(crate) fn check_intrinsic_type(
             Ty::new_mut_ptr(tcx, tcx.types.u8),
         ),
 
-        sym::custom_global_alloc_dealloc => (
+        sym::global_allocator_dealloc => (
             0,
             0,
             vec![Ty::new_mut_ptr(tcx, tcx.types.u8), tcx.types.usize, tcx.types.usize],
