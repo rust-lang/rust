@@ -1235,7 +1235,10 @@ impl<'a, 'tcx> AssignmentResult<'a, 'tcx> {
         let tcx = self.tcx;
 
         for (index, statements) in self.assignments.into_iter_enumerated() {
-            if statements.is_empty() {
+            // Only dead accesses are reported below. Most places have none, so skip them before
+            // doing any work for them, in particular before the `needs_drop` query behind
+            // `maybe_drop_guard`.
+            if statements.values().all(|access| access.live) {
                 continue;
             }
 
