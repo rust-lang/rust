@@ -111,6 +111,46 @@ help: consider cloning the value if the performance cost is acceptable
 LL |         let reference = cast(type_link, &string.clone());
    |                                                ++++++++
 
-error: aborting due to 6 previous errors
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/rpit-implied-outlives-type-link.rs:277:14
+   |
+LL |         let string = String::from("hello");
+   |             ------ binding `string` declared here
+...
+LL |         item.set(&string);
+   |                  ------- borrow of `string` occurs here
+...
+LL |         drop(string);
+   |              ^^^^^^ move out of `string` occurs here
+LL |
+LL |         println!("{reference}");
+   |                    --------- borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |         item.set(&string.clone());
+   |                         ++++++++
+
+error[E0505]: cannot move out of `string` because it is borrowed
+  --> $DIR/rpit-implied-outlives-type-link.rs:295:14
+   |
+LL |         let string = String::from("hello");
+   |             ------ binding `string` declared here
+...
+LL |         item.set(&string);
+   |                  ------- borrow of `string` occurs here
+...
+LL |         drop(string);
+   |              ^^^^^^ move out of `string` occurs here
+LL |
+LL |         println!("{reference}");
+   |                    --------- borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |         item.set(&string.clone());
+   |                         ++++++++
+
+error: aborting due to 8 previous errors
 
 For more information about this error, try `rustc --explain E0505`.
