@@ -894,6 +894,17 @@ struct PlaceInfo<Cx: PatCx> {
     is_scrutinee: bool,
 }
 
+/// The constructors relevant for a matrix column, split into smaller constructors so that each
+/// constructor in the column is a union of some of these split constructors.
+struct SplitColumnCtors<Cx: PatCx> {
+    /// A splitted list of constructors that cover the whole type, and such that each constructor in
+    /// the column is a union of some of these. This will be used to specialize the matrix. Also
+    /// records which rows cover each constructor.
+    split_ctors: SmallVec<[(Constructor<Cx>, RowSet); 1]>,
+    /// The constructors not found in the column, for reporting purposes.
+    missing_ctors: Vec<Constructor<Cx>>,
+}
+
 impl<Cx: PatCx> PlaceInfo<Cx> {
     /// Given a constructor for the current place, we return one `PlaceInfo` for each field of the
     /// constructor.
@@ -912,19 +923,12 @@ impl<Cx: PatCx> PlaceInfo<Cx> {
         })
     }
 
-    /// This analyzes a column of constructors corresponding to the current place. It returns a pair
-    /// `(split_ctors, missing_ctors)`.
-    ///
-    /// `split_ctors` is a splitted list of constructors that cover the whole type. This will be
-    /// used to specialize the matrix.
-    ///
-    /// `missing_ctors` is a list of the constructors not found in the column, for reporting
-    /// purposes.
+    /// This analyzes a column of constructors corresponding to the current place.
     fn split_column_ctors<'a>(
         &self,
         cx: &Cx,
         ctors: impl Iterator<Item = (RowId, &'a Constructor<Cx>)> + Clone,
-    ) -> Result<(SmallVec<[(Constructor<Cx>, RowSet); 1]>, Vec<Constructor<Cx>>), Cx::Error>
+    ) -> Result<SplitColumnCtors<Cx>, Cx::Error>
     where
         Cx: 'a,
     {
@@ -932,12 +936,18 @@ impl<Cx: PatCx> PlaceInfo<Cx> {
         if self.private_uninhabited {
             // Skip the whole column
             let covered_rows = ctors.map(|(i, _)| i).collect();
-            return Ok((smallvec![(Constructor::PrivateUninhabited, covered_rows)], vec![]));
+            return Ok(SplitColumnCtors {
+                split_ctors: smallvec![(Constructor::PrivateUninhabited, covered_rows)],
+                missing_ctors: vec![],
+            });
         }
 
         if ctors.clone().any(|(_, c)| matches!(c, Constructor::Or)) {
             // If any constructor is `Or`, we expand or-patterns.
-            return Ok((smallvec![(Constructor::Or, Default::default())], vec![]));
+            return Ok(SplitColumnCtors {
+                split_ctors: smallvec![(Constructor::Or, Default::default())],
+                missing_ctors: vec![],
+            });
         }
 
         let ctors_for_ty = cx.ctors_for_ty(&self.ty)?;
@@ -1002,7 +1012,7 @@ impl<Cx: PatCx> PlaceInfo<Cx> {
             missing_ctors = vec![Constructor::NonExhaustive];
         }
 
-        Ok((split_ctors, missing_ctors))
+        Ok(SplitColumnCtors { split_ctors, missing_ctors })
     }
 }
 
@@ -1747,7 +1757,8 @@ fn compute_exhaustiveness_and_usefulness<'a, 'p, Cx: PatCx>(
 
     // Analyze the constructors present in this column.
     let ctors = matrix.heads_indexed().map(|(i, p)| (i, p.ctor()));
-    let (split_ctors, missing_ctors) = place.split_column_ctors(mcx.tycx, ctors)?;
+    let SplitColumnCtors { split_ctors, missing_ctors } =
+        place.split_column_ctors(mcx.tycx, ctors)?;
 
     let ty = &place.ty.clone(); // Clone it out so we can mutate `matrix` later.
     let pcx = &PlaceCtxt { cx: mcx.tycx, ty };
