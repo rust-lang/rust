@@ -19,6 +19,7 @@ use rustc_codegen_ssa::base::maybe_create_entry_wrapper;
 use rustc_codegen_ssa::mono_item::MonoItemExt;
 use rustc_codegen_ssa::traits::*;
 use rustc_data_structures::small_c_str::SmallCStr;
+use rustc_hir::def::DefKind;
 use rustc_middle::dep_graph;
 use rustc_middle::middle::codegen_fn_attrs::{CodegenFnAttrs, SanitizerFnAttrs};
 use rustc_middle::mono::Visibility;
@@ -126,6 +127,20 @@ pub(crate) fn compile_codegen_unit(
             // ... and now that we have everything pre-defined, fill out those definitions.
             for &(mono_item, item_data) in &mono_items {
                 mono_item.define::<Builder<'_, '_, '_>>(&mut cx, cgu_name.as_str(), item_data);
+            }
+
+            // Collect constants in the crate and emit debuginfo for them
+            if cgu.is_primary() && tcx.sess.opts.debuginfo == DebugInfo::Full {
+                for def_id in tcx
+                    .hir_free_items()
+                    .filter(|i| {
+                        tcx.def_kind(i.owner_id) == DefKind::Const
+                            && !tcx.generics_of(i.owner_id).own_requires_monomorphization()
+                    })
+                    .map(|i| i.owner_id.to_def_id())
+                {
+                    cx.codegen_const(def_id)
+                }
             }
 
             // If this codegen unit contains the main function, also create the
