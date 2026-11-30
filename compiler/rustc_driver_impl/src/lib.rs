@@ -301,6 +301,9 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
             return;
         }
 
+        // We declare these beforehand becuse they're needed after TyCtxt has been dropped
+        let mut crate_hash = None;
+
         let linker = create_and_enter_global_ctxt(compiler, krate, |tcx| {
             // Make sure name resolution and macro expansion is run.
             let _ = tcx.resolver_for_lowering();
@@ -335,6 +338,7 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
             }
 
             let metadata = passes::finish_and_emit_metadata(tcx);
+            crate_hash = Some(tcx.crate_hash(LOCAL_CRATE));
 
             if !output_types.needs_codegen() {
                 // We have already emitted metadata earlier.
@@ -352,10 +356,30 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
             Some(linker)
         });
 
-        // Linking is done outside the `compiler.enter()` so that the
-        // `GlobalCtxt` within `Queries` can be freed as early as possible.
-        if let (Some(linker), incr_comp_session) = linker {
-            linker.link(sess, incr_comp_session, codegen_backend);
+        match linker {
+            (Some(linker), incr_comp_session) => {
+                // Linking is done outside the `compiler.enter()` so that the
+                // `GlobalCtxt` within `Queries` can be freed as early as possible.
+                linker.link(sess, incr_comp_session, codegen_backend);
+            }
+            (None, incr_comp_session) => {
+                // We exited early, finish incremental session just before exiting,
+                if !sess.opts.output_types.needs_codegen() {
+                    if sess.opts.incremental.is_some()
+                        && let Some(crate_hash) = crate_hash
+                        && let Some(incr_comp_session) = incr_comp_session
+                    {
+                        {
+                            rustc_incremental::finalize_session_directory(
+                                sess,
+                                incr_comp_session,
+                                // The svh is always produced when incr. comp. is enabled.
+                                crate_hash,
+                            );
+                        }
+                    }
+                }
+            }
         }
     })
 }
