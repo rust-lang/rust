@@ -234,7 +234,8 @@ pub fn codegen_mir<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     let start_llbb = Bx::append_block(cx, llfn, "start");
     let mut start_bx = Bx::build(cx, start_llbb);
 
-    if mir::traversal::mono_reachable(&mir, tcx, instance).any(|(bb, block)| {
+    let arena = Bump::new();
+    if mir::traversal::mono_reachable(&mir, tcx, instance, &arena).any(|(bb, block)| {
         (block.is_cleanup && !nop_landing_pads.contains(bb))
             || matches!(block.terminator.unwind(), Some(mir::UnwindAction::Terminate(_)))
     }) {
@@ -244,7 +245,6 @@ pub fn codegen_mir<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     let cleanup_kinds = base::wants_new_eh_instructions(&tcx.sess.target)
         .then(|| analyze::cleanup_kinds(&mir, &nop_landing_pads));
 
-    let arena = Bump::new();
     let mut cached_llbbs: IndexVec<mir::BasicBlock, CachedLlbb<Bx::BasicBlock>, _> =
         IndexVec::new_in(&arena);
     mir.basic_blocks
@@ -290,7 +290,8 @@ pub fn codegen_mir<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
 
     // `traversal_order` initially contains every block reachable through `mono_successors`. This
     // is an overestimate of the blocks that are actually reachable in practice.
-    let mut traversal_order = traversal::mono_reachable_reverse_postorder(mir, tcx, instance);
+    let mut traversal_order =
+        traversal::mono_reachable_reverse_postorder(mir, tcx, instance, &arena);
 
     // Filter out blocks that won't be codegen'd because of nop_landing_pads optimization.
     // FIXME: We might want to integrate the nop_landing_pads analysis into mono reachability.
@@ -299,8 +300,9 @@ pub fn codegen_mir<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     // We filter here in advance because `non_ssa_locals` benefits from a smaller
     // `traversal_order`.
     let in_traversal_order = {
-        let mut reachable = DenseBitSet::new_empty(mir.basic_blocks.len());
-        let mut to_visit = vec![mir::START_BLOCK];
+        let mut reachable = DenseBitSet::new_empty_in(mir.basic_blocks.len(), &arena);
+        let mut to_visit = Vec::with_capacity_in(1, &arena);
+        to_visit.push(mir::START_BLOCK);
         while let Some(next) = to_visit.pop() {
             if !reachable.insert(next) {
                 continue;

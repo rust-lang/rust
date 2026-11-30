@@ -4451,6 +4451,7 @@ name = "rustc_middle"
 version = "0.0.0"
 dependencies = [
  "bitflags",
+ "bumpalo",
  "either",
  "gsgdt",
  "parking_lot",
@@ -4559,6 +4560,7 @@ dependencies = [
 name = "rustc_monomorphize"
 version = "0.0.0"
 dependencies = [
+ "bumpalo",
  "rustc_abi",
  "rustc_ast",
  "rustc_attr_ir",
