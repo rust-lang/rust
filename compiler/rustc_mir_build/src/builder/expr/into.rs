@@ -984,8 +984,10 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         let source_info = this.source_info(expr_span);
 
         // 1: Get the future operand
-        let awaitee = unpack!(block = this.as_place(block, value));
-        this.schedule_drop_storage_value(source_info.span, this.local_scope(), awaitee.local);
+        let awaitee_local = unpack!(
+            block = this.as_temp(block, this.local_temp_lifetime(), value, Mutability::Mut)
+        );
+        let awaitee = Place::from(awaitee_local);
 
         // Note that the name of this binding must not be changed to something else because
         // debuggers and debugger extensions expect it to be called `__awaitee`. They use
