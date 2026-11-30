@@ -80,12 +80,16 @@ impl SimplifyCfg {
 }
 
 pub(super) fn simplify_cfg<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
-    if CfgSimplifier::new(tcx, body).simplify() {
-        // `simplify` returns that it changed something. We must invalidate the CFG caches as they
-        // are not consistent with the modified CFG any more.
-        body.basic_blocks.invalidate_cfg_cache();
+    if body.basic_blocks.len() == 1 {
+        body.basic_blocks.as_mut_preserves_cfg()[START_BLOCK].strip_nops();
+    } else {
+        if CfgSimplifier::new(tcx, body).simplify() {
+            // `simplify` returns that it changed something. We must invalidate the CFG caches as they
+            // are not consistent with the modified CFG any more.
+            body.basic_blocks.invalidate_cfg_cache();
+        }
+        remove_dead_blocks(body);
     }
-    remove_dead_blocks(body);
 
     // FIXME: Should probably be moved into some kind of pass manager
     body.basic_blocks.as_mut_preserves_cfg().shrink_to_fit();
@@ -206,15 +210,19 @@ impl<'a, 'tcx> CfgSimplifier<'a, 'tcx> {
     }
 
     /// Replaces the terminator of a basic block with a dummy value.
+    #[inline]
     fn take_terminator(&mut self, bb: BasicBlock) -> Option<Terminator<'tcx>> {
         if has_dummy_terminator(&self.basic_blocks[bb]) {
             return None;
         }
-        let dummy_terminator = Terminator {
-            source_info: SourceInfo { span: DUMMY_SP, scope: SourceScope::ZERO },
-            kind: TerminatorKind::Goto { target: BasicBlock::MAX, loop_hint_attrs: ThinVec::new() },
-        };
-        Some(std::mem::replace(&mut self.basic_blocks[bb].terminator, dummy_terminator))
+        let terminator = &mut self.basic_blocks[bb].terminator;
+
+        let dummy_kind =
+            TerminatorKind::Goto { target: BasicBlock::MAX, loop_hint_attrs: ThinVec::new() };
+        Some(Terminator {
+            source_info: terminator.source_info,
+            kind: std::mem::replace(&mut terminator.kind, dummy_kind),
+        })
     }
 
     /// This function will return `None` if
@@ -360,12 +368,9 @@ pub(super) fn simplify_duplicate_switch_targets(terminator: &mut Terminator<'_>)
 
 pub(super) fn remove_dead_blocks(body: &mut Body<'_>) {
     let should_deduplicate_unreachable = |bbdata: &BasicBlockData<'_>| {
-        // CfgSimplifier::simplify leaves behind some unreachable basic blocks with
-        // dummy terminator. Those blocks will be deleted by remove_dead_blocks, but we run just
-        // before then so we need to handle missing terminators.
-        // We also need to prevent confusing cleanup and non-cleanup blocks. In practice we
+        // We need to prevent confusing cleanup and non-cleanup blocks. In practice, we
         // don't emit empty unreachable cleanup blocks, so this simple check suffices.
-        !has_dummy_terminator(bbdata) && bbdata.is_empty_unreachable() && !bbdata.is_cleanup
+        bbdata.is_empty_unreachable() && !bbdata.is_cleanup
     };
 
     let reachable = traversal::reachable_as_bitset(body);
@@ -424,6 +429,7 @@ pub(super) fn remove_dead_blocks(body: &mut Body<'_>) {
     }
 }
 
+#[inline]
 fn has_dummy_terminator(bbdata: &BasicBlockData<'_>) -> bool {
     match bbdata.terminator.kind {
         TerminatorKind::Goto { target, .. } => target == BasicBlock::MAX,
