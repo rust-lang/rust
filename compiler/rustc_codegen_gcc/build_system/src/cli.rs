@@ -132,6 +132,9 @@ impl<O: Default + 'static> ArgsHandler<O> {
         self
     }
 
+    /// Adds a callback which receives the arguments iterator, allowing to handle more than one at
+    /// once. For example, `--` option takes all following arguments, this can be handled with this
+    /// method.
     pub fn with_multi<F: Fn(&mut O, &mut dyn Iterator<Item = String>) + 'static>(
         mut self,
         name: &'static str,
@@ -156,9 +159,9 @@ impl<O: Default + 'static> ArgsHandler<O> {
         }
     }
 
-    /// Handles the first argument that matches no registered option: `callback` gets it as first
-    /// argument alongside the remaining arguments iterator. (`y.sh cargo` forwards all arguments
-    /// to the subcommand for example).
+    /// Adds a callback to the first argument that matches no registered option: `callback` gets it
+    /// as first argument alongside the remaining arguments iterator. (`y.sh cargo` forwards all
+    /// arguments to the subcommand for example).
     pub fn with_remaining_args<F: Fn(&mut O, &str, &mut dyn Iterator<Item = String>) + 'static>(
         mut self,
         help: &'static str,
