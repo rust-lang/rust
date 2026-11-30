@@ -170,15 +170,16 @@ pub unsafe trait Field: Send + Sync + Copy {
     const OFFSET: usize = crate::intrinsics::field_offset::<Self>();
 }
 
-// TODO: make a supertrait of `Field`
-pub unsafe trait Subplace {
+// TODO: make a supertrait of `Field`, change `Field` to be
+// TODO: `#[rustc_deny_explicit_impl]`?
+pub unsafe trait Subplace: Send + Sync + Sized {
     type Source: ?Sized;
-
     type Target: ?Sized;
 
     fn offset(self, metadata: Metadata<Self::Source>) -> (usize, Metadata<Self::Target>);
 }
 
+// TODO: replace with builtin impl
 unsafe impl<F: Field> Subplace for F {
     type Source = F::Base;
     type Target = F::Type;
@@ -188,18 +189,53 @@ unsafe impl<F: Field> Subplace for F {
     }
 }
 
-pub struct ConstArrayIndex<T, const SIZE: usize, const IDX: usize>(PhantomData<T>);
+/// # Safety
+///
+/// `Self::offset` must always return `(Self::OFFSET, Self::METADATA)`.
+// TODO: add builtin impls for this
+// TODO: `#[rustc_deny_explicit_impl]`?
+pub unsafe trait StaticSubplace: Subplace {
+    const OFFSET: usize;
+
+    const METADATA: Metadata<Self::Target>;
+}
+
+pub struct ConstArrayIndex<T, const SIZE: usize, const IDX: usize>(PhantomData<fn() -> T>);
 
 unsafe impl<T, const SIZE: usize, const IDX: usize> Subplace for ConstArrayIndex<T, SIZE, IDX> {
     type Source = [T; SIZE];
     type Target = T;
 
     fn offset(self, (): Metadata<[T; SIZE]>) -> (usize, Metadata<T>) {
-        (IDX * size_of::<T>(), ())
+        (Self::OFFSET, ())
     }
 }
 
-pub struct DynArrayIndex<T, const SIZE: usize>(usize, PhantomData<T>);
+unsafe impl<T, const SIZE: usize, const IDX: usize> StaticSubplace
+    for ConstArrayIndex<T, SIZE, IDX>
+{
+    const OFFSET: usize = {
+        // TODO: probably a good idea to extract this into a const function.
+        // TODO: also perform these kinds of checks for the other types here.
+        assert!(IDX < SIZE);
+
+        let byte_size = SIZE.checked_mul(size_of::<T>());
+        assert!(byte_size.is_some());
+        assert!(byte_size.unwrap() <= isize::MAX as usize);
+
+        IDX * size_of::<T>()
+    };
+
+    const METADATA: Metadata<Self::Target> = ();
+}
+
+pub struct DynArrayIndex<T, const SIZE: usize>(usize, PhantomData<fn() -> T>);
+
+impl<T, const SIZE: usize> DynArrayIndex<T, SIZE> {
+    pub fn new(idx: usize) -> Result<Self, usize> {
+        if idx < SIZE { Ok(Self(idx, PhantomData)) } else { Err(idx) }
+    }
+}
 
 unsafe impl<T, const SIZE: usize> Subplace for DynArrayIndex<T, SIZE> {
     type Source = [T; SIZE];
@@ -211,7 +247,7 @@ unsafe impl<T, const SIZE: usize> Subplace for DynArrayIndex<T, SIZE> {
 }
 
 pub struct ConstArraySlice<T, const SIZE: usize, const START: usize, const END: usize>(
-    PhantomData<T>,
+    PhantomData<fn() -> T>,
 );
 
 unsafe impl<T, const SIZE: usize, const START: usize, const END: usize> Subplace
@@ -221,14 +257,22 @@ unsafe impl<T, const SIZE: usize, const START: usize, const END: usize> Subplace
     type Target = [T];
 
     fn offset(self, (): Metadata<[T; SIZE]>) -> (usize, Metadata<[T]>) {
-        (START * size_of::<T>(), END - START)
+        (Self::OFFSET, Self::METADATA)
     }
+}
+
+unsafe impl<T, const SIZE: usize, const START: usize, const END: usize> StaticSubplace
+    for ConstArraySlice<T, SIZE, START, END>
+{
+    const OFFSET: usize = START * size_of::<T>();
+
+    const METADATA: Metadata<Self::Target> = END - START;
 }
 
 pub struct DynArraySlice<T, const SIZE: usize> {
     pub start: usize,
     pub end: usize,
-    pub _phantom: PhantomData<T>,
+    pub _phantom: PhantomData<fn() -> T>,
 }
 
 unsafe impl<T, const SIZE: usize> Subplace for DynArraySlice<T, SIZE> {
@@ -240,7 +284,7 @@ unsafe impl<T, const SIZE: usize> Subplace for DynArraySlice<T, SIZE> {
     }
 }
 
-pub struct SliceIndex<T>(usize, PhantomData<T>);
+pub struct SliceIndex<T>(usize, PhantomData<fn() -> T>);
 
 unsafe impl<T> Subplace for SliceIndex<T> {
     type Source = [T];
@@ -254,7 +298,7 @@ unsafe impl<T> Subplace for SliceIndex<T> {
 pub struct Subslice<T> {
     pub start: usize,
     pub end: usize,
-    pub _phantom: PhantomData<T>,
+    pub _phantom: PhantomData<fn() -> T>,
 }
 
 unsafe impl<T> Subplace for Subslice<T> {
