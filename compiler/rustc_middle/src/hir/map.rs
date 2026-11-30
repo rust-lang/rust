@@ -1214,6 +1214,10 @@ pub(super) fn crate_hash(tcx: TyCtxt<'_>, _: LocalCrate) -> Svh {
     }
 }
 
+pub fn crate_hash_if_incremental(tcx: TyCtxt<'_>) -> Option<Svh> {
+    if tcx.sess.opts.incremental.is_some() { Some(tcx.crate_hash(LOCAL_CRATE)) } else { None }
+}
+
 /// Only reached when `-Z metadata-crate-hash=no` reverts to the pre-metadata-hashing behavior.
 /// The HIR-based hashing scheme here matches the `crate_hash` query as it existed before this PR.
 /// (The resulting SVH still differs from a pre-PR compiler, because `metadata_crate_hash` is a

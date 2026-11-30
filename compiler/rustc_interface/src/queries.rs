@@ -5,9 +5,9 @@ use rustc_codegen_ssa::traits::CodegenBackend;
 use rustc_codegen_ssa::{CompiledModules, CrateInfo};
 use rustc_data_structures::svh::Svh;
 use rustc_errors::timings::TimingSection;
-use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_metadata::EncodedMetadata;
 use rustc_middle::dep_graph::{DepGraph, IncrCompSession, WorkProduct};
+use rustc_middle::hir::map::crate_hash_if_incremental;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::Session;
 use rustc_session::config::{self, OutputFilenames};
@@ -37,11 +37,7 @@ impl Linker {
         Linker {
             dep_graph: tcx.dep_graph.clone(),
             output_filenames: Arc::clone(tcx.output_filenames(())),
-            crate_hash: if tcx.sess.opts.incremental.is_some() {
-                Some(tcx.crate_hash(LOCAL_CRATE))
-            } else {
-                None
-            },
+            crate_hash: crate_hash_if_incremental(tcx),
             crate_info,
             metadata,
             ongoing_codegen,

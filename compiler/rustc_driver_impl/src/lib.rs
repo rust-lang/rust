@@ -47,6 +47,7 @@ use rustc_lint::unerased_lint_store;
 use rustc_lint_defs::{Lint, LintId, LintName};
 use rustc_metadata::creader::MetadataLoader;
 use rustc_metadata::locator;
+use rustc_middle::hir::map::crate_hash_if_incremental;
 use rustc_middle::ty::TyCtxt;
 use rustc_parse::lexer::StripTokens;
 use rustc_parse::{new_parser_from_file, new_parser_from_source_str, unwrap_or_emit_fatal};
@@ -338,9 +339,11 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
             }
 
             let metadata = passes::finish_and_emit_metadata(tcx);
-            crate_hash = Some(tcx.crate_hash(LOCAL_CRATE));
 
             if !output_types.needs_codegen() {
+                // We have to compute the crate hash here because
+                // we won't have TyCtxt available later
+                crate_hash = crate_hash_if_incremental(tcx);
                 // We have already emitted metadata earlier.
                 return None;
             }
