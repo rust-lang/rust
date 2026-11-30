@@ -1536,7 +1536,7 @@ pub(crate) enum HasMatchGuard {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Exhaustive {
-    /// `let` and `match` are exhaustive.
+    /// `match` and ordinary `let` are exhaustive.
     Yes,
     /// `if let` and `let else` are not exhaustive.
     No,
@@ -1549,9 +1549,8 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
     /// `patterns` is a list of patterns, one for each arm. The associated boolean indicates whether
     /// the arm has a guard.
     ///
-    /// `exhaustive` indicates whether the candidate list is exhaustive (for `if let` and `let else`)
-    /// or not (for `let` and `match`). In the non-exhaustive case we return the block to which we
-    /// branch on failure.
+    /// `exhaustive` indicates whether the candidate list is exhaustive (for `match` and `let`)
+    /// or non-exhaustive (for `if let` and `let else`).
     pub(crate) fn lower_match_tree(
         &mut self,
         block: BasicBlock,
