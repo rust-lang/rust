@@ -7,6 +7,8 @@
 //@[unix_host] ignore-host: windows
 //@[windows_host] only-host: windows
 
+#![feature(is_ok_err_or)]
+
 use std::ffi::{CStr, CString, OsString};
 use std::fs::File;
 use std::io::Write;
@@ -2056,7 +2058,7 @@ fn test_utimensat() {
     if cfg!(target_os = "linux") {
         res.expect("utimensat with UTIME_OMIT for both timestamps should always succeed on Linux");
     } else {
-        assert!(res.is_ok() || res.is_err_and(|e| e.raw_os_error().unwrap() == libc::ENOENT));
+        assert!(res.is_ok_or(|e| e.raw_os_error().unwrap() == libc::ENOENT));
     }
 }
 
