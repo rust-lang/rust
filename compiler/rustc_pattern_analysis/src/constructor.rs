@@ -1053,7 +1053,21 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
             match ctor {
                 Wildcard => wildcard_rows.push(i),
                 Opaque(id) => opaques.entry(id).or_default().push(i),
-                _ => seen.push((i, ctor)),
+                Struct
+                | Variant(..)
+                | Ref
+                | UnionField
+                | Bool(..)
+                | Str(..)
+                | Constructor::Slice(..)
+                | Constructor::IntRange(..)
+                | Constructor::FloatRange(..)
+                | DerefPattern(..) => seen.push((i, ctor)),
+                Or | Never | NonExhaustive | Hidden | Missing | PrivateUninhabited => {
+                    return Err(
+                        cx.bug(format_args!("unexpected constructor `{ctor:?}` in the column"))
+                    );
+                }
             }
         }
 
