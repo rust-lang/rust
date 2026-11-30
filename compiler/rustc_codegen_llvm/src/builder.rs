@@ -1599,7 +1599,7 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
         // CFICheckFailData UBSan struct: { uint8_t CheckKind, SourceLocation Loc, TypeDescriptor *Type }
         let cfi_check_fail_data =
             cx.const_struct(&[cx.const_u8(check_kind), source_location, type_descriptor_ptr]);
-        let align = tcx.data_layout.aggregate_align;
+        let align = Align::ONE;
 
         // Returns the final opaque pointer to the struct to be passed to __ubsan_handle_cfi_check_fail
         cx.static_addr_of_mut(cfi_check_fail_data, align, Some("__ubsan_cfi_check_fail_data"))
