@@ -454,8 +454,9 @@ impl SocketAddrV6 {
     /// Creates a new socket address from an [`IPv6` address], a 16-bit port number,
     /// and the `flowinfo` and `scope_id` fields.
     ///
-    /// For more information on the meaning and layout of the `flowinfo` and `scope_id`
-    /// parameters, see [IETF RFC 2553, Section 3.3].
+    /// For more information on the `flowinfo` and `scope_id` parameters, see
+    /// [IETF RFC 2553, Section 3.3]. The meaning and byte order of `flowinfo` depend on the
+    /// operating system. See [`SocketAddrV6::flowinfo`] for details.
     ///
     /// [IETF RFC 2553, Section 3.3]: https://tools.ietf.org/html/rfc2553#section-3.3
     /// [`IPv6` address]: Ipv6Addr
@@ -559,6 +560,19 @@ impl SocketAddrV6 {
     /// [Section 6]: https://tools.ietf.org/html/rfc2460#section-6
     /// [Section 7]: https://tools.ietf.org/html/rfc2460#section-7
     ///
+    /// # Portability
+    ///
+    /// The operating system defines the meaning and byte order of this value. When the standard
+    /// library passes the value to or from the operating system, it does not change the byte order.
+    ///
+    /// Store the value in the byte order that the operating system expects. If it expects
+    /// big-endian (network byte order), use [`u32::to_be`] to store the value and
+    /// [`u32::from_be`] to read it. If it expects little-endian, use [`u32::to_le`] and
+    /// [`u32::from_le`] instead. If it expects native-endian, do not convert the value.
+    ///
+    /// An operating system may ignore a nonzero value, use it only for some operations, or use it
+    /// only after the program sets a socket option.
+    ///
     /// # Examples
     ///
     /// ```
@@ -577,7 +591,8 @@ impl SocketAddrV6 {
 
     /// Changes the flow information associated with this socket address.
     ///
-    /// See [`SocketAddrV6::flowinfo`]'s documentation for more details.
+    /// The operating system defines the meaning and byte order of this value.
+    /// See [`SocketAddrV6::flowinfo`] for details.
     ///
     /// # Examples
     ///
