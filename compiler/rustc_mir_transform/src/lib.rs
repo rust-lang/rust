@@ -496,25 +496,35 @@ fn mir_promoted(
 
     // What we need to run borrowck etc.
     let promote_pass = promote_consts::PromoteTemps::default();
-    pm::run_passes(tcx, &mut body, &[&promote_pass], None);
-    let promoted = promote_pass.promoted_fragments.into_inner();
-
     // `SimplifyCfg::Initial` already ran to a fixpoint at the end of `mir_built`, and nothing has
     // touched the CFG or the statements since then unless something was promoted. In that case
     // `SimplifyCfg::PromoteConsts` would scan the whole body only to find nothing to do, so skip
-    // it. Trivial consts are excluded because `mir_built` skips `SimplifyCfg::Initial` for them,
-    // and we keep the pass whenever passes are overridden or MIR is being dumped so that
-    // `-Zmir-enable-passes` and `-Zdump-mir` behave exactly as before.
-    let cfg_unchanged = promoted.is_empty()
-        && !tcx.is_trivial_const(def)
+    // it. Trivial consts are excluded because `mir_built` skips `SimplifyCfg::Initial` for them.
+    // When passes are overridden or MIR is being dumped, all passes run in a single `run_passes`
+    // call exactly as before, so that `-Zmir-enable-passes` (which reports unknown pass names
+    // once per call) and `-Zdump-mir` behave as before.
+    let may_skip_simplify = !tcx.is_trivial_const(def)
         && tcx.sess.opts.unstable_opts.mir_enable_passes.is_empty()
         && tcx.sess.opts.unstable_opts.dump_mir.is_none();
-    let passes: &[&dyn MirPass<'_>] = if cfg_unchanged {
-        &[&coverage::InstrumentCoverage]
+    let promoted = if may_skip_simplify {
+        pm::run_passes(tcx, &mut body, &[&promote_pass], None);
+        let promoted = promote_pass.promoted_fragments.into_inner();
+        let passes: &[&dyn MirPass<'_>] = if promoted.is_empty() {
+            &[&coverage::InstrumentCoverage]
+        } else {
+            &[&simplify::SimplifyCfg::PromoteConsts, &coverage::InstrumentCoverage]
+        };
+        pm::run_passes(tcx, &mut body, passes, Some(MirPhase::Analysis(AnalysisPhase::Initial)));
+        promoted
     } else {
-        &[&simplify::SimplifyCfg::PromoteConsts, &coverage::InstrumentCoverage]
+        pm::run_passes(
+            tcx,
+            &mut body,
+            &[&promote_pass, &simplify::SimplifyCfg::PromoteConsts, &coverage::InstrumentCoverage],
+            Some(MirPhase::Analysis(AnalysisPhase::Initial)),
+        );
+        promote_pass.promoted_fragments.into_inner()
     };
-    pm::run_passes(tcx, &mut body, passes, Some(MirPhase::Analysis(AnalysisPhase::Initial)));
 
     // Avoid over-capacity in the vectors of basic blocks, which can take up substantial memory.
     // This costs a tiny bit of performance to save a lot of memory.
