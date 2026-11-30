@@ -163,7 +163,7 @@ where
     type Key = DefId;
     type Value = V;
 
-    const HAS_STABLE_ORDER: bool = false;
+    const HAS_STABLE_ORDER: bool = true;
 
     fn without_track_present() -> Self {
         DefIdCache { local: VecCache::without_track_present(), foreign: Default::default() }
