@@ -246,15 +246,51 @@ impl<'tcx> InferCtxt<'tcx> {
             ty::UniverseIndex::ROOT,
         );
         let constraint = self.get_solver_region_constraint();
-        self.destructure_solver_region_constraints(constraint, assumptions, self);
+        self.destructure_solver_region_constraints(
+            assumptions,
+            TypeOutlives::new(
+                self,
+                self.tcx,
+                outlives_env.region_bound_pairs(),
+                None,
+                outlives_env.known_type_outlives(),
+            ),
+        );
     }
 
-    #[instrument(level = "debug", skip(self, conversion))]
-    pub fn destructure_solver_region_constraints(
+    pub fn destructure_solver_region_constraints_for_borrowck(
+        &self,
+        // this is always ConstraintConversion but lol
+        conversion: impl TypeOutlivesDelegate<'tcx>,
+        known_type_outlives: &[PolyTypeOutlivesClause<'tcx>],
+        region_bound_pairs: &RegionBoundPairs<'tcx>,
+        region_outlives: TransitiveRelation<RegionVid>,
+        implicit_region_bound: Region<'tcx>,
+    ) {
+        let assumptions = region_constraint::Assumptions::new(
+            self,
+            assumed_type_outlives(self.tcx, known_type_outlives, region_bound_pairs),
+            region_outlives.maybe_map(|r| Some(Region::new_var(self.tcx, r))).unwrap(),
+            ty::UniverseIndex::ROOT,
+        );
+        self.destructure_solver_region_constraints(
+            assumptions,
+            TypeOutlives::new(
+                conversion,
+                self.tcx,
+                region_bound_pairs,
+                Some(implicit_region_bound),
+                known_type_outlives,
+            ),
+        );
+    }
+
+    #[instrument(level = "debug", skip(self, outlives))]
+    fn destructure_solver_region_constraints(
         &self,
         constraint: SolverRegionConstraint<'tcx>,
         assumptions: rustc_type_ir::region_constraint::Assumptions<TyCtxt<'tcx>>,
-        mut conversion: impl TypeOutlivesDelegate<'tcx>,
+        mut outlives: TypeOutlives<'_, 'tcx, impl TypeOutlivesDelegate<'tcx>>,
     ) {
         assert!(self.tcx.assumptions_on_binders_any());
         assert!(self.next_trait_solver());
@@ -311,10 +347,18 @@ impl<'tcx> InferCtxt<'tcx> {
                 RegionOutlives(a, b) => {
                     let origin = SubregionOrigin::SolverRegionConstraint(span);
                     let category = origin.to_constraint_category();
-                    conversion.push_sub_region_constraint(
+                    outlives.delegate.push_sub_region_constraint(
                         origin, // we flip these because regionck is silly :>
                         b, a, category,
                     );
+                }
+                AliasOutlives(alias, region) => {
+                    assert!(self.tcx.assumptions_on_binders_min_coroutines());
+                    #[allow(rustc::usage_of_type_ir_traits)]
+                    let (alias, region) =
+                        self.deeply_resolve_via_unification_table((alias, region));
+                    let origin = SubregionOrigin::SolverRegionConstraint(span);
+                    outlives.alias_ty_must_outlive(origin, region, alias);
                 }
                 AliasTyOutlivesViaEnv(..) | PlaceholderTyOutlives(..) => {
                     unreachable!()
