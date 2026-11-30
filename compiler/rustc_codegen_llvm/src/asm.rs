@@ -166,7 +166,7 @@ impl<'ll, 'tcx> AsmBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
                     ConstScalar::Ptr(ptr, _) => {
                         let (prov, _) = ptr.prov_and_relative_offset();
                         let global_alloc = self.tcx.global_alloc(prov.alloc_id());
-                        let value = self.cx.alloc_to_backend(global_alloc, None).unwrap();
+                        let value = self.cx.alloc_to_backend(global_alloc, None);
                         inputs.push(value);
                         op_idx.insert(idx, constraints.len());
                         constraints.push("s".to_string());
@@ -476,7 +476,7 @@ impl<'tcx> AsmCodegenMethods<'tcx> for CodegenCx<'_, 'tcx> {
                                         }
                                     };
 
-                                    let llval = self.alloc_to_backend(global_alloc, None).unwrap();
+                                    let llval = self.alloc_to_backend(global_alloc, None);
 
                                     if needs_unique_name {
                                         // Make sure we don't rename the same llvalue twice.

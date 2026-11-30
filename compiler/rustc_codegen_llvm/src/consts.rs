@@ -289,6 +289,13 @@ impl<'ll> CodegenCx<'ll, '_> {
         unsafe { llvm::LLVMConstPointerCast(val, ty) }
     }
 
+    pub(crate) fn const_int_to_ptr(&self, val: Value<'ll>) -> Value<'ll> {
+        // For const int to ptr llvm allows the "ToType" to be either a pointer or a vector of
+        // pointers. We only use the former, to the type is not an argument.
+        let ty = self.type_ptr();
+        unsafe { llvm::LLVMConstIntToPtr(val, ty) }
+    }
+
     /// Create a global variable.
     ///
     /// The returned global variable is a pointer in the default address space for globals.

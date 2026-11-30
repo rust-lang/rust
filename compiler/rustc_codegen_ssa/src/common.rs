@@ -4,7 +4,6 @@ use rustc_abi::{CanonAbi, X86Call};
 use rustc_attr_ir::PeImportNameType;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_crate_store::{DllCallingConvention, DllImport, DllImportSymbolType};
-use rustc_middle::mir::interpret::{GlobalAlloc, PointerArithmetic, Scalar};
 use rustc_middle::ty::layout::TyAndLayout;
 use rustc_middle::ty::{self, Instance, ScalarInt, Ty, TyCtxt};
 use rustc_span::{Span, bug, span_bug};
@@ -143,32 +142,6 @@ pub fn asm_const_to_str<'tcx>(
         // For pointers without provenance, just print the unsigned value
         ty::Ref(..) | ty::RawPtr(..) | ty::FnPtr(..) => value.to_string(),
         _ => span_bug!(sp, "asm const has bad type {}", ty_and_layout.ty),
-    }
-}
-
-/// "Clean" a const pointer by removing values where the resulting ASM will not be
-/// `<symbol> + <offset>`.
-///
-/// These values are converted to `ScalarInt`.
-pub fn asm_const_ptr_clean<'tcx>(tcx: TyCtxt<'tcx>, scalar: Scalar) -> Scalar {
-    let Scalar::Ptr(ptr, _) = scalar else {
-        return scalar;
-    };
-    let (prov, offset) = ptr.prov_and_relative_offset();
-    let global_alloc = tcx.global_alloc(prov.alloc_id());
-    match global_alloc {
-        GlobalAlloc::TypeId { .. } => {
-            // `TypeId` provenances are not a thing in codegen. Just erase and replace with scalar offset.
-            Scalar::from_u64(offset.bytes())
-        }
-        GlobalAlloc::Memory(alloc) if alloc.inner().len() == 0 => {
-            // ZST const allocations don't actually get global defined when lowered.
-            // Turn them into integer without provenances now.
-            let val = alloc.inner().align.bytes().wrapping_add(offset.bytes());
-            Scalar::from_target_usize(tcx.truncate_to_target_usize(val), &tcx)
-        }
-        // Other types of `GlobalAlloc` are fine.
-        _ => scalar,
     }
 }
 
