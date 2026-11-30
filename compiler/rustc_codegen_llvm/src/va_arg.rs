@@ -8,8 +8,7 @@ use rustc_codegen_ssa::mir::place::PlaceValue;
 use rustc_codegen_ssa::traits::{
     BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, LayoutTypeCodegenMethods,
 };
-use rustc_middle::ty::Ty;
-use rustc_middle::ty::layout::{HasTyCtxt, LayoutOf, TyAndLayout};
+use rustc_middle::ty::layout::{HasTyCtxt, TyAndLayout};
 use rustc_span::bug;
 use rustc_target::spec::{Arch, Env, LlvmAbi, RustcAbi, Target};
 
@@ -204,9 +203,8 @@ fn emit_ptr_va_arg<'ll, 'tcx>(
         force_right_adjust,
     );
     if indirect {
-        let llty = to_backend_type(bx, bx.cx.layout_of(Ty::new_imm_ptr(bx.cx.tcx, layout.ty)));
-        let tmp_ret = bx.load(llty, place.llval, place.align);
-        PlaceValue::new_sized(tmp_ret, align)
+        let tmp_ret = bx.load(bx.type_ptr(), place.llval, place.align);
+        PlaceValue::new_sized(tmp_ret, layout.align)
     } else {
         place
     }

@@ -383,7 +383,7 @@ extern "C" fn va_arg(ap: &mut VaList) -> x87_f80 {
     // WIN64-NEXT: %1 = getelementptr inbounds nuw i8, ptr %0, i64 8
     // WIN64-NEXT: store ptr %1, ptr %ap, align 8
     // WIN64-NEXT: %2 = load ptr, ptr %0, align 8
-    // WIN64-NEXT: tail call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 16 dereferenceable(16) %_0, ptr noundef nonnull align 8 dereferenceable(16) %2, i64 16, i1 false)
+    // WIN64-NEXT: tail call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 16 dereferenceable(16) %_0, ptr noundef nonnull align 16 dereferenceable(16) %2, i64 16, i1 false)
     // WIN64-NEXT: ret void
     //
     // WIN32-NEXT: %0 = load ptr, ptr %ap, align 4
