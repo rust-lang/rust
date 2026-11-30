@@ -13,7 +13,7 @@ fn handle_args<I: Iterator<Item = String>>(
     args: I,
 ) -> Result<CliParsing<Vec<String>>, String> {
     ArgsHandler::<Vec<String>>::new(command)
-        .with_fallback("Arguments passed to the subcommand", |o, arg, args| {
+        .with_remaining_args("Arguments passed to the subcommand", |o, arg, args| {
             o.push(arg.into());
             o.extend(args);
         })

@@ -156,20 +156,19 @@ impl<O: Default + 'static> ArgsHandler<O> {
         }
     }
 
-    /// If no argument matched, the callback provided to this method is called with the argument
-    /// which failed and the iterator. An example of usage of this is in case you have no specific
-    /// CLI argument but still want to use this type's help message builder.
-    ///
-    /// The main difference with [`Self::with_multi`] is that `with_multi` expects an argument first
-    /// (for example `--`) whereas `with_fallback` doesn't expect one. It's generally used when
-    /// you want to store all CLI arguments to forward them to a subcommand as is.
-    pub fn with_fallback<F: Fn(&mut O, &str, &mut dyn Iterator<Item = String>) + 'static>(
+    /// Handles the first argument that matches no registered option: `callback` gets it as first
+    /// argument alongside the remaining arguments iterator. (`y.sh cargo` forwards all arguments
+    /// to the subcommand for example).
+    pub fn with_remaining_args<F: Fn(&mut O, &str, &mut dyn Iterator<Item = String>) + 'static>(
         mut self,
         help: &'static str,
         callback: F,
     ) -> Self {
         if self.fallback.is_some() {
-            panic!("`with_fallback` was called more than once on command `{}`", self.command_name);
+            panic!(
+                "`with_remaining_args` was called more than once on command `{}`",
+                self.command_name
+            );
         }
         self.fallback = Some(Fallback { handler: Box::new(callback), help });
         self
