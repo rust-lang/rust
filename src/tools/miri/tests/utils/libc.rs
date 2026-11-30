@@ -1,5 +1,5 @@
 //! Utils that need libc.
-#![allow(dead_code)]
+#![allow(dead_code, unused_macros)]
 
 use std::{fmt, io, time};
 
@@ -25,16 +25,24 @@ pub fn errno_result<T: From<i8> + Ord>(ret: T) -> io::Result<T> {
         Ordering::Less => panic!("unexpected return value: less than -1"),
     }
 }
+/// Like `errno_result`, but on success nothing is returned so the result must be 0.
+#[track_caller]
+pub fn errno_result0<T: From<i8> + Ord + fmt::Debug>(ret: T) -> io::Result<()> {
+    assert_eq!(errno_result(ret)?, 0i8.into(), "wrong successful result");
+    Ok(())
+}
 /// Check that a function with errno error handling succeeded (i.e., returned 0).
 #[track_caller]
 pub fn errno_check<T: From<i8> + Ord + fmt::Debug>(ret: T) {
-    assert_eq!(errno_result(ret).unwrap(), 0i8.into(), "wrong successful result");
+    errno_result0(ret).unwrap()
 }
-/// Check that a function with errno error handling returns an error.
-/// Returns the error code.
-#[track_caller]
-pub fn errno_check_err<T: From<i8> + Ord + fmt::Debug>(ret: T) -> i32 {
-    errno_result(ret).unwrap_err().raw_os_error().unwrap()
+
+/// Given an `io::Result`, check that is has the right raw OS error.
+macro_rules! assert_os_err {
+    ($res:expr, $pat:pat) => {{
+        let err = $res.unwrap_err();
+        std::assert_matches!(err.raw_os_error().unwrap(), $pat, "unexpected error: {err:?}")
+    }};
 }
 
 /// Invoke the `read` function until `buf` is full. `retry` contols the behavior on EAGAIN.
