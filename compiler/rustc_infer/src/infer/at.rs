@@ -280,7 +280,7 @@ impl<'tcx> InferCtxt<'tcx> {
     /// If possible, prefer the wrapper methods on `ObligationCtxt`,
     /// `FnCtxt`, or `TypeChecker`.
     pub fn lub_raw<T>(
-        self,
+        &self,
         cause: &ObligationCause<'tcx>,
         param_env: ParamEnv<'tcx>,
         expected: T,
@@ -289,7 +289,14 @@ impl<'tcx> InferCtxt<'tcx> {
     where
         T: ToTrace<'tcx>,
     {
-        self.at(cause, param_env).lub(expected, actual)
+        let mut op = LatticeOp::new(
+            self,
+            ToTrace::to_trace(cause, expected, actual),
+            param_env,
+            LatticeOpKind::Lub,
+        );
+        let value = op.relate(expected, actual)?;
+        Ok(InferOk { value, obligations: op.into_obligations() })
     }
 
     pub fn goals_to_obligations(
@@ -351,27 +358,6 @@ impl<'a, 'tcx> At<'a, 'tcx> {
             // "modulo variance" basically.
             ty::Bivariant => panic!("Bivariant given to `relate()`"),
         }
-    }
-
-    /// Computes the least-upper-bound, or mutual supertype, of two
-    /// values. The order of the arguments doesn't matter, but since
-    /// this can result in an error (e.g., if asked to compute LUB of
-    /// u32 and i32), it is meaningful to call one of them the
-    /// "expected type".
-    ///
-    /// FIXME: To be removed in favor of the [`InferCtxt::lub_raw`] method instead.
-    pub fn lub<T>(self, expected: T, actual: T) -> InferResult<'tcx, T>
-    where
-        T: ToTrace<'tcx>,
-    {
-        let mut op = LatticeOp::new(
-            self.infcx,
-            ToTrace::to_trace(self.cause, expected, actual),
-            self.param_env,
-            LatticeOpKind::Lub,
-        );
-        let value = op.relate(expected, actual)?;
-        Ok(InferOk { value, obligations: op.into_obligations() })
     }
 }
 
