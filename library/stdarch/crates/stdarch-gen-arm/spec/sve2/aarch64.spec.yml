@@ -14,6 +14,11 @@ sve-unstable: &sve-unstable
 msvc-disabled: &msvc-disabled
   FnCall: [all, [test, {FnCall: [not, ['target_env = "msvc"']]}]]
 
+# LLVM fails to emit Windows ARM64 SEH unwind info for these unoptimized
+# BF16 quadword memory wrappers.
+non-msvc: &non-msvc
+  FnCall: [cfg, [{FnCall: [not, ['target_env = "msvc"']]}]]
+
 intrinsics:
   - name: svbext[{_n}_{type}]
     attr: [*sve-unstable]
@@ -3333,6 +3338,7 @@ intrinsics:
       - FnCall: ['_svld1q_gather_u64base_offset_{type[0]}', ['pg.sve_into()', $zn, $offset]]
 
   - name: svld1q_gather_u64base_index[_{type[0]}]
+    attr: [*non-msvc]
     test: { load: 0 }
     target_features: [sve, sve2p1]
     doc: Gather load quadwords
@@ -3350,6 +3356,7 @@ intrinsics:
       - FnCall: ['svld1q_gather_u64base_offset_{type[0]}', [pg, zn, idx]]
 
   - name: svld1q_gather_u64base[_{type[0]}]
+    attr: [*non-msvc]
     test: { load: 0 }
     target_features: [sve, sve2p1]
     doc: Gather load quadwords
@@ -3422,6 +3429,7 @@ intrinsics:
       - FnCall: ['_svld2q_{type}', ['pg.sve_into()', base]]
 
   - name: svld2q_vnum[_{type[0]}]
+    attr: [*non-msvc]
     test: { load: 0 }
     target_features: [sve, sve2p1]
     doc: Contiguous load two-quadword structures to two vectors (immediate index)
@@ -3458,6 +3466,7 @@ intrinsics:
       - FnCall: ["_svld3q_{type}", ['pg.sve_into()', base]]
 
   - name: svld3q_vnum[_{type[0]}]
+    attr: [*non-msvc]
     test: { load: 0 }
     target_features: [sve, sve2p1]
     doc: Contiguous load three-quadword structures to three vectors (immediate index)
@@ -3494,6 +3503,7 @@ intrinsics:
       - FnCall: ["_svld4q_{type}", ['pg.sve_into()', base]]
 
   - name: svld4q_vnum[_{type[0]}]
+    attr: [*non-msvc]
     test: { load: 0 }
     target_features: [sve, sve2p1]
     doc: Contiguous load four-quadword structures to four vectors (immediate index)
@@ -3631,6 +3641,7 @@ intrinsics:
       - FnCall: ['svst1q_scatter_bf16', [pg, zn, data, 0]]
 
   - name: svst1q_scatter[_u64base]_index[_{type[0]}]
+    attr: [*non-msvc]
     test: { store: 0 }
     target_features: [sve, sve2p1]
     doc: Scatter store quadwords
@@ -3723,6 +3734,7 @@ intrinsics:
             - $base
 
   - name: svst2q_vnum[_{type[0]}]
+    attr: [*non-msvc]
     test: { store: 0 }
     target_features: [sve, sve2p1]
     doc: Contiguous store two-quadword structures from two vectors (immediate index)
@@ -3763,6 +3775,7 @@ intrinsics:
             - $base
 
   - name: svst3q_vnum[_{type[0]}]
+    attr: [*non-msvc]
     test: { store: 0 }
     target_features: [sve, sve2p1]
     doc: Contiguous store three-quadword structures from three vectors (immediate index)
@@ -3804,6 +3817,7 @@ intrinsics:
             - $base
 
   - name: svst4q_vnum[_{type[0]}]
+    attr: [*non-msvc]
     test: { store: 0 }
     target_features: [sve, sve2p1]
     doc: Contiguous store four-quadword structures from four vectors (immediate index)

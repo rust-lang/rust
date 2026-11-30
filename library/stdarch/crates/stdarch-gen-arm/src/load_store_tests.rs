@@ -4,6 +4,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::LazyLock;
 
+use crate::expression::Expression;
 use crate::input::InputType;
 use crate::intrinsic::Intrinsic;
 use crate::typekinds::BaseType;
@@ -271,7 +272,12 @@ fn generate_quadword_test(intr: &Intrinsic) -> Result<TokenStream, String> {
     } else {
         quote!((0..(#count + 6) * len + 64).map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200))).collect::<Vec<_>>())
     };
+    let cfg_attrs =
+        intr.attr.iter().flatten().filter(
+            |attr| matches!(attr, Expression::FnCall(call) if call.is_expected_call("cfg")),
+        );
     Ok(quote! {
+        #(#[#cfg_attrs])*
         #[simd_test(enable = #features)]
         unsafe fn #test() {
             let len = svcnth() as usize;

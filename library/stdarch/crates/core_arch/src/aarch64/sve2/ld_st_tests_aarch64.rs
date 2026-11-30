@@ -2734,6 +2734,7 @@ unsafe fn test_svldnt1uw_gather_u64base_index_u64_with_svstnt1w_scatter_u64base_
         defined,
     );
 }
+#[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld1q_gather_u64base_bf16() {
     let len = svcnth() as usize;
@@ -2778,6 +2779,7 @@ unsafe fn test_svld1q_gather_u64base_bf16() {
         }
     }
 }
+#[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld1q_gather_u64base_index_bf16() {
     let len = svcnth() as usize;
@@ -3022,6 +3024,7 @@ unsafe fn test_svld2q_bf16() {
         }
     }
 }
+#[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld2q_vnum_bf16() {
     let len = svcnth() as usize;
@@ -3181,6 +3184,7 @@ unsafe fn test_svld3q_bf16() {
         }
     }
 }
+#[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld3q_vnum_bf16() {
     let len = svcnth() as usize;
@@ -3390,6 +3394,7 @@ unsafe fn test_svld4q_bf16() {
         }
     }
 }
+#[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld4q_vnum_bf16() {
     let len = svcnth() as usize;
@@ -3727,6 +3732,7 @@ unsafe fn test_svst1q_scatter_u64base_bf16() {
         }
     }
 }
+#[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst1q_scatter_u64base_index_bf16() {
     let len = svcnth() as usize;
@@ -3856,6 +3862,7 @@ unsafe fn test_svst2q_bf16() {
         }
     }
 }
+#[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst2q_vnum_bf16() {
     let len = svcnth() as usize;
@@ -3939,6 +3946,7 @@ unsafe fn test_svst3q_bf16() {
         }
     }
 }
+#[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst3q_vnum_bf16() {
     let len = svcnth() as usize;
@@ -4024,6 +4032,7 @@ unsafe fn test_svst4q_bf16() {
         }
     }
 }
+#[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst4q_vnum_bf16() {
     let len = svcnth() as usize;

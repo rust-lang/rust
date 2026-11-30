@@ -5651,6 +5651,7 @@ pub fn svhsubr_n_u64_z(pg: svbool_t, op1: svuint64_t, op2: u64) -> svuint64_t {
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(ld1q))]
 pub unsafe fn svld1q_gather_u64base_bf16(pg: svbool_t, zn: svuint64_t) -> svbfloat16_t {
     svld1q_gather_u64base_index_bf16(pg, zn, 0)
@@ -5663,6 +5664,7 @@ pub unsafe fn svld1q_gather_u64base_bf16(pg: svbool_t, zn: svuint64_t) -> svbflo
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(ld1q))]
 pub unsafe fn svld1q_gather_u64base_index_bf16(
     pg: svbool_t,
@@ -5780,6 +5782,7 @@ pub unsafe fn svld2q_bf16(pg: svbool_t, base: *const bfloat16_t) -> svbfloat16x2
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(ld2q))]
 pub unsafe fn svld2q_vnum_bf16(pg: svbool_t, base: *const bfloat16_t, vnum: i64) -> svbfloat16x2_t {
     let offset = vnum.wrapping_mul(svcntb() as i64);
@@ -5813,6 +5816,7 @@ pub unsafe fn svld3q_bf16(pg: svbool_t, base: *const bfloat16_t) -> svbfloat16x3
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(ld3q))]
 pub unsafe fn svld3q_vnum_bf16(pg: svbool_t, base: *const bfloat16_t, vnum: i64) -> svbfloat16x3_t {
     let offset = vnum.wrapping_mul(svcntb() as i64);
@@ -5846,6 +5850,7 @@ pub unsafe fn svld4q_bf16(pg: svbool_t, base: *const bfloat16_t) -> svbfloat16x4
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(rdvl))]
 pub unsafe fn svld4q_vnum_bf16(pg: svbool_t, base: *const bfloat16_t, vnum: i64) -> svbfloat16x4_t {
     let offset = vnum.wrapping_mul(svcntb() as i64);
@@ -20060,6 +20065,7 @@ pub unsafe fn svst1q_scatter_u64base_bf16(pg: svbool_t, zn: svuint64_t, data: sv
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(st1q))]
 pub unsafe fn svst1q_scatter_u64base_index_bf16(
     pg: svbool_t,
@@ -20119,6 +20125,7 @@ pub unsafe fn svst2q_bf16(pg: svbool_t, base: *const bfloat16_t, zt: svbfloat16x
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(st2q))]
 pub unsafe fn svst2q_vnum_bf16(
     pg: svbool_t,
@@ -20169,6 +20176,7 @@ pub unsafe fn svst3q_bf16(pg: svbool_t, base: *const bfloat16_t, zt: svbfloat16x
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(st3q))]
 pub unsafe fn svst3q_vnum_bf16(
     pg: svbool_t,
@@ -20221,6 +20229,7 @@ pub unsafe fn svst4q_bf16(pg: svbool_t, base: *const bfloat16_t, zt: svbfloat16x
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(st4q))]
 pub unsafe fn svst4q_vnum_bf16(
     pg: svbool_t,
