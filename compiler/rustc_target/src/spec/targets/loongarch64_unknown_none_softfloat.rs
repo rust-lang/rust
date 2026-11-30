@@ -28,7 +28,7 @@ pub(crate) fn target() -> Target {
             relocation_model: RelocModel::Static,
             panic_strategy: PanicStrategy::Abort,
             code_model: Some(CodeModel::Medium),
-            ..Default::default()
+            ..
         },
     }
 }

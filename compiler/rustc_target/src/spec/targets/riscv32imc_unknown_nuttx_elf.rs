@@ -28,7 +28,7 @@ pub(crate) fn target() -> Target {
             llvm_abiname: LlvmAbi::Ilp32,
             panic_strategy: PanicStrategy::Unwind,
             relocation_model: RelocModel::Static,
-            ..Default::default()
+            ..
         },
     }
 }

@@ -30,7 +30,7 @@ pub(crate) fn target() -> Target {
             emit_debug_gdb_scripts: false,
             eh_frame_header: false,
             supported_sanitizers: SanitizerSet::KERNELADDRESS | SanitizerSet::SHADOWCALLSTACK,
-            ..Default::default()
+            ..
         },
     }
 }

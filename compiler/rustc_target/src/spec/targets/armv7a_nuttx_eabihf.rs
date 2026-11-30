@@ -24,7 +24,7 @@ pub(crate) fn target() -> Target {
         c_enum_min_bits: Some(8),
         families: cvs!["unix"],
         os: Os::NuttX,
-        ..Default::default()
+        ..
     };
     Target {
         llvm_target: "armv7a-none-eabihf".into(),
