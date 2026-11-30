@@ -54,20 +54,18 @@ fn remove_dir_all_recursive(path: &Path) -> io::Result<()> {
     ignore_notfound(fs::remove_dir(path))
 }
 
-pub fn exists(path: &Path) -> io::Result<bool> {
-    match fs::metadata(path) {
-        Ok(_) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
-    }
-}
-
 pub struct Dir {
     path: PathBuf,
 }
 
 impl Dir {
-    pub fn open(path: &Path, _opts: &OpenOptions) -> io::Result<Self> {
+    pub fn open(path: &Path, opts: &OpenOptions) -> io::Result<Self> {
+        if opts.nofollow && path.is_symlink() {
+            return Err(io::const_error!(
+                ErrorKind::FilesystemLoop,
+                "opening a symlink in nofollow mode"
+            ));
+        }
         path.canonicalize().map(|path| Self { path })
     }
 

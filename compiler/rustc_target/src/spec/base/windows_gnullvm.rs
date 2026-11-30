@@ -52,6 +52,6 @@ pub(crate) fn opts() -> TargetOptions {
         // output DWO, despite using DWARF, doesn't use ELF..
         supported_split_debuginfo: Cow::Borrowed(&[SplitDebuginfo::Off]),
         mcount: "_mcount".into(),
-        ..Default::default()
+        ..
     }
 }

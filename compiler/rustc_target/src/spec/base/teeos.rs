@@ -24,6 +24,6 @@ pub(crate) fn opts() -> TargetOptions {
         crt_static_respected: true,
         pre_link_args,
         panic_strategy: PanicStrategy::Abort,
-        ..Default::default()
+        ..
     }
 }

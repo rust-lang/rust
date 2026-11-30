@@ -154,6 +154,6 @@ pub(crate) fn opts() -> TargetOptions {
         // Wasm Feature flags for supporting Linux
         features: "+atomics,+bulk-memory,+mutable-globals,+sign-ext".into(),
 
-        ..Default::default()
+        ..
     }
 }

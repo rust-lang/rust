@@ -642,7 +642,7 @@ impl Builder<'_> {
 
         // Bootstrap makes a lot of assumptions about the artifacts produced in the target
         // directory. If users override the "build directory" using `build-dir`
-        // (https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#build-dir), then
+        // (https://doc.rust-lang.org/stable/cargo/reference/config.html#buildbuild-dir), then
         // bootstrap couldn't find these artifacts. So we forcefully override that option to our
         // target directory here.
         // In the future, we could attempt to read the build-dir location from Cargo and actually

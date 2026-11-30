@@ -4,6 +4,7 @@ use alloc::io::{
     self, BorrowedBuf, BufRead, BufReader, BufWriter, ErrorKind, IoSlice, LineWriter, Read, Seek,
     SeekFrom, Write,
 };
+use core::iter;
 use core::mem::MaybeUninit;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use std::{panic, thread};
@@ -880,6 +881,19 @@ fn line_vectored_flushes_newline_past_scan_cap() {
 
     writer.flush().unwrap();
     assert_eq!(writer.get_ref().buffer, bytes);
+}
+
+#[test]
+fn line_vectored_leading_empty_slices_past_scan_cap() {
+    for empties in [1024, 2048] {
+        let mut writer = LineWriter::new(Vec::<u8>::new());
+        let slices: Vec<IoSlice<'_>> = iter::repeat_with(|| IoSlice::new(&[]))
+            .take(empties)
+            .chain(iter::once(IoSlice::new(b"\n")))
+            .collect();
+        assert_eq!(writer.write_vectored(&slices).unwrap(), 1);
+        assert_eq!(writer.get_ref(), b"\n");
+    }
 }
 
 /// Test that, in cases where vectored writing is not enabled, the

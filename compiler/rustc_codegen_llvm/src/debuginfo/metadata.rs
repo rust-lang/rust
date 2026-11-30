@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::{assert_matches, iter, ptr};
 
-use libc::{c_longlong, c_uint};
+use libc::c_uint;
 use rustc_abi::{Align, Endian, Layout, NumScalableVectors, Size};
 use rustc_ast::{IntTy, UintTy};
 use rustc_codegen_ssa::debuginfo::type_names::{VTableNameKind, cpp_like_debuginfo};
@@ -111,11 +111,25 @@ fn build_fixed_size_array_di_node<'ll, 'tcx>(
 
     let (size, align) = cx.spanned_size_and_align_of(array_type, span);
 
-    let upper_bound = len
-        .try_to_target_usize(cx.tcx)
-        .expect("expected monomorphic const in codegen") as c_longlong;
+    let len = len.try_to_target_usize(cx.tcx).expect("expected monomorphic const in codegen");
 
-    let subrange = unsafe { llvm::LLVMDIBuilderGetOrCreateSubrange(DIB(cx), 0, upper_bound) };
+    let subrange = if let Ok(count) = len.try_into() {
+        unsafe { llvm::LLVMDIBuilderGetOrCreateSubrange(DIB(cx), 0, count) }
+    } else {
+        // ZST arrays can have a length that doesn't fit in i64, so then we use an expression.
+        let expr = [dwarf_const::DW_OP_constu, len];
+        unsafe {
+            let count = llvm::LLVMDIBuilderCreateExpression(DIB(cx), expr.as_ptr(), expr.len());
+            llvm::LLVMRustDIGetOrCreateSubrange(
+                DIB(cx),
+                Some(count),
+                llvm::LLVMValueAsMetadata(cx.const_i64(0)),
+                /* UB (upper bound) */ None,
+                /* Stride */ None,
+            )
+        }
+    };
+
     let subscripts = &[subrange];
 
     let di_node = unsafe {
@@ -154,20 +168,24 @@ fn build_pointer_or_reference_di_node<'ll, 'tcx>(
         cx.size_and_align_of(Ty::new_mut_ptr(cx.tcx, pointee_type))
     );
 
-    let pointee_type_di_node = match pointee_type.kind() {
-        // `&[T]` will look like `{ data_ptr: *const T, length: usize }`
-        ty::Slice(element_type) => spanned_type_di_node(cx, *element_type, span),
-        // `&str` will look like `{ data_ptr: *const u8, length: usize }`
-        ty::Str => type_di_node(cx, cx.tcx.types.u8),
+    let pointee_type_di_node = Some(pointee_type)
+        // LLVM defines `void*` using NULL (so `None`) for the pointee type arg, see:
+        // https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/docs/LangRef.md?plain=1#L6819
+        .filter(|pt_ty| !pt_ty.is_c_void(cx.tcx))
+        .map(|pt_ty| match pt_ty.kind() {
+            // `&[T]` will look like `{ data_ptr: *const T, length: usize }`
+            ty::Slice(element_type) => spanned_type_di_node(cx, *element_type, span),
+            // `&str` will look like `{ data_ptr: *const u8, length: usize }`
+            ty::Str => type_di_node(cx, cx.tcx.types.u8),
 
-        // `&dyn K` will look like `{ pointer: _, vtable: _}`
-        // any Adt `Foo` containing an unsized type (eg `&[_]` or `&dyn _`)
-        //   will look like `{ data_ptr: *const Foo, length: usize }`
-        // and thin pointers `&Foo` will just look like `*const Foo`.
-        //
-        // in all those cases, we just use the pointee_type
-        _ => spanned_type_di_node(cx, pointee_type, span),
-    };
+            // `&dyn K` will look like `{ pointer: _, vtable: _}`
+            // any Adt `Foo` containing an unsized type (eg `&[_]` or `&dyn _`)
+            //   will look like `{ data_ptr: *const Foo, length: usize }`
+            // and thin pointers `&Foo` will just look like `*const Foo`.
+            //
+            // in all those cases, we just use the pointee_type
+            _ => spanned_type_di_node(cx, pointee_type, span),
+        });
 
     return_if_di_node_created_in_meantime!(cx, unique_type_id);
 
@@ -329,7 +347,7 @@ fn build_subroutine_type_di_node<'ll, 'tcx>(
         ty::FnPtr(..) => (cx.tcx.data_layout.pointer_size(), cx.tcx.data_layout.pointer_align()),
         _ => unreachable!(),
     };
-    let di_node = create_pointer_type(cx, fn_di_node, size, align, &name);
+    let di_node = create_pointer_type(cx, Some(fn_di_node), size, align, &name);
 
     DINodeCreationResult::new(di_node, false)
 }
@@ -351,7 +369,7 @@ pub(super) fn create_subroutine_type<'ll>(
 
 fn create_pointer_type<'ll>(
     cx: &CodegenCx<'ll, '_>,
-    pointee_ty: &'ll llvm::Metadata,
+    pointee_ty: Option<&'ll llvm::Metadata>,
     size: Size,
     align: Align,
     name: &str,
@@ -1246,7 +1264,7 @@ fn build_scalable_vector_di_node<'ll, 'tcx>(
             di_builder,
             /* CountNode */ None,
             llvm::LLVMValueAsMetadata(cx.const_i64(0)),
-            upper,
+            Some(upper),
             /* Stride */ None,
         );
         let subscripts = create_DIArray(di_builder, &[Some(subrange)]);

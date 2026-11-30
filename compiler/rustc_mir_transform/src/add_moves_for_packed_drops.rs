@@ -1,3 +1,4 @@
+use rustc_data_structures::thin_vec::thin_vec;
 use rustc_middle::mir::*;
 use rustc_middle::ty::TyCtxt;
 use tracing::debug;
@@ -45,7 +46,7 @@ impl<'tcx> crate::MirPass<'tcx> for AddMovesForPackedDrops {
 
         for (bb, data) in body.basic_blocks.iter_enumerated() {
             let loc = Location { block: bb, statement_index: data.statements.len() };
-            let terminator = data.terminator();
+            let terminator = &data.terminator;
 
             match terminator.kind {
                 TerminatorKind::Drop { place, .. }
@@ -91,7 +92,7 @@ fn add_move_for_packed_drop<'tcx>(
     let temp = patch.new_temp(ty, source_info.span);
 
     let storage_dead_block = patch.new_block(BasicBlockData::new_stmts(
-        vec![Statement::new(source_info, StatementKind::StorageDead(temp))],
+        thin_vec![Statement::new(source_info, StatementKind::StorageDead(temp))],
         Terminator { source_info, kind: TerminatorKind::goto(target) },
         is_cleanup,
     ));

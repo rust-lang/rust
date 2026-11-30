@@ -3,7 +3,7 @@
 // The "aarch64-unknown-uefi" LLVM target is used with LLVM 24 and later, and the
 // "aarch64-unknown-windows" target with LLVM 23 and earlier.
 
-use crate::spec::{Arch, LinkerFlavor, Lld, Target, TargetMetadata, base};
+use crate::spec::{Arch, LinkerFlavor, Lld, StdSupport, Target, TargetMetadata, base};
 
 pub(crate) fn target() -> Target {
     let mut base = base::uefi_msvc::opts();
@@ -18,7 +18,8 @@ pub(crate) fn target() -> Target {
             description: Some("ARM64 UEFI".into()),
             tier: Some(2),
             host_tools: Some(false),
-            std: None, // ?
+            std: None,                                     // ?
+            standard_library_support: StdSupport::empty(), // ?
         },
         pointer_width: 64,
         data_layout:

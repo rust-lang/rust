@@ -1,4 +1,4 @@
-#![allow(deprecated, invalid_value)]
+#![expect(deprecated, invalid_value)]
 // This test is adapted from https://github.com/rust-lang/miri/issues/1340#issue-600900312.
 
 fn main() {

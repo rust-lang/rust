@@ -1,7 +1,7 @@
 //! Lifetime-branded references to things manipulated by the LLVM bindings.
 
 use std::marker::PhantomData;
-use std::ptr;
+use std::{fmt, ptr};
 
 /// FIXME(Zalathar): Use the stdlib's `PhantomInvariantLifetime` when its API is settled.
 type PhantomInvariantLifetime<'a> = PhantomData<fn(&'a ()) -> &'a ()>;
@@ -9,7 +9,8 @@ type PhantomInvariantLifetime<'a> = PhantomData<fn(&'a ()) -> &'a ()>;
 /// Corresponds to `LLVMContextRef`.
 #[derive(Clone, Copy)]
 #[repr(transparent)]
-#[rustc_pass_by_value]
+#[cfg_attr(bootstrap, rustc_pass_by_value)]
+#[cfg_attr(not(bootstrap), lint::pass_by_value)]
 pub(crate) struct Context<'ll> {
     llcx_raw: ptr::NonNull<ContextRaw>,
     _invariant_ll: PhantomInvariantLifetime<'ll>,
@@ -18,7 +19,8 @@ pub(crate) struct Context<'ll> {
 /// Corresponds to `LLVMModuleRef`.
 #[derive(Clone, Copy)]
 #[repr(transparent)]
-#[rustc_pass_by_value]
+#[cfg_attr(bootstrap, rustc_pass_by_value)]
+#[cfg_attr(not(bootstrap), lint::pass_by_value)]
 pub(crate) struct Module<'ll> {
     llmod_raw: ptr::NonNull<ModuleRaw>,
     _invariant_ll: PhantomInvariantLifetime<'ll>,
@@ -65,7 +67,8 @@ pub(crate) unsafe fn wrap_llmod<'ll>(
 /// can be compared for equality (and hashed) based on their pointer address.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(transparent)]
-#[rustc_pass_by_value]
+#[cfg_attr(bootstrap, rustc_pass_by_value)]
+#[cfg_attr(not(bootstrap), lint::pass_by_value)]
 pub(crate) struct Type<'ll> {
     llty_raw: ptr::NonNull<TypeRaw>,
     _invariant_ll: PhantomInvariantLifetime<'ll>,
@@ -76,10 +79,33 @@ unsafe extern "C" {
     type TypeRaw;
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(transparent)]
+#[cfg_attr(bootstrap, rustc_pass_by_value)]
+#[cfg_attr(not(bootstrap), lint::pass_by_value)]
+pub(crate) struct FunctionSignature<'ll>(Type<'ll>);
+
+impl<'ll> FunctionSignature<'ll> {
+    pub(crate) fn from_type(ty: Type<'ll>) -> Option<Self> {
+        if super::LLVMGetTypeKind(ty).to_rust() == super::TypeKind::Function {
+            Some(Self(ty))
+        } else {
+            None
+        }
+    }
+}
+
+impl fmt::Debug for FunctionSignature<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.0, f)
+    }
+}
+
 /// Corresponds to `LLVMValueRef`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(transparent)]
-#[rustc_pass_by_value]
+#[cfg_attr(bootstrap, rustc_pass_by_value)]
+#[cfg_attr(not(bootstrap), lint::pass_by_value)]
 pub(crate) struct Value<'ll> {
     llval_raw: ptr::NonNull<ValueRaw>,
     _invariant_ll: PhantomInvariantLifetime<'ll>,
@@ -93,7 +119,8 @@ unsafe extern "C" {
 /// Corresponds to `LLVMAttributeRef`.
 #[derive(Clone, Copy)]
 #[repr(transparent)]
-#[rustc_pass_by_value]
+#[cfg_attr(bootstrap, rustc_pass_by_value)]
+#[cfg_attr(not(bootstrap), lint::pass_by_value)]
 pub(crate) struct Attribute<'ll> {
     llattr_raw: ptr::NonNull<AttributeRaw>,
     _invariant_ll: PhantomInvariantLifetime<'ll>,

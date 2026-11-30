@@ -38,7 +38,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                             if needs_retag {
                                 operand = self.codegen_retag_operand(bx, operand, false);
                             }
-                            self.overwrite_local(index, LocalRef::Operand(operand));
+                            self.define_local(index, operand);
                             self.debug_introduce_local(bx, index);
                         }
                         LocalRef::Operand(op) => {

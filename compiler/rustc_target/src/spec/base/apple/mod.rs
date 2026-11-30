@@ -198,7 +198,7 @@ pub(crate) fn base(
         // For some more info see the commentary on #47086
         link_env: Cow::Borrowed(&[(Cow::Borrowed("ZERO_AR_DATE"), Cow::Borrowed("1"))]),
 
-        ..Default::default()
+        ..
     };
     if matches!(arch, Arch::I386 | Arch::I686) {
         // All Apple x86-32 targets have SSE2.

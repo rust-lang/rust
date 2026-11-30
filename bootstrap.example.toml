@@ -185,7 +185,7 @@
 # Whether to enable llvm compilation warnings.
 #llvm.enable-warnings = false
 
-# Custom CMake defines to set when building LLVM.
+# Custom CMake defines to set when building LLVM and LLD.
 #llvm.build-config = {}
 
 # =============================================================================
@@ -1057,6 +1057,19 @@
 #pgo.cranelift.generate = "/tmp/profiles/foo.profraw"
 
 # =============================================================================
+# Rustc-perf options
+#
+# Configure how rustc-perf, accessible through `./x perf`, behaves
+# =============================================================================
+
+# Use a local checkout of `rustc-perf` at the specified path, rather than the submodule in `src/tools/rustc-perf`
+# perf.rustc-perf-path = "/path/to/local/rustc-perf"
+# The amount of jobs to use to prepare benchmarks.
+# Setting this to higher than 1 makes all preparation happen at the start, rather than just before the benchmark.
+# This causes a few gigabytes of higher peak memory usage.
+# perf.prepare-jobs = 1
+
+# =============================================================================
 # Options for specific targets
 #
 # Each of the following options is scoped to the specific target triple in
@@ -1183,6 +1196,11 @@
 # related targets. Make sure to create a `[target.wasm32-wasip1]`
 # section and move this field there (or equivalent for the target being built).
 #wasi-root = <none> (path)
+
+# This path points to the directory holding QTEE's self-contained linker inputs,
+# which are shipped out of tree. Required as they specify QTEE's runtime / startup
+# procedures, along with a common lib available to all QTEE TA's.
+#qtee-libdir = <none> (path)
 
 # Used in testing for configuring where the QEMU images are located, you
 # probably don't want to use this.

@@ -1,6 +1,6 @@
 //QTEE target for aarch64
 
-use crate::spec::{StaticCow, Target, TargetOptions, base, targets};
+use crate::spec::{StaticCow, StdSupport, Target, TargetOptions, base, targets};
 
 const LINKER_SCRIPT: &str = include_str!("./aarch64_unknown_qtee_linker_script.ld");
 
@@ -13,6 +13,7 @@ pub(crate) fn target() -> Target {
             tier: Some(3),
             host_tools: Some(false),
             std: None,
+            standard_library_support: StdSupport::empty(),
         },
         options: TargetOptions { link_script: Some(LINKER_SCRIPT.into()), ..base::qtee::opts() },
         ..targets::aarch64_unknown_none::target()
