@@ -351,13 +351,13 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                     if arm.guard.is_some() { HasMatchGuard::Yes } else { HasMatchGuard::No };
                 (&*arm.pattern, has_match_guard)
             })
-            .collect();
+            .collect::<Vec<_>>();
         let built_tree = self.lower_match_tree(
             block,
             scrutinee_span,
             &scrutinee_place,
             match_start_span,
-            patterns,
+            &patterns,
             Exhaustive::Yes,
         );
 
@@ -627,7 +627,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             irrefutable_pat.span,
             &initializer,
             irrefutable_pat.span,
-            vec![(irrefutable_pat, HasMatchGuard::No)],
+            &[(irrefutable_pat, HasMatchGuard::No)],
             Exhaustive::Yes,
         );
         let [branch] = built_tree.branches.try_into().unwrap();
@@ -1546,8 +1546,8 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
     /// The entrypoint of the matching algorithm. Create the decision tree for the match expression,
     /// starting from `block`.
     ///
-    /// `patterns` is a list of patterns, one for each arm. The associated boolean indicates whether
-    /// the arm has a guard.
+    /// `patterns` is a list of patterns, one for each arm. The associated [`HasMatchGuard`]
+    /// indicates whether the arm has a guard.
     ///
     /// `exhaustive` indicates whether the candidate list is exhaustive (for `match` and `let`)
     /// or non-exhaustive (for `if let` and `let else`).
@@ -1557,7 +1557,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         scrutinee_span: Span,
         scrutinee_place_builder: &PlaceBuilder<'tcx>,
         match_start_span: Span,
-        patterns: Vec<(&Pat<'tcx>, HasMatchGuard)>,
+        patterns: &[(&Pat<'tcx>, HasMatchGuard)],
         exhaustive: Exhaustive,
     ) -> BuiltMatchTree<'tcx> {
         // Assemble the initial list of candidates. These top-level candidates are 1:1 with the
@@ -1565,8 +1565,8 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         // sub-or-patterns). So inside the algorithm, the candidates list may not correspond to
         // match arms directly.
         let mut candidates: Vec<Candidate<'_>> = patterns
-            .into_iter()
-            .map(|(pat, has_guard)| {
+            .iter()
+            .map(|&(pat, has_guard)| {
                 Candidate::new(scrutinee_place_builder.clone(), pat, has_guard, self)
             })
             .collect();
@@ -2342,7 +2342,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             scrutinee_span,
             &scrutinee_place_builder,
             pat.span,
-            vec![(pat, HasMatchGuard::No)],
+            &[(pat, HasMatchGuard::No)],
             Exhaustive::No,
         );
         let [true_branch] = built_tree.branches.try_into().unwrap();
