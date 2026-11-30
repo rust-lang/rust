@@ -147,7 +147,7 @@ where
         "scrape_region_constraints: incoming region assumptions = {pre_assumptions:#?}",
     );
     let constraint = infcx.take_solver_region_constraints();
-    assert!(constraint.is_true(), "incoming solver constraints: {constraint:?}");
+    assert!(constraint.is_none(), "incoming solver constraints: {constraint:?}");
 
     let value = infcx.commit_if_ok(|_| {
         let ocx = ObligationCtxt::<E>::new_raw(infcx);

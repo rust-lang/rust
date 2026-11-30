@@ -133,7 +133,7 @@ pub(crate) fn type_check<'tcx>(
             "there should be no incoming region assumptions = {pre_assumptions:#?}",
         );
         let constraint = infcx.take_solver_region_constraints();
-        assert!(constraint.is_true(), "incoming solver constraints: {constraint:?}");
+        assert!(constraint.is_none(), "incoming solver constraints: {constraint:?}");
     }
 
     debug!(?normalized_inputs_and_output);
@@ -173,7 +173,7 @@ pub(crate) fn type_check<'tcx>(
     let polonius_context = typeck.polonius_context;
 
     assert!(
-        infcx.take_solver_region_constraints().is_true(),
+        infcx.take_solver_region_constraints().is_none(),
         "solver constraints remain after MIR type checking",
     );
 
