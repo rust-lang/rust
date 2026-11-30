@@ -390,6 +390,9 @@ macro_rules! saturating_impl {
 
             #[inline]
             fn rem(self, other: Saturating<$t>) -> Saturating<$t> {
+                if <$t>::MIN != 0 && self.0 == <$t>::MIN && other.0 == !0 {
+                    return Saturating(0);
+                }
                 Saturating(self.0.rem(other.0))
             }
         }
