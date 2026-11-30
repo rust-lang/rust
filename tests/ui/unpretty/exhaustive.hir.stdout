@@ -4,9 +4,9 @@ forced_keywords#0, gen_blocks#0, more_qualified_paths#0, never_patterns#0,
 pattern_types#0, prelude_import#0, specialization#0, trace_macros#0,
 trait_alias#0, try_blocks#0, try_blocks_heterogeneous#0, yeet_expr#0])]
 #![attr = LintCheck([LintCheck {lint_name_normalized: LintName { tool: None, name: "incomplete_features" },
-kind: Allow},
+lint_ids: [INCOMPLETE_FEATURES], kind: Allow},
 LintCheck {lint_name_normalized: LintName { tool: None, name: "unused_attributes" },
-kind: Allow}])]
+lint_ids: [UNUSED_ATTRIBUTES], kind: Allow}])]
 extern crate std;
 #[attr = PreludeImport]
 use std::prelude::rust_2024::*;
@@ -42,9 +42,9 @@ use self::prelude::*;
      */
 #[doc = "inner doc attribute"]
 #[attr = LintCheck([LintCheck {lint_name_normalized: LintName { tool: None, name: "dead_code" },
-kind: Allow},
+lint_ids: [DEAD_CODE], kind: Allow},
 LintCheck {lint_name_normalized: LintName { tool: None, name: "unused_variables" },
-kind: Allow}])]
+lint_ids: [UNUSED_VARIABLES], kind: Allow}])]
 #[attr = NoStd]
 mod attributes {
 
