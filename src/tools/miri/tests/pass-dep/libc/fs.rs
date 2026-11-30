@@ -2088,32 +2088,95 @@ fn test_isatty() {
     }
 }
 
+// Defines flags for testing, and a string description of them for error messages.
+macro_rules! flag_with_str {
+    ($flag:expr) => {
+        ($flag, stringify!($flag))
+    };
+}
+
 fn test_getfl() {
-    let path = utils::prepare_with_content("miri-test-getfl.txt", b"hello");
+    let path = utils::prepare("miri-test-getfl.txt");
     let cpath = utils::into_c_string(&path);
 
-    for flag in [libc::O_RDONLY, libc::O_WRONLY, libc::O_RDWR] {
-        let fd = errno_result(unsafe { libc::open(cpath.as_ptr(), flag) }).unwrap();
-        // These flags contain "junk" that the kernel adds, such as a O_LARGEFILE flag, even on
-        // x86-64 where glibc sets O_LARGEFILE to 0 (but the kernel still says it is 0x8000).
-        // So we do not check the full flag, just the access mode.
+    // Flags that only have an effect when the file is opened are typically not preserved for GETFL.
+    // However, Linux preserves NOFOLLOW and DIRECTORY, and nobody preserves CLOEXEC?!?
+    // POSIX seems silent on the matter, so we match the BSDs and preserve as little as necessary.
+    let non_preserved_flags = libc::O_CREAT
+        | libc::O_EXCL
+        | libc::O_TRUNC
+        | libc::O_CLOEXEC
+        | if cfg!(miri) || cfg!(not(target_os = "linux")) {
+            libc::O_NOFOLLOW | libc::O_DIRECTORY
+        } else {
+            0
+        };
+
+    let test_flags = [
+        flag_with_str!(libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL),
+        flag_with_str!(libc::O_RDONLY),
+        flag_with_str!(libc::O_RDWR | libc::O_CREAT),
+        flag_with_str!(libc::O_WRONLY | libc::O_APPEND),
+        flag_with_str!(libc::O_RDONLY | libc::O_APPEND),
+        flag_with_str!(libc::O_RDWR | libc::O_NOFOLLOW),
+        flag_with_str!(libc::O_RDWR | libc::O_CLOEXEC),
+        flag_with_str!(libc::O_RDWR | libc::O_TRUNC),
+    ];
+    let test_flags_dir = [
+        flag_with_str!(libc::O_RDONLY),
+        flag_with_str!(libc::O_RDONLY | libc::O_DIRECTORY),
+        flag_with_str!(libc::O_RDONLY | libc::O_NOFOLLOW),
+    ];
+    #[allow(unused_parens)]
+    let relevant_bits = if cfg!(all(not(miri), any(target_os = "linux", target_vendor = "apple"))) {
+        // On Linux and macOS, the flags returned by GETFL contain "junk" that std/the kernel adds:
+        // - On Linux x86_32, std uses `open64` which sets O_LARGEFILE so we always see that.
+        // - On Linux x86_64, we see an 0x8000. Apparently that's the kernel value for O_LARGEFILE,
+        //   even though glibc says O_LARGEFILE is 0 as it is enabled by default.
+        // - On macOS aarch64, we see an 0x10000. No idea what that is.
+        // So we do not check the full flag, just the bits that correspond to the named options used
+        // above. For that purpose, compute a bitwise `|` of all flags in the list.
+        test_flags
+            .iter()
+            .chain(&test_flags_dir)
+            .fold(libc::O_ACCMODE, |acc, (flag, _desc)| (acc | flag))
+    } else {
+        // For other systems, test all bits.
+        !0
+    };
+
+    for (flag, desc) in test_flags {
+        let fd = errno_result(unsafe { libc::open(cpath.as_ptr(), flag, 0o666) })
+            .unwrap_or_else(|err| panic!("failed to open file with flags `{desc}`: {err:?}"));
+        let got_flags = errno_result(unsafe { libc::fcntl(fd, libc::F_GETFL) }).unwrap();
         assert_eq!(
-            errno_result(unsafe { libc::fcntl(fd, libc::F_GETFL) }).unwrap() & libc::O_ACCMODE,
-            flag
+            got_flags & relevant_bits,
+            flag & !non_preserved_flags,
+            "flags `{desc}` did not get preserved in the expected way\n\
+            got relevant bits: {:#x} ({got_flags:#x} & {relevant_bits:#x})\n\
+            expected preserved bits: {:#x} ({flag:#x} & !{non_preserved_flags:#x})",
+            got_flags & relevant_bits,
+            flag & !non_preserved_flags,
         );
         errno_check(unsafe { libc::close(fd) });
     }
 
     // Also test it on a directory.
-    let fd = errno_result(unsafe {
-        libc::open(utils::into_c_string(path.parent().unwrap()).as_ptr(), libc::O_RDONLY)
-    })
-    .unwrap();
-    assert_eq!(
-        errno_result(unsafe { libc::fcntl(fd, libc::F_GETFL) }).unwrap() & libc::O_ACCMODE,
-        libc::O_RDONLY
-    );
-    errno_check(unsafe { libc::close(fd) });
+    let cdir = utils::into_c_string(path.parent().unwrap());
+    for (flag, desc) in test_flags_dir {
+        let fd = errno_result(unsafe { libc::open(cdir.as_ptr(), flag) }).unwrap();
+        let got_flags = errno_result(unsafe { libc::fcntl(fd, libc::F_GETFL) }).unwrap();
+        assert_eq!(
+            got_flags & relevant_bits,
+            flag & !non_preserved_flags,
+            "flags `{desc}` did not get preserved in the expected way\n\
+            got relevant bits: {:#x} ({got_flags:#x} & {relevant_bits:#x})\n\
+            expected preserved bits: {:#x} ({flag:#x} & !{non_preserved_flags:#x})",
+            got_flags & relevant_bits,
+            flag & !non_preserved_flags,
+        );
+        errno_check(unsafe { libc::close(fd) });
+    }
 }
 
 fn test_read_and_uninit() {
