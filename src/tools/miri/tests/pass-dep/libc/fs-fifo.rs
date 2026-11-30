@@ -17,7 +17,7 @@ fn main() {
         let c_fifoname = utils::into_c_string(&fifoname);
 
         errno_check(libc::mkfifo(c_fifoname.as_ptr(), 0o600));
-        assert_os_err!(errno_result(libc::mkfifo(c_fifoname.as_ptr(), 0o600)), libc::EEXIST);
+        errno_check_err!(libc::mkfifo(c_fifoname.as_ptr(), 0o600), libc::EEXIST);
 
         let data = b"Hello world";
 

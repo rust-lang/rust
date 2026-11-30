@@ -4,7 +4,7 @@
 mod libc_utils;
 
 use std::ffi::CStr;
-use std::{io, ptr};
+use std::ptr;
 
 use libc_utils::*;
 
@@ -36,5 +36,4 @@ fn test_ok() {
 fn test_null_ptr() {
     let err = errno_result(unsafe { libc::uname(ptr::null_mut()) }).unwrap_err();
     assert_eq!(err.raw_os_error(), Some(libc::EFAULT));
-    assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::EFAULT));
 }

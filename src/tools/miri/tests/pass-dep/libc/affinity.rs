@@ -12,6 +12,7 @@ use libc::cpu_set_t;
 use libc::cpuset_t as cpu_set_t;
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
 use libc_utils::errno_check;
 
@@ -32,15 +33,17 @@ fn configure_no_cpus() {
     let mut cpuset: cpu_set_t = unsafe { core::mem::MaybeUninit::zeroed().assume_init() };
 
     // configuring no CPUs will fail
-    let err = unsafe { sched_setaffinity(PID, size_of::<cpu_set_t>(), &cpuset) };
-    assert_eq!(err, -1);
-    assert_eq!(std::io::Error::last_os_error().kind(), std::io::ErrorKind::InvalidInput);
+    errno_check_err!(
+        unsafe { sched_setaffinity(PID, size_of::<cpu_set_t>(), &cpuset) },
+        libc::EINVAL
+    );
 
     // configuring no (physically available) CPUs will fail
     unsafe { libc::CPU_SET(cpu_count, &mut cpuset) };
-    let err = unsafe { sched_setaffinity(PID, size_of::<cpu_set_t>(), &cpuset) };
-    assert_eq!(err, -1);
-    assert_eq!(std::io::Error::last_os_error().kind(), std::io::ErrorKind::InvalidInput);
+    errno_check_err!(
+        unsafe { sched_setaffinity(PID, size_of::<cpu_set_t>(), &cpuset) },
+        libc::EINVAL
+    );
 }
 
 fn configure_unavailable_cpu() {
@@ -91,9 +94,7 @@ fn get_small_cpu_mask() {
     for i in (0..=2).map(|x| x * step) {
         if i == 0 {
             // 0 always fails
-            let err = unsafe { sched_getaffinity(PID, i, &mut cpuset) };
-            assert_eq!(err, -1, "fail for {}", i);
-            assert_eq!(std::io::Error::last_os_error().kind(), std::io::ErrorKind::InvalidInput);
+            errno_check_err!(unsafe { sched_getaffinity(PID, i, &mut cpuset) }, libc::EINVAL);
         } else {
             // other whole multiples of the size of c_ulong works
             errno_check(unsafe { sched_getaffinity(PID, i, &mut cpuset) });
@@ -101,9 +102,7 @@ fn get_small_cpu_mask() {
 
         // anything else returns an error
         for j in 1..step {
-            let err = unsafe { sched_getaffinity(PID, i + j, &mut cpuset) };
-            assert_eq!(err, -1, "success for {}", i + j);
-            assert_eq!(std::io::Error::last_os_error().kind(), std::io::ErrorKind::InvalidInput);
+            errno_check_err!(unsafe { sched_getaffinity(PID, i + j, &mut cpuset) }, libc::EINVAL);
         }
     }
 }
@@ -114,9 +113,7 @@ fn set_small_cpu_mask() {
     errno_check(unsafe { sched_getaffinity(PID, size_of::<cpu_set_t>(), &mut cpuset) });
 
     // setting a mask of size 0 is invalid
-    let err = unsafe { sched_setaffinity(PID, 0, &cpuset) };
-    assert_eq!(err, -1);
-    assert_eq!(std::io::Error::last_os_error().kind(), std::io::ErrorKind::InvalidInput);
+    errno_check_err!(unsafe { sched_setaffinity(PID, 0, &cpuset) }, libc::EINVAL);
 
     // on LE systems, any other number of bytes (at least up to `size_of<cpu_set_t>()`) will work.
     // on BE systems the CPUs 0..8 are stored in the right-most byte of the first chunk. If that
@@ -206,13 +203,13 @@ fn use_gettid() {
     assert_ne!(tid, 0);
 
     let mut cpuset: cpu_set_t = unsafe { core::mem::MaybeUninit::zeroed().assume_init() };
-    let err = unsafe { sched_getaffinity(tid, std::mem::size_of::<cpu_set_t>(), &mut cpuset) };
-    assert_eq!(err, 0, "sched_getaffinity with gettid failed: {}", std::io::Error::last_os_error());
+    errno_check(unsafe { sched_getaffinity(tid, std::mem::size_of::<cpu_set_t>(), &mut cpuset) });
 
     // An invalid TID returns ESRCH
-    let err = unsafe { sched_getaffinity(i32::MAX, std::mem::size_of::<cpu_set_t>(), &mut cpuset) };
-    assert_eq!(err, -1);
-    assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+    errno_check_err!(
+        unsafe { sched_getaffinity(i32::MAX, std::mem::size_of::<cpu_set_t>(), &mut cpuset) },
+        libc::ESRCH
+    );
 
     // Setting affinity via TID also works
     errno_check(unsafe { sched_setaffinity(tid, std::mem::size_of::<cpu_set_t>(), &cpuset) });

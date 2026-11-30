@@ -3,6 +3,7 @@
 //@run-native
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
 
 use std::ffi::CStr;
@@ -47,14 +48,12 @@ fn test_setenv() {
     assert_eq!(value, "new_value");
 
     // Test invalid parameters
-    let result = unsafe { libc::setenv(std::ptr::null(), c"value".as_ptr(), 1) };
-    assert_eq!(result, -1);
-
-    let result = unsafe { libc::setenv(c"".as_ptr(), c"value".as_ptr(), 1) };
-    assert_eq!(result, -1);
-
-    let result = unsafe { libc::setenv(c"INVALID=NAME".as_ptr(), c"value".as_ptr(), 1) };
-    assert_eq!(result, -1);
+    errno_check_err!(unsafe { libc::setenv(std::ptr::null(), c"value".as_ptr(), 1) }, libc::EINVAL);
+    errno_check_err!(unsafe { libc::setenv(c"".as_ptr(), c"value".as_ptr(), 1) }, libc::EINVAL);
+    errno_check_err!(
+        unsafe { libc::setenv(c"INVALID=NAME".as_ptr(), c"value".as_ptr(), 1) },
+        libc::EINVAL
+    );
 }
 
 fn test_unsetenv() {
@@ -80,14 +79,9 @@ fn test_unsetenv() {
     assert_eq!(result, 0);
 
     // Test invalid parameters
-    let result = unsafe { libc::unsetenv(std::ptr::null()) };
-    assert_eq!(result, -1);
-
-    let result = unsafe { libc::unsetenv(c"".as_ptr()) };
-    assert_eq!(result, -1);
-
-    let result = unsafe { libc::unsetenv(c"INVALID=NAME".as_ptr()) };
-    assert_eq!(result, -1);
+    errno_check_err!(unsafe { libc::unsetenv(std::ptr::null()) }, libc::EINVAL);
+    errno_check_err!(unsafe { libc::unsetenv(c"".as_ptr()) }, libc::EINVAL);
+    errno_check_err!(unsafe { libc::unsetenv(c"INVALID=NAME".as_ptr()) }, libc::EINVAL);
 }
 
 #[cfg(target_os = "macos")]
