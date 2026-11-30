@@ -209,7 +209,7 @@ index 073116933bd..c3e4578204d 100644
 -            .env("RUSTC_BOOTSTRAP", "-1")
              .arg("-o")
              .arg(&recipe_bin)
-             // Specify library search paths for \`run_make_support\`.
+             .arg(format!("@{deps_argfile_path}"))
 EOF
 
 echo "[TEST] rustc test suite"
