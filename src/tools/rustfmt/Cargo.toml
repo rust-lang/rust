@@ -39,7 +39,7 @@ anyhow = "1.0"
 bytecount = "0.6.9"
 cargo_metadata = "0.23"
 clap = { version = "4.4.2", features = ["derive"] }
-clap-cargo = "0.18.3"
+clap-cargo = "0.19.0"
 diff = "0.1"
 dirs = "6.0"
 getopts = "0.2"
