@@ -76,6 +76,15 @@ struct TestArg {
 
 impl TestArg {
     fn new<I: Iterator<Item = String>>(args: I) -> Result<Option<Self>, String> {
+        fn str_to_usize(value: &str, obj: &mut Option<usize>, name: &str) -> Result<(), String> {
+            match usize::from_str(value) {
+                Ok(nb) => *obj = Some(nb),
+                _ => {
+                    return Err(format!("Expected a number after `{name}`, found `{value}`"));
+                }
+            }
+            Ok(())
+        }
         let mut args_handler = ArgsHandler::<TestArg>::new("test")
             .with_flag("--use-system-gcc", "Use system installed libgccjit", |obj| {
                 println!("Using system GCC");
@@ -85,30 +94,12 @@ impl TestArg {
                 obj.build_only = true;
             })
             .with_arg_res("--nb-parts", "Used to split rustc_tests (for CI needs)", |obj, value| {
-                match usize::from_str(value.as_str()) {
-                    Ok(nb) => obj.nb_parts = Some(nb),
-                    _ => {
-                        return Err(format!(
-                            "Expected a number after `--nb-parts`, found `{value}`"
-                        ));
-                    }
-                }
-                Ok(())
+                str_to_usize(&value, &mut obj.nb_parts, "--nb-parts")
             })
             .with_arg_res(
                 "--current-part",
                 "Used with `--nb-parts`, allows you to specify which parts to test",
-                |obj, value| {
-                    match usize::from_str(value.as_str()) {
-                        Ok(nb) => obj.current_part = Some(nb),
-                        _ => {
-                            return Err(format!(
-                                "Expected a number after `--current-part`, found `{value}`"
-                            ));
-                        }
-                    }
-                    Ok(())
-                },
+                |obj, value| str_to_usize(&value, &mut obj.current_part, "--current-part"),
             )
             .with_flag("--keep-lto-tests", "If used, the lto tests will be kept", |obj| {
                 obj.keep_lto_tests = true;
