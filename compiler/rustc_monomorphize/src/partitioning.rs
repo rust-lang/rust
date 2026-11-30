@@ -213,6 +213,8 @@ fn place_mono_items<'tcx>(
     let cgu_name_builder = &mut CodegenUnitNameBuilder::new(cx.tcx);
     let cgu_name_cache = &mut UnordMap::default();
 
+    let fallback_cgu_name = fallback_cgu_name(cgu_name_builder);
+
     for &mono_item in mono_items {
         // Handle only root (GloballyShared) items directly here. Inlined (LocalCopy) items
         // are handled at the bottom of the loop based on reachability, with one exception.
@@ -234,7 +236,7 @@ fn place_mono_items<'tcx>(
                 is_volatile,
                 cgu_name_cache,
             ),
-            None => fallback_cgu_name(cgu_name_builder),
+            None => fallback_cgu_name,
         };
 
         let cgu = codegen_units.entry(cgu_name).or_insert_with(|| CodegenUnit::new(cgu_name));
@@ -280,8 +282,7 @@ fn place_mono_items<'tcx>(
     // Always ensure we have at least one CGU; otherwise, if we have a
     // crate with just types (for example), we could wind up with no CGU.
     if codegen_units.is_empty() {
-        let cgu_name = fallback_cgu_name(cgu_name_builder);
-        codegen_units.insert(cgu_name, CodegenUnit::new(cgu_name));
+        codegen_units.insert(fallback_cgu_name, CodegenUnit::new(fallback_cgu_name));
     }
 
     let mut codegen_units: Vec<_> = cx.tcx.with_stable_hashing_context(|mut hcx| {
