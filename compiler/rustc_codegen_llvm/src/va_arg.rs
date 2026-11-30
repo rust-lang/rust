@@ -13,7 +13,7 @@ use rustc_span::bug;
 use rustc_target::spec::{Arch, Env, LlvmAbi, RustcAbi, Target};
 
 use crate::builder::Builder;
-use crate::llvm::{Type, Value};
+use crate::llvm::Value;
 
 fn round_up_to_alignment<'ll>(
     bx: &mut Builder<'_, 'll, '_>,
@@ -37,22 +37,6 @@ fn round_pointer_up_to_alignment<'ll>(
         &[bx.type_ptr(), bx.type_isize()],
         &[ptr, bx.const_usize(mask)],
     )
-}
-
-/// A helper for backend_type that ensures we don't call it on non-primitive types.
-///
-/// Doing so is risky because LLVM and rustc's idea of how big or aligned the type
-/// is might be different.
-fn to_backend_type<'ll, 'tcx>(
-    bx: &Builder<'_, 'll, 'tcx>,
-    ty_and_layout: TyAndLayout<'tcx>,
-) -> Type<'ll> {
-    if ty_and_layout.is_x87_f80(bx.cx) {
-        bx.type_x87_f80()
-    } else {
-        assert!(ty_and_layout.backend_repr.is_scalar());
-        bx.backend_type(ty_and_layout)
-    }
 }
 
 fn emit_direct_ptr_va_arg<'ll, 'tcx>(
@@ -1069,7 +1053,8 @@ pub(super) fn emit_va_arg<'ll, 'tcx>(
         bx.typed_place_copy(result_place, place, layout);
         IntrinsicResult::WroteIntoPlace
     } else {
-        let value = bx.load(to_backend_type(bx, layout), place.llval, place.align);
+        assert!(layout.backend_repr.is_scalar());
+        let value = bx.load(bx.backend_type(layout), place.llval, place.align);
         IntrinsicResult::Operand(OperandValue::Immediate(value))
     }
 }
