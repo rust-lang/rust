@@ -335,7 +335,10 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
     }
 
     fn switch_to_block(&mut self, llbb: Self::BasicBlock) {
-        *self = Self::build(self.cx, llbb)
+        self.span = rustc_span::DUMMY_SP;
+        unsafe {
+            llvm::LLVMPositionBuilderAtEnd(self.llbuilder(), llbb);
+        }
     }
 
     fn ret_void(&mut self) {
