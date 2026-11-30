@@ -97,4 +97,35 @@ fn main() {
 
     // Won't exist because errors were emitted
     path_not_exists(["libnameres.full-analysis.rmeta"]);
+
+    // full-analysis negates 'link', warn about that.
+    let negates_link_analysis = rustc()
+        .input("nameres.rs")
+        .crate_type("rlib")
+        .emit("link,full-analysis,metadata")
+        .arg("-Zunstable-options")
+        .run_fail()
+        .stderr_utf8();
+
+    assert!(negates_link_analysis.contains("dead_code"));
+    assert!(negates_link_analysis.contains("named_asm_labels"));
+
+    assert!(
+        negates_link_analysis.contains("'validation' or 'full-analysis' output type requested")
+    );
+
+    let negates_link_validation = rustc()
+        .input("nameres.rs")
+        .crate_type("rlib")
+        .emit("link,validation,metadata")
+        .arg("-Zunstable-options")
+        .run()
+        .stderr_utf8();
+
+    assert!(negates_link_validation.contains("dead_code").not());
+    assert!(negates_link_validation.contains("named_asm_labels").not());
+
+    assert!(
+        negates_link_validation.contains("'validation' or 'full-analysis' output type requested")
+    );
 }
