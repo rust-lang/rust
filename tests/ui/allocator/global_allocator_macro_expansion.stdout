@@ -1,0 +1,43 @@
+#![feature(prelude_import)]
+#![no_std]
+extern crate std;
+#[prelude_import]
+use ::std::prelude::rust_2015::*;
+//@check-pass
+//@ compile-flags: -Zunpretty=expanded
+static S: std::alloc::System = std::alloc::System;
+const _: () =
+    {
+        #[rustc_std_internal_symbol]
+        #[rustc_allocator]
+        unsafe fn __rust_alloc(size: usize, align: ::core::mem::Alignment)
+            -> *mut u8 {
+            ::core::alloc::GlobalAlloc::alloc(&S,
+                ::core::alloc::Layout::from_size_alignment_unchecked(size,
+                    align))
+        }
+        #[rustc_std_internal_symbol]
+        #[rustc_deallocator]
+        unsafe fn __rust_dealloc(ptr: *mut u8, size: usize,
+            align: ::core::mem::Alignment) -> () {
+            ::core::alloc::GlobalAlloc::dealloc(&S, ptr,
+                ::core::alloc::Layout::from_size_alignment_unchecked(size,
+                    align))
+        }
+        #[rustc_std_internal_symbol]
+        #[rustc_reallocator]
+        unsafe fn __rust_realloc(ptr: *mut u8, size: usize,
+            align: ::core::mem::Alignment, new_size: usize) -> *mut u8 {
+            ::core::alloc::GlobalAlloc::realloc(&S, ptr,
+                ::core::alloc::Layout::from_size_alignment_unchecked(size,
+                    align), new_size)
+        }
+        #[rustc_std_internal_symbol]
+        #[rustc_allocator_zeroed]
+        unsafe fn __rust_alloc_zeroed(size: usize,
+            align: ::core::mem::Alignment) -> *mut u8 {
+            ::core::alloc::GlobalAlloc::alloc_zeroed(&S,
+                ::core::alloc::Layout::from_size_alignment_unchecked(size,
+                    align))
+        }
+    };
