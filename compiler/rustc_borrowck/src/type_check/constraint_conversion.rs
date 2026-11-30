@@ -82,7 +82,7 @@ impl<'a, 'tcx> ConstraintConversion<'a, 'tcx> {
             });
         }
 
-        if !solver_constraints.is_true() {
+        if let Some(constraint) = solver_constraints {
             let infcx = &self.infcx.infcx;
             let assumptions = Assumptions::new(
                 infcx,
@@ -96,7 +96,7 @@ impl<'a, 'tcx> ConstraintConversion<'a, 'tcx> {
                 ty::UniverseIndex::ROOT,
             );
             infcx.destructure_solver_region_constraints(
-                solver_constraints.clone().with_spans(self.span),
+                (**constraint).clone().with_spans(self.span),
                 assumptions,
                 self,
             );

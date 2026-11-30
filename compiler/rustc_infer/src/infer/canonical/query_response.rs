@@ -216,8 +216,9 @@ impl<'tcx> InferCtxt<'tcx> {
             self.register_region_assumption(assumption);
         }
 
-        if !solver_constraints.is_true() {
-            let constraint = instantiate_value(self.tcx, &result_args, solver_constraints.clone());
+        if let Some(solver_constraints) = solver_constraints {
+            let constraint =
+                instantiate_value(self.tcx, &result_args, (**solver_constraints).clone());
             self.register_solver_region_constraint(constraint.with_spans(cause.span));
         }
 
@@ -347,8 +348,9 @@ impl<'tcx> InferCtxt<'tcx> {
             .assumptions
             .extend(assumptions.iter().map(|&r_c| instantiate_value(self.tcx, &result_args, r_c)));
 
-        if !solver_constraints.is_true() {
-            let constraint = instantiate_value(self.tcx, &result_args, solver_constraints.clone());
+        if let Some(solver_constraints) = solver_constraints {
+            let constraint =
+                instantiate_value(self.tcx, &result_args, (**solver_constraints).clone());
             output_query_region_constraints.add_solver_constraints(constraint);
         }
 
@@ -628,7 +630,7 @@ pub fn make_query_region_constraints<'tcx>(
     type_outlives_constraints: Vec<TypeOutlivesConstraint<'tcx>>,
     region_constraints: &RegionConstraintData<'tcx>,
     assumptions: Vec<ty::ArgOutlivesClause<'tcx>>,
-    solver_constraints: ty::region_constraint::RegionConstraint<TyCtxt<'tcx>>,
+    solver_constraints: Option<Box<ty::region_constraint::RegionConstraint<TyCtxt<'tcx>>>>,
 ) -> QueryRegionConstraints<'tcx> {
     let RegionConstraintData { constraints, verifys } = region_constraints;
 
@@ -673,5 +675,6 @@ pub fn make_query_region_constraints<'tcx>(
         ))
         .collect();
 
+    debug_assert!(solver_constraints.as_ref().is_none_or(|c| !c.is_true()));
     QueryRegionConstraints { constraints, assumptions, solver_constraints }
 }
