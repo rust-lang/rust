@@ -699,16 +699,15 @@ fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
         bx.inbounds_ptradd(va_list_addr, bx.cx.const_usize(2 * unsigned_int_offset + ptr_offset));
     let reg_save_area_v = bx.load(bx.type_ptr(), reg_save_area_ptr, dl.pointer_align());
 
-    let reg_addr = match layout.layout.backend_repr() {
+    // General-purpose registers are saved in 8-byte slots, so e.g. an `i128` may be under-aligned.
+    let gp_align = Align::EIGHT;
+
+    let (reg_addr, reg_align) = match layout.layout.backend_repr() {
         BackendRepr::Scalar(scalar) => match scalar.primitive() {
             Primitive::Int(_, _) | Primitive::Pointer(_) => {
-                let reg_addr = bx.inbounds_ptradd(reg_save_area_v, gp_offset_v);
-
-                // Copy into a temporary if the type is more aligned than the register save area.
-                let gp_align = Align::from_bytes(8).unwrap();
-                copy_to_temporary_if_more_aligned(bx, reg_addr, layout, gp_align)
+                (bx.inbounds_ptradd(reg_save_area_v, gp_offset_v), gp_align)
             }
-            Primitive::Float(_) => bx.inbounds_ptradd(reg_save_area_v, fp_offset_v),
+            Primitive::Float(_) => (bx.inbounds_ptradd(reg_save_area_v, fp_offset_v), layout.align),
             Primitive::Bool => bug!("bool should not be allowed in va_arg"),
         },
         BackendRepr::ScalarPair { a: scalar1, b: scalar2, b_offset: offset } => {
@@ -741,7 +740,7 @@ fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
                     bx.store(reg_lo, field0, align);
                     bx.store(reg_hi, field1, align);
 
-                    tmp
+                    (tmp, layout.align)
                 }
                 (Primitive::Float(_), _) | (_, Primitive::Float(_)) => {
                     let gp_addr = bx.inbounds_ptradd(reg_save_area_v, gp_offset_v);
@@ -764,15 +763,11 @@ fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
                     bx.store(reg_lo, field0, align_lo);
                     bx.store(reg_hi, field1, align_hi);
 
-                    tmp
+                    (tmp, layout.align)
                 }
                 (_, _) => {
                     // Two integer/pointer values are just contiguous in memory.
-                    let reg_addr = bx.inbounds_ptradd(reg_save_area_v, gp_offset_v);
-
-                    // Copy into a temporary if the type is more aligned than the register save area.
-                    let gp_align = Align::from_bytes(8).unwrap();
-                    copy_to_temporary_if_more_aligned(bx, reg_addr, layout, gp_align)
+                    (bx.inbounds_ptradd(reg_save_area_v, gp_offset_v), gp_align)
                 }
             }
         }
@@ -807,27 +802,7 @@ fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
     bx.switch_to_block(end);
 
     let val_addr = bx.phi(bx.type_ptr(), &[reg_addr, mem_addr], &[in_reg, in_mem]);
-    PlaceValue::new_sized(val_addr, layout.align)
-}
-
-/// Copy into a temporary if the type is more aligned than the register save area.
-fn copy_to_temporary_if_more_aligned<'ll, 'tcx>(
-    bx: &mut Builder<'_, 'll, 'tcx>,
-    reg_addr: Value<'ll>,
-    layout: TyAndLayout<'tcx>,
-    src_align: Align,
-) -> Value<'ll> {
-    if layout.layout.align > src_align {
-        assert!(layout.ty.is_integral());
-
-        // A memcpy below optimizes poorly for 128-bit integers.
-        let tmp = bx.alloca(layout.size, layout.align);
-        let val = bx.load(to_backend_type(bx, layout), reg_addr, src_align);
-        bx.store(val, tmp, layout.align);
-        tmp
-    } else {
-        reg_addr
-    }
+    PlaceValue::new_sized(val_addr, reg_align)
 }
 
 fn x86_64_sysv64_va_arg_from_memory<'ll, 'tcx>(

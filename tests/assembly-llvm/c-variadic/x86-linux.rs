@@ -201,14 +201,15 @@ unsafe extern "C" fn read_i64(ap: &mut VaList<'_>) -> i64 {
 unsafe extern "C" fn read_i128(ap: &mut VaList<'_>) -> i128 {
     // X86_64-LABEL: read_i128
     //
-    // X86_64: mov ecx, dword ptr [rdi]
-    // X86_64-NEXT: cmp rcx, 32
+    // X86_64: mov eax, dword ptr [rdi]
+    // X86_64-NEXT: cmp rax, 32
     // X86_64-NEXT: ja  .LBB4_2
-    // X86_64-NEXT: mov rdx, qword ptr [rdi + 16]
-    // X86_64-NEXT: mov rax, qword ptr [rdx + rcx]
-    // X86_64-NEXT: mov rdx, qword ptr [rdx + rcx + 8]
-    // X86_64-NEXT: add ecx, 16
-    // X86_64-NEXT: mov dword ptr [rdi], ecx
+    // X86_64-NEXT: mov rcx, rax
+    // X86_64-NEXT: add rcx, qword ptr [rdi + 16]
+    // X86_64-NEXT: add eax, 16
+    // X86_64-NEXT: mov dword ptr [rdi], eax
+    // X86_64-NEXT: mov rax, qword ptr [rcx]
+    // X86_64-NEXT: mov rdx, qword ptr [rcx + 8]
     // X86_64-NEXT: ret
     // X86_64-NEXT: .LBB4_2:
     // X86_64-NEXT: mov     rcx, qword ptr [rdi + 8]
@@ -220,14 +221,15 @@ unsafe extern "C" fn read_i128(ap: &mut VaList<'_>) -> i128 {
     // X86_64-NEXT: mov     rdx, qword ptr [rcx + 8]
     // X86_64-NEXT: ret
 
-    // X86_64_GNUX32: mov     ecx, dword ptr [edi]
-    // X86_64_GNUX32-NEXT: cmp     ecx, 32
+    // X86_64_GNUX32: mov     eax, dword ptr [edi]
+    // X86_64_GNUX32-NEXT: cmp     eax, 32
     // X86_64_GNUX32-NEXT: ja      .LBB4_2
-    // X86_64_GNUX32-NEXT: mov     edx, dword ptr [edi + 12]
-    // X86_64_GNUX32-NEXT: mov     rax, qword ptr [edx + ecx]
-    // X86_64_GNUX32-NEXT: mov     rdx, qword ptr [edx + ecx + 8]
-    // X86_64_GNUX32-NEXT: add     ecx, 16
-    // X86_64_GNUX32-NEXT: mov     dword ptr [edi], ecx
+    // X86_64_GNUX32-NEXT: mov     ecx, dword ptr [edi + 12]
+    // X86_64_GNUX32-NEXT: add     ecx, eax
+    // X86_64_GNUX32-NEXT: add     eax, 16
+    // X86_64_GNUX32-NEXT: mov     dword ptr [edi], eax
+    // X86_64_GNUX32-NEXT: mov     rax, qword ptr [ecx]
+    // X86_64_GNUX32-NEXT: mov     rdx, qword ptr [ecx + 8]
     // X86_64_GNUX32-NEXT: ret
     // X86_64_GNUX32-NEXT: .LBB4_2:
     // X86_64_GNUX32-NEXT: mov     ecx, dword ptr [edi + 8]
