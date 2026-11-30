@@ -617,6 +617,14 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(result, dest)?;
             }
 
+            "mkfifo" => {
+                let [path, mode] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*_, libc::mode_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.mkfifo(path, mode, dest)?;
+            }
+
             // Poll
             "poll" => {
                 let [fds, nfds, timeout] = &ecx.check_shim_sig(
@@ -804,6 +812,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.localtime_r(timep, result_op)?;
                 ecx.write_pointer(result, dest)?;
             }
+            "tzset" => {
+                let [] =
+                    &ecx.check_shim_sig(shim_sig!(extern "C" fn() -> ()), (link_name, abi, args))?;
+                // This is supposed to clear any cache information about the TZ env var.
+                // We don't cache anything, so this is a NOP for us.
+                // FIXME: maybe we should do random caching to better mirror native behavior?
+            }
             "clock_gettime" => {
                 let [clk_id, tp] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(libc::clockid_t, *libc::timespec) -> i32),
@@ -911,6 +926,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     ecx.write_pointer(ptr, dest)?;
                 } else if let Some(&ptr) = ecx.machine.extern_statics.get(&Symbol::intern(name)) {
                     ecx.write_pointer(ptr, dest)?;
+                } else if ecx.machine.error_on_unknown_optional_symbols {
+                    throw_unsup_format!("dlsym: encountered unknown symbol {name:?}");
                 } else {
                     ecx.write_int(0, dest)?;
                 }
@@ -1441,7 +1458,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 );
             }
 
-            // Incomplete shims that we "stub out" just to get pre-main initialization code to work.
+            // Incomplete shims that we "stub out" just to get std to work.
             // These shims are enabled only when the caller is in the standard library.
             "pthread_attr_getguardsize" if ecx.frame_in_std() => {
                 let [_attr, guard_size] = &ecx.check_shim_sig(
