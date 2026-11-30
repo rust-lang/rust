@@ -5,7 +5,7 @@ use std::{fmt, iter};
 use rustc_abi::{Float, Integer, IntegerType, Size};
 use rustc_apfloat::Float as _;
 use rustc_attr_ir::{NotableTraitColor, find_attr};
-use rustc_data_structures::fx::{FxHashMap, FxHashSet};
+use rustc_data_structures::fx::FxHashSet;
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_errors::ErrorGuaranteed;
 use rustc_hashes::Hash128;
@@ -777,7 +777,6 @@ impl<'tcx> TyCtxt<'tcx> {
     ) -> Result<Ty<'tcx>, Ty<'tcx>> {
         let mut visitor = OpaqueTypeExpander {
             seen_opaque_tys: FxHashSet::default(),
-            expanded_cache: FxHashMap::default(),
             primary_def_id: Some(def_id),
             found_recursion: false,
             found_any_recursion: false,
@@ -981,9 +980,6 @@ struct OpaqueTypeExpander<'tcx> {
     // that type, and when we finish expanding that type we remove the
     // its DefId.
     seen_opaque_tys: FxHashSet<DefId>,
-    // Cache of all expansions we've seen so far. This is a critical
-    // optimization for some large types produced by async fn trees.
-    expanded_cache: FxHashMap<(DefId, GenericArgs<'tcx>), Ty<'tcx>>,
     primary_def_id: Option<DefId>,
     found_recursion: bool,
     found_any_recursion: bool,
@@ -1001,15 +997,11 @@ impl<'tcx> OpaqueTypeExpander<'tcx> {
         }
         let args = args.fold_with(self);
         if !self.check_recursion || self.seen_opaque_tys.insert(def_id) {
-            let expanded_ty = match self.expanded_cache.get(&(def_id, args)) {
-                Some(expanded_ty) => *expanded_ty,
-                None => {
-                    let generic_ty = self.tcx.type_of(def_id);
-                    let concrete_ty = generic_ty.instantiate(self.tcx, args).skip_normalization();
-                    let expanded_ty = self.fold_ty(concrete_ty);
-                    self.expanded_cache.insert((def_id, args), expanded_ty);
-                    expanded_ty
-                }
+            let expanded_ty = {
+                let generic_ty = self.tcx.type_of(def_id);
+                let concrete_ty = generic_ty.instantiate(self.tcx, args).skip_normalization();
+                let expanded_ty = self.fold_ty(concrete_ty);
+                expanded_ty
             };
             if self.check_recursion {
                 self.seen_opaque_tys.remove(&def_id);
@@ -1701,7 +1693,6 @@ pub fn reveal_opaque_types_in_bounds<'tcx>(
     assert!(!tcx.next_trait_solver_globally());
     let mut visitor = OpaqueTypeExpander {
         seen_opaque_tys: FxHashSet::default(),
-        expanded_cache: FxHashMap::default(),
         primary_def_id: None,
         found_recursion: false,
         found_any_recursion: false,
