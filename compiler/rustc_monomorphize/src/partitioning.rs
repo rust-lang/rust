@@ -101,8 +101,7 @@ use std::path::{Path, PathBuf};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::{InlineAttr, Linkage};
 use rustc_data_structures::either::Either;
-use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
-use rustc_data_structures::sync::par_join;
+use rustc_data_structures::fx::{FxBuildHasher, FxHashMap, FxIndexMap, FxIndexSet};
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, DefIdSet, LOCAL_CRATE};
@@ -115,7 +114,7 @@ use rustc_middle::mono::{
     MonoItemPartitions, Visibility,
 };
 use rustc_middle::ty::print::{characteristic_def_id_of_type, with_no_trimmed_paths};
-use rustc_middle::ty::{self, InstanceKind, ShimKind, TyCtxt};
+use rustc_middle::ty::{self, InstanceKind, ShimKind, SymbolName, TyCtxt};
 use rustc_middle::util::Providers;
 use rustc_session::CodegenUnits;
 use rustc_session::config::{DumpMonoStatsFormat, SwitchWithOptPath};
@@ -140,14 +139,11 @@ struct PlacedMonoItems<'tcx> {
 }
 
 // The output CGUs are sorted by name.
-fn partition<'tcx, I>(
+fn partition<'tcx>(
     tcx: TyCtxt<'tcx>,
-    mono_items: I,
+    mono_items: &[MonoItem<'tcx>],
     usage_map: &UsageMap<'tcx>,
-) -> Vec<CodegenUnit<'tcx>>
-where
-    I: Iterator<Item = MonoItem<'tcx>>,
-{
+) -> Vec<CodegenUnit<'tcx>> {
     let _prof_timer = tcx.prof.generic_activity("cgu_partitioning");
 
     let cx = &PartitioningCx { tcx, usage_map };
@@ -198,10 +194,12 @@ where
     codegen_units
 }
 
-fn place_mono_items<'tcx, I>(cx: &PartitioningCx<'_, 'tcx>, mono_items: I) -> PlacedMonoItems<'tcx>
-where
-    I: Iterator<Item = MonoItem<'tcx>>,
-{
+/// Places mono items into CGUs.
+/// Also checks that all mono item symbols are unique.
+fn place_mono_items<'tcx>(
+    cx: &PartitioningCx<'_, 'tcx>,
+    mono_items: &[MonoItem<'tcx>],
+) -> PlacedMonoItems<'tcx> {
     let mut codegen_units = UnordMap::default();
     let is_incremental_build = cx.tcx.sess.opts.incremental.is_some();
     let mut internalization_candidates = UnordSet::default();
@@ -216,7 +214,15 @@ where
     let cgu_name_builder = &mut CodegenUnitNameBuilder::new(cx.tcx);
     let cgu_name_cache = &mut UnordMap::default();
 
-    for mono_item in mono_items {
+    let mut seen_symbol_names: FxHashMap<SymbolName<'tcx>, MonoItem> =
+        FxHashMap::with_capacity_and_hasher(mono_items.len(), FxBuildHasher::default());
+
+    for &mono_item in mono_items {
+        let symbol_name = mono_item.symbol_name(cx.tcx);
+        if let Some(previous_mono_item) = seen_symbol_names.insert(symbol_name, mono_item) {
+            report_duplicated_symbol(cx.tcx, symbol_name, previous_mono_item, mono_item);
+        }
+
         // Handle only root (GloballyShared) items directly here. Inlined (LocalCopy) items
         // are handled at the bottom of the loop based on reachability, with one exception.
         // The #[lang = "start"] item is the program entrypoint, so there are no calls to it in MIR.
@@ -310,6 +316,24 @@ where
             }
         });
     }
+}
+
+fn report_duplicated_symbol<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    symbol: SymbolName,
+    mono_item1: MonoItem<'tcx>,
+    mono_item2: MonoItem<'tcx>,
+) -> ! {
+    let span1 = mono_item1.local_span(tcx);
+    let span2 = mono_item2.local_span(tcx);
+
+    // Deterministically select one of the spans for error reporting
+    let span = match (span1, span2) {
+        (Some(span1), Some(span2)) => Some(if span1.lo().0 > span2.lo().0 { span1 } else { span2 }),
+        (span1, span2) => span1.or(span2),
+    };
+
+    tcx.dcx().emit_fatal(SymbolAlreadyDefined { span, symbol: symbol.to_string() });
 }
 
 // This function requires the CGUs to be sorted by name on input, and ensures
@@ -1135,37 +1159,6 @@ fn debug_dump<'a, 'tcx: 'a>(tcx: TyCtxt<'tcx>, label: &str, cgus: &[CodegenUnit<
     debug!("{}", dump());
 }
 
-#[inline(never)] // give this a place in the profiler
-fn assert_symbols_are_distinct<'a, 'tcx, I>(tcx: TyCtxt<'tcx>, mono_items: I)
-where
-    I: Iterator<Item = &'a MonoItem<'tcx>>,
-    'tcx: 'a,
-{
-    let _prof_timer = tcx.prof.generic_activity("assert_symbols_are_distinct");
-
-    let mut symbols: Vec<_> =
-        mono_items.map(|mono_item| (mono_item, mono_item.symbol_name(tcx))).collect();
-
-    symbols.sort_by_key(|sym| sym.1);
-
-    for &[(mono_item1, ref sym1), (mono_item2, ref sym2)] in symbols.array_windows() {
-        if sym1 == sym2 {
-            let span1 = mono_item1.local_span(tcx);
-            let span2 = mono_item2.local_span(tcx);
-
-            // Deterministically select one of the spans for error reporting
-            let span = match (span1, span2) {
-                (Some(span1), Some(span2)) => {
-                    Some(if span1.lo().0 > span2.lo().0 { span1 } else { span2 })
-                }
-                (span1, span2) => span1.or(span2),
-            };
-
-            tcx.dcx().emit_fatal(SymbolAlreadyDefined { span, symbol: sym1.to_string() });
-        }
-    }
-}
-
 fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitions<'_> {
     let collection_strategy = if tcx.sess.link_dead_code() {
         MonoItemCollectionStrategy::Eager
@@ -1182,15 +1175,10 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitio
     // (codegen relies on this and ICEs will happen if this is violated.)
     tcx.dcx().abort_if_errors();
 
-    let (codegen_units, _) = tcx.sess.time("partition_and_assert_distinct_symbols", || {
-        par_join(
-            || {
-                let mut codegen_units = partition(tcx, items.iter().copied(), &usage_map);
-                codegen_units[0].make_primary();
-                &*tcx.arena.alloc_from_iter(codegen_units)
-            },
-            || assert_symbols_are_distinct(tcx, items.iter()),
-        )
+    let codegen_units = tcx.sess.time("partition_cgus", || {
+        let mut codegen_units = partition(tcx, &items, &usage_map);
+        codegen_units[0].make_primary();
+        &*tcx.arena.alloc_from_iter(codegen_units)
     });
 
     if tcx.prof.enabled() {
