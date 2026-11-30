@@ -4,9 +4,8 @@
 #![feature(io_error_inprogress)]
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
-
-use std::io::ErrorKind;
 
 use libc_utils::epoll::*;
 use libc_utils::*;
@@ -35,7 +34,7 @@ fn main() {
 
     // Non-blocking connect should fail with EINPROGRESS.
     let err = net::connect_ipv4(client_sockfd, addr).unwrap_err();
-    assert_eq!(err.kind(), ErrorKind::InProgress);
+    assert_os_err!(err, libc::EINPROGRESS);
 
     // Add interest for client socket.
     epoll_ctl_add(epfd, client_sockfd, EPOLLOUT | EPOLLET | libc::EPOLLERR).unwrap();

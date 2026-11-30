@@ -699,7 +699,7 @@ fn test_unlinkat() {
     unlinkat(dirfd, c"file.txt", 0).unwrap();
     assert!(!path.join("file.txt").exists());
     // Now it is gone, so removing it again fails.
-    assert_os_err!(unlinkat(dirfd, c"file.txt", 0), libc::ENOENT);
+    assert_os_err!(unlinkat(dirfd, c"file.txt", 0).unwrap_err(), libc::ENOENT);
 
     // Remove a file via its absolute path, can use garbage dirfd.
     fs::write(path.join("file.txt"), b"data").unwrap();
@@ -721,7 +721,10 @@ fn test_unlinkat() {
     fs::write(path.join("dir/file.txt"), b"data").unwrap();
     // Test error when it is not empty.
     // POSIX allows either of these errors.
-    assert_os_err!(unlinkat(dirfd, c"dir", libc::AT_REMOVEDIR), libc::ENOTEMPTY | libc::EEXIST);
+    assert_os_err!(
+        unlinkat(dirfd, c"dir", libc::AT_REMOVEDIR).unwrap_err(),
+        libc::ENOTEMPTY | libc::EEXIST
+    );
     unlinkat(dirfd, c"dir/file.txt", 0).unwrap();
     unlinkat(dirfd, c"dir", libc::AT_REMOVEDIR).unwrap();
     assert!(!path.join("dir").exists());
@@ -742,7 +745,7 @@ fn test_unlinkat() {
             assert!(path.join("file.txt").exists());
 
             // A symlink to a directory is not a directory, so `AT_REMOVEDIR` fails.
-            assert_os_err!(unlinkat(fd, &dirlink, libc::AT_REMOVEDIR), libc::ENOTDIR);
+            assert_os_err!(unlinkat(fd, &dirlink, libc::AT_REMOVEDIR).unwrap_err(), libc::ENOTDIR);
             // But it can be removed like a file.
             unlinkat(fd, &dirlink, 0).unwrap();
             assert!(path.join("dirlink").symlink_metadata().is_err());
@@ -752,9 +755,9 @@ fn test_unlinkat() {
     }
 
     // A relative path needs a dirfd that is an open directory.
-    assert_os_err!(unlinkat(999, c"file.txt", 0), libc::EBADF);
+    assert_os_err!(unlinkat(999, c"file.txt", 0).unwrap_err(), libc::EBADF);
     let file = File::create(path.join("file.txt")).unwrap();
-    assert_os_err!(unlinkat(file.as_raw_fd(), c"file.txt", 0), libc::ENOTDIR);
+    assert_os_err!(unlinkat(file.as_raw_fd(), c"file.txt", 0).unwrap_err(), libc::ENOTDIR);
     unlinkat(dirfd, c"file.txt", 0).unwrap();
 
     errno_check(unsafe { libc::close(dirfd) });
@@ -774,7 +777,7 @@ fn test_mkdirat() {
     mkdirat(dirfd, c"subdir", 0o777).unwrap();
     assert!(path.join("subdir").is_dir());
     // It already exists; creating it again will fail.
-    assert_os_err!(mkdirat(dirfd, c"subdir", 0o777), libc::EEXIST);
+    assert_os_err!(mkdirat(dirfd, c"subdir", 0o777).unwrap_err(), libc::EEXIST);
 
     // Make a dir via its absolute path, can use garbage dirfd.
     let cdir = utils::into_c_string(path.join("abs_subdir"));
@@ -789,9 +792,9 @@ fn test_mkdirat() {
     env::set_current_dir(original_cwd).unwrap();
 
     // A relative path needs a dirfd that is an open directory.
-    assert_os_err!(mkdirat(999, c"rel_subdir", 0o777), libc::EBADF);
+    assert_os_err!(mkdirat(999, c"rel_subdir", 0o777).unwrap_err(), libc::EBADF);
     let file = File::create(path.join("file.txt")).unwrap();
-    assert_os_err!(mkdirat(file.as_raw_fd(), c"rel_subdir", 0o777), libc::ENOTDIR);
+    assert_os_err!(mkdirat(file.as_raw_fd(), c"rel_subdir", 0o777).unwrap_err(), libc::ENOTDIR);
 
     errno_check(unsafe { libc::close(dirfd) });
 }
@@ -954,22 +957,31 @@ fn test_renameat() {
     };
 
     // A relative path requires a valid fd on either side.
-    assert_os_err!(renameat(-1, c"file", dest_fd, c"file"), libc::EBADF);
-    assert_os_err!(renameat(source_fd, c"file", -1, c"file"), libc::EBADF);
+    assert_os_err!(renameat(-1, c"file", dest_fd, c"file").unwrap_err(), libc::EBADF);
+    assert_os_err!(renameat(source_fd, c"file", -1, c"file").unwrap_err(), libc::EBADF);
 
     // A regular file fd cannot serve as the base for a relative path.
-    assert_os_err!(renameat(file.as_raw_fd(), c"file", dest_fd, c"file"), libc::ENOTDIR);
-    assert_os_err!(renameat(source_fd, c"file", file.as_raw_fd(), c"file"), libc::ENOTDIR);
+    assert_os_err!(
+        renameat(file.as_raw_fd(), c"file", dest_fd, c"file").unwrap_err(),
+        libc::ENOTDIR
+    );
+    assert_os_err!(
+        renameat(source_fd, c"file", file.as_raw_fd(), c"file").unwrap_err(),
+        libc::ENOTDIR
+    );
 
     // An empty source path is invalid even with a valid directory fd.
-    assert_os_err!(renameat(source_fd, c"", dest_fd, c"file"), libc::ENOENT);
+    assert_os_err!(renameat(source_fd, c"", dest_fd, c"file").unwrap_err(), libc::ENOENT);
     drop(file);
 
     // A regular file cannot replace a directory. Both paths stay intact.
     let dest_dir = dest.join("directory");
     fs::create_dir(&dest_dir).unwrap();
     // On Windows hosts, Miri reports this as EPERM.
-    assert_os_err!(renameat(source_fd, c"file", dest_fd, c"directory"), libc::EISDIR | libc::EPERM);
+    assert_os_err!(
+        renameat(source_fd, c"file", dest_fd, c"directory").unwrap_err(),
+        libc::EISDIR | libc::EPERM
+    );
     assert!(dest_dir.is_dir());
     assert_eq!(fs::read(source.join("file")).unwrap(), b"source");
     fs::remove_dir(dest_dir).unwrap();
@@ -1297,8 +1309,7 @@ fn test_posix_realpath_errors() {
     let c_path = c"./nothing_to_see_here";
     let r = unsafe { libc::realpath(c_path.as_ptr(), std::ptr::null_mut()) };
     assert!(r.is_null());
-    let e = std::io::Error::last_os_error();
-    assert_eq!(e.raw_os_error().unwrap(), libc::ENOENT);
+    assert_eq!(libc_utils::errno(), libc::ENOENT);
 }
 
 #[cfg(target_os = "linux")]
@@ -2069,7 +2080,7 @@ fn test_isatty() {
         let file = File::create(&path).unwrap();
 
         assert_eq!(libc::isatty(file.as_raw_fd()), 0);
-        assert_eq!(std::io::Error::last_os_error().raw_os_error().unwrap(), libc::ENOTTY);
+        assert_eq!(libc_utils::errno(), libc::ENOTTY);
 
         // Cleanup after test.
         drop(file);
@@ -2172,16 +2183,14 @@ fn test_opendir_closedir() {
     fs::remove_dir(&path).unwrap();
     let dir: *mut libc::DIR = unsafe { libc::opendir(cpath.as_ptr()) };
     assert!(dir.is_null());
-    let e = std::io::Error::last_os_error();
-    assert_eq!(e.raw_os_error().unwrap(), libc::ENOENT);
+    assert_eq!(libc_utils::errno(), libc::ENOENT);
 
     // open normal file as dir should fail
     let file_path = utils::prepare_with_content("miri_test_not_a_dir.txt", b"hello");
     let cfile = utils::into_c_string(&file_path);
     let dir: *mut libc::DIR = unsafe { libc::opendir(cfile.as_ptr()) };
     assert!(dir.is_null());
-    let e = std::io::Error::last_os_error();
-    assert_eq!(e.raw_os_error().unwrap(), libc::ENOTDIR);
+    assert_eq!(libc_utils::errno(), libc::ENOTDIR);
     fs::remove_file(&file_path).unwrap();
 }
 

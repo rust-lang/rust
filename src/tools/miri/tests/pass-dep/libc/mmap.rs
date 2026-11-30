@@ -4,7 +4,6 @@
 #[path = "../../utils/libc.rs"]
 mod libc_utils;
 
-use std::io::Error;
 use std::{ptr, slice};
 
 use libc_utils::{errno_check, errno_result};
@@ -57,7 +56,7 @@ fn test_mmap<Offset: Default>(
         )
     };
     assert_eq!(ptr, libc::MAP_FAILED);
-    assert_eq!(Error::last_os_error().raw_os_error().unwrap(), libc::EINVAL);
+    assert_eq!(libc_utils::errno(), libc::EINVAL);
 
     let ptr = unsafe {
         mmap(
@@ -70,7 +69,7 @@ fn test_mmap<Offset: Default>(
         )
     };
     assert_eq!(ptr, libc::MAP_FAILED);
-    assert_eq!(Error::last_os_error().raw_os_error().unwrap(), libc::EINVAL);
+    assert_eq!(libc_utils::errno(), libc::EINVAL);
 
     // We report an error for mappings whose length cannot be rounded up to a multiple of
     // the page size.
@@ -205,17 +204,17 @@ fn test_mremap() {
         libc::mremap(ptr::without_provenance_mut(1), page_size, page_size, libc::MREMAP_MAYMOVE)
     };
     assert_eq!(ptr, libc::MAP_FAILED);
-    assert_eq!(Error::last_os_error().raw_os_error().unwrap(), libc::EINVAL);
+    assert_eq!(libc_utils::errno(), libc::EINVAL);
 
     // Zero size
     let ptr = unsafe { libc::mremap(ptr::null_mut(), page_size, 0, libc::MREMAP_MAYMOVE) };
     assert_eq!(ptr, libc::MAP_FAILED);
-    assert_eq!(Error::last_os_error().raw_os_error().unwrap(), libc::EINVAL);
+    assert_eq!(libc_utils::errno(), libc::EINVAL);
 
     // Not setting MREMAP_MAYMOVE
     let ptr = unsafe { libc::mremap(ptr::null_mut(), page_size, page_size, 0) };
     assert_eq!(ptr, libc::MAP_FAILED);
-    assert_eq!(Error::last_os_error().raw_os_error().unwrap(), libc::EINVAL);
+    assert_eq!(libc_utils::errno(), libc::EINVAL);
 }
 
 fn main() {

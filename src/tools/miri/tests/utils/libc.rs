@@ -15,6 +15,14 @@ pub fn errno() -> i32 {
     io::Error::last_os_error().raw_os_error().unwrap()
 }
 
+/// Given an `io::Error`, check that is has the right raw OS error.
+macro_rules! assert_os_err {
+    ($res:expr, $pat:pat $(,)?) => {{
+        let err = $res;
+        std::assert_matches!(err.raw_os_error().unwrap(), $pat, "unexpected error: {err:?}")
+    }};
+}
+
 /// Handles the usual libc function that returns `-1` to indicate an error.
 #[track_caller]
 pub fn errno_result<T: From<i8> + Ord>(ret: T) -> io::Result<T> {
@@ -36,13 +44,11 @@ pub fn errno_result0<T: From<i8> + Ord + fmt::Debug>(ret: T) -> io::Result<()> {
 pub fn errno_check<T: From<i8> + Ord + fmt::Debug>(ret: T) {
     errno_result0(ret).unwrap()
 }
-
-/// Given an `io::Result`, check that is has the right raw OS error.
-macro_rules! assert_os_err {
-    ($res:expr, $pat:pat) => {{
-        let err = $res.unwrap_err();
-        std::assert_matches!(err.raw_os_error().unwrap(), $pat, "unexpected error: {err:?}")
-    }};
+/// Check that a function with errno error handling returned the right error.
+macro_rules! errno_check_err {
+    ($res:expr, $pat:pat $(,)?) => {
+        assert_os_err!(libc_utils::errno_result($res).unwrap_err(), $pat)
+    };
 }
 
 /// Invoke the `read` function until `buf` is full. `retry` contols the behavior on EAGAIN.
@@ -192,8 +198,7 @@ pub mod epoll {
             events: event.events.cast_unsigned(),
             u64: event.data.try_into().unwrap(),
         };
-        let ret = errno_result(unsafe { libc::epoll_ctl(epfd, op, fd, &raw mut event) })?;
-        assert_eq!(ret, 0);
+        errno_result0(unsafe { libc::epoll_ctl(epfd, op, fd, &raw mut event) })?;
         Ok(())
     }
 
@@ -338,7 +343,7 @@ pub mod net {
         // Turn address into socket address with a random free port.
         let addr = sock_addr_ipv4(IPV4_LOCALHOST, 0);
         unsafe {
-            errno_result(libc::bind(
+            errno_result0(libc::bind(
                 sockfd,
                 (&addr as *const libc::sockaddr_in).cast::<libc::sockaddr>(),
                 size_of::<libc::sockaddr_in>() as libc::socklen_t,
@@ -357,7 +362,7 @@ pub mod net {
     pub fn make_tcp_listener_ipv4() -> io::Result<(libc::c_int, libc::sockaddr_in)> {
         let (sockfd, addr_with_port) = make_local_ipv4(libc::SOCK_STREAM)?;
 
-        unsafe { errno_result(libc::listen(sockfd, 16))? };
+        unsafe { errno_result0(libc::listen(sockfd, 16))? };
 
         Ok((sockfd, addr_with_port))
     }
@@ -371,7 +376,7 @@ pub mod net {
         // Turn address into socket address with a random free port.
         let addr = sock_addr_ipv6(IPV6_LOCALHOST, 0);
         unsafe {
-            errno_result(libc::bind(
+            errno_result0(libc::bind(
                 sockfd,
                 (&addr as *const libc::sockaddr_in6).cast::<libc::sockaddr>(),
                 size_of::<libc::sockaddr_in6>() as libc::socklen_t,
@@ -389,10 +394,7 @@ pub mod net {
     /// Returns the socket file descriptor and the actual socket address the socket is listening on.
     pub fn make_tcp_listener_ipv6() -> io::Result<(libc::c_int, libc::sockaddr_in6)> {
         let (sockfd, addr_with_port) = make_local_ipv6(libc::SOCK_STREAM)?;
-
-        let res = unsafe { errno_result(libc::listen(sockfd, 16))? };
-        assert_eq!(res, 0);
-
+        unsafe { errno_result0(libc::listen(sockfd, 16))? };
         Ok((sockfd, addr_with_port))
     }
 
@@ -408,27 +410,25 @@ pub mod net {
 
     /// Connect the socket to the specified IPv4 address.
     pub fn connect_ipv4(sockfd: libc::c_int, addr: libc::sockaddr_in) -> io::Result<()> {
-        let res = unsafe {
-            errno_result(libc::connect(
+        unsafe {
+            errno_result0(libc::connect(
                 sockfd,
                 (&addr as *const libc::sockaddr_in).cast(),
                 size_of::<libc::sockaddr_in>() as libc::socklen_t,
             ))?
         };
-        assert_eq!(res, 0);
         Ok(())
     }
 
     /// Connect the socket to the specified IPv6 address.
     pub fn connect_ipv6(sockfd: libc::c_int, addr: libc::sockaddr_in6) -> io::Result<()> {
-        let res = unsafe {
-            errno_result(libc::connect(
+        unsafe {
+            errno_result0(libc::connect(
                 sockfd,
                 (&addr as *const libc::sockaddr_in6).cast(),
                 size_of::<libc::sockaddr_in6>() as libc::socklen_t,
             ))?
         };
-        assert_eq!(res, 0);
         Ok(())
     }
 
@@ -445,7 +445,7 @@ pub mod net {
     ) -> io::Result<()> {
         let option_len = size_of::<T>() as libc::socklen_t;
 
-        let res = errno_result(unsafe {
+        errno_result0(unsafe {
             libc::setsockopt(
                 sockfd,
                 level,
@@ -454,7 +454,6 @@ pub mod net {
                 option_len,
             )
         })?;
-        assert_eq!(res, 0);
         Ok(())
     }
 
@@ -472,7 +471,7 @@ pub mod net {
         let mut option_len = size_of::<T>() as libc::socklen_t;
         let provided_len = option_len;
 
-        let res = errno_result(unsafe {
+        errno_result0(unsafe {
             libc::getsockopt(
                 sockfd,
                 level,
@@ -481,7 +480,6 @@ pub mod net {
                 &mut option_len,
             )
         })?;
-        assert_eq!(res, 0);
         // Ensure that there was no truncation.
         assert!(option_len == provided_len);
 
