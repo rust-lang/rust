@@ -150,7 +150,7 @@ impl<'tcx> InferCtxt<'tcx> {
         sub_region: Region<'tcx>,
         cause: &ObligationCause<'tcx>,
     ) {
-        assert!(!self.tcx.assumptions_on_binders());
+        assert!(!self.tcx.assumptions_on_binders_any());
 
         // `is_global` means the type has no params, infer, placeholder, or non-`'static`
         // free regions. If the type has none of these things, then we can skip registering
@@ -241,7 +241,16 @@ impl<'tcx> InferCtxt<'tcx> {
             region_outlives.freeze(),
             ty::UniverseIndex::ROOT,
         );
-        self.destructure_solver_region_constraints(assumptions, self);
+        self.destructure_solver_region_constraints(
+            assumptions,
+            TypeOutlives::new(
+                self,
+                self.tcx,
+                outlives_env.region_bound_pairs(),
+                None,
+                outlives_env.known_type_outlives(),
+            ),
+        );
     }
 
     pub fn destructure_solver_region_constraints_for_borrowck(
@@ -251,6 +260,7 @@ impl<'tcx> InferCtxt<'tcx> {
         known_type_outlives: &[PolyTypeOutlivesClause<'tcx>],
         region_bound_pairs: &RegionBoundPairs<'tcx>,
         region_outlives: TransitiveRelation<RegionVid>,
+        implicit_region_bound: Region<'tcx>,
     ) {
         let assumptions = region_constraint::Assumptions::new(
             self,
@@ -258,16 +268,25 @@ impl<'tcx> InferCtxt<'tcx> {
             region_outlives.maybe_map(|r| Some(Region::new_var(self.tcx, r))).unwrap(),
             ty::UniverseIndex::ROOT,
         );
-        self.destructure_solver_region_constraints(assumptions, conversion);
+        self.destructure_solver_region_constraints(
+            assumptions,
+            TypeOutlives::new(
+                conversion,
+                self.tcx,
+                region_bound_pairs,
+                Some(implicit_region_bound),
+                known_type_outlives,
+            ),
+        );
     }
 
-    #[instrument(level = "debug", skip(self, conversion))]
-    pub fn destructure_solver_region_constraints(
+    #[instrument(level = "debug", skip(self, outlives))]
+    fn destructure_solver_region_constraints(
         &self,
         assumptions: rustc_type_ir::region_constraint::Assumptions<TyCtxt<'tcx>>,
-        mut conversion: impl TypeOutlivesDelegate<'tcx>,
+        mut outlives: TypeOutlives<'_, 'tcx, impl TypeOutlivesDelegate<'tcx>>,
     ) {
-        assert!(self.tcx.assumptions_on_binders());
+        assert!(self.tcx.assumptions_on_binders_any());
         assert!(self.next_trait_solver());
         use LeafRegionConstraint::*;
 
@@ -323,10 +342,18 @@ impl<'tcx> InferCtxt<'tcx> {
                 RegionOutlives(a, b) => {
                     let origin = SubregionOrigin::SolverRegionConstraint(span);
                     let category = origin.to_constraint_category();
-                    conversion.push_sub_region_constraint(
+                    outlives.delegate.push_sub_region_constraint(
                         origin, // we flip these because regionck is silly :>
                         b, a, category,
                     );
+                }
+                AliasOutlives(alias, region) => {
+                    assert!(self.tcx.assumptions_on_binders_min_coroutines());
+                    #[allow(rustc::usage_of_type_ir_traits)]
+                    let (alias, region) =
+                        self.deeply_resolve_via_unification_table((alias, region));
+                    let origin = SubregionOrigin::SolverRegionConstraint(span);
+                    outlives.alias_ty_must_outlive(origin, region, alias);
                 }
                 AliasTyOutlivesViaEnv(..) | PlaceholderTyOutlives(..) => {
                     unreachable!()
@@ -354,7 +381,7 @@ impl<'tcx> InferCtxt<'tcx> {
             "cannot process registered type outlives constraints in a snapshot"
         );
 
-        if self.tcx.assumptions_on_binders() {
+        if self.tcx.assumptions_on_binders_any() {
             self.destructure_solver_region_constraints_for_regionck(outlives_env);
         }
 
