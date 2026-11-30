@@ -26,6 +26,6 @@ pub(crate) fn opts() -> TargetOptions {
         ]),
         relocation_model: RelocModel::Static,
         stack_probes: StackProbeType::Inline,
-        ..Default::default()
+        ..
     }
 }

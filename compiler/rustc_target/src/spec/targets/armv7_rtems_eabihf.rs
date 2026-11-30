@@ -34,7 +34,7 @@ pub(crate) fn target() -> Target {
             eh_frame_header: false,
             no_default_libraries: false,
             env: Env::Newlib,
-            ..Default::default()
+            ..
         },
     }
 }

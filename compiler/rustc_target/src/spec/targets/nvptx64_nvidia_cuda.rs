@@ -71,7 +71,7 @@ pub(crate) fn target() -> Target {
             // Static initializers must not have cycles on this target
             static_initializer_must_be_acyclic: true,
 
-            ..Default::default()
+            ..
         },
     }
 }
