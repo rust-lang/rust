@@ -134,6 +134,30 @@ pub(crate) fn check_liveness<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> Den
     // Get the remaining variables' names from debuginfo.
     checked_places.record_debuginfo(&body.var_debug_info);
 
+    // Fast path: when `PlaceSet::get` cannot find any place, every liveness set below stays
+    // empty, nothing can be reported and no capture can be dead. This is the common case for
+    // bodies without user-named variables, e.g. methods that only take `self`, or constants.
+    // We skip it under `-Zdump-mir-dataflow`, so that the analysis results are still dumped.
+    if !checked_places.has_tracked_places() && !tcx.sess.opts.unstable_opts.dump_mir_dataflow {
+        // The dataflow analysis queries the liveness of each nested closure or coroutine when it
+        // first visits it. Do the same, in the same order (blocks in postorder, statements in
+        // reverse), so that their diagnostics are emitted in the same order as before.
+        for (_, bb_data) in traversal::postorder(body) {
+            for statement in bb_data.statements.iter().rev() {
+                if let StatementKind::Assign(assign) = &statement.kind
+                    && let Rvalue::Aggregate(kind, _) = &assign.1
+                    && let AggregateKind::Closure(def_id, _) | AggregateKind::Coroutine(def_id, _) =
+                        **kind
+                    && let Some(def_id) = def_id.as_local()
+                {
+                    // Same call as `TransferFunction::visit_rvalue`.
+                    let _ = tcx.check_liveness(def_id);
+                }
+            }
+        }
+        return DenseBitSet::new_empty(num_captures);
+    }
+
     let self_assignment = find_self_assignments(&checked_places, body);
 
     let mut live =
@@ -606,6 +630,12 @@ impl<'tcx> PlaceSet<'tcx> {
         None
     }
 
+    /// Whether `get` can return `Some` for any place. `record_debuginfo` only removes places from
+    /// `locals`, so this must be checked after it.
+    fn has_tracked_places(&self) -> bool {
+        !self.captures.is_empty() || self.locals.iter().any(Option::is_some)
+    }
+
     fn iter(&self) -> impl Iterator<Item = (PlaceIndex, &PlaceRef<'tcx>)> {
         self.places.iter_enumerated()
     }
@@ -719,6 +749,26 @@ impl<'a, 'tcx> AssignmentResult<'a, 'tcx> {
                     }
                 }
                 _ => {}
+            }
+
+            // Only assignments to checked places are recorded below, and only they can make a
+            // checked place dead (see `DefUse::for_place`). In a block without such assignments the
+            // liveness state can only grow from the end of the block towards its start, so every
+            // state inside the block is contained in the state at the start of the block. The
+            // analysis joined that state into the end state of each predecessor, which is added to
+            // `ever_live` when the predecessor is visited (every reachable block other than the
+            // start block has a reachable predecessor); for the start block it is added below.
+            // So the per-statement walk can be skipped without changing any result.
+            let has_checked_assignment = bb_data.statements.iter().any(|statement| {
+                let place: &Place<'tcx> = match &statement.kind {
+                    StatementKind::Assign((place, _)) => place,
+                    StatementKind::SetDiscriminant { place, .. } => place,
+                    _ => return false,
+                };
+                checked_places.get(place.as_ref()).is_some()
+            });
+            if !has_checked_assignment {
+                continue;
             }
 
             for (statement_index, statement) in bb_data.statements.iter().enumerate().rev() {
