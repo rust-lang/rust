@@ -12,7 +12,7 @@ use super::{
     TargetKind, TargetOptions, TargetWarnings, TlsModel,
 };
 use crate::json::{Json, ToJson};
-use crate::spec::{AbiMap, LlvmAbi};
+use crate::spec::{AbiMap, LlvmAbi, StdSupport};
 
 impl Target {
     /// Loads a target descriptor from a JSON object.
@@ -28,7 +28,7 @@ impl Target {
             pointer_width: json.target_pointer_width,
             data_layout: json.data_layout,
             arch: json.arch,
-            options: Default::default(),
+            options: TargetOptions { .. },
         };
 
         // FIXME: This doesn't properly validate anything and just ignores the data if it's invalid.
@@ -39,6 +39,8 @@ impl Target {
             base.metadata.tier = metadata.tier.filter(|tier| (1..=3).contains(tier));
             base.metadata.host_tools = metadata.host_tools;
             base.metadata.std = metadata.std;
+            base.metadata.standard_library_support =
+                metadata.standard_library_support.unwrap_or_default();
         }
 
         let alignment_error = |field_name: &str, error: AlignFromBytesError| -> String {
@@ -245,7 +247,7 @@ impl Target {
 impl ToJson for Target {
     fn to_json(&self) -> Json {
         let mut d = serde_json::Map::new();
-        let default: TargetOptions = Default::default();
+        let default = TargetOptions { .. };
         let mut target = self.clone();
         target.update_to_cli();
 
@@ -487,6 +489,7 @@ struct TargetSpecJsonMetadata {
     tier: Option<u64>,
     host_tools: Option<bool>,
     std: Option<bool>,
+    standard_library_support: Option<StdSupport>,
 }
 
 #[derive(serde_derive::Deserialize, schemars::JsonSchema)]
