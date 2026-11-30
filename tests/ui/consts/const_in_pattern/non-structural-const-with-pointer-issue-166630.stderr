@@ -1,0 +1,35 @@
+error: function pointers and raw pointers not derived from integers in patterns behave unpredictably and should not be relied upon
+  --> $DIR/non-structural-const-with-pointer-issue-166630.rs:31:9
+   |
+LL | const TYPE_ID: TypeId = TypeId::of::<i32>();
+   | --------------------- constant defined here
+...
+LL |         TYPE_ID => {}
+   |         ^^^^^^^ can't be used in patterns
+   |
+   = note: see https://github.com/rust-lang/rust/issues/70861 for details
+
+error: function pointers and raw pointers not derived from integers in patterns behave unpredictably and should not be relied upon
+  --> $DIR/non-structural-const-with-pointer-issue-166630.rs:35:9
+   |
+LL | const MANUAL: ManualFnPtr = ManualFnPtr(f);
+   | ------------------------- constant defined here
+...
+LL |         MANUAL => {}
+   |         ^^^^^^ can't be used in patterns
+   |
+   = note: see https://github.com/rust-lang/rust/issues/70861 for details
+
+error: function pointers and raw pointers not derived from integers in patterns behave unpredictably and should not be relied upon
+  --> $DIR/non-structural-const-with-pointer-issue-166630.rs:39:9
+   |
+LL | const DERIVED: DerivedFnPtr = DerivedFnPtr(f);
+   | --------------------------- constant defined here
+...
+LL |         DERIVED => {}
+   |         ^^^^^^^ can't be used in patterns
+   |
+   = note: see https://github.com/rust-lang/rust/issues/70861 for details
+
+error: aborting due to 3 previous errors
+
