@@ -1,3 +1,5 @@
+use bumpalo::Bump;
+
 use super::*;
 
 /// Preorder traversal of a graph.
@@ -227,9 +229,10 @@ pub fn mono_reachable_reverse_postorder<'a, 'tcx>(
     body: &'a Body<'tcx>,
     tcx: TyCtxt<'tcx>,
     instance: Instance<'tcx>,
-) -> Vec<BasicBlock> {
+    arena: &'a Bump,
+) -> Vec<BasicBlock, &'a Bump> {
     let mut iter = Postorder::new(&body.basic_blocks, START_BLOCK, Some((tcx, instance)));
-    let mut items = Vec::with_capacity(body.basic_blocks.len());
+    let mut items = Vec::with_capacity_in(body.basic_blocks.len(), arena);
     while let Some(block) = iter.next() {
         items.push(block);
     }
@@ -298,8 +301,9 @@ pub fn mono_reachable<'a, 'tcx>(
     body: &'a Body<'tcx>,
     tcx: TyCtxt<'tcx>,
     instance: Instance<'tcx>,
+    arena: &'a Bump,
 ) -> MonoReachable<'a, 'tcx> {
-    MonoReachable::new(body, tcx, instance)
+    MonoReachable::new(body, tcx, instance, arena)
 }
 
 /// [`MonoReachable`] internally accumulates a [`DenseBitSet`] of visited blocks. This is just a
@@ -308,8 +312,9 @@ pub fn mono_reachable_as_bitset<'a, 'tcx>(
     body: &'a Body<'tcx>,
     tcx: TyCtxt<'tcx>,
     instance: Instance<'tcx>,
-) -> DenseBitSet<BasicBlock> {
-    let mut iter = mono_reachable(body, tcx, instance);
+    arena: &'a Bump,
+) -> DenseBitSet<BasicBlock, &'a Bump> {
+    let mut iter = mono_reachable(body, tcx, instance, arena);
     while let Some(_) = iter.next() {}
     iter.visited
 }
@@ -318,11 +323,11 @@ pub struct MonoReachable<'a, 'tcx> {
     body: &'a Body<'tcx>,
     tcx: TyCtxt<'tcx>,
     instance: Instance<'tcx>,
-    visited: DenseBitSet<BasicBlock>,
+    visited: DenseBitSet<BasicBlock, &'a Bump>,
     // Other traversers track their worklist in a Vec. But we don't care about order, so we can
     // store ours in a DenseBitSet and thus save allocations because DenseBitSet has a small size
     // optimization.
-    worklist: DenseBitSet<BasicBlock>,
+    worklist: DenseBitSet<BasicBlock, &'a Bump>,
 }
 
 impl<'a, 'tcx> MonoReachable<'a, 'tcx> {
@@ -330,14 +335,15 @@ impl<'a, 'tcx> MonoReachable<'a, 'tcx> {
         body: &'a Body<'tcx>,
         tcx: TyCtxt<'tcx>,
         instance: Instance<'tcx>,
+        arena: &'a Bump,
     ) -> MonoReachable<'a, 'tcx> {
-        let mut worklist = DenseBitSet::new_empty(body.basic_blocks.len());
+        let mut worklist = DenseBitSet::new_empty_in(body.basic_blocks.len(), arena);
         worklist.insert(START_BLOCK);
         MonoReachable {
             body,
             tcx,
             instance,
-            visited: DenseBitSet::new_empty(body.basic_blocks.len()),
+            visited: DenseBitSet::new_empty_in(body.basic_blocks.len(), arena),
             worklist,
         }
     }

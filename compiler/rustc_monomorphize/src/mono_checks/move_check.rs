@@ -1,3 +1,4 @@
+use bumpalo::Bump;
 use rustc_abi::Size;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefId;
@@ -29,7 +30,7 @@ pub(crate) fn check_moves<'tcx>(
     }
 
     let mut visitor = MoveCheckVisitor { tcx, instance, body, move_size_spans: vec![] };
-    for (bb, data) in traversal::mono_reachable(body, tcx, instance) {
+    for (bb, data) in traversal::mono_reachable(body, tcx, instance, &Bump::new()) {
         visitor.visit_basic_block_data(bb, data)
     }
 }
