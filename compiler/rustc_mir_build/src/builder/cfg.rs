@@ -34,7 +34,7 @@ impl<'tcx> CFG<'tcx> {
         }
     }
 
-    pub(crate) fn statements_mut(&mut self, blk: BasicBlock) -> &mut Vec<Statement<'tcx>> {
+    pub(crate) fn statements_mut(&mut self, blk: BasicBlock) -> &mut ThinVec<Statement<'tcx>> {
         match &mut self.basic_blocks[blk] {
             CFGBlock::Left(bb) => &mut bb.statements,
             CFGBlock::Right(bb) => &mut bb.statements,
@@ -51,11 +51,11 @@ impl<'tcx> CFG<'tcx> {
     // it as #[inline(never)] to keep rustc's stack use in check.
     #[inline(never)]
     pub(crate) fn start_new_block(&mut self) -> BasicBlock {
-        self.basic_blocks.push(Either::Right(UnterminatedBlockData::new(Vec::new(), false)))
+        self.basic_blocks.push(Either::Right(UnterminatedBlockData::new(ThinVec::new(), false)))
     }
 
     pub(crate) fn start_new_cleanup_block(&mut self) -> BasicBlock {
-        self.basic_blocks.push(Either::Right(UnterminatedBlockData::new(Vec::new(), true)))
+        self.basic_blocks.push(Either::Right(UnterminatedBlockData::new(ThinVec::new(), true)))
     }
 
     pub(crate) fn push(&mut self, block: BasicBlock, statement: Statement<'tcx>) {
