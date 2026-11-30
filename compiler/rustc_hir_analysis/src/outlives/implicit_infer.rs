@@ -175,6 +175,43 @@ pub(super) fn infer_clauses(
             let mut captured_item_required_clauses = RequiredClauses::default();
             // We check for all args known to outlive *some region*...
             for &sup in relation.elements() {
+                // HACK: If the current alias itself is a GAT from an RPITIT and
+                // is in the sup type, then we don't add any implied bounds for
+                // this. Imagine we have a trait like:
+                //
+                // ```rust,ignore (illustrative)
+                // pub trait Iced {
+                //     fn get<'a>(&'a self) -> &'a impl Sized;
+                // }
+                // ```
+                //
+                // Naively, when we lower to the GAT, we may want to include
+                // `where Self: 'a, <Self as Iced>::Gat<'a>: 'a` (since both are
+                // implied bounds on `get`). That itself is a recursive cycle
+                // during normalization.
+                //
+                // I'm not adding a more principled solution here, because I
+                // think this actually quite an in-depth design decision, and
+                // these bounds can't be used to add extra hidden types in the
+                // opaque.
+                if sup.walk().any(|arg| {
+                    let Some(ty) = arg.as_type() else { return false };
+                    match *ty.kind() {
+                        ty::Alias(
+                            _,
+                            ty::AliasTy { kind: ty::Projection { def_id: assoc }, .. },
+                        ) => {
+                            matches!(
+                                tcx.opt_rpitit_info(assoc),
+                                Some(ty::ImplTraitInTraitData::Trait { opaque_def_id, .. })
+                                    if opaque_def_id == def_id.to_def_id()
+                            )
+                        }
+                        _ => false,
+                    }
+                }) {
+                    continue;
+                }
                 // ...which captured regions it is known to outlive
                 for sub in identity_args.iter().filter_map(GenericArg::as_region) {
                     // If the sup and sup args are the same, or the outlives
