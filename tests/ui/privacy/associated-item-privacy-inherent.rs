@@ -101,6 +101,11 @@ mod priv_parent_substs {
         Pub::CONST;
         //~^ ERROR type `priv_parent_substs::Priv` is private
 
+        struct Buffer([u8; Pub::CONST as usize]);
+        struct Buffer2([u8; <Pub>::CONST as usize]);
+        const THING: [u8; Pub::CONST as usize] = [];
+        type Arr = [u8; Pub::CONST as usize];
+
         // let _: Pub::AssocTy;
         // pub type InSignatureTy = Pub::AssocTy;
     }
@@ -108,5 +113,6 @@ mod priv_parent_substs {
 fn priv_parent_substs() {
     priv_parent_substs::mac!();
 }
+
 
 fn main() {}
