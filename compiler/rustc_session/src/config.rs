@@ -2273,6 +2273,17 @@ fn parse_output_types(
     if output_types.is_empty() {
         output_types.insert(OutputType::Exe, None);
     }
+
+    if output_types
+        .iter()
+        .any(|(out, _)| matches!(*out, OutputType::Validation | OutputType::FullAnalysis))
+        && output_types.iter().any(|(out, _)| *out == OutputType::Exe)
+    {
+        early_dcx.early_warn(format!(
+            "'validation' or 'full-analysis' output type requested, this will negate the specified 'link' argument"
+        ))
+    }
+
     OutputTypes(output_types)
 }
 
