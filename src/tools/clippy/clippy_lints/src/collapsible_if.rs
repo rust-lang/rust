@@ -2,16 +2,15 @@ use clippy_config::Conf;
 use clippy_utils::diagnostics::span_lint_hir_and_then;
 use clippy_utils::msrvs::Msrv;
 use clippy_utils::source::{IntoSpan as _, SpanExt as _, snippet, snippet_block_with_applicability};
-use clippy_utils::{can_use_if_let_chains, span_contains_cfg, span_contains_non_whitespace, sym, tokenize_with_text};
+use clippy_utils::{can_use_if_let_chains, span_contains_cfg, span_contains_non_whitespace, tokenize_with_text};
 use rustc_ast::BinOpKind;
 use rustc_attr_ir::lint::{LintCheck, LintCheckKind};
 use rustc_attr_ir::{Attribute, AttributeKind};
 use rustc_errors::Applicability;
 use rustc_hir::{Block, Expr, ExprKind, StmtKind};
 use rustc_lexer::TokenKind;
-use rustc_lint::{LateContext, LateLintPass, impl_lint_pass};
-use rustc_lint_defs::LintName;
-use rustc_span::{BytePos, Span, Symbol};
+use rustc_lint::{LateContext, LateLintPass, impl_lint_pass, LintId};
+use rustc_span::{BytePos, Span};
 
 declare_clippy_lint! {
     /// ### What it does
@@ -100,7 +99,7 @@ impl CollapsibleIf {
         if let Some(else_) = expr_block(else_block)
             && !else_.span.from_expansion()
             && let ExprKind::If(else_if_cond, ..) = else_.kind
-            && self.check_significant_tokens_and_expect_attrs(cx, else_block, else_, sym::collapsible_else_if)
+            && self.check_significant_tokens_and_expect_attrs(cx, else_block, else_, LintId::of(COLLAPSIBLE_ELSE_IF))
         {
             span_lint_hir_and_then(
                 cx,
@@ -172,7 +171,7 @@ impl CollapsibleIf {
             && let ExprKind::If(check_inner, _, None) = &inner.kind
             && self.eligible_condition(cx, check_inner)
             && expr.span.ctxt() == inner.span.ctxt()
-            && self.check_significant_tokens_and_expect_attrs(cx, then, inner, sym::collapsible_if)
+            && self.check_significant_tokens_and_expect_attrs(cx, then, inner, LintId::of(COLLAPSIBLE_IF))
             && let then_closing_bracket = {
                 let end = then.span.shrink_to_hi();
                 end.with_lo(end.lo() - BytePos(1))
@@ -232,7 +231,7 @@ impl CollapsibleIf {
         cx: &LateContext<'_>,
         inner_if: &Block<'_>,
         inner_if_expr: &Expr<'_>,
-        expected_lint_name: Symbol,
+        expected_lint_id: LintId,
     ) -> bool {
         match cx.tcx.hir_attrs(inner_if_expr.hir_id) {
             [] => {
@@ -244,21 +243,15 @@ impl CollapsibleIf {
             [Attribute::Parsed(AttributeKind::LintCheck(lints))]
                 if lints
                     .iter()
-                    .filter(|lint| {
+                    .any(|lint| {
                         matches!(
                             lint,
                             LintCheck {
-                                lint_name_normalized: LintName {
-                                    tool: Some(sym::clippy),
-                                    ..
-                                },
+                                lint_ids,
                                 kind: LintCheckKind::Expect,
                                 ..
-                            }
+                            } if lint_ids.contains(&expected_lint_id)
                         )
-                    })
-                    .any(|lint| {
-                        [expected_lint_name, sym::style, sym::all].contains(&lint.lint_name_normalized.name)
                     }) =>
             {
                 let attr_span = lints.first().unwrap().attr_span.to(lints.last().unwrap().attr_span);
