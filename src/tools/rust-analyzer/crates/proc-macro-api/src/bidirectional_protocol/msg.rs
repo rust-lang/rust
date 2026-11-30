@@ -6,7 +6,7 @@ use std::{
 
 use paths::Utf8PathBuf;
 use rustc_hash::{FxHashMap, FxHashSet};
-use serde::{Deserialize, Serialize};
+use serde_derive::{Deserialize, Serialize};
 
 use crate::{
     ProcMacroKind,
