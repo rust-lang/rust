@@ -200,7 +200,7 @@ pub unsafe trait Field: Send + Sync + Copy {
 ///
 /// - any valid value of type `Self::Source` contains a valid value of type
 ///   `Self::Target` at offset `Self::offset` when passed the correct metadata.
-pub unsafe trait Subplace: Send + Sync + Sized {
+pub unsafe trait Subplace: Send + Sync + Copy {
     /// The type that contains this subplace.
     type Source: ?Sized;
     /// The type of the subplace.
@@ -282,6 +282,12 @@ pub struct Subslice<T> {
     pub _phantom: PhantomData<fn() -> T>,
 }
 
+impl<T: ?Sized> Clone for FullSubplace<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T: ?Sized> Copy for FullSubplace<T> {}
 unsafe impl<T: ?Sized> Subplace for FullSubplace<T> {
     type Source = T;
     type Target = T;
@@ -295,6 +301,12 @@ unsafe impl<T: ?Sized> Subplace for FullSubplace<T> {
     }
 }
 
+impl<T, const SIZE: usize, const IDX: usize> Clone for ConstArrayIndex<T, SIZE, IDX> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T, const SIZE: usize, const IDX: usize> Copy for ConstArrayIndex<T, SIZE, IDX> {}
 unsafe impl<T, const SIZE: usize, const IDX: usize> Subplace for ConstArrayIndex<T, SIZE, IDX> {
     type Source = [T; SIZE];
     type Target = T;
@@ -332,6 +344,13 @@ impl<T, const SIZE: usize> DynArrayIndex<T, SIZE> {
     }
 }
 
+impl<T, const SIZE: usize> Clone for DynArrayIndex<T, SIZE> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T, const SIZE: usize> Copy for DynArrayIndex<T, SIZE> {}
+
 unsafe impl<T, const SIZE: usize> Subplace for DynArrayIndex<T, SIZE> {
     type Source = [T; SIZE];
     type Target = T;
@@ -343,6 +362,18 @@ unsafe impl<T, const SIZE: usize> Subplace for DynArrayIndex<T, SIZE> {
     fn offset(self, (): Metadata<[T; SIZE]>) -> (usize, Metadata<T>) {
         (self.0 * size_of::<T>(), ())
     }
+}
+
+impl<T, const SIZE: usize, const START: usize, const END: usize> Clone
+    for ConstArraySlice<T, SIZE, START, END>
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T, const SIZE: usize, const START: usize, const END: usize> Copy
+    for ConstArraySlice<T, SIZE, START, END>
+{
 }
 
 unsafe impl<T, const SIZE: usize, const START: usize, const END: usize> Subplace
@@ -367,6 +398,12 @@ unsafe impl<T, const SIZE: usize, const START: usize, const END: usize> StaticSu
     const METADATA: Metadata<Self::Target> = END - START;
 }
 
+impl<T, const SIZE: usize> Clone for DynArraySlice<T, SIZE> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T, const SIZE: usize> Copy for DynArraySlice<T, SIZE> {}
 unsafe impl<T, const SIZE: usize> Subplace for DynArraySlice<T, SIZE> {
     type Source = [T; SIZE];
     type Target = [T];
@@ -380,6 +417,12 @@ unsafe impl<T, const SIZE: usize> Subplace for DynArraySlice<T, SIZE> {
     }
 }
 
+impl<T> Clone for SliceIndex<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T> Copy for SliceIndex<T> {}
 unsafe impl<T> Subplace for SliceIndex<T> {
     type Source = [T];
     type Target = T;
@@ -393,6 +436,12 @@ unsafe impl<T> Subplace for SliceIndex<T> {
     }
 }
 
+impl<T> Clone for Subslice<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T> Copy for Subslice<T> {}
 unsafe impl<T> Subplace for Subslice<T> {
     type Source = [T];
     type Target = [T];
