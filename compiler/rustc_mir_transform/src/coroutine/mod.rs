@@ -64,6 +64,7 @@ pub(super) use layout::mir_coroutine_witnesses;
 use layout::{CoroutineSavedLocals, compute_layout, locals_live_across_suspend_points};
 use rustc_abi::{FieldIdx, VariantIdx};
 use rustc_attr_ir::lang_items::LangItem;
+use rustc_data_structures::thin_vec::{ThinVec, thin_vec};
 use rustc_hir::{self as hir, CoroutineDesugaring, CoroutineKind};
 use rustc_index::bit_set::{BitMatrix, DenseBitSet};
 use rustc_index::{Idx, IndexVec, indexvec};
@@ -244,7 +245,7 @@ impl<'tcx> TransformVisitor<'tcx> {
             }
         };
 
-        let statements = vec![Statement::new(
+        let statements = thin_vec![Statement::new(
             source_info,
             StatementKind::Assign(Box::new((Place::return_place(), none_value))),
         )];
@@ -269,7 +270,7 @@ impl<'tcx> TransformVisitor<'tcx> {
         val: Operand<'tcx>,
         source_info: SourceInfo,
         is_return: bool,
-        statements: &mut Vec<Statement<'tcx>>,
+        statements: &mut ThinVec<Statement<'tcx>>,
     ) {
         const ZERO: VariantIdx = VariantIdx::ZERO;
         const ONE: VariantIdx = VariantIdx::from_usize(1);
@@ -735,7 +736,7 @@ fn insert_switch<'tcx>(
             TerminatorKind::SwitchInt { discr: Operand::Move(discr), targets: switch_targets };
         let terminator = Terminator { source_info: SourceInfo::outermost(body_span), kind: switch };
 
-        let new_entry = BasicBlockData::new_stmts(vec![assign], terminator, false);
+        let new_entry = BasicBlockData::new_stmts(thin_vec![assign], terminator, false);
         let former_entry = std::mem::replace(&mut blocks[START_BLOCK], new_entry);
 
         former_entry
@@ -767,7 +768,7 @@ fn insert_poll_ready_block<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) -> Ba
 
 fn make_poll_ready_block<'tcx>(tcx: TyCtxt<'tcx>, source_info: SourceInfo) -> BasicBlockData<'tcx> {
     BasicBlockData::new_stmts(
-        [return_poll_ready_assign(tcx, source_info)].to_vec(),
+        thin_vec![return_poll_ready_assign(tcx, source_info)],
         Terminator { source_info, kind: TerminatorKind::Return },
         false,
     )
@@ -819,7 +820,7 @@ fn insert_poll_pending_block<'tcx>(
 ) -> BasicBlock {
     let source_info = SourceInfo::outermost(body.span);
     body.basic_blocks_mut().push(BasicBlockData::new_stmts(
-        [return_poll_pending(tcx, source_info, return_type)].to_vec(),
+        thin_vec![return_poll_pending(tcx, source_info, return_type)],
         Terminator { source_info, kind: TerminatorKind::Return },
         false,
     ))
@@ -853,7 +854,7 @@ fn generate_poison_block_and_redirect_unwinds_there<'tcx>(
 ) {
     let source_info = SourceInfo::outermost(body.span);
     let poison_block = body.basic_blocks_mut().push(BasicBlockData::new_stmts(
-        vec![transform.set_discr(VariantIdx::new(CoroutineArgs::POISONED), source_info)],
+        thin_vec![transform.set_discr(VariantIdx::new(CoroutineArgs::POISONED), source_info)],
         Terminator { source_info, kind: TerminatorKind::UnwindResume },
         true,
     ));
@@ -1028,7 +1029,7 @@ fn create_cases<'tcx>(
         .filter_map(|point| {
             // Find the target for this suspension point, if applicable
             operation.target_block(point).map(|target| {
-                let mut statements = Vec::new();
+                let mut statements = ThinVec::new();
 
                 // Create StorageLive instructions for locals with live storage
                 for l in body.local_decls.indices() {

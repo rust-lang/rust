@@ -3,6 +3,7 @@
 //@run-native
 
 #![feature(io_error_inprogress)]
+#![feature(is_ok_err_or)]
 
 #[path = "../../utils/libc.rs"]
 mod libc_utils;
@@ -59,7 +60,7 @@ fn test_connect_nonblock() {
 
     let result = net::connect_ipv4(client_sockfd, addr);
     // This might succeed immediately or return EINPROGRESS.
-    assert!(result.is_ok() || result.is_err_and(|e| e.kind() == ErrorKind::InProgress));
+    assert!(result.is_ok_or(|e| e.kind() == ErrorKind::InProgress));
 
     // Add client socket with WRITABLE interest to epoll.
     epoll_ctl_add(epfd, client_sockfd, EPOLLOUT | EPOLLET | EPOLLERR).unwrap();

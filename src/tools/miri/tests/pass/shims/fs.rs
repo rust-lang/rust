@@ -6,6 +6,7 @@
 #![feature(dirfd)]
 #![feature(seek_stream_len)]
 #![feature(set_permissions_nofollow)]
+#![feature(is_ok_err_or)]
 #![cfg_attr(unix, feature(unix_file_vectored_at))]
 #![allow(unused_features)] // feature use depends on target
 
@@ -444,7 +445,7 @@ fn test_set_times() {
     if cfg!(target_os = "linux") {
         res.expect("`set_times` without any timestamps should always succeed on Linux");
     } else {
-        assert!(res.is_ok() || res.is_err_and(|e| e.kind() == ErrorKind::NotFound));
+        assert!(res.is_ok_or(|e| e.kind() == ErrorKind::NotFound));
     }
 }
 
