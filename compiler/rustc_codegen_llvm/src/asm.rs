@@ -219,7 +219,6 @@ impl<'ll, 'tcx> AsmBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
                                 ConstScalar::Int(int) => {
                                     // Const operands get injected directly into the template
                                     let string = rustc_codegen_ssa::common::asm_const_to_str(
-                                        self.tcx,
                                         span,
                                         int,
                                         self.layout_of(ty),
@@ -445,7 +444,6 @@ impl<'tcx> AsmCodegenMethods<'tcx> for CodegenCx<'_, 'tcx> {
                                     // template. Note that we don't need to escape $
                                     // here unlike normal inline assembly.
                                     let string = rustc_codegen_ssa::common::asm_const_to_str(
-                                        self.tcx,
                                         span,
                                         int,
                                         self.layout_of(ty),
