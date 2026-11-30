@@ -152,6 +152,55 @@ impl<'ll> Builder<'_, 'll, '_> {
     }
 }
 
+fn get_function_signature<'ll, 'tcx>(
+    cx: &CodegenCx<'ll, 'tcx>,
+    fn_abi: &FnAbi<'tcx, Ty<'tcx>>,
+    span: Span,
+) -> Vec<Option<&'ll llvm::Metadata>> {
+    if cx.sess().opts.debuginfo != DebugInfo::Full {
+        return vec![];
+    }
+
+    let mut signature = Vec::with_capacity(fn_abi.args.len() + 1);
+
+    // Return type -- llvm::DIBuilder wants this at index 0
+    signature.push(if fn_abi.ret.layout.ty.is_unit() {
+        None
+    } else {
+        Some(spanned_type_di_node(cx, fn_abi.ret.layout.ty, span))
+    });
+
+    // Arguments types
+    if cx.sess().target.is_like_msvc {
+        // FIXME(#42800):
+        // There is a bug in MSDIA that leads to a crash when it encounters
+        // a fixed-size array of `u8` or something zero-sized in a
+        // function-type (see #40477).
+        // As a workaround, we replace those fixed-size arrays with a
+        // pointer-type. So a function `fn foo(a: u8, b: [u8; 4])` would
+        // appear as `fn foo(a: u8, b: *const u8)` in debuginfo,
+        // and a function `fn bar(x: [(); 7])` as `fn bar(x: *const ())`.
+        // This transformed type is wrong, but these function types are
+        // already inaccurate due to ABI adjustments (see #42800).
+        signature.extend(fn_abi.args.iter().map(|arg| {
+            let t = arg.layout.ty;
+            let t = match t.kind() {
+                ty::Array(ct, _) if (*ct == cx.tcx.types.u8) || cx.layout_of(*ct).is_zst() => {
+                    Ty::new_imm_ptr(cx.tcx, *ct)
+                }
+                _ => t,
+            };
+            Some(spanned_type_di_node(cx, t, span))
+        }));
+    } else {
+        signature.extend(
+            fn_abi.args.iter().map(|arg| Some(spanned_type_di_node(cx, arg.layout.ty, span))),
+        );
+    }
+
+    signature
+}
+
 impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
     fn dbg_scope_fn(
         &mut self,
@@ -268,60 +317,6 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
             debug_context(self).inlined_function_scopes.borrow_mut().insert(instance, scope);
         }
         return scope;
-
-        fn get_function_signature<'ll, 'tcx>(
-            cx: &CodegenCx<'ll, 'tcx>,
-            fn_abi: &FnAbi<'tcx, Ty<'tcx>>,
-            span: Span,
-        ) -> Vec<Option<&'ll llvm::Metadata>> {
-            if cx.sess().opts.debuginfo != DebugInfo::Full {
-                return vec![];
-            }
-
-            let mut signature = Vec::with_capacity(fn_abi.args.len() + 1);
-
-            // Return type -- llvm::DIBuilder wants this at index 0
-            signature.push(if fn_abi.ret.layout.ty.is_unit() {
-                None
-            } else {
-                Some(spanned_type_di_node(cx, fn_abi.ret.layout.ty, span))
-            });
-
-            // Arguments types
-            if cx.sess().target.is_like_msvc {
-                // FIXME(#42800):
-                // There is a bug in MSDIA that leads to a crash when it encounters
-                // a fixed-size array of `u8` or something zero-sized in a
-                // function-type (see #40477).
-                // As a workaround, we replace those fixed-size arrays with a
-                // pointer-type. So a function `fn foo(a: u8, b: [u8; 4])` would
-                // appear as `fn foo(a: u8, b: *const u8)` in debuginfo,
-                // and a function `fn bar(x: [(); 7])` as `fn bar(x: *const ())`.
-                // This transformed type is wrong, but these function types are
-                // already inaccurate due to ABI adjustments (see #42800).
-                signature.extend(fn_abi.args.iter().map(|arg| {
-                    let t = arg.layout.ty;
-                    let t = match t.kind() {
-                        ty::Array(ct, _)
-                            if (*ct == cx.tcx.types.u8) || cx.layout_of(*ct).is_zst() =>
-                        {
-                            Ty::new_imm_ptr(cx.tcx, *ct)
-                        }
-                        _ => t,
-                    };
-                    Some(spanned_type_di_node(cx, t, span))
-                }));
-            } else {
-                signature.extend(
-                    fn_abi
-                        .args
-                        .iter()
-                        .map(|arg| Some(spanned_type_di_node(cx, arg.layout.ty, span))),
-                );
-            }
-
-            signature
-        }
 
         fn get_template_parameters<'ll, 'tcx>(
             cx: &CodegenCx<'ll, 'tcx>,
