@@ -996,7 +996,7 @@ struct Candidate<'tcx> {
     /// Initially contains a list of match pairs created by [`FlatPat`], but is
     /// subsequently mutated (in a queue-like way) while lowering the match tree.
     /// When this list becomes empty, the candidate is fully matched and becomes
-    /// a leaf (see [`Builder::select_matched_candidate`]).
+    /// a leaf (see [`Builder::link_matched_candidate`]).
     ///
     /// Key mutations include:
     ///
@@ -1752,7 +1752,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 // The first candidate has satisfied all its match pairs.
                 // We record the blocks that will be needed by match arm lowering,
                 // and then continue with the remaining candidates.
-                let remainder_start = self.select_matched_candidate(first, start_block);
+                let remainder_start = self.link_matched_candidate(first, start_block);
                 remainder_start.and(remaining)
             }
             candidates if candidates.iter().any(|candidate| candidate.starts_with_or_pattern()) => {
@@ -1776,7 +1776,8 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         self.lower_match_candidates(span, scrutinee_span, start_block, remaining_candidates)
     }
 
-    /// Link up matched candidates.
+    /// Links up a candidate that has had all of its tests lowered.
+    /// Returns the freshly-created "otherwise" block for lowering subsequent candidates.
     ///
     /// For example, if we have something like this:
     ///
@@ -1801,7 +1802,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
     ///
     /// [pre-binding block]: Candidate::pre_binding_block
     /// [otherwise block]: Candidate::otherwise_block
-    fn select_matched_candidate(
+    fn link_matched_candidate(
         &mut self,
         candidate: &mut Candidate<'tcx>,
         start_block: BasicBlock,
@@ -1811,9 +1812,10 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         assert!(candidate.subcandidates.is_empty());
 
         candidate.pre_binding_block = Some(start_block);
-        let otherwise_block = self.cfg.start_new_block();
+
         // Create the otherwise block for this candidate, which is the
         // pre-binding block for the next candidate.
+        let otherwise_block = self.cfg.start_new_block();
         candidate.otherwise_block = Some(otherwise_block);
         otherwise_block
     }
