@@ -3,7 +3,7 @@ use std::ops::ControlFlow;
 
 use rustc_type_ir::data_structures::HashSet;
 use rustc_type_ir::inherent::*;
-use rustc_type_ir::region_constraint::RegionConstraint;
+use rustc_type_ir::region_constraint::{Assumptions, RegionConstraint};
 use rustc_type_ir::relate::Relate;
 use rustc_type_ir::relate::solver_relating::RelateExt;
 use rustc_type_ir::search_graph::{
@@ -50,6 +50,22 @@ use crate::solve::{
 pub mod fast_path;
 mod probe;
 mod solver_region_constraints;
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(super) enum ForallBinderKind {
+    Other,
+    CoroutineWitness,
+}
+
+impl ForallBinderKind {
+    pub(super) fn for_self_ty<I: Interner>(self_ty: I::Ty) -> Self {
+        if matches!(self_ty.kind(), ty::CoroutineWitness(..)) {
+            Self::CoroutineWitness
+        } else {
+            Self::Other
+        }
+    }
+}
 
 /// The kind of goal we're currently proving.
 ///
@@ -1025,7 +1041,7 @@ where
     ) -> QueryResultOrRerunNonErased<I> {
         let Goal { param_env, predicate } = goal;
         let kind = predicate.kind();
-        self.enter_forall_with_assumptions(kind, param_env, |ecx, kind| {
+        self.enter_forall_with_assumptions(kind, param_env, ForallBinderKind::Other, |ecx, kind| {
             Ok(match kind {
                 ty::PredicateKind::Clause(ty::ClauseKind::Trait(predicate)) => {
                     ecx.compute_trait_goal(Goal { param_env, predicate }).map(|(r, _via)| r)?
@@ -1429,20 +1445,32 @@ where
         &mut self,
         value: ty::Binder<I, T>,
         param_env: I::ParamEnv,
+        binder_kind: ForallBinderKind,
         f: impl FnOnce(&mut Self, T) -> U,
     ) -> U {
+        let prev_u = self.delegate.universe();
         self.delegate.enter_forall_without_assumptions(value, |value| {
             // Invariant: we shouldn't insert empty assumptions if assumptions computation fails.
             // When handling placeholder constraints, we rely on vacancies to force ambiguity.
             let u = self.delegate.universe();
-            if self.cx().assumptions_on_binders_any()
-                && let Some(assumptions) = self.region_assumptions_for_placeholders_in_universe(
-                    value.clone(),
-                    u,
-                    param_env,
-                )
-            {
-                self.delegate.insert_placeholder_assumptions(u, assumptions);
+            if u != prev_u {
+                // Minimal coroutine mode only computes assumptions for coroutine witness binders;
+                // non-coroutine binders get empty assumptions so they propagate constraints to the
+                // root without triggering the missing-assumptions ambiguity check.
+                if self.cx().assumptions_on_binders_full()
+                    || (self.cx().assumptions_on_binders_min_coroutines()
+                        && binder_kind == ForallBinderKind::CoroutineWitness)
+                {
+                    if let Some(assumptions) = self.region_assumptions_for_placeholders_in_universe(
+                        value.clone(),
+                        u,
+                        param_env,
+                    ) {
+                        self.delegate.insert_placeholder_assumptions(u, assumptions);
+                    }
+                } else if self.cx().assumptions_on_binders_min_coroutines() {
+                    self.delegate.insert_placeholder_assumptions(u, Assumptions::empty());
+                }
             }
 
             f(self, value)
