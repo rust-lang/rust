@@ -108,8 +108,8 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
     /// match arm we have `Foo { x: _, ... }`... in that case, the test for
     /// the value of `x` has no particular relevance to this candidate. In
     /// such cases, this function just returns None without doing anything.
-    /// This is used by the overall `match_candidates` algorithm to structure
-    /// the match as a whole. See `match_candidates` for more details.
+    /// This is used by the overall `lower_match_candidates` algorithm to structure
+    /// the match as a whole. See `lower_match_candidates` for more details.
     ///
     /// FIXME(#29623). In some cases, we have some tricky choices to make. for
     /// example, if we are testing that `x == 22`, but the candidate is `x @

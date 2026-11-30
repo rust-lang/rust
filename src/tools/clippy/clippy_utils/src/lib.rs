@@ -662,9 +662,8 @@ pub fn is_default_equivalent_call(
             && did == repl_def_id
         {
             return true;
-        } else if block_data.statements.is_empty()
-            && let Some(term) = &block_data.terminator
-        {
+        } else if block_data.statements.is_empty() {
+            let term = &block_data.terminator;
             match &term.kind {
                 TerminatorKind::Call {
                     func: Operand::Constant(c),
@@ -2809,8 +2808,6 @@ pub fn expr_use_sites<'tcx>(
                 | Node::TyPat(_)
                 | Node::NestedUseTree(_)
                 | Node::WherePredicate(_)
-                | Node::TestBinderForall(_)
-                | Node::TestBinderExists(_)
                 | Node::TestBinderBoundTypeConstraint(_) => {
                     // This shouldn't be possible to hit; the inner iterator should have
                     // been moved to the end before we hit any of these nodes.

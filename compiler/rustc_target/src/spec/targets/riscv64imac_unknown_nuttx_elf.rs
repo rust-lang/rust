@@ -1,6 +1,6 @@
 use crate::spec::{
     Arch, Cc, CodeModel, LinkerFlavor, Lld, LlvmAbi, Os, PanicStrategy, RelocModel, SanitizerSet,
-    Target, TargetMetadata, TargetOptions, cvs,
+    StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -11,6 +11,7 @@ pub(crate) fn target() -> Target {
             tier: Some(3),
             host_tools: None,
             std: Some(true),
+            standard_library_support: StdSupport::from_crate(StdCrate::Std),
         },
         llvm_target: "riscv64".into(),
         pointer_width: 64,
@@ -31,7 +32,7 @@ pub(crate) fn target() -> Target {
             emit_debug_gdb_scripts: false,
             eh_frame_header: false,
             supported_sanitizers: SanitizerSet::KERNELADDRESS,
-            ..Default::default()
+            ..
         },
     }
 }

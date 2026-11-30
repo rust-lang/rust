@@ -54,6 +54,6 @@ pub(crate) fn opts() -> TargetOptions {
         //    "/usr/lib/amd64/values-Xc.o".into(),
         //    "/usr/lib/amd64/values-xpg6.o".into(),
         //],
-        ..Default::default()
+        ..
     }
 }

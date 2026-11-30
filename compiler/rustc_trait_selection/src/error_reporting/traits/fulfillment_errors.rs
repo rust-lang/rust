@@ -32,8 +32,8 @@ use rustc_middle::ty::print::{
 };
 use rustc_middle::ty::transmute::{Answer, Reason};
 use rustc_middle::ty::{
-    self, ConstKind, GenericArgKind, GenericParamDefKind, TraitRef, Ty, TyCtxt, TypeFoldable,
-    TypeFolder, TypeSuperFoldable, TypeVisitableExt, Unnormalized, Upcast,
+    self, ConstKind, GenericArgKind, GenericParamDefKind, IsSuggestable, TraitRef, Ty, TyCtxt,
+    TypeFoldable, TypeFolder, TypeSuperFoldable, TypeVisitableExt, Unnormalized, Upcast,
 };
 use rustc_span::def_id::CrateNum;
 use rustc_span::{BytePos, DUMMY_SP, STDLIB_STABLE_CRATES, Span, Symbol, bug, span_bug, sym};
@@ -803,7 +803,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     | ty::PredicateKind::ConstEquate { .. }
                     | ty::PredicateKind::Ambiguous
                     | ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature { .. })
-                    | ty::PredicateKind::NormalizesTo { .. }
+                    | ty::PredicateKind::SelectAssocCandidate { .. }
                     | ty::PredicateKind::Clause(ty::ClauseKind::ConstArgHasType { .. })
                     | ty::PredicateKind::Clause(ty::ClauseKind::CompressedTrait(..)) => {
                         span_bug!(
@@ -2782,9 +2782,32 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 let mut all_tuples_impl_the_same_trait = true;
                 let mut last_tuple_trait_ref = None;
 
-                fn have_same_trait_path(a: &TraitRef<'_>, b: &TraitRef<'_>) -> bool {
-                    a.print_only_trait_path().to_string() == b.print_only_trait_path().to_string()
-                }
+                // Ensure that the following `ty::TraitRef` are pretty printing equivalent.
+                // We cannot simply use `a == b` because we want to exclude the SelfTy.
+                // We could compare their corresponding `def_id` and their corresponding `args[1..]`,
+                // However In cases like this one:
+                //   impl<T1, U> MyTrait<U> for (T1,) where T1: MyTrait<U> {}
+                //   impl<T1, T2, U> MyTrait<U> for (T1, T2) where T1: MyTrait<U> {}
+                //
+                // The `U` parameter can be either at position 1 or 2 or `n`. So we get two `ty::TraitRef`
+                // with the same `def_id` and with their corresponding `args[1..]` containing
+                // `GenericArgKind::Type(Ty::ParamTy)`. Because of this `U` parameter has not always the
+                // same position, indexes are different, so the corresponding `ParamTy` are different and
+                // for this reason, we cannot compare  `a.args[1..]` with `b.args[1..]` directly.
+                let are_same_trait_ref = |a: &TraitRef<'tcx>, b: &TraitRef<'tcx>| {
+                    a.def_id == b.def_id
+                        && a.args.as_slice()[1..].iter().zip(b.args.as_slice()[1..].iter()).all(
+                            |(a, b)| match (a.kind(), b.kind()) {
+                                (GenericArgKind::Type(t1), GenericArgKind::Type(t2))
+                                    if let (ty::Param(p1), ty::Param(p2)) =
+                                        (t1.kind(), t2.kind()) =>
+                                {
+                                    p1.name == p2.name
+                                }
+                                _ => a == b,
+                            },
+                        )
+                };
                 // `candidates` can contain only tuples or a variety of other types that include tuples.
                 // Find and locates tuples in `candidates` and computes some metrics: checks if they
                 // are continuous by arity, if so compute the min and the max arity of these tuples and
@@ -2806,7 +2829,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                                         tuple_min_arity = tys.len();
                                     }
                                     if all_tuples_impl_the_same_trait
-                                        && have_same_trait_path(
+                                        && are_same_trait_ref(
                                             last_tuple_trait_ref.map_or(c, |e: &TraitRef<'_>| e),
                                             c,
                                         )
@@ -3844,10 +3867,10 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             // Note number of types that were expected and given
             err.note(format!(
                 "expected a closure taking {} argument{}, but one taking {} argument{} was given",
-                given.len(),
-                pluralize!(given.len()),
                 expected.len(),
                 pluralize!(expected.len()),
+                given.len(),
+                pluralize!(given.len()),
             ));
             return;
         }
@@ -3873,6 +3896,69 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 ),
                 given_args,
             );
+            if let ty::Closure(..) = given_ty.kind() {
+                err.note("clsoure");
+            }
+            if let ty::FnPtr(sig, _) = expected_ty.kind() {
+                self.check_closure_lifetime_mismatch(
+                    err,
+                    trait_pred.def_id(),
+                    sig.inputs_and_output().skip_binder(),
+                    trait_pred.skip_binder().trait_ref.args,
+                );
+            }
+        }
+    }
+
+    /// When the mismatched trait is an Fn-trait and the self type is a closure with
+    /// unannotated parameters, suggest adding explicit type annotations.
+    ///
+    /// This turns the confusing lifetime-generality error into an actionable hint, e.g.:
+    ///
+    /// ```text
+    /// |buf|  →  |buf: &mut [u8]|
+    /// ```
+    pub fn check_closure_lifetime_mismatch(
+        &self,
+        err: &mut Diag<'_>,
+        trait_def_id: DefId,
+        expected_input_tys: &[Ty<'tcx>],
+        actual_args: ty::GenericArgs<'tcx>,
+    ) {
+        if !self.tcx.is_fn_trait(trait_def_id) {
+            return;
+        }
+        let actual_self_ty = self.deeply_resolve_ignoring_regions(
+            ty::TraitRef::new_from_args(self.tcx, trait_def_id, actual_args).self_ty(),
+        );
+        let ty::Closure(closure_def_id, _) = *actual_self_ty.kind() else { return };
+        let Some(local_def_id) = closure_def_id.as_local() else { return };
+        let hir::Node::Expr(hir::Expr { kind: hir::ExprKind::Closure(closure), .. }) =
+            self.tcx.hir_node_by_def_id(local_def_id)
+        else {
+            return;
+        };
+        let body = self.tcx.hir_body(closure.body);
+        let suggestions: Vec<_> = body
+            .params
+            .iter()
+            .zip(expected_input_tys)
+            .filter_map(|(param, ty)| {
+                // ty_span == pat.span means no explicit type annotation was written.
+                if param.ty_span == param.pat.span && ty.is_suggestable(self.tcx, false) {
+                    Some((param.pat.span.shrink_to_hi(), format!(": {ty}")))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if !suggestions.is_empty() {
+            let msg = if suggestions.len() == 1 {
+                "consider adding an explicit type annotation to the closure's argument"
+            } else {
+                "consider adding explicit type annotations to the closure's arguments"
+            };
+            err.multipart_suggestion(msg, suggestions, Applicability::MaybeIncorrect);
         }
     }
 

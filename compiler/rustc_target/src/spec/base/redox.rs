@@ -14,6 +14,6 @@ pub(crate) fn opts() -> TargetOptions {
         crt_static_respected: true,
         crt_static_allows_dylibs: false,
         late_link_args: TargetOptions::link_args(LinkerFlavor::Gnu(Cc::Yes, Lld::No), &["-lgcc"]),
-        ..Default::default()
+        ..
     }
 }

@@ -1,6 +1,6 @@
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, LlvmAbi, Os, PanicStrategy, RelocModel, Target, TargetMetadata,
-    TargetOptions,
+    Arch, Cc, LinkerFlavor, Lld, LlvmAbi, Os, PanicStrategy, RelocModel, StdSupport, Target,
+    TargetMetadata, TargetOptions,
 };
 
 pub(crate) fn target() -> Target {
@@ -11,7 +11,8 @@ pub(crate) fn target() -> Target {
             description: Some("RISC-V Xous (RV32IMAC ISA)".into()),
             tier: Some(3),
             host_tools: Some(false),
-            std: None, // ?
+            std: None,                                     // ?
+            standard_library_support: StdSupport::empty(), // ?
         },
         pointer_width: 32,
         arch: Arch::RiscV32,
@@ -26,7 +27,7 @@ pub(crate) fn target() -> Target {
             llvm_abiname: LlvmAbi::Ilp32,
             panic_strategy: PanicStrategy::Unwind,
             relocation_model: RelocModel::Static,
-            ..Default::default()
+            ..
         },
     }
 }

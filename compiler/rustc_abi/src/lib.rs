@@ -332,7 +332,6 @@ pub struct TargetDataLayout {
     pub f64_align: Align,
     pub x87_f80_align: Align,
     pub f128_align: Align,
-    pub aggregate_align: Align,
 
     /// Alignments for vector types.
     pub vector_align: Vec<(Size, Align)>,
@@ -371,7 +370,6 @@ impl Default for TargetDataLayout {
             f64_align: align(64),
             x87_f80_align: align(128),
             f128_align: align(128),
-            aggregate_align: align(8),
             vector_align: vec![
                 (Size::from_bits(64), align(64)),
                 (Size::from_bits(128), align(128)),
@@ -393,6 +391,7 @@ impl Default for TargetDataLayout {
 pub enum TargetDataLayoutError<'a> {
     InvalidAddressSpace { addr_space: &'a str, cause: &'a str, err: ParseIntError },
     InvalidBits { kind: &'a str, bit: &'a str, cause: &'a str, err: ParseIntError },
+    InvalidSize { cause: &'a str, bits: u64 },
     MissingAlignment { cause: &'a str },
     InvalidAlignment { cause: &'a str, err: AlignFromBytesError },
     AlignmentTooLargeForType { cause: &'a str, align: Align },
@@ -418,6 +417,11 @@ impl Diagnostic<'_> for TargetDataLayoutError<'_> {
                     .with_arg("bit", bit)
                     .with_arg("cause", cause)
                     .with_arg("err", err)
+            }
+            TargetDataLayoutError::InvalidSize { cause, bits } => {
+                Diag::new(dcx, level, msg!("size {$bits} bits for `{$cause}` in \"data-layout\" is not a multiple of 8"))
+                    .with_arg("bits", bits)
+                    .with_arg("cause", cause)
             }
             TargetDataLayoutError::MissingAlignment { cause } => {
                 Diag::new(dcx, level, msg!("missing alignment for `{$cause}` in \"data-layout\""))
@@ -478,8 +482,12 @@ impl TargetDataLayout {
         };
 
         // Parse a size string.
-        let parse_size =
-            |s: &'a str, cause: &'a str| parse_bits(s, "size", cause).map(Size::from_bits);
+        let parse_size = |s: &'a str, cause: &'a str| {
+            parse_bits(s, "size", cause).and_then(|size| {
+                Size::try_from_bits(size)
+                    .ok_or(TargetDataLayoutError::InvalidSize { cause, bits: size })
+            })
+        };
 
         // Parse an alignment string.
         let parse_align_str = |s: &'a str, cause: &'a str, size_bits: u64| {
@@ -519,7 +527,10 @@ impl TargetDataLayout {
                 [p] if p.starts_with('P') => {
                     dl.instruction_address_space = parse_address_space(&p[1..], "P")?
                 }
-                ["a", a @ ..] => dl.aggregate_align = parse_align_seq(a, "a", u64::MAX)?,
+                ["a", a @ ..] => {
+                    // This ensures that the required aggregate alignment is 1 byte.
+                    parse_align_seq(a, "a", 0)?;
+                }
                 ["f16", a @ ..] => dl.f16_align = parse_align_seq(a, "f16", 16)?,
                 ["f32", a @ ..] => dl.f32_align = parse_align_seq(a, "f32", 32)?,
                 ["f64", a @ ..] => dl.f64_align = parse_align_seq(a, "f64", 64)?,
@@ -900,11 +911,17 @@ impl fmt::Debug for Size {
 impl Size {
     pub const ZERO: Size = Size { raw: 0 };
 
-    /// Rounds `bits` up to the next-higher byte boundary, if `bits` is
-    /// not a multiple of 8.
+    pub fn try_from_bits(bits: u64) -> Option<Self> {
+        // FIXME: Use `div_exact` once it is stable.
+        bits.is_multiple_of(8).then_some(Size { raw: bits / 8 })
+    }
+
+    /// Create a `Size` from a number of bits. Will panic if `bits` is not a multiple of 8, or if
+    /// `bits` cannot be converted to a `u64`.
     pub fn from_bits(bits: impl TryInto<u64>) -> Size {
         let bits = bits.try_into().ok().unwrap();
-        Size { raw: bits.div_ceil(8) }
+        Self::try_from_bits(bits)
+            .unwrap_or_else(|| panic!("{bits} bits is not a whole number of bytes"))
     }
 
     #[inline]
@@ -1129,6 +1146,7 @@ impl fmt::Debug for Align {
 pub enum AlignFromBytesError {
     NotPowerOfTwo(u64),
     TooLarge(u64),
+    NotWholeNumberOfBytes(u64),
 }
 
 impl fmt::Debug for AlignFromBytesError {
@@ -1142,6 +1160,9 @@ impl fmt::Display for AlignFromBytesError {
         match self {
             AlignFromBytesError::NotPowerOfTwo(align) => write!(f, "{align} is not a power of 2"),
             AlignFromBytesError::TooLarge(align) => write!(f, "{align} is too large"),
+            AlignFromBytesError::NotWholeNumberOfBytes(bits) => {
+                write!(f, "{bits} bits is not a whole number of bytes")
+            }
         }
     }
 }
@@ -1162,7 +1183,11 @@ impl Align {
 
     #[inline]
     pub fn from_bits(bits: u64) -> Result<Align, AlignFromBytesError> {
-        Align::from_bytes(Size::from_bits(bits).bytes())
+        Align::from_bytes(
+            Size::try_from_bits(bits)
+                .ok_or(AlignFromBytesError::NotWholeNumberOfBytes(bits))?
+                .bytes(),
+        )
     }
 
     #[inline]
@@ -1551,7 +1576,7 @@ impl Primitive {
         let dl = cx.data_layout();
 
         match self {
-            Bool => Size::from_bits(1),
+            Bool => Size::from_bytes(1),
             Int(i, _) => i.size(),
             Float(f) => f.size(),
             Pointer(a) => dl.pointer_size_in(a),
@@ -1602,7 +1627,7 @@ impl fmt::Debug for Scalar {
         match self {
             Scalar::Initialized { value, valid_range } => {
                 let (size, is_signed) = match *value {
-                    Primitive::Bool => (Size::from_bits(1), false),
+                    Primitive::Bool => (Size::from_bytes(1), false),
                     Primitive::Int(integer, is_signed) => (integer.size(), is_signed),
                     Primitive::Float(float) => (float.size(), false),
                     Primitive::Pointer(_) => (Size::from_bits(128), false),
@@ -2283,12 +2308,14 @@ pub struct LayoutData<FieldIdx: Idx, VariantIdx: Idx> {
     /// alignment in some cases.
     pub unadjusted_abi_align: Align,
 
-    /// Whether this type is `repr(C)`, or a `repr(transparent)` wrapper around such,
-    /// or an array of such.
-    /// This matters because we must follow the C ABI for these types.
-    /// Some C ABIs pass `repr(C)` ZSTs by pointer, but `repr(Rust)` ZSTs should always
-    /// be ignored.
-    pub repr_c: bool,
+    /// Whether this type is a 1-ZST that is not `repr(C)`, or a `repr(transparent)` wrapper around
+    /// such, or an array of such.
+    /// This matters because we must follow the C ABI for non-trivial ZSTs.
+    /// Some C ABIs pass `repr(C)` ZSTs by pointer, but `repr(Rust)` ZSTs should always be ignored.
+    /// This is `true` iff a type has trivial ABI as described in the [function ABI docs].
+    ///
+    /// [function ABI docs]: https://doc.rust-lang.org/nightly/std/primitive.fn.html#abi-compatibility
+    pub trivial_abi: bool,
 
     /// The randomization seed based on this type's own repr and its fields.
     ///
@@ -2330,10 +2357,10 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
         }
     }
 
-    /// Returns `true` if this is a `repr(C)` type,
-    /// or an array of such, or a `repr(transparent)` wrapper around such
-    pub fn is_repr_c(&self) -> bool {
-        self.repr_c
+    /// Returns `true` if this is a 1-ZST that is not `repr(C)`,
+    /// or an array of such, or a `repr(transparent)` wrapper around such.
+    pub fn has_trivial_abi(&self) -> bool {
+        self.trivial_abi
     }
 }
 
@@ -2356,7 +2383,7 @@ where
             variants,
             max_repr_align,
             unadjusted_abi_align,
-            repr_c,
+            trivial_abi,
             randomization_seed,
         } = self;
         f.debug_struct("Layout")
@@ -2369,7 +2396,7 @@ where
             .field("variants", variants)
             .field("max_repr_align", max_repr_align)
             .field("unadjusted_abi_align", unadjusted_abi_align)
-            .field("repr_c", repr_c)
+            .field("trivial_abi", trivial_abi)
             .field("randomization_seed", randomization_seed)
             .finish()
     }
@@ -2482,6 +2509,9 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
             size,
             align,
             backend_repr,
+            // `trivial_abi` is not directly checked by codegen, but something went very wrong if it
+            // does not match, so we check it anyway.
+            trivial_abi,
             // We assume aggregates are passed via `Cast` or `Indirect*` so their details either
             // do not matter or they are checked by `PassMode::eq_abi`.
             fields: _,
@@ -2489,12 +2519,11 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
             // Inhabitedness and niches are not ABI-relevant.
             largest_niche: _,
             uninhabited: _,
-            // max_repr_align, unadjusted_abi_align, repr_c are not read directly by codegen
+            // max_repr_align and unadjusted_abi_align are not read directly by codegen
             // backends. They are only used to compute `PassMode`. So we can ignore them here, any
             // differences they may cause are picked up by the `PassMode` check.
             max_repr_align: _,
             unadjusted_abi_align: _,
-            repr_c: _,
             // The seed does not affect the ABI.
             randomization_seed: _,
         } = self;
@@ -2504,6 +2533,7 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
         *size == other.size
             && *align == other.align
             && backend_repr.eq_up_to_validity(&other.backend_repr)
+            && *trivial_abi == other.trivial_abi
     }
 }
 

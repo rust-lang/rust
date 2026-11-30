@@ -2462,7 +2462,7 @@ where
     T: Iterator<Item = char>,
 {
     default fn to_string_spec(self) -> String {
-        let mut buf = String::with_capacity(self.size_hint().0);
+        let mut buf = String::new();
         buf.extend(self);
         buf
     }

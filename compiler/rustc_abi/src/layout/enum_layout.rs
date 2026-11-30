@@ -374,7 +374,7 @@ where
     let (min_ity, signed) =
         calculate_tagged_min_ity(repr, &necessary_discriminants, discr_size, discr_range_of_repr);
 
-    let mut align = dl.aggregate_align;
+    let mut align = Align::ONE;
     let mut max_repr_align = repr.align;
     let mut unadjusted_abi_align = align;
     let mut combined_seed = repr.field_shuffle_seed;
@@ -480,7 +480,7 @@ where
         size,
         max_repr_align,
         unadjusted_abi_align,
-        repr_c: repr.c(),
+        trivial_abi: size == Size::ZERO && align == Align::ONE && !repr.c(),
         randomization_seed: combined_seed,
     })
 }
@@ -589,7 +589,7 @@ where
         return None;
     }
 
-    let mut align = dl.aggregate_align;
+    let mut align = Align::ONE;
     let mut max_repr_align = repr.align;
     let mut unadjusted_abi_align = align;
     let mut combined_seed = repr.field_shuffle_seed;
@@ -671,7 +671,7 @@ where
         align,
         max_repr_align,
         unadjusted_abi_align,
-        repr_c: repr.c(),
+        trivial_abi: size == Size::ZERO && align == Align::ONE && !repr.c(),
         randomization_seed: combined_seed,
     };
 

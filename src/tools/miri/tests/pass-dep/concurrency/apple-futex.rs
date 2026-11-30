@@ -97,11 +97,10 @@ fn wait_timeout() {
 }
 
 /// Compute a deadline that fires in `ms` milliseconds from now.
-#[allow(deprecated)] // libc deprecated all the mach_time methods
 fn deadline_in_ms(ms: u64) -> u64 {
     // Get clock resolution information.
-    let mut timebase = libc::mach_timebase_info { numer: 0, denom: 0 };
-    assert_eq!(unsafe { libc::mach_timebase_info(&mut timebase) }, libc::KERN_SUCCESS);
+    let mut timebase = mach2::mach_time::mach_timebase_info { numer: 0, denom: 0 };
+    assert_eq!(unsafe { mach2::mach_time::mach_timebase_info(&mut timebase) }, libc::KERN_SUCCESS);
 
     // Convert delta from ms to mach time.
     let nanos = u128::from(ms) * 1_000_000;
@@ -109,7 +108,7 @@ fn deadline_in_ms(ms: u64) -> u64 {
         u64::try_from((nanos * u128::from(timebase.denom)).div_ceil(u128::from(timebase.numer)))
             .unwrap();
 
-    (unsafe { libc::mach_absolute_time() }) + delta
+    (unsafe { mach2::mach_time::mach_absolute_time() }) + delta
 }
 
 fn wait_absolute_timeout() {

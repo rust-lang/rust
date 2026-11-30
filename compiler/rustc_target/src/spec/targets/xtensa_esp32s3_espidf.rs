@@ -1,7 +1,7 @@
 use rustc_abi::Endian;
 
 use crate::spec::base::xtensa;
-use crate::spec::{Arch, Env, Os, Target, TargetMetadata, TargetOptions, cvs};
+use crate::spec::{Arch, Env, Os, StdSupport, Target, TargetMetadata, TargetOptions, cvs};
 
 pub(crate) fn target() -> Target {
     Target {
@@ -9,7 +9,13 @@ pub(crate) fn target() -> Target {
         pointer_width: 32,
         data_layout: "e-m:e-p:32:32-i8:8:32-i16:16:32-i64:64-n32".into(),
         arch: Arch::Xtensa,
-        metadata: TargetMetadata { description: None, tier: Some(3), host_tools: None, std: None },
+        metadata: TargetMetadata {
+            description: None,
+            tier: Some(3),
+            host_tools: None,
+            std: None,
+            standard_library_support: StdSupport::empty(),
+        },
 
         options: TargetOptions {
             endian: Endian::Little,

@@ -8,6 +8,5 @@ fn main() {
     env::remove_var("HOME");
     env::remove_var("USERPROFILE");
 
-    #[allow(deprecated)]
     env::home_dir().unwrap();
 }

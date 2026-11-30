@@ -64,6 +64,7 @@ pub(super) use layout::mir_coroutine_witnesses;
 use layout::{CoroutineSavedLocals, compute_layout, locals_live_across_suspend_points};
 use rustc_abi::{FieldIdx, VariantIdx};
 use rustc_attr_ir::lang_items::LangItem;
+use rustc_data_structures::thin_vec::{ThinVec, thin_vec};
 use rustc_hir::{self as hir, CoroutineDesugaring, CoroutineKind};
 use rustc_index::bit_set::{BitMatrix, DenseBitSet};
 use rustc_index::{Idx, IndexVec, indexvec};
@@ -244,7 +245,7 @@ impl<'tcx> TransformVisitor<'tcx> {
             }
         };
 
-        let statements = vec![Statement::new(
+        let statements = thin_vec![Statement::new(
             source_info,
             StatementKind::Assign(Box::new((Place::return_place(), none_value))),
         )];
@@ -269,7 +270,7 @@ impl<'tcx> TransformVisitor<'tcx> {
         val: Operand<'tcx>,
         source_info: SourceInfo,
         is_return: bool,
-        statements: &mut Vec<Statement<'tcx>>,
+        statements: &mut ThinVec<Statement<'tcx>>,
     ) {
         const ZERO: VariantIdx = VariantIdx::ZERO;
         const ONE: VariantIdx = VariantIdx::from_usize(1);
@@ -476,9 +477,9 @@ impl<'tcx> MutVisitor<'tcx> for TransformVisitor<'tcx> {
 
     #[tracing::instrument(level = "trace", skip(self, data), ret)]
     fn visit_basic_block_data(&mut self, block: BasicBlock, data: &mut BasicBlockData<'tcx>) {
-        match data.terminator().kind {
+        match data.terminator.kind {
             TerminatorKind::Return => {
-                let source_info = data.terminator().source_info;
+                let source_info = data.terminator.source_info;
                 // We must assign the value first in case it gets declared dead below
                 self.make_state(
                     Operand::Move(Place::return_place()),
@@ -489,10 +490,10 @@ impl<'tcx> MutVisitor<'tcx> for TransformVisitor<'tcx> {
                 // Return state.
                 let state = VariantIdx::new(CoroutineArgs::RETURNED);
                 data.statements.push(self.set_discr(state, source_info));
-                data.terminator_mut().kind = TerminatorKind::Return;
+                data.terminator.kind = TerminatorKind::Return;
             }
             TerminatorKind::Yield { ref value, resume, mut resume_arg, drop } => {
-                let source_info = data.terminator().source_info;
+                let source_info = data.terminator.source_info;
                 // We must assign the value first in case it gets declared dead below
                 self.make_state(value.clone(), source_info, false, &mut data.statements);
                 // Yield state.
@@ -528,7 +529,7 @@ impl<'tcx> MutVisitor<'tcx> for TransformVisitor<'tcx> {
 
                 let state = VariantIdx::new(state);
                 data.statements.push(self.set_discr(state, source_info));
-                data.terminator_mut().kind = TerminatorKind::Return;
+                data.terminator.kind = TerminatorKind::Return;
             }
             _ => {}
         }
@@ -672,7 +673,7 @@ fn eliminate_get_context_calls<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
             continue;
         }
 
-        let terminator = bb_data.terminator_mut();
+        let terminator = &mut bb_data.terminator;
         if let TerminatorKind::Call { func, args, destination, target, .. } = &terminator.kind
             && let func_ty = func.ty(&body.local_decls, tcx)
             && let ty::FnDef(def_id, _) = *func_ty.kind()
@@ -714,7 +715,7 @@ fn insert_switch<'tcx>(
     // MIR validation ensures that no block targets `ENTRY_BLOCK`.
     #[cfg(debug_assertions)]
     for bb in body.basic_blocks.iter() {
-        for target in bb.terminator().successors() {
+        for target in bb.terminator.successors() {
             assert_ne!(target, START_BLOCK);
         }
     }
@@ -735,7 +736,7 @@ fn insert_switch<'tcx>(
             TerminatorKind::SwitchInt { discr: Operand::Move(discr), targets: switch_targets };
         let terminator = Terminator { source_info: SourceInfo::outermost(body_span), kind: switch };
 
-        let new_entry = BasicBlockData::new_stmts(vec![assign], terminator, false);
+        let new_entry = BasicBlockData::new_stmts(thin_vec![assign], terminator, false);
         let former_entry = std::mem::replace(&mut blocks[START_BLOCK], new_entry);
 
         former_entry
@@ -767,7 +768,7 @@ fn insert_poll_ready_block<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) -> Ba
 
 fn make_poll_ready_block<'tcx>(tcx: TyCtxt<'tcx>, source_info: SourceInfo) -> BasicBlockData<'tcx> {
     BasicBlockData::new_stmts(
-        [return_poll_ready_assign(tcx, source_info)].to_vec(),
+        thin_vec![return_poll_ready_assign(tcx, source_info)],
         Terminator { source_info, kind: TerminatorKind::Return },
         false,
     )
@@ -819,7 +820,7 @@ fn insert_poll_pending_block<'tcx>(
 ) -> BasicBlock {
     let source_info = SourceInfo::outermost(body.span);
     body.basic_blocks_mut().push(BasicBlockData::new_stmts(
-        [return_poll_pending(tcx, source_info, return_type)].to_vec(),
+        thin_vec![return_poll_pending(tcx, source_info, return_type)],
         Terminator { source_info, kind: TerminatorKind::Return },
         false,
     ))
@@ -832,7 +833,7 @@ fn can_return<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>, typing_env: ty::Typing
     }
 
     // If there's a return terminator the function may return.
-    body.basic_blocks.iter().any(|block| matches!(block.terminator().kind, TerminatorKind::Return))
+    body.basic_blocks.iter().any(|block| matches!(block.terminator.kind, TerminatorKind::Return))
     // Otherwise the function can't return.
 }
 
@@ -843,7 +844,7 @@ fn can_unwind<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> bool {
     }
 
     // If we don't find an unwinding terminator, the function cannot unwind.
-    body.basic_blocks.iter().any(|block| block.terminator().unwind().is_some())
+    body.basic_blocks.iter().any(|block| block.terminator.unwind().is_some())
 }
 
 // Poison the coroutine when it unwinds
@@ -853,25 +854,25 @@ fn generate_poison_block_and_redirect_unwinds_there<'tcx>(
 ) {
     let source_info = SourceInfo::outermost(body.span);
     let poison_block = body.basic_blocks_mut().push(BasicBlockData::new_stmts(
-        vec![transform.set_discr(VariantIdx::new(CoroutineArgs::POISONED), source_info)],
+        thin_vec![transform.set_discr(VariantIdx::new(CoroutineArgs::POISONED), source_info)],
         Terminator { source_info, kind: TerminatorKind::UnwindResume },
         true,
     ));
 
     for (idx, block) in body.basic_blocks_mut().iter_enumerated_mut() {
-        let source_info = block.terminator().source_info;
+        let source_info = block.terminator.source_info;
 
-        if let TerminatorKind::UnwindResume = block.terminator().kind {
+        if let TerminatorKind::UnwindResume = block.terminator.kind {
             // An existing `Resume` terminator is redirected to jump to our dedicated
             // "poisoning block" above.
             if idx != poison_block {
-                *block.terminator_mut() =
+                block.terminator =
                     Terminator { source_info, kind: TerminatorKind::goto(poison_block) };
             }
         } else if !block.is_cleanup
             // Any terminators that *can* unwind but don't have an unwind target set are also
             // pointed at our poisoning block (unless they're part of the cleanup path).
-            && let Some(unwind @ UnwindAction::Continue) = block.terminator_mut().unwind_mut()
+            && let Some(unwind @ UnwindAction::Continue) = block.terminator.unwind_mut()
         {
             *unwind = UnwindAction::Cleanup(poison_block);
         }
@@ -1028,7 +1029,7 @@ fn create_cases<'tcx>(
         .filter_map(|point| {
             // Find the target for this suspension point, if applicable
             operation.target_block(point).map(|target| {
-                let mut statements = Vec::new();
+                let mut statements = ThinVec::new();
 
                 // Create StorageLive instructions for locals with live storage
                 for l in body.local_decls.indices() {

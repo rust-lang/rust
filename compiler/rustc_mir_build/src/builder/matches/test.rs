@@ -379,7 +379,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
 
     /// Perform `let temp = <ty as Deref>::deref(&place)`.
     /// or `let temp = <ty as DerefMut>::deref_mut(&mut place)`.
-    pub(super) fn call_deref(
+    fn call_deref(
         &mut self,
         block: BasicBlock,
         target_block: BasicBlock,

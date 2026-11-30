@@ -665,7 +665,7 @@ pub(crate) unsafe fn llvm_optimize<'ll>(
         cx: &SimpleCx<'ll>,
         old_fn: llvm::Value<'ll>,
     ) -> Option<llvm::Value<'ll>> {
-        let old_fn_ty = cx.get_type_of_global(old_fn);
+        let old_fn_ty = cx.get_type_of_function_global(old_fn);
         let old_param_types = cx.func_params_types(old_fn_ty);
         let old_param_count = old_param_types.len();
         if old_param_count == 0 {
@@ -1076,6 +1076,13 @@ pub(crate) fn codegen(
                 .into_result()
                 .unwrap_or_else(|()| llvm_err(dcx, LlvmError::WriteIr { path: &out }));
         }
+
+        // Lower llvm.type.checked.load into standard loads.
+        //
+        // Rustc emits checked loads when using `-Zvirtual-function-elimination`.
+        // This flag implies fat LTO, but for non-LTO compilations (e.g. building
+        // an rlib, or when passing --emit=asm) the checked loads are not supported.
+        unsafe { llvm::LLVMRustRunFatLtoCleanup(llmod) };
 
         if config.emit_asm {
             let _timer =
