@@ -982,36 +982,19 @@ impl<'hir> LoweringContext<'_, 'hir> {
         }
     }
 
-    /// Desugar `<expr>.await` into:
-    /// ```ignore (pseudo-rust)
-    /// match ::std::future::IntoFuture::into_future(<expr>) {
-    ///     mut __awaitee => loop {
-    ///         match unsafe { ::std::future::Future::poll(
-    ///             <::std::pin::Pin>::new_unchecked(&mut __awaitee),
-    ///             ::std::future::get_context(task_context),
-    ///         ) } {
-    ///             ::std::task::Poll::Ready(result) => break result,
-    ///             ::std::task::Poll::Pending => {}
-    ///         }
-    ///         task_context = yield ();
-    ///     }
-    /// }
-    /// ```
+    /// Turn the expr into an await expression
     fn lower_expr_await(&mut self, await_kw_span: Span, expr: &Expr) -> hir::ExprKind<'hir> {
         let expr = self.arena.alloc(self.lower_expr_mut(expr));
         self.make_lowered_await(await_kw_span, expr, FutureKind::Future)
     }
 
     /// Takes an expr that has already been lowered and generates a desugared await loop around it
-    #[expect(unused, reason = "For during refactor")]
     fn make_lowered_await(
         &mut self,
         await_kw_span: Span,
         expr: &'hir hir::Expr<'hir>,
         await_kind: FutureKind,
     ) -> hir::ExprKind<'hir> {
-        let full_span = expr.span.to(await_kw_span);
-
         let is_async_gen = match self.coroutine_kind {
             Some(hir::CoroutineKind::Desugared(hir::CoroutineDesugaring::Async, _)) => false,
             Some(hir::CoroutineKind::Desugared(hir::CoroutineDesugaring::AsyncGen, _)) => true,
@@ -1070,147 +1053,6 @@ impl<'hir> LoweringContext<'_, 'hir> {
                 FutureKind::AsyncIterator => hir::FutureKind::AsyncIterator,
             },
         );
-
-        let gen_future_span = self.mark_span_with_reason(
-            DesugaringKind::Await,
-            full_span,
-            Some(Arc::clone(self.allow_gen_future())),
-        );
-        let expr_hir_id = expr.hir_id;
-
-        // Note that the name of this binding must not be changed to something else because
-        // debuggers and debugger extensions expect it to be called `__awaitee`. They use
-        // this name to identify what is being awaited by a suspended async functions.
-        let awaitee_ident = Ident::with_dummy_span(sym::__awaitee);
-        let (awaitee_pat, awaitee_pat_hid) =
-            self.pat_ident_binding_mode(gen_future_span, awaitee_ident, hir::BindingMode::MUT);
-
-        let task_context_ident = Ident::with_dummy_span(sym::_task_context);
-
-        // unsafe {
-        //     ::std::future::Future::poll(
-        //         ::std::pin::Pin::new_unchecked(&mut __awaitee),
-        //         ::std::future::get_context(task_context),
-        //     )
-        // }
-        let poll_expr = {
-            let awaitee = self.expr_ident(span, awaitee_ident, awaitee_pat_hid);
-            let ref_mut_awaitee = self.expr_mut_addr_of(span, awaitee);
-
-            let Some(task_context_hid) = self.task_context else {
-                unreachable!("use of `await` outside of an async context.");
-            };
-
-            let task_context = self.expr_ident_mut(span, task_context_ident, task_context_hid);
-
-            let new_unchecked = self.expr_call_lang_item_fn_mut(
-                span,
-                LangItem::PinNewUnchecked,
-                arena_vec![self; ref_mut_awaitee],
-            );
-            let get_context = self.expr_call_lang_item_fn_mut(
-                gen_future_span,
-                LangItem::GetContext,
-                arena_vec![self; task_context],
-            );
-            let call = match await_kind {
-                FutureKind::Future => self.expr_call_lang_item_fn(
-                    span,
-                    LangItem::FuturePoll,
-                    arena_vec![self; new_unchecked, get_context],
-                ),
-                FutureKind::AsyncIterator => self.expr_call_lang_item_fn(
-                    span,
-                    LangItem::AsyncIteratorPollNext,
-                    arena_vec![self; new_unchecked, get_context],
-                ),
-            };
-            self.arena.alloc(self.expr_unsafe(span, call))
-        };
-
-        // `::std::task::Poll::Ready(result) => break result`
-        let loop_node_id = self.next_node_id();
-        let loop_hir_id = self.lower_node_id(loop_node_id);
-        let ready_arm = {
-            let x_ident = Ident::with_dummy_span(sym::result);
-            let (x_pat, x_pat_hid) = self.pat_ident(gen_future_span, x_ident);
-            let x_expr = self.expr_ident(gen_future_span, x_ident, x_pat_hid);
-            let ready_field = self.single_pat_field(gen_future_span, x_pat);
-            let ready_pat = self.pat_lang_item_variant(span, LangItem::PollReady, ready_field);
-            let break_x = self.with_loop_scope(loop_hir_id, move |this| {
-                let expr_break =
-                    hir::ExprKind::Break(this.lower_loop_destination(None), Some(x_expr));
-                this.arena.alloc(this.expr(gen_future_span, expr_break))
-            });
-            self.arm(ready_pat, break_x, span)
-        };
-
-        // `::std::task::Poll::Pending => {}`
-        let pending_arm = {
-            let pending_pat = self.pat_lang_item_variant(span, LangItem::PollPending, &[]);
-            let empty_block = self.expr_block_empty(span);
-            self.arm(pending_pat, empty_block, span)
-        };
-
-        let inner_match_stmt = {
-            let match_expr = self.expr_match(
-                span,
-                poll_expr,
-                arena_vec![self; ready_arm, pending_arm],
-                unimplemented!(),
-            );
-            self.stmt_expr(span, match_expr)
-        };
-
-        // Depending on `async` of `async gen`:
-        // async     - task_context = yield ();
-        // async gen - task_context = yield ASYNC_GEN_PENDING;
-        let yield_stmt = {
-            let yielded = if is_async_gen {
-                self.arena.alloc(self.expr_lang_item_path(span, LangItem::AsyncGenPending))
-            } else {
-                self.expr_unit(span)
-            };
-
-            let yield_expr = self.expr(
-                span,
-                hir::ExprKind::Yield(
-                    yielded, /*, hir::YieldSource::Await { expr: Some(expr_hir_id) }*/
-                ),
-            );
-            let yield_expr = self.arena.alloc(yield_expr);
-
-            let Some(task_context_hid) = self.task_context else {
-                unreachable!("use of `await` outside of an async context.");
-            };
-
-            let lhs = self.expr_ident(span, task_context_ident, task_context_hid);
-            let assign =
-                self.expr(span, hir::ExprKind::Assign(lhs, yield_expr, self.lower_span(span)));
-            self.stmt_expr(span, assign)
-        };
-
-        let loop_block = self.block_all(span, arena_vec![self; inner_match_stmt, yield_stmt], None);
-
-        // loop { .. }
-        let loop_expr = self.arena.alloc(hir::Expr {
-            hir_id: loop_hir_id,
-            kind: hir::ExprKind::Loop(
-                loop_block,
-                None,
-                hir::LoopSource::Loop,
-                self.lower_span(span),
-            ),
-            span: self.lower_span(span),
-        });
-
-        // mut __awaitee => loop { ... }
-        let awaitee_arm = self.arm(awaitee_pat, loop_expr, span);
-
-        // match <into_future_expr> {
-        //     mut __awaitee => loop { .. }
-        // }
-        hir::ExprKind::Match(into_future_expr, arena_vec![self; awaitee_arm], unimplemented!())
     }
 
     fn lower_expr_use(&mut self, use_kw_span: Span, expr: &Expr) -> hir::ExprKind<'hir> {
