@@ -28,7 +28,7 @@ impl Target {
             pointer_width: json.target_pointer_width,
             data_layout: json.data_layout,
             arch: json.arch,
-            options: Default::default(),
+            options: TargetOptions { .. },
         };
 
         // FIXME: This doesn't properly validate anything and just ignores the data if it's invalid.
@@ -247,7 +247,7 @@ impl Target {
 impl ToJson for Target {
     fn to_json(&self) -> Json {
         let mut d = serde_json::Map::new();
-        let default: TargetOptions = Default::default();
+        let default = TargetOptions { .. };
         let mut target = self.clone();
         target.update_to_cli();
 

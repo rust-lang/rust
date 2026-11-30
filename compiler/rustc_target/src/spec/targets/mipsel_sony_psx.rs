@@ -44,7 +44,7 @@ pub(crate) fn target() -> Target {
             llvm_args: cvs!["-mno-check-zero-division"],
             llvm_abiname: LlvmAbi::O32,
             panic_strategy: PanicStrategy::Abort,
-            ..Default::default()
+            ..
         },
     }
 }

@@ -31,7 +31,7 @@ pub(crate) fn target() -> Target {
         panic_strategy: PanicStrategy::Abort,
         default_uwtable: true,
         supports_xray: true,
-        ..Default::default()
+        ..
     };
     Target {
         llvm_target: "aarch64-unknown-none".into(),
