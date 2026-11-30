@@ -9,7 +9,6 @@ use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::stable_hash::{
     StableHash, StableHashCtxt, StableHasher, ToStableHashKey,
 };
-use rustc_data_structures::unord::UnordMap;
 use rustc_hashes::Hash128;
 use rustc_hir::ItemId;
 use rustc_hir::def_id::{CrateNum, DefId, DefIdSet, LOCAL_CRATE};
@@ -610,12 +609,11 @@ impl ToStableHashKey for CodegenUnit<'_> {
 
 pub struct CodegenUnitNameBuilder<'tcx> {
     tcx: TyCtxt<'tcx>,
-    cache: UnordMap<CrateNum, String>,
 }
 
 impl<'tcx> CodegenUnitNameBuilder<'tcx> {
     pub fn new(tcx: TyCtxt<'tcx>) -> Self {
-        CodegenUnitNameBuilder { tcx, cache: Default::default() }
+        CodegenUnitNameBuilder { tcx }
     }
 
     /// CGU names should fulfill the following requirements:
@@ -675,20 +673,21 @@ impl<'tcx> CodegenUnitNameBuilder<'tcx> {
 
         // Start out with the crate name and disambiguator
         let tcx = self.tcx;
-        let crate_prefix = self.cache.entry(cnum).or_insert_with(|| {
-            // Whenever the cnum is not LOCAL_CRATE we also mix in the
-            // local crate's ID. Otherwise there can be collisions between CGUs
-            // instantiating stuff for upstream crates.
-            let local_crate_id = if cnum != LOCAL_CRATE {
-                let local_stable_crate_id = tcx.stable_crate_id(LOCAL_CRATE);
-                format!("-in-{}.{:08x}", tcx.crate_name(LOCAL_CRATE), local_stable_crate_id)
-            } else {
-                String::new()
-            };
 
-            let stable_crate_id = tcx.stable_crate_id(LOCAL_CRATE);
-            format!("{}.{:08x}{}", tcx.crate_name(cnum), stable_crate_id, local_crate_id)
-        });
+        // Whenever the cnum is not LOCAL_CRATE we also mix in the
+        // local crate's ID. Otherwise there can be collisions between CGUs
+        // instantiating stuff for upstream crates.
+        let local_crate_id = if cnum != LOCAL_CRATE {
+            let local_stable_crate_id = tcx.stable_crate_id(LOCAL_CRATE);
+            format!("-in-{}.{:08x}", tcx.crate_name(LOCAL_CRATE), local_stable_crate_id)
+        } else {
+            String::new()
+        };
+
+        let stable_crate_id = tcx.stable_crate_id(LOCAL_CRATE);
+
+        let crate_prefix =
+            format!("{}.{:08x}{}", tcx.crate_name(cnum), stable_crate_id, local_crate_id);
 
         write!(cgu_name, "{crate_prefix}").unwrap();
 
