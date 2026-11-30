@@ -368,8 +368,8 @@ pub trait FileExt {
     ///
     /// In nonblocking mode, reads and writes that cannot complete immediately
     /// return an error with kind [`io::ErrorKind::WouldBlock`] instead of
-    /// waiting. This is mainly useful for devices, FIFOs and pipes; it
-    /// typically has no effect on regular files.
+    /// waiting. This is mainly useful for devices, FIFOs, pipes, sockets, and
+    /// similar; it typically has no effect on regular files.
     ///
     /// This sets or clears the `O_NONBLOCK` flag, which is shared with any
     /// duplicates of this file, such as those created by [`File::try_clone`].
@@ -603,6 +603,8 @@ pub trait OpenOptionsExt {
     /// Opening it will not block (for example, on a FIFO that has no writer
     /// yet), and the opened file will be in nonblocking mode, as if by
     /// [`FileExt::set_nonblocking`].
+    ///
+    /// This typically has no effect when opening a regular file.
     ///
     /// # Examples
     ///
