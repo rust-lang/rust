@@ -168,4 +168,34 @@ mod type_outlives_wrapper {
     }
 }
 
+mod rpitit {
+    use super::*;
+
+    trait Maker {
+        fn make<'a, 'b>(_: &'a &'b ()) -> impl Tr<'a, 'b>;
+    }
+
+    impl Maker for () {
+        fn make<'a, 'b>(_: &'a &'b ()) -> impl Tr<'a, 'b> {}
+    }
+
+    fn check<M: Maker>() {
+        let value = ();
+        let reference = &value;
+        let string = String::from("hello");
+
+        let mut type_link = None;
+        if false {
+            let item = M::make(&reference);
+            type_link = Some(&item);
+            type_link = None;
+        }
+
+        let reference = cast(type_link, &string);
+        drop(string);
+        //[nll,polonius]~^ ERROR cannot move out of `string` because it is borrowed
+        println!("{reference}");
+    }
+}
+
 fn main() {}
