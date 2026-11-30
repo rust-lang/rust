@@ -19,7 +19,7 @@ use rustc_middle::middle::resolve::{AmbigModChild, ModChild, PartialRes, Reexpor
 use rustc_middle::ty::Visibility;
 use rustc_session::diagnostics::feature_err;
 use rustc_span::edit_distance::find_best_match_for_name;
-use rustc_span::hygiene::LocalExpnId;
+use rustc_span::hygiene::{ExpnId, LocalExpnId};
 use rustc_span::{DUMMY_SP, Ident, OrdSpan, Span, Symbol, kw, span_bug, sym};
 use tracing::debug;
 
@@ -1772,7 +1772,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         }
 
         // Skip if the import was produced by a macro.
-        if import.parent_scope.expansion != LocalExpnId::ROOT {
+        if import.parent_scope.expansion != LocalExpnId::ROOT
+            && import.parent_scope.module.expansion == ExpnId::root()
+        {
             return false;
         }
 
