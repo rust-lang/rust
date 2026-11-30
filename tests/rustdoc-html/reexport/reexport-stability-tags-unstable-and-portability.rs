@@ -1,3 +1,4 @@
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![crate_name = "foo"]
 #![feature(doc_cfg)]
 #![feature(staged_api)]
