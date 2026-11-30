@@ -310,7 +310,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
     /// avoid loops).
     ///
     /// This turns out to be easy to compute: that block is the `start_block` of the first call to
-    /// `match_candidates` where D is the first candidate in the list.
+    /// `lower_match_candidates` where D is the first candidate in the list.
     ///
     /// For example:
     /// ```rust
@@ -981,7 +981,7 @@ struct FlatPat<'tcx> {
 /// Candidates are a generalization of (a) top-level match arms, and
 /// (b) sub-branches of or-patterns, allowing the match-lowering process to handle
 /// them both in a mostly-uniform way. For example, the list of candidates passed
-/// to [`Builder::match_candidates`] will often contain a mixture of top-level
+/// to [`Builder::lower_match_candidates`] will often contain a mixture of top-level
 /// candidates and or-pattern subcandidates.
 ///
 /// At the start of match lowering, there is one candidate for each match arm.
@@ -1582,8 +1582,12 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         // If none of the arms match, we branch to `otherwise_block`. When lowering a `match`
         // expression, exhaustiveness checking ensures that this block is unreachable.
         let mut candidate_refs = candidates.iter_mut().collect::<Vec<_>>();
-        let otherwise_block =
-            self.match_candidates(match_start_span, scrutinee_span, block, &mut candidate_refs);
+        let otherwise_block = self.lower_match_candidates(
+            match_start_span,
+            scrutinee_span,
+            block,
+            &mut candidate_refs,
+        );
 
         // Set up false edges so that the borrow-checker cannot make use of the specific CFG we
         // generated. We falsely branch from each candidate to the one below it to make it as if we
@@ -1725,7 +1729,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
     /// Note how we test `x` twice. This is the tradeoff of backtracking automata: we prefer smaller
     /// code size so we accept non-optimal code paths.
     #[instrument(skip(self), level = "debug")]
-    fn match_candidates(
+    fn lower_match_candidates(
         &mut self,
         span: Span,
         scrutinee_span: Span,
@@ -1769,7 +1773,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
 
         // Process any candidates that remain.
         let remaining_candidates = unpack!(start_block = rest);
-        self.match_candidates(span, scrutinee_span, start_block, remaining_candidates)
+        self.lower_match_candidates(span, scrutinee_span, start_block, remaining_candidates)
     }
 
     /// Link up matched candidates.
@@ -1885,7 +1889,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
 
         // Recursively lower the part of the match tree represented by the
         // expanded candidates. This is where subcandidates actually get lowered!
-        let remainder_start = self.match_candidates(
+        let remainder_start = self.lower_match_candidates(
             span,
             scrutinee_span,
             start_block,
@@ -2105,7 +2109,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
 
             let or_start = leaf_candidate.pre_binding_block.unwrap();
             let otherwise =
-                self.match_candidates(span, scrutinee_span, or_start, &mut [leaf_candidate]);
+                self.lower_match_candidates(span, scrutinee_span, or_start, &mut [leaf_candidate]);
             // In a case like `(P | Q, R | S)`, if `P` succeeds and `R | S` fails, we know `(Q,
             // R | S)` will fail too. If there is no guard, we skip testing of `Q` by branching
             // directly to `last_otherwise`. If there is a guard,
@@ -2274,8 +2278,12 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             .map(|(branch, mut candidates)| {
                 let branch_start = self.cfg.start_new_block();
                 // Recursively lower the rest of the match tree after the relevant outcome.
-                let branch_otherwise =
-                    self.match_candidates(span, scrutinee_span, branch_start, &mut *candidates);
+                let branch_otherwise = self.lower_match_candidates(
+                    span,
+                    scrutinee_span,
+                    branch_start,
+                    &mut *candidates,
+                );
 
                 // Link up the `otherwise` block of the subtree to `remainder_start`.
                 let source_info = self.source_info(span);
