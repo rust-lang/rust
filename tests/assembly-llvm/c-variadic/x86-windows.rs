@@ -107,7 +107,7 @@ unsafe extern "C" fn read_i128(ap: &mut VaList<'_>) -> i128 {
     // X86_64-NEXT: lea rdx, [rax + 8]
     // X86_64-NEXT: mov qword ptr [rcx], rdx
     // X86_64-NEXT: mov rax, qword ptr [rax]
-    // X86_64-NEXT: movups xmm0, xmmword ptr [rax]
+    // X86_64-NEXT: movaps xmm0, xmmword ptr [rax]
     // X86_64-NEXT: ret
     ap.next_arg()
 }
@@ -121,7 +121,7 @@ unsafe extern "C" fn read_x87_f80(ap: &mut VaList<'_>) -> x87_f80 {
     // X86_64-NEXT: lea r8, [rcx + 8]
     // X86_64-NEXT: mov qword ptr [rdx], r8
     // X86_64-NEXT: mov rcx, qword ptr [rcx]
-    // X86_64-NEXT: movups xmm0, xmmword ptr [rcx]
+    // X86_64-NEXT: movaps xmm0, xmmword ptr [rcx]
     // X86_64-NEXT: movaps xmmword ptr [rax], xmm0
     // X86_64-NEXT: ret
     //
