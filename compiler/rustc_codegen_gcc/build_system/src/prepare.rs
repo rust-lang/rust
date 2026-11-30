@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-use crate::cli::ArgsHandler;
+use crate::cli::{ArgsHandler, CliParsing};
 use crate::rustc_info::get_rustc_path;
 use crate::utils::{
     cargo_install, create_dir, get_sysroot_dir, git_clone_root_dir, remove_file, run_command,
@@ -186,7 +186,7 @@ struct PrepareArgs {
 }
 
 pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
-    if let Some(args) = ArgsHandler::<PrepareArgs>::new("prepare")
+    if let CliParsing::Parsed(args) = ArgsHandler::<PrepareArgs>::new("prepare")
         .with_flag("--cross", "Apply the patches needed to do cross-compilation", |obj| {
             obj.cross_compile = true;
         })

@@ -8,7 +8,7 @@ use std::str::FromStr;
 use boml::Toml;
 
 use crate::build;
-use crate::cli::ArgsHandler;
+use crate::cli::{ArgsHandler, CliParsing};
 use crate::config::{Channel, ConfigInfo};
 use crate::utils::{
     create_dir, get_sysroot_dir, get_toolchain, git_clone_root_dir, remove_file, run_command,
@@ -75,7 +75,7 @@ struct TestArg {
 }
 
 impl TestArg {
-    fn new<I: Iterator<Item = String>>(args: I) -> Result<Option<Self>, String> {
+    fn new<I: Iterator<Item = String>>(args: I) -> Result<CliParsing<Self>, String> {
         fn str_to_usize(value: &str, obj: &mut Option<usize>, name: &str) -> Result<(), String> {
             match usize::from_str(value) {
                 Ok(nb) => *obj = Some(nb),
@@ -85,7 +85,7 @@ impl TestArg {
             }
             Ok(())
         }
-        let mut args_handler = ArgsHandler::<TestArg>::new("test")
+        let mut args_handler = ArgsHandler::<Self>::new("test")
             .with_flag("--use-system-gcc", "Use system installed libgccjit", |obj| {
                 println!("Using system GCC");
                 obj.use_system_gcc = true;
@@ -128,7 +128,7 @@ impl TestArg {
             });
         }
 
-        if let Some(mut test_arg) = args_handler.parse_args(args)? {
+        if let CliParsing::Parsed(mut test_arg) = args_handler.parse_args(args)? {
             match (test_arg.current_part, test_arg.nb_parts) {
                 (Some(_), Some(_)) | (None, None) => {}
                 _ => {
@@ -146,9 +146,9 @@ impl TestArg {
                 test_arg.flags.push("--features".into());
                 test_arg.flags.push(feature);
             }
-            Ok(Some(test_arg))
+            Ok(CliParsing::Parsed(test_arg))
         } else {
-            Ok(None)
+            Ok(CliParsing::HelpDisplayed)
         }
     }
 
@@ -1570,8 +1570,8 @@ fn run_all(env: &Env, args: &TestArg) -> Result<(), String> {
 
 pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
     let mut args = match TestArg::new(args)? {
-        Some(args) => args,
-        None => return Ok(()),
+        CliParsing::Parsed(args) => args,
+        CliParsing::HelpDisplayed => return Ok(()),
     };
     let mut env: HashMap<String, String> = std::env::vars().collect();
 

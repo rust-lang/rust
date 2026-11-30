@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::cli::ArgsHandler;
+use crate::cli::{ArgsHandler, CliParsing};
 use crate::config::ConfigInfo;
 use crate::utils::{git_clone, run_command_with_output};
 
@@ -16,7 +16,7 @@ impl Default for CloneGccArgs {
 }
 
 pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
-    if let Some(args) = ArgsHandler::<CloneGccArgs>::new("clone-gcc")
+    if let CliParsing::Parsed(args) = ArgsHandler::<CloneGccArgs>::new("clone-gcc")
         .with_arg(
             "--out-path",
             "Location where the GCC repository will be cloned (default: `./gcc`)",

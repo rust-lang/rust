@@ -1,7 +1,7 @@
 use std::fs::remove_dir_all;
 use std::path::Path;
 
-use crate::cli::CommandsHandler;
+use crate::cli::{CliParsing, CommandsHandler};
 use crate::utils::{get_sysroot_dir, remove_file, run_command};
 
 enum CleanArg {
@@ -51,8 +51,8 @@ pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
         .with_command("ui-tests", "Clean ui tests", CleanArg::UiTests)
         .parse_args(args)?
     {
-        Some(CleanArg::All) => clean_all(),
-        Some(CleanArg::UiTests) => clean_ui_tests(),
-        None => Ok(()),
+        CliParsing::Parsed(CleanArg::All) => clean_all(),
+        CliParsing::Parsed(CleanArg::UiTests) => clean_ui_tests(),
+        CliParsing::HelpDisplayed => Ok(()),
     }
 }

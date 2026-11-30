@@ -59,7 +59,7 @@ fn main() {
         .with_command("check-todo", "Checks todo in the project", Command::CheckTodo)
         .parse_args(&mut args)
     {
-        Ok(Some(command)) => {
+        Ok(cli::CliParsing::Parsed(command)) => {
             if let Err(e) = match command {
                 Command::Cargo => rust_tools::run_cargo(args),
                 Command::Rustc => rust_tools::run_rustc(args),
@@ -82,7 +82,7 @@ fn main() {
                 process::exit(exit_code);
             }
         }
-        Ok(None) => {}
+        Ok(cli::CliParsing::HelpDisplayed) => {}
         Err(error) => {
             eprintln!("{error}");
             std::process::exit(1);

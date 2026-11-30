@@ -1,11 +1,11 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
-use crate::cli::ArgsHandler;
+use crate::cli::{ArgsHandler, CliParsing};
 use crate::utils::{run_command_with_output, run_tool_and_install_it_if_not_present, walk_dir};
 
 pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
-    if let Some(check) = ArgsHandler::<bool>::new("fmt")
+    if let CliParsing::Parsed(check) = ArgsHandler::<bool>::new("fmt")
         .with_flag("--check", "Pass `--check` argument to `cargo fmt` commands", |check| {
             *check = true
         })

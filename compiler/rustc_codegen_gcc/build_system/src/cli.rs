@@ -1,5 +1,19 @@
 use std::collections::BTreeMap;
 
+/// Enum returned when parsing CLI arguments.
+pub enum CliParsing<O> {
+    /// Everything went well, contains the type containing the parsed information.
+    Parsed(O),
+    /// The help was displayed so the parsing was stopped.
+    HelpDisplayed,
+}
+
+impl<O> CliParsing<O> {
+    pub fn help_displayed(&self) -> bool {
+        matches!(self, Self::HelpDisplayed)
+    }
+}
+
 type FlagFn<O> = Box<dyn Fn(&mut O) -> Result<(), String>>;
 type ArgFn<O> = Box<dyn Fn(&mut O, String) -> Result<(), String>>;
 type MultiArgFnRes<O> = Box<dyn Fn(&mut O, &mut dyn Iterator<Item = String>) -> Result<(), String>>;
@@ -173,19 +187,22 @@ impl<O: Default + 'static> ArgsHandler<O> {
         self
     }
 
-    pub fn parse_args<I: Iterator<Item = String>>(&self, mut args: I) -> Result<Option<O>, String> {
+    pub fn parse_args<I: Iterator<Item = String>>(
+        &self,
+        mut args: I,
+    ) -> Result<CliParsing<O>, String> {
         let mut parsed = O::default();
         while let Some(arg) = args.next() {
             if arg == "--help" {
                 self.show_usage();
-                return Ok(None);
+                return Ok(CliParsing::HelpDisplayed);
             } else if !self.parse_arg(&arg, &mut args, &mut parsed)? {
                 return Err(format!(
                     "Unknown argument `{arg}`. Use `--help` to see the list of available options."
                 ));
             }
         }
-        Ok(Some(parsed))
+        Ok(CliParsing::Parsed(parsed))
     }
 
     /// Returns `Ok(false)` if the argument doesn't exist, `Ok(true)` if it exists and was parsed.
@@ -267,13 +284,13 @@ impl<O: 'static> CommandsHandler<O> {
     pub fn parse_args<I: Iterator<Item = String>>(
         mut self,
         mut args: I,
-    ) -> Result<Option<O>, String> {
+    ) -> Result<CliParsing<O>, String> {
         if let Some(arg) = args.next() {
             if arg == "--help" {
                 self.show_usage();
-                Ok(None)
+                Ok(CliParsing::HelpDisplayed)
             } else if let Some(arg_handler) = self.handlers.remove(arg.as_str()) {
-                Ok(Some(arg_handler.handler))
+                Ok(CliParsing::Parsed(arg_handler.handler))
             } else {
                 Err(format!(
                     "Unknown command `{arg}`. Use `--help` to see the list of available commands",
@@ -281,7 +298,7 @@ impl<O: 'static> CommandsHandler<O> {
             }
         } else {
             self.show_usage();
-            Ok(None)
+            Ok(CliParsing::HelpDisplayed)
         }
     }
 

@@ -4,7 +4,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use crate::cli::ArgsHandler;
+use crate::cli::{ArgsHandler, CliParsing};
 use crate::config::{Channel, ConfigInfo};
 use crate::utils::{
     create_dir, get_sysroot_dir, run_command, run_command_with_output_and_env, rustc_version_info,
@@ -237,7 +237,7 @@ fn build_codegen(args: &mut BuildArgs) -> Result<(), String> {
 
 /// Executes the build process.
 pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
-    if let Some(mut args) = ArgsHandler::<BuildArgs>::new("build")
+    if let CliParsing::Parsed(mut args) = ArgsHandler::<BuildArgs>::new("build")
         .with_flag(
             "--sysroot",
             "When used on its own, build backend in dev mode with \
