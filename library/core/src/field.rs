@@ -170,12 +170,43 @@ pub unsafe trait Field: Send + Sync + Copy {
     const OFFSET: usize = crate::intrinsics::field_offset::<Self>();
 }
 
-// TODO: make a supertrait of `Field`, change `Field` to be
+// TODO: change `Field` to be:
+// ```
+// // A subplace that is a field of a `struct`, `union`, `enum` variant or tuple.
+// pub unsafe trait Field: Subplace {
+//     /// The name of the field.
+//     const NAME: &'static str;
+// }
+// ```
+
 // TODO: `#[rustc_deny_explicit_impl]`?
+
+/// A type representing a subplace of another type.
+///
+/// A *subplace* of a type (called the *source type*) is a typed subset of bits
+/// that make up a valid value if the entire value is a valid value of the
+/// source type.
+///
+/// # Examples
+///
+/// - Every field of every struct and tuple is a subplace.
+/// - Every element or subslice of an array or slice is a subplace.
+/// - For every enum, every field of a particular variant is a subplace of the
+///   pattern type that restricts the enum to that variant.
+/// - Every type has the "full subplace", which amounts to taking all bits and
+///   the source type as the typed subset.
+///
+/// # Safety
+///
+/// - any valid value of type `Self::Source` contains a valid value of type
+///   `Self::Target` at offset `Self::offset` when passed the correct metadata.
 pub unsafe trait Subplace: Send + Sync + Sized {
+    /// The type that contains this subplace.
     type Source: ?Sized;
+    /// The type of the subplace.
     type Target: ?Sized;
 
+    /// Compute the offset of this subplace for the given metadata.
     fn offset(self, metadata: Metadata<Self::Source>) -> (usize, Metadata<Self::Target>);
 }
 
@@ -189,25 +220,53 @@ unsafe impl<F: Field> Subplace for F {
     }
 }
 
+/// A static subplace, whose offset does not depend on the metadata of the
+/// source value.
+///
 /// # Safety
 ///
 /// `Self::offset` must always return `(Self::OFFSET, Self::METADATA)`.
-// TODO: add builtin impls for this
-// TODO: `#[rustc_deny_explicit_impl]`?
 pub unsafe trait StaticSubplace: Subplace {
+    /// The static offset of this subplace.
     const OFFSET: usize;
-
+    /// The static metadata of this subplace.
     const METADATA: Metadata<Self::Target>;
 }
 
+/// A subplace that is a const-eval indexing of an array.
 pub struct ConstArrayIndex<T, const SIZE: usize, const IDX: usize>(PhantomData<fn() -> T>);
+
+/// A subplace that is a runtime indexing of an array.
+pub struct DynArrayIndex<T, const SIZE: usize>(usize, PhantomData<fn() -> T>);
+
+/// A subplace that is a const-eval subslicing of an array.
+pub struct ConstArraySlice<T, const SIZE: usize, const START: usize, const END: usize>(
+    PhantomData<fn() -> T>,
+);
+
+/// A subplace that is a runtime subslicing of an array.
+pub struct DynArraySlice<T, const SIZE: usize> {
+    pub start: usize,
+    pub end: usize,
+    pub _phantom: PhantomData<fn() -> T>,
+}
+
+/// A subplace that is a runtime indexing of a slice.
+pub struct SliceIndex<T>(usize, PhantomData<fn() -> T>);
+
+/// A subplace that is a runtime subslicing of a slice.
+pub struct Subslice<T> {
+    pub start: usize,
+    pub end: usize,
+    pub _phantom: PhantomData<fn() -> T>,
+}
 
 unsafe impl<T, const SIZE: usize, const IDX: usize> Subplace for ConstArrayIndex<T, SIZE, IDX> {
     type Source = [T; SIZE];
     type Target = T;
 
     fn offset(self, (): Metadata<[T; SIZE]>) -> (usize, Metadata<T>) {
-        (Self::OFFSET, ())
+        (Self::OFFSET, Self::METADATA)
     }
 }
 
@@ -229,8 +288,6 @@ unsafe impl<T, const SIZE: usize, const IDX: usize> StaticSubplace
     const METADATA: Metadata<Self::Target> = ();
 }
 
-pub struct DynArrayIndex<T, const SIZE: usize>(usize, PhantomData<fn() -> T>);
-
 impl<T, const SIZE: usize> DynArrayIndex<T, SIZE> {
     pub fn new(idx: usize) -> Result<Self, usize> {
         if idx < SIZE { Ok(Self(idx, PhantomData)) } else { Err(idx) }
@@ -245,10 +302,6 @@ unsafe impl<T, const SIZE: usize> Subplace for DynArrayIndex<T, SIZE> {
         (self.0 * size_of::<T>(), ())
     }
 }
-
-pub struct ConstArraySlice<T, const SIZE: usize, const START: usize, const END: usize>(
-    PhantomData<fn() -> T>,
-);
 
 unsafe impl<T, const SIZE: usize, const START: usize, const END: usize> Subplace
     for ConstArraySlice<T, SIZE, START, END>
@@ -265,14 +318,7 @@ unsafe impl<T, const SIZE: usize, const START: usize, const END: usize> StaticSu
     for ConstArraySlice<T, SIZE, START, END>
 {
     const OFFSET: usize = START * size_of::<T>();
-
     const METADATA: Metadata<Self::Target> = END - START;
-}
-
-pub struct DynArraySlice<T, const SIZE: usize> {
-    pub start: usize,
-    pub end: usize,
-    pub _phantom: PhantomData<fn() -> T>,
 }
 
 unsafe impl<T, const SIZE: usize> Subplace for DynArraySlice<T, SIZE> {
@@ -284,8 +330,6 @@ unsafe impl<T, const SIZE: usize> Subplace for DynArraySlice<T, SIZE> {
     }
 }
 
-pub struct SliceIndex<T>(usize, PhantomData<fn() -> T>);
-
 unsafe impl<T> Subplace for SliceIndex<T> {
     type Source = [T];
     type Target = T;
@@ -293,12 +337,6 @@ unsafe impl<T> Subplace for SliceIndex<T> {
     fn offset(self, len: Metadata<[T]>) -> (usize, Metadata<T>) {
         (self.0 * size_of::<T>(), ())
     }
-}
-
-pub struct Subslice<T> {
-    pub start: usize,
-    pub end: usize,
-    pub _phantom: PhantomData<fn() -> T>,
 }
 
 unsafe impl<T> Subplace for Subslice<T> {
