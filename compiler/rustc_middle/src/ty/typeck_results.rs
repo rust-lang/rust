@@ -1,9 +1,11 @@
 use std::collections::hash_map::Entry;
 use std::hash::Hash;
-use std::iter;
+use std::{fmt, iter};
 
 use rustc_abi::{FieldIdx, VariantIdx};
+use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
+use rustc_data_structures::stable_hash::{StableHash, StableHashCtxt, StableHasher};
 use rustc_data_structures::unord::{ExtendUnord, UnordItems, UnordSet};
 use rustc_errors::ErrorGuaranteed;
 use rustc_hir::def::{DefKind, Res};
@@ -14,6 +16,7 @@ use rustc_hir::{
 };
 use rustc_index::IndexVec;
 use rustc_macros::{Lift, StableHash, TyDecodable, TyEncodable, TypeFoldable, TypeVisitable};
+use rustc_serialize::{Decodable, Decoder, Encodable, Encoder};
 use rustc_session::Session;
 use rustc_span::{Span, bug};
 
@@ -48,7 +51,7 @@ pub struct TypeckResults<'tcx> {
     /// Stores the types for various nodes in the AST. Note that this table
     /// is not guaranteed to be populated outside inference. See
     /// typeck::check::fn_ctxt for details.
-    node_types: ItemLocalMap<Ty<'tcx>>,
+    node_types: ItemLocalDenseMap<Ty<'tcx>>,
 
     /// Stores the type parameters which were instantiated to obtain the type
     /// of this node. This only applies to nodes that refer to entities
@@ -338,12 +341,17 @@ impl<'tcx> TypeckResults<'tcx> {
         LocalTableInContextMut { hir_owner: self.hir_owner, data: &mut self.user_provided_types }
     }
 
-    pub fn node_types(&self) -> LocalTableInContext<'_, Ty<'tcx>> {
-        LocalTableInContext { hir_owner: self.hir_owner, data: &self.node_types }
+    pub fn node_types(&self) -> DenseLocalTableInContext<'_, Ty<'tcx>> {
+        DenseLocalTableInContext { hir_owner: self.hir_owner, data: &self.node_types }
     }
 
-    pub fn node_types_mut(&mut self) -> LocalTableInContextMut<'_, Ty<'tcx>> {
-        LocalTableInContextMut { hir_owner: self.hir_owner, data: &mut self.node_types }
+    pub fn node_types_mut(&mut self) -> DenseLocalTableInContextMut<'_, Ty<'tcx>> {
+        DenseLocalTableInContextMut { hir_owner: self.hir_owner, data: &mut self.node_types }
+    }
+
+    /// Pre-sizes `node_types` for the same `ItemLocalId`s as `other`'s, when it is still empty.
+    pub fn reserve_node_types_like(&mut self, other: &TypeckResults<'_>) {
+        self.node_types.reserve_like(&other.node_types);
     }
 
     pub fn node_type(&self, id: HirId) -> Ty<'tcx> {
@@ -354,7 +362,7 @@ impl<'tcx> TypeckResults<'tcx> {
 
     pub fn node_type_opt(&self, id: HirId) -> Option<Ty<'tcx>> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.node_types.get(&id.local_id).cloned()
+        self.node_types.get(id.local_id).cloned()
     }
 
     pub fn node_args_mut(&mut self) -> LocalTableInContextMut<'_, GenericArgs<'tcx>> {
@@ -758,6 +766,253 @@ impl<'a, V> LocalTableInContextMut<'a, V> {
             validate_hir_id_for_typeck_results(self.hir_owner, id);
             (id.local_id, value)
         }))
+    }
+}
+
+/// A map from `ItemLocalId` to `V` stored as a vector indexed by `ItemLocalId`.
+///
+/// The `ItemLocalId`s of an owner form a dense range starting at zero (see `ItemLocalId`), and
+/// tables such as `node_types` have an entry for most HIR nodes of a body. A vector is then both
+/// smaller and faster than a hash map: no hashing, no probing and no rehashing as it grows.
+///
+/// The vector only covers the range of ids that were inserted (`offset..offset + data.len()`).
+/// This matters for bodies that are not owners, such as anonymous constants: their ids start in
+/// the middle of the owner's range, and a vector starting at zero would waste memory. The range
+/// grows at either end by doubling, so inserting ids in any order is amortized constant time.
+///
+/// It is a drop-in replacement for `ItemLocalMap<V>`: iteration is only exposed through
+/// `UnordItems`, `Encodable` writes the same format (the length, then the key-value pairs) and
+/// `StableHash` computes the same value as for `UnordMap` (an order-independent combination of
+/// the entries), so incremental fingerprints do not change.
+#[derive(Clone)]
+pub struct ItemLocalDenseMap<V> {
+    /// `data[i]` is the value for the id `offset + i`.
+    data: Vec<Option<V>>,
+    offset: usize,
+    len: usize,
+}
+
+impl<V> Default for ItemLocalDenseMap<V> {
+    fn default() -> Self {
+        ItemLocalDenseMap { data: Vec::new(), offset: 0, len: 0 }
+    }
+}
+
+impl<V> ItemLocalDenseMap<V> {
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    #[inline]
+    pub fn get(&self, id: ItemLocalId) -> Option<&V> {
+        let index = id.as_usize().checked_sub(self.offset)?;
+        self.data.get(index)?.as_ref()
+    }
+
+    #[inline]
+    pub fn get_mut(&mut self, id: ItemLocalId) -> Option<&mut V> {
+        let index = id.as_usize().checked_sub(self.offset)?;
+        self.data.get_mut(index)?.as_mut()
+    }
+
+    #[inline]
+    pub fn contains_key(&self, id: ItemLocalId) -> bool {
+        self.get(id).is_some()
+    }
+
+    #[inline]
+    pub fn insert(&mut self, id: ItemLocalId, value: V) -> Option<V> {
+        let id = id.as_usize();
+        if self.data.is_empty() {
+            self.offset = id;
+        } else if id < self.offset {
+            self.grow_front(id);
+        }
+        let index = id - self.offset;
+        if index >= self.data.len() {
+            // Grow the covered range at least by doubling: ids are mostly inserted in increasing
+            // order, and growing by one slot at a time costs a `memset` call per insertion.
+            let new_len = (index + 1).max(2 * self.data.len()).max(8);
+            self.data.resize_with(new_len, || None);
+        }
+        let old = self.data[index].replace(value);
+        if old.is_none() {
+            self.len += 1;
+        }
+        old
+    }
+
+    /// If `self` is empty, makes it cover exactly the range from the smallest to the largest key
+    /// of `other`, so that inserting the same keys as `other` needs a single allocation and no
+    /// unused slots are kept at either end.
+    pub fn reserve_like<W>(&mut self, other: &ItemLocalDenseMap<W>) {
+        if !self.data.is_empty() {
+            return;
+        }
+        let Some(first) = other.data.iter().position(Option::is_some) else { return };
+        let last = other.data.iter().rposition(Option::is_some).unwrap();
+        self.offset = other.offset + first;
+        self.data.resize_with(last - first + 1, || None);
+    }
+
+    /// Makes the covered range start at `id` or before it, at least doubling the range so that
+    /// repeated insertions below the range stay cheap.
+    #[cold]
+    fn grow_front(&mut self, id: usize) {
+        let extra = (self.offset - id).max(self.data.len()).min(self.offset);
+        let mut data = Vec::with_capacity(extra + self.data.len());
+        data.resize_with(extra, || None);
+        data.append(&mut self.data);
+        self.data = data;
+        self.offset -= extra;
+    }
+
+    #[inline]
+    pub fn remove(&mut self, id: ItemLocalId) -> Option<V> {
+        let index = id.as_usize().checked_sub(self.offset)?;
+        let old = self.data.get_mut(index)?.take();
+        if old.is_some() {
+            self.len -= 1;
+        }
+        old
+    }
+
+    /// The entries in increasing `ItemLocalId` order. Private: outside users get `UnordItems`,
+    /// exactly as with `ItemLocalMap`.
+    #[inline]
+    fn iter(&self) -> impl Iterator<Item = (ItemLocalId, &V)> {
+        let offset = self.offset;
+        self.data.iter().enumerate().filter_map(move |(index, value)| {
+            Some((ItemLocalId::from_usize(offset + index), value.as_ref()?))
+        })
+    }
+}
+
+impl<V: fmt::Debug> fmt::Debug for ItemLocalDenseMap<V> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_map().entries(self.iter()).finish()
+    }
+}
+
+impl<S: Encoder, V: Encodable<S>> Encodable<S> for ItemLocalDenseMap<V> {
+    fn encode(&self, s: &mut S) {
+        s.emit_usize(self.len);
+        for (id, value) in self.iter() {
+            id.encode(s);
+            value.encode(s);
+        }
+    }
+}
+
+impl<D: Decoder, V: Decodable<D>> Decodable<D> for ItemLocalDenseMap<V> {
+    fn decode(d: &mut D) -> Self {
+        let len = d.read_usize();
+        let mut map = ItemLocalDenseMap::default();
+        for _ in 0..len {
+            let id = ItemLocalId::decode(d);
+            let value = V::decode(d);
+            map.insert(id, value);
+        }
+        map
+    }
+}
+
+impl<V: StableHash> StableHash for ItemLocalDenseMap<V> {
+    fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
+        // Same algorithm as `UnordMap` (`hash_iter_order_independent` over `(&K, &V)` pairs), so
+        // that switching a table from `ItemLocalMap` to this type does not change its hash.
+        self.len.stable_hash(hcx, hasher);
+        match self.len {
+            0 => {}
+            1 => {
+                let (id, value) = self.iter().next().unwrap();
+                (&id, value).stable_hash(hcx, hasher);
+            }
+            _ => {
+                let mut accumulator = Fingerprint::ZERO;
+                for (id, value) in self.iter() {
+                    let mut item_hasher = StableHasher::new();
+                    (&id, value).stable_hash(hcx, &mut item_hasher);
+                    let item_fingerprint: Fingerprint = item_hasher.finish();
+                    accumulator = accumulator.combine_commutative(item_fingerprint);
+                }
+                accumulator.stable_hash(hcx, hasher);
+            }
+        }
+    }
+}
+
+/// Like `LocalTableInContext`, for tables stored as an `ItemLocalDenseMap`.
+pub struct DenseLocalTableInContext<'a, V> {
+    hir_owner: OwnerId,
+    data: &'a ItemLocalDenseMap<V>,
+}
+
+impl<'a, V> DenseLocalTableInContext<'a, V> {
+    pub fn contains_key(&self, id: HirId) -> bool {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.contains_key(id.local_id)
+    }
+
+    pub fn get(&self, id: HirId) -> Option<&'a V> {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.get(id.local_id)
+    }
+
+    pub fn items(
+        &self,
+    ) -> UnordItems<(hir::ItemLocalId, &'a V), impl Iterator<Item = (hir::ItemLocalId, &'a V)>>
+    {
+        UnordItems::new(self.data.iter())
+    }
+
+    pub fn items_in_stable_order(&self) -> Vec<(ItemLocalId, &'a V)> {
+        // Already in increasing `ItemLocalId` order.
+        self.data.iter().collect()
+    }
+}
+
+impl<'a, V> ::std::ops::Index<HirId> for DenseLocalTableInContext<'a, V> {
+    type Output = V;
+
+    fn index(&self, key: HirId) -> &V {
+        self.get(key).unwrap_or_else(|| {
+            bug!("LocalTableInContext({:?}): key {:?} not found", self.hir_owner, key)
+        })
+    }
+}
+
+/// Like `LocalTableInContextMut`, for tables stored as an `ItemLocalDenseMap`.
+pub struct DenseLocalTableInContextMut<'a, V> {
+    hir_owner: OwnerId,
+    data: &'a mut ItemLocalDenseMap<V>,
+}
+
+impl<'a, V> DenseLocalTableInContextMut<'a, V> {
+    pub fn get_mut(&mut self, id: HirId) -> Option<&mut V> {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.get_mut(id.local_id)
+    }
+
+    pub fn get(&mut self, id: HirId) -> Option<&V> {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.get(id.local_id)
+    }
+
+    pub fn insert(&mut self, id: HirId, val: V) -> Option<V> {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.insert(id.local_id, val)
+    }
+
+    pub fn remove(&mut self, id: HirId) -> Option<V> {
+        validate_hir_id_for_typeck_results(self.hir_owner, id);
+        self.data.remove(id.local_id)
     }
 }
 
