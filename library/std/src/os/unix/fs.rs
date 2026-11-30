@@ -617,6 +617,7 @@ pub trait OpenOptionsExt {
     /// let file = OpenOptions::new().read(true).nonblocking(true).open("fifo");
     /// ```
     #[unstable(feature = "file_nonblocking", issue = "166775")]
+    #[rustdoc_skip_body]
     fn nonblocking(&mut self, nonblocking: bool) -> &mut Self {
         if nonblocking { self.custom_flags(libc::O_NONBLOCK) } else { self }
     }
