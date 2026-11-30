@@ -105,7 +105,7 @@ where
             // We drop region constraints in ambiguous response so there's no need to add them in
             // the ambiguous branch. Also this guarantees we don't have ty vars when destructuring
             // type outlives.
-            if self.cx().assumptions_on_binders() {
+            if self.cx().assumptions_on_binders_any() {
                 use rustc_type_ir::region_constraint::RegionConstraint;
 
                 let constraint = self.destructure_type_outlives(ty, lt);
@@ -128,7 +128,7 @@ where
     ) -> QueryResultOrRerunNonErased<I> {
         let ty::OutlivesClause(a, b) = goal.predicate;
 
-        if self.cx().assumptions_on_binders() {
+        if self.cx().assumptions_on_binders_any() {
             use rustc_type_ir::region_constraint::{
                 LeafRegionConstraint, NoSpan, RegionConstraint,
             };
