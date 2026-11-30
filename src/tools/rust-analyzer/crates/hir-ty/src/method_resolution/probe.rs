@@ -1122,9 +1122,7 @@ impl<'a, 'db, Choice: ProbeChoice<'db>> ProbeContext<'a, 'db, Choice> {
 
     #[instrument(level = "debug", skip(self))]
     fn assemble_extension_candidates_for_trait(&mut self, trait_def_id: TraitId) {
-        let trait_args = self.infcx().fresh_args_for_item(self.ctx.call_span, trait_def_id.into());
-        let trait_ref = TraitRef::new_from_args(self.interner(), trait_def_id.into(), trait_args);
-
+        let mut trait_ref = None;
         self.with_trait_item(trait_def_id, |this, item| {
             // Check whether `trait_def_id` defines a method with suitable name.
             if !this.has_applicable_self(item) {
@@ -1132,6 +1130,11 @@ impl<'a, 'db, Choice: ProbeChoice<'db>> ProbeContext<'a, 'db, Choice> {
                 this.record_static_candidate(CandidateSource::Trait(trait_def_id));
                 return;
             }
+            let trait_ref = *trait_ref.get_or_insert_with(|| {
+                let trait_args =
+                    this.infcx().fresh_args_for_item(this.ctx.call_span, trait_def_id.into());
+                TraitRef::new_from_args(this.interner(), trait_def_id.into(), trait_args)
+            });
             this.push_candidate(
                 Candidate { item, kind: TraitCandidate(Binder::dummy(trait_ref)) },
                 false,
