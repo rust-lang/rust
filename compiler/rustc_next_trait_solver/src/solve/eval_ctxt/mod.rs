@@ -616,7 +616,7 @@ where
                 var_values,
                 var_values_is_identity,
                 external_constraints: self.cx().mk_external_constraints(ExternalConstraintsData {
-                    region_constraints: match cx.assumptions_on_binders() {
+                    region_constraints: match cx.assumptions_on_binders_any() {
                         true => ExternalRegionConstraints::NextGen(RegionConstraint::new_true()),
                         false => ExternalRegionConstraints::Old(vec![]),
                     },
@@ -1435,7 +1435,7 @@ where
             // Invariant: we shouldn't insert empty assumptions if assumptions computation fails.
             // When handling placeholder constraints, we rely on vacancies to force ambiguity.
             let u = self.delegate.universe();
-            if self.cx().assumptions_on_binders()
+            if self.cx().assumptions_on_binders_any()
                 && let Some(assumptions) = self.region_assumptions_for_placeholders_in_universe(
                     value.clone(),
                     u,
@@ -1767,7 +1767,7 @@ where
             previous call to `try_evaluate_added_goals!`"
         );
 
-        let goals_certainty = match self.delegate.cx().assumptions_on_binders() {
+        let goals_certainty = match self.delegate.cx().assumptions_on_binders_any() {
             true => {
                 let certainty = self.eagerly_handle_placeholders()?;
                 certainty.and(goals_certainty)
@@ -1901,7 +1901,7 @@ where
         // region constraints from an ambiguous nested goal. This is tested in both
         // `tests/ui/higher-ranked/leak-check/leak-check-in-selection-5-ambig.rs` and
         // `tests/ui/higher-ranked/leak-check/leak-check-in-selection-6-ambig-unify.rs`.
-        let region_constraints = if self.cx().assumptions_on_binders() {
+        let region_constraints = if self.cx().assumptions_on_binders_any() {
             ExternalRegionConstraints::NextGen(if let Certainty::Yes = certainty {
                 let constraint = self.delegate.get_solver_region_constraint();
                 constraint
