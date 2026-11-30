@@ -600,7 +600,10 @@ fn collect_items_rec<'tcx>(
     if mode == CollectionMode::MentionedItems {
         assert!(used_items.is_empty(), "'mentioned' collection should never encounter used items");
     } else {
-        if is_dyn_thread_safe() && used_items.len() > 1 {
+        // Parallelizing for > 1 used to show good wall-time improvements as well, but caused some
+        // Icount regressions without giving much wall-time improvements in some benchmarks.
+        // Checking >= 8 still gives enough parallelism, without the same icount cost.
+        if is_dyn_thread_safe() && used_items.len() >= 8 {
             let used_items_vec: Vec<_> = used_items.into_iter().collect();
             let next_depths: DefIdMap<usize> = recursion_depths
                 .items()
