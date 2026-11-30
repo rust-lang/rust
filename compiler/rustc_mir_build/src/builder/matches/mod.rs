@@ -726,7 +726,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
     /// Declare bindings in a guard. This has to be done when declaring bindings
     /// for an arm to ensure that or patterns only have one version of each
     /// variable.
-    pub(crate) fn declare_guard_bindings(
+    fn declare_guard_bindings(
         &mut self,
         guard_expr: ExprId,
         scope_span: Span,
