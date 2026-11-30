@@ -1092,11 +1092,11 @@ pub(super) fn emit_va_arg<'ll, 'tcx>(
     result_place: Option<PlaceValue<Value<'ll>>>,
 ) -> IntrinsicResult<'tcx, Value<'ll>> {
     let place = next_va_arg_place_value(bx, addr, layout);
-    let value = bx.load(to_backend_type(bx, layout), place.llval, place.align);
     if let Some(result_place) = result_place {
-        bx.store(value, result_place.llval, result_place.align);
+        bx.typed_place_copy(result_place, place, layout);
         IntrinsicResult::WroteIntoPlace
     } else {
+        let value = bx.load(to_backend_type(bx, layout), place.llval, place.align);
         IntrinsicResult::Operand(OperandValue::Immediate(value))
     }
 }
