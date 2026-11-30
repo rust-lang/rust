@@ -10,14 +10,13 @@ mod libc_utils;
 use libc_utils::errno_check;
 
 fn set_tz(name: &str) {
+    // FIXME: use libc declaration once <https://github.com/rust-lang/libc/pull/5792> is released.
     extern "C" {
         fn tzset();
     }
 
     env::set_var("TZ", name);
-    if !cfg!(miri) {
-        unsafe { tzset() }; // re-read TZ env var (natively, it may be cached)
-    }
+    unsafe { tzset() }; // re-read TZ env var (POSIX allows it to be cached)
 }
 
 fn main() {
@@ -53,6 +52,9 @@ fn main() {
         test_clock_nanosleep::absolute();
         test_clock_nanosleep::relative();
     }
+
+    #[cfg(target_os = "macos")]
+    test_mach_wait_until();
 }
 
 /// Tests whether clock support exists at all
@@ -152,8 +154,7 @@ impl Tm {
                 ) => self.gmtoff == tm_gmtoff && (self.zone.is_empty() || self.zone == tm_zone),
                 _ => {{
                     // Ignore non-existent fields.
-                    let _unused = self.gmtoff;
-                    let _unused = self.zone;
+                    let _unused = (self.gmtoff, self.zone);
                     true
                 }}
             };
@@ -513,4 +514,16 @@ mod test_clock_nanosleep {
         });
         assert!(start_test_sleep.elapsed() > Duration::from_millis(100));
     }
+}
+
+/// Tests that the thread does not wake up before the deadline arrives.
+#[cfg(target_os = "macos")]
+fn test_mach_wait_until() {
+    let deadline = unsafe { mach2::mach_time::mach_absolute_time() } + 100_000_000;
+
+    assert_eq!(
+        unsafe { mach2::mach_time::mach_wait_until(deadline) },
+        mach2::kern_return::KERN_SUCCESS
+    );
+    assert!(unsafe { mach2::mach_time::mach_absolute_time() } >= deadline);
 }
