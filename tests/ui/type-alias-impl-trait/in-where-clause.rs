@@ -13,7 +13,7 @@ type Bar = impl Sized;
 //~^ ERROR: cycle
 
 #[define_opaque(Bar)]
-fn foo() -> Bar
+fn foo() -> Bar //~ ERROR: unable to write clause in its own define scope
 where
     Bar: Send,
 {
