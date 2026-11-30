@@ -177,7 +177,7 @@ struct PerOwnerLoweringState<'a, 'hir> {
     trait_map: ItemLocalMap<&'hir [TraitCandidate<'hir>]>,
     delayed_lints: Vec<DelayedLint>,
     /// Collect items that were created by lowering the current owner.
-    children: LocalDefIdMap<hir::MaybeOwner<'hir>>,
+    children: LocalDefIdMap<HirId>,
 
     // -- Transient --
     impl_trait_defs: Vec<hir::GenericParam<'hir>>,
@@ -773,7 +773,7 @@ fn lower_to_hir(tcx: TyCtxt<'_>, def_id: LocalDefId) -> hir::MaybeOwner<'_> {
         // OR
         // The item existed in the AST, but is not a HIR owner.
         // Fetch the correct information from its parent.
-        return fallback_to_ancestor();
+        return hir::MaybeOwner::NonOwner(fallback_to_ancestor());
     };
 
     fn with_lctx<'hir>(
@@ -941,7 +941,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         let hir_id = HirId { owner, local_id };
 
         if let Some(def_id) = self.opt_local_def_id(ast_node_id) {
-            self.curr_owner.children.insert(def_id, hir::MaybeOwner::NonOwner(hir_id));
+            self.curr_owner.children.insert(def_id, hir_id);
         }
 
         if let Some(traits) = self.curr_owner.owner.trait_map.get(&ast_node_id) {
