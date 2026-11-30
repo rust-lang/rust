@@ -1,5 +1,5 @@
 use crate::spec::{
-    Arch, CodeModel, LinkSelfContainedDefault, RelocModel, RelroLevel, Target, base,
+    Arch, CodeModel, LinkSelfContainedDefault, RelocModel, RelroLevel, StdSupport, Target, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -27,6 +27,7 @@ pub(crate) fn target() -> Target {
             tier: Some(3),
             host_tools: None,
             std: None,
+            standard_library_support: StdSupport::empty(),
         },
         pointer_width: 64,
         data_layout:
