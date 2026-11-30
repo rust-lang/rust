@@ -972,12 +972,7 @@ impl<Cx: PatCx> PlaceInfo<Cx> {
             && (split_set.missing_empty.is_empty() || empty_arms_are_unreachable))
         {
             // Only wildcards cover the missing constructor.
-            let covered_rows = ctors
-                .clone()
-                .filter(|(_, ctor)| matches!(ctor, Constructor::Wildcard))
-                .map(|(i, _)| i)
-                .collect();
-            split_ctors.push((Constructor::Missing, covered_rows));
+            split_ctors.push((Constructor::Missing, split_set.wildcards));
         }
 
         // Which empty constructors are considered missing. We ensure that

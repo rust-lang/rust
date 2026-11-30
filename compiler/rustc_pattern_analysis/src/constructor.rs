@@ -1019,6 +1019,8 @@ pub struct SplitConstructorSet<Cx: PatCx> {
     pub present: SmallVec<[(Constructor<Cx>, RowSet); 1]>,
     pub missing: Vec<Constructor<Cx>>,
     pub missing_empty: Vec<Constructor<Cx>>,
+    /// The set of rows with wildcards.
+    pub wildcards: RowSet,
 }
 
 impl<Cx: PatCx> ConstructorSet<Cx> {
@@ -1039,6 +1041,8 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
         let mut missing_empty = Vec::new();
         // Nonempty constructors found missing.
         let mut missing = Vec::new();
+        // Wildcard constructors.
+        let mut wildcards = RowSet::new();
         // Constructors in `ctors`, except wildcards and opaques.
         let mut seen = Vec::new();
         // Deref patterns may exist for base types that have other constructors like enums, so only
@@ -1046,12 +1050,11 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
         let mut seen_deref_pats = false;
         // Opaque patterns can show up at any type.
         let mut opaques: IndexMap<OpaqueId, RowSet, FxBuildHasher> = IndexMap::default();
-        let mut wildcard_rows = Vec::new();
         for (i, ctor) in ctors.clone() {
             let ctor = ctor.clone();
             seen_deref_pats |= matches!(ctor, DerefPattern(..));
             match ctor {
-                Wildcard => wildcard_rows.push(i),
+                Wildcard => wildcards.push(i),
                 Opaque(id) => opaques.entry(id).or_default().push(i),
                 _ => seen.push((i, ctor)),
             }
@@ -1239,14 +1242,14 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
         }
 
         // Wildcards cover all constructors.
-        if !wildcard_rows.is_empty() {
+        if !wildcards.is_empty() {
             for (_ctor, covered_rows) in &mut present {
-                covered_rows.extend_from_slice(&wildcard_rows);
+                covered_rows.extend_from_slice(&wildcards);
                 covered_rows.sort_unstable();
             }
         }
 
-        Ok(SplitConstructorSet { present, missing, missing_empty })
+        Ok(SplitConstructorSet { present, missing, missing_empty, wildcards })
     }
 
     /// Whether this set only contains empty constructors.
