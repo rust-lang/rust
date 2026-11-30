@@ -402,7 +402,7 @@ pub trait FileExt {
     ///     Ok(())
     /// }
     /// ```
-    #[unstable(feature = "file_nonblocking", issue = "none")]
+    #[unstable(feature = "file_nonblocking", issue = "166775")]
     fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
         let _ = nonblocking;
         Err(io::const_error!(
@@ -614,7 +614,7 @@ pub trait OpenOptionsExt {
     ///
     /// let file = OpenOptions::new().read(true).nonblocking(true).open("fifo");
     /// ```
-    #[unstable(feature = "file_nonblocking", issue = "none")]
+    #[unstable(feature = "file_nonblocking", issue = "166775")]
     fn nonblocking(&mut self, nonblocking: bool) -> &mut Self {
         if nonblocking { self.custom_flags(libc::O_NONBLOCK) } else { self }
     }
