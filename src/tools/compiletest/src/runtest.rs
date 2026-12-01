@@ -476,11 +476,9 @@ impl<'test> TestCx<'test> {
             let normalized_revision = normalize_revision(revision);
             let cfg_arg = ["--cfg", &normalized_revision];
             let arg = format!("--cfg={normalized_revision}");
-            // Handle if compile_flags is length 1
             let contains_arg =
-                self.props.compile_flags.iter().any(|considered_arg| *considered_arg == arg);
-            let contains_cfg_arg = self.props.compile_flags.windows(2).any(|args| args == cfg_arg);
-            if contains_arg || contains_cfg_arg {
+                |flags: &[_]| flags.contains(&arg) || flags.windows(2).any(|args| args == cfg_arg);
+            if contains_arg(&self.props.compile_flags) || contains_arg(&self.props.doc_flags) {
                 error!(
                     "redundant cfg argument `{normalized_revision}` is already created by the \
                     revision"
@@ -1044,6 +1042,8 @@ impl<'test> TestCx<'test> {
             .arg(self.edition().to_flag())
             .args(&self.props.compile_flags)
             .args(&self.props.doc_flags);
+
+        self.set_revision_flags(&mut rustdoc);
 
         match kind {
             DocKind::Html => {
