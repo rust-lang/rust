@@ -8,6 +8,11 @@ help: you might have meant to introduce a new binding
    |
 LL |     let _foo: i32 = 4;
    |     +++
+help: remove type annotation if you want to update variable `_foo`
+   |
+LL -     _foo: i32 = 4;
+LL +     _foo = 4;
+   |
 
 error: aborting due to 1 previous error
 

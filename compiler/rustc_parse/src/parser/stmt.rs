@@ -148,7 +148,7 @@ impl<'a> Parser<'a> {
             match stmt {
                 Ok(stmt) => stmt,
                 Err(mut err) => {
-                    self.suggest_add_missing_let_for_stmt(&mut err);
+                    self.suggest_fixes_for_typed_assignment(&mut err);
                     return Err(err);
                 }
             }
