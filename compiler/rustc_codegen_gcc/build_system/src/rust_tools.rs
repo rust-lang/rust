@@ -31,8 +31,11 @@ impl RustcTools {
     fn new<I: Iterator<Item = String>>(
         command: &'static str,
         args: I,
-    ) -> Result<Option<Self>, String> {
-        let CliParsing::Parsed(args) = handle_args(command, args)? else { return Ok(None) };
+    ) -> Result<CliParsing<Self>, String> {
+        let args = match handle_args(command, args)? {
+            CliParsing::Parsed(args) => args,
+            CliParsing::HelpDisplayed => return Ok(CliParsing::HelpDisplayed),
+        };
 
         // We first need to go to the original location to ensure that the config setup will go as
         // expected.
@@ -80,7 +83,7 @@ impl RustcTools {
             format!("Failed to go back to `{}` folder: {:?}", current_dir.display(), error)
         })?;
         let toolchain = format!("+{toolchain}");
-        Ok(Some(Self { toolchain, args, env, config }))
+        Ok(CliParsing::Parsed(Self { toolchain, args, env, config }))
     }
 }
 
@@ -105,21 +108,25 @@ fn exec(input: &[&dyn AsRef<OsStr>], env: &HashMap<String, String>) -> Result<()
 }
 
 pub fn run_cargo<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
-    let Some(mut tools) = RustcTools::new("cargo", args)? else { return Ok(()) };
-    let rustflags = tools.env.get("RUSTFLAGS").cloned().unwrap_or_default();
-    tools.env.insert("RUSTDOCFLAGS".to_string(), rustflags);
-    let mut command: Vec<&dyn AsRef<OsStr>> = vec![&"cargo", &tools.toolchain];
-    for arg in &tools.args {
-        command.push(arg);
+    if let CliParsing::Parsed(mut tools) = RustcTools::new("cargo", args)? {
+        let rustflags = tools.env.get("RUSTFLAGS").cloned().unwrap_or_default();
+        tools.env.insert("RUSTDOCFLAGS".to_string(), rustflags);
+        let mut command: Vec<&dyn AsRef<OsStr>> = vec![&"cargo", &tools.toolchain];
+        for arg in &tools.args {
+            command.push(arg);
+        }
+        exec(&command, &tools.env)?;
     }
-    exec(&command, &tools.env)
+    Ok(())
 }
 
 pub fn run_rustc<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
-    let Some(tools) = RustcTools::new("rustc", args)? else { return Ok(()) };
-    let mut command = tools.config.rustc_command_vec();
-    for arg in &tools.args {
-        command.push(arg);
+    if let CliParsing::Parsed(tools) = RustcTools::new("rustc", args)? {
+        let mut command = tools.config.rustc_command_vec();
+        for arg in &tools.args {
+            command.push(arg);
+        }
+        exec(&command, &tools.env)?;
     }
-    exec(&command, &tools.env)
+    Ok(())
 }
