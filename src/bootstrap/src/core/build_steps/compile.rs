@@ -195,7 +195,7 @@ impl CommandLineStep for Std {
             return None;
         }
 
-        // Reuse std for `--keep-stage-std` if it was built before, otherwise build it.
+        // Reuse std for `--keep-stage` and `--keep-stage-std` if it was built before, otherwise build it.
         if (builder.config.keep_stage.contains(&build_compiler.stage)
             || builder.config.keep_stage_std.contains(&build_compiler.stage))
             && build_stamp::libstd_stamp(builder, build_compiler, target).path().exists()
