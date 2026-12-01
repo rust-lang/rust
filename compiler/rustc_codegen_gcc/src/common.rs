@@ -436,6 +436,11 @@ pub trait TypeReflection<'gcc, 'tcx> {
     fn is_u128(&self, cx: &CodegenCx<'gcc, 'tcx>) -> bool;
 
     fn is_vector(&self) -> bool;
+
+    /// Like `unqualified()`, but strips all the layers (`const`, `volatile`, alignment) instead
+    /// of only the outermost one. `unqualified()` returns the type itself once there's nothing
+    /// left to strip, which ends the loop.
+    fn fully_unqualified(&self) -> Type<'gcc>;
 }
 
 impl<'gcc, 'tcx> TypeReflection<'gcc, 'tcx> for Type<'gcc> {
@@ -512,37 +517,11 @@ impl<'gcc, 'tcx> TypeReflection<'gcc, 'tcx> for Type<'gcc> {
     }
 
     fn is_i128(&self, cx: &CodegenCx<'gcc, 'tcx>) -> bool {
-        let mut typ = *self;
-        loop {
-            if typ == cx.i128_type.unqualified() {
-                return true;
-            }
-
-            let old_type = typ;
-            typ = typ.unqualified();
-            if old_type == typ {
-                break;
-            }
-        }
-
-        false
+        self.fully_unqualified() == cx.i128_type.fully_unqualified()
     }
 
     fn is_u128(&self, cx: &CodegenCx<'gcc, 'tcx>) -> bool {
-        let mut typ = *self;
-        loop {
-            if typ == cx.u128_type.unqualified() {
-                return true;
-            }
-
-            let old_type = typ;
-            typ = typ.unqualified();
-            if old_type == typ {
-                break;
-            }
-        }
-
-        false
+        self.fully_unqualified() == cx.u128_type.fully_unqualified()
     }
 
     fn is_vector(&self) -> bool {
@@ -560,5 +539,18 @@ impl<'gcc, 'tcx> TypeReflection<'gcc, 'tcx> for Type<'gcc> {
         }
 
         false
+    }
+
+    fn fully_unqualified(&self) -> Type<'gcc> {
+        let mut typ = *self;
+        loop {
+            let old_type = typ;
+            typ = typ.unqualified();
+            if old_type == typ {
+                break;
+            }
+        }
+
+        typ
     }
 }

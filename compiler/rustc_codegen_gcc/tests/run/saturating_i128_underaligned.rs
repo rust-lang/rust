@@ -20,6 +20,7 @@ struct Packed {
     value: i128,
 }
 
+#[repr(align(32))]
 struct OverAligned {
     value: i128,
 }
