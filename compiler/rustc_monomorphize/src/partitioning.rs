@@ -102,7 +102,8 @@ use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::{InlineAttr, Linkage};
 use rustc_data_structures::either::Either;
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
-use rustc_data_structures::sync::par_join;
+use rustc_data_structures::stable_hash::ToStableHashKey;
+use rustc_data_structures::sync::{par_join, par_map};
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, DefIdSet, LOCAL_CRATE};
@@ -140,14 +141,11 @@ struct PlacedMonoItems<'tcx> {
 }
 
 // The output CGUs are sorted by name.
-fn partition<'tcx, I>(
+fn partition<'tcx>(
     tcx: TyCtxt<'tcx>,
-    mono_items: I,
+    mono_items: &[MonoItem<'tcx>],
     usage_map: &UsageMap<'tcx>,
-) -> Vec<CodegenUnit<'tcx>>
-where
-    I: Iterator<Item = MonoItem<'tcx>>,
-{
+) -> Vec<CodegenUnit<'tcx>> {
     let _prof_timer = tcx.prof.generic_activity("cgu_partitioning");
 
     let cx = &PartitioningCx { tcx, usage_map };
@@ -198,11 +196,11 @@ where
     codegen_units
 }
 
-fn place_mono_items<'tcx, I>(cx: &PartitioningCx<'_, 'tcx>, mono_items: I) -> PlacedMonoItems<'tcx>
-where
-    I: Iterator<Item = MonoItem<'tcx>>,
-{
-    let mut codegen_units = UnordMap::default();
+fn place_mono_items<'tcx>(
+    cx: &PartitioningCx<'_, 'tcx>,
+    mono_items: &[MonoItem<'tcx>],
+) -> PlacedMonoItems<'tcx> {
+    let mut codegen_units = FxIndexMap::default();
     let is_incremental_build = cx.tcx.sess.opts.incremental.is_some();
     let mut internalization_candidates = UnordSet::default();
 
@@ -213,34 +211,18 @@ where
     let can_export_generics = cx.tcx.local_crate_exports_generics();
     let always_export_generics = can_export_generics && cx.tcx.sess.opts.share_generics();
 
-    let cgu_name_builder = &mut CodegenUnitNameBuilder::new(cx.tcx);
-    let cgu_name_cache = &mut UnordMap::default();
-
-    for mono_item in mono_items {
+    let args: Vec<_> = par_map(mono_items, |&mono_item| {
         // Handle only root (GloballyShared) items directly here. Inlined (LocalCopy) items
         // are handled at the bottom of the loop based on reachability, with one exception.
         // The #[lang = "start"] item is the program entrypoint, so there are no calls to it in MIR.
         // So even if its mode is LocalCopy, we need to treat it like a root.
         match mono_item.instantiation_mode(cx.tcx) {
             InstantiationMode::GloballyShared { .. } => {}
-            InstantiationMode::LocalCopy => continue,
+            InstantiationMode::LocalCopy => return None,
         }
 
         let characteristic_def_id = characteristic_def_id_of_mono_item(cx.tcx, mono_item);
         let is_volatile = is_incremental_build && mono_item.is_generic_fn();
-
-        let cgu_name = match characteristic_def_id {
-            Some(def_id) => compute_codegen_unit_name(
-                cx.tcx,
-                cgu_name_builder,
-                def_id,
-                is_volatile,
-                cgu_name_cache,
-            ),
-            None => fallback_cgu_name(cgu_name_builder),
-        };
-
-        let cgu = codegen_units.entry(cgu_name).or_insert_with(|| CodegenUnit::new(cgu_name));
 
         let mut can_be_internalized = true;
         let (linkage, visibility) = mono_item_linkage_and_visibility(
@@ -251,13 +233,7 @@ where
             always_export_generics,
         );
 
-        if visibility == Visibility::Hidden && can_be_internalized {
-            internalization_candidates.insert(mono_item);
-        }
         let size_estimate = mono_item.size_estimate(cx.tcx);
-
-        cgu.items_mut()
-            .insert(mono_item, MonoItemData { inlined: false, linkage, visibility, size_estimate });
 
         // Get all inlined items that are reachable from `mono_item` without
         // going via another root item. This includes drop-glue, functions from
@@ -265,6 +241,56 @@ where
         // marked with `#[inline]`.
         let mut reachable_inlined_items = FxIndexSet::default();
         get_reachable_inlined_items(cx.tcx, mono_item, cx.usage_map, &mut reachable_inlined_items);
+
+        Some((
+            characteristic_def_id,
+            is_volatile,
+            mono_item,
+            linkage,
+            visibility,
+            size_estimate,
+            reachable_inlined_items,
+            can_be_internalized,
+        ))
+    });
+
+    let cgu_name_builder = &mut CodegenUnitNameBuilder::new(cx.tcx);
+    let cgu_name_cache = &mut UnordMap::default();
+
+    let fallback_cgu_name = fallback_cgu_name(cgu_name_builder);
+
+    for arg in args {
+        let Some(arg) = arg else {
+            continue;
+        };
+        let (
+            characteristic_def_id,
+            is_volatile,
+            mono_item,
+            linkage,
+            visibility,
+            size_estimate,
+            reachable_inlined_items,
+            can_be_internalized,
+        ) = arg;
+        if visibility == Visibility::Hidden && can_be_internalized {
+            internalization_candidates.insert(mono_item);
+        }
+
+        let cgu_name = match characteristic_def_id {
+            Some(def_id) => compute_codegen_unit_name(
+                cx.tcx,
+                cgu_name_builder,
+                def_id,
+                is_volatile,
+                cgu_name_cache,
+            ),
+            None => fallback_cgu_name,
+        };
+
+        let cgu = codegen_units.entry(cgu_name).or_insert_with(|| CodegenUnit::new(cgu_name));
+        cgu.items_mut()
+            .insert(mono_item, MonoItemData { inlined: false, linkage, visibility, size_estimate });
 
         // Add those inlined items. It's possible an inlined item is reachable
         // from multiple root items within a CGU, which is fine, it just means
@@ -280,15 +306,23 @@ where
         }
     }
 
+    // Resort the mono items in each CGU
+    let mut codegen_units = codegen_units.into_values().collect::<Vec<_>>();
+    cx.tcx.with_stable_hashing_context(|mut hcx| {
+        for cgu in &mut codegen_units {
+            cgu.items_mut()
+                .sort_by_cached_key(|mono_item, _| mono_item.to_stable_hash_key(&mut hcx));
+        }
+    });
+
     // Always ensure we have at least one CGU; otherwise, if we have a
     // crate with just types (for example), we could wind up with no CGU.
     if codegen_units.is_empty() {
-        let cgu_name = fallback_cgu_name(cgu_name_builder);
-        codegen_units.insert(cgu_name, CodegenUnit::new(cgu_name));
+        codegen_units.push(CodegenUnit::new(fallback_cgu_name));
     }
 
-    let mut codegen_units: Vec<_> = cx.tcx.with_stable_hashing_context(|mut hcx| {
-        codegen_units.into_items().map(|(_, cgu)| cgu).collect_sorted(&mut hcx, true)
+    cx.tcx.with_stable_hashing_context(|mut hcx| {
+        codegen_units.sort_by_cached_key(|cgu| cgu.to_stable_hash_key(&mut hcx));
     });
 
     for cgu in codegen_units.iter_mut() {
@@ -1185,7 +1219,7 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitio
     let (codegen_units, _) = tcx.sess.time("partition_and_assert_distinct_symbols", || {
         par_join(
             || {
-                let mut codegen_units = partition(tcx, items.iter().copied(), &usage_map);
+                let mut codegen_units = partition(tcx, &items, &usage_map);
                 codegen_units[0].make_primary();
                 &*tcx.arena.alloc_from_iter(codegen_units)
             },
