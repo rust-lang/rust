@@ -8,7 +8,7 @@ LL | |         T: IntoIterator<Item = ()>,
    | |___________________________________^
 LL |       {
 LL |           Blah::iter(self, iterator).await
-   |           -------------------------------- recursive call here
+   |                                      ----- recursive call here
    |
    = note: a recursive `async fn` call must introduce indirection such as `Box::pin` to avoid an infinitely sized future
 

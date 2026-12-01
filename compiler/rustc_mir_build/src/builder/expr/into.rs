@@ -6,9 +6,10 @@ use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::thin_vec::ThinVec;
 use rustc_hir as hir;
+use rustc_hir::FutureKind;
 use rustc_middle::mir::*;
 use rustc_middle::thir::*;
-use rustc_middle::ty::{self, CanonicalUserTypeAnnotation, Intrinsic, Ty};
+use rustc_middle::ty::{self, CanonicalUserTypeAnnotation, Intrinsic, Ty, Unnormalized};
 use rustc_span::{DUMMY_SP, Spanned, span_bug, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
 use tracing::{debug, instrument};
@@ -888,6 +889,8 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 resume.unit()
             }
 
+            ExprKind::Await { value, kind } => this.await_desugar(destination, block, value, kind),
+
             // these are the cases that are more naturally handled by some other mode
             ExprKind::Unary { .. }
             | ExprKind::Binary { .. }
@@ -940,6 +943,265 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         }
 
         block_and
+    }
+
+    /// Desugar the await
+    ///
+    /// ```ignore (pseudo-rust)
+    /// // 1
+    /// let awaitee = <value>;
+    /// // 2
+    /// loop {
+    ///     // 3
+    ///     let awaitee_ref = &mut awaitee;
+    ///     let awaitee_pin = <::std::pin::Pin>::new_unchecked(awaitee_ref);
+    ///     // 4
+    ///     let cx = ::std::future::get_context(task_context);
+    ///     // 5
+    ///     let poll = ::std::future::Future::poll(awaitee_pin, cx);
+    ///     // 6
+    ///     match poll {
+    ///         // 7
+    ///         ready => break ready.0,
+    ///         // 8
+    ///         pending => yield (),
+    ///         // 9
+    ///         _ => unreachable,
+    ///     }
+    /// }
+    /// ```
+    fn await_desugar(
+        &mut self,
+        destination: Place<'tcx>,
+        mut block: BasicBlock,
+        value: ExprId,
+        _kind: FutureKind,
+    ) -> BlockAnd<()> {
+        let this = self; // See "LET_THIS_SELF".
+        let expr = &this.thir[value];
+        let expr_span = expr.span;
+        let source_info = this.source_info(expr_span);
+
+        // 1: Get the future operand
+        let awaitee_local = unpack!(
+            block = this.as_temp(block, this.local_temp_lifetime(), value, Mutability::Mut)
+        );
+        let awaitee = Place::from(awaitee_local);
+
+        // Note that the name of this binding must not be changed to something else because
+        // debuggers and debugger extensions expect it to be called `__awaitee`. They use
+        // this name to identify what is being awaited by a suspended async functions.
+        this.var_debug_info.push(VarDebugInfo {
+            name: sym::__awaitee,
+            source_info,
+            composite: None,
+            value: VarDebugInfoContents::Place(awaitee),
+            argument_index: None,
+        });
+
+        // Collect all the types we'll need
+        let awaitee_ty = awaitee.ty(&this.local_decls, this.tcx).ty;
+        let future_output_projection_ty = Ty::new_projection(
+            this.tcx,
+            ty::IsRigid::No,
+            this.tcx.require_lang_item(LangItem::FutureOutput, expr_span),
+            [awaitee_ty],
+        );
+        let future_output_ty = this.tcx.normalize_erasing_regions(
+            this.typing_env(),
+            Unnormalized::new(future_output_projection_ty),
+        );
+        let awaitee_ref_ty = Ty::new_mut_ref(this.tcx, this.tcx.lifetimes.re_erased, awaitee_ty);
+        let awaitee_pin_ty =
+            Ty::new_pinned_ref(this.tcx, this.tcx.lifetimes.re_erased, awaitee_ty, Mutability::Mut);
+        let context_mut_ref_ty = Ty::new_task_context(this.tcx); // &mut Context<'_>
+        let poll_did = this.tcx.require_lang_item(LangItem::Poll, expr_span);
+        let poll_adt_def = this.tcx.adt_def(poll_did);
+        let poll_args = this.tcx.mk_args(&[future_output_ty.into()]);
+        let poll_ty = Ty::new_adt(this.tcx, poll_adt_def, poll_args);
+        let discriminant_ty = poll_ty.discriminant_ty(this.tcx);
+
+        // 2: Construct the poll loop
+        let loop_block = block;
+        let loop_scope = this.local_scope();
+        this.push_scope(loop_scope);
+
+        // 3: Take ref and pin
+        let awaitee_ref = this.temp(awaitee_ref_ty, expr_span);
+        let awaitee_pin = this.temp(awaitee_pin_ty, expr_span);
+        this.cfg.push(
+            block,
+            Statement::new(source_info, StatementKind::StorageLive(awaitee_ref.local)),
+        );
+        this.cfg.push(
+            block,
+            Statement::new(source_info, StatementKind::StorageLive(awaitee_pin.local)),
+        );
+        this.schedule_drop_storage(expr_span, this.local_scope(), awaitee_ref.local);
+        this.schedule_drop_storage(expr_span, this.local_scope(), awaitee_pin.local);
+
+        this.cfg.push_assign(
+            block,
+            source_info,
+            awaitee_ref,
+            Rvalue::Ref(
+                this.tcx.lifetimes.re_erased,
+                BorrowKind::Mut { kind: MutBorrowKind::Default },
+                awaitee,
+            ),
+        );
+        let target = this.cfg.start_new_block();
+        this.cfg.terminate(
+            block,
+            source_info,
+            TerminatorKind::Call {
+                func: Operand::function_handle(
+                    this.tcx,
+                    this.tcx.require_lang_item(LangItem::PinNewUnchecked, expr_span),
+                    &[awaitee_ref_ty.into()],
+                    expr_span,
+                ),
+                args: vec![rustc_span::respan(expr_span, Operand::Move(awaitee_ref))]
+                    .into_boxed_slice(),
+                destination: awaitee_pin,
+                target: Some(target),
+                unwind: UnwindAction::Continue,
+                call_source: CallSource::Misc,
+                fn_span: expr_span,
+            },
+        );
+        block = target;
+
+        // 4: Get context `cx`
+        let cx = this.temp(context_mut_ref_ty, expr_span);
+        this.cfg.push(block, Statement::new(source_info, StatementKind::StorageLive(cx.local)));
+        this.schedule_drop_storage_value(expr_span, this.local_scope(), cx.local);
+
+        let resume_ty_arg = Place::from(Local::arg(1));
+
+        let target = this.cfg.start_new_block();
+        this.cfg.terminate(
+            block,
+            source_info,
+            TerminatorKind::Call {
+                func: Operand::function_handle(
+                    this.tcx,
+                    this.tcx.require_lang_item(LangItem::GetContext, expr_span),
+                    &[this.tcx.lifetimes.re_erased.into(), this.tcx.lifetimes.re_erased.into()],
+                    expr_span,
+                ),
+                args: vec![rustc_span::respan(expr_span, Operand::Copy(resume_ty_arg))]
+                    .into_boxed_slice(),
+                destination: cx,
+                target: Some(target),
+                unwind: UnwindAction::Continue,
+                call_source: CallSource::Misc,
+                fn_span: expr_span,
+            },
+        );
+        block = target;
+
+        // 5: Poll on pinned awaitee and cx
+        let poll_place = this.temp(poll_ty, expr_span);
+        this.cfg
+            .push(block, Statement::new(source_info, StatementKind::StorageLive(poll_place.local)));
+        this.schedule_drop_storage_value(expr_span, this.local_scope(), poll_place.local);
+
+        let target = this.cfg.start_new_block();
+        this.cfg.terminate(
+            block,
+            source_info,
+            TerminatorKind::Call {
+                func: Operand::function_handle(
+                    this.tcx,
+                    this.tcx.require_lang_item(LangItem::FuturePoll, expr_span),
+                    &[awaitee_ty.into()],
+                    expr_span,
+                ),
+                args: vec![
+                    rustc_span::respan(expr_span, Operand::Move(awaitee_pin)),
+                    rustc_span::respan(expr_span, Operand::Move(cx)),
+                ]
+                .into_boxed_slice(),
+                destination: poll_place,
+                target: Some(target),
+                unwind: UnwindAction::Continue,
+                call_source: CallSource::Misc,
+                fn_span: expr_span,
+            },
+        );
+        block = target;
+
+        // 6: Get poll discriminant and switch on it
+        let discriminant_place = this.temp(discriminant_ty, expr_span);
+        this.cfg.push(
+            block,
+            Statement::new(source_info, StatementKind::StorageLive(discriminant_place.local)),
+        );
+        this.cfg.push_assign(
+            block,
+            source_info,
+            discriminant_place,
+            Rvalue::Discriminant(poll_place),
+        );
+        this.schedule_drop_storage(expr_span, this.local_scope(), discriminant_place.local);
+
+        let ready_block = this.cfg.start_new_block();
+        let mut pending_block = this.cfg.start_new_block();
+        let otherwise_block = this.cfg.start_new_block();
+        this.cfg.terminate(
+            block,
+            source_info,
+            TerminatorKind::SwitchInt {
+                discr: Operand::Move(discriminant_place),
+                targets: SwitchTargets::new(
+                    [(0, ready_block), (1, pending_block)].into_iter(),
+                    otherwise_block,
+                ),
+            },
+        );
+
+        // 7: Ready
+        let mut resume_after_ready = this.cfg.start_new_block();
+        let ready_idx = poll_adt_def
+            .variant_index_with_id(this.tcx.require_lang_item(LangItem::PollReady, DUMMY_SP));
+        let ready_place = this.tcx.mk_place_downcast(poll_place, poll_adt_def, ready_idx);
+        let ready_val_place =
+            this.tcx.mk_place_field(ready_place, FieldIdx::ZERO, future_output_ty);
+        this.cfg.push_assign(
+            ready_block,
+            source_info,
+            destination,
+            Rvalue::Use(Operand::Move(ready_val_place), WithRetag::Yes),
+        );
+        this.cfg.terminate(
+            ready_block,
+            source_info,
+            TerminatorKind::Goto {
+                target: resume_after_ready,
+                loop_hint_attrs: Default::default(),
+            },
+        );
+        let _ = unpack!(resume_after_ready = this.exit_scope(loop_scope, resume_after_ready));
+
+        // 8: Pending:
+        let _ = unpack!(pending_block = this.pop_scope(loop_scope, pending_block));
+        this.cfg.terminate(
+            pending_block,
+            source_info,
+            TerminatorKind::Yield {
+                value: Operand::zero_sized_constant(this.tcx.types.unit, expr_span),
+                resume: loop_block,
+                resume_arg: resume_ty_arg,
+                drop: None,
+            },
+        );
+        this.coroutine_drop_cleanup(pending_block);
+
+        // 9: Not pending or ready, so unreachable
+        this.cfg.terminate(otherwise_block, source_info, TerminatorKind::Unreachable);
+
+        resume_after_ready.unit()
     }
 
     fn is_let(&self, expr: ExprId) -> bool {

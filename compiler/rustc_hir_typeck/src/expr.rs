@@ -403,12 +403,26 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             ExprKind::Index(base, idx, brackets_span) => {
                 self.check_expr_index(base, idx, expr, brackets_span)
             }
-            ExprKind::Yield(value, _) => self.check_expr_yield(value, expr),
+            ExprKind::Yield(value) => self.check_expr_yield(value, expr),
+            ExprKind::Await(expr, _) => self.check_expr_await(expr),
             ExprKind::UnsafeBinderCast(kind, inner_expr, ty) => {
                 self.check_expr_unsafe_binder_cast(expr.span, kind, inner_expr, ty, expected)
             }
             ExprKind::Err(guar) => Ty::new_error(tcx, guar),
         }
+    }
+
+    fn check_expr_await(&self, expr: &'tcx hir::Expr<'tcx>) -> Ty<'tcx> {
+        // The await yields whatever Future::Output yields
+        // So first get the type that implements Future
+        let fut = self.check_expr(expr);
+
+        let output_def_id = self.tcx.require_lang_item(LangItem::FutureOutput, expr.span);
+
+        // Project to <fut as Future>::Output
+        let projection_ty = Ty::new_projection(self.tcx, ty::IsRigid::No, output_def_id, [fut]);
+
+        self.normalize(expr.span, Unnormalized::new(projection_ty))
     }
 
     fn check_expr_unop(
