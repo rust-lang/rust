@@ -428,8 +428,8 @@ pub struct OpenOptions {
     create: bool,
     create_new: bool,
     pub(super) nofollow: bool,
-    // system-specific
     nonblocking: bool,
+    // system-specific
     custom_flags: i32,
     mode: mode_t,
 }
@@ -1124,8 +1124,8 @@ impl OpenOptions {
             create: false,
             create_new: false,
             nofollow: false,
-            // system-specific
             nonblocking: false,
+            // system-specific
             custom_flags: 0,
             mode: 0o666,
         }
@@ -1152,7 +1152,6 @@ impl OpenOptions {
     pub fn nofollow(&mut self, nofollow: bool) {
         self.nofollow = nofollow;
     }
-
     #[cfg(not(target_os = "wasi"))]
     pub fn nonblocking(&mut self, nonblocking: bool) {
         self.nonblocking = nonblocking;
@@ -1249,9 +1248,9 @@ impl fmt::Debug for OpenOptions {
             truncate,
             create,
             create_new,
-            nonblocking,
             custom_flags,
             nofollow,
+            nonblocking,
             mode,
         } = self;
         f.debug_struct("OpenOptions")

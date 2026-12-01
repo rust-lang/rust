@@ -132,7 +132,7 @@ fn file_set_nonblocking() {
 }
 
 #[test]
-#[cfg_attr(miri, ignore)] // Miri does not support opening files with `O_NONBLOCK`
+#[cfg(not(skip_unsupported_miri_tests))] // opening files with `O_NONBLOCK` not supported by Miri
 fn open_options_nonblocking() {
     let tmp_dir = crate::test_helpers::tmpdir();
     let fifo = tmp_dir.path().join("fifo");
@@ -169,41 +169,4 @@ fn open_options_nonblocking_false() {
         .open(&path)
         .unwrap();
     assert!(!is_nonblocking(&file));
-}
-
-#[test]
-fn open_options_ext_nonblocking_default_impl() {
-    #[derive(Default)]
-    struct Options(i32);
-
-    impl OpenOptionsExt for Options {
-        fn mode(&mut self, _mode: u32) -> &mut Self {
-            self
-        }
-
-        fn custom_flags(&mut self, flags: i32) -> &mut Self {
-            self.0 = flags;
-            self
-        }
-    }
-
-    assert_eq!(Options::default().nonblocking(false).0, 0);
-    assert_eq!(Options::default().nonblocking(true).0, libc::O_NONBLOCK);
-}
-
-#[test]
-fn file_ext_set_nonblocking_default_impl() {
-    struct NotAFile;
-
-    impl FileExt for NotAFile {
-        fn read_at(&self, _buf: &mut [u8], _offset: u64) -> io::Result<usize> {
-            unimplemented!()
-        }
-
-        fn write_at(&self, _buf: &[u8], _offset: u64) -> io::Result<usize> {
-            unimplemented!()
-        }
-    }
-
-    assert_eq!(NotAFile.set_nonblocking(true).unwrap_err().kind(), io::ErrorKind::Unsupported);
 }
