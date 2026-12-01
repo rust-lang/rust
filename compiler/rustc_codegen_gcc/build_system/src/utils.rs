@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fmt::Debug;
+use std::fs;
 use std::io::{self, BufReader, Read, Write};
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Output, Stdio};
-use std::{fs, thread};
 
 fn exec_command(
     input: &[&dyn AsRef<OsStr>],
@@ -140,27 +140,31 @@ pub fn run_command_with_output_and_get_it(
     Ok((status, captured))
 }
 
-/// Runs a command, forwarding its stdout and stderr unchanged while keeping a copy of both.
+/// Runs a command, forwarding its stdout and stderr, merged like `2>&1`, to our stdout while
+/// keeping a copy.
 pub fn run_command_with_output_env_and_capture(
     input: &[&dyn AsRef<OsStr>],
     cwd: Option<&Path>,
     env: Option<&HashMap<String, String>>,
 ) -> Result<(ExitStatus, Vec<u8>), String> {
-    let mut child = get_command_inner(input, cwd, env)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| command_error(input, &cwd, e))?;
+    run_command_and_capture_into(input, cwd, env, io::stdout())
+}
 
-    let stdout = child.stdout.take().expect("Failed to capture stdout");
-    let stderr = child.stderr.take().expect("Failed to capture stderr");
-    let stdout_thread = thread::spawn(move || forward_and_capture(stdout, io::stdout()));
-    let stderr_thread = thread::spawn(move || forward_and_capture(stderr, io::stderr()));
-    let stdout_result = stdout_thread.join().expect("stdout forwarding thread panicked");
-    let stderr_result = stderr_thread.join().expect("stderr forwarding thread panicked");
-    let mut captured = stdout_result.map_err(|e| command_error(input, &cwd, e))?;
-    captured.extend(stderr_result.map_err(|e| command_error(input, &cwd, e))?);
+fn run_command_and_capture_into(
+    input: &[&dyn AsRef<OsStr>],
+    cwd: Option<&Path>,
+    env: Option<&HashMap<String, String>>,
+    output: impl Write,
+) -> Result<(ExitStatus, Vec<u8>), String> {
+    let (reader, writer) = io::pipe().map_err(|e| command_error(input, &cwd, e))?;
+    let mut command = get_command_inner(input, cwd, env);
+    command.stdout(writer.try_clone().map_err(|e| command_error(input, &cwd, e))?).stderr(writer);
+    let mut child = command.spawn().map_err(|e| command_error(input, &cwd, e))?;
+    // Closes the parent's write ends, otherwise `reader` never reaches end of file.
+    drop(command);
 
+    let captured =
+        forward_and_capture(reader, output).map_err(|e| command_error(input, &cwd, e))?;
     let status = child.wait().map_err(|e| command_error(input, &cwd, e))?;
     #[cfg(unix)]
     {
@@ -585,16 +589,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_run_command_with_output_env_and_capture() {
-        let (exit_status, captured) = run_command_with_output_env_and_capture(
-            &[&"sh", &"-c", &"printf 'out\\377'; printf err >&2; exit 3"],
+    fn test_run_command_and_capture_into() {
+        let (exit_status, captured) = run_command_and_capture_into(
+            &[&"sh", &"-c", &"printf 'out\\377'; printf err >&2; printf more; exit 3"],
             None,
             None,
+            io::sink(),
         )
         .unwrap();
         assert_eq!(exit_status.code(), Some(3));
-        // Both streams are kept, as bytes since test output is not always UTF-8.
-        assert_eq!(captured, b"out\xFFerr");
+        // Both streams are kept in the order they were written, as bytes since test output is not
+        // always UTF-8.
+        assert_eq!(captured, b"out\xFFerrmore");
+    }
+
+    // More output than a pipe holds, on both streams: a capture that drains one stream at a time,
+    // or never reaches end of file, blocks forever and fails on the timeout.
+    #[test]
+    fn test_run_command_and_capture_into_does_not_block() {
+        const SIZE: usize = 1 << 20;
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let script = format!("head -c {SIZE} /dev/zero >&2; head -c {SIZE} /dev/zero");
+            let input: &[&dyn AsRef<OsStr>] = &[&"sh", &"-c", &script];
+            let _ = sender.send(run_command_and_capture_into(input, None, None, io::sink()));
+        });
+        let result = receiver.recv_timeout(std::time::Duration::from_secs(60));
+        let (exit_status, captured) = result.expect("the capture blocked").unwrap();
+        assert!(exit_status.success());
+        assert_eq!(captured.len(), 2 * SIZE);
     }
 
     #[test]
