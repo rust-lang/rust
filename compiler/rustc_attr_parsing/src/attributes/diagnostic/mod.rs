@@ -564,7 +564,7 @@ fn parse_arg(
             // FIXME(mejrs) unfortunately, all the "special" symbols above might fall through,
             // but at this time we are not aware of what generic parameters the trait actually has.
             // If we find `ItemContext` or something we have to assume that's a generic parameter.
-            // We lint against that in `check_attr.rs` though.
+            // We lint against that in `on_move.rs` and `check_attr.rs` though.
             (
                 Mode::RustcOnUnimplemented
                 | Mode::DiagnosticOnUnimplemented

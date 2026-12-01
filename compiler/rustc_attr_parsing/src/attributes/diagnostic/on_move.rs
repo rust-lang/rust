@@ -1,9 +1,14 @@
-use rustc_attr_ir::AttributeKind;
+use rustc_ast::GenericParamKind;
+use rustc_attr_ir::target::AstTarget;
+use rustc_attr_ir::{AttributeKind, find_attr};
 use rustc_feature::AttributeStability;
+use rustc_lint_defs::builtin::MALFORMED_DIAGNOSTIC_FORMAT_LITERALS;
 use rustc_span::sym;
 
 use crate::attributes::diagnostic::*;
 use crate::attributes::prelude::*;
+use crate::context::FinalizeCheckFn;
+use crate::diagnostics::OnMoveMalformedFormatLiterals;
 use crate::target_checking::AllowedTargets;
 use crate::template;
 
@@ -46,4 +51,40 @@ impl AttributeParser for OnMoveParser {
             None
         }
     }
+
+    fn deferred_finalize_check(&self) -> Option<(FinalizeCheckFn, Span)> {
+        Some((check_format_params, self.span?))
+    }
+}
+
+/// Checks use of generic formatting parameters in `#[diagnostic::on_move]`
+///
+/// This runs once all attributes on the item have been merged, so options that are ignored
+/// because of a duplicate attribute are not checked.
+fn check_format_params(cx: &mut FinalizeCheckContext<'_, '_>, _attr_span: Span) {
+    let (AstTarget::Struct(_, generics, _)
+    | AstTarget::Enum(_, generics, _)
+    | AstTarget::Union(_, generics, _)) = cx.ast_target
+    else {
+        // Other targets are already linted on by target checking.
+        return;
+    };
+    let Some(directive) =
+        find_attr!(cx.parsed_attrs, OnMove { directive: Some(directive) } => directive)
+    else {
+        return;
+    };
+
+    directive.visit_params(&mut |argument_name, span| {
+        let has_generic = generics.params.iter().any(|param| {
+            !matches!(param.kind, GenericParamKind::Lifetime) && param.ident.name == argument_name
+        });
+        if !has_generic {
+            cx.emit_lint(
+                MALFORMED_DIAGNOSTIC_FORMAT_LITERALS,
+                OnMoveMalformedFormatLiterals { name: argument_name },
+                span,
+            );
+        }
+    });
 }
