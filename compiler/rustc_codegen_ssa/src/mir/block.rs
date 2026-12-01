@@ -222,6 +222,13 @@ impl<'a, 'tcx> TerminatorCodegenHelper<'tcx> {
             unwind = mir::UnwindAction::Unreachable;
         }
 
+        if let Some(instance) = instance
+            && let ty::InstanceKind::Item(def_id) = instance.def
+            && tcx.body_is_nounwind(def_id)
+        {
+            unwind = mir::UnwindAction::Unreachable;
+        }
+
         let unwind_block = match unwind {
             mir::UnwindAction::Cleanup(cleanup) => {
                 if !fx.nop_landing_pads.contains(cleanup) {

@@ -1961,6 +1961,8 @@ impl<'tcx> EncodeContext<'tcx> {
                 self.table_writer()
                     .cross_crate_inlinable(def_id, tcx.cross_crate_inlinable(def_id));
 
+                self.table_writer().body_is_nounwind(def_id, tcx.body_is_nounwind(def_id));
+
                 self.table_writer().closure_saved_names_of_captured_variables(
                     def_id,
                     tcx.closure_saved_names_of_captured_variables(def_id),

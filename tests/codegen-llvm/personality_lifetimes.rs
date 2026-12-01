@@ -14,7 +14,11 @@ impl Drop for S {
 }
 
 #[inline(never)]
-fn might_unwind() {}
+fn might_unwind() {
+    if std::hint::black_box(false) {
+        panic!();
+    }
+}
 
 // CHECK-LABEL: @test
 #[no_mangle]

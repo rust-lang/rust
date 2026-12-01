@@ -2801,6 +2801,11 @@ rustc_queries! {
         separate_provide_extern
     }
 
+    query body_is_nounwind(def_id: DefId) -> bool {
+        desc { "checking the item's body for unwinding" }
+        separate_provide_extern
+    }
+
     /// Perform monomorphization-time checking on this item.
     /// This is used for lints/errors that can only be checked once the instance is fully
     /// monomorphized.
