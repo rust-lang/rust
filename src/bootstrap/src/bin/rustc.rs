@@ -108,7 +108,7 @@ fn main() {
     let mut cmd = match env::var_os("RUSTC_WRAPPER_REAL") {
         Some(wrapper) if !wrapper.is_empty() => {
             let mut cmd = ArgFileCommand::new(wrapper);
-            cmd.arg(rustc_driver);
+            cmd.direct_arg(rustc_driver);
             cmd
         }
         _ => ArgFileCommand::new(rustc_driver),
