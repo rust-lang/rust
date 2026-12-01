@@ -9,7 +9,6 @@ use rustc_hir as hir;
 use rustc_hir::FutureKind;
 use rustc_middle::mir::*;
 use rustc_middle::thir::*;
-use rustc_middle::ty::inherent::Ty as _;
 use rustc_middle::ty::{self, CanonicalUserTypeAnnotation, Intrinsic, Ty, Unnormalized};
 use rustc_span::{DUMMY_SP, Spanned, span_bug, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
@@ -976,7 +975,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         destination: Place<'tcx>,
         mut block: BasicBlock,
         value: ExprId,
-        kind: FutureKind,
+        _kind: FutureKind,
     ) -> BlockAnd<()> {
         let this = self; // See "LET_THIS_SELF".
         let expr = &this.thir[value];
