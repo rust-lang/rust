@@ -677,17 +677,15 @@ impl<'tcx> CodegenUnitNameBuilder<'tcx> {
         // Whenever the cnum is not LOCAL_CRATE we also mix in the
         // local crate's ID. Otherwise there can be collisions between CGUs
         // instantiating stuff for upstream crates.
+        let stable_crate_id = tcx.stable_crate_id(LOCAL_CRATE);
         let local_crate_id = if cnum != LOCAL_CRATE {
-            let local_stable_crate_id = tcx.stable_crate_id(LOCAL_CRATE);
-            format!("-in-{}.{:08x}", tcx.crate_name(LOCAL_CRATE), local_stable_crate_id)
+            format_args!("-in-{}.{stable_crate_id:08x}", tcx.crate_name(LOCAL_CRATE))
         } else {
-            String::new()
+            format_args!("")
         };
 
-        let stable_crate_id = tcx.stable_crate_id(LOCAL_CRATE);
-
         let crate_prefix =
-            format!("{}.{:08x}{}", tcx.crate_name(cnum), stable_crate_id, local_crate_id);
+            format_args!("{}.{stable_crate_id:08x}{local_crate_id}", tcx.crate_name(cnum));
 
         write!(cgu_name, "{crate_prefix}").unwrap();
 
