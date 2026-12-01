@@ -1276,7 +1276,7 @@ pub fn rustc_cargo(
         && build_compiler.stage == 0
         && !builder.config.incremental
     {
-        cargo.env("RUSTC_WRAPPER", ccache);
+        cargo.env("RUSTC_WRAPPER_REAL", ccache);
     }
 
     rustc_cargo_env(builder, cargo, target);
