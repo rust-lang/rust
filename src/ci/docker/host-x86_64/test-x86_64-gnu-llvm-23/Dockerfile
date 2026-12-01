@@ -40,7 +40,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
 
 # Install powershell (universal package) so we can test x.ps1 on Linux
 RUN rpm --nosignature --install \
-  "https://github.com/PowerShell/PowerShell/releases/download/v7.7.0/powershell-7.7.0-1.azl4.x86_64.rpm"
+  "https://ci-mirrors.rust-lang.org/rustc/powershell-7.7.0-1.azl4.x86_64.rpm"
 
 COPY scripts/sccache.sh /scripts/
 RUN sh /scripts/sccache.sh
