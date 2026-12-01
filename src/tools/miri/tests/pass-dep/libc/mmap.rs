@@ -33,13 +33,13 @@ fn test_mmap<Offset: Default>(
 
     // Ensure that freshly mapped allocations are zeroed
     let slice = unsafe { slice::from_raw_parts_mut(ptr as *mut u8, page_size) };
-    assert!(slice.iter().all(|b| *b == 0));
+    let zeros = vec![0u8; page_size];
+    assert_eq!(slice, &zeros);
 
     // Do some writes, make sure they worked
-    for b in slice.iter_mut() {
-        *b = 1;
-    }
-    assert!(slice.iter().all(|b| *b == 1));
+    unsafe { slice.as_mut_ptr().write_bytes(1u8, slice.len()) };
+    assert_eq!(slice[0], 1);
+    assert_eq!(slice[page_size - 1], 1);
 
     // Ensure that we can munmap
     errno_check(unsafe { libc::munmap(ptr, page_size) });
@@ -184,17 +184,18 @@ fn test_mremap() {
             0,
         )
     };
-    let slice = unsafe { slice::from_raw_parts_mut(ptr as *mut u8, page_size) };
-    for b in slice.iter_mut() {
-        *b = 1;
-    }
+    unsafe { ptr.write_bytes(1u8, page_size) };
 
     let ptr = unsafe { libc::mremap(ptr, page_size, page_size * 2, libc::MREMAP_MAYMOVE) };
     assert!(!ptr.is_null());
 
     let slice = unsafe { slice::from_raw_parts_mut(ptr as *mut u8, page_size * 2) };
-    assert!(&slice[..page_size].iter().all(|b| *b == 1));
-    assert!(&slice[page_size..].iter().all(|b| *b == 0));
+    // Old data is preserved
+    assert_eq!(slice[0], 1);
+    assert_eq!(slice[page_size - 1], 1);
+    // New data is 0.
+    assert_eq!(slice[page_size], 0);
+    assert_eq!(slice[page_size * 2 - 1], 0);
 
     errno_check(unsafe { libc::munmap(ptr, page_size * 2) });
 

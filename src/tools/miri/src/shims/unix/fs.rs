@@ -164,12 +164,16 @@ impl UnixFileDescription for FileHandle {
     }
 
     fn get_flags<'tcx>(&self, ecx: &mut MiriInterpCx<'tcx>) -> InterpResult<'tcx, Scalar> {
-        interp_ok(match (self.readable, self.writable) {
-            (true, true) => ecx.eval_libc("O_RDWR"),
-            (true, false) => ecx.eval_libc("O_RDONLY"),
-            (false, true) => ecx.eval_libc("O_WRONLY"),
+        let mut mode = match (self.readable, self.writable) {
+            (true, true) => ecx.eval_libc_i32("O_RDWR"),
+            (true, false) => ecx.eval_libc_i32("O_RDONLY"),
+            (false, true) => ecx.eval_libc_i32("O_WRONLY"),
             _ => unreachable!(),
-        })
+        };
+        if self.append {
+            mode |= ecx.eval_libc_i32("O_APPEND");
+        }
+        interp_ok(Scalar::from_i32(mode))
     }
 }
 
