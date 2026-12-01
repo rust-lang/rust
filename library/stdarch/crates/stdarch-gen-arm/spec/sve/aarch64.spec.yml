@@ -11,6 +11,10 @@ generate_load_store_tests: true
 sve-unstable: &sve-unstable
   FnCall: [unstable, ['feature = "stdarch_aarch64_sve"', 'issue= "145052"']]
 
+# MSVC dumpbin cannot decode these BF16 SVE instructions for assert_instr.
+non-msvc: &non-msvc
+  FnCall: [cfg, [{FnCall: [not, ['target_env = "msvc"']]}]]
+
 intrinsics:
   - name: svacge[{_n}_{type}]
     attr: [*sve-unstable]
@@ -138,7 +142,7 @@ intrinsics:
 
   - name: svadd[{_n}_{type}]{_mxz}
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: Add
     arguments: ["pg: {predicate}", "op1: {sve_type}", "op2: {sve_type}"]
     return_type: "{sve_type}"
@@ -3736,7 +3740,7 @@ intrinsics:
 
   - name: svmax[{_n}_{type}]{_mxz}
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: Maximum
     arguments: ["pg: {predicate}", "op1: {sve_type}", "op2: {sve_type}"]
     return_type: "{sve_type}"
@@ -3761,7 +3765,7 @@ intrinsics:
 
   - name: svmaxnm[{_n}_{type}]{_mxz}
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: Maximum number
     arguments: ["pg: {predicate}", "op1: {sve_type}", "op2: {sve_type}"]
     return_type: "{sve_type}"
@@ -3979,7 +3983,7 @@ intrinsics:
 
   - name: svsub[{_n}_{type}]{_mxz}
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: Subtract
     arguments: ["pg: {predicate}", "op1: {sve_type}", "op2: {sve_type}"]
     return_type: "{sve_type}"
@@ -4924,7 +4928,7 @@ intrinsics:
 
   - name: svmul[{_n}_{type}]{_mxz}
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: Multiply
     arguments: ["pg: {predicate}", "op1: {sve_type}", "op2: {sve_type}"]
     return_type: "{sve_type}"
@@ -5044,7 +5048,7 @@ intrinsics:
 
   - name: svmla[{_n}_{type}]{_mxz}
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: Multiply-add, addend first
     arguments:
       - "pg: {predicate}"
@@ -5080,7 +5084,7 @@ intrinsics:
 
   - name: svmla_lane[_{type}]
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: Multiply-add, addend first
     arguments: ["op1: {sve_type}", "op2: {sve_type}", "op3: {sve_type}"]
     return_type: "{sve_type}"
@@ -5116,7 +5120,7 @@ intrinsics:
 
   - name: svmls[{_n}_{type}]{_mxz}
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: Multiply-subtract, minuend first
     arguments:
       - "pg: {predicate}"
@@ -5152,7 +5156,7 @@ intrinsics:
 
   - name: svmls_lane[_{type}]
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: Multiply-subtract, minuend first
     arguments: ["op1: {sve_type}", "op2: {sve_type}", "op3: {sve_type}"]
     return_type: "{sve_type}"
@@ -5504,7 +5508,7 @@ intrinsics:
 
   - name: svmin[{_n}_{type}]{_mxz}
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: Minimum
     arguments: ["pg: {predicate}", "op1: {sve_type}", "op2: {sve_type}"]
     return_type: "{sve_type}"
@@ -5529,7 +5533,7 @@ intrinsics:
 
   - name: svminnm[{_n}_{type}]{_mxz}
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: Minimum number
     arguments: ["pg: {predicate}", "op1: {sve_type}", "op2: {sve_type}"]
     return_type: "{sve_type}"
@@ -5542,7 +5546,7 @@ intrinsics:
 
   - name: svclamp[_{type}]
     target_features: [sve-b16b16]
-    attr: [*sve-unstable]
+    attr: [*sve-unstable, *non-msvc]
     doc: "BFloat16 clamp to minimum/maximum number"
     arguments: ["op: {sve_type}", "min: {sve_type}", "max: {sve_type}"]
     return_type: "{sve_type}"

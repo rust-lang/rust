@@ -2430,6 +2430,7 @@ pub fn svbext_n_u64(op1: svuint64_t, op2: u64) -> svuint64_t {
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmlslb))]
 pub fn svbfmlslb_f32(zda: svfloat32_t, zn: svbfloat16_t, zm: svbfloat16_t) -> svfloat32_t {
     unsafe extern "llvm-intrinsic" {
@@ -2443,6 +2444,7 @@ pub fn svbfmlslb_f32(zda: svfloat32_t, zn: svbfloat16_t, zm: svbfloat16_t) -> sv
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmlslb, IMM_IDX = 0))]
 pub fn svbfmlslb_lane_f32<const IMM_IDX: i32>(
     zda: svfloat32_t,
@@ -2466,6 +2468,7 @@ pub fn svbfmlslb_lane_f32<const IMM_IDX: i32>(
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmlslt))]
 pub fn svbfmlslt_f32(zda: svfloat32_t, zn: svbfloat16_t, zm: svbfloat16_t) -> svfloat32_t {
     unsafe extern "llvm-intrinsic" {
@@ -2479,6 +2482,7 @@ pub fn svbfmlslt_f32(zda: svfloat32_t, zn: svbfloat16_t, zm: svbfloat16_t) -> sv
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmlslt, IMM_IDX = 0))]
 pub fn svbfmlslt_lane_f32<const IMM_IDX: i32>(
     zda: svfloat32_t,
@@ -3670,6 +3674,7 @@ pub fn svcvtxnt_f32_f64_x(even: svfloat32_t, pg: svbool_t, op: svfloat64_t) -> s
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(dupq, IMM_IDX = 0))]
 pub fn svdup_laneq_bf16<const IMM_IDX: i32>(zn: svbfloat16_t) -> svbfloat16_t {
     static_assert_range!(IMM_IDX, 0..=7);
@@ -4167,6 +4172,7 @@ pub fn sveortb_n_u64(even: svuint64_t, op1: svuint64_t, op2: u64) -> svuint64_t 
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(extq, IMM = 0))]
 pub fn svextq_bf16<const IMM: i32>(zdn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
     static_assert_range!(IMM, 0..=7);
@@ -8596,6 +8602,7 @@ pub fn svlogb_f64_z(pg: svbool_t, op: svfloat64_t) -> svint64_t {
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2,lut,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(luti2, IMM_IDX = 0))]
 pub fn svluti2_lane_bf16<const IMM_IDX: i32>(
     table: svbfloat16_t,
@@ -8617,6 +8624,7 @@ pub fn svluti2_lane_bf16<const IMM_IDX: i32>(
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2,lut,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(luti4, IMM_IDX = 0))]
 pub fn svluti4_lane_bf16<const IMM_IDX: i32>(
     table: svbfloat16_t,
@@ -8638,6 +8646,7 @@ pub fn svluti4_lane_bf16<const IMM_IDX: i32>(
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2,lut,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(luti4, IMM_IDX = 0))]
 pub fn svluti4_lane_bf16_x2<const IMM_IDX: i32>(
     table: svbfloat16x2_t,
@@ -17214,6 +17223,7 @@ pub fn svrecpe_u32_z(pg: svbool_t, op: svuint32_t) -> svuint32_t {
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(revd))]
 pub fn svrevd_bf16_m(zd: svbfloat16_t, pg: svbool_t, zn: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -17227,6 +17237,7 @@ pub fn svrevd_bf16_m(zd: svbfloat16_t, pg: svbool_t, zn: svbfloat16_t) -> svbflo
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(revd))]
 pub fn svrevd_bf16_x(pg: svbool_t, zn: svbfloat16_t) -> svbfloat16_t {
     unsafe { svrevd_bf16_m(svundef_bf16(), pg, zn) }
@@ -17236,6 +17247,7 @@ pub fn svrevd_bf16_x(pg: svbool_t, zn: svbfloat16_t) -> svbfloat16_t {
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(revd))]
 pub fn svrevd_bf16_z(pg: svbool_t, zn: svbfloat16_t) -> svbfloat16_t {
     svrevd_bf16_m(svdup_n_bf16(bfloat16_t::from_bits(0)), pg, zn)
@@ -23119,6 +23131,7 @@ pub fn svtbl2_u64(data: svuint64x2_t, indices: svuint64_t) -> svuint64_t {
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(tblq))]
 pub fn svtblq_bf16(zn: svbfloat16_t, zm: svuint16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -23263,6 +23276,7 @@ pub fn svtbx_u64(fallback: svuint64_t, data: svuint64_t, indices: svuint64_t) ->
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(tbxq))]
 pub fn svtbxq_bf16(fallback: svbfloat16_t, zn: svbfloat16_t, zm: svuint16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -23732,6 +23746,7 @@ pub fn svuqadd_n_s64_z(pg: svbool_t, op1: svint64_t, op2: u64) -> svint64_t {
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(uzpq1))]
 pub fn svuzpq1_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -23745,6 +23760,7 @@ pub fn svuzpq1_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(uzpq2))]
 pub fn svuzpq2_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -24752,6 +24768,7 @@ pub fn svxar_n_u64<const IMM3: i32>(op1: svuint64_t, op2: svuint64_t) -> svuint6
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(zipq1))]
 pub fn svzipq1_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -24765,6 +24782,7 @@ pub fn svzipq1_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
 #[inline]
 #[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(zipq2))]
 pub fn svzipq2_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {

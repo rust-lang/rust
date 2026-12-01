@@ -945,6 +945,7 @@ pub fn svaclt_n_f64(pg: svbool_t, op1: svfloat64_t, op2: f64) -> svbool_t {
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfadd))]
 pub fn svadd_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -958,6 +959,7 @@ pub fn svadd_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfadd))]
 pub fn svadd_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svadd_bf16_m(pg, op1, svdup_n_bf16(op2))
@@ -967,6 +969,7 @@ pub fn svadd_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfadd))]
 pub fn svadd_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svadd_bf16_m(pg, op1, op2)
@@ -976,6 +979,7 @@ pub fn svadd_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfadd))]
 pub fn svadd_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svadd_bf16_x(pg, op1, svdup_n_bf16(op2))
@@ -985,6 +989,7 @@ pub fn svadd_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfadd))]
 pub fn svadd_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svadd_bf16_m(
@@ -998,6 +1003,7 @@ pub fn svadd_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfadd))]
 pub fn svadd_n_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svadd_bf16_z(pg, op1, svdup_n_bf16(op2))
@@ -3808,6 +3814,7 @@ pub fn svcadd_f64_z<const IMM_ROTATION: i32>(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfclamp))]
 pub fn svclamp_bf16(op: svbfloat16_t, min: svbfloat16_t, max: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -25389,6 +25396,7 @@ pub fn svmad_n_u64_z(pg: svbool_t, op1: svuint64_t, op2: svuint64_t, op3: u64) -
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmax))]
 pub fn svmax_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -25402,6 +25410,7 @@ pub fn svmax_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmax))]
 pub fn svmax_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmax_bf16_m(pg, op1, svdup_n_bf16(op2))
@@ -25411,6 +25420,7 @@ pub fn svmax_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmax))]
 pub fn svmax_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svmax_bf16_m(pg, op1, op2)
@@ -25420,6 +25430,7 @@ pub fn svmax_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmax))]
 pub fn svmax_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmax_bf16_x(pg, op1, svdup_n_bf16(op2))
@@ -25429,6 +25440,7 @@ pub fn svmax_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmax))]
 pub fn svmax_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svmax_bf16_m(
@@ -25442,6 +25454,7 @@ pub fn svmax_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmax))]
 pub fn svmax_n_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmax_bf16_z(pg, op1, svdup_n_bf16(op2))
@@ -26031,6 +26044,7 @@ pub fn svmax_n_u64_z(pg: svbool_t, op1: svuint64_t, op2: u64) -> svuint64_t {
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmaxnm))]
 pub fn svmaxnm_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -26047,6 +26061,7 @@ pub fn svmaxnm_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svb
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmaxnm))]
 pub fn svmaxnm_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmaxnm_bf16_m(pg, op1, svdup_n_bf16(op2))
@@ -26056,6 +26071,7 @@ pub fn svmaxnm_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svb
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmaxnm))]
 pub fn svmaxnm_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svmaxnm_bf16_m(pg, op1, op2)
@@ -26065,6 +26081,7 @@ pub fn svmaxnm_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svb
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmaxnm))]
 pub fn svmaxnm_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmaxnm_bf16_x(pg, op1, svdup_n_bf16(op2))
@@ -26074,6 +26091,7 @@ pub fn svmaxnm_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svb
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmaxnm))]
 pub fn svmaxnm_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svmaxnm_bf16_m(
@@ -26087,6 +26105,7 @@ pub fn svmaxnm_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svb
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmaxnm))]
 pub fn svmaxnm_n_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmaxnm_bf16_z(pg, op1, svdup_n_bf16(op2))
@@ -26374,6 +26393,7 @@ pub fn svmaxv_u64(pg: svbool_t, op: svuint64_t) -> u64 {
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmin))]
 pub fn svmin_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -26387,6 +26407,7 @@ pub fn svmin_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmin))]
 pub fn svmin_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmin_bf16_m(pg, op1, svdup_n_bf16(op2))
@@ -26396,6 +26417,7 @@ pub fn svmin_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmin))]
 pub fn svmin_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svmin_bf16_m(pg, op1, op2)
@@ -26405,6 +26427,7 @@ pub fn svmin_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmin))]
 pub fn svmin_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmin_bf16_x(pg, op1, svdup_n_bf16(op2))
@@ -26414,6 +26437,7 @@ pub fn svmin_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmin))]
 pub fn svmin_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svmin_bf16_m(
@@ -26427,6 +26451,7 @@ pub fn svmin_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmin))]
 pub fn svmin_n_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmin_bf16_z(pg, op1, svdup_n_bf16(op2))
@@ -27016,6 +27041,7 @@ pub fn svmin_n_u64_z(pg: svbool_t, op1: svuint64_t, op2: u64) -> svuint64_t {
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfminnm))]
 pub fn svminnm_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -27032,6 +27058,7 @@ pub fn svminnm_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svb
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfminnm))]
 pub fn svminnm_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svminnm_bf16_m(pg, op1, svdup_n_bf16(op2))
@@ -27041,6 +27068,7 @@ pub fn svminnm_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svb
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfminnm))]
 pub fn svminnm_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svminnm_bf16_m(pg, op1, op2)
@@ -27050,6 +27078,7 @@ pub fn svminnm_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svb
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfminnm))]
 pub fn svminnm_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svminnm_bf16_x(pg, op1, svdup_n_bf16(op2))
@@ -27059,6 +27088,7 @@ pub fn svminnm_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svb
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfminnm))]
 pub fn svminnm_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svminnm_bf16_m(
@@ -27072,6 +27102,7 @@ pub fn svminnm_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svb
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfminnm))]
 pub fn svminnm_n_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svminnm_bf16_z(pg, op1, svdup_n_bf16(op2))
@@ -27359,6 +27390,7 @@ pub fn svminv_u64(pg: svbool_t, op: svuint64_t) -> u64 {
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmla))]
 pub fn svmla_bf16_m(
     pg: svbool_t,
@@ -27382,6 +27414,7 @@ pub fn svmla_bf16_m(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmla))]
 pub fn svmla_n_bf16_m(
     pg: svbool_t,
@@ -27396,6 +27429,7 @@ pub fn svmla_n_bf16_m(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmla))]
 pub fn svmla_bf16_x(
     pg: svbool_t,
@@ -27410,6 +27444,7 @@ pub fn svmla_bf16_x(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmla))]
 pub fn svmla_n_bf16_x(
     pg: svbool_t,
@@ -27424,6 +27459,7 @@ pub fn svmla_n_bf16_x(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmla))]
 pub fn svmla_bf16_z(
     pg: svbool_t,
@@ -27443,6 +27479,7 @@ pub fn svmla_bf16_z(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmla))]
 pub fn svmla_n_bf16_z(
     pg: svbool_t,
@@ -28064,6 +28101,7 @@ pub fn svmla_n_u64_z(pg: svbool_t, op1: svuint64_t, op2: svuint64_t, op3: u64) -
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmla, IMM_INDEX = 0))]
 pub fn svmla_lane_bf16<const IMM_INDEX: i32>(
     op1: svbfloat16_t,
@@ -28142,6 +28180,7 @@ pub fn svmla_lane_f64<const IMM_INDEX: i32>(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmls))]
 pub fn svmls_bf16_m(
     pg: svbool_t,
@@ -28165,6 +28204,7 @@ pub fn svmls_bf16_m(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmls))]
 pub fn svmls_n_bf16_m(
     pg: svbool_t,
@@ -28179,6 +28219,7 @@ pub fn svmls_n_bf16_m(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmls))]
 pub fn svmls_bf16_x(
     pg: svbool_t,
@@ -28193,6 +28234,7 @@ pub fn svmls_bf16_x(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmls))]
 pub fn svmls_n_bf16_x(
     pg: svbool_t,
@@ -28207,6 +28249,7 @@ pub fn svmls_n_bf16_x(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmls))]
 pub fn svmls_bf16_z(
     pg: svbool_t,
@@ -28226,6 +28269,7 @@ pub fn svmls_bf16_z(
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmls))]
 pub fn svmls_n_bf16_z(
     pg: svbool_t,
@@ -28847,6 +28891,7 @@ pub fn svmls_n_u64_z(pg: svbool_t, op1: svuint64_t, op2: svuint64_t, op3: u64) -
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmls, IMM_INDEX = 0))]
 pub fn svmls_lane_bf16<const IMM_INDEX: i32>(
     op1: svbfloat16_t,
@@ -29599,6 +29644,7 @@ pub fn svmsb_n_u64_z(pg: svbool_t, op1: svuint64_t, op2: svuint64_t, op3: u64) -
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmul))]
 pub fn svmul_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -29612,6 +29658,7 @@ pub fn svmul_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmul))]
 pub fn svmul_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmul_bf16_m(pg, op1, svdup_n_bf16(op2))
@@ -29621,6 +29668,7 @@ pub fn svmul_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmul))]
 pub fn svmul_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svmul_bf16_m(pg, op1, op2)
@@ -29630,6 +29678,7 @@ pub fn svmul_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmul))]
 pub fn svmul_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmul_bf16_x(pg, op1, svdup_n_bf16(op2))
@@ -29639,6 +29688,7 @@ pub fn svmul_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmul))]
 pub fn svmul_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svmul_bf16_m(
@@ -29652,6 +29702,7 @@ pub fn svmul_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfmul))]
 pub fn svmul_n_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svmul_bf16_z(pg, op1, svdup_n_bf16(op2))
@@ -42953,6 +43004,7 @@ pub unsafe fn svstnt1_vnum_u64(pg: svbool_t, base: *mut u64, vnum: i64, data: sv
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfsub))]
 pub fn svsub_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     unsafe extern "llvm-intrinsic" {
@@ -42966,6 +43018,7 @@ pub fn svsub_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfsub))]
 pub fn svsub_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svsub_bf16_m(pg, op1, svdup_n_bf16(op2))
@@ -42975,6 +43028,7 @@ pub fn svsub_n_bf16_m(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfsub))]
 pub fn svsub_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svsub_bf16_m(pg, op1, op2)
@@ -42984,6 +43038,7 @@ pub fn svsub_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfsub))]
 pub fn svsub_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svsub_bf16_x(pg, op1, svdup_n_bf16(op2))
@@ -42993,6 +43048,7 @@ pub fn svsub_n_bf16_x(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfsub))]
 pub fn svsub_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfloat16_t {
     svsub_bf16_m(
@@ -43006,6 +43062,7 @@ pub fn svsub_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: svbfloat16_t) -> svbfl
 #[inline]
 #[target_feature(enable = "sve,sve-b16b16,bf16")]
 #[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
 #[cfg_attr(test, assert_instr(bfsub))]
 pub fn svsub_n_bf16_z(pg: svbool_t, op1: svbfloat16_t, op2: bfloat16_t) -> svbfloat16_t {
     svsub_bf16_z(pg, op1, svdup_n_bf16(op2))

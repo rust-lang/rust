@@ -392,7 +392,7 @@ pub enum svprfop {
 #[path = "ld_st_tests_aarch64.rs"]
 mod ld_st_tests;
 
-#[cfg(test)]
+#[cfg(all(test, not(target_env = "msvc")))]
 mod bf16_tests {
     use super::*;
     use std::vec;

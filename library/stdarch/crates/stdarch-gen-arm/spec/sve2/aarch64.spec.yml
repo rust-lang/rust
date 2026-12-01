@@ -15,7 +15,8 @@ msvc-disabled: &msvc-disabled
   FnCall: [all, [test, {FnCall: [not, ['target_env = "msvc"']]}]]
 
 # LLVM fails to emit Windows ARM64 SEH unwind info for these unoptimized
-# BF16 quadword memory wrappers.
+# BF16 quadword memory wrappers. MSVC dumpbin also cannot decode the BF16
+# instruction encodings in the arithmetic and permutation entries below.
 non-msvc: &non-msvc
   FnCall: [cfg, [{FnCall: [not, ['target_env = "msvc"']]}]]
 
@@ -3214,6 +3215,7 @@ intrinsics:
 
 ## BF16
   - name: svbfmlslb[_{type[1]}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: BFloat16 multiply-subtract long from single-precision (bottom)
     arguments: ["zda: {sve_type[1]}", "zn: {sve_type[0]}", "zm: {sve_type[0]}"]
@@ -3226,6 +3228,7 @@ intrinsics:
           name: llvm.aarch64.sve.bfmlslb
 
   - name: svbfmlslb_lane[_{type[1]}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: BFloat16 multiply-subtract long from single-precision (bottom, indexed)
     static_defs: ["const IMM_IDX: i32"]
@@ -3242,6 +3245,7 @@ intrinsics:
       - FnCall: ['{llvm_link}', [$zda, $zn, $zm, $IMM_IDX]]
 
   - name: svbfmlslt[_{type[1]}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: BFloat16 multiply-subtract long from single-precision (top)
     arguments: ["zda: {sve_type[1]}", "zn: {sve_type[0]}", "zm: {sve_type[0]}"]
@@ -3254,6 +3258,7 @@ intrinsics:
           name: llvm.aarch64.sve.bfmlslt
 
   - name: svbfmlslt_lane[_{type[1]}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: BFloat16 multiply-subtract long from single-precision (top, indexed)
     static_defs: ["const IMM_IDX: i32"]
@@ -3287,6 +3292,7 @@ intrinsics:
   # Add them when Rust supports the required per-function target features.
 
   - name: svdup_laneq[_{type[0]}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: Broadcast indexed element within each quadword vector segment (unpredicated)
     static_defs: ["const IMM_IDX: i32"]
@@ -3303,6 +3309,7 @@ intrinsics:
       - FnCall: ["{llvm_link}", [$zn, $IMM_IDX]]
 
   - name: svextq[_{type[0]}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: Extract vector segment from each pair of quadword vector segments
     static_defs: ["const IMM: i32"]
@@ -3522,6 +3529,7 @@ intrinsics:
       - FnCall: [svld4q_bf16, [pg, 'ptr.cast::<bfloat16_t>()']]
 
   - name: svluti2_lane[_{type[0]}]
+    attr: [*non-msvc]
     target_features: [sve, sve2, lut]
     doc: Lookup table read with 2-bit indices (8-bit and 16-bit)
     static_defs: ["const IMM_IDX: i32"]
@@ -3538,6 +3546,7 @@ intrinsics:
       - FnCall: ["_svluti2_lane_{type[0]}", [$table, $indices, $IMM_IDX]]
 
   - name: svluti4_lane[_{type[0]}]
+    attr: [*non-msvc]
     target_features: [sve, sve2, lut]
     doc: Lookup table read with 4-bit indices (8-bit and 16-bit)
     static_defs: ["const IMM_IDX: i32"]
@@ -3554,6 +3563,7 @@ intrinsics:
       - FnCall: ["_svluti4_lane_{type[0]}", [$table, $indices, $IMM_IDX]]
 
   - name: svluti4_lane[_{type[0]}]_x2
+    attr: [*non-msvc]
     target_features: [sve, sve2, lut]
     doc: Lookup table read with 4-bit indices (8-bit and 16-bit)
     static_defs: ["const IMM_IDX: i32"]
@@ -3575,6 +3585,7 @@ intrinsics:
             - $IMM_IDX
 
   - name: svrevd[{_n}_{type}]_m
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: Reverse 64-bit doublewords in elements (predicated)
     arguments: ["zd: {sve_type}", "pg: {predicate}", "zn: {sve_type}"]
@@ -3588,6 +3599,7 @@ intrinsics:
       - FnCall: ['_svrevd_{type}_m', [zd, 'pg.sve_into()', zn]]
 
   - name: svrevd[{_n}_{type}]_x
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: Reverse 64-bit doublewords in elements (predicated)
     arguments: ["pg: {predicate}", "zn: {sve_type}"]
@@ -3598,6 +3610,7 @@ intrinsics:
       - FnCall: ['svrevd_{type}_m', [FnCall: [svundef_bf16, [], [], true], pg, zn]]
 
   - name: svrevd[{_n}_{type}]_z
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: Reverse 64-bit doublewords in elements (predicated)
     arguments: ["pg: {predicate}", "zn: {sve_type}"]
@@ -3835,6 +3848,7 @@ intrinsics:
       - FnCall: ['svst4q_{type[0]}', [pg, "ptr.cast::<bfloat16_t>()", zt]]
 
   - name: svtblq[_{type[0]}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: Programmable table lookup within each quadword vector segment (zeroing)
     arguments: ["zn: {sve_type[0]}", "zm: {sve_type[1]}"]
@@ -3846,6 +3860,7 @@ intrinsics:
       - LLVMLink: { name: "tblq.{sve_type[0]}" }
 
   - name: svtbxq[_{type[0]}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: Programmable table lookup within each quadword vector segment (merging)
     arguments: ["fallback: {sve_type[0]}", "zn: {sve_type[0]}", "zm: {sve_type[1]}"]
@@ -3858,6 +3873,7 @@ intrinsics:
           name: "tbxq.{sve_type[0]}"
 
   - name: svuzpq1[_{type}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: Concatenate even elements within each pair of quadword vector segments
     arguments: ["zn: {sve_type}", "zm: {sve_type}"]
@@ -3868,6 +3884,7 @@ intrinsics:
       - LLVMLink: { name: "uzpq1.{sve_type}" }
 
   - name: svuzpq2[_{type}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: Concatenate odd elements within each pair of quadword vector segments
     arguments: ["zn: {sve_type}", "zm: {sve_type}"]
@@ -3878,6 +3895,7 @@ intrinsics:
       - LLVMLink: { name: "uzpq2.{sve_type}" }
 
   - name: svzipq1[_{type}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: Interleave elements from low halves of each pair of quadword vector segments
     arguments: ["zn: {sve_type}", "zm: {sve_type}"]
@@ -3888,6 +3906,7 @@ intrinsics:
       - LLVMLink: { name: "zipq1.{sve_type}" }
 
   - name: svzipq2[_{type}]
+    attr: [*non-msvc]
     target_features: [sve, sve2p1]
     doc: Interleave elements from high halves of each pair of quadword vector segments
     arguments: ["zn: {sve_type}", "zm: {sve_type}"]

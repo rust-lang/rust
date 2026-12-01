@@ -50,6 +50,7 @@ impl SupportedArchitecture for Arm {
 #include <arm_neon.h>
 #ifdef __ARM_FEATURE_SVE
 #include <arm_sve.h>
+#include <arm_neon_sve_bridge.h>
 #endif
 "#;
     const RUST_PRELUDE: &str = RUST_PRELUDE;
@@ -93,19 +94,13 @@ impl SupportedArchitecture for Arm {
                     && has_sve_arg(&i.arguments))
             })
             .filter(|i| !has_sve_retval(&i.results, TypeKind::Float, 16))
-            // Skip SVE bf16 intrinsics, not yet implemented.
-            .filter(|i| {
-                !(has_arg_with_base_type(&i.arguments, TypeKind::BFloat, 16)
-                    && has_sve_arg(&i.arguments))
-            })
-            .filter(|i| !has_sve_retval(&i.results, TypeKind::BFloat, 16))
             // Skip `svqcvtn{u,}n*_x2` intrinsics - not yet implemented!
             .filter(|i| !(i.name.starts_with("svqcvtn") && i.name.ends_with("_x2")))
             // Skip `svqrshr{u,}n*_x2` intrinsics - not yet implemented!
             .filter(|i| !(i.name.starts_with("svqrshrn") && i.name.ends_with("_x2")))
             .filter(|i| !(i.name.starts_with("svqrshrun") && i.name.ends_with("_x2")))
-            // Skip `svclamp*` intrinsics - not yet implemented!
-            .filter(|i| !i.name.starts_with("svclamp"))
+            // Only the BF16 forms of svclamp are implemented.
+            .filter(|i| !i.name.starts_with("svclamp") || i.results.kind() == TypeKind::BFloat)
             // Skip `svdot{_lane,}_{s,u}32_{s,u}16` intrinsics - not yet implemented!
             .filter(|i| {
                 i.name != "svdot_lane_u32_u16"
@@ -113,8 +108,8 @@ impl SupportedArchitecture for Arm {
                     && i.name != "svdot_u32_u16"
                     && i.name != "svdot_s32_s16"
             })
-            // Skip `svrevd*` intrinsics - not yet implemented!
-            .filter(|i| !i.name.starts_with("svrevd"))
+            // Only the BF16 forms of svrevd are implemented.
+            .filter(|i| !i.name.starts_with("svrevd") || i.results.kind() == TypeKind::BFloat)
             // Skip `svpsel_lane_b*` intrinsics - not yet implemented!
             .filter(|i| !i.name.starts_with("svpsel_lane_b"))
             // Skip `svundef*` intrinsics - to avoid undefined behaviour in Rust, these return
