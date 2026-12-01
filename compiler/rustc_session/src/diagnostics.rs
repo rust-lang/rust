@@ -716,8 +716,8 @@ pub(crate) struct ThinLtoNotSupportedByBackend;
 pub(crate) struct UnsupportedPackedStack;
 
 #[derive(Diagnostic)]
-#[diag("`-Z pack-coroutine-layout=captures-only` is not yet implemented and will be ignored")]
-pub(crate) struct PackCoroutineLayoutNotImplemented;
+#[diag("`-Z pack-coroutine-layout=captures-only` is incomplete and futures may malfunction")]
+pub(crate) struct PackCoroutineLayoutIncomplete;
 
 #[derive(Diagnostic)]
 #[diag("`-Ctarget-cpu=native` is not allowed for target `{$target_triple}`")]

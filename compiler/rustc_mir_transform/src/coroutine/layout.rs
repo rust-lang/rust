@@ -64,6 +64,10 @@ pub(super) struct LivenessInfo {
     /// the layout which have conflicting storage.
     pub(super) storage_conflicts: BitMatrix<CoroutineSavedLocal, CoroutineSavedLocal>,
 
+    /// Saved locals that have no `StorageLive` or `StorageDead` markers and conflict with all
+    /// locals.
+    always_live_saved_locals: DenseBitSet<CoroutineSavedLocal>,
+
     /// For every suspending block, the locals which are storage-live across
     /// that suspension point.
     storage_liveness: IndexVec<BasicBlock, Option<DenseBitSet<Local>>>,
@@ -165,18 +169,20 @@ pub(super) fn locals_live_across_suspend_points<'tcx>(
         .map(|live_here| saved_locals.renumber_bitset(live_here))
         .collect();
 
-    let storage_conflicts = compute_storage_conflicts(
-        body,
-        &saved_locals,
-        always_live_locals.clone(),
-        &requires_storage,
-    );
+    // Locals that are always live or ones that need to be stored across
+    // suspension points are not eligible for overlap.
+    let mut ineligible_locals = always_live_locals.clone();
+    ineligible_locals.intersect(&saved_locals);
+    let always_live_saved_locals = saved_locals.renumber_bitset(&ineligible_locals);
+    let storage_conflicts =
+        compute_storage_conflicts(body, &saved_locals, &ineligible_locals, &requires_storage);
 
     LivenessInfo {
         saved_locals,
         live_locals_at_suspension_points,
         source_info_at_suspension_points,
         storage_conflicts,
+        always_live_saved_locals,
         storage_liveness: storage_liveness_map,
     }
 }
@@ -233,23 +239,18 @@ impl ops::Deref for CoroutineSavedLocals {
 fn compute_storage_conflicts<'mir, 'tcx>(
     body: &'mir Body<'tcx>,
     saved_locals: &'mir CoroutineSavedLocals,
-    always_live_locals: DenseBitSet<Local>,
+    ineligible_locals: &DenseBitSet<Local>,
     results: &Results<'tcx, MaybeRequiresStorage>,
 ) -> BitMatrix<CoroutineSavedLocal, CoroutineSavedLocal> {
     assert_eq!(body.local_decls.len(), saved_locals.domain_size());
 
     debug!("compute_storage_conflicts({:?})", body.span);
-    debug!("always_live = {:?}", always_live_locals);
-
-    // Locals that are always live or ones that need to be stored across
-    // suspension points are not eligible for overlap.
-    let mut ineligible_locals = always_live_locals;
-    ineligible_locals.intersect(&**saved_locals);
+    debug!("ineligible_locals = {:?}", ineligible_locals);
 
     // Compute the storage conflicts for all eligible locals.
     let mut visitor = StorageConflictVisitor {
         saved_locals,
-        local_conflicts: BitMatrix::from_row_n(&ineligible_locals, body.local_decls.len()),
+        local_conflicts: BitMatrix::from_row_n(ineligible_locals, body.local_decls.len()),
         eligible_storage_live: DenseBitSet::new_empty(body.local_decls.len()),
         last_recorded_storage_live: DenseBitSet::new_empty(body.local_decls.len()),
     };
@@ -338,10 +339,14 @@ impl StorageConflictVisitor<'_> {
     }
 }
 
-#[tracing::instrument(level = "trace", skip(liveness, body))]
+#[tracing::instrument(level = "trace", skip(tcx, liveness, body))]
 pub(super) fn compute_layout<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    def_id: DefId,
     liveness: LivenessInfo,
     body: &Body<'tcx>,
+    upvar_tys: &[Ty<'tcx>],
+    pack: PackCoroutineLayout,
 ) -> (
     IndexVec<Local, Option<(Ty<'tcx>, VariantIdx, FieldIdx)>>,
     CoroutineLayout<'tcx>,
@@ -351,7 +356,8 @@ pub(super) fn compute_layout<'tcx>(
         saved_locals,
         live_locals_at_suspension_points,
         source_info_at_suspension_points,
-        storage_conflicts,
+        mut storage_conflicts,
+        always_live_saved_locals,
         storage_liveness,
     } = liveness;
 
@@ -389,9 +395,11 @@ pub(super) fn compute_layout<'tcx>(
         })
         .collect();
 
-    // Leave empty variants for the UNRESUMED, RETURNED, and POISONED states.
-    // In debuginfo, these will correspond to the beginning (UNRESUMED) or end
-    // (RETURNED, POISONED) of the function.
+    // Reserve variants for the `UNRESUMED`, `RETURNED`, and `POISONED` states.
+    // Under `PackCoroutineLayout::CapturesOnly`, `UNRESUMED` holds the upvars when present,
+    // while `RETURNED` and `POISONED` remain empty.
+    // In debuginfo, `UNRESUMED` corresponds to the start of the coroutine, and `RETURNED` and
+    // `POISONED` correspond to the end.
     let body_span = body.source_scopes[OUTERMOST_SOURCE_SCOPE].span;
     let mut variant_source_info: IndexVec<VariantIdx, SourceInfo> = IndexVec::with_capacity(
         CoroutineArgs::RESERVED_VARIANTS + live_locals_at_suspension_points.len(),
@@ -427,6 +435,41 @@ pub(super) fn compute_layout<'tcx>(
         }
         variant_source_info.push(source_info_at_suspension_point);
     }
+    if matches!(pack, PackCoroutineLayout::CapturesOnly) && !upvar_tys.is_empty() {
+        let mut upvar_names =
+            super::by_move_body::upvar_debuginfo_names(tcx, def_id, body.source.def_id());
+        variant_fields[VariantIdx::ZERO] = upvar_tys
+            .iter()
+            .map(|&ty| {
+                tys.push(CoroutineSavedTy {
+                    ty,
+                    source_info: SourceInfo::outermost(body.span),
+                    ignore_for_traits: false,
+                    debuginfo_name: upvar_names.next(),
+                })
+            })
+            .collect();
+        // The upvars pushed above are not in the liveness result, so expand `storage_conflicts`
+        // to cover them. Mark `UNRESUMED` upvars as conflicting with each other and with
+        // always-live locals, such as saved resume arguments written at entry. Exact conflicts
+        // against other body locals wait for upvar relocation.
+        let mut expanded = BitMatrix::new(tys.len(), tys.len());
+        for row in storage_conflicts.rows() {
+            for col in storage_conflicts.iter(row) {
+                expanded.insert(row, col);
+            }
+        }
+        for &upvar in &variant_fields[VariantIdx::ZERO] {
+            for &other_upvar in &variant_fields[VariantIdx::ZERO] {
+                expanded.insert(upvar, other_upvar);
+            }
+            for saved in always_live_saved_locals.iter() {
+                expanded.insert(saved, upvar);
+                expanded.insert(upvar, saved);
+            }
+        }
+        storage_conflicts = expanded;
+    }
     debug!(?variant_fields);
     debug!(?storage_conflicts);
 
@@ -446,8 +489,7 @@ pub(super) fn compute_layout<'tcx>(
         variant_fields,
         variant_source_info,
         storage_conflicts,
-        // FIXME(-Zpack-coroutine-layout): Stop ignoring the flag here.
-        pack: PackCoroutineLayout::Classic,
+        pack,
     };
     debug!(?remap);
     debug!(?layout);
@@ -482,7 +524,16 @@ pub(crate) fn mir_coroutine_witnesses<'tcx>(
     // Extract locals which are live across suspension point into `layout`
     // `remap` gives a mapping from local indices onto coroutine struct indices
     // `storage_liveness` tells us which locals have live storage at suspension points
-    let (_, coroutine_layout, _) = compute_layout(liveness_info, body);
+    let (_, coroutine_layout, _) = compute_layout(
+        tcx,
+        def_id.to_def_id(),
+        liveness_info,
+        body,
+        &[],
+        // Packing does not matter for witness computation, which only tracks locals saved across
+        // suspension points.
+        PackCoroutineLayout::Classic,
+    );
 
     check_suspend_tys(tcx, &coroutine_layout, body);
     check_field_tys_sized(tcx, &coroutine_layout, def_id);

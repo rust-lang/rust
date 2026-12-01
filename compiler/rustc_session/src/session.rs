@@ -1874,7 +1874,7 @@ fn validate_commandline_args_with_session_available(sess: &Session) {
     match sess.opts.unstable_opts.pack_coroutine_layout {
         PackCoroutineLayout::Classic => {}
         PackCoroutineLayout::CapturesOnly => {
-            sess.dcx().emit_warn(diagnostics::PackCoroutineLayoutNotImplemented);
+            sess.dcx().emit_warn(diagnostics::PackCoroutineLayoutIncomplete);
         }
     }
 

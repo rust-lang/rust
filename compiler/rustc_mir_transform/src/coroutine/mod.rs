@@ -14,7 +14,8 @@
 //! This pass creates the implementation for either the `Coroutine::resume` or `Future::poll`
 //! function and the drop shim for the coroutine based on the MIR input.
 //! It converts the coroutine argument from Self to &mut Self adding derefs in the MIR as needed.
-//! It computes the final layout of the coroutine struct which looks like this:
+//! It computes the final layout of the coroutine struct. Under `PackCoroutineLayout::Classic`,
+//! the coroutine struct looks like this:
 //!     First upvars are stored
 //!     It is followed by the coroutine state field.
 //!     Then finally the MIR locals which are live across a suspension point are stored.
@@ -25,6 +26,8 @@
 //!         mir_locals...,
 //!     }
 //!     ```
+//! Under `PackCoroutineLayout::CapturesOnly`, upvars are stored in the `UNRESUMED` variant
+//! instead of as outer fields.
 //! This pass computes the meaning of the state field and the MIR locals which are live
 //! across a suspension point. There are however three hardcoded coroutine states:
 //!     0 - Coroutine have not been resumed yet
@@ -62,7 +65,7 @@ use drop::{
 };
 pub(super) use layout::mir_coroutine_witnesses;
 use layout::{CoroutineSavedLocals, compute_layout, locals_live_across_suspend_points};
-use rustc_abi::{FieldIdx, VariantIdx};
+use rustc_abi::{FieldIdx, PackCoroutineLayout, VariantIdx};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::thin_vec::{ThinVec, thin_vec};
 use rustc_hir::{self as hir, CoroutineDesugaring, CoroutineKind};
@@ -1093,10 +1096,12 @@ impl<'tcx> crate::MirPass<'tcx> for StateTransform {
         let coroutine_kind = body.coroutine_kind().unwrap();
 
         // Get the discriminant type and args which typeck computed
-        let ty::Coroutine(_, args) = coroutine_ty.kind() else {
+        let ty::Coroutine(def_id, args) = coroutine_ty.kind() else {
             tcx.dcx().span_bug(body.span, format!("unexpected coroutine type {coroutine_ty}"));
         };
-        let discr_ty = args.as_coroutine().discr_ty(tcx);
+        let coroutine_args = args.as_coroutine();
+        let discr_ty = coroutine_args.discr_ty(tcx);
+        let upvar_tys = coroutine_args.upvar_tys();
 
         let new_ret_ty = match coroutine_kind {
             CoroutineKind::Desugared(CoroutineDesugaring::Async, _) => {
@@ -1151,10 +1156,20 @@ impl<'tcx> crate::MirPass<'tcx> for StateTransform {
             vis.visit_body(body);
         }
 
+        // `async_drop_in_place` coroutines have a simple structure, so packing their upvars is
+        // not worth adapting `AsyncDropGlue` shims and the proxy layout. Keep
+        // `PackCoroutineLayout::Classic` for them regardless of `-Z pack-coroutine-layout`.
+        let pack = if tcx.is_async_drop_in_place_coroutine(def_id) {
+            PackCoroutineLayout::Classic
+        } else {
+            tcx.sess.opts.unstable_opts.pack_coroutine_layout
+        };
+
         // Extract locals which are live across suspension point into `layout`
         // `remap` gives a mapping from local indices onto coroutine struct indices
         // `storage_liveness` tells us which locals have live storage at suspension points
-        let (remap, layout, storage_liveness) = compute_layout(liveness_info, body);
+        let (remap, layout, storage_liveness) =
+            compute_layout(tcx, def_id, liveness_info, body, upvar_tys, pack);
 
         let can_return = can_return(tcx, body, body.typing_env(tcx));
 
