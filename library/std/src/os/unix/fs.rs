@@ -363,6 +363,53 @@ pub trait FileExt {
         }
         Ok(())
     }
+
+    /// Moves this file into or out of nonblocking mode.
+    ///
+    /// In nonblocking mode, reads and writes that cannot complete immediately
+    /// return an error with kind [`io::ErrorKind::WouldBlock`] instead of
+    /// waiting. This is mainly useful for devices, FIFOs, pipes, sockets, and
+    /// similar; it typically has no effect on regular files.
+    ///
+    /// This sets or clears the `O_NONBLOCK` flag, which is shared with any
+    /// duplicates of this file, such as those created by [`File::try_clone`].
+    ///
+    /// [`File::try_clone`]: fs::File::try_clone
+    ///
+    /// # Examples
+    ///
+    #[cfg_attr(target_family = "unix", doc = "```no_run")]
+    #[cfg_attr(not(target_family = "unix"), doc = "```ignore (needs unix)")]
+    /// #![feature(file_nonblocking)]
+    /// use std::fs::File;
+    /// use std::io::{self, Read};
+    /// use std::os::unix::fs::FileExt;
+    ///
+    /// fn main() -> io::Result<()> {
+    ///     let mut kmsg = File::open("/dev/kmsg")?;
+    ///     kmsg.set_nonblocking(true)?;
+    ///
+    ///     // Read the pending kernel messages without waiting for new ones.
+    ///     let mut buf = [0u8; 8192];
+    ///     loop {
+    ///         match kmsg.read(&mut buf) {
+    ///             Ok(0) => break,
+    ///             Ok(n) => print!("{}", String::from_utf8_lossy(&buf[..n])),
+    ///             Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+    ///             Err(e) => return Err(e),
+    ///         }
+    ///     }
+    ///     Ok(())
+    /// }
+    /// ```
+    #[unstable(feature = "file_nonblocking", issue = "166775")]
+    fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
+        let _ = nonblocking;
+        Err(io::const_error!(
+            io::ErrorKind::Unsupported,
+            "setting nonblocking mode is not supported by this type",
+        ))
+    }
 }
 
 #[stable(feature = "file_offset", since = "1.15.0")]
@@ -383,6 +430,10 @@ impl FileExt for fs::File {
     #[rustdoc_skip_body]
     fn write_vectored_at(&self, bufs: &[io::IoSlice<'_>], offset: u64) -> io::Result<usize> {
         self.as_inner().write_vectored_at(bufs, offset)
+    }
+    #[rustdoc_skip_body]
+    fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
+        self.as_inner().set_nonblocking(nonblocking)
     }
 }
 
@@ -545,6 +596,31 @@ pub trait OpenOptionsExt {
     /// ```
     #[stable(feature = "open_options_ext", since = "1.10.0")]
     fn custom_flags(&mut self, flags: i32) -> &mut Self;
+
+    /// Sets the option to open the file in nonblocking mode.
+    ///
+    /// If this option is set, the file is opened with the `O_NONBLOCK` flag.
+    /// Opening it will not block (for example, on a FIFO that has no writer
+    /// yet), and the opened file will be in nonblocking mode, as if by
+    /// [`FileExt::set_nonblocking`].
+    ///
+    /// This typically has no effect when opening a regular file.
+    ///
+    /// # Examples
+    ///
+    #[cfg_attr(target_family = "unix", doc = "```no_run")]
+    #[cfg_attr(not(target_family = "unix"), doc = "```ignore (needs unix)")]
+    /// #![feature(file_nonblocking)]
+    /// use std::fs::OpenOptions;
+    /// use std::os::unix::fs::OpenOptionsExt;
+    ///
+    /// let file = OpenOptions::new().read(true).nonblocking(true).open("fifo");
+    /// ```
+    #[unstable(feature = "file_nonblocking", issue = "166775")]
+    #[rustdoc_skip_body]
+    fn nonblocking(&mut self, nonblocking: bool) -> &mut Self {
+        if nonblocking { self.custom_flags(libc::O_NONBLOCK) } else { self }
+    }
 }
 
 #[stable(feature = "fs_ext", since = "1.1.0")]
@@ -558,6 +634,12 @@ impl OpenOptionsExt for OpenOptions {
     #[rustdoc_skip_body]
     fn custom_flags(&mut self, flags: i32) -> &mut OpenOptions {
         self.as_inner_mut().custom_flags(flags);
+        self
+    }
+
+    #[rustdoc_skip_body]
+    fn nonblocking(&mut self, nonblocking: bool) -> &mut OpenOptions {
+        self.as_inner_mut().nonblocking(nonblocking);
         self
     }
 }
