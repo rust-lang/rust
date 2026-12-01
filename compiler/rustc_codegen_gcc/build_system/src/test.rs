@@ -8,6 +8,7 @@ use std::str::FromStr;
 use boml::Toml;
 
 use crate::build;
+use crate::cli::{ArgsHandler, CliParsing};
 use crate::config::{Channel, ConfigInfo};
 use crate::utils::{
     create_dir, get_sysroot_dir, get_toolchain, git_clone_root_dir, remove_file, run_command,
@@ -58,35 +59,6 @@ fn get_runners() -> Runners {
     runners
 }
 
-fn get_number_after_arg(
-    args: &mut impl Iterator<Item = String>,
-    option: &str,
-) -> Result<usize, String> {
-    match args.next() {
-        Some(nb) if !nb.is_empty() => match usize::from_str(&nb) {
-            Ok(nb) => Ok(nb),
-            Err(_) => Err(format!("Expected a number after `{option}`, found `{nb}`")),
-        },
-        _ => Err(format!("Expected a number after `{option}`, found nothing")),
-    }
-}
-
-fn show_usage() {
-    println!("`test` command help:\n");
-    let mut options = vec![
-        ("--use-system-gcc".to_string(), "Use system installed libgccjit"),
-        ("--build-only".to_string(), "Only build rustc_codegen_gcc then exits"),
-        ("--nb-parts".to_string(), "Used to split rustc_tests (for CI needs)"),
-        (
-            "--current-part".to_string(),
-            "Used with `--nb-parts`, allows you to specify which parts to test",
-        ),
-    ];
-    options.extend(ConfigInfo::usage());
-    options.extend(get_runners().into_iter().map(|(option, (doc, _))| (option.to_string(), doc)));
-    crate::utils::show_help_with_indent(options, true);
-}
-
 #[derive(Default, Debug)]
 struct TestArg {
     build_only: bool,
@@ -103,77 +75,81 @@ struct TestArg {
 }
 
 impl TestArg {
-    fn new() -> Result<Option<Self>, String> {
-        let mut test_arg = Self::default();
-
-        // We skip binary name and the `test` command.
-        let mut args = std::env::args().skip(2);
-        let runners = get_runners();
-
-        while let Some(arg) = args.next() {
-            match arg.as_str() {
-                "--features" => match args.next() {
-                    Some(feature) if !feature.is_empty() => {
-                        test_arg.flags.extend_from_slice(&["--features".into(), feature]);
-                    }
-                    _ => {
-                        return Err("Expected an argument after `--features`, found nothing".into());
-                    }
-                },
-                "--use-system-gcc" => {
-                    println!("Using system GCC");
-                    test_arg.use_system_gcc = true;
-                }
-                "--build-only" => test_arg.build_only = true,
-                "--nb-parts" => {
-                    test_arg.nb_parts = Some(get_number_after_arg(&mut args, "--nb-parts")?);
-                }
-                "--current-part" => {
-                    test_arg.current_part =
-                        Some(get_number_after_arg(&mut args, "--current-part")?);
-                }
-                "--keep-lto-tests" => {
-                    test_arg.keep_lto_tests = true;
-                }
-                "--sysroot-features" => match args.next() {
-                    Some(feature) if !feature.is_empty() => {
-                        test_arg.sysroot_features.push(feature);
-                    }
-                    _ => {
-                        return Err(format!("Expected an argument after `{arg}`, found nothing"));
-                    }
-                },
-                "--help" => {
-                    show_usage();
-                    return Ok(None);
-                }
-                "--" => test_arg.test_args.extend(&mut args),
-                x if runners.contains_key(x)
-                    && !test_arg.runners.iter().any(|runner| runner == x) =>
-                {
-                    test_arg.runners.push(x.into());
-                }
-                arg => {
-                    if !test_arg.config_info.parse_argument(arg, &mut args)? {
-                        return Err(format!("Unknown option {arg}"));
-                    }
+    fn new<I: Iterator<Item = String>>(args: I) -> Result<CliParsing<Self>, String> {
+        fn str_to_usize(value: &str, obj: &mut Option<usize>, name: &str) -> Result<(), String> {
+            match usize::from_str(value) {
+                Ok(nb) => *obj = Some(nb),
+                _ => {
+                    return Err(format!("Expected a number after `{name}`, found `{value}`"));
                 }
             }
+            Ok(())
         }
-        match (test_arg.current_part, test_arg.nb_parts) {
-            (Some(_), Some(_)) | (None, None) => {}
-            _ => {
-                return Err(
-                    "If either `--current-part` or `--nb-parts` is specified, the other one \
-                            needs to be specified as well!"
-                        .to_string(),
-                );
+        let mut args_handler = ArgsHandler::<Self>::new("test")
+            .with_flag("--use-system-gcc", "Use system installed libgccjit", |obj| {
+                println!("Using system GCC");
+                obj.use_system_gcc = true;
+            })
+            .with_flag("--build-only", "Only build rustc_codegen_gcc then exits", |obj| {
+                obj.build_only = true;
+            })
+            .with_arg_res("--nb-parts", "Used to split rustc_tests (for CI needs)", |obj, value| {
+                str_to_usize(&value, &mut obj.nb_parts, "--nb-parts")
+            })
+            .with_arg_res(
+                "--current-part",
+                "Used with `--nb-parts`, allows you to specify which parts to test",
+                |obj, value| str_to_usize(&value, &mut obj.current_part, "--current-part"),
+            )
+            .with_flag("--keep-lto-tests", "If used, the lto tests will be kept", |obj| {
+                obj.keep_lto_tests = true;
+            })
+            .with_arg(
+                "--sysroot-features",
+                "Add a new feature to be used when building the sysroot",
+                |obj, feature| {
+                    obj.sysroot_features.push(feature);
+                },
+            )
+            .with_sub_handler(ConfigInfo::args(), |info| &mut info.config_info)
+            .with_multi(
+                "--",
+                "Everything coming after `--` will be considered as a test arg",
+                |obj, extra_args| {
+                    obj.test_args.extend(extra_args);
+                },
+            );
+
+        for (runner_name, (help, _)) in get_runners() {
+            args_handler = args_handler.with_flag(runner_name, help, move |obj| {
+                if !obj.runners.iter().any(|runner| runner == runner_name) {
+                    obj.runners.push(runner_name.into());
+                }
+            });
+        }
+
+        if let CliParsing::Parsed(mut test_arg) = args_handler.parse_args(args)? {
+            match (test_arg.current_part, test_arg.nb_parts) {
+                (Some(_), Some(_)) | (None, None) => {}
+                _ => {
+                    return Err(
+                        "If either `--current-part` or `--nb-parts` is specified, the other one \
+                                needs to be specified as well!"
+                            .to_string(),
+                    );
+                }
             }
+            if test_arg.config_info.no_default_features {
+                test_arg.flags.push("--no-default-features".into());
+            }
+            for feature in test_arg.config_info.features.drain(..) {
+                test_arg.flags.push("--features".into());
+                test_arg.flags.push(feature);
+            }
+            Ok(CliParsing::Parsed(test_arg))
+        } else {
+            Ok(CliParsing::HelpDisplayed)
         }
-        if test_arg.config_info.no_default_features {
-            test_arg.flags.push("--no-default-features".into());
-        }
-        Ok(Some(test_arg))
     }
 
     pub fn is_using_gcc_master_branch(&self) -> bool {
@@ -1592,10 +1568,10 @@ fn run_all(env: &Env, args: &TestArg) -> Result<(), String> {
     Ok(())
 }
 
-pub fn run() -> Result<(), String> {
-    let mut args = match TestArg::new()? {
-        Some(args) => args,
-        None => return Ok(()),
+pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
+    let mut args = match TestArg::new(args)? {
+        CliParsing::Parsed(args) => args,
+        CliParsing::HelpDisplayed => return Ok(()),
     };
     let mut env: HashMap<String, String> = std::env::vars().collect();
 

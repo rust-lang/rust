@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::cli::ArgsHandler;
+use crate::cli::{ArgsHandler, CliParsing};
 use crate::config::ConfigInfo;
 use crate::utils::{run_command_with_env, setup_rustc_folder};
 
@@ -28,8 +28,8 @@ fn show_llvm_commit() -> Result<(), String> {
     Ok(())
 }
 
-pub fn run() -> Result<(), String> {
-    let Some(mut info) = ArgsHandler::<Info>::new("info")
+pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
+    if let CliParsing::Parsed(mut info) = ArgsHandler::<Info>::new("info")
         .with_flag("--show-gcc-path", "Display the path where gcc will be located", |obj| {
             obj.show_gcc_path = true;
         })
@@ -37,21 +37,19 @@ pub fn run() -> Result<(), String> {
             obj.llvm_commit = true;
         })
         .with_sub_handler(ConfigInfo::args(), |info| &mut info.config)
-        .parse_args(std::env::args().skip(2))?
-    else {
-        return Ok(());
-    };
+        .parse_args(args)?
+    {
+        info.config.no_download = true;
 
-    info.config.no_download = true;
-
-    if info.show_gcc_path {
-        info.config.setup_gcc_path()?;
-        if let Some(gcc_path) = info.config.gcc_path {
-            println!("GCC path: {gcc_path}");
+        if info.show_gcc_path {
+            info.config.setup_gcc_path()?;
+            if let Some(gcc_path) = info.config.gcc_path {
+                println!("GCC path: {gcc_path}");
+            }
         }
-    }
-    if info.llvm_commit {
-        show_llvm_commit()?;
+        if info.llvm_commit {
+            show_llvm_commit()?;
+        }
     }
     Ok(())
 }
