@@ -154,10 +154,14 @@ pub struct CodegenCx<'gcc, 'tcx> {
     /// Catch blocks of `catch_unwind`, with the local their handlers store the exception in.
     #[cfg(feature = "master")]
     pub catch_pads: RefCell<FxHashMap<Block<'gcc>, LValue<'gcc>>>,
-    /// Targets of the current function's normal edges, to check that none is a landing pad: the
-    /// exception local of a landing pad is only set on its unwind edges.
+    /// The blocks `rustc_codegen_ssa` created for the current function, from which
+    /// `finish_landing_pads` walks its control flow.
     #[cfg(all(feature = "master", debug_assertions))]
-    pub normal_edge_targets: RefCell<FxHashSet<Block<'gcc>>>,
+    codegen_blocks: RefCell<Vec<Block<'gcc>>>,
+    /// Terminate blocks, the only blocks other than landing pads and catch blocks that an `invoke`
+    /// can unwind to.
+    #[cfg(all(feature = "master", debug_assertions))]
+    pub terminate_pads: RefCell<FxHashSet<Block<'gcc>>>,
     /// The `_Unwind_Resume` declaration that `unwind_resume` calls through a pointer, declared on
     /// first use.
     #[cfg(feature = "master")]
@@ -343,7 +347,9 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             #[cfg(feature = "master")]
             catch_pads: Default::default(),
             #[cfg(all(feature = "master", debug_assertions))]
-            normal_edge_targets: Default::default(),
+            codegen_blocks: Default::default(),
+            #[cfg(all(feature = "master", debug_assertions))]
+            terminate_pads: Default::default(),
             #[cfg(feature = "master")]
             unwind_resume: Cell::new(None),
         };
@@ -382,19 +388,39 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         self.context.new_cast(None, function.get_address(None), pointer_type)
     }
 
-    /// Forget the landing pads of the function that was just defined.
+    /// Create a block for `rustc_codegen_ssa`.
+    pub fn new_codegen_block(&self, function: Function<'gcc>, name: &str) -> Block<'gcc> {
+        let block = function.new_block(name);
+        #[cfg(all(feature = "master", debug_assertions))]
+        self.codegen_blocks.borrow_mut().push(block);
+        block
+    }
+
+    /// Forget the landing pads of the function that was just defined, checking in debug builds
+    /// that only unwind edges reach them: their exception local is only set on those edges.
     #[cfg(feature = "master")]
     pub fn finish_landing_pads(&self) {
         #[cfg(debug_assertions)]
         {
-            let normal_edge_targets = std::mem::take(&mut *self.normal_edge_targets.borrow_mut());
+            // The handlers in `invoke`'s regions are no block's successor, so this walk sees every
+            // other edge, including those of the blocks cg_gcc adds itself.
             let landing_pads = self.landing_pads.borrow();
             let catch_pads = self.catch_pads.borrow();
-            let reached_normally = landing_pads
-                .keys()
-                .chain(catch_pads.keys())
-                .any(|block| normal_edge_targets.contains(block));
-            assert!(!reached_normally, "a normal edge reaches a landing pad");
+            let mut pending = std::mem::take(&mut *self.codegen_blocks.borrow_mut());
+            let mut visited: FxHashSet<Block<'gcc>> = pending.iter().copied().collect();
+            while let Some(block) = pending.pop() {
+                for successor in block.get_successors() {
+                    assert!(
+                        !landing_pads.contains_key(&successor)
+                            && !catch_pads.contains_key(&successor),
+                        "a normal edge reaches a landing pad",
+                    );
+                    if visited.insert(successor) {
+                        pending.push(successor);
+                    }
+                }
+            }
+            self.terminate_pads.borrow_mut().clear();
         }
         self.landing_pads.borrow_mut().clear();
         self.catch_pads.borrow_mut().clear();

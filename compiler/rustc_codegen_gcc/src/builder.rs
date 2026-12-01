@@ -71,12 +71,6 @@ impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
         handler.add_assignment(self.location, exception, eh_pointer);
     }
 
-    /// Record a normal edge to `target`, so `finish_landing_pads` can check it is no landing pad.
-    fn record_normal_edge(&self, _target: Block<'gcc>) {
-        #[cfg(all(feature = "master", debug_assertions))]
-        self.cx.normal_edge_targets.borrow_mut().insert(_target);
-    }
-
     fn next_value_counter(&self) -> u64 {
         self.value_counter.set(self.value_counter.get() + 1);
         self.value_counter.get()
@@ -559,13 +553,17 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         self.block
     }
 
-    fn append_block(_: &'a CodegenCx<'gcc, 'tcx>, func: Function<'gcc>, name: &str) -> Block<'gcc> {
-        func.new_block(name)
+    fn append_block(
+        cx: &'a CodegenCx<'gcc, 'tcx>,
+        func: Function<'gcc>,
+        name: &str,
+    ) -> Block<'gcc> {
+        cx.new_codegen_block(func, name)
     }
 
     fn append_sibling_block(&mut self, name: &str) -> Block<'gcc> {
         let func = self.current_func();
-        func.new_block(name)
+        self.cx.new_codegen_block(func, name)
     }
 
     fn switch_to_block(&mut self, block: Self::BasicBlock) {
@@ -605,13 +603,10 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     }
 
     fn br(&mut self, dest: Block<'gcc>) {
-        self.record_normal_edge(dest);
         self.llbb().end_with_jump(self.location, dest)
     }
 
     fn cond_br(&mut self, cond: RValue<'gcc>, then_block: Block<'gcc>, else_block: Block<'gcc>) {
-        self.record_normal_edge(then_block);
-        self.record_normal_edge(else_block);
         self.llbb().end_with_conditional(self.location, cond, then_block, else_block)
     }
 
@@ -621,8 +616,6 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         default_block: Block<'gcc>,
         cases: impl ExactSizeIterator<Item = (u128, Block<'gcc>)>,
     ) {
-        self.record_normal_edge(default_block);
-
         // A switch with no cases is equivalent to an unconditional jump to the
         // default block. Such a `SwitchInt` (one with only an `otherwise` target)
         // is normally simplified into a `goto`, but `-Z mir-preserve-ub` keeps it,
@@ -644,7 +637,6 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         // This *may* be slower than a native switch, but a slow working solution is better than none at all.
         if typ.is_i128(self) || typ.is_u128(self) {
             for (on_val, dest) in cases {
-                self.record_normal_edge(dest);
                 let on_val = self.const_uint_big(typ, on_val);
                 let is_case =
                     self.context.new_comparison(self.location, ComparisonOp::Equals, value, on_val);
@@ -655,7 +647,6 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             self.block.end_with_jump(self.location, default_block);
         } else {
             for (on_val, dest) in cases {
-                self.record_normal_edge(dest);
                 let on_val = self.const_uint_big(typ, on_val);
                 gcc_cases.push(self.context.new_case(on_val, on_val, dest));
             }
@@ -691,7 +682,6 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
         try_block.add_assignment(self.location, return_value, call);
 
-        self.record_normal_edge(then);
         try_block.end_with_jump(self.location, then);
 
         // Handlers only record the exception and jump to the landing pad, so every invoke
@@ -707,6 +697,13 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
             let catch_region = current_func.new_region(self.location);
             let handler = catch_region.new_block("catch");
             let catch_exception = self.cx.catch_pads.borrow().get(&catch).copied();
+            // `rustc_codegen_ssa` fills a landing pad before the first `invoke` unwinding to it, so
+            // anything else here is a catch or a terminate block.
+            #[cfg(debug_assertions)]
+            assert!(
+                catch_exception.is_some() || self.cx.terminate_pads.borrow().contains(&catch),
+                "`invoke` unwinds to a block that is not a landing pad, catch or terminate block",
+            );
             if let Some(exception) = catch_exception {
                 self.store_exception_pointer(handler, exception);
             }
@@ -1698,6 +1695,8 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
     fn filter_landing_pad(&mut self, pers_fn: Function<'gcc>) {
         self.set_personality_fn(pers_fn);
+        #[cfg(all(feature = "master", debug_assertions))]
+        self.cx.terminate_pads.borrow_mut().insert(self.block);
     }
 
     #[cfg(feature = "master")]
