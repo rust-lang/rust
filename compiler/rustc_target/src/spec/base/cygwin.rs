@@ -46,6 +46,6 @@ pub(crate) fn opts() -> TargetOptions {
         supported_split_debuginfo: Cow::Borrowed(&[SplitDebuginfo::Off]),
         tls_model: TlsModel::Emulated,
         has_thread_local: true,
-        ..Default::default()
+        ..
     }
 }
