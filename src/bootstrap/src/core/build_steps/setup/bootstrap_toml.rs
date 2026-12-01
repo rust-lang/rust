@@ -156,14 +156,21 @@ fn setup_bootstrap_toml(path: &Path, profile: Profile, deny_warnings: bool, conf
     }
 
     let latest_change_id = CONFIG_CHANGE_HISTORY.last().unwrap().change_id;
-    let rust_section = if deny_warnings { "" } else { "\n[rust]\ndeny-warnings = false\n" };
+    let rust_section = if deny_warnings {
+        ""
+    } else {
+        r"
+[rust]
+deny-warnings = false
+"
+    };
 
     let settings = format!(
-        "# See bootstrap.example.toml for documentation of available options\n\
-         #\n\
-         profile = \"{profile}\"  # Includes one of the default files in {PROFILE_DIR}\n\
-         change-id = {latest_change_id}\n\
-         {rust_section}"
+        r#"# See bootstrap.example.toml for documentation of available options
+#
+profile = "{profile}"  # Includes one of the default files in {PROFILE_DIR}
+change-id = {latest_change_id}
+{rust_section}"#
     );
 
     t!(fs::write(path, settings));
