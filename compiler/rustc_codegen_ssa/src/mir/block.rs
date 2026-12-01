@@ -1069,7 +1069,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                                         layout: result_layout,
                                         move_annotation: None,
                                     };
-                                    self.overwrite_local(local, LocalRef::Operand(op));
+                                    self.define_local(local, op);
                                     self.debug_introduce_local(bx, local);
                                 }
                                 (Some(place_val), None) => {
@@ -1099,7 +1099,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                                         layout: result_layout,
                                         move_annotation: None,
                                     };
-                                    self.overwrite_local(local, LocalRef::Operand(op));
+                                    self.define_local(local, op);
                                 }
                                 return if let Some(target) = target {
                                     // Emit a branch to the target (if there is one) to make sure it
@@ -2526,7 +2526,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 if retags_enabled {
                     op = self.codegen_retag_operand(bx, op, false);
                 }
-                self.overwrite_local(index, LocalRef::Operand(op));
+                self.define_local(index, op);
                 self.debug_introduce_local(bx, index);
             }
             DirectOperand(index) => {
@@ -2544,7 +2544,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 if retags_enabled {
                     op = self.codegen_retag_operand(bx, op, false);
                 }
-                self.overwrite_local(index, LocalRef::Operand(op));
+                self.define_local(index, op);
                 self.debug_introduce_local(bx, index);
             }
         }
