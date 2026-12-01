@@ -1,6 +1,7 @@
 // This test ensures that the `cfg_attr` cfg predicates are correctly kept to be used
 // by the `doc_cfg` feature.
 
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![crate_name = "foo"]
 #![feature(doc_cfg)]
 
