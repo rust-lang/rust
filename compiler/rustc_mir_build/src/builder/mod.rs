@@ -27,6 +27,7 @@ use rustc_apfloat::ieee::{Double, Half, Quad, Single};
 use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::sorted_map::SortedIndexMultiMap;
+use rustc_data_structures::thin_vec::{ThinVec, thin_vec};
 use rustc_errors::ErrorGuaranteed;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::LocalDefId;
@@ -394,11 +395,11 @@ impl LocalsForNode {
 
 #[derive(Debug, Clone)]
 pub(crate) struct UnterminatedBlockData<'tcx> {
-    statements: Vec<Statement<'tcx>>,
+    statements: ThinVec<Statement<'tcx>>,
     is_cleanup: bool,
 }
 impl<'tcx> UnterminatedBlockData<'tcx> {
-    fn new(statements: Vec<Statement<'tcx>>, is_cleanup: bool) -> Self {
+    fn new(statements: ThinVec<Statement<'tcx>>, is_cleanup: bool) -> Self {
         UnterminatedBlockData { statements, is_cleanup }
     }
 }
@@ -414,8 +415,8 @@ mod size_asserts {
     // because it makes the final transition to `IndexVec<BasicBlock, BasicBlockData<'tcx>>`
     // cheaper. If those type layouts differ, we get a perf regression.
     // See benchmarks in https://github.com/rust-lang/rust/pull/165611 for more info.
-    static_assert_size!(BasicBlockData<'_>, 136);
-    static_assert_size!(CFGBlock<'_>, 136);
+    static_assert_size!(BasicBlockData<'_>, 120);
+    static_assert_size!(CFGBlock<'_>, 120);
 }
 
 #[derive(Debug, Clone)]
@@ -868,7 +869,7 @@ fn mir_for_direct_const<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> Body<'tc
     let statement_kind = StatementKind::Assign(Box::new((Place::return_place(), rvalue)));
     let statement = Statement::new(source_info, statement_kind);
     let terminator = Terminator { source_info, kind: TerminatorKind::Return };
-    let block = BasicBlockData::new_stmts(vec![statement], terminator, false);
+    let block = BasicBlockData::new_stmts(thin_vec![statement], terminator, false);
     let basic_blocks = IndexVec::from_elem_n(block, 1);
 
     Body::new(
@@ -983,14 +984,6 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             None,
         );
         body.coverage_early_info = self.coverage_info.map(|b| b.into_done());
-
-        let writer = pretty::MirWriter::new(self.tcx);
-        for (index, block) in body.basic_blocks.iter().enumerate() {
-            if block.terminator.is_none() {
-                writer.write_mir_fn(&body, &mut std::io::stdout()).unwrap();
-                span_bug!(self.fn_span, "no terminator on block {:?}", index);
-            }
-        }
 
         body
     }

@@ -624,8 +624,44 @@ impl<T, E> Result<T, E> {
         E: [const] Destruct,
     {
         match self {
-            Err(_) => false,
             Ok(x) => f(x),
+            Err(_) => false,
+        }
+    }
+
+    /// Returns `true` if the result is [`Ok`], or it is [`Err`] and the error value inside of it
+    /// matches a predicate.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// #![feature(is_ok_err_or)]
+    /// let x: Result<u32, &str> = Ok(2);
+    /// assert_eq!(x.is_ok_or(|err| err.contains("i")), true);
+    ///
+    /// let x: Result<u32, &str> = Err("not found");
+    /// assert_eq!(x.is_ok_or(|err| err.contains("i")), false);
+    ///
+    /// let x: Result<u32, &str> = Err("denied");
+    /// assert_eq!(x.is_ok_or(|err| err.contains("i")), true);
+    ///
+    /// let x: Result<u32, String> = Err("ownership".to_string());
+    /// assert_eq!(x.as_ref().is_ok_or(|err| err.contains("i")), true);
+    /// println!("still alive {:?}", x);
+    /// ```
+    #[must_use]
+    #[inline]
+    #[unstable(feature = "is_ok_err_or", issue = "166740")]
+    #[rustc_const_unstable(feature = "const_result_trait_fn", issue = "144211")]
+    pub const fn is_ok_or<F>(self, f: F) -> bool
+    where
+        F: [const] FnOnce(E) -> bool + [const] Destruct,
+        T: [const] Destruct,
+        E: [const] Destruct,
+    {
+        match self {
+            Ok(_) => true,
+            Err(e) => f(e),
         }
     }
 
@@ -656,16 +692,16 @@ impl<T, E> Result<T, E> {
     /// use std::io::{Error, ErrorKind};
     ///
     /// let x: Result<u32, Error> = Err(Error::new(ErrorKind::NotFound, "!"));
-    /// assert_eq!(x.is_err_and(|x| x.kind() == ErrorKind::NotFound), true);
+    /// assert_eq!(x.is_err_and(|err| err.kind() == ErrorKind::NotFound), true);
     ///
     /// let x: Result<u32, Error> = Err(Error::new(ErrorKind::PermissionDenied, "!"));
-    /// assert_eq!(x.is_err_and(|x| x.kind() == ErrorKind::NotFound), false);
+    /// assert_eq!(x.is_err_and(|err| err.kind() == ErrorKind::NotFound), false);
     ///
     /// let x: Result<u32, Error> = Ok(123);
-    /// assert_eq!(x.is_err_and(|x| x.kind() == ErrorKind::NotFound), false);
+    /// assert_eq!(x.is_err_and(|err| err.kind() == ErrorKind::NotFound), false);
     ///
     /// let x: Result<u32, String> = Err("ownership".to_string());
-    /// assert_eq!(x.as_ref().is_err_and(|x| x.len() > 1), true);
+    /// assert_eq!(x.as_ref().is_err_and(|err| err.len() > 1), true);
     /// println!("still alive {:?}", x);
     /// ```
     #[must_use]
@@ -681,6 +717,42 @@ impl<T, E> Result<T, E> {
         match self {
             Ok(_) => false,
             Err(e) => f(e),
+        }
+    }
+
+    /// Returns `true` if the result is [`Err`], or it is [`Ok`] and the value inside of it
+    /// matches a predicate.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// #![feature(is_ok_err_or)]
+    /// let x: Result<u32, &str> = Ok(2);
+    /// assert_eq!(x.is_err_or(|x| x > 2), false);
+    ///
+    /// let x: Result<u32, &str> = Ok(10);
+    /// assert_eq!(x.is_err_or(|x| x > 2), true);
+    ///
+    /// let x: Result<u32, &str> = Err("max");
+    /// assert_eq!(x.is_err_or(|x| x > 2), true);
+    ///
+    /// let x: Result<u32, String> = Err("ownership".to_string());
+    /// assert_eq!(x.as_ref().is_err_or(|x| *x > 2), true);
+    /// println!("still alive {:?}", x);
+    /// ```
+    #[must_use]
+    #[inline]
+    #[unstable(feature = "is_ok_err_or", issue = "166740")]
+    #[rustc_const_unstable(feature = "const_result_trait_fn", issue = "144211")]
+    pub const fn is_err_or<F>(self, f: F) -> bool
+    where
+        F: [const] FnOnce(T) -> bool + [const] Destruct,
+        T: [const] Destruct,
+        E: [const] Destruct,
+    {
+        match self {
+            Ok(x) => f(x),
+            Err(_) => true,
         }
     }
 

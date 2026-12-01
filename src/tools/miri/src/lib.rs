@@ -9,6 +9,8 @@
     feature(abort_unwind)
 )]
 #![cfg_attr(windows, feature(windows_by_handle))]
+#![cfg_attr(unix, feature(unix_mkfifo))]
+#![cfg_attr(not(bootstrap), feature(open_options_nofollow))]
 #![feature(array_try_from_fn)]
 #![feature(clamp_to)]
 #![feature(rustc_private)]
@@ -24,6 +26,7 @@
 #![feature(io_error_input_output_error)]
 #![feature(io_error_too_many_open_files)]
 #![feature(seek_stream_len)]
+#![feature(set_permissions_nofollow)]
 #![feature(variant_count)]
 #![feature(yeet_expr)]
 #![feature(pointer_is_aligned_to)]
