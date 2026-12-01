@@ -696,4 +696,9 @@ pub const CONFIG_CHANGE_HISTORY: &[ChangeInfo] = &[
         severity: ChangeSeverity::Info,
         summary: "The `rustc_perf_path` config option was moved from the `[build]` table to the new `[perf]` table.",
     },
+    ChangeInfo {
+        change_id: 166819,
+        severity: ChangeSeverity::Info,
+        summary: "`llvm.build-config` now also applies to LLD.",
+    },
 ];
