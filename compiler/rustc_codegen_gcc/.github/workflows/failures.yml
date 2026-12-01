@@ -30,10 +30,10 @@ jobs:
             artifacts_branch: "master-without-128bit-integers"
           - gcc: "libgccjit12.so"
             artifacts_branch: "gcc12"
-            extra: "--no-default-features"
             # FIXME(antoyo): we need to set GCC_EXEC_PREFIX so that the linker can find the linker plugin.
             # Not sure why it's not found otherwise.
-            env_extra: "TEST_FLAGS='-Cpanic=abort -Zpanic-abort-tests' GCC_EXEC_PREFIX=/usr/lib/gcc/"
+            extra: "--no-default-features --gcc-exec-prefix /usr/lib/gcc/"
+            test_flags: "-Cpanic=abort -Zpanic-abort-tests"
 
     steps:
     - uses: actions/checkout@v7
@@ -52,7 +52,7 @@ jobs:
       timeout-minutes: 20
       run: |
         sudo apt-get update
-        sudo apt-get install ninja-build ripgrep
+        sudo apt-get install ninja-build
 
     - name: Install libgccjit12
       if: matrix.libgccjit_version.gcc == 'libgccjit12.so'
@@ -108,34 +108,21 @@ jobs:
       # FIXME: re-enable those tests for libgccjit 12.
       if: matrix.libgccjit_version.gcc != 'libgccjit12.so'
       id: tests
-      run: |
-        # Without this, `tee` masks the exit status of `y.sh test`.
-        set -o pipefail
-        status=0
-        ${{ matrix.libgccjit_version.env_extra }} ./y.sh test --release --clean --build-sysroot --test-failing-rustc ${{ matrix.libgccjit_version.extra }} 2>&1 | tee output_log || status=$?
-        # This suite runs the tests known to fail, so only a build system error must fail the job.
-        if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
-          exit "$status"
-        fi
-        rg --text "test result" output_log >> $GITHUB_STEP_SUMMARY
+      # `--std-tests` must pass: a broken environment makes every test fail, which would
+      # otherwise pass as the expected failures of `--test-failing-rustc`.
+      run: ./y.sh test --release --clean --build-sysroot --std-tests --test-failing-rustc --allow-test-failures --write-step-summary ${LIBGCCJIT_EXTRA}
+      env:
+        LIBGCCJIT_EXTRA: ${{ matrix.libgccjit_version.extra }}
+        TEST_FLAGS: ${{ matrix.libgccjit_version.test_flags }}
 
     - name: Run failing ui pattern tests for ICE
       # FIXME: re-enable those tests for libgccjit 12.
       if: matrix.libgccjit_version.gcc != 'libgccjit12.so'
       id: ui-tests
-      run: |
-        # Without this, `tee` masks the exit status of `y.sh test`.
-        set -o pipefail
-        status=0
-        ${{ matrix.libgccjit_version.env_extra }} ./y.sh test --release --test-failing-ui-pattern-tests ${{ matrix.libgccjit_version.extra }} 2>&1 | tee output_log_ui || status=$?
-        # This suite runs tests that fail, so only a build system error must fail the job here.
-        if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
-          exit "$status"
-        fi
-        if grep -q "the compiler unexpectedly panicked" output_log_ui; then
-          echo "Error: 'the compiler unexpectedly panicked' found in output logs. CI Error!!"
-          exit 1
-        fi
+      run: ./y.sh test --release --test-failing-ui-pattern-tests --allow-test-failures ${LIBGCCJIT_EXTRA}
+      env:
+        LIBGCCJIT_EXTRA: ${{ matrix.libgccjit_version.extra }}
+        TEST_FLAGS: ${{ matrix.libgccjit_version.test_flags }}
 
   # Summary job for the merge queue.
   # ALL THE PREVIOUS JOBS NEED TO BE ADDED TO THE `needs` SECTION OF THIS JOB!

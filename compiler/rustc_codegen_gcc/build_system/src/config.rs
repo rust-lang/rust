@@ -132,6 +132,8 @@ pub struct ConfigInfo {
     pub cg_backend_path: String,
     pub sysroot_path: String,
     pub gcc_path: Option<String>,
+    /// Exported as `GCC_EXEC_PREFIX` to the commands run with the environment built by `setup`.
+    pub gcc_exec_prefix: Option<String>,
     config_file: Option<String>,
     // This is used in particular in rust compiler bootstrap because it doesn't run at the root
     // of the `cg_gcc` folder, making it complicated for us to get access to local files we need
@@ -178,6 +180,9 @@ impl ConfigInfo {
             })
             .with_arg("--gcc-path", "Location of the GCC root folder", |obj, arg| {
                 obj.gcc_path = Some(arg);
+            })
+            .with_arg("--gcc-exec-prefix", "Set `GCC_EXEC_PREFIX` for the commands run by the build system", |obj, arg| {
+                obj.gcc_exec_prefix = Some(arg);
             })
             .with_arg("--cg_gcc-path", "Location of the rustc_codegen_gcc root folder (used when ran from another directory)", |obj, arg| {
                 obj.cg_gcc_path = Some(arg.into());
@@ -339,6 +344,9 @@ impl ConfigInfo {
             String::new()
         };
         env.insert("GCC_PATH".to_string(), gcc_path.clone());
+        if let Some(gcc_exec_prefix) = &self.gcc_exec_prefix {
+            env.insert("GCC_EXEC_PREFIX".to_string(), gcc_exec_prefix.clone());
+        }
 
         if self.cargo_target_dir.is_empty() {
             match env.get("CARGO_TARGET_DIR").filter(|dir| !dir.is_empty()) {
@@ -533,4 +541,43 @@ to `download-gccjit = false` and set `gcc-path` to the appropriate directory."
         );
     }
     ret
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::CliParsing;
+
+    fn parse_config_arguments(arguments: &[&str]) -> Result<ConfigInfo, String> {
+        match ConfigInfo::args()
+            .parse_args(arguments.iter().map(|argument| argument.to_string()))?
+        {
+            CliParsing::Parsed(config) => Ok(config),
+            CliParsing::HelpDisplayed => panic!("`--help` was not passed"),
+        }
+    }
+
+    #[test]
+    fn test_parse_gcc_exec_prefix() {
+        let config = parse_config_arguments(&["--gcc-exec-prefix", "/usr/lib/gcc/"]).unwrap();
+        assert_eq!(config.gcc_exec_prefix.as_deref(), Some("/usr/lib/gcc/"));
+        assert_eq!(parse_config_arguments(&[]).unwrap().gcc_exec_prefix, None);
+
+        // An empty prefix breaks GCC, so it is rejected like a missing one.
+        assert!(parse_config_arguments(&["--gcc-exec-prefix"]).is_err());
+        assert!(parse_config_arguments(&["--gcc-exec-prefix", ""]).is_err());
+    }
+
+    #[test]
+    fn test_setup_exports_gcc_exec_prefix() {
+        let mut config = parse_config_arguments(&["--gcc-exec-prefix", "/usr/lib/gcc/"]).unwrap();
+        let mut env = HashMap::new();
+        config.setup(&mut env, true, false).unwrap();
+        assert_eq!(env.get("GCC_EXEC_PREFIX").map(String::as_str), Some("/usr/lib/gcc/"));
+
+        let mut config = ConfigInfo::default();
+        let mut env = HashMap::from([("GCC_EXEC_PREFIX".to_string(), "/inherited/".to_string())]);
+        config.setup(&mut env, true, false).unwrap();
+        assert_eq!(env.get("GCC_EXEC_PREFIX").map(String::as_str), Some("/inherited/"));
+    }
 }
