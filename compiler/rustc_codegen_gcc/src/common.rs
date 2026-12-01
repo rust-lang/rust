@@ -525,20 +525,7 @@ impl<'gcc, 'tcx> TypeReflection<'gcc, 'tcx> for Type<'gcc> {
     }
 
     fn is_vector(&self) -> bool {
-        let mut typ = *self;
-        loop {
-            if typ.dyncast_vector().is_some() {
-                return true;
-            }
-
-            let old_type = typ;
-            typ = typ.unqualified();
-            if old_type == typ {
-                break;
-            }
-        }
-
-        false
+        self.fully_unqualified().dyncast_vector().is_some()
     }
 
     fn fully_unqualified(&self) -> Type<'gcc> {
