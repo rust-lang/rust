@@ -371,6 +371,7 @@ fn rustfmt_emits_error_on_line_overflow_true() {
 fn dont_emit_ICE() {
     let file_args_pairs = [
         ("tests/target/cfg_if/bare-if-ice-5413.rs", vec![]),
+        ("tests/target/crash-on-enum-generics/issue_6052.rs", vec!["--config=error_on_line_overflow=false"]),
         ("tests/target/issue_5728.rs", vec![]),
         ("tests/target/issue_5729.rs", vec![]),
         ("tests/target/issue-5885.rs", vec![]),
