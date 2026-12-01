@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver
 #![feature(type_alias_impl_trait)]
 
 type Ty = impl Sized;

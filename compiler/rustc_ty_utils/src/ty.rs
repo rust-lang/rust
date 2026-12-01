@@ -198,21 +198,25 @@ fn param_env(tcx: TyCtxt<'_>, def_id: DefId) -> ty::ParamEnv<'_> {
     }
 
     let local_did = def_id.as_local().unwrap_or(CRATE_DEF_ID);
-    let mode = match def_id.as_local() {
-        Some(local)
-            if matches!(
-                tcx.def_kind(def_id),
-                DefKind::AssocFn
-                    | DefKind::Fn
-                    | DefKind::Static { .. }
-                    | DefKind::Const
-                    | DefKind::AssocConst
-                    | DefKind::AnonConst
-            ) =>
-        {
-            ty::TypingMode::analysis_in_body(tcx, local)
+    let mode = if tcx.next_trait_solver_globally() {
+        match def_id.as_local() {
+            Some(local)
+                if matches!(
+                    tcx.def_kind(def_id),
+                    DefKind::AssocFn
+                        | DefKind::Fn
+                        | DefKind::Static { .. }
+                        | DefKind::Const
+                        | DefKind::AssocConst
+                        | DefKind::AnonConst
+                ) =>
+            {
+                ty::TypingMode::analysis_in_body(tcx, local)
+            }
+            _ => ty::TypingMode::non_body_analysis(),
         }
-        _ => ty::TypingMode::non_body_analysis(),
+    } else {
+        ty::TypingMode::non_body_analysis()
     };
     let cause = traits::ObligationCause::misc(tcx.def_span(def_id), local_did);
     traits::normalize_param_env_or_error(tcx, clauses, cause, mode)

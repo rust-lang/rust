@@ -1,5 +1,5 @@
 error: unable to write clause in its own define scope
-  --> $DIR/define_scope_where_clause.rs:6:1
+  --> $DIR/define_scope_where_clause.rs:7:1
    |
 LL | / fn type_outlives() -> Ty
 LL | | where
@@ -7,7 +7,7 @@ LL | |     Ty: 'static,
    | |________________^
 
 error: unable to write clause in its own define scope
-  --> $DIR/define_scope_where_clause.rs:12:1
+  --> $DIR/define_scope_where_clause.rs:13:1
    |
 LL | / fn trait_bound() -> Ty
 LL | | where

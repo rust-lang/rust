@@ -1,10 +1,10 @@
+//@ compile-flags: -Znext-solver
 #![feature(type_alias_impl_trait)]
 
 pub type Ty<A> = impl Sized + 'static;
 #[define_opaque(Ty)]
-fn defining<A: 'static>(s: A) -> Ty<A> {
+fn defining<A: 'static>(s: A) -> Ty<A> { //~ ERROR: the parameter type `A` may not live long enough
     s
-    //~^ ERROR: the parameter type `A` may not live long enough
 }
 pub fn assert_static<A: 'static>() {}
 

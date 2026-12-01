@@ -482,14 +482,6 @@ error[E0121]: the placeholder `_` is not allowed within types on item signatures
 LL | fn impl_trait() -> impl BadTrait<_> {
    |                                  ^ not allowed in type signatures
 
-error[E0121]: the placeholder `_` is not allowed within types on item signatures for opaque types
-  --> $DIR/typeck_type_placeholder_item.rs:167:34
-   |
-LL | fn impl_trait() -> impl BadTrait<_> {
-   |                                  ^ not allowed in type signatures
-   |
-   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
-
 error[E0121]: the placeholder `_` is not allowed within types on item signatures for type aliases
   --> $DIR/typeck_type_placeholder_item.rs:182:14
    |
@@ -501,14 +493,6 @@ error[E0121]: the placeholder `_` is not allowed within types on item signatures
    |
 LL | type Y = impl Trait<_>;
    |                     ^ not allowed in type signatures
-
-error[E0121]: the placeholder `_` is not allowed within types on item signatures for opaque types
-  --> $DIR/typeck_type_placeholder_item.rs:188:21
-   |
-LL | type Y = impl Trait<_>;
-   |                     ^ not allowed in type signatures
-   |
-   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
 
 error[E0121]: the placeholder `_` is not allowed within types on item signatures for associated types
   --> $DIR/typeck_type_placeholder_item.rs:198:14
@@ -662,6 +646,22 @@ error[E0121]: the placeholder `_` is not allowed within types on item signatures
    |
 LL |     type F: std::ops::Fn(_);
    |                          ^ not allowed in type signatures
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for opaque types
+  --> $DIR/typeck_type_placeholder_item.rs:167:34
+   |
+LL | fn impl_trait() -> impl BadTrait<_> {
+   |                                  ^ not allowed in type signatures
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error[E0121]: the placeholder `_` is not allowed within types on item signatures for opaque types
+  --> $DIR/typeck_type_placeholder_item.rs:188:21
+   |
+LL | type Y = impl Trait<_>;
+   |                     ^ not allowed in type signatures
    |
    = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
 

@@ -1,3 +1,4 @@
+//@ compile-flags: -Znext-solver
 #![feature(type_alias_impl_trait)]
 
 mod test_lifetime_param {
