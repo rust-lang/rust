@@ -8,11 +8,31 @@
 // ```
 #![allow(unused)]
 use super::*;
+use core::num::f16b as bfloat16_t;
 use std::boxed::Box;
 use std::convert::{TryFrom, TryInto};
 use std::sync::LazyLock;
 use std::vec::Vec;
 use stdarch_test::simd_test;
+static BFLOAT16_T_DATA: LazyLock<[bfloat16_t; 128 * 5]> = LazyLock::new(|| {
+    (0..128 * 5)
+        .map(|i| bfloat16_t::from_bits(i as u16))
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("BF16 data incorrectly initialised")
+});
+#[target_feature(enable = "sve,bf16")]
+fn assert_vector_matches_bfloat16_t(
+    vector: svbfloat16_t,
+    expected: svbfloat16_t,
+    defined: svbool_t,
+) {
+    assert_vector_matches_u16(
+        svreinterpret_u16_bf16(vector),
+        svreinterpret_u16_bf16(expected),
+        defined,
+    )
+}
 static F32_DATA: LazyLock<[f32; 64 * 5]> = LazyLock::new(|| {
     (0..64 * 5)
         .map(|i| i as f32)
@@ -2713,4 +2733,1346 @@ unsafe fn test_svldnt1uw_gather_u64base_index_u64_with_svstnt1w_scatter_u64base_
         svindex_u64((1usize).try_into().unwrap(), 1usize.try_into().unwrap()),
         defined,
     );
+}
+#[cfg(not(target_env = "msvc"))]
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svld1q_gather_u64base_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize] {
+        let shift = 0isize;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage = (0..(1usize + 6) * len + 64)
+                .map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200)))
+                .collect::<Vec<_>>();
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let mut addresses = [0u64; 32usize];
+            for block in 0..blocks {
+                addresses[2 * block] =
+                    storage.as_ptr().add(guard + (blocks - 1 - block) * 16) as u64;
+                addresses[2 * block + 1] = storage.as_ptr().add(guard) as u64;
+            }
+            let addresses = svld1_u64(svptrue_b64(), addresses.as_ptr());
+            let loaded = svld1q_gather_u64base_bf16(pg, addresses);
+            let component = 0usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(svptrue_b16(), actual.as_mut_ptr(), loaded);
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+        }
+    }
+}
+#[cfg(not(target_env = "msvc"))]
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svld1q_gather_u64base_index_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage = (0..(1usize + 6) * len + 64)
+                .map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200)))
+                .collect::<Vec<_>>();
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let mut addresses = [0u64; 32usize];
+            for block in 0..blocks {
+                addresses[2 * block] =
+                    storage.as_ptr().add(guard + (blocks - 1 - block) * 16) as u64;
+                addresses[2 * block + 1] = storage.as_ptr().add(guard) as u64;
+            }
+            let addresses = svld1_u64(svptrue_b64(), addresses.as_ptr());
+            let loaded = svld1q_gather_u64base_index_bf16(pg, addresses, displacement as i64);
+            let component = 0usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(svptrue_b16(), actual.as_mut_ptr(), loaded);
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svld1q_gather_u64base_offset_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage = (0..(1usize + 6) * len + 64)
+                .map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200)))
+                .collect::<Vec<_>>();
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let mut addresses = [0u64; 32usize];
+            for block in 0..blocks {
+                addresses[2 * block] =
+                    storage.as_ptr().add(guard + (blocks - 1 - block) * 16) as u64;
+                addresses[2 * block + 1] = storage.as_ptr().add(guard) as u64;
+            }
+            let addresses = svld1_u64(svptrue_b64(), addresses.as_ptr());
+            let loaded =
+                svld1q_gather_u64base_offset_bf16(pg, addresses, (displacement * 2) as i64);
+            let component = 0usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(svptrue_b16(), actual.as_mut_ptr(), loaded);
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svld1q_gather_u64index_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize, 1] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage = (0..(1usize + 6) * len + 64)
+                .map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200)))
+                .collect::<Vec<_>>();
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let mut offsets = [0 as u64; 32usize];
+            for block in 0..blocks {
+                offsets[2 * block] = ((((blocks - 1 - block) * 16) as isize + shift
+                    - (0usize) as isize) as u64)
+                    .wrapping_mul(1isize as u64);
+            }
+            let offsets = svld1_u64(svptrue_b64(), offsets.as_ptr());
+            let loaded = svld1q_gather_u64index_bf16(pg, base, offsets);
+            let component = 0usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(svptrue_b16(), actual.as_mut_ptr(), loaded);
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svld1q_gather_u64offset_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize, 1] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage = (0..(1usize + 6) * len + 64)
+                .map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200)))
+                .collect::<Vec<_>>();
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let mut offsets = [0 as u64; 32usize];
+            for block in 0..blocks {
+                offsets[2 * block] = ((((blocks - 1 - block) * 16) as isize + shift
+                    - (0usize) as isize) as u64)
+                    .wrapping_mul(2isize as u64);
+            }
+            let offsets = svld1_u64(svptrue_b64(), offsets.as_ptr());
+            let loaded = svld1q_gather_u64offset_bf16(pg, base, offsets);
+            let component = 0usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(svptrue_b16(), actual.as_mut_ptr(), loaded);
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svld2q_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage = (0..(2usize + 6) * len + 64)
+                .map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200)))
+                .collect::<Vec<_>>();
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let loaded = svld2q_bf16(pg, base);
+            let component = 0usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget2_bf16::<0i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 2usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 1usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget2_bf16::<1i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 2usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+        }
+    }
+}
+#[cfg(not(target_env = "msvc"))]
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svld2q_vnum_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement * len as isize;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage = (0..(2usize + 6) * len + 64)
+                .map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200)))
+                .collect::<Vec<_>>();
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let loaded = svld2q_vnum_bf16(pg, base, displacement as i64);
+            let component = 0usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget2_bf16::<0i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 2usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 1usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget2_bf16::<1i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 2usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svld3q_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage = (0..(3usize + 6) * len + 64)
+                .map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200)))
+                .collect::<Vec<_>>();
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let loaded = svld3q_bf16(pg, base);
+            let component = 0usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget3_bf16::<0i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 3usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 1usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget3_bf16::<1i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 3usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 2usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget3_bf16::<2i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 3usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+        }
+    }
+}
+#[cfg(not(target_env = "msvc"))]
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svld3q_vnum_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement * len as isize;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage = (0..(3usize + 6) * len + 64)
+                .map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200)))
+                .collect::<Vec<_>>();
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let loaded = svld3q_vnum_bf16(pg, base, displacement as i64);
+            let component = 0usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget3_bf16::<0i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 3usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 1usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget3_bf16::<1i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 3usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 2usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget3_bf16::<2i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 3usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svld4q_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage = (0..(4usize + 6) * len + 64)
+                .map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200)))
+                .collect::<Vec<_>>();
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let loaded = svld4q_bf16(pg, base);
+            let component = 0usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget4_bf16::<0i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 4usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 1usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget4_bf16::<1i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 4usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 2usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget4_bf16::<2i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 4usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 3usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget4_bf16::<3i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 4usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+        }
+    }
+}
+#[cfg(not(target_env = "msvc"))]
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svld4q_vnum_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement * len as isize;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage = (0..(4usize + 6) * len + 64)
+                .map(|i| bfloat16_t::from_bits((i as u16).wrapping_mul(37).wrapping_add(0x1200)))
+                .collect::<Vec<_>>();
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let loaded = svld4q_vnum_bf16(pg, base, displacement as i64);
+            let component = 0usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget4_bf16::<0i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 4usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 1usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget4_bf16::<1i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 4usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 2usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget4_bf16::<2i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 4usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+            let component = 3usize;
+            let mut actual = [bfloat16_t::from_bits(0xffff); 128usize];
+            svst1_bf16(
+                svptrue_b16(),
+                actual.as_mut_ptr(),
+                svget4_bf16::<3i32>(loaded),
+            );
+            for block in 0..blocks {
+                for lane in 0..8usize {
+                    let expected = if block < active {
+                        storage[(guard as isize
+                            + shift
+                            + ((block * 4usize + component) * 8 + lane) as isize)
+                            as usize]
+                            .to_bits()
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        actual[block * 8 + lane].to_bits(),
+                        expected,
+                        "block={block}, lane={lane}, active={active}, displacement={displacement}"
+                    );
+                }
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst1q_scatter_s64index_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (1usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + blocks * 16);
+            let mut offsets = [0 as i64; 32usize];
+            for block in 0..blocks {
+                offsets[2 * block] = ((((blocks - 1 - block) * 16) as isize + shift
+                    - (blocks * 16) as isize) as i64)
+                    .wrapping_mul(1isize as i64);
+            }
+            let offsets = svld1_s64(svptrue_b64(), offsets.as_ptr());
+            let input: Vec<_> = (0..1usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len));
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..1usize {
+                    for lane in 0..8usize {
+                        expected[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst1q_scatter_s64index_bf16(pg, base, offsets, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst1q_scatter_u64index_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize, 1] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (1usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let mut offsets = [0 as u64; 32usize];
+            for block in 0..blocks {
+                offsets[2 * block] = ((((blocks - 1 - block) * 16) as isize + shift
+                    - (0usize) as isize) as u64)
+                    .wrapping_mul(1isize as u64);
+            }
+            let offsets = svld1_u64(svptrue_b64(), offsets.as_ptr());
+            let input: Vec<_> = (0..1usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len));
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..1usize {
+                    for lane in 0..8usize {
+                        expected[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst1q_scatter_u64index_bf16(pg, base, offsets, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst1q_scatter_s64offset_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (1usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + blocks * 16);
+            let mut offsets = [0 as i64; 32usize];
+            for block in 0..blocks {
+                offsets[2 * block] = ((((blocks - 1 - block) * 16) as isize + shift
+                    - (blocks * 16) as isize) as i64)
+                    .wrapping_mul(2isize as i64);
+            }
+            let offsets = svld1_s64(svptrue_b64(), offsets.as_ptr());
+            let input: Vec<_> = (0..1usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len));
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..1usize {
+                    for lane in 0..8usize {
+                        expected[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst1q_scatter_s64offset_bf16(pg, base, offsets, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst1q_scatter_u64offset_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize, 1] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (1usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let mut offsets = [0 as u64; 32usize];
+            for block in 0..blocks {
+                offsets[2 * block] = ((((blocks - 1 - block) * 16) as isize + shift
+                    - (0usize) as isize) as u64)
+                    .wrapping_mul(2isize as u64);
+            }
+            let offsets = svld1_u64(svptrue_b64(), offsets.as_ptr());
+            let input: Vec<_> = (0..1usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len));
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..1usize {
+                    for lane in 0..8usize {
+                        expected[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst1q_scatter_u64offset_bf16(pg, base, offsets, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst1q_scatter_u64base_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize] {
+        let shift = 0isize;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (1usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let mut addresses = [0u64; 32usize];
+            for block in 0..blocks {
+                addresses[2 * block] =
+                    storage.as_ptr().add(guard + (blocks - 1 - block) * 16) as u64;
+                addresses[2 * block + 1] = storage.as_ptr().add(guard) as u64;
+            }
+            let addresses = svld1_u64(svptrue_b64(), addresses.as_ptr());
+            let input: Vec<_> = (0..1usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len));
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..1usize {
+                    for lane in 0..8usize {
+                        expected[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst1q_scatter_u64base_bf16(pg, addresses, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[cfg(not(target_env = "msvc"))]
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst1q_scatter_u64base_index_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (1usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let mut addresses = [0u64; 32usize];
+            for block in 0..blocks {
+                addresses[2 * block] =
+                    storage.as_ptr().add(guard + (blocks - 1 - block) * 16) as u64;
+                addresses[2 * block + 1] = storage.as_ptr().add(guard) as u64;
+            }
+            let addresses = svld1_u64(svptrue_b64(), addresses.as_ptr());
+            let input: Vec<_> = (0..1usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len));
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..1usize {
+                    for lane in 0..8usize {
+                        expected[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst1q_scatter_u64base_index_bf16(pg, addresses, displacement as i64, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst1q_scatter_u64base_offset_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (1usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let mut addresses = [0u64; 32usize];
+            for block in 0..blocks {
+                addresses[2 * block] =
+                    storage.as_ptr().add(guard + (blocks - 1 - block) * 16) as u64;
+                addresses[2 * block + 1] = storage.as_ptr().add(guard) as u64;
+            }
+            let addresses = svld1_u64(svptrue_b64(), addresses.as_ptr());
+            let input: Vec<_> = (0..1usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len));
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..1usize {
+                    for lane in 0..8usize {
+                        expected[((guard + (blocks - 1 - block) * 16) as isize
+                            + shift
+                            + lane as isize) as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst1q_scatter_u64base_offset_bf16(pg, addresses, (displacement * 2) as i64, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst2q_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (2usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let input: Vec<_> = (0..2usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svcreate2_bf16(
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(1usize * len)),
+            );
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..2usize {
+                    for lane in 0..8usize {
+                        expected[(guard as isize
+                            + shift
+                            + ((block * 2usize + component) * 8 + lane) as isize)
+                            as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst2q_bf16(pg, base, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[cfg(not(target_env = "msvc"))]
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst2q_vnum_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement * len as isize;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (2usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let input: Vec<_> = (0..2usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svcreate2_bf16(
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(1usize * len)),
+            );
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..2usize {
+                    for lane in 0..8usize {
+                        expected[(guard as isize
+                            + shift
+                            + ((block * 2usize + component) * 8 + lane) as isize)
+                            as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst2q_vnum_bf16(pg, base, displacement as i64, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst3q_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (3usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let input: Vec<_> = (0..3usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svcreate3_bf16(
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(1usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(2usize * len)),
+            );
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..3usize {
+                    for lane in 0..8usize {
+                        expected[(guard as isize
+                            + shift
+                            + ((block * 3usize + component) * 8 + lane) as isize)
+                            as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst3q_bf16(pg, base, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[cfg(not(target_env = "msvc"))]
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst3q_vnum_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement * len as isize;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (3usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let input: Vec<_> = (0..3usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svcreate3_bf16(
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(1usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(2usize * len)),
+            );
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..3usize {
+                    for lane in 0..8usize {
+                        expected[(guard as isize
+                            + shift
+                            + ((block * 3usize + component) * 8 + lane) as isize)
+                            as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst3q_vnum_bf16(pg, base, displacement as i64, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst4q_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [0isize] {
+        let shift = displacement;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (4usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let input: Vec<_> = (0..4usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svcreate4_bf16(
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(1usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(2usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(3usize * len)),
+            );
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..4usize {
+                    for lane in 0..8usize {
+                        expected[(guard as isize
+                            + shift
+                            + ((block * 4usize + component) * 8 + lane) as isize)
+                            as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst4q_bf16(pg, base, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
+}
+#[cfg(not(target_env = "msvc"))]
+#[simd_test(enable = "sve,sve2,sve2p1,bf16")]
+unsafe fn test_svst4q_vnum_bf16() {
+    let len = svcnth() as usize;
+    let blocks = len / 8;
+    let guard = 2 * len + 16;
+    for displacement in [-1isize, 0, 1] {
+        let shift = displacement * len as isize;
+        for active in 0..=blocks {
+            let pg = svwhilelt_b8_u64(0, (active * 16) as u64);
+            let mut storage =
+                std :: vec ! [bfloat16_t :: from_bits (0xdead) ; (4usize + 6) * len + 64];
+            let base = storage.as_mut_ptr().add(guard + 0usize);
+            let input: Vec<_> = (0..4usize * len)
+                .map(|i| bfloat16_t::from_bits((i + 1) as u16))
+                .collect();
+            let data = svcreate4_bf16(
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(0usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(1usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(2usize * len)),
+                svld1_bf16(svptrue_b16(), input.as_ptr().add(3usize * len)),
+            );
+            let mut expected = storage.clone();
+            for block in 0..active {
+                for component in 0..4usize {
+                    for lane in 0..8usize {
+                        expected[(guard as isize
+                            + shift
+                            + ((block * 4usize + component) * 8 + lane) as isize)
+                            as usize] = input[component * len + block * 8 + lane];
+                    }
+                }
+            }
+            svst4q_vnum_bf16(pg, base, displacement as i64, data);
+            for (i, (actual, expected)) in storage.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    actual.to_bits(),
+                    expected.to_bits(),
+                    "memory element {i}, active={active}, displacement={displacement}"
+                );
+            }
+        }
+    }
 }

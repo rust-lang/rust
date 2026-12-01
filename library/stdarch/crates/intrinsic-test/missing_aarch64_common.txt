@@ -63,6 +63,7 @@ vluti4q_laneq_s16_x2
 vluti4q_laneq_s8
 vluti4q_laneq_u16_x2
 vluti4q_laneq_u8
+svluti2_lane_bf16
 svluti2_lane_s8
 svluti2_lane_s16
 svluti2_lane_s32
@@ -71,6 +72,8 @@ svluti2_lane_u8
 svluti2_lane_u16
 svluti2_lane_u32
 svluti2_lane_u64
+svluti4_lane_bf16
+svluti4_lane_bf16_x2
 svluti4_lane_s8
 svluti4_lane_s16
 svluti4_lane_s16_x2
@@ -187,11 +190,13 @@ svandqv_u16
 svandqv_u32
 svandqv_u64
 svandqv_u8
+svcompact_bf16
 svcompact_s16
 svcompact_s8
 svcompact_u16
 svcompact_u8
 svcvtlt_f64_f32_z
+svcvtnt_bf16_f32_z
 svcvtnt_f32_f64_z
 svcvtxnt_f32_f64_z
 svdup_laneq_f32
@@ -212,6 +217,7 @@ sveorqv_u16
 sveorqv_u32
 sveorqv_u64
 sveorqv_u8
+svexpand_bf16
 svexpand_f32
 svexpand_f64
 svexpand_s16
@@ -264,6 +270,7 @@ svminqv_u16
 svminqv_u32
 svminqv_u64
 svminqv_u8
+svmul_lane_bf16
 svorqv_s16
 svorqv_s32
 svorqv_s64
@@ -326,6 +333,13 @@ svrint64z_f32_z
 svrint64z_f64_m
 svrint64z_f64_x
 svrint64z_f64_z
+svscale_bf16_m
+svscale_bf16_x
+svscale_bf16_z
+svscale_n_bf16_m
+svscale_n_bf16_x
+svscale_n_bf16_z
+svset_neonq_bf16
 svtblq_f32
 svtblq_f64
 svtblq_s16
