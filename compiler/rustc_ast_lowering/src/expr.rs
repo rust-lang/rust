@@ -2148,12 +2148,6 @@ impl<'hir> LoweringContext<'_, 'hir> {
         )
     }
 
-    fn expr_block_empty(&mut self, span: Span) -> &'hir hir::Expr<'hir> {
-        let blk = self.block_all(span, &[], None);
-        let expr = self.expr_block(blk);
-        self.arena.alloc(expr)
-    }
-
     pub(super) fn expr_block(&mut self, b: &'hir hir::Block<'hir>) -> hir::Expr<'hir> {
         self.expr(b.span, hir::ExprKind::Block(b, None))
     }
