@@ -132,6 +132,7 @@ fn file_set_nonblocking() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore)] // Miri does not support opening files with `O_NONBLOCK`
 fn open_options_nonblocking() {
     let tmp_dir = crate::test_helpers::tmpdir();
     let fifo = tmp_dir.path().join("fifo");
