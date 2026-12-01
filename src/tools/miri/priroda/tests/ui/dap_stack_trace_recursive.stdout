@@ -1,0 +1,47 @@
+Content-Length: {CONTENT_LENGTH}
+
+{"seq":1,"type":"response","request_seq":1,"success":true,"command":"initialize","body":{"supportsConfigurationDoneRequest":true,"supportsSingleThreadExecutionRequests":true},"error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":2,"type":"event","event":"initialized"}Content-Length: {CONTENT_LENGTH}
+
+{"seq":3,"type":"response","request_seq":2,"success":true,"command":"launch","error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":4,"type":"response","request_seq":3,"success":true,"command":"setBreakpoints","body":{"breakpoints":[{"verified":true,"source":{"path":"tests/ui/dap_stack_trace_recursive.rs"},"line":5}]},"error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":5,"type":"response","request_seq":4,"success":true,"command":"configurationDone","error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":6,"type":"event","event":"stopped","body":{"reason":"entry","description":null,"threadId":1,"preserveFocusHint":null,"text":null,"allThreadsStopped":true,"hitBreakpointIds":null}}Content-Length: {CONTENT_LENGTH}
+
+{"seq":7,"type":"response","request_seq":5,"success":true,"command":"continue","body":{"allThreadsContinued":true},"error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":8,"type":"event","event":"stopped","body":{"reason":"breakpoint","description":null,"threadId":1,"preserveFocusHint":null,"text":null,"allThreadsStopped":true,"hitBreakpointIds":null}}Content-Length: {CONTENT_LENGTH}
+
+{"seq":9,"type":"response","request_seq":6,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":1,"name":"recur","source":{"name":"dap_stack_trace_recursive.rs","path":"{MANIFEST_DIR}/tests/ui/dap_stack_trace_recursive.rs","sourceReference":0},"line":5,"column":13}],"totalFrames":1},"error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":10,"type":"response","request_seq":7,"success":true,"command":"scopes","body":{"scopes":[{"name":"Locals","presentationHint":"locals","variablesReference":1,"indexedVariables":0,"expensive":false,"source":{"name":"dap_stack_trace_recursive.rs","path":"{MANIFEST_DIR}/tests/ui/dap_stack_trace_recursive.rs","sourceReference":0},"line":5,"column":13}]},"error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":11,"type":"response","request_seq":8,"success":false,"message":"unknown frameId","error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":12,"type":"response","request_seq":9,"success":true,"command":"variables","body":{"variables":[{"name":"_0","value":"<uninit>","type":"()","variablesReference":0},{"name":"depth","value":"0_u8","type":"u8","variablesReference":0},{"name":"_2","value":"true","type":"bool","variablesReference":0},{"name":"_3","value":"<dead>","type":"u8","variablesReference":0},{"name":"leaf","value":"<dead>","type":"i32","variablesReference":0},{"name":"_5","value":"<dead>","type":"()","variablesReference":0},{"name":"_6","value":"<dead>","type":"u8","variablesReference":0},{"name":"_7","value":"<dead>","type":"u8","variablesReference":0},{"name":"_8","value":"<uninit>","type":"(u8, bool)","variablesReference":0}]},"error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":13,"type":"response","request_seq":10,"success":true,"command":"stepOut","error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":14,"type":"event","event":"stopped","body":{"reason":"step","description":null,"threadId":1,"preserveFocusHint":null,"text":null,"allThreadsStopped":true,"hitBreakpointIds":null}}Content-Length: {CONTENT_LENGTH}
+
+{"seq":15,"type":"response","request_seq":11,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":1,"name":"recur","source":{"name":"dap_stack_trace_recursive.rs","path":"{MANIFEST_DIR}/tests/ui/dap_stack_trace_recursive.rs","sourceReference":0},"line":8,"column":24}],"totalFrames":1},"error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":16,"type":"response","request_seq":12,"success":false,"message":"unknown frameId","error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":17,"type":"response","request_seq":13,"success":false,"message":"unknown frameId","error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":18,"type":"response","request_seq":14,"success":true,"command":"stepOut","error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":19,"type":"event","event":"stopped","body":{"reason":"step","description":null,"threadId":1,"preserveFocusHint":null,"text":null,"allThreadsStopped":true,"hitBreakpointIds":null}}Content-Length: {CONTENT_LENGTH}
+
+{"seq":20,"type":"response","request_seq":15,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":1,"name":"recur","source":{"name":"dap_stack_trace_recursive.rs","path":"{MANIFEST_DIR}/tests/ui/dap_stack_trace_recursive.rs","sourceReference":0},"line":8,"column":24}],"totalFrames":1},"error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":21,"type":"response","request_seq":16,"success":false,"message":"unknown frameId","error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":22,"type":"response","request_seq":17,"success":true,"command":"disconnect","error":null}Content-Length: {CONTENT_LENGTH}
+
+{"seq":23,"type":"event","event":"terminated","body":null}
