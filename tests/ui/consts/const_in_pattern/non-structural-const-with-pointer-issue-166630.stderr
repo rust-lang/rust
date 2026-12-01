@@ -1,24 +1,45 @@
-error: function pointers and raw pointers not derived from integers in patterns behave unpredictably and should not be relied upon
+error: constant of non-structural type `TypeId` in a pattern
   --> $DIR/non-structural-const-with-pointer-issue-166630.rs:31:9
    |
 LL | const TYPE_ID: TypeId = TypeId::of::<i32>();
    | --------------------- constant defined here
 ...
 LL |         TYPE_ID => {}
-   |         ^^^^^^^ can't be used in patterns
+   |         ^^^^^^^ constant of non-structural type
    |
-   = note: see https://github.com/rust-lang/rust/issues/70861 for details
+  --> $SRC_DIR/core/src/any.rs:LL:COL
+   |
+   = note: `TypeId` is not usable in patterns
+   |
+   = note: see https://doc.rust-lang.org/stable/std/marker/trait.StructuralPartialEq.html for details
+help: add a condition to the match arm checking for equality
+   |
+LL -         TYPE_ID => {}
+LL +         binding if binding == TYPE_ID => {}
+   |
 
-error: function pointers and raw pointers not derived from integers in patterns behave unpredictably and should not be relied upon
+error: constant of non-structural type `ManualFnPtr` in a pattern
   --> $DIR/non-structural-const-with-pointer-issue-166630.rs:35:9
    |
+LL | struct ManualFnPtr(fn());
+   | ------------------ `ManualFnPtr` must be annotated with `#[derive(PartialEq)]` to be usable in patterns
+...
 LL | const MANUAL: ManualFnPtr = ManualFnPtr(f);
    | ------------------------- constant defined here
 ...
 LL |         MANUAL => {}
-   |         ^^^^^^ can't be used in patterns
+   |         ^^^^^^ constant of non-structural type
    |
-   = note: see https://github.com/rust-lang/rust/issues/70861 for details
+note: the `PartialEq` trait must be derived, manual `impl`s are not sufficient; see https://doc.rust-lang.org/stable/std/marker/trait.StructuralPartialEq.html for details
+  --> $DIR/non-structural-const-with-pointer-issue-166630.rs:13:1
+   |
+LL | impl PartialEq for ManualFnPtr {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: add a condition to the match arm checking for equality
+   |
+LL -         MANUAL => {}
+LL +         binding if binding == MANUAL => {}
+   |
 
 error: function pointers and raw pointers not derived from integers in patterns behave unpredictably and should not be relied upon
   --> $DIR/non-structural-const-with-pointer-issue-166630.rs:39:9
