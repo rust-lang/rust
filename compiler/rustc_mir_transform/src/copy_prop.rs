@@ -117,7 +117,11 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'_, 'tcx> {
         let new_local = self.copy_classes[*local];
         match ctxt {
             // Do not modify the local in storage statements.
-            PlaceContext::NonUse(NonUseContext::StorageLive | NonUseContext::StorageDead) => {}
+            PlaceContext::NonUse(
+                NonUseContext::StorageLive
+                | NonUseContext::StorageDead
+                | NonUseContext::StorageAlloc,
+            ) => {}
             // We access the value.
             _ => *local = new_local,
         }
@@ -167,8 +171,7 @@ struct StorageChecker<'a, 'tcx> {
 
 impl<'a, 'tcx> Visitor<'tcx> for StorageChecker<'a, 'tcx> {
     fn visit_local(&mut self, local: Local, context: PlaceContext, loc: Location) {
-        // StorageAlloc requires the local to be live.
-        if !context.is_use() && context != PlaceContext::NonUse(NonUseContext::StorageAlloc) {
+        if !context.is_use() {
             return;
         }
 

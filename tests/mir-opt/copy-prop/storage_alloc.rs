@@ -6,18 +6,18 @@
 
 use std::intrinsics::mir::*;
 
-// Ensure the copy source's storage lifetime covers the redirected StorageAlloc.
+// StorageAlloc(y) precedes StorageLive(x). When CopyProp replaces y with x,
+// it should ignore StorageAlloc(y) without extending x's storage lifetime.
 // EMIT_MIR storage_alloc.before_source.CopyProp.diff
 #[custom_mir(dialect = "runtime", phase = "post-cleanup")]
 pub fn before_source() -> u8 {
     // CHECK-LABEL: fn before_source(
     // CHECK: bb0: {
-    // CHECK-NOT: StorageLive
-    // CHECK: StorageAlloc([[SOURCE:_[0-9]+]]);
-    // CHECK-NOT: StorageLive
-    // CHECK: [[SOURCE]] = const 42_u8;
-    // CHECK-NOT: StorageDead
-    // CHECK: return;
+    // CHECK-NEXT: StorageLive([[SOURCE:_[0-9]+]]);
+    // CHECK-NEXT: [[SOURCE]] = const 42_u8;
+    // CHECK-NEXT: _0 = Add(copy [[SOURCE]], const 1_u8);
+    // CHECK-NEXT: StorageDead([[SOURCE]]);
+    // CHECK-NEXT: return;
     mir! {
         let x: u8;
         let y: u8;

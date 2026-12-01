@@ -44,7 +44,7 @@ pub fn local() -> MaybeUninit<u8> {
     }
 }
 
-// Allocating a field of the destination must also allocate its uninitialized sibling.
+// Initializing a field of the destination allocates the destination local.
 // EMIT_MIR storage_alloc.field.Inline.diff
 #[custom_mir(dialect = "runtime")]
 pub fn field() -> MaybeUninit<u8> {
