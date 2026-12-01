@@ -3322,9 +3322,9 @@ fn add_order_independent_options(
         {
             cmd.link_args(&["--cpu-features", feat]);
         }
+    } else {
+        cmd.linker_plugin_lto();
     }
-
-    cmd.linker_plugin_lto();
 
     add_library_search_dirs(cmd, sess, self_contained_components, apple_sdk_root.as_deref());
 

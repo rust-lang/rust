@@ -188,7 +188,6 @@ impl Target {
         forward_opt!(default_codegen_units);
         forward_opt!(default_codegen_backend);
         forward!(trap_unreachable);
-        forward!(requires_lto);
         forward!(singlethread);
         forward!(no_builtins);
         forward_opt!(default_visibility);
@@ -382,7 +381,6 @@ impl ToJson for Target {
         target_option_val!(default_codegen_units);
         target_option_val!(default_codegen_backend);
         target_option_val!(trap_unreachable);
-        target_option_val!(requires_lto);
         target_option_val!(singlethread);
         target_option_val!(no_builtins);
         target_option_val!(default_visibility);
@@ -606,7 +604,6 @@ struct TargetSpecJson {
     default_codegen_units: Option<u64>,
     default_codegen_backend: Option<StaticCow<str>>,
     trap_unreachable: Option<bool>,
-    requires_lto: Option<bool>,
     singlethread: Option<bool>,
     no_builtins: Option<bool>,
     default_visibility: Option<SymbolVisibility>,
