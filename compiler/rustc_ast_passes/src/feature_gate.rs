@@ -476,6 +476,7 @@ pub fn check_crate(krate: &ast::Crate, sess: &Session, features: &Features) {
         "you might have meant to write `ref mut` instead"
     );
     gate_all!(mut_restriction, "`mut` restrictions are experimental");
+    gate_all!(pattern_types_syntax, "pattern types as a syntax is experimental");
     gate_all!(pin_ergonomics, "pinned reference syntax is experimental");
     gate_all!(postfix_match, "postfix match is experimental");
     gate_all!(return_type_notation, "return type notation is experimental");
