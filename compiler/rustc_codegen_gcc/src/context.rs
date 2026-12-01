@@ -147,11 +147,11 @@ pub struct CodegenCx<'gcc, 'tcx> {
 
     pub pointee_infos: RefCell<FxHashMap<(Ty<'tcx>, Size), Option<PointeeInfo>>>,
 
-    /// Cleanup landing pads, with the local holding the exception they unwind with, so `invoke`
+    /// Cleanup landing pads, with the variable holding the exception they unwind with, so `invoke`
     /// can tell an unwind edge into a cleanup from a catch/terminate.
     #[cfg(feature = "master")]
     pub landing_pads: RefCell<FxHashMap<Block<'gcc>, LValue<'gcc>>>,
-    /// Catch blocks of `catch_unwind`, with the local their handlers store the exception in.
+    /// Catch blocks of `catch_unwind`, with the variable their handlers store the exception in.
     #[cfg(feature = "master")]
     pub catch_pads: RefCell<FxHashMap<Block<'gcc>, LValue<'gcc>>>,
     /// The blocks `rustc_codegen_ssa` created for the current function, from which
@@ -388,7 +388,10 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         self.context.new_cast(None, function.get_address(None), pointer_type)
     }
 
-    /// Create a block for `rustc_codegen_ssa`.
+    /// Create a block requested by `rustc_codegen_ssa`, through `append_block` and
+    /// `append_sibling_block`; cg_gcc's own helper blocks use `Function::new_block` directly.
+    /// Debug builds remember these blocks: `finish_landing_pads` walks the control flow from them
+    /// to check that no normal edge reaches a landing pad, wherever in cg_gcc the edge was made.
     pub fn new_codegen_block(&self, function: Function<'gcc>, name: &str) -> Block<'gcc> {
         let block = function.new_block(name);
         #[cfg(all(feature = "master", debug_assertions))]
@@ -397,7 +400,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     }
 
     /// Forget the landing pads of the function that was just defined, checking in debug builds
-    /// that only unwind edges reach them: their exception local is only set on those edges.
+    /// that only unwind edges reach them: their exception variable is only set on those edges.
     #[cfg(feature = "master")]
     pub fn finish_landing_pads(&self) {
         #[cfg(debug_assertions)]

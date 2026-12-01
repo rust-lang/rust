@@ -1673,7 +1673,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         self.set_personality_fn(pers_fn);
 
         // Register the landing pad so that a later `invoke` unwinding to it emits a cleanup handler,
-        // which stores the exception in this local, instead of a catch.
+        // which stores the exception in this variable, instead of a catch.
         let exception =
             self.new_temp(self.current_func(), self.location, self.u8_type.make_pointer());
         self.cx.landing_pads.borrow_mut().insert(self.block, exception);
