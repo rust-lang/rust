@@ -1,3 +1,4 @@
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![crate_name = "globuliferous"]
 #![feature(doc_cfg)]
 
