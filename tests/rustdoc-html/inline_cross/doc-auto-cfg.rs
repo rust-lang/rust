@@ -1,4 +1,5 @@
 // Test that `doc(auto_cfg)` works with inlined cross-crate re-exports.
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 //@ compile-flags: --cfg feature="extra" --cfg feature="addon"
 
 #![feature(doc_cfg)]
