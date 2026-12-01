@@ -4,6 +4,7 @@ use cranelift_codegen::CodegenError;
 use cranelift_codegen::ir::UserFuncName;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::ModuleError;
+use rustc_abi::Variants;
 use rustc_ast::InlineAsmOptions;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_codegen_ssa::base::is_call_from_compiler_builtins_to_upstream_monomorphization;
@@ -900,6 +901,17 @@ fn codegen_stmt<'tcx>(fx: &mut FunctionCx<'_, '_, 'tcx>, cur_block: Block, stmt:
                             let variant_dest = lval.downcast_variant(fx, variant_index);
                             (variant_index, variant_dest, active_field_index)
                         }
+                        mir::AggregateKind::Coroutine(..) => {
+                            if let Variants::Multiple { tag_field, .. } = lval.layout().variants {
+                                assert!(
+                                    operands.len() <= tag_field.as_usize(),
+                                    "cannot initialize {} coroutine upvars into outer layout with \
+                                     tag_field {tag_field:?} (missing downcast to UNRESUMED)",
+                                    operands.len(),
+                                );
+                            }
+                            (FIRST_VARIANT, lval, None)
+                        }
                         _ => (FIRST_VARIANT, lval, None),
                     };
                     if active_field_index.is_some() {
@@ -1002,6 +1014,16 @@ pub(crate) fn codegen_place<'tcx>(
                 cplace = cplace.place_transmute_type(fx, fx.monomorphize(ty));
             }
             PlaceElem::Field(field, _ty) => {
+                let layout = cplace.layout();
+                if let ty::Coroutine(..) = layout.ty.kind()
+                    && let Variants::Multiple { tag_field, .. } = layout.variants
+                {
+                    assert!(
+                        field < tag_field,
+                        "outer coroutine field projection {field:?} aliases discriminant \
+                         {tag_field:?} on {cplace:?} (missing downcast to UNRESUMED)",
+                    );
+                }
                 cplace = cplace.place_field(fx, field);
             }
             PlaceElem::Index(local) => {

@@ -375,6 +375,15 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                         "Bad PlaceRef: destructing pointers should use cast/PtrMetadata, \
                          but tried to access field {field:?} of pointer {cg_base:?}",
                     );
+                    if let ty::Coroutine(..) = cg_base.layout.ty.kind()
+                        && let Variants::Multiple { tag_field, .. } = cg_base.layout.variants
+                    {
+                        assert!(
+                            *field < tag_field,
+                            "outer coroutine field projection {field:?} aliases discriminant \
+                             {tag_field:?} on {cg_base:?} (missing downcast to UNRESUMED)",
+                        );
+                    }
                     cg_base.project_field(bx, field.index())
                 }
                 mir::ProjectionElem::OpaqueCast(ty) => {
