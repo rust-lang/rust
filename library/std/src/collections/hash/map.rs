@@ -646,6 +646,13 @@ impl<K, V, S, A: Allocator> HashMap<K, V, S, A> {
     /// An iterator visiting all key-value pairs in arbitrary order.
     /// The iterator element type is `(&'a K, &'a V)`.
     ///
+    /// The order in which the key-value pairs are yielded is unspecified and
+    /// must not be relied upon. In particular, two separate calls to `iter`
+    /// (or to `keys`, `values`, and the other iteration methods) on the same
+    /// map are not guaranteed to visit the elements in the same order, even
+    /// when the map is not modified between the calls. If you require a
+    /// reproducible order, collect the elements and sort them yourself.
+    ///
     /// # Examples
     ///
     /// ```
