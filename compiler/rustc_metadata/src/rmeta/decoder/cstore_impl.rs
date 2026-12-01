@@ -9,6 +9,7 @@ use rustc_hir::def::{CtorKind, DefKind};
 use rustc_hir::def_id::{CrateNum, DefId, DefIdMap, LOCAL_CRATE};
 use rustc_hir::definitions::{DefKey, DefPath, DefPathHash};
 use rustc_middle::arena::ArenaAllocatable;
+use rustc_middle::comptime::ReadFileError;
 use rustc_middle::middle::exported_symbols::ExportedSymbol;
 use rustc_middle::middle::resolve::{AmbigModChild, ModChild};
 use rustc_middle::middle::stability::DeprecationEntry;
@@ -643,13 +644,13 @@ fn provide_extern_comptime(extern_queries: &mut ExternProviders) {
     extern_queries.experimental_comptime_fetch_file = |tcx, (cnum, path)| {
         let cstore = CStore::from_tcx(tcx);
         let crate_data = cstore.get_crate_data(cnum);
-        let data = crate_data
+        crate_data
             .root
             .comptime_files
             .get(&path)
+            .ok_or(ReadFileError::NotInComptimeFilesList)
             .map(|lv| lv.decode(crate_data.blob()))
-            .and_then(|v| v.map(|d| &*tcx.arena.alloc_slice(&d)));
-        Ok(data)
+            .map(|v| v.map(|d| &*tcx.arena.alloc_slice(&d)))
     };
 }
 
