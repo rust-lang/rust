@@ -19,7 +19,7 @@ error[E0733]: recursion in an async block requires boxing
   --> $DIR/ice-issue-146191.rs:9:5
    |
 LL |     async { create_complex_future().await }
-   |     ^^^^^   ----------------------------- recursive call here
+   |     ^^^^^                           ----- recursive call here
    |
    = note: a recursive `async fn` call must introduce indirection such as `Box::pin` to avoid an infinitely sized future
 
