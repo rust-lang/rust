@@ -588,34 +588,35 @@ pub fn show_help_with_indent(mut commands: Vec<(String, &str)>, add_help: bool) 
 mod tests {
     use super::*;
 
+    /// Runs `script` with `sh`, failing instead of blocking forever if the capture never ends.
+    fn capture_within_timeout(script: &str) -> (ExitStatus, Vec<u8>) {
+        let script = script.to_string();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let input: &[&dyn AsRef<OsStr>] = &[&"sh", &"-c", &script];
+            let _ = sender.send(run_command_and_capture_into(input, None, None, io::sink()));
+        });
+        let result = receiver.recv_timeout(std::time::Duration::from_secs(60));
+        result.expect("the capture blocked").unwrap()
+    }
+
     #[test]
     fn test_run_command_and_capture_into() {
-        let (exit_status, captured) = run_command_and_capture_into(
-            &[&"sh", &"-c", &"printf 'out\\377'; printf err >&2; printf more; exit 3"],
-            None,
-            None,
-            io::sink(),
-        )
-        .unwrap();
+        let (exit_status, captured) =
+            capture_within_timeout("printf 'out\\377'; printf err >&2; printf more; exit 3");
         assert_eq!(exit_status.code(), Some(3));
         // Both streams are kept in the order they were written, as bytes since test output is not
         // always UTF-8.
         assert_eq!(captured, b"out\xFFerrmore");
     }
 
-    // More output than a pipe holds, on both streams: a capture that drains one stream at a time,
-    // or never reaches end of file, blocks forever and fails on the timeout.
+    // More output than a pipe holds, on both streams: a capture that drains one stream at a time
+    // blocks forever.
     #[test]
     fn test_run_command_and_capture_into_does_not_block() {
         const SIZE: usize = 1 << 20;
-        let (sender, receiver) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let script = format!("head -c {SIZE} /dev/zero >&2; head -c {SIZE} /dev/zero");
-            let input: &[&dyn AsRef<OsStr>] = &[&"sh", &"-c", &script];
-            let _ = sender.send(run_command_and_capture_into(input, None, None, io::sink()));
-        });
-        let result = receiver.recv_timeout(std::time::Duration::from_secs(60));
-        let (exit_status, captured) = result.expect("the capture blocked").unwrap();
+        let script = format!("head -c {SIZE} /dev/zero >&2; head -c {SIZE} /dev/zero");
+        let (exit_status, captured) = capture_within_timeout(&script);
         assert!(exit_status.success());
         assert_eq!(captured.len(), 2 * SIZE);
     }

@@ -189,6 +189,8 @@ jobs:
 
   build_system:
     runs-on: ubuntu-26.04
+    # Leaves a test time to fail on its own 60-second timeout, while a hang cannot run for 6 hours.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - name: Test build system
