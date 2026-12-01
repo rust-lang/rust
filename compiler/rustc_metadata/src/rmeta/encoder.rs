@@ -1956,12 +1956,13 @@ impl<'tcx> EncodeContext<'tcx> {
 
             debug!("EntryBuilder::encode_mir({:?})", def_id);
             if encode_opt {
-                self.table_writer().optimized_mir(def_id, tcx.optimized_mir(def_id));
+                let mir = tcx.optimized_mir(def_id);
+                self.table_writer().optimized_mir(def_id, mir);
 
                 self.table_writer()
                     .cross_crate_inlinable(def_id, tcx.cross_crate_inlinable(def_id));
 
-                self.table_writer().body_is_nounwind(def_id, tcx.body_is_nounwind(def_id));
+                self.table_writer().body_is_nounwind(def_id, !mir.can_unwind());
 
                 self.table_writer().closure_saved_names_of_captured_variables(
                     def_id,

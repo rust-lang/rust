@@ -222,7 +222,8 @@ impl<'a, 'tcx> TerminatorCodegenHelper<'tcx> {
             unwind = mir::UnwindAction::Unreachable;
         }
 
-        if let Some(instance) = instance
+        if matches!(unwind, mir::UnwindAction::Terminate(_) | mir::UnwindAction::Cleanup(_))
+            && let Some(instance) = instance
             && let ty::InstanceKind::Item(def_id) = instance.def
             && tcx.body_is_nounwind(def_id)
         {
