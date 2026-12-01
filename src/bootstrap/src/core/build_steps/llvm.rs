@@ -715,10 +715,6 @@ impl CommandLineStep for Llvm {
         configure_cmake(builder, target, &mut cfg, true, ldflags, CcFlags::default(), &[]);
         configure_llvm(builder, target, &mut cfg);
 
-        for (key, val) in &builder.config.llvm_build_config {
-            cfg.define(key, val);
-        }
-
         if builder.config.dry_run() {
             return output;
         }
@@ -1160,6 +1156,10 @@ fn configure_llvm(builder: &Builder<'_>, target: TargetSelection, cfg: &mut cmak
 
     if builder.config.llvm_allow_old_toolchain {
         cfg.define("LLVM_TEMPORARILY_ALLOW_OLD_TOOLCHAIN", "YES");
+    }
+
+    for (key, val) in &builder.config.llvm_build_config {
+        cfg.define(key, val);
     }
 }
 
