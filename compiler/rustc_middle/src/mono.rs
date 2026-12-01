@@ -669,7 +669,7 @@ impl<'tcx> CodegenUnitNameBuilder<'tcx> {
     {
         use std::fmt::Write;
 
-        let mut cgu_name = String::with_capacity(64);
+        let mut cgu_name = String::with_capacity(128);
 
         // Start out with the crate name and disambiguator
         let tcx = self.tcx;
