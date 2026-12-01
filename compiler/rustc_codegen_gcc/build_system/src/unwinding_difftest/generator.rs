@@ -1,127 +1,23 @@
 //! Generates random programs that record every step and destructor call, and panic at the step
 //! given as their first argument (none: never panic).
 
-const PRELUDE: &str = r##"#![allow(unused, unused_must_use, irrefutable_let_patterns)]
-use std::cell::Cell;
-use std::hint::black_box;
-use std::panic::{self, AssertUnwindSafe};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+/// The items every program uses: the log, `step` and the types with destructors.
+const PRELUDE: &str = include_str!("program/prelude.rs");
 
-thread_local! {
-    static STEPS: Cell<i64> = const { Cell::new(0) };
-    static PANIC_AT: Cell<i64> = const { Cell::new(-1) };
-}
+/// The program's `main`, which runs the generated `body` in `catch_unwind` and prints the log.
+const MAIN: &str = include_str!("program/main.rs");
 
-// Recording cannot unwind, so that destructors which only record cannot unwind either.
-static LOG: [AtomicU64; 4096] = [const { AtomicU64::new(0) }; 4096];
-static LOG_LENGTH: AtomicUsize = AtomicUsize::new(0);
-static LOG_PRINTED: AtomicUsize = AtomicUsize::new(0);
-
-const STEP: u64 = 1;
-const DROP: u64 = 2;
-const PANICKING_DROP: u64 = 3;
-const CAUGHT: u64 = 4;
-const NOT_CAUGHT: u64 = 5;
-
-fn log(kind: u64, id: u32) {
-    let index = LOG_LENGTH.fetch_add(1, Ordering::Relaxed);
-    if let Some(entry) = LOG.get(index) {
-        entry.store(kind << 32 | id as u64, Ordering::Relaxed);
-    }
-}
-
-fn print_log() {
-    let length = LOG_LENGTH.load(Ordering::Relaxed).min(LOG.len());
-    for index in LOG_PRINTED.swap(length, Ordering::Relaxed)..length {
-        let entry = LOG[index].load(Ordering::Relaxed);
-        let id = entry as u32;
-        match entry >> 32 {
-            STEP => println!("s{id}"),
-            DROP => println!("d{id}"),
-            PANICKING_DROP => println!("pd{id}"),
-            CAUGHT => println!("c{id}:true"),
-            NOT_CAUGHT => println!("c{id}:false"),
-            _ => unreachable!(),
-        }
-    }
-}
-
-fn step(id: u32) {
-    log(STEP, id);
-    let now = STEPS.with(|steps| {
-        steps.set(steps.get() + 1);
-        steps.get()
-    });
-    if now == PANIC_AT.with(Cell::get) {
-        panic!("p{id}");
-    }
-}
-
-struct D(u32);
-
-impl Drop for D {
-    fn drop(&mut self) {
-        log(DROP, self.0);
-    }
-}
-
-/// A destructor that can itself panic, which also unwinds out of drop glue.
-struct P(u32);
-
-impl Drop for P {
-    fn drop(&mut self) {
-        log(PANICKING_DROP, self.0);
-        step(self.0);
-    }
-}
-
-enum E {
-    A(D),
-    B(D, D),
-    C,
-}
-
-struct Fields {
-    first: D,
-    middle: P,
-    last: D,
-}
-
-trait Named {
-    fn name(&self) -> u32;
-}
-
-impl Named for D {
-    fn name(&self) -> u32 {
-        self.0
-    }
-}
-
-fn cond(value: bool) -> bool {
-    black_box(value)
-}
-"##;
-
-const MAIN: &str = r##"
-fn main() {
-    let panic_at = std::env::args().nth(1).map(|argument| argument.parse().unwrap()).unwrap_or(-1);
-    PANIC_AT.with(|cell| cell.set(panic_at));
-    // The log is printed at every panic too, so that it is complete when a panic aborts.
-    panic::set_hook(Box::new(|_| print_log()));
-    let result = panic::catch_unwind(|| body());
-    print_log();
-    if LOG_LENGTH.load(Ordering::Relaxed) > LOG.len() {
-        println!("log overflow");
-    }
-    println!("end:{}", result.is_err());
-    println!("steps:{}", STEPS.with(Cell::get));
-}
-"##;
-
-/// SplitMix64, so that a seed gives the same program on every machine.
+/// A pseudo-random number generator, implemented by hand so that a seed gives the same program on
+/// every machine and with every version of the build system's dependencies.
+///
+/// The algorithm is SplitMix64 (Steele, Lea and Flood, "Fast splittable pseudorandom number
+/// generators", 2014): the state advances by a fixed odd constant, and each output is the state
+/// put through a few xor-shift and multiply rounds that spread every bit over the whole word. It
+/// is fast and statistically good enough for generating test programs, not for cryptography.
 struct Random(u64);
 
 impl Random {
+    /// The next pseudo-random 64-bit number.
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut value = self.0;
@@ -130,23 +26,27 @@ impl Random {
         value ^ (value >> 31)
     }
 
-    /// A number in `low..=high`.
+    /// A number in `low..=high`, both included.
     fn range(&mut self, low: u32, high: u32) -> u32 {
         low + (self.next() % u64::from(high - low + 1)) as u32
     }
 
+    /// An index into a collection of `length` items, so in `0..length`.
     fn index(&mut self, length: usize) -> usize {
         (self.next() % length as u64) as usize
     }
 
+    /// `true` with a probability of `percent` percent, `false` otherwise.
     fn chance(&mut self, percent: u64) -> bool {
         self.next() % 100 < percent
     }
 
+    /// One of `items`, each with the same probability.
     fn choose<T: Copy>(&mut self, items: &[T]) -> T {
         items[self.index(items.len())]
     }
 
+    /// `"true"` or `"false"` with the same probability, as Rust source for a generated condition.
     fn boolean(&mut self) -> &'static str {
         if self.chance(50) { "true" } else { "false" }
     }
@@ -230,6 +130,7 @@ impl Generator {
         Self { random: Random(seed), next_id: 1, helpers: Vec::new(), helper_count: 0 }
     }
 
+    /// The whole program: the prelude, the helper functions, `body` and `main`.
     pub fn program(mut self) -> String {
         let body = self.block(0, &mut Vec::new(), 16);
         let mut parts = vec![PRELUDE.to_string()];
@@ -241,16 +142,19 @@ impl Generator {
         parts.join("\n")
     }
 
+    /// A new id, unique in the program, for a step, a value with a destructor or a name.
     fn fresh(&mut self) -> u32 {
         let value = self.next_id;
         self.next_id += 1;
         value
     }
 
+    /// The inlining attribute of a helper function: always, never, or left to the compiler.
     fn inline_attribute(&mut self) -> &'static str {
         self.random.choose(&["#[inline(never)]", "#[inline(always)]", ""])
     }
 
+    /// An expression building one of the variants of `E`, with zero, one or two destructors.
     fn enum_value(&mut self) -> String {
         match self.random.index(3) {
             0 => format!("E::A(D({}))", self.fresh()),
@@ -259,11 +163,15 @@ impl Generator {
         }
     }
 
+    /// A comma-separated list of `low..=high` values of the type `name` (`D` or `P`), each with
+    /// its own id.
     fn droppers(&mut self, name: &str, low: u32, high: u32) -> String {
         let count = self.random.range(low, high);
         (0..count).map(|_| format!("{name}({})", self.fresh())).collect::<Vec<_>>().join(", ")
     }
 
+    /// The lines of a block of `1..=budget` statements, each maybe followed by a step. `scope` holds
+    /// the variables a statement can move out conditionally.
     fn block(&mut self, depth: u32, scope: &mut Vec<String>, budget: u32) -> Vec<String> {
         let mut lines = Vec::new();
         for _ in 0..self.random.range(1, budget.max(1)) {
@@ -275,6 +183,7 @@ impl Generator {
         lines
     }
 
+    /// The lines of one random statement at nesting depth `depth`.
     fn statement(&mut self, depth: u32, scope: &mut Vec<String>) -> Vec<String> {
         let mut choices = FLAT_STATEMENTS.to_vec();
         if depth < MAXIMUM_NESTING_DEPTH {
@@ -473,6 +382,7 @@ impl Generator {
         }
     }
 
+    /// Add a helper function that takes a value with a destructor as argument, and return its name.
     fn helper(&mut self, depth: u32) -> String {
         self.helper_count += 1;
         let name = format!("h{}", self.helper_count);
@@ -485,6 +395,8 @@ impl Generator {
         name
     }
 
+    /// Add a helper function that may return `Err` early while a guard is alive, as `?` does, and
+    /// return its name.
     fn result_helper(&mut self, depth: u32) -> String {
         self.helper_count += 1;
         let name = format!("r{}", self.helper_count);
@@ -504,6 +416,8 @@ impl Generator {
         name
     }
 
+    /// Add a helper function that may `return` from a nested scope, which drops the values of both
+    /// scopes, and return its name.
     fn early_return_helper(&mut self, depth: u32) -> String {
         self.helper_count += 1;
         let name = format!("e{}", self.helper_count);
@@ -526,6 +440,7 @@ impl Generator {
     }
 }
 
+/// Indent every line by `levels` levels of four spaces.
 fn indent(lines: Vec<String>, levels: usize) -> Vec<String> {
     let prefix = "    ".repeat(levels);
     lines.into_iter().map(|line| format!("{prefix}{line}")).collect()

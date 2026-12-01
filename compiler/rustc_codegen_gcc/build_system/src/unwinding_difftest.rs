@@ -1,5 +1,11 @@
 //! Compares unwinding with the LLVM backend on generated programs.
 //!
+//! cg_gcc lowers Rust's landing pads to GCC's structured EH, and a mistake there is a silent
+//! miscompilation: a skipped or reordered destructor, or a panic that escapes `catch_unwind`. It
+//! only shows for some shapes of code, at some optimization levels, and only when a panic happens
+//! at the right place, which the regular test suites rarely do. This tester panics at every step
+//! of many random programs and compares everything they observe with LLVM.
+//!
 //! Each program is built with LLVM at -Copt-level=0 as the reference and with cg_gcc at
 //! -Copt-level=0 and 3, with and without MIR inlining, then run once per step with a panic at that
 //! step. Every variant must print the same log and exit the same way.

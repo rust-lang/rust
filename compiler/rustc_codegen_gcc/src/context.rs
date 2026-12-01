@@ -158,6 +158,8 @@ pub struct CodegenCx<'gcc, 'tcx> {
     /// exception local of a landing pad is only set on its unwind edges.
     #[cfg(all(feature = "master", debug_assertions))]
     pub normal_edge_targets: RefCell<FxHashSet<Block<'gcc>>>,
+    /// The `_Unwind_Resume` declaration that `unwind_resume` calls through a pointer, declared on
+    /// first use.
     #[cfg(feature = "master")]
     unwind_resume: Cell<Option<Function<'gcc>>>,
     /// The alignment of a u128/i128 type.
