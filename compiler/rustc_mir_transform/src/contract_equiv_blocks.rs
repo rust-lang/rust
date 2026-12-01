@@ -1,4 +1,10 @@
-//! This pass contracts equivalent basic blocks.
+//! Runs if
+//! - mir-opt-level ≥ 2
+//! - debuginfo off
+//!
+//! Placed after GVN.
+//!
+//! Contract equivalent basic blocks under the following rules:
 //!
 //! Exclude the following types of blocks from contracting
 //! - is_cleanup is set (these require more invariants, and are on the cold path anyway).
@@ -7,15 +13,23 @@
 //! - The terminator kind is not one of Goto, Drop (no async), or SwitchInt
 //! - It is unreachable
 //! Furthermore, GPU target or the presence of any sanitizer means the pass rejects the whole body.
+//! The body is left untouched if it has more than 1000 blocks and less than 5% of them would
+//! disappear.
+//! This heuristic avoids invalidating the cfg cache in cases where the number of contractions is
+//! not worth it.
 //!
-//! Two eligible blocks are then considered to be equivalent, if
-//! - Their statement.kind's match.
-//! - Their terminator.kind's match.
-//! - Each successor must dominate both or neither of the blocks
-//! The last rule avoids introducing irreducible control flow
+//! Two eligible blocks are then considered to be equivalent if
+//! - Their statement kinds match (*).
+//! - Their terminator kinds match (*).
+//! - The successors must dominate both or neither of the blocks
+//! The last rule avoids introducing irreducible control flow.
+//! (*) in all cases, we ignore user type annotations and spans.
 //!
-//! Enabled by default at mir_opt_level >= 2 and with debuginfo off
-//! Contracting blocks will destroy debuginfo
+//! When an equivalence class under the above relation contains more than one block, we replace all
+//! but the last block in it by a simple goto jumping to that last block. We chose the last block to
+//! avoid jumps to the start block. The blocks are added in the order they appear in the body to the
+//! equivalence classes, so the last block in a class with more than one block can never be the
+//! start block of the body.
 
 use std::hash::{Hash, Hasher};
 
@@ -126,7 +140,7 @@ impl<'tcx> EquivalenceClasses {
                 }
             }
 
-            let terminator = bb_d.terminator();
+            let terminator = &bb_d.terminator;
             std::mem::discriminant(&terminator.kind).hash(&mut hasher);
 
             for s in terminator.successors() {
@@ -137,9 +151,17 @@ impl<'tcx> EquivalenceClasses {
         }
         equivalence_classes
     }
+    fn num_blocks_removed(&self) -> usize {
+        #[allow(rustc::potential_query_instability)]
+        self.map.values().flatten().map(|c| c.len() - 1).sum()
+    }
 }
 
 fn contract_classes<'tcx>(body: &mut Body<'tcx>, classes: EquivalenceClasses) {
+    if body.basic_blocks.len() > 1000 && classes.num_blocks_removed() * 20 < body.basic_blocks.len()
+    {
+        return;
+    };
     // unstable query results is fine with .all
     #[allow(rustc::potential_query_instability)]
     if classes.map.values().all(|classes| classes.iter().all(|class| class.len() == 1)) {
@@ -158,7 +180,7 @@ fn contract_classes<'tcx>(body: &mut Body<'tcx>, classes: EquivalenceClasses) {
             let last_block_i = *e_class.blocks.last().unwrap(); // Equivalence classes are not empty
             for bb in e_class.blocks.iter().rev().skip(1) {
                 blocks[*bb].statements.clear();
-                blocks[*bb].terminator_mut().kind = TerminatorKind::goto(last_block_i);
+                blocks[*bb].terminator.kind = TerminatorKind::goto(last_block_i);
             }
         }
     }
@@ -181,7 +203,7 @@ fn fit_for_contracting<'tcx>(bb_d: &BasicBlockData<'tcx>) -> bool {
             _ => return false,
         }
     }
-    match bb_d.terminator().kind {
+    match bb_d.terminator.kind {
         TerminatorKind::Goto { .. } => true,
         TerminatorKind::Drop { drop, .. } => !drop.is_some(),
         TerminatorKind::SwitchInt { .. } => true,
@@ -196,17 +218,32 @@ fn are_equivalent<'tcx>(bb1: BasicBlock, bb2: BasicBlock, body: &Body<'tcx>) -> 
         return false;
     }
 
-    if bb1_d.statements.iter().zip(bb2_d.statements.iter()).any(|(s1, s2)| s1.kind != s2.kind) {
+    if bb1_d
+        .statements
+        .iter()
+        .zip(bb2_d.statements.iter())
+        .any(|(s1, s2)| !statements_match(&s1.kind, &s2.kind))
+    {
         return false;
     }
 
-    if bb1_d.terminator().kind != bb2_d.terminator().kind {
+    let bb1_terminator = &bb1_d.terminator;
+    let bb2_terminator = &bb2_d.terminator;
+
+    let terminators_match = match (&bb1_terminator.kind, &bb2_terminator.kind) {
+        (
+            TerminatorKind::SwitchInt { discr: Operand::Constant(c1), targets: targets1 },
+            TerminatorKind::SwitchInt { discr: Operand::Constant(c2), targets: targets2 },
+        ) => c1.const_ == c2.const_ && targets1 == targets2,
+        (tk1, tk2) => tk1 == tk2,
+    };
+    if !terminators_match {
         return false;
     }
 
     let dominators = body.basic_blocks.dominators();
 
-    for s in bb1_d.terminator().successors() {
+    for s in bb1_terminator.successors() {
         // we filter out unreachable blocks earlier, so dominates() cannot panic here
         let s_dom_bb1 = dominators.dominates(s, bb1);
         let s_dom_bb2 = dominators.dominates(s, bb2);
@@ -216,4 +253,76 @@ fn are_equivalent<'tcx>(bb1: BasicBlock, bb2: BasicBlock, body: &Body<'tcx>) -> 
     }
 
     true
+}
+
+fn statements_match<'tcx>(s1: &StatementKind<'tcx>, s2: &StatementKind<'tcx>) -> bool {
+    match (s1, s2) {
+        (StatementKind::Assign(assign1), StatementKind::Assign(assign2)) => {
+            let (place1, rvalue1) = &**assign1;
+            let (place2, rvalue2) = &**assign2;
+            place1 == place2
+                && match (rvalue1, rvalue2) {
+                    (
+                        Rvalue::Use(Operand::Constant(c1), r1),
+                        Rvalue::Use(Operand::Constant(c2), r2),
+                    ) => c1.const_ == c2.const_ && r1 == r2,
+                    (
+                        Rvalue::Repeat(Operand::Constant(c1), co1),
+                        Rvalue::Repeat(Operand::Constant(c2), co2),
+                    ) => c1.const_ == c2.const_ && co1 == co2,
+                    (
+                        Rvalue::Cast(k1, Operand::Constant(c1), ty1),
+                        Rvalue::Cast(k2, Operand::Constant(c2), ty2),
+                    ) => c1.const_ == c2.const_ && k1 == k2 && ty1 == ty2,
+                    (Rvalue::BinaryOp(b1, box1), Rvalue::BinaryOp(b2, box2)) => {
+                        let (lhs1, rhs1) = &**box1;
+                        let (lhs2, rhs2) = &**box2;
+                        let lhs_match = match (lhs1, lhs2) {
+                            (Operand::Constant(c1), Operand::Constant(c2)) => {
+                                c1.const_ == c2.const_
+                            }
+                            _ => lhs1 == lhs2,
+                        };
+                        let rhs_match = match (rhs1, rhs2) {
+                            (Operand::Constant(c1), Operand::Constant(c2)) => {
+                                c1.const_ == c2.const_
+                            }
+                            _ => rhs1 == rhs2,
+                        };
+                        b1 == b2 && lhs_match && rhs_match
+                    }
+                    (
+                        Rvalue::UnaryOp(u1, Operand::Constant(c1)),
+                        Rvalue::UnaryOp(u2, Operand::Constant(c2)),
+                    ) => c1.const_ == c2.const_ && u1 == u2,
+                    (Rvalue::Aggregate(box1, os1), Rvalue::Aggregate(box2, os2)) => {
+                        let agg1 = &**box1;
+                        let agg2 = &**box2;
+                        let len_match = os1.len() == os2.len();
+                        let operands_pw_match =
+                            os1.iter().zip(os2.iter()).all(|(o1, o2)| match (o1, o2) {
+                                (Operand::Constant(c1), Operand::Constant(c2)) => {
+                                    c1.const_ == c2.const_
+                                }
+                                _ => o1 == o2,
+                            });
+                        let aggregates_match = match (agg1, agg2) {
+                            (
+                                AggregateKind::Adt(d1, v1, a1, _, af1),
+                                AggregateKind::Adt(d2, v2, a2, _, af2),
+                            ) => d1 == d2 && v1 == v2 && a1 == a2 && af1 == af2,
+                            _ => agg1 == agg2,
+                        };
+                        len_match && operands_pw_match && aggregates_match
+                    }
+                    (
+                        Rvalue::WrapUnsafeBinder(Operand::Constant(c1), ty1),
+                        Rvalue::WrapUnsafeBinder(Operand::Constant(c2), ty2),
+                    ) => c1.const_ == c2.const_ && ty1 == ty2,
+
+                    _ => s1 == s2,
+                }
+        }
+        _ => s1 == s2,
+    }
 }
