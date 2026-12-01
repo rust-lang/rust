@@ -175,8 +175,8 @@
 //! [`SplitConstructorSet`], we give each `Opaque` constructor a unique id so we can recognize it.
 
 use std::cmp::{self, Ordering, max, min};
-use std::fmt;
 use std::iter::once;
+use std::{fmt, mem};
 
 use indexmap::IndexMap;
 use rustc_apfloat::ieee::{DoubleS, HalfS, IeeeFloat, QuadS, SingleS};
@@ -189,6 +189,8 @@ use self::Constructor::*;
 use self::MaybeInfiniteInt::*;
 use self::SliceKind::*;
 use crate::PatCx;
+
+type FxIndexMap<K, V> = IndexMap<K, V, FxBuildHasher>;
 
 /// Whether we have seen a constructor in the column or not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -1034,25 +1036,25 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
     where
         Cx: 'a,
     {
+        // Constructors seen in the column, along with the rows they've been seen in.
         let mut present: SmallVec<[(_, RowSet); 1]> = SmallVec::new();
         // Empty constructors found missing.
         let mut missing_empty = Vec::new();
         // Nonempty constructors found missing.
         let mut missing = Vec::new();
+
         // Constructors in `ctors`, except wildcards and opaques.
-        let mut seen = Vec::new();
-        // Deref patterns may exist for base types that have other constructors like enums, so only
-        // seeing one can tell us whether to expect one in the column.
-        let mut seen_deref_pats = false;
-        // Opaque patterns can show up at any type.
-        let mut opaques: IndexMap<OpaqueId, RowSet, FxBuildHasher> = IndexMap::default();
+        let mut to_split = Vec::new();
+        // The constructors in `to_split` must all be the same kind.
+        let mut to_split_discriminant = None;
+        // Wildcard constructors in `ctors`.
         let mut wildcard_rows = Vec::new();
+        // Opaque constructors in `ctors`. They can show up at any type so are sorted separately.
+        let mut opaques: FxIndexMap<OpaqueId, RowSet> = FxIndexMap::default();
         for (i, ctor) in ctors.clone() {
-            let ctor = ctor.clone();
-            seen_deref_pats |= matches!(ctor, DerefPattern(..));
             match ctor {
                 Wildcard => wildcard_rows.push(i),
-                Opaque(id) => opaques.entry(id).or_default().push(i),
+                Opaque(id) => opaques.entry(*id).or_default().push(i),
                 Struct
                 | Variant(..)
                 | Ref
@@ -1062,7 +1064,16 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
                 | Constructor::Slice(..)
                 | Constructor::IntRange(..)
                 | Constructor::FloatRange(..)
-                | DerefPattern(..) => seen.push((i, ctor)),
+                | DerefPattern(..) => {
+                    let discr = mem::discriminant(&ctor);
+                    if *to_split_discriminant.get_or_insert(discr) != discr {
+                        let first_ctor = &to_split[0];
+                        return Err(cx.delayed_bug(format_args!(
+                            "Found a `{ctor:?}` constructor in a column with a `{first_ctor:?}`"
+                        )));
+                    }
+                    to_split.push((i, ctor.clone()))
+                }
                 Or | Never | NonExhaustive | Hidden | Missing | PrivateUninhabited => {
                     return Err(
                         cx.bug(format_args!("unexpected constructor `{ctor:?}` in the column"))
@@ -1071,13 +1082,17 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
             }
         }
 
-        let all_seen_rows = || seen.iter().map(|(i, _)| *i).collect();
+        let all_to_split_rows = || to_split.iter().map(|(i, _)| *i).collect();
         match self {
-            // We've already checked there are no other non-wildcard non-opaque constructors.
-            _ if seen_deref_pats => present.push((seen[0].1.clone(), all_seen_rows())),
+            // Deref patterns may exist for base types that have other constructors like enums, so
+            // we can't know whether to expect one in the column just from the type. If we see one
+            // however, we know the column doesn't have anything else.
+            _ if let Some((_, ctor @ DerefPattern(..))) = to_split.first() => {
+                present.push((ctor.clone(), all_to_split_rows()))
+            }
             ConstructorSet::Struct { empty } => {
-                if !seen.is_empty() {
-                    present.push((Struct, all_seen_rows()));
+                if !to_split.is_empty() {
+                    present.push((Struct, all_to_split_rows()));
                 } else if *empty {
                     missing_empty.push(Struct);
                 } else {
@@ -1085,25 +1100,24 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
                 }
             }
             ConstructorSet::Ref => {
-                if !seen.is_empty() {
-                    present.push((Ref, all_seen_rows()));
+                if !to_split.is_empty() {
+                    present.push((Ref, all_to_split_rows()));
                 } else {
                     missing.push(Ref);
                 }
             }
             ConstructorSet::Union => {
-                if !seen.is_empty() {
-                    present.push((UnionField, all_seen_rows()));
+                if !to_split.is_empty() {
+                    present.push((UnionField, all_to_split_rows()));
                 } else {
                     missing.push(UnionField);
                 }
             }
             ConstructorSet::Variants { variants, non_exhaustive } => {
                 let mut seen_map = IndexVec::from_elem(smallvec![], &variants);
-                for (i, ctor) in &seen {
-                    if let Some(variant) = ctor.as_variant() {
-                        seen_map[variant].push(*i);
-                    }
+                for (i, ctor) in &to_split {
+                    let variant = ctor.as_variant().unwrap();
+                    seen_map[variant].push(*i);
                 }
                 let mut skipped_a_hidden_variant = false;
 
@@ -1131,13 +1145,11 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
             ConstructorSet::Bool => {
                 let mut false_rows = smallvec![];
                 let mut true_rows = smallvec![];
-                for (i, ctor) in &seen {
-                    if let Some(b) = ctor.as_bool() {
-                        if b {
-                            true_rows.push(*i);
-                        } else {
-                            false_rows.push(*i);
-                        }
+                for (i, ctor) in &to_split {
+                    if ctor.as_bool().unwrap() {
+                        true_rows.push(*i);
+                    } else {
+                        false_rows.push(*i);
                     }
                 }
                 if !true_rows.is_empty() {
@@ -1152,8 +1164,11 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
                 }
             }
             ConstructorSet::Integers { range_1, range_2 } => {
-                let seen_ranges: Vec<IntRange> =
-                    seen.iter().filter_map(|(_, ctor)| ctor.as_int_range()).copied().collect();
+                let seen_ranges: Vec<IntRange> = to_split
+                    .iter()
+                    .map(|(_, ctor)| ctor.as_int_range().unwrap())
+                    .copied()
+                    .collect();
                 let ranges = range_1.split(seen_ranges.iter().copied()).chain(
                     range_2
                         .map(|range_2| range_2.split(seen_ranges.iter().copied()))
@@ -1164,7 +1179,7 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
                     match presence {
                         Presence::Unseen => missing.push(IntRange(splitted_range)),
                         Presence::Seen => {
-                            let covered_rows = seen
+                            let covered_rows = to_split
                                 .iter()
                                 .filter(|(_, seen_ctor)| {
                                     matches!(seen_ctor, IntRange(seen_range)
@@ -1178,13 +1193,13 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
                 }
             }
             ConstructorSet::Slice { array_len, subtype_is_empty } => {
-                let seen_slices = seen.iter().filter_map(|(_, c)| c.as_slice());
+                let seen_slices = to_split.iter().map(|(_, c)| c.as_slice().unwrap());
                 let base_slice = Slice::new(*array_len, VarLen(0, 0));
                 for (presence, splitted_slice) in base_slice.split(seen_slices) {
                     let ctor = Slice(splitted_slice);
                     match presence {
                         Presence::Seen => {
-                            let covered_rows = seen
+                            let covered_rows = to_split
                                 .iter()
                                 .filter(|(_, seen_ctor)| {
                                     matches!(seen_ctor, Slice(seen_slice)
@@ -1209,9 +1224,9 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
             ConstructorSet::Unlistable => {
                 // Since we can't list constructors, we take the ones in the column. FIXME: this
                 // might list some constructors several times.
-                for (_, ctor) in &seen {
+                for (_, ctor) in &to_split {
                     let covered_rows = match &ctor {
-                        FloatRange(range) => seen
+                        FloatRange(range) => to_split
                             .iter()
                             .filter(|(_, other_ctor)| {
                                 matches!(other_ctor, FloatRange(other_range)
@@ -1221,7 +1236,7 @@ impl<Cx: PatCx> ConstructorSet<Cx> {
                             .collect(),
                         // FIXME Once valtrees are available we can directly use the bytes
                         // in the `Str` variant of the valtree for the comparison here.
-                        Str(val) => seen
+                        Str(val) => to_split
                             .iter()
                             .filter(|(_, other_ctor)| {
                                 matches!(other_ctor, Str(other_val)
