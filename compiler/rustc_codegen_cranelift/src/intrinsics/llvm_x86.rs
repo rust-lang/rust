@@ -482,7 +482,10 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             let val = CValue::by_val_pair(cb_out, c, layout);
             ret.write_cvalue(fx, val);
         }
-        "llvm.x86.sse2.pavg.b" | "llvm.x86.sse2.pavg.w" => {
+        "llvm.x86.sse2.pavg.b"
+        | "llvm.x86.sse2.pavg.w"
+        | "llvm.x86.avx2.pavg.b"
+        | "llvm.x86.avx2.pavg.w" => {
             intrinsic_args!(fx, args => (a, b); intrinsic);
 
             // FIXME use vector instructions when possible

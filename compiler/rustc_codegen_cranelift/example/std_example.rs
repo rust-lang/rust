@@ -263,6 +263,7 @@ unsafe fn test_simd() {
         test_mm_mulhi_epu16();
         if is_x86_feature_detected!("avx2") {
             test_mm256_mulhi_epu16();
+            test_mm256_avg_epu8();
         }
         test_mm_cvtepi8_epi16();
         #[cfg(not(jit))]
@@ -407,6 +408,16 @@ unsafe fn test_mm256_mulhi_epu16() {
     let b = _mm256_set1_epi16(6535);
     let r = _mm256_mulhi_epu16(a, b);
     let e = _mm256_set1_epi16(651);
+    assert_eq_m256i(r, e);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn test_mm256_avg_epu8() {
+    let a = _mm256_set1_epi8(100u8 as i8);
+    let b = _mm256_set1_epi8(201u8 as i8);
+    let r = _mm256_avg_epu8(a, b);
+    let e = _mm256_set1_epi8(151u8 as i8); // (100 + 201 + 1) >> 1
     assert_eq_m256i(r, e);
 }
 
