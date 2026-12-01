@@ -63,11 +63,12 @@ impl Linker {
                     ongoing_codegen,
                     sess,
                     incr_comp_session.as_mut(),
-                    &self.output_filenames,
                     &self.crate_info,
                 ),
             }
         });
+
+        codegen_backend.post_codegen_metrics(sess, &self.output_filenames);
 
         // Backends could raise an error, do not continue if that's the case.
         if let Some(guar) = sess.dcx().has_errors_or_delayed_bugs() {

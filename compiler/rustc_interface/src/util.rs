@@ -485,7 +485,6 @@ impl CodegenBackend for DummyCodegenBackend {
         ongoing_codegen: Box<dyn Any>,
         _sess: &Session,
         _incr_comp_session: Option<&mut IncrCompSession>,
-        _outputs: &OutputFilenames,
         _crate_info: &CrateInfo,
     ) -> CompiledModules {
         *ongoing_codegen.downcast().unwrap()

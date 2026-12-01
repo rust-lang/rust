@@ -260,10 +260,9 @@ impl CodegenBackend for MiriCodegenBackend {
         ongoing_codegen: Box<dyn Any>,
         sess: &Session,
         incr_comp_session: Option<&mut rustc_middle::dep_graph::IncrCompSession>,
-        outputs: &rustc_session::config::OutputFilenames,
         crate_info: &CrateInfo,
     ) -> CompiledModules {
-        self.dummy.join_codegen(ongoing_codegen, sess, incr_comp_session, outputs, crate_info)
+        self.dummy.join_codegen(ongoing_codegen, sess, incr_comp_session, crate_info)
     }
 
     fn link(

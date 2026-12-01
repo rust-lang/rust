@@ -527,6 +527,8 @@ impl TargetDataLayout {
                 [p] if p.starts_with('P') => {
                     dl.instruction_address_space = parse_address_space(&p[1..], "P")?
                 }
+                // Allow "0" as an alignment for the required aggregate alignment.
+                ["a", "0", ..] => {}
                 ["a", a @ ..] => {
                     // This ensures that the required aggregate alignment is 1 byte.
                     parse_align_seq(a, "a", 0)?;
@@ -1192,11 +1194,6 @@ impl Align {
 
     #[inline]
     pub const fn from_bytes(align: u64) -> Result<Align, AlignFromBytesError> {
-        // Treat an alignment of 0 bytes like 1-byte alignment.
-        if align == 0 {
-            return Ok(Align::ONE);
-        }
-
         #[cold]
         const fn not_power_of_2(align: u64) -> AlignFromBytesError {
             AlignFromBytesError::NotPowerOfTwo(align)
@@ -1207,14 +1204,19 @@ impl Align {
             AlignFromBytesError::TooLarge(align)
         }
 
-        let tz = align.trailing_zeros();
-        if align != (1 << tz) {
+        let Some(align) = NonZero::new(align) else {
+            // 0 isn't a power of two.
             return Err(not_power_of_2(align));
+        };
+
+        let tz = align.trailing_zeros();
+        if align.get() != (1 << tz) {
+            return Err(not_power_of_2(align.get()));
         }
 
         let pow2 = tz as u8;
         if pow2 > Self::MAX.pow2 {
-            return Err(too_large(align));
+            return Err(too_large(align.get()));
         }
 
         Ok(Align { pow2 })
