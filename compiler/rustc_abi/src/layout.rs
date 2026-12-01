@@ -413,7 +413,7 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
         F: Deref<Target = &'a LayoutData<FieldIdx, VariantIdx>> + fmt::Debug + Copy,
     {
         let dl = self.cx.data_layout();
-        let mut align = if repr.pack.is_some() { Align::ONE } else { dl.aggregate_align };
+        let mut align = Align::ONE;
         let mut max_repr_align = repr.align;
 
         // If all the non-ZST fields have the same repr and union repr optimizations aren't
@@ -609,7 +609,7 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
     {
         let dl = self.cx.data_layout();
         let pack = repr.pack;
-        let mut align = if pack.is_some() { Align::ONE } else { dl.aggregate_align };
+        let mut align = Align::ONE;
         let mut max_repr_align = repr.align;
         let mut in_memory_order: IndexVec<u32, FieldIdx> = fields.indices().collect();
         let optimize_field_order = !repr.inhibit_struct_field_reordering();

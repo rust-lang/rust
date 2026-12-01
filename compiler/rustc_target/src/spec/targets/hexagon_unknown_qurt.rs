@@ -1,8 +1,31 @@
-use crate::spec::{Arch, Cc, LinkerFlavor, Lld, Os, Target, TargetMetadata, TargetOptions, cvs};
+use crate::spec::{
+    Arch, Cc, LinkerFlavor, Lld, Os, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
+    cvs,
+};
 
 pub(crate) fn target() -> Target {
-    let mut base = TargetOptions::default();
-    base.add_pre_link_args(LinkerFlavor::Gnu(Cc::No, Lld::No), &["-G0"]);
+    let mut options = TargetOptions {
+        os: Os::Qurt,
+        vendor: "unknown".into(),
+        cpu: "hexagonv69".into(),
+        linker: Some("hexagon-clang".into()),
+        linker_flavor: LinkerFlavor::Gnu(Cc::Yes, Lld::No),
+        exe_suffix: ".elf".into(),
+        dynamic_linking: true,
+        executables: true,
+        families: cvs!["unix"],
+        has_thread_local: true,
+        has_rpath: false,
+        crt_static_default: false,
+        crt_static_respected: true,
+        crt_static_allows_dylibs: true,
+        no_default_libraries: false,
+        max_atomic_width: Some(32),
+        features: "-small-data,+hvx-length128b".into(),
+        c_enum_min_bits: Some(8),
+        ..
+    };
+    options.add_pre_link_args(LinkerFlavor::Gnu(Cc::No, Lld::No), &["-G0"]);
 
     Target {
         llvm_target: "hexagon-unknown-elf".into(),
@@ -11,6 +34,7 @@ pub(crate) fn target() -> Target {
             tier: Some(3),
             host_tools: Some(false),
             std: Some(false),
+            standard_library_support: StdSupport::from_crate(StdCrate::Core),
         },
         pointer_width: 32,
         data_layout: "\
@@ -20,26 +44,6 @@ pub(crate) fn target() -> Target {
             :2048:2048"
             .into(),
         arch: Arch::Hexagon,
-        options: TargetOptions {
-            os: Os::Qurt,
-            vendor: "unknown".into(),
-            cpu: "hexagonv69".into(),
-            linker: Some("hexagon-clang".into()),
-            linker_flavor: LinkerFlavor::Gnu(Cc::Yes, Lld::No),
-            exe_suffix: ".elf".into(),
-            dynamic_linking: true,
-            executables: true,
-            families: cvs!["unix"],
-            has_thread_local: true,
-            has_rpath: false,
-            crt_static_default: false,
-            crt_static_respected: true,
-            crt_static_allows_dylibs: true,
-            no_default_libraries: false,
-            max_atomic_width: Some(32),
-            features: "-small-data,+hvx-length128b".into(),
-            c_enum_min_bits: Some(8),
-            ..base
-        },
+        options,
     }
 }
