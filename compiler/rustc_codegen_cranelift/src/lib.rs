@@ -273,12 +273,17 @@ fn target_tuple(sess: &Session) -> target_lexicon::Triple {
 }
 
 fn build_isa(sess: &Session, jit: bool) -> Arc<dyn TargetIsa + 'static> {
-    use target_lexicon::BinaryFormat;
+    use target_lexicon::{Architecture, BinaryFormat};
 
     let target_tuple = crate::target_tuple(sess);
 
     let mut flags_builder = settings::builder();
-    flags_builder.set("is_pic", if jit { "false" } else { "true" }).unwrap();
+    flags_builder
+        .set(
+            "is_pic",
+            if jit && target_tuple.architecture != Architecture::X86_64 { "false" } else { "true" },
+        )
+        .unwrap();
     let enable_verifier = if enable_verifier(sess) { "true" } else { "false" };
     flags_builder.set("enable_verifier", enable_verifier).unwrap();
     flags_builder.set("regalloc_checker", enable_verifier).unwrap();
@@ -325,14 +330,13 @@ fn build_isa(sess: &Session, jit: bool) -> Arc<dyn TargetIsa + 'static> {
         flags_builder.enable("enable_multi_ret_implicit_sret").unwrap();
     }
 
-    if let target_lexicon::Architecture::S390x = target_tuple.architecture {
+    if let Architecture::S390x = target_tuple.architecture {
         // FIXME remove dependency on this from the Rust ABI. cc bytecodealliance/wasmtime#9510
         flags_builder.enable("enable_multi_ret_implicit_sret").unwrap();
     }
 
-    if let target_lexicon::Architecture::Aarch64(_)
-    | target_lexicon::Architecture::Riscv64(_)
-    | target_lexicon::Architecture::X86_64 = target_tuple.architecture
+    if let Architecture::Aarch64(_) | Architecture::Riscv64(_) | Architecture::X86_64 =
+        target_tuple.architecture
     {
         // Windows depends on stack probes to grow the committed part of the stack.
         // On other platforms it helps prevents stack smashing.
@@ -364,7 +368,7 @@ fn build_isa(sess: &Session, jit: bool) -> Arc<dyn TargetIsa + 'static> {
                 cranelift_codegen::isa::lookup(target_tuple.clone()).unwrap_or_else(|err| {
                     sess.dcx().fatal(format!("can't compile for {}: {}", target_tuple, err));
                 });
-            if target_tuple.architecture == target_lexicon::Architecture::X86_64 {
+            if target_tuple.architecture == Architecture::X86_64 {
                 // Only set the target cpu on x86_64 as Cranelift is missing
                 // the target cpu list for most other targets.
                 builder.enable(sess.target.cpu.as_ref()).unwrap();
@@ -373,7 +377,7 @@ fn build_isa(sess: &Session, jit: bool) -> Arc<dyn TargetIsa + 'static> {
         }
     };
 
-    if let target_lexicon::Architecture::X86_64 = target_tuple.architecture {
+    if let Architecture::X86_64 = target_tuple.architecture {
         if sess.target.features.split(',').any(|feat| feat == "+cmpxchg16b") {
             isa_builder.enable("has_cmpxchg16b").unwrap();
         }
