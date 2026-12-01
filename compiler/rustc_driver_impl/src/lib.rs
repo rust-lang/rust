@@ -302,7 +302,7 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
             return;
         }
 
-        // We declare these beforehand becuse they're needed after TyCtxt has been dropped
+        // We declare these beforehand because they're needed after TyCtxt has been dropped
         let mut crate_hash = None;
 
         let linker = create_and_enter_global_ctxt(compiler, krate, |tcx| {
