@@ -28,11 +28,11 @@ const DERIVED: DerivedFnPtr = DerivedFnPtr(f);
 
 fn main() {
     match TypeId::of::<i32>() {
-        TYPE_ID => {} //~ ERROR patterns behave unpredictably
+        TYPE_ID => {} //~ ERROR constant of non-structural type
         _ => {}
     }
     match ManualFnPtr(f) {
-        MANUAL => {} //~ ERROR patterns behave unpredictably
+        MANUAL => {} //~ ERROR constant of non-structural type
         _ => {}
     }
     match DerivedFnPtr(f) {

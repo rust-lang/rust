@@ -313,6 +313,15 @@ impl<'tcx> ConstToPat<'tcx> {
                     return mk_too_generic_err();
                 }
                 Ok(Err(bad_ty)) => {
+                    // Non-structural types can't be used in patterns, so report that
+                    // instead of whatever made valtree construction fail.
+                    if let ty::Adt(adt_def, _) = ty.kind()
+                        && !adt_def.is_union()
+                        && !self.type_marked_structural(ty)
+                    {
+                        return self.non_structural_err(ty, *adt_def);
+                    }
+
                     // The pattern cannot be turned into a valtree.
                     let e = match bad_ty.kind() {
                         ty::Adt(def, ..) => {
