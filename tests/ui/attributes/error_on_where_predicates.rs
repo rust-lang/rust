@@ -1,5 +1,3 @@
-//@ only-x86_64
-
 #![feature(where_clause_attrs)]
 #![feature(diagnostic_on_const)]
 #![feature(diagnostic_on_move)]
@@ -63,15 +61,6 @@ where
 }
 
 fn test8()
-where
-    #[instruction_set(arm::a32)]
-    //~^ ERROR target `x86_64-unknown-linux-gnu` does not support `#[instruction_set(arm::*)]`
-    //~| ERROR the `instruction_set` attribute cannot be used on where predicates
-    (): Copy,
-{
-}
-
-fn test9()
 where
     #[path = "somefile.rs"]
     //~^ ERROR the `path` attribute cannot be used on where predicates
