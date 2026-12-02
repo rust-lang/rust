@@ -507,6 +507,10 @@ pub(crate) enum FormatWarning {
         attr: &'static str,
         allowed: &'static str,
     },
+
+    #[diag("unknown parameter `{$name}`")]
+    #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
+    UnknownOnMoveParam { name: Symbol },
 }
 
 #[derive(Subdiagnostic)]
@@ -972,13 +976,6 @@ pub(crate) struct PredefinedToolReflective {
     #[primary_span]
     pub(crate) span: Span,
     pub(crate) tool: Ident,
-}
-
-#[derive(Diagnostic)]
-#[diag("unknown parameter `{$name}`")]
-#[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
-pub(crate) struct OnMoveMalformedFormatLiterals {
-    pub name: Symbol,
 }
 
 #[derive(Diagnostic)]

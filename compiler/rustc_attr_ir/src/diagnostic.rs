@@ -25,9 +25,9 @@ impl Directive {
     /// Visit all the generic arguments used in the attribute, to see whether they are actually a
     /// generic of the item. If not then `visit` must issue a diagnostic.
     ///
-    /// For `#[diagnostic::on_move]` this is called during attribute parsing, after the attributes
-    /// on the item are merged, using the generics of the item's AST. For the other attributes we
-    /// later call this function in `check_attr`.
+    /// For `#[diagnostic::on_move]` generic parameters are validated during attribute parsing
+    /// using the item's AST generics. For the other attributes we later call this function in
+    /// `check_attr`.
     pub fn visit_params(&self, visit: &mut impl FnMut(Symbol, Span)) {
         for (filter, subcommand) in &self.filters {
             filter.visit_params(visit);
