@@ -34,18 +34,16 @@ pub(crate) fn synthesize_blanket_impls(
         }
 
         for &impl_def_id in tcx.trait_impls_of(trait_def_id).blanket_impls() {
-            let impl_trait_ref = tcx.impl_trait_ref(impl_def_id);
-
-            let ty::Param(_) = impl_trait_ref.skip_binder().self_ty().kind() else { continue };
+            let ty::Param(_) = tcx.type_of(impl_def_id).skip_binder().kind() else { continue };
 
             let infcx = tcx.infer_ctxt().with_next_trait_solver(true).build(typing_mode);
-
             let ocx = traits::ObligationCtxt::new(&infcx);
 
             let fresh_item_args = infcx.fresh_args_for_item(DUMMY_SP, item_def_id);
             let fresh_item_ty = item_ty.instantiate(tcx, fresh_item_args).skip_normalization();
 
             let fresh_impl_args = infcx.fresh_args_for_item(DUMMY_SP, impl_def_id);
+            let impl_trait_ref = tcx.impl_trait_ref(impl_def_id);
             let fresh_impl_trait_ref =
                 impl_trait_ref.instantiate(tcx, fresh_impl_args).skip_normalization();
 
