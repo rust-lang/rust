@@ -5,15 +5,20 @@ use rustc_errors::Diag;
 use rustc_parse::parser::attr::InnerAttrPolicy;
 use rustc_parse::{parse_in, source_str_to_stream};
 use rustc_session::parse::ParseSess;
-use rustc_span::FileName;
+use rustc_span::{FileName, RealFileName};
 
-pub fn inject(krate: &mut ast::Crate, psess: &ParseSess, attrs: &[String]) {
+pub fn inject(
+    krate: &mut ast::Crate,
+    psess: &ParseSess,
+    crate_root: Option<RealFileName>,
+    attrs: &[String],
+) {
     let injected = attrs.iter().filter_map(|raw_attr| {
         let source = format!("#![{raw_attr}]");
         let parse = || -> Result<ast::Attribute, Vec<Diag<'_>>> {
             let tokens = source_str_to_stream(
                 psess,
-                FileName::cli_crate_attr_source_code(raw_attr),
+                FileName::cli_crate_attr_source_code(crate_root.clone(), raw_attr),
                 source,
                 None,
             )?;
