@@ -756,9 +756,8 @@ impl<'tcx> Body<'tcx> {
                 return true;
             }
             match block.terminator.unwind() {
-                Some(UnwindAction::Unreachable | UnwindAction::Terminate(_)) => false,
-                None => false,
                 Some(UnwindAction::Cleanup(_) | UnwindAction::Continue) => true,
+                None | Some(UnwindAction::Unreachable | UnwindAction::Terminate(_)) => false,
             }
         })
     }

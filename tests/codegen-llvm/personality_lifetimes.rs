@@ -16,6 +16,8 @@ impl Drop for S {
 #[inline(never)]
 fn might_unwind() {
     if std::hint::black_box(false) {
+        // We want this function lowered as if it might panic, so make sure it's not possible for
+        // codegen to figure out it does or doesn't.
         panic!();
     }
 }
