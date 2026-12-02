@@ -20,11 +20,11 @@ fn handle_args<I: Iterator<Item = String>>(
         .parse_args(args)
 }
 
-struct RustcTools {
-    env: HashMap<String, String>,
-    args: Vec<String>,
-    toolchain: String,
-    config: ConfigInfo,
+pub struct RustcTools {
+    pub env: HashMap<String, String>,
+    pub args: Vec<String>,
+    pub toolchain: String,
+    pub config: ConfigInfo,
 }
 
 impl RustcTools {
@@ -32,11 +32,14 @@ impl RustcTools {
         command: &'static str,
         args: I,
     ) -> Result<CliParsing<Self>, String> {
-        let args = match handle_args(command, args)? {
-            CliParsing::Parsed(args) => args,
-            CliParsing::HelpDisplayed => return Ok(CliParsing::HelpDisplayed),
-        };
+        match handle_args(command, args)? {
+            CliParsing::Parsed(args) => Self::setup(args).map(CliParsing::Parsed),
+            CliParsing::HelpDisplayed => Ok(CliParsing::HelpDisplayed),
+        }
+    }
 
+    /// Set up the `rustc` command of `y.sh rustc` and its environment, for `args`.
+    pub fn setup(args: Vec<String>) -> Result<Self, String> {
         // We first need to go to the original location to ensure that the config setup will go as
         // expected.
         let current_dir = std::env::current_dir()
@@ -83,7 +86,7 @@ impl RustcTools {
             format!("Failed to go back to `{}` folder: {:?}", current_dir.display(), error)
         })?;
         let toolchain = format!("+{toolchain}");
-        Ok(CliParsing::Parsed(Self { toolchain, args, env, config }))
+        Ok(Self { toolchain, args, env, config })
     }
 }
 
