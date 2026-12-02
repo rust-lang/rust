@@ -1267,18 +1267,8 @@ impl<'a> Parser<'a> {
                     return Ok(expr);
                 }
                 Ok(this.mk_expr(this.prev_token.span, ExprKind::Underscore))
-            } else if this.eat_forced_keyword_noexpect(kw::Gca) {
-                this.parse_expr_gca(lo)
-            } else if this.eat_forced_keyword_noexpect(kw::OffsetOf) {
-                this.parse_expr_offset_of(lo)
-            } else if this.eat_forced_keyword_noexpect(kw::RawHandle) {
-                this.parse_expr_raw_handle(lo)
-            } else if this.eat_forced_keyword_noexpect(kw::TypeAscribe) {
-                this.parse_expr_type_ascribe(lo)
-            } else if this.eat_forced_keyword_noexpect(kw::WrapBinder) {
-                this.parse_expr_unsafe_binder_cast(lo, UnsafeBinderCastKind::Wrap)
-            } else if this.eat_forced_keyword_noexpect(kw::UnwrapBinder) {
-                this.parse_expr_unsafe_binder_cast(lo, UnsafeBinderCastKind::Unwrap)
+            } else if let Some(expr) = this.parse_expr_internal_syntax(lo) {
+                return expr;
             } else if this.token_uninterpolated_span().at_least_rust_2018() {
                 // `Span::at_least_rust_2018()` is somewhat expensive; don't get it repeatedly.
                 let at_async = this.check_keyword(exp!(Async));
@@ -1718,6 +1708,25 @@ impl<'a> Parser<'a> {
         self.psess.gated_spans.gate(sym::yield_expr, span);
         let expr = self.mk_expr(span, kind);
         self.maybe_recover_from_bad_qpath(expr)
+    }
+
+    fn parse_expr_internal_syntax(&mut self, lo: Span) -> Option<PResult<'a, Box<Expr>>> {
+        let Some((ident, IdentKind::ForcedKeyword)) = self.token.ident() else { return None };
+        let parse = match ident.name {
+            kw::Gca => Self::parse_expr_gca,
+            kw::OffsetOf => Self::parse_expr_offset_of,
+            kw::RawHandle => Self::parse_expr_raw_handle,
+            kw::TypeAscribe => Self::parse_expr_type_ascribe,
+            kw::WrapBinder => |this: &mut Self, lo| {
+                this.parse_expr_unsafe_binder_cast(lo, UnsafeBinderCastKind::Wrap)
+            },
+            kw::UnwrapBinder => |this: &mut Self, lo| {
+                this.parse_expr_unsafe_binder_cast(lo, UnsafeBinderCastKind::Unwrap)
+            },
+            _ => return None,
+        };
+        self.bump();
+        Some(parse(self, lo))
     }
 
     fn parse_expr_gca(&mut self, lo: Span) -> PResult<'a, Box<Expr>> {
