@@ -427,6 +427,15 @@ impl<'tcx> Encodable<EncodeContext<'tcx>> for [u8] {
     }
 }
 
+impl<'tcx> rustc_middle::ty::PredicateEncoder<TyCtxt<'tcx>> for EncodeContext<'tcx> {
+    fn encode_predicate(
+        &mut self,
+        predicate: rustc_middle::ty::predicates::Predicate<TyCtxt<'tcx>>,
+    ) {
+        rustc_middle::ty::codec::encode_predicate(self, predicate);
+    }
+}
+
 impl<'tcx> TyEncoder<'tcx> for EncodeContext<'tcx> {
     const CLEAR_CROSS_CRATE: bool = true;
 
