@@ -148,6 +148,11 @@ mod enum_ctor {
         X(T),
     }
 
+    enum ConcreteEnumWithNamedFields {
+        Empty,
+        Named { value: i32 },
+    }
+
     fn test() {
         // Should NOT lint this because the field type is bound to a concrete type.
         ConcreteEnum::X(1);
@@ -155,6 +160,10 @@ mod enum_ctor {
         // Should lint this because the field type is inferred to `i32` and NOT bound to a concrete type.
         GenericEnum::X(1_i32);
         //~^ default_numeric_fallback
+    }
+
+    fn test_named_variant() {
+        let _ = ConcreteEnumWithNamedFields::Named { value: 1 };
     }
 }
 
