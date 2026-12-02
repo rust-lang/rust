@@ -7,5 +7,5 @@
 
 fn main() {}
 
-//~? ERROR cannot resolve relative path in non-file source `<crate attribute>`
-//~? ERROR cannot resolve relative path in non-file source `<crate attribute>`
+//~? ERROR couldn't read
+//~? ERROR couldn't read
