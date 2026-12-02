@@ -5922,7 +5922,7 @@ impl<'db> Callable<'db> {
             .map(|(idx, ty)| Param { func: self.callee.clone(), idx, ty })
             .collect()
     }
-    pub fn return_type(&self) -> Type<'db> {
+    pub fn return_type(&self, _db: &'db dyn HirDatabase) -> Type<'db> {
         self.ty.derived(self.erased_sig().output())
     }
     pub fn sig(&self) -> impl Eq {

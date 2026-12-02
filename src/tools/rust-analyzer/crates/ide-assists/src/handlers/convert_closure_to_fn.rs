@@ -73,7 +73,7 @@ pub(crate) fn convert_closure_to_fn(acc: &mut Assists, ctx: &AssistContext<'_, '
     let callable = closure_ty.original.as_callable(ctx.db())?;
     let closure_ty = closure_ty.original.as_closure()?;
 
-    let mut ret_ty = callable.return_type();
+    let mut ret_ty = callable.return_type(ctx.db());
     let mut closure_mentioned_generic_params = ret_ty.generic_params(ctx.db());
 
     let mut params = callable
