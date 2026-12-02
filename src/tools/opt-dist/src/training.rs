@@ -47,7 +47,7 @@ fn init_compiler_benchmarks(
         "--frontend-threads",
         "1",
         "--jobs",
-        "4",
+        "16",
     ])
     .env("RUSTC", env.rustc_stage_0().as_str())
     .env("RUSTC_BOOTSTRAP", "1")
