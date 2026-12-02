@@ -11,6 +11,7 @@
     target_os = "uefi",
     target_os = "wasi",
     target_os = "xous",
+    target_os = "ps3",
 ))]
 mod common;
 
@@ -46,6 +47,10 @@ cfg_select! {
     target_os = "wasi" => {
         mod wasi;
         pub use wasi::*;
+    }
+    target_os = "ps3" => {
+        mod ps3;
+        pub use ps3::*;
     }
     target_os = "xous" => {
         mod xous;

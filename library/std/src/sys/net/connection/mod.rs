@@ -21,6 +21,10 @@ cfg_select! {
         mod motor;
         pub use motor::*;
     }
+    target_os = "ps3" => {
+        mod ps3;
+        pub use ps3::*;
+    }
     target_os = "xous" => {
         mod xous;
         pub use xous::*;

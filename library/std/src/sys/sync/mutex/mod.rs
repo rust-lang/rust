@@ -34,6 +34,10 @@ cfg_select! {
         mod itron;
         pub use itron::Mutex;
     }
+    target_os = "ps3" => {
+        mod ps3;
+        pub use ps3::Mutex;
+    }
     target_os = "xous" => {
         mod xous;
         pub use xous::Mutex;

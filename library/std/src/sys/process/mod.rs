@@ -15,6 +15,18 @@ cfg_select! {
         mod motor;
         use motor as imp;
     }
+    target_os = "ps3" => {
+        mod ps3;
+        #[expect(dead_code)]
+        mod unsupported;
+        mod imp {
+            pub use super::ps3::getpid;
+            pub use super::unsupported::{
+                ChildPipe, Command, CommandArgs, EnvKey, ExitCode, ExitStatus, ExitStatusError,
+                Process, Stdio, output, read_output,
+            };
+        }
+    }
     _ => {
         mod unsupported;
         use unsupported as imp;

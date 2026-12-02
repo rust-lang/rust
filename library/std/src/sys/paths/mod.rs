@@ -34,6 +34,18 @@ cfg_select! {
             };
         }
     }
+    target_os = "ps3" => {
+        mod ps3;
+        #[expect(dead_code)]
+        mod unsupported;
+        mod imp {
+            pub use super::ps3::{current_exe, temp_dir};
+            pub use super::unsupported::{
+                JoinPathsError, SplitPaths, SplitPathsRef, chdir, getcwd, home_dir, join_paths,
+                split_paths, split_paths_ref,
+            };
+        }
+    }
     target_os = "uefi" => {
         mod uefi;
         use uefi as imp;

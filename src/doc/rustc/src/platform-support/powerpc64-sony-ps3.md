@@ -28,8 +28,10 @@ _**Note**: this list may not be exhaustive for all use cases, but is sufficient 
 
 The target _fully supports_:
 
-- The Rust `core` features
-- The Rust `alloc` feature, as the CellOS Lv2 kernel provides virtual memory allocation (`sys_memory_allocate`) on top of which a heap allocator (such as [talc](https://github.com/SFBdragon/talc)) can be implemented.
+- The Rust `core` and `alloc` features
+- A large part of **the Rust standard library**
+    - **Supported**: I/O & TTY console, `std::fs`, `std::net`, `std::thread` + sync primitives + TLS, time, randomness, process basics
+    - **Unsupported**: `std::process::Command`, IPv6, DNS `lookup_host`, symlinks, `panic = "unwind"`
 - AltiVec / VMX SIMD vector extensions (natively supported by LLVM via `+altivec`)
 
 ## Building the target
@@ -40,7 +42,7 @@ Support for using `lld` as a linker is unlikely, until support for ELFv1 is impl
 
 ## Building Rust programs
 
-Because this is a Tier 3 target, pre-compiled standard library artifacts (`core`, `alloc`) are not distributed via rustup. Programs must be built using a nightly toolchain with the `rust-src` component and `-Z build-std`.
+Because this is a Tier 3 target, pre-compiled standard library artifacts (`core`, `alloc`, `std`) are not distributed via rustup. Programs must be built using a nightly toolchain with the `rust-src` component and `-Z build-std`.
 
 A Rust SDK ready for development exists open-sourced [here](https://github.com/Zephyrcodesstuff/rust-ps3) and is licensed `MIT OR Apache-2.0`.
 
@@ -68,7 +70,7 @@ rustflags = [
 # Compile the binary
 cargo +nightly build \
     --target powerpc64-sony-ps3 \
-    -Z build-std=core,alloc \
+    -Z build-std=core,alloc,std \
     --release
 
 # Patch the linked executable

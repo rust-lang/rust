@@ -7,6 +7,10 @@ cfg_select! {
         mod motor;
         pub use motor::*;
     }
+    target_os = "ps3" => {
+        mod ps3;
+        pub use ps3::*;
+    }
     all(target_vendor = "fortanix", target_env = "sgx") => {
         mod sgx;
         pub use sgx::*;
