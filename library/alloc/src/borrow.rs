@@ -13,8 +13,7 @@ use core::ops::{Deref, DerefPure};
 use Cow::*;
 
 use crate::fmt;
-#[cfg(not(no_global_oom_handling))]
-use crate::string::String;
+use crate::collections::TryReserveError;
 
 /// A generalization of `Clone` to borrowed data.
 ///
@@ -497,12 +496,7 @@ impl<'a> AddAssign<&'a str> for Cow<'a, str> {
         if self.is_empty() {
             *self = Cow::Borrowed(rhs)
         } else if !rhs.is_empty() {
-            if let Cow::Borrowed(lhs) = *self {
-                let mut s = String::with_capacity(lhs.len() + rhs.len());
-                s.push_str(lhs);
-                *self = Cow::Owned(s);
-            }
-            self.to_mut().push_str(rhs);
+            self.reserve(rhs.len()).push_str(rhs);
         }
     }
 }
@@ -514,12 +508,84 @@ impl<'a> AddAssign<Cow<'a, str>> for Cow<'a, str> {
         if self.is_empty() {
             *self = rhs
         } else if !rhs.is_empty() {
-            if let Cow::Borrowed(lhs) = *self {
-                let mut s = String::with_capacity(lhs.len() + rhs.len());
-                s.push_str(lhs);
-                *self = Cow::Owned(s);
-            }
-            self.to_mut().push_str(&rhs);
+            self.reserve(rhs.len()).push_str(&rhs);
         }
     }
 }
+
+macro_rules! impl_reserve {
+    ($reserve:ident, $try_reserve:ident, $B:ty, $O:ty, $push:expr) => {
+        impl<'a> Cow<'a, $B> {
+            /// Acquires a mutable reference to the owned form of the data.
+            ///
+            /// Reserves `additional` bytes in the owned form.
+            ///
+            /// # Examples
+            ///
+            /// ```
+            /// use std::borrow::Cow;
+            ///
+            /// let mut cow = Cow::Borrowed("foo");
+            /// cow.reserve(3).push_str("bar");
+            ///
+            /// assert_eq!(
+            ///   cow,
+            ///   Cow::Owned(String::from("foobar")) as Cow<'_, str>
+            /// );
+            /// ```
+            #[cfg(not(no_global_oom_handling))]
+            #[stable(feature = "cow_reserve", since = "1.101.0")]
+            pub fn $reserve(
+                &mut self,
+                additional: usize,
+            ) -> &mut <$B as ToOwned>::Owned {
+                self.try_reserve(additional).unwrap()
+            }
+
+            /// Acquires a mutable reference to the owned form of the data.
+            ///
+            /// Tries to reserve `additional` bytes in the owned form.  Returns
+            /// an error if allocation fails.
+            ///
+            /// # Examples
+            ///
+            /// ```
+            /// use std::borrow::Cow;
+            ///
+            /// let mut cow = Cow::Borrowed("foo");
+            /// cow.try_reserve(3).unwrap().push_str("bar");
+            ///
+            /// assert_eq!(
+            ///   cow,
+            ///   Cow::Owned(String::from("foobar")) as Cow<'_, str>
+            /// );
+            /// ```
+            #[stable(feature = "cow_reserve", since = "1.101.0")]
+            pub fn $try_reserve(
+                &mut self,
+                additional: usize,
+            ) -> Result<&mut <$B as ToOwned>::Owned, TryReserveError> {
+                Ok(match self {
+                    Cow::Borrowed(borrowed) => {
+                        let cap = borrowed.len().saturating_add(additional);
+                        let mut new = <$O>::try_with_capacity(cap)?;
+                        $push(&mut new, borrowed);
+                        *self = Cow::Owned(new);
+                        self.to_mut()
+                    }
+                    Cow::Owned(owned) => {
+                        owned.$try_reserve(additional)?;
+                        owned
+                    }
+                })
+            }
+        }
+    };
+    ($B:ty, $O:ty, $push:expr) => {
+        impl_reserve!(reserve, try_reserve, $B, $O, $push);
+        impl_reserve!(reserve_exact, try_reserve_exact, $B, $O, $push);
+    }
+}
+
+impl_reserve!(str, crate::string::String, crate::string::String::push_str);
+impl_reserve!([u8], crate::vec::Vec<u8>, crate::vec::Vec::extend_from_slice);
