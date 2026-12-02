@@ -21,18 +21,17 @@ type G where [(); 1]: Copy where String: Clone;
 //~^ ERROR cannot define duplicate `where` clauses on an item
 
 // We once used to incorrectly accept this:
-// FIXME(fmease): Improve diagnostic.
-fn barrier() { type H where where; }
-//~^ ERROR expected one of
+#[cfg(false)]
+type H where where;
+//~^ ERROR cannot define duplicate `where` clauses on an item
 
 trait I {
     type A where (): where (): ;
     //~^ ERROR cannot define duplicate `where` clauses on an item
 
     // We once used to incorrectly accept this:
-    // FIXME(fmease): Improve diagnostic.
     type B where where;
-    //~^ ERROR expected one of
+    //~^ ERROR cannot define duplicate `where` clauses on an item
 }
 
 fn main() {}

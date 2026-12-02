@@ -2603,7 +2603,7 @@ pub(crate) struct MultipleWhereClauses {
         code = ",",
         applicability = "maybe-incorrect"
     )]
-    pub between: Span,
+    pub between: Option<Span>,
 }
 
 #[derive(Diagnostic)]
