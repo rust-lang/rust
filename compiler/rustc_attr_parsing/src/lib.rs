@@ -118,7 +118,7 @@ pub use attributes::cfg::{
 pub use attributes::cfg_select::*;
 pub use attributes::crate_level::PREDEFINED_TOOLS;
 pub use attributes::util::{is_builtin_attr, parse_version};
-pub use context::ShouldEmit;
+pub use context::{NoEmitBug, ShouldEmit};
 pub use diagnostics::{
     DuplicateAttribute, ParsedDescription, RenamedLintSuggestion, UnknownLintSuggestion,
 };

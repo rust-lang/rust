@@ -1133,7 +1133,8 @@ impl<'a> Parser<'a> {
     #[inline(always)]
     fn inlined_bump_with(&mut self, (next_token, next_spacing): (Token, Spacing)) {
         // Update the current and previous tokens.
-        self.prev_token = mem::replace(&mut self.token, next_token);
+        self.prev_token = self.token;
+        self.token = next_token;
         self.token_spacing = next_spacing;
 
         // Diagnostics.

@@ -1563,9 +1563,9 @@ impl<'a> Parser<'a> {
                         args: Some(Box::new(ast::GenericArgs::Parenthesized(
                             ast::ParenthesizedArgs {
                                 span: args_lo.to(self.prev_token.span),
-                                inputs: decl.inputs.iter().map(|a| a.clone()).collect(),
+                                inputs: decl.inputs,
                                 inputs_span: args_lo.until(decl.output.span()),
-                                output: decl.output.clone(),
+                                output: decl.output,
                             }
                         ))),
                     }],
