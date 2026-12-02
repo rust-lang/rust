@@ -22,8 +22,7 @@ use crate::{
 #[cfg(test)]
 use stdarch_test::assert_instr;
 
-/// Adds packed double-precision (64-bit) floating-point elements
-/// in `a` and `b`.
+/// Adds packed double-precision (64-bit) floating-point elements in `a` and `b`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_add_pd)
 #[inline]
@@ -35,8 +34,7 @@ pub const fn _mm256_add_pd(a: __m256d, b: __m256d) -> __m256d {
     unsafe { simd_add(a, b) }
 }
 
-/// Adds packed single-precision (32-bit) floating-point elements in `a` and
-/// `b`.
+/// Adds packed single-precision (32-bit) floating-point elements in `a` and  `b`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_add_ps)
 #[inline]
@@ -210,7 +208,7 @@ pub const fn _mm256_andnot_ps(a: __m256, b: __m256) -> __m256 {
 }
 
 /// Compares packed double-precision (64-bit) floating-point elements
-/// in `a` and `b`, and returns packed maximum values
+/// in `a` and `b`, and returns packed maximum values.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_max_pd)
 #[inline]
@@ -222,7 +220,7 @@ pub fn _mm256_max_pd(a: __m256d, b: __m256d) -> __m256d {
 }
 
 /// Compares packed single-precision (32-bit) floating-point elements in `a`
-/// and `b`, and returns packed maximum values
+/// and `b`, and returns packed maximum values.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_max_ps)
 #[inline]
@@ -234,7 +232,7 @@ pub fn _mm256_max_ps(a: __m256, b: __m256) -> __m256 {
 }
 
 /// Compares packed double-precision (64-bit) floating-point elements
-/// in `a` and `b`, and returns packed minimum values
+/// in `a` and `b`, and returns packed minimum values.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_min_pd)
 #[inline]
@@ -246,7 +244,7 @@ pub fn _mm256_min_pd(a: __m256d, b: __m256d) -> __m256d {
 }
 
 /// Compares packed single-precision (32-bit) floating-point elements in `a`
-/// and `b`, and returns packed minimum values
+/// and `b`, and returns packed minimum values.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_min_ps)
 #[inline]
@@ -270,8 +268,7 @@ pub const fn _mm256_mul_pd(a: __m256d, b: __m256d) -> __m256d {
     unsafe { simd_mul(a, b) }
 }
 
-/// Multiplies packed single-precision (32-bit) floating-point elements in `a` and
-/// `b`.
+/// Multiplies packed single-precision (32-bit) floating-point elements in `a` and `b`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_mul_ps)
 #[inline]
@@ -374,8 +371,9 @@ pub const fn _mm256_div_pd(a: __m256d, b: __m256d) -> __m256d {
 }
 
 /// Rounds packed double-precision (64-bit) floating point elements in `a`
-/// according to the flag `ROUNDING`. The value of `ROUNDING` may be as follows:
+/// according to the flag `ROUNDING`.
 ///
+/// The value of `ROUNDING` may be as follows:
 /// - `0x00`: Round to the nearest whole number.
 /// - `0x01`: Round down, toward negative infinity.
 /// - `0x02`: Round up, toward positive infinity.
@@ -423,8 +421,9 @@ pub const fn _mm256_floor_pd(a: __m256d) -> __m256d {
 }
 
 /// Rounds packed single-precision (32-bit) floating point elements in `a`
-/// according to the flag `ROUNDING`. The value of `ROUNDING` may be as follows:
+/// according to the flag `ROUNDING`.
 ///
+/// The value of `ROUNDING` may be as follows:
 /// - `0x00`: Round to the nearest whole number.
 /// - `0x01`: Round down, toward negative infinity.
 /// - `0x02`: Round up, toward positive infinity.
@@ -587,9 +586,8 @@ pub const fn _mm256_blendv_ps(a: __m256, b: __m256, c: __m256) -> __m256 {
 }
 
 /// Conditionally multiplies the packed single-precision (32-bit) floating-point
-/// elements in `a` and `b` using the high 4 bits in `imm8`,
-/// sum the four products, and conditionally return the sum
-///  using the low 4 bits of `imm8`.
+/// elements in `a` and `b` using the high 4 bits in `imm8`, sums the four products,
+/// and conditionally returns the sum using the low 4 bits of `imm8`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_dp_ps)
 #[inline]
@@ -604,6 +602,7 @@ pub fn _mm256_dp_ps<const IMM8: i32>(a: __m256, b: __m256) -> __m256 {
 
 /// Horizontal addition of adjacent pairs in the two packed vectors
 /// of 4 64-bit floating points `a` and `b`.
+///
 /// In the result, sums of elements from `a` are returned in even locations,
 /// while sums of elements from `b` are returned in odd locations.
 ///
@@ -623,6 +622,7 @@ pub const fn _mm256_hadd_pd(a: __m256d, b: __m256d) -> __m256d {
 
 /// Horizontal addition of adjacent pairs in the two packed vectors
 /// of 8 32-bit floating points `a` and `b`.
+///
 /// In the result, sums of elements from `a` are returned in locations of
 /// indices 0, 1, 4, 5; while sums of elements from `b` are locations
 /// 2, 3, 6, 7.
@@ -643,6 +643,7 @@ pub const fn _mm256_hadd_ps(a: __m256, b: __m256) -> __m256 {
 
 /// Horizontal subtraction of adjacent pairs in the two packed vectors
 /// of 4 64-bit floating points `a` and `b`.
+///
 /// In the result, sums of elements from `a` are returned in even locations,
 /// while sums of elements from `b` are returned in odd locations.
 ///
@@ -662,6 +663,7 @@ pub const fn _mm256_hsub_pd(a: __m256d, b: __m256d) -> __m256d {
 
 /// Horizontal subtraction of adjacent pairs in the two packed vectors
 /// of 8 32-bit floating points `a` and `b`.
+///
 /// In the result, sums of elements from `a` are returned in locations of
 /// indices 0, 1, 4, 5; while sums of elements from `b` are locations
 /// 2, 3, 6, 7.
@@ -873,7 +875,7 @@ pub fn _mm256_cmp_ps<const IMM5: i32>(a: __m256, b: __m256) -> __m256 {
 
 /// Compares the lower double-precision (64-bit) floating-point element in
 /// `a` and `b` based on the comparison operand specified by `IMM5`,
-/// store the result in the lower element of returned vector,
+/// stores the result in the lower element of returned vector,
 /// and copies the upper element from `a` to the upper element of returned
 /// vector.
 ///
@@ -890,7 +892,7 @@ pub fn _mm_cmp_sd<const IMM5: i32>(a: __m128d, b: __m128d) -> __m128d {
 
 /// Compares the lower single-precision (32-bit) floating-point element in
 /// `a` and `b` based on the comparison operand specified by `IMM5`,
-/// store the result in the lower element of returned vector,
+/// stores the result in the lower element of returned vector,
 /// and copies the upper 3 packed elements from `a` to the upper elements of
 /// returned vector.
 ///
@@ -1535,6 +1537,7 @@ pub const fn _mm256_insert_epi32<const INDEX: i32>(a: __m256i, i: i32) -> __m256
 
 /// Loads 256-bits (composed of 4 packed double-precision (64-bit)
 /// floating-point elements) from memory into result.
+///
 /// `mem_addr` must be aligned on a 32-byte boundary or a
 /// general-protection exception may be generated.
 ///
@@ -1554,6 +1557,7 @@ pub const unsafe fn _mm256_load_pd(mem_addr: *const f64) -> __m256d {
 
 /// Stores 256-bits (composed of 4 packed double-precision (64-bit)
 /// floating-point elements) from `a` into memory.
+///
 /// `mem_addr` must be aligned on a 32-byte boundary or a
 /// general-protection exception may be generated.
 ///
@@ -1573,6 +1577,7 @@ pub const unsafe fn _mm256_store_pd(mem_addr: *mut f64, a: __m256d) {
 
 /// Loads 256-bits (composed of 8 packed single-precision (32-bit)
 /// floating-point elements) from memory into result.
+///
 /// `mem_addr` must be aligned on a 32-byte boundary or a
 /// general-protection exception may be generated.
 ///
@@ -1592,6 +1597,7 @@ pub const unsafe fn _mm256_load_ps(mem_addr: *const f32) -> __m256 {
 
 /// Stores 256-bits (composed of 8 packed single-precision (32-bit)
 /// floating-point elements) from `a` into memory.
+///
 /// `mem_addr` must be aligned on a 32-byte boundary or a
 /// general-protection exception may be generated.
 ///
@@ -1611,6 +1617,7 @@ pub const unsafe fn _mm256_store_ps(mem_addr: *mut f32, a: __m256) {
 
 /// Loads 256-bits (composed of 4 packed double-precision (64-bit)
 /// floating-point elements) from memory into result.
+///
 /// `mem_addr` does not need to be aligned on any particular boundary.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_loadu_pd)
@@ -1626,6 +1633,7 @@ pub const unsafe fn _mm256_loadu_pd(mem_addr: *const f64) -> __m256d {
 
 /// Stores 256-bits (composed of 4 packed double-precision (64-bit)
 /// floating-point elements) from `a` into memory.
+///
 /// `mem_addr` does not need to be aligned on any particular boundary.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_storeu_pd)
@@ -1640,6 +1648,7 @@ pub const unsafe fn _mm256_storeu_pd(mem_addr: *mut f64, a: __m256d) {
 
 /// Loads 256-bits (composed of 8 packed single-precision (32-bit)
 /// floating-point elements) from memory into result.
+///
 /// `mem_addr` does not need to be aligned on any particular boundary.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_loadu_ps)
@@ -1655,6 +1664,7 @@ pub const unsafe fn _mm256_loadu_ps(mem_addr: *const f32) -> __m256 {
 
 /// Stores 256-bits (composed of 8 packed single-precision (32-bit)
 /// floating-point elements) from `a` into memory.
+///
 /// `mem_addr` does not need to be aligned on any particular boundary.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_storeu_ps)
@@ -1668,6 +1678,7 @@ pub const unsafe fn _mm256_storeu_ps(mem_addr: *mut f32, a: __m256) {
 }
 
 /// Loads 256-bits of integer data from memory into result.
+///
 /// `mem_addr` must be aligned on a 32-byte boundary or a
 /// general-protection exception may be generated.
 ///
@@ -1702,6 +1713,7 @@ pub const unsafe fn _mm256_store_si256(mem_addr: *mut __m256i, a: __m256i) {
 }
 
 /// Loads 256-bits of integer data from memory into result.
+///
 /// `mem_addr` does not need to be aligned on any particular boundary.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_loadu_si256)
@@ -1715,6 +1727,7 @@ pub const unsafe fn _mm256_loadu_si256(mem_addr: *const __m256i) -> __m256i {
 }
 
 /// Stores 256-bits of integer data from `a` into memory.
+///
 /// `mem_addr` does not need to be aligned on any particular boundary.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_storeu_si256)
@@ -1843,7 +1856,7 @@ pub const unsafe fn _mm_maskstore_ps(mem_addr: *mut f32, mask: __m128i, a: __m12
     simd_masked_store!(SimdAlign::Unaligned, mask, mem_addr, a)
 }
 
-/// Duplicate odd-indexed single-precision (32-bit) floating-point elements
+/// Duplicates odd-indexed single-precision (32-bit) floating-point elements
 /// from `a`, and returns the results.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_movehdup_ps)
@@ -1856,7 +1869,7 @@ pub const fn _mm256_movehdup_ps(a: __m256) -> __m256 {
     unsafe { simd_shuffle!(a, a, [1, 1, 3, 3, 5, 5, 7, 7]) }
 }
 
-/// Duplicate even-indexed single-precision (32-bit) floating-point elements
+/// Duplicates even-indexed single-precision (32-bit) floating-point elements
 /// from `a`, and returns the results.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_moveldup_ps)
@@ -1869,7 +1882,7 @@ pub const fn _mm256_moveldup_ps(a: __m256) -> __m256 {
     unsafe { simd_shuffle!(a, a, [0, 0, 2, 2, 4, 4, 6, 6]) }
 }
 
-/// Duplicate even-indexed double-precision (64-bit) floating-point elements
+/// Duplicates even-indexed double-precision (64-bit) floating-point elements
 /// from `a`, and returns the results.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_movedup_pd)
@@ -1954,8 +1967,7 @@ pub unsafe fn _mm256_stream_pd(mem_addr: *mut f64, a: __m256d) {
 
 /// Moves single-precision floating point values from a 256-bit vector
 /// of `[8 x float]` to a 32-byte aligned memory location. To minimize
-/// caching, the data is flagged as non-temporal (unlikely to be used again
-/// soon).
+/// caching, the data is flagged as non-temporal (unlikely to be used again soon).
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_stream_ps)
 ///
@@ -1983,8 +1995,9 @@ pub unsafe fn _mm256_stream_ps(mem_addr: *mut f32, a: __m256) {
 }
 
 /// Computes the approximate reciprocal of packed single-precision (32-bit)
-/// floating-point elements in `a`, and returns the results. The maximum
-/// relative error for this approximation is less than 1.5*2^-12.
+/// floating-point elements in `a`, and returns the results.
+///
+/// The maximum relative error for this approximation is less than 1.5*2^-12.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_rcp_ps)
 #[inline]
@@ -1997,6 +2010,7 @@ pub fn _mm256_rcp_ps(a: __m256) -> __m256 {
 
 /// Computes the approximate reciprocal square root of packed single-precision
 /// (32-bit) floating-point elements in `a`, and returns the results.
+///
 /// The maximum relative error for this approximation is less than 1.5*2^-12.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_rsqrt_ps)
@@ -2061,9 +2075,9 @@ pub const fn _mm256_unpacklo_ps(a: __m256, b: __m256) -> __m256 {
 }
 
 /// Computes the bitwise AND of 256 bits (representing integer data) in `a` and
-/// `b`, and set `ZF` to 1 if the result is zero, otherwise set `ZF` to 0.
-/// Computes the bitwise NOT of `a` and then AND with `b`, and set `CF` to 1 if
-/// the result is zero, otherwise set `CF` to 0. Return the `ZF` value.
+/// `b`, and sets `ZF` to 1 if the result is zero, otherwise sets `ZF` to 0.
+/// Computes the bitwise NOT of `a` and then AND with `b`, and sets `CF` to 1 if
+/// the result is zero, otherwise sets `CF` to 0. Returns the `ZF` value.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_testz_si256)
 #[inline]
@@ -2079,9 +2093,9 @@ pub const fn _mm256_testz_si256(a: __m256i, b: __m256i) -> i32 {
 }
 
 /// Computes the bitwise AND of 256 bits (representing integer data) in `a` and
-/// `b`, and set `ZF` to 1 if the result is zero, otherwise set `ZF` to 0.
-/// Computes the bitwise NOT of `a` and then AND with `b`, and set `CF` to 1 if
-/// the result is zero, otherwise set `CF` to 0. Return the `CF` value.
+/// `b`, and sets `ZF` to 1 if the result is zero, otherwise sets `ZF` to 0.
+/// Computes the bitwise NOT of `a` and then AND with `b`, and sets `CF` to 1 if
+/// the result is zero, otherwise sets `CF` to 0. Returns the `CF` value.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_testc_si256)
 #[inline]
@@ -2097,10 +2111,10 @@ pub const fn _mm256_testc_si256(a: __m256i, b: __m256i) -> i32 {
 }
 
 /// Computes the bitwise AND of 256 bits (representing integer data) in `a` and
-/// `b`, and set `ZF` to 1 if the result is zero, otherwise set `ZF` to 0.
-/// Computes the bitwise NOT of `a` and then AND with `b`, and set `CF` to 1 if
-/// the result is zero, otherwise set `CF` to 0. Return 1 if both the `ZF` and
-/// `CF` values are zero, otherwise return 0.
+/// `b`, and sets `ZF` to 1 if the result is zero, otherwise sets `ZF` to 0.
+/// Computes the bitwise NOT of `a` and then AND with `b`, and sets `CF` to 1 if
+/// the result is zero, otherwise sets `CF` to 0. Returns 1 if both the `ZF` and
+/// `CF` values are zero, otherwise returns 0.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_testnzc_si256)
 #[inline]
@@ -2113,11 +2127,11 @@ pub fn _mm256_testnzc_si256(a: __m256i, b: __m256i) -> i32 {
 
 /// Computes the bitwise AND of 256 bits (representing double-precision (64-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 256-bit
-/// value, and set `ZF` to 1 if the sign bit of each 64-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
-/// NOT of `a` and then AND with `b`, producing an intermediate value, and set
+/// value, and sets `ZF` to 1 if the sign bit of each 64-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
+/// NOT of `a` and then AND with `b`, producing an intermediate value, and sets
 /// `CF` to 1 if the sign bit of each 64-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return the `ZF` value.
+/// is zero, otherwise sets `CF` to 0. Returns the `ZF` value.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_testz_pd)
 #[inline]
@@ -2130,11 +2144,11 @@ pub fn _mm256_testz_pd(a: __m256d, b: __m256d) -> i32 {
 
 /// Computes the bitwise AND of 256 bits (representing double-precision (64-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 256-bit
-/// value, and set `ZF` to 1 if the sign bit of each 64-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
-/// NOT of `a` and then AND with `b`, producing an intermediate value, and set
+/// value, and sets `ZF` to 1 if the sign bit of each 64-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
+/// NOT of `a` and then AND with `b`, producing an intermediate value, and sets
 /// `CF` to 1 if the sign bit of each 64-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return the `CF` value.
+/// is zero, otherwise sets `CF` to 0. Returns the `CF` value.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_testc_pd)
 #[inline]
@@ -2147,12 +2161,12 @@ pub fn _mm256_testc_pd(a: __m256d, b: __m256d) -> i32 {
 
 /// Computes the bitwise AND of 256 bits (representing double-precision (64-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 256-bit
-/// value, and set `ZF` to 1 if the sign bit of each 64-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
+/// value, and sets `ZF` to 1 if the sign bit of each 64-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
 /// NOT of `a` and then AND with `b`, producing an intermediate value, and set
 /// `CF` to 1 if the sign bit of each 64-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return 1 if both the `ZF` and `CF` values
-/// are zero, otherwise return 0.
+/// is zero, otherwise sets `CF` to 0. Returns 1 if both the `ZF` and `CF` values
+/// are zero, otherwise returns 0.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_testnzc_pd)
 #[inline]
@@ -2165,11 +2179,11 @@ pub fn _mm256_testnzc_pd(a: __m256d, b: __m256d) -> i32 {
 
 /// Computes the bitwise AND of 128 bits (representing double-precision (64-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 128-bit
-/// value, and set `ZF` to 1 if the sign bit of each 64-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
+/// value, and sets `ZF` to 1 if the sign bit of each 64-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
 /// NOT of `a` and then AND with `b`, producing an intermediate value, and set
 /// `CF` to 1 if the sign bit of each 64-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return the `ZF` value.
+/// is zero, otherwise sets `CF` to 0. Returns the `ZF` value.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_testz_pd)
 #[inline]
@@ -2186,11 +2200,11 @@ pub const fn _mm_testz_pd(a: __m128d, b: __m128d) -> i32 {
 
 /// Computes the bitwise AND of 128 bits (representing double-precision (64-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 128-bit
-/// value, and set `ZF` to 1 if the sign bit of each 64-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
+/// value, and sets `ZF` to 1 if the sign bit of each 64-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
 /// NOT of `a` and then AND with `b`, producing an intermediate value, and set
 /// `CF` to 1 if the sign bit of each 64-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return the `CF` value.
+/// is zero, otherwise sets `CF` to 0. Returns the `CF` value.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_testc_pd)
 #[inline]
@@ -2207,12 +2221,12 @@ pub const fn _mm_testc_pd(a: __m128d, b: __m128d) -> i32 {
 
 /// Computes the bitwise AND of 128 bits (representing double-precision (64-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 128-bit
-/// value, and set `ZF` to 1 if the sign bit of each 64-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
+/// value, and sets `ZF` to 1 if the sign bit of each 64-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
 /// NOT of `a` and then AND with `b`, producing an intermediate value, and set
 /// `CF` to 1 if the sign bit of each 64-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return 1 if both the `ZF` and `CF` values
-/// are zero, otherwise return 0.
+/// is zero, otherwise sets `CF` to 0. Returns 1 if both the `ZF` and `CF` values
+/// are zero, otherwise returns 0.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_testnzc_pd)
 #[inline]
@@ -2225,11 +2239,11 @@ pub fn _mm_testnzc_pd(a: __m128d, b: __m128d) -> i32 {
 
 /// Computes the bitwise AND of 256 bits (representing single-precision (32-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 256-bit
-/// value, and set `ZF` to 1 if the sign bit of each 32-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
+/// value, and sets `ZF` to 1 if the sign bit of each 32-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
 /// NOT of `a` and then AND with `b`, producing an intermediate value, and set
 /// `CF` to 1 if the sign bit of each 32-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return the `ZF` value.
+/// is zero, otherwise sets `CF` to 0. Returns the `ZF` value.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_testz_ps)
 #[inline]
@@ -2242,11 +2256,11 @@ pub fn _mm256_testz_ps(a: __m256, b: __m256) -> i32 {
 
 /// Computes the bitwise AND of 256 bits (representing single-precision (32-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 256-bit
-/// value, and set `ZF` to 1 if the sign bit of each 32-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
+/// value, and sets `ZF` to 1 if the sign bit of each 32-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
 /// NOT of `a` and then AND with `b`, producing an intermediate value, and set
 /// `CF` to 1 if the sign bit of each 32-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return the `CF` value.
+/// is zero, otherwise sets `CF` to 0. Returns the `CF` value.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_testc_ps)
 #[inline]
@@ -2259,12 +2273,12 @@ pub fn _mm256_testc_ps(a: __m256, b: __m256) -> i32 {
 
 /// Computes the bitwise AND of 256 bits (representing single-precision (32-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 256-bit
-/// value, and set `ZF` to 1 if the sign bit of each 32-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
+/// value, and sets `ZF` to 1 if the sign bit of each 32-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
 /// NOT of `a` and then AND with `b`, producing an intermediate value, and set
 /// `CF` to 1 if the sign bit of each 32-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return 1 if both the `ZF` and `CF` values
-/// are zero, otherwise return 0.
+/// is zero, otherwise sets `CF` to 0. Returns 1 if both the `ZF` and `CF` values
+/// are zero, otherwise returns 0.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_testnzc_ps)
 #[inline]
@@ -2277,11 +2291,11 @@ pub fn _mm256_testnzc_ps(a: __m256, b: __m256) -> i32 {
 
 /// Computes the bitwise AND of 128 bits (representing single-precision (32-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 128-bit
-/// value, and set `ZF` to 1 if the sign bit of each 32-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
+/// value, and sets `ZF` to 1 if the sign bit of each 32-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
 /// NOT of `a` and then AND with `b`, producing an intermediate value, and set
 /// `CF` to 1 if the sign bit of each 32-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return the `ZF` value.
+/// is zero, otherwise sets `CF` to 0. Returns the `ZF` value.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_testz_ps)
 #[inline]
@@ -2298,11 +2312,11 @@ pub const fn _mm_testz_ps(a: __m128, b: __m128) -> i32 {
 
 /// Computes the bitwise AND of 128 bits (representing single-precision (32-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 128-bit
-/// value, and set `ZF` to 1 if the sign bit of each 32-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
+/// value, and sets `ZF` to 1 if the sign bit of each 32-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
 /// NOT of `a` and then AND with `b`, producing an intermediate value, and set
 /// `CF` to 1 if the sign bit of each 32-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return the `CF` value.
+/// is zero, otherwise sets `CF` to 0. Returns the `CF` value.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_testc_ps)
 #[inline]
@@ -2319,12 +2333,12 @@ pub const fn _mm_testc_ps(a: __m128, b: __m128) -> i32 {
 
 /// Computes the bitwise AND of 128 bits (representing single-precision (32-bit)
 /// floating-point elements) in `a` and `b`, producing an intermediate 128-bit
-/// value, and set `ZF` to 1 if the sign bit of each 32-bit element in the
-/// intermediate value is zero, otherwise set `ZF` to 0. Compute the bitwise
+/// value, and sets `ZF` to 1 if the sign bit of each 32-bit element in the
+/// intermediate value is zero, otherwise sets `ZF` to 0. Computes the bitwise
 /// NOT of `a` and then AND with `b`, producing an intermediate value, and set
 /// `CF` to 1 if the sign bit of each 32-bit element in the intermediate value
-/// is zero, otherwise set `CF` to 0. Return 1 if both the `ZF` and `CF` values
-/// are zero, otherwise return 0.
+/// is zero, otherwise sets `CF` to 0. Returns 1 if both the `ZF` and `CF` values
+/// are zero, otherwise returns 0.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_testnzc_ps)
 #[inline]
@@ -2336,8 +2350,7 @@ pub fn _mm_testnzc_ps(a: __m128, b: __m128) -> i32 {
 }
 
 /// Sets each bit of the returned mask based on the most significant bit of the
-/// corresponding packed double-precision (64-bit) floating-point element in
-/// `a`.
+/// corresponding packed double-precision (64-bit) floating-point element in `a`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_movemask_pd)
 #[inline]
@@ -2355,8 +2368,7 @@ pub const fn _mm256_movemask_pd(a: __m256d) -> i32 {
 }
 
 /// Sets each bit of the returned mask based on the most significant bit of the
-/// corresponding packed single-precision (32-bit) floating-point element in
-/// `a`.
+/// corresponding packed single-precision (32-bit) floating-point element in `a`.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_movemask_ps)
 #[inline]
@@ -3038,6 +3050,7 @@ pub const fn _mm256_zextpd128_pd256(a: __m128d) -> __m256d {
 }
 
 /// Returns vector of type `__m256` with indeterminate elements.
+///
 /// Despite using the word "undefined" (following Intel's naming scheme), this non-deterministically
 /// picks some valid value and is not equivalent to [`mem::MaybeUninit`].
 /// In practice, this is typically equivalent to [`mem::zeroed`].
@@ -3053,6 +3066,7 @@ pub const fn _mm256_undefined_ps() -> __m256 {
 }
 
 /// Returns vector of type `__m256d` with indeterminate elements.
+///
 /// Despite using the word "undefined" (following Intel's naming scheme), this non-deterministically
 /// picks some valid value and is not equivalent to [`mem::MaybeUninit`].
 /// In practice, this is typically equivalent to [`mem::zeroed`].
@@ -3068,6 +3082,7 @@ pub const fn _mm256_undefined_pd() -> __m256d {
 }
 
 /// Returns vector of type __m256i with with indeterminate elements.
+///
 /// Despite using the word "undefined" (following Intel's naming scheme), this non-deterministically
 /// picks some valid value and is not equivalent to [`mem::MaybeUninit`].
 /// In practice, this is typically equivalent to [`mem::zeroed`].
@@ -3163,8 +3178,8 @@ pub const fn _mm256_setr_m128i(lo: __m128i, hi: __m128i) -> __m256i {
 }
 
 /// Loads two 128-bit values (composed of 4 packed single-precision (32-bit)
-/// floating-point elements) from memory, and combine them into a 256-bit
-/// value.
+/// floating-point elements) from memory, and combines them into a 256-bit value.
+///
 /// `hiaddr` and `loaddr` do not need to be aligned on any particular boundary.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_loadu2_m128)
@@ -3179,8 +3194,8 @@ pub const unsafe fn _mm256_loadu2_m128(hiaddr: *const f32, loaddr: *const f32) -
 }
 
 /// Loads two 128-bit values (composed of 2 packed double-precision (64-bit)
-/// floating-point elements) from memory, and combine them into a 256-bit
-/// value.
+/// floating-point elements) from memory, and combines them into a 256-bit value.
+///
 /// `hiaddr` and `loaddr` do not need to be aligned on any particular boundary.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_loadu2_m128d)
@@ -3212,6 +3227,7 @@ pub const unsafe fn _mm256_loadu2_m128i(hiaddr: *const __m128i, loaddr: *const _
 /// Stores the high and low 128-bit halves (each composed of 4 packed
 /// single-precision (32-bit) floating-point elements) from `a` into memory two
 /// different 128-bit locations.
+///
 /// `hiaddr` and `loaddr` do not need to be aligned on any particular boundary.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_storeu2_m128)
@@ -3230,6 +3246,7 @@ pub const unsafe fn _mm256_storeu2_m128(hiaddr: *mut f32, loaddr: *mut f32, a: _
 /// Stores the high and low 128-bit halves (each composed of 2 packed
 /// double-precision (64-bit) floating-point elements) from `a` into memory two
 /// different 128-bit locations.
+///
 /// `hiaddr` and `loaddr` do not need to be aligned on any particular boundary.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_storeu2_m128d)
@@ -3247,6 +3264,7 @@ pub const unsafe fn _mm256_storeu2_m128d(hiaddr: *mut f64, loaddr: *mut f64, a: 
 
 /// Stores the high and low 128-bit halves (each composed of integer data) from
 /// `a` into memory two different 128-bit locations.
+///
 /// `hiaddr` and `loaddr` do not need to be aligned on any particular boundary.
 ///
 /// [Intel's documentation](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_storeu2_m128i)

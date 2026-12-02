@@ -9,7 +9,7 @@ unsafe extern "llvm-intrinsic" {
     fn _clmul_32(rs1: u32, rs2: u32) -> u32;
 }
 
-/// Bitwise OR-Combine, byte granule
+/// Bitwise OR-Combine, byte granule.
 ///
 /// Combines the bits within every byte through a reciprocal bitwise logical OR. This sets the bits of each byte in
 /// the result rd to all zeros if no bit within the respective byte of rs is set, or to all ones if any bit within the
@@ -28,7 +28,7 @@ pub fn orc_b_32(rs: u32) -> u32 {
     unsafe { _orc_b_32(rs) }
 }
 
-/// Carry-less multiply (low-part)
+/// Carry-less multiply (low-part).
 ///
 /// clmul produces the lower half of the 32-bit carry-less product.
 ///
