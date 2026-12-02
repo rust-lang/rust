@@ -134,9 +134,7 @@ pub fn pre_configure_attrs(sess: &Session, attrs: &[Attribute]) -> ast::AttrVec 
         .flat_map(|attr| strip_unconfigured.process_cfg_attr(attr))
         .take_while(|attr| {
             !is_cfg(attr)
-                || strip_unconfigured
-                    .cfg_true(attr, ShouldEmit::Nothing { no_bug: false })
-                    .as_bool()
+                || strip_unconfigured.cfg_true(attr, ShouldEmit::Nothing { no_bug: None }).as_bool()
         })
         .collect()
 }

@@ -900,6 +900,18 @@ impl<'p, 'sess: 'p> DerefMut for SharedContext<'p, 'sess> {
 }
 
 #[derive(Copy, Clone, Debug)]
+pub struct NoEmitBug(());
+
+impl NoEmitBug {
+    /// This should only be called if you're parsing attributes pre-expansion, and
+    /// this attribute may or may not exist after expansion.
+    #[deprecated = "may only be called when parsing attributes pre-expansion"]
+    pub fn new() -> Self {
+        Self(())
+    }
+}
+
+#[derive(Copy, Clone, Debug)]
 pub enum ShouldEmit {
     /// The operations will emit errors, and lints, and errors are fatal.
     ///
@@ -923,7 +935,7 @@ pub enum ShouldEmit {
     ///
     /// If `no_bug` is set, the parser will not emit bugs, use this only when parsing attributes that are configured out,
     /// as they won't reach the HIR and invalid attributes should not be errored on.
-    Nothing { no_bug: bool },
+    Nothing { no_bug: Option<NoEmitBug> },
 }
 
 impl ShouldEmit {
@@ -933,8 +945,8 @@ impl ShouldEmit {
             ShouldEmit::EarlyFatal { .. } if diag.level() == Level::DelayedBug => diag.emit_err(),
             ShouldEmit::EarlyFatal { .. } => diag.upgrade_to_fatal().emit_fatal(),
             ShouldEmit::ErrorsAndLints { .. } => diag.emit_err(),
-            ShouldEmit::Nothing { no_bug: false } => diag.delay_as_bug(),
-            ShouldEmit::Nothing { no_bug: true } => {
+            ShouldEmit::Nothing { no_bug: None } => diag.delay_as_bug(),
+            ShouldEmit::Nothing { no_bug: Some(NoEmitBug(())) } => {
                 diag.cancel();
                 #[expect(
                     deprecated,

@@ -84,7 +84,7 @@ impl<'sess> AttributeParser<'sess> {
             // Because we're not emitting warnings/errors, the target should not matter
             DUMMY_SP,
             None,
-            ShouldEmit::Nothing { no_bug: false },
+            ShouldEmit::Nothing { no_bug: None },
         )
     }
 

@@ -687,7 +687,7 @@ impl<'a, 'sess> MetaItemListParserContext<'a, 'sess> {
             let mut found_comma = false;
             while self.parser.token != token::Eof {
                 let span = self.parser.prev_token.span.shrink_to_hi();
-                self.should_emit = ShouldEmit::Nothing { no_bug: false };
+                self.should_emit = ShouldEmit::Nothing { no_bug: None };
                 match self.parse_meta_item_inner() {
                     Ok(_) => {
                         if !found_comma {

@@ -6,7 +6,7 @@ use rustc_attr_ir::lint::{LintCheck, LintCheckKind};
 use rustc_attr_ir::target::{AstTarget, Target};
 use rustc_attr_ir::{Attribute, DocAttribute, find_attr};
 use rustc_attr_parsing::{
-    AttributeParser, RenamedLintSuggestion, ShouldEmit, UnknownLintSuggestion,
+    AttributeParser, NoEmitBug, RenamedLintSuggestion, ShouldEmit, UnknownLintSuggestion,
 };
 use rustc_data_structures::fx::{FxHashSet, FxIndexMap};
 use rustc_data_structures::unord::UnordSet;
@@ -684,7 +684,15 @@ where
             DUMMY_SP,
             CRATE_NODE_ID,
             Some(self.features),
-            ShouldEmit::Nothing { no_bug: true },
+            ShouldEmit::Nothing {
+                no_bug: Some(
+                    #[expect(
+                        deprecated,
+                        reason = "pre-expansion lint attribute parsing is allowed by the method"
+                    )]
+                    NoEmitBug::new(),
+                ),
+            },
             None,
             Some(self.registered_lint_tools),
         );

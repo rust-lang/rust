@@ -683,8 +683,7 @@ pub fn build_output_filenames(attrs: &[ast::Attribute], sess: &Session) -> Outpu
     }
 
     let crate_name = sess.opts.crate_name.clone().or_else(|| {
-        parse_crate_name(sess, attrs, ShouldEmit::Nothing { no_bug: false })
-            .map(|i| i.0.to_string())
+        parse_crate_name(sess, attrs, ShouldEmit::Nothing { no_bug: None }).map(|i| i.0.to_string())
     });
 
     let invocation_temp = sess
