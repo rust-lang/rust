@@ -1,16 +1,19 @@
 //@only-target: windows # this directly tests windows-only functions
-//@compile-flags: -Zmiri-disable-isolation
+//@compile-flags: -Zmiri-disable-isolation -Zmiri-env-set=MIRI_ENV_VAR_TEST=test_value_1
 //@run-native
 
 use windows_sys::Win32::Foundation::{
-    ERROR_INSUFFICIENT_BUFFER, GetLastError, MAX_PATH, SetLastError,
+    ERROR_ENVVAR_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, GetLastError, MAX_PATH, SetLastError, TRUE,
 };
-use windows_sys::Win32::System::Environment::GetCommandLineW;
+use windows_sys::Win32::System::Environment::{
+    GetCommandLineW, GetEnvironmentVariableW, SetEnvironmentVariableW,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleFileNameW;
 
 fn main() {
     test_getcommandlinew();
     test_getmodulefilenamew();
+    test_get_setenvironmentvariablew();
 }
 
 fn test_getcommandlinew() {
@@ -83,4 +86,52 @@ fn test_getmodulefilenamew() {
     assert_eq!(unsafe { GetModuleFileNameW(std::ptr::null_mut(), small_buf.as_mut_ptr(), 0) }, 0);
     assert_eq!(unsafe { GetLastError() }, ERROR_INSUFFICIENT_BUFFER);
     assert_eq!(small_buf, [1u16; 4]);
+}
+
+fn test_get_setenvironmentvariablew() {
+    let name_nul = "MIRI_ENV_VAR_TEST".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+    let value_1 = "test_value_1".encode_utf16().collect::<Vec<_>>();
+    let value_2_nul = "test_value_2".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+    let value_2 = "test_value_2".encode_utf16().collect::<Vec<_>>();
+    let mut buf = [1u16; MAX_PATH as usize];
+
+    let getenvironmentvariablew = |buf: &mut [u16]| {
+        unsafe { GetEnvironmentVariableW(name_nul.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) }
+    };
+
+    let setenvironmentvariablew =
+        |value| unsafe { SetEnvironmentVariableW(name_nul.as_ptr(), value) };
+
+    // Check `GetEnvironmentVariableW` without `SetEnvironmentVariableW`
+    // with the `-Zmiri-env-set` flag.
+    // This flag only works in Miri.
+    if cfg!(miri) {
+        assert_eq!(getenvironmentvariablew(&mut buf), value_1.len() as u32);
+        assert_eq!(&buf[..value_1.len()], value_1);
+    }
+
+    assert_eq!(setenvironmentvariablew(value_2_nul.as_ptr()), TRUE);
+    assert_eq!(getenvironmentvariablew(&mut buf), value_2.len() as u32);
+    assert_eq!(&buf[..value_2.len()], value_2);
+
+    // When `value_2.len()` is used, the value fits,
+    // but the null terminator does not.
+    let mut small_buf = vec![1u16; value_2.len()];
+
+    // If the buffer is too small, the function returns the required size,
+    // including the null terminator.
+    // The buffer contents are undefined, so the test does not check the buffer.
+    assert_eq!(getenvironmentvariablew(&mut small_buf), (value_2.len() + 1) as u32);
+
+    // If the length is set to 0, the return value is the required size, including `\0`.
+    assert_eq!(getenvironmentvariablew(&mut small_buf[..0]), (value_2.len() + 1) as u32);
+
+    // `SetEnvironmentVariableW` deletes the variable when it receives null.
+    assert_eq!(setenvironmentvariablew(std::ptr::null()), TRUE);
+
+    // If the variable does not exist, `GetEnvironmentVariableW` returns 0 and
+    // sets the last error to `ERROR_ENVVAR_NOT_FOUND`.
+    unsafe { SetLastError(0) };
+    assert_eq!(getenvironmentvariablew(&mut buf), 0);
+    assert_eq!(unsafe { GetLastError() }, ERROR_ENVVAR_NOT_FOUND);
 }
