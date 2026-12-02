@@ -1711,35 +1711,32 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_expr_internal_syntax(&mut self, lo: Span) -> PResult<'a, Option<Box<Expr>>> {
-        let Some((ident, IdentKind::ForcedKeyword)) = self.token.ident() else { return Ok(None) };
-        let parse: fn(&mut Self) -> _ = match ident.name {
-            kw::Gca => |this| Ok(ExprKind::Gca(this.parse_expr()?)),
-            kw::OffsetOf => |this| {
-                let container = this.parse_ty()?;
-                this.expect(exp!(Comma))?;
-                let fields = this.parse_floating_field_access()?;
-                Ok(ExprKind::OffsetOf(container, fields))
-            },
-            kw::RawHandle => |this| Ok(ExprKind::RawHandle(this.parse_expr()?)),
-            kw::TypeAscribe => |this| {
-                let expr = this.parse_expr()?;
-                this.expect(exp!(Comma))?;
-                let ty = this.parse_ty()?;
-                Ok(ExprKind::Type(expr, ty))
-            },
-            kw::WrapBinder => |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Wrap),
-            kw::UnwrapBinder => {
-                |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Unwrap)
-            }
-            _ => return Ok(None),
-        };
-        self.bump();
-        self.expect(exp!(OpenParen))?;
-        let kind = parse(self)?;
-        self.expect(exp!(CloseParen))?;
-        let span = lo.to(self.prev_token.span);
-        self.psess.gated_spans.gate(sym::internal_syntax, span);
-        Ok(Some(self.mk_expr(span, kind)))
+        self.parse_internal_syntax(lo, |name| {
+            Some(match name {
+                kw::Gca => |this| Ok(ExprKind::Gca(this.parse_expr()?)),
+                kw::OffsetOf => |this| {
+                    let container = this.parse_ty()?;
+                    this.expect(exp!(Comma))?;
+                    let fields = this.parse_floating_field_access()?;
+                    Ok(ExprKind::OffsetOf(container, fields))
+                },
+                kw::RawHandle => |this| Ok(ExprKind::RawHandle(this.parse_expr()?)),
+                kw::TypeAscribe => |this| {
+                    let expr = this.parse_expr()?;
+                    this.expect(exp!(Comma))?;
+                    let ty = this.parse_ty()?;
+                    Ok(ExprKind::Type(expr, ty))
+                },
+                kw::WrapBinder => {
+                    |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Wrap)
+                }
+                kw::UnwrapBinder => {
+                    |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Unwrap)
+                }
+                _ => return None,
+            })
+        })
+        .map(|node| node.map(|(span, kind)| self.mk_expr(span, kind)))
     }
 
     fn parse_expr_unsafe_binder_cast(

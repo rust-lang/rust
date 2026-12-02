@@ -827,43 +827,39 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_ty_internal_syntax(&mut self, lo: Span) -> PResult<'a, Option<TyKind>> {
-        let Some((ident, IdentKind::ForcedKeyword)) = self.token.ident() else { return Ok(None) };
-        let parse: fn(&mut Self) -> _ = match ident.name {
-            kw::FieldOf => |this| {
-                let container = this.parse_ty()?;
-                this.expect(exp!(Comma))?;
-                match *this.parse_floating_field_access()? {
-                    [] => Err(this.dcx().struct_span_err(
-                        this.token.span,
-                        "`field_of` expects dot-separated field and variant names",
-                    )),
-                    [field] => Ok(TyKind::FieldOf(container, None, field)),
-                    [variant, field] => Ok(TyKind::FieldOf(container, Some(variant), field)),
-                    ref fields => Err(this.dcx().struct_span_err(
-                        fields.iter().map(|f| f.span).collect::<Vec<_>>(),
-                        "`field_of` only supports a single field or a variant with a field",
-                    )),
-                }
-            },
-            kw::Gca => |this| Ok(TyKind::Gca(this.parse_expr()?)),
-            kw::PatternType => Self::parse_pat_ty,
-            kw::ViewType => |this| {
-                let ty = this.parse_ty()?;
-                this.expect(exp!(Dot))?;
-                let (fields, _) =
-                    this.parse_delim_comma_seq(exp!(OpenBrace), exp!(CloseBrace), |p| {
-                        p.parse_field_name()
-                    })?;
-                Ok(ast::TyKind::View(ty, fields))
-            },
-            _ => return Ok(None),
-        };
-        self.bump();
-        self.expect(exp!(OpenParen))?;
-        let kind = parse(self)?;
-        self.expect(exp!(CloseParen))?;
-        self.psess.gated_spans.gate(sym::internal_syntax, lo.to(self.prev_token.span));
-        Ok(Some(kind))
+        self.parse_internal_syntax(lo, |name| {
+            Some(match name {
+                kw::FieldOf => |this| {
+                    let container = this.parse_ty()?;
+                    this.expect(exp!(Comma))?;
+                    match *this.parse_floating_field_access()? {
+                        [] => Err(this.dcx().struct_span_err(
+                            this.token.span,
+                            "`field_of` expects dot-separated field and variant names",
+                        )),
+                        [field] => Ok(TyKind::FieldOf(container, None, field)),
+                        [variant, field] => Ok(TyKind::FieldOf(container, Some(variant), field)),
+                        ref fields => Err(this.dcx().struct_span_err(
+                            fields.iter().map(|f| f.span).collect::<Vec<_>>(),
+                            "`field_of` only supports a single field or a variant with a field",
+                        )),
+                    }
+                },
+                kw::Gca => |this| Ok(TyKind::Gca(this.parse_expr()?)),
+                kw::PatternType => Self::parse_pat_ty,
+                kw::ViewType => |this| {
+                    let ty = this.parse_ty()?;
+                    this.expect(exp!(Dot))?;
+                    let (fields, _) =
+                        this.parse_delim_comma_seq(exp!(OpenBrace), exp!(CloseBrace), |p| {
+                            p.parse_field_name()
+                        })?;
+                    Ok(ast::TyKind::View(ty, fields))
+                },
+                _ => return None,
+            })
+        })
+        .map(|node| node.map(|(_, kind)| kind))
     }
 
     fn parse_pat_ty(&mut self) -> PResult<'a, TyKind> {
