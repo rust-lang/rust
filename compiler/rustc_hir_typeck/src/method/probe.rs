@@ -1962,7 +1962,10 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
             traits::Obligation::new(self.tcx, self.misc(self.span), self.param_env, trait_ref);
         let candidate = traits::SelectionContext::new(self).select(&obligation);
         if let Ok(Some(traits::ImplSource::UserDefined(impl_source_user_defined_data))) = &candidate
-            && self.infcx.tcx.do_not_recommend_impl(impl_source_user_defined_data.impl_def_id)
+            && self.infcx.tcx.do_not_recommend_impl(
+                impl_source_user_defined_data.impl_def_id,
+                rustc_attr_ir::diagnostic::DoNotRecommendPosition::Message,
+            )
         {
             return Err(traits::SelectionError::Unimplemented);
         }
