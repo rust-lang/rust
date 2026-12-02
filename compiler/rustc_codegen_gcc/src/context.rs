@@ -358,8 +358,9 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         cx
     }
 
-    /// A pointer to the function that continues unwinding at the end of a cleanup. It must stay
-    /// an ordinary call: `ipa-pure-const` ignores that `__builtin_unwind_resume` throws.
+    /// A pointer to the function that continues unwinding at the end of a cleanup. It must not be
+    /// `__builtin_unwind_resume`: `ipa-pure-const` doesn't count it as throwing, so the callers of
+    /// a function that resumes with it lose their cleanups and `catch_unwind` catches.
     #[cfg(feature = "master")]
     pub fn unwind_resume(&self) -> RValue<'gcc> {
         let void_pointer = self.type_void().make_pointer();
