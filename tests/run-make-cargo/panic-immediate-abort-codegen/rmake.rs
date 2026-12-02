@@ -23,6 +23,7 @@ fn main() {
         ])
         .env("RUSTFLAGS", "-Zunstable-options -Cpanic=immediate-abort")
         .env("CARGO_TARGET_DIR", &target_dir)
+        .env("CARGO_BUILD_BUILD_DIR", &target_dir)
         .env("RUSTC_BOOTSTRAP", "1")
         // Visual Studio 2022 requires that the LIB env var be set so it can
         // find the Windows SDK.

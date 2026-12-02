@@ -1,3 +1,4 @@
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![feature(doc_cfg)]
 #![feature(no_core, lang_items)]
 

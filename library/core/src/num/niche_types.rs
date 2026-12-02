@@ -160,6 +160,7 @@ impl NotAllOnesHelper for i64 {
 
 define_valid_range_type! {
     pub struct CodePointInner(u32 is 0..=0x10ffff);
+    pub struct NonAsciiCodePoint(u32 is 0x80..);
 }
 
 impl CodePointInner {

@@ -2,6 +2,7 @@
 // the reexported item whereas glob reexports do.
 // Regression test for <https://github.com/rust-lang/rust/issues/120487>.
 
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![crate_name = "foo"]
 #![feature(doc_cfg)]
 
