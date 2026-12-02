@@ -619,6 +619,11 @@ auto:
     env:
       # NOTE: keep in sync with `src/ci/docker/scripts/stage_2_test_set2.sh`,
       # union `src/tools/cargo` specifically.
+      #
+      # NOTE: see <https://github.com/rust-lang/rust/issues/165241>, currently
+      # GitHub has severe shortage on aarch64 macos runner capacity, so the
+      # aarch64 macos runners have reduced minimum guaranteed RAM. We limit test
+      # fan out here to avoid starving the runner of memory.
       SCRIPT: >-
         ./x.py --stage 2 test
         --host=aarch64-apple-darwin
@@ -626,10 +631,15 @@ auto:
         --skip tests
         --skip library
         --skip tidyselftest
-#        && ./x.py --stage 2 test
-#        --host=aarch64-apple-darwin
-#        --target=aarch64-apple-darwin
-#        src/tools/cargo
+        && ./x.py --stage 2 build
+        --host=aarch64-apple-darwin
+        --target=aarch64-apple-darwin
+        src/tools/cargo
+        && CARGO_BUILD_JOBS=1 ./x.py --stage 2 test
+        --host=aarch64-apple-darwin
+        --target=aarch64-apple-darwin
+        src/tools/cargo
+        -- --test-threads=1
       RUST_CONFIGURE_ARGS: >-
         --enable-sanitizers
         --enable-profiler
@@ -673,6 +683,11 @@ auto:
     env:
       # NOTE: keep in sync with `src/ci/docker/scripts/stage_2_test_set2.sh`,
       # union `src/tools/cargo` specifically.
+      #
+      # NOTE: see <https://github.com/rust-lang/rust/issues/165241>, currently
+      # GitHub has severe shortage on aarch64 macos runner capacity, so the
+      # aarch64 macos runners have reduced minimum guaranteed RAM. We limit test
+      # fan out here to avoid starving the runner of memory.
       SCRIPT: >-
         ./x.py --stage 2 test
         --host=aarch64-apple-darwin
@@ -680,10 +695,15 @@ auto:
         --skip tests
         --skip library
         --skip tidyselftest
-#        && ./x.py --stage 2 test
-#        --host=aarch64-apple-darwin
-#        --target=aarch64-apple-darwin
-#        src/tools/cargo
+        && ./x.py --stage 2 build
+        --host=aarch64-apple-darwin
+        --target=aarch64-apple-darwin
+        src/tools/cargo
+        && CARGO_BUILD_JOBS=1 ./x.py --stage 2 test
+        --host=aarch64-apple-darwin
+        --target=aarch64-apple-darwin
+        src/tools/cargo
+        -- --test-threads=1
       RUST_CONFIGURE_ARGS: >-
         --enable-sanitizers
         --enable-profiler
