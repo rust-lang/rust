@@ -546,6 +546,7 @@ const PERMITTED_STDLIB_DEPENDENCIES: &[&str] = &[
     "miniz_oxide",
     "moto-rt",
     "object",
+    "ps3-sys",
     "r-efi",
     "r-efi-alloc",
     "rand",

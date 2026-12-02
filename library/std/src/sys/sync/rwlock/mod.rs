@@ -21,6 +21,7 @@ cfg_select! {
         all(target_vendor = "fortanix", target_env = "sgx"),
         target_os = "xous",
         target_os = "teeos",
+        target_os = "ps3",
     ) => {
         mod queue;
         pub use queue::RwLock;

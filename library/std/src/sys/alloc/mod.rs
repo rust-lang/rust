@@ -80,6 +80,10 @@ cfg_select! {
         mod motor;
         use motor as imp;
     }
+    target_os = "ps3" => {
+        mod ps3;
+        use ps3 as imp;
+    }
     all(target_vendor = "fortanix", target_env = "sgx") => {
         mod sgx;
         use sgx as imp;
