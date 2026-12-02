@@ -63,6 +63,7 @@ use rustc_hir::lints::DelayedLint;
 use rustc_hir::{
     self as hir, AngleBrackets, CRATE_OWNER_ID, ConstArg, GenericArg, HirId, ItemLocalMap,
     LifetimeSource, LifetimeSyntax, MissingLifetimeKind, ParamName, TraitCandidate,
+    UnrepresentableConstError,
 };
 use rustc_index::{Idx, IndexSlice, IndexVec};
 use rustc_macros::extension;
@@ -175,6 +176,7 @@ struct PerOwnerLoweringState<'a, 'hir> {
     /// `#[define_opaque]` attributes
     define_opaque: Option<&'hir [(Span, LocalDefId)]>,
     trait_map: ItemLocalMap<&'hir [TraitCandidate<'hir>]>,
+    unrepresentable_const: Option<UnrepresentableConstError>,
     delayed_lints: Vec<DelayedLint>,
     /// Collect items that were created by lowering the current owner.
     children: LocalDefIdMap<hir::MaybeOwner<'hir>>,
@@ -208,6 +210,7 @@ impl<'a, 'hir> PerOwnerLoweringState<'a, 'hir> {
             bodies: Vec::new(),
             define_opaque: None,
             trait_map: Default::default(),
+            unrepresentable_const: Default::default(),
             delayed_lints: Vec::new(),
             children: LocalDefIdMap::default(),
             impl_trait_defs: Vec::new(),
@@ -234,6 +237,7 @@ impl<'a, 'hir> PerOwnerLoweringState<'a, 'hir> {
         let mut bodies = self.bodies;
         let define_opaque = self.define_opaque;
         let trait_map = self.trait_map;
+        let unrepresentable_const = self.unrepresentable_const.map(Box::new);
         let delayed_lints = Steal::new(self.delayed_lints.into_boxed_slice());
         let children = self.children;
 
@@ -264,6 +268,7 @@ impl<'a, 'hir> PerOwnerLoweringState<'a, 'hir> {
                 // Do not hash delayed_lints.
                 parenting.stable_hash(&mut hcx, &mut stable_hasher);
                 trait_map.stable_hash(&mut hcx, &mut stable_hasher);
+                unrepresentable_const.stable_hash(&mut hcx, &mut stable_hasher);
                 children.stable_hash(&mut hcx, &mut stable_hasher);
                 stable_hasher.finish()
             })
@@ -275,6 +280,7 @@ impl<'a, 'hir> PerOwnerLoweringState<'a, 'hir> {
             parenting,
             attrs,
             trait_map,
+            unrepresentable_const,
             delayed_lints,
             children,
         })
@@ -2764,24 +2770,30 @@ impl<'hir> LoweringContext<'_, 'hir> {
         body: &Option<Box<Expr>>,
         span: Span,
     ) -> hir::ConstItemRhs<'hir> {
-        let is_direct = |body| {
-            let context = if self.tcx.features().gca_macroless_items() {
-                self.direct_const_arg_context_enabled_by_gca_macro()
-            } else {
-                DirectConstArgContext::GCA_MACRO
-            };
-            self.can_lower_expr_to_const_arg_direct(body, context).is_ok()
+        let context = if self.tcx.features().gca_macroless_items() {
+            self.direct_const_arg_context_enabled_by_gca_macro()
+        } else {
+            DirectConstArgContext::GCA_MACRO
         };
+
         if self.tcx.features().gca_min_const_items()
             && let Some(body) = body
-            && is_direct(body)
         {
-            hir::ConstItemRhs::Direct(
-                self.arena.alloc(self.lower_expr_to_const_arg_direct(&body, None)),
-            )
-        } else {
-            hir::ConstItemRhs::Body(self.lower_const_body(span, body.as_deref()))
+            match self.can_lower_expr_to_const_arg_direct(body, context) {
+                Ok(()) => {
+                    return hir::ConstItemRhs::Direct(
+                        self.arena.alloc(self.lower_expr_to_const_arg_direct(&body, None)),
+                    );
+                }
+                Err(err) => {
+                    let kind = self.classify_unrepresentable_const_arg_error(body);
+                    self.curr_owner.unrepresentable_const =
+                        Some(UnrepresentableConstError { span: err.span, kind });
+                }
+            }
         }
+
+        hir::ConstItemRhs::Body(self.lower_const_body(span, body.as_deref()))
     }
 
     fn direct_const_arg_context_enabled_by_gca_macro(&self) -> DirectConstArgContext {
@@ -2900,6 +2912,41 @@ impl<'hir> LoweringContext<'_, 'hir> {
             }
             _ => Err(UnrepresentableConstArgError::new(expr)),
         }
+    }
+
+    /// It is not allowed to call this function without checking
+    /// that can_lower_expr_to_const_arg_direct is Err
+    fn classify_unrepresentable_const_arg_error(
+        &self,
+        expr: &Expr,
+    ) -> hir::UnrepresentableConstErrorKind {
+        let with_gca = self.direct_const_arg_context_enabled_by_gca_macro();
+        if self.can_lower_expr_to_const_arg_direct(expr, with_gca).is_ok() {
+            return hir::UnrepresentableConstErrorKind::MissingGcaMacro;
+        }
+
+        if self
+            .can_lower_expr_to_const_arg_direct(
+                expr,
+                with_gca | DirectConstArgContext::GCA_MIN_CONST_ITEMS,
+            )
+            .is_ok()
+        {
+            return hir::UnrepresentableConstErrorKind::FeatureNotEnabled(
+                hir::GcaFeatureKind::MinConstItems,
+            );
+        }
+
+        if self
+            .can_lower_expr_to_const_arg_direct(expr, with_gca | DirectConstArgContext::GCA_ADTS)
+            .is_ok()
+        {
+            return hir::UnrepresentableConstErrorKind::FeatureNotEnabled(
+                hir::GcaFeatureKind::Adts,
+            );
+        }
+
+        hir::UnrepresentableConstErrorKind::UnsupportedExpr
     }
 
     /// It is not allowed to call this function without checking can_lower_path_to_const_arg_direct

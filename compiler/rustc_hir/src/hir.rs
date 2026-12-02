@@ -1,6 +1,6 @@
 // ignore-tidy-file-filelength
 use std::borrow::Cow;
-use std::fmt;
+use std::fmt::{self, Display, Formatter};
 use std::ops::Not;
 
 use rustc_abi::ExternAbi;
@@ -545,6 +545,34 @@ pub struct ConstArgExprField<'hir> {
 pub struct ConstArgArrayExpr<'hir> {
     pub span: Span,
     pub elems: &'hir [ConstArg<'hir>],
+}
+
+#[derive(StableHash, Debug, Clone, Copy)]
+pub struct UnrepresentableConstError {
+    pub span: Span,
+    pub kind: UnrepresentableConstErrorKind,
+}
+
+#[derive(StableHash, Debug, Clone, Copy)]
+pub enum UnrepresentableConstErrorKind {
+    FeatureNotEnabled(GcaFeatureKind),
+    MissingGcaMacro,
+    UnsupportedExpr,
+}
+
+#[derive(StableHash, Debug, Clone, Copy)]
+pub enum GcaFeatureKind {
+    MinConstItems,
+    Adts,
+}
+
+impl Display for GcaFeatureKind {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            GcaFeatureKind::MinConstItems => write!(f, "gca_min_const_items"),
+            GcaFeatureKind::Adts => write!(f, "gca_adts"),
+        }
+    }
 }
 
 /// Tracks what a [GenericArg::Infer] can be inferred to based on its syntax.
@@ -1384,6 +1412,8 @@ pub struct OwnerInfo<'hir> {
     pub trait_map: ItemLocalMap<&'hir [TraitCandidate<'hir>]>,
     /// Owners generated as side-effect by lowering.
     pub children: UnordMap<LocalDefId, MaybeOwner<'hir>>,
+
+    pub unrepresentable_const: Option<Box<UnrepresentableConstError>>,
 
     /// Lints delayed during ast lowering to be emitted
     /// after hir has completely built

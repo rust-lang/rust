@@ -500,4 +500,6 @@ pub fn provide(providers: &mut Providers) {
         |tcx, trait_id| tcx.resolutions(()).trait_impls.get(&trait_id).map_or(&[], |xs| &xs[..]);
     providers.expn_that_defined =
         |tcx, id| tcx.resolutions(()).expn_that_defined.get(&id).copied().unwrap_or(ExpnId::root());
+    providers.unrepresentable_const_error =
+        |tcx, id| tcx.lower_to_hir(id).as_owner().and_then(|o| o.unrepresentable_const.as_deref());
 }

@@ -69,7 +69,7 @@ use rustc_errors::{ErrorGuaranteed, catch_fatal_errors};
 use rustc_hir as hir;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{CrateNum, DefId, DefIdMap, LocalDefId, LocalDefIdSet, LocalModId};
-use rustc_hir::{ItemLocalId, PreciseCapturingArgKind};
+use rustc_hir::{ItemLocalId, PreciseCapturingArgKind, UnrepresentableConstError};
 use rustc_index::{IndexSlice, IndexVec};
 use rustc_lint_defs::{LintId, StableLintExpectationId};
 use rustc_macros::rustc_queries;
@@ -2849,6 +2849,10 @@ rustc_queries! {
         desc { "looking up the externally implementable items of a crate" }
         cache_on_disk
         separate_provide_extern
+    }
+
+    query unrepresentable_const_error(key: LocalDefId) -> Option<&'tcx UnrepresentableConstError> {
+        desc { "getting an unrepresentable const error by LocalDefId" }
     }
 
     /// Returns the fake doc items defined in a crate's root.

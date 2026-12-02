@@ -2297,20 +2297,43 @@ pub(super) fn compare_const_directness<'tcx>(
     }
 
     let guar = if trait_is_gca {
-        let diag = if tcx.features().gca_macroless_items() {
-            // When `#![feature(gca_macroless_items)]` is enabled,
-            // expressions that are allowed in `gca!` are considered to be direct.
-            // We are here because the expression is not allowed in `gca!`.
-            let err = "the expression of this associated constant was unable to be \
-                treated as a gca constant";
-            let note = "`#![feature(gca_macroless_items)]` only supports expressions \
-                that are allowed in `gca!`";
-            tcx.dcx().struct_span_err(tcx.def_span(impl_const_item.def_id), err).with_note(note)
-        } else {
-            tcx.dcx().struct_span_err(
+        let err = impl_const_item
+            .def_id
+            .as_local()
+            .and_then(|local_def_id| tcx.unrepresentable_const_error(local_def_id));
+
+        let diag = match err {
+            Some(err) => match err.kind {
+                hir::UnrepresentableConstErrorKind::MissingGcaMacro => tcx.dcx().struct_span_err(
+                    err.span,
+                    "implementation of a `#[rustc_always_gca]` must have a `gca!` RHS",
+                ),
+                hir::UnrepresentableConstErrorKind::FeatureNotEnabled(feature) => {
+                    tcx.dcx().struct_span_err(
+                        err.span,
+                        format!(
+                            "{} is required for the expression of this associated constant",
+                            feature
+                        ),
+                    )
+                }
+                hir::UnrepresentableConstErrorKind::UnsupportedExpr => {
+                    let msg = "the expression of this associated constant was unable to be \
+                        treated as a gca constant";
+
+                    if tcx.features().gca_macroless_items() {
+                        let note = "`#![feature(gca_macroless_items)]` only supports expressions \
+                            that are allowed in `gca!`";
+                        tcx.dcx().struct_span_err(err.span, msg).with_note(note)
+                    } else {
+                        tcx.dcx().struct_span_err(err.span, msg)
+                    }
+                }
+            },
+            None => tcx.dcx().struct_span_err(
                 tcx.def_span(impl_const_item.def_id),
                 "implementation of a `#[rustc_always_gca]` must have a `gca!` RHS",
-            )
+            ),
         };
 
         diag.with_span_note(
