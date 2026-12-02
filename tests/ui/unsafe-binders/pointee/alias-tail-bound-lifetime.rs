@@ -28,7 +28,7 @@ struct W<'a, T: Tr>(u8, T::Assoc<'a>);
 fn round_trip<T: Tr>(p: *const unsafe<'a> MD<T::Assoc<'a>>) -> *const unsafe<'a> MD<T::Assoc<'a>> {
     let m = ptr::metadata(p);
     let _copy = m;
-    ptr::from_raw_parts(p as *const (), m)
+    ptr::from_raw_parts(p.to_raw_parts().0, m)
 }
 
 // We should be able to use the where-clause to know that the metadata is `usize`.

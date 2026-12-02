@@ -56,19 +56,19 @@ fn mixed_free_and_bound<'x>() {
 }
 
 fn round_trip_b1(p: *const B1) -> *const B1 {
-    ptr::from_raw_parts(p as *const (), ptr::metadata(p))
+    ptr::from_raw_parts(p.to_raw_parts().0, ptr::metadata(p))
 }
 fn round_trip_b2(p: *const B2) -> *const B2 {
-    ptr::from_raw_parts(p as *const (), ptr::metadata(p))
+    ptr::from_raw_parts(p.to_raw_parts().0, ptr::metadata(p))
 }
 fn round_trip_b3(p: *const B3) -> *const B3 {
-    ptr::from_raw_parts(p as *const (), ptr::metadata(p))
+    ptr::from_raw_parts(p.to_raw_parts().0, ptr::metadata(p))
 }
 fn round_trip_b4(p: *const B4) -> *const B4 {
-    ptr::from_raw_parts(p as *const (), ptr::metadata(p))
+    ptr::from_raw_parts(p.to_raw_parts().0, ptr::metadata(p))
 }
 fn round_trip_b5(p: *const B5) -> *const B5 {
-    ptr::from_raw_parts(p as *const (), ptr::metadata(p))
+    ptr::from_raw_parts(p.to_raw_parts().0, ptr::metadata(p))
 }
 
 // `Pointee::Metadata`'s item bounds must hold for whatever the metadata is.

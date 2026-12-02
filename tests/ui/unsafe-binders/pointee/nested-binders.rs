@@ -62,7 +62,7 @@ fn dyn_tail() {
 
 // Metadata round-trips at the nested binder type.
 fn round_trip(p: *const Both) -> *const Both {
-    ptr::from_raw_parts(p as *const (), ptr::metadata(p))
+    ptr::from_raw_parts(p.to_raw_parts().0, ptr::metadata(p))
 }
 
 // Generic alias tail mentioning both binders' regions. Without a where-clause
@@ -71,7 +71,7 @@ fn round_trip(p: *const Both) -> *const Both {
 fn alias_rigid<T: Assoc>(
     p: *const unsafe<'a> MD<unsafe<'b> MD<T::Assoc<'a, 'b>>>,
 ) -> *const unsafe<'a> MD<unsafe<'b> MD<T::Assoc<'a, 'b>>> {
-    ptr::from_raw_parts(p as *const (), ptr::metadata(p))
+    ptr::from_raw_parts(p.to_raw_parts().0, ptr::metadata(p))
 }
 
 fn alias_where_clause<T: Assoc>()

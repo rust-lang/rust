@@ -1,0 +1,59 @@
+error[E0606]: casting `*const ManuallyDrop<[u8]>` as `*const unsafe<> ManuallyDrop<[u8]>` is invalid
+  --> $DIR/casts.rs:16:5
+   |
+LL |     p as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const unsafe<> ManuallyDrop<[u8]>` as `*const ManuallyDrop<[u8]>` is invalid
+  --> $DIR/casts.rs:19:5
+   |
+LL |     p as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const ManuallyDrop<(dyn Debug + 'x)>` as `*const unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>` is invalid
+  --> $DIR/casts.rs:22:5
+   |
+LL |     p as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>` as `*const u8` is invalid
+  --> $DIR/casts.rs:25:5
+   |
+LL |     p as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const ManuallyDrop<U>` as `*const unsafe<'a> ManuallyDrop<(&'a u8, U)>` is invalid
+  --> $DIR/casts.rs:28:5
+   |
+LL |     p as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const ManuallyDrop<<T as Tr>::Assoc<'x>>` as `*const unsafe<'a> ManuallyDrop<<T as Tr>::Assoc<'a>>` is invalid
+  --> $DIR/casts.rs:36:5
+   |
+LL |     p as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const Tail` as `*const [u8]` is invalid
+  --> $DIR/casts.rs:45:5
+   |
+LL |     p as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error: aborting due to 7 previous errors
+
+For more information about this error, try `rustc --explain E0606`.

@@ -16,8 +16,8 @@ use rustc_index::bit_set::GrowableBitSet;
 use rustc_macros::{StableHash, TyDecodable, TyEncodable, extension};
 use rustc_span::{bug, span_bug, sym};
 use rustc_structures::Limit;
+use rustc_type_ir::PredicateProxy;
 use rustc_type_ir::solve::SizedTraitKind;
-use rustc_type_ir::{FnMutDelegate, PredicateProxy};
 use smallvec::{SmallVec, smallvec};
 use tracing::{debug, instrument};
 
@@ -228,17 +228,7 @@ impl<'tcx> TyCtxt<'tcx> {
                 || {},
             );
             if let ty::UnsafeBinder(inner) = *tail.kind() {
-                let delegate = FnMutDelegate {
-                    regions: &mut |_br: ty::BoundRegion<'tcx>| self.tcx().lifetimes.re_erased,
-                    types: &mut |_bound_ty: ty::BoundTy<'tcx>| {
-                        unreachable!("we only replace regions in nll_relate, not types")
-                    },
-                    consts: &mut |_bound_const: ty::BoundConst<'tcx>| {
-                        unreachable!("we only replace regions in nll_relate, not consts")
-                    },
-                };
-
-                tail = self.tcx().replace_bound_vars_uncached(*inner, delegate);
+                tail = self.tcx().instantiate_bound_regions_with_erased(*inner);
                 continue;
             }
             return tail;

@@ -10,7 +10,7 @@ use std::mem::{ManuallyDrop as MD, size_of_val};
 use std::ptr;
 
 const S: &[u8] = &[1, 2, 3];
-const P: *const unsafe<> MD<[u8]> = S as *const [u8] as *const MD<[u8]> as *const _;
+const P: *const unsafe<> MD<[u8]> = ptr::from_raw_parts(S.as_ptr(), S.len());
 
 const LEN: usize = ptr::metadata(P);
 const _: () = assert!(LEN == 3);

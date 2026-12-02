@@ -1,8 +1,10 @@
-error[E0607]: cannot cast thin pointer `*const u8` to wide pointer `*const unsafe<> ManuallyDrop<[u8]>`
+error[E0606]: casting `*const u8` as `*const unsafe<> ManuallyDrop<[u8]>` is invalid
   --> $DIR/casts-reject.rs:13:5
    |
 LL |     p as _
    |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
 
 error[E0606]: casting `*const ManuallyDrop<[u8]>` as `*const unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>` is invalid
   --> $DIR/casts-reject.rs:16:5
@@ -10,7 +12,7 @@ error[E0606]: casting `*const ManuallyDrop<[u8]>` as `*const unsafe<'a> Manually
 LL |     p as _
    |     ^^^^^^
    |
-   = note: the pointers have different metadata
+   = note: pointer casts to or from unsafe binders are not supported
 
 error[E0606]: casting `*const ManuallyDrop<(dyn Debug + 'static)>` as `*const unsafe<'a> ManuallyDrop<(dyn std::fmt::Display + 'a)>` is invalid
   --> $DIR/casts-reject.rs:19:5
@@ -18,18 +20,16 @@ error[E0606]: casting `*const ManuallyDrop<(dyn Debug + 'static)>` as `*const un
 LL |     p as _
    |     ^^^^^^
    |
-   = note: the trait objects may have different vtables
+   = note: pointer casts to or from unsafe binders are not supported
 
-error[E0804]: cannot add auto trait `Send` to dyn bound via pointer cast
+error[E0606]: casting `*const ManuallyDrop<(dyn Debug + 'static)>` as `*const unsafe<'a> ManuallyDrop<(dyn Debug + Send + 'a)>` is invalid
   --> $DIR/casts-reject.rs:22:5
    |
 LL |     p as _
-   |     ^^^^^^ unsupported cast
+   |     ^^^^^^
    |
-   = note: this could allow UB elsewhere
-   = help: use `transmute` if you're sure this is sound
+   = note: pointer casts to or from unsafe binders are not supported
 
 error: aborting due to 4 previous errors
 
-Some errors have detailed explanations: E0606, E0607, E0804.
-For more information about an error, try `rustc --explain E0606`.
+For more information about this error, try `rustc --explain E0606`.

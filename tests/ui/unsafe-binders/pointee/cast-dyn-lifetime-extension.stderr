@@ -1,5 +1,85 @@
+error[E0606]: casting `*const ManuallyDrop<(dyn Debug + 'x)>` as `*const unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>` is invalid
+  --> $DIR/cast-dyn-lifetime-extension.rs:20:13
+   |
+LL |     let q = p as *const unsafe<'a> MD<dyn Debug + 'a>;
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>` as `*const ManuallyDrop<dyn Debug>` is invalid
+  --> $DIR/cast-dyn-lifetime-extension.rs:21:5
+   |
+LL |     q as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>` as `*const ManuallyDrop<dyn Debug>` is invalid
+  --> $DIR/cast-dyn-lifetime-extension.rs:26:5
+   |
+LL |     q as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const unsafe<'a> ManuallyDrop<(dyn Tr<'a> + 'static)>` as `*const ManuallyDrop<dyn Tr<'static>>` is invalid
+  --> $DIR/cast-dyn-lifetime-extension.rs:34:5
+   |
+LL |     q as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const unsafe<'a> ManuallyDrop<(dyn Send + 'a)>` as `*const ManuallyDrop<dyn Send>` is invalid
+  --> $DIR/cast-dyn-lifetime-extension.rs:37:5
+   |
+LL |     q as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const unsafe<'a> ManuallyDrop<(u8, (dyn Debug + 'a))>` as `*const ManuallyDrop<(u8, dyn Debug)>` is invalid
+  --> $DIR/cast-dyn-lifetime-extension.rs:42:5
+   |
+LL |     q as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*mut unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>` as `*mut ManuallyDrop<(dyn Debug + 'static)>` is invalid
+  --> $DIR/cast-dyn-lifetime-extension.rs:47:5
+   |
+LL |     q as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*mut unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>` as `*const ManuallyDrop<dyn Debug>` is invalid
+  --> $DIR/cast-dyn-lifetime-extension.rs:50:5
+   |
+LL |     q as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*const ManuallyDrop<(dyn Tr<'x> + 'x)>` as `*const unsafe<'a> ManuallyDrop<(dyn Tr<'a> + 'a)>` is invalid
+  --> $DIR/cast-dyn-lifetime-extension.rs:55:5
+   |
+LL |     p as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
+error[E0606]: casting `*mut ManuallyDrop<(dyn Debug + 'x)>` as `*mut unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>` is invalid
+  --> $DIR/cast-dyn-lifetime-extension.rs:69:5
+   |
+LL |     p as _
+   |     ^^^^^^
+   |
+   = note: pointer casts to or from unsafe binders are not supported
+
 error: lifetime may not live long enough
-  --> $DIR/cast-dyn-lifetime-extension.rs:17:5
+  --> $DIR/cast-dyn-lifetime-extension.rs:16:5
    |
 LL | fn direct<'x>(p: *const MD<dyn Debug + 'x>) -> *const MD<dyn Debug + 'static> {
    |           -- lifetime `'x` defined here
@@ -7,7 +87,7 @@ LL |     p as _
    |     ^^^^^^ returning this value requires that `'x` must outlive `'static`
    |
 note: raw pointer casts of trait objects cannot extend lifetimes
-  --> $DIR/cast-dyn-lifetime-extension.rs:17:5
+  --> $DIR/cast-dyn-lifetime-extension.rs:16:5
    |
 LL |     p as _
    |     ^^^^^^
@@ -24,69 +104,6 @@ LL - fn direct<'x>(p: *const MD<dyn Debug + 'x>) -> *const MD<dyn Debug + 'stati
 LL + fn direct<'x>(p: *const ManuallyDrop<(dyn Debug + 'static)>) -> *const MD<dyn Debug + 'static> {
    |
 
-error[E0308]: mismatched types
-  --> $DIR/cast-dyn-lifetime-extension.rs:23:5
-   |
-LL |     q as _
-   |     ^^^^^^ one type is more general than the other
-   |
-   = note: expected raw pointer `*const ManuallyDrop<dyn Debug>`
-              found raw pointer `*const unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>`
+error: aborting due to 11 previous errors
 
-error[E0308]: mismatched types
-  --> $DIR/cast-dyn-lifetime-extension.rs:28:5
-   |
-LL |     q as _
-   |     ^^^^^^ one type is more general than the other
-   |
-   = note: expected raw pointer `*const ManuallyDrop<dyn Debug>`
-              found raw pointer `*const unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>`
-
-error[E0308]: mismatched types
-  --> $DIR/cast-dyn-lifetime-extension.rs:36:5
-   |
-LL |     q as _
-   |     ^^^^^^ one type is more general than the other
-   |
-   = note: expected raw pointer `*const ManuallyDrop<dyn Tr<'_>>`
-              found raw pointer `*const unsafe<'a> ManuallyDrop<dyn Tr<'a>>`
-
-error[E0308]: mismatched types
-  --> $DIR/cast-dyn-lifetime-extension.rs:39:5
-   |
-LL |     q as _
-   |     ^^^^^^ one type is more general than the other
-   |
-   = note: expected raw pointer `*const ManuallyDrop<dyn Send>`
-              found raw pointer `*const unsafe<'a> ManuallyDrop<(dyn Send + 'a)>`
-
-error[E0308]: mismatched types
-  --> $DIR/cast-dyn-lifetime-extension.rs:44:5
-   |
-LL |     q as _
-   |     ^^^^^^ one type is more general than the other
-   |
-   = note: expected raw pointer `*const ManuallyDrop<(u8, dyn Debug)>`
-              found raw pointer `*const unsafe<'a> ManuallyDrop<(u8, (dyn Debug + 'a))>`
-
-error[E0308]: mismatched types
-  --> $DIR/cast-dyn-lifetime-extension.rs:49:5
-   |
-LL |     q as _
-   |     ^^^^^^ one type is more general than the other
-   |
-   = note: expected raw pointer `*mut ManuallyDrop<dyn Debug>`
-              found raw pointer `*mut unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>`
-
-error[E0308]: mismatched types
-  --> $DIR/cast-dyn-lifetime-extension.rs:52:5
-   |
-LL |     q as _
-   |     ^^^^^^ one type is more general than the other
-   |
-   = note: expected raw pointer `*const ManuallyDrop<dyn Debug>`
-              found raw pointer `*mut unsafe<'a> ManuallyDrop<(dyn Debug + 'a)>`
-
-error: aborting due to 8 previous errors
-
-For more information about this error, try `rustc --explain E0308`.
+For more information about this error, try `rustc --explain E0606`.

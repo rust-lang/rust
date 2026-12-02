@@ -33,7 +33,7 @@ use rustc_errors::codes::*;
 use rustc_errors::{Applicability, Diag, ErrorGuaranteed};
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::{self as hir, ExprKind};
-use rustc_infer::infer::{BoundRegionConversionTime, DefineOpaqueTypes};
+use rustc_infer::infer::DefineOpaqueTypes;
 use rustc_infer::traits::ObligationCauseCode;
 use rustc_lint_defs::builtin::{TRIVIAL_CASTS, TRIVIAL_NUMERIC_CASTS};
 use rustc_macros::{TypeFoldable, TypeVisitable};
@@ -108,12 +108,13 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         &self,
         t: Ty<'tcx>,
         span: Span,
-    ) -> Result<Option<PointerKind<'tcx>>, ErrorGuaranteed> {
+    ) -> Result<Option<PointerKind<'tcx>>, CastError<'tcx>> {
         debug!("pointer_kind({:?}, {:?})", t, span);
 
         let t = self.deeply_resolve_ignoring_regions(t);
         t.error_reported()?;
 
+        // Even a sized binder is opaque to pointer casts.
         if self.type_is_sized_modulo_regions(self.param_env, t) {
             return Ok(Some(PointerKind::Thin));
         }
@@ -135,14 +136,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 Some(&f) => self.pointer_kind(f, span)?,
             },
 
-            ty::UnsafeBinder(inner) => self.infcx.probe(|_| {
-                let inner_ty = self.infcx.instantiate_binder_with_fresh_vars(
-                    span,
-                    BoundRegionConversionTime::HigherRankedType,
-                    *inner,
-                );
-                self.pointer_kind(inner_ty, span)
-            })?,
+            ty::UnsafeBinder(_) => return Err(CastError::UnsafeBinderPtrCast),
 
             // Pointers to foreign types are thin, despite being unsized
             ty::Foreign(..) => Some(PointerKind::Thin),
@@ -173,7 +167,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 let guar = self
                     .dcx()
                     .span_delayed_bug(span, format!("`{t:?}` should be sized but is not?"));
-                return Err(guar);
+                return Err(guar.into());
             }
 
             // FIXME(scrabsha)
@@ -195,6 +189,7 @@ enum CastError<'tcx> {
     /// Cast of thin to wide raw ptr (e.g., `*const () as *const [u8]`).
     SizedUnsizedCast,
     IllegalCast,
+    UnsafeBinderPtrCast,
     NeedDeref,
     NeedViaPtr,
     NeedViaThinPtr,
@@ -369,6 +364,11 @@ impl<'a, 'tcx> CastCheck<'tcx> {
             CastError::NeedViaInt => {
                 make_invalid_casting_error(self.span, self.expr_ty, self.cast_ty, fcx)
                     .with_help("cast through an integer first")
+                    .emit();
+            }
+            CastError::UnsafeBinderPtrCast => {
+                make_invalid_casting_error(self.span, self.expr_ty, self.cast_ty, fcx)
+                    .with_note("pointer casts to or from unsafe binders are not supported")
                     .emit();
             }
             CastError::IllegalCast => {

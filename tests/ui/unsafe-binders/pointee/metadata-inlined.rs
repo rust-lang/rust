@@ -29,6 +29,6 @@ fn meta<T: Assoc>(
 fn main() {
     let arr: [&u8; 2] = [&1, &2];
     let s: &[&u8] = &arr;
-    let p = s as *const [&u8] as *const unsafe<'a> MD<[&'a u8]>;
+    let p = ptr::from_raw_parts::<unsafe<'a> MD<[&'a u8]>>(s.as_ptr(), s.len());
     assert_eq!(meta::<Slice>(p), 2);
 }
