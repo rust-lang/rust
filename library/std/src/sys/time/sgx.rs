@@ -4,10 +4,13 @@ use crate::sys::pal::abi::usercalls;
 use crate::time::{Duration, Instant};
 
 pub fn now() -> Instant {
-    let time_nanos = usercalls::insecure_time();
-    let secs = (time_nanos / 1_000_000_000).cast_signed();
-    let nanos = Nanoseconds::new((time_nanos % 1_000_000_000) as u32).unwrap();
-    Instant { secs, nanos }
+    let t = usercalls::insecure_time();
+    Instant {
+        // The raw `insecure_time` usercall returns a 64-bit nanosecond count,
+        // hence the number of seconds must be significantly smaller than i64::MAX.
+        secs: t.as_secs() as i64,
+        nanos: Nanoseconds::new(t.subsec_nanos()).unwrap(),
+    }
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
@@ -21,8 +24,7 @@ impl SystemTime {
     pub const MIN: SystemTime = SystemTime(Duration::ZERO);
 
     pub fn now() -> SystemTime {
-        let t = usercalls::insecure_time();
-        SystemTime(Duration::new(t / 1_000_000_000, (t % 1_000_000_000) as _))
+        SystemTime(usercalls::insecure_time())
     }
 
     pub fn sub_time(&self, other: &SystemTime) -> Result<Duration, Duration> {
