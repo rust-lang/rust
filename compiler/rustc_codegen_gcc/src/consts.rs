@@ -277,7 +277,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
                  statics defined in the same CGU, but did not for `{:?}`",
             def_id
         );
-        let sym = self.tcx.symbol_name(instance).name;
+        let sym = self.symbol_name(instance);
         let fn_attrs = self.tcx.codegen_fn_attrs(def_id);
 
         let global = if def_id.is_local() && !self.tcx.is_foreign_item(def_id) {

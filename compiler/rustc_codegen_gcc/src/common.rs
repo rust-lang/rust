@@ -56,20 +56,19 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         &self,
         global_alloc: GlobalAlloc<'tcx>,
         need_symbol_name: bool,
-    ) -> Result<(RValue<'gcc>, Option<SymbolName<'tcx>>), u64> {
+    ) -> Result<(RValue<'gcc>, Option<&'tcx str>), u64> {
         let alloc = match global_alloc {
             GlobalAlloc::Function { instance, .. } => {
                 return Ok((
                     self.get_fn_addr(instance, None),
-                    need_symbol_name.then(|| self.tcx.symbol_name(instance)),
+                    need_symbol_name.then(|| self.symbol_name(instance)),
                 ));
             }
             GlobalAlloc::Static(def_id) => {
                 assert!(self.tcx.is_static(def_id));
                 return Ok((
                     self.get_static(def_id).get_address(None),
-                    need_symbol_name
-                        .then(|| self.tcx.symbol_name(Instance::mono(self.tcx, def_id))),
+                    need_symbol_name.then(|| self.symbol_name(Instance::mono(self.tcx, def_id))),
                 ));
             }
             GlobalAlloc::TypeId { .. } => {
@@ -111,7 +110,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             let global = self.declare_global_with_linkage(&name, typ, GlobalKind::Internal);
 
             global.global_set_initializer_rvalue(init);
-            return Ok((global.get_address(None), Some(SymbolName::new(self.tcx, &name))));
+            return Ok((global.get_address(None), Some(SymbolName::new(self.tcx, &name).name)));
         }
 
         let value = match alloc.inner().mutability {
