@@ -45,13 +45,11 @@ use self::loan_set::{BATCH_SIZE, LoanSet};
 use crate::BorrowSet;
 use crate::dataflow::BorrowIndex;
 use crate::polonius::ConstraintDirection::{self, Backward, Bidirectional, Forward};
-#[cfg(debug_assertions)]
 use crate::polonius::liveness::CachedLivenessSource;
 use crate::polonius::{
     DeferredRegionLiveness, LiveLoans, LiveRegionVariances, LocalizedConstraintGraph,
+    LocalizedConstraintGraphVisitor, LocalizedNode,
 };
-#[cfg(debug_assertions)]
-use crate::polonius::{LocalizedConstraintGraphVisitor, LocalizedNode};
 use crate::region_infer::values::LivenessValues;
 use crate::type_check::liveness::LivenessComputation;
 use crate::universal_regions::UniversalRegions;
@@ -297,7 +295,6 @@ impl<'a, 'tcx> BatchedLoanLiveness<'a, 'tcx> {
             self.backward_queue.clear();
         }
 
-        #[cfg(debug_assertions)]
         debug_check_against_dfs(
             self.body,
             self.liveness,
@@ -586,7 +583,6 @@ impl<'a, 'tcx> BatchedLoanLiveness<'a, 'tcx> {
 /// around for the polonius MIR dumps, so a debug-assertions build can afford to check that claim on
 /// every body it compiles rather than leaving the two implementations to drift. It is not cheap --
 /// it is the per-loan traversal this module exists to replace -- so it is `debug_assertions` only.
-#[cfg(debug_assertions)]
 fn debug_check_against_dfs<'tcx>(
     body: &Body<'tcx>,
     liveness: &LivenessValues,

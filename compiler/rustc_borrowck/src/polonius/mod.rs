@@ -86,14 +86,12 @@ impl LiveLoans {
         self.flat_matrix.contains(bit_index)
     }
 
-    #[cfg(debug_assertions)]
     fn num_points(&self) -> usize {
         self.num_points
     }
 
     /// Returns the first point at which `self` and `other` disagree on whether `loan` is live,
     /// if any.
-    #[cfg(debug_assertions)]
     pub(super) fn first_difference(
         &self,
         other: &LiveLoans,
