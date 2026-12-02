@@ -95,6 +95,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let errnum = ecx.read_scalar(errnum)?;
         let buf = ecx.read_pointer(buf)?;
         let buflen = ecx.read_target_usize(buflen)?;
+
+        if errnum.to_i32()? < 0 {
+            return interp_ok(Scalar::from_i32(ecx.eval_libc_i32("EINVAL")));
+        }
+
         let error = ecx.try_errnum_to_io_error(errnum)?;
         let formatted = match error {
             Some(err) => format!("{err}"),

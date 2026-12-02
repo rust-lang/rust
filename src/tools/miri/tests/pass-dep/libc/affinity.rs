@@ -1,5 +1,6 @@
 //@only-target: linux freebsd # these are Linux/FreeBSD-specific APIs
 //@compile-flags: -Zmiri-disable-isolation -Zmiri-num-cpus=4
+//@run-native: ignore-output
 
 use std::mem::{size_of, size_of_val};
 
@@ -18,14 +19,6 @@ use libc_utils::errno_check;
 
 // If pid is zero, then the calling thread is used.
 const PID: i32 = 0;
-
-fn null_pointers() {
-    let err = unsafe { sched_getaffinity(PID, size_of::<cpu_set_t>(), std::ptr::null_mut()) };
-    assert_eq!(err, -1);
-
-    let err = unsafe { sched_setaffinity(PID, size_of::<cpu_set_t>(), std::ptr::null()) };
-    assert_eq!(err, -1);
-}
 
 fn configure_no_cpus() {
     let cpu_count = std::thread::available_parallelism().unwrap().get();
@@ -100,10 +93,7 @@ fn get_small_cpu_mask() {
             errno_check(unsafe { sched_getaffinity(PID, i, &mut cpuset) });
         }
 
-        // anything else returns an error
-        for j in 1..step {
-            errno_check_err!(unsafe { sched_getaffinity(PID, i + j, &mut cpuset) }, libc::EINVAL);
-        }
+        // Anything else throws "unsupported" in Miri as there is no poartable behavior.
     }
 }
 
@@ -128,8 +118,10 @@ fn set_small_cpu_mask() {
 
 fn set_custom_cpu_mask() {
     let cpu_count = std::thread::available_parallelism().unwrap().get();
-
-    assert!(cpu_count > 1, "this test cannot do anything interesting with just one thread");
+    if cpu_count == 1 {
+        eprintln!("this test cannot do anything interesting with just one thread");
+        return;
+    }
 
     let mut cpuset: cpu_set_t = unsafe { core::mem::MaybeUninit::zeroed().assume_init() };
 
@@ -158,8 +150,10 @@ fn set_custom_cpu_mask() {
 
 fn parent_child() {
     let cpu_count = std::thread::available_parallelism().unwrap().get();
-
-    assert!(cpu_count > 1, "this test cannot do anything interesting with just one thread");
+    if cpu_count == 1 {
+        eprintln!("this test cannot do anything interesting with just one thread");
+        return;
+    }
 
     // configure the parent thread to only run only on CPU 0
     let mut parent_cpuset: cpu_set_t = unsafe { core::mem::MaybeUninit::zeroed().assume_init() };
@@ -216,7 +210,7 @@ fn use_gettid() {
 }
 
 fn main() {
-    null_pointers();
+    // Null ptr SEGFAULTS on FreeBSD, so we make it UB in Miri.
     configure_no_cpus();
     configure_unavailable_cpu();
     large_set();
