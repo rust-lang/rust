@@ -133,7 +133,7 @@ pub struct CodegenCx<'gcc, 'tcx> {
     pub const_str_cache: RefCell<FxHashMap<String, LValue<'gcc>>>,
 
     /// Cache of globals.
-    pub globals: RefCell<FxHashMap<String, RValue<'gcc>>>,
+    pub globals: RefCell<FxHashMap<String, LValue<'gcc>>>,
 
     /// A counter that is used for generating local symbol names
     local_gen_sym_counter: Cell<usize>,

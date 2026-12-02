@@ -33,6 +33,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         verbatim_name
     }
 
+    #[expect(clippy::disallowed_methods)]
     pub fn get_or_insert_global(
         &self,
         name: &str,
@@ -42,7 +43,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         link_section: Option<Symbol>,
     ) -> LValue<'gcc> {
         if self.globals.borrow().contains_key(name) {
-            let typ = self.globals.borrow()[name].get_type();
+            let typ = self.globals.borrow()[name].get_address(None).get_type();
             let global = self.context.new_global(None, GlobalKind::Imported, typ, name);
             if is_tls {
                 global.set_tls_model(self.tls_model);
@@ -59,20 +60,24 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         }
     }
 
+    #[expect(clippy::disallowed_methods)]
     pub fn declare_unnamed_global(&self, ty: Type<'gcc>) -> LValue<'gcc> {
         let name = self.generate_local_symbol_name("global");
         self.context.new_global(None, GlobalKind::Internal, ty, name)
     }
 
+    #[expect(clippy::disallowed_methods)]
     pub fn declare_global_with_linkage(
         &self,
         name: &str,
         ty: Type<'gcc>,
         linkage: GlobalKind,
     ) -> LValue<'gcc> {
+        if let Some(&global) = self.globals.borrow().get(name) {
+            return global;
+        }
         let global = self.context.new_global(None, linkage, ty, name);
-        let global_address = global.get_address(None);
-        self.globals.borrow_mut().insert(name.to_string(), global_address);
+        self.globals.borrow_mut().insert(name.to_string(), global);
         global
     }
 
@@ -87,6 +92,9 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         declare_raw_fn(self, name, None, return_type, params, variadic)
     }
 
+    /// Returns the global already declared as `name`, if any: two GCC declarations of one symbol
+    /// would be two objects to the optimizer.
+    #[expect(clippy::disallowed_methods)]
     pub fn declare_global(
         &self,
         name: &str,
@@ -95,6 +103,9 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         is_tls: bool,
         link_section: Option<Symbol>,
     ) -> LValue<'gcc> {
+        if let Some(&global) = self.globals.borrow().get(name) {
+            return global;
+        }
         let global = self.context.new_global(None, global_kind, ty, name);
         if is_tls {
             global.set_tls_model(self.tls_model);
@@ -105,15 +116,14 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             #[cfg(not(feature = "master"))]
             global.set_link_section(link_section.as_str());
         }
-        let global_address = global.get_address(None);
-        self.globals.borrow_mut().insert(name.to_string(), global_address);
+        self.globals.borrow_mut().insert(name.to_string(), global);
         global
     }
 
+    #[expect(clippy::disallowed_methods)]
     pub fn declare_private_global(&self, name: &str, ty: Type<'gcc>) -> LValue<'gcc> {
         let global = self.context.new_global(None, GlobalKind::Internal, ty, name);
-        let global_address = global.get_address(None);
-        self.globals.borrow_mut().insert(name.to_string(), global_address);
+        self.globals.borrow_mut().insert(name.to_string(), global);
         global
     }
 
@@ -190,7 +200,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
 
     pub fn get_declared_value(&self, name: &str) -> Option<RValue<'gcc>> {
         // FIXME(antoyo): use a different field than globals, because this seems to return a function?
-        self.globals.borrow().get(name).cloned()
+        self.globals.borrow().get(name).map(|global| global.get_address(None))
     }
 }
 
