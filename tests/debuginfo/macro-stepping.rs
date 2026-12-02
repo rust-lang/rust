@@ -39,6 +39,7 @@ extern crate macro_stepping; // exports new_scope!()
 //@ gdb-command:frame
 //@ gdb-check:[...]#loc5[...]
 //@ gdb-command:next
+//@ gdb-command:next
 //@ gdb-command:frame
 //@ gdb-check:[...]#loc6[...]
 
