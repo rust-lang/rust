@@ -131,9 +131,6 @@ pub enum PathKind {
     Coinductive,
     /// A path which is treated as ambiguous. Once a path has this path kind
     /// any other segment does not change its kind.
-    ///
-    /// This is currently only used when fuzzing to support negative reasoning.
-    /// For more details, see #143054.
     ForcedAmbiguity,
 }
 
