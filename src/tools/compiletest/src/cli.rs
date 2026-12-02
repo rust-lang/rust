@@ -12,10 +12,14 @@ use clap::Parser;
 use crate::common::{CodegenBackend, CompareMode, Config, ForcePassMode, TestMode, TestSuite};
 use crate::edition::Edition;
 use crate::{
-    debuggers, directives, discovery, executor, help, panic_hook, raise_fd_limit, warning,
+    debuggers, directives, disable_error_reporting, discovery, executor, help, panic_hook,
+    raise_fd_limit, warning,
 };
 
 pub fn main() {
+    // Disable Windows error-reporting UI for compiletest and its subprocesses.
+    disable_error_reporting::disable_error_reporting();
+
     // sadly osx needs some file descriptor limits raised for running tests in
     // parallel (especially when we have lots and lots of child processes).
     // For context, see #8904
