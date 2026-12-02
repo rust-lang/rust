@@ -7,6 +7,7 @@
 // keeps it in the name declares symbols the linker cannot match with the unprefixed spelling.
 
 #![feature(linkage)]
+#![cfg_attr(target_arch = "m68k", feature(asm_experimental_arch))]
 
 use std::arch::{global_asm, naked_asm};
 use std::hint::black_box;
