@@ -20,16 +20,19 @@ enum F where (): Sized, where (): Sized {}
 type G where [(); 1]: Copy where String: Clone;
 //~^ ERROR cannot define duplicate `where` clauses on an item
 
-// FIXME(fmease): Reject this.
-#[cfg(false)]
-type H where where;
+// We once used to incorrectly accept this:
+// FIXME(fmease): Improve diagnostic.
+fn barrier() { type H where where; }
+//~^ ERROR expected one of
 
 trait I {
     type A where (): where (): ;
     //~^ ERROR cannot define duplicate `where` clauses on an item
 
-    // FIXME(fmease): Reject this.
+    // We once used to incorrectly accept this:
+    // FIXME(fmease): Improve diagnostic.
     type B where where;
+    //~^ ERROR expected one of
 }
 
 fn main() {}

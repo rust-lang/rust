@@ -96,8 +96,14 @@ LL - type G where [(); 1]: Copy where String: Clone;
 LL + type G where [(); 1]: Copy, String: Clone;
    |
 
+error: expected one of `#`, `;`, `=`, lifetime, or type, found keyword `where`
+  --> $DIR/duplicate-where-clauses.rs:25:29
+   |
+LL | fn barrier() { type H where where; }
+   |                             ^^^^^ expected one of `#`, `;`, `=`, lifetime, or type
+
 error: cannot define duplicate `where` clauses on an item
-  --> $DIR/duplicate-where-clauses.rs:28:28
+  --> $DIR/duplicate-where-clauses.rs:29:28
    |
 LL |     type A where (): where (): ;
    |                  -         ^
@@ -110,5 +116,17 @@ LL -     type A where (): where (): ;
 LL +     type A where ():, (): ;
    |
 
-error: aborting due to 8 previous errors
+error: expected one of `#`, `;`, `=`, lifetime, or type, found keyword `where`
+  --> $DIR/duplicate-where-clauses.rs:34:18
+   |
+LL | trait I {
+   |         - while parsing this item list starting here
+...
+LL |     type B where where;
+   |                  ^^^^^ expected one of `#`, `;`, `=`, lifetime, or type
+LL |
+LL | }
+   | - the item list ends here
+
+error: aborting due to 10 previous errors
 
