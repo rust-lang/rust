@@ -19,7 +19,7 @@ rustc_macros = { path = "../rustc_macros" }
 rustc_session = { path = "../rustc_session" }
 rustc_span = { path = "../rustc_span" }
 rustc_unicode = { path = "../rustc_unicode" }
-thin-vec = "0.2.21"
+thin-vec = { git = "https://github.com/panstromek/thin-vec.git", rev = "82d511402e8d99a6c9dda6bae572de7459c77e59" }
 tracing = "0.1"
 # tidy-alphabetical-end
 

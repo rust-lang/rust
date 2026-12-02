@@ -5599,8 +5599,7 @@ dependencies = [
 [[package]]
 name = "thin-vec"
 version = "0.2.21"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6a4b9ba8738cb4a4f399d37e266becfd475e75eb73425b87a05a2f2039ba63e"
+source = "git+https://github.com/panstromek/thin-vec.git?rev=82d511402e8d99a6c9dda6bae572de7459c77e59#82d511402e8d99a6c9dda6bae572de7459c77e59"
 
 [[package]]
 name = "thiserror"
