@@ -188,7 +188,13 @@ fn clauses_reference_self(
             // impossible to make into existential bounds without eager resolution
             // or something.
             // e.g. `trait A: B<Item = Self::Assoc>`.
-            predicate_references_self(tcx, trait_def_id, clause, sp, AllowSelfProjections::No)
+            predicate_references_self(
+                tcx,
+                trait_def_id,
+                clause.kind(),
+                sp,
+                AllowSelfProjections::No,
+            )
         })
         .collect()
 }
@@ -208,7 +214,13 @@ fn bounds_reference_self(tcx: TyCtxt<'_>, trait_def_id: DefId) -> SmallVec<[Span
         .filter_map(|(clause, sp)| {
             // Item bounds *can* have self projections, since they never get
             // their self type erased.
-            predicate_references_self(tcx, trait_def_id, clause, sp, AllowSelfProjections::Yes)
+            predicate_references_self(
+                tcx,
+                trait_def_id,
+                clause.kind(),
+                sp,
+                AllowSelfProjections::Yes,
+            )
         })
         .collect()
 }
@@ -216,11 +228,11 @@ fn bounds_reference_self(tcx: TyCtxt<'_>, trait_def_id: DefId) -> SmallVec<[Span
 fn predicate_references_self<'tcx>(
     tcx: TyCtxt<'tcx>,
     trait_def_id: DefId,
-    predicate: ty::Clause<'tcx>,
+    clause: ty::Binder<'tcx, ty::ClauseKind<'tcx>>,
     sp: Span,
     allow_self_projections: AllowSelfProjections,
 ) -> Option<Span> {
-    match predicate.kind().skip_binder() {
+    match clause.skip_binder() {
         ty::ClauseKind::Trait(ref data) => {
             // In the case of a trait predicate, we can skip the "self" type.
             data.trait_ref.args.as_slice()[1..]

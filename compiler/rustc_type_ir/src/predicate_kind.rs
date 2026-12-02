@@ -5,7 +5,8 @@ use derive_where::derive_where;
 use rustc_macros::{Decodable_NoContext, Encodable_NoContext, StableHash_NoContext};
 use rustc_type_ir_macros::{GenericTypeVisitable, TypeFoldable_Generic, TypeVisitable_Generic};
 
-use crate::{self as ty, Const, Interner, Region};
+use crate::inherent::*;
+use crate::{self as ty, Binder, Const, Interner, Region, Upcast};
 
 /// A clause is something that can appear in where bounds or be inferred
 /// by implied bounds.
@@ -152,6 +153,80 @@ impl<I: Interner> fmt::Debug for PredicateKind<I> {
             PredicateKind::ConstEquate(c1, c2) => write!(f, "ConstEquate({c1:?}, {c2:?})"),
             PredicateKind::Ambiguous => write!(f, "Ambiguous"),
             PredicateKind::NormalizesTo(p) => p.fmt(f),
+        }
+    }
+}
+
+#[derive_where(Clone, Copy, Debug; I: Interner)]
+pub enum MaybeInternedClause<I: Interner> {
+    Interned(I::Clause),
+    Uninterned(Binder<I, ClauseKind<I>>),
+}
+
+impl<I: Interner> MaybeInternedClause<I> {
+    pub fn try_reuse(new: Binder<I, ClauseKind<I>>, orig: I::Clause) -> Self {
+        if new == orig.kind() { Self::Interned(orig) } else { Self::Uninterned(new) }
+    }
+
+    pub fn kind(self) -> Binder<I, ClauseKind<I>> {
+        match self {
+            MaybeInternedClause::Interned(clause) => clause.kind(),
+            MaybeInternedClause::Uninterned(kind) => kind,
+        }
+    }
+
+    pub fn interned(self, cx: I) -> I::Clause {
+        match self {
+            MaybeInternedClause::Interned(i) => i,
+            MaybeInternedClause::Uninterned(kind) => kind.upcast(cx),
+        }
+    }
+
+    pub fn as_predicate(self) -> MaybeInternedPredicate<I> {
+        match self {
+            MaybeInternedClause::Interned(i) => MaybeInternedPredicate::Interned(i.as_predicate()),
+            MaybeInternedClause::Uninterned(binder) => {
+                MaybeInternedPredicate::Uninterned(binder.map_bound(PredicateKind::Clause))
+            }
+        }
+    }
+}
+
+#[derive_where(Clone, Copy, Debug; I: Interner)]
+pub enum MaybeInternedPredicate<I: Interner> {
+    Interned(I::Predicate),
+    Uninterned(Binder<I, PredicateKind<I>>),
+}
+
+impl<I: Interner> MaybeInternedPredicate<I> {
+    pub fn try_reuse(new: Binder<I, PredicateKind<I>>, orig: I::Predicate) -> Self {
+        if new == orig.kind() { Self::Interned(orig) } else { Self::Uninterned(new) }
+    }
+
+    pub fn kind(self) -> Binder<I, PredicateKind<I>> {
+        match self {
+            MaybeInternedPredicate::Interned(clause) => clause.kind(),
+            MaybeInternedPredicate::Uninterned(kind) => kind,
+        }
+    }
+
+    pub fn interned(self, cx: I) -> I::Predicate {
+        match self {
+            MaybeInternedPredicate::Interned(i) => i,
+            MaybeInternedPredicate::Uninterned(kind) => kind.upcast(cx),
+        }
+    }
+
+    pub fn as_clause(self) -> Option<MaybeInternedClause<I>> {
+        match self {
+            MaybeInternedPredicate::Interned(i) => i.as_clause().map(MaybeInternedClause::Interned),
+            MaybeInternedPredicate::Uninterned(binder) => binder
+                .map_bound(|p| match p {
+                    PredicateKind::Clause(c) => Some(c),
+                    _ => None,
+                })
+                .transpose()
+                .map(MaybeInternedClause::Uninterned),
         }
     }
 }

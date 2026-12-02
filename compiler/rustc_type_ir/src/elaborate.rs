@@ -5,7 +5,10 @@ use smallvec::smallvec;
 use crate::data_structures::HashSet;
 use crate::inherent::*;
 use crate::outlives::{Component, push_outlives_components};
-use crate::{self as ty, Interner, Region, Unnormalized, Upcast as _};
+use crate::{
+    self as ty, Interner, MaybeInternedClause, MaybeInternedPredicate, Region, Unnormalized,
+    Upcast as _,
+};
 
 /// "Elaboration" is the process of identifying all the predicates that
 /// are implied by a source predicate. Currently, this basically means
@@ -27,20 +30,26 @@ enum Filter {
 
 /// Describes how to elaborate an obligation into a sub-obligation.
 pub trait Elaboratable<I: Interner> {
+    type MaybeInterned;
+
     fn predicate(&self) -> I::Predicate;
 
     // Makes a new `Self` but with a different clause that comes from elaboration.
-    fn child(&self, clause: I::Clause) -> Self;
+    fn child(&self, clause: MaybeInternedClause<I>) -> Self::MaybeInterned;
 
     // Makes a new `Self` but with a different clause and a different cause
     // code (if `Self` has one, such as [`PredicateObligation`]).
     fn child_with_derived_cause(
         &self,
-        clause: I::Clause,
+        clause: MaybeInternedClause<I>,
         span: I::Span,
         parent_trait_pred: ty::Binder<I, ty::TraitClause<I>>,
         index: usize,
-    ) -> Self;
+    ) -> Self::MaybeInterned;
+
+    fn interned(cx: I, maybe_interned: Self::MaybeInterned) -> Self;
+    fn into_maybe_interned(self) -> Self::MaybeInterned;
+    fn maybe_interned_predicate(maybe_interned: &Self::MaybeInterned) -> MaybeInternedPredicate<I>;
 }
 
 pub struct ClauseWithSupertraitSpan<I: Interner> {
@@ -56,22 +65,36 @@ impl<I: Interner> ClauseWithSupertraitSpan<I> {
 }
 
 impl<I: Interner> Elaboratable<I> for ClauseWithSupertraitSpan<I> {
-    fn predicate(&self) -> <I as Interner>::Predicate {
+    type MaybeInterned = (MaybeInternedClause<I>, I::Span);
+
+    fn predicate(&self) -> I::Predicate {
         self.clause.as_predicate()
     }
 
-    fn child(&self, clause: <I as Interner>::Clause) -> Self {
-        ClauseWithSupertraitSpan { clause, supertrait_span: self.supertrait_span }
+    fn child(&self, clause: MaybeInternedClause<I>) -> Self::MaybeInterned {
+        (clause, self.supertrait_span)
     }
 
     fn child_with_derived_cause(
         &self,
-        clause: <I as Interner>::Clause,
+        clause: MaybeInternedClause<I>,
         supertrait_span: <I as Interner>::Span,
         _parent_trait_pred: crate::Binder<I, crate::TraitClause<I>>,
         _index: usize,
-    ) -> Self {
-        ClauseWithSupertraitSpan { clause, supertrait_span }
+    ) -> Self::MaybeInterned {
+        (clause, supertrait_span)
+    }
+
+    fn interned(cx: I, (clause, supertrait_span): Self::MaybeInterned) -> Self {
+        ClauseWithSupertraitSpan { clause: clause.interned(cx), supertrait_span }
+    }
+
+    fn maybe_interned_predicate(maybe_interned: &Self::MaybeInterned) -> MaybeInternedPredicate<I> {
+        maybe_interned.0.as_predicate()
+    }
+
+    fn into_maybe_interned(self) -> Self::MaybeInterned {
+        (MaybeInternedClause::Interned(self.clause), self.supertrait_span)
     }
 }
 
@@ -81,21 +104,25 @@ pub fn elaborate<I: Interner, O: Elaboratable<I>>(
 ) -> Elaborator<I, O> {
     let mut elaborator =
         Elaborator { cx, stack: Vec::new(), visited: HashSet::default(), mode: Filter::All };
-    elaborator.extend_deduped(obligations);
+    elaborator.extend_deduped(obligations.into_iter().map(O::into_maybe_interned));
     elaborator
 }
 
 impl<I: Interner, O: Elaboratable<I>> Elaborator<I, O> {
     /// Adds `obligations` to the stack.
-    fn extend_deduped(&mut self, obligations: impl IntoIterator<Item = O>) {
+    fn extend_deduped(&mut self, obligations: impl IntoIterator<Item = O::MaybeInterned>) {
         // Only keep those bounds that we haven't already seen.
         // This is necessary to prevent infinite recursion in some
         // cases. One common case is when people define
         // `trait Sized: Sized { }` rather than `trait Sized { }`.
         self.stack.extend(
-            obligations.into_iter().filter(|o| {
-                self.visited.insert(self.cx.anonymize_bound_vars(o.predicate().kind()))
-            }),
+            obligations
+                .into_iter()
+                .filter(|o| {
+                    self.visited
+                        .insert(self.cx.anonymize_bound_vars(O::maybe_interned_predicate(o).kind()))
+                })
+                .map(|i| O::interned(self.cx, i)),
         );
     }
 
@@ -189,7 +216,10 @@ impl<I: Interner, O: Elaboratable<I>> Elaborator<I, O> {
                     components
                         .into_iter()
                         .filter_map(|component| elaborate_component_to_clause(cx, component, r_min))
-                        .map(|clause| elaboratable.child(bound_clause.rebind(clause).upcast(cx))),
+                        .map(|clause| {
+                            elaboratable
+                                .child(MaybeInternedClause::Uninterned(bound_clause.rebind(clause)))
+                        }),
                 );
             }
             ty::ClauseKind::RegionOutlives(..) => {

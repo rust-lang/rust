@@ -54,10 +54,12 @@ pub fn expand_trait_aliases<'tcx>(
                                 let mut spans = spans.clone();
                                 spans.push(span);
                                 (
-                                    super_clause.instantiate_supertrait(
-                                        tcx,
-                                        clause.kind().rebind(trait_pred.trait_ref),
-                                    ),
+                                    super_clause
+                                        .instantiate_supertrait(
+                                            tcx,
+                                            clause.kind().rebind(trait_pred.trait_ref),
+                                        )
+                                        .interned(tcx),
                                     spans,
                                 )
                             }),
