@@ -361,10 +361,6 @@ pub(crate) struct AttrCrateLevelOnly {
 }
 
 #[derive(Diagnostic)]
-#[diag("`#[diagnostic::do_not_recommend]` does not expect any arguments")]
-pub(crate) struct DoNotRecommendDoesNotExpectArgs;
-
-#[derive(Diagnostic)]
 #[diag("`#[lint::c_buffer_length]` expects two distinct parameter names")]
 pub(crate) struct InvalidCBufferLength {
     #[primary_span]

@@ -491,7 +491,6 @@ generate! {
     pop_front,
     pop_front_if,
     pop_if,
-    position,
     pow,
     print,
     println,

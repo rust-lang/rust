@@ -1634,6 +1634,7 @@ symbols! {
         pointee_trait,
         pointer,
         poll,
+        position,
         post_cleanup: "post-cleanup",
         post_dash_lto: "post-lto",
         postfix_match,
