@@ -1287,14 +1287,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             hir::StmtKind::Expr(expr) => {
                 // Check with expected type of `()`.
                 self.check_expr_has_type_or_error(expr, self.tcx.types.unit, |err| {
-                    if self.is_next_stmt_expr_continuation(stmt.hir_id)
+                    if let Some((an, op)) = self.is_next_stmt_expr_continuation(stmt.hir_id)
                         && let hir::ExprKind::Match(..) | hir::ExprKind::If(..) = expr.kind
                     {
                         // We have something like `match () { _ => true } && true`. Suggest
                         // wrapping in parentheses. We find the statement or expression
                         // following the `match` (`&& true`) and see if it is something that
                         // can reasonably be interpreted as a binop following an expression.
-                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(expr.span));
+                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(expr.span, an, op));
                     } else if expr.can_have_side_effects() {
                         self.suggest_semicolon_at_end(expr.span, err);
                     }
