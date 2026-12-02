@@ -681,7 +681,8 @@ impl GetOptsOptions {
         }
 
         if let Some(ref edition_str) = matches.opt_str("style-edition") {
-            options.style_edition = Some(style_edition_from_style_edition_str(edition_str)?);
+            let style_edition = style_edition_from_style_edition_str(edition_str)?;
+            options.style_edition = Some(style_edition);
         }
 
         if matches.opt_present("backup") {
@@ -708,10 +709,6 @@ impl GetOptsOptions {
                 Ok(color) => options.color = Some(color),
                 _ => return Err(format_err!("Invalid color: {}", color)),
             }
-        }
-
-        if let Some(ref edition_str) = matches.opt_str("style-edition") {
-            options.style_edition = Some(style_edition_from_style_edition_str(edition_str)?);
         }
 
         Ok(options)
@@ -823,7 +820,15 @@ fn style_edition_from_style_edition_str(edition_str: &str) -> Result<StyleEditio
         "2018" => Ok(StyleEdition::Edition2018),
         "2021" => Ok(StyleEdition::Edition2021),
         "2024" => Ok(StyleEdition::Edition2024),
-        "2027" => Ok(StyleEdition::Edition2027),
+        "2027" => {
+            if is_nightly_channel!() {
+                Ok(StyleEdition::Edition2027)
+            } else {
+                Err(format_err!(
+                    "`--style-edition=2027` is only available on the nightly channel"
+                ))
+            }
+        }
         _ => Err(format_err!("Invalid value for `--style-edition`")),
     }
 }
@@ -843,7 +848,7 @@ fn emit_mode_from_emit_str(emit_str: &str) -> Result<EmitMode> {
 #[allow(dead_code)]
 mod test {
     use super::*;
-    use rustfmt_config_proc_macro::nightly_only_test;
+    use rustfmt_config_proc_macro::{nightly_only_test, stable_only_test};
 
     fn get_config<O: CliOptions>(path: Option<&Path>, options: Option<O>) -> Config {
         load_config(path, options).unwrap().0
@@ -1048,5 +1053,85 @@ mod test {
         // FIXME: this test doesn't really exercise anything, since
         // `overflow_delimited_expr` is disabled by default in edition 2024.
         assert_eq!(config.overflow_delimited_expr(), true);
+    }
+
+    #[stable_only_test]
+    #[test]
+    fn unstable_style_edition_rejected_on_stable() {
+        let matches = make_opts().parse(["--style-edition=2027"]).unwrap();
+        assert!(
+            GetOptsOptions::from_matches(&matches)
+                .unwrap_err()
+                .to_string()
+                .contains("only available on the nightly channel")
+        );
+    }
+
+    #[nightly_only_test]
+    #[test]
+    fn unstable_style_edition_allowed_on_nightly() {
+        let matches = make_opts().parse(["--style-edition=2027"]).unwrap();
+        assert_eq!(
+            GetOptsOptions::from_matches(&matches)
+                .unwrap()
+                .style_edition,
+            Some(StyleEdition::Edition2027)
+        );
+    }
+
+    #[stable_only_test]
+    #[test]
+    fn stable_ignore_unstable_style_edition_fallback_to_stable_edition_defaults_opt_ed_2024() {
+        let mut options = GetOptsOptions::default();
+        // `unstable-style-edition` sets `style_edition=2027`.
+        //
+        // FIXME: implement a `style_edition=future` to have parity with `edition=future` so that we
+        // have a perma-unstable option to use for this test.
+        let config_file = Some(Path::new(
+            "tests/config/style-edition/unstable-style-edition",
+        ));
+        options.edition = Some(Edition::Edition2024);
+        let config = get_config(config_file, Some(options));
+        assert_eq!(config.edition(), Edition::Edition2024);
+        assert_eq!(config.style_edition(), StyleEdition::Edition2024);
+    }
+
+    #[stable_only_test]
+    #[test]
+    fn stable_ignore_unstable_style_edition_fallback_to_stable_edition_defaults() {
+        // `unstable-style-edition-and-stable-edition` sets `style_edition=2027` + `edition=2024`.
+        let config_file = Some(Path::new(
+            "tests/config/style-edition/unstable-style-edition-and-stable-edition",
+        ));
+        let config = get_config(config_file, Some(GetOptsOptions::default()));
+        assert_eq!(config.edition(), Edition::Edition2024);
+        assert_eq!(config.style_edition(), StyleEdition::Edition2024);
+    }
+
+    #[stable_only_test]
+    #[test]
+    fn stable_ignore_unstable_style_edition_fallback_to_stable_edition_defaults_opt_precedence() {
+        // `unstable-style-edition-and-stable-edition` sets `style_edition=2027` + `edition=2024`.
+        let config_file = Some(Path::new(
+            "tests/config/style-edition/unstable-style-edition-and-stable-edition",
+        ));
+        let mut options = GetOptsOptions::default();
+        options.edition = Some(Edition::Edition2021);
+        let config = get_config(config_file, Some(options));
+        assert_eq!(config.edition(), Edition::Edition2021);
+        assert_eq!(config.style_edition(), StyleEdition::Edition2015);
+    }
+
+    // FIXME: close `--config` stability gating loophole.
+    #[stable_only_test]
+    #[test]
+    fn config_flag_silently_accepts_unstable_options_on_stable() {
+        let mut options = GetOptsOptions::default();
+        options.edition = Some(Edition::Edition2024);
+        // `--config=style_edition=2027`
+        options.inline_config = HashMap::from([("style_edition".to_owned(), "2027".to_owned())]);
+        let config = get_config(None, Some(options));
+        assert_eq!(config.edition(), Edition::Edition2024);
+        assert_eq!(config.style_edition(), StyleEdition::Edition2027);
     }
 }
