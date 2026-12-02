@@ -1766,26 +1766,31 @@ impl StableHash for SyntaxContext {
 }
 
 impl ExpnId {
+    #[inline]
     fn stable_hash_internal(
         self,
         data: Option<&HygieneData>,
         hcx: &mut impl StableHashCtxt,
         hasher: &mut StableHasher,
     ) {
-        hcx.assert_default_stable_hash_controls("ExpnId");
         let hash = if self == ExpnId::root() {
             // Avoid fetching TLS storage for a trivial often-used value.
             Fingerprint::ZERO
         } else {
-            let get_hashing_data = |data: &HygieneData| data.expn_hash(self).0;
+            hcx.assert_default_stable_hash_controls("ExpnId");
 
             match data {
-                Some(data) => get_hashing_data(data),
-                None => HygieneData::with(|data| get_hashing_data(data)),
+                Some(data) => self.get_hashing_data(data),
+                None => HygieneData::with(|data| self.get_hashing_data(data)),
             }
         };
 
         hash.stable_hash(hcx, hasher);
+    }
+
+    #[inline(always)]
+    fn get_hashing_data(self, data: &HygieneData) -> Fingerprint {
+        data.expn_hash(self).0
     }
 }
 
