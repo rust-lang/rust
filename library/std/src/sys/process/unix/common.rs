@@ -15,7 +15,9 @@ use crate::sys::fs::File;
 #[cfg(not(any(target_os = "fuchsia", target_os = "l4re")))]
 use crate::sys::fs::OpenOptions;
 use crate::sys::pipe::pipe;
-use crate::sys::process::env::{CommandEnv, CommandEnvs, CommandResolvedEnvs};
+use crate::sys::process::env::{
+    CommandEnv, CommandEnvs, CommandResolvedEnvs, err_on_empty_and_non_leading_equal,
+};
 use crate::sys::{FromInner, IntoInner, cvt, cvt_r};
 use crate::{fmt, io, mem};
 
@@ -387,6 +389,8 @@ fn os2c(s: &OsStr, saw_nul: &mut bool) -> CString {
 fn construct_envp(env: BTreeMap<OsString, OsString>) -> io::Result<CStringArray> {
     let mut result = CStringArray::with_capacity(env.len());
     for (mut k, v) in env {
+        err_on_empty_and_non_leading_equal(&k)?;
+
         // Reserve additional space for '=' and null terminator
         k.reserve_exact(v.len() + 2);
         k.push("=");

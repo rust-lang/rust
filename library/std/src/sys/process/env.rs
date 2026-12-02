@@ -1,7 +1,7 @@
 use crate::collections::BTreeMap;
 use crate::ffi::{OsStr, OsString};
 use crate::sys::process::EnvKey;
-use crate::{env, fmt};
+use crate::{env, fmt, io};
 
 /// Stores a set of changes to an environment
 #[derive(Clone, Default)]
@@ -143,4 +143,20 @@ impl Iterator for CommandResolvedEnvs {
     fn size_hint(&self) -> (usize, Option<usize>) {
         self.inner.size_hint()
     }
+}
+
+pub fn err_on_empty_and_non_leading_equal(s: &OsStr) -> io::Result<()> {
+    match s.as_encoded_bytes().split_first() {
+        None => {
+            return Err(io::const_error!(io::ErrorKind::InvalidInput, "empty environment key"));
+        }
+        Some((_, rest)) if rest.contains(&b'=') => {
+            return Err(io::const_error!(
+                io::ErrorKind::InvalidInput,
+                "environment key contains non-leading `=`"
+            ));
+        }
+        _ => {}
+    }
+    Ok(())
 }
