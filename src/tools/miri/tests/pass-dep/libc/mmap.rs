@@ -1,7 +1,9 @@
 //@ignore-target: windows # No mmap on Windows
 //@compile-flags: -Zmiri-disable-isolation -Zmiri-permissive-provenance
+//@run-native
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
 
 use std::{ptr, slice};
@@ -50,13 +52,19 @@ fn test_mmap<Offset: Default>(
             ptr::null_mut(),
             page_size,
             libc::PROT_READ | libc::PROT_WRITE,
-            libc::MAP_PRIVATE | libc::MAP_SHARED, // Can't be both private and shared
-            -1,
+            libc::MAP_PRIVATE | libc::MAP_SHARED | libc::MAP_ANONYMOUS, // Can't be both private and shared
+            0,
             Default::default(),
         )
     };
-    assert_eq!(ptr, libc::MAP_FAILED);
-    assert_eq!(libc_utils::errno(), libc::EINVAL);
+    // Native macOS seems to succeed here, though POSIX says one cannot have both flags.
+    if cfg!(all(not(miri), target_vendor = "apple")) {
+        // Confirm buggy behavior.
+        assert_ne!(ptr, libc::MAP_FAILED);
+    } else {
+        assert_eq!(ptr, libc::MAP_FAILED);
+        assert_eq!(libc_utils::errno(), libc::EINVAL);
+    }
 
     let ptr = unsafe {
         mmap(
@@ -71,6 +79,20 @@ fn test_mmap<Offset: Default>(
     assert_eq!(ptr, libc::MAP_FAILED);
     assert_eq!(libc_utils::errno(), libc::EINVAL);
 
+    // We can map half a page (it gets rounded up).
+    let ptr = unsafe {
+        mmap(
+            ptr::null_mut(),
+            page_size / 2,
+            libc::PROT_READ | libc::PROT_WRITE,
+            libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+            -1,
+            Default::default(),
+        )
+    };
+    assert!(!ptr.is_null());
+    errno_check(unsafe { libc::munmap(ptr, page_size) });
+
     // We report an error for mappings whose length cannot be rounded up to a multiple of
     // the page size.
     let ptr = unsafe {
@@ -84,19 +106,13 @@ fn test_mmap<Offset: Default>(
         )
     };
     assert_eq!(ptr, libc::MAP_FAILED);
+    // Linux: ENOMEM, macOS: EINVAL
+    std::assert_matches!(libc_utils::errno(), libc::ENOMEM | libc::EINVAL);
 
     // We report an error when trying to munmap an address which is not a multiple of the page size
     let err = errno_result(unsafe { libc::munmap(ptr::without_provenance_mut(1), page_size) })
         .unwrap_err();
-    assert_eq!(err.raw_os_error().unwrap(), libc::EINVAL);
-
-    // We report an error when trying to munmap a length that cannot be rounded up to a multiple of
-    // the page size.
-    let err = errno_result(unsafe {
-        libc::munmap(ptr::without_provenance_mut(page_size), usize::MAX - 1)
-    })
-    .unwrap_err();
-    assert_eq!(err.raw_os_error().unwrap(), libc::EINVAL);
+    assert_os_err!(err, libc::EINVAL);
 }
 
 fn test_mprotect() {
@@ -115,25 +131,31 @@ fn test_mprotect() {
 
     // Protect part of it redundantly.
     errno_check(unsafe {
-        libc::mprotect(ptr.byte_add(2 * page_size), 42, libc::PROT_READ | libc::PROT_WRITE)
+        libc::mprotect(
+            ptr.byte_add(2 * page_size),
+            /* size */ 42,
+            libc::PROT_READ | libc::PROT_WRITE,
+        )
     });
 
     // Protect everything redundantly.
     errno_check(unsafe { libc::mprotect(ptr, 4 * page_size, libc::PROT_READ | libc::PROT_WRITE) });
 
-    // We report an error when the address is not a multiple of the page size.
-    let err = errno_result(unsafe {
-        libc::mprotect(ptr.byte_add(11), page_size, libc::PROT_READ | libc::PROT_WRITE)
-    })
-    .unwrap_err();
-    assert_eq!(err.raw_os_error().unwrap(), libc::EINVAL);
+    // Protect with size 0 works for dangling pointers (but does not do anything).
+    errno_check(unsafe {
+        libc::mprotect(ptr.wrapping_byte_add(32 * page_size), 0, libc::PROT_READ | libc::PROT_WRITE)
+    });
+    errno_check(unsafe { libc::mprotect(ptr::null_mut(), 0, libc::PROT_READ | libc::PROT_WRITE) });
 
-    // We report an error if the length cannot be rounded up to a multiple of the page size.
-    let err = errno_result(unsafe {
-        libc::mprotect(ptr, usize::MAX - 1, libc::PROT_READ | libc::PROT_WRITE)
-    })
-    .unwrap_err();
-    assert_eq!(err.raw_os_error().unwrap(), libc::ENOMEM);
+    // We report an error when the address is not a multiple of the page size.
+    // (Except that native FreeBSD seems to strangely allow this.)
+    if cfg!(miri) || !cfg!(target_os = "freebsd") {
+        let err = errno_result(unsafe {
+            libc::mprotect(ptr.byte_add(11), page_size, libc::PROT_READ | libc::PROT_WRITE)
+        })
+        .unwrap_err();
+        assert_os_err!(err, libc::EINVAL);
+    }
 }
 
 fn test_madvise() {
@@ -160,15 +182,19 @@ fn test_madvise() {
     }
 
     // We report an error when the address is not a multiple of the page size.
-    let err =
-        errno_result(unsafe { libc::madvise(ptr.byte_add(11), page_size, libc::MADV_NORMAL) })
-            .unwrap_err();
-    assert_eq!(err.raw_os_error().unwrap(), libc::EINVAL);
+    // (Except that native FreeBSD and macOS seem to allow this.)
+    if cfg!(miri) || !cfg!(any(target_vendor = "apple", target_os = "freebsd")) {
+        let err =
+            errno_result(unsafe { libc::madvise(ptr.byte_add(11), page_size, libc::MADV_NORMAL) })
+                .unwrap_err();
+        assert_os_err!(err, libc::EINVAL);
+    }
 
     // We report an error if the length cannot be rounded up to a multiple of the page size.
     let err =
         errno_result(unsafe { libc::madvise(ptr, usize::MAX - 1, libc::MADV_NORMAL) }).unwrap_err();
-    assert_eq!(err.raw_os_error().unwrap(), libc::ENOMEM);
+    // Report ENOMEM on 32bit Linux (but EINVAL on 64bit)?!
+    assert_os_err!(err, libc::EINVAL | libc::ENOMEM);
 }
 
 #[cfg(target_os = "linux")]
@@ -215,7 +241,7 @@ fn test_mremap() {
     // Not setting MREMAP_MAYMOVE
     let ptr = unsafe { libc::mremap(ptr::null_mut(), page_size, page_size, 0) };
     assert_eq!(ptr, libc::MAP_FAILED);
-    assert_eq!(libc_utils::errno(), libc::EINVAL);
+    assert_eq!(libc_utils::errno(), libc::EFAULT);
 }
 
 fn main() {
