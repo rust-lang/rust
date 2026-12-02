@@ -2,8 +2,8 @@ use std::marker::PhantomData;
 use std::num::NonZero;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, channel, TrySendError};
+use std::sync::{Arc, mpmc::sync_channel};
 use std::{assert_matches, fs, io, str, thread};
 
 use rustc_abi::Size;
@@ -732,16 +732,6 @@ fn desc(_short: &str, long: &str, name: &str) -> String {
     format!("{long} {name}")
 }
 
-impl<B: WriteBackendMethods> WorkItem<B> {
-    /// Generate a short description of this work item suitable for use as a thread name.
-    fn short_description(&self) -> String {
-        match self {
-            WorkItem::Optimize(m) => desc("opt", "optimize module", &m.name),
-            WorkItem::CopyPostLtoArtifacts(m) => desc("cpy", "copy LTO artifacts for", &m.name),
-        }
-    }
-}
-
 impl<B: WriteBackendMethods> ThinLtoWorkItem<B> {
     /// Generate a short description of this work item suitable for use as a thread name.
     fn short_description(&self) -> String {
@@ -1381,126 +1371,124 @@ fn start_executing_work<B: WriteBackendMethods>(
     // necessary. There's already optimizations in place to avoid sending work
     // back to the coordinator if LTO isn't requested.
     let f = move || {
-        let _profiler = if cgcx.time_trace { B::thread_profiler() } else { Box::new(()) };
+        thread::scope(|s| {
+            let _profiler = if cgcx.time_trace { B::thread_profiler() } else { Box::new(()) };
 
-        // This is where we collect codegen units that have gone all the way
-        // through codegen and LLVM.
-        let mut compiled_modules = vec![];
-        let mut needs_fat_lto = Vec::new();
-        let mut needs_thin_lto = Vec::new();
-        let mut lto_import_only_modules = Vec::new();
+            // This is where we collect codegen units that have gone all the way
+            // through codegen and LLVM.
+            let mut compiled_modules = vec![];
+            let mut needs_fat_lto = Vec::new();
+            let mut needs_thin_lto = Vec::new();
+            let mut lto_import_only_modules = Vec::new();
 
-        /// Possible state transitions:
-        /// - Ongoing -> Completed
-        /// - Ongoing -> Aborted
-        /// - Completed -> Aborted
-        #[derive(Debug, PartialEq)]
-        enum CodegenState {
-            Ongoing,
-            Completed,
-            Aborted,
-        }
-        use CodegenState::*;
-        let mut codegen_state = Ongoing;
+            /// Possible state transitions:
+            /// - Ongoing -> Completed
+            /// - Ongoing -> Aborted
+            /// - Completed -> Aborted
+            #[derive(Debug, PartialEq)]
+            enum CodegenState {
+                Ongoing,
+                Completed,
+                Aborted,
+            }
+            use CodegenState::*;
+            let mut codegen_state = Ongoing;
 
-        // This is the queue of LLVM work items that still need processing.
-        let mut work_items = Vec::<(WorkItem<B>, u64)>::new();
+            // This is the queue of LLVM work items that still need processing.
+            let mut work_items = Vec::<(WorkItem<B>, u64)>::new();
 
-        // This are the Jobserver Tokens we currently hold. Does not include
-        // the implicit Token the compiler process owns no matter what.
-        let mut tokens = Vec::new();
+            // This are the Jobserver Tokens we currently hold. Does not include
+            // the implicit Token the compiler process owns no matter what.
+            let mut tokens = Vec::new();
 
-        let mut main_thread_state = MainThreadState::Idle;
+            let mut main_thread_state = MainThreadState::Idle;
 
-        // How many LLVM worker threads are running while holding a Token. This
-        // *excludes* any that the main thread is lending a Token to.
-        let mut running_with_own_token = 0;
+            // How many LLVM worker threads are running while holding a Token. This
+            // *excludes* any that the main thread is lending a Token to.
+            let mut running_with_own_token = 0;
 
-        // How many LLVM worker threads are running in total. This *includes*
-        // any that the main thread is lending a Token to.
-        let running_with_any_token = |main_thread_state, running_with_own_token| {
-            running_with_own_token
-                + if main_thread_state == MainThreadState::Lending { 1 } else { 0 }
-        };
+            // How many LLVM worker threads are running in total. This *includes*
+            // any that the main thread is lending a Token to.
+            let running_with_any_token = |main_thread_state, running_with_own_token| {
+                running_with_own_token
+                    + if main_thread_state == MainThreadState::Lending { 1 } else { 0 }
+            };
 
-        let mut llvm_start_time: Option<VerboseTimingGuard<'_>> = None;
+            let mut llvm_start_time: Option<VerboseTimingGuard<'_>> = None;
 
-        if let Some(allocator_module) = &mut allocator_module {
-            B::optimize(&cgcx, &prof, &shared_emitter, allocator_module, &allocator_config);
-        }
+            if let Some(allocator_module) = &mut allocator_module {
+                B::optimize(&cgcx, &prof, &shared_emitter, allocator_module, &allocator_config);
+            }
 
-        // Run the message loop while there's still anything that needs message
-        // processing. Note that as soon as codegen is aborted we simply want to
-        // wait for all existing work to finish, so many of the conditions here
-        // only apply if codegen hasn't been aborted as they represent pending
-        // work to be done.
-        loop {
-            // While there are still CGUs to be codegened, the coordinator has
-            // to decide how to utilize the compiler processes implicit Token:
-            // For codegenning more CGU or for running them through LLVM.
-            if codegen_state == Ongoing {
-                if main_thread_state == MainThreadState::Idle {
-                    // Compute the number of workers that will be running once we've taken as many
-                    // items from the work queue as we can, plus one for the main thread. It's not
-                    // critically important that we use this instead of just
-                    // `running_with_own_token`, but it prevents the `queue_full_enough` heuristic
-                    // from fluctuating just because a worker finished up and we decreased the
-                    // `running_with_own_token` count, even though we're just going to increase it
-                    // right after this when we put a new worker to work.
-                    let extra_tokens = tokens.len().checked_sub(running_with_own_token).unwrap();
-                    let additional_running = std::cmp::min(extra_tokens, work_items.len());
-                    let anticipated_running = running_with_own_token + additional_running + 1;
+            let (work_sender, work_receiver) = sync_channel(0);
 
-                    if !queue_full_enough(work_items.len(), anticipated_running) {
-                        // The queue is not full enough, process more codegen units:
-                        if codegen_worker_send.send(CguMessage).is_err() {
-                            panic!("Could not send CguMessage to main thread")
-                        }
-                        main_thread_state = MainThreadState::Codegenning;
-                        // The CguMessage sender only exists for the serial frontend, and once
-                        // it's removed we can simplify this a bit. However, the two frontends map onto
-                        // the same coordinator surprisingly well:
-                        // - Before the PF has finished generating all IR, the main thread state will become
-                        //   `Codegenning`. The implicit token then goes to the main thread and par_map, where the
-                        //   parallel frontend thread pool is using the implicit token through its jobserver proxy.
-                        // - Once all IR is generated, there are no more parallel frontend threads, we receive `CodegenComplete`
-                        //   and proceed in the usual manner
-                    } else {
-                        // The queue is full enough to not let the worker
-                        // threads starve. Use the implicit Token to do some
-                        // LLVM work too.
-                        let (item, _) =
-                            work_items.pop().expect("queue empty - queue_full_enough() broken?");
-                        main_thread_state = MainThreadState::Lending;
-                        spawn_work(
-                            &cgcx,
-                            &prof,
-                            incr_comp_session.as_ref(),
-                            shared_emitter.clone(),
-                            coordinator_send.clone(),
-                            &mut llvm_start_time,
-                            item,
-                            stack_size,
-                            false,
-                        );
-                    }
-                }
-            } else if codegen_state == Completed {
-                if running_with_any_token(main_thread_state, running_with_own_token) == 0
-                    && work_items.is_empty()
+            let run_in_pool = move |f: Box<dyn FnOnce() + Send>| {
+                match work_sender.try_send(f)
                 {
-                    // All codegen work is done.
-                    break;
+                    Ok(()) => {},
+                    Err(TrySendError::Full(f)) => {
+                        let work_receiver_closure = work_receiver.clone();
+                        thread::Builder::new()
+                            .name("codegen worker".to_string())
+                            .stack_size(stack_size)
+                            .spawn_scoped(s, move || {
+                                f();
+                                while let Ok(f) = work_receiver_closure.recv() {
+                                    f();
+                                }
+                            })
+                            .expect("failed to spawn work thread");
+                    }
+                    Err(TrySendError::Disconnected(_)) => unreachable!("this closure owns a receiver, so the channel can't be closed"),
                 }
+            };
 
-                // In this branch, we know that everything has been codegened,
-                // so it's just a matter of determining whether the implicit
-                // Token is free to use for LLVM work.
-                match main_thread_state {
-                    MainThreadState::Idle => {
-                        if let Some((item, _)) = work_items.pop() {
+            // Run the message loop while there's still anything that needs message
+            // processing. Note that as soon as codegen is aborted we simply want to
+            // wait for all existing work to finish, so many of the conditions here
+            // only apply if codegen hasn't been aborted as they represent pending
+            // work to be done.
+            loop {
+                // While there are still CGUs to be codegened, the coordinator has
+                // to decide how to utilize the compiler processes implicit Token:
+                // For codegenning more CGU or for running them through LLVM.
+                if codegen_state == Ongoing {
+                    if main_thread_state == MainThreadState::Idle {
+                        // Compute the number of workers that will be running once we've taken as many
+                        // items from the work queue as we can, plus one for the main thread. It's not
+                        // critically important that we use this instead of just
+                        // `running_with_own_token`, but it prevents the `queue_full_enough` heuristic
+                        // from fluctuating just because a worker finished up and we decreased the
+                        // `running_with_own_token` count, even though we're just going to increase it
+                        // right after this when we put a new worker to work.
+                        let extra_tokens =
+                            tokens.len().checked_sub(running_with_own_token).unwrap();
+                        let additional_running = std::cmp::min(extra_tokens, work_items.len());
+                        let anticipated_running = running_with_own_token + additional_running + 1;
+
+                        if !queue_full_enough(work_items.len(), anticipated_running) {
+                            // The queue is not full enough, process more codegen units:
+                            if codegen_worker_send.send(CguMessage).is_err() {
+                                panic!("Could not send CguMessage to main thread")
+                            }
+                            main_thread_state = MainThreadState::Codegenning;
+                            // The CguMessage sender only exists for the serial frontend, and once
+                            // it's removed we can simplify this a bit. However, the two frontends map onto
+                            // the same coordinator surprisingly well:
+                            // - Before the PF has finished generating all IR, the main thread state will become
+                            //   `Codegenning`. The implicit token then goes to the main thread and par_map, where the
+                            //   parallel frontend thread pool is using the implicit token through its jobserver proxy.
+                            // - Once all IR is generated, there are no more parallel frontend threads, we receive `CodegenComplete`
+                            //   and proceed in the usual manner
+                        } else {
+                            // The queue is full enough to not let the worker
+                            // threads starve. Use the implicit Token to do some
+                            // LLVM work too.
+                            let (item, _) = work_items
+                                .pop()
+                                .expect("queue empty - queue_full_enough() broken?");
                             main_thread_state = MainThreadState::Lending;
-                            spawn_work(
+                            let f = Box::new(spawn_work(
                                 &cgcx,
                                 &prof,
                                 incr_comp_session.as_ref(),
@@ -1508,266 +1496,298 @@ fn start_executing_work<B: WriteBackendMethods>(
                                 coordinator_send.clone(),
                                 &mut llvm_start_time,
                                 item,
-                                stack_size,
                                 false,
-                            );
-                        } else {
-                            // There is no unstarted work, so let the main thread
-                            // take over for a running worker. Otherwise the
-                            // implicit token would just go to waste.
-                            // We reduce the `running` counter by one. The
-                            // `tokens.truncate()` below will take care of
-                            // giving the Token back.
-                            assert!(running_with_own_token > 0);
-                            running_with_own_token -= 1;
-                            main_thread_state = MainThreadState::Lending;
+                            ));
+                            run_in_pool(f);
                         }
                     }
-                    MainThreadState::Codegenning => bug!(
-                        "codegen worker should not be codegenning after \
-                              codegen was already completed"
-                    ),
-                    MainThreadState::Lending => {
-                        // Already making good use of that token
+                } else if codegen_state == Completed {
+                    if running_with_any_token(main_thread_state, running_with_own_token) == 0
+                        && work_items.is_empty()
+                    {
+                        // All codegen work is done.
+                        break;
                     }
-                }
-            } else {
-                // Don't queue up any more work if codegen was aborted, we're
-                // just waiting for our existing children to finish.
-                assert!(codegen_state == Aborted);
-                if running_with_any_token(main_thread_state, running_with_own_token) == 0 {
-                    break;
-                }
-            }
 
-            // Spin up what work we can, only doing this while we've got available
-            // parallelism slots and work left to spawn.
-            if codegen_state != Aborted {
-                while running_with_own_token < tokens.len()
-                    && let Some((item, _)) = work_items.pop()
-                {
-                    spawn_work(
-                        &cgcx,
-                        &prof,
-                        incr_comp_session.as_ref(),
-                        shared_emitter.clone(),
-                        coordinator_send.clone(),
-                        &mut llvm_start_time,
-                        item,
-                        stack_size,
-                        false,
-                    );
-                    running_with_own_token += 1;
-                }
-            }
-
-            // Relinquish accidentally acquired extra tokens.
-            tokens.truncate(running_with_own_token);
-
-            match coordinator_receive.recv().unwrap() {
-                // Save the token locally and the next turn of the loop will use
-                // this to spawn a new unit of work, or it may get dropped
-                // immediately if we have no more work to spawn.
-                Message::Token(token) => {
-                    match token {
-                        Ok(token) => {
-                            tokens.push(token);
-
-                            if main_thread_state == MainThreadState::Lending {
-                                // If the main thread token is used for LLVM work
-                                // at the moment, we turn that thread into a regular
-                                // LLVM worker thread, so the main thread is free
-                                // to react to codegen demand.
-                                main_thread_state = MainThreadState::Idle;
-                                running_with_own_token += 1;
+                    // In this branch, we know that everything has been codegened,
+                    // so it's just a matter of determining whether the implicit
+                    // Token is free to use for LLVM work.
+                    match main_thread_state {
+                        MainThreadState::Idle => {
+                            if let Some((item, _)) = work_items.pop() {
+                                main_thread_state = MainThreadState::Lending;
+                                let f = Box::new(spawn_work(
+                                    &cgcx,
+                                    &prof,
+                                    incr_comp_session.as_ref(),
+                                    shared_emitter.clone(),
+                                    coordinator_send.clone(),
+                                    &mut llvm_start_time,
+                                    item,
+                                    false,
+                                ));
+                                run_in_pool(f);
+                            } else {
+                                // There is no unstarted work, so let the main thread
+                                // take over for a running worker. Otherwise the
+                                // implicit token would just go to waste.
+                                // We reduce the `running` counter by one. The
+                                // `tokens.truncate()` below will take care of
+                                // giving the Token back.
+                                assert!(running_with_own_token > 0);
+                                running_with_own_token -= 1;
+                                main_thread_state = MainThreadState::Lending;
                             }
                         }
-                        Err(e) => {
-                            let msg = &format!("failed to acquire jobserver token: {e}");
-                            shared_emitter.fatal(msg);
-                            codegen_state = Aborted;
+                        MainThreadState::Codegenning => bug!(
+                            "codegen worker should not be codegenning after \
+                              codegen was already completed"
+                        ),
+                        MainThreadState::Lending => {
+                            // Already making good use of that token
                         }
                     }
-                }
-
-                Message::CodegenDone { llvm_work_item, cost } => {
-                    // We keep the queue sorted by estimated processing cost,
-                    // so that more expensive items are processed earlier. This
-                    // is good for throughput as it gives the main thread more
-                    // time to fill up the queue and it avoids scheduling
-                    // expensive items to the end.
-                    // Note, however, that this is not ideal for memory
-                    // consumption, as LLVM module sizes are not evenly
-                    // distributed.
-                    let insertion_index = work_items.binary_search_by_key(&cost, |&(_, cost)| cost);
-                    let insertion_index = match insertion_index {
-                        Ok(idx) | Err(idx) => idx,
-                    };
-                    work_items.insert(insertion_index, (llvm_work_item, cost));
-
-                    if let Some(helper) = &jobserver_helper
-                        && running_with_any_token(main_thread_state, running_with_own_token)
-                            < cgcx.parallel.unwrap().get()
-                    {
-                        helper.request_token();
-                    }
-                    assert_eq!(main_thread_state, MainThreadState::Codegenning);
-                    main_thread_state = MainThreadState::Idle;
-                }
-
-                Message::CodegenComplete => {
-                    if codegen_state != Aborted {
-                        codegen_state = Completed;
-                    }
-                    assert_eq!(main_thread_state, MainThreadState::Codegenning);
-                    main_thread_state = MainThreadState::Idle;
-                }
-
-                // If codegen is aborted that means translation was aborted due
-                // to some normal-ish compiler error. In this situation we want
-                // to exit as soon as possible, but we want to make sure all
-                // existing work has finished. Flag codegen as being done, and
-                // then conditions above will ensure no more work is spawned but
-                // we'll keep executing this loop until `running_with_own_token`
-                // hits 0.
-                Message::CodegenAborted => {
-                    codegen_state = Aborted;
-                }
-
-                Message::WorkItem { result, ran_on_frontend_thread } => {
-                    // If a thread exits successfully then we drop a token associated
-                    // with that worker and update our `running_with_own_token` count.
-                    // We may later re-acquire a token to continue running more work.
-                    // We may also not actually drop a token here if the worker was
-                    // running with an "ephemeral token".
-                    // Frontend threads have their jobserver tokens managed by the frontend thread pool.
-                    if !ran_on_frontend_thread {
-                        if main_thread_state == MainThreadState::Lending {
-                            main_thread_state = MainThreadState::Idle;
-                        } else {
-                            running_with_own_token -= 1;
-                        }
-                    }
-
-                    match result {
-                        Ok(WorkItemResult::Finished(compiled_module)) => {
-                            compiled_modules.push(compiled_module);
-                        }
-                        Ok(WorkItemResult::NeedsFatLto(fat_lto_input)) => {
-                            assert!(needs_thin_lto.is_empty());
-                            needs_fat_lto.push(fat_lto_input);
-                        }
-                        Ok(WorkItemResult::NeedsThinLto(name, thin_buffer)) => {
-                            assert!(needs_fat_lto.is_empty());
-                            needs_thin_lto.push(ThinLtoInput::Red {
-                                name,
-                                buffer: SerializedModule::Local(thin_buffer),
-                            });
-                        }
-                        Err(Some(WorkerFatalError)) => {
-                            // Like `CodegenAborted`, wait for remaining work to finish.
-                            codegen_state = Aborted;
-                        }
-                        Err(None) => {
-                            // If the thread failed that means it panicked, so
-                            // we abort immediately.
-                            bug!("worker thread panicked");
-                        }
-                    }
-                }
-
-                Message::AddImportOnlyModule { bitcode_path, work_product } => {
-                    assert_eq!(codegen_state, Ongoing);
-                    assert_eq!(main_thread_state, MainThreadState::Codegenning);
-                    lto_import_only_modules.push((bitcode_path, work_product));
-                    main_thread_state = MainThreadState::Idle;
-                }
-
-                Message::ParallelCgu { llvm_work_item, token } => {
-                    tokens.push(token);
-                    running_with_own_token += 1;
-
-                    spawn_work(
-                        &cgcx,
-                        &prof,
-                        incr_comp_session.as_ref(),
-                        shared_emitter.clone(),
-                        coordinator_send.clone(),
-                        &mut llvm_start_time,
-                        llvm_work_item,
-                        stack_size,
-                        false,
-                    );
-                }
-            }
-        }
-
-        // Drop to print timings
-        drop(llvm_start_time);
-
-        if codegen_state == Aborted {
-            return Err(());
-        }
-
-        drop(codegen_state);
-        drop(tokens);
-        drop(jobserver_helper);
-        assert!(work_items.is_empty());
-
-        if !needs_fat_lto.is_empty() {
-            assert!(compiled_modules.is_empty());
-            assert!(needs_thin_lto.is_empty());
-
-            if let Some(allocator_module) = allocator_module.take() {
-                needs_fat_lto.push(FatLtoInput::InMemory(allocator_module));
-            }
-
-            for (bitcode_path, wp) in lto_import_only_modules {
-                needs_fat_lto.push(FatLtoInput::Serialized { name: wp.cgu_name, bitcode_path })
-            }
-
-            return Ok(MaybeLtoModules::FatLto { cgcx, needs_fat_lto });
-        } else if !needs_thin_lto.is_empty() || !lto_import_only_modules.is_empty() {
-            assert!(compiled_modules.is_empty());
-            assert!(needs_fat_lto.is_empty());
-
-            for (bitcode_path, wp) in lto_import_only_modules {
-                needs_thin_lto.push(ThinLtoInput::Green { wp, bitcode_path })
-            }
-
-            let allocator_module = if let Some(allocator_module) = allocator_module {
-                if cgcx.lto == Lto::ThinLocal {
-                    Some(B::codegen(
-                        &cgcx,
-                        &prof,
-                        &shared_emitter,
-                        allocator_module,
-                        &allocator_config,
-                    ))
                 } else {
-                    let thin_buffer = B::serialize_module(allocator_module.module_llvm, true);
-                    needs_thin_lto.push(ThinLtoInput::Red {
-                        name: allocator_module.name,
-                        buffer: SerializedModule::Local(thin_buffer),
-                    });
-
-                    None
+                    // Don't queue up any more work if codegen was aborted, we're
+                    // just waiting for our existing children to finish.
+                    assert!(codegen_state == Aborted);
+                    if running_with_any_token(main_thread_state, running_with_own_token) == 0 {
+                        break;
+                    }
                 }
-            } else {
-                None
-            };
 
-            return Ok(MaybeLtoModules::ThinLto { cgcx, needs_thin_lto, allocator_module });
-        }
+                // Spin up what work we can, only doing this while we've got available
+                // parallelism slots and work left to spawn.
+                if codegen_state != Aborted {
+                    while running_with_own_token < tokens.len()
+                        && let Some((item, _)) = work_items.pop()
+                    {
+                        running_with_own_token += 1;
+                        let f = Box::new(spawn_work(
+                            &cgcx,
+                            &prof,
+                            incr_comp_session.as_ref(),
+                            shared_emitter.clone(),
+                            coordinator_send.clone(),
+                            &mut llvm_start_time,
+                            item,
+                            false,
+                        ));
+                        run_in_pool(f);
+                    }
+                }
 
-        Ok(MaybeLtoModules::NoLto(CompiledModules {
-            modules: compiled_modules,
-            allocator_module: allocator_module.map(|allocator_module| {
-                B::codegen(&cgcx, &prof, &shared_emitter, allocator_module, &allocator_config)
-            }),
-        }))
+                // Relinquish accidentally acquired extra tokens.
+                tokens.truncate(running_with_own_token);
+
+                match coordinator_receive.recv().unwrap() {
+                    // Save the token locally and the next turn of the loop will use
+                    // this to spawn a new unit of work, or it may get dropped
+                    // immediately if we have no more work to spawn.
+                    Message::Token(token) => {
+                        match token {
+                            Ok(token) => {
+                                tokens.push(token);
+
+                                if main_thread_state == MainThreadState::Lending {
+                                    // If the main thread token is used for LLVM work
+                                    // at the moment, we turn that thread into a regular
+                                    // LLVM worker thread, so the main thread is free
+                                    // to react to codegen demand.
+                                    main_thread_state = MainThreadState::Idle;
+                                    running_with_own_token += 1;
+                                }
+                            }
+                            Err(e) => {
+                                let msg = &format!("failed to acquire jobserver token: {e}");
+                                shared_emitter.fatal(msg);
+                                codegen_state = Aborted;
+                            }
+                        }
+                    }
+
+                    Message::CodegenDone { llvm_work_item, cost } => {
+                        // We keep the queue sorted by estimated processing cost,
+                        // so that more expensive items are processed earlier. This
+                        // is good for throughput as it gives the main thread more
+                        // time to fill up the queue and it avoids scheduling
+                        // expensive items to the end.
+                        // Note, however, that this is not ideal for memory
+                        // consumption, as LLVM module sizes are not evenly
+                        // distributed.
+                        let insertion_index =
+                            work_items.binary_search_by_key(&cost, |&(_, cost)| cost);
+                        let insertion_index = match insertion_index {
+                            Ok(idx) | Err(idx) => idx,
+                        };
+                        work_items.insert(insertion_index, (llvm_work_item, cost));
+
+                        if let Some(helper) = &jobserver_helper
+                            && running_with_any_token(main_thread_state, running_with_own_token)
+                                < cgcx.parallel.unwrap().get()
+                        {
+                            helper.request_token();
+                        }
+                        assert_eq!(main_thread_state, MainThreadState::Codegenning);
+                        main_thread_state = MainThreadState::Idle;
+                    }
+
+                    Message::CodegenComplete => {
+                        if codegen_state != Aborted {
+                            codegen_state = Completed;
+                        }
+                        assert_eq!(main_thread_state, MainThreadState::Codegenning);
+                        main_thread_state = MainThreadState::Idle;
+                    }
+
+                    // If codegen is aborted that means translation was aborted due
+                    // to some normal-ish compiler error. In this situation we want
+                    // to exit as soon as possible, but we want to make sure all
+                    // existing work has finished. Flag codegen as being done, and
+                    // then conditions above will ensure no more work is spawned but
+                    // we'll keep executing this loop until `running_with_own_token`
+                    // hits 0.
+                    Message::CodegenAborted => {
+                        codegen_state = Aborted;
+                    }
+
+                    Message::WorkItem { result, ran_on_frontend_thread } => {
+                        // If a thread exits successfully then we drop a token associated
+                        // with that worker and update our `running_with_own_token` count.
+                        // We may later re-acquire a token to continue running more work.
+                        // We may also not actually drop a token here if the worker was
+                        // running with an "ephemeral token".
+                        // Frontend threads have their jobserver tokens managed by the frontend thread pool.
+                        if !ran_on_frontend_thread {
+                            if main_thread_state == MainThreadState::Lending {
+                                main_thread_state = MainThreadState::Idle;
+                            } else {
+                                running_with_own_token -= 1;
+                            }
+                        }
+
+                        match result {
+                            Ok(WorkItemResult::Finished(compiled_module)) => {
+                                compiled_modules.push(compiled_module);
+                            }
+                            Ok(WorkItemResult::NeedsFatLto(fat_lto_input)) => {
+                                assert!(needs_thin_lto.is_empty());
+                                needs_fat_lto.push(fat_lto_input);
+                            }
+                            Ok(WorkItemResult::NeedsThinLto(name, thin_buffer)) => {
+                                assert!(needs_fat_lto.is_empty());
+                                needs_thin_lto.push(ThinLtoInput::Red {
+                                    name,
+                                    buffer: SerializedModule::Local(thin_buffer),
+                                });
+                            }
+                            Err(Some(WorkerFatalError)) => {
+                                // Like `CodegenAborted`, wait for remaining work to finish.
+                                codegen_state = Aborted;
+                            }
+                            Err(None) => {
+                                // If the thread failed that means it panicked, so
+                                // we abort immediately.
+                                bug!("worker thread panicked");
+                            }
+                        }
+                    }
+
+                    Message::AddImportOnlyModule { bitcode_path, work_product } => {
+                        assert_eq!(codegen_state, Ongoing);
+                        assert_eq!(main_thread_state, MainThreadState::Codegenning);
+                        lto_import_only_modules.push((bitcode_path, work_product));
+                        main_thread_state = MainThreadState::Idle;
+                    }
+
+                    Message::ParallelCgu { llvm_work_item, token } => {
+                        tokens.push(token);
+                        running_with_own_token += 1;
+                        let f = Box::new(spawn_work(
+                            &cgcx,
+                            &prof,
+                            incr_comp_session.as_ref(),
+                            shared_emitter.clone(),
+                            coordinator_send.clone(),
+                            &mut llvm_start_time,
+                            llvm_work_item,
+                            false,
+                        ));
+                        run_in_pool(f);
+                    }
+                }
+            }
+
+            // Close worker threads
+            drop(run_in_pool);
+
+            // Drop to print timings
+            drop(llvm_start_time);
+
+            if codegen_state == Aborted {
+                return Err(());
+            }
+
+            drop(codegen_state);
+            drop(tokens);
+            drop(jobserver_helper);
+            assert!(work_items.is_empty());
+
+            if !needs_fat_lto.is_empty() {
+                assert!(compiled_modules.is_empty());
+                assert!(needs_thin_lto.is_empty());
+
+                if let Some(allocator_module) = allocator_module.take() {
+                    needs_fat_lto.push(FatLtoInput::InMemory(allocator_module));
+                }
+
+                for (bitcode_path, wp) in lto_import_only_modules {
+                    needs_fat_lto.push(FatLtoInput::Serialized { name: wp.cgu_name, bitcode_path })
+                }
+
+                return Ok(MaybeLtoModules::FatLto { cgcx, needs_fat_lto });
+            } else if !needs_thin_lto.is_empty() || !lto_import_only_modules.is_empty() {
+                assert!(compiled_modules.is_empty());
+                assert!(needs_fat_lto.is_empty());
+
+                for (bitcode_path, wp) in lto_import_only_modules {
+                    needs_thin_lto.push(ThinLtoInput::Green { wp, bitcode_path })
+                }
+
+                let allocator_module = if let Some(allocator_module) = allocator_module {
+                    if cgcx.lto == Lto::ThinLocal {
+                        Some(B::codegen(
+                            &cgcx,
+                            &prof,
+                            &shared_emitter,
+                            allocator_module,
+                            &allocator_config,
+                        ))
+                    } else {
+                        let thin_buffer = B::serialize_module(allocator_module.module_llvm, true);
+                        needs_thin_lto.push(ThinLtoInput::Red {
+                            name: allocator_module.name,
+                            buffer: SerializedModule::Local(thin_buffer),
+                        });
+
+                        None
+                    }
+                } else {
+                    None
+                };
+
+                return Ok(MaybeLtoModules::ThinLto { cgcx, needs_thin_lto, allocator_module });
+            }
+
+            Ok(MaybeLtoModules::NoLto(CompiledModules {
+                modules: compiled_modules,
+                allocator_module: allocator_module.map(|allocator_module| {
+                    B::codegen(&cgcx, &prof, &shared_emitter, allocator_module, &allocator_config)
+                }),
+            }))
+        })
     };
-    return std::thread::Builder::new()
+    return thread::Builder::new()
         .name("coordinator".to_owned())
         .spawn(f)
         .expect("failed to spawn coordinator thread");
@@ -1842,9 +1862,8 @@ fn spawn_work<'a, B: WriteBackendMethods>(
     coordinator_send: Sender<Message<B>>,
     llvm_start_time: &mut Option<VerboseTimingGuard<'a>>,
     work: WorkItem<B>,
-    stack_size: usize,
     on_frontend_thread: bool,
-) {
+) -> impl FnOnce() + use<B> {
     if llvm_start_time.is_none() && !on_frontend_thread {
         // The frontend threads won't do work inline before the first worker threads get spun up
         *llvm_start_time = Some(prof.verbose_generic_activity("LLVM_passes"));
@@ -1858,8 +1877,7 @@ fn spawn_work<'a, B: WriteBackendMethods>(
     let cgcx = cgcx.clone();
     let prof = prof.clone();
 
-    let name = work.short_description();
-    let f = move || {
+    move || {
         let _profiler = if cgcx.time_trace { B::thread_profiler() } else { Box::new(()) };
 
         let result = std::panic::catch_unwind(AssertUnwindSafe(|| match work {
@@ -1901,16 +1919,6 @@ fn spawn_work<'a, B: WriteBackendMethods>(
             },
         };
         drop(coordinator_send.send(msg));
-    };
-    if on_frontend_thread {
-        // Frontend threads and backend threads use the same stack size, so running inline is no more likely to run out of stack
-        f();
-    } else {
-        std::thread::Builder::new()
-            .name(name)
-            .stack_size(stack_size)
-            .spawn(f)
-            .expect("failed to spawn work thread");
     }
 }
 
@@ -1959,7 +1967,7 @@ fn spawn_thin_lto_work<B: WriteBackendMethods>(
         };
         drop(coordinator_send.send(msg));
     };
-    std::thread::Builder::new()
+    thread::Builder::new()
         .name(name)
         .stack_size(stack_size)
         .spawn(f)
@@ -2093,7 +2101,7 @@ pub struct Coordinator<B: WriteBackendMethods> {
 }
 
 impl<B: WriteBackendMethods> Coordinator<B> {
-    fn join(mut self) -> std::thread::Result<Result<MaybeLtoModules<B>, ()>> {
+    fn join(mut self) -> thread::Result<Result<MaybeLtoModules<B>, ()>> {
         self.future.take().unwrap().join()
     }
 }
@@ -2344,9 +2352,8 @@ pub(crate) fn submit_codegened_module_to_llvm<B: WriteBackendMethods>(
                 coordinator.sender.clone(),
                 &mut None,
                 llvm_work_item,
-                work_ctx.stack_size,
                 true,
-            ),
+            )(),
         }
     } else {
         drop(coordinator.sender.send(Message::CodegenDone::<B> { llvm_work_item, cost }));
