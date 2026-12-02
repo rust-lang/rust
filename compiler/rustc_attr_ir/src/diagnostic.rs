@@ -492,6 +492,7 @@ pub struct AttrErrorGuaranteed(Option<ErrorGuaranteed>);
 
 impl AttrErrorGuaranteed {
     /// Constructs a `AttrErrorGuaranteed` with a `None` inside, this should only be called in `ShouldEmit::emit_err`.
+    #[deprecated = "Should only be called in `ShouldEmit::emit_err`"]
     pub fn unchecked_attr_error_guaranteed() -> Self {
         Self(None)
     }

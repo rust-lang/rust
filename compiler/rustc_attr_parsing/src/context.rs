@@ -936,6 +936,10 @@ impl ShouldEmit {
             ShouldEmit::Nothing { no_bug: false } => diag.delay_as_bug(),
             ShouldEmit::Nothing { no_bug: true } => {
                 diag.cancel();
+                #[expect(
+                    deprecated,
+                    reason = "this function is specifically allowed to be used only here"
+                )]
                 return AttrErrorGuaranteed::unchecked_attr_error_guaranteed();
             }
         }
