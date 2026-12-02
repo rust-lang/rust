@@ -77,7 +77,7 @@ pub(crate) fn convert_closure_to_fn(acc: &mut Assists, ctx: &AssistContext<'_, '
     let mut closure_mentioned_generic_params = ret_ty.generic_params(ctx.db());
 
     let mut params = callable
-        .params()
+        .params(ctx.db())
         .into_iter()
         .map(|param| {
             let node = ctx.sema.source(param.clone())?.value.right()?;

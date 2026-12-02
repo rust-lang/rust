@@ -5912,7 +5912,7 @@ impl<'db> Callable<'db> {
         self.sig.skip_binder().inputs_and_output.inputs().len()
             - if self.is_bound_method { 1 } else { 0 }
     }
-    pub fn params(&self) -> Vec<Param<'db>> {
+    pub fn params(&self, _db: &'db dyn HirDatabase) -> Vec<Param<'db>> {
         self.erased_sig()
             .inputs()
             .iter()

@@ -258,7 +258,7 @@ fn signature_help_for_call(
             format_to!(res.signature, "{}", self_param.display(db, display_target))
         }
         let mut buf = String::new();
-        for (idx, p) in callable.params().into_iter().enumerate() {
+        for (idx, p) in callable.params(db).into_iter().enumerate() {
             buf.clear();
             if let Some(param) = sema.source(p.clone()) {
                 match param.value {

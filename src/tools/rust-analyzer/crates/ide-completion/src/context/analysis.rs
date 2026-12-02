@@ -1394,7 +1394,7 @@ fn classify_name_ref<'db>(
                 }
                 sema.type_of_expr(&closure.into())
                     .and_then(|it| it.original.as_callable(sema.db))
-                    .and_then(|it| it.params().into_iter().next())
+                    .and_then(|it| it.params(sema.db).into_iter().next())
             };
             let find_fn_self_param = |it: SyntaxNode| {
                 match_ast! {
