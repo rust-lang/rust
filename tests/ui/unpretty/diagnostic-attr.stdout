@@ -17,7 +17,7 @@ pieces: [Lit("Note 1")]}, FormatString {input: "Note 2",
 pieces: [Lit("Note 2")]}]}}]
 trait ImportantTrait<A> { }
 
-#[attr = DoNotRecommend]
+#[attr = DoNotRecommend {positions: [Suggestion, Message]}]
 impl <T> ImportantTrait<T> for T where T: Clone { }
 
 struct X;

@@ -148,10 +148,8 @@ trait Hey {
 
 struct Empty;
 #[diagnostic::do_not_recommend()]
-//~^ WARN does not expect any arguments
-impl Hey for Empty {
-
-}
+//~^ WARN: malformed `#[diagnostic::do_not_recommend]` attribute [malformed_diagnostic_attributes]
+impl Hey for Empty {}
 
 #[marker = 3]
 //~^ ERROR malformed

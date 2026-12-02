@@ -4,7 +4,7 @@
 trait Foo {}
 
 #[diagnostic::do_not_recommend(if not_accepted)]
-//~^ WARNING `#[diagnostic::do_not_recommend]` does not expect any arguments
+//~^ WARNING malformed `#[diagnostic::do_not_recommend]` attribute
 impl Foo for () {}
 
 fn main() {}
