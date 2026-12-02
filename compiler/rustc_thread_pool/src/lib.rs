@@ -67,6 +67,7 @@
 use std::any::Any;
 use std::error::Error;
 use std::marker::PhantomData;
+use std::mem::DropGuard;
 use std::str::FromStr;
 use std::{env, fmt, io, thread};
 
@@ -309,6 +310,8 @@ impl ThreadPoolBuilder {
     /// The threads in this pool will start by calling `wrapper`, which should
     /// do initialization and continue by calling `ThreadBuilder::run()`.
     ///
+    /// Note that this waits for all its threads to exit before returning.
+    ///
     /// [`std::thread::scope`]: https://doc.rust-lang.org/std/thread/fn.scope.html
     ///
     /// # Examples
@@ -345,6 +348,18 @@ impl ThreadPoolBuilder {
         F: FnOnce(&ThreadPool) -> R,
     {
         std::thread::scope(|scope| {
+            let mut join_on_drop = DropGuard::new(
+                Vec::with_capacity(self.num_threads),
+                |handles: Vec<thread::ScopedJoinHandle<'_, ()>>| {
+                    let mut panicked = false;
+                    for handle in handles {
+                        panicked |= handle.join().is_err();
+                    }
+                    if panicked && !thread::panicking() {
+                        panic!("a scoped thread panicked");
+                    }
+                },
+            );
             let pool = self
                 .spawn_handler(|thread| {
                     let mut builder = std::thread::Builder::new();
@@ -354,7 +369,8 @@ impl ThreadPoolBuilder {
                     if let Some(size) = thread.stack_size() {
                         builder = builder.stack_size(size);
                     }
-                    builder.spawn_scoped(scope, || wrapper(thread))?;
+                    let handle = builder.spawn_scoped(scope, || wrapper(thread))?;
+                    join_on_drop.push(handle);
                     Ok(())
                 })
                 .build()?;
