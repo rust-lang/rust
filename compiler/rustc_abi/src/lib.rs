@@ -355,39 +355,6 @@ pub struct TargetDataLayout {
     pub c_enum_min_size: Integer,
 }
 
-impl Default for TargetDataLayout {
-    /// Creates an instance of `TargetDataLayout`.
-    fn default() -> TargetDataLayout {
-        let align = |bits| Align::from_bits(bits).unwrap();
-        TargetDataLayout {
-            endian: Endian::Big,
-            i16_align: align(16),
-            i32_align: align(32),
-            i64_align: align(32),
-            i128_align: align(32),
-            f16_align: align(16),
-            f32_align: align(32),
-            f64_align: align(64),
-            x87_f80_align: align(128),
-            f128_align: align(128),
-            vector_align: vec![
-                (Size::from_bits(64), align(64)),
-                (Size::from_bits(128), align(128)),
-            ],
-            default_address_space: AddressSpace::ZERO,
-            default_address_space_pointer_spec: PointerSpec {
-                pointer_size: Size::from_bits(64),
-                pointer_align: align(64),
-                pointer_offset: Size::from_bits(64),
-                _is_fat: false,
-            },
-            address_space_info: vec![],
-            instruction_address_space: AddressSpace::ZERO,
-            c_enum_min_size: Integer::I32,
-        }
-    }
-}
-
 pub enum TargetDataLayoutError<'a> {
     InvalidAddressSpace { addr_space: &'a str, cause: &'a str, err: ParseIntError },
     InvalidBits { kind: &'a str, bit: &'a str, cause: &'a str, err: ParseIntError },
@@ -399,6 +366,8 @@ pub enum TargetDataLayoutError<'a> {
     InconsistentTargetPointerWidth { pointer_size: u64, target: u16 },
     InvalidBitsSize { err: String },
     UnknownPointerSpecification { err: String },
+    DuplicateSpec { cause: &'a str },
+    MissingEndian,
 }
 
 #[cfg(feature = "nightly")]
@@ -450,6 +419,11 @@ impl Diagnostic<'_> for TargetDataLayoutError<'_> {
                 Diag::new(dcx, level, msg!("unknown pointer specification `{$err}` in datalayout string"))
                     .with_arg("err", err)
             }
+            TargetDataLayoutError::DuplicateSpec { cause } => {
+                Diag::new(dcx, level, msg!("duplicate `{$cause}` in \"data-layout\""))
+                    .with_arg("cause", cause)
+            },
+            TargetDataLayoutError::MissingEndian => Diag::new(dcx, level, msg!("missing target endianness in \"data-layout\"")),
         }
     }
 }
@@ -458,11 +432,11 @@ impl TargetDataLayout {
     /// Parse data layout from an
     /// [llvm data layout string](https://llvm.org/docs/LangRef.html#data-layout)
     ///
-    /// This function doesn't fill `c_enum_min_size` and it will always be `I32` since it can not be
-    /// determined from llvm string.
-    pub fn parse_from_llvm_datalayout_string<'a>(
+    /// `c_enum_min_size` is always set to the `c_enum_min_size` passed to this function.
+    pub fn parse_from_llvm_data_layout_string<'a>(
         input: &'a str,
         default_address_space: AddressSpace,
+        c_enum_min_size: Integer,
     ) -> Result<TargetDataLayout, TargetDataLayoutError<'a>> {
         // Parse an address space index from a string.
         let parse_address_space = |s: &'a str, cause: &'a str| {
@@ -514,86 +488,72 @@ impl TargetDataLayout {
             parse_align_str(s[0], cause, size_bits)
         };
 
-        let mut dl = TargetDataLayout::default();
-        dl.default_address_space = default_address_space;
+        fn set_option<'a, T>(
+            existing: &mut Option<T>,
+            value: T,
+            cause: &'a str,
+        ) -> Result<(), TargetDataLayoutError<'a>> {
+            if existing.is_some() {
+                return Err(TargetDataLayoutError::DuplicateSpec { cause });
+            }
+            *existing = Some(value);
+            Ok(())
+        }
 
-        let mut i128_align_src = 64;
+        let mut endian = None;
+        let mut i16_align = None;
+        let mut i32_align = None;
+        let mut i64_align = None;
+        // First element of tuple is alignment, second is the source of the alignment in bits.
+        let mut i128_align = None;
+        let mut f16_align = None;
+        let mut f32_align = None;
+        let mut f64_align = None;
+        let mut x87_f80_align = None;
+        let mut f128_align = None;
+        let mut vector_align = vec![];
+        let mut default_address_space_pointer_spec = None;
+        let mut address_space_info = vec![];
+        let mut instruction_address_space = None;
+
         for spec in input.split('-') {
             let spec_parts = spec.split(':').collect::<Vec<_>>();
 
-            match &*spec_parts {
-                ["e"] => dl.endian = Endian::Little,
-                ["E"] => dl.endian = Endian::Big,
-                [p] if p.starts_with('P') => {
-                    dl.instruction_address_space = parse_address_space(&p[1..], "P")?
+            match spec_parts.as_slice() {
+                ["e"] => set_option(&mut endian, Endian::Little, "e")?,
+                ["E"] => set_option(&mut endian, Endian::Big, "E")?,
+                [p] if let Some(address_space) = p.strip_prefix('P') => {
+                    set_option(
+                        &mut instruction_address_space,
+                        parse_address_space(address_space, "P")?,
+                        "P",
+                    )?;
                 }
                 // Allow "0" as an alignment for the required aggregate alignment.
                 ["a", "0", ..] => {}
-                ["a", a @ ..] => {
+                ["a", align @ ..] => {
                     // This ensures that the required aggregate alignment is 1 byte.
-                    parse_align_seq(a, "a", 0)?;
+                    parse_align_seq(align, "a", 0)?;
                 }
-                ["f16", a @ ..] => dl.f16_align = parse_align_seq(a, "f16", 16)?,
-                ["f32", a @ ..] => dl.f32_align = parse_align_seq(a, "f32", 32)?,
-                ["f64", a @ ..] => dl.f64_align = parse_align_seq(a, "f64", 64)?,
-                ["f80", a @ ..] => dl.x87_f80_align = parse_align_seq(a, "f80", 80)?,
-                ["f128", a @ ..] => dl.f128_align = parse_align_seq(a, "f128", 128)?,
-                [p, s, a @ ..] if p.starts_with("p") => {
-                    let mut p = p.strip_prefix('p').unwrap();
-                    let mut _is_fat = false;
-
+                ["f16", align @ ..] => {
+                    set_option(&mut f16_align, parse_align_seq(align, "f16", 16)?, "f16")?;
+                }
+                ["f32", align @ ..] => {
+                    set_option(&mut f32_align, parse_align_seq(align, "f32", 32)?, "f32")?;
+                }
+                ["f64", align @ ..] => {
+                    set_option(&mut f64_align, parse_align_seq(align, "f64", 64)?, "f64")?;
+                }
+                ["f80", align @ ..] => {
+                    set_option(&mut x87_f80_align, parse_align_seq(align, "f80", 80)?, "f80")?;
+                }
+                ["f128", align @ ..] => {
+                    set_option(&mut f128_align, parse_align_seq(align, "f128", 128)?, "f128")?;
+                }
+                [cause, size, rest @ ..] if let Some(p) = cause.strip_prefix("p") => {
                     // Some targets, such as CHERI, use the 'f' suffix in the p- spec to signal that
                     // they use 'fat' pointers. The resulting prefix may look like `pf<addr_space>`.
-
-                    if p.starts_with('f') {
-                        p = p.strip_prefix('f').unwrap();
-                        _is_fat = true;
-                    }
-
-                    // However, we currently don't take into account further specifications:
-                    // an error is emitted instead.
-                    if p.starts_with(char::is_alphabetic) {
-                        return Err(TargetDataLayoutError::UnknownPointerSpecification {
-                            err: p.to_string(),
-                        });
-                    }
-
-                    let addr_space = if !p.is_empty() {
-                        parse_address_space(p, "p-")?
-                    } else {
-                        AddressSpace::ZERO
-                    };
-
-                    let pointer_size = parse_size(s, "p-")?;
-                    let pointer_align = parse_align_seq(a, "p-", pointer_size.bits())?;
-                    let info = PointerSpec {
-                        pointer_offset: pointer_size,
-                        pointer_size,
-                        pointer_align,
-                        _is_fat,
-                    };
-                    if addr_space == default_address_space {
-                        dl.default_address_space_pointer_spec = info;
-                    } else {
-                        match dl.address_space_info.iter_mut().find(|(a, _)| *a == addr_space) {
-                            Some(e) => e.1 = info,
-                            None => {
-                                dl.address_space_info.push((addr_space, info));
-                            }
-                        }
-                    }
-                }
-                [p, s, a, _pr, i] if p.starts_with("p") => {
-                    let mut p = p.strip_prefix('p').unwrap();
-                    let mut _is_fat = false;
-
-                    // Some targets, such as CHERI, use the 'f' suffix in the p- spec to signal that
-                    // they use 'fat' pointers. The resulting prefix may look like `pf<addr_space>`.
-
-                    if p.starts_with('f') {
-                        p = p.strip_prefix('f').unwrap();
-                        _is_fat = true;
-                    }
+                    let (p, is_fat) = p.strip_prefix('f').map_or((p, false), |p| (p, true));
 
                     // However, we currently don't take into account further specifications:
                     // an error is emitted instead.
@@ -609,60 +569,105 @@ impl TargetDataLayout {
                         AddressSpace::ZERO
                     };
 
-                    let pointer_size = parse_size(s, "p-")?;
-                    let info = PointerSpec {
-                        pointer_size,
-                        pointer_align: parse_align_str(a, "p-", pointer_size.bits())?,
-                        pointer_offset: parse_size(i, "p-")?,
-                        _is_fat,
+                    let pointer_size = parse_size(size, cause)?;
+                    let pointer_align = parse_align_seq(rest, cause, pointer_size.bits())?;
+                    let pointer_offset = match rest.get(2) {
+                        Some(offset) => parse_size(offset, cause)?,
+                        None => pointer_size,
                     };
-
+                    let info = PointerSpec {
+                        pointer_offset,
+                        pointer_size,
+                        pointer_align,
+                        _is_fat: is_fat,
+                    };
                     if addr_space == default_address_space {
-                        dl.default_address_space_pointer_spec = info;
+                        set_option(&mut default_address_space_pointer_spec, info, cause)?;
                     } else {
-                        match dl.address_space_info.iter_mut().find(|(a, _)| *a == addr_space) {
-                            Some(e) => e.1 = info,
-                            None => {
-                                dl.address_space_info.push((addr_space, info));
-                            }
+                        if address_space_info.iter().any(|(a, _)| *a == addr_space) {
+                            return Err(TargetDataLayoutError::DuplicateSpec { cause });
                         }
+                        address_space_info.push((addr_space, info));
                     }
                 }
 
-                [s, a @ ..] if s.starts_with('i') => {
-                    let Ok(bits) = s[1..].parse::<u64>() else {
-                        parse_size(&s[1..], "i")?; // For the user error.
-                        continue;
+                [cause, align @ ..] if let Some(size) = cause.strip_prefix('i') => {
+                    let Ok(bits) = size.parse::<u64>() else {
+                        parse_size(size, "i")?; // For the user error.
+                        unreachable!();
                     };
-                    let a = parse_align_seq(a, s, bits)?;
+                    let a = parse_align_seq(align, cause, bits)?;
                     match bits {
                         // i1 and i8 always have an alignment of 1 byte - this has already been
                         // checked by `parse_align_seq` above.
-                        16 => dl.i16_align = a,
-                        32 => dl.i32_align = a,
-                        64 => dl.i64_align = a,
+                        16 => set_option(&mut i16_align, a, "i16")?,
+                        32 => set_option(&mut i32_align, a, "i32")?,
+                        64 => set_option(&mut i64_align, a, "i64")?,
                         _ => {}
                     }
-                    if bits >= i128_align_src && bits <= 128 {
+                    if bits >= 64 && bits <= 128 {
                         // Default alignment for i128 is decided by taking the alignment of
                         // largest-sized i{64..=128}.
-                        i128_align_src = bits;
-                        dl.i128_align = a;
+                        if let Some((_, src)) = i128_align {
+                            if bits == src {
+                                // Duplicate iN
+                                return Err(TargetDataLayoutError::DuplicateSpec { cause });
+                            }
+                            if bits < src {
+                                // Existing value takes priority.
+                                continue;
+                            }
+                        }
+                        i128_align = Some((a, bits));
                     }
                 }
-                [s, a @ ..] if s.starts_with('v') => {
-                    let v_size = parse_size(&s[1..], "v")?;
-                    let a = parse_align_seq(a, s, v_size.bits())?;
-                    if let Some(v) = dl.vector_align.iter_mut().find(|v| v.0 == v_size) {
-                        v.1 = a;
-                        continue;
+                [cause, align @ ..] if let Some(size) = cause.strip_prefix('v') => {
+                    let v_size = parse_size(size, "v")?;
+                    let a = parse_align_seq(align, cause, v_size.bits())?;
+                    if vector_align.iter().any(|(size, _)| *size == v_size) {
+                        return Err(TargetDataLayoutError::DuplicateSpec { cause });
                     }
-                    // No existing entry, add a new one.
-                    dl.vector_align.push((v_size, a));
+                    vector_align.push((v_size, a));
                 }
                 _ => {} // Ignore everything else.
             }
         }
+
+        let mut dl = {
+            let align = |bits| Align::from_bits(bits).unwrap();
+            // These are the defaults LLVM uses when the target spec doesn't specify a value.
+            if !vector_align.iter().any(|(s, _)| *s == Size::from_bits(64)) {
+                vector_align.push((Size::from_bits(64), align(64)));
+            }
+            if !vector_align.iter().any(|(s, _)| *s == Size::from_bits(128)) {
+                vector_align.push((Size::from_bits(128), align(128)));
+            }
+            TargetDataLayout {
+                endian: endian.ok_or(TargetDataLayoutError::MissingEndian)?,
+                i16_align: i16_align.unwrap_or(align(16)),
+                i32_align: i32_align.unwrap_or(align(32)),
+                i64_align: i64_align.unwrap_or(align(32)),
+                i128_align: i128_align.map(|(a, _)| a).unwrap_or(align(32)),
+                f16_align: f16_align.unwrap_or(align(16)),
+                f32_align: f32_align.unwrap_or(align(32)),
+                f64_align: f64_align.unwrap_or(align(64)),
+                x87_f80_align: x87_f80_align.unwrap_or(align(128)),
+                f128_align: f128_align.unwrap_or(align(128)),
+                vector_align,
+                default_address_space,
+                default_address_space_pointer_spec: default_address_space_pointer_spec.unwrap_or(
+                    PointerSpec {
+                        pointer_size: Size::from_bits(64),
+                        pointer_align: align(64),
+                        pointer_offset: Size::from_bits(64),
+                        _is_fat: false,
+                    },
+                ),
+                address_space_info,
+                instruction_address_space: instruction_address_space.unwrap_or(AddressSpace::ZERO),
+                c_enum_min_size,
+            }
+        };
 
         // Inherit, if not given, address space information for specific LLVM elements from the
         // default data address space.
@@ -673,10 +678,8 @@ impl TargetDataLayout {
                 .find(|(a, _)| *a == dl.instruction_address_space)
                 .is_none()
         {
-            dl.address_space_info.push((
-                dl.instruction_address_space,
-                dl.default_address_space_pointer_spec.clone(),
-            ));
+            dl.address_space_info
+                .push((dl.instruction_address_space, dl.default_address_space_pointer_spec));
         }
 
         Ok(dl)
