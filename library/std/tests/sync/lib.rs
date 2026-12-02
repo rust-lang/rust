@@ -92,3 +92,41 @@ macro_rules! nonpoison_and_poison_unwrap_test {
 }
 
 use nonpoison_and_poison_unwrap_test;
+
+#[test]
+fn atomic_bool_failed_cas_no_data_race() {
+    use std::sync::Barrier;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::Ordering::Relaxed;
+    use std::thread;
+
+    for (current, new) in [(true, true), (true, false)] {
+        let flag = AtomicBool::new(false);
+        let barrier = Barrier::new(2);
+        thread::scope(|s| {
+            s.spawn(|| {
+                barrier.wait();
+                assert_eq!(flag.compare_exchange(current, new, Relaxed, Relaxed), Err(false));
+            });
+            s.spawn(|| {
+                barrier.wait();
+                let val = unsafe { *flag.as_ptr() };
+                assert!(!val);
+            });
+        });
+
+        let flag = AtomicBool::new(false);
+        let barrier = Barrier::new(2);
+        thread::scope(|s| {
+            s.spawn(|| {
+                barrier.wait();
+                assert_eq!(flag.compare_exchange_weak(current, new, Relaxed, Relaxed), Err(false));
+            });
+            s.spawn(|| {
+                barrier.wait();
+                let val = unsafe { *flag.as_ptr() };
+                assert!(!val);
+            });
+        });
+    }
+}

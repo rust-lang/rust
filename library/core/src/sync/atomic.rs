@@ -1046,45 +1046,18 @@ impl AtomicBool {
         success: Ordering,
         failure: Ordering,
     ) -> Result<bool, bool> {
-        if EMULATE_ATOMIC_BOOL {
-            // Pick the strongest ordering from success and failure.
-            let order = match (success, failure) {
-                (SeqCst, _) => SeqCst,
-                (_, SeqCst) => SeqCst,
-                (AcqRel, _) => AcqRel,
-                (_, AcqRel) => {
-                    panic!("there is no such thing as an acquire-release failure ordering")
-                }
-                (Release, Acquire) => AcqRel,
-                (Acquire, _) => Acquire,
-                (_, Acquire) => Acquire,
-                (Release, Relaxed) => Release,
-                (_, Release) => panic!("there is no such thing as a release failure ordering"),
-                (Relaxed, Relaxed) => Relaxed,
-            };
-            let old = if current == new {
-                // This is a no-op, but we still need to perform the operation
-                // for memory ordering reasons.
-                self.fetch_or(false, order)
-            } else {
-                // This sets the value to the new one and returns the old one.
-                self.swap(new, order)
-            };
-            if old == current { Ok(old) } else { Err(old) }
-        } else {
-            // SAFETY: data races are prevented by atomic intrinsics.
-            match unsafe {
-                atomic_compare_exchange(
-                    self.v.get().cast::<u8>(),
-                    current as u8,
-                    new as u8,
-                    success,
-                    failure,
-                )
-            } {
-                Ok(x) => Ok(x != 0),
-                Err(x) => Err(x != 0),
-            }
+        // SAFETY: data races are prevented by atomic intrinsics.
+        match unsafe {
+            atomic_compare_exchange(
+                self.v.get().cast::<u8>(),
+                current as u8,
+                new as u8,
+                success,
+                failure,
+            )
+        } {
+            Ok(x) => Ok(x != 0),
+            Err(x) => Err(x != 0),
         }
     }
 
@@ -1149,10 +1122,6 @@ impl AtomicBool {
         success: Ordering,
         failure: Ordering,
     ) -> Result<bool, bool> {
-        if EMULATE_ATOMIC_BOOL {
-            return self.compare_exchange(current, new, success, failure);
-        }
-
         // SAFETY: data races are prevented by atomic intrinsics.
         match unsafe {
             atomic_compare_exchange_weak(
