@@ -797,6 +797,10 @@ impl<'tcx> InstantiatedClauses<'tcx> {
         InstantiatedClauses { clauses: vec![], spans: vec![] }
     }
 
+    pub fn with_capacity(cap: usize) -> InstantiatedClauses<'tcx> {
+        InstantiatedClauses { clauses: Vec::with_capacity(cap), spans: Vec::with_capacity(cap) }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.clauses.is_empty()
     }

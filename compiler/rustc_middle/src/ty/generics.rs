@@ -1,6 +1,6 @@
 use std::ops::ControlFlow;
 
-use rustc_ast as ast;
+use rustc_ast::{self as ast, Pinnedness};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_hir::def_id::DefId;
 use rustc_macros::{StableHash, TyDecodable, TyEncodable};
@@ -413,12 +413,17 @@ pub struct GenericClauses<'tcx> {
 }
 
 impl<'tcx> GenericClauses<'tcx> {
+    pub fn guess_instantiated_capacity(&self) -> usize {
+        self.clauses.len()
+    }
+
     pub fn instantiate(
         self,
         tcx: TyCtxt<'tcx>,
         args: GenericArgs<'tcx>,
     ) -> InstantiatedClauses<'tcx> {
-        let mut instantiated = InstantiatedClauses::empty();
+        let mut instantiated =
+            InstantiatedClauses::with_capacity(self.guess_instantiated_capacity());
         self.instantiate_into(tcx, &mut instantiated, args);
         instantiated
     }
@@ -466,7 +471,8 @@ impl<'tcx> GenericClauses<'tcx> {
     }
 
     pub fn instantiate_identity(self, tcx: TyCtxt<'tcx>) -> InstantiatedClauses<'tcx> {
-        let mut instantiated = InstantiatedClauses::empty();
+        let mut instantiated =
+            InstantiatedClauses::with_capacity(self.guess_instantiated_capacity());
         self.instantiate_identity_into(tcx, &mut instantiated);
         instantiated
     }
