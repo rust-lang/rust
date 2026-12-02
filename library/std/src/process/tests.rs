@@ -13,6 +13,9 @@ fn known_command() -> Command {
         // iOS/tvOS/watchOS/visionOS have a very limited set of commandline
         // binaries available.
         Command::new("log")
+    } else if cfg!(target_os = "android") {
+        // echo doesn't exist in old android (before API 23)
+        Command::new("id")
     } else {
         Command::new("echo")
     }
@@ -524,6 +527,41 @@ fn test_interior_nul_in_env_value_is_error() {
     }
 }
 
+// Regression tests for #122335.
+#[test]
+fn test_equals_in_env_key() {
+    // Non-leading equal sign is disallowed
+    match known_command().env("key=foo", "bar").spawn() {
+        Err(e) => assert_eq!(e.kind(), ErrorKind::InvalidInput),
+        Ok(_) => panic!(),
+    }
+    match known_command().env("=key=foo", "bar").spawn() {
+        Err(e) => assert_eq!(e.kind(), ErrorKind::InvalidInput),
+        Ok(_) => panic!(),
+    }
+
+    // Leading equal sign is allowed
+    let mut child = known_command().env("=key", "value").stdout(Stdio::null()).spawn().unwrap();
+    child.wait().unwrap();
+
+    // Putting invalid key and removing it should succeed
+    let mut child = known_command()
+        .env("key=foo", "value")
+        .stdout(Stdio::null())
+        .env_remove("key=foo")
+        .spawn()
+        .unwrap();
+    child.wait().unwrap();
+}
+
+#[test]
+fn test_empty_key_is_error() {
+    match known_command().env("", "value").spawn() {
+        Err(e) => assert_eq!(e.kind(), ErrorKind::InvalidInput),
+        Ok(_) => panic!(),
+    }
+}
+
 #[test]
 fn test_command_implements_send_sync() {
     fn take_send_sync_type<T: Send + Sync>(_: T) {}
@@ -721,14 +759,7 @@ fn run_canonical_bat_script() {
 #[test]
 #[cfg_attr(target_os = "l4re", ignore = "no shell available")]
 fn terminate_exited_process() {
-    let mut cmd = if cfg!(target_os = "android") {
-        let mut p = shell_cmd();
-        p.args(&["-c", "true"]);
-        p
-    } else {
-        known_command()
-    };
-    let mut p = cmd.stdout(Stdio::null()).spawn().unwrap();
+    let mut p = known_command().stdout(Stdio::null()).spawn().unwrap();
     p.wait().unwrap();
     assert!(p.kill().is_ok());
     assert!(p.kill().is_ok());

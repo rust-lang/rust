@@ -5,7 +5,9 @@ mod tests;
 
 use core::ffi::c_void;
 
-use super::env::{CommandEnv, CommandEnvs, CommandResolvedEnvs};
+use super::env::{
+    CommandEnv, CommandEnvs, CommandResolvedEnvs, err_on_empty_and_non_leading_equal,
+};
 use crate::collections::BTreeMap;
 use crate::env::consts::{EXE_EXTENSION, EXE_SUFFIX};
 use crate::ffi::{OsStr, OsString};
@@ -933,6 +935,7 @@ fn make_envp(maybe_env: Option<BTreeMap<EnvKey, OsString>>) -> io::Result<(*mut 
         }
 
         for (k, v) in env {
+            err_on_empty_and_non_leading_equal(&k.os_string)?;
             ensure_no_nuls(k.os_string)?;
             blk.extend(k.utf16);
             blk.push('=' as u16);
