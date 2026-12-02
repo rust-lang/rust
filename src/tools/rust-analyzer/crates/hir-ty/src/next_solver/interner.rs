@@ -1445,8 +1445,14 @@ impl<'db> Interner for DbInterner<'db> {
     ) -> R {
         let krate = self.krate.expect("trait solving requires setting `DbInterner::krate`");
         let trait_block = trait_def_id.0.loc(self.db).container.block(self.db);
-        let in_self_and_deps =
-            TraitImpls::for_crate_and_deps_for_trait(self.db, krate, trait_def_id.0);
+        let mut in_self_and_deps = None;
+        let mut in_self_and_deps = || {
+            in_self_and_deps
+                .get_or_insert_with(|| {
+                    TraitImpls::for_crate_and_deps_for_trait(self.db, krate, trait_def_id.0)
+                })
+                .clone()
+        };
         let mut consider_impls_for_simplified_type = |simp: SimplifiedType<'_>| {
             let type_block = simp.def().and_then(|def_id| {
                 let module = match def_id {
@@ -1472,7 +1478,7 @@ impl<'db> Interner for DbInterner<'db> {
             });
             TraitImpls::for_each_crate_and_block_trait_and_type(
                 self.db,
-                in_self_and_deps.clone(),
+                in_self_and_deps(),
                 type_block,
                 trait_block,
                 &mut |impls| {
@@ -1588,7 +1594,7 @@ impl<'db> Interner for DbInterner<'db> {
             self.db,
             trait_def_id.0,
             trait_block,
-            || in_self_and_deps,
+            in_self_and_deps,
             |impl_| f(impl_.into()),
         )
     }
