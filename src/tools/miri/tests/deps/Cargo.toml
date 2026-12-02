@@ -37,7 +37,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
-mach2 = "0.7"
+mach2 = "0.8"
 
 # Make sure we are not part of the rustc workspace.
 [workspace]

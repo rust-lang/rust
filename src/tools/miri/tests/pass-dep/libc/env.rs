@@ -164,13 +164,15 @@ fn test_nsgetargv_argc() {
     assert!(argv_argc.is_null());
 }
 
-#[expect(deprecated)]
 #[cfg(target_os = "macos")]
 fn test_nsgetexecutablepath() {
     let mut buf = [1u8; libc::PATH_MAX as usize];
     let mut bufsize = buf.len() as u32;
 
-    assert_eq!(unsafe { libc::_NSGetExecutablePath(buf.as_mut_ptr().cast(), &mut bufsize) }, 0);
+    assert_eq!(
+        unsafe { mach2::dyld::_NSGetExecutablePath(buf.as_mut_ptr().cast(), &mut bufsize) },
+        0
+    );
 
     let cstr = CStr::from_bytes_until_nul(&buf).unwrap();
     // In Miri, this path is the absolute path to the source file,
@@ -186,7 +188,10 @@ fn test_nsgetexecutablepath() {
     // If the buffer is too small, it returns `-1`,
     // and the required size (including the null terminator) is written to `bufsize`.
     bufsize = 0;
-    assert_eq!(unsafe { libc::_NSGetExecutablePath(std::ptr::null_mut(), &mut bufsize) }, -1);
+    assert_eq!(
+        unsafe { mach2::dyld::_NSGetExecutablePath(std::ptr::null_mut(), &mut bufsize) },
+        -1
+    );
     assert_eq!(bufsize as usize, cstr.count_bytes() + 1);
 }
 
