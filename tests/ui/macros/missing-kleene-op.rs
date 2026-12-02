@@ -2,3 +2,5 @@
 macro_rules! missing_kleene_op {
     ($($name:expr),) => {}; //~ ERROR expected one of
 }
+
+fn main() {}
