@@ -123,6 +123,10 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
             rustc_dump_user_args,
         };
 
+        // Writeback copies (resolved) types for the same nodes as the inference context has, so
+        // allocate the dense `node_types` table once instead of growing it.
+        wbcx.typeck_results.reserve_node_types_like(&fcx.typeck_results.borrow());
+
         // HACK: We specifically don't want the (opaque) error from tainting our
         // inference context. That'll prevent us from doing opaque type inference
         // later on in borrowck, which affects diagnostic spans pretty negatively.
