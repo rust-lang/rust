@@ -1558,6 +1558,9 @@ pub(super) fn check_where_clauses<'tcx>(wfcx: &WfCheckingCtxt<'_, 'tcx>, def_id:
                 }
                 impl<'tcx> ty::TypeVisitor<TyCtxt<'tcx>> for CountParams {
                     fn visit_ty(&mut self, t: Ty<'tcx>) -> Self::Result {
+                        if !t.has_param() {
+                            return;
+                        }
                         if let ty::Param(param) = t.kind() {
                             self.params.insert(param.index);
                         }
@@ -1565,6 +1568,9 @@ pub(super) fn check_where_clauses<'tcx>(wfcx: &WfCheckingCtxt<'_, 'tcx>, def_id:
                     }
 
                     fn visit_const(&mut self, c: ty::Const<'tcx>) -> Self::Result {
+                        if !c.has_param() {
+                            return;
+                        }
                         if let ty::ConstKind::Param(param) = c.kind() {
                             self.params.insert(param.index);
                         }
