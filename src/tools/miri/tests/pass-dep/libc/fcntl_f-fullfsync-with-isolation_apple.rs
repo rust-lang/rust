@@ -6,7 +6,7 @@
 mod libc_utils;
 
 fn main() {
-    // test `fcntl(F_FULLFSYNC)`
+    // test `fcntl(F_FULLFSYNC)` with isolation
     unsafe {
         errno_check_err!(libc::fcntl(1, libc::F_FULLFSYNC, 0), libc::EPERM);
     }
