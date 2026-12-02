@@ -24,8 +24,8 @@
 	shallow = true
 [submodule "src/llvm-project"]
 	path = src/llvm-project
-	url = https://github.com/rust-lang/llvm-project.git
-	branch = rustc/23.1-2026-07-22
+	url = https://github.com/stephenduong1004/llvm-project.git
+	branch = rustc-23.1-noreturn-tail-merge
 	shallow = true
 [submodule "src/doc/embedded-book"]
 	path = src/doc/embedded-book
