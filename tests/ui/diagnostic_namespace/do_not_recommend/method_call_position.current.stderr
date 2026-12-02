@@ -1,0 +1,74 @@
+error[E0277]: the trait bound `ForeignType<u8>: Clone` is not satisfied
+  --> $DIR/method_call_position.rs:22:30
+   |
+LL |         let _ = Clone::clone(&f);
+   |                              ^^ the trait `Clone` is not implemented for `ForeignType<u8>`
+   |
+help: the trait `Clone` is conditionally implemented for `ForeignType<T>`
+  --> $DIR/auxiliary/foreign_blanket_impl_position.rs:7:1
+   |
+LL | impl<T: DoNotMentionThis> Clone for ForeignType<T> {
+   | ^^^^^^^^----------------^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |         |
+   |         unsatisfied requirement introduced here: `u8: DoNotMentionThis`
+
+error[E0599]: no method named `clone` found for struct `ForeignType<T>` in the current scope
+  --> $DIR/method_call_position.rs:25:19
+   |
+LL |         let _ = f.clone();
+   |                   ^^^^^ method not found in `ForeignType<u8>`
+
+error[E0277]: the trait bound `u8: DoNotMentionThis2` is not satisfied
+  --> $DIR/method_call_position.rs:31:30
+   |
+LL |         let _ = Clone::clone(&f);
+   |                 ------------ ^^ the trait `DoNotMentionThis2` is not implemented for `u8`
+   |                 |
+   |                 required by a bound introduced by this call
+   |
+   = note: required for `ForeignType2<u8>` to implement `Clone`
+
+error[E0599]: the method `clone` exists for struct `ForeignType2<u8>`, but its trait bounds were not satisfied
+  --> $DIR/method_call_position.rs:34:19
+   |
+LL |         let _ = f.clone();
+   |                   ^^^^^ method cannot be called on `ForeignType2<u8>` due to unsatisfied trait bounds
+   |
+  ::: $DIR/auxiliary/foreign_blanket_impl_position.rs:2:1
+   |
+LL | pub struct ForeignType2<T>(pub T);
+   | -------------------------- doesn't satisfy `ForeignType2<u8>: Clone`
+   |
+   = note: the following trait bounds were not satisfied:
+           `u8: DoNotMentionThis2`
+           which is required by `ForeignType2<u8>: Clone`
+
+error[E0277]: the trait bound `LocalType<u8>: Clone` is not satisfied
+  --> $DIR/method_call_position.rs:40:30
+   |
+LL |         let _ = Clone::clone(&l);
+   |                              ^^ the trait `Clone` is not implemented for `LocalType<u8>`
+   |
+help: consider annotating `LocalType<u8>` with `#[derive(Clone)]`
+   |
+LL + #[derive(Clone)]
+LL | pub struct LocalType<T>(pub T);
+   |
+
+error[E0599]: no method named `clone` found for struct `LocalType<T>` in the current scope
+  --> $DIR/method_call_position.rs:43:19
+   |
+LL | pub struct LocalType<T>(pub T);
+   | ----------------------- method `clone` not found for this struct
+...
+LL |         let _ = l.clone();
+   |                   ^^^^^ method not found in `LocalType<u8>`
+   |
+   = help: items from traits can only be used if the trait is implemented and in scope
+   = note: the following trait defines an item `clone`, perhaps you need to implement it:
+           candidate #1: `Clone`
+
+error: aborting due to 6 previous errors
+
+Some errors have detailed explanations: E0277, E0599.
+For more information about an error, try `rustc --explain E0277`.

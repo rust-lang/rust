@@ -510,3 +510,9 @@ impl From<ErrorGuaranteed> for AttrErrorGuaranteed {
         Self(Some(value))
     }
 }
+
+#[derive(Clone, Debug, StableHash, Encodable, Decodable, PrintAttribute, Copy, PartialEq)]
+pub enum DoNotRecommendPosition {
+    Message,
+    Suggestion,
+}

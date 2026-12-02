@@ -1,9 +1,10 @@
-warning: `#[diagnostic::do_not_recommend]` does not expect any arguments
+warning: malformed `#[diagnostic::do_not_recommend]` attribute
   --> $DIR/malformed-diagnostic-attributes-if-expression.rs:6:1
    |
 LL | #[diagnostic::do_not_recommend(if not_accepted)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ invalid option found here
    |
+   = help: only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`
    = note: `#[warn(malformed_diagnostic_attributes)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
 
 warning: 1 warning emitted

@@ -579,7 +579,7 @@ LL | #[cfi_encoding = "encoding"]
    |                   ++++++++
 
 error[E0565]: malformed `marker` attribute input
-  --> $DIR/malformed-attrs.rs:156:3
+  --> $DIR/malformed-attrs.rs:154:3
    |
 LL | #[marker = 3]
    |   ^^^^^^^---
@@ -593,7 +593,7 @@ LL + #[marker]
    |
 
 error[E0565]: malformed `fundamental` attribute input
-  --> $DIR/malformed-attrs.rs:158:3
+  --> $DIR/malformed-attrs.rs:156:3
    |
 LL | #[fundamental()]
    |   ^^^^^^^^^^^--
@@ -607,7 +607,7 @@ LL + #[fundamental]
    |
 
 error[E0565]: malformed `ffi_pure` attribute input
-  --> $DIR/malformed-attrs.rs:166:7
+  --> $DIR/malformed-attrs.rs:164:7
    |
 LL |     #[unsafe(ffi_pure = 1)]
    |       ^^^^^^^^^^^^^^^^---^
@@ -621,7 +621,7 @@ LL +     #[unsafe(ffi_pure)]
    |
 
 error[E0539]: malformed `link_ordinal` attribute input
-  --> $DIR/malformed-attrs.rs:168:7
+  --> $DIR/malformed-attrs.rs:166:7
    |
 LL |     #[link_ordinal]
    |       ^^^^^^^^^^^^ expected this to be a list
@@ -633,7 +633,7 @@ LL |     #[link_ordinal(ordinal)]
    |                   +++++++++
 
 error[E0565]: malformed `ffi_const` attribute input
-  --> $DIR/malformed-attrs.rs:172:7
+  --> $DIR/malformed-attrs.rs:170:7
    |
 LL |     #[unsafe(ffi_const = 1)]
    |       ^^^^^^^^^^^^^^^^^---^
@@ -647,13 +647,13 @@ LL +     #[unsafe(ffi_const)]
    |
 
 error[E0539]: malformed `linkage` attribute input
-  --> $DIR/malformed-attrs.rs:174:7
+  --> $DIR/malformed-attrs.rs:172:7
    |
 LL |     #[linkage]
    |       ^^^^^^^ expected this to be of the form `linkage = "..."`
 
 error[E0539]: malformed `allow` attribute input
-  --> $DIR/malformed-attrs.rs:179:3
+  --> $DIR/malformed-attrs.rs:177:3
    |
 LL | #[allow]
    |   ^^^^^ expected this to be a list
@@ -669,7 +669,7 @@ LL | #[allow(lint1, lint2, lint3, reason = "...")]
    |        +++++++++++++++++++++++++++++++++++++
 
 error[E0539]: malformed `expect` attribute input
-  --> $DIR/malformed-attrs.rs:181:3
+  --> $DIR/malformed-attrs.rs:179:3
    |
 LL | #[expect]
    |   ^^^^^^ expected this to be a list
@@ -685,7 +685,7 @@ LL | #[expect(lint1, lint2, lint3, reason = "...")]
    |         +++++++++++++++++++++++++++++++++++++
 
 error[E0539]: malformed `warn` attribute input
-  --> $DIR/malformed-attrs.rs:183:3
+  --> $DIR/malformed-attrs.rs:181:3
    |
 LL | #[warn]
    |   ^^^^ expected this to be a list
@@ -701,7 +701,7 @@ LL | #[warn(lint1, lint2, lint3, reason = "...")]
    |       +++++++++++++++++++++++++++++++++++++
 
 error[E0539]: malformed `deny` attribute input
-  --> $DIR/malformed-attrs.rs:185:3
+  --> $DIR/malformed-attrs.rs:183:3
    |
 LL | #[deny]
    |   ^^^^ expected this to be a list
@@ -717,7 +717,7 @@ LL | #[deny(lint1, lint2, lint3, reason = "...")]
    |       +++++++++++++++++++++++++++++++++++++
 
 error[E0539]: malformed `forbid` attribute input
-  --> $DIR/malformed-attrs.rs:187:3
+  --> $DIR/malformed-attrs.rs:185:3
    |
 LL | #[forbid]
    |   ^^^^^^ expected this to be a list
@@ -733,7 +733,7 @@ LL | #[forbid(lint1, lint2, lint3, reason = "...")]
    |         +++++++++++++++++++++++++++++++++++++
 
 error[E0539]: malformed `debugger_visualizer` attribute input
-  --> $DIR/malformed-attrs.rs:189:3
+  --> $DIR/malformed-attrs.rs:187:3
    |
 LL | #[debugger_visualizer]
    |   ^^^^^^^^^^^^^^^^^^^ expected this to be a list
@@ -745,7 +745,7 @@ LL | #[debugger_visualizer(natvis_file = "...", gdb_script_file = "...")]
    |                      ++++++++++++++++++++++++++++++++++++++++++++++
 
 error[E0565]: malformed `automatically_derived` attribute input
-  --> $DIR/malformed-attrs.rs:191:3
+  --> $DIR/malformed-attrs.rs:189:3
    |
 LL | #[automatically_derived = 18]
    |   ^^^^^^^^^^^^^^^^^^^^^^----
@@ -759,7 +759,7 @@ LL + #[automatically_derived]
    |
 
 error[E0565]: malformed `non_exhaustive` attribute input
-  --> $DIR/malformed-attrs.rs:199:3
+  --> $DIR/malformed-attrs.rs:197:3
    |
 LL | #[non_exhaustive = 1]
    |   ^^^^^^^^^^^^^^^---
@@ -773,7 +773,7 @@ LL + #[non_exhaustive]
    |
 
 error[E0565]: malformed `thread_local` attribute input
-  --> $DIR/malformed-attrs.rs:205:3
+  --> $DIR/malformed-attrs.rs:203:3
    |
 LL | #[thread_local()]
    |   ^^^^^^^^^^^^--
@@ -787,7 +787,7 @@ LL + #[thread_local]
    |
 
 error[E0565]: malformed `no_link` attribute input
-  --> $DIR/malformed-attrs.rs:209:3
+  --> $DIR/malformed-attrs.rs:207:3
    |
 LL | #[no_link()]
    |   ^^^^^^^--
@@ -801,7 +801,7 @@ LL + #[no_link]
    |
 
 error[E0539]: malformed `macro_use` attribute input
-  --> $DIR/malformed-attrs.rs:213:3
+  --> $DIR/malformed-attrs.rs:211:3
    |
 LL | #[macro_use = 1]
    |   ^^^^^^^^^^---
@@ -819,7 +819,7 @@ LL + #[macro_use(name1, name2, ...)]
    |
 
 error[E0539]: malformed `macro_export` attribute input
-  --> $DIR/malformed-attrs.rs:217:3
+  --> $DIR/malformed-attrs.rs:215:3
    |
 LL | #[macro_export = 18]
    |   ^^^^^^^^^^^^^----
@@ -836,7 +836,7 @@ LL + #[macro_export(local_inner_macros)]
    |
 
 error[E0658]: the `allow_internal_unsafe` attribute side-steps the `unsafe_code` lint
-  --> $DIR/malformed-attrs.rs:219:3
+  --> $DIR/malformed-attrs.rs:217:3
    |
 LL | #[allow_internal_unsafe = 1]
    |   ^^^^^^^^^^^^^^^^^^^^^
@@ -845,7 +845,7 @@ LL | #[allow_internal_unsafe = 1]
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0565]: malformed `allow_internal_unsafe` attribute input
-  --> $DIR/malformed-attrs.rs:219:3
+  --> $DIR/malformed-attrs.rs:217:3
    |
 LL | #[allow_internal_unsafe = 1]
    |   ^^^^^^^^^^^^^^^^^^^^^^---
@@ -961,14 +961,16 @@ LL | #[diagnostic::on_unimplemented = 1]
    |
    = help: only `message`, `note` and `label` are allowed as options
 
-warning: `#[diagnostic::do_not_recommend]` does not expect any arguments
+warning: malformed `#[diagnostic::do_not_recommend]` attribute
   --> $DIR/malformed-attrs.rs:150:1
    |
 LL | #[diagnostic::do_not_recommend()]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ invalid option found here
+   |
+   = help: only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`
 
 warning: the `automatically_derived` attribute cannot be used on modules
-  --> $DIR/malformed-attrs.rs:191:3
+  --> $DIR/malformed-attrs.rs:189:3
    |
 LL | #[automatically_derived = 18]
    |   ^^^^^^^^^^^^^^^^^^^^^
@@ -979,7 +981,7 @@ LL | mod yooo {
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
 
 error: use of deprecated `no_link` attribute
-  --> $DIR/malformed-attrs.rs:209:1
+  --> $DIR/malformed-attrs.rs:207:1
    |
 LL | #[no_link()]
    | ^^^^^^^^^^^^
@@ -989,7 +991,7 @@ LL | #[no_link()]
    = note: `#[deny(no_link_attributes)]` (part of `#[deny(future_incompatible)]`) on by default
 
 error: valid forms for the attribute are `ignore` and `ignore = "reason"`
-  --> $DIR/malformed-attrs.rs:226:3
+  --> $DIR/malformed-attrs.rs:224:3
    |
 LL | #[ignore = 1]
    |   ^^^^^^^^^^
@@ -1036,7 +1038,7 @@ LL | #[ignore()]
 
 Future breakage diagnostic:
 error: use of deprecated `no_link` attribute
-  --> $DIR/malformed-attrs.rs:209:1
+  --> $DIR/malformed-attrs.rs:207:1
    |
 LL | #[no_link()]
    | ^^^^^^^^^^^^
@@ -1047,7 +1049,7 @@ LL | #[no_link()]
 
 Future breakage diagnostic:
 error: valid forms for the attribute are `ignore` and `ignore = "reason"`
-  --> $DIR/malformed-attrs.rs:226:3
+  --> $DIR/malformed-attrs.rs:224:3
    |
 LL | #[ignore = 1]
    |   ^^^^^^^^^^

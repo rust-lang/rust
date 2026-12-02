@@ -1,0 +1,294 @@
+warning: malformed `#[diagnostic::do_not_recommend]` attribute
+  --> $DIR/position_suggestion.rs:83:32
+   |
+LL | #[diagnostic::do_not_recommend(whatever = "foo", position = "suggestion")]
+   |                                ^^^^^^^^^^^^^^^^ invalid option found here
+   |
+   = help: only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`
+   = note: `#[warn(malformed_diagnostic_attributes)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
+
+warning: malformed `#[diagnostic::do_not_recommend]` attribute
+  --> $DIR/position_suggestion.rs:87:32
+   |
+LL | #[diagnostic::do_not_recommend(whatever = "foo", position = "suggestion")]
+   |                                ^^^^^^^^^^^^^^^^ invalid option found here
+   |
+   = help: only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`
+
+warning: malformed `#[diagnostic::do_not_recommend]` attribute
+  --> $DIR/position_suggestion.rs:91:32
+   |
+LL | #[diagnostic::do_not_recommend(whatever = "foo", position = "suggestion")]
+   |                                ^^^^^^^^^^^^^^^^ invalid option found here
+   |
+   = help: only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`
+
+warning: malformed `#[diagnostic::do_not_recommend]` attribute
+  --> $DIR/position_suggestion.rs:119:32
+   |
+LL | #[diagnostic::do_not_recommend(whatever, position = "suggestion")]
+   |                                ^^^^^^^^ invalid option found here
+   |
+   = help: only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`
+
+warning: malformed `#[diagnostic::do_not_recommend]` attribute
+  --> $DIR/position_suggestion.rs:123:32
+   |
+LL | #[diagnostic::do_not_recommend(whatever, position = "suggestion")]
+   |                                ^^^^^^^^ invalid option found here
+   |
+   = help: only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`
+
+warning: malformed `#[diagnostic::do_not_recommend]` attribute
+  --> $DIR/position_suggestion.rs:127:32
+   |
+LL | #[diagnostic::do_not_recommend(whatever, position = "suggestion")]
+   |                                ^^^^^^^^ invalid option found here
+   |
+   = help: only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`
+
+error[E0277]: the trait bound `(): A` is not satisfied
+  --> $DIR/position_suggestion.rs:166:13
+   |
+LL |     check_a(());
+   |     ------- ^^ the trait `A` is not implemented for `()`
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the following other types implement trait `A`
+  --> $DIR/position_suggestion.rs:9:1
+   |
+LL | impl<T1> A for (T1,) {}
+   | ^^^^^^^^^^^^^^^^^^^^ `(T1,)`
+...
+LL | impl<T1, T2> A for (T1, T2) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(T1, T2)`
+...
+LL | impl<T1, T2, T3> A for (T1, T2, T3) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(T1, T2, T3)`
+note: required by a bound in `check_a`
+  --> $DIR/position_suggestion.rs:19:20
+   |
+LL | fn check_a(a: impl A) {}
+   |                    ^ required by this bound in `check_a`
+help: use a unary tuple instead
+   |
+LL |     check_a(((),));
+   |             +  ++
+
+error[E0277]: the trait bound `(): B` is not satisfied
+  --> $DIR/position_suggestion.rs:168:13
+   |
+LL |     check_b(());
+   |     ------- ^^ the trait `B` is not implemented for `()`
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the trait `B` is implemented for `i32`
+  --> $DIR/position_suggestion.rs:32:1
+   |
+LL | impl B for i32 {}
+   | ^^^^^^^^^^^^^^
+note: required by a bound in `check_b`
+  --> $DIR/position_suggestion.rs:34:20
+   |
+LL | fn check_b(a: impl B) {}
+   |                    ^ required by this bound in `check_b`
+help: use a unary tuple instead
+   |
+LL |     check_b(((),));
+   |             +  ++
+
+error[E0277]: the trait bound `(): C` is not satisfied
+  --> $DIR/position_suggestion.rs:170:13
+   |
+LL |     check_c(());
+   |     ------- ^^ the trait `C` is not implemented for `()`
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the trait `C` is implemented for `i32`
+  --> $DIR/position_suggestion.rs:47:1
+   |
+LL | impl C for i32 {}
+   | ^^^^^^^^^^^^^^
+note: required by a bound in `check_c`
+  --> $DIR/position_suggestion.rs:49:20
+   |
+LL | fn check_c(a: impl C) {}
+   |                    ^ required by this bound in `check_c`
+help: use a unary tuple instead
+   |
+LL |     check_c(((),));
+   |             +  ++
+
+error[E0277]: the trait bound `(): D` is not satisfied
+  --> $DIR/position_suggestion.rs:172:13
+   |
+LL |     check_d(());
+   |     ------- ^^ the trait `D` is not implemented for `()`
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the trait `D` is implemented for `i32`
+  --> $DIR/position_suggestion.rs:62:1
+   |
+LL | impl D for i32 {}
+   | ^^^^^^^^^^^^^^
+note: required by a bound in `check_d`
+  --> $DIR/position_suggestion.rs:64:20
+   |
+LL | fn check_d(a: impl D) {}
+   |                    ^ required by this bound in `check_d`
+help: use a unary tuple instead
+   |
+LL |     check_d(((),));
+   |             +  ++
+
+error[E0277]: the trait bound `(): E` is not satisfied
+  --> $DIR/position_suggestion.rs:174:13
+   |
+LL |     check_e(());
+   |     ------- ^^ the trait `E` is not implemented for `()`
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the trait `E` is implemented for `i32`
+  --> $DIR/position_suggestion.rs:77:1
+   |
+LL | impl E for i32 {}
+   | ^^^^^^^^^^^^^^
+note: required by a bound in `check_e`
+  --> $DIR/position_suggestion.rs:79:20
+   |
+LL | fn check_e(a: impl E) {}
+   |                    ^ required by this bound in `check_e`
+help: use a unary tuple instead
+   |
+LL |     check_e(((),));
+   |             +  ++
+
+error[E0277]: the trait bound `(): F` is not satisfied
+  --> $DIR/position_suggestion.rs:176:13
+   |
+LL |     check_f(());
+   |     ------- ^^ the trait `F` is not implemented for `()`
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the trait `F` is implemented for `i32`
+  --> $DIR/position_suggestion.rs:95:1
+   |
+LL | impl F for i32 {}
+   | ^^^^^^^^^^^^^^
+note: required by a bound in `check_f`
+  --> $DIR/position_suggestion.rs:97:20
+   |
+LL | fn check_f(a: impl F) {}
+   |                    ^ required by this bound in `check_f`
+help: use a unary tuple instead
+   |
+LL |     check_f(((),));
+   |             +  ++
+
+error[E0277]: the trait bound `(): G` is not satisfied
+  --> $DIR/position_suggestion.rs:178:13
+   |
+LL |     check_g(());
+   |     ------- ^^ the trait `G` is not implemented for `()`
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the trait `G` is implemented for `i32`
+  --> $DIR/position_suggestion.rs:113:1
+   |
+LL | impl G for i32 {}
+   | ^^^^^^^^^^^^^^
+note: required by a bound in `check_g`
+  --> $DIR/position_suggestion.rs:115:20
+   |
+LL | fn check_g(a: impl G) {}
+   |                    ^ required by this bound in `check_g`
+help: use a unary tuple instead
+   |
+LL |     check_g(((),));
+   |             +  ++
+
+error[E0277]: the trait bound `(): H` is not satisfied
+  --> $DIR/position_suggestion.rs:180:13
+   |
+LL |     check_h(());
+   |     ------- ^^ the trait `H` is not implemented for `()`
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the trait `H` is implemented for `i32`
+  --> $DIR/position_suggestion.rs:131:1
+   |
+LL | impl H for i32 {}
+   | ^^^^^^^^^^^^^^
+note: required by a bound in `check_h`
+  --> $DIR/position_suggestion.rs:133:20
+   |
+LL | fn check_h(a: impl H) {}
+   |                    ^ required by this bound in `check_h`
+help: use a unary tuple instead
+   |
+LL |     check_h(((),));
+   |             +  ++
+
+error[E0277]: the trait bound `(): J` is not satisfied
+  --> $DIR/position_suggestion.rs:182:13
+   |
+LL |     check_j(());
+   |     ------- ^^ the trait `J` is not implemented for `()`
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the trait `J` is implemented for `i32`
+  --> $DIR/position_suggestion.rs:149:1
+   |
+LL | impl J for i32 {}
+   | ^^^^^^^^^^^^^^
+note: required by a bound in `check_j`
+  --> $DIR/position_suggestion.rs:151:20
+   |
+LL | fn check_j(a: impl J) {}
+   |                    ^ required by this bound in `check_j`
+help: use a unary tuple instead
+   |
+LL |     check_j(((),));
+   |             +  ++
+
+error[E0277]: the trait bound `(): Control` is not satisfied
+  --> $DIR/position_suggestion.rs:184:19
+   |
+LL |     check_control(());
+   |     ------------- ^^ the trait `Control` is not implemented for `()`
+   |     |
+   |     required by a bound introduced by this call
+   |
+help: the following other types implement trait `Control`
+  --> $DIR/position_suggestion.rs:155:1
+   |
+LL | impl<T1> Control for (T1,) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `(T1,)`
+LL |
+LL | impl<T1, T2> Control for (T1, T2) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(T1, T2)`
+LL |
+LL | impl<T1, T2, T3> Control for (T1, T2, T3) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(T1, T2, T3)`
+note: required by a bound in `check_control`
+  --> $DIR/position_suggestion.rs:163:26
+   |
+LL | fn check_control(a: impl Control) {}
+   |                          ^^^^^^^ required by this bound in `check_control`
+help: use a unary tuple instead
+   |
+LL |     check_control(((),));
+   |                   +  ++
+
+error: aborting due to 10 previous errors; 6 warnings emitted
+
+For more information about this error, try `rustc --explain E0277`.

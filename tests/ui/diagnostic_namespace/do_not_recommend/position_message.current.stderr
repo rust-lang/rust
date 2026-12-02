@@ -1,0 +1,150 @@
+warning: malformed `#[diagnostic::do_not_recommend]` attribute
+  --> $DIR/position_message.rs:46:32
+   |
+LL | #[diagnostic::do_not_recommend(whatever = "bar", position = "message")]
+   |                                ^^^^^^^^^^^^^^^^ invalid option found here
+   |
+   = help: only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`
+   = note: `#[warn(malformed_diagnostic_attributes)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
+
+warning: malformed `#[diagnostic::do_not_recommend]` attribute
+  --> $DIR/position_message.rs:67:54
+   |
+LL | #[diagnostic::do_not_recommend(position = "message", whatever)]
+   |                                                      ^^^^^^^^ invalid option found here
+   |
+   = help: only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`
+
+error[E0277]: the trait bound `*mut (): A` is not satisfied
+  --> $DIR/position_message.rs:107:15
+   |
+LL |     needs_a::<*mut ()>();
+   |               ^^^^^^^ the trait `A` is not implemented for `*mut ()`
+   |
+note: required by a bound in `needs_a`
+  --> $DIR/position_message.rs:11:15
+   |
+LL | fn needs_a<T: A>() {}
+   |               ^ required by this bound in `needs_a`
+
+error[E0277]: the trait bound `*mut (): B` is not satisfied
+  --> $DIR/position_message.rs:111:15
+   |
+LL |     needs_b::<*mut ()>();
+   |               ^^^^^^^ the trait `Send` is not implemented for `*mut ()`
+   |
+note: required for `*mut ()` to implement `B`
+  --> $DIR/position_message.rs:18:9
+   |
+LL | impl<T> B for T where T: Send {}
+   |         ^     ^          ---- unsatisfied trait bound introduced here
+note: required by a bound in `needs_b`
+  --> $DIR/position_message.rs:22:15
+   |
+LL | fn needs_b<T: B>() {}
+   |               ^ required by this bound in `needs_b`
+
+error[E0277]: the trait bound `*mut (): C` is not satisfied
+  --> $DIR/position_message.rs:115:15
+   |
+LL |     needs_c::<*mut ()>();
+   |               ^^^^^^^ the trait `C` is not implemented for `*mut ()`
+   |
+note: required by a bound in `needs_c`
+  --> $DIR/position_message.rs:31:15
+   |
+LL | fn needs_c<T: C>() {}
+   |               ^ required by this bound in `needs_c`
+
+error[E0277]: the trait bound `*mut (): D` is not satisfied
+  --> $DIR/position_message.rs:119:15
+   |
+LL |     needs_d::<*mut ()>();
+   |               ^^^^^^^ the trait `D` is not implemented for `*mut ()`
+   |
+note: required by a bound in `needs_d`
+  --> $DIR/position_message.rs:40:15
+   |
+LL | fn needs_d<T: D>() {}
+   |               ^ required by this bound in `needs_d`
+
+error[E0277]: the trait bound `*mut (): E` is not satisfied
+  --> $DIR/position_message.rs:123:15
+   |
+LL |     needs_e::<*mut ()>();
+   |               ^^^^^^^ the trait `E` is not implemented for `*mut ()`
+   |
+note: required by a bound in `needs_e`
+  --> $DIR/position_message.rs:52:15
+   |
+LL | fn needs_e<T: E>() {}
+   |               ^ required by this bound in `needs_e`
+
+error[E0277]: the trait bound `*mut (): F` is not satisfied
+  --> $DIR/position_message.rs:127:15
+   |
+LL |     needs_f::<*mut ()>();
+   |               ^^^^^^^ the trait `F` is not implemented for `*mut ()`
+   |
+note: required by a bound in `needs_f`
+  --> $DIR/position_message.rs:61:15
+   |
+LL | fn needs_f<T: F>() {}
+   |               ^ required by this bound in `needs_f`
+
+error[E0277]: the trait bound `*mut (): G` is not satisfied
+  --> $DIR/position_message.rs:131:15
+   |
+LL |     needs_g::<*mut ()>();
+   |               ^^^^^^^ the trait `G` is not implemented for `*mut ()`
+   |
+note: required by a bound in `needs_g`
+  --> $DIR/position_message.rs:72:15
+   |
+LL | fn needs_g<T: G>() {}
+   |               ^ required by this bound in `needs_g`
+
+error[E0277]: the trait bound `*mut (): H` is not satisfied
+  --> $DIR/position_message.rs:135:15
+   |
+LL |     needs_h::<*mut ()>();
+   |               ^^^^^^^ the trait `H` is not implemented for `*mut ()`
+   |
+note: required by a bound in `needs_h`
+  --> $DIR/position_message.rs:82:15
+   |
+LL | fn needs_h<T: H>() {}
+   |               ^ required by this bound in `needs_h`
+
+error[E0277]: the trait bound `*mut (): J` is not satisfied
+  --> $DIR/position_message.rs:139:15
+   |
+LL |     needs_j::<*mut ()>();
+   |               ^^^^^^^ the trait `J` is not implemented for `*mut ()`
+   |
+note: required by a bound in `needs_j`
+  --> $DIR/position_message.rs:92:15
+   |
+LL | fn needs_j<T: J>() {}
+   |               ^ required by this bound in `needs_j`
+
+error[E0277]: the trait bound `*mut (): Control` is not satisfied
+  --> $DIR/position_message.rs:143:21
+   |
+LL |     needs_control::<*mut ()>();
+   |                     ^^^^^^^ the trait `Send` is not implemented for `*mut ()`
+   |
+note: required for `*mut ()` to implement `Control`
+  --> $DIR/position_message.rs:98:9
+   |
+LL | impl<T> Control for T where T: Send {}
+   |         ^^^^^^^     ^          ---- unsatisfied trait bound introduced here
+note: required by a bound in `needs_control`
+  --> $DIR/position_message.rs:102:21
+   |
+LL | fn needs_control<T: Control>() {}
+   |                     ^^^^^^^ required by this bound in `needs_control`
+
+error: aborting due to 10 previous errors; 2 warnings emitted
+
+For more information about this error, try `rustc --explain E0277`.
