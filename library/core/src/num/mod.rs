@@ -3,6 +3,7 @@
 #![stable(feature = "rust1", since = "1.0.0")]
 #![expect(clippy::manual_is_ascii_check, reason = "this module implements various is_ascii checks")]
 
+use self::niche_types::{Utf8CharBoundary, Utf8CharContinue};
 use crate::convert::{BoundedCastFromInt, CheckedCastFromInt};
 use crate::panic::const_panic;
 use crate::str::FromStr;
@@ -1234,8 +1235,12 @@ impl u8 {
 
     #[inline]
     pub(crate) const fn is_utf8_char_boundary(self) -> bool {
-        // This is bit magic equivalent to: b < 128 || b >= 192
-        (self as i8) >= -0x40
+        Utf8CharBoundary::new(self as i8).is_some()
+    }
+
+    #[inline]
+    pub(crate) const fn is_utf8_char_continuation(self) -> bool {
+        Utf8CharContinue::new(self as i8).is_some()
     }
 }
 

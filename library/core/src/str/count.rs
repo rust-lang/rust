@@ -133,5 +133,5 @@ fn sum_bytes_in_usize(values: usize) -> usize {
 // head and tail of the input string (the first and last item in the tuple
 // returned by `slice::align_to`).
 fn char_count_general_case(s: &[u8]) -> usize {
-    s.iter().filter(|&&byte| !super::validations::utf8_is_cont_byte(byte)).count()
+    s.iter().filter(|&&byte| !byte.is_utf8_char_continuation()).count()
 }

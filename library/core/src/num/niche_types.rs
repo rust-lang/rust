@@ -161,6 +161,12 @@ impl NotAllOnesHelper for i64 {
 define_valid_range_type! {
     pub struct CodePointInner(u32 is 0..=0x10ffff);
     pub struct NonAsciiCodePoint(u32 is 0x80..);
+
+    /// This is bit magic equivalent to: b < 128 || b >= 192
+    pub struct Utf8CharBoundary(i8 is -0x40..);
+
+    /// This is the inverse of that bit magic.
+    pub struct Utf8CharContinue(i8 is ..-0x40);
 }
 
 impl CodePointInner {

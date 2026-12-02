@@ -18,13 +18,6 @@ const fn utf8_acc_cont_byte(ch: u32, byte: u8) -> u32 {
     (ch << 6) | (byte & CONT_MASK) as u32
 }
 
-/// Checks whether the byte is a UTF-8 continuation byte (i.e., starts with the
-/// bits `10`).
-#[inline]
-pub(super) const fn utf8_is_cont_byte(byte: u8) -> bool {
-    (byte as i8) < -64
-}
-
 /// Reads the next code point out of a byte iterator (assuming a
 /// UTF-8-like encoding).
 ///
@@ -98,12 +91,12 @@ where
     // so the iterator must produce a value here.
     let z = unsafe { *bytes.next_back().unwrap_unchecked() };
     ch = utf8_first_byte(z, 2);
-    if utf8_is_cont_byte(z) {
+    if z.is_utf8_char_continuation() {
         // SAFETY: `bytes` produces an UTF-8-like string,
         // so the iterator must produce a value here.
         let y = unsafe { *bytes.next_back().unwrap_unchecked() };
         ch = utf8_first_byte(y, 3);
-        if utf8_is_cont_byte(y) {
+        if y.is_utf8_char_continuation() {
             // SAFETY: `bytes` produces an UTF-8-like string,
             // so the iterator must produce a value here.
             let x = unsafe { *bytes.next_back().unwrap_unchecked() };

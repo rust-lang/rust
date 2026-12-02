@@ -63,7 +63,7 @@ impl<'a> Iterator for Chars<'a> {
                 let mut start_bytes = [false; CHUNK_SIZE];
 
                 for i in 0..CHUNK_SIZE {
-                    start_bytes[i] = !super::validations::utf8_is_cont_byte(chunk[i]);
+                    start_bytes[i] = !chunk[i].is_utf8_char_continuation();
                 }
 
                 remainder -= start_bytes.into_iter().map(|i| i as u8).sum::<u8>() as usize;
@@ -76,7 +76,7 @@ impl<'a> Iterator for Chars<'a> {
             // skip trailing continuation bytes
             while self.iter.len() > 0 {
                 let b = self.iter.as_slice()[0];
-                if !super::validations::utf8_is_cont_byte(b) {
+                if !b.is_utf8_char_continuation() {
                     break;
                 }
                 // SAFETY: We just peeked at the byte, therefore it exists
