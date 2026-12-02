@@ -1,6 +1,6 @@
 //! Fulfill loop for next-solver.
 
-use std::ops::ControlFlow;
+use std::{mem, ops::ControlFlow};
 
 use rustc_hash::FxHashSet;
 use rustc_next_trait_solver::{
@@ -161,7 +161,8 @@ impl<'db> FulfillmentCtxt<'db> {
         let mut errors = Vec::new();
         loop {
             let mut any_changed = false;
-            self.try_evaluate_obligations_scratch.extend(self.obligations.drain_pending(|_| true));
+            debug_assert!(self.try_evaluate_obligations_scratch.is_empty());
+            mem::swap(&mut self.try_evaluate_obligations_scratch, &mut self.obligations.pending);
             for (mut obligation, stalled_on) in self.try_evaluate_obligations_scratch.drain(..) {
                 if obligation.recursion_depth >= infcx.interner.recursion_limit() {
                     self.obligations.on_fulfillment_overflow(infcx);

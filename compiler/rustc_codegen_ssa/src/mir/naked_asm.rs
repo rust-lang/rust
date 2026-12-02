@@ -37,7 +37,7 @@ pub fn codegen_naked_asm<
         line_spans,
         targets: _,
         unwind: _,
-    } = mir.basic_blocks[START_BLOCK].terminator().kind
+    } = mir.basic_blocks[START_BLOCK].terminator.kind
     else {
         bug!("#[naked] functions should always terminate with an asm! block")
     };
@@ -503,6 +503,7 @@ fn wasm_type<'tcx>(signature: &mut String, arg_abi: &ArgAbi<'_, Ty<'tcx>>, ptr_t
 
 fn wasm_primitive(primitive: Primitive, ptr_type: &'static str) -> &'static str {
     match primitive {
+        Primitive::Bool => "i32",
         Primitive::Int(integer, _) => match integer {
             Integer::I8 | Integer::I16 | Integer::I32 => "i32",
             Integer::I64 => "i64",

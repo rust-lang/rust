@@ -1585,6 +1585,7 @@ impl Expr {
             | ExprKind::Match(..)
             | ExprKind::MethodCall(..)
             | ExprKind::OffsetOf(..)
+            | ExprKind::RawHandle(..)
             | ExprKind::Paren(..)
             | ExprKind::Path(..)
             | ExprKind::Repeat(..)
@@ -1597,7 +1598,7 @@ impl Expr {
             | ExprKind::UnsafeBinderCast(..)
             | ExprKind::While(..)
             | ExprKind::Yield(YieldKind::Postfix(..))
-            | ExprKind::GcaMacro(..)
+            | ExprKind::Gca(..)
             | ExprKind::Err(_)
             | ExprKind::Dummy => prefix_attrs_precedence(&self.attrs),
         }
@@ -1838,11 +1839,14 @@ pub enum ExprKind {
     /// Output of the `asm!()` macro.
     InlineAsm(Box<InlineAsm>),
 
-    /// An `offset_of` expression (e.g., `k#offset_of(Struct, field)`).
+    /// An offset-of expression (e.g., `k#offset_of(Struct, field)`).
     ///
     /// Usually not written directly in user code but
     /// indirectly via the macro `core::mem::offset_of!(...)`.
     OffsetOf(Box<Ty>, ThinVec<Ident>),
+
+    /// A `raw_handle` expression (e.g., `raw_handle!(expr)`).
+    RawHandle(Box<Expr>),
 
     /// A macro invocation; pre-expansion.
     MacCall(Box<MacCall>),
@@ -1894,8 +1898,11 @@ pub enum ExprKind {
 
     UnsafeBinderCast(UnsafeBinderCastKind, Box<Expr>, Option<Box<Ty>>),
 
-    /// An mGCA `gca!()` expression.
-    GcaMacro(Box<Expr>),
+    /// An mGCA expression (e.g., `k#gca(0)`).
+    ///
+    /// Usually not written directly in user code but indirectly via the macro
+    /// `std::gca` (`core::marker::gca`).
+    Gca(Box<Expr>),
 
     /// Placeholder for an expression that wasn't syntactically well formed in some way.
     Err(ErrorGuaranteed),
@@ -2544,8 +2551,11 @@ pub enum TyKind {
     FieldOf(Box<Ty>, Option<Ident>, Ident),
     /// A view of a type. `T.{ field_1, field_2 }`.
     View(Box<Ty>, #[visitable(ignore)] ThinVec<Ident>),
-    /// An mGCA `gca!()` expression.
-    GcaMacro(Box<Expr>),
+    /// An mGCA expression (e.g., `k#gca(0)`), not a real type.
+    ///
+    /// Usually not written directly in user code but indirectly via the macro
+    /// `std::gca` (`core::marker::gca`).
+    Gca(Box<Expr>),
     /// Sometimes we need a dummy value when no error has occurred.
     Dummy,
     /// Placeholder for a kind that has failed to be defined.
@@ -4249,7 +4259,6 @@ pub struct TestBinderRegionEquality {
 #[derive(Clone, Encodable, Decodable, Debug, Walkable)]
 pub struct TestBinderForall {
     pub span: Span,
-    pub node_id: NodeId,
     pub generics: Generics,
     pub body: TestBinderBody,
     pub assert_on_exit: Option<ThinVec<TestBinderConstraint>>,
@@ -4258,7 +4267,6 @@ pub struct TestBinderForall {
 #[derive(Clone, Encodable, Decodable, Debug, Walkable)]
 pub struct TestBinderExists {
     pub span: Span,
-    pub node_id: NodeId,
     pub params: ThinVec<GenericParam>,
     pub body: TestBinderBody,
 }

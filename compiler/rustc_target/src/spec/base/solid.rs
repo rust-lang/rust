@@ -7,6 +7,6 @@ pub(crate) fn opts() -> TargetOptions {
         executables: false,
         frame_pointer: FramePointer::NonLeaf,
         has_thread_local: true,
-        ..Default::default()
+        ..
     }
 }

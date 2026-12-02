@@ -23,8 +23,10 @@
 #![feature(map_try_insert)]
 #![feature(negative_impls)]
 #![feature(read_buf)]
+#![feature(register_tool)]
 #![feature(rustc_attrs)]
 #![feature(trait_alias)]
+#![register_tool(lint)]
 // tidy-alphabetical-end
 
 // The code produced by the `Encodable`/`Decodable` derive macros refer to
@@ -1411,7 +1413,7 @@ pub trait SpanEncoder: Encoder {
     }
 }
 
-impl SpanEncoder for FileEncoder<'_> {
+impl SpanEncoder for FileEncoder {
     fn encode_span(&mut self, span: Span) {
         let (lo, hi) = span.lo_hi();
         lo.encode(self);

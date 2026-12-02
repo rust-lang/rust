@@ -331,7 +331,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                         scrutinee_span,
                         &scrutinee_place_builder,
                         match_start_span,
-                        patterns,
+                        &patterns,
                         Exhaustive::Yes,
                     );
 

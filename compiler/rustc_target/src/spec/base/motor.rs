@@ -21,6 +21,6 @@ pub(crate) fn opts() -> TargetOptions {
         pre_link_args,
         stack_probes: StackProbeType::Inline,
         supports_stack_protector: true,
-        ..Default::default()
+        ..
     }
 }

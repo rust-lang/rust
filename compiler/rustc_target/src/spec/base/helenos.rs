@@ -12,6 +12,6 @@ pub(crate) fn opts() -> TargetOptions {
         panic_strategy: PanicStrategy::Abort,
         stack_probes: StackProbeType::Inline,
 
-        ..Default::default()
+        ..
     }
 }

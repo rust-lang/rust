@@ -572,6 +572,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 )?;
                 let system_info = ecx.deref_pointer(system_info)?;
                 // Initialize with `0`.
+                // FIXME: ideally we'd just initialize fields that are guaranteed to be valid.
                 ecx.write_bytes_ptr(
                     system_info.ptr(),
                     iter::repeat_n(0u8, system_info.layout.size.bytes_usize()),
@@ -729,7 +730,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.GetSystemTimeAsFileTime(link_name.as_str(), filetime)?;
             }
             "QueryPerformanceCounter" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [performance_count] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(*i64) -> winapi::BOOL),
                     (link_name, abi, args),
@@ -738,7 +738,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(result, dest)?;
             }
             "QueryPerformanceFrequency" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [frequency] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(*i64) -> winapi::BOOL),
                     (link_name, abi, args),
@@ -832,6 +831,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 {
                     let ptr = ecx.fn_ptr(FnVal::Other(DynSym::from_str(name)));
                     ecx.write_pointer(ptr, dest)?;
+                } else if ecx.machine.error_on_unknown_optional_symbols {
+                    throw_unsup_format!("GetProcAddress: encountered unknown symbol {name:?}");
                 } else {
                     ecx.write_int(0, dest)?;
                 }
@@ -1185,7 +1186,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 return interp_ok(EmulateItemResult::NeedsUnwind);
             }
 
-            // Incomplete shims that we "stub out" just to get pre-main initialization code to work.
+            // Incomplete shims that we "stub out" just to get std to work.
             // These shims are enabled only when the caller is in the standard library.
             "NtQueryVolumeInformationFile" if ecx.frame_in_std() => {
                 let [_handle, _iosb, _info, _length, _class] = &ecx.check_shim_sig(

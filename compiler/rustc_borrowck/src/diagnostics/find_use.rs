@@ -57,7 +57,7 @@ impl<'a, 'tcx> UseFinder<'a, 'tcx> {
             if is_statement {
                 visitor.visit_statement(&block_data.statements[p.statement_index], p);
             } else {
-                visitor.visit_terminator(block_data.terminator.as_ref().unwrap(), p);
+                visitor.visit_terminator(&block_data.terminator, p);
             }
 
             match visitor.def_use_result {
@@ -77,11 +77,11 @@ impl<'a, 'tcx> UseFinder<'a, 'tcx> {
                     } else {
                         queue.extend(
                             block_data
-                                .terminator()
+                                .terminator
                                 .successors()
                                 .filter(|&bb| {
                                     Some(&mir::UnwindAction::Cleanup(bb))
-                                        != block_data.terminator().unwind()
+                                        != block_data.terminator.unwind()
                                 })
                                 .map(|bb| Location { statement_index: 0, block: bb }),
                         );

@@ -1,6 +1,6 @@
 use crate::spec::{
-    Arch, LinkSelfContainedDefault, LinkerFlavor, MergeFunctions, Os, PanicStrategy, Target,
-    TargetMetadata, TargetOptions, cvs,
+    Arch, LinkSelfContainedDefault, LinkerFlavor, MergeFunctions, Os, PanicStrategy, StdCrate,
+    StdSupport, Target, TargetMetadata, TargetOptions, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -13,6 +13,7 @@ pub(crate) fn target() -> Target {
             tier: Some(2),
             host_tools: Some(false),
             std: Some(false),
+            standard_library_support: StdSupport::from_crate(StdCrate::Core),
         },
         pointer_width: 64,
 
@@ -70,7 +71,7 @@ pub(crate) fn target() -> Target {
             // Static initializers must not have cycles on this target
             static_initializer_must_be_acyclic: true,
 
-            ..Default::default()
+            ..
         },
     }
 }

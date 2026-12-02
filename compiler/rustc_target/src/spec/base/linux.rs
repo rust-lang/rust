@@ -20,6 +20,6 @@ pub(crate) fn opts() -> TargetOptions {
             SplitDebuginfo::Unpacked,
             SplitDebuginfo::Off,
         ]),
-        ..Default::default()
+        ..
     }
 }

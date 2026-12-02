@@ -30,7 +30,7 @@ indexmap.workspace = true
 itertools.workspace = true
 scip = "0.7.1"
 lsp-types = { version = "0.11.0", package = "gen-lsp-types", features = ["url"] }
-parking_lot = "0.12.4"
+parking_lot = "0.13.0"
 xflags = "0.3.2"
 oorandom = "11.1.5"
 rayon.workspace = true
@@ -50,7 +50,6 @@ triomphe.workspace = true
 toml.workspace = true
 walkdir = "2.5.0"
 semver.workspace = true
-memchr = "2.7.5"
 cargo_metadata.workspace = true
 process-wrap.workspace = true
 dhat = { version = "0.3.3", optional = true }

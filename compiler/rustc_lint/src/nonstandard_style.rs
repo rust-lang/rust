@@ -203,7 +203,9 @@ impl EarlyLintPass for NonCamelCaseTypes {
     }
 
     fn check_generic_param(&mut self, cx: &EarlyContext<'_>, param: &ast::GenericParam) {
-        if let ast::GenericParamKind::Type { .. } = param.kind {
+        if let ast::GenericParamKind::Type { .. } = param.kind
+            && !cx.in_external_macro_item
+        {
             self.check_case(cx, "type parameter", &param.ident);
         }
     }
@@ -428,13 +430,8 @@ impl<'tcx> LateLintPass<'tcx> for NonSnakeCase {
     }
 
     fn check_trait_item(&mut self, cx: &LateContext<'_>, item: &hir::TraitItem<'_>) {
-        if let hir::TraitItemKind::Fn(_, hir::TraitFn::Required(param_idents)) = item.kind {
+        if let hir::TraitItemKind::Fn(_, hir::TraitFn::Required(_)) = item.kind {
             self.check_snake_case(cx, "trait method", &item.ident);
-            for param_ident in param_idents {
-                if let Some(param_ident) = param_ident {
-                    self.check_snake_case(cx, "variable", param_ident);
-                }
-            }
         }
     }
 
@@ -653,6 +650,11 @@ impl<'tcx> LateLintPass<'tcx> for NonUpperCaseGlobals {
 
     fn check_generic_param(&mut self, cx: &LateContext<'_>, param: &hir::GenericParam<'_>) {
         if let GenericParamKind::Const { .. } = param.kind {
+            // Derived impls reuse the spans of the derive input, so the external macro check on
+            // the lint span alone does not catch them.
+            if cx.tcx.def_span(param.hir_id.owner).in_external_macro(cx.sess().source_map()) {
+                return;
+            }
             NonUpperCaseGlobals::check_upper_case(
                 cx,
                 "const parameter",

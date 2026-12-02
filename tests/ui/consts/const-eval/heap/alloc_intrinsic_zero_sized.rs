@@ -9,7 +9,7 @@ struct ZST;
 fn main() {
     const {
         unsafe {
-            let _ = intrinsics::const_allocate(0, 0) as *mut ZST;
+            let _ = intrinsics::const_allocate(0, 1) as *mut ZST;
         }
     }
 }

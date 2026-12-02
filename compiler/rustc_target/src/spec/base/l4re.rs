@@ -54,6 +54,6 @@ pub(crate) fn opts() -> TargetOptions {
         link_self_contained: LinkSelfContainedDefault::WithComponents(
             LinkSelfContainedComponents::LIBC | LinkSelfContainedComponents::CRT_OBJECTS,
         ),
-        ..Default::default()
+        ..
     }
 }

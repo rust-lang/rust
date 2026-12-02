@@ -154,6 +154,7 @@ trait UnusedDelimLint {
             | Try(expr)
             | Move(expr, _)
             | AddrOf(_, _, expr)
+            | RawHandle(expr)
             | UnsafeBinderCast(_, expr, _) => Self::expr_allows_remove_arg_block(expr),
             Array(exprs) | Tup(exprs) => {
                 exprs.iter().all(|expr| Self::expr_allows_remove_arg_block(expr))
@@ -199,7 +200,7 @@ trait UnusedDelimLint {
             | Become(_) => true,
             Call(..) | MethodCall(_) | Let(..) | Field(..) | MacCall(_) | FormatArgs(_) => false,
             // `gca!()` is invalid in function/method argument position.
-            GcaMacro(_) => false,
+            Gca(_) => false,
             // don't lint for placeholder/error-recovery
             Underscore | Err(_) | Dummy => false,
         }
@@ -391,6 +392,9 @@ trait UnusedDelimLint {
         keep_space: (bool, bool),
         is_kw: bool,
     ) {
+        if cx.in_external_macro_item {
+            return;
+        }
         let sm = cx.sess().source_map();
         // The warning points at the delimiter alone. The help only does so if there is a comment
         // between the delimiter and the inner value, so the comment is kept.

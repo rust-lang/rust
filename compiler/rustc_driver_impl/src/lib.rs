@@ -44,7 +44,7 @@ use rustc_interface::passes::collect_crate_types;
 use rustc_interface::util::{self, get_codegen_backend};
 use rustc_interface::{Linker, create_and_enter_global_ctxt, interface, passes};
 use rustc_lint::unerased_lint_store;
-use rustc_lint_defs::{Lint, LintId};
+use rustc_lint_defs::{Lint, LintId, LintName};
 use rustc_metadata::creader::MetadataLoader;
 use rustc_metadata::locator;
 use rustc_middle::ty::TyCtxt;
@@ -59,7 +59,7 @@ use rustc_session::output::{ErrorOutputType, OutputType, invalid_output_for_targ
 use rustc_session::{EarlyDiagCtxt, Session, config};
 use rustc_span::def_id::LOCAL_CRATE;
 use rustc_span::{DUMMY_SP, FileName};
-use rustc_structures::{CrateType, LintName};
+use rustc_structures::CrateType;
 use rustc_target::json::ToJson;
 use rustc_target::spec::{Target, TargetTuple};
 use tracing::trace;
@@ -336,14 +336,6 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
             }
 
             let metadata = passes::finish_and_emit_metadata(tcx);
-
-            // Don't do code generation if there were any errors. Likewise if
-            // there were any delayed bugs, because codegen will likely cause
-            // more ICEs, obscuring the original problem.
-            if let Some(guar) = tcx.sess.dcx().has_errors_or_delayed_bugs() {
-                guar.raise_fatal();
-            }
-
             let linker = Linker::codegen_and_build_linker(tcx, codegen_backend, metadata);
 
             if let Some(metrics_dir) = &sess.opts.unstable_opts.metrics_dir {
@@ -700,6 +692,15 @@ pub fn print_crate_info(
                     targets.insert(name, target.to_json());
                 }
                 println_info!("{}", serde_json::to_string_pretty(&targets).unwrap());
+            }
+            TargetStandardLibrarySupport => {
+                println_info!(
+                    "{}",
+                    serde_json::to_string_pretty(
+                        &sess.target.metadata.standard_library_support.to_json()
+                    )
+                    .unwrap()
+                );
             }
             FileNames => {
                 let Some(attrs) = attrs.as_ref() else {
