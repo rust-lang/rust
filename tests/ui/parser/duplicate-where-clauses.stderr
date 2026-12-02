@@ -96,8 +96,20 @@ LL - type G where [(); 1]: Copy where String: Clone;
 LL + type G where [(); 1]: Copy, String: Clone;
    |
 
+error: expected one of `#`, `;`, `=`, lifetime, or type, found keyword `where`
+  --> $DIR/duplicate-where-clauses.rs:28:30
+   |
+LL | fn barrier0() { type H where where; }
+   |                              ^^^^^ expected one of `#`, `;`, `=`, lifetime, or type
+
+error: expected one of `#`, `;`, `=`, lifetime, or type, found keyword `where`
+  --> $DIR/duplicate-where-clauses.rs:32:30
+   |
+LL | fn barrier1() { type I where where (): Copy; }
+   |                              ^^^^^ expected one of `#`, `;`, `=`, lifetime, or type
+
 error: cannot define duplicate `where` clauses on an item
-  --> $DIR/duplicate-where-clauses.rs:28:28
+  --> $DIR/duplicate-where-clauses.rs:36:28
    |
 LL |     type A where (): where (): ;
    |                  -         ^
@@ -110,5 +122,29 @@ LL -     type A where (): where (): ;
 LL +     type A where ():, (): ;
    |
 
-error: aborting due to 8 previous errors
+error: expected one of `#`, `;`, `=`, lifetime, or type, found keyword `where`
+  --> $DIR/duplicate-where-clauses.rs:44:18
+   |
+LL | trait Trait1 {
+   |              - while parsing this item list starting here
+LL |     // FIXME(fmease): Improve diagnostic.
+LL |     type B where where;
+   |                  ^^^^^ expected one of `#`, `;`, `=`, lifetime, or type
+LL |
+LL | }
+   | - the item list ends here
+
+error: expected one of `#`, `;`, `=`, lifetime, or type, found keyword `where`
+  --> $DIR/duplicate-where-clauses.rs:50:18
+   |
+LL | trait Trait2 {
+   |              - while parsing this item list starting here
+LL |     // FIXME(fmease): Improve diagnostic.
+LL |     type C where where !: Copy;
+   |                  ^^^^^ expected one of `#`, `;`, `=`, lifetime, or type
+LL |
+LL | }
+   | - the item list ends here
+
+error: aborting due to 12 previous errors
 

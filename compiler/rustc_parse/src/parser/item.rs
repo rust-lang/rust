@@ -1277,9 +1277,11 @@ impl<'a> Parser<'a> {
             }))
     }
 
-    /// Parses a `type` alias with the following grammar:
+    /// Parse a type alias with the following grammar:
     /// ```ebnf
-    /// TypeAlias = "type" Ident Generics (":" GenericBounds)? WhereClause ("=" Ty)? WhereClause ";" ;
+    /// TypeAlias =
+    ///     "type" Ident Generics (":" GenericBounds)?
+    ///         WhereClause? ("=" Ty WhereClause?)? ";" ;
     /// ```
     /// The `"type"` has already been eaten.
     fn parse_type_alias(&mut self, defaultness: Defaultness) -> PResult<'a, ItemKind> {
@@ -1293,7 +1295,8 @@ impl<'a> Parser<'a> {
 
         let ty = if self.eat(exp!(Eq)) { Some(self.parse_ty()?) } else { None };
 
-        let after_where_clause = self.parse_where_clause()?;
+        let after_where_clause =
+            if ty.is_some() { self.parse_where_clause()? } else { self.mk_empty_where_clause() };
 
         self.expect_semi()?;
 
@@ -1757,7 +1760,7 @@ impl<'a> Parser<'a> {
     /// Parse a constant item with the prefix `"const"` already parsed.
     ///
     /// ```ebnf
-    /// Const = "const" ($ident | "_") Generics ":" $ty (= $expr)? WhereClause ";" ;
+    /// Const = "const" ($ident | "_") Generics ":" $ty (= $expr)? WhereClause? ";" ;
     /// ```
     fn parse_const_item(
         &mut self,
