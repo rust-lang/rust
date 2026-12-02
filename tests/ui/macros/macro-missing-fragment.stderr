@@ -38,7 +38,20 @@ LL |     ( $name:spec ) => {};
    |            +++++
 
 error: missing fragment specifier
-  --> $DIR/macro-missing-fragment.rs:17:13
+  --> $DIR/macro-missing-fragment.rs:18:7
+   |
+LL |     ( $name: ) => {};
+   |       ^^^^^^
+   |
+   = note: fragment specifiers must be provided
+   = help: valid fragment specifiers are `ident`, `block`, `stmt`, `expr`, `pat`, `ty`, `lifetime`, `literal`, `path`, `meta`, `tt`, `item` and `vis`, along with `expr_2021` and `pat_param` for edition compatibility
+help: try adding a specifier here
+   |
+LL |     ( $name::spec ) => {};
+   |             +++++
+
+error: missing fragment specifier
+  --> $DIR/macro-missing-fragment.rs:22:13
    |
 LL |     ( $test:$tt ) => {};
    |             ^
@@ -52,7 +65,7 @@ LL +     ( $test:tt ) => {};
    |
 
 error: missing fragment specifier
-  --> $DIR/macro-missing-fragment.rs:21:15
+  --> $DIR/macro-missing-fragment.rs:26:15
    |
 LL |     ( $($test:$tt),* ) => {};
    |               ^
@@ -65,5 +78,5 @@ LL -     ( $($test:$tt),* ) => {};
 LL +     ( $($test:tt),* ) => {};
    |
 
-error: aborting due to 5 previous errors
+error: aborting due to 6 previous errors
 
