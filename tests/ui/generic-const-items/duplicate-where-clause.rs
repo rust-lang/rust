@@ -4,8 +4,8 @@ trait Tr<P> {
     const K: ()
     where
         P: Copy
-    where
-        P: Eq; //~ ERROR cannot define duplicate `where` clauses on an item
+    where //~ ERROR cannot define duplicate `where` clauses on an item
+        P: Eq;
 }
 
 // Test that we error on the first where-clause but also that we don't suggest to swap it with the
@@ -22,8 +22,7 @@ impl<P> Tr<P> for () {
 }
 
 // We once used to accidentally accept this:
-// FIXME(fmease): Improve diagnostic.
 #[cfg(false)]
-const _: () where where; //~ ERROR expected one of
+const _: () where where; //~ ERROR cannot define duplicate `where` clauses on an item
 
 fn main() {}

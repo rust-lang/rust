@@ -1,11 +1,11 @@
 error: cannot define duplicate `where` clauses on an item
-  --> $DIR/duplicate-where-clause.rs:8:9
+  --> $DIR/duplicate-where-clause.rs:7:5
    |
-LL |         P: Copy
-   |         - previous `where` clause starts here
 LL |     where
-LL |         P: Eq;
-   |         ^
+   |     ----- previous `where` clause starts here
+LL |         P: Copy
+LL |     where
+   |     ^^^^^
    |
 help: consider joining the two `where` clauses into one
    |
@@ -25,11 +25,13 @@ LL | |         P: Eq
 LL |       = ()
    |         -- the item body
 
-error: expected one of `#`, `;`, `=`, lifetime, or type, found keyword `where`
-  --> $DIR/duplicate-where-clause.rs:27:19
+error: cannot define duplicate `where` clauses on an item
+  --> $DIR/duplicate-where-clause.rs:26:19
    |
 LL | const _: () where where;
-   |                   ^^^^^ expected one of `#`, `;`, `=`, lifetime, or type
+   |             ----- ^^^^^
+   |             |
+   |             previous `where` clause starts here
 
 error: aborting due to 3 previous errors
 

@@ -1,10 +1,10 @@
 error: cannot define duplicate `where` clauses on an item
-  --> $DIR/duplicate-where-clauses.rs:1:32
+  --> $DIR/duplicate-where-clauses.rs:1:26
    |
 LL | struct A where (): Sized where (): Sized {}
-   |                -               ^
-   |                |
-   |                previous `where` clause starts here
+   |          -----           ^^^^^
+   |          |
+   |          previous `where` clause starts here
    |
 help: consider joining the two `where` clauses into one
    |
@@ -13,12 +13,12 @@ LL + struct A where (): Sized, (): Sized {}
    |
 
 error: cannot define duplicate `where` clauses on an item
-  --> $DIR/duplicate-where-clauses.rs:4:30
+  --> $DIR/duplicate-where-clauses.rs:4:24
    |
 LL | fn b() where (): Sized where (): Sized {}
-   |              -               ^
-   |              |
-   |              previous `where` clause starts here
+   |        -----           ^^^^^
+   |        |
+   |        previous `where` clause starts here
    |
 help: consider joining the two `where` clauses into one
    |
@@ -27,12 +27,12 @@ LL + fn b() where (): Sized, (): Sized {}
    |
 
 error: cannot define duplicate `where` clauses on an item
-  --> $DIR/duplicate-where-clauses.rs:7:30
+  --> $DIR/duplicate-where-clauses.rs:7:24
    |
 LL | enum C where (): Sized where (): Sized {}
-   |              -               ^
-   |              |
-   |              previous `where` clause starts here
+   |        -----           ^^^^^
+   |        |
+   |        previous `where` clause starts here
    |
 help: consider joining the two `where` clauses into one
    |
@@ -41,12 +41,12 @@ LL + enum C where (): Sized, (): Sized {}
    |
 
 error: cannot define duplicate `where` clauses on an item
-  --> $DIR/duplicate-where-clauses.rs:10:33
+  --> $DIR/duplicate-where-clauses.rs:10:27
    |
 LL | struct D where (): Sized, where (): Sized {}
-   |                -                ^
-   |                |
-   |                previous `where` clause starts here
+   |          -----            ^^^^^
+   |          |
+   |          previous `where` clause starts here
    |
 help: consider joining the two `where` clauses into one
    |
@@ -55,12 +55,12 @@ LL + struct D where (): Sized, (): Sized {}
    |
 
 error: cannot define duplicate `where` clauses on an item
-  --> $DIR/duplicate-where-clauses.rs:13:31
+  --> $DIR/duplicate-where-clauses.rs:13:25
    |
 LL | fn e() where (): Sized, where (): Sized {}
-   |              -                ^
-   |              |
-   |              previous `where` clause starts here
+   |        -----            ^^^^^
+   |        |
+   |        previous `where` clause starts here
    |
 help: consider joining the two `where` clauses into one
    |
@@ -69,12 +69,12 @@ LL + fn e() where (): Sized, (): Sized {}
    |
 
 error: cannot define duplicate `where` clauses on an item
-  --> $DIR/duplicate-where-clauses.rs:16:31
+  --> $DIR/duplicate-where-clauses.rs:16:25
    |
 LL | enum F where (): Sized, where (): Sized {}
-   |              -                ^
-   |              |
-   |              previous `where` clause starts here
+   |        -----            ^^^^^
+   |        |
+   |        previous `where` clause starts here
    |
 help: consider joining the two `where` clauses into one
    |
@@ -83,12 +83,12 @@ LL + enum F where (): Sized, (): Sized {}
    |
 
 error: cannot define duplicate `where` clauses on an item
-  --> $DIR/duplicate-where-clauses.rs:20:34
+  --> $DIR/duplicate-where-clauses.rs:20:28
    |
 LL | type G where [(); 1]: Copy where String: Clone;
-   |              -                   ^^^^^^
-   |              |
-   |              previous `where` clause starts here
+   |        -----               ^^^^^
+   |        |
+   |        previous `where` clause starts here
    |
 help: consider joining the two `where` clauses into one
    |
@@ -96,25 +96,29 @@ LL - type G where [(); 1]: Copy where String: Clone;
 LL + type G where [(); 1]: Copy, String: Clone;
    |
 
-error: expected one of `#`, `;`, `=`, lifetime, or type, found keyword `where`
-  --> $DIR/duplicate-where-clauses.rs:28:30
+error: cannot define duplicate `where` clauses on an item
+  --> $DIR/duplicate-where-clauses.rs:28:14
    |
-LL | fn barrier0() { type H where where; }
-   |                              ^^^^^ expected one of `#`, `;`, `=`, lifetime, or type
-
-error: expected one of `#`, `;`, `=`, lifetime, or type, found keyword `where`
-  --> $DIR/duplicate-where-clauses.rs:32:30
-   |
-LL | fn barrier1() { type I where where (): Copy; }
-   |                              ^^^^^ expected one of `#`, `;`, `=`, lifetime, or type
+LL | type H where where;
+   |        ----- ^^^^^
+   |        |
+   |        previous `where` clause starts here
 
 error: cannot define duplicate `where` clauses on an item
-  --> $DIR/duplicate-where-clauses.rs:36:28
+  --> $DIR/duplicate-where-clauses.rs:32:14
+   |
+LL | type I where where (): Copy;
+   |        ----- ^^^^^
+   |        |
+   |        previous `where` clause starts here
+
+error: cannot define duplicate `where` clauses on an item
+  --> $DIR/duplicate-where-clauses.rs:36:22
    |
 LL |     type A where (): where (): ;
-   |                  -         ^
-   |                  |
-   |                  previous `where` clause starts here
+   |            -----     ^^^^^
+   |            |
+   |            previous `where` clause starts here
    |
 help: consider joining the two `where` clauses into one
    |
@@ -122,29 +126,21 @@ LL -     type A where (): where (): ;
 LL +     type A where ():, (): ;
    |
 
-error: expected one of `#`, `;`, `=`, lifetime, or type, found keyword `where`
+error: cannot define duplicate `where` clauses on an item
+  --> $DIR/duplicate-where-clauses.rs:41:18
+   |
+LL |     type B where where;
+   |            ----- ^^^^^
+   |            |
+   |            previous `where` clause starts here
+
+error: cannot define duplicate `where` clauses on an item
   --> $DIR/duplicate-where-clauses.rs:44:18
    |
-LL | trait Trait1 {
-   |              - while parsing this item list starting here
-LL |     // FIXME(fmease): Improve diagnostic.
-LL |     type B where where;
-   |                  ^^^^^ expected one of `#`, `;`, `=`, lifetime, or type
-LL |
-LL | }
-   | - the item list ends here
-
-error: expected one of `#`, `;`, `=`, lifetime, or type, found keyword `where`
-  --> $DIR/duplicate-where-clauses.rs:50:18
-   |
-LL | trait Trait2 {
-   |              - while parsing this item list starting here
-LL |     // FIXME(fmease): Improve diagnostic.
 LL |     type C where where !: Copy;
-   |                  ^^^^^ expected one of `#`, `;`, `=`, lifetime, or type
-LL |
-LL | }
-   | - the item list ends here
+   |            ----- ^^^^^
+   |            |
+   |            previous `where` clause starts here
 
 error: aborting due to 12 previous errors
 
