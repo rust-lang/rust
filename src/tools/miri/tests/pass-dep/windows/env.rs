@@ -2,7 +2,9 @@
 //@compile-flags: -Zmiri-disable-isolation
 //@run-native
 
-use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, GetLastError, MAX_PATH};
+use windows_sys::Win32::Foundation::{
+    ERROR_INSUFFICIENT_BUFFER, GetLastError, MAX_PATH, SetLastError,
+};
 use windows_sys::Win32::System::Environment::GetCommandLineW;
 use windows_sys::Win32::System::LibraryLoader::GetModuleFileNameW;
 
@@ -24,12 +26,16 @@ fn test_getcommandlinew() {
         })
     };
 
-    // In Miri, `argv[0]` is the source file path, always quoted.
+    // The program name is always quoted: Miri does this itself, and natively the test
+    // runner spawns us through std, which always quotes it.
+    // In Miri, `argv[0]` is the source file path;
+    // natively, it is the path to the compiled program.
     // No other arguments are passed here.
-    // Natively, the command line depends on how the test runner spawned
-    // the process, so we only check it under Miri.
     if cfg!(miri) {
         assert_eq!(cmd_line, format!("\"{}\"", file!()));
+    } else {
+        assert!(cmd_line.starts_with("\""));
+        assert!(cmd_line.ends_with("\\env.exe\""));
     }
 }
 
@@ -59,6 +65,7 @@ fn test_getmodulefilenamew() {
     let mut small_buf = [1u16; 4];
     let small_bufsize = small_buf.len() as u32;
 
+    unsafe { SetLastError(0) };
     assert_eq!(
         unsafe { GetModuleFileNameW(std::ptr::null_mut(), small_buf.as_mut_ptr(), small_bufsize) },
         small_bufsize
@@ -66,4 +73,14 @@ fn test_getmodulefilenamew() {
     assert_eq!(unsafe { GetLastError() }, ERROR_INSUFFICIENT_BUFFER);
     assert_eq!(small_buf[small_buf.len() - 1], 0);
     assert_eq!(small_buf[..small_buf.len() - 1], path[..small_buf.len() - 1]);
+
+    // With a zero-sized buffer, nothing (not even the null terminator) is written.
+    // The function returns `nSize`, which is 0 here,
+    // and the last error is set to `ERROR_INSUFFICIENT_BUFFER`.
+    // We pass a real buffer so we can check that it is left untouched.
+    unsafe { SetLastError(0) };
+    small_buf.fill(1);
+    assert_eq!(unsafe { GetModuleFileNameW(std::ptr::null_mut(), small_buf.as_mut_ptr(), 0) }, 0);
+    assert_eq!(unsafe { GetLastError() }, ERROR_INSUFFICIENT_BUFFER);
+    assert_eq!(small_buf, [1u16; 4]);
 }
