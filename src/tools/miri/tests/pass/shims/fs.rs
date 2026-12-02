@@ -300,6 +300,11 @@ fn test_metadata() {
     std::env::set_current_dir(path.parent().unwrap()).unwrap();
     check_metadata(bytes, Path::new(path.file_name().unwrap())).expect("relative path metadata");
 
+    assert!(path.exists());
+    assert!(path.try_exists().unwrap());
+    assert!(path.is_file());
+    assert!(!path.is_dir());
+
     // Removing file should succeed.
     remove_file(&path).unwrap();
 }
@@ -757,6 +762,9 @@ fn test_symlink() {
     check_metadata(bytes, &symlink_path).unwrap();
     // Test that the metadata of a symbolic link is correct when not following it.
     assert!(symlink_path.symlink_metadata().unwrap().file_type().is_symlink());
+    assert!(symlink_path.is_symlink());
+    assert!(symlink_path.is_file()); // following the symlink
+    assert!(!path.is_symlink());
     // Check that we can follow the link.
     assert_eq!(fs::read_link(&symlink_path).unwrap(), path);
     // Removing symbolic link should succeed.
@@ -778,6 +786,7 @@ fn test_symlink() {
     // Also test directory symlinks as that makes a difference on Windows hosts.
     symlink_dir("miri_test_fs_link_dir", &symlink_path).unwrap();
     fs::read_dir(&symlink_path).unwrap();
+    assert!(symlink_path.is_symlink());
     assert!(symlink_path.is_dir());
     // Symlinks to dirs are more like files on Linux, and more like dirs on Windows.
     if cfg!(windows) {
