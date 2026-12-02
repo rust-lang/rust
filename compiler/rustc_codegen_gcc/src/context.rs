@@ -514,7 +514,7 @@ impl<'gcc, 'tcx> MiscCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
         instance: Instance<'tcx>,
         _pointer_auth_schema: Option<&PointerAuthSchema>,
     ) -> RValue<'gcc> {
-        let func_name = self.tcx.symbol_name(instance).name;
+        let func_name = self.symbol_name(instance);
 
         let func = if let Some(variable) = self.get_declared_value(func_name) {
             return variable;
@@ -567,7 +567,7 @@ impl<'gcc, 'tcx> MiscCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
                     DUMMY_SP,
                 );
 
-                let symbol_name = tcx.symbol_name(instance).name;
+                let symbol_name = self.symbol_name(instance);
                 let fn_abi = self.fn_abi_of_instance(instance, ty::List::empty());
                 self.linkage.set(FunctionType::Extern);
                 self.declare_fn(symbol_name, fn_abi)

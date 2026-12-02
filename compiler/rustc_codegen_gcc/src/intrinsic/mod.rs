@@ -520,7 +520,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
         let func = if let Some(&func) = self.intrinsic_instances.borrow().get(&instance) {
             func
         } else {
-            let sym = self.tcx.symbol_name(instance).name;
+            let sym = self.symbol_name(instance);
 
             let func = if let Some(func) = self.intrinsics.borrow().get(sym) {
                 *func
