@@ -709,7 +709,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
             // Access to command-line arguments
             "GetCommandLineW" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn() -> *_),
                     (link_name, abi, args),
@@ -1089,7 +1088,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(ret, dest)?;
             }
             "GetModuleFileNameW" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [handle, filename, size] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(winapi::HMODULE, *_, u32) -> u32),
                     (link_name, abi, args),
