@@ -857,7 +857,7 @@ mod cgroups {
         V2,
     }
 
-    /// Returns cgroup CPU quota in core-equivalents, rounded down or usize::MAX if the quota cannot
+    /// Returns cgroup CPU quota in core-equivalents, rounded up or usize::MAX if the quota cannot
     /// be determined or is not set.
     pub(super) fn quota() -> usize {
         let mut quota = usize::MAX;
@@ -906,6 +906,15 @@ mod cgroups {
         quota
     }
 
+    // Round fractional CPU quotas up so that a quota such as 1.8 CPUs permits
+    // two-way parallelism, matching the behavior of other runtime APIs.
+    // `period` must be non-zero. This formulation avoids overflowing when
+    // computing the ceiling of `limit / period`.
+    fn quota_cores(limit: usize, period: usize) -> usize {
+        let cores = limit / period;
+        if limit % period == 0 { cores } else { cores + 1 }
+    }
+
     fn quota_v2(group_path: PathBuf) -> usize {
         let mut quota = usize::MAX;
 
@@ -940,7 +949,7 @@ mod cgroups {
                     let period = raw_quota.next()?;
                     match (limit.parse::<usize>(), period.parse::<usize>()) {
                         (Ok(limit), Ok(period)) if period > 0 => {
-                            quota = quota.min(limit / period);
+                            quota = quota.min(quota_cores(limit, period));
                         }
                         _ => {}
                     }
@@ -999,7 +1008,9 @@ mod cgroups {
                 let period = parse_file("cpu.cfs_period_us");
 
                 match (limit, period) {
-                    (Some(limit), Some(period)) if period > 0 => quota = quota.min(limit / period),
+                    (Some(limit), Some(period)) if period > 0 => {
+                        quota = quota.min(quota_cores(limit, period));
+                    }
                     _ => {}
                 }
 
@@ -1012,6 +1023,32 @@ mod cgroups {
         }
 
         quota
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::quota_cores;
+
+        #[test]
+        fn quota_cores_rounds_fractional_quotas_up() {
+            assert_eq!(quota_cores(50_000, 100_000), 1);
+            assert_eq!(quota_cores(180_000, 100_000), 2);
+            assert_eq!(quota_cores(360_000, 100_000), 4);
+            assert_eq!(quota_cores(720_000, 100_000), 8);
+        }
+
+        #[test]
+        fn quota_cores_preserves_integral_quotas() {
+            assert_eq!(quota_cores(100_000, 100_000), 1);
+            assert_eq!(quota_cores(300_000, 100_000), 3);
+            assert_eq!(quota_cores(0, 100_000), 0);
+        }
+
+        #[test]
+        fn quota_cores_handles_large_values_without_overflow() {
+            assert_eq!(quota_cores(usize::MAX, 1), usize::MAX);
+            assert_eq!(quota_cores(usize::MAX, 2), usize::MAX / 2 + 1);
+        }
     }
 
     /// Scan mountinfo for cgroup v1 mountpoint with a cpu controller
