@@ -12,6 +12,7 @@ use std::env;
 use std::fs::File;
 use std::io::{self, Read, Write, stdout};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::str::FromStr;
 
 use getopts::{Matches, Options};
@@ -31,7 +32,7 @@ extern crate rustc_session;
 use rustc_session::EarlyDiagCtxt;
 use rustc_session::config::ErrorOutputType;
 
-fn main() {
+fn main() -> ExitCode {
     rustc_driver::install_ice_hook(BUG_REPORT_URL, |_| ());
 
     setup_tracing();
@@ -42,17 +43,13 @@ fn main() {
         Ok(code) => code,
         Err(e) => {
             eprintln!("{e:#}");
-            1
+            ExitCode::FAILURE
         }
     };
     // Make sure standard output is flushed before we exit.
     std::io::stdout().flush().unwrap();
 
-    // Exit with given exit code.
-    //
-    // NOTE: this immediately terminates the process without doing any cleanup,
-    // so make sure to finish all necessary cleanup before this is called.
-    std::process::exit(exit_code);
+    exit_code
 }
 
 fn setup_tracing() {
@@ -240,8 +237,7 @@ fn make_opts() -> Options {
     opts
 }
 
-// Returned i32 is an exit code
-fn execute(opts: &Options) -> Result<i32> {
+fn execute(opts: &Options) -> Result<ExitCode> {
     let early_dcx = EarlyDiagCtxt::new(ErrorOutputType::default());
     let cmdline_args = env::args().skip(1).collect::<Vec<String>>();
     // if we saw a `@path` arg, read arguments from that file and merge them with the other
@@ -254,19 +250,19 @@ fn execute(opts: &Options) -> Result<i32> {
     match determine_operation(&matches)? {
         Operation::Help(HelpOp::None) => {
             print_usage_to_stdout(opts, "");
-            Ok(0)
+            Ok(ExitCode::SUCCESS)
         }
         Operation::Help(HelpOp::Config) => {
             Config::print_docs(&mut stdout(), options.unstable_features);
-            Ok(0)
+            Ok(ExitCode::SUCCESS)
         }
         Operation::Help(HelpOp::FileLines) => {
             print_help_file_lines();
-            Ok(0)
+            Ok(ExitCode::SUCCESS)
         }
         Operation::Version => {
             print_version();
-            Ok(0)
+            Ok(ExitCode::SUCCESS)
         }
         Operation::ConfigOutputDefault { path } => {
             let toml = Config::default().all_options().to_toml()?;
@@ -276,7 +272,7 @@ fn execute(opts: &Options) -> Result<i32> {
             } else {
                 io::stdout().write_all(toml.as_bytes())?;
             }
-            Ok(0)
+            Ok(ExitCode::SUCCESS)
         }
         Operation::ConfigOutputCurrent { path } => {
             let path = match path {
@@ -291,7 +287,7 @@ fn execute(opts: &Options) -> Result<i32> {
             let toml = config.all_options().to_toml()?;
             io::stdout().write_all(toml.as_bytes())?;
 
-            Ok(0)
+            Ok(ExitCode::SUCCESS)
         }
         Operation::Stdin { input } => format_string(input, options),
         Operation::Format {
@@ -301,7 +297,7 @@ fn execute(opts: &Options) -> Result<i32> {
     }
 }
 
-fn format_string(input: String, options: GetOptsOptions) -> Result<i32> {
+fn format_string(input: String, options: GetOptsOptions) -> Result<ExitCode> {
     // try to read config from local directory
     let (mut config, _) = load_config(Some(Path::new(".")), Some(options.clone()))?;
 
@@ -347,9 +343,9 @@ fn format_string(input: String, options: GetOptsOptions) -> Result<i32> {
     format_and_emit_report(&mut session, Input::Text(input));
 
     let exit_code = if session.has_operational_errors() || session.has_parsing_errors() {
-        1
+        ExitCode::FAILURE
     } else {
-        0
+        ExitCode::SUCCESS
     };
     Ok(exit_code)
 }
@@ -358,7 +354,7 @@ fn format(
     files: Vec<PathBuf>,
     minimal_config_path: Option<String>,
     options: &GetOptsOptions,
-) -> Result<i32> {
+) -> Result<ExitCode> {
     options.verify_file_lines(&files);
     let (config, config_path) = load_config(None, Some(options.clone()))?;
 
@@ -414,9 +410,9 @@ fn format(
         || session.has_parsing_errors()
         || ((session.has_diff() || session.has_check_errors()) && options.check)
     {
-        1
+        ExitCode::FAILURE
     } else {
-        0
+        ExitCode::SUCCESS
     };
     Ok(exit_code)
 }
