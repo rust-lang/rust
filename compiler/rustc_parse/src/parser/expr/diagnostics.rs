@@ -461,11 +461,7 @@ impl<'a> Parser<'a> {
 
     /// Error for a struct literal appearing where struct literals aren't allowed, suggesting
     /// parentheses around it: `if foo == Foo { x } {` -> `if foo == (Foo { x }) {`.
-    pub(super) fn struct_literal_not_allowed_here_err(
-        &self,
-        path_span: Span,
-        lit_span: Span,
-    ) -> Diag<'a> {
+    fn struct_literal_not_allowed_here_err(&self, path_span: Span, lit_span: Span) -> Diag<'a> {
         self.dcx().create_err(diagnostics::StructLiteralNotAllowedHere {
             span: lit_span,
             sub: diagnostics::StructLiteralNotAllowedHereSugg {

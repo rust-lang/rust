@@ -1,5 +1,5 @@
 error: struct literals are not allowed here
-  --> $DIR/ambiguous-struct-literal-condition-issue-147877.rs:17:23
+  --> $DIR/struct-literals-in-invalid-places-autofixable.rs:17:23
    |
 LL |     let _ = if foo == Foo { x } { x } else { 0 };
    |                       ^^^^^^^^^
@@ -10,7 +10,7 @@ LL |     let _ = if foo == (Foo { x }) { x } else { 0 };
    |                       +         +
 
 error: struct literals are not allowed here
-  --> $DIR/ambiguous-struct-literal-condition-issue-147877.rs:24:25
+  --> $DIR/struct-literals-in-invalid-places-autofixable.rs:24:25
    |
 LL |     consume(if &foo == &Foo { x } { x } else { 0 });
    |                         ^^^^^^^^^
@@ -21,7 +21,7 @@ LL |     consume(if &foo == &(Foo { x }) { x } else { 0 });
    |                         +         +
 
 error: struct literals are not allowed here
-  --> $DIR/ambiguous-struct-literal-condition-issue-147877.rs:31:26
+  --> $DIR/struct-literals-in-invalid-places-autofixable.rs:31:26
    |
 LL |     let _ = while foo == Foo { x } {};
    |                          ^^^^^^^^^
