@@ -1142,8 +1142,10 @@ impl<'db> rustc_type_ir::inherent::Ty<DbInterner<'db>> for Ty<'db> {
         Ty::new(interner, TyKind::Alias(alias_ty))
     }
 
-    fn new_error(interner: DbInterner<'db>, guar: ErrorGuaranteed) -> Self {
-        Ty::new(interner, TyKind::Error(guar))
+    // NOTE: don't remove the `guar` param, as it will most likely be present in the `Ty::new_error`
+    // method when `Ty` gets upstreamed
+    fn new_error(interner: DbInterner<'db>, _guar: ErrorGuaranteed) -> Self {
+        interner.default_types().types.error
     }
 
     fn new_adt(
