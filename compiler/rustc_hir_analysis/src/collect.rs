@@ -381,20 +381,44 @@ impl<'tcx> ItemCtxt<'tcx> {
         &self,
         forall: &hir::TestBinderForall<'tcx>,
     ) -> TestBinderForall<'tcx> {
-        let params = forall.generics.params.iter().map(|p| p.span).collect();
-        let body = self.lower_test_binder_body(forall.body);
+        let &hir::TestBinderForall { span, generics, leaks, body, assert_on_exit } = forall;
+        let params = generics.params.iter().map(|p| p.span).collect();
+        let leaks = leaks
+            .iter()
+            .filter_map(|l| match l {
+                hir::GenericArg::Lifetime(lifetime) => Some(
+                    self.lowerer()
+                        .lower_lifetime(lifetime, RegionInferReason::RegionPredicate)
+                        .into(),
+                ),
+                hir::GenericArg::Type(ty) => {
+                    Some(self.lowerer().lower_ty(ty.as_unambig_ty()).into())
+                }
+                hir::GenericArg::Const(ct) => {
+                    self.dcx().span_err(ct.span, "leaking consts is not supported yet");
+                    None
+                }
+                hir::GenericArg::Infer(infer) => {
+                    let msg =
+                        "leaks must specify a variable from an exists or forall, not an infer";
+                    self.dcx().span_err(infer.span, msg);
+                    None
+                }
+            })
+            .collect();
+        let body = self.lower_test_binder_body(body);
         let mut type_outlives = vec![];
         let mut region_outlives = vec![];
-        for predicate in forall.generics.predicates {
+        for predicate in generics.predicates {
             self.lower_test_binder_assumptions(predicate, &mut type_outlives, &mut region_outlives);
         }
-        let assert_on_exit = forall
-            .assert_on_exit
-            .map(|assert_on_exit| self.lower_test_binder_constraint(assert_on_exit));
+        let assert_on_exit =
+            assert_on_exit.map(|assert_on_exit| self.lower_test_binder_constraint(assert_on_exit));
         TestBinderForall {
-            span: forall.span,
+            span,
             universe: None,
             params,
+            leaks,
             type_outlives,
             region_outlives,
             body,
@@ -407,9 +431,10 @@ impl<'tcx> ItemCtxt<'tcx> {
         &self,
         exists: &hir::TestBinderExists<'tcx>,
     ) -> TestBinderExists<'tcx> {
-        let params = exists.params.iter().map(|p| p.span).collect();
-        let body = self.lower_test_binder_body(exists.body);
-        TestBinderExists { span: exists.span, params, body }
+        let &hir::TestBinderExists { span, params, body } = exists;
+        let params = params.iter().map(|p| p.span).collect();
+        let body = self.lower_test_binder_body(body);
+        TestBinderExists { span, params, body }
     }
 
     fn lower_test_binder_assumptions(

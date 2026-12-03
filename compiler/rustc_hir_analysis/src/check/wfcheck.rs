@@ -3008,6 +3008,8 @@ pub(crate) struct TestBinderForall<'tcx> {
     pub universe: Option<ty::UniverseIndex>,
     pub params: Vec<Span>,
 
+    pub leaks: Vec<ty::GenericArg<'tcx>>,
+
     pub type_outlives: Vec<ty::PolyTypeOutlivesClause<'tcx>>,
     pub region_outlives: Vec<ty::RegionOutlivesClause<'tcx>>,
 

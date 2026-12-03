@@ -472,6 +472,7 @@ macro_rules! common_visitor_and_walkers {
             ThinVec<EiiImpl>,
             ThinVec<GenericBound>,
             ThinVec<Ident>,
+            ThinVec<Lifetime>,
             ThinVec<Pat>,
             ThinVec<PathSegment>,
             ThinVec<PreciseCapturingArg>,

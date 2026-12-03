@@ -19,10 +19,21 @@ LL |         T: for<'b> Trait<'b>,
 error[E0403]: the name `'a` is already used for a generic parameter in this item's generic parameters
   --> $DIR/test-infra-fails-properly.rs:122:16
    |
-LL |         forall<'a> {},
+LL |         exists<'a> {},
    |                -- first use of `'a`
-LL |         forall<'a> {},
+LL |         exists<'a> {},
    |                ^^ already used
+
+error[E0261]: use of undeclared lifetime name `'a`
+  --> $DIR/test-infra-fails-properly.rs:174:18
+   |
+LL |         'static: 'a,
+   |                  ^^ undeclared lifetime
+   |
+help: consider introducing lifetime `'a` here
+   |
+LL |     impl<'a> {
+   |         ++++
 
 error[E0658]: only lifetime parameters can be used in this context
   --> $DIR/test-infra-fails-properly.rs:48:16
@@ -155,7 +166,7 @@ error: unable to satisfy constraints because it cannot be proven
 LL |         forall<'a> {
    |         ^^^^^^
 
-error: aborting due to 19 previous errors
+error: aborting due to 20 previous errors
 
-Some errors have detailed explanations: E0403, E0658.
-For more information about an error, try `rustc --explain E0403`.
+Some errors have detailed explanations: E0261, E0403, E0658.
+For more information about an error, try `rustc --explain E0261`.
