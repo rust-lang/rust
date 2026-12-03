@@ -462,12 +462,13 @@ impl<'a, 'tcx> ObligationProcessor for FulfillProcessor<'a, 'tcx> {
                     ProcessResult::Changed(mk_pending(obligation, obligations))
                 }
                 ty::PredicateKind::Ambiguous => ProcessResult::Unchanged,
-                ty::PredicateKind::NormalizesTo(..) => {
-                    bug!("NormalizesTo is only used by the new solver")
+                ty::PredicateKind::SelectAssocCandidate(..) => {
+                    bug!("SelectAssocCandidate is only used by the new solver")
                 }
                 ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(_)) => {
                     unreachable!("unexpected higher ranked `UnstableFeature` goal")
                 }
+                ty::PredicateKind::Clause(ty::ClauseKind::CompressedTrait(_)) => unreachable!(),
             },
             Some(pred) => match pred {
                 ty::PredicateKind::Clause(ty::ClauseKind::Trait(data)) => {
@@ -533,8 +534,8 @@ impl<'a, 'tcx> ObligationProcessor for FulfillProcessor<'a, 'tcx> {
                 }
 
                 ty::PredicateKind::Ambiguous => ProcessResult::Unchanged,
-                ty::PredicateKind::NormalizesTo(..) => {
-                    bug!("NormalizesTo is only used by the new solver")
+                ty::PredicateKind::SelectAssocCandidate(..) => {
+                    bug!("SelectAssocCandidate is only used by the new solver")
                 }
                 // Compute `ConstArgHasType` above the overflow check below.
                 // This is because this is not ever a useful obligation to report
@@ -578,7 +579,9 @@ impl<'a, 'tcx> ObligationProcessor for FulfillProcessor<'a, 'tcx> {
                         }
                     };
 
-                    match infcx.at(&obligation.cause, obligation.param_env).eq(
+                    match infcx.eq_raw(
+                        &obligation.cause,
+                        obligation.param_env,
                         // Only really exercised by generic_const_exprs
                         DefineOpaqueTypes::Yes,
                         ct_ty,
@@ -728,10 +731,11 @@ impl<'a, 'tcx> ObligationProcessor for FulfillProcessor<'a, 'tcx> {
                                     ) =>
                             {
                                 if let Ok(new_obligations) = infcx
-                                    .at(&obligation.cause, obligation.param_env)
                                     // Can define opaque types as this is only reachable with
                                     // `generic_const_exprs`
-                                    .eq(
+                                    .eq_raw(
+                                        &obligation.cause,
+                                        obligation.param_env,
                                         DefineOpaqueTypes::Yes,
                                         ty::AliasTerm::from(a),
                                         ty::AliasTerm::from(b),
@@ -746,10 +750,15 @@ impl<'a, 'tcx> ObligationProcessor for FulfillProcessor<'a, 'tcx> {
                             (_, ty::ConstKind::Alias(_, _)) | (ty::ConstKind::Alias(_, _), _) => (),
                             (_, _) => {
                                 if let Ok(new_obligations) = infcx
-                                    .at(&obligation.cause, obligation.param_env)
                                     // Can define opaque types as this is only reachable with
                                     // `generic_const_exprs`
-                                    .eq(DefineOpaqueTypes::Yes, c1, c2)
+                                    .eq_raw(
+                                        &obligation.cause,
+                                        obligation.param_env,
+                                        DefineOpaqueTypes::Yes,
+                                        c1,
+                                        c2,
+                                    )
                                 {
                                     return ProcessResult::Changed(mk_pending(
                                         obligation,
@@ -789,7 +798,9 @@ impl<'a, 'tcx> ObligationProcessor for FulfillProcessor<'a, 'tcx> {
 
                     match (evaluate(c1), evaluate(c2)) {
                         (Ok(c1), Ok(c2)) => {
-                            match self.selcx.infcx.at(&obligation.cause, obligation.param_env).eq(
+                            match self.selcx.infcx.eq_raw(
+                                &obligation.cause,
+                                obligation.param_env,
                                 // Can define opaque types as this is only reachable with
                                 // `generic_const_exprs`
                                 DefineOpaqueTypes::Yes,
@@ -842,6 +853,7 @@ impl<'a, 'tcx> ObligationProcessor for FulfillProcessor<'a, 'tcx> {
                         ProcessResult::Unchanged
                     }
                 }
+                ty::PredicateKind::Clause(ty::ClauseKind::CompressedTrait(_)) => unreachable!(),
             },
         }
     }

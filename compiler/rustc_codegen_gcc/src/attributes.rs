@@ -36,10 +36,9 @@ fn recursively_inline<'gcc, 'tcx>(
     // `expect_local` ought to never fail: we should be checking a function within this codegen unit.
     let body = cx.tcx.optimized_mir(instance.def_id());
     for block in body.basic_blocks.iter() {
-        let Some(ref terminator) = block.terminator else { continue };
         // I assume that the recursive-inline issue applies only to functions, and not to drops.
         // In principle, a recursive, `#[inline(always)]` drop could(?) exist, but I don't think it does.
-        let TerminatorKind::Call { ref func, .. } = terminator.kind else { continue };
+        let TerminatorKind::Call { ref func, .. } = block.terminator.kind else { continue };
         let Some((def, _args)) = func.const_fn_def() else { continue };
         // Check if the called function is recursively inline.
         if matches!(
@@ -168,21 +167,23 @@ pub fn from_fn_attrs<'gcc, 'tcx>(
     #[cfg(not(feature = "master"))]
     let x86_interrupt = false;
 
-    let mut function_features = codegen_fn_attrs
-        .target_features
-        .iter()
-        .map(|features| features.name.as_str())
-        .flat_map(|feat| to_gcc_features(&cx.tcx.sess.target, feat).into_iter())
-        .chain(codegen_fn_attrs.instruction_set.iter().map(|x| match *x {
-            InstructionSetAttr::ArmA32 => "-thumb-mode", // FIXME(antoyo): support removing feature.
-            InstructionSetAttr::ArmT32 => "thumb-mode",
-        }))
-        .collect::<Vec<_>>();
-
     // FIXME(antoyo): cg_llvm adds global features to each function so that LTO keep them.
     // Check if GCC requires the same.
-    let mut global_features = cx.tcx.sess.global_backend_features.iter().map(|s| s.as_str());
-    function_features.extend(&mut global_features);
+    let mut function_features: Vec<&str> =
+        cx.tcx.sess.backend_target_features.iter().map(|s| s.as_str()).collect();
+
+    function_features.extend(
+        codegen_fn_attrs
+            .target_features
+            .iter()
+            .map(|features| features.name.as_str())
+            .flat_map(|feat| to_gcc_features(&cx.tcx.sess.target, feat).into_iter())
+            .chain(codegen_fn_attrs.instruction_set.iter().map(|x| match *x {
+                InstructionSetAttr::ArmA32 => "-thumb-mode", // FIXME(antoyo): support removing feature.
+                InstructionSetAttr::ArmT32 => "thumb-mode",
+            })),
+    );
+
     if x86_interrupt {
         // GCC does not preserve SSE, MMX, or x87 state in interrupt handlers and rejects
         // them whenever those instruction sets are enabled, even if the handler does not

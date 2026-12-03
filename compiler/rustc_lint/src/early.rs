@@ -76,11 +76,15 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
     }
 
     fn visit_item(&mut self, it: &'ast ast::Item) {
+        let prev = self.context.in_external_macro_item;
+        self.context.in_external_macro_item |=
+            it.span.in_external_macro(self.context.sess().source_map());
         self.with_lint_attrs(it.id, &it.attrs, |cx| {
             lint_callback!(cx, check_item, it);
             ast_visit::walk_item(cx, it);
             lint_callback!(cx, check_item_post, it);
-        })
+        });
+        self.context.in_external_macro_item = prev;
     }
 
     fn visit_foreign_item(&mut self, it: &'ast ast::ForeignItem) {
@@ -179,6 +183,11 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
     fn visit_generic_arg(&mut self, arg: &'ast ast::GenericArg) {
         lint_callback!(self, check_generic_arg, arg);
         ast_visit::walk_generic_arg(self, arg);
+    }
+
+    fn visit_generic_args(&mut self, args: &'ast ast::GenericArgs) {
+        lint_callback!(self, check_generic_args, args);
+        ast_visit::walk_generic_args(self, args);
     }
 
     fn visit_generic_param(&mut self, param: &'ast ast::GenericParam) {

@@ -2,6 +2,7 @@ use std::{assert_matches, fmt, iter};
 
 use rustc_abi::{ExternAbi, FIRST_VARIANT, FieldIdx, VariantIdx};
 use rustc_attr_ir::lang_items::LangItem;
+use rustc_data_structures::thin_vec::{ThinVec, thin_vec};
 use rustc_hir as hir;
 use rustc_hir::def_id::DefId;
 use rustc_index::{Idx, IndexVec};
@@ -122,7 +123,12 @@ fn make_shim<'tcx>(tcx: TyCtxt<'tcx>, shim: ty::ShimKind<'tcx>) -> Body<'tcx> {
                 return body;
             }
 
-            build_drop_shim(tcx, def_id, ty, ty::TypingEnv::post_analysis(tcx, def_id))
+            let ty::PseudoCanonicalInput { typing_env, value: ty } =
+                ty::TypingEnv::post_analysis_invalidating_rigid_aliases(tcx, def_id, ty);
+            // We intentionally don't normalize ty here. Any generic parameters it mentions
+            // belong to the caller, not to drop_glue, so typing_env cannot normalize its
+            // aliases. The caller normalizes the shim body in its own env instead.
+            build_drop_shim(tcx, def_id, ty.skip_normalization(), typing_env)
         }
         ty::ShimKind::ThreadLocal(..) => build_thread_local_shim(tcx, shim),
         ty::ShimKind::Clone(def_id, ty) => build_clone_shim(tcx, def_id, ty),
@@ -325,7 +331,7 @@ pub fn build_drop_shim<'tcx>(
                 ),
             ))),
         ));
-        start.terminator = Some(Terminator {
+        start.terminator = Terminator {
             source_info,
             kind: TerminatorKind::Call {
                 func: Operand::function_handle(
@@ -341,7 +347,7 @@ pub fn build_drop_shim<'tcx>(
                 call_source: CallSource::Misc,
                 fn_span: span,
             },
-        });
+        };
     } else {
         let patch = {
             let mut elaborator = DropShimElaborator {
@@ -488,7 +494,7 @@ fn build_thread_local_shim<'tcx>(tcx: TyCtxt<'tcx>, shim: ty::ShimKind<'tcx>) ->
     let source_info = SourceInfo::outermost(span);
 
     let blocks = IndexVec::from_raw(vec![BasicBlockData::new_stmts(
-        vec![Statement::new(
+        thin_vec![Statement::new(
             source_info,
             StatementKind::Assign(Box::new((
                 Place::return_place(),
@@ -574,7 +580,7 @@ impl<'tcx> CloneShimBuilder<'tcx> {
 
     fn block(
         &mut self,
-        statements: Vec<Statement<'tcx>>,
+        statements: ThinVec<Statement<'tcx>>,
         kind: TerminatorKind<'tcx>,
         is_cleanup: bool,
     ) -> BasicBlock {
@@ -604,7 +610,7 @@ impl<'tcx> CloneShimBuilder<'tcx> {
             Place::return_place(),
             Rvalue::Use(Operand::Copy(rcvr), WithRetag::Yes),
         ))));
-        self.block(vec![ret_statement], TerminatorKind::Return, false);
+        self.block(thin_vec![ret_statement], TerminatorKind::Return, false);
     }
 
     fn make_place(&mut self, mutability: Mutability, ty: Ty<'tcx>) -> Place<'tcx> {
@@ -645,7 +651,7 @@ impl<'tcx> CloneShimBuilder<'tcx> {
 
         // `let loc = Clone::clone(ref_loc);`
         self.block(
-            vec![statement],
+            thin_vec![statement],
             TerminatorKind::Call {
                 func,
                 args: [Spanned { node: Operand::Move(ref_loc), span: DUMMY_SP }].into(),
@@ -691,7 +697,7 @@ impl<'tcx> CloneShimBuilder<'tcx> {
             let next_block = self.block_index_offset(2);
             self.make_clone_call(dest_field, src_field, ity, next_block, unwind);
             self.block(
-                vec![],
+                thin_vec![],
                 TerminatorKind::Drop {
                     place: dest_field,
                     target: unwind,
@@ -704,7 +710,7 @@ impl<'tcx> CloneShimBuilder<'tcx> {
             unwind = next_unwind;
         }
         // If all clones succeed then we end up here.
-        self.block(vec![], TerminatorKind::goto(target), false);
+        self.block(thin_vec![], TerminatorKind::goto(target), false);
         unwind
     }
 
@@ -720,9 +726,9 @@ impl<'tcx> CloneShimBuilder<'tcx> {
             return;
         }
 
-        self.block(vec![], TerminatorKind::goto(self.block_index_offset(3)), false);
-        let unwind = self.block(vec![], TerminatorKind::UnwindResume, true);
-        let target = self.block(vec![], TerminatorKind::Return, false);
+        self.block(thin_vec![], TerminatorKind::goto(self.block_index_offset(3)), false);
+        let unwind = self.block(thin_vec![], TerminatorKind::UnwindResume, true);
+        let target = self.block(thin_vec![], TerminatorKind::Return, false);
 
         let _final_cleanup_block = self.clone_fields(dest, src, target, unwind, tys);
     }
@@ -734,13 +740,13 @@ impl<'tcx> CloneShimBuilder<'tcx> {
         coroutine_def_id: DefId,
         args: CoroutineArgs<TyCtxt<'tcx>>,
     ) {
-        self.block(vec![], TerminatorKind::goto(self.block_index_offset(3)), false);
-        let unwind = self.block(vec![], TerminatorKind::UnwindResume, true);
+        self.block(thin_vec![], TerminatorKind::goto(self.block_index_offset(3)), false);
+        let unwind = self.block(thin_vec![], TerminatorKind::UnwindResume, true);
         // This will get overwritten with a switch once we know the target blocks
-        let switch = self.block(vec![], TerminatorKind::Unreachable, false);
+        let switch = self.block(thin_vec![], TerminatorKind::Unreachable, false);
         let unwind = self.clone_fields(dest, src, switch, unwind, args.upvar_tys());
-        let target = self.block(vec![], TerminatorKind::Return, false);
-        let unreachable = self.block(vec![], TerminatorKind::Unreachable, false);
+        let target = self.block(thin_vec![], TerminatorKind::Return, false);
+        let unreachable = self.block(thin_vec![], TerminatorKind::Unreachable, false);
         let mut cases = Vec::with_capacity(args.state_tys(coroutine_def_id, self.tcx).count());
         for (index, state_tys) in args.state_tys(coroutine_def_id, self.tcx).enumerate() {
             let variant_index = VariantIdx::new(index);
@@ -748,7 +754,7 @@ impl<'tcx> CloneShimBuilder<'tcx> {
             let src = self.tcx.mk_place_downcast_unnamed(src, variant_index);
             let clone_block = self.block_index_offset(1);
             let start_block = self.block(
-                vec![self.make_statement(StatementKind::SetDiscriminant {
+                thin_vec![self.make_statement(StatementKind::SetDiscriminant {
                     place: Box::new(Place::return_place()),
                     variant_index,
                 })],
@@ -762,16 +768,13 @@ impl<'tcx> CloneShimBuilder<'tcx> {
         let temp = self.make_place(Mutability::Mut, discr_ty);
         let rvalue = Rvalue::Discriminant(src);
         let statement = self.make_statement(StatementKind::Assign(Box::new((temp, rvalue))));
-        match &mut self.blocks[switch] {
-            BasicBlockData { statements, terminator: Some(Terminator { kind, .. }), .. } => {
-                statements.push(statement);
-                *kind = TerminatorKind::SwitchInt {
-                    discr: Operand::Move(temp),
-                    targets: SwitchTargets::new(cases.into_iter(), unreachable),
-                };
-            }
-            BasicBlockData { terminator: None, .. } => unreachable!(),
-        }
+
+        let block = &mut self.blocks[switch];
+        block.statements.push(statement);
+        block.terminator.kind = TerminatorKind::SwitchInt {
+            discr: Operand::Move(temp),
+            targets: SwitchTargets::new(cases.into_iter(), unreachable),
+        };
     }
 }
 
@@ -863,7 +866,7 @@ fn build_call_shim<'tcx>(
         assert!(rcvr_adjustment.is_some());
         Place::from(Local::arg(0))
     };
-    let mut statements = vec![];
+    let mut statements = thin_vec![];
 
     let rcvr = rcvr_adjustment.map(|rcvr_adjustment| match rcvr_adjustment {
         Adjustment::Identity => Operand::Move(rcvr_place()),
@@ -965,7 +968,7 @@ fn build_call_shim<'tcx>(
         // BB #1 - drop for Self
         block(
             &mut blocks,
-            vec![],
+            thin_vec![],
             TerminatorKind::Drop {
                 place: rcvr_place(),
                 target: BasicBlock::new(2),
@@ -977,13 +980,13 @@ fn build_call_shim<'tcx>(
         );
     }
     // BB #1/#2 - return
-    let stmts = vec![];
+    let stmts = thin_vec![];
     block(&mut blocks, stmts, TerminatorKind::Return, false);
     if let Some(Adjustment::RefMut) = rcvr_adjustment {
         // BB #3 - drop if closure panics
         block(
             &mut blocks,
-            vec![],
+            thin_vec![],
             TerminatorKind::Drop {
                 place: rcvr_place(),
                 target: BasicBlock::new(4),
@@ -995,7 +998,7 @@ fn build_call_shim<'tcx>(
         );
 
         // BB #4 - resume
-        block(&mut blocks, vec![], TerminatorKind::UnwindResume, true);
+        block(&mut blocks, thin_vec![], TerminatorKind::UnwindResume, true);
     }
 
     let mut body =
@@ -1011,7 +1014,7 @@ fn build_call_shim<'tcx>(
 pub(super) fn build_adt_ctor(tcx: TyCtxt<'_>, ctor_id: DefId) -> Body<'_> {
     debug_assert!(tcx.is_constructor(ctor_id));
 
-    let typing_env = ty::TypingEnv::post_analysis(tcx, ctor_id);
+    let typing_env = ty::TypingEnv::post_analysis_no_rigid_aliases(tcx, ctor_id);
 
     // Normalize the sig.
     let sig = tcx
@@ -1061,7 +1064,7 @@ pub(super) fn build_adt_ctor(tcx: TyCtxt<'_>, ctor_id: DefId) -> Body<'_> {
     );
 
     let start_block = BasicBlockData::new_stmts(
-        vec![statement],
+        thin_vec![statement],
         Terminator { source_info, kind: TerminatorKind::Return },
         false,
     );
@@ -1128,7 +1131,7 @@ fn build_fn_addr_as_ptr_shim<'tcx>(
 
     let source_info = SourceInfo::outermost(span);
 
-    let mut statements = vec![];
+    let mut statements = thin_vec![];
     // FIXME: use `expose_provenance` once we figure out whether function pointers have meaningful
     // provenance.
     let raw_unit_ptr = Ty::new_imm_ptr(tcx, tcx.types.unit);
@@ -1202,7 +1205,7 @@ fn build_fn_ptr_from_ptr_shim<'tcx>(
 
     let source_info = SourceInfo::outermost(span);
 
-    let mut statements = vec![];
+    let mut statements = thin_vec![];
     let transmute_to_self =
         Rvalue::Cast(CastKind::Transmute, Operand::Move(Place::from(Local::arg(0))), self_ty);
     statements.push(Statement::new(
@@ -1307,7 +1310,7 @@ fn build_construct_coroutine_by_move_shim<'tcx>(
         source_info,
         StatementKind::Assign(Box::new((Place::return_place(), rvalue))),
     );
-    let statements = vec![stmt];
+    let statements = thin_vec![stmt];
     let start_block = BasicBlockData::new_stmts(
         statements,
         Terminator { source_info, kind: TerminatorKind::Return },

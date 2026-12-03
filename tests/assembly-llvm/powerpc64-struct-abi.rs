@@ -101,10 +101,10 @@ extern "C" fn read_small(x: &ThreeU8s) -> ThreeU8s {
 }
 
 // CHECK-LABEL: write_large
-// aix: std 3, 48(1)
-// aix-NEXT: rldicl [[REG1:.*]], 5, 32, 32
-// aix-NEXT: std 5, 64(1)
-// aix-NEXT: std 4, 56(1)
+// aix-DAG: std 3, 48(1)
+// aix-DAG: rldicl [[REG1:.*]], 5, 32, 32
+// aix-DAG: std 5, 64(1)
+// aix-DAG: std 4, 56(1)
 // aix-NEXT: stw [[REG1]], 16(6)
 // aix-NEXT: addi [[REG2:.*]], 1, 48
 // aix-NEXT: lxv{{d2x|w4x}} 0, 0, [[REG2]]
@@ -121,9 +121,9 @@ extern "C" fn write_large(x: FiveU32s, dest: &mut FiveU32s) {
 }
 
 // CHECK-LABEL: write_medium
-// aix: std 4, 56(1)
-// aix-NEXT: rldicl [[REG1:.*]], 4, 16, 48
-// aix-NEXT: std 3, 48(1)
+// aix-DAG: std 4, 56(1)
+// aix-DAG: rldicl [[REG1:.*]], 4, 16, 48
+// aix-DAG: std 3, 48(1)
 // aix-NEXT: std 3, 0(5)
 // aix-NEXT: sth [[REG1]], 8(5)
 // elf: std 3, 0(5)

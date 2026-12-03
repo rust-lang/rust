@@ -2740,7 +2740,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             self.tcx.def_path_str(variant.def_id)
                         ));
                         // FIXME #56861: DRYer prelude filtering
-                        if let Some(path) = variant_path.strip_prefix("std::prelude::")
+                        if let Some(path) = variant_path
+                            .strip_prefix("std::prelude::")
+                            .or_else(|| variant_path.strip_prefix("core::prelude::"))
                             && let Some((_, path)) = path.split_once("::")
                         {
                             return Some((path.to_string(), variant.ctor_kind(), sole_field.name, note_about_variant_field_privacy));
@@ -3927,7 +3929,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         rhs_expr: &'tcx hir::Expr<'tcx>,
         lhs_expr: &'tcx hir::Expr<'tcx>,
     ) {
-        if let Some(partial_eq_def_id) = self.infcx.tcx.lang_items().eq_trait()
+        if let Some(partial_eq_def_id) = self.infcx.tcx.lang_items().partial_eq_trait()
             && self
                 .infcx
                 .type_implements_trait(partial_eq_def_id, [rhs_ty, lhs_ty], self.param_env)

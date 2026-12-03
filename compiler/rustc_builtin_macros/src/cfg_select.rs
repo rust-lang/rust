@@ -29,11 +29,7 @@ fn tts_to_mac_result<'cx, 'sess>(
     tts: TokenStream,
     span: Span,
 ) -> Box<dyn MacResult + 'cx> {
-    match ExpandResult::from_tts(ecx, tts, site_span, span, Ident::with_dummy_span(sym::cfg_select))
-    {
-        ExpandResult::Ready(x) => x,
-        _ => unreachable!("from_tts always returns Ready"),
-    }
+    ExpandResult::from_tts(ecx, tts, site_span, span, Ident::with_dummy_span(sym::cfg_select))
 }
 
 macro_rules! forward_to_parser_any_macro {
@@ -146,7 +142,11 @@ pub(super) fn expand_cfg_select<'cx>(
                     DummyResult::any(sp, guar)
                 }
             }
-            Err(guar) => DummyResult::any(sp, guar),
+            Err(guar) => {
+                // `parse_cfg_select` never does attribute parsing with `ShouldEmit::Nothing { no_bug: true }`, so this is safe to call
+                let guar = guar.unwrap();
+                DummyResult::any(sp, guar)
+            }
         },
     )
 }

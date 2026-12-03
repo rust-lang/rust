@@ -870,7 +870,8 @@ pub fn codegen_crate<
             }
             CguReuse::PreLto => {
                 submit_pre_lto_module_to_llvm(
-                    tcx,
+                    tcx.sess,
+                    tcx.incr_comp_session.unwrap(),
                     &ongoing_codegen.coordinator,
                     CachedModuleCodegen {
                         name: cgu.name().to_string(),
@@ -1062,7 +1063,7 @@ impl CrateInfo {
         let n_crates = crates.len();
         let mut info = CrateInfo {
             target_cpu,
-            target_features: tcx.sess.global_backend_features.clone(),
+            backend_target_features: tcx.sess.backend_target_features.clone(),
             crate_types,
             exported_symbols,
             linked_symbols,

@@ -19,7 +19,8 @@ use rustc_errors::{DiagCtxt, DiagCtxtHandle, Level};
 use rustc_fs_util::{link_or_copy, path_to_c_string};
 use rustc_middle::ty::TyCtxt;
 use rustc_session::Session;
-use rustc_session::config::{self, Lto, OutputType, Passes, SplitDwarfKind, SwitchWithOptPath};
+use rustc_session::config::{self, Lto, Passes, SplitDwarfKind, SwitchWithOptPath};
+use rustc_session::output::OutputType;
 use rustc_span::{BytePos, DUMMY_SP, InnerSpan, Pos, RemapPathScopeComponents};
 use rustc_target::spec::{CodeModel, FloatAbi, RelocModel, SanitizerSet, SplitDebuginfo, TlsModel};
 use tracing::{debug, trace};
@@ -197,11 +198,11 @@ pub(crate) fn target_machine_factory(
 
     let code_model = to_llvm_code_model(sess.code_model());
 
-    let singlethread = sess.target.singlethread(&sess.internal_target_features);
+    let singlethread = sess.target.singlethread(&sess.rust_target_features);
 
     let triple = SmallCStr::new(&llvm_util::llvm_target(sess));
     let cpu = SmallCStr::new(llvm_util::target_cpu(sess));
-    let features = CString::new(sess.global_backend_features.join(",")).unwrap();
+    let features = CString::new(sess.backend_target_features.join(",")).unwrap();
     let abi = SmallCStr::new(sess.target.llvm_abiname.desc());
     let trap_unreachable =
         sess.opts.unstable_opts.trap_unreachable.unwrap_or(sess.target.trap_unreachable);
@@ -664,7 +665,7 @@ pub(crate) unsafe fn llvm_optimize<'ll>(
         cx: &SimpleCx<'ll>,
         old_fn: llvm::Value<'ll>,
     ) -> Option<llvm::Value<'ll>> {
-        let old_fn_ty = cx.get_type_of_global(old_fn);
+        let old_fn_ty = cx.get_type_of_function_global(old_fn);
         let old_param_types = cx.func_params_types(old_fn_ty);
         let old_param_count = old_param_types.len();
         if old_param_count == 0 {
@@ -1076,6 +1077,13 @@ pub(crate) fn codegen(
                 .unwrap_or_else(|()| llvm_err(dcx, LlvmError::WriteIr { path: &out }));
         }
 
+        // Lower llvm.type.checked.load into standard loads.
+        //
+        // Rustc emits checked loads when using `-Zvirtual-function-elimination`.
+        // This flag implies fat LTO, but for non-LTO compilations (e.g. building
+        // an rlib, or when passing --emit=asm) the checked loads are not supported.
+        unsafe { llvm::LLVMRustRunFatLtoCleanup(llmod) };
+
         if config.emit_asm {
             let _timer =
                 prof.generic_activity_with_arg("LLVM_module_codegen_emit_asm", &*module.name);
@@ -1138,7 +1146,7 @@ pub(crate) fn codegen(
 
             EmitObj::Bitcode => {
                 debug!("copying bitcode {:?} to obj {:?}", bc_out, obj_out);
-                if let Err(err) = link_or_copy(&bc_out, &obj_out) {
+                if let Err(err) = link_or_copy(&bc_out, &obj_out, true /* allow_overwrite */) {
                     dcx.emit_err(CopyBitcode { err });
                 }
 

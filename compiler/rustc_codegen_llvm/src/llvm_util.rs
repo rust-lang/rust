@@ -10,7 +10,7 @@ use libc::c_int;
 use rustc_abi::Endian;
 use rustc_codegen_ssa::back::versioned_llvm_target;
 use rustc_codegen_ssa::base::wants_wasm_eh;
-use rustc_codegen_ssa::target_features::internal_target_features;
+use rustc_codegen_ssa::target_features::rust_target_features;
 use rustc_codegen_ssa::{TargetConfig, target_features};
 use rustc_data_structures::fx::FxHashSet;
 use rustc_data_structures::small_c_str::SmallCStr;
@@ -138,6 +138,32 @@ unsafe fn configure_llvm(sess: &EarlySession) {
 
         // Use non-zero `import-instr-limit` multiplier for cold callsites.
         add("-import-cold-multiplier=0.1", false);
+
+        // LLVM has an "auto-upgrade" mechanism: newer LLVM versions can handle bitcode (needed for
+        // LTO) produced by older LLVM versions. If debuginfo is present in the bitcode, the
+        // debuginfo part of this mechanism (`UpgradeDebugInfo`) will run `verifyModule`, an
+        // expensive check which (oddly enough) verifies all parts of the bitcode. On verification
+        // failure, LLVM will warn in some cases and abort in others.
+        //
+        // The following flag tells LLVM to skip the debuginfo-triggered bitcode verification step.
+        // This is ok for Rust because rlibs involved in Rust compilation will always be produced
+        // by the same LLVM version. (Except possibly in very strange scenarios, such as mixing
+        // rlibs from different builds of the same rustc version linked against different LLVMs,
+        // and that would only cause problems if those different LLVMs used different debuginfo
+        // formats.)
+        //
+        // This is a small compile-time win for (non-default) release + debuginfo configurations.
+        // The protection against malformed bitcode is also eliminated in that configuration, but
+        // since the bitcode verifier doesn't run in other, more common configurations, this hardly
+        // matters.
+        //
+        // Note that Rust was a motivating example in the design of this flag. See
+        // https://reviews.llvm.org/D143229.
+        if get_version() >= (24, 0, 0) {
+            add("-auto-upgrade-debug-info=false", false);
+        } else {
+            add("-disable-auto-upgrade-debug-info", false);
+        }
 
         if sess.print_llvm_stats() || sess.print_llvm_stats_json().is_some() {
             add("-stats", false);
@@ -269,6 +295,7 @@ pub(crate) fn to_llvm_features<'a>(target: &Target, s: &'a str) -> Option<LLVMFe
             s => Some(LLVMFeature::new(s)),
         },
         Arch::Nvptx64 => match s {
+            "ptx91" | "ptx92" | "ptx93" if major < 23 => None,
             "sm_101" if major >= 24 => Some(LLVMFeature::new("sm_110")),
             "sm_101a" if major >= 24 => Some(LLVMFeature::new("sm_110a")),
             "sm_101f" if major >= 24 => Some(LLVMFeature::new("sm_110f")),
@@ -316,21 +343,51 @@ pub(crate) fn to_llvm_features<'a>(target: &Target, s: &'a str) -> Option<LLVMFe
     }
 }
 
+/// Extends the given list of target features with the LLVM target features that correspond
+/// to the given Rust target feature.
+/// This is written in curried style (returning a closure) so that it can be easily used with
+/// `target_spec_to_backend_features` and `flag_to_backend_features`.
+pub(crate) fn extend_with_llvm_features_for_rust_feature(
+    sess: &EarlySession,
+    llvm_features: &mut Vec<String>,
+) -> impl FnMut(/* rust_feature */ &str, /* enable */ bool) {
+    |rust_feature, enable| {
+        let enable_disable = if enable { '+' } else { '-' };
+        // We run through `to_llvm_features` when
+        // passing requests down to LLVM. This means that all in-language
+        // features also work on the command line instead of having two
+        // different names when the LLVM name and the Rust name differ.
+        let Some(llvm_feature) = to_llvm_features(&sess.target, rust_feature) else { return };
+
+        // Add the feature itself.
+        llvm_features.push(format!("{}{}", enable_disable, llvm_feature.llvm_feature_name));
+        // Add its dependencies.
+        llvm_features.extend(llvm_feature.dependencies.into_iter().filter_map(move |feat| match (
+            enable, feat,
+        ) {
+            (_, TargetFeatureFoldStrength::Both(f))
+            | (true, TargetFeatureFoldStrength::EnableOnly(f)) => {
+                Some(format!("{enable_disable}{f}"))
+            }
+            _ => None,
+        }));
+    }
+}
+
 /// Used to generate cfg variables and apply features.
 /// Must express features in the way Rust understands them.
 ///
 /// We do not have to worry about RUSTC_SPECIFIC_FEATURES here, those are handled outside codegen.
-pub(crate) fn target_config(sess: &EarlySession) -> TargetConfig {
+pub(crate) fn target_config(sess: &EarlySession, global_llvm_features: &[String]) -> TargetConfig {
     require_inited();
-    let target_features = global_llvm_features(sess, /* for_cfg */ true);
 
     let triple = SmallCStr::new(&llvm_target(sess));
     let cpu = SmallCStr::new(target_cpu(sess));
-    let features = CString::new(target_features.join(",")).unwrap();
+    let features = CString::new(global_llvm_features.join(",")).unwrap();
     let mc_subtarget_info = OwnedMCSubtargetInfo::new(&triple, &cpu, &features)
         .unwrap_or_else(|err| llvm_err(sess.dcx(), err));
 
-    let internal_target_features = internal_target_features(
+    let rust_target_features = rust_target_features(
         sess,
         |feature| {
             to_llvm_features(&sess.target, feature)
@@ -338,17 +395,15 @@ pub(crate) fn target_config(sess: &EarlySession) -> TargetConfig {
                 .unwrap_or_default()
         },
         |feature| {
-            // This closure determines whether the target CPU has the feature according to LLVM. We
-            // do *not* consider the `-Ctarget-feature`s here (that's why we passed `for_cfg: true`
-            // to `global_llvm_features` above) because that will be handled later in
-            // `internal_target_features`.
+            // Determine whether the target CPU has the feature according to LLVM. We do *not*
+            // consider `-Ctarget-features` here, `rust_target_features` handles those itself.
             to_llvm_features(&sess.target, feature)
                 .is_some_and(|feat| mc_subtarget_info.has_features(feat))
         },
     );
 
     let mut cfg = TargetConfig {
-        internal_target_features,
+        rust_target_features,
         has_reliable_f16: true,
         has_reliable_f16_math: true,
         has_reliable_f16b: true,
@@ -415,7 +470,7 @@ fn update_target_reliable_float_cfg(target: &Target, cfg: &mut TargetConfig) {
         // AIX does not support f128.
         (Arch::PowerPC64, Os::Aix) => false,
         // ABI bugs on BE without +vsx <https://github.com/rust-lang/rust/issues/125109>.
-        (Arch::PowerPC64, _) => cfg.internal_target_features.contains(&sym::vsx),
+        (Arch::PowerPC64, _) => cfg.rust_target_features.contains(&sym::vsx),
         // MinGW ABI bugs <https://gcc.gnu.org/bugzilla/show_bug.cgi?id=115054> (fixed in llvm23)
         (Arch::X86_64, Os::Windows)
             if *target_env == Env::Gnu && *target_abi != CfgAbi::Llvm && major < 23 =>
@@ -577,7 +632,7 @@ fn print_target_features(sess: &Session, tm: &llvm::TargetMachine, out: &mut Str
     let mut known_llvm_target_features = FxHashSet::<&'static str>::default();
     let mut rustc_target_features = sess
         .target
-        .rust_target_features()
+        .existing_rust_target_features()
         .iter()
         .filter_map(|(feature, gate, _implied)| {
             if !gate.in_cfg() {
@@ -683,23 +738,33 @@ fn llvm_features_by_flags(sess: &EarlySession, features: &mut Vec<String>) {
     }
 }
 
-/// The list of LLVM features computed from CLI flags (`-Ctarget-cpu`, `-Ctarget-feature`,
-/// `--target` and similar).
-///
-/// If `for_cfg` is `true` then we are assembling the feature list for the purpose of populating
-/// [`rustc_codegen_ssa::TargetConfig`] based on what LLVM actually enables in this configuration.
-/// `-Ctarget-feature` should be ignored in that case since it is already processed separately.
-pub(crate) fn global_llvm_features(sess: &EarlySession, for_cfg: bool) -> Vec<String> {
+/// The list of LLVM features computed from the target itself as well as from `-Ctarget-cpu` and
+/// `-Zllvm-target-feature` and from `-C` flags that under the hood are mapped to target features in
+/// LLVM. Does NOT include the features in `-Ctarget-feature`!
+pub(crate) fn base_llvm_features(sess: &EarlySession) -> Vec<String> {
     // Features that come earlier are overridden by conflicting features later in the string.
-    // Typically we'll want more explicit settings to override the implicit ones, so:
+    // Typically we'll want more explicit settings to override the implicit ones, so we process
+    // features in the following order:
     //
     // * Features from -Ctarget-cpu=*; are overridden by [^1]
     // * Features implied by --target; are overridden by
+    // * Features from -Zllvm-target-feature; are overridden by
+    // [this function is done here, the rest happens elsewhere]
     // * Features from -Ctarget-feature; are overridden by
-    // * function specific features.
+    // * function specific features
     //
     // [^1]: target-cpu=native is handled here, other target-cpu values are handled implicitly
     // through LLVM TargetMachine implementation.
+    //
+    // The reason this function stops before -Ctarget-feature is because for -Ctarget-feature we do
+    // *not* want backend-side implications to apply, only implications that we explicitly configure
+    // for Rust target features. The Rust session (for `cfg(target_feature)`) and the backend
+    // therefore start with the target features computed here, and then add -Ctarget-feature and
+    // function-specific features themselves. To ensure both are consistent in terms of which
+    // features end up being enabled, it is therefore necessary to do those two after everything
+    // else. (It is worth mentioning that the target features implied by --target are also Rust
+    // target features but for those, we *do* let the backend add its own implications before
+    // computing `cfg(target_feature)`).
     //
     // FIXME(nagisa): it isn't clear what's the best interaction between features implied by
     // `-Ctarget-cpu` and `--target` are. On one hand, you'd expect CLI arguments to always
@@ -742,42 +807,15 @@ pub(crate) fn global_llvm_features(sess: &EarlySession, for_cfg: bool) -> Vec<St
         Some(_) | None => {}
     };
 
-    let mut extend_backend_features = |feature: &str, enable: bool| {
-        let enable_disable = if enable { '+' } else { '-' };
-        // We run through `to_llvm_features` when
-        // passing requests down to LLVM. This means that all in-language
-        // features also work on the command line instead of having two
-        // different names when the LLVM name and the Rust name differ.
-        let Some(llvm_feature) = to_llvm_features(&sess.target, feature) else { return };
-
-        features.extend(
-            std::iter::once(format!("{}{}", enable_disable, llvm_feature.llvm_feature_name)).chain(
-                llvm_feature.dependencies.into_iter().filter_map(move |feat| {
-                    match (enable, feat) {
-                        (_, TargetFeatureFoldStrength::Both(f))
-                        | (true, TargetFeatureFoldStrength::EnableOnly(f)) => {
-                            Some(format!("{enable_disable}{f}"))
-                        }
-                        _ => None,
-                    }
-                }),
-            ),
-        );
-    };
-
     // Features implied by an implicit or explicit `--target`.
-    target_features::target_spec_to_backend_features(sess, &mut extend_backend_features);
-
-    // -Ctarget-features. Skipped for `cfg` as there we parse -Ctarget-features directly instead of
-    // going via an LLVM target machine (which avoids accidentally picking up LLVM-level target
-    // feature implications that we do not want).
-    if !for_cfg {
-        target_features::flag_to_backend_features(sess, extend_backend_features);
-    }
+    target_features::target_spec_to_backend_features(
+        sess,
+        extend_with_llvm_features_for_rust_feature(sess, &mut features),
+    );
 
     // `-C` flags that map to LLVM target features.
     // We need to include them even with `only_base_features` as this is used to populate
-    // `sess.internal_target_features` where we very much want them to be present (e.g. the inline
+    // `sess.rust_target_features` where we very much want them to be present (e.g. the inline
     // asm logic uses that to check which registers may be used).
     llvm_features_by_flags(sess, &mut features);
 
@@ -791,10 +829,8 @@ pub(crate) fn global_llvm_features(sess: &EarlySession, for_cfg: bool) -> Vec<St
             features.push(feature.to_owned());
         } else {
             // LLVM seems to silently ignore entries without leading `+`/`-`. Let's emit a warning
-            // to avoid confusion. But only emit this warning once, under `for_cfg`.
-            if for_cfg {
-                sess.dcx().emit_warn(diagnostics::UnknownLlvmTargetFeaturePrefix { feature });
-            }
+            // to avoid confusion.
+            sess.dcx().emit_warn(diagnostics::UnknownLlvmTargetFeaturePrefix { feature });
         }
     }
 

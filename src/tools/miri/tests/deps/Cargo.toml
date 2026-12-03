@@ -28,11 +28,16 @@ futures = { version = "0.3.0", default-features = false, features = ["alloc", "a
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_System_Threading",
+    "Win32_System_Performance",
     "Win32_Storage_FileSystem",
     "Win32_Security",
+    "Win32_Security_Cryptography",
     "Win32_System_IO",
     "Wdk_Storage_FileSystem",
 ] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+mach2 = "0.7"
 
 # Make sure we are not part of the rustc workspace.
 [workspace]

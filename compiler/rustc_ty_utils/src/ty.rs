@@ -199,14 +199,12 @@ fn param_env(tcx: TyCtxt<'_>, def_id: DefId) -> ty::ParamEnv<'_> {
 
     let local_did = def_id.as_local().unwrap_or(CRATE_DEF_ID);
 
-    let unnormalized_env = ty::ParamEnv::new(tcx, clauses);
-
     let cause = traits::ObligationCause::misc(tcx.def_span(def_id), local_did);
-    traits::normalize_param_env_or_error(tcx, unnormalized_env, cause)
+    traits::normalize_param_env_or_error(tcx, clauses, cause)
 }
 
 /// Walk through a function type, gathering all RPITITs and installing a
-/// `NormalizesTo(Projection(RPITIT) -> Opaque(RPITIT))` predicate into the
+/// `SelectAssocCandidate(Projection(RPITIT) -> Opaque(RPITIT))` predicate into the
 /// predicates list. This allows us to observe that an RPITIT projects to
 /// its corresponding opaque within the body of a default-body trait method.
 struct ImplTraitInTraitFinder<'a, 'tcx> {

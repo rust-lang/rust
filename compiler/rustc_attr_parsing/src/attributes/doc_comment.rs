@@ -9,9 +9,8 @@ use rustc_lint_defs::LintId;
 use rustc_lint_defs::builtin::UNUSED_DOC_COMMENTS;
 use rustc_span::Span;
 
-use crate::attributes::prelude::{Allow, Error};
+use crate::attributes::prelude::{Allow, Warn};
 use crate::diagnostics::{BuiltinUnusedDocComment, BuiltinUnusedDocCommentSub};
-use crate::target_checking::Policy::AllowSilent;
 use crate::target_checking::{AllowedResult, AllowedTargets};
 use crate::{AttributeParser, EmitAttribute, ShouldEmit};
 
@@ -23,7 +22,7 @@ pub(crate) fn target_check_doc_comment(
     emit_lint: &mut impl FnMut(LintId, MultiSpan, EmitAttribute),
     has_target_checked_doc_comment: &mut bool,
 ) {
-    if matches!(parser.should_emit, ShouldEmit::Nothing) {
+    if matches!(parser.should_emit, ShouldEmit::Nothing { .. }) {
         return;
     }
     if mem::replace(has_target_checked_doc_comment, true) {
@@ -47,51 +46,75 @@ pub(crate) fn target_check_doc_comment(
         if attr.span.ctxt() == target_span.ctxt() { target_span.shrink_to_lo() } else { attr.span };
 
     let attr_span = attr.span;
-    emit_lint(
-        LintId::of(UNUSED_DOC_COMMENTS),
-        attr_span.into(),
-        EmitAttribute(Box::new(move |dcx, level, _| {
-            BuiltinUnusedDocComment { sub, target: target.plural_name(), label: attr_span, context }
-                .into_diag(dcx, level)
-        })),
-    );
+
+    let diag =
+        BuiltinUnusedDocComment { sub, target: target.plural_name(), label: attr_span, context };
+    match res {
+        AllowedResult::Allowed => unreachable!("checked above"),
+        AllowedResult::Warn => {
+            emit_lint(
+                LintId::of(UNUSED_DOC_COMMENTS),
+                attr_span.into(),
+                EmitAttribute(Box::new(move |dcx, level, _| diag.into_diag(dcx, level))),
+            );
+        }
+        AllowedResult::Error => {
+            parser.dcx().emit_err(diag);
+        }
+    }
 }
 
 /// This set of targets is used both for the `doc` attribute and doc comments.
 pub(crate) const DOC_TARGETS: AllowedTargets<'static> = {
-    AllowedTargets::AllowListWarnRest(&[
-        Allow(Target::Use),
-        Allow(Target::Static),
-        Allow(Target::Const),
-        Allow(Target::Fn),
-        Allow(Target::Mod),
-        Allow(Target::Enum),
-        Allow(Target::Variant),
-        Allow(Target::Struct),
-        Allow(Target::Field),
-        Allow(Target::Union),
-        Allow(Target::Trait),
-        Allow(Target::TraitAlias),
-        Allow(Target::TyAlias),
+    AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
         Allow(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-        Allow(Target::AssocConst(AssocCtxt::Trait)),
         Allow(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
+        Allow(Target::AssocConst(AssocCtxt::Trait)),
+        Allow(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
+        Allow(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
+        Allow(Target::AssocTy(AssocCtxt::Trait)),
+        Allow(Target::Const),
+        Allow(Target::Crate),
+        Allow(Target::Enum),
+        Allow(Target::ExternCrate),
+        Allow(Target::Field),
+        Allow(Target::Fn),
+        Allow(Target::ForeignFn),
+        Allow(Target::ForeignStatic),
+        Allow(Target::ForeignTy),
+        Allow(Target::Impl { of_trait: false }),
+        Allow(Target::Impl { of_trait: true }),
+        Allow(Target::MacroDef),
         Allow(Target::Method(MethodKind::Inherent)),
         Allow(Target::Method(MethodKind::Trait { body: false })),
         Allow(Target::Method(MethodKind::Trait { body: true })),
         Allow(Target::Method(MethodKind::TraitImpl)),
-        Allow(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
-        Allow(Target::AssocTy(AssocCtxt::Trait)),
-        Allow(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
-        Allow(Target::ForeignFn),
-        Allow(Target::ForeignStatic),
-        Allow(Target::ForeignTy),
-        Allow(Target::MacroDef),
-        Allow(Target::Crate),
-        Allow(Target::ExternCrate),
-        Allow(Target::Impl { of_trait: false }),
-        Allow(Target::Impl { of_trait: true }),
-        AllowSilent(Target::WherePredicate), // Error, checked elsewhere
-        Error(Target::Param),
+        Allow(Target::Mod),
+        Allow(Target::Static),
+        Allow(Target::Struct),
+        Allow(Target::Trait),
+        Allow(Target::TraitAlias),
+        Allow(Target::TyAlias),
+        Allow(Target::Union),
+        Allow(Target::Use),
+        Allow(Target::Variant),
+        Warn(Target::Arm),
+        Warn(Target::Break),
+        Warn(Target::Closure),
+        Warn(Target::ConstParam),
+        Warn(Target::ExprField),
+        Warn(Target::Expression),
+        Warn(Target::ForLoop),
+        Warn(Target::ForeignMod),
+        Warn(Target::GlobalAsm),
+        Warn(Target::LifetimeParam),
+        Warn(Target::Loop),
+        Warn(Target::MacroCall),
+        Warn(Target::PatField),
+        Warn(Target::Statement),
+        Warn(Target::TypeParam),
+        Warn(Target::While),
+        // tidy-alphabetical-end
     ])
 };

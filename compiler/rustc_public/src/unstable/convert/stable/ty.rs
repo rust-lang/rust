@@ -759,7 +759,7 @@ impl<'tcx> Stable<'tcx> for ty::PredicateKind<'tcx> {
                 crate::ty::PredicateKind::ConstEquate(a.stable(tables, cx), b.stable(tables, cx))
             }
             PredicateKind::Ambiguous => crate::ty::PredicateKind::Ambiguous,
-            PredicateKind::NormalizesTo(_pred) => unimplemented!(),
+            PredicateKind::SelectAssocCandidate(_pred) => unimplemented!(),
         }
     }
 }
@@ -799,6 +799,9 @@ impl<'tcx> Stable<'tcx> for ty::ClauseKind<'tcx> {
             }
             ClauseKind::ConstEvaluatable(const_) => {
                 crate::ty::ClauseKind::ConstEvaluatable(const_.stable(tables, cx))
+            }
+            ClauseKind::CompressedTrait(_) => {
+                unreachable!()
             }
             ClauseKind::HostEffect(..) => {
                 unimplemented!()

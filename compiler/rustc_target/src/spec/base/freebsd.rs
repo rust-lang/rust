@@ -12,6 +12,6 @@ pub(crate) fn opts() -> TargetOptions {
         has_thread_local: true,
         abi_return_struct_as_int: true,
         default_dwarf_version: 2,
-        ..Default::default()
+        ..
     }
 }

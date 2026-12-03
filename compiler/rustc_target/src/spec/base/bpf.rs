@@ -42,6 +42,6 @@ pub(crate) fn opts(endian: Endian) -> TargetOptions {
             ("v3".into(), (8, 0)),
             ("generic".into(), (8, 0)), // generic == v3
         ]),
-        ..Default::default()
+        ..
     }
 }

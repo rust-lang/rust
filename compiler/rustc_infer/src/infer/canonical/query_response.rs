@@ -143,12 +143,12 @@ impl<'tcx> InferCtxt<'tcx> {
             TraitErrors::NoErrors => Certainty::Proven,
         };
 
-        let region_obligations = self.take_registered_region_obligations();
+        let type_outlives_constraints = self.take_registered_type_outlives_constraints();
         let region_assumptions = self.take_registered_region_assumptions();
-        debug!(?region_obligations);
+        debug!(?type_outlives_constraints);
         let region_constraints = self.with_region_constraints(|region_constraints| {
             make_query_region_constraints(
-                region_obligations,
+                type_outlives_constraints,
                 region_constraints,
                 region_assumptions,
             )
@@ -262,7 +262,7 @@ impl<'tcx> InferCtxt<'tcx> {
         original_values: &OriginalQueryValues<'tcx>,
         query_response: &Canonical<'tcx, QueryResponse<'tcx, R>>,
         output_query_region_constraints: &mut QueryRegionConstraints<'tcx>,
-    ) -> InferResult<'tcx, R>
+    ) -> InferResult<'tcx, (R, Certainty)>
     where
         R: Debug + TypeFoldable<TyCtxt<'tcx>>,
     {
@@ -304,16 +304,14 @@ impl<'tcx> InferCtxt<'tcx> {
 
                 (GenericArgKind::Type(v1), GenericArgKind::Type(v2)) => {
                     obligations.extend(
-                        self.at(&cause, param_env)
-                            .eq(DefineOpaqueTypes::Yes, v1, v2)?
+                        self.eq_raw(&cause, param_env, DefineOpaqueTypes::Yes, v1, v2)?
                             .into_obligations(),
                     );
                 }
 
                 (GenericArgKind::Const(v1), GenericArgKind::Const(v2)) => {
                     obligations.extend(
-                        self.at(&cause, param_env)
-                            .eq(DefineOpaqueTypes::Yes, v1, v2)?
+                        self.eq_raw(&cause, param_env, DefineOpaqueTypes::Yes, v1, v2)?
                             .into_obligations(),
                     );
                 }
@@ -324,9 +322,17 @@ impl<'tcx> InferCtxt<'tcx> {
             }
         }
 
+        let QueryResponse {
+            var_values: _,
+            ref region_constraints,
+            certainty,
+            opaque_types: _,
+            ref value,
+        } = query_response.value;
+
         // ...also include the other query region constraints from the query.
         output_query_region_constraints.constraints.extend(
-            query_response.value.region_constraints.constraints.iter().filter_map(|&r_c| {
+            region_constraints.constraints.iter().filter_map(|&r_c| {
                 let r_c = instantiate_value(self.tcx, &result_args, r_c);
 
                 // Screen out `'a: 'a` or `'a == 'a` cases.
@@ -338,18 +344,15 @@ impl<'tcx> InferCtxt<'tcx> {
         // at once, rather than calling `instantiate_value` repeatedly which may
         // create more universes.
         output_query_region_constraints.assumptions.extend(
-            query_response
-                .value
-                .region_constraints
+            region_constraints
                 .assumptions
                 .iter()
                 .map(|&r_c| instantiate_value(self.tcx, &result_args, r_c)),
         );
 
-        let user_result: R =
-            query_response.instantiate_projected(self.tcx, &result_args, |q_r| q_r.value.clone());
+        let user_result: R = instantiate_value(self.tcx, &result_args, value.clone());
 
-        Ok(InferOk { value: user_result, obligations })
+        Ok(InferOk { value: (user_result, certainty), obligations })
     }
 
     /// Given the original values and the (canonicalized) result from
@@ -526,13 +529,14 @@ impl<'tcx> InferCtxt<'tcx> {
             // variable that got constrained to the opaque type itself. In that case we want to equate
             // the generic args of the opaque with the generic params of its hidden type version.
             obligations.extend(
-                self.at(cause, param_env)
-                    .eq(
-                        DefineOpaqueTypes::Yes,
-                        Ty::new_opaque(self.tcx, ty::IsRigid::No, a.def_id.to_def_id(), a.args),
-                        b,
-                    )?
-                    .obligations,
+                self.eq_raw(
+                    cause,
+                    param_env,
+                    DefineOpaqueTypes::Yes,
+                    Ty::new_opaque(self.tcx, ty::IsRigid::No, a.def_id.to_def_id(), a.args),
+                    b,
+                )?
+                .obligations,
             );
         }
 
@@ -585,8 +589,7 @@ impl<'tcx> InferCtxt<'tcx> {
             match (value1.kind(), value2.kind()) {
                 (GenericArgKind::Type(v1), GenericArgKind::Type(v2)) => {
                     obligations.extend(
-                        self.at(cause, param_env)
-                            .eq(DefineOpaqueTypes::Yes, v1, v2)?
+                        self.eq_raw(cause, param_env, DefineOpaqueTypes::Yes, v1, v2)?
                             .into_obligations(),
                     );
                 }
@@ -604,7 +607,7 @@ impl<'tcx> InferCtxt<'tcx> {
                     );
                 }
                 (GenericArgKind::Const(v1), GenericArgKind::Const(v2)) => {
-                    let ok = self.at(cause, param_env).eq(DefineOpaqueTypes::Yes, v1, v2)?;
+                    let ok = self.eq_raw(cause, param_env, DefineOpaqueTypes::Yes, v1, v2)?;
                     obligations.extend(ok.into_obligations());
                 }
                 _ => {
@@ -616,10 +619,10 @@ impl<'tcx> InferCtxt<'tcx> {
     }
 }
 
-/// Given the region obligations and constraints scraped from the infcx,
+/// Given the type outlives constraints and region constraints scraped from the infcx,
 /// creates query region constraints.
 pub fn make_query_region_constraints<'tcx>(
-    outlives_obligations: Vec<TypeOutlivesConstraint<'tcx>>,
+    type_outlives_constraints: Vec<TypeOutlivesConstraint<'tcx>>,
     region_constraints: &RegionConstraintData<'tcx>,
     assumptions: Vec<ty::ArgOutlivesClause<'tcx>>,
 ) -> QueryRegionConstraints<'tcx> {
@@ -654,7 +657,7 @@ pub fn make_query_region_constraints<'tcx>(
                 }
             }
         })
-        .chain(outlives_obligations.into_iter().map(
+        .chain(type_outlives_constraints.into_iter().map(
             |TypeOutlivesConstraint { sub_region, sup_type, origin }| {
                 QueryRegionConstraint {
                     constraint: ty::OutlivesClause(sup_type.into(), sub_region).into(),

@@ -2247,7 +2247,7 @@ impl<T: ?Sized, A: Allocator> Arc<T, A> {
     }
 
     /// Returns `true` if the two `Arc`s point to the same allocation in a vein similar to
-    /// [`ptr::eq`]. This function ignores the metadata of  `dyn Trait` pointers.
+    /// [`ptr::addr_eq`]. This function ignores the metadata of wide pointers.
     ///
     /// # Examples
     ///
@@ -2878,6 +2878,8 @@ impl<T: ?Sized, A: Allocator> Arc<T, A> {
     /// # Examples
     ///
     /// ```
+    /// #![feature(arc_is_unique)]
+    ///
     /// use std::sync::Arc;
     ///
     /// let x = Arc::new(3);
@@ -2900,6 +2902,8 @@ impl<T: ?Sized, A: Allocator> Arc<T, A> {
     /// following code is valid:
     ///
     /// ```
+    /// #![feature(arc_is_unique)]
+    ///
     /// use std::sync::Arc;
     ///
     /// let arc = Arc::new(5);
@@ -2925,7 +2929,7 @@ impl<T: ?Sized, A: Allocator> Arc<T, A> {
     ///
     /// [`get_mut_unchecked`]: Self::get_mut_unchecked
     #[inline]
-    #[stable(feature = "arc_is_unique", since = "1.101.0")]
+    #[unstable(feature = "arc_is_unique", issue = "138938")]
     pub fn is_unique(this: &Self) -> bool {
         // lock the weak pointer count if we appear to be the sole weak pointer
         // holder.
@@ -3055,7 +3059,7 @@ impl<A: Allocator> Arc<dyn Any + Send + Sync, A> {
     #[stable(feature = "rc_downcast", since = "1.29.0")]
     pub fn downcast<T>(self) -> Result<Arc<T, A>, Self>
     where
-        T: Any + Send + Sync,
+        T: Any,
     {
         if (*self).is::<T>() {
             // SAFETY: Check ensures the typecast is okay.
@@ -3098,7 +3102,7 @@ impl<A: Allocator> Arc<dyn Any + Send + Sync, A> {
     #[unstable(feature = "downcast_unchecked", issue = "90850")]
     pub unsafe fn downcast_unchecked<T>(self) -> Arc<T, A>
     where
-        T: Any + Send + Sync,
+        T: Any,
     {
         // SAFETY: Upheld by caller.
         unsafe {
@@ -3522,9 +3526,9 @@ impl<T: ?Sized, A: Allocator> Weak<T, A> {
         }
     }
 
-    /// Returns `true` if the two `Weak`s point to the same allocation similar to [`ptr::eq`], or if
+    /// Returns `true` if the two `Weak`s point to the same allocation similar to [`ptr::addr_eq`], or if
     /// both don't point to any allocation (because they were created with `Weak::new()`). However,
-    /// this function ignores the metadata of  `dyn Trait` pointers.
+    /// this function ignores the metadata of wide pointers.
     ///
     /// # Notes
     ///

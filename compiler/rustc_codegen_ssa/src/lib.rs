@@ -37,7 +37,8 @@ use rustc_middle::util::Providers;
 use rustc_serialize::opaque::{FileEncoder, MemDecoder};
 use rustc_serialize::{Decodable, Decoder, Encodable, Encoder};
 use rustc_session::Session;
-use rustc_session::config::{OutputFilenames, OutputType};
+use rustc_session::config::OutputFilenames;
+use rustc_session::output::OutputType;
 use rustc_span::{Span, Symbol};
 use rustc_structures::{CrateType, NativeLibKind};
 
@@ -136,7 +137,8 @@ impl CompiledModule {
     }
 }
 
-pub(crate) struct CachedModuleCodegen {
+#[derive(Clone)]
+pub struct CachedModuleCodegen {
     pub name: String,
     pub source: WorkProduct,
 }
@@ -265,7 +267,8 @@ pub struct EiiLinkageInfo {
 #[derive(Clone, Debug, Encodable, Decodable)]
 pub struct CrateInfo {
     pub target_cpu: String,
-    pub target_features: Vec<String>,
+    /// Used for the linker.
+    pub backend_target_features: Vec<String>,
     pub crate_types: Vec<CrateType>,
     pub exported_symbols: UnordMap<CrateType, Vec<SymbolExport>>,
     pub linked_symbols: FxIndexMap<CrateType, Vec<(String, SymbolExportKind)>>,
@@ -295,8 +298,9 @@ pub struct CrateInfo {
 ///
 /// RUSTC_SPECIFIC_FEATURES should be skipped here, those are handled outside codegen.
 pub struct TargetConfig {
-    /// Options to be set in `sess.internal_target_features`.
-    pub internal_target_features: UnordSet<Symbol>,
+    /// Options to be set in `sess.rust_target_features`. This is also used to populate
+    /// `cfg(target_feature)`.
+    pub rust_target_features: UnordSet<Symbol>,
     /// Option for `cfg(target_has_reliable_f16)`, true if `f16` basic arithmetic works.
     pub has_reliable_f16: bool,
     /// Option for `cfg(target_has_reliable_f16_math)`, true if `f16` math calls work.

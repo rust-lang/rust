@@ -14,7 +14,8 @@ use rustc_crate_store::Untracked;
 use rustc_data_structures::indexmap::IndexMap;
 use rustc_data_structures::steal::Steal;
 use rustc_data_structures::sync::{
-    AppendOnlyIndexVec, DynSend, DynSync, FreezeLock, WorkerLocal, par_fns,
+    AppendOnlyIndexVec, DynSend, DynSync, FreezeLock, WorkerLocal, is_dyn_thread_safe, par_fns,
+    par_range,
 };
 use rustc_data_structures::thousands;
 use rustc_errors::timings::TimingSection;
@@ -22,13 +23,15 @@ use rustc_errors::{Diag, DiagCtxtHandle, Diagnostic, Level};
 use rustc_expand::base::{ExtCtxt, LintStoreExpand};
 use rustc_feature::Features;
 use rustc_fs_util::try_canonicalize;
-use rustc_hir::def_id::{LOCAL_CRATE, StableCrateId, StableCrateIdMap};
+use rustc_hir::OwnerId;
+use rustc_hir::def_id::{DefIndex, LOCAL_CRATE, LocalDefId, StableCrateId, StableCrateIdMap};
 use rustc_hir::definitions::Definitions;
 use rustc_incremental::setup_dep_graph;
 use rustc_lint::{BufferedEarlyLint, EarlyCheckNode, LintStore, unerased_lint_store};
 use rustc_metadata::EncodedMetadata;
 use rustc_metadata::creader::CStore;
 use rustc_middle::arena::Arena;
+use rustc_middle::dep_graph::IncrCompSession;
 use rustc_middle::middle::resolve::{ResolverAstLowering, ResolverGlobalCtxt};
 use rustc_middle::ty::{self, RegisteredTools, TyCtxt};
 use rustc_middle::util::Providers;
@@ -36,11 +39,11 @@ use rustc_parse::lexer::StripTokens;
 use rustc_parse::{new_parser_from_file, new_parser_from_source_str, unwrap_or_emit_fatal};
 use rustc_passes::{abi_test, input_stats, layout_test};
 use rustc_resolve::{Resolver, ResolverOutputs};
-use rustc_session::config::{Input, Offload, OutFileName, OutputFilenames, OutputType};
+use rustc_session::Session;
+use rustc_session::config::{Input, Offload, OutFileName, OutputFilenames};
 use rustc_session::diagnostics::feature_err;
-use rustc_session::output::{filename_for_input, invalid_output_for_target};
+use rustc_session::output::{OutputType, filename_for_input, invalid_output_for_target};
 use rustc_session::search_paths::PathKind;
-use rustc_session::{IncrCompSession, Session};
 use rustc_span::{
     DUMMY_SP, ErrorGuaranteed, ExpnKind, SourceFileHash, SourceFileHashAlgorithm, Span, Symbol, sym,
 };
@@ -909,6 +912,13 @@ pub fn finish_and_emit_metadata<'tcx>(tcx: TyCtxt<'tcx>) -> EncodedMetadata {
         tcx.ensure_ok().trigger_delayed_bug(def_id);
     }
 
+    // Don't encode metadata or do code generation if there were any errors.
+    // Likewise if there were any delayed bugs, because both will likely cause
+    // more ICEs, obscuring the original problem.
+    if let Some(guar) = tcx.sess.dcx().has_errors_or_delayed_bugs() {
+        guar.raise_fatal();
+    }
+
     let metadata = match rustc_metadata::fs::encode_and_write_metadata(tcx) {
         Ok(metadata) => metadata,
         Err(guar) => guar.raise_fatal(),
@@ -919,7 +929,7 @@ pub fn finish_and_emit_metadata<'tcx>(tcx: TyCtxt<'tcx>) -> EncodedMetadata {
 
 pub static DEFAULT_QUERY_PROVIDERS: LazyLock<Providers> = LazyLock::new(|| {
     let providers = &mut Providers::default();
-    providers.queries.analysis = analysis;
+    providers.queries.required_analysis = run_required_analyses;
     providers.queries.resolver_for_lowering_raw = resolver_for_lowering_raw;
     providers.queries.stripped_cfg_items = |tcx, _| &tcx.resolutions(()).stripped_cfg_items[..];
     providers.queries.get_lang_items = |tcx, ()| &tcx.resolutions(()).lang_items;
@@ -1001,8 +1011,9 @@ pub fn create_and_enter_global_ctxt<T, F: for<'tcx> FnOnce(TyCtxt<'tcx>) -> T>(
     // incr. comp. yet.
     dep_graph.assert_ignored();
 
-    let query_result_on_disk_cache =
-        rustc_incremental::load_query_result_cache(sess, incr_comp_session.as_ref());
+    let query_result_on_disk_cache = incr_comp_session.as_ref().map(|incr_comp_session| {
+        rustc_incremental::load_query_result_cache(sess, incr_comp_session)
+    });
 
     let codegen_backend = &compiler.codegen_backend;
     let mut providers = *DEFAULT_QUERY_PROVIDERS;
@@ -1125,10 +1136,36 @@ pub fn emit_delayed_lints(tcx: TyCtxt<'_>) {
 
 /// Runs all analyses that we guarantee to run, even if errors were reported in earlier analyses.
 /// This function never fails.
-fn run_required_analyses(tcx: TyCtxt<'_>) {
+fn run_required_analyses(tcx: TyCtxt<'_>, _: ()) {
+    let is_parallel = is_dyn_thread_safe();
+
+    // There is no point in prefetching hir owners when parallel compiler is
+    // disabled, `print_hir_stats`, `check_crate` or `hir_crate_items` below will do it.
+    if is_parallel {
+        // Prefetch this as it is invoked in each `lower_to_hir`.
+        tcx.ensure_done().resolve_type_relative_delegations(());
+
+        let index = tcx.index_ast(());
+
+        // Invoke right before the parallel loop starts.
+        tcx.untracked().definitions.write().commit_end_of_determinism();
+        par_range(0..index.len(), |idx| {
+            let id = LocalDefId { local_def_index: DefIndex::from_usize(idx) };
+
+            // FIXME: one can try to eliminate this filter in future,
+            // but it didn't lead to significant improvements at the moment
+            // of writing.
+            if index[id].is_some() {
+                tcx.ensure_done().hir_owner(id);
+                tcx.ensure_done().hir_attr_map(OwnerId { def_id: id });
+            }
+        });
+    }
+
     if tcx.sess.opts.unstable_opts.input_stats {
         rustc_passes::input_stats::print_hir_stats(tcx);
     }
+
     // When using rustdoc's "jump to def" feature, it enters this code and `check_crate`
     // is not defined. So we need to cfg it out.
     #[cfg(all(not(doc), debug_assertions))]
@@ -1139,7 +1176,9 @@ fn run_required_analyses(tcx: TyCtxt<'_>) {
     // to use `hir_crate_items`.
     tcx.ensure_done().hir_crate_items(());
 
-    tcx.untracked().definitions.write().commit_end_of_determinism();
+    if !is_parallel {
+        tcx.untracked().definitions.write().commit_end_of_determinism();
+    }
 
     rustc_passes::delegation::check_glob_and_list_delegations_target_expr(tcx);
 
@@ -1183,13 +1222,16 @@ fn run_required_analyses(tcx: TyCtxt<'_>) {
 
     sess.time("MIR_checking", || {
         tcx.par_hir_body_owners(|def_id| {
+            if tcx.is_intrinsic_that_must_be_overridden(def_id) {
+                return; // there is no MIR body that we can check
+            }
             let not_typeck_child = !tcx.is_typeck_child(def_id.to_def_id());
             if not_typeck_child {
                 // Child unsafety and borrowck happens together with the parent
                 tcx.ensure_ok().check_unsafety(def_id);
             }
             if tcx.is_trivial_const(def_id) {
-                return;
+                return; // we will never look at the MIR for trivial consts, so avoid building it
             }
             if not_typeck_child {
                 tcx.ensure_ok().mir_borrowck(def_id);
@@ -1227,8 +1269,8 @@ fn run_required_analyses(tcx: TyCtxt<'_>) {
 
 /// Runs the type-checking, region checking and other miscellaneous analysis
 /// passes on the crate.
-fn analysis(tcx: TyCtxt<'_>, (): ()) {
-    run_required_analyses(tcx);
+pub fn full_analysis(tcx: TyCtxt<'_>) {
+    tcx.ensure_ok().required_analysis(());
 
     let sess = tcx.sess;
 
@@ -1303,7 +1345,9 @@ fn analysis(tcx: TyCtxt<'_>, (): ()) {
     if tcx.sess.opts.unstable_opts.validate_mir {
         sess.time("ensuring_final_MIR_is_computable", || {
             tcx.par_hir_body_owners(|def_id| {
-                if !tcx.is_trivial_const(def_id) {
+                if !tcx.is_trivial_const(def_id)
+                    && !tcx.is_intrinsic_that_must_be_overridden(def_id)
+                {
                     tcx.instance_mir(ty::InstanceKind::Item(def_id.into()));
                 }
             });
