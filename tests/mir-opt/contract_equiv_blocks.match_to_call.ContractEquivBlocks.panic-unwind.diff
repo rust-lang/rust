@@ -1,7 +1,7 @@
-- // MIR for `match_from_macro3` before ContractEquivBlocks
-+ // MIR for `match_from_macro3` after ContractEquivBlocks
+- // MIR for `match_to_call` before ContractEquivBlocks
++ // MIR for `match_to_call` after ContractEquivBlocks
   
-  fn match_from_macro3(_1: u8) -> u8 {
+  fn match_to_call(_1: u8) -> u8 {
       debug x => _1;
       let mut _0: u8;
       let mut _2: std::result::Result<(), ()>;

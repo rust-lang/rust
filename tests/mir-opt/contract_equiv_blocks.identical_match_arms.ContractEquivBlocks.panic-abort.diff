@@ -10,8 +10,9 @@
       }
   
       bb1: {
-          _0 = const 0_u8;
-          goto -> bb3;
+-         _0 = const 0_u8;
+-         goto -> bb3;
++         goto -> bb2;
       }
   
       bb2: {

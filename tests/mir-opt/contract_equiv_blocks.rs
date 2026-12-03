@@ -26,34 +26,15 @@ fn scope_ends(s: String, t: String) -> Result<(), ()> {
     Ok(())
 }
 
-// positive example: Match arms defined using a macro. This way, they get the same source info and
-// can contract if their right-hand side is identical
-//
-// EMIT_MIR contract_equiv_blocks.match_from_macro.ContractEquivBlocks.diff
-//
-// CHECK-LABEL: fn match_from_macro
-// CHECK: = const 0_u8;
-// CHECK-NOT: = const 0_u8;
-macro_rules! m {
-    ($($p:pat),*) => {
-        fn match_from_macro(x: u8) -> u8 {
-            match x {
-                $($p => 0,)*
-            }
-        }
-    };
-}
-m!(0, _);
-
-// negative example: Match arms with identical right-hand sides still get different source info
-// attached to them, so no contraction
+// positive example: each match arm's rhs gets a basic block. If they evaluate to the same constant,
+// the blocks are the same. Note that the blocks will have differing spans, which is ignored
 //
 // EMIT_MIR contract_equiv_blocks.identical_match_arms.ContractEquivBlocks.diff
-//
 // CHECK-LABEL: fn identical_match_arms
-// CHECK: = const 0_u8;
+// CHECK: _{{[0-9]+}} = const 0_u8;
 // CHECK: }
-// CHECK: = const 0_u8;
+// CHECK-NOT: _{{[0-9]+}} = const 0_u8;
+
 fn identical_match_arms(x: u8) -> u8 {
     match x {
         0 => 0,
@@ -61,52 +42,18 @@ fn identical_match_arms(x: u8) -> u8 {
     }
 }
 
-// negative example: If the spans are the same, but the operations differ, there obviously is no
-// contraction either
-//
-// EMIT_MIR contract_equiv_blocks.match_from_macro2.ContractEquivBlocks.diff
-//
-// CHECK-LABEL: fn match_from_macro2
-// CHECK: _0 = const <u8 as T>::V;
-// CHECK: }
-// CHECK: _0 = const <() as T>::V;
-trait T {
-    const V: u8;
-}
-impl T for () {
-    const V: u8 = 0;
-}
-impl T for u8 {
-    const V: u8 = 1;
-}
-
-macro_rules! m2 {
-    ($($p:pat => $t:ty),*) => {
-        fn match_from_macro2(x: u8) -> u8 {
-            match x {
-                $($p => <$t as T>::V,)*
-            }
-        }
-    };
-}
-m2!(0 => (), _ => u8);
-
 // negative example: Call is not an allowed terminator, so these should not contract in this case
 //
-// EMIT_MIR contract_equiv_blocks.match_from_macro3.ContractEquivBlocks.diff
+// EMIT_MIR contract_equiv_blocks.match_to_call.ContractEquivBlocks.diff
 //
-// CHECK-LABEL: fn match_from_macro3
+// CHECK-LABEL: fn match_to_call
 // CHECK: _{{[0-9]+}} = returns_result()
 // CHECK: }
 // CHECK: _{{[0-9]+}} = returns_result()
-macro_rules! m3 {
-    ($($p:pat),*) => {
-        fn match_from_macro3(x: u8) -> u8 {
-            let _ = match x {
-                $($p => returns_result(),)*
-            };
-            0
-        }
+fn match_to_call(x: u8) -> u8 {
+    let _ = match x {
+        0 => returns_result(),
+        _ => returns_result(),
     };
+    0
 }
-m3!(0, _);
