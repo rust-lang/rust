@@ -169,7 +169,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         if length == 0 {
             // Protecting a zero-sized region is a NOP.
-            return interp_ok(Scalar::from_i32(0))
+            return interp_ok(Scalar::from_i32(0));
         }
 
         let (alloc_id, _, _) = ecx.ptr_get_alloc_id(addr, /* size */ 0)?;

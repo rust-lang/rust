@@ -466,7 +466,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     Align::from_bytes(align).unwrap(),
                     MiriMemoryKind::WinHeap.into(),
                     init,
-                    Mutability::Mut
+                    Mutability::Mut,
                 )?;
                 ecx.write_pointer(ptr, dest)?;
             }
