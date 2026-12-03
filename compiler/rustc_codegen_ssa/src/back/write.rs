@@ -353,21 +353,19 @@ pub struct CodegenContext {
 }
 
 fn generate_thin_lto_work<B: WriteBackendMethods>(
+    sess: &Session,
     cgcx: &CodegenContext,
-    prof: &SelfProfilerRef,
-    incr_comp_session: Option<&BorrowedIncrCompSession>,
-    dcx: DiagCtxtHandle<'_>,
+    incr_comp_session: Option<&IncrCompSession>,
     exported_symbols_for_lto: &[String],
     each_linked_rlib_for_lto: &[PathBuf],
     needs_thin_lto: Vec<ThinLtoInput<B>>,
 ) -> Vec<(ThinLtoWorkItem<B>, u64)> {
-    let _prof_timer = prof.generic_activity("codegen_thin_generate_lto_work");
+    let _prof_timer = sess.prof.generic_activity("codegen_thin_generate_lto_work");
 
     let (lto_modules, copy_jobs) = B::run_thin_lto(
+        sess,
         cgcx,
-        prof,
         incr_comp_session,
-        dcx,
         exported_symbols_for_lto,
         each_linked_rlib_for_lto,
         needs_thin_lto,
@@ -811,7 +809,6 @@ pub(crate) fn compute_per_cgu_lto_type(
 fn execute_optimize_work_item<B: WriteBackendMethods>(
     cgcx: &CodegenContext,
     prof: &SelfProfilerRef,
-    new_incr_comp_session_dir: Option<&Path>,
     shared_emitter: SharedEmitter,
     mut module: ModuleCodegen<B::Module>,
 ) -> WorkItemResult<B> {
@@ -830,8 +827,7 @@ fn execute_optimize_work_item<B: WriteBackendMethods>(
     // If we're doing some form of incremental LTO then we need to be sure to
     // save our module to disk first.
     let bitcode = if cgcx.module_config.emit_pre_lto_bc {
-        let filename = pre_lto_bitcode_filename(&module.name);
-        new_incr_comp_session_dir.map(|path| path.join(&filename))
+        Some(cgcx.output_filenames.temp_path_ext_for_cgu(PRE_LTO_BC_EXT, &module.name))
     } else {
         None
     };
@@ -983,8 +979,8 @@ fn do_fat_lto<B: WriteBackendMethods>(
 
 fn do_thin_lto<B: WriteBackendMethods>(
     cgcx: &CodegenContext,
-    prof: &SelfProfilerRef,
-    incr_comp_session: Option<BorrowedIncrCompSession>,
+    sess: &Session,
+    incr_comp_session: Option<&IncrCompSession>,
     shared_emitter: SharedEmitter,
     tm_factory: TargetMachineFactoryFn<B>,
     exported_symbols_for_lto: &[String],
@@ -992,7 +988,7 @@ fn do_thin_lto<B: WriteBackendMethods>(
     needs_thin_lto: Vec<ThinLtoInput<B>>,
     stack_size: usize,
 ) -> Vec<CompiledModule> {
-    let _timer = prof.verbose_generic_activity("LLVM_thinlto");
+    let _timer = sess.prof.verbose_generic_activity("LLVM_thinlto");
 
     let dcx = DiagCtxt::new(Box::new(shared_emitter.clone()));
     let dcx = dcx.handle();
@@ -1026,10 +1022,9 @@ fn do_thin_lto<B: WriteBackendMethods>(
     // happens on the coordinator thread but it's very quick so
     // we don't worry about tokens.
     for (i, (work, cost)) in generate_thin_lto_work::<B>(
+        sess,
         cgcx,
-        prof,
-        incr_comp_session.as_ref(),
-        dcx,
+        incr_comp_session,
         &exported_symbols_for_lto,
         &each_linked_rlib_for_lto,
         needs_thin_lto,
@@ -1077,7 +1072,7 @@ fn do_thin_lto<B: WriteBackendMethods>(
             {
                 spawn_thin_lto_work(
                     &cgcx,
-                    prof,
+                    &sess.prof,
                     incr_comp_session
                         .as_ref()
                         .and_then(|incr_comp_session| {
@@ -1857,8 +1852,6 @@ fn spawn_work<'a, B: WriteBackendMethods>(
 
     let old_incr_comp_session_dir = incr_comp_session
         .and_then(|incr_comp_session| incr_comp_session.old_session_directory.clone());
-    let new_incr_comp_session_dir =
-        incr_comp_session.map(|incr_comp_session| incr_comp_session.new_session_directory.clone());
 
     let cgcx = cgcx.clone();
     let prof = prof.clone();
@@ -1868,13 +1861,7 @@ fn spawn_work<'a, B: WriteBackendMethods>(
         let _profiler = if cgcx.time_trace { B::thread_profiler() } else { Box::new(()) };
 
         let result = std::panic::catch_unwind(AssertUnwindSafe(|| match work {
-            WorkItem::Optimize(m) => execute_optimize_work_item(
-                &cgcx,
-                &prof,
-                new_incr_comp_session_dir.as_deref(),
-                shared_emitter,
-                m,
-            ),
+            WorkItem::Optimize(m) => execute_optimize_work_item(&cgcx, &prof, shared_emitter, m),
             WorkItem::CopyPostLtoArtifacts(m) => {
                 WorkItemResult::Finished(execute_copy_from_cache_work_item(
                     &cgcx,
@@ -2169,8 +2156,8 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
                 let compiled_modules = CompiledModules {
                     modules: do_thin_lto::<B>(
                         &cgcx,
-                        &sess.prof,
-                        incr_comp_session.as_deref().map(IncrCompSession::borrow),
+                        &sess,
+                        incr_comp_session.as_deref(),
                         shared_emitter,
                         tm_factory,
                         &crate_info.exported_symbols_for_lto,
