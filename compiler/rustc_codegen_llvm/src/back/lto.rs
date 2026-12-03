@@ -18,8 +18,8 @@ use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::memmap::Mmap;
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle};
-use rustc_middle::dep_graph::BorrowedIncrCompSession;
-use rustc_session::config;
+use rustc_middle::dep_graph::IncrCompSession;
+use rustc_session::{Session, config};
 use rustc_span::bug;
 use rustc_structures::SanitizerSet;
 use tracing::{debug, info};
@@ -184,16 +184,15 @@ pub(crate) fn run_fat(
 /// lists, one of the modules that need optimization and another for modules that
 /// can simply be copied over from the incr. comp. cache.
 pub(crate) fn run_thin(
+    sess: &Session,
     cgcx: &CodegenContext,
-    prof: &SelfProfilerRef,
-    incr_comp_session: Option<&BorrowedIncrCompSession>,
-    dcx: DiagCtxtHandle<'_>,
+    incr_comp_session: Option<&IncrCompSession>,
     exported_symbols_for_lto: &[String],
     each_linked_rlib_for_lto: &[PathBuf],
     modules: Vec<ThinLtoInput<LlvmCodegenBackend>>,
 ) -> (Vec<ThinModule<LlvmCodegenBackend>>, Vec<CachedModuleCodegen>) {
     let (symbols_below_threshold, upstream_modules) =
-        prepare_lto(cgcx, exported_symbols_for_lto, each_linked_rlib_for_lto, dcx);
+        prepare_lto(cgcx, exported_symbols_for_lto, each_linked_rlib_for_lto, sess.dcx());
     let symbols_below_threshold =
         symbols_below_threshold.iter().map(|c| c.as_ptr()).collect::<Vec<_>>();
     if cgcx.use_linker_plugin_lto {
@@ -202,7 +201,7 @@ pub(crate) fn run_thin(
                       is deferred to the linker"
         );
     }
-    thin_lto(prof, incr_comp_session, dcx, modules, upstream_modules, &symbols_below_threshold)
+    thin_lto(sess, incr_comp_session, modules, upstream_modules, &symbols_below_threshold)
 }
 
 fn fat_lto(
@@ -369,14 +368,13 @@ fn fat_lto(
 /// all of the `LtoModuleCodegen` units returned below and destroyed once
 /// they all go out of scope.
 fn thin_lto(
-    prof: &SelfProfilerRef,
-    incr_comp_session: Option<&BorrowedIncrCompSession>,
-    dcx: DiagCtxtHandle<'_>,
+    sess: &Session,
+    incr_comp_session: Option<&IncrCompSession>,
     modules: Vec<ThinLtoInput<LlvmCodegenBackend>>,
     serialized_modules: Vec<(SerializedModule<ModuleBuffer>, CString)>,
     symbols_below_threshold: &[*const libc::c_char],
 ) -> (Vec<ThinModule<LlvmCodegenBackend>>, Vec<CachedModuleCodegen>) {
-    let _timer = prof.generic_activity("LLVM_thin_lto_global_analysis");
+    let _timer = sess.prof.generic_activity("LLVM_thin_lto_global_analysis");
     unsafe {
         info!("going for that thin, thin LTO");
 
@@ -455,13 +453,13 @@ fn thin_lto(
             symbols_below_threshold.as_ptr(),
             symbols_below_threshold.len(),
         )
-        .unwrap_or_else(|| write::llvm_err(dcx, LlvmError::PrepareThinLtoContext));
+        .unwrap_or_else(|| write::llvm_err(sess.dcx(), LlvmError::PrepareThinLtoContext));
 
         let data = ThinData(data);
 
         info!("thin LTO data created");
 
-        let new_key_map_path = incr_comp_session.as_ref().map(|incr_comp_session| {
+        let new_key_map_path = incr_comp_session.map(|incr_comp_session| {
             incr_comp_session.new_session_directory.join(THIN_LTO_KEYS_INCR_COMP_FILE_NAME)
         });
 
@@ -523,7 +521,7 @@ fn thin_lto(
         if let Some(path) = new_key_map_path
             && let Err(err) = curr_key_map.save_to_file(&path)
         {
-            write::llvm_err(dcx, LlvmError::WriteThinLtoKey { err });
+            write::llvm_err(sess.dcx(), LlvmError::WriteThinLtoKey { err });
         }
 
         (opt_jobs, copy_jobs)
