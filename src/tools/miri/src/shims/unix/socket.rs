@@ -1145,6 +1145,32 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         let opt_tcp_nodelay = ecx.eval_libc_i32("TCP_NODELAY");
 
+        if matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android) {
+            let opt_so_quickack = ecx.eval_libc_i32("TCP_QUICKACK");
+
+            if option == opt_so_quickack {
+                cfg_select! {
+                    target_os = "linux" => {{
+                        if value_len != 4 {
+                            // Option value should be C-int which is usually 4 bytes.
+                            return interp_ok(Err(LibcError("EINVAL")));
+                        }
+                        let option_value = ecx.ptr_to_mplace(value_ptr, ecx.machine.layouts.i32);
+                        let quickack = ecx.read_scalar(&option_value)?.to_i32()? != 0;
+
+                        return interp_ok(
+                            socket.set_tcp_quickack(quickack).map_err(IoError::HostError),
+                        );
+                    }},
+                    _ => {
+                        throw_unsup_format!(
+                            "setsockopt: option TCP_QUICKACK is only supported on Linux hosts"
+                        )
+                    }
+                }
+            }
+        }
+
         if option == opt_tcp_nodelay {
             if value_len != 4 {
                 // Option value should be C-int which is usually 4 bytes.
@@ -1356,6 +1382,32 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let ecx = self.eval_context_mut();
 
         let opt_tcp_nodelay = ecx.eval_libc_i32("TCP_NODELAY");
+
+        if matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android) {
+            let opt_so_quickack = ecx.eval_libc_i32("TCP_QUICKACK");
+
+            if option == opt_so_quickack {
+                cfg_select! {
+                    target_os = "linux" => {{
+                        let quickack = match socket.tcp_quickack() {
+                            Ok(quickack) => quickack,
+                            Err(e) => return interp_ok(Err(IoError::HostError(e))),
+                        };
+
+                        // Allocate new buffer on the stack with the `i32` layout.
+                        let value_buffer =
+                            ecx.allocate(ecx.machine.layouts.i32, MemoryKind::Stack)?;
+                        ecx.write_int(i32::from(quickack), &value_buffer)?;
+                        return interp_ok(Ok(value_buffer));
+                    }},
+                    _ => {
+                        throw_unsup_format!(
+                            "getsockopt: option TCP_QUICKACK is only supported on Linux hosts"
+                        )
+                    }
+                };
+            }
+        }
 
         if option == opt_tcp_nodelay {
             let nodelay = match socket.tcp_nodelay() {
