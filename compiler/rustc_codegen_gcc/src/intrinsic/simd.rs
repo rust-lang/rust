@@ -1087,10 +1087,9 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         assert_eq!(underlying_ty, non_ptr(element_ty0));
 
         // The element type of the third argument must be an integer type of any width:
-        // FIXME: also support unsigned integers.
         let (_, element_ty2) = args[2].layout.ty.simd_size_and_type(bx.tcx());
         match *element_ty2.kind() {
-            ty::Int(_) => (),
+            ty::Int(_) | ty::Uint(_) => (),
             _ => {
                 require!(
                     false,
@@ -1200,10 +1199,9 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
         assert_eq!(pointer_count - 1, ptr_count(element_ty0));
         assert_eq!(underlying_ty, non_ptr(element_ty0));
 
-        // The element type of the third argument must be a signed integer type of any width:
-        // FIXME: also support unsigned integers.
+        // The element type of the third argument must be an integer type of any width:
         match *element_ty2.kind() {
-            ty::Int(_) => (),
+            ty::Int(_) | ty::Uint(_) => (),
             _ => {
                 require!(
                     false,
