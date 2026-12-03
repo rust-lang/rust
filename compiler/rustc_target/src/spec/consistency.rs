@@ -1,6 +1,6 @@
 use core::result::Result;
 
-use rustc_abi::Endian;
+use rustc_abi::{Endian, Integer};
 use rustc_data_structures::fx::FxHashSet;
 
 use crate::spec::{
@@ -70,8 +70,14 @@ impl Target {
             check!(self.is_like_windows, "if `is_like_msvc` is set, `is_like_windows` must be set");
         }
         if self.os == Os::Emscripten {
-            check!(self.is_like_wasm, "the `emcscripten` os only makes sense on wasm-like targets");
+            check!(self.is_like_wasm, "the `emscripten` os only makes sense on wasm-like targets");
         }
+        check_matches!(
+            self.c_int,
+            Integer::I16 | Integer::I32,
+            "`c_int` must be 16 or 32 bits wide, not {}",
+            self.c_int.size().bits()
+        );
 
         // Check that default linker flavor is compatible with some other key properties.
         check_eq!(
