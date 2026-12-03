@@ -25,6 +25,7 @@ impl<'gcc, 'tcx> PreDefineCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
         visibility: Visibility,
         global_name: &str,
     ) {
+        let global_name = self.gcc_symbol_name(global_name);
         let attrs = self.tcx.codegen_fn_attrs(def_id);
         let instance = Instance::mono(self.tcx, def_id);
         // Declare the global with the type its initializer will have, so that `codegen_static`
@@ -86,6 +87,7 @@ impl<'gcc, 'tcx> PreDefineCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
     ) {
         assert!(!instance.args.has_infer());
 
+        let symbol_name = self.gcc_symbol_name(symbol_name);
         let attrs = self.tcx.codegen_instance_attrs(instance.def);
 
         let decl =
@@ -112,10 +114,10 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
 
         for &(alias, linkage, visibility) in aliases {
             let instance = Instance::mono(self.tcx, alias);
-            let symbol_name = self.tcx.symbol_name(instance);
+            let symbol_name = self.symbol_name(instance);
 
             let alias = self.declare_global(
-                symbol_name.name,
+                symbol_name,
                 gcc_type,
                 GlobalKind::Imported,
                 is_tls,
@@ -146,7 +148,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         aliases: &[(DefId, Linkage, Visibility)],
     ) {
         for &(alias, linkage, visibility) in aliases {
-            let symbol_name = self.tcx.symbol_name(Instance::mono(self.tcx, alias));
+            let symbol_name = self.symbol_name(Instance::mono(self.tcx, alias));
 
             // predefine another copy of the original instance
             // with a new symbol name
@@ -155,7 +157,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
                 attrs,
                 linkage,
                 visibility,
-                symbol_name.name,
+                symbol_name,
             );
 
             let block = alias_fn_decl.new_block("start");

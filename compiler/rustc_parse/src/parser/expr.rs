@@ -1188,11 +1188,13 @@ impl<'a> Parser<'a> {
                 this.parse_expr_closure().map_err(|mut err| {
                     // If the input is something like `if a { 1 } else { 2 } | if a { 3 } else { 4 }`
                     // then suggest parens around the lhs.
-                    if let Some(sp) =
+                    if let Some((sp, op)) =
                         this.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&lo)
                     {
                         err.subdiagnostic(crate::diagnostics::ExprParenthesesNeeded::surrounding(
                             *sp,
+                            op.article(),
+                            op.name(),
                         ));
                     }
                     err

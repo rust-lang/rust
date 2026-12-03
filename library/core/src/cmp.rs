@@ -2380,8 +2380,15 @@ mod impls {
         }
 
         #[inline]
+        #[track_caller]
         fn clamp(self, min: bool, max: bool) -> bool {
-            assert!(min <= max);
+            const_assert!(
+                min <= max,
+                "min > max",
+                "min > max. min = {min:?}, max = {max:?}",
+                min: bool,
+                max: bool,
+            );
             self.max(min).min(max)
         }
     }
