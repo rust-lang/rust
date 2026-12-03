@@ -2,26 +2,56 @@ use std::hash::Hash;
 
 use crate::data_structures::{HashMap, HashSet};
 
-const CACHE_CUTOFF: u32 = 32;
+const DEFAULT_CACHE_CUTOFF: u32 = 32;
+
+pub(crate) mod aliases {
+    use super::*;
+
+    /// Starts caching very early.
+    pub type SbbDelayedMap<K, V> = DelayedMap<K, V, 32>;
+
+    /// Is always a bit late at caching but vaguely acceptable.
+    pub type SncfDelayedMap<K, V> = DelayedMap<K, V, 256>;
+
+    /// Caches as late as possible.
+    pub type DbDelayedMap<K, V> = DelayedMap<K, V, 2048>;
+
+    /// Starts caching very early.
+    pub type SbbDelayedSet<K> = DelayedSet<K, 32>;
+
+    /// Is always a bit late at caching but vaguely acceptable.
+    pub type SncfDelayedSet<K> = DelayedSet<K, 256>;
+
+    /// Caches as late as possible.
+    pub type DbDelayedSet<K> = DelayedSet<K, 2048>;
+}
 
 /// A hashmap which only starts hashing after ignoring the first few inputs.
 ///
 /// This is used in type folders as in nearly all cases caching is not worth it
 /// as nearly all folded types are tiny. However, there are very rare incredibly
 /// large types for which caching is necessary to avoid hangs.
+///
+/// The default cutoff value should be fine for most situations. Unless you have
+/// a good reason to use a specific value, use one of the type aliases of this
+/// type:
+///
+/// - [`SbbDelayedMap`]
+/// - [`SncfDelayedMap`]
+/// - [`DbDelayedMap`]
 #[derive(Debug)]
-pub struct DelayedMap<K, V> {
+pub struct DelayedMap<K, V, const CUTOFF: u32 = DEFAULT_CACHE_CUTOFF> {
     cache: HashMap<K, V>,
     count: u32,
 }
 
-impl<K, V> Default for DelayedMap<K, V> {
+impl<K, V, const CUTOFF: u32> Default for DelayedMap<K, V, CUTOFF> {
     fn default() -> Self {
         DelayedMap { cache: Default::default(), count: 0 }
     }
 }
 
-impl<K: Hash + Eq, V> DelayedMap<K, V> {
+impl<K: Hash + Eq, V, const CUTOFF: u32> DelayedMap<K, V, CUTOFF> {
     #[inline]
     pub fn len(&self) -> usize {
         self.cache.len()
@@ -34,7 +64,7 @@ impl<K: Hash + Eq, V> DelayedMap<K, V> {
 
     #[inline(always)]
     pub fn insert(&mut self, key: K, value: V) -> bool {
-        if self.count >= CACHE_CUTOFF {
+        if self.count >= CUTOFF {
             self.cold_insert(key, value)
         } else {
             self.count += 1;
@@ -66,22 +96,35 @@ impl<K: Hash + Eq, V> DelayedMap<K, V> {
     }
 }
 
+/// A hashmap which only starts hashing after ignoring the first few inputs.
+///
+/// This is used in type folders as in nearly all cases caching is not worth it
+/// as nearly all folded types are tiny. However, there are very rare incredibly
+/// large types for which caching is necessary to avoid hangs.
+///
+/// The default cutoff value should be fine for most situations. Unless you have
+/// a good reason to use a specific value, use one of the type aliases of this
+/// type:
+///
+/// - [`SbbDelayedSet`]
+/// - [`SncfDelayedSet`]
+/// - [`DbDelayedSet`]
 #[derive(Debug)]
-pub struct DelayedSet<T> {
+pub struct DelayedSet<T, const CUTOFF: u32 = DEFAULT_CACHE_CUTOFF> {
     cache: HashSet<T>,
     count: u32,
 }
 
-impl<T> Default for DelayedSet<T> {
+impl<T, const CUTOFF: u32> Default for DelayedSet<T, CUTOFF> {
     fn default() -> Self {
         DelayedSet { cache: Default::default(), count: 0 }
     }
 }
 
-impl<T: Hash + Eq> DelayedSet<T> {
+impl<T: Hash + Eq, const CUTOFF: u32> DelayedSet<T, CUTOFF> {
     #[inline(always)]
     pub fn insert(&mut self, value: T) -> bool {
-        if self.count >= CACHE_CUTOFF {
+        if self.count >= CUTOFF {
             self.cold_insert(value)
         } else {
             self.count += 1;

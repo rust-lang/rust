@@ -17,5 +17,5 @@ mod impl_ {
     pub use std::collections::{HashMap as SsoHashMap, HashSet as SsoHashSet};
 }
 
-pub use delayed_map::{DelayedMap, DelayedSet};
+pub use delayed_map::{DelayedMap, DelayedSet, aliases::*};
 pub use impl_::*;
