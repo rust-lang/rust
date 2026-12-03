@@ -1,4 +1,4 @@
-error: `Iterator::map` call that discard the iterator's values
+error: `Iterator::map` call that discards the iterator's values
   --> $DIR/lint_map_unit_fn.rs:9:18
    |
 LL | fn foo(items: &mut Vec<u8>) {
@@ -22,7 +22,7 @@ LL -     x.iter_mut().map(foo);
 LL +     x.iter_mut().for_each(foo);
    |
 
-error: `Iterator::map` call that discard the iterator's values
+error: `Iterator::map` call that discards the iterator's values
   --> $DIR/lint_map_unit_fn.rs:11:18
    |
 LL |        x.iter_mut().map(|items| {
@@ -45,7 +45,7 @@ LL -     x.iter_mut().map(|items| {
 LL +     x.iter_mut().for_each(|items| {
    |
 
-error: `Iterator::map` call that discard the iterator's values
+error: `Iterator::map` call that discards the iterator's values
   --> $DIR/lint_map_unit_fn.rs:18:18
    |
 LL |     let f = |items: &mut Vec<u8>| {
