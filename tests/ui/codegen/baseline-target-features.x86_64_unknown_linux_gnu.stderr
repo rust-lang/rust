@@ -1,0 +1,2 @@
+note: $DIR/baseline-target-features.rs:38:0 target-features (analysis): Enabled features for @default_features: 64bit,64bit-mode,cmov,cx8,fast-15bytenop,fast-scalar-fsqrt,fxsr,idivq-to-divl,macrofusion,mmx,nopl,slow-3ops-lea,sse,sse2,vzeroupper,x87
+
