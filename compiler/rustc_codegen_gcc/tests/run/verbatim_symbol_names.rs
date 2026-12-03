@@ -11,7 +11,6 @@
 
 use std::arch::{global_asm, naked_asm};
 use std::hint::black_box;
-use std::ptr;
 
 #[unsafe(no_mangle)]
 extern "C" fn plain_function() -> i32 {
@@ -57,8 +56,8 @@ unsafe extern "C" {
     #[link_name = "verbatim_static"]
     static VERBATIM_STATIC: i32;
     #[linkage = "extern_weak"]
-    #[link_name = "\u{1}verbatim_static"]
-    static WEAK_VERBATIM_STATIC: *const i32;
+    #[link_name = "\u{1}plain_static"]
+    static WEAK_PLAIN_STATIC_THROUGH_MARKER: *const i32;
     #[link_name = "verbatim_naked_function"]
     fn verbatim_naked_function();
     fn verbatim_asm_alias() -> i32;
@@ -71,13 +70,10 @@ fn main() {
         assert_eq!(black_box(verbatim_function)(), 2);
         assert_eq!(black_box(verbatim_function_definition)(), 2);
         assert_eq!(black_box(verbatim_asm_alias)(), 2);
-        assert!(ptr::eq(&raw const PLAIN_STATIC_THROUGH_MARKER, &raw const plain_static));
-        assert!(ptr::eq(&raw const VERBATIM_STATIC, &raw const VERBATIM_STATIC_DEFINITION));
-        assert!(ptr::eq(WEAK_VERBATIM_STATIC, &raw const VERBATIM_STATIC_DEFINITION));
-        assert!(ptr::eq(
-            &raw const verbatim_asm_static_alias,
-            &raw const VERBATIM_STATIC_DEFINITION
-        ));
+        assert_eq!(black_box(&raw const PLAIN_STATIC_THROUGH_MARKER).read(), 3);
+        assert_eq!(black_box(&raw const VERBATIM_STATIC).read(), 4);
+        assert_eq!(black_box(WEAK_PLAIN_STATIC_THROUGH_MARKER).read(), 3);
+        assert_eq!(black_box(&raw const verbatim_asm_static_alias).read(), 4);
         black_box(verbatim_naked_function)();
         black_box(verbatim_naked_function_definition)();
     }

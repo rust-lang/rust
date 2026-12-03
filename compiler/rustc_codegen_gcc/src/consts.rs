@@ -485,10 +485,12 @@ fn check_and_apply_linkage<'gcc, 'tcx>(
     let is_tls = attrs.flags.contains(CodegenFnAttrFlags::THREAD_LOCAL);
     if let Some(linkage) = attrs.import_linkage {
         // Whatever the flavour, an import is an undefined reference to a symbol defined elsewhere.
+        let already_declared = cx.get_declared_value(sym).is_some();
         let global1 = cx.declare_global_with_linkage(sym, cx.type_i8(), GlobalKind::Imported);
 
         // Only `extern_weak` lets the symbol stay unresolved, in which case it reads as null.
-        if linkage == Linkage::ExternalWeak {
+        // Making an existing declaration weak would also weaken its other uses, or its definition.
+        if linkage == Linkage::ExternalWeak && !already_declared {
             #[cfg(feature = "master")]
             global1.add_attribute(VarAttribute::Weak);
         }
