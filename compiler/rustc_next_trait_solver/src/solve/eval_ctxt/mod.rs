@@ -1771,23 +1771,6 @@ where
             previous call to `try_evaluate_added_goals!`"
         );
 
-        let goals_certainty = match self.delegate.cx().assumptions_on_binders() {
-            true => {
-                let certainty = self.eagerly_handle_placeholders()?;
-                certainty.and(goals_certainty)
-            }
-            false => {
-                // We only check for leaks from universes which were entered inside
-                // of the query.
-                self.delegate.leak_check(self.max_input_universe).map_err(|NoSolution| {
-                    trace!("failed the leak check");
-                    NoSolution
-                })?;
-
-                goals_certainty
-            }
-        };
-
         let (certainty, normalization_nested_goals) =
             match (self.current_goal_kind, shallow_certainty) {
                 // When normalizing, we've replaced the expected term with an unconstrained
@@ -1817,6 +1800,26 @@ where
                 }
             };
 
+        let opaque_types = self
+            .delegate
+            .clone_opaque_types_added_since(self.initial_opaque_types_storage_num_entries);
+        if self.typing_mode().is_erased_not_coherence() {
+            assert!(opaque_types.is_empty());
+        }
+
+        let certainty = if self.delegate.cx().assumptions_on_binders() {
+            self.eagerly_handle_placeholders()?.and(certainty)
+        } else {
+            // We only check for leaks from universes which were entered inside
+            // of the query.
+            self.delegate.leak_check(self.max_input_universe).map_err(|NoSolution| {
+                trace!("failed the leak check");
+                NoSolution
+            })?;
+
+            certainty
+        };
+
         if let Certainty::Maybe(
             maybe_info @ MaybeInfo {
                 cause: MaybeCause::Overflow { keep_constraints: false, .. },
@@ -1839,8 +1842,26 @@ where
             return Ok(self.make_ambiguous_response_no_constraints(maybe_info));
         }
 
-        let external_constraints =
-            self.compute_external_query_constraints(certainty, normalization_nested_goals);
+        let region_constraints = if self.cx().assumptions_on_binders() {
+            ExternalRegionConstraints::NextGen(if let Certainty::Yes = certainty {
+                self.delegate.get_solver_region_constraint()
+            } else {
+                RegionConstraint::new_true()
+            })
+        } else {
+            ExternalRegionConstraints::Old(if let Certainty::Yes = certainty {
+                self.delegate.make_deduplicated_region_constraints()
+            } else {
+                vec![]
+            })
+        };
+
+        let external_constraints = ExternalConstraintsData {
+            region_constraints,
+            opaque_types,
+            normalization_nested_goals,
+        };
+
         let (var_values, mut external_constraints) = self
             .delegate
             .deeply_resolve_via_unification_table((self.var_values, external_constraints));
@@ -1882,57 +1903,6 @@ where
             self.var_kinds,
             Certainty::Maybe(maybe),
         )
-    }
-
-    /// Computes the region constraints and *new* opaque types registered when
-    /// proving a goal.
-    ///
-    /// If an opaque was already constrained before proving this goal, then the
-    /// external constraints do not need to record that opaque, since if it is
-    /// further constrained by inference, that will be passed back in the var
-    /// values.
-    #[instrument(level = "trace", skip(self), ret)]
-    fn compute_external_query_constraints(
-        &self,
-        certainty: Certainty,
-        normalization_nested_goals: NestedNormalizationGoals<I>,
-    ) -> ExternalConstraintsData<I> {
-        // We only return region constraints once the certainty is `Yes`. This
-        // is necessary as we may drop nested goals on ambiguity, which may result
-        // in unconstrained inference variables in the region constraints. It also
-        // prevents us from emitting duplicate region constraints, avoiding some
-        // unnecessary work. This slightly weakens the leak check in case it uses
-        // region constraints from an ambiguous nested goal. This is tested in both
-        // `tests/ui/higher-ranked/leak-check/leak-check-in-selection-5-ambig.rs` and
-        // `tests/ui/higher-ranked/leak-check/leak-check-in-selection-6-ambig-unify.rs`.
-        let region_constraints = if self.cx().assumptions_on_binders() {
-            ExternalRegionConstraints::NextGen(if let Certainty::Yes = certainty {
-                let constraint = self.delegate.get_solver_region_constraint();
-                constraint
-            } else {
-                RegionConstraint::new_true()
-            })
-        } else {
-            ExternalRegionConstraints::Old(if let Certainty::Yes = certainty {
-                self.delegate.make_deduplicated_region_constraints()
-            } else {
-                vec![]
-            })
-        };
-
-        // We only return *newly defined* opaque types from canonical queries.
-        //
-        // Constraints for any existing opaque types are already tracked by changes
-        // to the `var_values`.
-        let opaque_types = self
-            .delegate
-            .clone_opaque_types_added_since(self.initial_opaque_types_storage_num_entries);
-
-        if self.typing_mode().is_erased_not_coherence() {
-            assert!(opaque_types.is_empty());
-        }
-
-        ExternalConstraintsData { region_constraints, opaque_types, normalization_nested_goals }
     }
 
     pub(super) fn normalize<T: TypeFoldable<I>>(
