@@ -411,8 +411,11 @@ impl<'hir> LoweringContext<'_, 'hir> {
                 // lifetime to be added, but rather a reference to a
                 // parent lifetime.
                 let itctx = ImplTraitContext::Universal;
+                let on_drop_impl = of_trait
+                    .as_ref()
+                    .is_some_and(|header| self.trait_ref_is_drop_lang_item(&header.trait_ref));
                 let (generics, (of_trait, lowered_ty)) =
-                    self.lower_generics(ast_generics, itctx, |this| {
+                    self.lower_generics_with_drop_impl(ast_generics, itctx, on_drop_impl, |this| {
                         let of_trait = of_trait
                             .as_deref()
                             .map(|of_trait| this.lower_trait_impl_header(of_trait));
@@ -1791,6 +1794,16 @@ impl<'hir> LoweringContext<'_, 'hir> {
         itctx: ImplTraitContext,
         f: impl FnOnce(&mut Self) -> T,
     ) -> (&'hir hir::Generics<'hir>, T) {
+        self.lower_generics_with_drop_impl(generics, itctx, false, f)
+    }
+
+    fn lower_generics_with_drop_impl<T>(
+        &mut self,
+        generics: &Generics,
+        itctx: ImplTraitContext,
+        on_drop_impl: bool,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> (&'hir hir::Generics<'hir>, T) {
         assert!(self.curr_owner.impl_trait_defs.is_empty());
         assert!(self.curr_owner.impl_trait_bounds.is_empty());
         assert!(self.curr_owner.const_defs.is_empty());
@@ -1819,7 +1832,11 @@ impl<'hir> LoweringContext<'_, 'hir> {
         }));
 
         let mut params: SmallVec<[hir::GenericParam<'hir>; 4]> = self
-            .lower_generic_params_mut(&generics.params, hir::GenericParamSource::Generics)
+            .lower_generic_params_mut(
+                &generics.params,
+                hir::GenericParamSource::Generics,
+                on_drop_impl,
+            )
             .collect();
 
         // Introduce extra lifetimes if late resolution tells us to.
