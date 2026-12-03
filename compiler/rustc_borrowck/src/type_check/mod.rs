@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::{fmt, iter, mem};
 
-use rustc_abi::FieldIdx;
+use rustc_abi::{FIRST_VARIANT, FieldIdx};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::frozen::Frozen;
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
@@ -2592,13 +2592,22 @@ impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
             // this loop at the time of writing this comment.
             let ty::Adt(src_adt, src_args) = src_ty.kind() else { unreachable!() };
 
-            for (dst_variant, src_variant) in
-                dst_adt.variants().iter().zip(src_adt.variants().iter())
-            {
-                if dst_adt.is_enum() {
-                    assert_eq!(dst_variant.name, src_variant.name);
-                    assert_eq!(dst_variant.discr, src_variant.discr);
-                }
+            for dst_variant in dst_adt.variants() {
+                let src_variant = if !dst_adt.is_enum() {
+                    src_adt.variant(FIRST_VARIANT)
+                } else {
+                    let dst_variant_ident = dst_variant.ident(tcx);
+                    src_adt
+                        .find_variant_by(|src_variant| {
+                            tcx.hygienic_eq(
+                                dst_variant_ident,
+                                src_variant.ident(tcx),
+                                src_adt.did(),
+                            )
+                        })
+                        .unwrap()
+                        .1
+                };
 
                 for dst_field in &dst_variant.fields {
                     let dst_field_ident = dst_field.ident(tcx);

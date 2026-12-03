@@ -1,3 +1,4 @@
+use rustc_abi::FIRST_VARIANT;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::ErrorGuaranteed;
 use rustc_hir as hir;
@@ -409,27 +410,35 @@ fn validate_coerce_shared_fields<'tcx>(
 ) -> Result<(), ErrorGuaranteed> {
     let tcx = infcx.tcx;
 
-    // FIXME(reborrow): should we allow target having more variants than the source?
-    if source_def.adt_kind() != target_def.adt_kind()
-        || source_def.variants().len() != target_def.variants().len()
-    {
+    if source_def.adt_kind() != target_def.adt_kind() {
         return Err(tcx
             .dcx()
             .emit_err(diagnostics::CoerceSharedFieldStyleMismatch { span, trait_name }));
     }
 
-    for (source_variant, target_variant) in
-        source_def.variants().iter().zip(target_def.variants().iter())
-    {
-        // FIXME(reborrow): should we evaluate the const value of `VariantDiscr::Explicit(DefId)`?
-        if source_def.is_enum()
-            && (source_variant.name != target_variant.name
-                || source_variant.discr != target_variant.discr)
-        {
-            return Err(tcx
-                .dcx()
-                .emit_err(diagnostics::CoerceSharedFieldStyleMismatch { span, trait_name }));
-        }
+    for (source_variant_idx, source_variant) in source_def.variants().iter_enumerated() {
+        let target_variant = if !source_def.is_enum() {
+            target_def.variant(FIRST_VARIANT)
+        } else {
+            let source_variant_ident = source_variant.ident(tcx);
+            if let Some((target_variant_idx, target_variant)) =
+                target_def.find_variant_by(|target_variant| {
+                    tcx.hygienic_eq(
+                        target_variant.ident(tcx),
+                        source_variant_ident,
+                        source_def.did(),
+                    )
+                })
+                && source_def.discriminant_for_variant(tcx, source_variant_idx)
+                    == target_def.discriminant_for_variant(tcx, target_variant_idx)
+            {
+                target_variant
+            } else {
+                return Err(tcx
+                    .dcx()
+                    .emit_err(diagnostics::CoerceSharedFieldStyleMismatch { span, trait_name }));
+            }
+        };
 
         let fields = match collect_coerce_shared_field_pairs(
             tcx,
