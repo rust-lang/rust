@@ -1814,6 +1814,21 @@ impl<'v> RootCollector<'_, 'v> {
             ));
         }
 
+        let shim_instance = Instance::resolve_for_fn_ptr(
+            self.tcx,
+            ty::TypingEnv::fully_monomorphized(),
+            main_def_id,
+            ty::GenericArgs::empty(),
+        )
+        .unwrap_or_else(|| bug!("failed to resolve instance for fn ptr to main"));
+        if self.tcx.should_codegen_locally(shim_instance) {
+            self.output.push(create_fn_mono_item(
+                self.tcx,
+                shim_instance,
+                self.tcx.def_span(main_def_id),
+            ));
+        }
+
         let Some(start_def_id) = self.tcx.lang_items().start_fn() else {
             self.tcx.dcx().emit_fatal(diagnostics::StartNotFound);
         };
