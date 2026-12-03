@@ -21,15 +21,18 @@ impl<'a> Parser<'a> {
             add_parentheses: None,
         };
         // A block on the LHS might have been intended to be an expression instead.
-        if let Some(sp) = self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&lo) {
-            err.add_parentheses = Some(diagnostics::ExprParenthesesNeeded::surrounding(*sp));
+        if let Some((sp, op)) =
+            self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&lo)
+        {
+            err.add_parentheses =
+                Some(diagnostics::ExprParenthesesNeeded::surrounding(*sp, op.article(), op.name()));
         } else {
             err.remove_plus = Some(lo);
         }
-        self.dcx().emit_err(err);
 
         self.bump(); // `+`
-        self.parse_expr_prefix_common(lo).map(|(_, expr)| expr)
+        let _ = self.parse_expr_prefix_common(lo).map(|(_, expr)| expr).map_err(|err| err.emit());
+        Err(self.dcx().create_err(err))
     }
 
     pub(super) fn is_mistaken_alpha_logic_un_op(&self) -> bool {
@@ -114,10 +117,16 @@ impl<'a> Parser<'a> {
             // Instead of letting the stmt/pat parser emit a generic & rather confusing diagnostic,
             // let's emit a more targeted one, and continue parsing the expression.
 
+            let (an, op) = match op {
+                AssocOp::Binary(op) => (op.article(), op.name()),
+                AssocOp::Assign | AssocOp::AssignOp(_) => ("an", "assignment"),
+                AssocOp::Cast => ("a", "cast"),
+                AssocOp::Range(_) => ("a", "range"),
+            };
             self.dcx().emit_err(diagnostics::FoundExprWouldBeStmt {
                 span: self.token.span,
                 token: pprust::token_to_string(&self.token),
-                suggestion: diagnostics::ExprParenthesesNeeded::surrounding(lhs.span),
+                suggestion: diagnostics::ExprParenthesesNeeded::surrounding(lhs.span, an, op),
             });
             return true;
         }
@@ -130,12 +139,12 @@ impl<'a> Parser<'a> {
         // We've left out `BitAnd` because guessing its intent is hard. We can make suggestions
         // based on the assumption that double-refs are rarely intentional, and closures are
         // distinct enough that they don't get mixed up with their return value.
-        if let AssocOp::Binary(Add | And | BitOr | Mul | Or | Sub) = op {
+        if let AssocOp::Binary(binop @ (Add | And | BitOr | Mul | Or | Sub)) = op {
             let sp = self.psess.source_map().start_point(self.token.span);
             self.psess
                 .complete_stmt_exprs_before_bin_op_lookalike
                 .borrow_mut()
-                .insert(sp, lhs.span);
+                .insert(sp, (lhs.span, binop));
         }
 
         false
