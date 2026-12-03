@@ -62,6 +62,9 @@ Use the special string `{{channel}}` in XPaths, `PATTERN` arguments and [snapsho
 if you'd like to refer to the URL `https://doc.rust-lang.org/CHANNEL` where `CHANNEL` refers to the
 current release channel (e.g, `stable` or `nightly`).
 
+Directives can be made conditional on a particular revision.
+[Read this][revisions] to learn more.
+
 Listed below are all possible directives:
 
 [XPath]: https://en.wikipedia.org/wiki/XPath
@@ -116,8 +119,9 @@ Checks that there are exactly `COUNT` matches for `XPATH` within the file given 
 > Usage: `//@ snapshot NAME PATH XPATH`
 
 Checks that the element / text selected by `XPATH` in the file given by `PATH` matches the
-pre-recorded subtree or text (the "snapshot") in file `FILE_STEM.NAME.html` where `FILE_STEM`
-is the file stem of the test file.
+pre-recorded subtree or text (the "snapshot") in file `FILE_STEM.NAME.html`
+(or `FILE_STEM.NAME.REVISION.html` per [revision][revisions] `REVISION`)
+where `FILE_STEM` is the file stem of the test file.
 
 Pass the `--bless` option to `compiletest` to accept the current subtree/text as expected.
 This will overwrite the aforementioned file (or create it if it doesn't exist).
@@ -190,7 +194,5 @@ This leads to several limitations:
 * Many XPath features (functions, axies, etc.) are not supported.
 * Only well-formed HTML can be parsed (hopefully rustdoc doesn't output mismatched tags).
 
-Furthmore, compiletest [revisions] are not supported.
-
-[revisions]: ../tests/compiletest.md#revisions
 [compiletest directives]: ../tests/directives.md
+[revisions]: ../tests/compiletest.md#revisions

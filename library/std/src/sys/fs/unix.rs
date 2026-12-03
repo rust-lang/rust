@@ -428,6 +428,7 @@ pub struct OpenOptions {
     create: bool,
     create_new: bool,
     pub(super) nofollow: bool,
+    nonblocking: bool,
     // system-specific
     custom_flags: i32,
     mode: mode_t,
@@ -1123,6 +1124,7 @@ impl OpenOptions {
             create: false,
             create_new: false,
             nofollow: false,
+            nonblocking: false,
             // system-specific
             custom_flags: 0,
             mode: 0o666,
@@ -1150,7 +1152,10 @@ impl OpenOptions {
     pub fn nofollow(&mut self, nofollow: bool) {
         self.nofollow = nofollow;
     }
-
+    #[cfg(not(target_os = "wasi"))]
+    pub fn nonblocking(&mut self, nonblocking: bool) {
+        self.nonblocking = nonblocking;
+    }
     pub fn custom_flags(&mut self, flags: i32) {
         self.custom_flags = flags;
     }
@@ -1226,6 +1231,10 @@ impl OpenOptions {
             flags |= libc::O_NOFOLLOW;
         }
 
+        if self.nonblocking {
+            flags |= libc::O_NONBLOCK;
+        }
+
         Ok(flags)
     }
 }
@@ -1241,6 +1250,7 @@ impl fmt::Debug for OpenOptions {
             create_new,
             custom_flags,
             nofollow,
+            nonblocking,
             mode,
         } = self;
         f.debug_struct("OpenOptions")
@@ -1251,6 +1261,7 @@ impl fmt::Debug for OpenOptions {
             .field("create", create)
             .field("create_new", create_new)
             .field("nofollow", nofollow)
+            .field("nonblocking", nonblocking)
             .field("custom_flags", custom_flags)
             .field("mode", &Mode(*mode))
             .finish()
@@ -1580,6 +1591,11 @@ impl File {
 
     pub fn duplicate(&self) -> io::Result<File> {
         self.0.duplicate().map(File)
+    }
+
+    #[cfg(not(target_os = "wasi"))]
+    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
+        self.0.set_nonblocking(nonblocking)
     }
 
     pub fn set_permissions(&self, perm: FilePermissions) -> io::Result<()> {

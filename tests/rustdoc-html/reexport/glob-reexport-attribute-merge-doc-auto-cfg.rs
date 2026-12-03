@@ -1,6 +1,7 @@
 // This test ensures that non-glob reexports don't get their attributes merged with
 // the reexported item whereas glob reexports do with the `doc_auto_cfg` feature.
 
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![crate_name = "foo"]
 #![feature(doc_cfg)]
 

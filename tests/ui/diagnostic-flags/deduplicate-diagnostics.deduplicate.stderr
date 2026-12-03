@@ -1,16 +1,21 @@
-error: malformed `deny` attribute input
-  --> $DIR/deduplicate-diagnostics.rs:10:8
-   |
-LL | #[deny("literal")]
-   |        ^^^^^^^^^ not the name of a lint
-   |
-   = help: try using `#[deny(literal)]`
-
 error: cannot find derive macro `Unresolved` in this scope
   --> $DIR/deduplicate-diagnostics.rs:6:10
    |
 LL | #[derive(Unresolved)]
    |          ^^^^^^^^^^
 
+error[E0277]: the trait bound `usize: GlobalAlloc` is not satisfied
+  --> $DIR/deduplicate-diagnostics.rs:11:11
+   |
+LL | #[global_allocator]
+   | ------------------- in this attribute macro expansion
+LL | static A: usize = 0;
+   |           ^^^^^ the nightly-only, unstable trait `GlobalAllocator` is not implemented for `usize`
+   |
+help: the trait `GlobalAllocator` is implemented for `System`
+  --> $SRC_DIR/std/src/alloc.rs:LL:COL
+   = note: required for `usize` to implement `GlobalAlloc`
+
 error: aborting due to 2 previous errors
 
+For more information about this error, try `rustc --explain E0277`.

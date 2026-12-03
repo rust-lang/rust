@@ -1,6 +1,7 @@
 // This test ensures that reexports cfgs are correctly computed.
 // Regression test for <https://github.com/rust-lang/rust/issues/150268>.
 
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 // ignore-tidy-file-linelength
 
 #![feature(doc_cfg)]

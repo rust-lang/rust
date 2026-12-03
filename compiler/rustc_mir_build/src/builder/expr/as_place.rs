@@ -111,6 +111,7 @@ fn convert_to_hir_projections_and_truncate_for_capture(
                 // We can stop here as arrays are captured completely.
                 break;
             }
+            ProjectionElem::Wrap(..) => bug!("`Wrap` projections should not occur before borrowck"),
         };
         variant = None;
         hir_projections.push(hir_projection);
@@ -808,7 +809,8 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                     | ProjectionElem::OpaqueCast(..)
                     | ProjectionElem::ConstantIndex { .. }
                     | ProjectionElem::Subslice { .. }
-                    | ProjectionElem::UnwrapUnsafeBinder(_) => (),
+                    | ProjectionElem::UnwrapUnsafeBinder(_)
+                    | ProjectionElem::Wrap(_) => (),
                 }
             }
         }

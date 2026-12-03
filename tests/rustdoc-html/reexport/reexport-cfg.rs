@@ -1,6 +1,7 @@
 // This test ensures that only the re-export `cfg` will be displayed and that it won't
 // include `cfg`s from the previous chained items.
 
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![crate_name = "foo"]
 #![feature(doc_cfg)]
 

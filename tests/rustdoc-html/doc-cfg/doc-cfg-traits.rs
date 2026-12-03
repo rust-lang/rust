@@ -1,3 +1,4 @@
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![crate_name = "myrmecophagous"]
 #![feature(doc_cfg, associated_type_defaults)]
 
