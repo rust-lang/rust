@@ -295,7 +295,8 @@ impl<'tcx> Validator<'_, 'tcx> {
             // Recurse directly.
             ProjectionElem::ConstantIndex { .. }
             | ProjectionElem::Subslice { .. }
-            | ProjectionElem::UnwrapUnsafeBinder(_) => {}
+            | ProjectionElem::UnwrapUnsafeBinder(_)
+            | ProjectionElem::Wrap(_) => {}
 
             // Never recurse.
             ProjectionElem::PhantomDeref
@@ -608,7 +609,7 @@ impl<'tcx> Validator<'_, 'tcx> {
         loop {
             safe_blocks.insert(safe_block);
             // Let's see if we can find another safe block.
-            safe_block = match body.basic_blocks[safe_block].terminator().kind {
+            safe_block = match body.basic_blocks[safe_block].terminator.kind {
                 TerminatorKind::Goto { target, .. } => target,
                 TerminatorKind::Call { target: Some(target), .. }
                 | TerminatorKind::Drop { target, .. } => {
@@ -827,9 +828,9 @@ impl<'a, 'tcx> Promoter<'a, 'tcx> {
             self.assign(new_temp, rvalue, source_info.span);
         } else {
             let terminator = if self.keep_original {
-                self.source[loc.block].terminator().clone()
+                self.source[loc.block].terminator.clone()
             } else {
-                let terminator = self.source[loc.block].terminator_mut();
+                let terminator = &mut self.source[loc.block].terminator;
                 let target = match &terminator.kind {
                     TerminatorKind::Call { target: Some(target), .. } => *target,
                     kind => {
@@ -858,7 +859,7 @@ impl<'a, 'tcx> Promoter<'a, 'tcx> {
                     let last = self.promoted.basic_blocks.last_index().unwrap();
                     let new_target = self.new_block();
 
-                    *self.promoted[last].terminator_mut() = Terminator {
+                    self.promoted[last].terminator = Terminator {
                         kind: TerminatorKind::Call {
                             func,
                             args,
@@ -1086,7 +1087,7 @@ fn promote_candidates<'tcx>(
             }
             _ => true,
         });
-        let terminator = block.terminator_mut();
+        let terminator = &mut block.terminator;
         if let TerminatorKind::Drop { place, target, .. } = &terminator.kind
             && let Some(index) = place.as_local()
         {

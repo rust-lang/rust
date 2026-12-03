@@ -13,6 +13,6 @@ pub(crate) fn opts() -> TargetOptions {
         relocation_model: RelocModel::Static,
         emit_debug_gdb_scripts: false,
         atomic_cas: false,
-        ..Default::default()
+        ..
     }
 }

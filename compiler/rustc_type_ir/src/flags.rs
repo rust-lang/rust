@@ -461,12 +461,19 @@ impl<I: Interner> FlagComputation<I> {
                 self.add_const(expected);
                 self.add_const(found);
             }
-            ty::PredicateKind::NormalizesTo(ty::NormalizesTo { alias, term }) => {
+            ty::PredicateKind::SelectAssocCandidate(ty::SelectAssocCandidate { alias, term }) => {
                 self.add_alias_term(alias);
                 self.add_term(term);
             }
             ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(_sym)) => {}
             ty::PredicateKind::Ambiguous => {}
+
+            ty::PredicateKind::Clause(ty::ClauseKind::CompressedTrait(c)) => {
+                // NOTE: this is correct as long as compressed trait clauses represent trait clauses
+                // that don't have generic parameters other than the self_ty, in which case only computing
+                // flags of the self_ty is correct.
+                self.add_args(c.self_ty.as_slice());
+            }
         }
     }
 

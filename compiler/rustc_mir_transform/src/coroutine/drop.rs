@@ -62,7 +62,7 @@ pub(super) fn has_async_drops<'tcx>(body: &mut Body<'tcx>) -> bool {
             continue;
         }
 
-        if let TerminatorKind::Yield { drop, .. } = data.terminator().kind {
+        if let TerminatorKind::Yield { drop, .. } = data.terminator.kind {
             if dropline.contains(bb) {
                 has_async_drops = true
             }
@@ -72,7 +72,7 @@ pub(super) fn has_async_drops<'tcx>(body: &mut Body<'tcx>) -> bool {
         }
 
         if dropline.contains(bb) {
-            data.terminator().successors().for_each(|v| {
+            data.terminator.successors().for_each(|v| {
                 dropline.insert(v);
             });
         }
@@ -104,16 +104,16 @@ pub(super) fn elaborate_coroutine_drops<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body
     };
 
     for (block, block_data) in body.basic_blocks.iter_enumerated() {
-        let (target, unwind, source_info, dropline) = match block_data.terminator() {
+        let (target, unwind, source_info, dropline) = match block_data.terminator {
             Terminator {
                 source_info,
                 kind: TerminatorKind::Drop { place, target, unwind, replace: _, drop },
                 ..
             } => {
                 if let Some(local) = place.as_local()
-                    && local == SELF_ARG
+                    && local == ty::CAPTURE_STRUCT_LOCAL
                 {
-                    (target, unwind, source_info, *drop)
+                    (target, unwind, source_info, drop)
                 } else {
                     continue;
                 }
@@ -123,7 +123,7 @@ pub(super) fn elaborate_coroutine_drops<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body
         let unwind = if block_data.is_cleanup {
             Unwind::InCleanup
         } else {
-            Unwind::To(match *unwind {
+            Unwind::To(match unwind {
                 UnwindAction::Cleanup(tgt) => tgt,
                 UnwindAction::Continue => elaborator.patch.resume_block(),
                 UnwindAction::Unreachable => elaborator.patch.unreachable_cleanup_block(),
@@ -132,10 +132,10 @@ pub(super) fn elaborate_coroutine_drops<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body
         };
         elaborate_drop(
             &mut elaborator,
-            *source_info,
-            Place::from(SELF_ARG),
+            source_info,
+            Place::from(ty::CAPTURE_STRUCT_LOCAL),
             (),
-            *target,
+            target,
             unwind,
             block,
             dropline,
@@ -162,7 +162,7 @@ pub(super) fn insert_clean_drop<'tcx>(
     let dropline = None;
 
     let term = TerminatorKind::Drop {
-        place: Place::from(SELF_ARG),
+        place: Place::from(ty::CAPTURE_STRUCT_LOCAL),
         target: return_block,
         unwind: UnwindAction::Continue,
         replace: false,
@@ -202,7 +202,7 @@ pub(super) fn create_coroutine_drop_shim<'tcx>(
     insert_switch(&mut body, cases, transform, default_block);
 
     for block in body.basic_blocks_mut() {
-        let kind = &mut block.terminator_mut().kind;
+        let kind = &mut block.terminator.kind;
         if let TerminatorKind::CoroutineDrop = *kind {
             *kind = TerminatorKind::Return;
         }
@@ -302,7 +302,7 @@ pub(super) fn create_coroutine_drop_shim_async<'tcx>(
     insert_switch(&mut body, cases, transform, default_block);
 
     for block in body.basic_blocks_mut() {
-        let kind = &mut block.terminator_mut().kind;
+        let kind = &mut block.terminator.kind;
         if let TerminatorKind::CoroutineDrop = *kind {
             *kind = TerminatorKind::Return;
             block.statements.push(return_poll_ready_assign(tcx, source_info));
@@ -362,8 +362,6 @@ pub(super) fn create_coroutine_drop_shim_proxy_async<'tcx>(
     // Take the coroutine info out of the body, since the drop shim is
     // not a coroutine body itself; it just has its drop built out of it.
     let _ = body.coroutine.take();
-    let basic_blocks: IndexVec<BasicBlock, BasicBlockData<'tcx>> = IndexVec::new();
-    body.basic_blocks = BasicBlocks::new(basic_blocks);
     body.var_debug_info.clear();
 
     // Keeping return value and args
@@ -376,20 +374,13 @@ pub(super) fn create_coroutine_drop_shim_proxy_async<'tcx>(
     let poll_enum = Ty::new_adt(tcx, poll_adt_ref, tcx.mk_args(&[tcx.types.unit.into()]));
     body.local_decls[RETURN_PLACE] = LocalDecl::with_source_info(poll_enum, source_info);
 
-    // call coroutine_drop()
-    let call_bb = body.basic_blocks_mut().push(BasicBlockData::maybe_unterminated(None, false));
-
-    // return Poll::Ready()
-    let ret_bb = insert_poll_ready_block(tcx, &mut body);
-
-    let kind = TerminatorKind::Drop {
-        place: Place::from(SELF_ARG),
-        target: ret_bb,
-        unwind: UnwindAction::Continue,
-        replace: false,
-        drop: None,
-    };
-    body.basic_blocks_mut()[call_bb].terminator = Some(Terminator { source_info, kind });
+    let ret_bb = BasicBlock::new(1);
+    body.basic_blocks = BasicBlocks::new(indexvec![
+        // call coroutine_drop() - has to be first (bb0) because it's an entry block
+        make_drop_call_block(source_info, ret_bb),
+        // return Poll::Ready()
+        make_poll_ready_block(tcx, source_info)
+    ]);
 
     make_coroutine_state_argument_pinned(tcx, &mut body);
 
@@ -405,4 +396,15 @@ pub(super) fn create_coroutine_drop_shim_proxy_async<'tcx>(
     }
 
     body
+}
+
+fn make_drop_call_block<'tcx>(source_info: SourceInfo, ret_bb: BasicBlock) -> BasicBlockData<'tcx> {
+    let kind = TerminatorKind::Drop {
+        place: Place::from(ty::CAPTURE_STRUCT_LOCAL),
+        target: ret_bb,
+        unwind: UnwindAction::Continue,
+        replace: false,
+        drop: None,
+    };
+    BasicBlockData::new(Terminator { source_info, kind }, false)
 }

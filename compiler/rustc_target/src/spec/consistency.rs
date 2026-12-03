@@ -4,8 +4,8 @@ use rustc_abi::Endian;
 use rustc_data_structures::fx::FxHashSet;
 
 use crate::spec::{
-    Arch, Cc, CfgAbi, Env, FloatAbi, LinkerFlavor, Lld, LlvmAbi, Os, RelocModel, RustcAbi, Target,
-    TargetKind,
+    Arch, Cc, CfgAbi, Env, FloatAbi, LinkerFlavor, Lld, LlvmAbi, Os, RelocModel, RustcAbi,
+    StdCrate, Target, TargetKind,
 };
 
 impl Target {
@@ -730,6 +730,47 @@ impl Target {
                         "target feature `{feat}` is incompatible with the ABI but gets enabled in target spec"
                     ));
                 }
+            }
+        }
+        // Check that linker relaxation is enabled on RISC-V targets for binary size and runtime performance improvements
+        if kind == TargetKind::Builtin && matches!(self.arch, Arch::RiscV32 | Arch::RiscV64) {
+            check!(
+                self.features.contains("+relax"),
+                "The `+relax` feature should be enabled for RISC-V targets"
+            );
+        }
+
+        // Checks for `metadata.standard_library_support`.
+        {
+            let check_std_crates = |std_crates: &[StdCrate]| -> Result<(), String> {
+                check_matches!(
+                    std_crates,
+                    [StdCrate::Core, StdCrate::Alloc, StdCrate::Std]
+                        | [StdCrate::Core, StdCrate::Alloc]
+                        | [StdCrate::Core]
+                        | [],
+                    "Invalid combination of supported standard library crates"
+                );
+                Ok(())
+            };
+
+            check_std_crates(self.metadata.standard_library_support.default.as_ref())?;
+            check_std_crates(self.metadata.standard_library_support.supported.as_ref())?;
+
+            check!(
+                self.metadata.standard_library_support.default
+                    <= self.metadata.standard_library_support.supported,
+                "`standard_library_support.default` can only be set to a value which is a subset of `supported`"
+            );
+
+            // Make sure `metadata.std` and `metadata.standard_library_support` are
+            // consistent as long as `metadata.std` isn't fully removed.
+            if let Some(std_metadata) = self.metadata.std {
+                check_eq!(
+                    std_metadata,
+                    self.metadata.standard_library_support.is_std_supported(),
+                    "metadata.standard_library_support and metadata.std are not consistent"
+                );
             }
         }
 

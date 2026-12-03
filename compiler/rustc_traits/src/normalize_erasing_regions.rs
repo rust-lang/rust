@@ -69,7 +69,7 @@ fn not_outlives_predicate(p: ty::Predicate<'_>) -> bool {
         | ty::PredicateKind::Clause(ty::ClauseKind::HostEffect(..))
         | ty::PredicateKind::Clause(ty::ClauseKind::ConstArgHasType(..))
         | ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(_))
-        | ty::PredicateKind::NormalizesTo(..)
+        | ty::PredicateKind::SelectAssocCandidate(..)
         | ty::PredicateKind::Clause(ty::ClauseKind::WellFormed(..))
         | ty::PredicateKind::DynCompatible(..)
         | ty::PredicateKind::Subtype(..)
@@ -77,5 +77,6 @@ fn not_outlives_predicate(p: ty::Predicate<'_>) -> bool {
         | ty::PredicateKind::Clause(ty::ClauseKind::ConstEvaluatable(..))
         | ty::PredicateKind::ConstEquate(..)
         | ty::PredicateKind::Ambiguous => true,
+        ty::PredicateKind::Clause(ty::ClauseKind::CompressedTrait(_)) => unreachable!(),
     }
 }

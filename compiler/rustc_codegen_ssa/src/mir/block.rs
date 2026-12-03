@@ -2,7 +2,8 @@ use std::cmp;
 use std::ops::Range;
 
 use rustc_abi::{
-    Align, ArmCall, CanonAbi, ExternAbi, FieldsShape, HasDataLayout, Size, VariantIdx, Variants,
+    Align, ArmCall, BackendRepr, CanonAbi, ExternAbi, FieldsShape, HasDataLayout, Size, VariantIdx,
+    Variants,
 };
 use rustc_ast as ast;
 use rustc_ast::{InlineAsmOptions, InlineAsmTemplatePiece};
@@ -1068,7 +1069,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                                         layout: result_layout,
                                         move_annotation: None,
                                     };
-                                    self.overwrite_local(local, LocalRef::Operand(op));
+                                    self.define_local(local, op);
                                     self.debug_introduce_local(bx, local);
                                 }
                                 (Some(place_val), None) => {
@@ -1089,21 +1090,28 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                                 };
                             }
                             IntrinsicResult::Err(_) => {
-                                // Even though we're definitely going to error, we need it initialize
-                                // the local or `maybe_codegen_consume_direct` might ICE later
-                                // when it goes to use the result from this intrinsic.
+                                // Even though we're definitely going to error, we need to
+                                // initialize the local or `maybe_codegen_consume_direct` might ICE
+                                // later when it goes to use the result from this intrinsic.
                                 if let Some(local) = store_in_local {
                                     let op = OperandRef {
                                         val: OperandValue::poison(bx, result_layout),
                                         layout: result_layout,
                                         move_annotation: None,
                                     };
-                                    self.overwrite_local(local, LocalRef::Operand(op));
+                                    self.define_local(local, op);
                                 }
-                                // Also we need to terminate the block to avoid an LLVM assertion,
-                                // even though we're not going to actually use the IR.
-                                bx.abort_immediate();
-                                return MergingSucc::False;
+                                return if let Some(target) = target {
+                                    // Emit a branch to the target (if there is one) to make sure it
+                                    // still gets codegen'd. Without this we can miss some "invalid
+                                    // monomorphization" errors.
+                                    helper.funclet_br(self, bx, target, mergeable_succ, &[])
+                                } else {
+                                    // We need to terminate the block to avoid an LLVM assertion,
+                                    // even though we're not going to actually use the IR.
+                                    bx.abort_immediate();
+                                    MergingSucc::False
+                                };
                             }
                             IntrinsicResult::Fallback(instance) => {
                                 if intrinsic.must_be_overridden {
@@ -1166,38 +1174,42 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             let result_layout =
                 self.cx.layout_of(self.monomorphized_place_ty(destination.as_ref()));
 
-            let return_dest = if result_layout.is_zst() {
-                ReturnDest::Nothing
-            } else if let Some(index) = destination.as_local() {
-                match self.locals[index] {
-                    LocalRef::Place(dest) => ReturnDest::Store(dest),
-                    LocalRef::UnsizedPlace(_) => bug!("return type must be sized"),
-                    LocalRef::PendingOperand => {
-                        // Handle temporary places, specifically `Operand` ones, as
-                        // they don't have `alloca`s.
-                        ReturnDest::DirectOperand(index)
-                    }
-                    LocalRef::Operand(_) => bug!("place local already assigned to"),
+            let return_mode = if result_layout.is_zst() {
+                PassMode::Ignore
+            } else if let BackendRepr::ScalarPair { .. } = result_layout.backend_repr {
+                PassMode::Pair(ArgAttributes::new(), ArgAttributes::new())
+            } else if result_layout.is_aggregate() {
+                PassMode::Indirect {
+                    attrs: ArgAttributes::new(),
+                    address_space: None,
+                    mode: IndirectMode::Pointer,
                 }
             } else {
-                ReturnDest::Store(self.codegen_place(bx, destination.as_ref()))
+                PassMode::Direct(ArgAttributes::new())
             };
+            let return_abi = ArgAbi { layout: result_layout, mode: return_mode };
+            let (return_dest, memory_return_place) =
+                self.make_return_place(bx, destination, &return_abi);
+            assert_eq!(
+                memory_return_place.is_some(),
+                !result_layout.is_zst()
+                    && matches!(result_layout.backend_repr, BackendRepr::Memory { sized: true })
+            );
 
             let args =
                 args.into_iter().map(|arg| self.codegen_operand(bx, &arg.node)).collect::<Vec<_>>();
 
             self.set_debug_loc(bx, source_info);
 
-            let llret =
-                bx.codegen_llvm_intrinsic_call(instance, &args, self.mir[helper.bb].is_cleanup);
+            let llret = bx.codegen_llvm_intrinsic_call(
+                instance,
+                &args,
+                memory_return_place,
+                self.mir[helper.bb].is_cleanup,
+            );
 
             if let Some(target) = target {
-                self.store_return(
-                    bx,
-                    return_dest,
-                    &ArgAbi { layout: result_layout, mode: PassMode::Direct(ArgAttributes::new()) },
-                    llret,
-                );
+                self.store_return(bx, return_dest, &return_abi, llret);
                 return helper.funclet_br(self, bx, target, mergeable_succ, &[]);
             } else {
                 bx.unreachable();
@@ -1610,11 +1622,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         }
     }
 
-    pub(crate) fn codegen_block(&mut self, mut bb: mir::BasicBlock) {
-        let llbb = match self.try_llbb(bb) {
-            Some(llbb) => llbb,
-            None => return,
-        };
+    pub(crate) fn codegen_block(&mut self, mut bb: mir::BasicBlock, llbb: Bx::BasicBlock) {
         let bx = &mut Bx::build(self.cx, llbb);
         let mir = self.mir;
 
@@ -1631,7 +1639,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             }
             self.codegen_stmt_debuginfos(bx, &data.after_last_stmt_debuginfos);
 
-            let merging_succ = self.codegen_terminator(bx, bb, data.terminator());
+            let merging_succ = self.codegen_terminator(bx, bb, &data.terminator);
             if let MergingSucc::False = merging_succ {
                 break;
             }
@@ -1643,7 +1651,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             // Note: we must not have already generated code for the successor.
             // This is implicitly ensured by the reverse postorder traversal,
             // and the assertion explicitly guarantees that.
-            let mut successors = data.terminator().successors();
+            let mut successors = data.terminator.successors();
             let succ = successors.next().unwrap();
             assert!(matches!(self.cached_llbbs[succ], CachedLlbb::None));
             self.cached_llbbs[succ] = CachedLlbb::Skip;
@@ -1651,13 +1659,8 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         }
     }
 
-    pub(crate) fn codegen_block_as_unreachable(&mut self, bb: mir::BasicBlock) {
-        let llbb = match self.try_llbb(bb) {
-            Some(llbb) => llbb,
-            None => return,
-        };
-        let bx = &mut Bx::build(self.cx, llbb);
-        debug!("codegen_block_as_unreachable({:?})", bb);
+    pub(crate) fn codegen_block_as_unreachable(&mut self, llbb: Bx::BasicBlock) {
+        let mut bx = Bx::build(self.cx, llbb);
         bx.unreachable();
     }
 
@@ -2056,8 +2059,9 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                             IndirectMode::Pointer => {}
                         }
                         // Though `extern "Rust"` doesn't pass ZSTs, some ABIs pass
-                        // a pointer for `repr(C)` structs even when empty, so get
-                        // one from an `alloca` (which can be left uninitialized).
+                        // a pointer for `repr(C)` structs even when empty, and MIPS64
+                        // unaligned argument padding mechanism does not ignore ZSTs,
+                        // so get one from an `alloca` (which can be left uninitialized).
                         PlaceRef::alloca(bx, arg.layout).val
                     }
                 };
@@ -2419,31 +2423,44 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
     // FIXME(eddyb) rename `llbb` and other `ll`-prefixed things to use a
     // more backend-agnostic prefix such as `cg` (i.e. this would be `cgbb`).
     pub fn llbb(&mut self, bb: mir::BasicBlock) -> Bx::BasicBlock {
-        self.try_llbb(bb).unwrap()
-    }
-
-    /// Like `llbb`, but may fail if the basic block should be skipped.
-    pub(crate) fn try_llbb(&mut self, bb: mir::BasicBlock) -> Option<Bx::BasicBlock> {
         match self.cached_llbbs[bb] {
             CachedLlbb::None => {
                 let llbb = Bx::append_block(self.cx, self.llfn, &format!("{bb:?}"));
                 self.cached_llbbs[bb] = CachedLlbb::Some(llbb);
-                Some(llbb)
+                llbb
             }
-            CachedLlbb::Some(llbb) => Some(llbb),
-            CachedLlbb::Skip => None,
+            CachedLlbb::Some(llbb) => llbb,
+            CachedLlbb::Skip => bug!(),
         }
     }
 
+    // This function is separate from `make_return_place` as `ReturnSlot` should only be constructed
+    // when it will be used for an indirect return (sret) from an actual backend function call.
     fn make_return_dest(
         &mut self,
         bx: &mut Bx,
         dest: mir::Place<'tcx>,
         fn_ret: &ArgAbi<'tcx, Ty<'tcx>>,
     ) -> (ReturnDest<'tcx, Bx::Value>, ReturnSlot<Bx::Value>) {
+        let (dest, place) = self.make_return_place(bx, dest, fn_ret);
+        (
+            dest,
+            match place {
+                None => ReturnSlot::Direct,
+                Some(place) => ReturnSlot::Indirect(place.llval),
+            },
+        )
+    }
+
+    fn make_return_place(
+        &mut self,
+        bx: &mut Bx,
+        dest: mir::Place<'tcx>,
+        fn_ret: &ArgAbi<'tcx, Ty<'tcx>>,
+    ) -> (ReturnDest<'tcx, Bx::Value>, Option<PlaceValue<Bx::Value>>) {
         // If the return is ignored, we can just return a do-nothing `ReturnDest`.
         if fn_ret.is_ignore() {
-            return (ReturnDest::Nothing, ReturnSlot::Direct);
+            return (ReturnDest::Nothing, None);
         }
         let dest = if let Some(index) = dest.as_local() {
             match self.locals[index] {
@@ -2457,12 +2474,9 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                         // but the calling convention has an indirect return.
                         let tmp = PlaceRef::alloca(bx, fn_ret.layout);
                         tmp.storage_live(bx);
-                        (
-                            ReturnDest::IndirectOperand(tmp, index),
-                            ReturnSlot::Indirect(tmp.val.llval),
-                        )
+                        (ReturnDest::IndirectOperand(tmp, index), Some(tmp.val))
                     } else {
-                        (ReturnDest::DirectOperand(index), ReturnSlot::Direct)
+                        (ReturnDest::DirectOperand(index), None)
                     };
                 }
                 LocalRef::Operand(_) => {
@@ -2482,13 +2496,13 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 // to create a temporary.
                 span_bug!(self.mir.span, "can't directly store to unaligned value");
             }
-            (ReturnDest::Nothing, ReturnSlot::Indirect(dest.val.llval))
+            (ReturnDest::Nothing, Some(dest.val))
         } else {
-            (ReturnDest::Store(dest), ReturnSlot::Direct)
+            (ReturnDest::Store(dest), None)
         }
     }
 
-    // Stores the return value of a function call into it's final location.
+    /// Stores the return value of a function call into it's final location.
     fn store_return(
         &mut self,
         bx: &mut Bx,
@@ -2512,7 +2526,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 if retags_enabled {
                     op = self.codegen_retag_operand(bx, op, false);
                 }
-                self.overwrite_local(index, LocalRef::Operand(op));
+                self.define_local(index, op);
                 self.debug_introduce_local(bx, index);
             }
             DirectOperand(index) => {
@@ -2530,7 +2544,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 if retags_enabled {
                     op = self.codegen_retag_operand(bx, op, false);
                 }
-                self.overwrite_local(index, LocalRef::Operand(op));
+                self.define_local(index, op);
                 self.debug_introduce_local(bx, index);
             }
         }
@@ -2617,4 +2631,65 @@ pub fn store_cast<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     } else {
         bx.store(value, ptr, align);
     };
+}
+
+/// This function returns the fields of a Rust struct or tuple for use with
+/// [`store_intrinsic_return_struct`] below. All fields must be scalar or SIMD types. This returns
+/// a [`Vec`] of `(field_type, field_offset)` pairs.
+pub fn intrinsic_return_struct_fields<'tcx, Cx: CodegenMethods<'tcx>>(
+    cx: &Cx,
+    ret_layout: TyAndLayout<'tcx>,
+) -> Vec<(Cx::Type, Size)> {
+    let ret_layout = ret_layout.peel_transparent_wrappers_from_non_1zst(cx);
+    match ret_layout.ty.kind() {
+        ty::Adt(adt_def, _) if adt_def.is_struct() => {}
+        ty::Tuple(_) => {}
+        _ => bug!("invalid intrinsic return type: {ret_layout:?}"),
+    }
+    let fields = (0..ret_layout.fields.count())
+        .map(|i| {
+            let field = ret_layout.field(cx, i);
+            assert!(!field.is_aggregate(), "invalid intrinsic return field: {field:?}");
+            (cx.immediate_backend_type(field), ret_layout.fields.offset(i))
+        })
+        .collect::<Vec<_>>();
+    assert!(fields.len() >= 2, "invalid intrinsic return type: {ret_layout:?}");
+    fields
+}
+
+/// Some LLVM intrinsics return LLVM structs that don't have an equivalent in the Rust type system.
+/// This function allows the fields of a LLVM struct to be stored in the fields of a Rust struct.
+/// The Rust struct's fields can be obtained using [`intrinsic_return_struct_fields`]. `fields` must
+/// be a [`Vec`] of (field_offset, field_value) pairs.
+pub fn store_intrinsic_return_struct<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
+    bx: &mut Bx,
+    ret_layout: TyAndLayout<'tcx>,
+    memory_return_place: Option<PlaceValue<Bx::Value>>,
+    fields: Vec<(Size, Bx::Value)>,
+) -> IntrinsicResult<'tcx, Bx::Value> {
+    match ret_layout.backend_repr {
+        BackendRepr::ScalarPair { a: _, b: _, b_offset } => {
+            let &[(offset0, value0), (offset1, value1)] = fields.as_slice() else {
+                bug!("Invalid fields for ScalarPair: {fields:?}")
+            };
+            assert_ne!(offset0, offset1);
+            assert!(offset0 == Size::ZERO || offset1 == Size::ZERO);
+            assert!(offset0 == b_offset || offset1 == b_offset);
+            let (a, b) = if offset0 < offset1 { (value0, value1) } else { (value1, value0) };
+            IntrinsicResult::Operand(OperandValue::Pair(a, b))
+        }
+        BackendRepr::Memory { sized: true } => {
+            let dest =
+                memory_return_place.expect("BackendRepr::Memory return with no return place");
+            for (offset, value) in fields.into_iter() {
+                let pointer = match offset.bytes() {
+                    0 => dest.llval,
+                    bytes => bx.inbounds_ptradd(dest.llval, bx.const_usize(bytes)),
+                };
+                bx.store(value, pointer, dest.align.restrict_for_offset(offset));
+            }
+            IntrinsicResult::WroteIntoPlace
+        }
+        _ => bug!("unexpected aggregate return layout: {ret_layout:?}"),
+    }
 }

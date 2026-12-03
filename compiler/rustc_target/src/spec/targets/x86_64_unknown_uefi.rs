@@ -8,7 +8,7 @@
 
 use rustc_abi::{CanonAbi, X86Call};
 
-use crate::spec::{Arch, RustcAbi, Target, TargetMetadata, base};
+use crate::spec::{Arch, RustcAbi, StdSupport, Target, TargetMetadata, base};
 
 pub(crate) fn target() -> Target {
     let mut base = base::uefi_msvc::opts();
@@ -36,7 +36,8 @@ pub(crate) fn target() -> Target {
             description: Some("64-bit UEFI".into()),
             tier: Some(2),
             host_tools: Some(false),
-            std: None, // ?
+            std: None,                                     // ?
+            standard_library_support: StdSupport::empty(), // ?
         },
         pointer_width: 64,
         data_layout:

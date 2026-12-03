@@ -642,7 +642,7 @@ impl Builder<'_> {
 
         // Bootstrap makes a lot of assumptions about the artifacts produced in the target
         // directory. If users override the "build directory" using `build-dir`
-        // (https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#build-dir), then
+        // (https://doc.rust-lang.org/stable/cargo/reference/config.html#buildbuild-dir), then
         // bootstrap couldn't find these artifacts. So we forcefully override that option to our
         // target directory here.
         // In the future, we could attempt to read the build-dir location from Cargo and actually
@@ -1176,7 +1176,6 @@ impl Builder<'_> {
         // Keep this scheme in sync with `rustc_metadata::rmeta::decoder`'s
         // `try_to_translate_virtual_to_real`.
         let trim_paths = |cargo: &mut BootstrapCommand, ws_remap: &str| {
-            cargo.arg("-Ztrim-paths");
             cargo.arg("--config").arg("profile.release.trim-paths='all'");
             cargo.arg("--config").arg("profile.dev.trim-paths='all'");
             // This is an internal contract with cargo.

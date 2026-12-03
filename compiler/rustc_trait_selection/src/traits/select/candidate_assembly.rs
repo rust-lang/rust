@@ -127,8 +127,7 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
                     self.assemble_candidates_for_fn_ptr_trait(obligation, &mut candidates);
                 }
                 Some(LangItem::FnAddrTrait) => {
-                    self.assemble_candidates_for_fn_ptr_trait(obligation, &mut candidates);
-                    self.assemble_candidates_for_fn_static_trait(obligation, &mut candidates);
+                    self.assemble_candidates_for_fn_addr_trait(obligation, &mut candidates);
                 }
                 Some(LangItem::BikeshedGuaranteedNoDrop) => {
                     self.assemble_candidates_for_bikeshed_guaranteed_no_drop_trait(
@@ -232,17 +231,11 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
                     }
 
                     selcx.infcx.probe(|_| {
-                        let bound = util::lazily_elaborate_sizedness_candidate(
-                            selcx.infcx,
-                            obligation,
-                            bound,
-                        );
-
                         // We checked the polarity already
                         match selcx.match_normalize_trait_ref(
                             obligation,
                             placeholder_trait_predicate.trait_ref,
-                            bound.map_bound(|pred| pred.trait_ref),
+                            ty::Unnormalized::new_wip(bound.map_bound(|pred| pred.trait_ref)),
                         ) {
                             Ok(None) => {
                                 candidates
@@ -293,9 +286,6 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
         let obligation_args = stack.obligation.predicate.skip_binder().trait_ref.args;
         // Keep only those bounds which may apply, and propagate overflow if it occurs.
         for bound in bounds {
-            let bound =
-                util::lazily_elaborate_sizedness_candidate(self.infcx, stack.obligation, bound);
-
             // Micro-optimization: filter out predicates relating to different traits.
             if bound.def_id() != stack.obligation.predicate.def_id() {
                 continue;
@@ -1072,7 +1062,7 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
                             if upcast_trait_ref.def_id() == target_trait_did
                                 && let Ok(nested) = self.match_upcast_principal(
                                     obligation,
-                                    ty::Unnormalized::new_wip(upcast_trait_ref),
+                                    upcast_trait_ref,
                                     a_data,
                                     b_data,
                                     a_region,
@@ -1435,7 +1425,7 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
         }
     }
 
-    fn assemble_candidates_for_fn_static_trait(
+    fn assemble_candidates_for_fn_addr_trait(
         &mut self,
         obligation: &PolyTraitObligation<'tcx>,
         candidates: &mut SelectionCandidateSet<'tcx>,
@@ -1443,11 +1433,44 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
         let self_ty = self.infcx.deeply_resolve_ignoring_regions(obligation.self_ty());
 
         match *self_ty.skip_binder().kind() {
-            ty::FnDef(_, _) => candidates.vec.push(BuiltinCandidate),
+            ty::FnDef(_, _) | ty::FnPtr(_, _) => candidates.vec.push(BuiltinCandidate),
+            ty::Bool
+            | ty::Char
+            | ty::Int(_)
+            | ty::Uint(_)
+            | ty::Float(_)
+            | ty::Adt(..)
+            | ty::Foreign(..)
+            | ty::Str
+            | ty::Array(..)
+            | ty::Pat(..)
+            | ty::Slice(_)
+            | ty::RawPtr(_, _)
+            | ty::Ref(..)
+            | ty::Placeholder(..)
+            | ty::Dynamic(..)
+            | ty::Closure(..)
+            | ty::CoroutineClosure(..)
+            | ty::Coroutine(..)
+            | ty::CoroutineWitness(..)
+            | ty::UnsafeBinder(_)
+            | ty::Never
+            | ty::Tuple(..)
+            | ty::Alias(..)
+            | ty::Param(..)
+            | ty::Bound(..)
+            | ty::View(..)
+            | ty::Error(_)
+            | ty::Infer(
+                ty::InferTy::IntVar(_)
+                | ty::InferTy::FloatVar(_)
+                | ty::InferTy::FreshIntTy(_)
+                | ty::InferTy::FreshFloatTy(_),
+            ) => {}
+
             ty::Infer(ty::InferTy::TyVar(_) | ty::InferTy::FreshTy(_)) => {
                 candidates.ambiguous = true;
             }
-            _ => {}
         }
     }
 

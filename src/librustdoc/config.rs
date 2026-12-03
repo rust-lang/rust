@@ -9,11 +9,12 @@ use rustc_data_structures::fx::FxIndexMap;
 use rustc_errors::DiagCtxtHandle;
 use rustc_lint::Level;
 use rustc_session::config::{
-    self, CodegenOptions, ErrorOutputType, Externs, Input, JsonUnusedExterns,
-    OptionsTargetModifiers, OutFileName, PrintCategory, PrintRequest, Sysroot, UnstableOptions,
-    collect_print_requests, get_cmd_lint_options, nightly_options, parse_crate_types_from_list,
-    parse_externs, parse_target_triple,
+    self, CodegenOptions, Externs, Input, JsonUnusedExterns, OptionsTargetModifiers, OutFileName,
+    PrintCategory, PrintRequest, Sysroot, UnstableOptions, collect_print_requests,
+    get_cmd_lint_options, nightly_options, parse_crate_types_from_list, parse_externs,
+    parse_target_triple,
 };
+use rustc_session::output::ErrorOutputType;
 use rustc_session::search_paths::SearchPath;
 use rustc_session::{EarlyDiagCtxt, getopts};
 use rustc_span::edition::Edition;
@@ -427,8 +428,7 @@ impl Options {
                 early_dcx.early_fatal(err);
             }
         };
-        let remap_path_scope =
-            rustc_session::config::parse_remap_path_scope(early_dcx, matches, &unstable_opts);
+        let remap_path_scope = rustc_session::config::parse_remap_path_scope(early_dcx, matches);
 
         let dcx = new_dcx(error_format, None, diagnostic_width, &unstable_opts);
         let dcx = dcx.handle();

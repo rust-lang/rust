@@ -16,6 +16,6 @@ pub(crate) fn opts() -> TargetOptions {
         panic_strategy: PanicStrategy::Abort,
         crt_static_default: false,
         crt_static_respected: false,
-        ..Default::default()
+        ..
     }
 }
