@@ -68,16 +68,29 @@ pub struct TypeKindOptions {
     s: bool,
     u: bool,
     p: bool,
+    bf16: bool,
 }
 
 impl TypeKindOptions {
+    pub fn prefix(&self, kind: BaseTypeKind) -> String {
+        // BF16 instructions use `bf`, while LLVM floating-point intrinsics use `f`.
+        if kind == BaseTypeKind::BFloat && !self.bf16 && self.f {
+            "f".to_string()
+        } else if self.contains(kind) {
+            BaseType::Unsized(kind).type_kind()
+        } else {
+            String::new()
+        }
+    }
+
     pub fn contains(&self, kind: BaseTypeKind) -> bool {
         match kind {
             BaseTypeKind::Float => self.f,
             BaseTypeKind::Int => self.s,
             BaseTypeKind::UInt => self.u,
             BaseTypeKind::Poly => self.p,
-            BaseTypeKind::BFloat | BaseTypeKind::Bool => false,
+            BaseTypeKind::BFloat => self.bf16,
+            BaseTypeKind::Bool => false,
         }
     }
 }
@@ -93,6 +106,7 @@ impl FromStr for TypeKindOptions {
                 b's' => result.s = true,
                 b'u' => result.u = true,
                 b'p' => result.p = true,
+                b'B' => result.bf16 = true,
                 _ => {
                     return Err(format!("unknown type kind: {}", char::from(kind)));
                 }
@@ -104,6 +118,7 @@ impl FromStr for TypeKindOptions {
 
 impl fmt::Display for TypeKindOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.bf16.then(|| write!(f, "B")).transpose()?;
         self.f.then(|| write!(f, "f")).transpose()?;
         self.s.then(|| write!(f, "s")).transpose()?;
         self.u.then(|| write!(f, "u")).transpose().map(|_| ())
@@ -306,6 +321,14 @@ impl TypeKind {
             None
         }
     }
+
+    pub fn is_bfloat(&self) -> bool {
+        if let Some(base_ty) = self.base_type() {
+            base_ty.is_bfloat()
+        } else {
+            false
+        }
+    }
 }
 
 impl FromStr for TypeKind {
@@ -491,6 +514,10 @@ impl VectorType {
     pub fn tuple_size(&self) -> Option<VectorTupleSize> {
         self.tuple_size
     }
+
+    pub fn is_bfloat(self) -> bool {
+        self.base_type.is_bfloat()
+    }
 }
 
 impl FromStr for VectorType {
@@ -635,7 +662,7 @@ impl FromStr for BaseTypeKind {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "float" | "f" => Ok(Self::Float),
-            "bfloat" | "bf16" => Ok(Self::BFloat),
+            "bfloat" | "bf" => Ok(Self::BFloat),
             "int" | "i" => Ok(Self::Int),
             "uint" | "u" => Ok(Self::UInt),
             "poly" | "p" => Ok(Self::Poly),
@@ -751,7 +778,7 @@ impl ToRepr for BaseType {
             (Sized(_, size), SizeLiteral) if *size == 128 => "q".to_string(),
             (_, SizeLiteral) => unreachable!("cannot represent {self:#?} as size literal"),
             (Sized(Float, _) | Unsized(Float), TypeKind) => "f".to_string(),
-            (Sized(BFloat, _) | Unsized(BFloat), TypeKind) => "bf16".to_string(),
+            (Sized(BFloat, _) | Unsized(BFloat), TypeKind) => "bf".to_string(),
             (Sized(Int, _) | Unsized(Int), TypeKind) => "s".to_string(),
             (Sized(UInt, _) | Unsized(UInt), TypeKind) => "u".to_string(),
             (Sized(_, size), Size) => size.to_string(),
@@ -781,6 +808,19 @@ impl fmt::Display for BaseType {
 #[cfg(test)]
 mod tests {
     use crate::typekinds::*;
+
+    #[test]
+    fn test_bfloat_type_kind_prefix() {
+        for (options, expected) in [("f", "f"), ("fsu", "f"), ("Bf", "bf"), ("su", "")] {
+            assert_eq!(
+                options
+                    .parse::<TypeKindOptions>()
+                    .unwrap()
+                    .prefix(BaseTypeKind::BFloat),
+                expected,
+            );
+        }
+    }
 
     #[test]
     fn test_predicate() {
