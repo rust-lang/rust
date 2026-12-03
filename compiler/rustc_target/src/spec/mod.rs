@@ -1701,6 +1701,12 @@ supported_targets! {
     ("i686-oe-linux-gnu", i686_oe_linux_gnu),
     ("riscv64-oe-linux-gnu", riscv64_oe_linux_gnu),
     ("x86_64-oe-linux-gnu", x86_64_oe_linux_gnu),
+    ("powerpc64-oe-linux-gnu", powerpc64_oe_linux_gnu),
+    ("powerpc64le-oe-linux-gnu", powerpc64le_oe_linux_gnu),
+
+    ("aarch64-vega-linux-gnu", aarch64_vega_linux_gnu),
+    ("armv7-vega-linux-gnueabihf", armv7_vega_linux_gnueabihf),
+    ("x86_64-vega-linux-gnu", x86_64_vega_linux_gnu),
 
     ("aarch64-unknown-hyperlight", aarch64_unknown_hyperlight),
     ("x86_64-unknown-hyperlight", x86_64_unknown_hyperlight),
@@ -2955,7 +2961,7 @@ impl Target {
 
     pub fn object_architecture(
         &self,
-        internal_target_features: &FxIndexSet<Symbol>,
+        rust_target_features: &FxIndexSet<Symbol>,
     ) -> Option<(object::Architecture, Option<object::SubArchitecture>)> {
         use object::Architecture;
         Some(match self.arch {
@@ -2998,7 +3004,7 @@ impl Target {
             Arch::RiscV32 => (Architecture::Riscv32, None),
             Arch::RiscV64 => (Architecture::Riscv64, None),
             Arch::Sparc => {
-                if internal_target_features.contains(&sym::v8plus) {
+                if rust_target_features.contains(&sym::v8plus) {
                     // Target uses V8+, aka EM_SPARC32PLUS, aka 64-bit V9 but in 32-bit mode
                     (Architecture::Sparc32Plus, None)
                 } else {

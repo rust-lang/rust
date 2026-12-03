@@ -1093,6 +1093,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
             .map(Unnormalized::skip_norm_wip)
             .collect();
 
+        let implicit_inputs = self.regioncx.universal_regions().defining_ty.implicit_inputs();
         if let Some(upvar_index) = self
             .regioncx
             .universal_regions()
@@ -1112,25 +1113,27 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 name: region_name,
                 source: RegionNameSource::AnonRegionFromUpvar(upvar_span, upvar_name),
             })
-        } else if let Some(arg_index) = self
+        } else if let Some((user_arg_index, &arg_ty)) = self
             .regioncx
             .universal_regions()
             .unnormalized_input_tys
             .iter()
-            .position(|ty| self.any_param_clause_mentions(&clauses, *ty, region))
+            .skip(implicit_inputs)
+            .enumerate()
+            .find(|(_, ty)| self.any_param_clause_mentions(&clauses, **ty, region))
         {
-            let (arg_name, arg_span) = self.regioncx.get_argument_name_and_span_for_region(
+            let (_, arg_span) = self.regioncx.get_argument_name_and_span_for_region(
                 self.body,
                 self.local_names(),
-                arg_index,
+                user_arg_index,
             );
+            let counter = *self.next_region_name.try_borrow().unwrap();
+            let highlight = self.highlight_if_we_cannot_match_hir_ty(fr, arg_ty, arg_span, counter);
             let region_name = self.synthesize_region_name();
 
             Some(RegionName {
                 name: region_name,
-                source: RegionNameSource::AnonRegionFromArgument(
-                    RegionNameHighlight::CannotMatchHirTy(arg_span, arg_name?, None),
-                ),
+                source: RegionNameSource::AnonRegionFromArgument(highlight),
             })
         } else {
             None
@@ -1149,13 +1152,21 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 && let ty::Param(_) = ty.kind()
             {
                 clauses.iter().any(|pred| {
-                    match pred.kind().skip_binder() {
-                        ty::ClauseKind::Trait(data) if data.self_ty() == ty => {}
-                        ty::ClauseKind::Projection(data)
-                            if data.projection_term.self_ty() == ty => {}
+                    let mut self_ty = match pred.kind().skip_binder() {
+                        ty::ClauseKind::Trait(data) => data.self_ty(),
+                        ty::ClauseKind::Projection(data) => data.projection_term.self_ty(),
+                        ty::ClauseKind::TypeOutlives(data) => data.0,
                         _ => return false,
+                    };
+                    while let ty::Alias(
+                        _,
+                        alias @ ty::AliasTy { kind: ty::Projection { .. }, .. },
+                    ) = self_ty.kind()
+                    {
+                        self_ty = alias.self_ty();
                     }
-                    tcx.any_free_region_meets(pred, |r| r.kind() == ty::ReEarlyParam(region))
+                    self_ty == ty
+                        && tcx.any_free_region_meets(pred, |r| r.kind() == ty::ReEarlyParam(region))
                 })
             } else {
                 false
