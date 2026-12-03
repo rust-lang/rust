@@ -13,6 +13,9 @@
 //@ revisions: aarch64_uwp_windows_msvc
 //@ [aarch64_uwp_windows_msvc] compile-flags: --target aarch64-uwp-windows-msvc
 //@ [aarch64_uwp_windows_msvc] needs-llvm-components: aarch64
+//@ revisions: arm64ec_pc_windows_gnullvm
+//@ [arm64ec_pc_windows_gnullvm] compile-flags: --target arm64ec-pc-windows-gnullvm
+//@ [arm64ec_pc_windows_gnullvm] needs-llvm-components: aarch64
 //@ revisions: arm64ec_pc_windows_msvc
 //@ [arm64ec_pc_windows_msvc] compile-flags: --target arm64ec-pc-windows-msvc
 //@ [arm64ec_pc_windows_msvc] needs-llvm-components: aarch64
