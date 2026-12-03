@@ -402,14 +402,9 @@ impl<'tcx> MiniGraph<'tcx> {
                 match undo_entry {
                     &AddConstraint(i) => {
                         // FIXME(-Zassumptions-on-binders): Handle solver_data here and elsewhere in this fn
-                        region_constraints.legacy_data().constraints[i].0.iter_outlives().for_each(
-                            |Constraint { kind: _, sub, sup, visible_for_leak_check }| {
-                                match visible_for_leak_check {
-                                    ty::VisibleForLeakCheck::Yes => each_edge(sub, sup),
-                                    ty::VisibleForLeakCheck::No => {}
-                                    ty::VisibleForLeakCheck::Unreachable => unreachable!(),
-                                }
-                            },
+                        Self::for_each_legacy_constraint_edge(
+                            region_constraints.legacy_data().constraints[i].0,
+                            &mut each_edge,
                         );
                     }
                     &AddVerify(i) => span_bug!(
@@ -424,18 +419,9 @@ impl<'tcx> MiniGraph<'tcx> {
                 }
             }
         } else {
-            region_constraints
-                .legacy_data()
-                .constraints
-                .iter()
-                .flat_map(|(c, _)| c.iter_outlives())
-                .for_each(|Constraint { kind: _, sub, sup, visible_for_leak_check }| {
-                    match visible_for_leak_check {
-                        ty::VisibleForLeakCheck::Yes => each_edge(sub, sup),
-                        ty::VisibleForLeakCheck::No => {}
-                        ty::VisibleForLeakCheck::Unreachable => unreachable!(),
-                    }
-                })
+            for &(constraint, _) in region_constraints.legacy_data().constraints.iter() {
+                Self::for_each_legacy_constraint_edge(constraint, &mut each_edge);
+            }
         }
     }
 
@@ -445,34 +431,69 @@ impl<'tcx> MiniGraph<'tcx> {
         only_consider_snapshot: Option<&CombinedSnapshot<'tcx>>,
         mut each_edge: impl FnMut(ty::Region<'tcx>, ty::Region<'tcx>),
     ) {
-        let mut handle_leaf = |leaf: SolverLeafRegionConstraint<'tcx>| {
-            if let LeafRegionConstraint::RegionOutlives(sup, sub) = leaf.leaf {
-                match leaf.visible_for_leak_check {
-                    ty::VisibleForLeakCheck::Yes => each_edge(sub, sup),
-                    ty::VisibleForLeakCheck::No => {}
-                    ty::VisibleForLeakCheck::Unreachable => unreachable!(),
-                }
-            }
-        };
         if let Some(snapshot) = only_consider_snapshot {
             for undo_entry in
                 region_constraints.undo_log.region_constraints_in_snapshot(&snapshot.undo_snapshot)
             {
                 match undo_entry {
-                    &AddConstraint(_) | &AddVerify(_) => {
-                        bug!("We use the old region constraint when assumptions_on_binders is on")
-                    }
-
+                    // Old-style constraints can still show up here even with
+                    // `-Zassumptions-on-binders`: `equate_regions` is also used to keep region
+                    // equality in the unification table, e.g. when relating invariant regions in
+                    // `SolverRelating::regions` and `Canonicalizer::regions`, which additionally
+                    // record the corresponding solver constraints. Considering them here adds no
+                    // edges beyond the ones the solver constraints already add.
+                    &AddConstraint(i) => Self::for_each_legacy_constraint_edge(
+                        region_constraints.legacy_data().constraints[i].0,
+                        &mut each_edge,
+                    ),
+                    &AddVerify(i) => span_bug!(
+                        region_constraints.legacy_data().verifys[i].origin.span(),
+                        "we never add verifications while doing higher-ranked things",
+                    ),
                     &AddCombination(..) | &AddVar(..) => {}
                     &OverwriteSolverRegionConstraint { .. } => {}
-                    &AddSolverLeafRegionConstraint(index) => {
-                        handle_leaf(region_constraints.solver_data().get_leaf(index).unwrap());
-                    }
+                    &AddSolverLeafRegionConstraint(index) => Self::for_each_solver_leaf_edge(
+                        region_constraints.solver_data().get_leaf(index).unwrap(),
+                        &mut each_edge,
+                    ),
                 }
             }
         } else {
             for leaf in region_constraints.solver_data().iter_leafs() {
-                handle_leaf(leaf);
+                Self::for_each_solver_leaf_edge(leaf, &mut each_edge);
+            }
+            // See the comment on the `AddConstraint` arm above.
+            for &(constraint, _) in region_constraints.legacy_data().constraints.iter() {
+                Self::for_each_legacy_constraint_edge(constraint, &mut each_edge);
+            }
+        }
+    }
+
+    /// Invokes `each_edge(R1, R2)` for every edge where `R2: R1` implied by `constraint`.
+    fn for_each_legacy_constraint_edge(
+        constraint: Constraint<'tcx>,
+        each_edge: &mut impl FnMut(ty::Region<'tcx>, ty::Region<'tcx>),
+    ) {
+        constraint.iter_outlives().for_each(
+            |Constraint { kind: _, sub, sup, visible_for_leak_check }| match visible_for_leak_check
+            {
+                ty::VisibleForLeakCheck::Yes => each_edge(sub, sup),
+                ty::VisibleForLeakCheck::No => {}
+                ty::VisibleForLeakCheck::Unreachable => unreachable!(),
+            },
+        );
+    }
+
+    /// Invokes `each_edge(R1, R2)` for every edge where `R2: R1` implied by `leaf`.
+    fn for_each_solver_leaf_edge(
+        leaf: SolverLeafRegionConstraint<'tcx>,
+        each_edge: &mut impl FnMut(ty::Region<'tcx>, ty::Region<'tcx>),
+    ) {
+        if let LeafRegionConstraint::RegionOutlives(sup, sub) = leaf.leaf {
+            match leaf.visible_for_leak_check {
+                ty::VisibleForLeakCheck::Yes => each_edge(sub, sup),
+                ty::VisibleForLeakCheck::No => {}
+                ty::VisibleForLeakCheck::Unreachable => unreachable!(),
             }
         }
     }
