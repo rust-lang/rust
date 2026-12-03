@@ -1,7 +1,7 @@
 //! Field Reflection
 
 use crate::hash::{Hash, Hasher};
-use crate::marker::PhantomData;
+use crate::marker::{PhantomData, Unsize};
 use crate::ptr::Metadata;
 use crate::{fmt, ptr};
 
@@ -241,6 +241,8 @@ unsafe impl<F: Field> Subplace for F {
 /// A subplace that represents the entire source type.
 pub struct FullSubplace<T: ?Sized>(PhantomData<fn() -> T>);
 
+pub struct UnsizeSubplace<T, U: ?Sized>(PhantomData<fn() -> (T, U)>);
+
 /// A subplace that is a const-eval indexing of an array.
 pub struct ConstArrayIndex<T, const SIZE: usize, const IDX: usize>(PhantomData<fn() -> T>);
 
@@ -285,6 +287,28 @@ unsafe impl<T: ?Sized> Subplace for FullSubplace<T> {
 
     fn offset(self, metadata: Metadata<Self::Source>) -> (usize, Metadata<Self::Target>) {
         (0, metadata)
+    }
+}
+
+impl<T, U: ?Sized> Clone for UnsizeSubplace<T, U> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T, U: ?Sized> Copy for UnsizeSubplace<T, U> {}
+unsafe impl<T, U: ?Sized> Subplace for UnsizeSubplace<T, U>
+where
+    T: Unsize<U>,
+{
+    type Source = T;
+    type Target = U;
+
+    unsafe fn offset_ptr(self, ptr: *const Self::Source) -> *const Self::Target {
+        ptr::from_raw_parts(ptr, todo!("conjure up the metadata from statically knowing T and U"))
+    }
+
+    fn offset(self, metadata: Metadata<Self::Source>) -> (usize, Metadata<Self::Target>) {
+        (0, todo!("conjure up the metadata from statically knowing T and U"))
     }
 }
 
