@@ -1,3 +1,217 @@
+error: expected expression, found `+=`
+  --> $DIR/expr-as-stmt-2.rs:35:13
+   |
+LL |         {2} += {2}
+   |             ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         ({2}) += {2}
+   |         +   +
+
+error: expected expression, found `+=`
+  --> $DIR/expr-as-stmt-2.rs:41:13
+   |
+LL |         {2} += 2
+   |             ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         ({2}) += 2
+   |         +   +
+
+error: expected expression, found `+=`
+  --> $DIR/expr-as-stmt-2.rs:48:16
+   |
+LL |         { 42 } += foo;
+   |                ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         ({ 42 }) += foo;
+   |         +      +
+
+error: expected expression, found `*=`
+  --> $DIR/expr-as-stmt-2.rs:54:15
+   |
+LL |         { 3 } *= 3
+   |               ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         ({ 3 }) *= 3
+   |         +     +
+
+error: expected expression, found `>=`
+  --> $DIR/expr-as-stmt-2.rs:62:11
+   |
+LL |         } >= 0
+   |           ^^ expected expression
+   |
+help: parentheses are required to parse this as a more-than or equals expression
+   |
+LL ~         (match x {
+LL |             _ => 1,
+LL ~         }) >= 0
+   |
+
+error: expected expression, found `-=`
+  --> $DIR/expr-as-stmt-2.rs:66:13
+   |
+LL |         {2} -= 2
+   |             ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         ({2}) -= 2
+   |         +   +
+
+error: expected expression, found `|=`
+  --> $DIR/expr-as-stmt-2.rs:72:18
+   |
+LL |         { true } |= { true }
+   |                  ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         ({ true }) |= { true }
+   |         +        +
+
+error: expected expression, found `&=`
+  --> $DIR/expr-as-stmt-2.rs:79:18
+   |
+LL |         { true } &= { true }
+   |                  ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         ({ true }) &= { true }
+   |         +        +
+
+error: expected expression, found `|=`
+  --> $DIR/expr-as-stmt-2.rs:93:19
+   |
+LL |         { foo() } |= { true }
+   |                   ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         ({ foo() }) |= { true }
+   |         +         +
+
+error: expected expression, found `+=`
+  --> $DIR/expr-as-stmt-2.rs:100:30
+   |
+LL |         match () { () => 1 } += match () { () => 1 }
+   |                              ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         (match () { () => 1 }) += match () { () => 1 }
+   |         +                    +
+
+error: expected expression, found `+=`
+  --> $DIR/expr-as-stmt-2.rs:107:22
+   |
+LL |         unsafe { 1 } += unsafe { 1 }
+   |                      ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         (unsafe { 1 }) += unsafe { 1 }
+   |         +            +
+
+error: expected expression, found `&=`
+  --> $DIR/expr-as-stmt-2.rs:113:32
+   |
+LL |         match () { _ => true } &= match () { _ => true };
+   |                                ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         (match () { _ => true }) &= match () { _ => true };
+   |         +                      +
+
+error: expected expression, found `&=`
+  --> $DIR/expr-as-stmt-2.rs:116:32
+   |
+LL |         match () { _ => true } &= match () { _ => true }
+   |                                ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         (match () { _ => true }) &= match () { _ => true }
+   |         +                      +
+
+error: expected `;`, found keyword `match`
+  --> $DIR/expr-as-stmt-2.rs:116:57
+   |
+LL |         match () { _ => true } &= match () { _ => true }
+   |                                                         ^ help: add `;` here
+...
+LL |         match () { _ => true } &= true;
+   |         ----- unexpected token
+
+error: expected expression, found `&=`
+  --> $DIR/expr-as-stmt-2.rs:119:32
+   |
+LL |         match () { _ => true } &= true;
+   |                                ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         (match () { _ => true }) &= true;
+   |         +                      +
+
+error: expected expression, found `&=`
+  --> $DIR/expr-as-stmt-2.rs:122:32
+   |
+LL |         match () { _ => true } &= true
+   |                                ^^ expected expression
+   |
+help: parentheses are required to parse this as an assignment expression
+   |
+LL |         (match () { _ => true }) &= true
+   |         +                      +
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:93:19
+   |
+LL |         { foo() } |= { true }
+   |         --------- ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0277]: no implementation for `i32 |= bool`
+  --> $DIR/expr-as-stmt-2.rs:93:19
+   |
+LL |         { foo() } |= { true }
+   |                   ^^ no implementation for `i32 |= bool`
+   |
+   = help: the trait `BitOrAssign<bool>` is not implemented for `i32`
+help: `i32` implements trait `BitOrAssign<Rhs>`
+  --> $SRC_DIR/core/src/ops/bit.rs:LL:COL
+   |
+   = note: `BitOrAssign`
+  ::: $SRC_DIR/core/src/ops/bit.rs:LL:COL
+   |
+   = note: in this macro invocation
+  --> $SRC_DIR/core/src/internal_macros.rs:LL:COL
+   |
+   = note: `BitOrAssign<&i32>`
+   = note: this error originates in the macro `bitor_assign_impl` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: expected `FnOnce()` signature, found `()`
+  --> $DIR/expr-as-stmt-2.rs:92:23
+   |
+LL |     fn asteroids() -> impl FnOnce() -> bool {
+   |                       ^^^^^^^^^^^^^^^^^^^^^ expected `FnOnce()` signature, found `()`
+LL |         { foo() } |= { true }
+   |         --------------------- return type was inferred to be `()` here
+   |
+   = help: the trait `FnOnce()` is not implemented for `()`
+   = note: wrap the `()` in a closure with no arguments: `|| { /* code */ }`
+
 error[E0308]: mismatched types
   --> $DIR/expr-as-stmt-2.rs:3:26
    |
@@ -7,7 +221,7 @@ LL |     if let Some(x) = a { true } else { false }
    |     |                    expected `()`, found `bool`
    |     expected this to be `()`
    |
-help: parentheses are required to parse this as an expression
+help: parentheses are required to parse this as a bitwise-and expression
    |
 LL |     (if let Some(x) = a { true } else { false })
    |     +                                          +
@@ -25,7 +239,7 @@ LL |     if let Some(x) = a { true } else { false }
    |     |                                  expected `()`, found `bool`
    |     expected this to be `()`
    |
-help: parentheses are required to parse this as an expression
+help: parentheses are required to parse this as a bitwise-and expression
    |
 LL |     (if let Some(x) = a { true } else { false })
    |     +                                          +
@@ -44,7 +258,7 @@ LL | /     &&
 LL | |     if let Some(y) = a { true } else { false }
    | |______________________________________________^ expected `bool`, found `&&bool`
    |
-help: parentheses are required to parse this as an expression
+help: parentheses are required to parse this as an and expression
    |
 LL |     (if let Some(x) = a { true } else { false })
    |     +                                          +
@@ -58,7 +272,7 @@ LL |     if true { true } else { false } && true;
    |     |         expected `()`, found `bool`
    |     expected this to be `()`
    |
-help: parentheses are required to parse this as an expression
+help: parentheses are required to parse this as a bitwise-and expression
    |
 LL |     (if true { true } else { false }) && true;
    |     +                               +
@@ -72,7 +286,7 @@ LL |     if true { true } else { false } && true;
    |     |                       expected `()`, found `bool`
    |     expected this to be `()`
    |
-help: parentheses are required to parse this as an expression
+help: parentheses are required to parse this as a bitwise-and expression
    |
 LL |     (if true { true } else { false }) && true;
    |     +                               +
@@ -86,7 +300,7 @@ LL |     if true { true } else { false } && if true { true } else { false };
    |     |         expected `()`, found `bool`
    |     expected this to be `()`
    |
-help: parentheses are required to parse this as an expression
+help: parentheses are required to parse this as a bitwise-and expression
    |
 LL |     (if true { true } else { false }) && if true { true } else { false };
    |     +                               +
@@ -100,7 +314,7 @@ LL |     if true { true } else { false } && if true { true } else { false };
    |     |                       expected `()`, found `bool`
    |     expected this to be `()`
    |
-help: parentheses are required to parse this as an expression
+help: parentheses are required to parse this as a bitwise-and expression
    |
 LL |     (if true { true } else { false }) && if true { true } else { false };
    |     +                               +
@@ -132,7 +346,7 @@ LL |     if true { bar() } else { bar() } && if true { bar() } else { bar() };
    |     |         expected `()`, found `bool`
    |     expected this to be `()`
    |
-help: parentheses are required to parse this as an expression
+help: parentheses are required to parse this as a bitwise-and expression
    |
 LL |     (if true { bar() } else { bar() }) && if true { bar() } else { bar() };
    |     +                                +
@@ -146,7 +360,7 @@ LL |     if true { bar() } else { bar() } && if true { bar() } else { bar() };
    |     |                        expected `()`, found `bool`
    |     expected this to be `()`
    |
-help: parentheses are required to parse this as an expression
+help: parentheses are required to parse this as a bitwise-and expression
    |
 LL |     (if true { bar() } else { bar() }) && if true { bar() } else { bar() };
    |     +                                +
@@ -171,6 +385,176 @@ LL |     if true { bar() } else { bar() } if true { bar() } else { bar() };
    |     |                        expected `()`, found `bool`
    |     expected this to be `()`
 
-error: aborting due to 13 previous errors
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:35:13
+   |
+LL |         {2} += {2}
+   |         --- ^^
+   |         |
+   |         cannot assign to this expression
 
-For more information about this error, try `rustc --explain E0308`.
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt-2.rs:35:9
+   |
+LL |     fn foo() -> i32 {
+   |                 --- expected `i32` because of return type
+LL |         {2} += {2}
+   |         ^^^^^^^^^^ expected `i32`, found `()`
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:41:13
+   |
+LL |         {2} += 2
+   |         --- ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt-2.rs:41:9
+   |
+LL |     fn bar() -> i32 {
+   |                 --- expected `i32` because of return type
+LL |         {2} += 2
+   |         ^^^^^^^^ expected `i32`, found `()`
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:48:16
+   |
+LL |         { 42 } += foo;
+   |         ------ ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:54:15
+   |
+LL |         { 3 } *= 3
+   |         ----- ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt-2.rs:54:9
+   |
+LL |     fn baz() -> i32 {
+   |                 --- expected `i32` because of return type
+LL |         { 3 } *= 3
+   |         ^^^^^^^^^^ expected `i32`, found `()`
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:66:13
+   |
+LL |         {2} -= 2
+   |         --- ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt-2.rs:66:9
+   |
+LL |     fn qux() -> u32 {
+   |                 --- expected `u32` because of return type
+LL |         {2} -= 2
+   |         ^^^^^^^^ expected `u32`, found `()`
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:72:18
+   |
+LL |         { true } |= { true }
+   |         -------- ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt-2.rs:72:9
+   |
+LL |     fn space_cadet() -> bool {
+   |                         ---- expected `bool` because of return type
+LL |         { true } |= { true }
+   |         ^^^^^^^^^^^^^^^^^^^^ expected `bool`, found `()`
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:79:18
+   |
+LL |         { true } &= { true }
+   |         -------- ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt-2.rs:79:9
+   |
+LL |     fn revenge_from_mars() -> bool {
+   |                               ---- expected `bool` because of return type
+LL |         { true } &= { true }
+   |         ^^^^^^^^^^^^^^^^^^^^ expected `bool`, found `()`
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:100:30
+   |
+LL |         match () { () => 1 } += match () { () => 1 }
+   |         -------------------- ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt-2.rs:100:9
+   |
+LL |     fn r#match() -> i32 {
+   |                     --- expected `i32` because of return type
+LL |         match () { () => 1 } += match () { () => 1 }
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `i32`, found `()`
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:107:22
+   |
+LL |         unsafe { 1 } += unsafe { 1 }
+   |         ------------ ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt-2.rs:107:9
+   |
+LL |     fn r#unsafe() -> i32 {
+   |                      --- expected `i32` because of return type
+LL |         unsafe { 1 } += unsafe { 1 }
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `i32`, found `()`
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:113:32
+   |
+LL |         match () { _ => true } &= match () { _ => true };
+   |         ---------------------- ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:119:32
+   |
+LL |         match () { _ => true } &= true;
+   |         ---------------------- ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0067]: invalid left-hand side of assignment
+  --> $DIR/expr-as-stmt-2.rs:122:32
+   |
+LL |         match () { _ => true } &= true
+   |         ---------------------- ^^
+   |         |
+   |         cannot assign to this expression
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt-2.rs:122:9
+   |
+LL |     fn matches() -> bool {
+   |                     ---- expected `bool` because of return type
+...
+LL |         match () { _ => true } &= true
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `bool`, found `()`
+
+error: aborting due to 53 previous errors
+
+Some errors have detailed explanations: E0067, E0277, E0308.
+For more information about an error, try `rustc --explain E0067`.
