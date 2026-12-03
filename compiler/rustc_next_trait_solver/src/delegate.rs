@@ -40,6 +40,7 @@ pub trait SolverDelegate: Deref<Target = Self::Infcx> + Sized {
     where
         V: TypeFoldable<Self::Interner>;
 
+    #[inline]
     fn compute_goal_fast_path(
         &self,
         goal: Goal<Self::Interner, <Self::Interner as Interner>::Predicate>,

@@ -148,6 +148,7 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
         (SolverDelegate(infcx), value, vars)
     }
 
+    #[inline]
     fn compute_goal_fast_path(
         &self,
         goal: Goal<'tcx, ty::Predicate<'tcx>>,

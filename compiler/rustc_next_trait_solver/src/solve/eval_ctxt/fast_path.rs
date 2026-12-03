@@ -144,6 +144,7 @@ where
 
 /// This is a fast path optimization:
 /// See the docs on [`ComputeGoalFastPathOutcome`]
+#[inline]
 pub fn compute_goal_fast_path<D, I>(
     delegate: &D,
     goal: Goal<I, I::Predicate>,
