@@ -75,7 +75,13 @@ pub(crate) fn maybe_create_entry_wrapper(
             }
         };
 
-        let instance = Instance::mono(tcx, rust_main_def_id);
+        let instance = Instance::resolve_for_fn_ptr(
+            tcx,
+            ty::TypingEnv::fully_monomorphized(),
+            rust_main_def_id,
+            ty::GenericArgs::empty(),
+        )
+        .unwrap_or_else(|| bug!("failed to resolve instance for fn ptr to main"));
 
         let main_name = tcx.symbol_name(instance).name;
         let main_sig = get_function_sig(tcx, m.target_config().default_call_conv, instance);
