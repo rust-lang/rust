@@ -1206,14 +1206,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let pathname_ptr = ecx.read_pointer(pathname_op)?;
         let flags = ecx.read_scalar(flags_op)?.to_i32()?;
         let _mask = ecx.read_scalar(mask_op)?.to_u32()?;
-        let statxbuf_ptr = ecx.read_pointer(statxbuf_op)?;
+        let statxbuf = ecx.deref_pointer(statxbuf_op)?;
 
-        // If the statxbuf or pathname pointers are null, the function fails with `EFAULT`.
-        if ecx.ptr_is_null(statxbuf_ptr)? || ecx.ptr_is_null(pathname_ptr)? {
+        // If pathname pointer is null, the function fails with `EFAULT`.
+        if ecx.ptr_is_null(pathname_ptr)? {
             return ecx.set_errno_and_return_neg1(LibcError("EFAULT"), dest);
         }
 
-        let statxbuf = ecx.deref_pointer(statxbuf_op)?;
         let path = ecx.read_path_from_c_str(pathname_ptr)?.into_owned();
 
         // Parse flags.

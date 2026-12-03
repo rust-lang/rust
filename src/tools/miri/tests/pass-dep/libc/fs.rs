@@ -282,24 +282,36 @@ fn test_statx() {
     // Test some error conditions.
     unsafe {
         let mut stx = MaybeUninit::<libc::statx>::zeroed();
-        let err = errno_result(libc::statx(
-            libc::AT_FDCWD,
-            c"doesnotexist".as_ptr(),
-            0,
-            libc::STATX_BASIC_STATS,
-            stx.as_mut_ptr(),
-        ))
-        .unwrap_err();
-        assert_eq!(err.raw_os_error().unwrap(), libc::ENOENT);
-        let err = errno_result(statx_syscall(
-            999, // bad dirfd
-            c"doesnotexist".as_ptr(),
-            0,
-            libc::STATX_BASIC_STATS,
-            stx.as_mut_ptr(),
-        ))
-        .unwrap_err();
-        assert_eq!(err.raw_os_error().unwrap(), libc::EBADF);
+        errno_check_err!(
+            libc::statx(
+                libc::AT_FDCWD,
+                c"doesnotexist".as_ptr(),
+                0,
+                libc::STATX_BASIC_STATS,
+                stx.as_mut_ptr(),
+            ),
+            libc::ENOENT
+        );
+        errno_check_err!(
+            statx_syscall(
+                999, // bad dirfd
+                c"doesnotexist".as_ptr(),
+                0,
+                libc::STATX_BASIC_STATS,
+                stx.as_mut_ptr(),
+            ),
+            libc::EBADF
+        );
+        errno_check_err!(
+            libc::statx(
+                libc::AT_FDCWD,
+                ptr::null(), // null path
+                0,
+                libc::STATX_BASIC_STATS,
+                stx.as_mut_ptr(),
+            ),
+            libc::EFAULT
+        );
     }
 
     // Symlink following.
@@ -900,9 +912,12 @@ fn test_dup() {
 
 fn test_fcntl_getfd() {
     // This should succeed for FDs that exist and fail for those that do not.
-    let _success = errno_result(unsafe { libc::fcntl(0, libc::F_GETFD) }).unwrap();
-    let err = errno_result(unsafe { libc::fcntl(1337, libc::F_GETFD) }).unwrap_err();
-    assert_eq!(err.raw_os_error().unwrap(), libc::EBADF);
+    // Miri always reports CLOEXEC.
+    std::assert_matches!(
+        errno_result(unsafe { libc::fcntl(0, libc::F_GETFD) }).unwrap(),
+        0 | libc::FD_CLOEXEC,
+    );
+    errno_check_err!(unsafe { libc::fcntl(1337, libc::F_GETFD) }, libc::EBADF);
 }
 
 fn test_canonicalize_too_long() {
@@ -921,14 +936,15 @@ fn test_rename() {
     // Renaming should succeed
     errno_check(unsafe { libc::rename(c_path1.as_ptr(), c_path2.as_ptr()) });
     // Check that old file path isn't present
-    assert_eq!(path1.metadata().unwrap_err().raw_os_error().unwrap(), libc::ENOENT);
+    assert_os_err!(path1.metadata().unwrap_err(), libc::ENOENT);
     // Check that the file has moved successfully
     assert!(path2.metadata().unwrap().is_file());
 
     // Renaming a nonexistent file should fail
-    let err =
-        errno_result(unsafe { libc::rename(c_path1.as_ptr(), c_path2.as_ptr()) }).unwrap_err();
-    assert_eq!(err.raw_os_error().unwrap(), libc::ENOENT);
+    errno_check_err!(unsafe { libc::rename(c_path1.as_ptr(), c_path2.as_ptr()) }, libc::ENOENT);
+    // Verify null ptr behavior.
+    errno_check_err!(unsafe { libc::rename(ptr::null(), c_path2.as_ptr()) }, libc::EFAULT);
+    errno_check_err!(unsafe { libc::rename(c_path2.as_ptr(), ptr::null()) }, libc::EFAULT);
 
     fs::remove_file(&path2).unwrap();
 }
@@ -2894,6 +2910,16 @@ fn test_linkat() {
     fs::write(&source, b"hello world").unwrap();
     let contents = fs::read(&link).unwrap();
     assert_eq!(contents, b"hello world");
+
+    // Verify null ptr behavior.
+    errno_check_err!(
+        unsafe { libc::linkat(libc::AT_FDCWD, ptr::null(), libc::AT_FDCWD, c_link.as_ptr(), 0) },
+        libc::EFAULT
+    );
+    errno_check_err!(
+        unsafe { libc::linkat(libc::AT_FDCWD, c_source.as_ptr(), libc::AT_FDCWD, ptr::null(), 0) },
+        libc::EFAULT
+    );
 
     // Cleanup
     fs::remove_file(&source).unwrap();
