@@ -6,7 +6,6 @@ pub(crate) fn opts() -> TargetOptions {
     TargetOptions {
         os: Os::None,
         endian: Endian::Little,
-        c_int_width: 32,
         linker_flavor: LinkerFlavor::Gnu(Cc::Yes, Lld::No),
         executables: true,
         panic_strategy: PanicStrategy::Abort,
