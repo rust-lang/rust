@@ -1,6 +1,6 @@
 use std::num::NonZero;
 use std::sync::Mutex;
-use std::{assert_matches, cmp, iter};
+use std::{assert_matches, cmp, fmt, iter, ops};
 
 use rand::Rng;
 use rustc_abi::{Align, ExternAbi, FieldIdx, FieldsShape, Size, Variants};
@@ -1148,5 +1148,40 @@ impl<T> OptionExt<T> for Option<T> {
             None => interp_ok(None),
             Some(x) => interp_ok(Some(f(x)?)),
         }
+    }
+}
+
+/// A helper type for processing the bits of a flag one-by-one and checking whether
+/// any unsupported bits are present.
+pub struct Flags<T>(pub T);
+impl<T> Flags<T>
+where
+    T: ops::BitAnd<Output = T> + ops::Not<Output = T> + PartialEq + Copy + From<u8> + fmt::LowerHex,
+{
+    // Remove the given `mask` from `self`, and return whether it was set.
+    pub fn take(&mut self, mask: T) -> bool {
+        if self.0 & mask == mask {
+            self.0 = self.0 & !mask;
+            true
+        } else {
+            false
+        }
+    }
+    // Remove all bits in `mask` from `self` and return them.
+    pub fn take_bits(&mut self, mask: T) -> T {
+        let mask_set = self.0 & mask;
+        self.0 = self.0 & !mask;
+        mask_set
+    }
+    /// Check that all bits have been taken. Throws "unsupported" if there are still flags left.
+    pub fn check_empty(self, name: &str) -> InterpResult<'_, ()> {
+        if self.0 != T::from(0u8) {
+            throw_unsup_format!("unsupported flags for {name}: {:#x}", self.0);
+        }
+        interp_ok(())
+    }
+    /// Return the remaining flags.
+    pub fn into_inner(self) -> T {
+        self.0
     }
 }

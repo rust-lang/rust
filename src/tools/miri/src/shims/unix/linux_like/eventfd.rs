@@ -4,6 +4,7 @@ use std::io;
 use std::io::ErrorKind;
 
 use crate::concurrency::VClock;
+use crate::helpers::Flags;
 use crate::shims::files::{FileDescription, FileDescriptionRef};
 use crate::shims::unix::UnixFileDescription;
 use crate::*;
@@ -146,30 +147,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let ecx = self.eval_context_mut();
 
         let val = ecx.read_scalar(val)?.to_u32()?;
-        let mut flags = ecx.read_scalar(flags)?.to_i32()?;
+        let flags = ecx.read_scalar(flags)?.to_i32()?;
 
-        let efd_cloexec = ecx.eval_libc_i32("EFD_CLOEXEC");
-        let efd_nonblock = ecx.eval_libc_i32("EFD_NONBLOCK");
-        let efd_semaphore = ecx.eval_libc_i32("EFD_SEMAPHORE");
-
-        if flags & efd_semaphore == efd_semaphore {
-            throw_unsup_format!("eventfd: EFD_SEMAPHORE is unsupported");
-        }
-
-        let mut is_nonblock = false;
-        // Unset the flag that we support.
-        // After unloading, flags != 0 means other flags are used.
-        if flags & efd_cloexec == efd_cloexec {
-            // cloexec is ignored because Miri does not support exec.
-            flags &= !efd_cloexec;
-        }
-        if flags & efd_nonblock == efd_nonblock {
-            flags &= !efd_nonblock;
-            is_nonblock = true;
-        }
-        if flags != 0 {
-            throw_unsup_format!("eventfd: encountered unknown unsupported flags {:#x}", flags);
-        }
+        // Interpret the flags.
+        let mut flags = Flags(flags);
+        let is_nonblock = flags.take(ecx.eval_libc_i32("EFD_NONBLOCK"));
+        flags.take(ecx.eval_libc_i32("EFD_CLOEXEC")); // ignored because Miri does not support exec.
+        flags.check_empty("`eventfd`")?;
 
         let fds = &mut ecx.machine.fds;
 

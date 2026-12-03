@@ -6,6 +6,7 @@ use std::time::Duration;
 use mio::event::Source;
 use rustc_target::spec::Os;
 
+use crate::helpers::Flags;
 use crate::shims::files::{EvalContextExt as _, FileDescription, FileDescriptionRef};
 use crate::shims::unix::UnixFileDescription;
 use crate::shims::unix::socket::{
@@ -170,23 +171,16 @@ impl UnixFileDescription for UdpSocket {
 
     fn set_flags<'tcx>(
         &self,
-        mut flag: i32,
+        flags: i32,
         ecx: &mut MiriInterpCx<'tcx>,
     ) -> InterpResult<'tcx, Scalar> {
-        let o_nonblock = ecx.eval_libc_i32("O_NONBLOCK");
+        let mut flags = Flags(flags);
 
         // O_NONBLOCK flag can be set / unset by user.
-        if flag & o_nonblock == o_nonblock {
-            self.is_non_block.set(true);
-            flag &= !o_nonblock;
-        } else {
-            self.is_non_block.set(false);
-        }
+        self.is_non_block.set(flags.take(ecx.eval_libc_i32("O_NONBLOCK")));
 
         // Throw error if there is any unsupported flag.
-        if flag != 0 {
-            throw_unsup_format!("fcntl: only O_NONBLOCK is supported for sockets")
-        }
+        flags.check_empty("`fcntl` on a UDP socket")?;
 
         interp_ok(Scalar::from_i32(0))
     }

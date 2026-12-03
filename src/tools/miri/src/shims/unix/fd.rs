@@ -72,7 +72,7 @@ pub trait UnixFileDescription: FileDescription {
     /// Implementation of fcntl(F_SETFL) for this FD.
     fn set_flags<'tcx>(
         &self,
-        _flag: i32,
+        _flags: i32,
         _ecx: &mut MiriInterpCx<'tcx>,
     ) -> InterpResult<'tcx, Scalar> {
         throw_unsup_format!("fcntl: F_SETFL is not supported on {}", self.name());

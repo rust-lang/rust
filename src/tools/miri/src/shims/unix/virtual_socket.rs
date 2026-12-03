@@ -13,6 +13,7 @@ use rustc_target::spec::Os;
 use super::fd::EvalContextExt as _;
 use crate::concurrency::VClock;
 use crate::concurrency::scheduler::DelayedCallbacks;
+use crate::helpers::{Flags, OptionExt};
 use crate::shims::files::{
     EvalContextExt as _, FileDescription, FileDescriptionRef, WeakFileDescriptionRef,
 };
@@ -249,25 +250,16 @@ impl UnixFileDescription for VirtualSocket {
 
     fn set_flags<'tcx>(
         &self,
-        mut flag: i32,
+        flags: i32,
         ecx: &mut MiriInterpCx<'tcx>,
     ) -> InterpResult<'tcx, Scalar> {
-        let o_nonblock = ecx.eval_libc_i32("O_NONBLOCK");
+        let mut flags = Flags(flags);
 
         // O_NONBLOCK flag can be set / unset by user.
-        if flag & o_nonblock == o_nonblock {
-            self.is_nonblock.set(true);
-            flag &= !o_nonblock;
-        } else {
-            self.is_nonblock.set(false);
-        }
+        self.is_nonblock.set(flags.take(ecx.eval_libc_i32("O_NONBLOCK")));
 
         // Throw error if there is any unsupported flag.
-        if flag != 0 {
-            throw_unsup_format!(
-                "fcntl: only O_NONBLOCK is supported for F_SETFL on socketpairs and pipes"
-            )
-        }
+        flags.check_empty("`fcntl` on a socketpair or pipe")?;
 
         interp_ok(Scalar::from_i32(0))
     }
@@ -543,31 +535,29 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let ecx = self.eval_context_mut();
 
         let domain = ecx.read_scalar(domain)?.to_i32()?;
-        let mut flags = ecx.read_scalar(type_)?.to_i32()?;
+        let type_ = ecx.read_scalar(type_)?.to_i32()?;
         let protocol = ecx.read_scalar(protocol)?.to_i32()?;
         // This is really a pointer to `[i32; 2]` but we use a ptr-to-first-element representation.
         let sv = ecx.deref_pointer(sv)?;
 
+        // Interpret the flags, which are stored in the type.
+        let mut flags = Flags(type_);
         let mut is_sock_nonblock = false;
-
-        // Interpret the flag. Every flag we recognize is "subtracted" from `flags`, so
-        // if there is anything left at the end, that's an unsupported flag.
         if matches!(
             ecx.tcx.sess.target.os,
             Os::Linux | Os::Android | Os::FreeBsd | Os::Solaris | Os::Illumos
         ) {
             // SOCK_NONBLOCK and SOCK_CLOEXEC only exist on Linux, Android, FreeBSD,
             // Solaris, and Illumos targets.
-            let sock_nonblock = ecx.eval_libc_i32("SOCK_NONBLOCK");
-            let sock_cloexec = ecx.eval_libc_i32("SOCK_CLOEXEC");
-            if flags & sock_nonblock == sock_nonblock {
+            if flags.take(ecx.eval_libc_i32("SOCK_NONBLOCK")) {
                 is_sock_nonblock = true;
-                flags &= !sock_nonblock;
             }
-            if flags & sock_cloexec == sock_cloexec {
-                flags &= !sock_cloexec;
+            if flags.take(ecx.eval_libc_i32("SOCK_CLOEXEC")) {
+                // Miri does not support `exec` so we can ignore this.
             }
         }
+        // The remaining bits are the type.
+        let type_ = flags.into_inner();
 
         // Fail on unsupported input.
         // AF_UNIX and AF_LOCAL are synonyms, so we accept both in case
@@ -578,13 +568,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                                  and AF_LOCAL are allowed",
                 domain
             );
-        } else if flags != ecx.eval_libc_i32("SOCK_STREAM") {
+        }
+        if type_ != ecx.eval_libc_i32("SOCK_STREAM") {
             throw_unsup_format!(
-                "socketpair: type {:#x} is unsupported, only SOCK_STREAM, \
-                                 SOCK_CLOEXEC and SOCK_NONBLOCK are allowed",
-                flags
+                "socketpair: type {type_:#x} is unsupported, only SOCK_STREAM is allowed",
             );
-        } else if protocol != 0 {
+        }
+        if protocol != 0 {
             throw_unsup_format!(
                 "socketpair: socket protocol {protocol} is unsupported, \
                                  only 0 is allowed",
@@ -644,28 +634,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let ecx = self.eval_context_mut();
 
         let pipefd = ecx.deref_pointer(pipefd)?;
-        let mut flags = match flags {
-            Some(flags) => ecx.read_scalar(flags)?.to_i32()?,
-            None => 0,
-        };
+        let flags = flags.try_map(|flags| ecx.read_scalar(flags)?.to_i32())?.unwrap_or(0);
 
-        let cloexec = ecx.eval_libc_i32("O_CLOEXEC");
-        let o_nonblock = ecx.eval_libc_i32("O_NONBLOCK");
-
-        // Interpret the flag. Every flag we recognize is "subtracted" from `flags`, so
-        // if there is anything left at the end, that's an unsupported flag.
-        let mut is_nonblock = false;
-        if flags & o_nonblock == o_nonblock {
-            is_nonblock = true;
-            flags &= !o_nonblock;
-        }
-        // As usual we ignore CLOEXEC.
-        if flags & cloexec == cloexec {
-            flags &= !cloexec;
-        }
-        if flags != 0 {
-            throw_unsup_format!("unsupported flags in `pipe2`");
-        }
+        // Interpret the flags.
+        let mut flags = Flags(flags);
+        let is_nonblock = flags.take(ecx.eval_libc_i32("O_NONBLOCK"));
+        flags.take(ecx.eval_libc_i32("O_CLOEXEC")); // As usual we ignore CLOEXEC.
+        flags.check_empty("`pipe2`")?;
 
         // Generate file descriptions.
         // pipefd[0] refers to the read end of the pipe.

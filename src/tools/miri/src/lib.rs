@@ -57,6 +57,7 @@
     clippy::len_zero,
     clippy::while_let_loop,
     clippy::new_instead_of_clear,
+    clippy::needless_late_init,
     // We are not implementing queries here so it's fine
     rustc::potential_query_instability,
 )]

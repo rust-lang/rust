@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use rustc_abi::FieldIdx;
 
+use crate::helpers::Flags;
 use crate::shims::files::{FileDescription, FileDescriptionRef};
 use crate::shims::unix::UnixFileDescription;
 use crate::*;
@@ -96,12 +97,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let epoll_ctl_add = ecx.eval_libc_i32("EPOLL_CTL_ADD");
         let epoll_ctl_mod = ecx.eval_libc_i32("EPOLL_CTL_MOD");
         let epoll_ctl_del = ecx.eval_libc_i32("EPOLL_CTL_DEL");
-        let epollin = ecx.eval_libc_u32("EPOLLIN");
-        let epollout = ecx.eval_libc_u32("EPOLLOUT");
-        let epollrdhup = ecx.eval_libc_u32("EPOLLRDHUP");
-        let epollet = ecx.eval_libc_u32("EPOLLET");
-        let epollhup = ecx.eval_libc_u32("EPOLLHUP");
-        let epollerr = ecx.eval_libc_u32("EPOLLERR");
 
         // Throw EFAULT if epfd and fd have the same value.
         if epfd_value == fd {
@@ -124,48 +119,27 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         if op == epoll_ctl_add || op == epoll_ctl_mod {
             // Read event bitmask and data from epoll_event passed by caller.
-            let mut relevant_bitflag =
+            let relevant_events =
                 ecx.read_scalar(&ecx.project_field(&event, FieldIdx::ZERO)?)?.to_u32()?;
             let data = ecx.read_scalar(&ecx.project_field(&event, FieldIdx::ONE)?)?.to_u64()?;
 
-            let is_edge_triggered = if relevant_bitflag & epollet == epollet {
-                relevant_bitflag &= !epollet;
-                true
-            } else {
-                false
+            let mut relevant_events = Flags(relevant_events);
+            let is_edge_triggered = relevant_events.take(ecx.eval_libc_u32("EPOLLET"));
+            let readable = relevant_events.take(ecx.eval_libc_u32("EPOLLIN"));
+            let writable = relevant_events.take(ecx.eval_libc_u32("EPOLLOUT"));
+            let read_closed = relevant_events.take(ecx.eval_libc_u32("EPOLLRDHUP"));
+            let write_closed = relevant_events.take(ecx.eval_libc_u32("EPOLLHUP"));
+            let error = relevant_events.take(ecx.eval_libc_u32("EPOLLERR"));
+            relevant_events.check_empty("`epoll_ctl` events")?;
+
+            let relevant = Readiness {
+                readable,
+                writable,
+                read_closed,
+                // epoll_wait(2) will always wake for epollhup and epollerr
+                write_closed: write_closed || true,
+                error: error || true,
             };
-
-            // Unset the flag we support to discover if any unsupported flags are used.
-            let mut flags = relevant_bitflag;
-            // epoll_wait(2) will always wait for epollhup and epollerr; it is not
-            // necessary to set it in events when calling epoll_ctl().
-            // So we will always set these two event types.
-            relevant_bitflag |= epollhup;
-            relevant_bitflag |= epollerr;
-
-            if flags & epollin == epollin {
-                flags &= !epollin;
-            }
-            if flags & epollout == epollout {
-                flags &= !epollout;
-            }
-            if flags & epollrdhup == epollrdhup {
-                flags &= !epollrdhup;
-            }
-            if flags & epollhup == epollhup {
-                flags &= !epollhup;
-            }
-            if flags & epollerr == epollerr {
-                flags &= !epollerr;
-            }
-            if flags != 0 {
-                throw_unsup_format!(
-                    "epoll_ctl: encountered unknown unsupported flags {:#x}",
-                    flags
-                );
-            }
-
-            let relevant = ecx.epoll_bitflag_to_readiness(relevant_bitflag);
 
             if op == epoll_ctl_add {
                 // Add a new interest to the watcher.
@@ -345,26 +319,6 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             bitflag |= epollerr;
         }
         bitflag
-    }
-
-    /// Convert an epoll readiness bitflag into the corresponding
-    /// [`Readiness`] instance.
-    fn epoll_bitflag_to_readiness(&self, bitflag: u32) -> Readiness {
-        let ecx = self.eval_context_ref();
-
-        let epollin = ecx.eval_libc_u32("EPOLLIN");
-        let epollout = ecx.eval_libc_u32("EPOLLOUT");
-        let epollrdhup = ecx.eval_libc_u32("EPOLLRDHUP");
-        let epollhup = ecx.eval_libc_u32("EPOLLHUP");
-        let epollerr = ecx.eval_libc_u32("EPOLLERR");
-
-        Readiness {
-            readable: bitflag & epollin == epollin,
-            writable: bitflag & epollout == epollout,
-            read_closed: bitflag & epollrdhup == epollrdhup,
-            write_closed: bitflag & epollhup == epollhup,
-            error: bitflag & epollerr == epollerr,
-        }
     }
 
     /// Stores the ready list of the `epfd` epoll instance into `events`,

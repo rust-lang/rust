@@ -6,6 +6,7 @@ use bitflags::bitflags;
 use rustc_abi::Size;
 use rustc_target::spec::Os;
 
+use crate::helpers::Flags;
 use crate::shims::files::{DirHandle, FileHandle, open_file_or_dir};
 use crate::shims::windows::handle::{EvalContextExt as _, Handle};
 use crate::*;
@@ -68,32 +69,19 @@ bitflags! {
 }
 
 impl FileAttributes {
-    fn new<'tcx>(
-        mut value: u32,
-        ecx: &mut MiriInterpCx<'tcx>,
-    ) -> InterpResult<'tcx, FileAttributes> {
-        let file_attribute_normal = ecx.eval_windows_u32("c", "FILE_ATTRIBUTE_NORMAL");
-        let file_flag_backup_semantics = ecx.eval_windows_u32("c", "FILE_FLAG_BACKUP_SEMANTICS");
-        let file_flag_open_reparse_point =
-            ecx.eval_windows_u32("c", "FILE_FLAG_OPEN_REPARSE_POINT");
-
+    fn new<'tcx>(value: u32, ecx: &mut MiriInterpCx<'tcx>) -> InterpResult<'tcx, FileAttributes> {
+        let mut value = Flags(value);
         let mut out = FileAttributes::ZERO;
-        if value & file_flag_backup_semantics != 0 {
-            value &= !file_flag_backup_semantics;
+        if value.take(ecx.eval_windows_u32("c", "FILE_FLAG_BACKUP_SEMANTICS")) {
             out |= FileAttributes::BACKUP_SEMANTICS;
         }
-        if value & file_flag_open_reparse_point != 0 {
-            value &= !file_flag_open_reparse_point;
+        if value.take(ecx.eval_windows_u32("c", "FILE_FLAG_OPEN_REPARSE_POINT")) {
             out |= FileAttributes::OPEN_REPARSE;
         }
-        if value & file_attribute_normal != 0 {
-            value &= !file_attribute_normal;
+        if value.take(ecx.eval_windows_u32("c", "FILE_ATTRIBUTE_NORMAL")) {
             out |= FileAttributes::NORMAL;
         }
-
-        if value != 0 {
-            throw_unsup_format!("CreateFileW: Unsupported flags_and_attributes: {value}");
-        }
+        value.check_empty("`CreateFileW` dwFlagsAndAttributes")?;
 
         if out == FileAttributes::ZERO {
             // NORMAL is equivalent to 0. Avoid needing to check both cases by unifying the two.
@@ -128,7 +116,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         ecx.set_last_error(IoError::Raw(Scalar::from_i32(0)))?;
 
         let file_name = ecx.read_path_from_wide_str(ecx.read_pointer(file_name)?)?;
-        let mut desired_access = ecx.read_scalar(desired_access)?.to_u32()?;
+        let desired_access = ecx.read_scalar(desired_access)?.to_u32()?;
         let share_mode = ecx.read_scalar(share_mode)?.to_u32()?;
         let security_attributes = ecx.read_pointer(security_attributes)?;
         let creation_disposition = ecx.read_scalar(creation_disposition)?.to_u32()?;
@@ -156,22 +144,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         // Parse desired_access
-        let mut desired_read = false;
-        if desired_access & generic_read != 0 {
-            desired_read = true;
-            desired_access &= !generic_read;
-        }
-        let mut desired_write = false;
-        if desired_access & generic_write != 0 {
-            desired_write = true;
-            desired_access &= !generic_write;
-        }
-
-        if desired_access != 0 {
-            throw_unsup_format!(
-                "CreateFileW: Unsupported bits set for access mode: {desired_access:#x}"
-            );
-        }
+        let mut desired_access = Flags(desired_access);
+        let desired_read = desired_access.take(generic_read);
+        let desired_write = desired_access.take(generic_write);
+        desired_access.check_empty("`CreateFileW` dwDesiredAccess")?;
 
         // Attribute validation.
         if attributes.contains(FileAttributes::OPEN_REPARSE) != (creation_disposition == CreateNew)
