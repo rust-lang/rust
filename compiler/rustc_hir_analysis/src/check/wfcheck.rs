@@ -2660,10 +2660,13 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
         self.infcx.insert_placeholder_assumptions(u, assumptions);
         self.check_test_binder_body(forall.body);
         let solver_region_constraint = self.infcx.get_solver_region_constraint();
+
+        let leaking_vars = ty::region_vars_in_universe(self.infcx, u, &forall.leaks);
         let constraint = ty::region_constraint::eagerly_handle_placeholders_in_universe(
             self.infcx,
             solver_region_constraint.without_spans(),
             u,
+            leaking_vars,
         )
         .with_spans(forall.span);
         if constraint.is_false() {

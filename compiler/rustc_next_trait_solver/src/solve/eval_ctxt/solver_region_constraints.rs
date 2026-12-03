@@ -111,7 +111,10 @@ where
     }
 
     #[instrument(level = "debug", skip(self), ret)]
-    pub(super) fn eagerly_handle_placeholders(&mut self) -> Result<Certainty, NoSolution> {
+    pub(super) fn eagerly_handle_placeholders(
+        &mut self,
+        leaking: impl TypeVisitable<I>,
+    ) -> Result<Certainty, NoSolution> {
         let constraint = self.delegate.get_solver_region_constraint();
 
         let smallest_universe = self.max_input_universe;
@@ -133,7 +136,14 @@ where
             .map(UniverseIndex::from_usize)
             .rev()
             .fold(constraint, |constraint, u| {
-                eagerly_handle_placeholders_in_universe(&**self.delegate, constraint, u)
+                let leaking_vars =
+                    rustc_type_ir::region_vars_in_universe(&**self.delegate, u, &leaking);
+                eagerly_handle_placeholders_in_universe(
+                    &**self.delegate,
+                    constraint,
+                    u,
+                    leaking_vars,
+                )
             });
 
         debug!("final constraint={:?}", constraint);

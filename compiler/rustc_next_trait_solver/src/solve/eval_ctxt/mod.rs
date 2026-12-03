@@ -1808,7 +1808,8 @@ where
         }
 
         let certainty = if self.delegate.cx().assumptions_on_binders() {
-            self.eagerly_handle_placeholders()?.and(certainty)
+            self.eagerly_handle_placeholders((&opaque_types, &normalization_nested_goals))?
+                .and(certainty)
         } else {
             // We only check for leaks from universes which were entered inside
             // of the query.

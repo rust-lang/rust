@@ -1,16 +1,17 @@
 //! The bulk of the logic for implementing `-Zassumptions-on-binders`
-use std::ops::Deref;
+use std::ops::{ControlFlow, Deref};
 
 use derive_where::derive_where;
 use indexmap::IndexSet;
 #[cfg(feature = "nightly")]
 use rustc_data_structures::transitive_relation::{TransitiveRelation, TransitiveRelationBuilder};
+use rustc_hash::FxHashSet;
 #[cfg(feature = "nightly")]
 use rustc_macros::StableHash_NoContext;
 use rustc_type_ir_macros::{GenericTypeVisitable, TypeFoldable_Generic, TypeVisitable_Generic};
 use tracing::{debug, instrument};
 
-use crate::Const;
+use crate::{Const, RegionVid, TypeVisitable, TypeVisitor};
 
 // Workaround for TransitiveRelation being in rustc_data_structures which isn't accessible on stable
 #[cfg(not(feature = "nightly"))]
@@ -684,6 +685,7 @@ pub fn eagerly_handle_placeholders_in_universe<Infcx: InferCtxtLike<Interner = I
     infcx: &Infcx,
     constraint: RegionConstraint<I>,
     u: UniverseIndex,
+    leaking_vars: FxHashSet<RegionVid>,
 ) -> RegionConstraint<I> {
     assert!(u > UniverseIndex::ROOT, "eagerly handle placeholders called for root universe");
 
@@ -704,11 +706,13 @@ pub fn eagerly_handle_placeholders_in_universe<Infcx: InferCtxtLike<Interner = I
     // 2. compute transitive region outlives and get a new set of region outlives constraints by
     //     looking for every region which either a placeholder_u flows into it, or it flows into
     //     the placeholder.
-    let constraint = compute_new_region_constraints(infcx, constraint, u);
+    let constraint = compute_new_region_constraints(infcx, constraint, u, &leaking_vars);
 
     // 3. rewrite region outlives constraints (potentially to false/true)
     let constraint =
         pull_region_outlives_constraints_out_of_universe(infcx, constraint, u, &assumptions);
+
+    assert!(!contains_universe(infcx, &constraint, u, &leaking_vars));
 
     constraint
 }
@@ -726,6 +730,7 @@ fn compute_new_region_constraints<Infcx: InferCtxtLike<Interner = I>, I: Interne
     infcx: &Infcx,
     constraint: RegionConstraint<I>,
     u: UniverseIndex,
+    leaking_vars: &FxHashSet<RegionVid>,
 ) -> RegionConstraint<I> {
     use LeafRegionConstraint::*;
 
@@ -774,7 +779,9 @@ fn compute_new_region_constraints<Infcx: InferCtxtLike<Interner = I>, I: Interne
                     | RegionKind::ReEarlyParam(..)
                     | RegionKind::RePlaceholder(..)
                     | RegionKind::ReStatic => true,
-                    RegionKind::ReVar(..) => max_universe(infcx, r) < u,
+                    RegionKind::ReVar(vid) => {
+                        max_universe(infcx, r) < u || leaking_vars.contains(&vid)
+                    }
                     RegionKind::ReError(..) => false,
                     RegionKind::ReErased | RegionKind::ReBound(..) => unreachable!(),
                 };
@@ -824,8 +831,6 @@ fn pull_region_outlives_constraints_out_of_universe<
     u: UniverseIndex,
     assumptions: &Assumptions<I>,
 ) -> RegionConstraint<I> {
-    assert!(max_universe(infcx, constraint.clone()) <= u);
-
     // FIXME(-Zassumptions-on-binders): we don't lower universes of region variables when exiting `u`
     // this seems dubious/potentially wrong? we can't just blindly do this though as if we had something
     // like `!T_u -> ?x_u -> !U_u` then lowering `?x` to `u-1` when exiting `u` would be wrong.
@@ -840,7 +845,6 @@ fn pull_region_outlives_constraints_out_of_universe<
         for (c, span) in and.0 {
             match c {
                 Ambiguity | PlaceholderTyOutlives(..) | AliasTyOutlivesViaEnv(..) => {
-                    assert!(max_universe(infcx, c.clone()) < u);
                     pulled_constraints.push(Or::new_leaf(c, span));
                 }
                 RegionOutlives(region_1, region_2) => {
@@ -994,13 +998,6 @@ fn rewrite_type_outlives_constraints_in_universe_for_eager_placeholder_handling<
     assumptions: &Assumptions<I>,
 ) -> RegionConstraint<I> {
     use LeafRegionConstraint::*;
-
-    assert!(
-        max_universe(infcx, constraint.clone()) <= u,
-        "constraint {:?} contains terms from a larger universe than {:?}",
-        constraint.clone(),
-        u
-    );
 
     let rewrite_and = |and: And<I>| {
         let mut rewritten_constraints = Vec::new();
@@ -1325,7 +1322,10 @@ fn alias_outlives_candidates_from_assumptions<Infcx: InferCtxtLike<Interner = I>
         .map(|u| UniverseIndex::from_usize(u))
         .rev()
         .fold(constraint, |constraint, u| {
-            eagerly_handle_placeholders_in_universe(infcx, constraint, u)
+            // we only emit simple equality constraints involving existentials from the newly
+            // created universes which means we never leak these existentials so we can just use an
+            // empty set for the leaked variables here
+            eagerly_handle_placeholders_in_universe(infcx, constraint, u, FxHashSet::default())
         });
 
     canonical_constraint.splatted_and_constraints()
@@ -1403,5 +1403,55 @@ impl<'a, Infcx: InferCtxtLike<Interner = I>, I: Interner> TypeRelation<I>
         })?;
 
         Ok(a)
+    }
+}
+
+fn contains_universe<Infcx: InferCtxtLike, T: TypeVisitable<Infcx::Interner>>(
+    infcx: &Infcx,
+    t: T,
+    u: UniverseIndex,
+    ignore: &FxHashSet<RegionVid>,
+) -> bool {
+    match t.visit_with(&mut ContainsUniverseVisitor { u, infcx, ignore }) {
+        ControlFlow::Continue(()) => false,
+        ControlFlow::Break(()) => true,
+    }
+}
+
+struct ContainsUniverseVisitor<'a, Infcx: InferCtxtLike> {
+    u: UniverseIndex,
+    infcx: &'a Infcx,
+    ignore: &'a FxHashSet<RegionVid>,
+}
+
+impl<'a, Infcx: InferCtxtLike> TypeVisitor<Infcx::Interner> for ContainsUniverseVisitor<'a, Infcx> {
+    type Result = ControlFlow<()>;
+    fn visit_region(&mut self, r: Region<Infcx::Interner>) -> ControlFlow<()> {
+        match r.kind() {
+            RegionKind::RePlaceholder(p) => {
+                if p.universe == self.u {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                }
+            }
+            RegionKind::ReVar(var) if !self.ignore.contains(&var) => {
+                match self.infcx.shallow_resolve_region_var(var).kind() {
+                    RegionKind::RePlaceholder(p) => {
+                        if p.universe == self.u {
+                            ControlFlow::Break(())
+                        } else {
+                            ControlFlow::Continue(())
+                        }
+                    }
+                    RegionKind::ReVar(var) if !self.ignore.contains(&var) => {
+                        let u = self.infcx.universe_of_region(var).unwrap();
+                        if u == self.u { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+                    }
+                    _ => ControlFlow::Continue(()),
+                }
+            }
+            _ => ControlFlow::Continue(()),
+        }
     }
 }
