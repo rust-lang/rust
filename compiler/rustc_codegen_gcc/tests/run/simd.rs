@@ -78,9 +78,9 @@ fn test_masked_gather() {
     let ptrs: Simd<*const u8, 4> =
         Simd::from_array([std::ptr::null(), &raw const val, &raw const val, &raw const val]);
     let mask = Mask::from_array([false, true, false, true]);
-    let default = u8x4::splat(0);
+    let default = u8x4::splat(5);
     let vals = unsafe { Simd::gather_select_ptr(black_box(ptrs), black_box(mask), default) };
-    assert_eq!(vals, u8x4::from_array([0, 42, 0, 42]));
+    assert_eq!(vals, u8x4::from_array([5, 42, 5, 42]));
 }
 
 fn test_masked_scatter() {
