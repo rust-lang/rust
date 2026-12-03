@@ -322,8 +322,15 @@ impl<'a, 'tcx> GatherBorrows<'a, 'tcx> {
                 let source_field_ty = source_field.ty(self.tcx, source_args).skip_norm_wip();
                 match source_field_ty.kind() {
                     ty::Ref(.., source_mutability) if source_mutability.is_mut() => {
+                        let source_field_ident = source_field.ident(self.tcx);
                         let Some((target_idx, target_field)) =
-                            target_variant.find_field_by_name(source_field.name)
+                            target_variant.find_field_by(|target_field| {
+                                self.tcx.hygienic_eq(
+                                    target_field.ident(self.tcx),
+                                    source_field_ident,
+                                    source_variant.def_id,
+                                )
+                            })
                         else {
                             // Reborrow dropped this field.
                             continue;
@@ -374,8 +381,15 @@ impl<'a, 'tcx> GatherBorrows<'a, 'tcx> {
                                 self.tcx.erase_and_anonymize_regions(source_field_ty),
                             ) =>
                     {
+                        let source_field_ident = source_field.ident(self.tcx);
                         let Some((target_idx, target_field)) =
-                            target_variant.find_field_by_name(source_field.name)
+                            target_variant.find_field_by(|target_field| {
+                                self.tcx.hygienic_eq(
+                                    target_field.ident(self.tcx),
+                                    source_field_ident,
+                                    source_variant.def_id,
+                                )
+                            })
                         else {
                             // Reborrow dropped this field.
                             continue;

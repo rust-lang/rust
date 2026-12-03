@@ -1596,8 +1596,8 @@ impl VariantDef {
         self.fields.iter().any(|x| x.safety.is_unsafe())
     }
 
-    pub fn find_field_by_name(&self, name: Symbol) -> Option<(FieldIdx, &FieldDef)> {
-        self.fields.iter_enumerated().find(|(_, def)| def.name == name)
+    pub fn find_field_by(&self, f: impl Fn(&FieldDef) -> bool) -> Option<(FieldIdx, &FieldDef)> {
+        self.fields.iter_enumerated().find(|(_, def)| f(def))
     }
 }
 
