@@ -4,7 +4,8 @@
 
 use rustc_middle::mir::visit::*;
 use rustc_middle::mir::*;
-use rustc_middle::ty::{self, Ty, TyCtxt};
+use rustc_middle::ty::{self, Ty, TyCtxt, TypeVisitableExt};
+use rustc_span::ErrorGuaranteed;
 
 use crate::PassPolicy;
 
@@ -13,7 +14,11 @@ pub(super) struct PostAnalysisNormalize;
 impl<'tcx> crate::MirPass<'tcx> for PostAnalysisNormalize {
     fn run_pass(&self, tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
         let typing_env = body.typing_env(tcx);
-        PostAnalysisNormalizeVisitor { tcx, typing_env }.visit_body_preserves_cfg(body);
+        let mut pass = PostAnalysisNormalizeVisitor { tcx, typing_env, tainted_by_errors: None };
+        pass.visit_body_preserves_cfg(body);
+        if let Some(guar) = pass.tainted_by_errors {
+            body.tainted_by_errors = Some(guar);
+        }
     }
 
     fn policy(&self, _ctx: &crate::PassCtx<'_>) -> PassPolicy {
@@ -25,6 +30,7 @@ impl<'tcx> crate::MirPass<'tcx> for PostAnalysisNormalize {
 struct PostAnalysisNormalizeVisitor<'tcx> {
     tcx: TyCtxt<'tcx>,
     typing_env: ty::TypingEnv<'tcx>,
+    tainted_by_errors: Option<ErrorGuaranteed>,
 }
 
 impl<'tcx> MutVisitor<'tcx> for PostAnalysisNormalizeVisitor<'tcx> {
@@ -69,6 +75,10 @@ impl<'tcx> MutVisitor<'tcx> for PostAnalysisNormalizeVisitor<'tcx> {
             ty::set_aliases_to_non_rigid(self.tcx, constant.const_),
         ) {
             constant.const_ = c;
+
+            if let Err(guar) = c.error_reported() {
+                self.tainted_by_errors = Some(guar);
+            }
         }
         self.super_const_operand(constant, location);
     }
@@ -83,6 +93,10 @@ impl<'tcx> MutVisitor<'tcx> for PostAnalysisNormalizeVisitor<'tcx> {
             ty::set_aliases_to_non_rigid(self.tcx, *ty),
         ) {
             *ty = t;
+
+            if let Err(guar) = t.error_reported() {
+                self.tainted_by_errors = Some(guar);
+            }
         }
     }
 
@@ -93,6 +107,10 @@ impl<'tcx> MutVisitor<'tcx> for PostAnalysisNormalizeVisitor<'tcx> {
             ty::set_aliases_to_non_rigid(self.tcx, *args),
         ) {
             *args = a;
+
+            if let Err(guar) = a.error_reported() {
+                self.tainted_by_errors = Some(guar);
+            }
         }
     }
 }
