@@ -478,7 +478,9 @@ fn parse_sep_and_kleene_op(
 
         let span = if parser.token.kind.is_close_delim_or_eof() {
             span
-        } else if parser.look_ahead(1, |t| !t.kind.is_close_delim_or_eof()) {
+        } else if !parser.token.kind.is_delim()
+            && parser.look_ahead(1, |t| !t.kind.is_close_delim_or_eof())
+        {
             // There is at least one token after the current one.
             parser.bump(); // skip potential separator
             parser.parse_token_tree().span()
