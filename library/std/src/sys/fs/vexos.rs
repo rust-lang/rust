@@ -58,6 +58,7 @@ pub struct OpenOptions {
     truncate: bool,
     create: bool,
     create_new: bool,
+    pub(super) nofollow: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -169,6 +170,7 @@ impl OpenOptions {
             truncate: false,
             create: false,
             create_new: false,
+            nofollow: false,
         }
     }
 
@@ -189,6 +191,9 @@ impl OpenOptions {
     }
     pub fn create_new(&mut self, create_new: bool) {
         self.create_new = create_new;
+    }
+    pub fn nofollow(&mut self, nofollow: bool) {
+        self.nofollow = nofollow;
     }
 }
 
@@ -215,6 +220,7 @@ impl File {
             }
         }
 
+        // VEXos only supports FAT, which doesn't have symlinks, so we don't need to check nofollow.
         let file = match opts {
             // read + write - unsupported
             OpenOptions { read: true, write: true, .. } => {
@@ -232,6 +238,7 @@ impl File {
                 truncate: false,
                 create: false,
                 create_new: false,
+                nofollow: _,
             } => unsafe { vex_sdk::vexFileOpen(path.as_ptr(), c"".as_ptr()) },
 
             // append
@@ -242,6 +249,7 @@ impl File {
                 truncate: false,
                 create: _,
                 create_new: _,
+                nofollow: _,
             } => unsafe { vex_sdk::vexFileOpenWrite(path.as_ptr()) },
 
             // write
@@ -252,6 +260,7 @@ impl File {
                 truncate,
                 create: _,
                 create_new: _,
+                nofollow: _,
             } => unsafe {
                 if *truncate {
                     vex_sdk::vexFileOpenCreate(path.as_ptr())

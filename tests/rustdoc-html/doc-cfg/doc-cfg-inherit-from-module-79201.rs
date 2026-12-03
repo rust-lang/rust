@@ -1,6 +1,6 @@
 // https://github.com/rust-lang/rust/issues/79201
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![crate_name="foo"]
-
 #![feature(doc_cfg)]
 
 //@ has 'foo/trait.Foo.html'

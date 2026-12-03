@@ -12,6 +12,7 @@ mod common;
 mod debuggers;
 mod diagnostics;
 mod directives;
+mod disable_error_reporting;
 mod discovery;
 mod edition;
 mod errors;

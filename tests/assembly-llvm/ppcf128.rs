@@ -105,12 +105,12 @@ struct Hfa4 {
 // POWERPC64LE-NEXT:  blr
 //
 // AIX:      .csect .hfa1[PR],5
-// AIX-NEXT: std 3, -16(1)
-// AIX-NEXT: std 4, -8(1)
-// AIX-NEXT: lfd 1, -16(1)
-// AIX-NEXT: lfd 2, -8(1)
-// AIX-NEXT: std 3, 48(1)
-// AIX-NEXT: std 4, 56(1)
+// AIX-DAG:  std 3, -16(1)
+// AIX-DAG:  std 4, -8(1)
+// AIX-DAG:  lfd 1, -16(1)
+// AIX-DAG:  lfd 2, -8(1)
+// AIX-DAG:  std 3, 48(1)
+// AIX-DAG:  std 4, 56(1)
 // AIX-NEXT: blr
 #[unsafe(no_mangle)]
 pub extern "C" fn hfa1(hfa: Hfa1) -> ppcf128 {
@@ -151,14 +151,14 @@ pub extern "C" fn hfa1(hfa: Hfa1) -> ppcf128 {
 // POWERPC64LE-NEXT:  blr
 //
 // AIX:      .csect .hfa2[PR],5
-// AIX-NEXT: std 5, -16(1)
-// AIX-NEXT: std 6, -8(1)
-// AIX-NEXT: lfd 1, -16(1)
-// AIX-NEXT: lfd 2, -8(1)
-// AIX-NEXT: std 6, 72(1)
-// AIX-NEXT: std 5, 64(1)
-// AIX-NEXT: std 3, 48(1)
-// AIX-NEXT: std 4, 56(1)
+// AIX-DAG:  std 5, -16(1)
+// AIX-DAG:  std 6, -8(1)
+// AIX-DAG:  lfd 1, -16(1)
+// AIX-DAG:  lfd 2, -8(1)
+// AIX-DAG:  std 6, 72(1)
+// AIX-DAG:  std 5, 64(1)
+// AIX-DAG:  std 3, 48(1)
+// AIX-DAG:  std 4, 56(1)
 // AIX-NEXT: blr
 #[unsafe(no_mangle)]
 pub extern "C" fn hfa2(value: Hfa2) -> ppcf128 {
@@ -199,18 +199,18 @@ pub extern "C" fn hfa2(value: Hfa2) -> ppcf128 {
 // POWERPC64LE-NEXT:  blr
 //
 // AIX:      .csect .hfa4[PR],5
-// AIX-NEXT: std 9, -16(1)
-// AIX-NEXT: std 10, -8(1)
-// AIX-NEXT: lfd 1, -16(1)
-// AIX-NEXT: lfd 2, -8(1)
-// AIX-NEXT: std 10, 104(1)
-// AIX-NEXT: std 9, 96(1)
-// AIX-NEXT: std 3, 48(1)
-// AIX-NEXT: std 4, 56(1)
-// AIX-NEXT: std 5, 64(1)
-// AIX-NEXT: std 6, 72(1)
-// AIX-NEXT: std 7, 80(1)
-// AIX-NEXT: std 8, 88(1)
+// AIX-DAG:  std 9, -16(1)
+// AIX-DAG:  std 10, -8(1)
+// AIX-DAG:  lfd 1, -16(1)
+// AIX-DAG:  lfd 2, -8(1)
+// AIX-DAG:  std 10, 104(1)
+// AIX-DAG:  std 9, 96(1)
+// AIX-DAG:  std 3, 48(1)
+// AIX-DAG:  std 4, 56(1)
+// AIX-DAG:  std 5, 64(1)
+// AIX-DAG:  std 6, 72(1)
+// AIX-DAG:  std 7, 80(1)
+// AIX-DAG:  std 8, 88(1)
 // AIX-NEXT: blr
 #[unsafe(no_mangle)]
 pub extern "C" fn hfa4(value: Hfa4) -> ppcf128 {

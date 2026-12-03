@@ -1,3 +1,5 @@
+use rustc_abi::Integer;
+
 use crate::spec::{
     Arch, Cc, LinkerFlavor, PanicStrategy, RelocModel, StdCrate, StdSupport, Target,
     TargetMetadata, TargetOptions, cvs,
@@ -18,7 +20,7 @@ pub(crate) fn target() -> Target {
         arch: Arch::Msp430,
 
         options: TargetOptions {
-            c_int_width: 16,
+            c_int: Integer::I16,
 
             // The LLVM backend currently can't generate object files. To
             // workaround this LLVM generates assembly files which then we feed

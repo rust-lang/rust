@@ -29,3 +29,13 @@ fn main() {
     Foo(1_u8).make_bar().other(); //~ ERROR
     List { a: Some(&3) }.a.cloned().kaboom; //~ ERROR
 }
+
+pub struct A<T>(T);
+impl<T> A<T> { pub fn get(&self) -> &T { &self.0 } }
+pub struct B;
+pub struct P<const N: usize> { banks: [&'static A<B>; N] }
+impl<const N: usize> P<N> {
+    fn bank(&self, bank: u32) -> Option<&'static B> {
+        Some(self.banks.get(bank as usize).copied().flatten()?.get()) //~ ERROR
+    }
+}

@@ -1,0 +1,33 @@
+error: the constant `N` is not of type `usize`
+  --> $DIR/tait-in-const-generic-type-pos-no-ice.rs:22:27
+   |
+LL | fn boom<const N: Tait>(_: DemandConstArgHasTy<[(); N]>) {}
+   |         -------------     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `usize`, found opaque type
+   |         |
+   |         `N` defined here
+   |
+note: this item must have a `#[define_opaque(Tait)]` attribute to be able to define hidden types
+  --> $DIR/tait-in-const-generic-type-pos-no-ice.rs:22:4
+   |
+LL | fn boom<const N: Tait>(_: DemandConstArgHasTy<[(); N]>) {}
+   |    ^^^^
+   = note: the length of array `[(); N]` must be type `usize`
+
+error: `Tait` is forbidden as the type of a const generic parameter
+  --> $DIR/tait-in-const-generic-type-pos-no-ice.rs:22:18
+   |
+LL | fn boom<const N: Tait>(_: DemandConstArgHasTy<[(); N]>) {}
+   |                  ^^^^
+   |
+   = note: the only supported types are integers, `bool`, and `char`
+
+error: unconstrained opaque type
+  --> $DIR/tait-in-const-generic-type-pos-no-ice.rs:13:13
+   |
+LL | type Tait = impl Foo;
+   |             ^^^^^^^^
+   |
+   = note: `Tait` must be used in combination with a concrete type within the same crate
+
+error: aborting due to 3 previous errors
+

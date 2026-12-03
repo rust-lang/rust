@@ -1,3 +1,4 @@
+//@ compile-flags: --check-cfg 'cfg(meowmeow)'
 #![feature(doc_cfg)]
 #![crate_name = "foo"]
 

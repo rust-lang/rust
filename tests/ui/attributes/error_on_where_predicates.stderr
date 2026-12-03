@@ -1,0 +1,83 @@
+error: the `link_name` attribute cannot be used on where predicates
+  --> $DIR/error_on_where_predicates.rs:9:7
+   |
+LL |     #[link_name = "example"]
+   |       ^^^^^^^^^
+LL |
+LL |     (): Copy,
+   |
+   = help: the `link_name` attribute can be applied to foreign functions and foreign statics
+
+error: the `cold` attribute cannot be used on where predicates
+  --> $DIR/error_on_where_predicates.rs:17:7
+   |
+LL |     #[cold]
+   |       ^^^^
+LL |
+LL |     (): Copy,
+   |
+   = help: the `cold` attribute can only be applied to functions
+
+error: the `no_mangle` attribute cannot be used on where predicates
+  --> $DIR/error_on_where_predicates.rs:25:14
+   |
+LL |     #[unsafe(no_mangle)]
+   |              ^^^^^^^^^
+LL |
+LL |     (): Copy,
+   |
+   = help: the `no_mangle` attribute can be applied to functions and statics
+
+error: the `path` attribute cannot be used on where predicates
+  --> $DIR/error_on_where_predicates.rs:65:7
+   |
+LL |     #[path = "somefile.rs"]
+   |       ^^^^
+LL |
+LL |     (): Copy,
+   |
+   = help: the `path` attribute can only be applied to modules
+
+warning: the `diagnostic::on_const` attribute cannot be used on where predicates
+  --> $DIR/error_on_where_predicates.rs:33:7
+   |
+LL |     #[diagnostic::on_const(note = "testing")]
+   |       ^^^^^^^^^^^^^^^^^^^^
+LL |
+LL |     (): Copy,
+   |
+   = help: the `diagnostic::on_const` attribute can only be applied to trait impl blocks
+   = note: `#[warn(misplaced_diagnostic_attributes)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
+
+warning: the `diagnostic::on_move` attribute cannot be used on where predicates
+  --> $DIR/error_on_where_predicates.rs:41:7
+   |
+LL |     #[diagnostic::on_move(note = "testing")]
+   |       ^^^^^^^^^^^^^^^^^^^
+LL |
+LL |     (): Copy,
+   |
+   = help: the `diagnostic::on_move` attribute can only be applied to data types
+
+warning: the `diagnostic::on_type_error` attribute cannot be used on where predicates
+  --> $DIR/error_on_where_predicates.rs:49:7
+   |
+LL |     #[diagnostic::on_type_error(note = "testing")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |
+LL |     (): Copy,
+   |
+   = help: the `diagnostic::on_type_error` attribute can only be applied to data types
+
+warning: the `diagnostic::on_unknown` attribute cannot be used on where predicates
+  --> $DIR/error_on_where_predicates.rs:57:7
+   |
+LL |     #[diagnostic::on_unknown(note = "testing")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^
+LL |
+LL |     (): Copy,
+   |
+   = help: the `diagnostic::on_unknown` attribute can be applied to crates, modules, and use statements
+
+error: aborting due to 4 previous errors; 4 warnings emitted
+

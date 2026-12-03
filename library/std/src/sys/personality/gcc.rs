@@ -54,7 +54,7 @@ const UNWIND_DATA_REG: (i32, i32) = (0, 2); // EAX, EDX
 #[cfg(target_arch = "x86_64")]
 const UNWIND_DATA_REG: (i32, i32) = (0, 1); // RAX, RDX
 
-#[cfg(any(target_arch = "arm", target_arch = "aarch64"))]
+#[cfg(any(target_arch = "arm", target_arch = "aarch64", target_arch = "arm64ec"))]
 const UNWIND_DATA_REG: (i32, i32) = (0, 1); // R0, R1 / X0, X1
 
 #[cfg(target_arch = "m68k")]

@@ -275,11 +275,14 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::890664054962:role/rustc-ci--rust-lang--rust--github
           aws-region: us-west-1
+          aws-profile: artifacts
         # Should match condition on upload step
         if: github.event_name == 'push' || env.DEPLOY == '1' || env.DEPLOY_ALT == '1'
 
       - name: upload artifacts to S3
         run: src/ci/scripts/upload-artifacts.sh
+        env:
+          AWS_PROFILE: artifacts
         # Adding a condition on DEPLOY=1 or DEPLOY_ALT=1 is not needed as all deploy
         # builders *should* have the AWS credentials available. Still, explicitly
         # adding the condition is helpful as this way CI will not silently skip

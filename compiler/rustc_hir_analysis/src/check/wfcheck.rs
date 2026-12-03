@@ -37,7 +37,7 @@ use rustc_middle::ty::{
     Upcast,
 };
 use rustc_session::diagnostics::feature_err;
-use rustc_span::{DUMMY_SP, Span, bug, span_bug, sym};
+use rustc_span::{Span, bug, span_bug, sym};
 use rustc_trait_selection::error_reporting::InferCtxtErrorExt;
 use rustc_trait_selection::regions::{
     OutlivesEnvironmentBuildExt, region_known_to_outlive, ty_known_to_outlive,
@@ -921,9 +921,13 @@ pub(crate) fn check_associated_item(
     tcx: TyCtxt<'_>,
     def_id: LocalDefId,
 ) -> Result<(), ErrorGuaranteed> {
-    let loc = WellFormedLoc::Ty(def_id);
     enter_wf_checking_ctxt(tcx, def_id, |wfcx| {
         let item = tcx.associated_item(def_id);
+        let loc = if item.is_impl_trait_in_trait() {
+            WellFormedLoc::None
+        } else {
+            WellFormedLoc::Ty(def_id)
+        };
 
         // Avoid bogus "type annotations needed `Foo: Bar`" errors on `impl Bar for Foo` in case
         // other `Foo` impls are incoherent.
@@ -941,7 +945,7 @@ pub(crate) fn check_associated_item(
         match item.kind {
             ty::AssocKind::Const { .. } => {
                 let ty = tcx.type_of(def_id).instantiate_identity();
-                let ty = wfcx.deeply_normalize(span, WellFormedLoc::Ty(def_id), ty);
+                let ty = wfcx.deeply_normalize(span, loc, ty);
                 wfcx.register_wf_obligation(span, loc, ty.into());
 
                 if item.defaultness(tcx).has_value() {
@@ -969,7 +973,7 @@ pub(crate) fn check_associated_item(
                 }
                 if item.defaultness(tcx).has_value() {
                     let ty = tcx.type_of(def_id).instantiate_identity();
-                    let ty = wfcx.deeply_normalize(span, WellFormedLoc::Ty(def_id), ty);
+                    let ty = wfcx.deeply_normalize(span, loc, ty);
                     wfcx.register_wf_obligation(span, loc, ty.into());
                 }
                 Ok(())
@@ -1769,14 +1773,13 @@ fn check_method_receiver<'tcx>(
 
     let sig = tcx.fn_sig(method.def_id).instantiate_identity().skip_norm_wip();
     let sig = tcx.liberate_late_bound_regions(method.def_id, sig);
-    let sig = wfcx.normalize(DUMMY_SP, loc, Unnormalized::new_wip(sig));
 
     debug!("check_method_receiver: sig={:?}", sig);
 
-    let self_ty = wfcx.normalize(DUMMY_SP, loc, Unnormalized::new_wip(self_ty));
+    let self_ty = wfcx.normalize(span, loc, Unnormalized::new_wip(self_ty));
 
     let receiver_ty = sig.inputs()[0];
-    let receiver_ty = wfcx.normalize(DUMMY_SP, loc, Unnormalized::new_wip(receiver_ty));
+    let receiver_ty = wfcx.normalize(span, loc, Unnormalized::new_wip(receiver_ty));
 
     // If the receiver already has errors reported, consider it valid to avoid
     // unnecessary errors (#58712).
@@ -2569,7 +2572,10 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
                 }
                 TestBinderItem::Constraint(constraint) => {
                     match validate(self.tcx(), &constraint, span) {
-                        Ok(()) => self.infcx.register_solver_region_constraint(constraint),
+                        Ok(()) => self.infcx.register_solver_region_constraint(
+                            constraint,
+                            ty::VisibleForLeakCheck::Unreachable,
+                        ),
                         Err(_guar) => (),
                     }
                 }

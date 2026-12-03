@@ -1,18 +1,20 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
-use std::fs::{File, read_to_string, remove_dir_all};
-use std::io::{BufRead, BufReader};
+use std::fs::{File, OpenOptions, read_to_string, remove_dir_all};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use boml::Toml;
 
 use crate::build;
+use crate::cli::{ArgsHandler, CliParsing};
 use crate::config::{Channel, ConfigInfo};
 use crate::utils::{
-    create_dir, get_sysroot_dir, get_toolchain, git_clone_root_dir, remove_file, run_command,
-    run_command_with_env, run_command_with_output, run_command_with_output_and_env,
-    run_command_with_output_and_env_no_err, setup_rustc_folder, split_args, walk_dir,
+    check_exit_status, create_dir, get_sysroot_dir, get_toolchain, git_clone_root_dir, remove_file,
+    run_command, run_command_with_env, run_command_with_output, run_command_with_output_and_env,
+    run_command_with_output_and_env_no_err, run_command_with_output_env_and_capture,
+    setup_rustc_folder, split_args, walk_dir,
 };
 
 /// Exit code of `y.sh test` when the tests ran and reported failures, as opposed to the build
@@ -58,32 +60,6 @@ fn get_runners() -> Runners {
     runners
 }
 
-fn get_number_after_arg(
-    args: &mut impl Iterator<Item = String>,
-    option: &str,
-) -> Result<usize, String> {
-    match args.next() {
-        Some(nb) if !nb.is_empty() => match usize::from_str(&nb) {
-            Ok(nb) => Ok(nb),
-            Err(_) => Err(format!("Expected a number after `{option}`, found `{nb}`")),
-        },
-        _ => Err(format!("Expected a number after `{option}`, found nothing")),
-    }
-}
-
-fn show_usage() {
-    println!("`test` command help:\n");
-    let mut options = vec![
-        ("--use-system-gcc", "Use system installed libgccjit"),
-        ("--build-only", "Only build rustc_codegen_gcc then exits"),
-        ("--nb-parts", "Used to split rustc_tests (for CI needs)"),
-        ("--current-part", "Used with `--nb-parts`, allows you to specify which parts to test"),
-    ];
-    options.extend(ConfigInfo::usage());
-    options.extend(get_runners().into_iter().map(|(option, (doc, _))| (option, doc)));
-    crate::utils::show_help_with_indent(options, true);
-}
-
 #[derive(Default, Debug)]
 struct TestArg {
     build_only: bool,
@@ -97,80 +73,96 @@ struct TestArg {
     config_info: ConfigInfo,
     sysroot_features: Vec<String>,
     keep_lto_tests: bool,
+    allow_test_failures: bool,
+    write_step_summary: bool,
 }
 
 impl TestArg {
-    fn new() -> Result<Option<Self>, String> {
-        let mut test_arg = Self::default();
-
-        // We skip binary name and the `test` command.
-        let mut args = std::env::args().skip(2);
-        let runners = get_runners();
-
-        while let Some(arg) = args.next() {
-            match arg.as_str() {
-                "--features" => match args.next() {
-                    Some(feature) if !feature.is_empty() => {
-                        test_arg.flags.extend_from_slice(&["--features".into(), feature]);
-                    }
-                    _ => {
-                        return Err("Expected an argument after `--features`, found nothing".into());
-                    }
-                },
-                "--use-system-gcc" => {
-                    println!("Using system GCC");
-                    test_arg.use_system_gcc = true;
-                }
-                "--build-only" => test_arg.build_only = true,
-                "--nb-parts" => {
-                    test_arg.nb_parts = Some(get_number_after_arg(&mut args, "--nb-parts")?);
-                }
-                "--current-part" => {
-                    test_arg.current_part =
-                        Some(get_number_after_arg(&mut args, "--current-part")?);
-                }
-                "--keep-lto-tests" => {
-                    test_arg.keep_lto_tests = true;
-                }
-                "--sysroot-features" => match args.next() {
-                    Some(feature) if !feature.is_empty() => {
-                        test_arg.sysroot_features.push(feature);
-                    }
-                    _ => {
-                        return Err(format!("Expected an argument after `{arg}`, found nothing"));
-                    }
-                },
-                "--help" => {
-                    show_usage();
-                    return Ok(None);
-                }
-                "--" => test_arg.test_args.extend(&mut args),
-                x if runners.contains_key(x)
-                    && !test_arg.runners.iter().any(|runner| runner == x) =>
-                {
-                    test_arg.runners.push(x.into());
-                }
-                arg => {
-                    if !test_arg.config_info.parse_argument(arg, &mut args)? {
-                        return Err(format!("Unknown option {arg}"));
-                    }
+    fn new<I: Iterator<Item = String>>(args: I) -> Result<CliParsing<Self>, String> {
+        fn str_to_usize(value: &str, obj: &mut Option<usize>, name: &str) -> Result<(), String> {
+            match usize::from_str(value) {
+                Ok(nb) => *obj = Some(nb),
+                _ => {
+                    return Err(format!("Expected a number after `{name}`, found `{value}`"));
                 }
             }
+            Ok(())
         }
-        match (test_arg.current_part, test_arg.nb_parts) {
-            (Some(_), Some(_)) | (None, None) => {}
-            _ => {
-                return Err(
-                    "If either `--current-part` or `--nb-parts` is specified, the other one \
-                            needs to be specified as well!"
-                        .to_string(),
-                );
+        let mut args_handler = ArgsHandler::<Self>::new("test")
+            .with_flag("--use-system-gcc", "Use system installed libgccjit", |obj| {
+                println!("Using system GCC");
+                obj.use_system_gcc = true;
+            })
+            .with_flag("--build-only", "Only build rustc_codegen_gcc then exits", |obj| {
+                obj.build_only = true;
+            })
+            .with_arg_res("--nb-parts", "Used to split rustc_tests (for CI needs)", |obj, value| {
+                str_to_usize(&value, &mut obj.nb_parts, "--nb-parts")
+            })
+            .with_arg_res(
+                "--current-part",
+                "Used with `--nb-parts`, allows you to specify which parts to test",
+                |obj, value| str_to_usize(&value, &mut obj.current_part, "--current-part"),
+            )
+            .with_flag("--keep-lto-tests", "If used, the lto tests will be kept", |obj| {
+                obj.keep_lto_tests = true;
+            })
+            .with_flag(
+                "--allow-test-failures",
+                "Run every requested suite and succeed even if tests fail; build system errors still fail",
+                |obj| obj.allow_test_failures = true,
+            )
+            .with_flag(
+                "--write-step-summary",
+                "Append the `test result` lines to the file named by `GITHUB_STEP_SUMMARY`",
+                |obj| obj.write_step_summary = true,
+            )
+            .with_arg(
+                "--sysroot-features",
+                "Add a new feature to be used when building the sysroot",
+                |obj, feature| {
+                    obj.sysroot_features.push(feature);
+                },
+            )
+            .with_sub_handler(ConfigInfo::args(), |info| &mut info.config_info)
+            .with_multi(
+                "--",
+                "Everything coming after `--` will be considered as a test arg",
+                |obj, extra_args| {
+                    obj.test_args.extend(extra_args);
+                },
+            );
+
+        for (runner_name, (help, _)) in get_runners() {
+            args_handler = args_handler.with_flag(runner_name, help, move |obj| {
+                if !obj.runners.iter().any(|runner| runner == runner_name) {
+                    obj.runners.push(runner_name.into());
+                }
+            });
+        }
+
+        if let CliParsing::Parsed(mut test_arg) = args_handler.parse_args(args)? {
+            match (test_arg.current_part, test_arg.nb_parts) {
+                (Some(_), Some(_)) | (None, None) => {}
+                _ => {
+                    return Err(
+                        "If either `--current-part` or `--nb-parts` is specified, the other one \
+                                needs to be specified as well!"
+                            .to_string(),
+                    );
+                }
             }
+            if test_arg.config_info.no_default_features {
+                test_arg.flags.push("--no-default-features".into());
+            }
+            for feature in test_arg.config_info.features.drain(..) {
+                test_arg.flags.push("--features".into());
+                test_arg.flags.push(feature);
+            }
+            Ok(CliParsing::Parsed(test_arg))
+        } else {
+            Ok(CliParsing::HelpDisplayed)
         }
-        if test_arg.config_info.no_default_features {
-            test_arg.flags.push("--no-default-features".into());
-        }
-        Ok(Some(test_arg))
     }
 
     pub fn is_using_gcc_master_branch(&self) -> bool {
@@ -1223,7 +1215,7 @@ where
         &"--bypass-ignore-backends",
     ];
 
-    run_test_command(&command, &rust_path, &env)
+    run_test_command(&command, &rust_path, &env, args, run_error_pattern_test)
 }
 
 /// Reads the list of tests at `list_path`, checking that each of them still exists in the rust
@@ -1424,21 +1416,91 @@ fn run_ui_tests(env: &Env, args: &TestArg) -> Result<(), String> {
         command.push(test_name);
     }
 
-    run_test_command(&command, &rust_path, &env)
+    run_test_command(&command, &rust_path, &env, args, false)
 }
 
 /// Runs the command that actually runs a test suite, mapping its failure to `TESTS_FAILED_ERROR`.
+/// With `check_for_ice`, an internal compiler error in the output is a distinct error, so that
+/// `--allow-test-failures` never accepts it.
 fn run_test_command(
     command: &[&dyn AsRef<OsStr>],
     rust_path: &Path,
     env: &Env,
+    args: &TestArg,
+    check_for_ice: bool,
 ) -> Result<(), String> {
-    if let Err(error) = run_command_with_output_and_env(command, Some(rust_path), Some(env)) {
-        // The failures themselves were already streamed to the console.
+    // Without capture, the output keeps the colours and progress display of a terminal.
+    if !args.allow_test_failures && !args.write_step_summary && !check_for_ice {
+        if let Err(error) = run_command_with_output_and_env(command, Some(rust_path), Some(env)) {
+            // The failures themselves were already streamed to the console.
+            eprintln!("{error}");
+            return Err(TESTS_FAILED_ERROR.to_string());
+        }
+        return Ok(());
+    }
+
+    let (exit_status, output) =
+        run_command_with_output_env_and_capture(command, Some(rust_path), Some(env))?;
+    if args.write_step_summary {
+        append_to_step_summary(&test_result_lines(&output))?;
+    }
+    if check_for_ice && contains_internal_compiler_error(&output) {
+        return Err("the output contains `the compiler unexpectedly panicked`: \
+            a test hit an internal compiler error"
+            .to_string());
+    }
+    if let Err(error) = check_exit_status(command, Some(rust_path), exit_status, None, true) {
         eprintln!("{error}");
-        return Err(TESTS_FAILED_ERROR.to_string());
+        return Err(classify_test_command_failure(&output));
     }
     Ok(())
+}
+
+/// A failed test command counts as failed tests only if a suite reported failures: otherwise the
+/// tests could not be built or run, which `--allow-test-failures` must not hide.
+fn classify_test_command_failure(output: &[u8]) -> String {
+    if contains_bytes(output, b"test result: FAILED") {
+        TESTS_FAILED_ERROR.to_string()
+    } else {
+        "the test command failed without any test suite reporting failures".to_string()
+    }
+}
+
+fn contains_internal_compiler_error(output: &[u8]) -> bool {
+    contains_bytes(output, b"the compiler unexpectedly panicked")
+}
+
+fn test_result_lines(output: &[u8]) -> Vec<String> {
+    output
+        .split(|&byte| byte == b'\n')
+        .filter(|line| contains_bytes(line, b"test result"))
+        .map(|line| String::from_utf8_lossy(line).trim_end().to_string())
+        .collect()
+}
+
+fn step_summary_path() -> Result<PathBuf, String> {
+    match std::env::var_os("GITHUB_STEP_SUMMARY") {
+        Some(path) if !path.is_empty() => Ok(PathBuf::from(path)),
+        _ => Err("`--write-step-summary` requires `GITHUB_STEP_SUMMARY` to be set".to_string()),
+    }
+}
+
+fn append_to_step_summary(lines: &[String]) -> Result<(), String> {
+    let path = step_summary_path()?;
+    let mut summary = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&path)
+        .map_err(|error| format!("Failed to open `{}`: {error:?}", path.display()))?;
+    for line in lines {
+        writeln!(summary, "{line}")
+            .map_err(|error| format!("Failed to write to `{}`: {error:?}", path.display()))?;
+    }
+    Ok(())
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|window| window == needle)
 }
 
 fn retain_files_callback<'a>(
@@ -1589,12 +1651,16 @@ fn run_all(env: &Env, args: &TestArg) -> Result<(), String> {
     Ok(())
 }
 
-pub fn run() -> Result<(), String> {
-    let mut args = match TestArg::new()? {
-        Some(args) => args,
-        None => return Ok(()),
+pub fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
+    let mut args = match TestArg::new(args)? {
+        CliParsing::Parsed(args) => args,
+        CliParsing::HelpDisplayed => return Ok(()),
     };
     let mut env: HashMap<String, String> = std::env::vars().collect();
+    // Fail before the tests run rather than after.
+    if args.write_step_summary {
+        step_summary_path()?;
+    }
 
     if !args.use_system_gcc {
         args.config_info.setup_gcc_path()?;
@@ -1608,16 +1674,41 @@ pub fn run() -> Result<(), String> {
 
     args.config_info.setup(&mut env, args.use_system_gcc, true)?;
 
-    if args.runners.is_empty() {
-        run_all(&env, &args)?;
-    } else {
-        let runners = get_runners();
-        for runner in args.runners.iter() {
-            runners.get(runner.as_str()).unwrap().1(&env, &args)?;
+    let result =
+        if args.runners.is_empty() { run_all(&env, &args) } else { run_runners(&env, &args) };
+    accept_test_failures(result, args.allow_test_failures)
+}
+
+/// Runs the requested runners in command-line order. With `--allow-test-failures`, a runner whose
+/// tests failed does not stop the following ones; a build system error always does.
+fn run_runners(env: &Env, args: &TestArg) -> Result<(), String> {
+    let runners = get_runners();
+    let mut result = Ok(());
+    for runner in args.runners.iter() {
+        let runner_result = runners.get(runner.as_str()).unwrap().1(env, args);
+        result = combine_test_results([result, runner_result]);
+        match result {
+            Err(ref error) if args.allow_test_failures && error == TESTS_FAILED_ERROR => {}
+            Err(_) => break,
+            Ok(()) => {}
         }
     }
+    result
+}
 
-    Ok(())
+fn accept_test_failures(
+    result: Result<(), String>,
+    allow_test_failures: bool,
+) -> Result<(), String> {
+    match result {
+        Err(error) if allow_test_failures && error == TESTS_FAILED_ERROR => {
+            println!(
+                "The test suites reported failures, accepted because of `--allow-test-failures`"
+            );
+            Ok(())
+        }
+        result => result,
+    }
 }
 
 #[cfg(test)]
@@ -1641,6 +1732,89 @@ mod tests {
         // A build system error wins, whichever suite reported it.
         assert_eq!(combine_test_results([tests_failed(), build_error()]), build_error());
         assert_eq!(combine_test_results([build_error(), tests_failed()]), build_error());
+    }
+
+    #[test]
+    fn test_accept_test_failures() {
+        let tests_failed = || Err(TESTS_FAILED_ERROR.to_string());
+        let build_error = || Err("could not clone rust".to_string());
+
+        assert_eq!(accept_test_failures(Ok(()), false), Ok(()));
+        assert_eq!(accept_test_failures(Ok(()), true), Ok(()));
+        assert_eq!(accept_test_failures(tests_failed(), false), tests_failed());
+        assert_eq!(accept_test_failures(tests_failed(), true), Ok(()));
+        assert_eq!(accept_test_failures(build_error(), false), build_error());
+        assert_eq!(accept_test_failures(build_error(), true), build_error());
+    }
+
+    #[test]
+    fn test_classify_test_command_failure() {
+        let failed_suite = b"test [ui] tests/ui/a.rs ... FAILED\n\
+            test result: FAILED. 1 passed; 1 failed; 0 ignored\n";
+        assert_eq!(classify_test_command_failure(failed_suite), TESTS_FAILED_ERROR);
+
+        // `x.py` erroring after a suite that passed.
+        let passed_suite = b"test result: ok. 2 passed; 0 failed; 0 ignored\n\
+            Build completed unsuccessfully\n";
+        assert_ne!(classify_test_command_failure(passed_suite), TESTS_FAILED_ERROR);
+
+        // compiletest itself failing to build.
+        let no_suite = b"error[E0425]: cannot find value `x` in this scope\n";
+        assert_ne!(classify_test_command_failure(no_suite), TESTS_FAILED_ERROR);
+        assert_ne!(classify_test_command_failure(b""), TESTS_FAILED_ERROR);
+    }
+
+    #[test]
+    fn test_contains_internal_compiler_error() {
+        let ice = b"error: the compiler unexpectedly panicked. this is a bug.\n\
+            note: we would appreciate a bug report";
+        assert!(contains_internal_compiler_error(ice));
+        assert!(!contains_internal_compiler_error(b"error[E0308]: mismatched types\n"));
+        assert!(!contains_internal_compiler_error(b""));
+    }
+
+    #[test]
+    fn test_test_result_lines() {
+        let output = b"running 2 tests\n\
+            test [ui] tests/ui/a.rs ... ok\n\
+            test [ui] tests/ui/\xFF.rs ... FAILED\n\
+            test result: FAILED. 1 passed; 1 failed; 0 ignored\r\n\
+            invalid \xFF byte in test result: ok. 3 passed\n\
+            Build completed unsuccessfully";
+        assert_eq!(
+            test_result_lines(output),
+            [
+                "test result: FAILED. 1 passed; 1 failed; 0 ignored",
+                "invalid \u{FFFD} byte in test result: ok. 3 passed",
+            ]
+        );
+        assert!(test_result_lines(b"").is_empty());
+    }
+
+    fn parse_test_arguments(arguments: &[&str]) -> TestArg {
+        match TestArg::new(arguments.iter().map(|argument| argument.to_string())).unwrap() {
+            CliParsing::Parsed(test_arg) => test_arg,
+            CliParsing::HelpDisplayed => panic!("`--help` was not passed"),
+        }
+    }
+
+    // CI relies on it to run `--std-tests` right after `--build-sysroot`, before the long suites.
+    #[test]
+    fn test_runners_keep_command_line_order() {
+        let test_arg = parse_test_arguments(&[
+            "--release",
+            "--clean",
+            "--build-sysroot",
+            "--std-tests",
+            "--test-failing-rustc",
+            "--allow-test-failures",
+        ]);
+        assert_eq!(
+            test_arg.runners,
+            ["--clean", "--build-sysroot", "--std-tests", "--test-failing-rustc"]
+        );
+        assert!(test_arg.allow_test_failures);
+        assert!(!parse_test_arguments(&["--std-tests"]).allow_test_failures);
     }
 
     #[test]

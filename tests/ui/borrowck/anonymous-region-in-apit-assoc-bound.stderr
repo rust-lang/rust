@@ -1,0 +1,55 @@
+error: lifetime may not live long enough
+  --> $DIR/anonymous-region-in-apit-assoc-bound.rs:16:5
+   |
+LL | fn foo<'a>(s: &'a i32, producer: impl Producer<Output: SomeTrait<'_>>) {
+   |        --              --------                                  -- lifetime `'1` introduced here
+   |        |               |
+   |        |               lifetime `'1` appears in the type `impl Producer<Output : SomeTrait<'_>>`
+   |        lifetime `'a` defined here
+LL |     force_same_lifetime(s, producer.produce());
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ argument requires that `'a` must outlive `'1`
+
+error[E0521]: borrowed data escapes outside of closure
+  --> $DIR/anonymous-region-in-apit-assoc-bound.rs:22:9
+   |
+LL | fn closure_capture(producer: impl Producer<Output: SomeTrait<'_>>) {
+   |                    -------- lifetime `'2` appears in the type of `producer`
+LL |     let _ = |s: &i32| {
+   |              -  - let's call the lifetime of this reference `'1`
+   |              |
+   |              `s` is only valid in the closure body
+LL |         force_same_lifetime(s, producer.produce());
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |         |
+   |         `s` escapes the closure body here
+   |         argument requires that `'1` must outlive `'2`
+
+error: lifetime may not live long enough
+  --> $DIR/anonymous-region-in-apit-assoc-bound.rs:28:5
+   |
+LL | fn destructured_arg<'a>(s: &'a i32, (producer,): (impl Producer<Output: SomeTrait<'_>>,)) {
+   |                     --              -----------                                   -- lifetime `'1` introduced here
+   |                     |               |
+   |                     |               lifetime `'1` appears in the type `(impl Producer<Output : SomeTrait<'_>>,)`
+   |                     lifetime `'a` defined here
+LL |     force_same_lifetime(s, producer.produce());
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ argument requires that `'a` must outlive `'1`
+
+error: lifetime may not live long enough
+  --> $DIR/anonymous-region-in-apit-assoc-bound.rs:33:5
+   |
+LL | fn nested_assoc_eq<'a>(s: &mut &'a i32, p: impl Producer<Output: Producer<Output = &'_ mut i32>>) {
+   |                    --                   -                                           -- lifetime `'1` introduced here
+   |                    |                    |
+   |                    |                    lifetime `'1` appears in the type `impl Producer<Output : Producer<Output = &'_ mut i32>>`
+   |                    lifetime `'a` defined here
+LL |     force_mut(s, p.produce().produce());
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ argument requires that `'1` must outlive `'a`
+   |
+   = note: requirement occurs because of a mutable reference to `&i32`
+   = note: mutable references are invariant over their type parameter
+   = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0521`.

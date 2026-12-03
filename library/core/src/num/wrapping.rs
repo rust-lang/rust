@@ -753,6 +753,7 @@ macro_rules! wrapping_int_impl {
             /// assert_eq!(m, Wrapping(0b01010101_00000000));
             /// assert_eq!(m, Wrapping(21760));
             /// ```
+            #[doc(alias = "reverse_bytes")]
             #[inline]
             #[must_use = "this returns the result of the operation, \
                           without modifying the original"]

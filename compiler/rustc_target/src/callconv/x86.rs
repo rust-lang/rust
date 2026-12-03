@@ -1,13 +1,15 @@
 use std::num::NonZeroU32;
 
 use rustc_abi::{
-    AddressSpace, Align, BackendRepr, Float, HasDataLayout, Primitive, Reg, RegKind, TyAndLayout,
+    AddressSpace, Align, BackendRepr, CanonAbi, Float, HasDataLayout, Primitive, Reg, RegKind,
+    TyAndLayout, X86Call,
 };
 
 use crate::callconv::{
-    ArgAbi, ArgAttribute, ArgAttributes, CastTarget, FnAbi, IndirectMode, PassMode, TyAbiInterface,
+    ArgAbi, ArgAttribute, ArgAttributes, CastTarget, ComputeCallConv, FnAbi, IndirectMode,
+    PassMode, TyAbiInterface,
 };
-use crate::spec::{HasTargetSpec, RustcAbi};
+use crate::spec::{HasTargetSpec, HasX86AbiOpt, RustcAbi};
 
 /// Is this a struct with a single float field?
 fn is_single_fp_element<'a, Ty, C>(mut layout: TyAndLayout<'a, Ty>, cx: &C) -> bool
@@ -75,6 +77,22 @@ where
 pub(crate) struct X86Options {
     pub flavor: Flavor,
     pub reg_struct_return: bool,
+}
+
+impl X86Options {
+    pub(crate) fn new<C: HasTargetSpec + HasX86AbiOpt>(cx: &C, conv: CanonAbi) -> Self {
+        let flavor = match conv {
+            CanonAbi::X86(X86Call::Fastcall) => Flavor::Fastcall,
+            CanonAbi::X86(X86Call::Vectorcall) => Flavor::Vectorcall,
+            CanonAbi::C | CanonAbi::X86(X86Call::Stdcall) => {
+                let regparam = cx.x86_abi_opt().regparm.and_then(NonZeroU32::new);
+                Flavor::General { regparam }
+            }
+            _ => Flavor::General { regparam: None },
+        };
+        let reg_struct_return = cx.x86_abi_opt().reg_struct_return;
+        X86Options { flavor, reg_struct_return }
+    }
 }
 
 fn classify_ret<'a, Ty, C>(cx: &C, opts: X86Options, ret: &mut ArgAbi<'a, Ty>)
@@ -207,77 +225,93 @@ where
     }
 }
 
-pub(crate) fn compute_abi_info<'a, Ty, C>(cx: &C, fn_abi: &mut FnAbi<'a, Ty>, opts: X86Options)
+pub(crate) struct X86CallConv {
+    opts: X86Options,
+    inregs: X86InRegs,
+}
+
+impl<'a, Ty, C> ComputeCallConv<'a, Ty, C> for X86CallConv
 where
     Ty: TyAbiInterface<'a, C> + Copy,
-    C: HasDataLayout + HasTargetSpec,
+    C: HasDataLayout + HasTargetSpec + HasX86AbiOpt,
 {
-    if !fn_abi.ret.is_ignore() {
-        classify_ret(cx, opts, &mut fn_abi.ret);
+    fn new(cx: &C, conv: CanonAbi, c_variadic: bool) -> Self {
+        let opts = X86Options::new(cx, conv);
+        X86CallConv { opts, inregs: X86InRegs::new(opts, c_variadic) }
     }
 
-    for arg in fn_abi.args.iter_mut() {
-        if arg.is_ignore() || !arg.layout.is_sized() {
-            continue;
+    fn compute_ret_abi(&mut self, cx: &C, ret: &mut ArgAbi<'a, Ty>) {
+        classify_ret(cx, self.opts, ret);
+    }
+
+    fn compute_arg_abi(&mut self, cx: &C, arg: &mut ArgAbi<'a, Ty>, _is_vararg: bool) {
+        if !arg.layout.is_sized() {
+            return;
         }
 
         if arg.layout.pass_indirectly_in_non_rustic_abis(cx) {
             arg.make_indirect();
-            continue;
+        } else {
+            classify_arg(cx, arg);
         }
 
-        classify_arg(cx, arg);
+        self.inregs.fill_inregs(cx, arg);
     }
-
-    fill_inregs(cx, fn_abi, opts);
 }
 
-pub(crate) fn fill_inregs<'a, Ty, C>(cx: &C, fn_abi: &mut FnAbi<'a, Ty>, opts: X86Options)
-where
-    Ty: TyAbiInterface<'a, C> + Copy,
-{
-    // Mark arguments as InReg like clang does it,
-    // so our fastcall/vectorcall is compatible with C/C++ fastcall/vectorcall.
+/// Mark arguments as InReg like clang does it,
+/// so our fastcall/vectorcall is compatible with C/C++ fastcall/vectorcall.
+///
+/// Clang reference: lib/CodeGen/TargetInfo.cpp
+/// See X86_32ABIInfo::shouldPrimitiveUseInReg(), X86_32ABIInfo::updateFreeRegs()
+///
+/// IsSoftFloatABI is only set to true on ARM platforms,
+/// which in turn can't be x86?
+pub(crate) struct X86InRegs {
+    free_regs: u64,
+}
 
-    // Clang reference: lib/CodeGen/TargetInfo.cpp
-    // See X86_32ABIInfo::shouldPrimitiveUseInReg(), X86_32ABIInfo::updateFreeRegs()
+impl X86InRegs {
+    pub(crate) fn new(opts: X86Options, c_variadic: bool) -> Self {
+        // The number of registers available for argument passing.
+        //
+        // An `extern "fastcall"` and `extern "vectorcall"` function always have 2 registers available.
+        // Otherwise the `regparam` count (in the range 0..=3) determines the number of available
+        // registers. If unspecified, no registers are used for argument passing.
+        //
+        // Functions that take a variable number of arguments continue to be passed all of their
+        // arguments on the stack.
+        let free_regs = match opts.flavor {
+            _ if c_variadic => 0,
+            Flavor::Fastcall | Flavor::Vectorcall => 2,
+            Flavor::General { regparam: None } => 0,
+            Flavor::General { regparam: Some(n) } => u64::from(n.get()),
+        };
 
-    // IsSoftFloatABI is only set to true on ARM platforms,
-    // which in turn can't be x86?
-
-    // The number of registers available for argument passing.
-    //
-    // An `extern "fastcall"` and `extern "vectorcall"` function always have 2 registers available.
-    // Otherwise the `regparam` count (in the range 0..=3) determines the number of available
-    // registers. If unspecified, no registers are used for argument passing.
-    //
-    // Functions that take a variable number of arguments continue to be passed all of their
-    // arguments on the stack.
-    let mut free_regs = match opts.flavor {
-        _ if fn_abi.c_variadic => 0,
-        Flavor::Fastcall | Flavor::Vectorcall => 2,
-        Flavor::General { regparam: None } => 0,
-        Flavor::General { regparam: Some(n) } => u64::from(n.get()),
-    };
-
-    if free_regs == 0 {
-        return;
+        X86InRegs { free_regs }
     }
 
-    for arg in fn_abi.args.iter_mut() {
+    pub(crate) fn fill_inregs<'a, Ty, C>(&mut self, cx: &C, arg: &mut ArgAbi<'a, Ty>)
+    where
+        Ty: TyAbiInterface<'a, C> + Copy,
+    {
+        if self.free_regs == 0 {
+            return;
+        }
+
         let attrs = match arg.mode {
             PassMode::Indirect { ref mut attrs, address_space: _, mode: IndirectMode::Pointer } => {
-                if free_regs > 0 {
-                    free_regs -= 1;
+                if self.free_regs > 0 {
+                    self.free_regs -= 1;
                     attrs.set(ArgAttribute::InReg);
                 }
 
-                continue;
+                return;
             }
             PassMode::Ignore | PassMode::Indirect { attrs: _, address_space: _, mode: _ } => {
-                continue;
+                return;
             }
-            PassMode::Cast { .. } if arg.layout.is_x87_f80(cx) => continue,
+            PassMode::Cast { .. } if arg.layout.is_x87_f80(cx) => return,
             PassMode::Direct(ref mut attrs) => attrs,
             PassMode::Pair(..)
             | PassMode::IndirectUnsized { attrs: _, meta_attrs: _ }
@@ -290,27 +324,28 @@ where
         let unit = arg.layout.homogeneous_aggregate(cx).unwrap().unit().unwrap();
         assert_eq!(unit.size, arg.layout.size);
         if matches!(unit.kind, RegKind::Float | RegKind::Vector { .. }) {
-            continue;
+            return;
         }
 
         let size_in_regs = arg.layout.size.bits().div_ceil(32);
 
         if size_in_regs == 0 {
-            continue;
+            return;
         }
 
-        if size_in_regs > free_regs {
-            break;
+        if size_in_regs > self.free_regs {
+            self.free_regs = 0;
+            return;
         }
 
-        free_regs -= size_in_regs;
+        self.free_regs -= size_in_regs;
 
         if arg.layout.size.bits() <= 32 && unit.kind == RegKind::Integer {
             attrs.set(ArgAttribute::InReg);
         }
 
-        if free_regs == 0 {
-            break;
+        if self.free_regs == 0 {
+            return;
         }
     }
 }

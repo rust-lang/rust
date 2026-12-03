@@ -152,6 +152,9 @@ mod range;
 mod try_trait;
 mod unsize;
 
+#[unstable(feature = "field_projections", issue = "145383")]
+pub mod place;
+
 #[stable(feature = "rust1", since = "1.0.0")]
 pub use self::arith::{Add, Div, Mul, Neg, Rem, Sub};
 #[stable(feature = "op_assign_traits", since = "1.8.0")]
@@ -177,7 +180,7 @@ pub use self::deref::{Deref, DerefMut};
 #[stable(feature = "rust1", since = "1.0.0")]
 pub use self::drop::Drop;
 #[unstable(feature = "fn_static", issue = "148768")]
-pub use self::function::{Code, FnAddr, FnPtr};
+pub use self::function::{Code, FnAddr, FnPtr, FnStatic};
 #[stable(feature = "rust1", since = "1.0.0")]
 pub use self::function::{Fn, FnMut, FnOnce};
 #[stable(feature = "rust1", since = "1.0.0")]

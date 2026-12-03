@@ -1110,7 +1110,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 // a follow up suggestion will be needed if the item is not in scope (which likely
                 // won't be).
                 let call = if inherent {
-                    let args = if let ty::Adt(def, args) = ty.peel_refs().kind() {
+                    let args = if let ty::Adt(def, args) = ty.peel_refs().kind()
+                        && self.tcx.check_args_compatible(def_id, *args)
+                    {
+                        // FIXME: use a better way to obtain appropriate GenericArgs for the
+                        // inherent impl.
                         self.fresh_args_for_item(expr.span, parent).rebase_onto(
                             self.tcx,
                             def.did(),

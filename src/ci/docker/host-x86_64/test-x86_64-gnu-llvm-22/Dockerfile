@@ -34,7 +34,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && rm -rf /var/lib/apt/lists/*
 
 # Install powershell (universal package) so we can test x.ps1 on Linux
-RUN curl -sL "https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/powershell_7.6.6-1.deb_amd64.deb" > powershell.deb && \
+RUN curl -sL "https://ci-mirrors.rust-lang.org/rustc/powershell_7.7.0-1.deb_amd64.deb" > powershell.deb && \
     dpkg -i powershell.deb && \
     rm -f powershell.deb
 

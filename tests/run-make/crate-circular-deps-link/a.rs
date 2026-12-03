@@ -12,12 +12,17 @@ pub fn panic_handler(_: &core::panic::PanicInfo) -> ! {
 }
 
 #[rustc_std_internal_symbol]
-extern "C" fn __rust_drop_panic() -> ! {
+fn __rust_drop_panic() -> ! {
     loop {}
 }
 
 #[rustc_std_internal_symbol]
-extern "C" fn __rust_foreign_exception() -> ! {
+fn __rust_foreign_exception() -> ! {
+    loop {}
+}
+
+#[rustc_std_internal_symbol]
+fn __rust_cross_instance_exception() -> ! {
     loop {}
 }
 

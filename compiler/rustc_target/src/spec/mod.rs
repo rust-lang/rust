@@ -1490,6 +1490,7 @@ supported_targets! {
     ("i686-win7-windows-gnu", i686_win7_windows_gnu),
 
     ("aarch64-pc-windows-gnullvm", aarch64_pc_windows_gnullvm),
+    ("arm64ec-pc-windows-gnullvm", arm64ec_pc_windows_gnullvm),
     ("i686-pc-windows-gnullvm", i686_pc_windows_gnullvm),
     ("x86_64-pc-windows-gnullvm", x86_64_pc_windows_gnullvm),
 
@@ -1701,6 +1702,12 @@ supported_targets! {
     ("i686-oe-linux-gnu", i686_oe_linux_gnu),
     ("riscv64-oe-linux-gnu", riscv64_oe_linux_gnu),
     ("x86_64-oe-linux-gnu", x86_64_oe_linux_gnu),
+    ("powerpc64-oe-linux-gnu", powerpc64_oe_linux_gnu),
+    ("powerpc64le-oe-linux-gnu", powerpc64le_oe_linux_gnu),
+
+    ("aarch64-vega-linux-gnu", aarch64_vega_linux_gnu),
+    ("armv7-vega-linux-gnueabihf", armv7_vega_linux_gnueabihf),
+    ("x86_64-vega-linux-gnu", x86_64_vega_linux_gnu),
 
     ("aarch64-unknown-hyperlight", aarch64_unknown_hyperlight),
     ("x86_64-unknown-hyperlight", x86_64_unknown_hyperlight),
@@ -2126,10 +2133,11 @@ impl Target {
             });
         }
 
-        dl.c_enum_min_size = Integer::from_size(Size::from_bits(
-            self.c_enum_min_bits.unwrap_or(self.c_int_width as _),
-        ))
-        .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?;
+        dl.c_enum_min_size = match self.c_enum_min_bits {
+            Some(bits) => Integer::from_size(Size::from_bits(bits))
+                .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?,
+            None => self.c_int,
+        };
 
         Ok(dl)
     }
@@ -2249,8 +2257,8 @@ type StaticCow<T> = Cow<'static, T>;
 pub struct TargetOptions {
     /// Used as the `target_endian` `cfg` variable. Defaults to little endian.
     pub endian: Endian = Endian::Little,
-    /// Width of c_int type. Defaults to "32".
-    pub c_int_width: u16 = 32,
+    /// The integer type of `c_int`. Defaults to `Integer::I32`.
+    pub c_int: Integer = Integer::I32,
     /// OS name to use for conditional compilation (`target_os`). Defaults to [`Os::None`].
     /// [`Os::None`] implies a bare metal target without `std` library.
     /// A couple of targets having `std` also use [`Os::Unknown`] as their `os` value,
@@ -2955,7 +2963,7 @@ impl Target {
 
     pub fn object_architecture(
         &self,
-        internal_target_features: &FxIndexSet<Symbol>,
+        rust_target_features: &FxIndexSet<Symbol>,
     ) -> Option<(object::Architecture, Option<object::SubArchitecture>)> {
         use object::Architecture;
         Some(match self.arch {
@@ -2998,7 +3006,7 @@ impl Target {
             Arch::RiscV32 => (Architecture::Riscv32, None),
             Arch::RiscV64 => (Architecture::Riscv64, None),
             Arch::Sparc => {
-                if internal_target_features.contains(&sym::v8plus) {
+                if rust_target_features.contains(&sym::v8plus) {
                     // Target uses V8+, aka EM_SPARC32PLUS, aka 64-bit V9 but in 32-bit mode
                     (Architecture::Sparc32Plus, None)
                 } else {

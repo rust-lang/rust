@@ -1,6 +1,10 @@
-//@ build-fail
+//@ revisions: old next
+//[old]~^ ERROR: reached the recursion limit while instantiating
+//@ ignore-compare-mode-next-solver (explicit revisions)
+//@[next] compile-flags: -Znext-solver
+//@[old] build-fail
+//@[next] check-fail
 //@compile-flags: -Cdebuginfo=2 -Copt-level=0 --crate-type lib
-//~^^ ERROR: reached the recursion limit while instantiating
 trait Trait {
     type Output;
 }
@@ -25,6 +29,12 @@ fn consume<P: Trait>(_: P) -> P::Output {
 }
 
 pub fn recurse() -> impl Sized {
+    //[next]~^ ERROR overflow evaluating the requirement
     consume(wrap(recurse))
+    //[next]~^ ERROR overflow evaluating the requirement `fn() -> impl Sized {recurse}: Trait`
+    //[next]~| ERROR overflow evaluating the requirement `recurse::{opaque#0} == _`
+    //[next]~| ERROR overflow evaluating whether `impl Trait` is well-formed
+    //[next]~| ERROR overflow evaluating whether `impl Trait` is well-formed
+    //[next]~| ERROR overflow evaluating whether `<impl Trait as Trait>::Output` is well-formed
 }
 pub fn main() {}

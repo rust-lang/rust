@@ -11,7 +11,7 @@ LL | union U {
    | ^^^^^^^
    = note: manually `impl Debug for U`
 
-error[E0369]: binary operation `==` cannot be applied to type `U`
+error[E0369]: cannot compare `U`
   --> $DIR/union-no-derive-suggestion.rs:22:15
    |
 LL |     let _ = u == U { a: 0 };

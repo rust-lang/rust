@@ -3,6 +3,7 @@
 //@run-native
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
 #[path = "../../utils/mod.rs"]
 mod utils;
@@ -285,10 +286,7 @@ fn test_connect_connected() {
     net::connect_ipv4(client_sockfd, addr1).unwrap();
     net::accept_ipv4(server_sockfd1).unwrap();
 
-    let err = net::connect_ipv4(client_sockfd, addr2).unwrap_err();
-    // The standard library doesn't provide an error kind for EISCONN;
-    // we thus cannot assert the correct error kind.
-    assert_eq!(err.raw_os_error(), Some(libc::EISCONN));
+    assert_os_err!(net::connect_ipv4(client_sockfd, addr2).unwrap_err(), libc::EISCONN);
 }
 
 /// Test that invoking `connect` on an already listening server
@@ -303,14 +301,11 @@ fn test_connect_listening() {
     if cfg!(any(target_os = "linux", target_os = "android")) {
         // Linux-like targets return EISCONN when attempting to invoke
         // `connect` on an already listening socket.
-
-        // The standard library doesn't provide an error kind for EISCONN;
-        // we thus cannot assert the correct error kind.
-        assert_eq!(err.raw_os_error(), Some(libc::EISCONN));
+        assert_os_err!(err, libc::EISCONN);
     } else {
         // POSIX specifies EOPNOTSUPP when attempting to invoke
         // `connect` on an already listening socket.
-        assert_eq!(err.raw_os_error(), Some(libc::EOPNOTSUPP));
+        assert_os_err!(err, libc::EOPNOTSUPP);
     }
 }
 
@@ -762,7 +757,7 @@ fn test_shutdown() {
     unsafe {
         libc::shutdown(client_sockfd, libc::SHUT_RDWR);
         let err = errno_result(libc::write(client_sockfd, [0u8].as_ptr().cast(), 1)).unwrap_err();
-        assert_eq!(err.kind(), ErrorKind::BrokenPipe);
+        assert_os_err!(err, libc::EPIPE);
         let bytes_read =
             errno_result(libc::read(client_sockfd, byte.as_mut_ptr().cast(), 1)).unwrap();
         assert_eq!(bytes_read, 0);
@@ -772,7 +767,7 @@ fn test_shutdown() {
     unsafe {
         let err =
             errno_result(libc::write(client_dup_sockfd, [0u8].as_ptr().cast(), 1)).unwrap_err();
-        assert_eq!(err.kind(), ErrorKind::BrokenPipe);
+        assert_os_err!(err, libc::EPIPE);
         let bytes_read =
             errno_result(libc::read(client_dup_sockfd, byte.as_mut_ptr().cast(), 1)).unwrap();
         assert_eq!(bytes_read, 0);
@@ -783,7 +778,7 @@ fn test_shutdown() {
         let client_dup2_sockfd = libc::dup(client_sockfd);
         let err =
             errno_result(libc::write(client_dup2_sockfd, [0u8].as_ptr().cast(), 1)).unwrap_err();
-        assert_eq!(err.kind(), ErrorKind::BrokenPipe);
+        assert_os_err!(err, libc::EPIPE);
         let bytes_read =
             errno_result(libc::read(client_dup2_sockfd, byte.as_mut_ptr().cast(), 1)).unwrap();
         assert_eq!(bytes_read, 0);
@@ -929,7 +924,7 @@ fn test_sockopt_rcvtimeo() {
         errno_result(libc::read(client_sockfd, buffer.as_mut_ptr().cast(), buffer.len()))
             .unwrap_err()
     };
-    assert_eq!(err.kind(), ErrorKind::WouldBlock);
+    assert_os_err!(err, libc::EWOULDBLOCK);
     // Ensure that we blocked for at least 40 milliseconds.
     assert!(before.elapsed() >= Duration::from_millis(40))
 }

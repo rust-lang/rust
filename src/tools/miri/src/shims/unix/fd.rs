@@ -6,6 +6,7 @@ use std::io::ErrorKind;
 
 use rand::RngExt;
 use rustc_abi::{Align, Size};
+use rustc_ast::Mutability;
 use rustc_target::spec::Os;
 
 use crate::shims::files::{BIG_ACCESS, DynFileDescriptionRef, FdNum, FileDescription};
@@ -65,7 +66,7 @@ pub trait UnixFileDescription: FileDescription {
 
     /// Implementation of fcntl(F_GETFL) for this FD.
     fn get_flags<'tcx>(&self, _ecx: &mut MiriInterpCx<'tcx>) -> InterpResult<'tcx, Scalar> {
-        throw_unsup_format!("fcntl: {} is not supported for F_GETFL", self.name());
+        throw_unsup_format!("fcntl: F_GETFL is not supported on {}", self.name());
     }
 
     /// Implementation of fcntl(F_SETFL) for this FD.
@@ -74,7 +75,7 @@ pub trait UnixFileDescription: FileDescription {
         _flag: i32,
         _ecx: &mut MiriInterpCx<'tcx>,
     ) -> InterpResult<'tcx, Scalar> {
-        throw_unsup_format!("fcntl: {} is not supported for F_SETFL", self.name());
+        throw_unsup_format!("fcntl: F_SETFL is not supported on {}", self.name());
     }
 
     /// Returns this file description as a Unix socket, if it represents one.
@@ -518,6 +519,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 Align::ONE,
                 MemoryKind::Stack,
                 AllocInit::Uninit,
+                Mutability::Mut,
             )?
             .into();
 
@@ -625,6 +627,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 Align::ONE,
                 MemoryKind::Stack,
                 AllocInit::Uninit,
+                Mutability::Mut,
             )?
             .into();
 

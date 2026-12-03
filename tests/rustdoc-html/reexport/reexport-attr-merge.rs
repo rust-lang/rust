@@ -2,6 +2,7 @@
 // The goal is to ensure that `doc(hidden)`, `doc(inline)` and `doc(no_inline)`
 // are not copied from an item when inlined.
 
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![crate_name = "foo"]
 #![feature(doc_cfg)]
 

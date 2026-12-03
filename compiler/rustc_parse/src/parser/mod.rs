@@ -1133,7 +1133,8 @@ impl<'a> Parser<'a> {
     #[inline(always)]
     fn inlined_bump_with(&mut self, (next_token, next_spacing): (Token, Spacing)) {
         // Update the current and previous tokens.
-        self.prev_token = mem::replace(&mut self.token, next_token);
+        self.prev_token = self.token;
+        self.token = next_token;
         self.token_spacing = next_spacing;
 
         // Diagnostics.
@@ -1828,6 +1829,22 @@ impl<'a> Parser<'a> {
             return Some((lhs.span, err.emit_err()));
         }
         None
+    }
+
+    fn parse_internal_syntax<N>(
+        &mut self,
+        lo: Span,
+        dispatch: fn(Symbol) -> Option<fn(&mut Self) -> PResult<'a, N>>,
+    ) -> PResult<'a, Option<(Span, N)>> {
+        let Some((ident, IdentKind::ForcedKeyword)) = self.token.ident() else { return Ok(None) };
+        let Some(parse) = dispatch(ident.name) else { return Ok(None) };
+        self.bump();
+        self.expect(exp!(OpenParen))?;
+        let node = parse(self)?;
+        self.expect(exp!(CloseParen))?;
+        let span = lo.to(self.prev_token.span);
+        self.psess.gated_spans.gate(sym::internal_syntax, span);
+        Ok(Some((span, node)))
     }
 }
 

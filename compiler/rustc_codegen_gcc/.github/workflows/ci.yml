@@ -152,6 +152,7 @@ jobs:
         if [ "${{ matrix.libgccjit_version.gcc }}" != "gcc-15-without-int128" ]; then
           CARGO_TEST_FLAGS="-Ctarget-feature=+cmpxchg16b" ./y.sh test --cargo-tests -- atomic_u128
         fi
+        ./y.sh unwinding-difftest --start 1 --count 20
 
     - name: Run y.sh cargo build
       if: ${{ matrix.run_checks }}
@@ -189,6 +190,8 @@ jobs:
 
   build_system:
     runs-on: ubuntu-26.04
+    # Leaves a test time to fail on its own 60-second timeout, while a hang cannot run for 6 hours.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - name: Test build system
@@ -196,10 +199,32 @@ jobs:
           cd build_system
           cargo test
 
+  lint_workflows:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      # This fork of actionlint knows the `ubuntu-26.04` runner labels.
+      - name: Install actionlint
+        run: |
+          curl -sSfL --retry 3 -o actionlint.tar.gz "https://github.com/kjanat/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c
+          tar xzf actionlint.tar.gz actionlint
+        env:
+          ACTIONLINT_VERSION: 1.17.1
+          ACTIONLINT_SHA256: 6bfe0f49f0e108b9b23732baf7de63bfa4d89174fa40f9cb98feb9676df3318f
+      - name: Lint workflows
+        run: |
+          # actionlint silently skips the shell checks when ShellCheck is missing.
+          shellcheck --version
+          ./actionlint -color
+        env:
+          # The lower severities flag the intentional word splitting of variables like `matrix.commands`.
+          SHELLCHECK_OPTS: --severity=warning
+
   # Summary job for the merge queue.
   # ALL THE PREVIOUS JOBS NEED TO BE ADDED TO THE `needs` SECTION OF THIS JOB!
   success:
-    needs: [build, duplicates, build_system]
+    needs: [build, duplicates, build_system, lint_workflows]
     # We need to ensure this job does *not* get skipped if its dependencies fail,
     # because a skipped job is considered a success by GitHub. So we have to
     # overwrite `if:`. We use `!cancelled()` to ensure the job does still not get run

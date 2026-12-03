@@ -397,6 +397,15 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             Op::BinOp(bin_op) => {
                 use hir::BinOpKind;
                 let message = match bin_op.node {
+                    BinOpKind::Add if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot add `{rhs_ty_str}`")
+                    }
+                    BinOpKind::Sub if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot subtract `{rhs_ty_str}`")
+                    }
+                    BinOpKind::Mul if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot multiply `{lhs_ty_str}`")
+                    }
                     BinOpKind::Add => {
                         format!("cannot add `{rhs_ty_str}` to `{lhs_ty_str}`")
                     }
@@ -409,6 +418,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     BinOpKind::Div => {
                         format!("cannot divide `{lhs_ty_str}` by `{rhs_ty_str}`")
                     }
+                    BinOpKind::Eq | BinOpKind::Ne if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot compare `{lhs_ty_str}`")
+                    }
+                    BinOpKind::Eq | BinOpKind::Ne => {
+                        format!("cannot compare `{lhs_ty_str}` to `{rhs_ty_str}`")
+                    }
                     BinOpKind::Rem => format!(
                         "cannot calculate the remainder of `{lhs_ty_str}` divided by `{rhs_ty_str}`"
                     ),
@@ -420,8 +435,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         "no implementation for `{lhs_ty_str} {} {rhs_ty_str}`",
                         bin_op.node.as_str()
                     ),
-                    _ => format!(
+                    _ if lhs_ty_str == rhs_ty_str => format!(
                         "binary operation `{}` cannot be applied to type `{lhs_ty_str}`",
+                        bin_op.node.as_str()
+                    ),
+                    _ => format!(
+                        "no implementation for `{lhs_ty_str} {} {rhs_ty_str}`",
                         bin_op.node.as_str()
                     ),
                 };
@@ -1024,7 +1043,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     }
 
                     let sp = self.tcx.sess.source_map().start_point(ex.span).with_parent(None);
-                    if let Some(sp) = self
+                    if let Some((sp, op)) = self
                         .tcx
                         .sess
                         .psess
@@ -1035,7 +1054,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         // If the previous expression was a block expression, suggest parentheses
                         // (turning this into a binary subtraction operation instead.)
                         // for example, `{2} - 2` -> `({2}) - 2` (see src\test\ui\parser\expr-as-stmt.rs)
-                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp));
+                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(
+                            *sp,
+                            op.article(),
+                            op.name(),
+                        ));
                     } else {
                         match actual.kind() {
                             ty::Uint(_) if op == hir::UnOp::Neg => {

@@ -1,4 +1,5 @@
 //@only-target: apple # This directly tests apple-only functions
+//@run-native
 
 fn main() {
     let mut bytes = [0u8; 24];
