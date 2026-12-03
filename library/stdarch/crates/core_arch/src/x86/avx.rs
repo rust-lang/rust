@@ -1618,7 +1618,6 @@ pub const unsafe fn _mm256_store_ps(mem_addr: *mut f32, a: __m256) {
 #[target_feature(enable = "avx")]
 #[cfg_attr(test, assert_instr(vmovup))]
 #[stable(feature = "simd_x86", since = "1.27.0")]
-#[expect(clippy::cast_ptr_alignment)]
 #[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
 pub const unsafe fn _mm256_loadu_pd(mem_addr: *const f64) -> __m256d {
     mem_addr.cast::<__m256d>().read_unaligned()
@@ -1647,7 +1646,6 @@ pub const unsafe fn _mm256_storeu_pd(mem_addr: *mut f64, a: __m256d) {
 #[target_feature(enable = "avx")]
 #[cfg_attr(test, assert_instr(vmovups))]
 #[stable(feature = "simd_x86", since = "1.27.0")]
-#[expect(clippy::cast_ptr_alignment)]
 #[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
 pub const unsafe fn _mm256_loadu_ps(mem_addr: *const f32) -> __m256 {
     mem_addr.cast::<__m256>().read_unaligned()
