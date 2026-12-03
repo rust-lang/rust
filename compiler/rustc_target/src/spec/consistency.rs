@@ -430,7 +430,7 @@ impl Target {
                     self.cfg_abi,
                 )
             }
-            Arch::AArch64 => {
+            Arch::AArch64 | Arch::Arm64EC => {
                 check!(self.llvm_floatabi.is_none(), "`llvm_floatabi` is unused on aarch64");
                 // FIXME: Ensure that target_abi = "ilp32" correlates with actually using that ABI.
                 // Do any of the others need a similar check?
