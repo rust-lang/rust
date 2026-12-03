@@ -1,13 +1,41 @@
+//@ check-pass
 #![crate_type = "lib"]
 
-#[expect] // OK
-#[expect[wut]] // OK
-#[expect(expect)] // OK
-#[expect(expect(expect))] //~ ERROR malformed
-#[deny(({!}))] // OK
-#[expect[helix::<ub>]] // OK
-#[allow = 1u7] // OK
-#[allow = "x"suffix] // OK
-#[allow(foo(a b))] // OK
+// The lint-check attributes should never emit errors when configured out
+#[expect]
+#[expect[wut]]
+#[expect(expect)]
+#[expect(expect(expect))]
+#[deny(({!}))]
+#[expect[helix::<ub>]]
+#[allow = 1u7]
+#[allow = "x"suffix]
+#[allow(foo(a b))]
+#[allow('_)]
+#[allow('x)]
+#[allow(1)]
+#[allow("")]
+#[allow('x')]
+#[allow(_)]
+#[allow(const)]
+#[allow('const)]
+#[allow(::_)]
+#[allow(::_)]
+#[allow(_::_)]
+#[allow(_())]
+#[allow(())]
+#[allow({}=)]
+#[allow(_(;)"")]
+#[allow('u{}"")]
+#[allow({_:}"")]
+#[allow(_==="")]
+#[allow({u:u})]
+#[allow({u:_})]
+#[allow({u:1}1)]
+#[allow({u:_}_)]
+#[allow(*u{_}_)]
+#[allow(*u{=}1)]
+#[allow(*u{:}1)]
+#[allow(*u{;})]
 #[cfg(false)]
 const _: () = ();
