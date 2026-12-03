@@ -162,13 +162,6 @@ pub(crate) struct NonExportedMacroInvalidAttrs {
 }
 
 #[derive(Diagnostic)]
-#[diag("`#[may_dangle]` must be applied to a lifetime or type generic parameter in `Drop` impl")]
-pub(crate) struct InvalidMayDangle {
-    #[primary_span]
-    pub attr_span: Span,
-}
-
-#[derive(Diagnostic)]
 #[diag("duplicate diagnostic item in crate `{$crate_name}`: `{$name}`")]
 pub(crate) struct DuplicateDiagnosticItemInCrate {
     #[primary_span]

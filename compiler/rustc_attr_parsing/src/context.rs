@@ -8,7 +8,8 @@ use std::sync::LazyLock;
 #[cfg(debug_assertions)]
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rustc_ast::{AttrStyle, MetaItemLit, Safety};
+use rustc_ast::{AttrStyle, MetaItemLit, NodeId, Safety};
+use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::target::{AstTarget, Target};
 use rustc_attr_ir::{AttrErrorGuaranteed, AttrPath, Attribute, AttributeKind, HashIgnoredAttrId};
 use rustc_data_structures::fx::FxHashSet;
@@ -19,6 +20,7 @@ use rustc_lint_defs::builtin::UNUSED_ATTRIBUTES;
 use rustc_lint_defs::{Lint, LintId};
 use rustc_parse::parser::Recovery;
 use rustc_session::Session;
+use rustc_span::def_id::DefId;
 use rustc_span::{Ident, Span, Symbol};
 
 // Glob imports to avoid big, bitrotty import lists
@@ -432,6 +434,12 @@ impl<'f, 'sess: 'f> SharedContext<'f, 'sess> {
         self.cx.emit_err(diag)
     }
 
+    pub(crate) fn is_lang_item(&self, id: NodeId, item: LangItem) -> bool {
+        self.resolve.is_some_and(|resolve| {
+            resolve.resolve_def_id(id).is_some_and(|def_id| resolve.is_lang_item(def_id, item))
+        })
+    }
+
     /// Emit a lint. This method is somewhat special, since lints emitted during attribute parsing
     /// must be delayed until after HIR is built. This method will take care of the details of
     /// that.
@@ -797,6 +805,14 @@ impl DerefMut for AcceptContext<'_, '_> {
     }
 }
 
+/// Name resolution and lang-item lookup for attribute parsers.
+///
+/// Implemented by AST lowering. This crate cannot depend on `TyCtxt`.
+pub trait AttrResolution {
+    fn resolve_def_id(&self, id: NodeId) -> Option<DefId>;
+    fn is_lang_item(&self, def_id: DefId, item: LangItem) -> bool;
+}
+
 /// Context given to every attribute parser during finalization.
 ///
 /// Gives [`AttributeParser`](crate::attributes::AttributeParser)s enough information to create
@@ -810,6 +826,9 @@ pub struct SharedContext<'p, 'sess> {
     pub(crate) target: Target,
     /// The AST item these attributes were applied to.
     pub(crate) ast_target: AstTarget<'p>,
+
+    /// Set by AST lowering. Early parsing leaves this unset.
+    pub(crate) resolve: Option<&'p dyn AttrResolution>,
 
     pub(crate) emit_lint: &'p mut dyn FnMut(LintId, MultiSpan, EmitAttribute),
 
