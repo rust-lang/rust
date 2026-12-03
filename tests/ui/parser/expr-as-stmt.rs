@@ -6,18 +6,15 @@
 
 fn foo() -> i32 {
     {2} + {2} //~ ERROR expected expression, found `+`
-    //~^ ERROR mismatched types
 }
 
 fn bar() -> i32 {
     {2} + 2 //~ ERROR leading `+` is not supported
-    //~^ ERROR mismatched types
 }
 
 fn zul() -> u32 {
     let foo = 3;
     { 42 } + foo; //~ ERROR expected expression, found `+`
-    //~^ ERROR mismatched types
     32
 }
 
@@ -38,7 +35,7 @@ fn qux() -> u32 {
 }
 
 fn space_cadet() -> bool {
-    { true } | { true } //~ ERROR E0308
+    { true } | { true }
     //~^ ERROR expected parameter name
 }
 
@@ -73,7 +70,6 @@ fn r#match() -> i32 {
 // https://github.com/rust-lang/rust/issues/102171
 fn r#unsafe() -> i32 {
     unsafe { 1 } + unsafe { 1 } //~ ERROR expected expression, found `+`
-    //~^ ERROR mismatched types
 }
 
 // https://github.com/rust-lang/rust/issues/88727

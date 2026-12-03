@@ -1024,7 +1024,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     }
 
                     let sp = self.tcx.sess.source_map().start_point(ex.span).with_parent(None);
-                    if let Some(sp) = self
+                    if let Some((sp, op)) = self
                         .tcx
                         .sess
                         .psess
@@ -1035,7 +1035,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         // If the previous expression was a block expression, suggest parentheses
                         // (turning this into a binary subtraction operation instead.)
                         // for example, `{2} - 2` -> `({2}) - 2` (see src\test\ui\parser\expr-as-stmt.rs)
-                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp));
+                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(
+                            *sp,
+                            op.article(),
+                            op.name(),
+                        ));
                     } else {
                         match actual.kind() {
                             ty::Uint(_) if op == hir::UnOp::Neg => {
