@@ -525,6 +525,11 @@ trigger_files = [
     "library/std/src/sys/**/net{.rs,}",
 ]
 
+[autolabel."A-num"]
+trigger_files = [
+    "library/{core,alloc,std}/src/num{.rs,}",
+]
+
 [autolabel."A-option-result"]
 trigger_files = [
     "library/{core,alloc,std}/src/option{.rs,}",

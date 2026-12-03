@@ -19,7 +19,6 @@ pub(crate) fn target() -> Target {
         supported_sanitizers: SanitizerSet::KCFI | SanitizerSet::KERNELADDRESS,
         disable_redzone: true,
         panic_strategy: PanicStrategy::Abort,
-        c_int_width: 32,
         ..
     };
     Target {
