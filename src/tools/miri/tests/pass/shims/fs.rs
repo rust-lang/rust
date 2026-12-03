@@ -4,6 +4,7 @@
 #![feature(io_error_more)]
 #![feature(io_error_uncategorized)]
 #![feature(dirfd)]
+#![feature(rename_noreplace)]
 #![feature(seek_stream_len)]
 #![feature(set_permissions_nofollow)]
 #![feature(is_ok_err_or)]
@@ -41,6 +42,10 @@ fn main() {
     test_file_set_len();
     test_file_sync();
     test_rename();
+    // Miri supports rename_noreplace on Linux and Android targets.
+    if cfg!(any(target_os = "linux", target_os = "android", not(miri))) {
+        test_rename_noreplace();
+    }
     // Only these targets lower `set_times` to `futimens`/`utimensat` (macOS/Windows differ).
     if cfg!(any(
         target_os = "linux",
@@ -513,6 +518,22 @@ fn test_rename() {
     assert_eq!(ErrorKind::NotFound, rename(&path1, &path2).unwrap_err().kind());
 
     remove_file(&path2).unwrap();
+}
+
+fn test_rename_noreplace() {
+    let source = utils::prepare_with_content("miri_test_rename_noreplace_source", b"source");
+    let dest = utils::prepare_with_content("miri_test_rename_noreplace_dest", b"destination");
+
+    let err = fs::rename_noreplace(&source, &dest).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&source).unwrap(), b"source");
+    assert_eq!(fs::read(&dest).unwrap(), b"destination");
+
+    remove_file(&dest).unwrap();
+    fs::rename_noreplace(&source, &dest).unwrap();
+    assert!(!source.try_exists().unwrap());
+    assert_eq!(fs::read(&dest).unwrap(), b"source");
+    remove_file(dest).unwrap();
 }
 
 fn test_canonicalize() {

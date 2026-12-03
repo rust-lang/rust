@@ -1462,6 +1462,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         oldpath_op: &OpTy<'tcx>,
         newfd: Option<&OpTy<'tcx>>,
         newpath_op: &OpTy<'tcx>,
+        flags_op: Option<&OpTy<'tcx>>,
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
@@ -1470,6 +1471,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let oldpath_ptr = ecx.read_pointer(oldpath_op)?;
         let newfd = newfd.try_map(|newfd| ecx.read_scalar(newfd)?.to_i32())?;
         let newpath_ptr = ecx.read_pointer(newpath_op)?;
+        let flags = flags_op.try_map(|op| ecx.read_int::<u32>(op))?;
 
         if ecx.ptr_is_null(oldpath_ptr)? || ecx.ptr_is_null(newpath_ptr)? {
             return ecx.set_errno_and_return_neg1(LibcError("EFAULT"), dest);
@@ -1480,19 +1482,48 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // Reject if isolation is enabled.
         if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
-            let name = if oldfd.is_some() || newfd.is_some() { "`renameat`" } else { "`rename`" };
+            let name = if flags_op.is_some() {
+                "`renameat2`"
+            } else if oldfd.is_some() || newfd.is_some() {
+                "`renameat`"
+            } else {
+                "`rename`"
+            };
             ecx.reject_in_isolation(name, reject_with)?;
             return ecx.set_errno_and_return_neg1(ErrorKind::PermissionDenied, dest);
         }
+
+        let noreplace = if let Some(mut flags) = flags {
+            let noreplace_flag = ecx.eval_libc_u32("RENAME_NOREPLACE");
+            let noreplace = flags & noreplace_flag != 0;
+            flags &= !noreplace_flag;
+            if flags != 0 {
+                throw_unsup_format!("unsupported flags for `renameat2`: {flags:#x}");
+            }
+            noreplace
+        } else {
+            false
+        };
 
         let old_dir = ecx.get_dir(oldfd, &oldpath);
         let new_dir = ecx.get_dir(newfd, &newpath);
 
         let result = match (old_dir, new_dir) {
-            (Ok(None), Ok(None)) => fs::rename(&oldpath, &newpath),
-            (Ok(Some(old)), Ok(Some(new))) => old.dir.rename(&oldpath, &new.dir, &newpath),
+            (Ok(None), Ok(None)) =>
+                if noreplace {
+                    fs::rename_noreplace(&oldpath, &newpath)
+                } else {
+                    fs::rename(&oldpath, &newpath)
+                },
+            (Ok(Some(old)), Ok(Some(new))) => {
+                if noreplace {
+                    // `std` has no `Dir::rename_noreplace`.
+                    throw_unsup_format!("`renameat2(RENAME_NOREPLACE)` with directory fds");
+                }
+                old.dir.rename(&oldpath, &new.dir, &newpath)
+            }
             (Ok(_), Ok(_)) =>
-                throw_unsup_format!("`renameat` with only one path relative to a directory fd"),
+                throw_unsup_format!("renaming with only one path relative to a directory fd"),
             (Err(err), _) | (_, Err(err)) => return ecx.set_errno_and_return_neg1(err, dest),
         };
         let result = ecx.try_unwrap_io_result(result.map(|()| 0i32))?;

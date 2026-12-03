@@ -38,6 +38,8 @@ fn main() {
     test_canonicalize_too_long();
     test_rename();
     test_renameat();
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    test_renameat2();
     test_mkdir();
     test_rmdir();
     test_unlink();
@@ -1013,6 +1015,50 @@ fn test_renameat() {
     fs::remove_dir(moved).unwrap();
     fs::remove_dir(dest).unwrap();
     fs::remove_dir(temp).unwrap();
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn test_renameat2() {
+    let source = utils::prepare("miri_test_renameat2_source");
+    let dest = utils::prepare("miri_test_renameat2_dest");
+    let cwd = env::current_dir().unwrap();
+    env::set_current_dir(source.parent().unwrap()).unwrap();
+    let old = utils::into_c_string(source.file_name().unwrap());
+    let new = utils::into_c_string(&dest);
+
+    // AT_FDCWD resolves the relative source, and the absolute
+    // destination ignores its directory fd, so -1 is valid here.
+    let rename_with_flags =
+        |flags| unsafe { libc::renameat2(libc::AT_FDCWD, old.as_ptr(), -1, new.as_ptr(), flags) };
+    fs::write(&source, b"source").unwrap();
+
+    // With two absolute paths, both directory fds are ignored.
+    assert!(source.is_absolute() && dest.is_absolute());
+    let absolute_old = utils::into_c_string(&source);
+    errno_check(unsafe {
+        libc::renameat2(
+            -1,
+            absolute_old.as_ptr(),
+            -1,
+            new.as_ptr(),
+            // Android defines RENAME_NOREPLACE as a signed integer.
+            libc::RENAME_NOREPLACE as libc::c_uint,
+        )
+    });
+    assert!(!source.exists());
+    assert_eq!(fs::read(&dest).unwrap(), b"source");
+
+    // Try renaming with the noreplace flag, which should fail if the destination exists.
+    fs::write(&source, b"second").unwrap();
+    errno_check_err!(rename_with_flags(libc::RENAME_NOREPLACE as libc::c_uint), libc::EEXIST);
+    assert_eq!(fs::read(&source).unwrap(), b"second");
+    assert_eq!(fs::read(&dest).unwrap(), b"source");
+
+    errno_check(rename_with_flags(0));
+    assert!(!source.try_exists().unwrap());
+    assert_eq!(fs::read(&dest).unwrap(), b"second");
+    fs::remove_file(&dest).unwrap();
+    env::set_current_dir(cwd).unwrap();
 }
 
 fn test_mkdir() {
