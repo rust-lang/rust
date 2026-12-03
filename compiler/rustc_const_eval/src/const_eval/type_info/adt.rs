@@ -1,12 +1,12 @@
 use rustc_abi::FieldIdx;
 use rustc_infer::infer::TyCtxtInferExt;
-use rustc_infer::traits::ObligationCause;
+use rustc_infer::traits::{Obligation, ObligationCause};
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv};
 use rustc_middle::ty::{
     self, AssocItem, AssocTag, Const, ConstKind, GenericArgKind, GenericArgs, Region, Ty,
     TypeVisitableExt,
 };
-use rustc_span::{Ident, Symbol, bug, span_bug, sym};
+use rustc_span::{DUMMY_SP, Ident, Symbol, bug, span_bug, sym};
 use rustc_trait_selection::traits::ObligationCtxt;
 
 use crate::const_eval::CompileTimeMachine;
@@ -94,33 +94,57 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
         ty: Ty<'tcx>,
         tag: AssocTag,
         name: Symbol,
-    ) -> Option<&AssocItem> {
-        let const_id = self.stack()[0].instance().def_id(); // the def id of the const block
+    ) -> Option<(AssocItem, ty::GenericArgs<'tcx>)> {
+        let const_id = self.stack()[0].instance().def_id();
         let tcx = self.tcx();
 
-        let (infcx, _param_env) = self.tcx.infer_ctxt().build_with_typing_env(self.typing_env());
-        let ocx = ObligationCtxt::new(&infcx);
-        let cause = ObligationCause::dummy();
+        let ty::Adt(def, _) = ty.kind() else {
+            return None;
+        };
 
-        match ty.kind() {
-            ty::Adt(def, _args) => tcx
-                .inherent_impls(def.did())
-                .iter()
-                .filter(|&&did| {
-                    let param_env = tcx.param_env(did);
-                    ocx.deeply_normalize(&cause, param_env, tcx.type_of(did).instantiate_identity())
-                        .is_ok_and(|self_ty| !self_ty.has_param() && self_ty == ty)
-                })
-                .filter_map(|&did| {
-                    tcx.associated_items(did).find_by_ident_and_kind(
-                        tcx,
-                        Ident::with_dummy_span(name),
-                        tag,
-                        did,
-                    )
-                })
-                .find(|itm| itm.visibility(tcx).is_accessible_from(const_id, tcx)),
-            _ => None,
-        }
+        tcx.inherent_impls(def.did()).iter().find_map(move |&impl_id| {
+            let itm = tcx.associated_items(impl_id).find_by_ident_and_kind(
+                tcx,
+                Ident::with_dummy_span(name),
+                tag,
+                def.did(),
+            )?;
+
+            if !itm.visibility(tcx).is_accessible_from(const_id, tcx) {
+                return None;
+            }
+
+            let (infcx, param_env) = tcx.infer_ctxt().build_with_typing_env(self.typing_env());
+            let ocx = ObligationCtxt::new(&infcx);
+            let cause = ObligationCause::dummy();
+
+            let impl_args = infcx.fresh_args_for_item(DUMMY_SP, impl_id);
+
+            let impl_self_ty = tcx.type_of(impl_id).instantiate(tcx, impl_args).skip_norm_wip();
+
+            ocx.eq(&cause, param_env, impl_self_ty, ty).ok()?;
+
+            for (clause, _) in tcx.clauses_of(impl_id).instantiate(tcx, impl_args) {
+                let obligation = Obligation::new(
+                    tcx,
+                    cause.clone(),
+                    param_env,
+                    ocx.normalize(&cause, param_env, clause),
+                );
+                ocx.register_obligation(obligation);
+            }
+
+            if !ocx.try_evaluate_obligations().no_errors() {
+                return None;
+            }
+
+            let impl_args = infcx.deeply_resolve_ignoring_regions(impl_args);
+
+            if impl_args.has_infer() {
+                return None;
+            }
+
+            Some((*itm, impl_args))
+        })
     }
 }
