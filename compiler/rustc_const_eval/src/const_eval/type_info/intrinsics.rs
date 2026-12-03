@@ -1,22 +1,19 @@
-#![allow(unused)]
-
 use rustc_abi::{FIRST_VARIANT, FieldIdx, VariantIdx};
 use rustc_ast::Mutability;
 use rustc_attr_ir::HasAttrs;
-use rustc_hir::PredicateOrigin::GenericParam;
+use rustc_hir::def_id::CRATE_DEF_ID;
+use rustc_infer::infer::TyCtxtInferExt;
+use rustc_infer::traits::ObligationCause;
 use rustc_middle::mir;
-use rustc_middle::mir::interpret::Pointer;
-use rustc_middle::query::QueryKey;
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv};
-use rustc_middle::ty::{
-    self, AssocTag, Binder, FieldInfo, GenericArgs, ScalarInt, Ty, TypeVisitableExt,
-};
+use rustc_middle::ty::{self, AssocTag, FieldInfo, GenericArgs, ScalarInt, Ty, TypeVisitableExt};
 use rustc_span::{Symbol, span_bug, sym};
+use rustc_trait_selection::traits::ObligationCtxt;
 
 use crate::const_eval::CompileTimeMachine;
 use crate::interpret::Immediate::ScalarPair;
 use crate::interpret::{
-    CtfeProvenance, FnVal, Immediate, InterpCx, InterpResult, MemoryKind, OpTy, PlaceTy, Scalar,
+    CtfeProvenance, FnVal, Immediate, InterpCx, InterpResult, OpTy, PlaceTy, Scalar,
     ensure_monomorphic_enough, interp_ok, throw_ub, type_implements_dyn_trait,
 };
 
@@ -418,26 +415,31 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 self.write_scalar(Scalar::from_bool(non_exhaustive), dest)?;
             }
 
-            sym::type_id_get_impl_fn_ptr => {
+            sym::type_id_fn_def_to_fn_ptr => {
                 let tcx = self.tcx();
 
                 let ty = self.read_type_id(&args[0])?;
-                let ty_exp = instance.args.type_at(0); // Note early bound lifetime parameters are erased
-                ensure_monomorphic_enough(ty_exp)?;
+                let ty_exp = instance.args.type_at(0); // Note: early bound lifetime parameters are erased
 
-                let name = Symbol::intern(self.read_str(&self.deref_pointer(&args[1])?)?);
+                let (infcx, param_env) =
+                    self.tcx.infer_ctxt().build_with_typing_env(self.typing_env());
+                let ocx = ObligationCtxt::new(&infcx);
+                let cause = ObligationCause::dummy();
 
-                let res = if let Some(itm) = self.get_vis_impl_itm(ty, AssocTag::Fn, name)
-                    && let ty_itm = tcx.type_of(itm.def_id).instantiate_identity().skip_norm_wip()
-                    && !ty_itm.has_param()
+                let res = if !ty_exp.has_erased_regions()
+                    && ty_exp.is_fn_ptr()
+                    && ty.is_fn()
+                    && !ty.has_erased_regions()
+                    && ocx.sup(&cause, param_env, ty_exp.fn_sig(tcx), ty.fn_sig(tcx)).is_ok()
+                    && ocx.evaluate_obligations_error_on_ambiguity().no_errors()
+                    && ocx.resolve_regions(CRATE_DEF_ID, param_env, []).is_empty()
+                    && let ty::FnDef(def_id, _args) = ty.kind()
                     && let Some(inst) = ty::Instance::resolve_for_fn_ptr(
                         tcx,
                         self.typing_env(),
-                        itm.def_id,
+                        *def_id,
                         GenericArgs::empty(),
-                    )
-                    && tcx.anonymize_bound_vars(ty_itm.fn_sig(tcx)) == ty_exp.fn_sig(tcx)
-                {
+                    ) {
                     Some(self.fn_ptr(FnVal::Instance(inst)))
                 } else {
                     None
@@ -453,21 +455,14 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 let name = Symbol::intern(self.read_str(&self.deref_pointer(&args[1])?)?);
 
                 self.write_option(
-                    if let Some(ty_itm) = self
-                        .get_vis_impl_itm(ty, AssocTag::Fn, name)
-                        .map(|itm| tcx.type_of(itm.def_id).instantiate_identity().skip_norm_wip())
-                        && !ty_itm.has_param()
-                    {
-                        let ty = Ty::new_fn_ptr(
-                            tcx,
-                            Binder::dummy(
-                                tcx.erase_and_anonymize_regions(ty_itm.fn_sig(tcx).skip_binder()),
-                            ),
-                        );
-                        Some(ty)
-                    } else {
-                        None
-                    },
+                    self.get_vis_impl_item(ty, AssocTag::Fn, name)
+                        .filter(|(itm, args)| tcx.generics_of(itm.def_id).count() == args.len())
+                        .map(|(itm, args)| {
+                            self.tcx.normalize_erasing_regions(
+                                self.typing_env(),
+                                tcx.type_of(itm.def_id).instantiate(tcx, args),
+                            )
+                        }),
                     dest,
                     |s, dest, ty| s.write_type_id(ty, &dest),
                 )?;
@@ -479,29 +474,21 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 let ty = self.read_type_id(&args[0])?;
                 let name = Symbol::intern(self.read_str(&self.deref_pointer(&args[1])?)?);
 
-                let res = if let Some(itm) = self.get_vis_impl_itm(ty, AssocTag::Const, name) {
-                    let itm_ty = self.tcx().erase_and_anonymize_regions(
-                        self.tcx().type_of(itm.def_id).instantiate_identity().skip_norm_wip(),
+                let res = if let Some((itm, args)) =
+                    self.get_vis_impl_item(ty, AssocTag::Const, name)
+                    && tcx.generics_of(itm.def_id).count() == args.len()
+                {
+                    let itm_ty = self.tcx.normalize_erasing_regions(
+                        self.typing_env(),
+                        tcx.type_of(itm.def_id).instantiate(tcx, args),
                     );
 
-                    if itm_ty.has_param() {
-                        None
+                    if let Ok(Some(instance)) =
+                        ty::Instance::try_resolve(tcx, self.typing_env(), itm.def_id, args)
+                    {
+                        Some((itm_ty, self.eval_global(instance)?.ptr()))
                     } else {
-                        let con = mir::Const::Unevaluated(
-                            mir::UnevaluatedConst::new(itm.def_id, GenericArgs::empty()),
-                            itm_ty,
-                        );
-
-                        let op = self.eval_mir_constant(&con, self.cur_span(), None)?;
-
-                        if (op.layout.ty.has_param()) {
-                            None
-                        } else {
-                            let place = self.allocate(op.layout, MemoryKind::Stack)?;
-                            self.copy_op(&op, &place)?;
-
-                            Some((itm_ty, place.ptr()))
-                        }
+                        None
                     }
                 } else {
                     None
