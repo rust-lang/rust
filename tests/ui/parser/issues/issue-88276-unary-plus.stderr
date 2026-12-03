@@ -11,7 +11,7 @@ LL +     let _ = 1;
    |
 
 error: leading `+` is not supported
-  --> $DIR/issue-88276-unary-plus.rs:5:20
+  --> $DIR/issue-88276-unary-plus.rs:7:20
    |
 LL |     let _ = (1.0 + +2.0) * +3.0;
    |                    ^ unexpected `+`
@@ -23,7 +23,7 @@ LL +     let _ = (1.0 + 2.0) * +3.0;
    |
 
 error: leading `+` is not supported
-  --> $DIR/issue-88276-unary-plus.rs:5:28
+  --> $DIR/issue-88276-unary-plus.rs:7:28
    |
 LL |     let _ = (1.0 + +2.0) * +3.0;
    |                            ^ unexpected `+`
@@ -35,7 +35,7 @@ LL +     let _ = (1.0 + +2.0) * 3.0;
    |
 
 error: leading `+` is not supported
-  --> $DIR/issue-88276-unary-plus.rs:7:14
+  --> $DIR/issue-88276-unary-plus.rs:11:14
    |
 LL |     let _ = [+3, 4+6];
    |              ^ unexpected `+`
