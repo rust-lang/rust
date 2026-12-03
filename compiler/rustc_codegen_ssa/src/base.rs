@@ -25,7 +25,7 @@ use rustc_middle::middle::exported_symbols::{self, SymbolExportKind};
 use rustc_middle::middle::lang_items;
 use rustc_middle::mir::interpret::{CTFE_ALLOC_SALT, ErrorHandled, Scalar};
 use rustc_middle::mir::{BinOp, ConstValue};
-use rustc_middle::mono::{CodegenUnit, CodegenUnitNameBuilder, MonoItem, MonoItemPartitions};
+use rustc_middle::mono::{CodegenUnit, MonoItem, MonoItemPartitions};
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv, LayoutOf, TyAndLayout};
 use rustc_middle::ty::{self, Instance, PatternKind, Ty, TyCtxt, UintTy, Unnormalized};
 use rustc_session::config::{self, EntryFnType, JobsMode};
@@ -730,8 +730,6 @@ pub fn codegen_crate<
         tcx.dcx().emit_fatal(diagnostics::CpuUnsupported { target_cpu: target_cpu.clone() });
     }
 
-    let cgu_name_builder = &mut CodegenUnitNameBuilder::new(tcx);
-
     // Run the monomorphization collector and partition the collected items into
     // codegen units.
     let MonoItemPartitions { codegen_units, .. } = tcx.collect_and_partition_mono_items(());
@@ -749,8 +747,7 @@ pub fn codegen_crate<
 
     // Codegen an allocator shim, if necessary.
     let allocator_module = if let Some(kind) = allocator_kind_for_codegen(tcx) {
-        let llmod_id =
-            cgu_name_builder.build_cgu_name(LOCAL_CRATE, &["crate"], Some("allocator")).to_string();
+        let llmod_id = tcx.build_cgu_name(LOCAL_CRATE, &["crate"], Some("allocator")).to_string();
 
         tcx.sess.time("write_allocator_module", || {
             let module =
