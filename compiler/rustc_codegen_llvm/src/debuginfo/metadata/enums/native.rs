@@ -13,9 +13,10 @@ use smallvec::smallvec;
 use crate::common::CodegenCx;
 use crate::debuginfo::metadata::type_map::{self, Stub, StubInfo, UniqueTypeId};
 use crate::debuginfo::metadata::{
-    DINodeCreationResult, NO_GENERICS, SmallVec, UNKNOWN_LINE_NUMBER, create_member_type,
-    file_metadata, file_metadata_from_def_id, size_and_align_of, type_di_node,
-    unknown_file_metadata, visibility_di_flags,
+    DINodeCreationResult, NO_GENERICS, SmallVec, UNKNOWN_LINE_NUMBER,
+    build_generic_type_param_di_nodes, create_member_type, file_metadata,
+    file_metadata_from_def_id, size_and_align_of, type_di_node, unknown_file_metadata,
+    visibility_di_flags,
 };
 use crate::debuginfo::utils::{DIB, create_DIArray, get_namespace_for_item};
 use crate::llvm;
@@ -116,9 +117,7 @@ pub(super) fn build_enum_type_di_node<'ll, 'tcx>(
                 &variant_member_infos[..],
             )]
         },
-        // We don't seem to be emitting generic args on the enum type, it seems. Rather
-        // they get attached to the struct type of each variant.
-        NO_GENERICS,
+        |cx| build_generic_type_param_di_nodes(cx, enum_type_and_layout.ty),
     )
 }
 
