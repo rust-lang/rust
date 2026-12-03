@@ -73,9 +73,39 @@ fn test_arith_offset() {
     assert_eq!(destination, [0, 4, 0, 3, 0, 2, 0, 1]);
 }
 
+fn test_masked_gather() {
+    let val = 42u8;
+    let ptrs: Simd<*const u8, 4> =
+        Simd::from_array([std::ptr::null(), &raw const val, &raw const val, &raw const val]);
+    let mask = Mask::from_array([false, true, false, true]);
+    let default = u8x4::splat(0);
+    let vals = unsafe { Simd::gather_select_ptr(black_box(ptrs), black_box(mask), default) };
+    assert_eq!(vals, u8x4::from_array([0, 42, 0, 42]));
+}
+
+fn test_masked_scatter() {
+    let mut val1 = 0u8;
+    let mut val2 = 0u8;
+    let ptrs: Simd<*mut u8, 4> =
+        Simd::from_array([std::ptr::null_mut(), &raw mut val1, &raw mut val1, &raw mut val2]);
+    let mask = Mask::from_array([false, true, false, true]);
+    let vals = u8x4::from_array([1, 2, 3, 4]);
+    unsafe { vals.scatter_select_ptr(black_box(ptrs), black_box(mask)) };
+    assert_eq!(val1, 2);
+    assert_eq!(val2, 4);
+
+    let mut val = 0u8;
+    let ptrs: Simd<*mut u8, 4> =
+        Simd::from_array([&raw mut val, &raw mut val, &raw mut val, &raw mut val]);
+    unsafe { vals.scatter_select_ptr(black_box(ptrs), black_box(mask)) };
+    assert_eq!(val, 4);
+}
+
 fn main() {
     test_saturating_add();
     test_saturating_sub();
     test_float_cast();
     test_arith_offset();
+    test_masked_gather();
+    test_masked_scatter();
 }
