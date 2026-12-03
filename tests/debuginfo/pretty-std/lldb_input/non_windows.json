@@ -1,6 +1,6 @@
 {
  "bless_metadata": {
-  "python_version": "3.14.8 (main, Oct  1 2026, 00:00:00) [GCC 16.2.1 20260819 (Red Hat 16.2.1-2)]",
+  "python_version": "3.14.10 (main, Nov  9 2026, 00:00:00) [GCC 16.2.1 20261029 (Red Hat 16.2.1-3)]",
   "debugger_version": "lldb version 22.1.8",
   "feature_flags": "LLDBFeature.StaticFields|TypeRecognizers|Float128"
  },
@@ -89,7 +89,7 @@
     }
    },
    "some": {
-    "type": "core::option::Option<i16>",
+    "type": "core::option::Option<short>",
     "pretty_print": "Some(8)",
     "synthetic": "lldb_lookup.ClangEncodedEnumProvider",
     "summary": "lldb_lookup.ClangEncodedEnumSummaryProvider",
@@ -102,7 +102,7 @@
     ]
    },
    "none": {
-    "type": "core::option::Option<i64>",
+    "type": "core::option::Option<long>",
     "pretty_print": "None",
     "synthetic": "lldb_lookup.ClangEncodedEnumProvider",
     "summary": "lldb_lookup.ClangEncodedEnumSummaryProvider"
@@ -327,105 +327,25 @@
     }
    ]
   },
-  "core::option::Option<i16>": {
-   "size": 4,
+  "core::option::Option<long>": {
+   "size": 16,
    "type_class": 16384,
    "fields": [
     {
      "name": "$variants$",
-     "type": "core::option::Option<i16>::core::option::Option<i16>$Inner",
+     "type": "core::option::Option<long>::core::option::Option<long>$Inner",
      "offset": 0
-    }
-   ]
-  },
-  "core::option::Option<i16>::None<short>": {
-   "size": 4,
-   "type_class": 16384,
-   "generic_params": [
-    "short"
-   ]
-  },
-  "core::option::Option<i16>::Some<short>": {
-   "size": 4,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "__0",
-     "type": "short",
-     "offset": 2
     }
    ],
-   "generic_params": [
-    "short"
-   ]
-  },
-  "core::option::Option<i16>::core::option::Option<i16>$Inner": {
-   "size": 4,
-   "type_class": 65536,
-   "fields": [
-    {
-     "name": "$variant$0",
-     "type": "core::option::Option<i16>::core::option::Option<i16>$Inner::None$Variant",
-     "offset": 0
-    },
-    {
-     "name": "$variant$1",
-     "type": "core::option::Option<i16>::core::option::Option<i16>$Inner::Some$Variant",
-     "offset": 0
-    }
-   ]
-  },
-  "core::option::Option<i16>::core::option::Option<i16>$Inner::None$Variant": {
-   "size": 4,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "$discr$",
-     "type": "unsigned short",
-     "offset": 0
-    },
-    {
-     "name": "value",
-     "type": "core::option::Option<i16>::None<short>",
-     "offset": 2
-    }
-   ]
-  },
-  "core::option::Option<i16>::core::option::Option<i16>$Inner::Some$Variant": {
-   "size": 4,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "$discr$",
-     "type": "unsigned short",
-     "offset": 0
-    },
-    {
-     "name": "value",
-     "type": "core::option::Option<i16>::Some<short>",
-     "offset": 2
-    }
-   ]
-  },
-  "core::option::Option<i64>": {
-   "size": 16,
-   "type_class": 16384,
-   "fields": [
-    {
-     "name": "$variants$",
-     "type": "core::option::Option<i64>::core::option::Option<i64>$Inner",
-     "offset": 0
-    }
-   ]
-  },
-  "core::option::Option<i64>::None<long>": {
-   "size": 16,
-   "type_class": 16384,
    "generic_params": [
     "long"
    ]
   },
-  "core::option::Option<i64>::Some<long>": {
+  "core::option::Option<long>::None": {
+   "size": 16,
+   "type_class": 16384
+  },
+  "core::option::Option<long>::Some": {
    "size": 16,
    "type_class": 16384,
    "fields": [
@@ -434,28 +354,25 @@
      "type": "long",
      "offset": 8
     }
-   ],
-   "generic_params": [
-    "long"
    ]
   },
-  "core::option::Option<i64>::core::option::Option<i64>$Inner": {
+  "core::option::Option<long>::core::option::Option<long>$Inner": {
    "size": 16,
    "type_class": 65536,
    "fields": [
     {
      "name": "$variant$0",
-     "type": "core::option::Option<i64>::core::option::Option<i64>$Inner::None$Variant",
+     "type": "core::option::Option<long>::core::option::Option<long>$Inner::None$Variant",
      "offset": 0
     },
     {
      "name": "$variant$1",
-     "type": "core::option::Option<i64>::core::option::Option<i64>$Inner::Some$Variant",
+     "type": "core::option::Option<long>::core::option::Option<long>$Inner::Some$Variant",
      "offset": 0
     }
    ]
   },
-  "core::option::Option<i64>::core::option::Option<i64>$Inner::None$Variant": {
+  "core::option::Option<long>::core::option::Option<long>$Inner::None$Variant": {
    "size": 16,
    "type_class": 16384,
    "fields": [
@@ -466,12 +383,12 @@
     },
     {
      "name": "value",
-     "type": "core::option::Option<i64>::None<long>",
+     "type": "core::option::Option<long>::None",
      "offset": 8
     }
    ]
   },
-  "core::option::Option<i64>::core::option::Option<i64>$Inner::Some$Variant": {
+  "core::option::Option<long>::core::option::Option<long>$Inner::Some$Variant": {
    "size": 16,
    "type_class": 16384,
    "fields": [
@@ -482,8 +399,85 @@
     },
     {
      "name": "value",
-     "type": "core::option::Option<i64>::Some<long>",
+     "type": "core::option::Option<long>::Some",
      "offset": 8
+    }
+   ]
+  },
+  "core::option::Option<short>": {
+   "size": 4,
+   "type_class": 16384,
+   "fields": [
+    {
+     "name": "$variants$",
+     "type": "core::option::Option<short>::core::option::Option<short>$Inner",
+     "offset": 0
+    }
+   ],
+   "generic_params": [
+    "short"
+   ]
+  },
+  "core::option::Option<short>::None": {
+   "size": 4,
+   "type_class": 16384
+  },
+  "core::option::Option<short>::Some": {
+   "size": 4,
+   "type_class": 16384,
+   "fields": [
+    {
+     "name": "__0",
+     "type": "short",
+     "offset": 2
+    }
+   ]
+  },
+  "core::option::Option<short>::core::option::Option<short>$Inner": {
+   "size": 4,
+   "type_class": 65536,
+   "fields": [
+    {
+     "name": "$variant$0",
+     "type": "core::option::Option<short>::core::option::Option<short>$Inner::None$Variant",
+     "offset": 0
+    },
+    {
+     "name": "$variant$1",
+     "type": "core::option::Option<short>::core::option::Option<short>$Inner::Some$Variant",
+     "offset": 0
+    }
+   ]
+  },
+  "core::option::Option<short>::core::option::Option<short>$Inner::None$Variant": {
+   "size": 4,
+   "type_class": 16384,
+   "fields": [
+    {
+     "name": "$discr$",
+     "type": "unsigned short",
+     "offset": 0
+    },
+    {
+     "name": "value",
+     "type": "core::option::Option<short>::None",
+     "offset": 2
+    }
+   ]
+  },
+  "core::option::Option<short>::core::option::Option<short>$Inner::Some$Variant": {
+   "size": 4,
+   "type_class": 16384,
+   "fields": [
+    {
+     "name": "$discr$",
+     "type": "unsigned short",
+     "offset": 0
+    },
+    {
+     "name": "value",
+     "type": "core::option::Option<short>::Some",
+     "offset": 2
     }
    ]
   },
