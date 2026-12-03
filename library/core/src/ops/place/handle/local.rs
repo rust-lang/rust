@@ -6,6 +6,7 @@ use crate::ops::place::{
 use crate::ptr::Metadata;
 use crate::{fmt, ptr};
 
+#[fundamental]
 pub struct LocalHandle<T: ?Sized>(*mut T);
 
 impl<T: ?Sized> Copy for LocalHandle<T> {}
