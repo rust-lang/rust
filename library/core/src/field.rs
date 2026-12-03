@@ -238,19 +238,6 @@ unsafe impl<F: Field> Subplace for F {
     }
 }
 
-/// A static subplace, whose offset does not depend on the metadata of the
-/// source value.
-///
-/// # Safety
-///
-/// `Self::offset` must always return `(Self::OFFSET, Self::METADATA)`.
-pub unsafe trait StaticSubplace: Subplace {
-    /// The static offset of this subplace.
-    const OFFSET: usize;
-    /// The static metadata of this subplace.
-    const METADATA: Metadata<Self::Target>;
-}
-
 /// A subplace that represents the entire source type.
 pub struct FullSubplace<T: ?Sized>(PhantomData<fn() -> T>);
 
@@ -316,26 +303,16 @@ unsafe impl<T, const SIZE: usize, const IDX: usize> Subplace for ConstArrayIndex
     }
 
     fn offset(self, (): Metadata<[T; SIZE]>) -> (usize, Metadata<T>) {
-        (Self::OFFSET, Self::METADATA)
+        const {
+            // TODO: probably a good idea to extract this into a const function.
+            // TODO: also perform these kinds of checks for the other types here.
+            assert!(IDX < SIZE);
+
+            let byte_size = SIZE.checked_mul(size_of::<T>());
+            assert!(byte_size.is_some());
+        }
+        (IDX * size_of::<T>(), ())
     }
-}
-
-unsafe impl<T, const SIZE: usize, const IDX: usize> StaticSubplace
-    for ConstArrayIndex<T, SIZE, IDX>
-{
-    const OFFSET: usize = {
-        // TODO: probably a good idea to extract this into a const function.
-        // TODO: also perform these kinds of checks for the other types here.
-        assert!(IDX < SIZE);
-
-        let byte_size = SIZE.checked_mul(size_of::<T>());
-        assert!(byte_size.is_some());
-        assert!(byte_size.unwrap() <= isize::MAX as usize);
-
-        IDX * size_of::<T>()
-    };
-
-    const METADATA: Metadata<Self::Target> = ();
 }
 
 impl<T, const SIZE: usize> DynArrayIndex<T, SIZE> {
@@ -387,15 +364,8 @@ unsafe impl<T, const SIZE: usize, const START: usize, const END: usize> Subplace
     }
 
     fn offset(self, (): Metadata<[T; SIZE]>) -> (usize, Metadata<[T]>) {
-        (Self::OFFSET, Self::METADATA)
+        (START * size_of::<T>(), END - START)
     }
-}
-
-unsafe impl<T, const SIZE: usize, const START: usize, const END: usize> StaticSubplace
-    for ConstArraySlice<T, SIZE, START, END>
-{
-    const OFFSET: usize = START * size_of::<T>();
-    const METADATA: Metadata<Self::Target> = END - START;
 }
 
 impl<T, const SIZE: usize> Clone for DynArraySlice<T, SIZE> {
