@@ -21,7 +21,7 @@ fn extend_integer_width_mips<Ty>(arg: &mut ArgAbi<'_, Ty>, bits: u64) {
         && i.size().bits() == 32
         && let PassMode::Direct(ref mut attrs) = arg.mode
     {
-        attrs.ext(ArgExtension::Sext);
+        attrs.ext(ArgExtension { is_signed: true, with_assumption: true });
         return;
     }
 
