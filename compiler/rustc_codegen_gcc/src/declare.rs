@@ -3,12 +3,19 @@ use gccjit::{FnAttribute, ToRValue, VarAttribute};
 use gccjit::{Function, FunctionType, GlobalKind, LValue, RValue, Type};
 use rustc_codegen_ssa::traits::BaseTypeCodegenMethods;
 use rustc_middle::ty::{Instance, Ty};
-use rustc_span::Symbol;
+use rustc_span::{Symbol, bug};
 use rustc_target::callconv::FnAbi;
 use rustc_target::spec::Arch;
 
 use crate::abi::FnAbiGccExt;
 use crate::context::CodegenCx;
+
+/// The global declared under a symbol name in this codegen unit.
+#[derive(Clone, Copy)]
+pub struct NamedGlobal<'gcc> {
+    pub global: LValue<'gcc>,
+    pub is_definition: bool,
+}
 
 impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     /// The symbol name of `instance`, as GCC must spell it.
@@ -34,33 +41,6 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     }
 
     #[expect(clippy::disallowed_methods)]
-    pub fn get_or_insert_global(
-        &self,
-        name: &str,
-        ty: Type<'gcc>,
-        global_kind: GlobalKind,
-        is_tls: bool,
-        link_section: Option<Symbol>,
-    ) -> LValue<'gcc> {
-        if self.globals.borrow().contains_key(name) {
-            let typ = self.globals.borrow()[name].get_address(None).get_type();
-            let global = self.context.new_global(None, GlobalKind::Imported, typ, name);
-            if is_tls {
-                global.set_tls_model(self.tls_model);
-            }
-            if let Some(link_section) = link_section {
-                #[cfg(feature = "master")]
-                global.add_attribute(VarAttribute::Section(link_section.as_str()));
-                #[cfg(not(feature = "master"))]
-                global.set_link_section(link_section.as_str());
-            }
-            global
-        } else {
-            self.declare_global(name, ty, global_kind, is_tls, link_section)
-        }
-    }
-
-    #[expect(clippy::disallowed_methods)]
     pub fn declare_unnamed_global(&self, ty: Type<'gcc>) -> LValue<'gcc> {
         let name = self.generate_local_symbol_name("global");
         self.context.new_global(None, GlobalKind::Internal, ty, name)
@@ -73,11 +53,12 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         ty: Type<'gcc>,
         linkage: GlobalKind,
     ) -> LValue<'gcc> {
-        if let Some(&global) = self.globals.borrow().get(name) {
-            return global;
+        if let Some(named) = self.globals.borrow().get(name) {
+            return named.global;
         }
         let global = self.context.new_global(None, linkage, ty, name);
-        self.globals.borrow_mut().insert(name.to_string(), global);
+        let is_definition = !matches!(linkage, GlobalKind::Imported);
+        self.globals.borrow_mut().insert(name.to_string(), NamedGlobal { global, is_definition });
         global
     }
 
@@ -103,9 +84,10 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         is_tls: bool,
         link_section: Option<Symbol>,
     ) -> LValue<'gcc> {
-        if let Some(&global) = self.globals.borrow().get(name) {
-            return global;
+        if let Some(named) = self.globals.borrow().get(name) {
+            return named.global;
         }
+        let is_definition = !matches!(global_kind, GlobalKind::Imported);
         let global = self.context.new_global(None, global_kind, ty, name);
         if is_tls {
             global.set_tls_model(self.tls_model);
@@ -116,14 +98,15 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             #[cfg(not(feature = "master"))]
             global.set_link_section(link_section.as_str());
         }
-        self.globals.borrow_mut().insert(name.to_string(), global);
+        self.globals.borrow_mut().insert(name.to_string(), NamedGlobal { global, is_definition });
         global
     }
 
     #[expect(clippy::disallowed_methods)]
     pub fn declare_private_global(&self, name: &str, ty: Type<'gcc>) -> LValue<'gcc> {
         let global = self.context.new_global(None, GlobalKind::Internal, ty, name);
-        self.globals.borrow_mut().insert(name.to_string(), global);
+        let named = NamedGlobal { global, is_definition: true };
+        self.globals.borrow_mut().insert(name.to_string(), named);
         global
     }
 
@@ -187,6 +170,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         func
     }
 
+    /// Returns `None` if the symbol `name` is already defined in this codegen unit.
     pub fn define_global(
         &self,
         name: &str,
@@ -194,13 +178,20 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         global_kind: GlobalKind,
         is_tls: bool,
         link_section: Option<Symbol>,
-    ) -> LValue<'gcc> {
-        self.get_or_insert_global(name, ty, global_kind, is_tls, link_section)
+    ) -> Option<LValue<'gcc>> {
+        if let Some(named) = self.globals.borrow().get(name) {
+            if named.is_definition {
+                return None;
+            }
+            // libgccjit cannot turn an imported global into a definition.
+            bug!("the symbol `{name}` is defined after a declaration of it");
+        }
+        Some(self.declare_global(name, ty, global_kind, is_tls, link_section))
     }
 
     pub fn get_declared_value(&self, name: &str) -> Option<RValue<'gcc>> {
         // FIXME(antoyo): use a different field than globals, because this seems to return a function?
-        self.globals.borrow().get(name).map(|global| global.get_address(None))
+        self.globals.borrow().get(name).map(|named| named.global.get_address(None))
     }
 }
 

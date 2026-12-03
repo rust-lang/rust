@@ -29,6 +29,7 @@ use rustc_target::spec::{HasTargetSpec, HasX86AbiOpt, Target, TlsModel, X86Abi};
 use crate::abi::conv_to_fn_attribute;
 use crate::callee::get_fn;
 use crate::common::SignType;
+use crate::declare::NamedGlobal;
 use crate::type_::StructTypeKey;
 
 #[cfg_attr(not(feature = "master"), expect(dead_code))]
@@ -133,7 +134,7 @@ pub struct CodegenCx<'gcc, 'tcx> {
     pub const_str_cache: RefCell<FxHashMap<String, LValue<'gcc>>>,
 
     /// Cache of globals.
-    pub globals: RefCell<FxHashMap<String, LValue<'gcc>>>,
+    pub globals: RefCell<FxHashMap<String, NamedGlobal<'gcc>>>,
 
     /// A counter that is used for generating local symbol names
     local_gen_sym_counter: Cell<usize>,
