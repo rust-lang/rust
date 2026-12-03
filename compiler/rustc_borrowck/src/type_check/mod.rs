@@ -2601,8 +2601,10 @@ impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
                 }
 
                 for dst_field in &dst_variant.fields {
-                    let Some((_, src_field)) = src_variant.find_field_by_name(dst_field.name)
-                    else {
+                    let dst_field_ident = dst_field.ident(tcx);
+                    let Some((_, src_field)) = src_variant.find_field_by(|src_field| {
+                        tcx.hygienic_eq(dst_field_ident, src_field.ident(tcx), src_variant.def_id)
+                    }) else {
                         continue;
                     };
 
