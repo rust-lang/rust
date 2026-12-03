@@ -2,14 +2,37 @@
 use gccjit::{FnAttribute, ToRValue, VarAttribute};
 use gccjit::{Function, FunctionType, GlobalKind, LValue, RValue, Type};
 use rustc_codegen_ssa::traits::BaseTypeCodegenMethods;
-use rustc_middle::ty::Ty;
+use rustc_middle::ty::{Instance, Ty};
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
+use rustc_target::spec::Arch;
 
 use crate::abi::FnAbiGccExt;
 use crate::context::CodegenCx;
 
 impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
+    /// The symbol name of `instance`, as GCC must spell it.
+    #[expect(clippy::disallowed_methods)]
+    pub fn symbol_name(&self, instance: Instance<'tcx>) -> &'tcx str {
+        self.gcc_symbol_name(self.tcx.symbol_name(instance).name)
+    }
+
+    /// Removes the leading `\x01` with which rustc, like LLVM, marks a symbol name to emit
+    /// verbatim. Every name rustc hands over goes through here, so the backend never sees it.
+    pub fn gcc_symbol_name<'name>(&self, name: &'name str) -> &'name str {
+        let Some(verbatim_name) = name.strip_prefix('\x01') else {
+            return name;
+        };
+        // GCC adds a `_` to every symbol on these targets and libgccjit cannot opt out of it.
+        let target = &self.tcx.sess.target;
+        if target.is_like_darwin || (target.is_like_windows && target.arch == Arch::X86) {
+            self.tcx.dcx().fatal(format!(
+                "the GCC backend cannot emit the symbol `{verbatim_name}` verbatim on this target"
+            ));
+        }
+        verbatim_name
+    }
+
     pub fn get_or_insert_global(
         &self,
         name: &str,
