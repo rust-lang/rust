@@ -229,27 +229,23 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                             // Pointers are always OK.
                         }
                         Primitive::Bool => {
-                            let target_c_int_width = self.cx().sess().target.options.c_int_width;
-                            if 1 < u64::from(target_c_int_width) {
-                                // Smaller integer types are automatically promototed and `va_arg`
-                                // should not be called on them.
-                                bug!(
-                                    "va_arg got i{} but needs at least c_int (an i{})",
-                                    1,
-                                    target_c_int_width
-                                );
-                            }
+                            let target_c_int = self.cx().sess().target.options.c_int;
+                            // Smaller integer types are automatically promoted and `va_arg`
+                            // should not be called on them.
+                            bug!(
+                                "va_arg got i1 but needs at least c_int (an {})",
+                                target_c_int.int_ty_str(),
+                            );
                         }
-                        Primitive::Int(..) => {
-                            let int_width = self.cx().size_of(result_layout.ty).bits();
-                            let target_c_int_width = self.cx().sess().target.options.c_int_width;
-                            if int_width < u64::from(target_c_int_width) {
-                                // Smaller integer types are automatically promototed and `va_arg`
+                        Primitive::Int(integer, _) => {
+                            let target_c_int = self.cx().sess().target.options.c_int;
+                            if integer < target_c_int {
+                                // Smaller integer types are automatically promoted and `va_arg`
                                 // should not be called on them.
                                 bug!(
-                                    "va_arg got i{} but needs at least c_int (an i{})",
-                                    int_width,
-                                    target_c_int_width
+                                    "va_arg got {} but needs at least c_int (an {})",
+                                    integer.int_ty_str(),
+                                    target_c_int.int_ty_str(),
                                 );
                             }
                         }
