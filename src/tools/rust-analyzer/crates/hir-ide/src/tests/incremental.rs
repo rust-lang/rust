@@ -1,8 +1,8 @@
 use base_db::SourceDatabase;
 use expect_test::Expect;
-use hir_def::{DefWithBodyId, ModuleDefId};
+use hir_def::{DefWithBodyId, ModuleDefId, expr_store::Body, hir::Expr};
 use salsa::EventKind;
-use test_fixture::WithFixture;
+use test_fixture::{ChangeFixture, WithFixture};
 
 use crate::{InferenceResult, method_resolution::TraitImpls, test_db::TestDB};
 
@@ -730,15 +730,124 @@ fn main() {
     );
 }
 
+#[test]
+fn dependency_impl_edits_update_trait_solving() {
+    let (mut db, files) = TestDB::with_many_files(
+        r#"
+//- /dep.rs crate:dep
+pub trait Trait { fn method(self) -> u32; }
+pub struct S;
+//- /main.rs crate:main deps:dep
+use dep::Trait;
+fn example(x: dep::S) -> u32 { x.method() }
+"#,
+    );
+    let dep = files[0].file_id(&db);
+    let main = files[1].file_id(&db);
+    let dep_text = db.file_text(dep).text(&db).to_string();
+    let check = |db: &TestDB, resolves, query_runs| {
+        execute_assert_event_counts(
+            db,
+            || {
+                let module = db.module_for_file(main);
+                let def_map = module.def_map(db);
+                let Some(ModuleDefId::FunctionId(function)) =
+                    def_map[module].scope.declarations().next()
+                else {
+                    panic!("expected a function");
+                };
+                let body = Body::of(db, function.into());
+                let Expr::Block { tail: Some(call), .. } = body[body.root_expr()] else {
+                    panic!("expected a method call in tail position");
+                };
+                let inference = InferenceResult::of(db, function);
+                assert_eq!(inference.method_resolution(call).is_some(), resolves);
+            },
+            &[("TraitImpls < 'db >::for_crate_and_deps_", query_runs)],
+        );
+    };
+
+    // Prime the query with no impl for this trait.
+    check(&db, false, 1);
+
+    let with_impl = format!("{dep_text}\nimpl Trait for S {{ fn method(self) -> u32 {{ 0 }} }}");
+    db.set_file_text(dep, &with_impl);
+    // Adding the first impl in a dependency must refresh the index.
+    check(&db, true, 1);
+
+    db.set_file_text(dep, &with_impl.replace("{ 0 }", "{ 1 }"));
+    // A body-only edit doesn't change which crates implement the trait.
+    check(&db, true, 0);
+
+    db.set_file_text(dep, &dep_text);
+    // Removing the last impl must clear the trait's index entry.
+    check(&db, false, 1);
+}
+
+#[test]
+fn adding_a_reverse_dependency_does_not_invalidate_trait_impl_lookup() {
+    let fixture = r#"
+//- /dep.rs crate:dep
+pub trait Trait { fn method(self) -> u32; }
+pub struct S;
+impl Trait for S { fn method(self) -> u32 { 0 } }
+//- /main.rs crate:main deps:dep
+use dep::Trait;
+fn example(x: dep::S) -> u32 { x.method() }
+//- /downstream.rs crate:downstream
+"#;
+    let (mut db, files) = TestDB::with_many_files(fixture);
+    let main = files[1].file_id(&db);
+    let infer = |db: &TestDB| {
+        let module = db.module_for_file(main);
+        let def_map = module.def_map(db);
+        let Some(ModuleDefId::FunctionId(function)) = def_map[module].scope.declarations().next()
+        else {
+            panic!("expected a function");
+        };
+        let body = Body::of(db, function.into());
+        let Expr::Block { tail: Some(call), .. } = body[body.root_expr()] else {
+            panic!("expected a method call in tail position");
+        };
+        let inference = InferenceResult::of(db, function);
+        assert!(inference.method_resolution(call).is_some());
+    };
+    let query = "TraitImpls < 'db >::for_crate_and_deps_";
+    // Prime the query before changing the crate graph.
+    execute_assert_event_counts(&db, || infer(&db), &[(query, 1)]);
+
+    let fixture = fixture.replace("crate:downstream", "crate:downstream deps:main");
+    let graph = ChangeFixture::parse(&fixture).change.source_change.crate_graph.unwrap();
+    graph.set_in_db(&mut db);
+
+    // Adding an edge from `downstream` to `main` doesn't change `main`'s dependencies.
+    execute_assert_event_counts(&db, || infer(&db), &[(query, 0)]);
+}
+
 fn execute_assert_events(
     db: &TestDB,
     f: impl FnOnce(),
     required: &[(&str, usize)],
     expect: Expect,
 ) {
+    execute_check_events(db, f, required, Some(expect));
+}
+
+fn execute_assert_event_counts(db: &TestDB, f: impl FnOnce(), required: &[(&str, usize)]) {
+    execute_check_events(db, f, required, None);
+}
+
+fn execute_check_events(
+    db: &TestDB,
+    f: impl FnOnce(),
+    required: &[(&str, usize)],
+    expect: Option<Expect>,
+) {
     crate::attach_db(db, || {
         let (executed, events) = db.log_executed(f);
-        expect.assert_debug_eq(&executed);
+        if let Some(expect) = expect {
+            expect.assert_debug_eq(&executed);
+        }
         for (event, count) in required {
             let n = executed.iter().filter(|it| it.contains(event)).count();
             assert_eq!(
