@@ -28,6 +28,7 @@
   },
   // Renovate shouldn't update a PR if it is in the bors merge queue.
   "stopUpdatingLabel": "S-waiting-on-bors",
+  "git-submodules": { "enabled": true },
   "packageRules": [
     {
       // No dashboard approval necessary for GitHub Actions updates
@@ -75,7 +76,25 @@
       ],
       "matchUpdateTypes": ["lockFileMaintenance"],
       "enabled": false,
-    }
+    },
+      // Periodically update selected submodules
+      { "matchManagers": ["git-submodules"], "enabled": false },
+      {
+          "matchManagers": ["git-submodules"],
+          "matchDepNames": [
+              "src/doc/book",
+              "src/doc/edition-guide",
+              "src/doc/embedded-book",
+              "src/doc/nomicon",
+              "src/doc/reference",
+              "src/doc/rust-by-example"
+          ],
+          "enabled": true,
+          "dependencyDashboardApproval": false,
+          "groupName": "books",
+          // Before 4AM on each Monday
+          "schedule": ["* 0-3 * * 1"]
+      }
   ],
   "ignorePaths": [
     // Don't manage dependencies inside subtrees. They are updated upstream and

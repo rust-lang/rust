@@ -1875,7 +1875,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             }
             c if matches!(
                 span.ctxt().outer_expn_data().kind,
-                ExpnKind::Desugaring(DesugaringKind::ForLoop)
+                ExpnKind::Desugaring(DesugaringKind::ForLoop, ..)
             ) =>
             {
                 c
@@ -1950,7 +1950,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             // ```
             if !matches!(
                 span.ctxt().outer_expn_data().kind,
-                ExpnKind::Root | ExpnKind::Desugaring(DesugaringKind::ForLoop)
+                ExpnKind::Root | ExpnKind::Desugaring(DesugaringKind::ForLoop, ..)
             ) {
                 return false;
             }
@@ -7218,8 +7218,11 @@ fn point_at_assoc_type_restriction(
     let ty::ClauseKind::Projection(proj) = clause else {
         return;
     };
+    let ty::AliasTermKind::ProjectionTy { def_id } = proj.projection_term.kind else {
+        return;
+    };
     let Some(name) = tcx
-        .opt_rpitit_info(proj.def_id())
+        .opt_rpitit_info(def_id)
         .and_then(|data| match data {
             ty::ImplTraitInTraitData::Trait { fn_def_id, .. } => Some(tcx.item_name(fn_def_id)),
             ty::ImplTraitInTraitData::Impl { .. } => None,

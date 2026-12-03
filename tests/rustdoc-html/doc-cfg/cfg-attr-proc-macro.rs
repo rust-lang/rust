@@ -1,3 +1,4 @@
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 //@ aux-build: cfg-attr-proc-macro.rs
 
 #![crate_name = "foo"]

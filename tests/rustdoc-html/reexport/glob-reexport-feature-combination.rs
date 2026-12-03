@@ -1,6 +1,7 @@
 // This test ensures that `cfg`s are correctly propagated for re-export chains
 // where the outermost is a glob re-export.
 
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![crate_name = "foo"]
 #![feature(doc_cfg)]
 

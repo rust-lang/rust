@@ -1,3 +1,6 @@
+//@ compile-flags: --check-cfg 'cfg(target_env, values("fake_env"))'
+//@ compile-flags: --check-cfg 'cfg(target_arch, values("spirv", "fake_arch"))'
+//@ compile-flags: --check-cfg 'cfg(target_os, values("fake_os"))'
 #![feature(doc_cfg)]
 
 //@ has all_targets/fn.foo.html \

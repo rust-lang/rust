@@ -1,3 +1,4 @@
+//@ compile-flags: --check-cfg 'cfg(x, y, z)'
 #![feature(doc_cfg)]
 #![feature(cfg_version)] // only for some test cases
 

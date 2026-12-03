@@ -1,6 +1,7 @@
 // This test ensures that `auto_cfg(hide(key))` does not hide `key = value` and that
 // `auto_cfg(hide(key, values(none())))` does the same.
 
+//@ compile-flags: --check-cfg 'cfg(meow, another_meow, blob, values(none(), "lol"))'
 #![feature(doc_cfg)]
 #![crate_name = "foo"]
 

@@ -1,4 +1,5 @@
 // Regression test for <https://github.com/rust-lang/rust/issues/100916>
+//@ compile-flags: --check-cfg 'cfg(feature, values("routing", "manual", "outer"))'
 //@ compile-flags: --cfg feature="routing"
 
 #![crate_name = "foo"]

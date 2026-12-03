@@ -1,3 +1,5 @@
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
+//@ compile-flags: --check-cfg 'cfg(foo, bar)'
 #![crate_name = "foo"]
 #![feature(doc_cfg)]
 

@@ -8,8 +8,6 @@ fn has_test_flag(flags: &[String]) -> bool {
 
 impl TestCx<'_> {
     pub(super) fn run_rustdoc_html_test(&self) {
-        assert!(self.variant.revision.is_none(), "revisions not supported in this test suite");
-
         if has_test_flag(&self.props.compile_flags) || has_test_flag(&self.props.doc_flags) {
             panic!(
                 "If you want to check `--test`, put this test into `rustdoc-ui` testsuite instead",
@@ -37,6 +35,9 @@ impl TestCx<'_> {
                 .arg(&self.testpaths.file);
             if self.config.bless {
                 cmd.arg("--bless");
+            }
+            if let Some(revision) = &self.variant.revision {
+                cmd.args(["--revision", revision]);
             }
             let res = self.run_command_to_procres(cmd);
             if !res.status.success() {
