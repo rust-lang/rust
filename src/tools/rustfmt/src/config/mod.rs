@@ -989,24 +989,17 @@ make_backup = false
         assert_eq!(config.style_edition(), StyleEdition::Edition2027);
     }
 
-    #[stable_only_test]
     #[test]
-    fn test_as_not_nightly_channel() {
+    fn test_config_set_method_does_not_track_if_the_option_was_set_like_options_set_from_toml_are()
+    {
         let mut config = Config::default();
+        // start off by confirming that the option is unset.
         assert_eq!(config.was_set().unstable_features(), false);
-        config.set().unstable_features(true);
-        assert_eq!(config.was_set().unstable_features(), false);
-    }
-
-    #[nightly_only_test]
-    #[test]
-    fn test_as_nightly_channel() {
-        let mut config = Config::default();
         config.set().unstable_features(true);
         // When we don't set the config from toml or command line options it
         // doesn't get marked as set by the user.
         assert_eq!(config.was_set().unstable_features(), false);
-        config.set().unstable_features(true);
+        // However the option was set correctly.
         assert_eq!(config.unstable_features(), true);
     }
 
@@ -1017,6 +1010,16 @@ make_backup = false
             Config::from_toml("unstable_features = true", Path::new("./rustfmt.toml")).unwrap();
         assert_eq!(config.was_set().unstable_features(), true);
         assert_eq!(config.unstable_features(), true);
+    }
+
+    #[stable_only_test]
+    #[test]
+    fn test_unstable_from_toml_stable() {
+        let config =
+            Config::from_toml("unstable_features = true", Path::new("./rustfmt.toml")).unwrap();
+        // unstable option's can't be set from `rustfmt.toml`
+        assert_eq!(config.was_set().unstable_features(), false);
+        assert_eq!(config.unstable_features(), false);
     }
 
     #[test]
@@ -1373,29 +1376,56 @@ make_backup = false
             semver::Version::parse(env!("CARGO_PKG_VERSION")).unwrap()
         }
 
-        #[nightly_only_test]
         #[test]
         fn test_required_version_default() {
             let config = Config::default();
+            // The default value is the current rustfmt version so it should
+            // always meet the version requirement
             assert!(config.version_meets_requirement());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_current_required_version() {
-            let toml = format!("required_version=\"{}\"", env!("CARGO_PKG_VERSION"));
+            let version = get_current_version();
+            let toml = format!(r#"required_version="{version}""#);
             let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), version.to_string());
             assert!(config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_current_required_version_stable() {
+            let version = get_current_version();
+            let toml = format!(r#"required_version="{version}""#);
+            let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_above() {
-            let toml = "required_version=\"1000.0.0\"";
+            let toml = r#"required_version="1000.0.0""#;
             let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(&config.required_version(), "1000.0.0");
             assert!(!config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_above_stable() {
+            let toml = r#"required_version="1000.0.0""#;
+            let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
@@ -1404,20 +1434,50 @@ make_backup = false
             let versions = vec!["0.0.0", "0.0.1", "0.1.0"];
 
             for version in versions {
-                let toml = format!("required_version=\"{}\"", version.to_string());
+                let toml = format!(r#"required_version="{version}""#);
                 let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
 
+                // `required_version` is unstable so we can only set it on nightly
+                assert!(config.was_set().required_version());
+                assert_eq!(&config.required_version(), version);
                 assert!(!config.version_meets_requirement());
+            }
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_below_stable() {
+            let versions = vec!["0.0.0", "0.0.1", "0.1.0"];
+
+            for version in versions {
+                let toml = format!(r#"required_version="{version}""#);
+                let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
+                // `required_version` can't be set on stable
+                assert!(!config.was_set().required_version());
             }
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_tilde() {
-            let toml = format!("required_version=\"~{}\"", env!("CARGO_PKG_VERSION"));
+            let version = format!("~{}", get_current_version());
+            let toml = format!(r#"required_version="{version}""#);
             let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), version);
             assert!(config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_tilde_stable() {
+            let version = format!("~{}", get_current_version());
+            let toml = format!(r#"required_version="{version}""#);
+            let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
@@ -1426,33 +1486,79 @@ make_backup = false
             let current_version = get_current_version();
 
             for minor in current_version.minor..0 {
-                let toml = format!(
-                    "required_version=\"^{}.{}.0\"",
+                let version = format!(
+                    "^{}.{}.0\"",
                     current_version.major.to_string(),
                     minor.to_string()
                 );
+                let toml = format!(r#"required_version="{version}"#);
                 let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
 
+                // `required_version` is unstable so we can only set it on nightly
+                assert!(config.was_set().required_version());
+                assert_eq!(config.required_version(), version);
                 assert!(!config.version_meets_requirement());
+            }
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_caret_stable() {
+            let current_version = get_current_version();
+
+            for minor in current_version.minor..0 {
+                let version = format!(
+                    "^{}.{}.0\"",
+                    current_version.major.to_string(),
+                    minor.to_string()
+                );
+                let toml = format!(r#"required_version="{version}"#);
+                let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
+                // `required_version` can't be set on stable
+                assert!(!config.was_set().required_version());
             }
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_greater_than() {
-            let toml = "required_version=\">1.0.0\"";
+            let toml = r#"required_version=">1.0.0""#;
             let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), ">1.0.0");
             assert!(config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_greater_than_stable() {
+            let toml = r#"required_version=">1.0.0""#;
+            let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_less_than() {
-            let toml = "required_version=\"<1.0.0\"";
+            let toml = r#"required_version="<1.0.0""#;
             let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), "<1.0.0");
             assert!(!config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_less_than_stable() {
+            let toml = r#"required_version="<1.0.0""#;
+            let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
@@ -1460,57 +1566,118 @@ make_backup = false
         fn test_required_version_range() {
             let current_version = get_current_version();
 
-            let toml = format!(
-                "required_version=\">={}.0.0, <{}.0.0\"",
-                current_version.major,
-                current_version.major + 1
-            );
+            let version = format!("^{}.{}.0", current_version.major, current_version.major + 1);
+            let toml = format!(r#"required_version="{version}""#,);
             let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), version);
             assert!(config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_range_stable() {
+            let current_version = get_current_version();
+
+            let version = format!("^{}.{}.0", current_version.major, current_version.major + 1);
+            let toml = format!(r#"required_version="{version}""#,);
+            let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_exact_boundary() {
-            let toml = format!("required_version=\"{}\"", get_current_version().to_string());
+            let version = get_current_version();
+            let toml = format!(r#"required_version="{version}""#);
             let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), version.to_string());
             assert!(config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_exact_boundary_stable() {
+            let version = get_current_version();
+            let toml = format!(r#"required_version="{version}""#);
+            let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_pre_release() {
-            let toml = format!(
-                "required_version=\"^{}-alpha\"",
-                get_current_version().to_string()
-            );
+            let version = format!("^{}-alpha", get_current_version());
+            let toml = format!(r#"required_version="{version}""#);
             let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), version);
             assert!(config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_pre_release_stable() {
+            let version = format!("^{}-alpha", get_current_version());
+            let toml = format!(r#"required_version="{version}""#);
+            let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_with_build_metadata() {
-            let toml = format!(
-                "required_version=\"{}+build.1\"",
-                get_current_version().to_string()
-            );
+            let version = format!("{}+build.1", get_current_version());
+            let toml = format!(r#"required_version="{version}""#);
 
             let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), version);
             assert!(config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_with_build_metadata_stable() {
+            let version = format!("{}+build.1", get_current_version());
+            let toml = format!(r#"required_version="{version}""#);
+
+            let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_invalid_specification() {
-            let toml = "required_version=\"not.a.version\"";
+            let toml = r#"required_version="not.a.version""#;
             let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
 
-            assert!(!config.version_meets_requirement())
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), "not.a.version");
+            assert!(!config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_invalid_specification_stable() {
+            let toml = r#"required_version="not.a.version""#;
+            let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
@@ -1518,62 +1685,145 @@ make_backup = false
         fn test_required_version_complex_range() {
             let current_version = get_current_version();
 
-            let toml = format!(
-                "required_version=\">={}.0.0, <{}.0.0, ~{}.{}.0\"",
+            let version = format!(
+                ">={}.0.0, <{}.0.0, ~{}.{}.0",
                 current_version.major,
                 current_version.major + 1,
                 current_version.major,
                 current_version.minor
             );
+            let toml = format!(r#"required_version="{version}""#);
             let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), version);
             assert!(config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_complex_range_stable() {
+            let current_version = get_current_version();
+
+            let version = format!(
+                ">={}.0.0, <{}.0.0, ~{}.{}.0",
+                current_version.major,
+                current_version.major + 1,
+                current_version.major,
+                current_version.minor
+            );
+            let toml = format!(r#"required_version="{version}""#);
+            let config = Config::from_toml(&toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_wildcard_major() {
-            let toml = "required_version=\"1.x\"";
+            let toml = r#"required_version="1.x""#;
             let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), "1.x");
             assert!(config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_wildcard_major_stable() {
+            let toml = r#"required_version="1.x""#;
+            let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_wildcard_any() {
-            let toml = "required_version=\"*\"";
+            let toml = r#"required_version="*""#;
             let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), "*");
             assert!(config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_wildcard_any_stable() {
+            let toml = r#"required_version="*""#;
+            let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_major_version_zero() {
-            let toml = "required_version=\"0.1.0\"";
+            let toml = r#"required_version="0.1.0""#;
             let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), "0.1.0");
             assert!(!config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_major_version_zero_stable() {
+            let toml = r#"required_version="0.1.0""#;
+            let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_future_major_version() {
-            let toml = "required_version=\"3.0.0\"";
+            let toml = r#"required_version="3.0.0""#;
             let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), "3.0.0");
             assert!(!config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_future_major_version_stable() {
+            let toml = r#"required_version="3.0.0""#;
+            let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
 
         #[nightly_only_test]
         #[test]
         fn test_required_version_fail_different_operator() {
             // != is not supported
-            let toml = "required_version=\"!=1.0.0\"";
+            let toml = r#"required_version="!=1.0.0""#;
             let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
 
+            // `required_version` is unstable so we can only set it on nightly
+            assert!(config.was_set().required_version());
+            assert_eq!(config.required_version(), "!=1.0.0");
             assert!(!config.version_meets_requirement());
+        }
+
+        #[stable_only_test]
+        #[test]
+        fn test_required_version_fail_different_operator_stable() {
+            // != is not supported
+            let toml = r#"required_version="!=1.0.0""#;
+            let config = Config::from_toml(toml, Path::new("./rustfmt.toml")).unwrap();
+            // `required_version` can't be set on stable
+            assert!(!config.was_set().required_version());
         }
     }
 
