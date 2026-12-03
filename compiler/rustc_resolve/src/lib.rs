@@ -692,6 +692,14 @@ impl<'ra> Resolutions<'ra> {
     }
 }
 
+/// A trait available in a module.
+struct ModuleTrait<'ra> {
+    name: Symbol,
+    decl: Decl<'ra>,
+    module: Option<Module<'ra>>,
+    lint_ambiguous: bool,
+}
+
 /// One node in the tree of modules.
 ///
 /// Note that a "module" in resolve is broader than a `mod` that you declare in Rust code. It may be one of these:
@@ -726,13 +734,8 @@ struct ModuleData<'ra> {
 
     /// Used to memoize the traits in this module for faster searches through all traits in scope.
     ///
-    ///  Redirected trait declarations can select different traits in each edition.
-    traits: CmRefCell<
-        FxHashMap<
-            Edition,
-            Box<[(Symbol, Decl<'ra>, Option<Module<'ra>>, bool /* lint ambiguous */)]>,
-        >,
-    >,
+    /// Redirected trait declarations can select different traits in each edition.
+    traits: CmRefCell<SmallVec<[(Edition, Box<[ModuleTrait<'ra>]>); 1]>>,
 
     /// Span of the module itself. Used for error reporting.
     span: Span,
@@ -790,7 +793,7 @@ impl<'ra> ModuleData<'ra> {
             no_implicit_prelude,
             glob_importers: CmRefCell::new(Vec::new()),
             globs: CmRefCell::new(Vec::new()),
-            traits: CmRefCell::new(FxHashMap::default()),
+            traits: CmRefCell::new(SmallVec::new()),
             span,
             expansion,
             self_decl,
@@ -881,42 +884,45 @@ impl<'ra> Module<'ra> {
         }
     }
 
-    /// This modifies `self` in place. The traits will be stored in `self.traits`.
-    fn ensure_traits<'tcx>(self, resolver: &Resolver<'ra, 'tcx>, redirect_span: Span) {
+    /// This modifies `self` in place. Returns the index in `self.traits` for
+    /// the span's edition.
+    fn ensure_traits<'tcx>(self, resolver: &Resolver<'ra, 'tcx>, redirect_span: Span) -> usize {
         let edition = redirect_span.edition();
         let mut traits = self.traits.borrow_mut_checked(resolver);
-        traits.entry(edition).or_insert_with(|| {
-            let mut collected_traits = Vec::new();
-            self.for_each_child_redir(resolver, redirect_span, |r, ident, _, ns, mut decl| {
-                if ns != TypeNS {
-                    return;
-                }
+        if let Some(edition_index) = traits.iter().position(|(cached, _)| *cached == edition) {
+            return edition_index;
+        }
+        let mut collected_traits = Vec::new();
+        self.for_each_child_redir(resolver, redirect_span, |r, ident, _, ns, mut decl| {
+            if ns != TypeNS {
+                return;
+            }
 
-                let ambiguous = decl.is_ambiguity_recursive();
-                let mut try_record_trait = |decl: Decl<'ra>| {
-                    if let Res::Def(DefKind::Trait | DefKind::TraitAlias, def_id) = decl.res() {
-                        collected_traits.push((
-                            ident.name,
-                            decl,
-                            r.as_ref().get_module(def_id),
-                            ambiguous,
-                        ));
-                        true
-                    } else {
-                        false
-                    }
-                };
-                // Try to record at least one trait if the decl is ambiguous, such that we can
-                // report the `ambiguous_glob_imported_traits` lint. Otherwise we would report an
-                // error that the trait is not found.
-                while !try_record_trait(decl)
-                    && let Some((_, ambig_decl)) = decl.descent_to_ambiguity()
-                {
-                    decl = ambig_decl;
+            let ambiguous = decl.is_ambiguity_recursive();
+            let mut try_record_trait = |decl: Decl<'ra>| {
+                if let Res::Def(DefKind::Trait | DefKind::TraitAlias, def_id) = decl.res() {
+                    collected_traits.push(ModuleTrait {
+                        name: ident.name,
+                        decl,
+                        module: r.as_ref().get_module(def_id),
+                        lint_ambiguous: ambiguous,
+                    });
+                    true
+                } else {
+                    false
                 }
-            });
-            collected_traits.into_boxed_slice()
+            };
+            // Try to record at least one trait if the decl is ambiguous, such that we can
+            // report the `ambiguous_glob_imported_traits` lint. Otherwise we would report an
+            // error that the trait is not found.
+            while !try_record_trait(decl)
+                && let Some((_, ambig_decl)) = decl.descent_to_ambiguity()
+            {
+                decl = ambig_decl;
+            }
         });
+        traits.push((edition, collected_traits.into_boxed_slice()));
+        traits.len() - 1
     }
 
     // `self` resolves to the first module ancestor that `is_normal`.
@@ -2240,14 +2246,19 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         assoc_item: Option<(Symbol, Namespace)>,
         found_traits: &mut Vec<TraitCandidate<'tcx>>,
     ) {
-        module.ensure_traits(self, redirect_span);
+        let edition_index = module.ensure_traits(self, redirect_span);
         let traits = module.traits.borrow(self);
-        let traits = traits.get(&redirect_span.edition()).unwrap();
-        for &(trait_name, trait_binding, trait_module, lint_ambiguous) in traits.iter() {
-            if self.trait_may_have_item(trait_module, assoc_item) {
-                let def_id = trait_binding.res().def_id();
-                let import_ids = self.find_transitive_imports(&trait_binding.kind, trait_name);
-                found_traits.push(TraitCandidate { def_id, import_ids, lint_ambiguous });
+        let traits = &traits[edition_index].1;
+        for module_trait in traits.iter() {
+            if self.trait_may_have_item(module_trait.module, assoc_item) {
+                let def_id = module_trait.decl.res().def_id();
+                let import_ids =
+                    self.find_transitive_imports(&module_trait.decl.kind, module_trait.name);
+                found_traits.push(TraitCandidate {
+                    def_id,
+                    import_ids,
+                    lint_ambiguous: module_trait.lint_ambiguous,
+                });
             }
         }
     }
