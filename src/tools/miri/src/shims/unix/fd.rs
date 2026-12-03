@@ -258,7 +258,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
     declare_shim! {
         name: fcntl,
-        sig_variadic: extern "C" fn(i32, i32, ...) -> i32,
+        sig: extern "C" fn(i32, i32, ...) -> i32,
     }
     fn fcntl(
         &mut self,
