@@ -1614,11 +1614,10 @@ pub fn needs_drop_components_with_async<'tcx>(
     }
 }
 
-/// Does the equivalent of
-/// ```ignore (illustrative)
-/// let v = self.iter().map(|p| p.fold_with(folder)).collect::<SmallVec<[_; 8]>>();
-/// folder.tcx().intern_*(&v)
-/// ```
+/// Folds `list` and interns the result if it is different to `list`.
+///
+/// This function is performance-sensitive, being both hot and instantiated many times. Modify it
+/// with care.
 pub fn fold_list<'tcx, F, L, T>(
     list: L,
     folder: &mut F,
@@ -1630,31 +1629,27 @@ where
     T: TypeFoldable<TyCtxt<'tcx>> + PartialEq + Copy,
 {
     let slice = list.as_ref();
-    let mut iter = slice.iter().copied();
-    // Look for the first element that changed
-    match iter.by_ref().enumerate().find_map(|(i, t)| {
+    for (i, &t) in slice.iter().enumerate() {
         let new_t = t.fold_with(folder);
-        if new_t != t { Some((i, new_t)) } else { None }
-    }) {
-        Some((i, new_t)) => {
-            // An element changed, prepare to intern the resulting list
-            let mut new_list = SmallVec::<[_; 8]>::with_capacity(slice.len());
-            new_list.extend_from_slice(&slice[..i]);
-            new_list.push(new_t);
-            for t in iter {
-                new_list.push(t.fold_with(folder))
+        if new_t != t {
+            // An element changed. Copy all elements to `vec`, overwrite the first changed element
+            // (at index `i`) with `new_t`, and fold the remaining elements in place.
+            let mut vec = SmallVec::<[_; 8]>::from_slice(slice);
+            vec[i] = new_t;
+            for t in vec[i + 1..].iter_mut() {
+                *t = t.fold_with(folder);
             }
-            intern(folder.cx(), &new_list)
+            return intern(folder.cx(), &vec);
         }
-        None => list,
     }
+
+    // No elements changed. Return the original list.
+    list
 }
 
-/// Does the equivalent of
-/// ```ignore (illustrative)
-/// let v = self.iter().map(|p| p.try_fold_with(folder)).collect::<SmallVec<[_; 8]>>();
-/// folder.tcx().intern_*(&v)
-/// ```
+/// Folds `list` and interns the result if it is different to `list`.
+///
+/// This function is performance-sensitive, though less so than `fold_list`.
 pub fn try_fold_list<'tcx, F, L, T>(
     list: L,
     folder: &mut F,
@@ -1666,27 +1661,22 @@ where
     T: TypeFoldable<TyCtxt<'tcx>> + PartialEq + Copy,
 {
     let slice = list.as_ref();
-    let mut iter = slice.iter().copied();
-    // Look for the first element that changed
-    match iter.by_ref().enumerate().find_map(|(i, t)| match t.try_fold_with(folder) {
-        Ok(new_t) if new_t == t => None,
-        new_t => Some((i, new_t)),
-    }) {
-        Some((i, Ok(new_t))) => {
-            // An element changed, prepare to intern the resulting list
-            let mut new_list = SmallVec::<[_; 8]>::with_capacity(slice.len());
-            new_list.extend_from_slice(&slice[..i]);
-            new_list.push(new_t);
-            for t in iter {
-                new_list.push(t.try_fold_with(folder)?)
+    for (i, &t) in slice.iter().enumerate() {
+        let new_t = t.try_fold_with(folder)?;
+        if new_t != t {
+            // An element changed. Copy all elements to `vec`, overwrite the first changed element
+            // (at index `i`) with `new_t`, and fold the remaining elements in place.
+            let mut vec = SmallVec::<[_; 8]>::from_slice(slice);
+            vec[i] = new_t;
+            for t in vec[i + 1..].iter_mut() {
+                *t = t.try_fold_with(folder)?;
             }
-            Ok(intern(folder.cx(), &new_list))
+            return Ok(intern(folder.cx(), &vec));
         }
-        Some((_, Err(err))) => {
-            return Err(err);
-        }
-        None => Ok(list),
     }
+
+    // No elements changed. Return the original list.
+    Ok(list)
 }
 
 #[derive(Copy, Clone, Debug, StableHash, TyEncodable, TyDecodable)]
