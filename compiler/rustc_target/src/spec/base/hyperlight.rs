@@ -14,6 +14,6 @@ pub(crate) fn opts() -> TargetOptions {
         relocation_model: RelocModel::Pic,
         position_independent_executables: true,
         static_position_independent_executables: true,
-        ..Default::default()
+        ..
     }
 }

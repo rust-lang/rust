@@ -41,7 +41,7 @@ pub trait CodegenBackend {
         (
             Default::default(),
             TargetConfig {
-                internal_target_features: Default::default(),
+                rust_target_features: Default::default(),
                 // `true` is used as a default so backends need to acknowledge when they do not
                 // support the float types, rather than accidentally quietly skipping all tests.
                 has_reliable_f16: true,
@@ -113,9 +113,10 @@ pub trait CodegenBackend {
         ongoing_codegen: Box<dyn Any>,
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
-        outputs: &OutputFilenames,
         crate_info: &CrateInfo,
     ) -> CompiledModules;
+
+    fn post_codegen_metrics(&self, _sess: &Session, _outputs: &OutputFilenames) {}
 
     /// This is called on the returned [`CompiledModules`] from [`join_codegen`](Self::join_codegen).
     fn link(

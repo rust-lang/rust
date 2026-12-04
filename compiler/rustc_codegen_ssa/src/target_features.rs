@@ -152,7 +152,7 @@ pub(crate) fn from_target_feature_attr(
 /// Computes the set of target features used in a function for the purposes of
 /// inline assembly.
 fn asm_target_features(tcx: TyCtxt<'_>, did: DefId) -> &FxIndexSet<Symbol> {
-    let mut target_features = tcx.sess.internal_target_features.clone();
+    let mut target_features = tcx.sess.rust_target_features.clone();
     if tcx.def_kind(did).has_codegen_attrs() {
         let attrs = tcx.codegen_fn_attrs(did);
         target_features.extend(attrs.target_features.iter().map(|feature| feature.name));
@@ -211,7 +211,7 @@ fn parse_rust_feature_list<'a>(
             }
 
             let features_map =
-                features_map.get_or_insert_with(|| target.rust_target_features_map());
+                features_map.get_or_insert_with(|| target.existing_rust_target_features_map());
 
             if !features_map.contains_key(&base_feature) {
                 callback(base_feature, None, true);
@@ -227,7 +227,7 @@ fn parse_rust_feature_list<'a>(
             }
 
             let features_map =
-                features_map.get_or_insert_with(|| target.rust_target_features_map());
+                features_map.get_or_insert_with(|| target.existing_rust_target_features_map());
 
             if !features_map.contains_key(&base_feature) {
                 callback(base_feature, None, false);
@@ -240,7 +240,7 @@ fn parse_rust_feature_list<'a>(
 
             let inverse_implied_features = inverse_implied_features.get_or_insert_with(|| {
                 let mut set: FxHashMap<&str, FxHashSet<&str>> = FxHashMap::default();
-                for (f, _, is) in target.rust_target_features() {
+                for (f, _, is) in target.existing_rust_target_features() {
                     for i in is.iter() {
                         set.entry(i).or_default().insert(f);
                     }
@@ -269,30 +269,30 @@ fn parse_rust_feature_list<'a>(
 }
 
 /// Utility function for a codegen backend to compute the set of all actually enabled Rust target
-/// features (which will be stored in `sess.internal_target_features`).
+/// features (which will be stored in `sess.rust_target_features`).
 ///
 /// `to_backend_features` converts a Rust feature name into a list of backend feature names; this is
 /// used for diagnostic purposes only.
 ///
 /// `target_base_has_feature` should check whether the given feature (a Rust feature name!) is
-/// enabled in the "base" target machine, i.e., without applying
-/// `-Ctarget-feature`/`-Zllvm-target-feature`. Note that LLVM may consider features to be implied
-/// that we do not and vice-versa. We want `cfg` to be entirely consistent with Rust feature
-/// implications, and thus only consult LLVM to expand the target CPU to target features.
+/// enabled in the "base" target machine, i.e., without applying `-Ctarget-feature` (this is what
+/// `base_llvm_features` computes). Note that LLVM may consider features to be implied that we do
+/// not and vice-versa. We want `cfg` to be entirely consistent with Rust feature implications, and
+/// thus only consult LLVM to expand the target CPU to target features.
 ///
 /// We do not have to worry about RUSTC_SPECIFIC_FEATURES here, those are handled elsewhere.
-pub fn internal_target_features<'a, const N: usize>(
+pub fn rust_target_features<'a, const N: usize>(
     sess: &EarlySession,
     to_backend_features: impl Fn(&'a str) -> SmallVec<[&'a str; N]>,
     mut target_base_has_feature: impl FnMut(&str) -> bool,
 ) -> UnordSet<Symbol> {
-    let features_map = sess.target.rust_target_features_map();
+    let features_map = sess.target.existing_rust_target_features_map();
 
     // Compute which of the known target features are enabled in the 'base' target machine: for
     // every Rust target feature, ask the backend if it is enabled.
     let mut features: UnordSet<Symbol> = sess
         .target
-        .rust_target_features()
+        .existing_rust_target_features()
         .iter()
         .filter(|(feature, _, _)| target_base_has_feature(feature))
         .flat_map(|(base_feature, _, _)| {
@@ -326,7 +326,7 @@ pub fn internal_target_features<'a, const N: usize>(
                     // This is definitely not a valid Rust feature name. We do not add it to
                     // `features`. Maybe it is a backend feature name? If so, give a better error
                     // message.
-                    let rust_feature = sess.target.rust_target_features().iter().find_map(
+                    let rust_feature = sess.target.existing_rust_target_features().iter().find_map(
                         |&(rust_feature, _, _)| {
                             let backend_features = to_backend_features(rust_feature);
                             if backend_features.contains(&base_feature)
@@ -442,15 +442,10 @@ pub fn target_spec_to_backend_features<'a>(
     sess: &'a EarlySession,
     mut extend_backend_features: impl FnMut(&'a str, /* enable */ bool),
 ) {
-    // This check handles SM versions that defaults (by LLVM) to unsupported (by Rust) PTX ISA versions.
-    // sm_70, sm_72 and sm_75 defaults to PTX ISA versions with major version 6, while sm_80 default to 7.0
-    if sess.target.arch == Arch::Nvptx64
-        && matches!(
-            sess.opts.cg.target_cpu.as_deref(),
-            None | Some("sm_70") | Some("sm_72") | Some("sm_75")
-        )
-    {
-        extend_backend_features("ptx70", true);
+    let cpu = sess.opts.cg.target_cpu.as_deref().unwrap_or(&sess.target.cpu);
+
+    for &feature in sess.target.additional_features_for_cpu(cpu) {
+        extend_backend_features(feature, true);
     }
 
     // Compute implied features
@@ -463,7 +458,7 @@ pub fn target_spec_to_backend_features<'a>(
         },
         |base_feature, new_features, enable| {
             // FIXME emit an error for unknown features in the target spec like
-            // internal_target_features would for -Ctarget-feature.
+            // rust_target_features would for -Ctarget-feature.
             let new_features =
                 new_features.unwrap_or_else(|| FxHashSet::from_iter(std::iter::once(base_feature)));
             for new_feature in UnordSet::from(new_features).to_sorted_stable_ord().iter() {
@@ -486,7 +481,7 @@ pub fn flag_to_backend_features<'a>(
         &sess.opts.cg.target_feature,
         /* err_callback */
         |_feature| {
-            // Errors are already emitted in `internal_target_features`; avoid duplicates.
+            // Errors are already emitted in `rust_target_features`; avoid duplicates.
         },
         |base_feature, new_features, enable| {
             // Forward unknown features to the backend as that's what we have always done.
@@ -572,7 +567,7 @@ pub(crate) fn provide(providers: &mut Providers) {
             } else {
                 tcx.sess
                     .target
-                    .rust_target_features()
+                    .existing_rust_target_features()
                     .iter()
                     .map(|(feat, stab, _)| (feat.to_string(), *stab))
                     .collect()
@@ -583,7 +578,7 @@ pub(crate) fn provide(providers: &mut Providers) {
                 // We can't handle implication when we are mixing all targets.
                 return vec![feature];
             }
-            let features_map = tcx.sess.target.rust_target_features_map();
+            let features_map = tcx.sess.target.existing_rust_target_features_map();
             let feature = feature.as_str();
             UnordSet::from(tcx.sess.target.implied_target_features(feature, &features_map))
                 .into_sorted_stable_ord()

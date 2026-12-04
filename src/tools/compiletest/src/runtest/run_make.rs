@@ -5,7 +5,7 @@ use std::{env, fs, iter};
 use build_helper::fs::{ignore_not_found, recursive_remove};
 use camino::{Utf8Path, Utf8PathBuf};
 
-use super::{ProcRes, TestCx, disable_error_reporting};
+use super::{ProcRes, TestCx};
 use crate::common::TestSuite;
 use crate::util::{copy_dir_all, dylib_env_var};
 
@@ -352,7 +352,7 @@ impl TestCx<'_> {
             }
         }
 
-        let proc = disable_error_reporting(|| cmd.spawn().expect("failed to spawn `rmake`"));
+        let proc = cmd.spawn().expect("failed to spawn `rmake`");
         let (Output { stdout, stderr, status }, truncated) = self.read2_abbreviated(proc);
         let stdout = String::from_utf8_lossy(&stdout).into_owned();
         let stderr = String::from_utf8_lossy(&stderr).into_owned();

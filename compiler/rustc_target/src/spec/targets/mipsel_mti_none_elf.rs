@@ -1,8 +1,8 @@
 use rustc_abi::Endian;
 
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, LlvmAbi, PanicStrategy, RelocModel, Target, TargetMetadata,
-    TargetOptions, cvs,
+    Arch, Cc, LinkerFlavor, Lld, LlvmAbi, PanicStrategy, RelocModel, StdSupport, Target,
+    TargetMetadata, TargetOptions, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -13,7 +13,8 @@ pub(crate) fn target() -> Target {
             description: Some("MIPS32r2 LE Baremetal Softfloat".into()),
             tier: Some(3),
             host_tools: Some(false),
-            std: None, // ?
+            std: None,                                     // ?
+            standard_library_support: StdSupport::empty(), // ?
         },
         pointer_width: 32,
         arch: Arch::Mips,
@@ -36,7 +37,7 @@ pub(crate) fn target() -> Target {
             emit_debug_gdb_scripts: false,
             eh_frame_header: false,
             singlethread: true,
-            ..Default::default()
+            ..
         },
     }
 }

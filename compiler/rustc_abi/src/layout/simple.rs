@@ -93,7 +93,7 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
     pub fn scalar_pair<C: HasDataLayout>(cx: &C, a: Scalar, b: Scalar) -> Self {
         let dl = cx.data_layout();
         let b_align = b.default_align(dl);
-        let align = a.default_align(dl).max(b_align).max(dl.aggregate_align);
+        let align = a.default_align(dl).max(b_align);
         let b_offset = a.size(dl).align_to(b_align);
         let size = (b_offset + b.size(dl)).align_to(align);
 

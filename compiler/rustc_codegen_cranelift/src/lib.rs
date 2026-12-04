@@ -43,7 +43,7 @@ use rustc_codegen_ssa::{CompiledModules, CrateInfo, TargetConfig, back};
 use rustc_data_structures::unord::UnordSet;
 use rustc_log::tracing::info;
 use rustc_middle::dep_graph::IncrCompSession;
-use rustc_session::config::{NATIVE_CPU, OutputFilenames};
+use rustc_session::config::NATIVE_CPU;
 use rustc_session::{CodegenBackendInit, EarlySession, Session};
 use rustc_span::{Symbol, sym};
 use rustc_target::spec::{Arch, CfgAbi, Env, Os};
@@ -154,7 +154,7 @@ impl CodegenBackend for CraneliftCodegenBackend {
         }
 
         let init = CodegenBackendInit {
-            global_backend_features: vec![],
+            backend_target_features: vec![],
             replaced_rustc_intrinsics: vec![],
             fallback_rustc_intrinsics: vec![sym::type_id_eq],
             thin_lto_supported: false,
@@ -190,7 +190,7 @@ impl CodegenBackend for CraneliftCodegenBackend {
         let has_reliable_f128_math = has_reliable_f16_f128 && sess.target.env == Env::Gnu;
 
         let config = TargetConfig {
-            internal_target_features: UnordSet::from_iter(target_features),
+            rust_target_features: UnordSet::from_iter(target_features),
             // `rustc_codegen_cranelift` polyfills functionality not yet
             // available in Cranelift.
             has_reliable_f16: has_reliable_f16_f128,
@@ -240,7 +240,6 @@ impl CodegenBackend for CraneliftCodegenBackend {
         ongoing_codegen: Box<dyn Any>,
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
-        _outputs: &OutputFilenames,
         crate_info: &CrateInfo,
     ) -> CompiledModules {
         ongoing_codegen

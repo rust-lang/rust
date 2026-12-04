@@ -1121,6 +1121,7 @@ fn should_reborrow_from_env_of_parent_coroutine_closure(
 
 /// Truncate the capture so that the place being borrowed is in accordance with RFC 1240,
 /// which states that it's unsafe to take a reference into a struct marked `repr(packed)`.
+#[must_use]
 fn restrict_repr_packed_field_ref_capture(
     mut place: Place,
     capture_info: &mut CaptureInfo,
@@ -1293,6 +1294,7 @@ impl<'db> euv::Delegate<'db> for InferBorrowKind {
 
 /// Rust doesn't permit moving fields out of a type that implements drop
 #[instrument(skip(fcx), ret, level = "debug")]
+#[must_use]
 fn restrict_precision_for_drop_types<'db>(
     fcx: &mut InferenceContext<'db>,
     mut place: Place,
@@ -1319,25 +1321,15 @@ fn restrict_precision_for_drop_types<'db>(
 /// - No projections are applied to raw pointers, since these require unsafe blocks. We capture
 ///   them completely.
 /// - No projections are applied on top of Union ADTs, since these require unsafe blocks.
+#[must_use]
 fn restrict_precision_for_unsafe(mut place: Place, capture_info: &mut CaptureInfo) -> Place {
-    if place.base_ty.as_ref().is_raw_ptr() {
-        truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, 0);
-    }
+    for i in 0..place.projections.len() {
+        let ty_before_projection = place.ty_before_projection(i);
 
-    if place.base_ty.as_ref().is_union() {
-        truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, 0);
-    }
-
-    for (i, proj) in place.projections.iter().enumerate() {
-        if proj.ty.as_ref().is_raw_ptr() {
-            // Don't apply any projections on top of a raw ptr.
-            truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, i + 1);
-            break;
-        }
-
-        if proj.ty.as_ref().is_union() {
-            // Don't capture precise fields of a union.
-            truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, i + 1);
+        // Don't apply deref projections on top of a raw ptr,
+        // and don't capture precise fields of a union.
+        if ty_before_projection.is_raw_ptr() || ty_before_projection.is_union() {
+            truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, i);
             break;
         }
     }
@@ -1351,6 +1343,7 @@ fn restrict_precision_for_unsafe(mut place: Place, capture_info: &mut CaptureInf
 ///
 /// Returns the truncated place and updated capture mode.
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn restrict_capture_precision(place: Place, capture_info: &mut CaptureInfo) -> Place {
     let mut place = restrict_precision_for_unsafe(place, capture_info);
 
@@ -1359,17 +1352,14 @@ fn restrict_capture_precision(place: Place, capture_info: &mut CaptureInfo) -> P
         return place;
     }
 
-    for (i, proj) in place.projections.iter().enumerate() {
-        match proj.kind {
-            ProjectionKind::Index | ProjectionKind::Subslice => {
-                // Arrays are completely captured, so we drop Index and Subslice projections
-                truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, i);
-                return place;
-            }
-            ProjectionKind::Deref => {}
-            ProjectionKind::Field { .. } => {}
-            ProjectionKind::UnwrapUnsafeBinder => {}
-        }
+    // Arrays are completely captured, so we drop Index and Subslice projections
+    let first_index_or_subslice = place
+        .projections
+        .iter()
+        .position(|p| matches!(p.kind, ProjectionKind::Index | ProjectionKind::Subslice));
+
+    if let Some(i) = first_index_or_subslice {
+        truncate_place_to_len_and_update_capture_kind(&mut place, capture_info, i)
     }
 
     place
@@ -1377,6 +1367,7 @@ fn restrict_capture_precision(place: Place, capture_info: &mut CaptureInfo) -> P
 
 /// Truncate deref of any reference.
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn adjust_for_move_closure(mut place: Place, capture_info: &mut CaptureInfo) -> Place {
     let first_deref = place.projections.iter().position(|proj| proj.kind == ProjectionKind::Deref);
 
@@ -1391,6 +1382,7 @@ fn adjust_for_move_closure(mut place: Place, capture_info: &mut CaptureInfo) -> 
 /// Adjust closure capture just that if taking ownership of data, only move data
 /// from enclosing stack frame.
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn adjust_for_non_move_closure(mut place: Place, capture_info: &mut CaptureInfo) -> Place {
     let contains_deref =
         place.projections.iter().position(|proj| proj.kind == ProjectionKind::Deref);
@@ -1541,6 +1533,7 @@ fn determine_place_ancestry_relation(place_a: &Place, place_b: &Place) -> PlaceA
 /// }
 /// ```
 #[instrument(ret, level = "debug")]
+#[must_use]
 fn truncate_capture_for_optimization(mut place: Place, info: &mut CaptureInfo) -> Place {
     let is_shared_ref = |ty: Ty<'_>| matches!(ty.kind(), TyKind::Ref(.., Mutability::Not));
 

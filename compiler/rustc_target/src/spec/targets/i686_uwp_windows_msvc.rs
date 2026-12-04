@@ -1,4 +1,4 @@
-use crate::spec::{Arch, RustcAbi, Target, TargetMetadata, base};
+use crate::spec::{Arch, RustcAbi, StdSupport, Target, TargetMetadata, base};
 
 pub(crate) fn target() -> Target {
     let mut base = base::windows_uwp_msvc::opts();
@@ -12,7 +12,8 @@ pub(crate) fn target() -> Target {
             description: None,
             tier: Some(3),
             host_tools: Some(false),
-            std: None, // ?
+            std: None,                                     // ?
+            standard_library_support: StdSupport::empty(), // ?
         },
         pointer_width: 32,
         data_layout: "e-m:x-p:32:32-p270:32:32-p271:32:32-p272:64:64-\

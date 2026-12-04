@@ -108,7 +108,6 @@ pub(crate) fn codegen_inline_asm_terminator<'tcx>(
                 match scalar {
                     ConstScalar::Int(int) => {
                         let value = rustc_codegen_ssa::common::asm_const_to_str(
-                            fx.tcx,
                             span,
                             int,
                             fx.layout_of(ty),
@@ -457,7 +456,7 @@ impl<'tcx> InlineAssemblyGenerator<'_, 'tcx> {
         let abi_clobber = InlineAsmClobberAbi::parse(
             self.arch,
             &self.tcx.sess.target,
-            &self.tcx.sess.internal_target_features,
+            &self.tcx.sess.rust_target_features,
             sym::C,
         )
         .unwrap()
