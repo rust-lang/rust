@@ -999,16 +999,18 @@ fn infringing_fields_error<'tcx>(
             }
         }
     }
-    let mut notes = Vec::new();
-    for ((ty, error_predicate), spans) in errors {
-        let span: MultiSpan = spans.into();
-        notes.push(diagnostics::ImplForTyRequires {
-            span,
-            error_predicate,
-            trait_name: trait_name.clone(),
-            ty,
-        });
-    }
+    let notes: Vec<_> = errors
+        .into_iter()
+        .map(|((ty, error_predicate), spans)| {
+            let span: MultiSpan = spans.into();
+            diagnostics::ImplForTyRequires {
+                span,
+                error_predicate,
+                trait_name: trait_name.clone(),
+                ty,
+            }
+        })
+        .collect();
 
     let mut err = tcx.dcx().create_err(diagnostics::TraitCannotImplForTy {
         span: impl_span,

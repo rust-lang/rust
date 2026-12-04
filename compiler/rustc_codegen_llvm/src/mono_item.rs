@@ -195,10 +195,8 @@ impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
             let mut start_bx = Builder::build(self, start_llbb);
 
             let num_params = llvm::count_params(alias_lldecl);
-            let mut args = Vec::with_capacity(num_params as usize);
-            for index in 0..num_params {
-                args.push(llvm::get_param(alias_lldecl, index));
-            }
+            let args: Vec<_> =
+                (0..num_params).map(|index| llvm::get_param(alias_lldecl, index)).collect();
 
             // For an indirect return, the alias's own first parameter is the
             // caller-provided return slot: forward it to the aliasee as such.

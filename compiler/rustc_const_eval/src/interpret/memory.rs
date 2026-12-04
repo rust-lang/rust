@@ -1187,12 +1187,13 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         let leaked: Vec<_> = self.memory.alloc_map.filter_map_collect(|&id, &(kind, _)| {
             if kind.may_leak() || reachable.contains(&id) { None } else { Some(id) }
         });
-        let mut result = Vec::new();
-        for &id in leaked.iter() {
-            let (kind, alloc) = self.memory.alloc_map.remove(&id).unwrap();
-            result.push((id, kind, alloc));
-        }
-        result
+        leaked
+            .iter()
+            .map(|&id| {
+                let (kind, alloc) = self.memory.alloc_map.remove(&id).unwrap();
+                (id, kind, alloc)
+            })
+            .collect()
     }
 
     /// Runs the closure in "ghost" mode, which means the machine's memory read hooks will be
