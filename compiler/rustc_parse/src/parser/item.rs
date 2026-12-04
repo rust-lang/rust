@@ -2703,10 +2703,28 @@ impl<'a> Parser<'a> {
         let vstr = pprust::vis_to_string(vis);
         let vstr = vstr.trim_end();
         if macro_rules {
-            self.dcx().emit_err(diagnostics::MacroRulesVisibility { span: vis.span, vis: vstr });
+            let mut err = self.dcx().create_err(diagnostics::DisallowedVisibility {
+                span: vis.span,
+                vis: vstr,
+                subject: "macro_rules invocation",
+                suggest_removal: None,
+            });
+            err.span_suggestion_verbose(
+                vis.span,
+                "try exporting the macro",
+                "#[macro_export]",
+                Applicability::MaybeIncorrect,
+            );
+            err.emit();
         } else {
-            self.dcx()
-                .emit_err(diagnostics::MacroInvocationVisibility { span: vis.span, vis: vstr });
+            let mut err = self.dcx().create_err(diagnostics::DisallowedVisibility {
+                span: vis.span,
+                vis: vstr,
+                subject: "macro invocation",
+                suggest_removal: Some(vis.span),
+            });
+            err.help(format!("try adjusting the macro to put `{}` inside the invocation", vstr));
+            err.emit();
         }
     }
 
