@@ -31,6 +31,16 @@ fn main() {
 
     new_err.push(0);
 
+    let mut assign_err: Vec<u32>;
+    assign_err = Vec::new();
+    //~^ vec_init_then_push
+
+    assign_err.push(1);
+    assign_err.push(2);
+    assign_err.push(3);
+    assign_err.push(4);
+    assign_err[0] = 5;
+
     let mut vec = Vec::new();
     // control flow at block final expression
     if true {
