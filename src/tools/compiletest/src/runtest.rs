@@ -142,7 +142,11 @@ pub(crate) fn run(
     cx.create_stamp();
 }
 
-pub(crate) fn compute_stamp_hash(config: &Config, variant: &TestVariant) -> String {
+pub(crate) fn compute_stamp_hash(
+    config: &Config,
+    file: &Utf8Path,
+    variant: &TestVariant,
+) -> String {
     let mut hash = DefaultHasher::new();
     config.stage_id.hash(&mut hash);
     config.run.hash(&mut hash);
@@ -172,6 +176,7 @@ pub(crate) fn compute_stamp_hash(config: &Config, variant: &TestVariant) -> Stri
 
     if config.mode == TestMode::Ui {
         config.force_pass_mode.hash(&mut hash);
+        config.skip_output_checks(file, variant.revision()).hash(&mut hash);
     }
 
     format!("{:x}", hash.finish())
@@ -3114,7 +3119,11 @@ impl<'test> TestCx<'test> {
     fn create_stamp(&self) {
         let stamp_file_path =
             discovery::stamp_file_path(&self.config, self.testpaths, self.variant);
-        fs::write(&stamp_file_path, compute_stamp_hash(&self.config, self.variant)).unwrap();
+        fs::write(
+            &stamp_file_path,
+            compute_stamp_hash(self.config, &self.testpaths.file, self.variant),
+        )
+        .unwrap();
     }
 
     fn init_incremental_test(&self) {
