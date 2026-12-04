@@ -8,5 +8,5 @@ fn main() {
     let g: fn() = f;
 
     let _ = f.as_ptr() == g.as_ptr();
-    //~^ WARN ambiguous wide pointer comparison, the comparison includes metadata which may not be expected
+    //~^ WARN function pointer comparisons do not produce meaningful results since their addresses are not guaranteed to be unique
 }
