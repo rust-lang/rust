@@ -833,7 +833,7 @@ impl<'tcx> MiriMachine<'tcx> {
                 )],
             UnknownTimezone { .. } => {
                 vec![
-                    help!("Miri will fall back to UTC as the current timezone"),
+                    help!("Miri will fall back to Etc/Unknown as the current timezone"),
                     note!("this warning is only shown once per program execution"),
                 ]
             }

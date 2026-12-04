@@ -41,7 +41,7 @@ impl AttributeParser for OpaqueParser {
         ),
     ];
     const ALLOWED_TARGETS: AllowedTargets<'_> =
-        AllowedTargets::AllowListWarnRest(&[Allow(Target::MacroDef)]);
+        AllowedTargets::AllowList(&[Allow(Target::MacroDef)]);
 
     fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if self.attr_span.is_some() { Some(AttributeKind::Opaque) } else { None }

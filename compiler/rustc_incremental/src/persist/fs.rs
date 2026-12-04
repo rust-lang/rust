@@ -20,7 +20,7 @@
 //!    that is, a session directory from a previous compilation session that
 //!    has been marked as valid and consistent. A session directory is
 //!    considered finalized if the "-working" suffix in the directory name has
-//!    been replaced by the SVH of the crate.
+//!    been replaced by "-final".
 //! 3. Once the compiler has found a valid, finalized session directory, it will
 //!    obtain a shared lock on the directory. If this succeeds, it will have
 //!    read-only access to the old session directory without having to worry
@@ -34,7 +34,7 @@
 //!    that are consistent with the state of the source code it was compiled
 //!    from, with no need to change them ever again. At this point, the compiler
 //!    finalizes and "publishes" its private session directory by renaming it
-//!    from "s-{timestamp}-{random}-working" to "s-{timestamp}-{SVH}".
+//!    from "s-{timestamp}-{random}-working" to "s-{timestamp}-{random}-final".
 //! 6. At this point the "old" session directory that we copied our data from
 //!    at the beginning of the session has become obsolete because we have just
 //!    published a more current version. Thus the compiler will delete it.
@@ -103,7 +103,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rand::{RngCore, rng};
 use rustc_data_structures::base_n::{BaseNString, CASE_INSENSITIVE, ToBaseN};
 use rustc_data_structures::fx::FxIndexSet;
-use rustc_data_structures::svh::Svh;
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_data_structures::{base_n, flock};
 use rustc_fs_util::try_canonicalize;
@@ -283,13 +282,9 @@ pub(crate) fn prepare_session_directory(
 }
 
 /// This function finalizes and thus 'publishes' the session directory by
-/// renaming it to `s-{timestamp}-{svh}` and releasing the file lock.
+/// renaming it to `s-{timestamp}-{random-number}-final` and releasing the file lock.
 /// This must not be called if there have been any compilation errors.
-pub fn finalize_session_directory(
-    sess: &Session,
-    mut incr_comp_session: IncrCompSession,
-    svh: Svh,
-) {
+pub fn finalize_session_directory(sess: &Session, mut incr_comp_session: IncrCompSession) {
     assert!(sess.dcx().has_errors_or_delayed_bugs().is_none());
 
     sess.time("serialize_work_products", || {
@@ -309,14 +304,14 @@ pub fn finalize_session_directory(
         .expect("malformed session dir name: contains non-Unicode characters")
         .to_string();
 
-    // Keep the 's-{timestamp}-{random-number}' prefix, but replace "working" with the SVH of the crate
+    // Keep the 's-{timestamp}-{random-number}' prefix, but replace "working" with "final"
     sub_dir_name.truncate(sub_dir_name.len() - "working".len());
     // Double-check that we kept this: "s-{timestamp}-{random-number}-"
     assert!(sub_dir_name.ends_with('-'), "{:?}", sub_dir_name);
     assert!(sub_dir_name.as_bytes().iter().filter(|b| **b == b'-').count() == 3);
 
-    // Append the SVH
-    sub_dir_name.push_str(&svh.as_u128().to_base_fixed_len(CASE_INSENSITIVE));
+    // Append the finalized marker
+    sub_dir_name.push_str("final");
 
     // Create the full path
     let new_path = incr_comp_session_dir.parent().unwrap().join(&*sub_dir_name);

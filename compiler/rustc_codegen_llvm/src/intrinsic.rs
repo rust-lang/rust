@@ -1989,6 +1989,9 @@ fn codegen_offload<'ll, 'tcx>(
     let mut types = Vec::new();
 
     for (i, arg_abi) in fn_abi.args.iter().enumerate() {
+        if matches!(arg_abi.mode, PassMode::Ignore) {
+            continue;
+        }
         let ty = inputs[i];
         let decomposed = OffloadMetadata::handle_abi(cx, tcx, ty, arg_abi);
 
@@ -2036,9 +2039,7 @@ fn get_args_from_tuple<'ll, 'tcx>(
             let tuple_place = PlaceRef { val: ptr, layout: tuple_op.layout };
 
             let mut result = Vec::with_capacity(fn_abi.args.len());
-            let mut tuple_index = 0;
-
-            for arg in &fn_abi.args {
+            for (tuple_index, arg) in fn_abi.args.iter().enumerate() {
                 match arg.mode {
                     PassMode::Ignore => {}
                     PassMode::Direct(_) | PassMode::Cast { .. } => {
@@ -2046,7 +2047,6 @@ fn get_args_from_tuple<'ll, 'tcx>(
                         let llvm_ty = field.layout.llvm_type(bx.cx);
                         let val = bx.load(llvm_ty, field.val.llval, field.val.align);
                         result.push(val);
-                        tuple_index += 1;
                     }
                     PassMode::Pair(_, _) => {
                         let field = tuple_place.project_field(bx, tuple_index);
@@ -2054,12 +2054,10 @@ fn get_args_from_tuple<'ll, 'tcx>(
                         let pair_val = bx.load(llvm_ty, field.val.llval, field.val.align);
                         result.push(bx.extract_value(pair_val, 0));
                         result.push(bx.extract_value(pair_val, 1));
-                        tuple_index += 1;
                     }
                     PassMode::Indirect { .. } => {
                         let field = tuple_place.project_field(bx, tuple_index);
                         result.push(field.val.llval);
-                        tuple_index += 1;
                     }
                     PassMode::IndirectUnsized { .. } => {
                         bug!("autodiff/offload args must not be unsized");
