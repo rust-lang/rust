@@ -1,6 +1,6 @@
 use clippy_config::Conf;
 use clippy_utils::diagnostics::span_lint_hir_and_then;
-use clippy_utils::source::{HasSourceMap as _, snippet_opt};
+use clippy_utils::source::{HasSourceMap as _, IntoSpan as _, SpanExt as _};
 use clippy_utils::visitors::for_each_expr;
 use clippy_utils::{inherits_cfg, is_from_proc_macro, is_self, requires_exact_signature, tokenize_with_text};
 use core::ops::ControlFlow;
@@ -17,9 +17,9 @@ use rustc_lexer::TokenKind;
 use rustc_lint::{LateContext, LateLintPass, impl_lint_pass};
 use rustc_middle::mir::FakeReadCause;
 use rustc_middle::ty::{self, Ty, TyCtxt, UpvarId, UpvarPath};
+use rustc_span::Span;
 use rustc_span::def_id::LocalDefId;
 use rustc_span::symbol::kw;
-use rustc_span::{BytePos, Span};
 
 declare_clippy_lint! {
     /// ### What it does
@@ -267,20 +267,16 @@ impl<'tcx> LateLintPass<'tcx> for NeedlessPassByRefMut<'tcx> {
             for input in unused {
                 // If the argument is never used mutably, we emit the warning.
                 let sp = input.span;
-                if let rustc_hir::TyKind::Ref(_, _, _) = input.kind
-                    && let Some(input_snippet) = snippet_opt(cx.tcx.sess.source_map(), sp)
-                {
-                    let Some((_, _, pos)) = tokenize_with_text(&input_snippet)
-                        .find(|(kind, text, _)| *kind == TokenKind::Ident && *text == "mut")
-                    else {
+                if let rustc_hir::TyKind::Ref(_, _, _) = input.kind {
+                    let Some(range) = sp.map_range(cx, |_, src, range| {
+                        let slice = src.get(range.start..range.end)?;
+                        let (_, _, pos) = tokenize_with_text(slice)
+                            .find(|(kind, text, _)| *kind == TokenKind::Ident && *text == "mut")?;
+                        Some(range.start + pos.start..range.start + pos.end)
+                    }) else {
                         return;
                     };
-                    let mut_span = Span::new(
-                        sp.lo() + BytePos(u32::try_from(pos.start).unwrap()),
-                        sp.lo() + BytePos(u32::try_from(pos.end).unwrap()),
-                        sp.ctxt(),
-                        sp.parent(),
-                    );
+                    let mut_span = range.with_ctxt(input.span.ctxt());
                     let mut_extended_span = cx.tcx.sess.source_map().span_extend_while_whitespace(mut_span);
                     let is_cfged = is_cfged.get_or_insert_with(|| inherits_cfg(cx.tcx, *fn_def_id));
                     span_lint_hir_and_then(
