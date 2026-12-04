@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use rustc_target::spec::Os;
 
+use crate::helpers::Flags;
 use crate::shims::files::{FD_LIMIT, FdNum};
 use crate::*;
 
@@ -216,53 +217,35 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     ///
     /// This always sets the `write_closed` and `error` readiness since they are
     /// implicitly registered for any interest with `poll`.
-    fn poll_bitflag_to_readiness(&self, mut bitflag: u16) -> InterpResult<'tcx, Readiness> {
+    fn poll_bitflag_to_readiness(&self, flags: u16) -> InterpResult<'tcx, Readiness> {
         let ecx = self.eval_context_ref();
 
-        let pollin = ecx.eval_libc_u16("POLLIN");
-        let pollout = ecx.eval_libc_u16("POLLOUT");
-        let pollhup = ecx.eval_libc_u16("POLLHUP");
-        let pollerr = ecx.eval_libc_u16("POLLERR");
-        let pollnval = ecx.eval_libc_u16("POLLNVAL");
-
-        // The POLLHUP and POLLERR interests are always set.
-        let mut readiness = Readiness { write_closed: true, error: true, ..Readiness::EMPTY };
-
-        if bitflag & pollin == pollin {
-            readiness.readable = true;
-            bitflag &= !pollin;
-        }
-        if bitflag & pollout == pollout {
-            readiness.writable = true;
-            bitflag &= !pollout;
-        }
-        if bitflag & pollhup == pollhup {
-            bitflag &= !pollhup;
-        }
-        if bitflag & pollerr == pollerr {
-            bitflag &= !pollerr;
-        }
-        if bitflag & pollnval == pollnval {
-            // POLLNVAL is ignored when it's provided as a relevant event.
-            bitflag &= !pollnval;
-        }
-
-        if matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android | Os::FreeBsd | Os::Illumos) {
+        let mut flags = Flags(flags);
+        let readable = flags.take(ecx.eval_libc_u16("POLLIN"));
+        let writable = flags.take(ecx.eval_libc_u16("POLLOUT"));
+        let write_closed = flags.take(ecx.eval_libc_u16("POLLHUP"));
+        let error = flags.take(ecx.eval_libc_u16("POLLERR"));
+        flags.take(ecx.eval_libc_u16("POLLNVAL")); // POLLNVAL is output-only, it is ignored when provided as a relevant event.
+        let read_closed = if matches!(
+            ecx.tcx.sess.target.os,
+            Os::Linux | Os::Android | Os::FreeBsd | Os::Illumos
+        ) {
             // POLLRDHUP only exists on Linux, Android, FreeBSD, and Illumos.
-            let pollrdhup = ecx.eval_libc_u16("POLLRDHUP");
-            if bitflag & pollrdhup == pollrdhup {
-                readiness.read_closed = true;
-                bitflag &= !pollrdhup;
-            }
-        }
+            flags.take(ecx.eval_libc_u16("POLLRDHUP"))
+        } else {
+            false
+        };
+        flags.check_empty("`poll` event")?;
 
-        if bitflag != 0 {
-            throw_unsup_format!(
-                "poll: poll event {bitflag:#x} is unsupported. Only POLLIN, \
-                POLLOUT, POLLERR, POLLHUP, POLLNVAL and POLLRDHUP are supported."
-            );
-        }
+        let relevant = Readiness {
+            readable,
+            writable,
+            read_closed,
+            // these are always set, we ignore the flag
+            write_closed: write_closed || true,
+            error: error || true,
+        };
 
-        interp_ok(readiness)
+        interp_ok(relevant)
     }
 }
