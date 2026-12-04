@@ -2,7 +2,7 @@ error[E0658]: this syntax is internal
   --> $DIR/feature-gate-internal_syntax.rs:9:5
    |
 LL |     k#offset_of(Foo, v);
-   |     ^^^^^^^^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^^^^^^^
    |
    = note: see issue #110680 <https://github.com/rust-lang/rust/issues/110680> for more information
    = help: add `#![feature(internal_syntax)]` to the crate attributes to enable
