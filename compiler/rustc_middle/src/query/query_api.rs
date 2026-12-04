@@ -296,6 +296,20 @@ macro_rules! define_query_api {
             )*
         }
 
+        impl<'tcx> $crate::query::TyCtxtFingerprint<'tcx> {
+            $(
+                $(#[$attr])*
+                #[inline(always)]
+                pub fn $name(self, key: maybe_into_query_key!($($K)*)) -> rustc_data_structures::fingerprint::Fingerprint {
+                    $crate::query::calls::query_get_fingerprint(
+                        self.tcx,
+                        &self.tcx.query_system.query_vtables.$name,
+                        $crate::query::IntoQueryKey::into_query_key(key),
+                    )
+                }
+            )*
+        }
+
         impl<'tcx> $crate::query::TyCtxtEnsureOk<'tcx> {
             $(
                 $(#[$attr])*
