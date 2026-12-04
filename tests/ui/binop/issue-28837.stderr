@@ -1,4 +1,4 @@
-error[E0369]: cannot add `A` to `A`
+error[E0369]: cannot add `A`
   --> $DIR/issue-28837.rs:6:7
    |
 LL |     a + a;
@@ -14,7 +14,7 @@ LL | struct A;
 note: the trait `Add` must be implemented
   --> $SRC_DIR/core/src/ops/arith.rs:LL:COL
 
-error[E0369]: cannot subtract `A` from `A`
+error[E0369]: cannot subtract `A`
   --> $DIR/issue-28837.rs:8:7
    |
 LL |     a - a;
@@ -30,7 +30,7 @@ LL | struct A;
 note: the trait `Sub` must be implemented
   --> $SRC_DIR/core/src/ops/arith.rs:LL:COL
 
-error[E0369]: cannot multiply `A` by `A`
+error[E0369]: cannot multiply `A`
   --> $DIR/issue-28837.rs:10:7
    |
 LL |     a * a;
@@ -142,7 +142,7 @@ LL | struct A;
 note: the trait `Shr` must be implemented
   --> $SRC_DIR/core/src/ops/bit.rs:LL:COL
 
-error[E0369]: binary operation `==` cannot be applied to type `A`
+error[E0369]: cannot compare `A`
   --> $DIR/issue-28837.rs:24:7
    |
 LL |     a == a;
@@ -161,7 +161,7 @@ LL + #[derive(PartialEq)]
 LL | struct A;
    |
 
-error[E0369]: binary operation `!=` cannot be applied to type `A`
+error[E0369]: cannot compare `A`
   --> $DIR/issue-28837.rs:26:7
    |
 LL |     a != a;
