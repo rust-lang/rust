@@ -680,6 +680,9 @@ pub(crate) struct Config {
     /// model, different trait solver, different debugger, etc.).
     pub(crate) compare_mode: Option<CompareMode>,
 
+    /// UI tests whose output checks are disabled, keyed by test path and revision.
+    pub(crate) ignore_compare_mode_output: HashMap<Utf8PathBuf, HashSet<String>>,
+
     /// If true, this will generate a coverage file with UI test files that run `MachineApplicable`
     /// diagnostics but are missing `run-rustfix` annotations. The generated coverage file is
     /// created in `$test_suite_build_root/rustfix_missing_coverage.txt`
@@ -798,6 +801,12 @@ pub(crate) struct Config {
 impl Config {
     pub(crate) const DEFAULT_PARALLEL_FRONTEND_THREADS: u32 = 1;
     pub(crate) const DEFAULT_ITERATION_COUNT: u32 = 1;
+
+    pub(crate) fn skip_output_checks(&self, file: &Utf8Path, revision: Option<&str>) -> bool {
+        self.ignore_compare_mode_output
+            .get(file)
+            .is_some_and(|revisions| revisions.contains(revision.unwrap_or_default()))
+    }
 
     /// FIXME: this run scheme is... confusing.
     pub(crate) fn run_enabled(&self) -> bool {

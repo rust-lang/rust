@@ -1,6 +1,7 @@
 //! Isolates the APIs used by `bin/main.rs`, to help minimize the surface area
 //! of public exports from the compiletest library crate.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 use std::io::IsTerminal;
 use std::sync::{Arc, OnceLock};
@@ -12,7 +13,7 @@ use clap::Parser;
 use crate::common::{CodegenBackend, CompareMode, Config, ForcePassMode, TestMode, TestSuite};
 use crate::edition::Edition;
 use crate::{
-    debuggers, directives, disable_error_reporting, discovery, executor, help, panic_hook,
+    debuggers, directives, disable_error_reporting, discovery, executor, fatal, help, panic_hook,
     raise_fd_limit, warning,
 };
 
@@ -306,6 +307,9 @@ struct Args {
     /// Mode describing what file the actual ui output will be compared to.
     #[arg(long)]
     compare_mode: Option<CompareMode>,
+    /// Skip output checks in compare mode for the UI tests listed in this file.
+    #[arg(long, value_name = "PATH")]
+    ignore_compare_mode_output: Option<Utf8PathBuf>,
     /// Default Rust edition.
     #[arg(long)]
     edition: Option<Edition>,
@@ -486,6 +490,22 @@ pub(crate) fn parse_config(args: Vec<String>) -> Config {
     };
 
     let compare_mode = args.compare_mode;
+    let mut ignore_compare_mode_output = HashMap::<_, HashSet<_>>::new();
+    if compare_mode.is_some()
+        && args.suite == TestSuite::Ui
+        && let Some(path) = args.ignore_compare_mode_output
+    {
+        let list = fs::read_to_string(&path).unwrap_or_else(|err| {
+            fatal!("could not read --ignore-compare-mode-output={path}: {err}")
+        });
+        for line in list.lines() {
+            let (file, rev) = line.split_once('#').unwrap_or((line, ""));
+            ignore_compare_mode_output
+                .entry(args.src_test_suite_root.join(file))
+                .or_default()
+                .insert(rev.to_owned());
+        }
+    }
 
     let src_root = args.src_root;
     let src_test_suite_root = args.src_test_suite_root;
@@ -564,6 +584,7 @@ pub(crate) fn parse_config(args: Vec<String>) -> Config {
         host_compile_lib_path: make_absolute(args.compile_lib_path),
         host_linker: args.host_linker,
         host_rustcflags: args.host_rustcflags,
+        ignore_compare_mode_output,
         iteration_count,
         jobs: args.jobs,
 

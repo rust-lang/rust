@@ -122,6 +122,8 @@ pub(crate) struct TestProps {
     pub(crate) dont_check_compiler_stdout: bool,
     // For UI tests, allows compiler to generate arbitrary output to stderr
     pub(crate) dont_check_compiler_stderr: bool,
+    /// For UI tests, ignore the explicit diagnostics expectations.
+    pub(crate) ignore_diagnostic_expectations: bool,
     // Don't force a --crate-type=dylib flag on the command line
     //
     // Set this for example if you have an auxiliary test file that contains
@@ -293,6 +295,7 @@ impl TestProps {
             check_run_results: false,
             dont_check_compiler_stdout: false,
             dont_check_compiler_stderr: false,
+            ignore_diagnostic_expectations: false,
             no_prefer_dynamic: false,
             pretty_mode: "normal".to_string(),
             pretty_compare_only: false,
@@ -350,6 +353,12 @@ impl TestProps {
         // UI tests default to `//@ check-fail` if unspecified.
         if config.mode == TestMode::Ui && props.pass_fail_mode.is_none() {
             props.pass_fail_mode = Some(PassFailMode::CheckFail);
+        }
+
+        if config.skip_output_checks(testfile, revision) {
+            props.dont_check_compiler_stderr = true;
+            props.dont_check_compiler_stdout = true;
+            props.ignore_diagnostic_expectations = true;
         }
 
         props

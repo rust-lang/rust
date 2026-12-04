@@ -1,5 +1,12 @@
-//@ known-bug: unknown
-//@ run-pass
+//@ revisions: old next
+//@ ignore-compare-mode-next-solver (explicit revisions)
+//@[old] known-bug: unknown
+//@[old] run-pass
+//@[next] compile-flags: -Znext-solver
+//@[next] known-bug: trait-system-refactor-initiative#314
+//@[next] failure-status: 101
+//@[next] dont-check-compiler-stderr
+//@[next] build-fail
 
 #![feature(view_types)]
 #![allow(unused)]
