@@ -1663,7 +1663,7 @@ impl<'tcx> Ty<'tcx> {
 
     /// Returns true if `self` is the provided `lang_item`.
     #[inline]
-    pub fn is_lang_item(self, tcx: TyCtxt<'tcx>, lang_item: LangItem) -> bool {
+    pub fn is_lang_item(self, tcx: TyCtxt<'_>, lang_item: LangItem) -> bool {
         let def_id = match *self.kind() {
             ty::Adt(adt_def, _) => adt_def.did(),
 
