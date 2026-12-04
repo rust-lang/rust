@@ -269,10 +269,11 @@ impl<'tcx> LateLintPass<'tcx> for NeedlessPassByRefMut<'tcx> {
                 let sp = input.span;
                 if let rustc_hir::TyKind::Ref(_, _, _) = input.kind {
                     let Some(range) = sp.map_range(cx, |_, src, range| {
-                        let slice = src.get(range.start..range.end)?;
+                        let offset = range.start;
+                        let slice = src.get(range)?;
                         let (_, _, pos) = tokenize_with_text(slice)
                             .find(|(kind, text, _)| *kind == TokenKind::Ident && *text == "mut")?;
-                        Some(range.start + pos.start..range.start + pos.end)
+                        Some(offset + pos.start..offset + pos.end)
                     }) else {
                         return;
                     };
