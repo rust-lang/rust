@@ -1,0 +1,20 @@
+warning: ambiguous wide pointer comparison, the comparison includes metadata which may not be expected
+  --> $DIR/fn-ptr-comparisons-code-ptr.rs:10:13
+   |
+LL |     let _ = f.as_ptr() == g.as_ptr();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(ambiguous_wide_pointer_comparisons)]` on by default
+help: use `std::ptr::addr_eq` or untyped pointers to only compare their addresses
+   |
+LL -     let _ = f.as_ptr() == g.as_ptr();
+LL +     let _ = std::ptr::addr_eq(f.as_ptr().as_ptr(), g.as_ptr().as_ptr());
+   |
+help: use explicit `std::ptr::eq` method to compare metadata and addresses
+   |
+LL -     let _ = f.as_ptr() == g.as_ptr();
+LL +     let _ = std::ptr::eq(f.as_ptr().as_ptr(), g.as_ptr().as_ptr());
+   |
+
+warning: 1 warning emitted
+
