@@ -34,6 +34,8 @@ pub type PolyTypeOutlivesClause<'tcx> = ty::Binder<'tcx, TypeOutlivesClause<'tcx
 pub type PolySubtypePredicate<'tcx> = ty::Binder<'tcx, SubtypePredicate<'tcx>>;
 pub type PolyCoercePredicate<'tcx> = ty::Binder<'tcx, CoercePredicate<'tcx>>;
 pub type PolyProjectionClause<'tcx> = ty::Binder<'tcx, ProjectionClause<'tcx>>;
+pub type MaybeInternedClause<'tcx> = ty::MaybeInternedClause<TyCtxt<'tcx>>;
+pub type MaybeInternedPredicate<'tcx> = ty::MaybeInternedPredicate<TyCtxt<'tcx>>;
 
 /// A statement that can be proven by a trait solver. This includes things that may
 /// show up in where clauses, such as trait predicates and projection predicates,
@@ -144,7 +146,11 @@ impl<'tcx> rustc_type_ir::inherent::Clause<TyCtxt<'tcx>> for Clause<'tcx> {
         self.as_predicate()
     }
 
-    fn instantiate_supertrait(self, tcx: TyCtxt<'tcx>, trait_ref: ty::PolyTraitRef<'tcx>) -> Self {
+    fn instantiate_supertrait(
+        self,
+        tcx: TyCtxt<'tcx>,
+        trait_ref: ty::PolyTraitRef<'tcx>,
+    ) -> MaybeInternedClause<'tcx> {
         self.instantiate_supertrait(tcx, trait_ref)
     }
 }
@@ -355,7 +361,7 @@ impl<'tcx> Clause<'tcx> {
         self,
         tcx: TyCtxt<'tcx>,
         trait_ref: ty::PolyTraitRef<'tcx>,
-    ) -> Clause<'tcx> {
+    ) -> MaybeInternedClause<'tcx> {
         // The interaction between HRTB and supertraits is not entirely
         // obvious. Let me walk you (and myself) through an example.
         //
@@ -444,12 +450,7 @@ impl<'tcx> Clause<'tcx> {
         let bound_vars =
             tcx.mk_bound_variable_kinds_from_iter(trait_bound_vars.iter().chain(pred_bound_vars));
 
-        // FIXME: Is it really perf sensitive to use reuse_or_mk_predicate here?
-        tcx.reuse_or_mk_predicate(
-            self.as_predicate(),
-            ty::Binder::bind_with_vars(PredicateKind::Clause(new), bound_vars),
-        )
-        .expect_clause()
+        MaybeInternedClause::try_reuse(ty::Binder::bind_with_vars(new, bound_vars), self)
     }
 }
 

@@ -66,11 +66,13 @@ impl<'tcx> Extend<ty::Predicate<'tcx>> for PredicateSet<'tcx> {
 /// For [`Obligation`], a sub-obligation is combined with the current obligation's
 /// param-env and cause code.
 impl<'tcx> Elaboratable<TyCtxt<'tcx>> for PredicateObligation<'tcx> {
+    type MaybeInterned = Obligation<'tcx, ty::MaybeInternedPredicate<TyCtxt<'tcx>>>;
+
     fn predicate(&self) -> ty::Predicate<'tcx> {
         self.predicate
     }
 
-    fn child(&self, clause: ty::Clause<'tcx>) -> Self {
+    fn child(&self, clause: ty::MaybeInternedClause<TyCtxt<'tcx>>) -> Self::MaybeInterned {
         Obligation {
             cause: self.cause.clone(),
             param_env: self.param_env,
@@ -81,11 +83,11 @@ impl<'tcx> Elaboratable<TyCtxt<'tcx>> for PredicateObligation<'tcx> {
 
     fn child_with_derived_cause(
         &self,
-        clause: ty::Clause<'tcx>,
+        clause: ty::MaybeInternedClause<TyCtxt<'tcx>>,
         span: Span,
         parent_trait_pred: ty::PolyTraitClause<'tcx>,
         index: usize,
-    ) -> Self {
+    ) -> Self::MaybeInterned {
         let cause = self.cause.clone().derived_cause(parent_trait_pred, |derived| {
             ObligationCauseCode::ImplDerived(Box::new(traits::ImplDerivedCause {
                 derived,
@@ -100,6 +102,29 @@ impl<'tcx> Elaboratable<TyCtxt<'tcx>> for PredicateObligation<'tcx> {
             recursion_depth: 0,
             predicate: clause.as_predicate(),
         }
+    }
+
+    fn interned(
+        cx: TyCtxt<'tcx>,
+        Obligation { cause, param_env, predicate, recursion_depth }: Self::MaybeInterned,
+    ) -> Self {
+        Obligation { cause, param_env, predicate: predicate.interned(cx), recursion_depth }
+    }
+
+    fn into_maybe_interned(self) -> Self::MaybeInterned {
+        let Obligation { cause, param_env, predicate, recursion_depth } = self;
+        Obligation {
+            cause,
+            param_env,
+            predicate: ty::MaybeInternedPredicate::Interned(predicate),
+            recursion_depth,
+        }
+    }
+
+    fn maybe_interned_predicate(
+        maybe_interned: &Self::MaybeInterned,
+    ) -> ty::MaybeInternedPredicate<TyCtxt<'tcx>> {
+        maybe_interned.predicate
     }
 }
 
@@ -126,8 +151,16 @@ pub fn transitive_bounds_that_define_assoc_item<'tcx>(
                 tcx.explicit_supertraits_containing_assoc_item((trait_ref.def_id(), assoc_name))
                     .iter_identity_copied()
                     .map(Unnormalized::skip_norm_wip)
-                    .map(|(clause, _)| clause.instantiate_supertrait(tcx, trait_ref))
-                    .filter_map(|clause| clause.as_trait_clause())
+                    .map(|(clause, _): (ty::Clause<'tcx>, _)| {
+                        clause.instantiate_supertrait(tcx, trait_ref)
+                    })
+                    .filter_map(|clause| {
+                        let bound = clause.kind();
+                        match bound.skip_binder() {
+                            ty::ClauseKind::Trait(c) => Some(bound.rebind(c)),
+                            _ => None,
+                        }
+                    })
                     .filter(|clause| clause.polarity() == ty::ClausePolarity::Positive)
                     .map(|clause| clause.map_bound(|clause| clause.trait_ref)),
             );

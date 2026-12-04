@@ -241,6 +241,22 @@ impl<I: Interner> ty::Binder<I, TraitClause<I>> {
     }
 }
 
+impl<I: Interner> ty::Binder<I, ClauseKind<I>> {
+    pub fn as_trait_clause(self) -> Option<ty::Binder<I, TraitClause<I>>> {
+        match self.skip_binder() {
+            ClauseKind::Trait(t) => Some(self.rebind(t)),
+            _ => None,
+        }
+    }
+
+    pub fn as_projection_clause(self) -> Option<ty::Binder<I, ProjectionClause<I>>> {
+        match self.skip_binder() {
+            ClauseKind::Projection(t) => Some(self.rebind(t)),
+            _ => None,
+        }
+    }
+}
+
 impl<I: Interner> UpcastFrom<I, TraitRef<I>> for TraitClause<I> {
     fn upcast_from(from: TraitRef<I>, _tcx: I) -> Self {
         TraitClause { trait_ref: from, polarity: ClausePolarity::Positive }

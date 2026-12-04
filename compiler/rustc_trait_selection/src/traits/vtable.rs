@@ -129,6 +129,7 @@ fn prepare_vtable_segments_inner<'tcx, T>(
                 .filter_map(move |(clause, _)| {
                     clause
                         .instantiate_supertrait(tcx, ty::Binder::dummy(inner_most_trait_ref))
+                        .kind()
                         .as_trait_clause()
                 })
                 .map(move |pred| {
