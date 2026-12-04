@@ -191,10 +191,18 @@ impl<Prov: Provenance> Immediate<Prov> {
 
 // ScalarPair needs a type to interpret, so we often have an immediate and a type together
 // as input for binary and cast operations.
-#[derive(Clone)]
 pub struct ImmTy<'tcx, Prov: Provenance = CtfeProvenance> {
     imm: Immediate<Prov>,
     pub layout: TyAndLayout<'tcx>,
+}
+
+// Written by hand instead of derived because the compiler doesn't know that `imm` is `Copy` when
+// deriving due to the `Prov` generic arg and so it uses `clone`, which is slower.
+impl<Prov: Provenance> Clone for ImmTy<'_, Prov> {
+    #[inline]
+    fn clone(&self) -> Self {
+        Self { imm: self.imm, layout: self.layout }
+    }
 }
 
 impl<Prov: Provenance> std::fmt::Display for ImmTy<'_, Prov> {
@@ -482,10 +490,18 @@ pub(super) enum Operand<Prov: Provenance = CtfeProvenance> {
     Indirect(MemPlace<Prov>),
 }
 
-#[derive(Clone)]
 pub struct OpTy<'tcx, Prov: Provenance = CtfeProvenance> {
     op: Operand<Prov>, // Keep this private; it helps enforce invariants.
     pub layout: TyAndLayout<'tcx>,
+}
+
+// Written by hand instead of derived because the compiler doesn't know that `op` is `Copy` when
+// deriving due to the `Prov` generic arg and so it uses `clone`, which is slower.
+impl<Prov: Provenance> Clone for OpTy<'_, Prov> {
+    #[inline]
+    fn clone(&self) -> Self {
+        Self { op: self.op, layout: self.layout }
+    }
 }
 
 impl<Prov: Provenance> std::fmt::Debug for OpTy<'_, Prov> {
