@@ -11,7 +11,8 @@ fn main() {
             libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
             -1,
             0,
-        ).cast::<u8>();
-        *ptr = 42;  //~ ERROR: is read-only
+        )
+        .cast::<u8>();
+        *ptr = 42; //~ ERROR: is read-only
     }
 }
