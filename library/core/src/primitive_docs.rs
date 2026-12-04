@@ -1191,8 +1191,8 @@ const _: () = ();
 ///     zero are treated.)
 ///     See the section below for what exactly is guaranteed about the bit pattern of a NaN.
 ///
-/// When a primitive operation (addition, subtraction, multiplication, or
-/// division) is performed on this type, the result is rounded according to the
+/// When a primitive operation (addition, subtraction, multiplication,
+/// division, or square root) is performed on this type, the result is rounded according to the
 /// roundTiesToEven direction defined in IEEE 754-2008. That means:
 ///
 /// - The result is the representable value closest to the true value, if there
