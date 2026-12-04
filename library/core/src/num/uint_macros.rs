@@ -835,6 +835,7 @@ macro_rules! uint_impl {
         ///
         #[doc = concat!("assert_eq!(m, ", $swapped, ");")]
         /// ```
+        #[doc(alias = "reverse_bytes")]
         #[stable(feature = "rust1", since = "1.0.0")]
         #[rustc_const_stable(feature = "const_math", since = "1.32.0")]
         #[must_use = "this returns the result of the operation, \
