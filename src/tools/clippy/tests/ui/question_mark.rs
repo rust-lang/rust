@@ -722,3 +722,71 @@ fn issue_destructuring_assignment() -> Option<(i32, i32)> {
     }
     Some((a, b))
 }
+
+mod issue18194 {
+    fn ref_in_match(opt: &Option<String>) -> Option<&str> {
+        let s = match *opt {
+            //~^ question_mark
+            None => return None,
+            Some(ref s) => s,
+        };
+        Some(s.as_str())
+    }
+
+    fn mut_in_match(opt: &mut Option<String>) -> Option<&str> {
+        let s = match *opt {
+            //~^ question_mark
+            None => return None,
+            Some(ref mut s) => s,
+        };
+        Some(s.as_str())
+    }
+
+    fn cast_in_match(opt: &Option<String>) -> Option<&str> {
+        let s = match *(opt as &Option<String>) {
+            //~^ question_mark
+            None => return None,
+            Some(ref s) => s,
+        };
+        Some(s.as_str())
+    }
+
+    #[expect(clippy::borrowed_box)]
+    fn box_in_match(boxed_opt: &Box<Option<String>>) -> Option<&str> {
+        let s = match **boxed_opt {
+            //~^ question_mark
+            None => return None,
+            Some(ref s) => s,
+        };
+        Some(s.as_str())
+    }
+
+    // Should not lint when `Err` is not bind with the same kind of reference,
+    // which couldn't be converted by `.as_ref()`.
+    fn ref_in_match_res(res: &Result<String, u8>) -> Result<&str, u8> {
+        let s = match *res {
+            Ok(ref s) => s,
+            Err(e) => return Err(e),
+        };
+        Ok(s.as_str())
+    }
+
+    fn ref_err_in_match_res(res: &Result<String, u8>) -> Result<&str, &u8> {
+        let s = match *res {
+            //~^ question_mark
+            Ok(ref s) => s,
+            Err(ref e) => return Err(e),
+        };
+        Ok(s.as_str())
+    }
+
+    // Should not lint when `Err` is not bind with the same kind of reference,
+    // which couldn't be converted by `.as_mut()`.
+    fn mut_in_match_res(res: &mut Result<String, u8>) -> Result<&str, u8> {
+        let s = match *res {
+            Ok(ref mut s) => s,
+            Err(e) => return Err(e),
+        };
+        Ok(s.as_str())
+    }
+}
