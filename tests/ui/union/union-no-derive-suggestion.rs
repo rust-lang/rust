@@ -19,7 +19,7 @@ fn main() {
     println!("{u:?}"); //~ ERROR `U` doesn't implement `Debug`
                        //~| NOTE manually `impl Debug for U`
     // PartialEq
-    let _ = u == U { a: 0 }; //~ ERROR binary operation `==` cannot be applied to type `U`
+    let _ = u == U { a: 0 }; //~ ERROR cannot compare `U`
                               //~| NOTE the trait `PartialEq` must be implemented
     // PartialOrd
     let _ = u < U { a: 1 }; //~ ERROR binary operation `<` cannot be applied to type `U`
