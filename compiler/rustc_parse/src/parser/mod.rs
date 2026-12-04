@@ -1830,6 +1830,22 @@ impl<'a> Parser<'a> {
         }
         None
     }
+
+    fn parse_internal_syntax<N>(
+        &mut self,
+        lo: Span,
+        dispatch: fn(Symbol) -> Option<fn(&mut Self) -> PResult<'a, N>>,
+    ) -> PResult<'a, Option<(Span, N)>> {
+        let Some((ident, IdentKind::ForcedKeyword)) = self.token.ident() else { return Ok(None) };
+        let Some(parse) = dispatch(ident.name) else { return Ok(None) };
+        self.bump();
+        self.expect(exp!(OpenParen))?;
+        let node = parse(self)?;
+        self.expect(exp!(CloseParen))?;
+        let span = lo.to(self.prev_token.span);
+        self.psess.gated_spans.gate(sym::internal_syntax, span);
+        Ok(Some((span, node)))
+    }
 }
 
 // Metavar captures of various kinds. The more complex node kinds (e.g. `Item`, `Expr`) store
