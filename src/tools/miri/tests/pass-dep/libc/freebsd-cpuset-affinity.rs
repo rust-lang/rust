@@ -3,7 +3,7 @@
 
 use std::mem;
 
-#[path = "../utils/libc.rs"]
+#[path = "../../utils/libc.rs"]
 mod libc_utils;
 use libc_utils::{errno_check, errno_result};
 

@@ -6,6 +6,7 @@
 //@run-native
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
 use libc_utils::epoll::*;
 use libc_utils::*;
@@ -473,10 +474,7 @@ fn test_epoll_wait_maxevent_zero() {
     // It is ok to use a dangling pointer here because it will error out before the
     // pointer actually gets accessed.
     let array_ptr = std::ptr::without_provenance_mut::<libc::epoll_event>(0x100);
-    let res = unsafe { libc::epoll_wait(epfd, array_ptr, 0, 0) };
-    let e = std::io::Error::last_os_error();
-    assert_eq!(e.raw_os_error(), Some(libc::EINVAL));
-    assert_eq!(res, -1);
+    errno_check_err!(unsafe { libc::epoll_wait(epfd, array_ptr, 0, 0) }, libc::EINVAL);
 }
 
 fn test_socketpair_epollerr() {
@@ -566,10 +564,10 @@ fn test_epoll_ctl_epfd_equal_fd() {
     let epfd = errno_result(unsafe { libc::epoll_create1(0) }).unwrap();
 
     let array_ptr = std::ptr::without_provenance_mut::<libc::epoll_event>(0x100);
-    let res = unsafe { libc::epoll_ctl(epfd, EPOLL_CTL_ADD, epfd, array_ptr) };
-    let e = std::io::Error::last_os_error();
-    assert_eq!(e.raw_os_error(), Some(libc::EFAULT));
-    assert_eq!(res, -1);
+    errno_check_err!(
+        unsafe { libc::epoll_ctl(epfd, EPOLL_CTL_ADD, epfd, array_ptr) },
+        libc::EFAULT
+    );
 }
 
 // We previously used check_and_update_readiness the moment a file description is registered in an

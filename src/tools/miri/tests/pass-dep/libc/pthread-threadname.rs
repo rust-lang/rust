@@ -5,6 +5,10 @@
 use std::ffi::{CStr, CString};
 use std::thread;
 
+#[path = "../../utils/libc.rs"]
+#[macro_use]
+mod libc_utils;
+
 const MAX_THREAD_NAME_LEN: usize = {
     cfg_select! {
         target_os = "linux" => 16,
@@ -160,11 +164,7 @@ fn main() {
                 target_os = "macos" => {
                     // Name is too long. macOS apparently returns this via errno!
                     assert!(cstr.to_bytes_with_nul().len() > MAX_THREAD_NAME_LEN);
-                    assert_eq!(res, -1);
-                    assert_eq!(
-                        std::io::Error::last_os_error().raw_os_error().unwrap(),
-                        libc::ENAMETOOLONG,
-                    );
+                    errno_check_err!(res, libc::ENAMETOOLONG);
                 }
                 _ => {
                     // Name is too long.
