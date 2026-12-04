@@ -559,21 +559,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 let ty::View(_, _, fields) = expr.ty.kind() else {
                     bug!("type of view projection is not a View: {:?}", expr.ty.kind());
                 };
-                let ty::Tuple(fields) = *fields.kind() else {
-                    bug!("malformed viewed field set: {fields:?}");
-                };
-                let fields = fields.iter().map(|field| {
-                    let frt_data = if let ty::Adt(def, args) = field.kind() && let Some(frt_data) = def.field_representing_type_info(this.tcx, *args) {
-                        frt_data
-                    } else {
-                        bug!("malformed viewed field: {field:?}");
-                    };
-
-                    // sanity check: view types don't exist on enums
-                    debug_assert_eq!(frt_data.variant_idx, FIRST_VARIANT);
-
-                    frt_data.field_idx
-                });
+                let fields = fields.encoded_field_set(this.tcx).map(|field_info| field_info.field_idx);
                 let fields = this.tcx.mk_fields_from_iter(fields);
 
                 block.and(place_builder.view(fields))

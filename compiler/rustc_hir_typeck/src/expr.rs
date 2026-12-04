@@ -31,9 +31,7 @@ use rustc_infer::traits::WellFormedLoc;
 use rustc_infer::traits::query::NoSolution;
 use rustc_middle::ty::adjustment::{Adjust, Adjustment, AllowTwoPhase, DerefAdjustKind};
 use rustc_middle::ty::error::{ExpectedFound, TypeError};
-use rustc_middle::ty::{
-    self, AdtKind, ConstKind, FieldInfo, GenericArgs, Ty, TypeVisitableExt, Unnormalized,
-};
+use rustc_middle::ty::{self, AdtKind, ConstKind, GenericArgs, Ty, TypeVisitableExt, Unnormalized};
 use rustc_session::diagnostics::feature_err;
 use rustc_span::hygiene::DesugaringKind;
 use rustc_span::{Ident, Span, Spanned, Symbol, bug, kw, span_bug, sym};
@@ -2835,26 +2833,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let field_ty = self.field_ty(expr_span, field_def, args);
 
         if let Some(fields) = view_fields {
-            // check that the field we are accessing is part of the view
-            let ty::Tuple(tuple_elems) = *fields.kind() else {
-                // FIXME(scrabsha): can we still have inferred views?
-                bug!("malformed view type viewed field set");
-            };
-            let extract_frt = |ty: Ty<'tcx>| -> FieldInfo<_> {
-                match *ty.kind() {
-                    ty::Adt(base_def_, args_)
-                        if let Some(frt) = base_def_.field_representing_type_info(tcx, args_) =>
-                    {
-                        // sanity check: view types on enums are not a thing.
-                        debug_assert!(frt.variant.is_none());
-                        frt
-                    }
-                    _ => bug!("malformed view type viewed field set"),
-                }
-            };
+            let field_part_of_view =
+                fields.encoded_field_set(tcx).any(|field| field.field_idx == field_idx);
 
-            if tuple_elems.iter().map(extract_frt).all(|frt| frt.field_idx != field_idx) {
-                let fields = tuple_elems.iter().map(extract_frt).map(|frt| frt.name).collect();
+            if !field_part_of_view {
+                let fields = fields.encoded_field_set(tcx).map(|field| field.name).collect();
                 let guar = tcx.dcx().emit_err(FieldNotPartOfView {
                     field: field.name,
                     span: field.span,
