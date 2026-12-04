@@ -6,7 +6,7 @@ failures:
 
 ---- $DIR/doc-cfg-target-feature.rs - foo (line 16) stdout ----
 warning: the feature `cfg_target_feature` has been stable since 1.27.0 and no longer requires an attribute to enable
-  --> $DIR/doc-cfg-target-feature.rs:16:12
+  --> $DIR/doc-cfg-target-feature.rs:15:12
    |
 LL | #![feature(cfg_target_feature)]
    |            ^^^^^^^^^^^^^^^^^^

@@ -17,7 +17,7 @@
 use std::cell::Cell;
 use std::{assert_matches, debug_assert_matches, iter};
 
-use rustc_abi::{ExternAbi, Size};
+use rustc_abi::ExternAbi;
 use rustc_ast::Recovered;
 use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::{FxHashSet, FxIndexMap};
@@ -863,7 +863,7 @@ pub(super) fn check_enum_variant_types(tcx: TyCtxt<'_>, def_id: LocalDefId) {
     let initial = repr_type.initial_discriminant(tcx);
     let mut prev_discr = None::<Discr<'_>>;
     // Some of the logic below relies on `i128` being able to hold all c_int and c_uint values.
-    assert!(tcx.sess.target.c_int_width < 128);
+    assert!(tcx.sess.target.c_int.size().bits() < 128);
     let mut min_discr = i128::MAX;
     let mut max_discr = i128::MIN;
 
@@ -887,7 +887,7 @@ pub(super) fn check_enum_variant_types(tcx: TyCtxt<'_>, def_id: LocalDefId) {
         .unwrap_or(wrapped_discr);
 
         if def.repr().c() {
-            let c_int = Size::from_bits(tcx.sess.target.c_int_width);
+            let c_int = tcx.sess.target.c_int.size();
             let c_uint_max = i128::try_from(c_int.unsigned_int_max()).unwrap();
             // c_int is a signed type, so get a proper signed version of the discriminant
             let discr_size = cur_discr.ty.int_size_and_signed(tcx).0;

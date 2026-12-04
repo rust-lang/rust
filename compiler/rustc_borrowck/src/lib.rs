@@ -344,7 +344,10 @@ fn borrowck_collect_region_constraints<'tcx>(
     let move_data = MoveData::gather_moves(body, tcx, |_| true);
 
     let locals_are_invalidated_at_exit = tcx.hir_body_owner_kind(def).is_fn_or_closure();
-    let borrow_set = BorrowSet::build(tcx, body, locals_are_invalidated_at_exit, &move_data);
+    let borrow_set =
+        BorrowSet::build(tcx, body, locals_are_invalidated_at_exit, &move_data, &|region| {
+            universal_regions.to_region_vid(region)
+        });
 
     let location_map = Rc::new(DenseLocationMap::new(body));
 
@@ -2029,7 +2032,8 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                 ProjectionElem::OpaqueCast(_)
                 | ProjectionElem::Downcast(_, _)
                 | ProjectionElem::UnwrapUnsafeBinder(_)
-                | ProjectionElem::PhantomDeref => (),
+                | ProjectionElem::PhantomDeref
+                | ProjectionElem::Wrap(_) => (),
             }
 
             place_ty = place_ty.projection_ty(tcx, elem);
@@ -2280,11 +2284,15 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                 }
 
                 ProjectionElem::PhantomDeref => {
-                    panic!("we don't allow assignments to PhantomDeref, location {location:?}");
+                    bug!("we don't allow assignments to PhantomDeref, location {location:?}");
                 }
 
                 ProjectionElem::Subslice { .. } => {
-                    panic!("we don't allow assignments to subslices, location: {location:?}");
+                    bug!("we don't allow assignments to subslices, location: {location:?}");
+                }
+
+                ProjectionElem::Wrap { .. } => {
+                    bug!("we don't allow assignments to Wrap, location: {location:?}");
                 }
 
                 ProjectionElem::Field(..) => {
@@ -2722,6 +2730,8 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                             self.is_mutable(place_base, is_local_mutation_allowed)
                         }
                     }
+                    // This projection is never mutable
+                    ProjectionElem::Wrap(_) => Err(place),
                 }
             }
         }

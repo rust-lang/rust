@@ -5617,7 +5617,7 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
             ExprKind::Block(ref block, label) => self.resolve_labeled_block(label, block.id, block),
 
             // Equivalent to `visit::walk_expr` + passing some context to children.
-            ExprKind::Field(ref subexpression, _) => {
+            ExprKind::Field(ref subexpression, _) | ExprKind::RawHandle(ref subexpression) => {
                 self.resolve_expr(subexpression, Some(expr));
             }
             ExprKind::MethodCall(MethodCall { ref seg, ref receiver, ref args, .. }) => {
@@ -5877,6 +5877,13 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
 
         if finalize.path_span.from_expansion()
             || path.iter().any(|seg| seg.ident.span.from_expansion())
+        {
+            return;
+        }
+
+        // Derives copy paths of their input into the items they generate.
+        if let Some(item) = self.diag_metadata.current_item
+            && item.span.in_external_macro(self.r.tcx.sess.source_map())
         {
             return;
         }

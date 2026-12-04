@@ -1,6 +1,6 @@
 use crate::spec::{
-    Arch, Cc, CfgAbi, Env, FloatAbi, LinkerFlavor, Lld, Os, RelocModel, Target, TargetMetadata,
-    TargetOptions, cvs,
+    Arch, Cc, CfgAbi, Env, FloatAbi, LinkerFlavor, Lld, Os, RelocModel, StdSupport, Target,
+    TargetMetadata, TargetOptions, cvs,
 };
 
 /// A base target for Nintendo 3DS devices using the devkitARM toolchain.
@@ -18,7 +18,8 @@ pub(crate) fn target() -> Target {
             description: Some("Armv6K Nintendo 3DS, Horizon (Requires devkitARM toolchain)".into()),
             tier: Some(3),
             host_tools: Some(false),
-            std: None, // ?
+            std: None,                                     // ?
+            standard_library_support: StdSupport::empty(), // ?
         },
         pointer_width: 32,
         data_layout: "e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64".into(),
@@ -39,7 +40,7 @@ pub(crate) fn target() -> Target {
             exe_suffix: ".elf".into(),
             no_default_libraries: false,
             has_thread_local: true,
-            ..Default::default()
+            ..
         },
     }
 }

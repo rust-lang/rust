@@ -332,7 +332,6 @@ pub struct TargetDataLayout {
     pub f64_align: Align,
     pub x87_f80_align: Align,
     pub f128_align: Align,
-    pub aggregate_align: Align,
 
     /// Alignments for vector types.
     pub vector_align: Vec<(Size, Align)>,
@@ -371,7 +370,6 @@ impl Default for TargetDataLayout {
             f64_align: align(64),
             x87_f80_align: align(128),
             f128_align: align(128),
-            aggregate_align: align(8),
             vector_align: vec![
                 (Size::from_bits(64), align(64)),
                 (Size::from_bits(128), align(128)),
@@ -529,7 +527,12 @@ impl TargetDataLayout {
                 [p] if p.starts_with('P') => {
                     dl.instruction_address_space = parse_address_space(&p[1..], "P")?
                 }
-                ["a", a @ ..] => dl.aggregate_align = parse_align_seq(a, "a", u64::MAX)?,
+                // Allow "0" as an alignment for the required aggregate alignment.
+                ["a", "0", ..] => {}
+                ["a", a @ ..] => {
+                    // This ensures that the required aggregate alignment is 1 byte.
+                    parse_align_seq(a, "a", 0)?;
+                }
                 ["f16", a @ ..] => dl.f16_align = parse_align_seq(a, "f16", 16)?,
                 ["f32", a @ ..] => dl.f32_align = parse_align_seq(a, "f32", 32)?,
                 ["f64", a @ ..] => dl.f64_align = parse_align_seq(a, "f64", 64)?,
@@ -1191,11 +1194,6 @@ impl Align {
 
     #[inline]
     pub const fn from_bytes(align: u64) -> Result<Align, AlignFromBytesError> {
-        // Treat an alignment of 0 bytes like 1-byte alignment.
-        if align == 0 {
-            return Ok(Align::ONE);
-        }
-
         #[cold]
         const fn not_power_of_2(align: u64) -> AlignFromBytesError {
             AlignFromBytesError::NotPowerOfTwo(align)
@@ -1206,14 +1204,19 @@ impl Align {
             AlignFromBytesError::TooLarge(align)
         }
 
-        let tz = align.trailing_zeros();
-        if align != (1 << tz) {
+        let Some(align) = NonZero::new(align) else {
+            // 0 isn't a power of two.
             return Err(not_power_of_2(align));
+        };
+
+        let tz = align.trailing_zeros();
+        if align.get() != (1 << tz) {
+            return Err(not_power_of_2(align.get()));
         }
 
         let pow2 = tz as u8;
         if pow2 > Self::MAX.pow2 {
-            return Err(too_large(align));
+            return Err(too_large(align.get()));
         }
 
         Ok(Align { pow2 })
