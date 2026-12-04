@@ -10,7 +10,8 @@ use rustc_macros::StableHash_NoContext;
 use rustc_type_ir_macros::{GenericTypeVisitable, TypeFoldable_Generic, TypeVisitable_Generic};
 use tracing::{debug, instrument};
 
-use crate::Const;
+use crate::region_constraint::LeafRegionConstraint::AliasTyOutlivesViaEnv;
+use crate::{BoundTyKind, Const};
 
 // Workaround for TransitiveRelation being in rustc_data_structures which isn't accessible on stable
 #[cfg(not(feature = "nightly"))]
@@ -412,6 +413,7 @@ impl<I: Interner, S: Clone + std::fmt::Debug> Deref for Or<I, S> {
 /// An AND of leaf constraints. Always in "canonical form", meaning:
 /// - No leaf constraints are present twice in this AND
 /// - No leaf constraint is trivially true, i.e. a reflexive `'a: 'a`
+/// - Bound vars are always Anon
 // FIXME(-Zassumptions-on-binders): move to a separate module to avoid accidental
 // mutation in this module?
 pub struct And<I: Interner, S: Clone + std::fmt::Debug = NoSpan>(
@@ -432,6 +434,7 @@ impl<I: Interner, S: ConstraintSpan> And<I, S> {
         And(i
             .into_iter()
             .filter(|(leaf, _)| {
+                leaf.debug_assert_anon_bound_vars();
                 // Outlives is reflexive so a `'a: 'a` leaf is always true and carries no
                 // information. Dropping it here keeps the rest of the code from having to special
                 // case it, and is what lets an OR with a reflexive candidate be recognized as true.
@@ -663,6 +666,23 @@ impl<I: Interner, S: Clone + std::fmt::Debug> std::fmt::Debug for RegionConstrai
 impl<I: Interner> LeafRegionConstraint<I> {
     pub fn is_ambig(&self) -> bool {
         matches!(self, Self::Ambiguity)
+    }
+    fn debug_assert_anon_bound_vars(&self) {
+        if let AliasTyOutlivesViaEnv(binder) = self {
+            for kind in binder.bound_vars().iter() {
+                match kind {
+                    BoundVariableKind::Ty(BoundTyKind::Anon)
+                    | BoundVariableKind::Region(BoundRegionKind::Anon)
+                    | BoundVariableKind::Const => {}
+                    BoundVariableKind::Ty(BoundTyKind::Param(_))
+                    | BoundVariableKind::Region(
+                        BoundRegionKind::Named(_)
+                        | BoundRegionKind::NamedForPrinting(_)
+                        | BoundRegionKind::ClosureEnv,
+                    ) => debug_assert!(false),
+                }
+            }
+        }
     }
 }
 
@@ -1248,9 +1268,10 @@ impl<'a, I: Interner, Infcx: InferCtxtLike<Interner = I>> TypeFolder<I>
         match r.kind() {
             RegionKind::RePlaceholder(p) if p.universe == self.universe => {
                 let existing_var_count = self.existing_var_count();
+
                 let mapped_var = self.regions.entry(r).or_insert(BoundRegion {
                     var: BoundVar::from_usize(existing_var_count),
-                    kind: p.bound.kind,
+                    kind: BoundRegionKind::Anon,
                 });
                 Region::new_bound(cx, self.current_index, *mapped_var)
             }
