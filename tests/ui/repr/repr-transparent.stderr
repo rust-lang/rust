@@ -52,14 +52,6 @@ LL | struct GenericAndNonTrivial<T>(T, [i32; 0]);
    | |                              this field is generic and hence may have non-zero size
    | needs at most one non-trivial field, but has 2
 
-error[E0084]: unsupported representation for zero-variant enum
-  --> $DIR/repr-transparent.rs:53:8
-   |
-LL | #[repr(transparent)]
-   |        ^^^^^^^^^^^
-LL | enum Void {}
-   | --------- zero-variant enum
-
 error[E0731]: transparent enum needs exactly one variant, but has 0
   --> $DIR/repr-transparent.rs:54:1
    |
@@ -116,7 +108,7 @@ LL |     u: u32,
 LL |     s: i32
    |     ------ this field has non-zero size
 
-error: aborting due to 13 previous errors
+error: aborting due to 12 previous errors
 
-Some errors have detailed explanations: E0084, E0690, E0731.
-For more information about an error, try `rustc --explain E0084`.
+Some errors have detailed explanations: E0690, E0731.
+For more information about an error, try `rustc --explain E0690`.

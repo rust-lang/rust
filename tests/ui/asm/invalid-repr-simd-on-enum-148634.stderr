@@ -3,20 +3,10 @@ error: the `repr(simd)` attribute cannot be used on enums
    |
 LL | #[repr(simd)]
    |   ^^^^^^^^^^
-...
+LL |
 LL | enum Es {}
    |
    = help: the `repr(simd)` attribute can only be applied to structs
 
-error[E0084]: unsupported representation for zero-variant enum
-  --> $DIR/invalid-repr-simd-on-enum-148634.rs:6:8
-   |
-LL | #[repr(simd)]
-   |        ^^^^
-...
-LL | enum Es {}
-   | ------- zero-variant enum
+error: aborting due to 1 previous error
 
-error: aborting due to 2 previous errors
-
-For more information about this error, try `rustc --explain E0084`.
