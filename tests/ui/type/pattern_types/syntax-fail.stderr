@@ -1,0 +1,24 @@
+error: expected one of `!`, `(`, `+`, `::`, `;`, `<`, or `=`, found `r#is`
+  --> $DIR/syntax-fail.rs:7:16
+   |
+LL |     let _: u32 r#is 1..;
+   |          -     ^^^^ expected one of 7 possible tokens
+   |          |
+   |          while parsing the type for `_`
+
+error: expected one of `;` or `=`, found `|`
+  --> $DIR/syntax-fail.rs:13:22
+   |
+LL |     let _: i8 is ..0 | 1..;
+   |          -           ^ expected one of `;` or `=`
+   |          |
+   |          while parsing the type for `_`
+
+error: expected one of `!`, `(`, `.`, `::`, `;`, `<`, `?`, or `else`, found `is`
+  --> $DIR/syntax-fail.rs:18:25
+   |
+LL |     let _ = 1u32 as u32 is 1..;
+   |                         ^^ expected one of 8 possible tokens
+
+error: aborting due to 3 previous errors
+
