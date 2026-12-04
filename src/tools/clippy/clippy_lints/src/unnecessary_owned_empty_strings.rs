@@ -61,7 +61,7 @@ impl<'tcx> LateLintPass<'tcx> for UnnecessaryOwnedEmptyStrings {
                 && let LitKind::Str(symbol, _) = spanned.node
                 && symbol.is_empty()
                 && let inner_expr_type = cx.typeck_results().expr_ty(inner_expr)
-                && inner_expr_type.is_lang_item(cx, LangItem::String)
+                && inner_expr_type.is_lang_item(cx.tcx, LangItem::String)
             {
                 span_lint_and_sugg(
                     cx,

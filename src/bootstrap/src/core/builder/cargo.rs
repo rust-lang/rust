@@ -762,6 +762,7 @@ impl Builder<'_> {
             && allow_dirty
         {
             cargo.arg("--allow-dirty");
+            cargo.arg("--broken-code");
         }
 
         let build_compiler_stage = if compiler.stage == 0 && self.local_rebuild {
