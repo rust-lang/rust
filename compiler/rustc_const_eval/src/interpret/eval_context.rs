@@ -7,12 +7,15 @@ use rustc_abi::{Align, HasDataLayout, Size, TargetDataLayout};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mir;
-use rustc_middle::mir::interpret::{ErrorHandled, InvalidMetaKind, ReportedErrorInfo};
+use rustc_middle::mir::interpret::{
+    ErrorHandled, InterpErrorInfo, InvalidMetaKind, ReportedErrorInfo,
+};
 use rustc_middle::query::TyCtxtAt;
 use rustc_middle::ty::layout::{
     self, FnAbiError, FnAbiOf, FnAbiOfHelpers, FnAbiRequest, LayoutError, LayoutOf,
     LayoutOfHelpers, TyAndLayout,
 };
+use rustc_middle::ty::normalize_erasing_regions::NormalizationError;
 use rustc_middle::ty::{
     self, GenericArgs, Ty, TyCtxt, TypeFoldable, TypeVisitableExt, TypingEnv, Variance,
 };
@@ -27,6 +30,10 @@ use super::{
     throw_inval, throw_ub, throw_ub_format,
 };
 use crate::{enter_trace_span, util};
+
+fn normalization_failure<'tcx>(err: NormalizationError<'tcx>) -> InterpErrorInfo<'tcx> {
+    err_inval!(NormalizationFailure(err)).into()
+}
 
 pub struct InterpCx<'tcx, M: Machine<'tcx>> {
     /// Stores the `Machine` instance.
@@ -353,7 +360,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 self.typing_env,
                 ty::EarlyBinder::bind(self.tcx.tcx, value),
             )
-            .map_err(|err| err_inval!(NormalizationFailure(err)))
+            .map_err(normalization_failure)
             .into()
     }
 
