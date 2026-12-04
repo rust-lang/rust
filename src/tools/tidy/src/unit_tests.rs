@@ -57,7 +57,8 @@ pub fn check(root_path: &Path, stdlib: bool, tidy_ctx: TidyCtx) {
             // Tests which use non-public internals and, as such, need to
             // have the types in the same crate as the tests themselves. See
             // the comment in alloctests/lib.rs.
-            path.ends_with("library/alloc/src/collections/btree/borrow/tests.rs")
+            path.ends_with("library/alloc/src/collections/binary_heap/tests.rs")
+                || path.ends_with("library/alloc/src/collections/btree/borrow/tests.rs")
                 || path.ends_with("library/alloc/src/collections/btree/map/tests.rs")
                 || path.ends_with("library/alloc/src/collections/btree/node/tests.rs")
                 || path.ends_with("library/alloc/src/collections/btree/set/tests.rs")
