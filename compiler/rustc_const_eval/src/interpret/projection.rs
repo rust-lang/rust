@@ -217,7 +217,6 @@ where
     ) -> InterpResult<'tcx, P> {
         let (def, args) = match base.layout().ty.kind() {
             ty::Adt(def, args) => (def, args),
-            ty::View(def, args, _) => (def, args),
             // This has been checked during lowering.
             _ => unreachable!(),
         };
