@@ -3,6 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::range::RangeInclusive;
 
 use derive_where::derive_where;
+use rustc_hash::FxHashSet;
 #[cfg(feature = "nightly")]
 use rustc_macros::{Decodable_NoContext, Encodable_NoContext, StableHash_NoContext};
 
@@ -594,6 +595,48 @@ pub trait InferCtxtLike: Sized {
             value
         }
     }
+}
+
+pub fn region_vars_in_universe<Infcx: InferCtxtLike, T: ty::TypeVisitable<Infcx::Interner>>(
+    infcx: &Infcx,
+    universe: ty::UniverseIndex,
+    visitable: T,
+) -> FxHashSet<ty::RegionVid> {
+    use ty::TypeSuperVisitable;
+    struct VarsInUniverse<'a, Infcx: InferCtxtLike> {
+        infcx: &'a Infcx,
+        universe: ty::UniverseIndex,
+        vars: FxHashSet<ty::RegionVid>,
+    }
+    impl<Infcx: InferCtxtLike> ty::TypeVisitor<Infcx::Interner> for VarsInUniverse<'_, Infcx> {
+        type Result = ();
+        fn visit_ty(&mut self, t: <Infcx::Interner as Interner>::Ty) {
+            // If a nested type doesn't have any `ReVar`s, then we won't insert
+            // anything into `vars` anyway, so skip for better perf.
+            if !t.has_infer_regions() {
+                return;
+            }
+            t.super_visit_with(self);
+        }
+        fn visit_const(&mut self, c: Const<Infcx::Interner>) {
+            // The same goes for consts.
+            if !c.has_infer_regions() {
+                return;
+            }
+            c.super_visit_with(self);
+        }
+        fn visit_region(&mut self, r: Region<Infcx::Interner>) {
+            if let rustc_type_ir::ReVar(vid) = r.kind()
+                && let Some(u) = self.infcx.universe_of_region(vid)
+                && u == self.universe
+            {
+                self.vars.insert(vid);
+            }
+        }
+    }
+    let mut visitor = VarsInUniverse { infcx, universe, vars: Default::default() };
+    visitable.visit_with(&mut visitor);
+    visitor.vars
 }
 
 pub fn may_use_unstable_feature<'a, I: Interner, Infcx>(

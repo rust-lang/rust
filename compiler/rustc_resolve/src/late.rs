@@ -1585,6 +1585,21 @@ impl<'ast, 'ra, 'tcx> Visitor<'ast> for LateResolutionVisitor<'_, 'ast, 'ra, 'tc
         }
     }
 
+    fn visit_test_binder_forall(&mut self, forall: &'ast TestBinderForall) -> Self::Result {
+        let mut params = forall.generics.params.to_vec();
+        self.get_test_binder_body_scope(&forall.body, &mut params);
+        params
+            .retain(|p| forall.leaks.as_ref().is_none_or(|l| l.iter().all(|l| p.ident != l.ident)));
+        self.with_generic_param_rib(
+            &params,
+            RibKind::Normal,
+            self.r.current_owner.id,
+            LifetimeBinderKind::WhereBound,
+            forall.span,
+            |this| visit::walk_test_binder_forall(this, forall),
+        );
+    }
+
     fn visit_test_binder_bound_type_constraint(
         &mut self,
         bound_type: &'ast TestBinderBoundTypeConstraint,
@@ -3788,34 +3803,67 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
         );
     }
 
+    fn get_test_binder_body_scope(
+        &mut self,
+        body: &'ast TestBinderBody,
+        params: &mut Vec<GenericParam>,
+    ) {
+        fn find_param(item: &TestBinderItem, name: Ident) -> Option<GenericParam> {
+            match item {
+                TestBinderItem::Forall(forall) => {
+                    if let Some(leaks) = &forall.leaks
+                        && leaks.iter().any(|p| p.ident == name)
+                    {
+                        if let Some(p) = forall.generics.params.iter().find(|p| p.ident == name) {
+                            Some(p.clone())
+                        } else {
+                            forall.body.items.iter().find_map(|i| find_param(i, name))
+                        }
+                    } else {
+                        None
+                    }
+                }
+                TestBinderItem::Exists(exists) => {
+                    if let Some(p) = exists.params.iter().find(|p| p.ident == name) {
+                        Some(p.clone())
+                    } else {
+                        exists.body.items.iter().find_map(|i| find_param(i, name))
+                    }
+                }
+                TestBinderItem::RegionEquality(..)
+                | TestBinderItem::Constraint(..)
+                | TestBinderItem::Predicate(..) => None,
+            }
+        }
+
+        for item in &body.items {
+            match item {
+                TestBinderItem::Forall(forall) => {
+                    if let Some(leaks) = &forall.leaks {
+                        params.extend(leaks.iter().flat_map(|l| find_param(item, l.ident)));
+                    }
+                }
+                TestBinderItem::Exists(item) => {
+                    params.extend(item.params.iter().cloned());
+                    self.get_test_binder_body_scope(&item.body, params);
+                }
+                TestBinderItem::RegionEquality { .. }
+                | TestBinderItem::Constraint(..)
+                | TestBinderItem::Predicate(..) => (),
+            }
+        }
+    }
+
     fn resolve_test_binder_constraints(
         &mut self,
         constraints: &'ast TestBinderConstraints,
         item_id: NodeId,
     ) {
-        fn collect_params(body: &TestBinderBody, params: &mut Vec<GenericParam>) {
-            for item in &body.items {
-                match item {
-                    TestBinderItem::Forall(item) => {
-                        params.extend(item.generics.params.iter().cloned());
-                        collect_params(&item.body, params);
-                    }
-                    TestBinderItem::Exists(item) => {
-                        params.extend(item.params.iter().cloned());
-                        collect_params(&item.body, params);
-                    }
-                    TestBinderItem::RegionEquality { .. }
-                    | TestBinderItem::Constraint(..)
-                    | TestBinderItem::Predicate(..) => (),
-                }
-            }
-        }
-
-        let mut params = vec![];
-        collect_params(&constraints.body, &mut params);
+        let mut params = constraints.generics.params.to_vec();
+        self.get_test_binder_body_scope(&constraints.body, &mut params);
 
         self.with_generic_param_rib(
-            &constraints.generics.params,
+            &params,
             RibKind::Item(
                 HasGenericParams::Yes(constraints.generics.span),
                 self.r.tcx.def_kind(self.r.current_owner.def_id),
@@ -3823,17 +3871,7 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
             item_id,
             LifetimeBinderKind::ImplBlock,
             constraints.generics.span,
-            |this| {
-                this.visit_generics(&constraints.generics);
-                this.with_generic_param_rib(
-                    &params,
-                    RibKind::Normal,
-                    item_id,
-                    LifetimeBinderKind::WhereBound,
-                    constraints.generics.span,
-                    |this| this.visit_test_binder_body(&constraints.body),
-                )
-            },
+            |this| visit::walk_test_binder_constraints(this, constraints),
         )
     }
 

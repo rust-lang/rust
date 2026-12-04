@@ -1241,6 +1241,7 @@ symbols! {
         lazy_normalization_consts,
         lazy_type_alias,
         le,
+        leaks,
         legacy_receiver,
         len,
         let_chains,

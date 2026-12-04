@@ -2772,6 +2772,22 @@ impl<'a> Parser<'a> {
         self.bump();
 
         let mut generics = self.parse_generics()?;
+
+        let leaks = if let Some((i, IdentKind::Normal)) = self.token.ident()
+            && i.name == sym::leaks
+        {
+            self.bump();
+            let (leaks, _) = self.parse_delim_comma_seq(exp!(Lt), exp!(Gt), |this| {
+                if !this.check_lifetime() {
+                    this.unexpected()?
+                }
+                Ok(this.expect_lifetime())
+            })?;
+            Some(leaks)
+        } else {
+            None
+        };
+
         generics.where_clause = self.parse_where_clause()?;
 
         let body = self.parse_test_binder_body()?;
@@ -2790,7 +2806,7 @@ impl<'a> Parser<'a> {
             None
         };
 
-        Ok(TestBinderForall { span, generics, body, assert_on_exit })
+        Ok(TestBinderForall { span, generics, leaks, body, assert_on_exit })
     }
 
     pub fn parse_test_binder_exists(&mut self) -> PResult<'a, TestBinderExists> {

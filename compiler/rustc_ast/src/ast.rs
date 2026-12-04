@@ -4308,6 +4308,8 @@ pub struct TestBinderRegionEquality {
 pub struct TestBinderForall {
     pub span: Span,
     pub generics: Generics,
+    #[visitable(extra = LifetimeCtxt::Bound)]
+    pub leaks: Option<ThinVec<Lifetime>>,
     pub body: TestBinderBody,
     pub assert_on_exit: Option<ThinVec<TestBinderConstraint>>,
 }

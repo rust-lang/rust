@@ -118,8 +118,8 @@ core::test_binder_constraints! {
 
 core::test_binder_constraints! {
     impl {
-        forall<'a> {},
-        forall<'a> {},
+        exists<'a> {},
+        exists<'a> {},
         //~^ ERROR the name `'a` is already used for a generic parameter in this item's generic parameters
     }
 }
@@ -164,6 +164,15 @@ core::test_binder_constraints! {
                 T: 'static
             }
         }
+    }
+}
+
+core::test_binder_constraints! {
+    impl {
+        // needs leaks<'a> syntax
+        forall<'a> {},
+        'static: 'a,
+        //~^ ERROR: use of undeclared lifetime name `'a`
     }
 }
 

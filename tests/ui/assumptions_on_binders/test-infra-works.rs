@@ -55,8 +55,7 @@ core::test_binder_constraints! {
 
 core::test_binder_constraints! {
     impl {
-        forall<'a> {},
-        // leaking 'a
+        forall<'a> leaks<'a> {},
         'static: 'a,
     }
 }

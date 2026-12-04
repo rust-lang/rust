@@ -4660,6 +4660,7 @@ pub enum TestBinderItem<'hir> {
 pub struct TestBinderForall<'hir> {
     pub span: Span,
     pub generics: &'hir Generics<'hir>,
+    pub leaks: &'hir [GenericArg<'hir>],
     pub body: &'hir TestBinderBody<'hir>,
     pub assert_on_exit: Option<&'hir TestBinderConstraint<'hir>>,
 }

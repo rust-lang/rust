@@ -2054,41 +2054,42 @@ impl<'hir> LoweringContext<'_, 'hir> {
         &mut self,
         forall: &TestBinderForall,
     ) -> hir::TestBinderForall<'hir> {
+        let TestBinderForall { span, generics, leaks, body, assert_on_exit } = forall;
+        let span = self.lower_span(*span);
         let (generics, body) = self.lower_generics(
-            &forall.generics,
+            generics,
             ImplTraitContext::Disallowed(ImplTraitPosition::Bound),
-            |this| this.lower_test_binder_body(&forall.body),
+            |this| this.lower_test_binder_body(body),
         );
-        let assert_on_exit = forall.assert_on_exit.as_ref().map(|assert_on_exit| {
+        let body = self.arena.alloc(body);
+        let leaks = leaks.as_ref().map_or_default(|l| {
+            &*self.arena.alloc_from_iter(l.iter().map(|l| {
+                let lifetime = self.lower_lifetime(l, LifetimeSource::Other, l.ident.into());
+                hir::GenericArg::Lifetime(lifetime)
+            }))
+        });
+        let assert_on_exit = assert_on_exit.as_ref().map(|assert_on_exit| {
             self.arena.alloc(self.lower_test_binder_constraints_as_and(assert_on_exit)) as &_
         });
-        hir::TestBinderForall {
-            span: self.lower_span(forall.span),
-            generics,
-            body: self.arena.alloc(body),
-            assert_on_exit,
-        }
+        hir::TestBinderForall { span, generics, leaks, body, assert_on_exit }
     }
 
     fn lower_test_binder_exists(
         &mut self,
         exists: &TestBinderExists,
     ) -> hir::TestBinderExists<'hir> {
+        let TestBinderExists { span, params, body } = exists;
+        let generics =
+            Generics { params: params.clone(), where_clause: Default::default(), span: *span };
+        let span = self.lower_span(*span);
         let (generics, body) = self.lower_generics(
-            &Generics {
-                params: exists.params.clone(),
-                where_clause: Default::default(),
-                span: exists.span,
-            },
+            &generics,
             ImplTraitContext::Disallowed(ImplTraitPosition::Bound),
-            |this| this.lower_test_binder_body(&exists.body),
+            |this| this.lower_test_binder_body(body),
         );
         let params = generics.params;
-        hir::TestBinderExists {
-            span: self.lower_span(exists.span),
-            params,
-            body: self.arena.alloc(body),
-        }
+        let body = self.arena.alloc(body);
+        hir::TestBinderExists { span, params, body }
     }
 
     // if there are multiple constraints in a block body, automatically wrap them in an `and {}`

@@ -1621,8 +1621,9 @@ pub fn walk_test_binder_forall<'v, V: Visitor<'v>>(
     visitor: &mut V,
     forall: &'v TestBinderForall<'v>,
 ) -> V::Result {
-    let TestBinderForall { span: _, generics, body, assert_on_exit } = forall;
+    let TestBinderForall { span: _, generics, leaks, body, assert_on_exit } = forall;
     try_visit!(visitor.visit_generics(generics));
+    walk_list!(visitor, visit_generic_arg, *leaks);
     try_visit!(visitor.visit_test_binder_body(body));
     if let Some(assert_on_exit) = &assert_on_exit {
         try_visit!(visitor.visit_test_binder_constraint(assert_on_exit));
