@@ -1762,6 +1762,10 @@ impl<'v> RootCollector<'_, 'v> {
                         }
                         _ => true,
                     }
+                    // Bodyless intrinsics can't be codegenned, so we need to prevent collecting
+                    // them even with link-dead-code. Lazy mode prevents them by them not showing
+                    // up in `is_reachable_non_generic`.
+                    && !self.tcx.is_intrinsic_that_must_be_overridden(def_id)
                 }
                 MonoItemCollectionStrategy::Lazy => {
                     self.entry_fn.and_then(|(id, _)| id.as_local()) == Some(def_id)

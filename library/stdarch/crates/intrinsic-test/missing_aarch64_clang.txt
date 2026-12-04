@@ -1,0 +1,4 @@
+# Clang swaps the scalar operand with the addend or minuend in these BF16 forms.
+svmla_n_bf16_x
+svmls_n_bf16_x
+svsub_n_bf16_x
