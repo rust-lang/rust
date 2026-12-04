@@ -22,3 +22,15 @@ fn main() {
     metadata_is::<BinderTail, ()>();
     let _ = ptr::null::<BinderTail>();
 }
+
+trait HasAssoc: Copy {
+    type Assoc: Copy;
+}
+
+#[derive(Clone, Copy)]
+struct ToAssoc<T: HasAssoc>(T::Assoc);
+
+fn projected_field<T: HasAssoc>() {
+    // Peeling the struct exposes a projection that has not yet been normalized.
+    metadata_is::<unsafe<'a> ToAssoc<T>, ()>();
+}

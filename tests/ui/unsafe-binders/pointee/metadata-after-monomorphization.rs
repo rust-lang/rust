@@ -52,7 +52,9 @@ fn main() {
     assert_eq!(generic::<Slice>(p), (3 * size_of::<usize>(), size_of::<usize>()));
 
     let x = MD::new(0u64);
-    let p: *const unsafe<'a> MD<dyn Debug + 'a> = unsafe { std::mem::transmute(&x as &MD<dyn Debug>) };
+    let p: *const unsafe<'a> MD<dyn Debug + 'a> = unsafe {
+        std::mem::transmute(&x as &MD<dyn Debug>)
+    };
     assert_eq!(generic::<Dyn>(p), (8, 8));
     let r = unsafe { &unwrap_binder!(*p) };
     assert_eq!(format!("{:?}", &**r), "0");

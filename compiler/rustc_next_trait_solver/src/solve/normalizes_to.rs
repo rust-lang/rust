@@ -296,6 +296,10 @@ fn take_unsafe_binder_step<I: Interner>(cx: I, binder: ty::Binder<I, I::Ty>) -> 
             );
             PointeeStep::Tail(mk_unsafe_binder(inner, bound_vars))
         }
+        ty::Infer(ty::TyVar(_)) => PointeeStep::Tail(bound_ty),
+        ty::Infer(ty::FreshTy(_) | ty::FreshIntTy(_) | ty::FreshFloatTy(_))
+        | ty::Alias(ty::IsRigid::No, _)
+        | ty::Bound(..) => PointeeStep::Tail(mk_unsafe_binder(bound_ty, binder.bound_vars())),
         _ => match take_pointee_step(cx, bound_ty) {
             PointeeStep::Metadata(metadata) => PointeeStep::Metadata(metadata),
             PointeeStep::Tail(tail) => {
