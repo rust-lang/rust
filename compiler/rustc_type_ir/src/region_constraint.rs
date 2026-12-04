@@ -434,21 +434,7 @@ impl<I: Interner, S: ConstraintSpan> And<I, S> {
         And(i
             .into_iter()
             .filter(|(leaf, _)| {
-                if let AliasTyOutlivesViaEnv(binder) = leaf {
-                    for kind in binder.bound_vars().iter() {
-                        match kind {
-                            BoundVariableKind::Ty(BoundTyKind::Anon)
-                            | BoundVariableKind::Region(BoundRegionKind::Anon)
-                            | BoundVariableKind::Const => {}
-                            BoundVariableKind::Ty(BoundTyKind::Param(_))
-                            | BoundVariableKind::Region(
-                                BoundRegionKind::Named(_)
-                                | BoundRegionKind::NamedForPrinting(_)
-                                | BoundRegionKind::ClosureEnv,
-                            ) => debug_assert!(false),
-                        }
-                    }
-                }
+                leaf.debug_assert_anon_bound_vars();
                 // Outlives is reflexive so a `'a: 'a` leaf is always true and carries no
                 // information. Dropping it here keeps the rest of the code from having to special
                 // case it, and is what lets an OR with a reflexive candidate be recognized as true.
@@ -662,6 +648,23 @@ impl<I: Interner, S: Clone + std::fmt::Debug> std::fmt::Debug for RegionConstrai
 impl<I: Interner> LeafRegionConstraint<I> {
     pub fn is_ambig(&self) -> bool {
         matches!(self, Self::Ambiguity)
+    }
+    fn debug_assert_anon_bound_vars(&self) {
+        if let AliasTyOutlivesViaEnv(binder) = self {
+            for kind in binder.bound_vars().iter() {
+                match kind {
+                    BoundVariableKind::Ty(BoundTyKind::Anon)
+                    | BoundVariableKind::Region(BoundRegionKind::Anon)
+                    | BoundVariableKind::Const => {}
+                    BoundVariableKind::Ty(BoundTyKind::Param(_))
+                    | BoundVariableKind::Region(
+                        BoundRegionKind::Named(_)
+                        | BoundRegionKind::NamedForPrinting(_)
+                        | BoundRegionKind::ClosureEnv,
+                    ) => debug_assert!(false),
+                }
+            }
+        }
     }
 }
 
