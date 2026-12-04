@@ -64,13 +64,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return interp_ok(ecx.eval_libc("MAP_FAILED"));
         }
 
-        // If a user tries to map a file, we want to loudly inform them that this is not going
-        // to work. It is possible that POSIX gives us enough leeway to return an error, but the
-        // outcome for the user (I need to add cfg(miri)) is the same, just more frustrating.
-        if fd != -1 {
-            throw_unsup_format!("Miri does not support file-backed memory mappings");
-        }
-
         // Miri doesn't support MAP_FIXED.
         if flags & map_fixed != 0 {
             throw_unsup_format!(
@@ -88,6 +81,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                  MAP_PRIVATE|MAP_ANONYMOUS",
             );
         }
+        // POSIX says implementations may ignore the fd when `map_anonymous` is set, but they don't
+        // have to, and setting it to -1 is recommended for applications.
+        if fd != -1 {
+            throw_unsup_format!("Miri does not support file-backed memory mappings");
+        }
 
         // This is only used for file mappings, which we don't support anyway.
         if offset != 0 {
@@ -96,7 +94,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         let align = ecx.machine.page_align();
         let Some(map_length) = round_up_to_page_size(ecx, length) else {
-            ecx.set_last_error(LibcError("EINVAL"))?;
+            // This is just more memory than we can possibly allocate.
+            ecx.set_last_error(LibcError("ENOMEM"))?;
             return interp_ok(ecx.eval_libc("MAP_FAILED"));
         };
 
@@ -124,8 +123,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
         }
 
+        // Need to round up so it matches with the `mmap` behavior.
         let Some(length) = round_up_to_page_size(ecx, length) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+            throw_ub_format!(
+                "`munmap` with an impossible size (larger than half the address space)"
+            );
         };
 
         let length = Size::from_bytes(length);
@@ -159,7 +161,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // The pages from `[addr, addr + length)` must be mapped, so length definitely must not overflow.
         let Some(length) = round_up_to_page_size(ecx, length) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("ENOMEM"));
+            throw_ub_format!("`mprotect` called on out-of-bounds memory");
         };
         // Ensure this is actually allocated memory we can access.
         ecx.check_ptr_access(addr, Size::from_bytes(length), CheckInAllocMsg::MemoryAccess)
@@ -167,7 +169,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         if length == 0 {
             // Protecting a zero-sized region is a NOP.
-            return interp_ok(Scalar::from_i32(0))
+            return interp_ok(Scalar::from_i32(0));
         }
 
         let (alloc_id, _, _) = ecx.ptr_get_alloc_id(addr, /* size */ 0)?;
@@ -225,7 +227,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // The pages from `[addr, addr + length)` must be mapped, so length definitely must not overflow.
         let Some(length) = round_up_to_page_size(ecx, length) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("ENOMEM"));
+            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
         };
         // Ensure this is actually allocated memory we can access.
         ecx.check_ptr_access(addr, Size::from_bytes(length), CheckInAllocMsg::MemoryAccess)
@@ -236,6 +238,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     }
 }
 
+/// Returns `None` if the result does not fit in an isize.
 fn round_up_to_page_size(ecx: &MiriInterpCx<'_>, length: u64) -> Option<u64> {
     length
         .checked_next_multiple_of(ecx.machine.page_size)

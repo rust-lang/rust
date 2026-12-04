@@ -35,6 +35,7 @@
 #![feature(arbitrary_self_types)]
 #![feature(macro_metavar_expr)]
 #![feature(uint_carryless_mul)]
+#![feature(rename_noreplace)]
 // Configure clippy and other lints
 #![allow(
     clippy::collapsible_if,

@@ -5,8 +5,13 @@
 use std::mem::{self, MaybeUninit};
 use std::ptr::{self, addr_of};
 use std::sync::atomic::AtomicU32;
+use std::thread;
 use std::time::Instant;
-use std::{io, thread};
+
+#[path = "../../utils/libc.rs"]
+#[macro_use]
+mod libc_utils;
+use libc_utils::{errno_check, errno_result0};
 
 fn yield_now() {
     if cfg!(miri) {
@@ -29,15 +34,21 @@ fn wake_count() {
         let timeout_size_arg =
             ptr::without_provenance_mut::<libc::c_void>(mem::size_of::<libc::timespec>());
         unsafe {
-            libc::_umtx_op(
+            let res = errno_result0(libc::_umtx_op(
                 addr_of!(FUTEX) as *mut _,
                 libc::UMTX_OP_WAIT_UINT_PRIVATE,
                 0, // FUTEX is 0
                 timeout_size_arg,
                 &mut timeout as *mut _ as _,
-            );
+            ));
             // Return true if this thread woke up.
-            io::Error::last_os_error().raw_os_error().unwrap() != libc::ETIMEDOUT
+            match res {
+                Ok(()) => true,
+                Err(err) => {
+                    assert_os_err!(err, libc::ETIMEDOUT);
+                    false
+                }
+            }
         }
     }
 
@@ -50,16 +61,13 @@ fn wake_count() {
 
     // Wake up 2 thread and make sure 1 is still waiting.
     unsafe {
-        assert_eq!(
-            libc::_umtx_op(
-                addr_of!(FUTEX) as *mut _,
-                libc::UMTX_OP_WAKE_PRIVATE,
-                2,
-                ptr::null_mut::<libc::c_void>(),
-                ptr::null_mut::<libc::c_void>(),
-            ),
-            0
-        );
+        errno_check(libc::_umtx_op(
+            addr_of!(FUTEX) as *mut _,
+            libc::UMTX_OP_WAKE_PRIVATE,
+            2,
+            ptr::null_mut::<libc::c_void>(),
+            ptr::null_mut::<libc::c_void>(),
+        ));
     }
 
     // Treat the booleans as numbers to simplify checking how many threads were woken up.
@@ -81,7 +89,7 @@ fn wake_dangling() {
 
     // Expect error since this is now "unmapped" memory.
     unsafe {
-        assert_eq!(
+        errno_check_err!(
             libc::_umtx_op(
                 ptr as *const AtomicU32 as *mut _,
                 libc::UMTX_OP_WAKE_PRIVATE,
@@ -89,9 +97,8 @@ fn wake_dangling() {
                 ptr::null_mut::<libc::c_void>(),
                 ptr::null_mut::<libc::c_void>(),
             ),
-            -1
+            libc::EFAULT
         );
-        assert_eq!(io::Error::last_os_error().raw_os_error().unwrap(), libc::EFAULT);
     }
 }
 
@@ -100,16 +107,13 @@ fn wait_wrong_val() {
 
     // Wait with a wrong value just returns 0
     unsafe {
-        assert_eq!(
-            libc::_umtx_op(
-                ptr::from_ref(&futex).cast_mut().cast(),
-                libc::UMTX_OP_WAIT_UINT_PRIVATE,
-                456,
-                ptr::null_mut::<libc::c_void>(),
-                ptr::null_mut::<libc::c_void>(),
-            ),
-            0
-        );
+        errno_check(libc::_umtx_op(
+            ptr::from_ref(&futex).cast_mut().cast(),
+            libc::UMTX_OP_WAIT_UINT_PRIVATE,
+            456,
+            ptr::null_mut::<libc::c_void>(),
+            ptr::null_mut::<libc::c_void>(),
+        ));
     }
 }
 
@@ -124,7 +128,7 @@ fn wait_relative_timeout() {
             ptr::without_provenance_mut::<libc::c_void>(mem::size_of::<libc::timespec>());
         // Wait for 100ms, with nobody waking us up early
         unsafe {
-            assert_eq!(
+            errno_check_err!(
                 libc::_umtx_op(
                     ptr::from_ref(&futex).cast_mut().cast(),
                     libc::UMTX_OP_WAIT_UINT_PRIVATE,
@@ -132,9 +136,8 @@ fn wait_relative_timeout() {
                     timeout_size_arg,
                     &mut timeout as *mut _ as _,
                 ),
-                -1
+                libc::ETIMEDOUT
             );
-            assert_eq!(io::Error::last_os_error().raw_os_error().unwrap(), libc::ETIMEDOUT);
         }
 
         assert!((100..1000).contains(&start.elapsed().as_millis()));
@@ -154,7 +157,7 @@ fn wait_relative_timeout() {
 
         // Wait for 100ms, with nobody waking us up early
         unsafe {
-            assert_eq!(
+            errno_check_err!(
                 libc::_umtx_op(
                     ptr::from_ref(&futex).cast_mut().cast(),
                     libc::UMTX_OP_WAIT_UINT_PRIVATE,
@@ -162,9 +165,8 @@ fn wait_relative_timeout() {
                     timeout_size_arg,
                     &mut timeout as *mut _ as _,
                 ),
-                -1
+                libc::ETIMEDOUT
             );
-            assert_eq!(io::Error::last_os_error().raw_os_error().unwrap(), libc::ETIMEDOUT);
         }
         assert!((100..1000).contains(&start.elapsed().as_millis()));
     }
@@ -203,7 +205,7 @@ fn wait_absolute_timeout() {
 
     // Wait for 100ms from now, with nobody waking us up early.
     unsafe {
-        assert_eq!(
+        errno_check_err!(
             libc::_umtx_op(
                 ptr::from_ref(&futex).cast_mut().cast(),
                 libc::UMTX_OP_WAIT_UINT_PRIVATE,
@@ -211,9 +213,8 @@ fn wait_absolute_timeout() {
                 umtx_timeout_size,
                 umtx_timeout_ptr as *mut _,
             ),
-            -1
+            libc::ETIMEDOUT
         );
-        assert_eq!(io::Error::last_os_error().raw_os_error().unwrap(), libc::ETIMEDOUT);
     }
     assert!((100..1000).contains(&start.elapsed().as_millis()));
 }

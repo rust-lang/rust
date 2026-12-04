@@ -20,7 +20,7 @@ const TASK_COMM_LEN: u64 = 16;
 
 pub fn is_dyn_sym(name: &str, target: &Target) -> bool {
     match name {
-        "copy_file_range" | "gettid" | "statx" => true,
+        "copy_file_range" | "gettid" | "renameat2" | "statx" => true,
         "__cxa_thread_atexit_impl" | "__pthread_get_minstack" =>
             target.env == rustc_target::spec::Env::Gnu,
         // glibc only exposes this symbol on targets with a 32-bit time_t.
@@ -46,6 +46,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         match link_name.as_str() {
             // File related shims
+            "renameat2" => {
+                let [oldfd, oldpath, newfd, newpath, flags] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(i32, *_, i32, *_, u32) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, Some(flags), dest)?;
+            }
             "open64" => {
                 // "open64" means that the file is opened with O_LARGEFILE, which we always do.
                 let ([path_raw, flag], varargs) = ecx.check_shim_sig_variadic(
