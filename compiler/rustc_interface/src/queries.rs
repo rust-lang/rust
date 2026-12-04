@@ -3,9 +3,7 @@ use std::sync::Arc;
 
 use rustc_codegen_ssa::traits::CodegenBackend;
 use rustc_codegen_ssa::{CompiledModules, CrateInfo};
-use rustc_data_structures::svh::Svh;
 use rustc_errors::timings::TimingSection;
-use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_metadata::EncodedMetadata;
 use rustc_middle::dep_graph::{DepGraph, IncrCompSession, WorkProduct};
 use rustc_middle::ty::TyCtxt;
@@ -19,8 +17,6 @@ use crate::passes;
 pub struct Linker {
     dep_graph: DepGraph,
     output_filenames: Arc<OutputFilenames>,
-    // Only present when incr. comp. is enabled.
-    crate_hash: Option<Svh>,
     crate_info: CrateInfo,
     metadata: EncodedMetadata,
     ongoing_codegen: Box<dyn Any>,
@@ -37,11 +33,6 @@ impl Linker {
         Linker {
             dep_graph: tcx.dep_graph.clone(),
             output_filenames: Arc::clone(tcx.output_filenames(())),
-            crate_hash: if tcx.sess.opts.incremental.is_some() {
-                Some(tcx.crate_hash(LOCAL_CRATE))
-            } else {
-                None
-            },
             crate_info,
             metadata,
             ongoing_codegen,
@@ -96,12 +87,7 @@ impl Linker {
         // Now that we won't touch anything in the incremental compilation directory
         // any more, we can finalize it (which involves renaming it)
         if let Some(incr_comp_session) = incr_comp_session {
-            rustc_incremental::finalize_session_directory(
-                sess,
-                incr_comp_session,
-                // The svh is always produced when incr. comp. is enabled.
-                self.crate_hash.unwrap(),
-            );
+            rustc_incremental::finalize_session_directory(sess, incr_comp_session);
         }
 
         // The `HostMetadata` offload pass only writes the kernel manifest.
