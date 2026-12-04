@@ -169,8 +169,10 @@ macro_rules! define_cleanup {
         unsafe extern $abi fn exception_cleanup(e: *mut Exception) {
             unsafe {
                 if let Exception { data: Some(b), .. } = e.read() {
-                    drop(b);
+                    // Mark this panic as handled, even if dropping the panic
+                    // payload causes another exception.
                     super::__rust_drop_panic();
+                    drop(b);
                 }
             }
         }
@@ -290,7 +292,9 @@ pub(crate) unsafe fn cleanup(payload: *mut u8) -> Box<dyn Any + Send> {
     unsafe {
         let canary = (&raw const (*exception).canary).read();
         if !core::ptr::eq(canary, &raw const TYPE_DESCRIPTOR) {
-            // A foreign Rust exception.
+            // A foreign Rust exception. Neither is `Box<dyn Any + Send>` FFI-
+            // safe, nor is the definition of `Exception` guaranteed to remain
+            // unchanged, so we treat this just like any other foreign exception.
             super::__rust_foreign_exception();
         }
         (*exception).data.take().unwrap()
