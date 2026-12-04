@@ -66,7 +66,7 @@ pub trait UnixFileDescription: FileDescription {
 
     /// Implementation of fcntl(F_GETFL) for this FD.
     fn get_flags<'tcx>(&self, _ecx: &mut MiriInterpCx<'tcx>) -> InterpResult<'tcx, Scalar> {
-        throw_unsup_format!("fcntl: {} is not supported for F_GETFL", self.name());
+        throw_unsup_format!("fcntl: F_GETFL is not supported on {}", self.name());
     }
 
     /// Implementation of fcntl(F_SETFL) for this FD.
@@ -75,7 +75,7 @@ pub trait UnixFileDescription: FileDescription {
         _flag: i32,
         _ecx: &mut MiriInterpCx<'tcx>,
     ) -> InterpResult<'tcx, Scalar> {
-        throw_unsup_format!("fcntl: {} is not supported for F_SETFL", self.name());
+        throw_unsup_format!("fcntl: F_SETFL is not supported on {}", self.name());
     }
 
     /// Returns this file description as a Unix socket, if it represents one.

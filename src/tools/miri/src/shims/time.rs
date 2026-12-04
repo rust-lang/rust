@@ -145,9 +145,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let timestamp = Timestamp::new(sec_since_epoch, 0).expect("timestamp should be valid");
 
         // Figure out what time zone is in use
-        let tz = match ecx.get_env_var(OsStr::new("TZ"))? {
-            Some(tz_name) => {
-                tz_name.to_str().and_then(|tz| TimeZone::get(tz).ok()).unwrap_or_else(|| {
+        let tz_name = ecx.get_env_var(OsStr::new("TZ"))?;
+        let tz = match TimeZone::try_system_with_tz_env(
+            tz_name.as_ref().map(|x| x.as_encoded_bytes()),
+        ) {
+            Ok(tz) => tz,
+            Err(_) => {
+                if let Some(tz_name) = &tz_name {
                     // jiff does not support this timezone. That also happens for obsolete timezones
                     // that typically work on POSIX systems, like "PST8PDT". So let's emit a warning
                     // to make the user aware of this possible discrepancy.
@@ -158,13 +162,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                         });
                     }
 
-                    TimeZone::UTC
-                })
-            }
-            None => {
-                // Fall back to system timezone when TZ is not set. This reads the host's
-                // "TZ", which is strictly speaking wrong, but close enough.
-                TimeZone::system()
+                    TimeZone::unknown()
+                } else {
+                    throw_unsup_format!("unable to determine default system timezone")
+                }
             }
         };
 
