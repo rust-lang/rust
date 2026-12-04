@@ -186,16 +186,33 @@ pub(crate) fn codegen(
 
             EmitObj::None => {}
         }
-    }
 
-    module.into_compiled_module(
-        config.emit_obj != EmitObj::None,
-        cgcx.target_can_use_split_dwarf && cgcx.split_debuginfo == SplitDebuginfo::Unpacked,
-        config.emit_bc,
-        config.emit_asm,
-        config.emit_ir,
-        &cgcx.output_filenames,
-    )
+        let emit_dwarf_obj =
+            cgcx.target_can_use_split_dwarf && cgcx.split_debuginfo == SplitDebuginfo::Unpacked;
+        let object = (config.emit_obj != EmitObj::None)
+            .then(|| cgcx.output_filenames.temp_path_for_cgu(OutputType::Object, &module.name));
+        let dwarf_object =
+            emit_dwarf_obj.then(|| cgcx.output_filenames.temp_path_dwo_for_cgu(&module.name));
+        let bytecode = config
+            .emit_bc
+            .then(|| cgcx.output_filenames.temp_path_for_cgu(OutputType::Bitcode, &module.name));
+        let assembly = config
+            .emit_asm
+            .then(|| cgcx.output_filenames.temp_path_for_cgu(OutputType::Assembly, &module.name));
+        let llvm_ir = config.emit_ir.then(|| {
+            cgcx.output_filenames.temp_path_for_cgu(OutputType::LlvmAssembly, &module.name)
+        });
+        CompiledModule {
+            name: module.name,
+            kind: module.kind,
+            object,
+            global_asm_object: None,
+            dwarf_object,
+            bytecode,
+            assembly,
+            llvm_ir,
+        }
+    }
 }
 
 pub(crate) fn save_temp_bitcode(

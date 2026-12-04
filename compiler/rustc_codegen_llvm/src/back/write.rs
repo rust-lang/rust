@@ -1160,28 +1160,44 @@ pub(crate) fn codegen(
         }
 
         record_llvm_cgu_instructions_stats(prof, &module.name, llmod);
-    });
 
-    // `.dwo` files are only emitted if:
-    //
-    // - Object files are being emitted (i.e. bitcode only or metadata only compilations will not
-    //   produce dwarf objects, even if otherwise enabled)
-    // - Target supports Split DWARF
-    // - Split debuginfo is enabled
-    // - Split DWARF kind is `split` (i.e. debuginfo is split into `.dwo` files, not different
-    //   sections in the `.o` files).
-    let dwarf_object_emitted = matches!(config.emit_obj, EmitObj::ObjectCode(_))
-        && cgcx.target_can_use_split_dwarf
-        && cgcx.split_debuginfo != SplitDebuginfo::Off
-        && cgcx.split_dwarf_kind == SplitDwarfKind::Split;
-    module.into_compiled_module(
-        config.emit_obj != EmitObj::None,
-        dwarf_object_emitted,
-        config.emit_bc,
-        config.emit_asm,
-        config.emit_ir,
-        &cgcx.output_filenames,
-    )
+        // `.dwo` files are only emitted if:
+        //
+        // - Object files are being emitted (i.e. bitcode only or metadata only compilations will not
+        //   produce dwarf objects, even if otherwise enabled)
+        // - Target supports Split DWARF
+        // - Split debuginfo is enabled
+        // - Split DWARF kind is `split` (i.e. debuginfo is split into `.dwo` files, not different
+        //   sections in the `.o` files).
+        let dwarf_object_emitted = matches!(config.emit_obj, EmitObj::ObjectCode(_))
+            && cgcx.target_can_use_split_dwarf
+            && cgcx.split_debuginfo != SplitDebuginfo::Off
+            && cgcx.split_dwarf_kind == SplitDwarfKind::Split;
+
+        let object = (config.emit_obj != EmitObj::None)
+            .then(|| cgcx.output_filenames.temp_path_for_cgu(OutputType::Object, &module.name));
+        let dwarf_object =
+            dwarf_object_emitted.then(|| cgcx.output_filenames.temp_path_dwo_for_cgu(&module.name));
+        let bytecode = config
+            .emit_bc
+            .then(|| cgcx.output_filenames.temp_path_for_cgu(OutputType::Bitcode, &module.name));
+        let assembly = config
+            .emit_asm
+            .then(|| cgcx.output_filenames.temp_path_for_cgu(OutputType::Assembly, &module.name));
+        let llvm_ir = config.emit_ir.then(|| {
+            cgcx.output_filenames.temp_path_for_cgu(OutputType::LlvmAssembly, &module.name)
+        });
+        CompiledModule {
+            name: module.name.clone(),
+            kind: module.kind,
+            object,
+            global_asm_object: None,
+            dwarf_object,
+            bytecode,
+            assembly,
+            llvm_ir,
+        }
+    })
 }
 
 fn create_section_with_flags_asm(section_name: &str, section_flags: &str, data: &[u8]) -> Vec<u8> {
