@@ -1957,6 +1957,10 @@ cc = ["@rust-lang/edition"]
 message = "Edition-relevant tests were updated."
 cc = ["@rust-lang/edition"]
 
+[mentions."triagebot.toml"]
+message = "The triagebot.toml has changed. Anything relevant to T-compiler-ops?"
+cc = ["@apiraino"]
+
 # Content-based mentions
 
 [mentions."miri"]
