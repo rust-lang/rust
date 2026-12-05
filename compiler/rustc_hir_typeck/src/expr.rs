@@ -31,9 +31,7 @@ use rustc_infer::traits::WellFormedLoc;
 use rustc_infer::traits::query::NoSolution;
 use rustc_middle::ty::adjustment::{Adjust, Adjustment, AllowTwoPhase, DerefAdjustKind};
 use rustc_middle::ty::error::{ExpectedFound, TypeError};
-use rustc_middle::ty::{
-    self, AdtKind, ConstKind, FieldInfo, GenericArgs, Ty, TypeVisitableExt, Unnormalized,
-};
+use rustc_middle::ty::{self, AdtKind, ConstKind, GenericArgs, Ty, TypeVisitableExt, Unnormalized};
 use rustc_session::diagnostics::feature_err;
 use rustc_span::hygiene::DesugaringKind;
 use rustc_span::{Ident, Span, Spanned, Symbol, bug, kw, span_bug, sym};
@@ -48,8 +46,9 @@ use crate::diagnostics::{
     AddressOfTemporaryTaken, BaseExpressionDoubleDot, BaseExpressionDoubleDotAddExpr,
     BaseExpressionDoubleDotRemove, CantDereference, DelegationInvalidAdtForReturnWrapping,
     ExprParenthesesNeeded, FieldMultiplySpecifiedInInitializer, FieldNotPartOfView,
-    FunctionalRecordUpdateOnNonStruct, NakedAsmOutsideNakedFn, NoFieldOnVariant,
-    ReturnLikeStatementKind, StructExprNonExhaustive, YieldExprOutsideOfCoroutine,
+    FunctionalRecordUpdateOnNonStruct, InvalidViewedFieldSet, NakedAsmOutsideNakedFn,
+    NoFieldOnVariant, ReturnLikeStatementKind, StructExprNonExhaustive,
+    YieldExprOutsideOfCoroutine,
 };
 use crate::op::contains_let_in_chain;
 use crate::{
@@ -409,6 +408,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             }
             ExprKind::RawHandle(inner_expr) => self.check_expr_raw_handle(expr, inner_expr),
             ExprKind::Err(guar) => Ty::new_error(tcx, guar),
+
+            ExprKind::ViewProjection(base, fields) => {
+                self.check_expr_view_projection(expr, base, fields)
+            }
         }
     }
 
@@ -2477,6 +2480,69 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             .collect()
     }
 
+    /// Checks `view_projection!()`. Returns the type of the returned object.
+    ///
+    /// ```ignore (illustrative)
+    /// view_projection!(my_struct.{ a, b })
+    /// ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expr
+    ///                  ^^^^^^^^^           base
+    ///                              ^^^^    fields
+    /// ```
+    fn check_expr_view_projection(
+        &self,
+        expr: &'tcx hir::Expr<'tcx>,
+        base: &'tcx hir::Expr<'tcx>,
+        fields: &[Ident],
+    ) -> Ty<'tcx> {
+        let base_ty = self.check_expr(base);
+
+        let mut field_idxs = Vec::with_capacity(fields.len());
+
+        let mut autoderef = self.autoderef(expr.span, base_ty);
+        'deref: while let Some((deref_base_ty, _)) = autoderef.next() {
+            match deref_base_ty.kind() {
+                ty::Adt(base_def, args) if base_def.is_struct() => {
+                    // we don't care to report errors for a struct if the struct itself is tainted
+                    if let Err(guar) = base_def.non_enum_variant().has_errors() {
+                        return Ty::new_error(self.tcx(), guar);
+                    }
+
+                    for field in fields {
+                        let Some((idx, field)) = self.find_adt_field(*base_def, *field) else {
+                            field_idxs.clear();
+                            continue 'deref;
+                        };
+                        field_idxs.push(idx);
+                        self.tcx.check_stability(field.did, Some(expr.hir_id), expr.span, None);
+                    }
+
+                    let adjustments = self.adjust_steps(&autoderef);
+                    self.apply_adjustments(base, adjustments);
+
+                    return Ty::new_view(self.tcx, *base_def, *args, &field_idxs);
+                }
+                _ => {}
+            }
+        }
+
+        // we have not found a deref step that has all the fields listed in `fields`. that's an
+        // error.
+
+        // FIXME(scrabsha): this is mostly suboptimal. ultimately we want to customize the
+        // diagnostic for common patterns. ottomh:
+        //
+        // - all the fields are part of a deref step but they are not part of the same deref step
+        // - one or more field belongs to none of the deref steps
+        let guar = self.dcx().emit_err(InvalidViewedFieldSet {
+            fields: fields.to_vec().into(),
+            ty: base_ty,
+            span: expr.span,
+            base_span: base.span,
+            fields_plural: pluralize!(fields.len()),
+        });
+        Ty::new_error(self.tcx(), guar)
+    }
+
     /// Find the position of a field named `ident` in `base_def`, accounting for unnammed fields.
     /// Return whether such a field has been found. The path to it is stored in `nested_fields`.
     /// `ident` must have been adjusted beforehand.
@@ -2767,26 +2833,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let field_ty = self.field_ty(expr_span, field_def, args);
 
         if let Some(fields) = view_fields {
-            // check that the field we are accessing is part of the view
-            let ty::Tuple(tuple_elems) = *fields.kind() else {
-                // FIXME(scrabsha): can we still have inferred views?
-                bug!("malformed view type viewed field set");
-            };
-            let extract_frt = |ty: Ty<'tcx>| -> FieldInfo<_> {
-                match *ty.kind() {
-                    ty::Adt(base_def_, args_)
-                        if let Some(frt) = base_def_.field_representing_type_info(tcx, args_) =>
-                    {
-                        // sanity check: view types on enums are not a thing.
-                        debug_assert!(frt.variant.is_none());
-                        frt
-                    }
-                    _ => bug!("malformed view type viewed field set"),
-                }
-            };
+            let field_part_of_view =
+                fields.encoded_field_set(tcx).any(|field| field.field_idx == field_idx);
 
-            if tuple_elems.iter().map(extract_frt).all(|frt| frt.field_idx != field_idx) {
-                let fields = tuple_elems.iter().map(extract_frt).map(|frt| frt.name).collect();
+            if !field_part_of_view {
+                let fields = fields.encoded_field_set(tcx).map(|field| field.name).collect();
                 let guar = tcx.dcx().emit_err(FieldNotPartOfView {
                     field: field.name,
                     span: field.span,
