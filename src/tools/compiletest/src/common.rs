@@ -623,38 +623,6 @@ pub(crate) struct Config {
     /// Is LLVM a system LLVM.
     pub(crate) system_llvm: bool,
 
-    /// Path to the android tools.
-    ///
-    /// Note: this is only used for android gdb debugger script in the debuginfo test suite.
-    ///
-    /// FIXME: take a look at this; this is piggy-backing off of gdb code paths but only for
-    /// `arm-linux-androideabi` target.
-    pub(crate) android_cross_path: Option<Utf8PathBuf>,
-
-    /// Extra parameter to run adb on `arm-linux-androideabi`.
-    ///
-    /// FIXME: is this *only* `arm-linux-androideabi`, or is it also for other Tier 2/3 android
-    /// targets?
-    ///
-    /// FIXME: take a look at this; this is piggy-backing off of gdb code paths but only for
-    /// `arm-linux-androideabi` target.
-    pub(crate) adb_path: Option<Utf8PathBuf>,
-
-    /// Extra parameter to run test suite on `arm-linux-androideabi`.
-    ///
-    /// FIXME: is this *only* `arm-linux-androideabi`, or is it also for other Tier 2/3 android
-    /// targets?
-    ///
-    /// FIXME: take a look at this; this is piggy-backing off of gdb code paths but only for
-    /// `arm-linux-androideabi` target.
-    pub(crate) adb_test_dir: Option<Utf8PathBuf>,
-
-    /// Status whether android device available or not. When unavailable, this will cause tests to
-    /// panic when the test binary is attempted to be run.
-    ///
-    /// FIXME: take a look at this; this also influences adb in gdb code paths in a strange way.
-    pub(crate) adb_device_status: bool,
-
     /// Verbose dump a lot of info.
     ///
     /// FIXME: this is *way* too coarse; the user can't select *which* info to verbosely dump.
