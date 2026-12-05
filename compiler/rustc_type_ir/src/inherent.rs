@@ -766,8 +766,6 @@ pub trait ScalarInt<I: Interner>: Copy + Debug + Hash + Eq {
 
 pub trait TypingEnv<I: Interner>: Copy + Clone + Debug + PartialEq + Eq + Hash {
     fn fully_monomorphized_no_rigid_aliases() -> Self;
-    /// Like `fully_monomorphized_no_rigid_aliases`, for values that come from an earlier
-    /// typing env and may still hold aliases that were only rigid there.
     fn fully_monomorphized_invalidating_rigid_aliases<T: TypeFoldable<I>>(
         interner: I,
         value: T,

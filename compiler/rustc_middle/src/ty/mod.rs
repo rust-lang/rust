@@ -1270,17 +1270,6 @@ impl<'tcx> TypingEnv<'tcx> {
     /// Do not use this for MIR optimizations, as even though they also
     /// use `TypingMode::PostAnalysis`, they may still have where-clauses
     /// in scope.
-    pub fn fully_monomorphized() -> TypingEnv<'tcx> {
-        Self::new(ParamEnv::empty(), TypingMode::Codegen)
-    }
-
-    /// Create a typing environment with no where-clauses in scope
-    /// where all opaque types and default associated items are revealed.
-    ///
-    /// This is only suitable for monomorphized, post-typeck environments.
-    /// Do not use this for MIR optimizations, as even though they also
-    /// use `TypingMode::PostAnalysis`, they may still have where-clauses
-    /// in scope.
     ///
     /// Use this when you don't have types/consts from an earlier typing env.
     /// See [`Self::with_post_analysis_normalized_invalidating_rigid_aliases`].
