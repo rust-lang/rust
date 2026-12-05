@@ -2,6 +2,7 @@
 //
 //@ needs-target-std
 
+use run_make_support::path_helpers::source_root;
 use run_make_support::tempfile::TempDir;
 use run_make_support::{cargo, rfs};
 
@@ -36,8 +37,19 @@ fn test(panic: &'static str) {
     if panic == "immediate-abort" {
         args.push("-Zpanic-immediate-abort");
     }
-    cargo()
-        .current_dir(dir.path())
+    let mut cmd = cargo();
+    // Building `std` from a temporary directory resolves its registry dependencies from
+    // crates.io, because cargo cannot discover the repository's vendored source
+    // replacement from outside of the source tree. Use the vendored sources when they
+    // are available, so the test does not need network access.
+    let vendor = source_root().join("library").join("vendor");
+    if vendor.is_dir() {
+        cmd.arg("--config")
+            .arg("source.crates-io.replace-with='vendored-sources'")
+            .arg("--config")
+            .arg(format!("source.vendored-sources.directory='{}'", vendor.display()));
+    }
+    cmd.current_dir(dir.path())
         .args(&args)
         .env("RUSTC_BOOTSTRAP", "1")
         // Visual Studio 2022 requires that the LIB env var be set so it can
