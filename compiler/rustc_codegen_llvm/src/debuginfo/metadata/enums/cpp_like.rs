@@ -580,7 +580,7 @@ fn build_variant_struct_wrapper_type_di_node<'ll, 'tcx>(
 
                 // must wrap type in a `const` modifier for LLDB to be able to inspect the value of the member
                 let field_type = unsafe {
-                    llvm::LLVMDIBuilderCreateQualifiedType(DIB(cx), DW_TAG_const_type, t_di)
+                    llvm::LLVMDIBuilderCreateQualifiedType(DIB(cx), DW_TAG_const_type, Some(t_di))
                 };
 
                 create_static_member_type(
