@@ -5,16 +5,32 @@
 set -euo pipefail
 IFS=$'\n\t'
 
+SCCACHE_VERSION="0.20.1"
+SCCACHE_DATE="2026-12-01"
+
 source "$(cd "$(dirname "$0")" && pwd)/../shared.sh"
 
 if isMacOS; then
-    curl -fo /usr/local/bin/sccache \
-      "${MIRRORS_BASE}/2025-02-24-sccache-v0.10.0-x86_64-apple-darwin"
-    chmod +x /usr/local/bin/sccache
+    target="x86_64-apple-darwin"
+    archive="sccache-v${SCCACHE_VERSION}-${target}.tar.gz"
+
+#   curl -fLo "/tmp/${archive}" "${MIRRORS_BASE}/${SCCACHE_DATE}-${archive}"
+    curl -fLo "/tmp/${archive}" \
+        "https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/${archive}"
+    tar -xzf "/tmp/${archive}" -C /tmp "sccache-v${SCCACHE_VERSION}-${target}/sccache"
+    install -m 755 "/tmp/sccache-v${SCCACHE_VERSION}-${target}/sccache" /usr/local/bin/sccache
+    rm -rf "/tmp/${archive}" "/tmp/sccache-v${SCCACHE_VERSION}-${target}"
+
 elif isWindows; then
+    target="x86_64-pc-windows-msvc"
+    archive="sccache-v${SCCACHE_VERSION}-${target}.zip"
+
     mkdir -p sccache
-    curl -fo sccache/sccache.exe \
-      "${MIRRORS_BASE}/2025-02-24-sccache-v0.10.0-x86_64-pc-windows-msvc.exe"
+#   curl -fLo "sccache/${archive}" "${MIRRORS_BASE}/${SCCACHE_DATE}-${archive}"
+    curl -fLo "sccache/${archive}" \
+        "https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/${archive}"
+    unzip -jo "sccache/${archive}" "*/sccache.exe" -d sccache
+    rm -f "sccache/${archive}"
     ciCommandAddPath "$(cygpath -m "$(pwd)/sccache")"
 fi
 
