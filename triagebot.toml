@@ -2248,6 +2248,10 @@ changelog-branch = "main"
 # Documentation at: https://forge.rust-lang.org/triagebot/transfer.html
 [transfer]
 
+# Enable closing of isssues and PRs
+# Documentation at: https://forge.rust-lang.org/triagebot/close.html
+[close]
+
 # Enable `@rustbot note` functionality
 # Documentation at: https://forge.rust-lang.org/triagebot/note.html
 [note]
