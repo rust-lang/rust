@@ -225,5 +225,49 @@ LL |         Pub::CONST;
 LL |     priv_parent_substs::mac!();
    |     -------------------------- in this macro invocation
 
-error: aborting due to 21 previous errors
+error: type `priv_parent_substs::Priv` is private
+  --> $DIR/associated-item-privacy-inherent.rs:104:28
+   |
+LL |     pub macro mac() {
+...
+LL |         struct Buffer([u8; Pub::CONST as usize]);
+   |                            ^^^ private type
+...
+LL |     priv_parent_substs::mac!();
+   |     -------------------------- in this macro invocation
+
+error: type `priv_parent_substs::Priv` is private
+  --> $DIR/associated-item-privacy-inherent.rs:106:30
+   |
+LL |     pub macro mac() {
+...
+LL |         struct Buffer2([u8; <Pub>::CONST as usize]);
+   |                              ^^^ private type
+...
+LL |     priv_parent_substs::mac!();
+   |     -------------------------- in this macro invocation
+
+error: type `priv_parent_substs::Priv` is private
+  --> $DIR/associated-item-privacy-inherent.rs:108:27
+   |
+LL |     pub macro mac() {
+...
+LL |         const THING: [u8; Pub::CONST as usize] = [];
+   |                           ^^^ private type
+...
+LL |     priv_parent_substs::mac!();
+   |     -------------------------- in this macro invocation
+
+error: type `priv_parent_substs::Priv` is private
+  --> $DIR/associated-item-privacy-inherent.rs:110:25
+   |
+LL |     pub macro mac() {
+...
+LL |         type Arr = [u8; Pub::CONST as usize];
+   |                         ^^^ private type
+...
+LL |     priv_parent_substs::mac!();
+   |     -------------------------- in this macro invocation
+
+error: aborting due to 25 previous errors
 
