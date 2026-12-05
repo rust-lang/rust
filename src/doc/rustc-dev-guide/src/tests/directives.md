@@ -321,6 +321,7 @@ See [Pretty-printer](compiletest.md#pretty-printer-tests).
 #### Misc directives
 
 - `no-auto-check-cfg` — disable auto check-cfg (only for `--check-cfg` tests)
+- `no-preset-lint-levels` — don't pass the [UI test mode preset lint levels](ui.md#ui-test-mode-preset-lint-levels)
 - [`revisions`](compiletest.md#revisions) — compile multiple times
 - [`forbid-output`](compiletest.md#incremental-tests) — check that output does not contain a specified string
 - [`reference`] — an annotation linking to a rule in the reference

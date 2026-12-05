@@ -216,6 +216,7 @@ pub(crate) const KNOWN_DIRECTIVE_NAMES: &[&str] = &[
     "no-auto-check-cfg",
     "no-pass-override",
     "no-prefer-dynamic",
+    "no-preset-lint-levels",
     "normalize-stderr",
     "normalize-stderr-32bit",
     "normalize-stderr-64bit",
