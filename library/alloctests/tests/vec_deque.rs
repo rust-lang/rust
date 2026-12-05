@@ -5,6 +5,7 @@ use std::collections::TryReserveErrorKind::*;
 use std::collections::VecDeque;
 use std::collections::vec_deque::Drain;
 use std::fmt::Debug;
+use std::iter::TrustedLen;
 use std::ops::Bound::*;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
@@ -2613,6 +2614,32 @@ fn test_splice_inclusive_range2() {
     let t2: Vec<_> = v.splice(1..=2, Some(20)).collect();
     assert_eq!(v, &[1, 20, 11, 12, 5]);
     assert_eq!(t2, &[2, 10]);
+}
+
+fn check_trusted_len<I: TrustedLen>(len: usize, mut it: I) {
+    for i in 0..=len {
+        assert_eq!(it.size_hint(), (len - i, Some(len - i)));
+        assert_eq!(it.next().is_some(), i < len);
+    }
+}
+
+#[test]
+fn test_trusted_len() {
+    // Wrap the buffer so the drained range is non-contiguous.
+    let wrapped = || {
+        let mut v = VecDeque::with_capacity(8);
+        v.extend([3, 4, 5, 6, 7]);
+        v.push_front(2);
+        v.push_front(1);
+        assert!(!v.as_slices().1.is_empty());
+        v
+    };
+
+    check_trusted_len(7, wrapped().drain(..));
+    check_trusted_len(3, wrapped().drain(1..4));
+    check_trusted_len(3, wrapped().drain(1..4).rev());
+    check_trusted_len(7, wrapped().splice(.., [10, 11]));
+    check_trusted_len(3, wrapped().splice(1..4, [10, 11, 12, 13]));
 }
 
 #[test]
