@@ -473,12 +473,13 @@ impl<'tcx> InterPat<'tcx> {
                         subpats: vec![aggregate_subpat],
                     }
                 } else {
-                    let mut subpats = vec![];
-                    for (subplace, subpat) in
+                    let subpats: Vec<_> =
                         prefix_slice_suffix(&place_builder, None, prefix, slice, suffix)
-                    {
-                        subpats.push(InterPat::lower_thir_pat(cx, subplace, subpat));
-                    }
+                            .into_iter()
+                            .map(|(subplace, subpat)| {
+                                InterPat::lower_thir_pat(cx, subplace, subpat)
+                            })
+                            .collect();
 
                     if prefix.is_empty() && slice.is_some() && suffix.is_empty() {
                         // A slice pattern shaped like `[..]` is irrefutable.
@@ -503,11 +504,14 @@ impl<'tcx> InterPat<'tcx> {
 
             PatKind::Variant { adt_def, variant_index, args: _, ref subpatterns } => {
                 let downcast_place = place_builder.downcast(adt_def, variant_index); // `(x as Variant)`
-                let mut subpats = vec![];
-                for &FieldPat { field, pattern: ref subpat } in subpatterns {
-                    let subplace = downcast_place.clone_project(PlaceElem::Field(field, subpat.ty));
-                    subpats.push(InterPat::lower_thir_pat(cx, subplace, subpat));
-                }
+                let subpats: Vec<_> = subpatterns
+                    .iter()
+                    .map(|&FieldPat { field, pattern: ref subpat }| {
+                        let subplace =
+                            downcast_place.clone_project(PlaceElem::Field(field, subpat.ty));
+                        InterPat::lower_thir_pat(cx, subplace, subpat)
+                    })
+                    .collect();
 
                 // We treat non-exhaustive enums the same independent of the crate they are
                 // defined in, to avoid differences in the operational semantics between crates.
@@ -522,11 +526,14 @@ impl<'tcx> InterPat<'tcx> {
             }
 
             PatKind::Leaf { ref subpatterns } => {
-                let mut subpats = vec![];
-                for &FieldPat { field, pattern: ref subpat } in subpatterns {
-                    let subplace = place_builder.clone_project(PlaceElem::Field(field, subpat.ty));
-                    subpats.push(InterPat::lower_thir_pat(cx, subplace, subpat));
-                }
+                let subpats: Vec<_> = subpatterns
+                    .iter()
+                    .map(|&FieldPat { field, pattern: ref subpat }| {
+                        let subplace =
+                            place_builder.clone_project(PlaceElem::Field(field, subpat.ty));
+                        InterPat::lower_thir_pat(cx, subplace, subpat)
+                    })
+                    .collect();
                 InterPatKind::Irrefutable { subpats, binding: None }
             }
 

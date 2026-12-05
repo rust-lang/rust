@@ -1137,10 +1137,10 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                 .find(|i| *i != kw::UnderscoreLifetime);
             if let Some(name) = suggestion_param_name {
                 let msg = "consider using an explicit lifetime";
-                let mut sugg = vec![];
-                for ty in v.0 {
-                    sugg.push((ty.span.shrink_to_hi(), format!(" + {name}")));
-                }
+                let sugg: Vec<_> =
+                    v.0.into_iter()
+                        .map(|ty| (ty.span.shrink_to_hi(), format!(" + {name}")))
+                        .collect();
                 diag.multipart_suggestion(msg, sugg, Applicability::MachineApplicable);
             } else {
                 let msg = "consider introducing an explicit lifetime";

@@ -1364,12 +1364,9 @@ fn build_construct_coroutine_by_move_shim<'tcx>(
     let span = tcx.def_span(coroutine_closure_def_id);
     let locals = local_decls_for_sig(&sig, span);
 
-    let mut fields = vec![];
-
     // Move all of the closure args.
-    for idx in 1..sig.inputs().len() {
-        fields.push(Operand::Move(Local::arg(idx).into()));
-    }
+    let mut fields: Vec<_> =
+        (1..sig.inputs().len()).map(|idx| Operand::Move(Local::arg(idx).into())).collect();
 
     for (idx, ty) in args.as_coroutine_closure().upvar_tys().iter().enumerate() {
         if receiver_by_ref {

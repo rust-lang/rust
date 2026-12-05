@@ -948,17 +948,17 @@ fn report_redundant_format_arguments<'a>(
 
     if !args_spans.is_empty() {
         let multispan = MultiSpan::from(fmt_spans);
-        let mut suggestion_spans = vec![];
-
-        for (arg_span, fmt_arg_idx) in args_spans.iter().zip(fmt_arg_indices.iter()) {
-            let span = if fmt_arg_idx + 1 == args.explicit_args().len() {
-                *arg_span
-            } else {
-                arg_span.until(args.explicit_args()[*fmt_arg_idx + 1].expr.span)
-            };
-
-            suggestion_spans.push(span);
-        }
+        let suggestion_spans: Vec<_> = args_spans
+            .iter()
+            .zip(fmt_arg_indices.iter())
+            .map(|(arg_span, fmt_arg_idx)| {
+                if fmt_arg_idx + 1 == args.explicit_args().len() {
+                    *arg_span
+                } else {
+                    arg_span.until(args.explicit_args()[*fmt_arg_idx + 1].expr.span)
+                }
+            })
+            .collect();
 
         let sugg = if args.named_args().is_empty() {
             Some(diagnostics::FormatRedundantArgsSugg { spans: suggestion_spans })

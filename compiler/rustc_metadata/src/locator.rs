@@ -1218,10 +1218,12 @@ impl CrateError {
                         rustc_version: rustc_version(sess.cfg_version),
                     });
                 } else if !locator.crate_rejections.via_invalid.is_empty() {
-                    let mut crate_rejections = Vec::new();
-                    for CrateMismatch { path: _, got } in locator.crate_rejections.via_invalid {
-                        crate_rejections.push(got);
-                    }
+                    let crate_rejections: Vec<_> = locator
+                        .crate_rejections
+                        .via_invalid
+                        .into_iter()
+                        .map(|CrateMismatch { path: _, got }| got)
+                        .collect();
                     dcx.emit_err(diagnostics::InvalidMetadataFiles {
                         span,
                         crate_name,
