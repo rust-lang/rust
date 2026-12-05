@@ -148,7 +148,7 @@ impl<'a> Parser<'a> {
             match stmt {
                 Ok(stmt) => stmt,
                 Err(mut err) => {
-                    self.suggest_add_missing_let_for_stmt(&mut err);
+                    self.suggest_fixes_for_typed_assignment(&mut err);
                     return Err(err);
                 }
             }
@@ -330,7 +330,9 @@ impl<'a> Parser<'a> {
 
         let (pat, colon) =
             self.parse_pat_before_ty(None, RecoverComma::Yes, PatternLocation::LetBinding)?;
-
+        let mut pat_bindings = super::LocalBindings(Vec::new());
+        let len = self.local_bindings.len();
+        pat_bindings.record_bindings(&pat);
         let (err, ty, colon_sp) = if colon {
             // Save the state of the parser before parsing type normally, in case there is a `:`
             // instead of an `=` typo.
@@ -436,6 +438,8 @@ impl<'a> Parser<'a> {
                 }
             }
         };
+        self.local_bindings.truncate(len);
+        self.local_bindings.append(&mut pat_bindings);
         let hi = if self.token == token::Semi { self.token.span } else { self.prev_token.span };
         Ok(Box::new(ast::Local {
             super_,
@@ -523,6 +527,7 @@ impl<'a> Parser<'a> {
 
     /// Parses a block. No inner attributes are allowed.
     pub fn parse_block(&mut self) -> PResult<'a, Box<Block>> {
+        let old_bindings_len = self.local_bindings.len();
         let (attrs, block) = self.parse_inner_attrs_and_block(None)?;
         if let [.., last] = &*attrs {
             let suggest_to_outer = match &last.kind {
@@ -537,6 +542,7 @@ impl<'a> Parser<'a> {
                 suggest_to_outer,
             );
         }
+        self.local_bindings.truncate(old_bindings_len);
         Ok(block)
     }
 
@@ -749,6 +755,7 @@ impl<'a> Parser<'a> {
         s: BlockCheckMode,
         recover: AttemptLocalParseRecovery,
     ) -> PResult<'a, Box<Block>> {
+        let old_bindings_len = self.local_bindings.len();
         let mut stmts: ThinVec<Stmt> = ThinVec::new();
         let mut snapshot = None;
         while !self.eat(exp!(CloseBrace)) {
@@ -819,6 +826,7 @@ impl<'a> Parser<'a> {
             };
             stmts.push(stmt);
         }
+        self.local_bindings.truncate(old_bindings_len);
         Ok(self.mk_block(stmts, s, lo.to(self.prev_token.span)))
     }
 

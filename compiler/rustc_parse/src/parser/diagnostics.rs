@@ -35,10 +35,10 @@ use crate::diagnostics::{
     IncorrectSemicolon, IncorrectUseOfAwait, IncorrectUseOfUse, MisspelledKw,
     PatternMethodParamWithoutBody, QuestionMarkInType, QuestionMarkInTypeSugg, SelfParamNotFirst,
     StructLiteralBodyWithoutPath, StructLiteralBodyWithoutPathSugg, SuggAddMissingLetStmt,
-    SuggEscapeIdentifier, SuggRemoveComma, SuggestBindTypeParameter, SuggestIntroduceTypeParameter,
-    TernaryOperator, TernaryOperatorSuggestion, UnexpectedConstInGenericParam,
-    UnexpectedConstParamDeclaration, UnexpectedConstParamDeclarationSugg, UnmatchedAngleBrackets,
-    UseEqInstead, WrapType,
+    SuggEscapeIdentifier, SuggRemoveComma, SuggRemoveTypeAnnotation, SuggestBindTypeParameter,
+    SuggestIntroduceTypeParameter, TernaryOperator, TernaryOperatorSuggestion,
+    UnexpectedConstInGenericParam, UnexpectedConstParamDeclaration,
+    UnexpectedConstParamDeclarationSugg, UnmatchedAngleBrackets, UseEqInstead, WrapType,
 };
 use crate::exp;
 use crate::parser::attr::InnerAttrPolicy;
@@ -1204,16 +1204,31 @@ impl<'a> Parser<'a> {
 
     /// Suggest add the missing `let` before the identifier in stmt
     /// `a: Ty = 1` -> `let a: Ty = 1`
-    pub(super) fn suggest_add_missing_let_for_stmt(&mut self, err: &mut Diag<'a>) {
+    pub(super) fn suggest_fixes_for_typed_assignment(&mut self, err: &mut Diag<'a>) {
         if self.token == token::Colon {
             let prev_span = self.prev_token.span.shrink_to_lo();
+            let prev_token = self.prev_token;
             let snapshot = self.create_snapshot_for_diagnostic();
+            let type_span = self.token.span;
             self.bump();
+
             match self.parse_ty() {
                 Ok(_) => {
                     if self.token == token::Eq {
                         let sugg = SuggAddMissingLetStmt { span: prev_span };
                         sugg.add_to_diag(err);
+
+                        // It's also possible that the user wants to update
+                        // the existing variable
+                        if let Some((ident, _)) = prev_token.ident()
+                            && self.local_bindings.contains(&ident.name)
+                        {
+                            let sugg = SuggRemoveTypeAnnotation {
+                                type_span: type_span.to(self.token.span.shrink_to_lo()),
+                                name: ident.name,
+                            };
+                            sugg.add_to_diag(err);
+                        }
                     }
                 }
                 Err(e) => {
