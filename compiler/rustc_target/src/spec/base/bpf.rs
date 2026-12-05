@@ -1,13 +1,14 @@
 use std::collections::BTreeMap;
 
-use rustc_abi::Endian;
+use rustc_abi::{CCharTy, Endian};
 
-use crate::spec::{LinkerFlavor, MergeFunctions, PanicStrategy, TargetOptions};
+use crate::spec::{CTypes, LinkerFlavor, MergeFunctions, PanicStrategy, TargetOptions};
 
 pub(crate) fn opts(endian: Endian) -> TargetOptions {
     TargetOptions {
         allow_asm: true,
         endian,
+        c_types: CTypes::lp64(CCharTy::I8),
         linker_flavor: LinkerFlavor::Bpf,
         atomic_cas: false,
         dynamic_linking: true,

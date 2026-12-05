@@ -2,8 +2,8 @@ use std::borrow::Cow;
 
 use crate::spec::crt_objects::pre_mingw_self_contained;
 use crate::spec::{
-    BinaryFormat, Cc, CfgAbi, DebuginfoKind, Env, LinkSelfContainedDefault, LinkerFlavor, Lld, Os,
-    SplitDebuginfo, TargetOptions, add_link_args, cvs,
+    BinaryFormat, CTypes, Cc, CfgAbi, DebuginfoKind, Env, LinkSelfContainedDefault, LinkerFlavor,
+    Lld, Os, SplitDebuginfo, TargetOptions, add_link_args, cvs,
 };
 
 pub(crate) fn opts() -> TargetOptions {
@@ -28,6 +28,7 @@ pub(crate) fn opts() -> TargetOptions {
         env: Env::Gnu,
         vendor: "pc".into(),
         cfg_abi: CfgAbi::Llvm,
+        c_types: CTypes::llp64(),
         linker: Some("clang".into()),
         dynamic_linking: true,
         dll_tls_export: false,

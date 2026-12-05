@@ -12,11 +12,16 @@
 //! nightly Rust feature `-Zbuild-std`. This target is for people who want to
 //! use stable Rust, and target a stable set of WebAssembly features.
 
-use crate::spec::{Arch, Cc, LinkerFlavor, Os, StdCrate, StdSupport, Target, TargetMetadata, base};
+use rustc_abi::CCharTy;
+
+use crate::spec::{
+    Arch, CTypes, Cc, LinkerFlavor, Os, StdCrate, StdSupport, Target, TargetMetadata, base,
+};
 
 pub(crate) fn target() -> Target {
     let mut options = base::wasm::options();
     options.os = Os::None;
+    options.c_types = CTypes::ilp32(CCharTy::I8);
 
     // WebAssembly 1.0 shipped in 2019 and included exactly one proposal
     // after the initial "MVP" feature set: "mutable-globals".

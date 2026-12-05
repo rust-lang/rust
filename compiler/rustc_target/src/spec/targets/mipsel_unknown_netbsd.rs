@@ -1,7 +1,7 @@
-use rustc_abi::Endian;
+use rustc_abi::{CCharTy, Endian};
 
 use crate::spec::{
-    Arch, LlvmAbi, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base, cvs,
+    Arch, CTypes, LlvmAbi, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -22,6 +22,7 @@ pub(crate) fn target() -> Target {
         data_layout: "e-m:m-p:32:32-i8:8:32-i16:16:32-i64:64-n32-S64".into(),
         arch: Arch::Mips,
         options: TargetOptions {
+            c_types: CTypes::ilp32(CCharTy::I8),
             features: "+soft-float".into(),
             llvm_abiname: LlvmAbi::O32,
             llvm_args: cvs!["-mno-check-zero-division"],

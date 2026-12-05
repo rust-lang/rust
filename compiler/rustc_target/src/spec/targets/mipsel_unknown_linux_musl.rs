@@ -1,5 +1,7 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, LlvmAbi, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base, cvs,
+    Arch, CTypes, LlvmAbi, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -21,6 +23,7 @@ pub(crate) fn target() -> Target {
         arch: Arch::Mips,
         options: TargetOptions {
             llvm_abiname: LlvmAbi::O32,
+            c_types: CTypes::ilp32(CCharTy::I8),
             llvm_args: cvs!["-mno-check-zero-division"],
             mcount: "_mcount".into(),
             ..base

@@ -1,6 +1,8 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, RustcAbi, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata,
-    TargetOptions, base,
+    Arch, CTypes, RustcAbi, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target,
+    TargetMetadata, TargetOptions, base,
 };
 
 // See https://developer.android.com/ndk/guides/abis.html#x86
@@ -14,6 +16,7 @@ pub(crate) fn target() -> Target {
     base.rustc_abi = Some(RustcAbi::X86Sse2);
     // https://developer.android.com/ndk/guides/abis.html#x86
     base.cpu = "pentium4".into();
+    base.c_types = CTypes::ilp32(CCharTy::I8);
     base.features = "+mmx,+sse,+sse2,+sse3,+ssse3".into();
     base.stack_probes = StackProbeType::Inline;
 

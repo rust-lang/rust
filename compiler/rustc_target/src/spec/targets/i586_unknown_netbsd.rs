@@ -1,10 +1,13 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base,
+    Arch, CTypes, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
     let mut base = base::netbsd::opts();
     base.cpu = "pentium".into();
+    base.c_types = CTypes::ilp32(CCharTy::I8);
     base.max_atomic_width = Some(64);
     base.stack_probes = StackProbeType::Inline;
 

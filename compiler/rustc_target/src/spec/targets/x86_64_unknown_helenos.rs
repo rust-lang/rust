@@ -1,4 +1,6 @@
-use crate::spec::{Arch, Cc, LinkerFlavor, Lld, StdCrate, StdSupport, Target, base};
+use rustc_abi::CCharTy;
+
+use crate::spec::{Arch, CTypes, Cc, LinkerFlavor, Lld, StdCrate, StdSupport, Target, base};
 
 pub(crate) fn target() -> Target {
     let mut base = base::helenos::opts();
@@ -6,6 +8,7 @@ pub(crate) fn target() -> Target {
     base.plt_by_default = false;
     base.max_atomic_width = Some(64);
     base.linker = Some("amd64-helenos-gcc".into());
+    base.c_types = CTypes::lp64(CCharTy::I8);
     base.add_pre_link_args(LinkerFlavor::Gnu(Cc::Yes, Lld::No), &["-m64"]);
 
     Target {

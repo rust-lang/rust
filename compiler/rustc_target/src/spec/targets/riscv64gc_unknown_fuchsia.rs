@@ -1,5 +1,7 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, CodeModel, LlvmAbi, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target,
+    Arch, CTypes, CodeModel, LlvmAbi, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target,
     TargetMetadata, base,
 };
 
@@ -9,6 +11,7 @@ pub(crate) fn target() -> Target {
     base.cpu = "generic-rv64".into();
     base.features = "+m,+a,+f,+d,+c,+v,+zicsr,+zifencei,+relax".into();
     base.llvm_abiname = LlvmAbi::Lp64d;
+    base.c_types = CTypes::lp64(CCharTy::U8);
     base.max_atomic_width = Some(64);
     base.stack_probes = StackProbeType::Inline;
     base.supported_sanitizers = SanitizerSet::ADDRESS

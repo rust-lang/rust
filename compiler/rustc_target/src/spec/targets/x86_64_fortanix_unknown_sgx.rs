@@ -1,8 +1,10 @@
 use std::borrow::Cow;
 
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, Cc, CfgAbi, Env, LinkerFlavor, Lld, Os, StdCrate, StdSupport, Target, TargetMetadata,
-    TargetOptions, cvs,
+    Arch, CTypes, Cc, CfgAbi, Env, LinkerFlavor, Lld, Os, StdCrate, StdSupport, Target,
+    TargetMetadata, TargetOptions, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -62,6 +64,7 @@ pub(crate) fn target() -> Target {
         env: Env::Sgx,
         vendor: "fortanix".into(),
         cfg_abi: CfgAbi::Fortanix,
+        c_types: CTypes::lp64(CCharTy::I8),
         linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),
         linker: Some("rust-lld".into()),
         max_atomic_width: Some(64),

@@ -1,12 +1,14 @@
-use rustc_abi::Endian;
+use rustc_abi::{CCharTy, Endian};
 
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, StdCrate, StdSupport, Target, TargetMetadata,
+    TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
     let mut base = base::netbsd::opts();
     base.cpu = "v9".into();
+    base.c_types = CTypes::lp64(CCharTy::I8);
     base.add_pre_link_args(LinkerFlavor::Gnu(Cc::Yes, Lld::No), &["-m64"]);
     base.max_atomic_width = Some(64);
 

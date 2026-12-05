@@ -1,4 +1,6 @@
-use crate::spec::{Arch, Cc, LinkerFlavor, Lld, StdCrate, StdSupport, Target, base};
+use rustc_abi::CCharTy;
+
+use crate::spec::{Arch, CTypes, Cc, LinkerFlavor, Lld, StdCrate, StdSupport, Target, base};
 
 pub(crate) fn target() -> Target {
     let mut base = base::cygwin::opts();
@@ -7,6 +9,7 @@ pub(crate) fn target() -> Target {
     base.add_pre_link_args(LinkerFlavor::Gnu(Cc::Yes, Lld::No), &["-m64"]);
     base.max_atomic_width = Some(64);
     base.linker = Some("x86_64-pc-cygwin-gcc".into());
+    base.c_types = CTypes::lp64(CCharTy::I8);
     Target {
         llvm_target: "x86_64-pc-cygwin".into(),
         pointer_width: 64,

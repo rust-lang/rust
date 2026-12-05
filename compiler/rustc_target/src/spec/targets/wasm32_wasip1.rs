@@ -10,9 +10,11 @@
 //! was since renamed to `wasm32-wasip1` after the preview2 target was
 //! introduced.
 
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, Cc, Env, LinkSelfContainedDefault, LinkerFlavor, Os, StdCrate, StdSupport, Target,
-    TargetMetadata, base, crt_objects,
+    Arch, CTypes, Cc, Env, LinkSelfContainedDefault, LinkerFlavor, Os, StdCrate, StdSupport,
+    Target, TargetMetadata, base, crt_objects,
 };
 
 pub(crate) fn target() -> Target {
@@ -20,6 +22,7 @@ pub(crate) fn target() -> Target {
 
     options.os = Os::Wasi;
     options.env = Env::P1;
+    options.c_types = CTypes::ilp32(CCharTy::I8);
     options.add_pre_link_args(LinkerFlavor::WasmLld(Cc::Yes), &["--target=wasm32-wasip1"]);
 
     options.pre_link_objects_self_contained = crt_objects::pre_wasi_self_contained();

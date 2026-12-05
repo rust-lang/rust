@@ -1,11 +1,12 @@
-// Hyperlight Guest target for AArch64
+use rustc_abi::CCharTy;
 
 use crate::spec::{
-    Arch, SanitizerSet, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base,
+    Arch, CTypes, SanitizerSet, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
     let opts = TargetOptions {
+        c_types: CTypes::lp64(CCharTy::U8),
         features: "+v8.1a,+strict-align,+neon,+fp-armv8".into(),
         direct_access_external_data: Some(true),
 

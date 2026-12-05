@@ -1,6 +1,8 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, Cc, FramePointer, LinkerFlavor, Lld, RustcAbi, StackProbeType, StdCrate, StdSupport,
-    Target, TargetMetadata, base,
+    Arch, CTypes, Cc, FramePointer, LinkerFlavor, Lld, RustcAbi, StackProbeType, StdCrate,
+    StdSupport, Target, TargetMetadata, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -9,6 +11,7 @@ pub(crate) fn target() -> Target {
     // If you want to change the base CPU, please see `i686_unknown_linux_gnu.rs`
     // for an important comment.
     base.cpu = "pentium4".into();
+    base.c_types = CTypes::ilp32(CCharTy::I8);
     base.max_atomic_width = Some(64);
     base.add_pre_link_args(LinkerFlavor::Gnu(Cc::Yes, Lld::No), &["-m32", "-Wl,-melf_i386"]);
     base.stack_probes = StackProbeType::Inline;

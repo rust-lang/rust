@@ -1,8 +1,8 @@
-use rustc_abi::Endian;
+use rustc_abi::{CCharTy, Endian};
 
 use crate::spec::{
-    Arch, Cc, CfgAbi, Env, FloatAbi, LinkerFlavor, Lld, Os, RelocModel, StdCrate, StdSupport,
-    Target, TargetMetadata, TargetOptions, cvs,
+    Arch, CTypes, Cc, CfgAbi, Env, FloatAbi, LinkerFlavor, Lld, Os, RelocModel, StdCrate,
+    StdSupport, Target, TargetMetadata, TargetOptions, cvs,
 };
 
 /// A base target for PlayStation Vita devices using the VITASDK toolchain (using newlib).
@@ -36,6 +36,7 @@ pub(crate) fn target() -> Target {
             vendor: "sony".into(),
             cfg_abi: CfgAbi::EabiHf,
             llvm_floatabi: Some(FloatAbi::Hard),
+            c_types: CTypes::ilp32(CCharTy::I8),
             linker_flavor: LinkerFlavor::Gnu(Cc::Yes, Lld::No),
             no_default_libraries: false,
             cpu: "cortex-a9".into(),

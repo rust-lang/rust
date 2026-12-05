@@ -1,8 +1,8 @@
-use rustc_abi::Endian;
+use rustc_abi::{CCharTy, Endian};
 
 use crate::spec::{
-    Arch, Cc, CfgAbi, LinkerFlavor, Lld, RustcAbi, StdCrate, StdSupport, Target, TargetMetadata,
-    TargetOptions, base,
+    Arch, CTypes, Cc, CfgAbi, LinkerFlavor, Lld, RustcAbi, StdCrate, StdSupport, Target,
+    TargetMetadata, TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -19,6 +19,7 @@ pub(crate) fn target() -> Target {
         data_layout: "E-m:e-p:32:32-i64:64-i128:128-f128:64-n32-S64".into(),
         arch: Arch::Sparc,
         options: TargetOptions {
+            c_types: CTypes::ilp32(CCharTy::I8),
             features: "+v8plus".into(),
             rustc_abi: Some(RustcAbi::SparcV8Plus),
             cpu: "v9".into(),

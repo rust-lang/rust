@@ -1,6 +1,8 @@
+use rustc_abi::CCharTy;
+
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, RustcAbi, SanitizerSet, StackProbeType, StdCrate, StdSupport,
-    Target, TargetMetadata, base,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, RustcAbi, SanitizerSet, StackProbeType, StdCrate,
+    StdSupport, Target, TargetMetadata, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -18,6 +20,7 @@ pub(crate) fn target() -> Target {
     // array. If users run into such issues and report bugs upstream and then it turns out that the
     // bugs are caused by distribution patches, that leads to confusion and frustration.
     base.cpu = "pentium4".into();
+    base.c_types = CTypes::ilp32(CCharTy::I8);
     base.max_atomic_width = Some(64);
     base.supported_sanitizers = SanitizerSet::ADDRESS;
     base.add_pre_link_args(LinkerFlavor::Gnu(Cc::Yes, Lld::No), &["-m32"]);

@@ -7,11 +7,14 @@
 //! the standard library is available, most of it returns an error immediately
 //! (e.g. trying to create a TCP stream or something like that).
 
-use crate::spec::{Arch, Cc, LinkerFlavor, Os, StdSupport, Target, TargetMetadata, base};
+use rustc_abi::CCharTy;
+
+use crate::spec::{Arch, CTypes, Cc, LinkerFlavor, Os, StdSupport, Target, TargetMetadata, base};
 
 pub(crate) fn target() -> Target {
     let mut options = base::wasm::options();
     options.os = Os::Unknown;
+    options.c_types = CTypes::lp64(CCharTy::I8);
 
     options.add_pre_link_args(
         LinkerFlavor::WasmLld(Cc::No),

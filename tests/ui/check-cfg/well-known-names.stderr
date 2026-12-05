@@ -4,7 +4,20 @@ warning: unexpected `cfg` condition name: `list_all_well_known_cfgs`
 LL | #[cfg(list_all_well_known_cfgs)]
    |       ^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = help: expected names are: `clippy`
+   = help: expected names are: `c_char`
+`c_double`
+`c_float`
+`c_int`
+`c_long`
+`c_longlong`
+`c_schar`
+`c_short`
+`c_uchar`
+`c_uint`
+`c_ulong`
+`c_ulonglong`
+`c_ushort`
+`clippy`
 `contract_checks`
 `debug_assertions`
 `doc`

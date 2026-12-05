@@ -1,8 +1,11 @@
-use crate::spec::{Arch, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target, base};
+use rustc_abi::CCharTy;
+
+use crate::spec::{Arch, CTypes, SanitizerSet, StackProbeType, StdCrate, StdSupport, Target, base};
 
 pub(crate) fn target() -> Target {
     let mut base = base::lynxos178::opts();
     base.cpu = "x86-64".into();
+    base.c_types = CTypes::lp64(CCharTy::I8);
     base.plt_by_default = false;
     base.max_atomic_width = Some(64);
     base.stack_probes = StackProbeType::Inline;
