@@ -1274,6 +1274,34 @@ impl<'tcx> TypingEnv<'tcx> {
         Self::new(ParamEnv::empty(), TypingMode::Codegen)
     }
 
+    /// Create a typing environment with no where-clauses in scope
+    /// where all opaque types and default associated items are revealed.
+    ///
+    /// This is only suitable for monomorphized, post-typeck environments.
+    /// Do not use this for MIR optimizations, as even though they also
+    /// use `TypingMode::PostAnalysis`, they may still have where-clauses
+    /// in scope.
+    ///
+    /// Use this when you don't have types/consts from an earlier typing env.
+    /// See [`Self::with_post_analysis_normalized_invalidating_rigid_aliases`].
+    pub fn fully_monomorphized_no_rigid_aliases() -> TypingEnv<'tcx> {
+        Self::new(ParamEnv::empty(), TypingMode::Codegen)
+    }
+
+    /// Same typing environment as [`Self::fully_monomorphized_no_rigid_aliases`].
+    /// Use this when you have types/consts from an earlier typing env.
+    /// See [`Self::with_post_analysis_normalized_invalidating_rigid_aliases`].
+    pub fn fully_monomorphized_invalidating_rigid_aliases<T>(
+        tcx: TyCtxt<'tcx>,
+        value: T,
+    ) -> PseudoCanonicalInput<'tcx, Unnormalized<'tcx, T>>
+    where
+        T: TypeFoldable<TyCtxt<'tcx>>,
+    {
+        let typing_env = TypingEnv::fully_monomorphized_no_rigid_aliases();
+        typing_env.as_query_input(ty::set_aliases_to_non_rigid(tcx, value))
+    }
+
     /// Create a typing environment for use during analysis outside of a body.
     ///
     /// Using a typing environment inside of bodies is not supported as the body
