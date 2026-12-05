@@ -1269,7 +1269,7 @@ impl<'a> Parser<'a> {
         }
 
         if matches!(pat.kind, PatKind::Ident(BindingMode(ByRef::Yes(..), Mutability::Mut), ..)) {
-            self.psess.gated_spans.gate(sym::mut_ref, pat.span);
+            self.psess.gated_spans.gate(sym::mut_ref, mut_span.to(pat.span));
         }
         Ok(pat.kind)
     }
