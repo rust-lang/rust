@@ -28,7 +28,7 @@ pub mod point {
             return self.x * self.x + self.y * self.y;
 
             #[cfg(bpass2)]
-            return (self.x * self.x + self.y * self.y).sqrt();
+            return self.x * self.x + self.y * self.y + 1.0;
         }
 
         pub fn x(&self) -> f32 {
