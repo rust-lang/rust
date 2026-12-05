@@ -38,10 +38,12 @@ pub trait ConstCodegenMethods: BackendTypes {
     fn const_to_opt_uint(&self, v: Self::Value) -> Option<u64>;
     fn const_to_opt_u128(&self, v: Self::Value, sign_ext: bool) -> Option<u128>;
 
-    fn scalar_to_backend(&self, cv: Scalar, layout: abi::Scalar, llty: Self::Type) -> Self::Value {
-        self.scalar_to_backend_with_pac(cv, layout, llty, None)
-    }
-    fn scalar_to_backend_with_pac(
+    /// Lowers `cv` to a backend constant. If function pointer authentication is enabled, uses
+    /// session's schema for signing of function pointers.
+    fn scalar_to_backend(&self, cv: Scalar, layout: abi::Scalar, llty: Self::Type) -> Self::Value;
+    /// Like [`Self::scalar_to_backend`], but with an explicit `schema` to be used for signing. If
+    /// `schema` is None, the function pointer stays unsigned.
+    fn scalar_to_backend_with_ptrauth_schema(
         &self,
         cv: Scalar,
         layout: abi::Scalar,
