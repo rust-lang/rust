@@ -28,7 +28,7 @@ const TEST_REPOS: &[Test] = &[
     Test {
         name: "ripgrep",
         repo: "https://github.com/BurntSushi/ripgrep",
-        sha: "ced5b92aa93eb47e892bd2fd26ab454008721730",
+        sha: "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
         lock: None,
         packages: &[],
         features: None,
