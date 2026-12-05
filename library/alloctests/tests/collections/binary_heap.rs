@@ -122,6 +122,9 @@ fn test_trusted_len() {
     let heap = BinaryHeap::from(vec![2, 4, 6, 2, 1, 8, 10, 3, 5, 7, 0, 9, 1]);
     check_trusted_len(heap.len(), heap.clone().into_iter_sorted());
     check_trusted_len(heap.len(), heap.clone().drain_sorted());
+    check_trusted_len(heap.len(), heap.iter());
+    check_trusted_len(heap.len(), heap.clone().into_iter());
+    check_trusted_len(heap.len(), heap.clone().drain());
 }
 
 #[test]
