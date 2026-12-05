@@ -3,7 +3,7 @@
 
 #![cfg_attr(gate_on, feature(core_intrinsics))]
 fn main() {
-//[gate_on]~^ HELP consider importing this function
+    //[gate_on]~^ HELP consider importing this function
     let _ = transmute::<usize>();
     //~^ ERROR cannot find function `transmute` in this scope
 
