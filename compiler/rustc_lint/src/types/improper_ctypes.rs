@@ -979,6 +979,7 @@ impl<'a, 'tcx> ImproperCTypesVisitor<'a, 'tcx> {
             ty::Error(_) => FfiSafe,
 
             ty::Param(..)
+            | ty::Erased(..)
             | ty::Alias(
                 _,
                 ty::AliasTy {

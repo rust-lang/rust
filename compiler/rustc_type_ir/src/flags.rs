@@ -158,6 +158,9 @@ bitflags::bitflags! {
         /// We have a separate flag from `HAS_ALIAS` because `HAS_ALIAS` doesn't care
         /// about rigidness while we rely on rigidness to skip renormalization.
         const HAS_NON_RIGID_ALIAS         = 1 << 28;
+
+        /// Does this have any `Erased` types in it?
+        const HAS_ERASED                  = 1 << 29;
     }
 }
 
@@ -193,6 +196,7 @@ impl<I: Interner> FlagComputation<I> {
             | ty::Foreign(..) => Self::new(),
             ty::Error(_) => Self::for_flags(TypeFlags::HAS_NON_REGION_ERROR),
             ty::Param(_) => Self::for_flags(TypeFlags::HAS_TY_PARAM),
+            ty::Erased(..) => Self::for_flags(TypeFlags::HAS_ERASED),
             ty::Placeholder(..) => Self::for_flags(TypeFlags::HAS_TY_PLACEHOLDER),
             ty::Closure(_, args)
             | ty::CoroutineClosure(_, args)
@@ -213,6 +217,10 @@ impl<I: Interner> FlagComputation<I> {
             ty::UnsafeBinder(bound_ty) => Self::for_unsafe_binder(bound_ty),
             ty::View(_, args, fields) => Self::for_view(args, fields),
         }
+    }
+
+    pub fn for_erased(_param: Option<I::ParamTy>, _layout: I::ParamLayout) -> FlagComputation<I> {
+        FlagComputation::new()
     }
 
     pub fn for_view(args: I::GenericArgs, fields: I::Ty) -> FlagComputation<I> {

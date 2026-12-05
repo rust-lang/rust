@@ -50,7 +50,7 @@ fn uncached_llvm_type<'ll, 'tcx>(
         // FIXME(eddyb) producing readable type names for trait objects can result
         // in problematically distinct types due to HRTB and subtyping (see #47638).
         // ty::Dynamic(..) |
-        ty::Adt(..) | ty::Closure(..) | ty::CoroutineClosure(..) | ty::Foreign(..) | ty::Coroutine(..) | ty::Str
+        ty::Adt(..) | ty::Closure(..) | ty::CoroutineClosure(..) | ty::Foreign(..) | ty::Coroutine(..) | ty::Str|ty::Erased(..)
             // For performance reasons we use names only when emitting LLVM IR.
             if !cx.sess().fewer_names() =>
         {
@@ -73,8 +73,9 @@ fn uncached_llvm_type<'ll, 'tcx>(
     };
 
     match layout.fields {
-        FieldsShape::Primitive | FieldsShape::Union(_) => {
+        FieldsShape::Opaque | FieldsShape::Primitive | FieldsShape::Union(_) => {
             let fill = cx.type_padding_filler(layout.size, layout.align);
+
             match name {
                 None => cx.type_struct(&[fill]),
                 Some(ref name) => cx.type_named_struct(name, &[fill]),
@@ -109,6 +110,7 @@ fn struct_llfields<'ll, 'tcx>(
     layout: TyAndLayout<'tcx>,
 ) -> (Vec<Type<'ll>>, bool) {
     debug!("struct_llfields: {:#?}", layout);
+
     let field_count = layout.fields.count();
 
     let mut packed = false;
