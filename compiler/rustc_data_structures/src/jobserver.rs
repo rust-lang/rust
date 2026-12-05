@@ -1,7 +1,7 @@
 use std::sync::{Arc, OnceLock};
 
-pub use jobserver_crate::Acquired;
-use jobserver_crate::{Client, FromEnv, FromEnvErrorKind, HelperThread};
+pub use jobserver_crate::{Acquired, Client};
+use jobserver_crate::{FromEnv, FromEnvErrorKind, HelperThread};
 use parking_lot::{Condvar, Mutex};
 
 // We stick the jobserver client into a global and initialize it once, because there could be
