@@ -687,15 +687,7 @@ impl<T, R> CollectAndApply<T, R> for T {
             return f(&[t0, t1, t2, t3, t4, t5]);
         };
 
-        let Some(t7) = iter.next() else {
-            return f(&[t0, t1, t2, t3, t4, t5, t6]);
-        };
-
-        let Some(t8) = iter.next() else {
-            return f(&[t0, t1, t2, t3, t4, t5, t6, t7]);
-        };
-
-        f(&[t0, t1, t2, t3, t4, t5, t6, t7, t8].into_iter().chain(iter).collect::<Vec<_>>())
+        f(&[t0, t1, t2, t3, t4, t5, t6].into_iter().chain(iter).collect::<Vec<_>>())
     }
 }
 
@@ -748,17 +740,7 @@ impl<T, R, E> CollectAndApply<T, R> for Result<T, E> {
         };
         let t6 = t6?;
 
-        let Some(t7) = iter.next() else {
-            return Ok(f(&[t0, t1, t2, t3, t4, t5, t6]));
-        };
-        let t7 = t7?;
-
-        let Some(t8) = iter.next() else {
-            return Ok(f(&[t0, t1, t2, t3, t4, t5, t6, t7]));
-        };
-        let t8 = t8?;
-
-        Ok(f(&[Ok(t0), Ok(t1), Ok(t2), Ok(t3), Ok(t4), Ok(t5), Ok(t6), Ok(t7), Ok(t8)]
+        Ok(f(&[Ok(t0), Ok(t1), Ok(t2), Ok(t3), Ok(t4), Ok(t5), Ok(t6)]
             .into_iter()
             .chain(iter)
             .collect::<Result<Vec<_>, _>>()?))
