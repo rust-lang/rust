@@ -35,14 +35,14 @@ fn parse_repeat_arg(cx: &LateContext<'_>, e: &Expr<'_>) -> Option<RepeatKind> {
         }
     } else {
         let ty = cx.typeck_results().expr_ty(e);
-        if ty.is_lang_item(cx, LangItem::String)
-            || (ty.is_lang_item(cx, LangItem::OwnedBox) && get_ty_param(ty).is_some_and(Ty::is_str))
+        if ty.is_lang_item(cx.tcx, LangItem::String)
+            || (ty.is_lang_item(cx.tcx, LangItem::OwnedBox) && get_ty_param(ty).is_some_and(Ty::is_str))
             || (ty.is_diag_item(cx, sym::Cow) && get_ty_param(ty).is_some_and(Ty::is_str))
         {
             Some(RepeatKind::String)
         } else {
             let ty = ty.peel_refs();
-            (ty.is_str() || ty.is_lang_item(cx, LangItem::String)).then_some(RepeatKind::String)
+            (ty.is_str() || ty.is_lang_item(cx.tcx, LangItem::String)).then_some(RepeatKind::String)
         }
     }
 }
@@ -59,7 +59,7 @@ pub(super) fn check(
         && cx
             .typeck_results()
             .expr_ty(collect_expr)
-            .is_lang_item(cx, LangItem::String)
+            .is_lang_item(cx.tcx, LangItem::String)
         && let Some(take_id) = cx.typeck_results().type_dependent_def_id(take_expr.hir_id)
         && let Some(iter_trait_id) = cx.tcx.get_diagnostic_item(sym::Iterator)
         && cx.tcx.trait_of_assoc(take_id) == Some(iter_trait_id)

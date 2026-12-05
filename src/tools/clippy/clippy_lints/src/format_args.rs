@@ -533,7 +533,7 @@ impl<'tcx> FormatArgsExpr<'_, 'tcx> {
         if let Some(placeholder_span) = placeholder.span
             && *options != FormatOptions::default()
             && let ty = self.cx.typeck_results().expr_ty(arg).peel_refs()
-            && ty.is_lang_item(self.cx, LangItem::FormatArguments)
+            && ty.is_lang_item(self.cx.tcx, LangItem::FormatArguments)
         {
             span_lint_and_then(
                 self.cx,

@@ -73,7 +73,7 @@ fn needs_ref_to_cmp(cx: &LateContext<'_>, ty: Ty<'_>) -> bool {
     ty.is_char()
         || *ty.kind() == ty::Uint(UintTy::U8)
         || ty.is_diag_item(cx, sym::Vec)
-        || ty.is_lang_item(cx, LangItem::String)
+        || ty.is_lang_item(cx.tcx, LangItem::String)
 }
 
 impl LateLintPass<'_> for ManualIgnoreCaseCmp {
