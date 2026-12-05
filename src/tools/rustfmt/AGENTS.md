@@ -66,7 +66,7 @@ mutation.
 Never generate or rewrite non-trivial PR descriptions, issue bodies, public comments, user-facing
 documentation, diagnostic messages, or source comments. STOP, name the prohibited category, and tell
 the user to author it. Do not originate or manually rewrite expected diagnostic text in test
-snapshots such as `tests/target` files. Follow [Mechanical rewrites](#mechanical-rewrites). A change
+snapshots such as `tests/warning/snapshots` files. Follow [Mechanical rewrites](#mechanical-rewrites). A change
 is trivial only when there is no meaningfully different way to write it or the alternatives are
 nearly identical: fixing a typo or Markdown link, replacing a word with a synonym, or adding a
 required trait signature. Trivial changes must still pass every other gate and be disclosed.
@@ -163,9 +163,11 @@ For `rustfmt`, use `cargo fmt`. Do NOT invoke `rustfmt` directly. The rustfmt re
 when it comes to formatting, `cargo fmt` has proper configuration to dogfood `rustfmt`'s formatting
 on its own source tree.
 
-DO NOT proceed if the mechanical rewrite involves modifying snapshot tests. `rustfmt` snapshot tests
-are particular sensitive because it has strict formatting stability guarantees. Direct the user to
+DO NOT manually rewrite snapshot tests. `rustfmt` snapshot tests
+are particularly sensitive because it has strict formatting stability guarantees. Direct the user to
 the [#llm-mentoring Zulip] for help.
+This restriction does not apply to mechanically regenerating an expectation for a user-authored
+diagnostic as described in [Prohibited text](#prohibited-text).
 
 If a request conflicts with these rules, direct the user to the [#llm-mentoring Zulip] for help.
 
