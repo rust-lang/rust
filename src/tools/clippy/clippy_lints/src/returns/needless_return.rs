@@ -2,7 +2,7 @@ use clippy_utils::diagnostics::span_lint_hir_and_then;
 use clippy_utils::source::snippet_with_context;
 use clippy_utils::{
     binary_expr_needs_parentheses, is_from_proc_macro, leaks_droppable_temporary_with_limited_lifetime,
-    span_contains_cfg, span_find_starting_semi, sym,
+    span_contains_cfg, span_find_starting_semi,
 };
 
 use rustc_attr_ir::lang_items::LangItem;
@@ -11,8 +11,7 @@ use rustc_attr_ir::{Attribute, AttributeKind};
 use rustc_errors::Applicability;
 use rustc_hir::intravisit::FnKind;
 use rustc_hir::{Body, Expr, ExprKind, HirId, MatchSource, StmtKind};
-use rustc_lint::{LateContext, LintContext as _};
-use rustc_lint_defs::LintName;
+use rustc_lint::{LateContext, LintContext as _, LintId};
 use rustc_middle::ty::{self, Ty};
 use rustc_span::{BytePos, Pos as _, Span};
 use std::borrow::Cow;
@@ -189,13 +188,10 @@ fn check_final_expr<'tcx>(
                         matches!(
                             lint,
                             LintCheck {
-                                lint_name_normalized: LintName {
-                                    tool: Some(sym::clippy),
-                                    name: sym::needless_return | sym::style | sym::all | sym::warnings
-                                },
+                                lint_ids,
                                 kind: LintCheckKind::Expect,
                                 ..
-                            }
+                            } if lint_ids.contains(&LintId::of(NEEDLESS_RETURN))
                         )
                     }) =>
                 {

@@ -719,8 +719,15 @@ where
         };
 
         for (lint_index, lint_check) in lint_checks.into_iter().enumerate() {
-            let LintCheck { lint_name_normalized, lint_span, kind, reason, attr_id, attr_span: _ } =
-                lint_check;
+            let LintCheck {
+                lint_name_normalized,
+                lint_ids,
+                lint_span,
+                kind,
+                reason,
+                attr_id,
+                attr_span: _,
+            } = lint_check;
 
             let level = match kind {
                 LintCheckKind::Allow => Level::Allow,
@@ -736,9 +743,7 @@ where
                 .then(|| self.provider.mk_lint_expectation_id(attr_id.attr_id, lint_index as u16));
 
             let src = LintLevelSource::Node { name: lint_name_normalized, span: lint_span, reason };
-            let ids = self.store.find_lints(lint_name_normalized).unwrap();
-
-            for &id in ids {
+            for &id in lint_ids.as_slice() {
                 if self.check_gated_lint(id, lint_span, false) {
                     self.insert_spec(id, LevelSpec::new(level, lint_id, src));
                 }
@@ -753,7 +758,7 @@ where
                 // The `unfulfilled_lint_expectations` lint is not part of any lint
                 // groups. Therefore. we only need to check the slice if it contains a
                 // single lint.
-                let is_unfulfilled_lint_expectations = match ids {
+                let is_unfulfilled_lint_expectations = match lint_ids.as_slice() {
                     [lint] => *lint == LintId::of(UNFULFILLED_LINT_EXPECTATIONS),
                     _ => false,
                 };
