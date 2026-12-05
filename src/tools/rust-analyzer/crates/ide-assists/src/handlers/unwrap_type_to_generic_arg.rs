@@ -32,10 +32,10 @@ pub(crate) fn unwrap_type_to_generic_arg(
         return None;
     }
 
-    if let Some(impl_) = ast::Impl::cast(parent) {
-        if impl_.trait_().is_some_and(|t| t.syntax() == path_type.syntax()) {
-            return None;
-        }
+    if let Some(impl_) = ast::Impl::cast(parent)
+        && impl_.trait_().is_some_and(|t| t.syntax() == path_type.syntax())
+    {
+        return None;
     }
 
     let path = path_type.path()?;
