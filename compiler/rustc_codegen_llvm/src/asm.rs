@@ -823,6 +823,14 @@ fn reg_to_llvm(reg: InlineAsmRegOrRegClass, layout: Option<&TyAndLayout<'_>>) ->
                 // in inline assembly.
                 // We can make this branch fallthrough again for LLVM 23+ when https://github.com/llvm/llvm-project/pull/225746 gets released.
                 "{lr}".to_string()
+            } else if let InlineAsmReg::M68k(reg) = reg {
+                // LLVM names the byte and word subregisters bd0, wd0, wa0, etc.
+                let prefix = match layout.map(|layout| layout.size.bytes()) {
+                    Some(1) => "b",
+                    Some(2) => "w",
+                    _ => "",
+                };
+                format!("{{{prefix}{}}}", reg.name())
             } else if let InlineAsmReg::Sparc(reg) = reg
                 && let Some(num) = reg.dreg_number()
             {
@@ -930,7 +938,7 @@ fn reg_to_llvm(reg: InlineAsmRegOrRegClass, layout: Option<&TyAndLayout<'_>>) ->
             M68k(M68kInlineAsmRegClass::reg_addr) => "a",
             M68k(M68kInlineAsmRegClass::reg_data) => "d",
             CSKY(CSKYInlineAsmRegClass::reg) => "r",
-            CSKY(CSKYInlineAsmRegClass::freg) => "f",
+            CSKY(CSKYInlineAsmRegClass::freg) => "v",
             SpirV(SpirVInlineAsmRegClass::reg) => bug!("LLVM backend does not support SPIR-V"),
             Err => unreachable!(),
         }
@@ -1194,6 +1202,105 @@ fn any_target_feature_enabled(
     features.iter().any(|feat| enabled.contains(feat))
 }
 
+/// Resizes an LLVM vector value, filling new slots with undef.
+fn resize_vector<'ll>(
+    bx: &mut Builder<'_, 'll, '_>,
+    value: Value<'ll>,
+    src_len: u32,
+    dest_len: u32,
+) -> Value<'ll> {
+    if src_len == dest_len {
+        return value;
+    }
+    // src_len selects the first lane of the undef operand.
+    let mask: Vec<_> = (0..dest_len).map(|i| bx.const_u32(i.min(src_len))).collect();
+    bx.shuffle_vector(value, bx.const_undef(bx.val_ty(value)), bx.const_vector(&mask))
+}
+
+// LLVM selects LSX or LASX for the 'f' constraint based on the vector type.
+fn loongarch_vector_type<'ll>(
+    cx: &CodegenCx<'ll, '_>,
+    layout: &TyAndLayout<'_>,
+    bytes: u64,
+) -> Type<'ll> {
+    match layout.backend_repr {
+        BackendRepr::Scalar(s) if matches!(s.primitive(), Primitive::Int(Integer::I128, _)) => {
+            cx.type_vector(cx.type_i32(), bytes / 4)
+        }
+        BackendRepr::Scalar(s) => {
+            // LSX and LASX don't support f16 vectors natively.
+            let element = match s.primitive() {
+                Primitive::Float(Float::F16) => cx.type_i16(),
+                _ => llvm_asm_scalar_type(cx, s),
+            };
+            cx.type_vector(element, bytes / layout.size.bytes())
+        }
+        BackendRepr::SimdVector { element, .. } => cx.type_vector(
+            llvm_asm_scalar_type(cx, element),
+            bytes / element.primitive().size(cx).bytes(),
+        ),
+        _ => unreachable!("invalid LoongArch vector register operand"),
+    }
+}
+
+fn loongarch_vector_input<'ll>(
+    bx: &mut Builder<'_, 'll, '_>,
+    value: Value<'ll>,
+    layout: &TyAndLayout<'_>,
+    bytes: u64,
+) -> Value<'ll> {
+    match layout.backend_repr {
+        BackendRepr::Scalar(s) if matches!(s.primitive(), Primitive::Int(Integer::I128, _)) => {
+            let low = bx.bitcast(value, bx.type_vector(bx.type_i32(), 4));
+            resize_vector(bx, low, 4, (bytes / 4) as u32)
+        }
+        BackendRepr::Scalar(_) => {
+            let ty = loongarch_vector_type(bx.cx, layout, bytes);
+            let element = bx.vector_element_type(ty).unwrap();
+            let low = bx.bitcast(value, element);
+            bx.insert_element(bx.const_undef(ty), low, bx.const_i32(0))
+        }
+        BackendRepr::SimdVector { element, count } => {
+            let lanes = bytes / element.primitive().size(bx.cx).bytes();
+            resize_vector(bx, value, count.as_u32(), lanes as u32)
+        }
+        _ => unreachable!("invalid LoongArch vector register operand"),
+    }
+}
+
+fn loongarch_vector_output<'ll, 'tcx>(
+    bx: &mut Builder<'_, 'll, 'tcx>,
+    value: Value<'ll>,
+    layout: &TyAndLayout<'tcx>,
+    bytes: u64,
+) -> Value<'ll> {
+    match layout.backend_repr {
+        BackendRepr::Scalar(s) if matches!(s.primitive(), Primitive::Int(Integer::I128, _)) => {
+            let low = resize_vector(bx, value, (bytes / 4) as u32, 4);
+            bx.bitcast(low, layout.llvm_type(bx.cx))
+        }
+        BackendRepr::Scalar(_) => {
+            let low = bx.extract_element(value, bx.const_i32(0));
+            bx.bitcast(low, layout.llvm_type(bx.cx))
+        }
+        BackendRepr::SimdVector { element, count } => {
+            let lanes = bytes / element.primitive().size(bx.cx).bytes();
+            resize_vector(bx, value, lanes as u32, count.as_u32())
+        }
+        _ => unreachable!("invalid LoongArch vector register operand"),
+    }
+}
+
+// LLVM needs i128 and f128 to be bitcast to a vector type before it can be used
+// in an XMM register.
+fn x86_simd_need_bitcast(primitive: Primitive, sess: &Session) -> bool {
+    match primitive {
+        Primitive::Int(Integer::I128, _) => true,
+        Primitive::Float(Float::F128) => sess.asm_arch == Some(InlineAsmArch::X86),
+        _ => false,
+    }
+}
+
 /// Fix up an input value to work around LLVM bugs.
 fn llvm_fixup_input<'ll, 'tcx>(
     bx: &mut Builder<'_, 'll, 'tcx>,
@@ -1226,15 +1333,11 @@ fn llvm_fixup_input<'ll, 'tcx>(
             }
             bx.insert_element(bx.const_undef(vec_ty), value, bx.const_i32(0))
         }
-        (
-            AArch64(AArch64InlineAsmRegClass::vreg_low16),
-            BackendRepr::SimdVector { element, count },
-        ) if layout.size.bytes() == 8 => {
-            let elem_ty = llvm_asm_scalar_type(bx.cx, element);
-            let count = count.as_u32();
-            let vec_ty = bx.cx.type_vector(elem_ty, u64::from(count));
-            let indices: Vec<_> = (0..count * 2).map(|x| bx.const_u32(x)).collect();
-            bx.shuffle_vector(value, bx.const_undef(vec_ty), bx.const_vector(&indices))
+        (AArch64(AArch64InlineAsmRegClass::vreg_low16), BackendRepr::SimdVector { count, .. })
+            if layout.size.bytes() == 8 =>
+        {
+            let len = count.as_u32();
+            resize_vector(bx, value, len, len * 2)
         }
         (X86(X86InlineAsmRegClass::reg_abcd), BackendRepr::Scalar(s))
             if s.primitive() == Primitive::Float(Float::F64) =>
@@ -1252,9 +1355,7 @@ fn llvm_fixup_input<'ll, 'tcx>(
                 | X86InlineAsmRegClass::zmm_reg,
             ),
             BackendRepr::Scalar(s),
-        ) if bx.sess().asm_arch == Some(InlineAsmArch::X86)
-            && s.primitive() == Primitive::Float(Float::F128) =>
-        {
+        ) if x86_simd_need_bitcast(s.primitive(), bx.sess()) => {
             bx.bitcast(value, bx.type_vector(bx.type_i32(), 4))
         }
         (
@@ -1288,13 +1389,14 @@ fn llvm_fixup_input<'ll, 'tcx>(
         (
             Arm(ArmInlineAsmRegClass::sreg | ArmInlineAsmRegClass::sreg_low16),
             BackendRepr::Scalar(s),
-        ) => {
-            if let Primitive::Int(Integer::I32, _) = s.primitive() {
-                bx.bitcast(value, bx.cx.type_f32())
-            } else {
-                value
+        ) => match s.primitive() {
+            Primitive::Pointer(_) => {
+                let bits = bx.ptrtoint(value, bx.type_i32());
+                bx.bitcast(bits, bx.type_f32())
             }
-        }
+            Primitive::Int(Integer::I32, _) => bx.bitcast(value, bx.type_f32()),
+            _ => value,
+        },
         (
             Arm(
                 ArmInlineAsmRegClass::dreg
@@ -1324,6 +1426,12 @@ fn llvm_fixup_input<'ll, 'tcx>(
             && element.primitive() == Primitive::Float(Float::F16) =>
         {
             bx.bitcast(value, bx.type_vector(bx.type_i16(), count))
+        }
+        (LoongArch(LoongArchInlineAsmRegClass::vreg), _) => {
+            loongarch_vector_input(bx, value, layout, 16)
+        }
+        (LoongArch(LoongArchInlineAsmRegClass::xreg), _) => {
+            loongarch_vector_input(bx, value, layout, 32)
         }
         (LoongArch(LoongArchInlineAsmRegClass::freg), BackendRepr::Scalar(s))
             if s.primitive() == Primitive::Float(Float::F16) =>
@@ -1423,15 +1531,11 @@ fn llvm_fixup_output<'ll, 'tcx>(
             }
             value
         }
-        (
-            AArch64(AArch64InlineAsmRegClass::vreg_low16),
-            BackendRepr::SimdVector { element, count },
-        ) if layout.size.bytes() == 8 => {
-            let elem_ty = llvm_asm_scalar_type(bx.cx, element);
-            let count = count.as_u64();
-            let vec_ty = bx.cx.type_vector(elem_ty, count * 2);
-            let indices: Vec<_> = (0..count).map(|x| bx.const_i32(x as i32)).collect();
-            bx.shuffle_vector(value, bx.const_undef(vec_ty), bx.const_vector(&indices))
+        (AArch64(AArch64InlineAsmRegClass::vreg_low16), BackendRepr::SimdVector { count, .. })
+            if layout.size.bytes() == 8 =>
+        {
+            let len = count.as_u32();
+            resize_vector(bx, value, len * 2, len)
         }
         (X86(X86InlineAsmRegClass::reg_abcd), BackendRepr::Scalar(s))
             if s.primitive() == Primitive::Float(Float::F64) =>
@@ -1449,10 +1553,8 @@ fn llvm_fixup_output<'ll, 'tcx>(
                 | X86InlineAsmRegClass::zmm_reg,
             ),
             BackendRepr::Scalar(s),
-        ) if bx.sess().asm_arch == Some(InlineAsmArch::X86)
-            && s.primitive() == Primitive::Float(Float::F128) =>
-        {
-            bx.bitcast(value, bx.type_f128())
+        ) if x86_simd_need_bitcast(s.primitive(), bx.sess()) => {
+            bx.bitcast(value, layout.llvm_type(bx.cx))
         }
         (
             X86(
@@ -1481,13 +1583,14 @@ fn llvm_fixup_output<'ll, 'tcx>(
         (
             Arm(ArmInlineAsmRegClass::sreg | ArmInlineAsmRegClass::sreg_low16),
             BackendRepr::Scalar(s),
-        ) => {
-            if let Primitive::Int(Integer::I32, _) = s.primitive() {
-                bx.bitcast(value, bx.cx.type_i32())
-            } else {
-                value
+        ) => match s.primitive() {
+            Primitive::Pointer(_) => {
+                let bits = bx.bitcast(value, bx.type_i32());
+                bx.inttoptr(bits, layout.llvm_type(bx.cx))
             }
-        }
+            Primitive::Int(Integer::I32, _) => bx.bitcast(value, bx.type_i32()),
+            _ => value,
+        },
         (
             Arm(
                 ArmInlineAsmRegClass::dreg
@@ -1517,6 +1620,12 @@ fn llvm_fixup_output<'ll, 'tcx>(
             && element.primitive() == Primitive::Float(Float::F16) =>
         {
             bx.bitcast(value, bx.type_vector(bx.type_f16(), count))
+        }
+        (LoongArch(LoongArchInlineAsmRegClass::vreg), _) => {
+            loongarch_vector_output(bx, value, layout, 16)
+        }
+        (LoongArch(LoongArchInlineAsmRegClass::xreg), _) => {
+            loongarch_vector_output(bx, value, layout, 32)
         }
         (LoongArch(LoongArchInlineAsmRegClass::freg), BackendRepr::Scalar(s))
             if s.primitive() == Primitive::Float(Float::F16) =>
@@ -1627,11 +1736,7 @@ fn llvm_fixup_output_type<'ll, 'tcx>(
                 | X86InlineAsmRegClass::zmm_reg,
             ),
             BackendRepr::Scalar(s),
-        ) if cx.sess().asm_arch == Some(InlineAsmArch::X86)
-            && s.primitive() == Primitive::Float(Float::F128) =>
-        {
-            cx.type_vector(cx.type_i32(), 4)
-        }
+        ) if x86_simd_need_bitcast(s.primitive(), cx.sess()) => cx.type_vector(cx.type_i32(), 4),
         (
             X86(
                 X86InlineAsmRegClass::xmm_reg
@@ -1657,7 +1762,7 @@ fn llvm_fixup_output_type<'ll, 'tcx>(
             Arm(ArmInlineAsmRegClass::sreg | ArmInlineAsmRegClass::sreg_low16),
             BackendRepr::Scalar(s),
         ) => {
-            if let Primitive::Int(Integer::I32, _) = s.primitive() {
+            if let Primitive::Int(Integer::I32, _) | Primitive::Pointer(_) = s.primitive() {
                 cx.type_f32()
             } else {
                 layout.llvm_type(cx)
@@ -1693,6 +1798,8 @@ fn llvm_fixup_output_type<'ll, 'tcx>(
         {
             cx.type_vector(cx.type_i16(), count)
         }
+        (LoongArch(LoongArchInlineAsmRegClass::vreg), _) => loongarch_vector_type(cx, layout, 16),
+        (LoongArch(LoongArchInlineAsmRegClass::xreg), _) => loongarch_vector_type(cx, layout, 32),
         (LoongArch(LoongArchInlineAsmRegClass::freg), BackendRepr::Scalar(s))
             if s.primitive() == Primitive::Float(Float::F16) =>
         {

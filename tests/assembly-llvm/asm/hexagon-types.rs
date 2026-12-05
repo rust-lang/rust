@@ -1,11 +1,13 @@
+//@ revisions: hvx64 hvx128
 //@ add-minicore
 //@ assembly-output: emit-asm
 //@ compile-flags: --target hexagon-unknown-linux-musl
-//@ compile-flags: -C target-feature=+hvx-length128b
+//@[hvx64] compile-flags: -C target-feature=-hvx-length128b,+hvx-length64b
+//@[hvx128] compile-flags: -C target-feature=+hvx-length128b
 //@ compile-flags: -Zmerge-functions=disabled
 //@ needs-llvm-components: hexagon
 
-#![feature(asm_nonnull_inputs, no_core, asm_experimental_arch)]
+#![feature(no_core, asm_experimental_arch)]
 #![crate_type = "rlib"]
 #![no_core]
 #![allow(asm_sub_register, non_camel_case_types)]
@@ -15,10 +17,15 @@ use minicore::simd::*;
 use minicore::*;
 
 type ptr = *const i32;
-type nonnull = NonNull<u8>;
 
-type i32x32 = Simd<i32, 32>; // 1024-bit HVX vector (128B mode)
-type i32x64 = Simd<i32, 64>; // 2048-bit HVX vector pair (128B mode)
+#[cfg(hvx64)]
+type HvxVector = Simd<i32, 16>;
+#[cfg(hvx128)]
+type HvxVector = Simd<i32, 32>;
+#[cfg(hvx64)]
+type HvxPair = Simd<i32, 32>;
+#[cfg(hvx128)]
+type HvxPair = Simd<i32, 64>;
 
 extern "C" {
     fn extern_func();
@@ -27,11 +34,10 @@ extern "C" {
 
 macro_rules! check {
     ($func:ident $ty:ident $class:ident) => {
-        check!($func $ty:$ty $class);
-    };
-    ($func:ident $in_ty:ident:$out_ty:ident $class:ident) => {
         #[no_mangle]
-        pub unsafe fn $func(x: $in_ty) -> $out_ty {
+        pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!("{} = {}", out($class) _uninit, in($class) MaybeUninit::<$ty>::uninit());
             let y;
             asm!("{} = {}", out($class) y, in($class) x);
             y
@@ -41,11 +47,14 @@ macro_rules! check {
 
 macro_rules! check_reg {
     ($func:ident $ty:ident $reg:tt) => {
-        check_reg!($func $ty:$ty $reg);
-    };
-    ($func:ident $in_ty:ident:$out_ty:ident $reg:tt) => {
         #[no_mangle]
-        pub unsafe fn $func(x: $in_ty) -> $out_ty {
+        pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($reg, " = ", $reg),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!($reg, " = ", $reg), lateout($reg) y, in($reg) x);
             y
@@ -96,12 +105,6 @@ pub unsafe fn packet() {
 // CHECK: InlineAsm End
 check!(reg_ptr ptr reg);
 
-// CHECK-LABEL: reg_nonnull:
-// CHECK: InlineAsm Start
-// CHECK: r{{[0-9]+}} = r{{[0-9]+}}
-// CHECK: InlineAsm End
-check!(reg_nonnull nonnull:ptr reg);
-
 // CHECK-LABEL: reg_f32:
 // CHECK: InlineAsm Start
 // CHECK: r{{[0-9]+}} = r{{[0-9]+}}
@@ -131,12 +134,6 @@ check!(reg_i16 i16 reg);
 // CHECK: r0 = r0
 // CHECK: InlineAsm End
 check_reg!(r0_ptr ptr "r0");
-
-// CHECK-LABEL: r0_nonnull:
-// CHECK: InlineAsm Start
-// CHECK: r0 = r0
-// CHECK: InlineAsm End
-check_reg!(r0_nonnull nonnull:ptr "r0");
 
 // CHECK-LABEL: r0_f32:
 // CHECK: InlineAsm Start
@@ -190,28 +187,28 @@ check_reg!(r1_0_f64 f64 "r1:0");
 
 // ===== HVX vector register (vreg) tests =====
 
-// CHECK-LABEL: vreg_i32x32:
+// CHECK-LABEL: vreg_vector:
 // CHECK: InlineAsm Start
 // CHECK: v{{[0-9]+}} = v{{[0-9]+}}
 // CHECK: InlineAsm End
-check!(vreg_i32x32 i32x32 vreg);
+check!(vreg_vector HvxVector vreg);
 
-// CHECK-LABEL: v0_i32x32:
+// CHECK-LABEL: v0_vector:
 // CHECK: InlineAsm Start
 // CHECK: v0 = v0
 // CHECK: InlineAsm End
-check_reg!(v0_i32x32 i32x32 "v0");
+check_reg!(v0_vector HvxVector "v0");
 
 // ===== HVX vector pair (vreg_pair) tests =====
 
-// CHECK-LABEL: vreg_pair_i32x64:
+// CHECK-LABEL: vreg_pair_vector:
 // CHECK: InlineAsm Start
 // CHECK: v{{[0-9]+}}:{{[0-9]+}} = vcombine(r{{[0-9]+}},r{{[0-9]+}})
 // CHECK: InlineAsm End
-check!(vreg_pair_i32x64 i32x64 vreg_pair);
+check!(vreg_pair_vector HvxPair vreg_pair);
 
-// CHECK-LABEL: v1_0_i32x64:
+// CHECK-LABEL: v1_0_vector:
 // CHECK: InlineAsm Start
 // CHECK: v1:0 = vcombine(r1,r0)
 // CHECK: InlineAsm End
-check_reg!(v1_0_i32x64 i32x64 "v1:0");
+check_reg!(v1_0_vector HvxPair "v1:0");

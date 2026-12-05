@@ -9,7 +9,7 @@
 //@ [arm64ec] needs-llvm-components: aarch64
 //@ compile-flags: -Zmerge-functions=disabled
 
-#![feature(asm_experimental_reg, asm_nonnull_inputs, no_core, f16, f128, rustc_attrs)]
+#![feature(asm_experimental_reg, no_core, f16, f128, rustc_attrs)]
 #![crate_type = "rlib"]
 #![no_core]
 #![allow(asm_sub_register, non_camel_case_types)]
@@ -19,7 +19,6 @@ use minicore::simd::*;
 use minicore::*;
 
 type ptr = *mut u8;
-type nonnull = NonNull<u8>;
 
 #[cfg(target_feature = "sve")]
 #[rustc_scalable_vector(16)]
@@ -114,15 +113,18 @@ pub unsafe fn issue_75761() {
 
 macro_rules! check {
     ($func:ident $ty:ident $class:ident $mov:literal $modifier:literal) => {
-        check!($func $ty:$ty $class $mov $modifier);
-    };
-    ($func:ident $in_ty:ident:$out_ty:ident $class:ident $mov:literal $modifier:literal) => {
-        // FIXME(f128): Change back to `$func(x: $in_ty) -> $out_ty` once arm64ec
+        // FIXME(f128): Change back to `$func(x: $ty) -> $ty` once arm64ec
         // can pass and return `f128` without LLVM erroring.
         // LLVM issue: <https://github.com/llvm/llvm-project/issues/94434>
         #[no_mangle]
-        pub unsafe fn $func(inp: &$in_ty, out: &mut $out_ty) {
+        pub unsafe fn $func(inp: &$ty, out: &mut $ty) {
             let x = *inp;
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " {:", $modifier, "}, {:", $modifier, "}"),
+                out($class) _uninit,
+                in($class) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(
                 concat!($mov, " {:", $modifier, "}, {:", $modifier, "}"),
@@ -155,13 +157,16 @@ macro_rules! check_sve {
 
 macro_rules! check_reg {
     ($func:ident $ty:ident $reg:tt $mov:literal) => {
-        check_reg!($func $ty:$ty $reg $mov);
-    };
-    ($func:ident $in_ty:ident:$out_ty:ident $reg:tt $mov:literal) => {
         // FIXME(f128): See FIXME in `check!`
         #[no_mangle]
-        pub unsafe fn $func(inp: &$in_ty, out: &mut $out_ty) {
+        pub unsafe fn $func(inp: &$ty, out: &mut $ty) {
             let x = *inp;
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " ", $reg, ", ", $reg),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!($mov, " ", $reg, ", ", $reg), lateout($reg) y, in($reg) x);
             *out = y;
@@ -236,12 +241,6 @@ check!(reg_f64 f64 reg "mov" "");
 // CHECK: //NO_APP
 check!(reg_ptr ptr reg "mov" "");
 
-// CHECK-LABEL: {{("#)?}}reg_nonnull{{"?}}
-// CHECK: //APP
-// CHECK: mov x{{[0-9]+}}, x{{[0-9]+}}
-// CHECK: //NO_APP
-check!(reg_nonnull nonnull:ptr reg "mov" "");
-
 // CHECK-LABEL: {{("#)?}}vreg_i8{{"?}}
 // CHECK: //APP
 // CHECK: fmov s{{[0-9]+}}, s{{[0-9]+}}
@@ -292,15 +291,9 @@ check!(vreg_f128 f128 vreg "fmov" "s");
 
 // CHECK-LABEL: {{("#)?}}vreg_ptr{{"?}}
 // CHECK: //APP
-// CHECK: fmov s{{[0-9]+}}, s{{[0-9]+}}
+// CHECK: fmov d{{[0-9]+}}, d{{[0-9]+}}
 // CHECK: //NO_APP
-check!(vreg_ptr ptr vreg "fmov" "s");
-
-// CHECK-LABEL: {{("#)?}}vreg_nonnull{{"?}}
-// CHECK: //APP
-// CHECK: fmov s{{[0-9]+}}, s{{[0-9]+}}
-// CHECK: //NO_APP
-check!(vreg_nonnull nonnull:ptr vreg "fmov" "s");
+check!(vreg_ptr ptr vreg "fmov" "d");
 
 // CHECK-LABEL: {{("#)?}}vreg_i8x8{{"?}}
 // CHECK: //APP
@@ -398,6 +391,12 @@ check!(vreg_low16_i8 i8 vreg_low16 "fmov" "s");
 // CHECK: //NO_APP
 check!(vreg_low16_i16 i16 vreg_low16 "fmov" "s");
 
+// CHECK-LABEL: {{("#)?}}vreg_low16_i32{{"?}}
+// CHECK: //APP
+// CHECK: fmov s{{[0-9]+}}, s{{[0-9]+}}
+// CHECK: //NO_APP
+check!(vreg_low16_i32 i32 vreg_low16 "fmov" "s");
+
 // CHECK-LABEL: {{("#)?}}vreg_low16_f16{{"?}}
 // CHECK: //APP
 // CHECK: fmov s{{[0-9]+}}, s{{[0-9]+}}
@@ -430,15 +429,9 @@ check!(vreg_low16_f128 f128 vreg_low16 "fmov" "s");
 
 // CHECK-LABEL: {{("#)?}}vreg_low16_ptr{{"?}}
 // CHECK: //APP
-// CHECK: fmov s{{[0-9]+}}, s{{[0-9]+}}
+// CHECK: fmov d{{[0-9]+}}, d{{[0-9]+}}
 // CHECK: //NO_APP
-check!(vreg_low16_ptr ptr vreg_low16 "fmov" "s");
-
-// CHECK-LABEL: {{("#)?}}vreg_low16_nonnull{{"?}}
-// CHECK: //APP
-// CHECK: fmov s{{[0-9]+}}, s{{[0-9]+}}
-// CHECK: //NO_APP
-check!(vreg_low16_nonnull nonnull:ptr vreg_low16 "fmov" "s");
+check!(vreg_low16_ptr ptr vreg_low16 "fmov" "d");
 
 // CHECK-LABEL: {{("#)?}}vreg_low16_i8x8{{"?}}
 // CHECK: //APP
@@ -662,12 +655,6 @@ check_reg!(x0_f64 f64 "x0" "mov");
 // CHECK: //NO_APP
 check_reg!(x0_ptr ptr "x0" "mov");
 
-// CHECK-LABEL: {{("#)?}}x0_nonnull{{"?}}
-// CHECK: //APP
-// CHECK: mov x{{[0-9]+}}, x{{[0-9]+}}
-// CHECK: //NO_APP
-check_reg!(x0_nonnull nonnull:ptr "x0" "mov");
-
 // CHECK-LABEL: {{("#)?}}v0_i8{{"?}}
 // CHECK: //APP
 // CHECK: fmov s0, s0
@@ -774,15 +761,9 @@ pub unsafe fn p0_bool(inp: &svbool_t, pred: &svbool_t) -> svbool_t {
 
 // CHECK-LABEL: {{("#)?}}v0_ptr{{"?}}
 // CHECK: //APP
-// CHECK: fmov s0, s0
+// CHECK: fmov d0, d0
 // CHECK: //NO_APP
-check_reg!(v0_ptr ptr "s0" "fmov");
-
-// CHECK-LABEL: {{("#)?}}v0_nonnull{{"?}}
-// CHECK: //APP
-// CHECK: fmov s0, s0
-// CHECK: //NO_APP
-check_reg!(v0_nonnull nonnull:ptr "s0" "fmov");
+check_reg!(v0_ptr ptr "d0" "fmov");
 
 // CHECK-LABEL: {{("#)?}}v0_i8x8{{"?}}
 // CHECK: //APP
