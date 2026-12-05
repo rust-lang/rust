@@ -26,6 +26,18 @@ pub(crate) fn unwrap_type_to_generic_arg(
     ctx: &AssistContext<'_, '_>,
 ) -> Option<()> {
     let path_type = ctx.find_node_at_offset::<ast::PathType>()?;
+
+    let parent = path_type.syntax().parent()?;
+    if ast::TypeBound::can_cast(parent.kind()) {
+        return None;
+    }
+
+    if let Some(impl_) = ast::Impl::cast(parent) {
+        if impl_.trait_().is_some_and(|t| t.syntax() == path_type.syntax()) {
+            return None;
+        }
+    }
+
     let path = path_type.path()?;
     let segment = path.segment()?;
     let args_list = segment.generic_arg_list()?;
@@ -153,6 +165,48 @@ enum Foo<T> {
 fn test() {
     let foo: i32 = todo!();
 }
+"#,
+        );
+    }
+    #[test]
+    fn not_applicable_on_trait_in_impl() {
+        check_assist_not_applicable(
+            unwrap_type_to_generic_arg,
+            r#"
+//- minicore: from
+struct Wrapper<T>(T);
+struct Foo;
+impl $0From<Wrapper<i32>> for Foo {}
+"#,
+        );
+    }
+
+    #[test]
+    fn applicable_inside_trait_args() {
+        check_assist(
+            unwrap_type_to_generic_arg,
+            r#"
+//- minicore: from
+struct Wrapper<T>(T);
+struct Foo;
+impl From<$0Wrapper<i32>> for Foo {}
+"#,
+            r#"
+struct Wrapper<T>(T);
+struct Foo;
+impl From<i32> for Foo {}
+"#,
+        );
+    }
+
+    #[test]
+    fn not_applicable_on_trait_bound() {
+        check_assist_not_applicable(
+            unwrap_type_to_generic_arg,
+            r#"
+//- minicore: from
+struct Wrapper<T>(T);
+fn f<T: $0From<Wrapper<i32>>>() {}
 "#,
         );
     }
