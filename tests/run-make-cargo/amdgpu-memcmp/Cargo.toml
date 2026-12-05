@@ -1,0 +1,8 @@
+[package]
+name = "amdgpu_memcmp"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib"]
