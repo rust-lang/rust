@@ -1,12 +1,11 @@
 use std::ffi::{OsStr, OsString};
-use std::io::{BufRead, BufReader};
-use std::process::{Command, Output, Stdio};
+use std::process::Command;
 
 use camino::Utf8Path;
 use tracing::debug;
 
 use super::debugger::DebuggerCommands;
-use super::{Debugger, Emit, ProcRes, TestCx, Truncated, WillExecute};
+use super::{Debugger, Emit, ProcRes, TestCx, WillExecute};
 use crate::debuggers::extract_gdb_version;
 
 impl TestCx<'_> {
@@ -108,7 +107,7 @@ impl TestCx<'_> {
         let dbg_cmds =
             DebuggerCommands::parse_from(&self.testpaths.file, "gdb", self.variant.revision())
                 .unwrap_or_else(|e| self.fatal(&e));
-        let mut cmds = dbg_cmds.commands.join("\n");
+        let cmds = dbg_cmds.commands.join("\n");
 
         // compile test file (it should have 'compile-flags:-g' in the directive)
         let should_run = self.run_if_enabled();
@@ -123,110 +122,7 @@ impl TestCx<'_> {
         let exe_file = self.make_exe_name();
 
         let debugger_run_result;
-        // If bootstrap gave us an `--android-cross-path`, assume the target
-        // needs Android-specific handling.
-        if let Some(android_cross_path) = self.config.android_cross_path.as_deref() {
-            cmds = cmds.replace("run", "continue");
-
-            // write debugger script
-            let mut script_str = String::with_capacity(2048);
-            script_str.push_str("py import debugger_tester\n");
-            script_str.push_str("set charset UTF-8\n");
-            script_str.push_str(&format!("set sysroot {android_cross_path}\n"));
-            script_str.push_str(&format!("file {}\n", exe_file));
-            script_str.push_str("target remote :5039\n");
-            script_str.push_str(&format!(
-                "set solib-search-path \
-                 ./{}/stage2/lib/rustlib/{}/lib/\n",
-                self.config.host, self.config.target
-            ));
-            for line in &dbg_cmds.breakpoint_lines {
-                script_str.push_str(
-                    format!("break {}:{}\n", self.testpaths.file.file_name().unwrap(), *line)
-                        .as_str(),
-                );
-            }
-            script_str.push_str(&cmds);
-            script_str.push_str("\nquit\n");
-
-            debug!("script_str = {}", script_str);
-            self.dump_output_file(&script_str, "debugger.script");
-
-            // Note: when `--android-cross-path` is specified, we expect both `adb_path` and
-            // `adb_test_dir` to be available.
-            let adb_path = self.config.adb_path.as_ref().expect("`adb_path` must be specified");
-            let adb_test_dir =
-                self.config.adb_test_dir.as_ref().expect("`adb_test_dir` must be specified");
-
-            Command::new(adb_path)
-                .arg("push")
-                .arg(&exe_file)
-                .arg(adb_test_dir)
-                .status()
-                .unwrap_or_else(|e| panic!("failed to exec `{adb_path:?}`: {e:?}"));
-
-            Command::new(adb_path)
-                .args(&["forward", "tcp:5039", "tcp:5039"])
-                .status()
-                .unwrap_or_else(|e| panic!("failed to exec `{adb_path:?}`: {e:?}"));
-
-            let adb_arg = format!(
-                "export LD_LIBRARY_PATH={}; \
-                 gdbserver{} :5039 {}/{}",
-                adb_test_dir,
-                if self.config.target.contains("aarch64") { "64" } else { "" },
-                adb_test_dir,
-                exe_file.file_name().unwrap()
-            );
-
-            debug!("adb arg: {}", adb_arg);
-            let mut adb = Command::new(adb_path)
-                .args(&["shell", &adb_arg])
-                .stdout(Stdio::piped())
-                .stderr(Stdio::inherit())
-                .spawn()
-                .unwrap_or_else(|e| panic!("failed to exec `{adb_path:?}`: {e:?}"));
-
-            // Wait for the gdbserver to print out "Listening on port ..."
-            // at which point we know that it's started and then we can
-            // execute the debugger below.
-            let mut stdout = BufReader::new(adb.stdout.take().unwrap());
-            let mut line = String::new();
-            loop {
-                line.clear();
-                stdout.read_line(&mut line).unwrap();
-                if line.starts_with("Listening on port 5039") {
-                    break;
-                }
-            }
-            drop(stdout);
-
-            let mut debugger_script = OsString::from("-command=");
-            debugger_script.push(self.make_out_name("debugger.script"));
-            let debugger_opts: &[&OsStr] =
-                &["-quiet".as_ref(), "-batch".as_ref(), "-nx".as_ref(), &debugger_script];
-
-            let gdb_path = self.config.gdb.as_ref().unwrap();
-            let mut gdb = Command::new(&gdb_path);
-            gdb.args(debugger_opts);
-
-            let cmdline = format!("{gdb:?}");
-            self.logv(format_args!("executing {cmdline}"));
-
-            let Output { status, stdout, stderr } =
-                gdb.output().unwrap_or_else(|e| panic!("failed to exec `{gdb_path:?}`: {e:?}"));
-
-            debugger_run_result = ProcRes {
-                status,
-                stdout: String::from_utf8(stdout).unwrap(),
-                stderr: String::from_utf8(stderr).unwrap(),
-                truncated: Truncated::No,
-                cmdline,
-            };
-            if adb.kill().is_err() {
-                writeln!(self.stdout, "Adb process is already finished.");
-            }
-        } else {
+        {
             let rust_pp_module_abs_path = self.config.src_root.join("src").join("etc");
             // write debugger script
             let mut script_str = String::with_capacity(2048);
