@@ -1,8 +1,9 @@
 //! Field Reflection
 
-use crate::fmt;
 use crate::hash::{Hash, Hasher};
-use crate::marker::PhantomData;
+use crate::marker::{PhantomData, Unsize};
+use crate::ptr::Metadata;
+use crate::{fmt, ptr};
 
 /// Field Representing Type
 #[unstable(feature = "field_representing_type_raw", issue = "none")]
@@ -167,4 +168,283 @@ pub unsafe trait Field: Send + Sync + Copy {
     /// The offset of the field in bytes.
     #[lang = "field_offset"]
     const OFFSET: usize = crate::intrinsics::field_offset::<Self>();
+}
+
+// TODO: change `Field` to be:
+// ```
+// // A subplace that is a field of a `struct`, `union`, `enum` variant or tuple.
+// pub unsafe trait Field: Subplace {
+//     /// The name of the field.
+//     const NAME: &'static str;
+// }
+// ```
+
+// TODO: `#[rustc_deny_explicit_impl]`?
+
+/// A type representing a subplace of another type.
+///
+/// A *subplace* of a type (called the *source type*) is a typed subset of bits
+/// that make up a valid value if the entire value is a valid value of the
+/// source type.
+///
+/// # Examples
+///
+/// - Every field of every struct and tuple is a subplace.
+/// - Every element or subslice of an array or slice is a subplace.
+/// - For every enum, every field of a particular variant is a subplace of the
+///   pattern type that restricts the enum to that variant.
+/// - Every type has the "full subplace", which amounts to taking all bits and
+///   the source type as the typed subset.
+///
+/// # Safety
+///
+/// - any valid value of type `Self::Source` contains a valid value of type
+///   `Self::Target` at offset `Self::offset` when passed the correct metadata.
+pub unsafe trait Subplace: Send + Sync + Copy {
+    /// The type that contains this subplace.
+    type Source: ?Sized;
+    /// The type of the subplace.
+    type Target: ?Sized;
+
+    /// Offset the given pointer according to this subplace.
+    ///
+    /// # Safety
+    ///
+    /// the same as `ptr::add`
+    unsafe fn offset_ptr(self, ptr: *const Self::Source) -> *const Self::Target;
+
+    /// Compute the offset of this subplace for the given metadata.
+    ///
+    /// Note that if you have a raw pointer that you want to offset, it is
+    /// better to use [`Self::offset_ptr`] than manually perform the offset
+    /// with `add` and a `cast`. This is because that method allows better
+    /// optimizations, as it is tagged as a field access.
+    fn offset(self, metadata: Metadata<Self::Source>) -> (usize, Metadata<Self::Target>);
+}
+
+// TODO: replace with builtin impl
+unsafe impl<F: Field> Subplace for F {
+    type Source = F::Base;
+    type Target = F::Type;
+
+    unsafe fn offset_ptr(self, ptr: *const Self::Source) -> *const Self::Target {
+        let (offset, meta) = self.offset(ptr::metadata(ptr));
+        let ptr = unsafe { ptr.cast::<u8>().add(offset) };
+        ptr::from_raw_parts(ptr, meta)
+    }
+
+    fn offset(self, base_meta: Metadata<F::Base>) -> (usize, Metadata<F::Type>) {
+        (F::OFFSET, base_meta)
+    }
+}
+
+/// A subplace that represents the entire source type.
+pub struct FullSubplace<T: ?Sized>(PhantomData<fn() -> T>);
+
+pub struct UnsizeSubplace<T, U: ?Sized>(PhantomData<fn() -> (T, U)>);
+
+/// A subplace that is a const-eval indexing of an array.
+pub struct ConstArrayIndex<T, const SIZE: usize, const IDX: usize>(PhantomData<fn() -> T>);
+
+/// A subplace that is a runtime indexing of an array.
+pub struct DynArrayIndex<T, const SIZE: usize>(usize, PhantomData<fn() -> T>);
+
+/// A subplace that is a const-eval subslicing of an array.
+pub struct ConstArraySlice<T, const SIZE: usize, const START: usize, const END: usize>(
+    PhantomData<fn() -> T>,
+);
+
+/// A subplace that is a runtime subslicing of an array.
+pub struct DynArraySlice<T, const SIZE: usize> {
+    pub start: usize,
+    pub end: usize,
+    pub _phantom: PhantomData<fn() -> T>,
+}
+
+/// A subplace that is a runtime indexing of a slice.
+pub struct SliceIndex<T>(usize, PhantomData<fn() -> T>);
+
+/// A subplace that is a runtime subslicing of a slice.
+pub struct Subslice<T> {
+    pub start: usize,
+    pub end: usize,
+    pub _phantom: PhantomData<fn() -> T>,
+}
+
+impl<T: ?Sized> Clone for FullSubplace<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T: ?Sized> Copy for FullSubplace<T> {}
+unsafe impl<T: ?Sized> Subplace for FullSubplace<T> {
+    type Source = T;
+    type Target = T;
+
+    unsafe fn offset_ptr(self, ptr: *const Self::Source) -> *const Self::Target {
+        ptr
+    }
+
+    fn offset(self, metadata: Metadata<Self::Source>) -> (usize, Metadata<Self::Target>) {
+        (0, metadata)
+    }
+}
+
+impl<T, U: ?Sized> Clone for UnsizeSubplace<T, U> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T, U: ?Sized> Copy for UnsizeSubplace<T, U> {}
+unsafe impl<T, U: ?Sized> Subplace for UnsizeSubplace<T, U>
+where
+    T: Unsize<U>,
+{
+    type Source = T;
+    type Target = U;
+
+    unsafe fn offset_ptr(self, ptr: *const Self::Source) -> *const Self::Target {
+        ptr::from_raw_parts(ptr, todo!("conjure up the metadata from statically knowing T and U"))
+    }
+
+    fn offset(self, metadata: Metadata<Self::Source>) -> (usize, Metadata<Self::Target>) {
+        (0, todo!("conjure up the metadata from statically knowing T and U"))
+    }
+}
+
+impl<T, const SIZE: usize, const IDX: usize> Clone for ConstArrayIndex<T, SIZE, IDX> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T, const SIZE: usize, const IDX: usize> Copy for ConstArrayIndex<T, SIZE, IDX> {}
+unsafe impl<T, const SIZE: usize, const IDX: usize> Subplace for ConstArrayIndex<T, SIZE, IDX> {
+    type Source = [T; SIZE];
+    type Target = T;
+
+    unsafe fn offset_ptr(self, ptr: *const Self::Source) -> *const Self::Target {
+        unsafe { &raw const (*ptr)[IDX] }
+    }
+
+    fn offset(self, (): Metadata<[T; SIZE]>) -> (usize, Metadata<T>) {
+        const {
+            // TODO: probably a good idea to extract this into a const function.
+            // TODO: also perform these kinds of checks for the other types here.
+            assert!(IDX < SIZE);
+
+            let byte_size = SIZE.checked_mul(size_of::<T>());
+            assert!(byte_size.is_some());
+        }
+        (IDX * size_of::<T>(), ())
+    }
+}
+
+impl<T, const SIZE: usize> DynArrayIndex<T, SIZE> {
+    pub fn new(idx: usize) -> Result<Self, usize> {
+        if idx < SIZE { Ok(Self(idx, PhantomData)) } else { Err(idx) }
+    }
+}
+
+impl<T, const SIZE: usize> Clone for DynArrayIndex<T, SIZE> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T, const SIZE: usize> Copy for DynArrayIndex<T, SIZE> {}
+
+unsafe impl<T, const SIZE: usize> Subplace for DynArrayIndex<T, SIZE> {
+    type Source = [T; SIZE];
+    type Target = T;
+
+    unsafe fn offset_ptr(self, ptr: *const Self::Source) -> *const Self::Target {
+        unsafe { &raw const (*ptr)[self.0] }
+    }
+
+    fn offset(self, (): Metadata<[T; SIZE]>) -> (usize, Metadata<T>) {
+        (self.0 * size_of::<T>(), ())
+    }
+}
+
+impl<T, const SIZE: usize, const START: usize, const END: usize> Clone
+    for ConstArraySlice<T, SIZE, START, END>
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T, const SIZE: usize, const START: usize, const END: usize> Copy
+    for ConstArraySlice<T, SIZE, START, END>
+{
+}
+
+unsafe impl<T, const SIZE: usize, const START: usize, const END: usize> Subplace
+    for ConstArraySlice<T, SIZE, START, END>
+{
+    type Source = [T; SIZE];
+    type Target = [T];
+
+    unsafe fn offset_ptr(self, ptr: *const Self::Source) -> *const Self::Target {
+        unsafe { &raw const (*ptr)[START..END] }
+    }
+
+    fn offset(self, (): Metadata<[T; SIZE]>) -> (usize, Metadata<[T]>) {
+        (START * size_of::<T>(), END - START)
+    }
+}
+
+impl<T, const SIZE: usize> Clone for DynArraySlice<T, SIZE> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T, const SIZE: usize> Copy for DynArraySlice<T, SIZE> {}
+unsafe impl<T, const SIZE: usize> Subplace for DynArraySlice<T, SIZE> {
+    type Source = [T; SIZE];
+    type Target = [T];
+
+    unsafe fn offset_ptr(self, ptr: *const Self::Source) -> *const Self::Target {
+        unsafe { &raw const (*ptr)[self.start..self.end] }
+    }
+
+    fn offset(self, (): Metadata<[T; SIZE]>) -> (usize, Metadata<[T]>) {
+        (self.start * size_of::<T>(), self.end - self.start)
+    }
+}
+
+impl<T> Clone for SliceIndex<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T> Copy for SliceIndex<T> {}
+unsafe impl<T> Subplace for SliceIndex<T> {
+    type Source = [T];
+    type Target = T;
+
+    unsafe fn offset_ptr(self, ptr: *const Self::Source) -> *const Self::Target {
+        unsafe { &raw const (*ptr)[self.0] }
+    }
+
+    fn offset(self, len: Metadata<[T]>) -> (usize, Metadata<T>) {
+        (self.0 * size_of::<T>(), ())
+    }
+}
+
+impl<T> Clone for Subslice<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T> Copy for Subslice<T> {}
+unsafe impl<T> Subplace for Subslice<T> {
+    type Source = [T];
+    type Target = [T];
+
+    unsafe fn offset_ptr(self, ptr: *const Self::Source) -> *const Self::Target {
+        unsafe { &raw const (*ptr)[self.start..self.end] }
+    }
+
+    fn offset(self, len: Metadata<[T]>) -> (usize, Metadata<[T]>) {
+        (self.start * size_of::<T>(), self.end - self.start)
+    }
 }
