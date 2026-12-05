@@ -845,7 +845,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             for &impl_def_id in self.tcx.inherent_impls(def_id) {
                 for item in self.tcx.associated_items(impl_def_id).in_definition_order() {
                     if let ExprKind::Field(base_expr, _) = expr.kind
-                        && item.name() == field.name
+                        && item.opt_name() == Some(field.name)
                         && matches!(item.kind, ty::AssocKind::Fn { has_self: false, .. })
                     {
                         err.span_label(field.span, "this is an associated function, not a method");
