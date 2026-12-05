@@ -10,6 +10,8 @@ stack backtrace:
 error: the compiler unexpectedly panicked. This is a bug
 
 note: we would appreciate a bug report: https://github.com/rust-lang/rust/issues/new?labels=C-bug%2C+I-ICE%2C+T-rustdoc&template=ice.md
+ |
+ = note: we do not allow LLM-created issues; see our LLM policy: https://forge.rust-lang.org/policies/llm-usage.html#-banned
 
 note: please make sure that you have updated to the latest nightly
 

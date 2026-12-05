@@ -1,5 +1,6 @@
 //@ compile-flags: -Ztreat-err-as-bug
 //@ failure-status: 101
+//@ normalize-stderr: "note: we would appreciate a bug report.*\n.*\n.*note: we do not allow LLM.*\n\n" -> ""
 //@ normalize-stderr: "note: .*\n\n" -> ""
 //@ normalize-stderr: "thread 'rustc'.*panicked.*:\n.*\n" -> ""
 //@ rustc-env:RUST_BACKTRACE=0
