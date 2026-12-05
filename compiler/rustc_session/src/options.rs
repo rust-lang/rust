@@ -1889,23 +1889,26 @@ pub mod parse {
         true
     }
 
-    pub(crate) fn parse_linker_plugin_lto(slot: &mut LinkerPluginLto, v: Option<&str>) -> bool {
+    pub(crate) fn parse_linker_plugin_lto(
+        slot: &mut Option<LinkerPluginLto>,
+        v: Option<&str>,
+    ) -> bool {
         if v.is_some() {
             let mut bool_arg = None;
             if parse_opt_bool(&mut bool_arg, v) {
-                *slot = if bool_arg.unwrap() {
+                *slot = Some(if bool_arg.unwrap() {
                     LinkerPluginLto::LinkerPluginAuto
                 } else {
                     LinkerPluginLto::Disabled
-                };
+                });
                 return true;
             }
         }
 
-        *slot = match v {
+        *slot = Some(match v {
             None => LinkerPluginLto::LinkerPluginAuto,
             Some(path) => LinkerPluginLto::LinkerPlugin(PathBuf::from(path)),
-        };
+        });
         true
     }
 
@@ -2376,7 +2379,7 @@ options! {
         "a comma-separated list of linker features to enable (+) or disable (-): `lld`"),
     linker_flavor: Option<LinkerFlavorCli> = (None, parse_linker_flavor, [UNTRACKED],
         "linker flavor"),
-    linker_plugin_lto: LinkerPluginLto = (LinkerPluginLto::Disabled,
+    linker_plugin_lto: Option<LinkerPluginLto> = (None,
         parse_linker_plugin_lto, [TRACKED],
         "generate build artifacts that are compatible with linker-based LTO"),
     llvm_args: Vec<String> = (Vec::new(), parse_list, [TRACKED],

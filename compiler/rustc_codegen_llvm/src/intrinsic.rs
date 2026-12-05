@@ -1870,7 +1870,7 @@ fn codegen_autodiff<'ll, 'tcx>(
             let _ = tcx.dcx().emit_err(AutoDiffWithoutLto);
         }
     } else {
-        if lto != rustc_session::config::Lto::Fat && !tcx.sess.opts.cg.linker_plugin_lto.enabled() {
+        if lto != rustc_session::config::Lto::Fat && !tcx.sess.linker_plugin_lto().enabled() {
             let _ = tcx.dcx().emit_err(AutoDiffWithoutLto);
         }
     }
