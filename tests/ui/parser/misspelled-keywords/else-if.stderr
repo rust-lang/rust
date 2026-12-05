@@ -1,0 +1,35 @@
+error: expected one of `!`, `.`, `::`, `;`, `?`, `{`, `}`, or an operator, found `n`
+  --> $DIR/else-if.rs:6:14
+   |
+LL |     } elseif n == 1 {
+   |              ^ expected one of 8 possible tokens
+   |
+help: write `else if` to add another condition
+   |
+LL |     } else if n == 1 {
+   |           +
+
+error: expected one of `!`, `.`, `::`, `;`, `?`, `{`, `}`, or an operator, found `n`
+  --> $DIR/else-if.rs:13:13
+   |
+LL |     } elsif n == 1 {
+   |             ^ expected one of 8 possible tokens
+   |
+help: write `else if` to add another condition
+   |
+LL |     } else if n == 1 {
+   |          +
+
+error: expected one of `!`, `.`, `::`, `;`, `?`, `{`, `}`, or an operator, found `n`
+  --> $DIR/else-if.rs:20:12
+   |
+LL |     } elif n == 1 {
+   |            ^ expected one of 8 possible tokens
+   |
+help: write `else if` to add another condition
+   |
+LL |     } else if n == 1 {
+   |         ++
+
+error: aborting due to 3 previous errors
+
