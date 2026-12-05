@@ -220,7 +220,7 @@ pub trait FileDescription: std::fmt::Debug + FileDescriptionExt {
     }
 
     /// Get the current I/O readiness of the file description.
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         panic!("FD type {} implements `readiness_watched` but not `readiness`", self.name());
     }
 }
@@ -277,7 +277,7 @@ impl FileDescription for Stdin {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         // Stdin is readable (we never return EWOULDBLOCK above) and also writable (since that never
         // blocks either). This matches what we see on Linux.
         let mut readiness = Readiness::EMPTY;
@@ -345,7 +345,7 @@ impl FileDescription for Stdout {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         // stdout can always be written (we never return EWOULDBLOCK there) and never be read.
         let mut readiness = Readiness::EMPTY;
         readiness.writable = true;
@@ -405,7 +405,7 @@ impl FileDescription for Stderr {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         // stderr can always be written (we never return EWOULDBLOCK there) and never be read.
         let mut readiness = Readiness::EMPTY;
         readiness.writable = true;
@@ -457,7 +457,7 @@ impl FileDescription for NullOutput {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         // null output can always be written (we never return EWOULDBLOCK there) and never be read.
         let mut readiness = Readiness::EMPTY;
         readiness.writable = true;

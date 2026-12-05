@@ -107,7 +107,7 @@ impl FileDescription for EventFd {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         // We only check the "readable" and "writable" readiness for eventfd. If other event flags
         // need to be supported in the future, the check should be added here.
 

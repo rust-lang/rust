@@ -173,7 +173,7 @@ impl FileDescription for VirtualSocket {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Readiness {
         // We only check the "readable", "writable", "read closed" and "write closed" readiness.
         // If other event flags need to be supported in the future, the check should be added here.
 
@@ -206,14 +206,17 @@ impl FileDescription for VirtualSocket {
             // as we do not support `shutdown` that could be used to partially close the stream.
             readiness.read_closed = true;
             readiness.write_closed = true;
-            // Since the peer is closed, even if no data is available reads will return EOF and
-            // writes will return EPIPE. In other words, they won't block, so we mark this as ready
-            // for read and write.
+            // Since the peer is closed, even if no data is available reads will return EOF. In
+            // other words, they won't block, so we mark this as ready for read.
             readiness.readable = true;
-            readiness.writable = true;
-            // If there is data lost in peer_fd, set error readiness.
-            if self.peer_lost_data.get() {
-                readiness.error = true;
+            // Writes return an error in this situation. Linux then marks the socket readable,
+            // but BSD does not. (FIXME: confirm native Solarish behavior.)
+            if !matches!(tcx.sess.target.os, Os::MacOs | Os::FreeBsd) {
+                readiness.writable = true;
+                // If there is data lost in peer_fd, Linux further sets error readiness.
+                if self.peer_lost_data.get() {
+                    readiness.error = true;
+                }
             }
         }
         readiness
