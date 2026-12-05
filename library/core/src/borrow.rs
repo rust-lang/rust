@@ -34,7 +34,8 @@
 ///
 /// In particular `Eq`, `Ord` and `Hash` must be equivalent for
 /// borrowed and owned values: `x.borrow() == y.borrow()` should give the
-/// same result as `x == y`.
+/// same result as `x == y`, hashing `x.borrow()` should give the same result
+/// as hashing `x`, and so on.
 ///
 /// If generic code merely needs to work for all types that can
 /// provide a reference to related type `T`, it is often better to use
@@ -109,11 +110,18 @@
 /// The implementation of `get` relies in particular on identical
 /// implementations of `Hash` by determining the key’s hash bucket by calling
 /// `Hash::hash` on the `Q` value even though it inserted the key based on
-/// the hash value calculated from the `K` value.
+/// the hash value calculated from the `K` value. As a consequence, the hash map
+/// breaks if a `K` wrapping a `Q` value produces a different hash than `Q`.
 ///
-/// As a consequence, the hash map breaks if a `K` wrapping a `Q` value
-/// produces a different hash than `Q`. For instance, imagine you have a
-/// type that wraps a string but compares ASCII letters ignoring their case:
+/// This is why `String`, for example, implements `AsRef<[u8]>` but not
+/// `Borrow<[u8]>`: while strings can be treated as byte slices in some ways,
+/// they are hashed differently, so searching a `HashMap<String, V>` by a
+/// `&[u8]` key would not work. More generally, no type should implement `Hash`,
+/// `Borrow<str>`, and `Borrow<[u8]>`: no matter how `Hash` is implemented,
+/// at least one of the two `Borrow` impls will produce a different hash.
+///
+/// As another example, imagine you have a type that wraps a string but
+/// compares ASCII letters ignoring their case:
 ///
 /// ```
 /// pub struct CaseInsensitiveString(String);
