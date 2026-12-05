@@ -558,9 +558,9 @@ impl<'tcx> Interner for TyCtxt<'tcx> {
             .map(|assoc_item| assoc_item.def_id)
     }
 
-    // This signature is a bit different from `TyCtxt::for_each_relevant_impl`.
+    // This signature is a bit different from `TyCtxt::for_each_impl_reject_via_simplified_self_ty`.
     // While rustc only needs self_ty, rust-analyzer's impl needs to use all the args.
-    fn for_each_relevant_impl<R: VisitorResult>(
+    fn for_each_impl_reject_via_simplified_self_ty<R: VisitorResult>(
         self,
         trait_ref: ty::TraitRef<'tcx>,
         f: impl FnMut(DefId) -> R,
@@ -570,8 +570,27 @@ impl<'tcx> Interner for TyCtxt<'tcx> {
             !matches!(self_ty.kind(), ty::Infer(ty::TyVar(_)) | ty::Param(_) | ty::Bound(_, _)),
             "we should not have them as self ty in the next solver"
         );
-        TyCtxt::for_each_relevant_impl(self, trait_ref.def_id, self_ty, f)
+        TyCtxt::for_each_impl_reject_via_simplified_self_ty(self, trait_ref.def_id, self_ty, f)
     }
+
+    fn for_each_impl_reject_via_simplified_and_ground_self_ty<R: VisitorResult>(
+        self,
+        trait_ref: ty::TraitRef<'tcx>,
+        f: impl FnMut(DefId) -> R,
+    ) -> R {
+        let self_ty = trait_ref.args.type_at(0);
+        debug_assert!(
+            !matches!(self_ty.kind(), ty::Infer(ty::TyVar(_)) | ty::Param(_) | ty::Bound(_, _)),
+            "we should not have them as self ty in the next solver"
+        );
+        TyCtxt::for_each_impl_reject_via_simplified_and_ground_self_ty(
+            self,
+            trait_ref.def_id,
+            self_ty,
+            f,
+        )
+    }
+
     fn for_each_blanket_impl<R: VisitorResult>(
         self,
         trait_def_id: DefId,
