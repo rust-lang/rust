@@ -271,37 +271,36 @@ impl<const N: usize, ESCAPING> EscapeIterInner<N, ESCAPING> {
     unsafe fn to_str_unchecked(&self) -> &str {
         debug_assert!(self.alive.end <= Self::LITERAL_ESCAPE_START);
 
+        let start = usize::from(self.alive.start);
+        let end = usize::from(self.alive.end);
         // SAFETY: The caller guarantees `self.data` contains printable ASCII
         //         characters in its `escape_seq` variant, and `self.alive` is
         //         a valid range for `self.data.escape_seq`.
-        unsafe {
-            self.data
-                .escape_seq
-                .get_unchecked(usize::from(self.alive.start)..usize::from(self.alive.end))
-                .as_str()
-        }
+        unsafe { self.data.escape_seq.get_unchecked(start..end) }.as_str()
     }
 }
 
 impl<const N: usize> EscapeIterInner<N, AlwaysEscaped> {
     pub(crate) fn next(&mut self) -> Option<u8> {
-        let i = self.alive.next()?;
+        let i = usize::from(self.alive.next()?);
 
         // SAFETY: The `AlwaysEscaped` marker guarantees that `self.data`
         //         contains printable ASCII characters in its `escape_seq`
         //         variant, and `i` is guaranteed to be a valid index for
         //         `self.data.escape_seq`.
-        unsafe { Some(self.data.escape_seq.get_unchecked(usize::from(i)).to_u8()) }
+        let achar = unsafe { self.data.escape_seq.get_unchecked(i) };
+        Some(achar.to_u8())
     }
 
     pub(crate) fn next_back(&mut self) -> Option<u8> {
-        let i = self.alive.next_back()?;
+        let i = usize::from(self.alive.next_back()?);
 
         // SAFETY: The `AlwaysEscaped` marker guarantees that `self.data`
         //         contains printable ASCII characters in its `escape_seq`
         //         variant, and `i` is guaranteed to be a valid index for
         //         `self.data.escape_seq`.
-        unsafe { Some(self.data.escape_seq.get_unchecked(usize::from(i)).to_u8()) }
+        let achar = unsafe { self.data.escape_seq.get_unchecked(i) };
+        Some(achar.to_u8())
     }
 }
 

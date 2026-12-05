@@ -84,23 +84,22 @@ const unsafe fn ptr_rotate_memmove<T>(left: usize, mid: *mut T, right: usize) {
     // SAFETY: `mid-left <= mid-left+right < mid+right`
     let dim = unsafe { mid.sub(left).add(right) };
     if left <= right {
-        // SAFETY:
-        //
-        // 1) The `if` condition about the sizes ensures `[mid-left; left]` will fit in
-        //    `buf` without overflow and `buf` was created just above and so cannot be
-        //    overlapped with any value of `[mid-left; left]`
-        // 2) [mid-left, mid+right) are all valid for reading and writing and we don't care
-        //    about overlaps here.
-        // 3) The `if` condition about `left <= right` ensures writing `left` elements to
-        //    `dim = mid-left+right` is valid because:
-        //    - `buf` is valid and `left` elements were written in it in 1)
-        //    - `dim+left = mid-left+right+left = mid+right` and we write `[dim, dim+left)`
+        // SAFETY: The `if` condition about the sizes ensures `[mid-left; left]` will fit in
+        //         `buf` without overflow and `buf` was created just above and so cannot be
+        //         overlapped with any value of `[mid-left; left]`
         unsafe {
-            // 1)
             ptr::copy_nonoverlapping(mid.sub(left), buf, left);
-            // 2)
+        }
+        // SAFETY: [mid-left, mid+right) are all valid for reading and
+        //         writing and we don't care about overlaps here.
+        unsafe {
             ptr::copy(mid, mid.sub(left), right);
-            // 3)
+        }
+        // SAFETY: The `if` condition about `left <= right` ensures writing `left` elements to
+        //         `dim = mid-left+right` is valid because:
+        //         `buf` is valid and `left` elements were written in it in (see first copy_nonoverlapping)
+        //         and `dim+left = mid-left+right+left = mid+right` and we write `[dim, dim+left)`
+        unsafe {
             ptr::copy_nonoverlapping(buf, dim, left);
         }
     } else {

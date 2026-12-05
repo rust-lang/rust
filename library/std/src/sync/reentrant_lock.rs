@@ -283,14 +283,13 @@ impl<T: ?Sized> ReentrantLock<T> {
     /// ```
     pub fn lock(&self) -> ReentrantLockGuard<'_, T> {
         let this_thread = current_id();
-        // Safety: We only touch lock_count when we own the inner mutex.
-        // Additionally, we only call `self.owner.set()` while holding
-        // the inner mutex, so no two threads can call it concurrently.
-        unsafe {
-            if self.owner.contains(this_thread) {
-                self.increment_lock_count().expect("lock count overflow in reentrant mutex");
-            } else {
-                self.mutex.lock();
+        if self.owner.contains(this_thread) {
+            // SAFETY: We own the inner mutex, so no two threads can call it concurrently.
+            unsafe { self.increment_lock_count() }.expect("lock count overflow in reentrant mutex");
+        } else {
+            self.mutex.lock();
+            // SAFETY: We own the inner mutex, so no two threads can call it concurrently.
+            unsafe {
                 self.owner.set(Some(this_thread));
                 debug_assert_eq!(*self.lock_count.get(), 0);
                 *self.lock_count.get() = 1;
@@ -330,21 +329,20 @@ impl<T: ?Sized> ReentrantLock<T> {
     #[doc(hidden)]
     pub fn try_lock(&self) -> Option<ReentrantLockGuard<'_, T>> {
         let this_thread = current_id();
-        // Safety: We only touch lock_count when we own the inner mutex.
-        // Additionally, we only call `self.owner.set()` while holding
-        // the inner mutex, so no two threads can call it concurrently.
-        unsafe {
-            if self.owner.contains(this_thread) {
-                self.increment_lock_count()?;
-                Some(ReentrantLockGuard { lock: self })
-            } else if self.mutex.try_lock() {
+        if self.owner.contains(this_thread) {
+            // SAFETY: We own the inner mutex, so no two threads can call it concurrently.
+            unsafe { self.increment_lock_count() }?;
+            Some(ReentrantLockGuard { lock: self })
+        } else if self.mutex.try_lock() {
+            // SAFETY: We own the inner mutex, so no two threads can call it concurrently.
+            unsafe {
                 self.owner.set(Some(this_thread));
                 debug_assert_eq!(*self.lock_count.get(), 0);
                 *self.lock_count.get() = 1;
-                Some(ReentrantLockGuard { lock: self })
-            } else {
-                None
             }
+            Some(ReentrantLockGuard { lock: self })
+        } else {
+            None
         }
     }
 
@@ -420,7 +418,7 @@ impl<T: fmt::Display + ?Sized> fmt::Display for ReentrantLockGuard<'_, T> {
 impl<T: ?Sized> Drop for ReentrantLockGuard<'_, T> {
     #[inline]
     fn drop(&mut self) {
-        // Safety: We own the lock.
+        // SAFETY: We own the lock.
         unsafe {
             *self.lock.lock_count.get() -= 1;
             if *self.lock.lock_count.get() == 0 {
