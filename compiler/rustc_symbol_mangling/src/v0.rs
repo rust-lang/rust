@@ -28,10 +28,9 @@ pub(super) fn mangle<'tcx>(
 ) -> String {
     let def_id = instance.def_id();
     // FIXME(eddyb) this should ideally not be needed.
-    let args = tcx.normalize_erasing_regions(
-        ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
-        Unnormalized::new_wip(instance.args),
-    );
+    let ty::PseudoCanonicalInput { typing_env, value: args } =
+        ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(tcx, instance.args);
+    let args = tcx.normalize_erasing_regions(typing_env, args);
 
     let prefix = "_R";
     let mut p: V0SymbolMangler<'_> = V0SymbolMangler {

@@ -19,7 +19,6 @@ use indexmap::IndexSet;
 use rustc_codegen_ssa::debuginfo::type_names;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefIdMap;
-use rustc_middle::ty::Unnormalized;
 use rustc_session::Session;
 use rustc_session::config::DebugInfo;
 use rustc_span::{RemapPathScopeComponents, SourceFileHash, StableSourceFileId};
@@ -243,12 +242,11 @@ impl DebugContext {
         let generics = tcx.generics_of(enclosing_fn_def_id);
         let args = instance.args.truncate_to(tcx, generics);
 
+        let ty::PseudoCanonicalInput { typing_env, value: args } =
+            ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(tcx, args);
         type_names::push_generic_args(
             tcx,
-            tcx.normalize_erasing_regions(
-                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
-                Unnormalized::new_wip(args),
-            ),
+            tcx.normalize_erasing_regions(typing_env, args),
             &mut name,
         );
 

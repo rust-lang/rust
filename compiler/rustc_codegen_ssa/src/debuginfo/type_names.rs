@@ -21,9 +21,7 @@ use rustc_hir::def_id::DefId;
 use rustc_hir::definitions::{DefPathData, DefPathDataName, DisambiguatedDefPathData};
 use rustc_hir::{CoroutineDesugaring, CoroutineKind, CoroutineSource, Mutability};
 use rustc_middle::ty::layout::{IntegerExt, TyAndLayout};
-use rustc_middle::ty::{
-    self, ExistentialProjection, GenericArgKind, GenericArgs, Ty, TyCtxt, Unnormalized,
-};
+use rustc_middle::ty::{self, ExistentialProjection, GenericArgKind, GenericArgs, Ty, TyCtxt};
 use rustc_span::bug;
 use smallvec::SmallVec;
 
@@ -551,10 +549,9 @@ pub fn compute_debuginfo_vtable_name<'tcx>(
     }
 
     if let Some(trait_ref) = trait_ref {
-        let trait_ref = tcx.normalize_erasing_regions(
-            ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
-            Unnormalized::new_wip(trait_ref),
-        );
+        let ty::PseudoCanonicalInput { typing_env, value: trait_ref } =
+            ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(tcx, trait_ref);
+        let trait_ref = tcx.normalize_erasing_regions(typing_env, trait_ref);
         push_item_name(tcx, trait_ref.def_id, true, &mut vtable_name);
         visited.clear();
         push_generic_args_internal(tcx, trait_ref.args, &mut vtable_name, &mut visited);

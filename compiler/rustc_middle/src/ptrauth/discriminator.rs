@@ -76,7 +76,7 @@
 //! function types only. It does NOT attempt to model full type system rules.
 
 use rustc_abi::ExternAbi;
-use rustc_middle::ty::{self, Instance, Ty, TyCtxt, Unnormalized};
+use rustc_middle::ty::{self, Instance, Ty, TyCtxt};
 use rustc_session::PointerAuthSchema;
 use rustc_span::sym;
 
@@ -236,11 +236,10 @@ impl<'tcx> FnPtrTypeDiscriminatorInput<'tcx> {
 ///
 /// Only `Option<fn*>` is supported for nullability modeling, matching C ABI
 /// null pointer conventions.
-fn extract_fn_ptr_type<'tcx>(tcx: TyCtxt<'tcx>, mut ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
-    ty = tcx.normalize_erasing_regions(
-        ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
-        Unnormalized::new(ty),
-    );
+fn extract_fn_ptr_type<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+    let ty::PseudoCanonicalInput { typing_env, value: ty } =
+        ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(tcx, ty);
+    let mut ty = tcx.normalize_erasing_regions(typing_env, ty);
 
     loop {
         match ty.kind() {
