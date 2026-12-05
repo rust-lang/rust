@@ -212,14 +212,6 @@ use crate::ops::ControlFlow;
 /// By changing `impl PartialEq for Book` to `impl PartialEq<BookFormat> for Book`,
 /// we allow `BookFormat`s to be compared with `Book`s.
 ///
-/// A comparison like the one above, which ignores some fields of the struct,
-/// can be dangerous. It can easily lead to an unintended violation of the
-/// requirements for a partial equivalence relation. For example, if we kept
-/// the above implementation of `PartialEq<Book>` for `BookFormat` and added an
-/// implementation of `PartialEq<Book>` for `Book` (either via a `#[derive]` or
-/// via the manual implementation from the first example) then the result would
-/// violate transitivity:
-///
 /// ```should_panic
 /// #[derive(PartialEq)]
 /// enum BookFormat {
@@ -253,7 +245,7 @@ use crate::ops::ControlFlow;
 ///     assert!(b1 == BookFormat::Paperback);
 ///     assert!(BookFormat::Paperback == b2);
 ///
-///     // The following should hold by transitivity but doesn't.
+///     // Note: transitivity across types isn't guaranteed!
 ///     assert!(b1 == b2); // <-- PANICS
 /// }
 /// ```
