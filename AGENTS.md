@@ -76,6 +76,9 @@ requested.
 For example, if the user says a bug is in Cargo itself, route the user to
 `rust-lang/cargo` immediately; do not request a reviewer for this checkout.
 
+The edit ban only applies to *standalone changes* to external repos.
+If an external change is directly required because of a change in this monorepo that needs to land in the same PR, you are allowed to edit the subtree.
+
 [external repositories]: src/doc/rustc-dev-guide/src/external-repos.md
 [gate-failure protocol]: #when-a-gate-fails
 
