@@ -5,13 +5,13 @@ use rustc_span::bug;
 use serde::Serialize;
 
 use crate::abi::{FnAbi, Layout};
+use crate::crate_def::DefId;
 use crate::mir::alloc::{AllocId, read_target_int, read_target_uint};
 use crate::mir::mono::{Instance, StaticDef};
 use crate::mir::{Mutability, Safety};
 use crate::target::MachineInfo;
 use crate::ty::def::*;
 use crate::{Error, Filename, Opaque, Symbol, ThreadLocalIndex, with};
-use crate::crate_def::DefId;
 
 #[derive(Copy, Clone, Eq, PartialEq, Hash)]
 pub struct Ty(usize, ThreadLocalIndex);
@@ -731,13 +731,9 @@ impl std::ops::Index<ParamConst> for GenericArgs {
 
 impl GenericArgs {
     pub fn as_closure(&self, def_id: DefId) -> Result<ClosureArgs, Error> {
-        with(|cx| {
-            match cx.def_ty(def_id).kind() {
-                TyKind::RigidTy(RigidTy::Closure(..)) => {
-                    Ok(cx.as_closure(self))
-                }
-                _ => Err(error!("Type is not a closure")),
-            }
+        with(|cx| match cx.def_ty(def_id).kind() {
+            TyKind::RigidTy(RigidTy::Closure(..)) => Ok(cx.as_closure(self)),
+            _ => Err(error!("Type is not a closure")),
         })
     }
 }
