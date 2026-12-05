@@ -1241,7 +1241,7 @@ pub macro Ord($item:item) {
 ///
 /// This implicitly means:
 ///
-/// * **`!(a < b) && !(a == b) && !(a > b)` if and only if `a.partial_cmp(&b) == None`
+/// * **`!(a < b) && !(a == b) && !(a > b)` if and only if `a.partial_cmp(&b) == None`**
 ///
 /// And that at most one (potentially zero) of the following may be true:
 ///
@@ -1258,12 +1258,6 @@ pub macro Ord($item:item) {
 ///
 /// ## Irreflexivity (`<`, `>`)
 ///
-/// Given `A: PartialOrd<A>`,<br>
-/// `let a: A`:
-///
-/// - **`!(a < a)`**
-/// - **`!(a > a)`**
-///
 /// Note that this is implied for [`Eq`] due to its requirement of reflexivity (`a == a`), but
 /// notably can occur for types which are `PartialOrd` and `!Eq`, and thus has to be explicitly
 /// excluded.
@@ -1275,6 +1269,11 @@ pub macro Ord($item:item) {
 /// `let b: B`:
 ///
 /// * **`a < b` if and only if `b > a`**
+///
+/// This also implies the following, since you can't have `a < a` and `a > a` at the same time:
+///
+/// - **`!(a < a)`**
+/// - **`!(a > a)`**
 ///
 /// Note that the for any given `A: PartialOrd<B>` impl, the symmetric `B: PartialOrd<A>` impl
 /// is not forced to exist, but these requirements apply whenever they do exist. In particular, for
