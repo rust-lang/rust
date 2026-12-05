@@ -1,9 +1,10 @@
 use std::mem;
 
-use rustc_data_structures::sso::SsoHashMap;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::error::TypeError;
-use rustc_middle::ty::{self, InferConst, Term, Ty, TyCtxt, TypeFlags, TypeVisitableExt};
+use rustc_middle::ty::{
+    self, DelayedMap, InferConst, Term, Ty, TyCtxt, TypeFlags, TypeVisitableExt,
+};
 use rustc_span::{Span, bug};
 use tracing::{debug, instrument, warn};
 
@@ -353,7 +354,7 @@ struct Generalizer<'me, 'tcx> {
     /// hold by either normalizing the outer or the inner associated type.
     in_alias: bool,
 
-    cache: SsoHashMap<(Ty<'tcx>, ty::Variance, bool), Ty<'tcx>>,
+    cache: DelayedMap<(Ty<'tcx>, ty::Variance, bool), Ty<'tcx>>,
 }
 
 /// Do we need to generalize this type?
