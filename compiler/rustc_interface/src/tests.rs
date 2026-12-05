@@ -714,7 +714,6 @@ fn test_unstable_options_tracking_hash() {
     // Make sure that changing an [UNTRACKED] option leaves the hash unchanged.
     // tidy-alphabetical-start
     untracked!(assert_incr_state, Some(IncrementalStateAssertion::Loaded));
-    untracked!(codegen_source_order, true);
     untracked!(deduplicate_diagnostics, false);
     untracked!(dump_dep_graph, true);
     untracked!(dump_mir, Some(String::from("abc")));
@@ -726,8 +725,6 @@ fn test_unstable_options_tracking_hash() {
     untracked!(dump_mono_stats, SwitchWithOptPath::Enabled(Some("mono-items-dir/".into())));
     untracked!(dump_mono_stats_format, DumpMonoStatsFormat::Json);
     untracked!(dylib_lto, true);
-    untracked!(emit_stack_sizes, true);
-    untracked!(future_incompat_test, true);
     untracked!(identify_regions, true);
     untracked!(incremental_info, true);
     untracked!(incremental_verify_ich, true);
@@ -741,7 +738,6 @@ fn test_unstable_options_tracking_hash() {
     untracked!(mir_include_spans, MirIncludeSpans::On);
     untracked!(nll_facts, true);
     untracked!(no_analysis, true);
-    untracked!(no_leak_check, true);
     untracked!(no_parallel_backend, true);
     untracked!(no_steal_thir, true);
     untracked!(parse_crate_root_only, true);
@@ -767,7 +763,6 @@ fn test_unstable_options_tracking_hash() {
     untracked!(time_passes_format, TimePassesFormat::Json);
     untracked!(trace_macros, true);
     untracked!(track_diagnostics, true);
-    untracked!(trim_diagnostic_paths, false);
     untracked!(ui_testing, true);
     untracked!(unpretty, Some("expanded".to_string()));
     untracked!(validate_mir, true);
@@ -802,6 +797,7 @@ fn test_unstable_options_tracking_hash() {
             gcs: true,
         })
     );
+    tracked!(build_sdylib_interface, true);
     tracked!(codegen_backend, Some("abc".to_string()));
     tracked!(codegen_emit_retag, Some(CodegenRetagOptions::default()));
     tracked!(
@@ -831,6 +827,7 @@ fn test_unstable_options_tracking_hash() {
     tracked!(force_unstable_if_unmarked, true);
     tracked!(function_return, FunctionReturn::ThunkExtern);
     tracked!(function_sections, Some(false));
+    tracked!(future_incompat_test, true);
     tracked!(hint_mostly_unused, true);
     tracked!(human_readable_cgu_names, true);
     tracked!(implicit_sysroot_deps, false);
@@ -861,6 +858,7 @@ fn test_unstable_options_tracking_hash() {
     tracked!(move_size_limit, Some(4096));
     tracked!(next_solver, NextSolverConfig::Coherence);
     tracked!(no_generate_arange_section, true);
+    tracked!(no_leak_check, true);
     tracked!(no_link, true);
     tracked!(no_profiler_runtime, true);
     tracked!(no_trait_vptr, true);
@@ -927,7 +925,10 @@ fn test_unstable_options_tracking_hash() {
             assert_non_crate_hash_different(&reference, &opts);
         };
     }
+    tracked_no_crate_hash!(codegen_source_order, true);
+    tracked_no_crate_hash!(emit_stack_sizes, true);
     tracked_no_crate_hash!(no_codegen, true);
+    tracked_no_crate_hash!(trim_diagnostic_paths, false);
     tracked_no_crate_hash!(unstable_options, true);
     tracked_no_crate_hash!(verbose_internals, true);
 }
