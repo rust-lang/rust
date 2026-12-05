@@ -26,6 +26,20 @@ pub(super) fn mangle<'tcx>(
     instantiating_crate: Option<CrateNum>,
     is_exportable: bool,
 ) -> String {
+    mangle_inner(tcx, instance, instantiating_crate, is_exportable, false)
+}
+
+pub(super) fn mangle_for_sorting<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> String {
+    mangle_inner(tcx, instance, None, false, true)
+}
+
+fn mangle_inner<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    instance: Instance<'tcx>,
+    instantiating_crate: Option<CrateNum>,
+    is_exportable: bool,
+    omit_crate_disambiguators: bool,
+) -> String {
     let def_id = instance.def_id();
     // FIXME(eddyb) this should ideally not be needed.
     let args = tcx.normalize_erasing_regions(
@@ -38,6 +52,7 @@ pub(super) fn mangle<'tcx>(
         tcx,
         start_offset: prefix.len(),
         is_exportable,
+        omit_crate_disambiguators,
         paths: FxHashMap::default(),
         types: FxHashMap::default(),
         consts: FxHashMap::default(),
@@ -94,6 +109,7 @@ pub fn mangle_cgu<'tcx>(tcx: TyCtxt<'tcx>, krate: CrateNum, cgu_name: Either<u64
         tcx,
         start_offset: prefix.len(),
         is_exportable: false,
+        omit_crate_disambiguators: false,
         paths: FxHashMap::default(),
         types: FxHashMap::default(),
         consts: FxHashMap::default(),
@@ -159,6 +175,7 @@ pub fn mangle_internal_symbol<'tcx>(tcx: TyCtxt<'tcx>, item_name: &str) -> Strin
         tcx,
         start_offset: prefix.len(),
         is_exportable: false,
+        omit_crate_disambiguators: false,
         paths: FxHashMap::default(),
         types: FxHashMap::default(),
         consts: FxHashMap::default(),
@@ -205,6 +222,7 @@ pub(super) fn mangle_typeid_for_trait_ref<'tcx>(
         tcx,
         start_offset: 0,
         is_exportable: false,
+        omit_crate_disambiguators: false,
         paths: FxHashMap::default(),
         types: FxHashMap::default(),
         consts: FxHashMap::default(),
@@ -234,6 +252,7 @@ struct V0SymbolMangler<'tcx> {
     binders: Vec<BinderLevel>,
     out: String,
     is_exportable: bool,
+    omit_crate_disambiguators: bool,
 
     /// The length of the prefix in `out` (e.g. 2 for `_R`).
     start_offset: usize,
@@ -950,7 +969,7 @@ impl<'tcx> Printer<'tcx> for V0SymbolMangler<'tcx> {
 
     fn print_crate_name(&mut self, cnum: CrateNum) -> Result<(), PrintError> {
         self.push("C");
-        if !self.is_exportable {
+        if !self.is_exportable && !self.omit_crate_disambiguators {
             let stable_crate_id = self.tcx.stable_crate_id(cnum);
             self.push_disambiguator_fixed_len(stable_crate_id.as_hash());
         }

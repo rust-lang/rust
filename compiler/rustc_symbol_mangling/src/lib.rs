@@ -121,11 +121,15 @@ pub fn symbol_name_for_instance_in_crate<'tcx>(
     instance: Instance<'tcx>,
     instantiating_crate: CrateNum,
 ) -> String {
-    compute_symbol_name(tcx, instance, || instantiating_crate)
+    compute_symbol_name(tcx, instance, false, || instantiating_crate)
 }
 
 pub fn provide(providers: &mut Providers) {
-    *providers = Providers { symbol_name: symbol_name_provider, ..*providers };
+    *providers = Providers {
+        symbol_name: symbol_name_provider,
+        symbol_name_sort_key: symbol_name_sort_key_provider,
+        ..*providers
+    };
 }
 
 /// Compute the v0 symbol name for an offload kernel instance. Forces
@@ -144,7 +148,22 @@ pub fn mangle_offload_export<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) 
 // instance from the local crate. In particular, it will also look up the
 // correct symbol name of instances from upstream crates.
 fn symbol_name_provider<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> ty::SymbolName<'tcx> {
-    let symbol_name = compute_symbol_name(tcx, instance, || {
+    symbol_name_inner(tcx, instance, false)
+}
+
+fn symbol_name_sort_key_provider<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    instance: Instance<'tcx>,
+) -> ty::SymbolName<'tcx> {
+    symbol_name_inner(tcx, instance, true)
+}
+
+fn symbol_name_inner<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    instance: Instance<'tcx>,
+    for_sorting: bool,
+) -> ty::SymbolName<'tcx> {
+    let symbol_name = compute_symbol_name(tcx, instance, for_sorting, || {
         // This closure determines the instantiating crate for instances that
         // need an instantiating-crate-suffix for their symbol name, in order
         // to differentiate between local copies.
@@ -250,6 +269,7 @@ pub fn symbol_name_from_attrs<'tcx>(
 fn compute_symbol_name<'tcx>(
     tcx: TyCtxt<'tcx>,
     instance: Instance<'tcx>,
+    for_sorting: bool,
     compute_instantiating_crate: impl FnOnce() -> CrateNum,
 ) -> String {
     let def_id = instance.def_id();
@@ -310,6 +330,14 @@ fn compute_symbol_name<'tcx>(
     // host and device passes have different stable_crate_ids.
     let is_offload_kernel = tcx.def_kind(def_id).has_codegen_attrs()
         && tcx.codegen_fn_attrs(def_id).flags.contains(CodegenFnAttrFlags::OFFLOAD_KERNEL);
+    let mangle_v0 = || {
+        if for_sorting {
+            v0::mangle_for_sorting(tcx, instance)
+        } else {
+            v0::mangle(tcx, instance, instantiating_crate, false)
+        }
+    };
+
     let symbol = if is_offload_kernel {
         v0::mangle(tcx, instance, instantiating_crate, true)
     } else {
@@ -340,13 +368,9 @@ fn compute_symbol_name<'tcx>(
                             && mangled_name.len() > MAX_SYMBOL_LENGTH
                     };
 
-                    if mangled_name_too_long {
-                        v0::mangle(tcx, instance, instantiating_crate, false)
-                    } else {
-                        mangled_name
-                    }
+                    if mangled_name_too_long { mangle_v0() } else { mangled_name }
                 }
-                SymbolManglingVersion::V0 => v0::mangle(tcx, instance, instantiating_crate, false),
+                SymbolManglingVersion::V0 => mangle_v0(),
                 SymbolManglingVersion::Hashed => {
                     hashed::mangle(tcx, instance, instantiating_crate, || {
                         v0::mangle(tcx, instance, instantiating_crate, false)

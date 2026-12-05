@@ -1461,6 +1461,16 @@ rustc_queries! {
         cache_on_disk
     }
 
+    /// A symbol ordering key that omits v0 crate disambiguators and
+    /// the instantiating crate suffix.
+    ///
+    /// This key need not uniquely identify an instance and must not
+    /// be used as its symbol name.
+    query symbol_name_sort_key(key: ty::Instance<'tcx>) -> ty::SymbolName<'tcx> {
+        desc { "computing the symbol ordering key for `{}`", key }
+        cache_on_disk
+    }
+
     query def_kind(def_id: DefId) -> DefKind {
         desc { "looking up definition kind of `{}`", tcx.def_path_str(def_id) }
         separate_provide_extern
