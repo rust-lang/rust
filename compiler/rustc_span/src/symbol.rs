@@ -888,6 +888,7 @@ symbols! {
         doc_primitive,
         doc_spotlight,
         doctest,
+        dotdot: "..",
         dotdot_in_tuple_patterns,
         dotdoteq_in_patterns,
         dreg,
