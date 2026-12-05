@@ -121,123 +121,111 @@ impl TestCx<'_> {
 
         let exe_file = self.make_exe_name();
 
-        let debugger_run_result;
-        {
-            let rust_pp_module_abs_path = self.config.src_root.join("src").join("etc");
-            // write debugger script
-            let mut script_str = String::with_capacity(2048);
-            script_str.push_str("py import debugger_tester\n");
-            script_str.push_str("set charset UTF-8\n");
-            script_str.push_str("show version\n");
+        let rust_pp_module_abs_path = self.config.src_root.join("src").join("etc");
+        // write debugger script
+        let mut script_str = String::with_capacity(2048);
+        script_str.push_str("py import debugger_tester\n");
+        script_str.push_str("set charset UTF-8\n");
+        script_str.push_str("show version\n");
 
-            match self.config.gdb_version {
-                Some(version) => {
-                    writeln!(
-                        self.stdout,
-                        "NOTE: compiletest thinks it is using GDB version {}",
-                        version
-                    );
+        match self.config.gdb_version {
+            Some(version) => {
+                writeln!(self.stdout, "NOTE: compiletest thinks it is using GDB version {version}");
 
-                    if !self.props.disable_gdb_pretty_printers
-                        && version > extract_gdb_version("7.4").unwrap()
+                if !self.props.disable_gdb_pretty_printers
+                    && version > extract_gdb_version("7.4").unwrap()
+                {
+                    // Add the directory containing the pretty printers to
+                    // GDB's script auto loading safe path
+                    script_str.push_str(&format!(
+                        "add-auto-load-safe-path {}\n",
+                        rust_pp_module_abs_path.as_str().replace(r"\", r"\\")
+                    ));
+
+                    // Add the directory containing the output binary to
+                    // include embedded pretty printers to GDB's script
+                    // auto loading safe path
+                    script_str.push_str(&format!(
+                        "add-auto-load-safe-path {}\n",
+                        self.output_base_dir().as_str().replace(r"\", r"\\")
+                    ));
+
+                    // GDB visualizer scripts aren't properly embedded on `*-windows-gnu`
+                    // at the moment (see: issue #156687), so we need to load them in
+                    // manually.
+                    #[cfg(target_os = "windows")]
                     {
-                        // Add the directory containing the pretty printers to
-                        // GDB's script auto loading safe path
                         script_str.push_str(&format!(
-                            "add-auto-load-safe-path {}\n",
-                            rust_pp_module_abs_path.as_str().replace(r"\", r"\\")
+                            "source {}\n",
+                            self.config.src_root.join("src/etc/gdb_load_rust_pretty_printers.py")
                         ));
-
-                        // Add the directory containing the output binary to
-                        // include embedded pretty printers to GDB's script
-                        // auto loading safe path
-                        script_str.push_str(&format!(
-                            "add-auto-load-safe-path {}\n",
-                            self.output_base_dir().as_str().replace(r"\", r"\\")
-                        ));
-
-                        // GDB visualizer scripts aren't properly embedded on `*-windows-gnu`
-                        // at the moment (see: issue #156687), so we need to load them in
-                        // manually.
-                        #[cfg(target_os = "windows")]
-                        {
-                            script_str.push_str(&format!(
-                                "source {}\n",
-                                self.config
-                                    .src_root
-                                    .join("src/etc/gdb_load_rust_pretty_printers.py")
-                            ));
-                        }
                     }
                 }
-                _ => {
-                    writeln!(
-                        self.stdout,
-                        "NOTE: compiletest does not know which version of \
-                         GDB it is using"
-                    );
-                }
             }
-
-            // The following line actually doesn't have to do anything with
-            // pretty printing, it just tells GDB to print values on one line:
-            script_str.push_str("set print pretty off\n");
-
-            // Add the pretty printer directory to GDB's source-file search path
-            script_str.push_str(&format!(
-                "directory {}\n",
-                rust_pp_module_abs_path.as_str().replace(r"\", r"\\")
-            ));
-
-            // Load the target executable
-            script_str.push_str(&format!("file {}\n", exe_file.as_str().replace(r"\", r"\\")));
-
-            // Force GDB to print values in the Rust format.
-            script_str.push_str("set language rust\n");
-
-            // Add line breakpoints
-            for line in &dbg_cmds.breakpoint_lines {
-                script_str.push_str(&format!(
-                    "break '{}':{}\n",
-                    self.testpaths.file.file_name().unwrap(),
-                    *line
-                ));
-            }
-
-            script_str.push_str(&cmds);
-            // The `repr-finalize` call must happen last, just before GDB quits
-            script_str.push_str("\nrepr_finalize\n");
-
-            script_str.push_str("\nquit\n");
-
-            debug!("script_str = {}", script_str);
-            self.dump_output_file(&script_str, "debugger.script");
-
-            let mut debugger_script = OsString::from("-command=");
-            debugger_script.push(self.make_out_name("debugger.script"));
-
-            let debugger_opts: &[&OsStr] =
-                &["-quiet".as_ref(), "-batch".as_ref(), "-nx".as_ref(), &debugger_script];
-
-            let mut gdb = Command::new(self.config.gdb.as_ref().unwrap());
-
-            let gdb_input_data_path = self.config.src_root.join(format!(
-                "{}/gdb_input/{}.json",
-                self.testpaths.file.parent().unwrap(),
-                get_target_file_name(&self.config.target)
-            ));
-
-            let pythonpath = with_pythonpath_prepended(&rust_pp_module_abs_path);
-            gdb.args(debugger_opts)
-                .env("PYTHONPATH", pythonpath)
-                .env("DEBUGGER_TESTER_DEBUGGER", "gdb")
-                .env("DEBUGGER_TESTER_BLESS_TEST_DATA", if self.config.bless { "1" } else { "0" })
-                .env("DEBUGGER_TESTER_TARGET_TRIPLE", &self.config.target)
-                .env("DEBUGGER_TESTER_INPUT_DATA_PATH", gdb_input_data_path);
-
-            debugger_run_result =
-                self.compose_and_run(gdb, self.config.target_run_lib_path.as_path(), None, None);
+            _ => writeln!(
+                self.stdout,
+                "NOTE: compiletest does not know which version of GDB it is using"
+            ),
         }
+
+        // The following line actually doesn't have to do anything with
+        // pretty printing, it just tells GDB to print values on one line:
+        script_str.push_str("set print pretty off\n");
+
+        // Add the pretty printer directory to GDB's source-file search path
+        script_str.push_str(&format!(
+            "directory {}\n",
+            rust_pp_module_abs_path.as_str().replace(r"\", r"\\")
+        ));
+
+        // Load the target executable
+        script_str.push_str(&format!("file {}\n", exe_file.as_str().replace(r"\", r"\\")));
+
+        // Force GDB to print values in the Rust format.
+        script_str.push_str("set language rust\n");
+
+        // Add line breakpoints
+        for line in &dbg_cmds.breakpoint_lines {
+            script_str.push_str(&format!(
+                "break '{}':{}\n",
+                self.testpaths.file.file_name().unwrap(),
+                *line
+            ));
+        }
+
+        script_str.push_str(&cmds);
+        // The `repr-finalize` call must happen last, just before GDB quits
+        script_str.push_str("\nrepr_finalize\n");
+
+        script_str.push_str("\nquit\n");
+
+        debug!("script_str = {}", script_str);
+        self.dump_output_file(&script_str, "debugger.script");
+
+        let mut debugger_script = OsString::from("-command=");
+        debugger_script.push(self.make_out_name("debugger.script"));
+
+        let debugger_opts: &[&OsStr] =
+            &["-quiet".as_ref(), "-batch".as_ref(), "-nx".as_ref(), &debugger_script];
+
+        let mut gdb = Command::new(self.config.gdb.as_ref().unwrap());
+
+        let gdb_input_data_path = self.config.src_root.join(format!(
+            "{}/gdb_input/{}.json",
+            self.testpaths.file.parent().unwrap(),
+            get_target_file_name(&self.config.target)
+        ));
+
+        let pythonpath = with_pythonpath_prepended(&rust_pp_module_abs_path);
+        gdb.args(debugger_opts)
+            .env("PYTHONPATH", pythonpath)
+            .env("DEBUGGER_TESTER_DEBUGGER", "gdb")
+            .env("DEBUGGER_TESTER_BLESS_TEST_DATA", if self.config.bless { "1" } else { "0" })
+            .env("DEBUGGER_TESTER_TARGET_TRIPLE", &self.config.target)
+            .env("DEBUGGER_TESTER_INPUT_DATA_PATH", gdb_input_data_path);
+
+        let debugger_run_result =
+            self.compose_and_run(gdb, self.config.target_run_lib_path.as_path(), None, None);
 
         if !debugger_run_result.status.success() {
             self.fatal_proc_rec("gdb failed to execute", &debugger_run_result);
