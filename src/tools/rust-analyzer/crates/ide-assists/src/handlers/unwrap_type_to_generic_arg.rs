@@ -1,3 +1,4 @@
+use hir::PathResolution;
 use ide_db::assists::AssistId;
 use syntax::{
     AstNode,
@@ -27,18 +28,11 @@ pub(crate) fn unwrap_type_to_generic_arg(
 ) -> Option<()> {
     let path_type = ctx.find_node_at_offset::<ast::PathType>()?;
 
-    let parent = path_type.syntax().parent()?;
-    if ast::TypeBound::can_cast(parent.kind()) {
-        return None;
-    }
-
-    if let Some(impl_) = ast::Impl::cast(parent)
-        && impl_.trait_().is_some_and(|t| t.syntax() == path_type.syntax())
-    {
-        return None;
-    }
-
     let path = path_type.path()?;
+    if let Some(PathResolution::Def(hir::ModuleDef::Trait(_))) = ctx.sema.resolve_path(&path) {
+        return None;
+    }
+
     let segment = path.segment()?;
     let args_list = segment.generic_arg_list()?;
 
