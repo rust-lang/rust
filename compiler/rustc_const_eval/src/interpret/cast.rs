@@ -501,6 +501,10 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 };
 
                 // Get the destination trait vtable and return that.
+                //
+                // NOTE: we deliberately build a new vtable from data_b, rather than loading
+                // that vtable from data_a. Const eval keeps vtables abstract, and doesn't
+                // store them as actual bytes.
                 let new_vptr = self.get_vtable_ptr(ty, data_b)?;
                 self.write_immediate(Immediate::new_dyn_trait(old_data, new_vptr, self), dest)
             }
