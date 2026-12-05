@@ -1,6 +1,8 @@
+use rustc_attr_ir::target::AstTarget;
 use rustc_feature::AttributeStability;
 
 use super::prelude::*;
+use crate::diagnostics::InvalidMayDangle;
 
 pub(crate) struct MayDangleParser;
 impl NoArgsAttributeParser for MayDangleParser {
@@ -9,6 +11,16 @@ impl NoArgsAttributeParser for MayDangleParser {
         AllowedTargets::AllowList(&[Allow(Target::TypeParam), Allow(Target::LifetimeParam)]);
     const STABILITY: AttributeStability = unstable!(dropck_eyepatch);
     const CREATE: fn(span: Span) -> AttributeKind = AttributeKind::MayDangle;
+
+    fn finalize_check(cx: &mut FinalizeCheckContext<'_, '_>, attr_span: Span) {
+        if !matches!(cx.target, Target::TypeParam | Target::LifetimeParam) {
+            return;
+        }
+        if let AstTarget::GenericParam { on_drop_impl: true, .. } = cx.ast_target {
+            return;
+        }
+        cx.emit_err(InvalidMayDangle { attr_span });
+    }
 }
 
 pub(crate) struct ComptimeParser;

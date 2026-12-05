@@ -58,7 +58,12 @@ pub enum AstTarget<'a> {
     Crate(&'a Crate),
     ExprField(&'a ExprField),
     Field(&'a FieldDef),
-    GenericParam(&'a GenericParam),
+    GenericParam {
+        param: &'a GenericParam,
+        /// `true` when this parameter is declared on an impl of the `Drop` lang item.
+        /// The attribute parser has no `TyCtxt`, so lowering records that lang-item check here.
+        on_drop_impl: bool,
+    },
     Param(&'a Param),
     PatField(&'a Pat),
     Statement(&'a Stmt),
@@ -271,7 +276,7 @@ impl Target {
             AstTarget::Crate(_) => Target::Crate,
             AstTarget::ExprField(_) => Target::ExprField,
             AstTarget::Field(_) => Target::Field,
-            AstTarget::GenericParam(g) => match g.kind {
+            AstTarget::GenericParam { param, .. } => match param.kind {
                 GenericParamKind::Type { .. } => Target::TypeParam,
                 GenericParamKind::Lifetime => Target::LifetimeParam,
                 GenericParamKind::Const { .. } => Target::ConstParam,

@@ -920,6 +920,16 @@ impl<'hir> LoweringContext<'_, 'hir> {
         }
     }
 
+    /// Whether `trait_ref` resolves to the `Drop` lang item.
+    ///
+    /// `#[may_dangle]` is checked in the attribute parser, which has no `TyCtxt`.
+    fn trait_ref_is_drop_lang_item(&self, trait_ref: &ast::TraitRef) -> bool {
+        self.get_partial_res(trait_ref.ref_id)
+            .and_then(|res| res.full_res())
+            .and_then(|res| res.opt_def_id())
+            .is_some_and(|def_id| self.tcx.is_lang_item(def_id, LangItem::Drop))
+    }
+
     /// Given the id of an owner node in the AST, returns the corresponding `OwnerId`.
     fn owner_id(&self, node: NodeId) -> hir::OwnerId {
         hir::OwnerId { def_id: self.resolver.owners[&node].def_id }
@@ -1142,7 +1152,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
             .collect();
         let arena = self.arena;
         let explicit_generic_params =
-            self.lower_generic_params_mut(generic_params, hir::GenericParamSource::Binder);
+            self.lower_generic_params_mut(generic_params, hir::GenericParamSource::Binder, false);
         arena.alloc_from_iter(explicit_generic_params.chain(extra_lifetimes.into_iter()))
     }
 
@@ -2061,7 +2071,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                     hir_id,
                     &param.attrs,
                     param.span,
-                    AstTarget::GenericParam(&ast_generic_param),
+                    AstTarget::GenericParam { param: &ast_generic_param, on_drop_impl: false },
                 );
                 self.curr_owner.const_defs.push(generic_param);
                 return None;
@@ -2364,8 +2374,9 @@ impl<'hir> LoweringContext<'_, 'hir> {
         &mut self,
         params: &[GenericParam],
         source: hir::GenericParamSource,
+        on_drop_impl: bool,
     ) -> impl Iterator<Item = hir::GenericParam<'hir>> {
-        params.iter().map(move |param| self.lower_generic_param(param, source))
+        params.iter().map(move |param| self.lower_generic_param(param, source, on_drop_impl))
     }
 
     fn lower_generic_params(
@@ -2373,7 +2384,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         params: &[GenericParam],
         source: hir::GenericParamSource,
     ) -> &'hir [hir::GenericParam<'hir>] {
-        self.arena.alloc_from_iter(self.lower_generic_params_mut(params, source))
+        self.arena.alloc_from_iter(self.lower_generic_params_mut(params, source, false))
     }
 
     #[instrument(level = "trace", skip(self))]
@@ -2381,6 +2392,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         &mut self,
         param: &GenericParam,
         source: hir::GenericParamSource,
+        on_drop_impl: bool,
     ) -> hir::GenericParam<'hir> {
         let (name, kind) = self.lower_generic_param_kind(param, source);
 
@@ -2397,7 +2409,15 @@ impl<'hir> LoweringContext<'_, 'hir> {
             colon_span: param.colon_span.map(|s| self.lower_span(s)),
             source,
         };
-        self.lower_attrs(hir_id, param_attrs, param_span, AstTarget::GenericParam(param));
+        self.lower_attrs(
+            hir_id,
+            param_attrs,
+            param_span,
+            AstTarget::GenericParam {
+                param,
+                on_drop_impl: on_drop_impl && matches!(source, hir::GenericParamSource::Generics),
+            },
+        );
         param_hir
     }
 
