@@ -229,7 +229,6 @@ impl ConfigBuilder {
             "--cflags=",
             "--cxxflags=",
             "--llvm-components=",
-            "--android-cross-path=",
             "--stage",
             &self.stage.unwrap_or(2).to_string(),
             "--stage-id",
