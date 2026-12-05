@@ -22,14 +22,15 @@ use super::*;
 pub struct Preorder<'a, 'tcx> {
     body: &'a Body<'tcx>,
     visited: DenseBitSet<BasicBlock>,
-    worklist: Vec<BasicBlock>,
+    worklist: Vec<Successors<'a>>,
+    current: Option<BasicBlock>,
 }
 
 impl<'a, 'tcx> Preorder<'a, 'tcx> {
     pub fn new(body: &'a Body<'tcx>, root: BasicBlock) -> Preorder<'a, 'tcx> {
-        let worklist = vec![root];
-
-        Preorder { body, visited: DenseBitSet::new_empty(body.basic_blocks.len()), worklist }
+        let mut visited = DenseBitSet::new_empty(body.basic_blocks.len());
+        visited.insert(root);
+        Preorder { body, visited, worklist: Vec::new(), current: Some(root) }
     }
 }
 
@@ -46,15 +47,31 @@ pub fn preorder<'a, 'tcx>(body: &'a Body<'tcx>) -> Preorder<'a, 'tcx> {
 impl<'a, 'tcx> Iterator for Preorder<'a, 'tcx> {
     type Item = (BasicBlock, &'a BasicBlockData<'tcx>);
 
+    #[inline]
     fn next(&mut self) -> Option<(BasicBlock, &'a BasicBlockData<'tcx>)> {
-        while let Some(idx) = self.worklist.pop() {
-            if !self.visited.insert(idx) {
-                continue;
-            }
-
+        if let Some(idx) = self.current.take() {
             let data = &self.body[idx];
 
-            self.worklist.extend(data.terminator.successors());
+            let mut successors = data.terminator.successors();
+
+            'outer: loop {
+                while let Some(next) = successors.next_back() {
+                    let is_fresh = self.visited.insert(next);
+                    if is_fresh {
+                        self.current = Some(next);
+                        break 'outer;
+                    }
+                }
+                if let Some(next_succ) = self.worklist.pop() {
+                    successors = next_succ;
+                } else {
+                    break 'outer;
+                }
+            }
+
+            if successors.clone().next_back().is_some() {
+                self.worklist.push(successors);
+            }
 
             return Some((idx, data));
         }
