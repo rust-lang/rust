@@ -54,6 +54,7 @@ use rustc_middle::ty::adjustment::{
     PointerCoercion,
 };
 use rustc_middle::ty::error::TypeError;
+use rustc_middle::ty::fast_reject::SimplifiedType;
 use rustc_middle::ty::{self, Ty, TyCtxt, TypeVisitableExt, Unnormalized};
 use rustc_span::{BytePos, DUMMY_SP, Span, span_bug};
 use rustc_trait_selection::infer::InferCtxtExt as _;
@@ -627,13 +628,47 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
             },
             _ => {}
         }
-        // `&str: CoerceUnsized<&str>` does not hold but is encountered frequently
-        // so we fast path bail out here
-        if let ty::Ref(_, source_pointee, ty::Mutability::Not) = *source.kind()
-            && source_pointee.is_str()
-            && let ty::Ref(_, target_pointee, ty::Mutability::Not) = *target.kind()
-            && target_pointee.is_str()
+        // A reference or raw pointer is only the RHS in `LHS: CoerceUnsized<RHS>` for the
+        // core-provided impls for references and raw pointers, e.g.
+        // `&T: CoerceUnsized<&U> where T: Unsize<U>`, which all require the pointee of `LHS` to
+        // be `Unsize` to the pointee of `RHS`. So, as above, we can bail out when the pointee of
+        // the target is known to never be the RHS of `Unsize`: nothing unsizes to a built-in
+        // type other than a slice or a trait object, and a struct can only be unsized to an
+        // instance of the same struct with a different type argument. This is encountered
+        // frequently, e.g. for every `&str` or `&SomeEnum` argument, and it is incomplete in the
+        // same way as above for impossible bounds like `where T: Unsize<usize>`.
+        if !source.references_error()
+            && let &ty::Ref(_, target_pointee, _) | &ty::RawPtr(target_pointee, _) = target.kind()
         {
+            match self.shallow_resolve(target_pointee).kind() {
+                ty::Bool
+                | ty::Char
+                | ty::Int(_)
+                | ty::Uint(_)
+                | ty::Float(_)
+                | ty::Infer(ty::IntVar(_) | ty::FloatVar(_))
+                | ty::Str
+                | ty::Array(_, _)
+                | ty::Ref(_, _, _)
+                | ty::RawPtr(_, _)
+                | ty::FnDef(_, _)
+                | ty::FnPtr(_, _)
+                | ty::Closure(_, _)
+                | ty::CoroutineClosure(_, _)
+                | ty::Coroutine(_, _)
+                | ty::CoroutineWitness(_, _)
+                | ty::Never
+                | ty::Tuple(_) => return Err(TypeError::Mismatch),
+                ty::Adt(adt, args) => match adt.adt_kind() {
+                    ty::AdtKind::Enum | ty::AdtKind::Union => return Err(TypeError::Mismatch),
+                    ty::AdtKind::Struct if args.is_empty() => return Err(TypeError::Mismatch),
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+
+        if self.source_never_coerces_unsized(source) {
             return Err(TypeError::Mismatch);
         }
 
@@ -734,6 +769,40 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
 
             Ok(coercion)
         })
+    }
+
+    fn source_never_coerces_unsized(&self, source: Ty<'tcx>) -> bool {
+        let adt_did = match *source.kind() {
+            ty::Bool
+            | ty::Char
+            | ty::Int(_)
+            | ty::Uint(_)
+            | ty::Float(_)
+            | ty::Str
+            | ty::Never
+            | ty::Array(_, _)
+            | ty::Slice(_)
+            | ty::Tuple(_)
+            | ty::FnDef(_, _)
+            | ty::FnPtr(_, _)
+            | ty::Closure(_, _)
+            | ty::CoroutineClosure(_, _)
+            | ty::Coroutine(_, _)
+            | ty::CoroutineWitness(_, _) => None,
+            ty::Adt(adt, _) => Some(adt.did()),
+            _ => return false,
+        };
+        if source.references_error() {
+            return false;
+        }
+        let Some(coerce_unsized_did) = self.tcx.lang_items().coerce_unsized_trait() else {
+            return false;
+        };
+        let impls = self.tcx.trait_impls_of(coerce_unsized_did);
+        impls.blanket_impls().is_empty()
+            && adt_did.is_none_or(|did| {
+                !impls.non_blanket_impls().contains_key(&SimplifiedType::Adt(did))
+            })
     }
 
     fn coerce_unsized_old_solver(

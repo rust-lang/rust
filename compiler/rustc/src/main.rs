@@ -33,6 +33,37 @@ use std::process::ExitCode;
 // for an example of how to do so.
 rustc_driver::override_c_allocator_in_binary!();
 
+/// Default options for the bundled jemalloc (see `opt.*` in jemalloc(3)). jemalloc reads the
+/// `malloc_conf` symbol at startup; the `MALLOC_CONF` environment variable still overrides it.
+/// (`MALLOC_CONF=confirm_conf:true` makes jemalloc print the options it picked up.)
+///
+/// rustc is a short-lived process that makes millions of small allocations, mostly on one
+/// thread. By default jemalloc keeps few cached objects per size class in each thread's cache
+/// and periodically flushes the cache ("tcache GC"), only to refill it from the arena moments
+/// later. Here we keep more objects cached and make the GC rare:
+///
+/// - `tcache_gc_incr_bytes:1073741824`: run the tcache GC after every 1 GiB allocated (the
+///   default is every 64 KiB).
+/// - `lg_tcache_nslots_mul:3` (default 1) and `tcache_nslots_small_max:2000` (default 200):
+///   allow more cached objects per small size class.
+///
+/// Linux only: that is where jemalloc replaces the system allocator under its unprefixed name,
+/// so this symbol is the one it reads.
+#[cfg(all(feature = "jemalloc", target_os = "linux"))]
+mod jemalloc_conf {
+    #[repr(transparent)]
+    pub(super) struct Conf(*const std::ffi::c_char);
+    // SAFETY: the pointer refers to an immutable, `'static`, NUL-terminated string.
+    unsafe impl Sync for Conf {}
+
+    #[used]
+    #[unsafe(export_name = "malloc_conf")]
+    pub(super) static MALLOC_CONF: Conf = Conf(
+        c"tcache_gc_incr_bytes:1073741824,lg_tcache_nslots_mul:3,tcache_nslots_small_max:2000"
+            .as_ptr(),
+    );
+}
+
 fn main() -> ExitCode {
     rustc_driver::main()
 }

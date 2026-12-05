@@ -12,6 +12,7 @@ use std::ffi::OsStr;
 use std::hash::{Hash, Hasher};
 use std::marker::PointeeSized;
 use std::ops::Deref;
+use std::sync::atomic::{self, AtomicPtr, AtomicU64};
 use std::sync::{Arc, OnceLock};
 use std::{debug_assert_matches, fmt, iter, mem};
 
@@ -24,7 +25,7 @@ use rustc_data_structures::defer;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::intern::Interned;
 use rustc_data_structures::profiling::SelfProfilerRef;
-use rustc_data_structures::sharded::{IntoPointer, ShardedHashMap};
+use rustc_data_structures::sharded::{IntoPointer, ShardedHashMap, make_hash};
 use rustc_data_structures::stable_hash::StableHash;
 use rustc_data_structures::steal::Steal;
 use rustc_data_structures::sync::{
@@ -174,6 +175,11 @@ pub struct CtxtInterners<'tcx> {
     patterns: InternedSet<'tcx, List<ty::Pattern<'tcx>>>,
     outlives: InternedSet<'tcx, List<ty::ArgOutlivesClause<'tcx>>>,
     canonical_inputs: InternedSet<'tcx, CanonicalInputData<TyCtxt<'tcx>>>,
+    // Front caches of the sets that receive the most requests, see `FrontCache`.
+    type_front: FrontCache,
+    args_front: FrontCache,
+    type_lists_front: FrontCache,
+    predicate_front: FrontCache,
 }
 
 impl<'tcx> CtxtInterners<'tcx> {
@@ -213,6 +219,10 @@ impl<'tcx> CtxtInterners<'tcx> {
             patterns: InternedSet::with_capacity(N),
             outlives: InternedSet::with_capacity(N),
             canonical_inputs: InternedSet::with_capacity(N),
+            type_front: FrontCache::new(),
+            args_front: FrontCache::new(),
+            type_lists_front: FrontCache::new(),
+            predicate_front: FrontCache::new(),
         }
     }
 
@@ -237,18 +247,30 @@ impl<'tcx> CtxtInterners<'tcx> {
     /// Interns a predicate. (Use `mk_predicate` instead, where possible.)
     #[inline(never)]
     fn intern_predicate(&self, kind: Binder<'tcx, PredicateKind<'tcx>>) -> Predicate<'tcx> {
-        Predicate(Interned::new_unchecked(
-            self.predicate
-                .intern(kind, |kind| {
-                    let flags = ty::FlagComputation::<TyCtxt<'tcx>>::for_predicate(kind);
-                    InternedInSet(self.arena.alloc(WithCachedTypeInfo {
-                        internee: kind,
-                        flags: flags.flags,
-                        outer_exclusive_binder: flags.outer_exclusive_binder,
-                    }))
-                })
-                .0,
-        ))
+        type Data<'a> = WithCachedTypeInfo<Binder<'a, PredicateKind<'a>>>;
+        let hash = make_hash(&kind);
+        let cached = self.predicate_front.get(hash) as *const Data<'tcx>;
+        if !cached.is_null() {
+            // SAFETY: a non-null pointer returned by `predicate_front` was given to it below, so
+            // it points to a predicate that is interned in `self.predicate` and lives for `'tcx`.
+            let cached: &'tcx Data<'tcx> = unsafe { &*cached };
+            if cached.internee == kind {
+                return Predicate(Interned::new_unchecked(cached));
+            }
+        }
+        let predicate: &'tcx Data<'tcx> = self
+            .predicate
+            .intern_with_hash(hash, kind, |kind| {
+                let flags = ty::FlagComputation::<TyCtxt<'tcx>>::for_predicate(kind);
+                InternedInSet(self.arena.alloc(WithCachedTypeInfo {
+                    internee: kind,
+                    flags: flags.flags,
+                    outer_exclusive_binder: flags.outer_exclusive_binder,
+                }))
+            })
+            .0;
+        self.predicate_front.insert(hash, predicate as *const Data<'tcx> as *const ());
+        Predicate(Interned::new_unchecked(predicate))
     }
 
     fn intern_clauses(&self, clauses: &[Clause<'tcx>]) -> Clauses<'tcx> {
@@ -276,18 +298,30 @@ impl<'tcx> CtxtInterners<'tcx> {
         kind: ty::TyKind<'tcx>,
         create_flags: impl FnOnce() -> FlagComputation<TyCtxt<'tcx>>,
     ) -> Ty<'tcx> {
-        Ty(Interned::new_unchecked(
-            self.type_
-                .intern(kind, |_| {
-                    let flags = create_flags();
-                    InternedInSet(self.arena.alloc(WithCachedTypeInfo {
-                        internee: kind,
-                        flags: flags.flags,
-                        outer_exclusive_binder: flags.outer_exclusive_binder,
-                    }))
-                })
-                .0,
-        ))
+        let hash = make_hash(&kind);
+        let cached = self.type_front.get(hash) as *const WithCachedTypeInfo<ty::TyKind<'tcx>>;
+        if !cached.is_null() {
+            // SAFETY: a non-null pointer returned by `type_front` was given to it below, so it
+            // points to a type that is interned in `self.type_` and lives for `'tcx`.
+            let cached: &'tcx WithCachedTypeInfo<ty::TyKind<'tcx>> = unsafe { &*cached };
+            if cached.internee == kind {
+                return Ty(Interned::new_unchecked(cached));
+            }
+        }
+        let ty: &'tcx WithCachedTypeInfo<ty::TyKind<'tcx>> = self
+            .type_
+            .intern_with_hash(hash, kind, |_| {
+                let flags = create_flags();
+                InternedInSet(self.arena.alloc(WithCachedTypeInfo {
+                    internee: kind,
+                    flags: flags.flags,
+                    outer_exclusive_binder: flags.outer_exclusive_binder,
+                }))
+            })
+            .0;
+        self.type_front
+            .insert(hash, ty as *const WithCachedTypeInfo<ty::TyKind<'tcx>> as *const ());
+        Ty(Interned::new_unchecked(ty))
     }
 
     #[inline(never)]
@@ -2295,8 +2329,6 @@ macro_rules! slice_interners {
 // should be used when possible, because it's faster.
 slice_interners!(
     const_lists: pub mk_const_list(Const<'tcx>),
-    args: pub mk_args_raw(GenericArg<'tcx>),
-    type_lists: pub mk_type_list(Ty<'tcx>),
     canonical_var_kinds: pub mk_canonical_var_kinds(CanonicalVarKind<'tcx>),
     poly_existential_predicates: intern_poly_existential_predicates(PolyExistentialPredicate<'tcx>),
     projs: pub mk_projs(ProjectionKind),
@@ -2309,6 +2341,96 @@ slice_interners!(
     outlives: pub mk_outlives(ty::ArgOutlivesClause<'tcx>),
     predefined_opaques_in_body: pub mk_predefined_opaques_in_body((ty::OpaqueTypeKey<'tcx>, Ty<'tcx>)),
 );
+
+/// Like `slice_interners!`, for the sets that have a [`FrontCache`].
+macro_rules! front_cached_slice_interners {
+    ($($field:ident, $front:ident: $vis:vis $method:ident($ty:ty)),+ $(,)?) => (
+        impl<'tcx> TyCtxt<'tcx> {
+            $($vis fn $method(self, v: &[$ty]) -> &'tcx List<$ty> {
+                if v.is_empty() {
+                    return List::empty();
+                }
+                let hash = make_hash(v);
+                let front = &self.interners.$front;
+                let cached = front.get(hash) as *const List<$ty>;
+                if !cached.is_null() {
+                    // SAFETY: a non-null pointer returned by the front cache was given to it
+                    // below, so it points to a list that is interned in
+                    // `self.interners.$field` and lives for `'tcx`.
+                    let cached: &'tcx List<$ty> = unsafe { &*cached };
+                    if cached[..] == *v {
+                        return cached;
+                    }
+                }
+                let list: &'tcx List<$ty> = self
+                    .interners
+                    .$field
+                    .intern_ref_with_hash(hash, v, || {
+                        InternedInSet(List::from_arena(&*self.arena, (), v))
+                    })
+                    .0;
+                front.insert(hash, list as *const List<$ty> as *const ());
+                list
+            })+
+        }
+    );
+}
+
+front_cached_slice_interners!(
+    args, args_front: pub mk_args_raw(GenericArg<'tcx>),
+    type_lists, type_lists_front: pub mk_type_list(Ty<'tcx>),
+);
+
+/// A small direct-mapped cache in front of one of the interner sets.
+///
+/// Most requests to intern a value are for a value that was interned a moment ago. Slot
+/// `hash % FRONT_CACHE_SLOTS` remembers the pointer that the set holds for the last such value
+/// with that hash, which answers most requests without locking a shard of the set and probing
+/// its table.
+///
+/// A slot is only a hint: the caller compares the value behind the pointer it is given with
+/// the value it wants to intern, and asks the set if they differ. What it ends up with is
+/// therefore always the unique pointer stored in the set, exactly as without the cache, and it
+/// does not matter that the two fields of a slot are not written together.
+struct FrontCache {
+    slots: Box<[FrontCacheSlot; FRONT_CACHE_SLOTS]>,
+}
+
+struct FrontCacheSlot {
+    /// The hash of the value that `ptr` points to. It is compared first, so that a slot which
+    /// holds some other value is rejected without dereferencing `ptr`.
+    hash: AtomicU64,
+    ptr: AtomicPtr<()>,
+}
+
+const FRONT_CACHE_SLOTS: usize = 1 << 12;
+
+impl FrontCache {
+    fn new() -> FrontCache {
+        // SAFETY: a slot may consist of zeroes only: hash 0 and a null pointer.
+        FrontCache { slots: unsafe { Box::new_zeroed().assume_init() } }
+    }
+
+    /// Returns the pointer remembered for a value with this hash, or null if there is none.
+    #[inline]
+    fn get(&self, hash: u64) -> *const () {
+        let slot = &self.slots[hash as usize % FRONT_CACHE_SLOTS];
+        if slot.hash.load(atomic::Ordering::Relaxed) == hash {
+            slot.ptr.load(atomic::Ordering::Acquire)
+        } else {
+            std::ptr::null()
+        }
+    }
+
+    /// Remembers `value`. It has to point to a value with this hash that is interned in the
+    /// set which this cache belongs to.
+    #[inline]
+    fn insert(&self, hash: u64, value: *const ()) {
+        let slot = &self.slots[hash as usize % FRONT_CACHE_SLOTS];
+        slot.hash.store(hash, atomic::Ordering::Relaxed);
+        slot.ptr.store(value.cast_mut(), atomic::Ordering::Release);
+    }
+}
 
 impl<'tcx> TyCtxt<'tcx> {
     /// Given a `fn` sig, returns an equivalent `unsafe fn` type;
