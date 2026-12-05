@@ -1,8 +1,8 @@
-error[E0084]: unsupported representation for zero-variant enum
+error[E0084]: zero-variant enums do not support `repr(C)`
   --> $DIR/E0084.rs:1:8
    |
-LL | #[repr(i32)]
-   |        ^^^
+LL | #[repr(C)]
+   |        ^
 LL | enum Foo {}
    | -------- zero-variant enum
 
