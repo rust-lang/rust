@@ -1292,6 +1292,18 @@ impl Integer {
         }
     }
 
+    #[cfg(feature = "nightly")]
+    pub fn int_ty_sym(self) -> Symbol {
+        use Integer::*;
+        match self {
+            I8 => sym::i8,
+            I16 => sym::i16,
+            I32 => sym::i32,
+            I64 => sym::i64,
+            I128 => sym::i128,
+        }
+    }
+
     #[inline]
     pub fn size(self) -> Size {
         use Integer::*;
