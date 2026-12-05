@@ -21,6 +21,7 @@ fn main() {
 
     #[doc(fake_variadic)]
     //~^ ERROR this subset of the `doc` attribute is meant for internal use only [E0658]
+    //~| ERROR should be used on impl blocks
     println!();
 
     #[doc(attribute = "repr")]

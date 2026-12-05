@@ -1,4 +1,6 @@
-use rustc_ast::ast::{AttrStyle, LitKind, MetaItemLit};
+use rustc_ast::ast::{
+    AngleBracketedArg, AttrStyle, GenericArg, GenericArgs, LitKind, MetaItemLit, Path, Ty, TyKind,
+};
 use rustc_attr_ir::target::{AssocCtxt, AstTarget, ConstTypeAstTarget, MethodKind, Target};
 use rustc_attr_ir::{
     AttributeKind, CfgEntry, CfgHideShow, DocAttribute, DocCfgHideShow, DocCfgHideShowValue,
@@ -21,11 +23,12 @@ use crate::diagnostics::{
     DocAutoCfgExpectsHideOrShow, DocAutoCfgHideShowExpectsList,
     DocAutoCfgHideShowNoIdentBeforeValues, DocAutoCfgHideShowUnexpectedItem,
     DocAutoCfgHideShowUnexpectedItemAfterValues, DocAutoCfgHideShowValuesMix,
-    DocAutoCfgWrongLiteral, DocInlineConflict, DocInlineOnlyUse, DocKeywordAttributeNotAnonConst,
-    DocKeywordNotKeyword, DocTestLiteral, DocTestTakesList, DocTestUnknown, DocUnknownAny,
-    DocUnknownInclude, DocUnknownPasses, DocUnknownPlugins, DocUnknownSpotlight,
-    DuplicateNotableTraitColor, ExpectedNameValue, ExpectedNoArgs, IllFormedAttributeInput,
-    InvalidNotableTraitAttr, InvalidNotableTraitColor, MalformedDoc,
+    DocAutoCfgWrongLiteral, DocFakeVariadicNotValid, DocFakeVariadicOnlyImpl, DocInlineConflict,
+    DocInlineOnlyUse, DocKeywordAttributeNotAnonConst, DocKeywordNotKeyword, DocTestLiteral,
+    DocTestTakesList, DocTestUnknown, DocUnknownAny, DocUnknownInclude, DocUnknownPasses,
+    DocUnknownPlugins, DocUnknownSpotlight, DuplicateNotableTraitColor, ExpectedNameValue,
+    ExpectedNoArgs, IllFormedAttributeInput, InvalidNotableTraitAttr, InvalidNotableTraitColor,
+    MalformedDoc,
 };
 use crate::parser::{
     ArgParser, MetaItemListParser, MetaItemOrLitParser, MetaItemParser, OwnedPathParser,
@@ -66,6 +69,45 @@ fn check_attr_not_crate_level(
         return false;
     }
     true
+}
+
+fn check_fake_variadic(cx: &mut AcceptContext<'_, '_>, span: Span) {
+    let AstTarget::Impl(impl_) = cx.ast_target else {
+        cx.emit_err(DocFakeVariadicOnlyImpl { span });
+        return;
+    };
+    let is_valid = doc_fake_variadic_is_allowed_self_ty(&impl_.self_ty)
+        || impl_
+            .of_trait
+            .as_ref()
+            .and_then(|of_trait| single_type_arg(&of_trait.trait_ref.path))
+            .is_some_and(|ty| matches!(&ty.kind, TyKind::Tup(tys) if tys.len() == 1));
+    if !is_valid {
+        cx.emit_err(DocFakeVariadicNotValid { span });
+    }
+}
+
+fn doc_fake_variadic_is_allowed_self_ty(self_ty: &Ty) -> bool {
+    match &self_ty.kind {
+        TyKind::Tup(tys) => tys.len() == 1,
+        TyKind::FnPtr(fn_ptr_ty) => fn_ptr_ty.decl.inputs.len() == 1,
+        TyKind::Path(_, path) => {
+            single_type_arg(path).is_some_and(doc_fake_variadic_is_allowed_self_ty)
+        }
+        _ => false,
+    }
+}
+
+/// Returns the only generic argument of the last segment of `path` if it is a type, e.g. `T` in
+/// `Wrapper<T>`.
+fn single_type_arg(path: &Path) -> Option<&Ty> {
+    let Some(GenericArgs::AngleBracketed(args)) = path.segments.last()?.args.as_deref() else {
+        return None;
+    };
+    match &args.args[..] {
+        [AngleBracketedArg::Arg(GenericArg::Type(ty))] => Some(ty),
+        _ => None,
+    }
 }
 
 // FIXME: To be removed once merged and replace with `cx.expected_name_value(span, _name)`.
@@ -768,7 +810,8 @@ impl DocParser {
             }
             Some(sym::fake_variadic) => {
                 gated!(rustdoc_internals);
-                no_args_and_not_crate_level!(fake_variadic)
+                no_args_and_not_crate_level!(fake_variadic);
+                check_fake_variadic(cx, path.span());
             }
             Some(sym::search_unbox) => {
                 gated!(rustdoc_internals);
