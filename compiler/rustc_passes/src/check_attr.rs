@@ -205,9 +205,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::OnConst { span, directive } => {
                 self.check_diagnostic_on_const(*span, hir_id, target, item, directive.as_deref())
             }
-            AttributeKind::OnMove { directive } => {
-                self.check_diagnostic_on_move(hir_id, directive.as_deref())
-            }
             AttributeKind::OnTypeError { directive, .. } => {
                 self.check_diagnostic_on_type_error(hir_id, directive.as_deref())
             }
@@ -282,6 +279,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::NoMangle(..) => (),
             AttributeKind::NoStd { .. } => (),
             AttributeKind::NonExhaustive(_) => (),
+            AttributeKind::OnMove { .. } => (),
             AttributeKind::OnUnknown { .. } => (),
             AttributeKind::OnUnmatchedArgs { .. } => (),
             AttributeKind::Opaque => (),
@@ -679,41 +677,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
                     return;
                 }
                 Constness::NotConst => return,
-            }
-        }
-    }
-
-    /// Checks use of generic formatting parameters in `#[diagnostic::on_move]`
-    fn check_diagnostic_on_move(&self, hir_id: HirId, directive: Option<&Directive>) {
-        if let Some(directive) = directive {
-            if let Node::Item(Item {
-                kind:
-                    ItemKind::Struct(_, generics, _)
-                    | ItemKind::Enum(_, generics, _)
-                    | ItemKind::Union(_, generics, _),
-                ..
-            }) = self.tcx.hir_node(hir_id)
-            {
-                directive.visit_params(&mut |argument_name, span| {
-                    let has_generic = generics.params.iter().any(|p| {
-                        if !matches!(p.kind, GenericParamKind::Lifetime { .. })
-                            && let ParamName::Plain(name) = p.name
-                            && name.name == argument_name
-                        {
-                            true
-                        } else {
-                            false
-                        }
-                    });
-                    if !has_generic {
-                        self.tcx.emit_node_span_lint(
-                            MALFORMED_DIAGNOSTIC_FORMAT_LITERALS,
-                            hir_id,
-                            span,
-                            diagnostics::OnMoveMalformedFormatLiterals { name: argument_name },
-                        )
-                    }
-                });
             }
         }
     }

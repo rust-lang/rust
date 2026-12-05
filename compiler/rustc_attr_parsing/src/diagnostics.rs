@@ -507,6 +507,10 @@ pub(crate) enum FormatWarning {
         attr: &'static str,
         allowed: &'static str,
     },
+
+    #[diag("unknown parameter `{$name}`")]
+    #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
+    UnknownOnMoveParam { name: Symbol },
 }
 
 #[derive(Subdiagnostic)]

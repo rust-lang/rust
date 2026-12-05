@@ -878,13 +878,6 @@ pub(crate) struct UnknownFormatParameterForOnUnimplementedAttr {
 #[derive(Diagnostic)]
 #[diag("unknown parameter `{$name}`")]
 #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
-pub(crate) struct OnMoveMalformedFormatLiterals {
-    pub name: Symbol,
-}
-
-#[derive(Diagnostic)]
-#[diag("unknown parameter `{$name}`")]
-#[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
 pub(crate) struct OnConstMalformedFormatLiterals {
     pub name: Symbol,
 }
