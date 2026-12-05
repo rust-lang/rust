@@ -14,12 +14,31 @@ help: ... and declare the impl to be const instead
 LL | impl<T: Foo> const Foo for &mut T {
    |              +++++
 
+error[E0311]: the parameter type `T` may not live long enough
+  --> $DIR/const-closure-in-non-const-trait-impl-method.rs:11:24
+   |
+LL | impl<T: Foo> Foo for &mut T {
+   |                      - the parameter type `T` must be valid for the anonymous lifetime as defined here...
+LL |     const fn test() -> impl [const] Fn() {
+   |                        ^^^^^^^^^^^^^^^^^ ...so that the type `T` will meet its required lifetime bounds...
+   |
+note: ...that is required by this bound
+  --> $DIR/const-closure-in-non-const-trait-impl-method.rs:11:24
+   |
+LL |     const fn test() -> impl [const] Fn() {
+   |                        ^^^^^^^^^^^^^^^^^
+help: consider adding an explicit lifetime bound
+   |
+LL | impl<'a, T: Foo + 'a> Foo for &'a mut T {
+   |      +++        ++++           ++
+
 error: cannot use `const` closures outside of const contexts
-  --> $DIR/const-closure-in-non-const-trait-impl-method.rs:13:9
+  --> $DIR/const-closure-in-non-const-trait-impl-method.rs:14:9
    |
 LL |         const move || {}
    |         ^^^^^^^^^^^^^
 
-error: aborting due to 2 previous errors
+error: aborting due to 3 previous errors
 
-For more information about this error, try `rustc --explain E0379`.
+Some errors have detailed explanations: E0311, E0379.
+For more information about an error, try `rustc --explain E0311`.
