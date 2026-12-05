@@ -37,7 +37,7 @@ impl<'tcx> BodyBuilder<'tcx> {
         {
             let mut mono_body = self.instance.instantiate_mir_and_normalize_erasing_regions(
                 self.tcx,
-                ty::TypingEnv::fully_monomorphized(),
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                 ty::EarlyBinder::bind(self.tcx, body),
             );
             self.visit_body(&mut mono_body);
@@ -58,7 +58,11 @@ impl<'tcx> MutVisitor<'tcx> for BodyBuilder<'tcx> {
         location: mir::Location,
     ) {
         let const_ = constant.const_;
-        let val = match const_.eval(self.tcx, ty::TypingEnv::fully_monomorphized(), constant.span) {
+        let val = match const_.eval(
+            self.tcx,
+            ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
+            constant.span,
+        ) {
             Ok(v) => v,
             Err(mir::interpret::ErrorHandled::Reported(..)) => return,
             Err(mir::interpret::ErrorHandled::TooGeneric(..)) => {

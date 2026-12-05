@@ -186,9 +186,10 @@ pub(crate) fn vtables<'tcx>(tcx: TyCtxt<'tcx>) {
                     );
                     continue;
                 }
-                let Ok(trait_ref) = tcx
-                    .try_normalize_erasing_regions(ty::TypingEnv::fully_monomorphized(), trait_ref)
-                else {
+                let Ok(trait_ref) = tcx.try_normalize_erasing_regions(
+                    ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
+                    trait_ref,
+                ) else {
                     tcx.dcx().span_err(
                         attr_span,
                         "`rustc_dump_vtable` applied to impl header that cannot be normalized",
@@ -206,9 +207,10 @@ pub(crate) fn vtables<'tcx>(tcx: TyCtxt<'tcx>) {
                     );
                     continue;
                 }
-                let Ok(ty) =
-                    tcx.try_normalize_erasing_regions(ty::TypingEnv::fully_monomorphized(), ty)
-                else {
+                let Ok(ty) = tcx.try_normalize_erasing_regions(
+                    ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
+                    ty,
+                ) else {
                     tcx.dcx().span_err(
                         attr_span,
                         "`rustc_dump_vtable` applied to type alias that cannot be normalized",

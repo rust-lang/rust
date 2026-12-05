@@ -472,7 +472,7 @@ impl<'tcx> Printer<'tcx> for LegacySymbolMangler<'tcx> {
                 polymorphic instance: {impl_def_id:?} {args:?}"
             );
             (
-                ty::TypingEnv::fully_monomorphized(),
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                 self_ty.instantiate(self.tcx, args).skip_norm_wip(),
                 impl_trait_ref.map(|impl_trait_ref| {
                     impl_trait_ref.instantiate(self.tcx, args).skip_norm_wip()

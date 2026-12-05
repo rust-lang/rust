@@ -99,7 +99,9 @@ pub(super) fn vtable_allocation_provider<'tcx>(
     // This confirms that the layout computation for &dyn Trait has an accurate sizing.
     assert!(vtable_entries.len() >= vtable_min_entries(tcx, poly_trait_ref));
 
-    let layout = match tcx.layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(ty)) {
+    let layout = match tcx
+        .layout_of(ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(ty))
+    {
         Ok(layout) => layout,
         Err(e) => tcx.dcx().fatal(e.to_string()),
     };
@@ -122,7 +124,7 @@ pub(super) fn vtable_allocation_provider<'tcx>(
         let idx: u64 = u64::try_from(idx).unwrap();
         let scalar = match *entry {
             VtblEntry::MetadataDropInPlace => {
-                if ty.needs_drop(tcx, ty::TypingEnv::fully_monomorphized()) {
+                if ty.needs_drop(tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases()) {
                     let instance = ty::Instance::resolve_drop_glue(tcx, ty);
                     let fn_alloc_id = tcx.reserve_and_set_fn_alloc(instance, CTFE_ALLOC_SALT);
                     let fn_ptr = Pointer::from(fn_alloc_id);

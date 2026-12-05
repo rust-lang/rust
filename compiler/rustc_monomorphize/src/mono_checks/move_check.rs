@@ -63,7 +63,7 @@ impl<'tcx> MoveCheckVisitor<'tcx> {
         trace!("monomorphize: self.instance={:?}", self.instance);
         self.instance.instantiate_mir_and_normalize_erasing_regions(
             self.tcx,
-            ty::TypingEnv::fully_monomorphized(),
+            ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
             ty::EarlyBinder::bind(self.tcx, value),
         )
     }
@@ -130,8 +130,9 @@ impl<'tcx> MoveCheckVisitor<'tcx> {
     ) -> Option<Size> {
         let ty = operand.ty(self.body, self.tcx);
         let ty = self.monomorphize(ty);
-        let Ok(layout) =
-            self.tcx.layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(ty))
+        let Ok(layout) = self
+            .tcx
+            .layout_of(ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(ty))
         else {
             return None;
         };

@@ -157,7 +157,7 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for TransformTy<'tcx> {
                     });
                     if let Some(field) = field {
                         let ty0 = self.tcx.normalize_erasing_regions(
-                            ty::TypingEnv::fully_monomorphized(),
+                            ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                             field.ty(self.tcx, *args),
                         );
                         // Generalize any repr(transparent) user-defined type that is either a
@@ -220,7 +220,7 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for TransformTy<'tcx> {
             }
 
             ty::Alias(..) => self.fold_ty(self.tcx.normalize_erasing_regions(
-                ty::TypingEnv::fully_monomorphized(),
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                 Unnormalized::new_wip(t),
             )),
 
@@ -273,7 +273,7 @@ fn trait_object_ty<'tcx>(tcx: TyCtxt<'tcx>, poly_trait_ref: ty::PolyTraitRef<'tc
                         let projection_term =
                             ty::AliasTerm::new_from_args(tcx, kind, super_trait_ref.args);
                         let term = tcx.normalize_erasing_regions(
-                            ty::TypingEnv::fully_monomorphized(),
+                            ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                             Unnormalized::new_wip(projection_term.to_term(tcx, ty::IsRigid::No)),
                         );
                         ty::ExistentialPredicate::Projection(
@@ -314,7 +314,7 @@ fn transform_closure_like<'tcx>(
     if !tcx.is_closure_like(instance.def_id()) {
         return None;
     }
-    let closure_like_ty = instance.ty(tcx, ty::TypingEnv::fully_monomorphized());
+    let closure_like_ty = instance.ty(tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases());
     let (trait_id, call_method_id, inputs) = match closure_like_ty.kind() {
         ty::Closure(_, args) => {
             let closure_args = args.as_closure();
@@ -464,7 +464,7 @@ fn transform_impl_method<'tcx>(
     let impl_id = tcx.parent(instance.def_id());
     let trait_ref = tcx.instantiate_and_normalize_erasing_regions(
         instance.args,
-        ty::TypingEnv::fully_monomorphized(),
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
         tcx.impl_trait_ref(impl_id),
     );
     let self_ty = trait_object_ty(tcx, ty::Binder::dummy(trait_ref));
@@ -731,7 +731,7 @@ fn transform_provided_method<'tcx>(
     }
     let trait_id = tcx.parent(method_id);
     let trait_ref = tcx.normalize_erasing_regions(
-        ty::TypingEnv::fully_monomorphized(),
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
         Unnormalized::new_wip(TraitRef::from_assoc(tcx, trait_id, instance.args)),
     );
     let self_ty = trait_object_ty(tcx, ty::Binder::dummy(trait_ref));

@@ -29,7 +29,7 @@ pub(super) fn mangle<'tcx>(
     let def_id = instance.def_id();
     // FIXME(eddyb) this should ideally not be needed.
     let args = tcx.normalize_erasing_regions(
-        ty::TypingEnv::fully_monomorphized(),
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
         Unnormalized::new_wip(instance.args),
     );
 
@@ -433,7 +433,7 @@ impl<'tcx> Printer<'tcx> for V0SymbolMangler<'tcx> {
                 polymorphic instance: {impl_def_id:?} {args:?}"
             );
             (
-                ty::TypingEnv::fully_monomorphized(),
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                 self_ty.instantiate(self.tcx, args).skip_norm_wip(),
                 impl_trait_ref.map(|impl_trait_ref| {
                     impl_trait_ref.instantiate(self.tcx, args).skip_norm_wip()
@@ -815,7 +815,7 @@ impl<'tcx> Printer<'tcx> for V0SymbolMangler<'tcx> {
                 ct_ty.print(self)?;
 
                 let mut bits = cv
-                    .try_to_bits(self.tcx, ty::TypingEnv::fully_monomorphized())
+                    .try_to_bits(self.tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases())
                     .expect("expected const to be monomorphic");
 
                 // Negative integer values are mangled using `n` as a "sign prefix".

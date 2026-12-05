@@ -50,12 +50,12 @@ pub(super) enum UniqueTypeId<'tcx> {
 
 impl<'tcx> UniqueTypeId<'tcx> {
     pub(crate) fn for_ty(tcx: TyCtxt<'tcx>, t: Ty<'tcx>) -> Self {
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), t);
+        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized_no_rigid_aliases(), t);
         UniqueTypeId::Ty(t, private::HiddenZst)
     }
 
     pub(crate) fn for_enum_variant_part(tcx: TyCtxt<'tcx>, enum_ty: Ty<'tcx>) -> Self {
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), enum_ty);
+        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized_no_rigid_aliases(), enum_ty);
         UniqueTypeId::VariantPart(enum_ty, private::HiddenZst)
     }
 
@@ -64,7 +64,7 @@ impl<'tcx> UniqueTypeId<'tcx> {
         enum_ty: Ty<'tcx>,
         variant_idx: VariantIdx,
     ) -> Self {
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), enum_ty);
+        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized_no_rigid_aliases(), enum_ty);
         UniqueTypeId::VariantStructType(enum_ty, variant_idx, private::HiddenZst)
     }
 
@@ -73,7 +73,7 @@ impl<'tcx> UniqueTypeId<'tcx> {
         enum_ty: Ty<'tcx>,
         variant_idx: VariantIdx,
     ) -> Self {
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), enum_ty);
+        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized_no_rigid_aliases(), enum_ty);
         UniqueTypeId::VariantStructTypeCppLikeWrapper(enum_ty, variant_idx, private::HiddenZst)
     }
 
@@ -82,8 +82,14 @@ impl<'tcx> UniqueTypeId<'tcx> {
         self_type: Ty<'tcx>,
         implemented_trait: Option<ExistentialTraitRef<'tcx>>,
     ) -> Self {
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), self_type);
-        tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), implemented_trait);
+        tcx.assert_fully_normalized(
+            ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
+            self_type,
+        );
+        tcx.assert_fully_normalized(
+            ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
+            implemented_trait,
+        );
         UniqueTypeId::VTableTy(self_type, implemented_trait, private::HiddenZst)
     }
 

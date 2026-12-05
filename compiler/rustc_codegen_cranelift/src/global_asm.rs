@@ -84,7 +84,7 @@ impl<'tcx> rustc_abi::HasDataLayout for GlobalAsmContext<'_, 'tcx> {
 
 impl<'tcx> HasTypingEnv<'tcx> for GlobalAsmContext<'_, 'tcx> {
     fn typing_env(&self) -> ty::TypingEnv<'tcx> {
-        ty::TypingEnv::fully_monomorphized()
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases()
     }
 }
 

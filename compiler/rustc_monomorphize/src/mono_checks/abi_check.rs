@@ -169,7 +169,7 @@ fn do_check_unsized_params<'tcx>(
 /// - a non-rustic ABI uses unsized parameters
 /// - the signature requires target features that are not enabled
 fn check_instance_abi<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) {
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
     let ty_no_binder = tcx.type_of(instance.def.def_id()).skip_binder();
     if ty_no_binder.is_fn() && ty_no_binder.fn_sig_abi(tcx) == ExternAbi::LlvmIntrinsic {
         // We disable all checks for the llvm-intrinsic ABI to allow linking to arbitrary
@@ -225,7 +225,7 @@ fn check_call_site_abi<'tcx>(
     if extern_abi == ExternAbi::LlvmIntrinsic {
         // We disable all checks for the llvm-intrinsic ABI to allow linking to arbitrary
         // LLVM intrinsics. The caller is responsible for ensuring the ABI makes sense.
-        let typing_env = ty::TypingEnv::fully_monomorphized();
+        let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
         match *callee.kind() {
             ty::FnDef(def_id, args) => {
                 let instance = ty::Instance::expect_resolve(
@@ -256,7 +256,7 @@ fn check_call_site_abi<'tcx>(
             }
         };
     }
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
     let callee = caller.instantiate_mir_and_normalize_erasing_regions(
         tcx,
         typing_env,

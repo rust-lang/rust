@@ -782,7 +782,7 @@ pub fn try_evaluate_const<'tcx, E: Debug>(
 
                     // Since there is no generic parameter, we can just drop the environment
                     // to prevent query cycle.
-                    let typing_env = ty::TypingEnv::fully_monomorphized();
+                    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
 
                     (alias_const.args, typing_env)
                 }
@@ -876,7 +876,7 @@ pub fn impossible_clauses<'tcx>(tcx: TyCtxt<'tcx>, clauses: Vec<ty::Clause<'tcx>
         .infer_ctxt()
         .with_next_trait_solver(true)
         .enable_next_solver_overflow_fcw(false)
-        .build_with_typing_env(ty::TypingEnv::fully_monomorphized());
+        .build_with_typing_env(ty::TypingEnv::fully_monomorphized_no_rigid_aliases());
 
     let ocx = ObligationCtxt::new(&infcx);
     let clauses =

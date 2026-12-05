@@ -63,7 +63,7 @@ pub(crate) fn const_caller_location_provider(
     let mut ecx = mk_eval_cx_to_read_const_val(
         tcx,
         rustc_span::DUMMY_SP, // This interpreter cannot fail, so the span is irrelevant.
-        ty::TypingEnv::fully_monomorphized(),
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
         CanAccessMutGlobal::No,
     );
 

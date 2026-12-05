@@ -246,7 +246,7 @@ impl DebugContext {
         type_names::push_generic_args(
             tcx,
             tcx.normalize_erasing_regions(
-                ty::TypingEnv::fully_monomorphized(),
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                 Unnormalized::new_wip(args),
             ),
             &mut name,
@@ -317,9 +317,12 @@ impl DebugContext {
         let span = tcx.def_span(def_id);
         let (file_id, line, _column) = self.get_span_loc(tcx, span, span);
 
-        let static_type = Instance::mono(tcx, def_id).ty(tcx, ty::TypingEnv::fully_monomorphized());
+        let static_type = Instance::mono(tcx, def_id)
+            .ty(tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases());
         let static_layout = tcx
-            .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(static_type))
+            .layout_of(
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(static_type),
+            )
             .unwrap();
         // FIXME use the actual type layout
         let type_id = self.debug_type(tcx, type_dbg, static_type);

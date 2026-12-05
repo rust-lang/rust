@@ -191,7 +191,9 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
 
         let create_type = |ctype, rust_type| {
             let layout = tcx
-                .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(rust_type))
+                .layout_of(
+                    ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(rust_type),
+                )
                 .unwrap();
             let align = layout.align.bytes();
             // For types with size 1, the alignment can be 1 and only 1
@@ -269,7 +271,10 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
 
         let mut cx = Self {
             int128_align: tcx
-                .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(tcx.types.i128))
+                .layout_of(
+                    ty::TypingEnv::fully_monomorphized_no_rigid_aliases()
+                        .as_query_input(tcx.types.i128),
+                )
                 .expect("Can't get the layout of `i128`")
                 .align,
             const_cache: Default::default(),
@@ -677,7 +682,7 @@ impl<'gcc, 'tcx> FnAbiOfHelpers<'tcx> for CodegenCx<'gcc, 'tcx> {
 
 impl<'tcx, 'gcc> HasTypingEnv<'tcx> for CodegenCx<'gcc, 'tcx> {
     fn typing_env(&self) -> ty::TypingEnv<'tcx> {
-        ty::TypingEnv::fully_monomorphized()
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases()
     }
 }
 

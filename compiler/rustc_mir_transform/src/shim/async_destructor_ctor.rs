@@ -51,7 +51,7 @@ pub(super) fn build_async_drop_shim<'tcx>(
     let ty::Coroutine(_, parent_args) = ty.kind() else {
         bug!();
     };
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
 
     let drop_ty = parent_args.first().unwrap().expect_ty();
     let drop_ptr_ty = Ty::new_mut_ref(tcx, tcx.lifetimes.re_erased, drop_ty);

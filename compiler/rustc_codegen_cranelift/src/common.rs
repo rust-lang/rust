@@ -76,7 +76,10 @@ fn clif_type_from_ty<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<types::Typ
         },
         ty::FnPtr(..) => pointer_ty(tcx),
         ty::RawPtr(pointee_ty, _) | ty::Ref(_, pointee_ty, _) => {
-            if tcx.type_has_metadata(*pointee_ty, ty::TypingEnv::fully_monomorphized()) {
+            if tcx.type_has_metadata(
+                *pointee_ty,
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
+            ) {
                 return None;
             } else {
                 pointer_ty(tcx)
@@ -96,7 +99,10 @@ fn clif_pair_type_from_ty<'tcx>(
             (clif_type_from_ty(tcx, types[0])?, clif_type_from_ty(tcx, types[1])?)
         }
         ty::RawPtr(pointee_ty, _) | ty::Ref(_, pointee_ty, _) => {
-            if tcx.type_has_metadata(*pointee_ty, ty::TypingEnv::fully_monomorphized()) {
+            if tcx.type_has_metadata(
+                *pointee_ty,
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
+            ) {
                 (pointer_ty(tcx), pointer_ty(tcx))
             } else {
                 return None;
@@ -336,7 +342,7 @@ impl<'tcx> rustc_abi::HasDataLayout for FunctionCx<'_, '_, 'tcx> {
 
 impl<'tcx> layout::HasTypingEnv<'tcx> for FunctionCx<'_, '_, 'tcx> {
     fn typing_env(&self) -> ty::TypingEnv<'tcx> {
-        ty::TypingEnv::fully_monomorphized()
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases()
     }
 }
 
@@ -476,7 +482,7 @@ impl<'tcx> rustc_abi::HasDataLayout for FullyMonomorphizedLayoutCx<'tcx> {
 
 impl<'tcx> layout::HasTypingEnv<'tcx> for FullyMonomorphizedLayoutCx<'tcx> {
     fn typing_env(&self) -> ty::TypingEnv<'tcx> {
-        ty::TypingEnv::fully_monomorphized()
+        ty::TypingEnv::fully_monomorphized_no_rigid_aliases()
     }
 }
 
