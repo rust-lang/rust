@@ -16,9 +16,8 @@ extern crate rustc_public;
 
 use std::io::Write;
 use std::ops::ControlFlow;
-use rustc_public::ty::{ClosureArgs, GenericArgs, RigidTy, TyKind};
-use rustc_public::CrateDef;
-use rustc_public::crate_def::DefId;
+use rustc_public::ty::{ClosureArgs, RigidTy, TyKind};
+use rustc_public::{Crate, CrateDef};
 
 const CRATE_NAME: &str = "crate_closure_body";
 
@@ -26,14 +25,7 @@ fn test_closure_args() -> ControlFlow<()> {
     let crate_items = rustc_public::all_local_items();
     let local_crate = rustc_public::local_crate();
 
-    let adts = local_crate.adts();
-
-    let my_struct =
-        adts.iter().find(|adt| adt.0.trimmed_name() == "MyStruct").expect("Failed to find MyStruct");
-
-    if let TyKind::RigidTy(RigidTy::Adt(def, args)) = my_struct.ty().kind() {
-        check_adt_args(args.clone(), def.def_id())
-    }
+    check_adt_args(&local_crate);
 
     for item in crate_items {
         let item_ty = item.ty();
@@ -49,10 +41,31 @@ fn test_closure_args() -> ControlFlow<()> {
     ControlFlow::Continue(())
 }
 
-fn check_adt_args(args: GenericArgs, def_id: DefId) {
-    let result = args.as_closure(def_id);
-    assert_eq!(result.unwrap_err().to_string(), "Type is not a closure");
+fn check_adt_args(local_crate: &Crate) {
+    let adts = local_crate.adts();
+
+    let my_struct = adts
+        .iter()
+        .find(|adt| adt.0.trimmed_name() == "MyStruct")
+        .expect("Failed to find MyStruct");
+
+    let TyKind::RigidTy(RigidTy::Adt(def, args)) = my_struct.ty().kind() else {
+        panic!("Expected MyStruct to be an ADT type");
+    };
+
+    let result = args.as_closure(def.def_id());
+
+    assert!(
+        result.is_err(),
+        "Expected an error when converting ADT args into closure args"
+    );
+
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        "Type is not a closure"
+    );
 }
+
 
 
 fn check_closure_args(args: ClosureArgs) {
@@ -64,34 +77,56 @@ fn check_closure_args(args: ClosureArgs) {
         "split should partition args into parent + 3 synthetics",
     );
 
-    // kind_ty(): must be a type arg, and must match the split field.
+    // Verify parent args and the three synthetic closure args.
+    assert_eq!(
+        parts.parent_args.len() + 3,
+        args.args.0.len(),
+        "Expected parent args + 3 synthetic args"
+    );
+
+    // Verify closure kind.
+    assert_eq!(
+        args.kind_ty(),
+        *parts.closure_kind_ty,
+        "Closure kind type mismatch"
+    );
+
     assert!(
-        args.kind_ty() == *parts.closure_kind_ty
-            && matches!(args.kind_ty().kind(), TyKind::RigidTy(_)),
-        "kind_ty mismatch or expected a rigid type, got: {:?}",
-        args.kind_ty()
+        matches!(args.kind_ty().kind(), TyKind::RigidTy(_)),
+        "Expected closure kind to be a rigid type"
+    );
+
+    // Verify closure signature.
+    assert_eq!(
+        args.sig_as_fn_ptr_ty(),
+        *parts.closure_sig_as_fn_ptr_ty,
+        "Closure signature type mismatch"
     );
 
     // sig_as_fn_ptr_ty(): must be a fn-pointer type and match the split field.
     assert!(
-        args.sig_as_fn_ptr_ty() == *parts.closure_sig_as_fn_ptr_ty
-            && matches!(
-                args.sig_as_fn_ptr_ty().kind(),
-                TyKind::RigidTy(RigidTy::FnPtr(_))
-            ),
-        "sig_as_fn_ptr_ty mismatch or expected a FnPtr, got: {:?}",
-        args.sig_as_fn_ptr_ty().kind()
+        matches!(
+            args.sig_as_fn_ptr_ty().kind(),
+            TyKind::RigidTy(RigidTy::FnPtr(_))
+        ),
+        "Expected closure signature to be a FnPtr"
     );
+
+    // Verify captured upvars.
+    assert_eq!(
+        args.tupled_upvars_ty(),
+        *parts.tupled_upvars_ty,
+        "Tupled upvars type mismatch"
+    );
+
 
     // tupled_upvars_ty(): must be a tuple type and match the split field.
     assert!(
-        args.tupled_upvars_ty() == *parts.tupled_upvars_ty
-            && matches!(
-                args.tupled_upvars_ty().kind(),
-                TyKind::RigidTy(RigidTy::Tuple(_))
-            ),
-        "tupled_upvars_ty mismatch or expected a Tuple, got: {:?}",
-        args.tupled_upvars_ty().kind()
+        matches!(
+            args.tupled_upvars_ty().kind(),
+            TyKind::RigidTy(RigidTy::Tuple(_))
+        ),
+        "Expected tupled upvars to be a Tuple"
     );
 }
 
