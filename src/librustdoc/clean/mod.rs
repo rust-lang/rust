@@ -2487,6 +2487,7 @@ pub(crate) fn clean_field<'tcx>(field: &hir::FieldDef<'tcx>, cx: &mut DocContext
         field.def_id.to_def_id(),
         field.ident.name,
         clean_ty(field.ty, cx),
+        field.safety,
         cx.tcx,
     )
 }
@@ -2501,6 +2502,7 @@ pub(crate) fn clean_middle_field(field: &ty::FieldDef, cx: &mut DocContext<'_>) 
             Some(field.did),
             None,
         ),
+        field.safety,
         cx.tcx,
     )
 }
@@ -2508,10 +2510,16 @@ pub(crate) fn clean_middle_field(field: &ty::FieldDef, cx: &mut DocContext<'_>) 
 pub(crate) fn clean_field_with_def_id(
     def_id: DefId,
     name: Symbol,
-    ty: Type,
+    type_: Type,
+    safety: hir::Safety,
     tcx: TyCtxt<'_>,
 ) -> Item {
-    Item::from_def_id_and_parts(def_id, Some(name), ItemKind::StructField(ty), tcx)
+    Item::from_def_id_and_parts(
+        def_id,
+        Some(name),
+        ItemKind::StructField(StructField { type_, safety }),
+        tcx,
+    )
 }
 
 pub(crate) fn clean_variant_def(variant: &ty::VariantDef, cx: &mut DocContext<'_>) -> Item {
@@ -2575,6 +2583,7 @@ pub(crate) fn clean_variant_def_with_args<'tcx>(
                         field.did,
                         field.name,
                         clean_middle_ty(ty::Binder::dummy(ty), cx, Some(field.did), None),
+                        field.safety,
                         cx.tcx,
                     )
                 })
@@ -2600,6 +2609,7 @@ pub(crate) fn clean_variant_def_with_args<'tcx>(
                         field.did,
                         field.name,
                         clean_middle_ty(ty::Binder::dummy(ty), cx, Some(field.did), None),
+                        field.safety,
                         cx.tcx,
                     )
                 })

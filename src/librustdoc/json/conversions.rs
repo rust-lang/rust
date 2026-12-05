@@ -361,7 +361,8 @@ fn from_clean_item(item: &clean::Item, renderer: &JsonRenderer<'_>) -> ItemEnum 
         ItemKind::Import(i) => ItemEnum::Use(i.into_json(renderer)),
         ItemKind::Struct(s) => ItemEnum::Struct(s.into_json(renderer)),
         ItemKind::Union(u) => ItemEnum::Union(u.into_json(renderer)),
-        ItemKind::StructField(f) => ItemEnum::StructField(f.into_json(renderer)),
+        // FIXME(unsafe_fields): expose field safety in JSON
+        ItemKind::StructField(f) => ItemEnum::StructField(f.type_.into_json(renderer)),
         ItemKind::Enum(e) => ItemEnum::Enum(e.into_json(renderer)),
         ItemKind::Variant(v) => ItemEnum::Variant(v.into_json(renderer)),
         ItemKind::Function(f) | ItemKind::ForeignFunction(f, _) => ItemEnum::Function(Function {
