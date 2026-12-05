@@ -565,7 +565,6 @@ impl fmt::Debug for Wtf8CodePoints<'_> {
 }
 
 /// Generates a wide character sequence for potentially ill-formed UTF-16.
-#[stable(feature = "rust1", since = "1.0.0")]
 #[derive(Clone)]
 #[doc(hidden)]
 pub struct EncodeWide<'a> {
@@ -607,7 +606,6 @@ impl Iterator for EncodeWide<'_> {
     }
 }
 
-#[stable(feature = "encode_wide_fused_iterator", since = "1.62.0")]
 impl FusedIterator for EncodeWide<'_> {}
 
 impl fmt::Debug for EncodeWide<'_> {
