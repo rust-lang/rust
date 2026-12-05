@@ -1637,10 +1637,16 @@ where
                     } else {
                         // Since there is no generic parameter, we can just drop the environment
                         // to prevent query cycle.
-                        let typing_env = TypingEnv::fully_monomorphized_no_rigid_aliases();
-                        let args = alias_const.args;
+                        //
+                        // The args were normalized in the env we are dropping, so aliases which
+                        // were rigid there may be normalizable now.
+                        let (typing_env, args) =
+                            TypingEnv::fully_monomorphized_invalidating_rigid_aliases(
+                                cx,
+                                alias_const.args,
+                            );
 
-                        Ok((typing_env, args))
+                        Ok((typing_env, args.skip_normalization()))
                     }
                 }
             };
