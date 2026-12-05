@@ -219,10 +219,11 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for TransformTy<'tcx> {
                 }
             }
 
-            ty::Alias(..) => self.fold_ty(self.tcx.normalize_erasing_regions(
-                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
-                Unnormalized::new_wip(t),
-            )),
+            ty::Alias(..) => {
+                let ty::PseudoCanonicalInput { typing_env, value: t } =
+                    ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(self.tcx, t);
+                self.fold_ty(self.tcx.normalize_erasing_regions(typing_env, t))
+            }
 
             ty::Bound(..) | ty::Error(..) | ty::Infer(..) | ty::Param(..) | ty::Placeholder(..) => {
                 bug!("fold_ty: unexpected `{:?}`", t.kind());
@@ -272,10 +273,12 @@ fn trait_object_ty<'tcx>(tcx: TyCtxt<'tcx>, poly_trait_ref: ty::PolyTraitRef<'tc
                         };
                         let projection_term =
                             ty::AliasTerm::new_from_args(tcx, kind, super_trait_ref.args);
-                        let term = tcx.normalize_erasing_regions(
-                            ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
-                            Unnormalized::new_wip(projection_term.to_term(tcx, ty::IsRigid::No)),
-                        );
+                        let ty::PseudoCanonicalInput { typing_env, value: term } =
+                            ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(
+                                tcx,
+                                projection_term.to_term(tcx, ty::IsRigid::No),
+                            );
+                        let term = tcx.normalize_erasing_regions(typing_env, term);
                         ty::ExistentialPredicate::Projection(
                             ty::ExistentialProjection::erase_self_ty(
                                 tcx,
@@ -730,10 +733,12 @@ fn transform_provided_method<'tcx>(
         return None;
     }
     let trait_id = tcx.parent(method_id);
-    let trait_ref = tcx.normalize_erasing_regions(
-        ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
-        Unnormalized::new_wip(TraitRef::from_assoc(tcx, trait_id, instance.args)),
-    );
+    let ty::PseudoCanonicalInput { typing_env, value: trait_ref } =
+        ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(
+            tcx,
+            TraitRef::from_assoc(tcx, trait_id, instance.args),
+        );
+    let trait_ref = tcx.normalize_erasing_regions(typing_env, trait_ref);
     let self_ty = trait_object_ty(tcx, ty::Binder::dummy(trait_ref));
     instance.def = ty::InstanceKind::Virtual(method_id, 0);
     let abstract_args = tcx.mk_args_trait(self_ty, trait_ref.args.into_iter().skip(1));
