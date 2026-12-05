@@ -680,6 +680,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         span: Span,
         code: traits::ObligationCauseCode<'tcx>,
     ) {
+        // Terms that are trivially well-formed (e.g. primitives, type parameters, or
+        // integer/float inference variables) are immediately accepted by both trait
+        // solvers anyway, so avoid allocating and queuing an obligation for them.
+        if term.is_trivially_wf(self.tcx) {
+            return;
+        }
         // WF obligations never themselves fail, so no real need to give a detailed cause:
         let cause = self.cause(span, code);
         self.register_predicate(traits::Obligation::new(
