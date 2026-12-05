@@ -879,15 +879,16 @@ fn replace_param_and_infer_args_with_placeholder<'tcx>(
 /// used during analysis.
 pub fn impossible_clauses<'tcx>(tcx: TyCtxt<'tcx>, clauses: Vec<ty::Clause<'tcx>>) -> bool {
     debug!("impossible_clauses(clauses={:?})", clauses);
+    let ty::PseudoCanonicalInput { typing_env, value: clauses } =
+        ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(tcx, clauses);
     let (infcx, param_env) = tcx
         .infer_ctxt()
         .with_next_trait_solver(true)
         .enable_next_solver_overflow_fcw(false)
-        .build_with_typing_env(ty::TypingEnv::fully_monomorphized_no_rigid_aliases());
+        .build_with_typing_env(typing_env);
 
     let ocx = ObligationCtxt::new(&infcx);
-    let clauses =
-        ocx.normalize(&ObligationCause::dummy(), param_env, Unnormalized::new_wip(clauses));
+    let clauses = ocx.normalize(&ObligationCause::dummy(), param_env, clauses);
     for clause in clauses {
         let obligation = Obligation::new(tcx, ObligationCause::dummy(), param_env, clause);
         ocx.register_obligation(obligation);

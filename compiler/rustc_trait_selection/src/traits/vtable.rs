@@ -263,18 +263,15 @@ fn vtable_entries<'tcx>(
 
                     // The method may have some early-bound lifetimes; add regions for those.
                     // FIXME: Is this normalize needed?
-                    let args = tcx.normalize_erasing_regions(
-                        ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
-                        Unnormalized::new_wip(GenericArgs::for_item(tcx, def_id, |param, _| {
-                            match param.kind {
-                                GenericParamDefKind::Lifetime => tcx.lifetimes.re_erased.into(),
-                                GenericParamDefKind::Type { .. }
-                                | GenericParamDefKind::Const { .. } => {
-                                    trait_ref.args[param.index as usize]
-                                }
-                            }
-                        })),
-                    );
+                    let args = GenericArgs::for_item(tcx, def_id, |param, _| match param.kind {
+                        GenericParamDefKind::Lifetime => tcx.lifetimes.re_erased.into(),
+                        GenericParamDefKind::Type { .. } | GenericParamDefKind::Const { .. } => {
+                            trait_ref.args[param.index as usize]
+                        }
+                    });
+                    let ty::PseudoCanonicalInput { typing_env, value: args } =
+                        ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(tcx, args);
+                    let args = tcx.normalize_erasing_regions(typing_env, args);
 
                     // It's possible that the method relies on where-clauses that
                     // do not hold for this particular set of type parameters.
@@ -286,11 +283,7 @@ fn vtable_entries<'tcx>(
                     }
 
                     let instance = ty::Instance::expect_resolve_for_vtable(
-                        tcx,
-                        ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
-                        def_id,
-                        args,
-                        DUMMY_SP,
+                        tcx, typing_env, def_id, args, DUMMY_SP,
                     );
 
                     VtblEntry::Method(instance)
