@@ -415,7 +415,19 @@ where
                 span_bug!(self.cur_span(), "PhantomDeref encountered after borrowck")
             }
             UnwrapUnsafeBinder(target) => base.transmute(self.layout_of(target)?, self)?,
-            Field(field, _) => self.project_field(base, field)?,
+            Field(field, _) => {
+                let layout = base.layout();
+                if let ty::Coroutine(..) = layout.ty.kind()
+                    && let abi::Variants::Multiple { tag_field, .. } = layout.variants
+                {
+                    assert!(
+                        field < tag_field,
+                        "outer coroutine field projection {field:?} aliases discriminant \
+                         {tag_field:?} on {base:?} (missing downcast to UNRESUMED)",
+                    );
+                }
+                self.project_field(base, field)?
+            }
             Downcast(_, variant) => self.project_downcast(base, variant)?,
             Deref => self.deref_pointer(base)?.into(),
             Index(local) => {

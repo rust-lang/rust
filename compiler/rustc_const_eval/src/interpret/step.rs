@@ -5,7 +5,7 @@
 use std::iter;
 
 use either::Either;
-use rustc_abi::{FIRST_VARIANT, FieldIdx};
+use rustc_abi::{FIRST_VARIANT, FieldIdx, Variants};
 use rustc_data_structures::fx::FxHashSet;
 use rustc_index::IndexSlice;
 use rustc_middle::mir;
@@ -313,6 +313,17 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             mir::AggregateKind::Adt(_, variant_index, _, _, active_field_index) => {
                 let variant_dest = self.project_downcast(dest, variant_index)?;
                 (variant_index, variant_dest, active_field_index)
+            }
+            mir::AggregateKind::Coroutine(..) => {
+                if let Variants::Multiple { tag_field, .. } = dest.layout.variants {
+                    assert!(
+                        operands.len() <= tag_field.as_usize(),
+                        "cannot initialize {} coroutine upvars into outer layout with \
+                         tag_field {tag_field:?} (missing downcast to UNRESUMED)",
+                        operands.len(),
+                    );
+                }
+                (FIRST_VARIANT, dest.clone(), None)
             }
             mir::AggregateKind::RawPtr(..) => {
                 // Pointers don't have "fields" in the normal sense, so the

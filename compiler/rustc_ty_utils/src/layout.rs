@@ -4,8 +4,8 @@ use rustc_abi::Integer::{I8, I32};
 use rustc_abi::Primitive::{self, Float, Int, Pointer};
 use rustc_abi::{
     self as abi, AddressSpace, BackendRepr, FIRST_VARIANT, FieldIdx, FieldsShape, HasDataLayout,
-    Layout, LayoutCalculatorError, LayoutData, Niche, NicheOptimizations, ReprOptions, Scalar,
-    Size, StructKind, TagEncoding, VariantIdx, Variants, WrappingRange,
+    Layout, LayoutCalculatorError, LayoutData, Niche, NicheOptimizations, PackCoroutineLayout,
+    ReprOptions, Scalar, Size, StructKind, TagEncoding, VariantIdx, Variants, WrappingRange,
 };
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
@@ -575,18 +575,21 @@ fn layout_of_uncached<'tcx>(
                 })
                 .try_collect::<IndexVec<_, _>>()?;
 
-            let prefix_layouts = args
-                .as_coroutine()
-                .upvar_tys()
-                .iter()
-                .map(|ty| cx.layout_of(ty))
-                .try_collect::<IndexVec<_, _>>()?;
+            let upvar_layouts = match info.pack {
+                PackCoroutineLayout::Classic => args
+                    .as_coroutine()
+                    .upvar_tys()
+                    .iter()
+                    .map(|ty| cx.layout_of(ty))
+                    .try_collect::<IndexVec<_, _>>()?,
+                PackCoroutineLayout::CapturesOnly => IndexVec::new(),
+            };
 
             let layout = cx
                 .calc
                 .layout_of_coroutine(
                     &local_layouts,
-                    prefix_layouts,
+                    upvar_layouts,
                     &info.variant_fields,
                     &info.storage_conflicts,
                     |tag| TyAndLayout {
@@ -1044,30 +1047,39 @@ fn variant_info_for_coroutine<'tcx>(
         return (vec![], None);
     };
 
-    let coroutine = cx.tcx().coroutine_layout(def_id, args).unwrap();
-    let upvar_names = cx.tcx().closure_saved_names_of_captured_variables(def_id);
+    let tcx = cx.tcx();
+    let coroutine = tcx.coroutine_layout(def_id, args).unwrap();
 
     let mut upvars_size = Size::ZERO;
-    let upvar_fields: Vec<_> = args
-        .as_coroutine()
-        .upvar_tys()
-        .iter()
-        .zip_eq(upvar_names)
-        .enumerate()
-        .map(|(field_idx, (_, name))| {
-            let field_layout = layout.field(cx, field_idx);
-            let offset = layout.fields.offset(field_idx);
-            upvars_size = upvars_size.max(offset + field_layout.size);
-            FieldInfo {
-                kind: FieldKind::Upvar,
-                name: *name,
-                offset: offset.bytes(),
-                size: field_layout.size.bytes(),
-                align: field_layout.align.bytes(),
-                type_name: None,
-            }
-        })
-        .collect();
+    let (upvar_fields, upvar_locals) = match coroutine.pack {
+        PackCoroutineLayout::Classic => {
+            let upvar_names = tcx.closure_saved_names_of_captured_variables(def_id);
+            let upvar_fields: Vec<_> = args
+                .as_coroutine()
+                .upvar_tys()
+                .iter()
+                .zip_eq(upvar_names)
+                .enumerate()
+                .map(|(field_idx, (_, name))| {
+                    let field_layout = layout.field(cx, field_idx);
+                    let offset = layout.fields.offset(field_idx);
+                    upvars_size = upvars_size.max(offset + field_layout.size);
+                    FieldInfo {
+                        kind: FieldKind::Upvar,
+                        name: *name,
+                        offset: offset.bytes(),
+                        size: field_layout.size.bytes(),
+                        align: field_layout.align.bytes(),
+                        type_name: None,
+                    }
+                })
+                .collect();
+            (upvar_fields, &[][..])
+        }
+        PackCoroutineLayout::CapturesOnly => {
+            (Vec::new(), coroutine.variant_fields[VariantIdx::ZERO].raw.as_slice())
+        }
+    };
 
     let mut variant_infos: Vec<_> = coroutine
         .variant_fields
@@ -1084,8 +1096,13 @@ fn variant_info_for_coroutine<'tcx>(
                     let offset = variant_layout.fields.offset(field_idx);
                     // The struct is as large as the last field's end
                     variant_size = variant_size.max(offset + field_layout.size);
+                    let kind = if upvar_locals.contains(local) {
+                        FieldKind::Upvar
+                    } else {
+                        FieldKind::CoroutineLocal
+                    };
                     FieldInfo {
-                        kind: FieldKind::CoroutineLocal,
+                        kind,
                         name: field_name.unwrap_or_else(|| {
                             Symbol::intern(&format!(".coroutine_field{}", local.as_usize()))
                         }),

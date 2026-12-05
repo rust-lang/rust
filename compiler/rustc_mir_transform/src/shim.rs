@@ -1,6 +1,6 @@
 use std::{assert_matches, fmt, iter};
 
-use rustc_abi::{ExternAbi, FIRST_VARIANT, FieldIdx, VariantIdx};
+use rustc_abi::{ExternAbi, FIRST_VARIANT, FieldIdx, PackCoroutineLayout, VariantIdx};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::thin_vec::{ThinVec, thin_vec};
 use rustc_hir as hir;
@@ -748,7 +748,12 @@ impl<'tcx> CloneShimBuilder<'tcx> {
         let unwind = self.block(thin_vec![], TerminatorKind::UnwindResume, true);
         // This will get overwritten with a switch once we know the target blocks
         let switch = self.block(thin_vec![], TerminatorKind::Unreachable, false);
-        let unwind = self.clone_fields(dest, src, switch, unwind, args.upvar_tys());
+        let layout = self.tcx.coroutine_layout(coroutine_def_id, args.args).unwrap();
+        let outer_upvars = match layout.pack {
+            PackCoroutineLayout::Classic => args.upvar_tys(),
+            PackCoroutineLayout::CapturesOnly => ty::List::empty(),
+        };
+        let unwind = self.clone_fields(dest, src, switch, unwind, outer_upvars);
         let target = self.block(thin_vec![], TerminatorKind::Return, false);
         let unreachable = self.block(thin_vec![], TerminatorKind::Unreachable, false);
         let mut cases = Vec::with_capacity(args.state_tys(coroutine_def_id, self.tcx).count());

@@ -62,7 +62,7 @@ use drop::{
 };
 pub(super) use layout::mir_coroutine_witnesses;
 use layout::{CoroutineSavedLocals, compute_layout, locals_live_across_suspend_points};
-use rustc_abi::{FieldIdx, VariantIdx};
+use rustc_abi::{FieldIdx, PackCoroutineLayout, VariantIdx};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::thin_vec::{ThinVec, thin_vec};
 use rustc_hir::{self as hir, CoroutineDesugaring, CoroutineKind};
@@ -1092,10 +1092,12 @@ impl<'tcx> crate::MirPass<'tcx> for StateTransform {
         let coroutine_kind = body.coroutine_kind().unwrap();
 
         // Get the discriminant type and args which typeck computed
-        let ty::Coroutine(_, args) = coroutine_ty.kind() else {
+        let &ty::Coroutine(def_id, args) = coroutine_ty.kind() else {
             tcx.dcx().span_bug(body.span, format!("unexpected coroutine type {coroutine_ty}"));
         };
-        let discr_ty = args.as_coroutine().discr_ty(tcx);
+        let coroutine_args = args.as_coroutine();
+        let discr_ty = coroutine_args.discr_ty(tcx);
+        let upvar_tys = coroutine_args.upvar_tys();
 
         let new_ret_ty = match coroutine_kind {
             CoroutineKind::Desugared(CoroutineDesugaring::Async, _) => {
@@ -1150,10 +1152,19 @@ impl<'tcx> crate::MirPass<'tcx> for StateTransform {
             vis.visit_body(body);
         }
 
+        // AsyncDropGlue shims and async_drop_in_place bodies run or share proxy Classic layout,
+        // so pin them to Classic without TARGET_MODIFIER.
+        let pack = if tcx.is_async_drop_in_place_coroutine(def_id) {
+            PackCoroutineLayout::Classic
+        } else {
+            tcx.sess.opts.unstable_opts.pack_coroutine_layout
+        };
+
         // Extract locals which are live across suspension point into `layout`
         // `remap` gives a mapping from local indices onto coroutine struct indices
         // `storage_liveness` tells us which locals have live storage at suspension points
-        let (remap, layout, storage_liveness) = compute_layout(liveness_info, body);
+        let (remap, layout, storage_liveness) =
+            compute_layout(tcx, def_id, liveness_info, body, upvar_tys, pack);
 
         let can_return = can_return(tcx, body, body.typing_env(tcx));
 

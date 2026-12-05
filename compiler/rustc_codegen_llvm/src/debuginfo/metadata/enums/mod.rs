@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use rustc_abi::{FieldIdx, TagEncoding, VariantIdx, Variants};
+use rustc_abi::{FieldIdx, PackCoroutineLayout, TagEncoding, VariantIdx, Variants};
 use rustc_codegen_ssa::debuginfo::type_names::{compute_debuginfo_type_name, cpp_like_debuginfo};
 use rustc_codegen_ssa::debuginfo::{tag_base_type, wants_c_like_enum_debuginfo};
 use rustc_codegen_ssa::traits::MiscCodegenMethods;
@@ -323,7 +323,7 @@ fn build_coroutine_variant_struct_type_di_node<'ll, 'tcx>(
         ),
         |cx, variant_struct_type_di_node| {
             // Fields that just belong to this variant/state
-            let state_specific_fields: SmallVec<_> = (0..variant_layout.fields.count())
+            let mut fields: SmallVec<_> = (0..variant_layout.fields.count())
                 .map(|field_index| {
                     let coroutine_saved_local = coroutine_layout.variant_fields[variant_index]
                         [FieldIdx::from_usize(field_index)];
@@ -349,27 +349,30 @@ fn build_coroutine_variant_struct_type_di_node<'ll, 'tcx>(
                 })
                 .collect();
 
-            // Fields that are common to all states
-            let common_fields: SmallVec<_> = coroutine_args
-                .upvar_tys()
-                .iter()
-                .zip(common_upvar_names)
-                .enumerate()
-                .map(|(index, (upvar_ty, upvar_name))| {
-                    build_field_di_node(
-                        cx,
-                        variant_struct_type_di_node,
-                        upvar_name.as_str(),
-                        cx.layout_of(upvar_ty),
-                        coroutine_type_and_layout.fields.offset(index),
-                        DIFlags::FlagZero,
-                        type_di_node(cx, upvar_ty),
-                        None,
-                    )
-                })
-                .collect();
+            // Fields that are common to all states live in the outer layout only in Classic mode.
+            match coroutine_layout.pack {
+                PackCoroutineLayout::Classic => {
+                    fields.extend(
+                        coroutine_args.upvar_tys().iter().zip(common_upvar_names).enumerate().map(
+                            |(index, (upvar_ty, upvar_name))| {
+                                build_field_di_node(
+                                    cx,
+                                    variant_struct_type_di_node,
+                                    upvar_name.as_str(),
+                                    cx.layout_of(upvar_ty),
+                                    coroutine_type_and_layout.fields.offset(index),
+                                    DIFlags::FlagZero,
+                                    type_di_node(cx, upvar_ty),
+                                    None,
+                                )
+                            },
+                        ),
+                    );
+                }
+                PackCoroutineLayout::CapturesOnly => {}
+            }
 
-            state_specific_fields.into_iter().chain(common_fields).collect()
+            fields
         },
         |cx| build_generic_type_param_di_nodes(cx, coroutine_type_and_layout.ty),
     )

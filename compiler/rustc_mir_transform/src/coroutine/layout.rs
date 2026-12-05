@@ -22,6 +22,7 @@
 
 use std::ops;
 
+use either::Either;
 use itertools::izip;
 use rustc_abi::{FieldIdx, PackCoroutineLayout, VariantIdx};
 use rustc_attr_ir::find_attr;
@@ -338,10 +339,14 @@ impl StorageConflictVisitor<'_> {
     }
 }
 
-#[tracing::instrument(level = "trace", skip(liveness, body))]
+#[tracing::instrument(level = "trace", skip(tcx, liveness, body))]
 pub(super) fn compute_layout<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    def_id: DefId,
     liveness: LivenessInfo,
     body: &Body<'tcx>,
+    upvar_tys: &[Ty<'tcx>],
+    pack: PackCoroutineLayout,
 ) -> (
     IndexVec<Local, Option<(Ty<'tcx>, VariantIdx, FieldIdx)>>,
     CoroutineLayout<'tcx>,
@@ -427,6 +432,35 @@ pub(super) fn compute_layout<'tcx>(
         }
         variant_source_info.push(source_info_at_suspension_point);
     }
+    match pack {
+        PackCoroutineLayout::Classic => {}
+        PackCoroutineLayout::CapturesOnly if upvar_tys.is_empty() => {}
+        PackCoroutineLayout::CapturesOnly => {
+            let child_names = tcx.closure_saved_names_of_captured_variables(def_id);
+            let mut upvar_names = if matches!(
+                tcx.def_kind(body.source.def_id()),
+                hir::def::DefKind::SyntheticCoroutineBody
+            ) {
+                let parent_names =
+                    tcx.closure_saved_names_of_captured_variables(tcx.parent(def_id));
+                let num_args = upvar_tys.len().saturating_sub(parent_names.len());
+                Either::Left(child_names.iter().take(num_args).chain(parent_names))
+            } else {
+                Either::Right(child_names.iter())
+            };
+            variant_fields[VariantIdx::ZERO] = upvar_tys
+                .iter()
+                .map(|&ty| {
+                    tys.push(CoroutineSavedTy {
+                        ty,
+                        source_info: SourceInfo::outermost(body.span),
+                        ignore_for_traits: false,
+                        debuginfo_name: upvar_names.next().copied(),
+                    })
+                })
+                .collect();
+        }
+    }
     debug!(?variant_fields);
     debug!(?storage_conflicts);
 
@@ -446,8 +480,7 @@ pub(super) fn compute_layout<'tcx>(
         variant_fields,
         variant_source_info,
         storage_conflicts,
-        // FIXME(-Zpack-coroutine-layout): Stop ignoring the flag here.
-        pack: PackCoroutineLayout::Classic,
+        pack,
     };
     debug!(?remap);
     debug!(?layout);
@@ -482,7 +515,14 @@ pub(crate) fn mir_coroutine_witnesses<'tcx>(
     // Extract locals which are live across suspension point into `layout`
     // `remap` gives a mapping from local indices onto coroutine struct indices
     // `storage_liveness` tells us which locals have live storage at suspension points
-    let (_, coroutine_layout, _) = compute_layout(liveness_info, body);
+    let (_, coroutine_layout, _) = compute_layout(
+        tcx,
+        def_id.to_def_id(),
+        liveness_info,
+        body,
+        &[],
+        PackCoroutineLayout::Classic,
+    );
 
     check_suspend_tys(tcx, &coroutine_layout, body);
     check_field_tys_sized(tcx, &coroutine_layout, def_id);
