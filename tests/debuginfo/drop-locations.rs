@@ -1,5 +1,3 @@
-//@ ignore-android
-
 // FIXME: stepping with "next" in a debugger skips past end-of-scope drops
 //@ ignore-test (broken, see #128971)
 
