@@ -3,6 +3,8 @@
 
 #![crate_type = "lib"]
 
+// CHECK: define void
+
 extern "C" {
     // CHECK: Function Attrs:{{.*}}nounwind
     // CHECK-NEXT: declare{{.*}}void @extern_fn
