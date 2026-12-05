@@ -47,7 +47,8 @@ mod rustc {
         {
             let Self { src, dst, assume, context } = self;
 
-            let layout_cx = LayoutCx::new(context, TypingEnv::fully_monomorphized());
+            let layout_cx =
+                LayoutCx::new(context, TypingEnv::fully_monomorphized_no_rigid_aliases());
 
             // Convert `src` and `dst` from their rustc representations, to `Tree`-based
             // representations.

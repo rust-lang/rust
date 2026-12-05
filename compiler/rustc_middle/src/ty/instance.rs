@@ -823,7 +823,7 @@ impl<'tcx> Instance<'tcx> {
         let args = tcx.mk_args(&[ty.into()]);
         Instance::expect_resolve(
             tcx,
-            ty::TypingEnv::fully_monomorphized(),
+            ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
             def_id,
             args,
             ty.ty_adt_def().and_then(|adt| tcx.hir_span_if_local(adt.did())).unwrap_or(DUMMY_SP),
@@ -835,7 +835,7 @@ impl<'tcx> Instance<'tcx> {
         let args = tcx.mk_args(&[ty.into()]);
         Instance::expect_resolve(
             tcx,
-            ty::TypingEnv::fully_monomorphized(),
+            ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
             def_id,
             args,
             ty.ty_adt_def().and_then(|adt| tcx.hir_span_if_local(adt.did())).unwrap_or(DUMMY_SP),
@@ -848,7 +848,13 @@ impl<'tcx> Instance<'tcx> {
         ty: Ty<'tcx>,
     ) -> ty::Instance<'tcx> {
         let args = tcx.mk_args(&[ty.into()]);
-        Instance::expect_resolve(tcx, ty::TypingEnv::fully_monomorphized(), def_id, args, DUMMY_SP)
+        Instance::expect_resolve(
+            tcx,
+            ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
+            def_id,
+            args,
+            DUMMY_SP,
+        )
     }
 
     #[instrument(level = "debug", skip(tcx), ret)]

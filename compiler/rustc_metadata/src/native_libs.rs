@@ -216,7 +216,9 @@ impl<'tcx> Collector<'tcx> {
             .map(|ty| {
                 let layout = self
                     .tcx
-                    .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(ty))
+                    .layout_of(
+                        ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(ty),
+                    )
                     .expect("layout")
                     .layout;
                 // In both stdcall and fastcall, we always round up the argument size to the
@@ -326,7 +328,9 @@ impl<'tcx> Collector<'tcx> {
             DllImportSymbolType::Static | DllImportSymbolType::ThreadLocal => {
                 let ty = self.tcx.type_of(item).instantiate_identity().skip_norm_wip();
                 self.tcx
-                    .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(ty))
+                    .layout_of(
+                        ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(ty),
+                    )
                     .ok()
                     .map(|layout| layout.size)
                     .unwrap_or_else(|| bug!("Non-function symbols must have a size"))
