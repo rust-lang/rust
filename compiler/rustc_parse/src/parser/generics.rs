@@ -332,15 +332,7 @@ impl<'a> Parser<'a> {
         } else {
             (ThinVec::new(), self.prev_token.span.shrink_to_hi())
         };
-        Ok(ast::Generics {
-            params,
-            where_clause: WhereClause {
-                has_where_token: false,
-                predicates: ThinVec::new(),
-                span: self.prev_token.span.shrink_to_hi(),
-            },
-            span,
-        })
+        Ok(ast::Generics { params, where_clause: self.mk_empty_where_clause(), span })
     }
 
     /// Parses an experimental fn contract
@@ -399,6 +391,10 @@ impl<'a> Parser<'a> {
         self.parse_where_clause_common(None).map(|(clause, _)| clause)
     }
 
+    pub(super) fn mk_empty_where_clause(&self) -> WhereClause {
+        WhereClause { span: self.prev_token.span.shrink_to_hi(), ..Default::default() }
+    }
+
     pub(super) fn parse_struct_where_clause(
         &mut self,
         struct_name: Ident,
@@ -412,14 +408,7 @@ impl<'a> Parser<'a> {
         struct_: Option<(Ident, Span)>,
     ) -> PResult<'a, (WhereClause, Option<ThinVec<ast::FieldDef>>)> {
         if !self.eat_keyword(exp!(Where)) {
-            return Ok((
-                WhereClause {
-                    has_where_token: false,
-                    predicates: ThinVec::new(),
-                    span: self.prev_token.span.shrink_to_hi(),
-                },
-                None,
-            ));
+            return Ok((self.mk_empty_where_clause(), None));
         }
 
         if self.eat_noexpect(&token::Colon) {
@@ -514,19 +503,21 @@ impl<'a> Parser<'a> {
                 });
                 Ok((predicate, Trailing::No, UsePreAttrPos::No))
             })?;
-            match predicate {
-                Some(predicate) => predicates.push(predicate),
-                None => break,
+
+            let has_parsed_pred = predicate.is_some();
+            if let Some(pred) = predicate {
+                predicates.push(pred);
             }
 
-            let prev_token = self.prev_token.span;
-            let ate_comma = self.eat(exp!(Comma));
+            let pred_hi = self.prev_token.span;
+            let ate_comma = has_parsed_pred && self.eat(exp!(Comma));
 
             if self.eat_keyword_noexpect(kw::Where) {
                 self.dcx().emit_err(MultipleWhereClauses {
-                    span: self.token.span,
-                    previous: pred_lo,
-                    between: prev_token.shrink_to_hi().to(self.prev_token.span),
+                    span: self.prev_token.span,
+                    previous: where_sp,
+                    between: has_parsed_pred
+                        .then(|| pred_hi.shrink_to_hi().to(self.prev_token.span)),
                 });
             } else if !ate_comma {
                 break;
