@@ -150,14 +150,18 @@ mod attr_impl {
     rustc_data_structures::external_bitflags_debug! { ArgAttribute }
 }
 
-/// Sometimes an ABI requires small integers to be extended to a full or partial register. This enum
-/// defines if this extension should be zero-extension or sign-extension when necessary. When it is
-/// not necessary to extend the argument, this enum is ignored.
+/// Sometimes an ABI requires small integers to be extended to a full or partial register. This
+/// struct defines if this extension should be zero-extension or sign-extension when necessary.
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, StableHash)]
-pub enum ArgExtension {
-    None,
-    Zext,
-    Sext,
+pub struct ArgExtension {
+    /// Whether to sign or zero extend.
+    pub is_signed: bool,
+    /// Whether the receiver should assume that the incoming value is extended. If false, the
+    /// value is only extended by the sender, without an assumption on the receiver side. This is
+    /// used for backwards-compatibility with old Clang versions on x86, which failed to guarantee
+    /// sender-side extension (<https://github.com/llvm/llvm-project/issues/12579>).
+    /// Currently only supported for arguments.
+    pub with_assumption: bool,
 }
 
 /// A compact representation of LLVM attributes (at least those relevant for this module)
@@ -165,7 +169,7 @@ pub enum ArgExtension {
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, StableHash)]
 pub struct ArgAttributes {
     pub regular: ArgAttribute,
-    pub arg_ext: ArgExtension,
+    pub arg_ext: Option<ArgExtension>,
     /// If the pointer is not null, the minimum dereferenceable size of the pointee, at the time of
     /// function entry (for arguments) or function return (for return values).
     pub pointee_size: Size,
@@ -177,7 +181,7 @@ impl ArgAttributes {
     pub fn new() -> Self {
         ArgAttributes {
             regular: ArgAttribute::default(),
-            arg_ext: ArgExtension::None,
+            arg_ext: None,
             pointee_size: Size::ZERO,
             pointee_align: None,
         }
@@ -185,12 +189,12 @@ impl ArgAttributes {
 
     pub fn ext(&mut self, ext: ArgExtension) -> &mut Self {
         assert!(
-            self.arg_ext == ArgExtension::None || self.arg_ext == ext,
+            self.arg_ext.is_none() || self.arg_ext == Some(ext),
             "cannot set {:?} when {:?} is already set",
             ext,
             self.arg_ext
         );
-        self.arg_ext = ext;
+        self.arg_ext = Some(ext);
         self
     }
 
@@ -224,12 +228,7 @@ impl ArgAttributes {
 
 impl From<ArgAttribute> for ArgAttributes {
     fn from(value: ArgAttribute) -> Self {
-        Self {
-            regular: value,
-            arg_ext: ArgExtension::None,
-            pointee_size: Size::ZERO,
-            pointee_align: None,
-        }
+        Self { regular: value, arg_ext: None, pointee_size: Size::ZERO, pointee_align: None }
     }
 }
 
@@ -556,26 +555,30 @@ impl<'a, Ty> ArgAbi<'a, Ty> {
         }
     }
 
-    pub fn extend_integer_width_to(&mut self, bits: u64) {
+    fn extend_integer_width_to_impl(&mut self, bits: u64, with_assumption: bool) {
         if let BackendRepr::Scalar(scalar) = self.layout.backend_repr
             && let PassMode::Direct(ref mut attrs) = self.mode
         {
             match scalar.primitive() {
                 Primitive::Int(i, signed) => {
                     if i.size().bits() < bits {
-                        if signed {
-                            attrs.ext(ArgExtension::Sext);
-                        } else {
-                            attrs.ext(ArgExtension::Zext);
-                        }
+                        attrs.ext(ArgExtension { is_signed: signed, with_assumption });
                     }
                 }
                 Primitive::Bool => {
-                    attrs.ext(ArgExtension::Zext);
+                    attrs.ext(ArgExtension { is_signed: false, with_assumption });
                 }
                 Primitive::Float(..) | Primitive::Pointer(..) => {}
             }
         }
+    }
+
+    pub fn extend_integer_width_to(&mut self, bits: u64) {
+        self.extend_integer_width_to_impl(bits, true);
+    }
+
+    pub fn extend_integer_width_to_without_assuming_extension(&mut self, bits: u64) {
+        self.extend_integer_width_to_impl(bits, false);
     }
 
     pub fn cast_to<T: Into<CastTarget>>(&mut self, target: T) {
@@ -869,7 +872,7 @@ impl<'a, Ty> FnAbi<'a, Ty> {
             // Always extend `bool` in the Rust ABI
             let extend_bool = |attrs: &mut ArgAttributes, scalar: Scalar| {
                 if scalar.is_bool() {
-                    attrs.ext(ArgExtension::Zext);
+                    attrs.ext(ArgExtension { is_signed: false, with_assumption: true });
                 }
             };
 
