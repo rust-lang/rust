@@ -145,6 +145,11 @@ jobs:
       - name: ensure the channel matches the target branch
         run: src/ci/scripts/verify-channel.sh
 
+      # Disable spotlight indexing
+      - name: Turn off Spotlight indexing
+        if: runner.os == 'macOS'
+        run: sudo mdutil -a -i off || true
+
       - name: collect CPU statistics
         run: src/ci/scripts/collect-cpu-stats.sh
 
