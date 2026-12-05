@@ -33,6 +33,24 @@ use std::process::ExitCode;
 // for an example of how to do so.
 rustc_driver::override_c_allocator_in_binary!();
 
+/// Default options for the bundled jemalloc (see `opt.*` in jemalloc(3)). jemalloc reads the
+/// `malloc_conf` symbol at startup; the `MALLOC_CONF` environment variable still overrides it.
+/// (`MALLOC_CONF=confirm_conf:true` makes jemalloc print the options it picked up.)
+///
+/// Linux only: that is where jemalloc replaces the system allocator under its unprefixed name,
+/// so this symbol is the one it reads.
+#[cfg(all(feature = "jemalloc", target_os = "linux"))]
+mod jemalloc_conf {
+    #[repr(transparent)]
+    pub(super) struct Conf(*const std::ffi::c_char);
+    // SAFETY: the pointer refers to an immutable, `'static`, NUL-terminated string.
+    unsafe impl Sync for Conf {}
+
+    #[used]
+    #[unsafe(export_name = "malloc_conf")]
+    pub(super) static MALLOC_CONF: Conf = Conf(c"tcache_gc_incr_bytes:262144".as_ptr());
+}
+
 fn main() -> ExitCode {
     rustc_driver::main()
 }

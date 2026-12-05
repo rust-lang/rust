@@ -13,7 +13,7 @@ use crate::infer::canonical::{
     QueryRegionConstraints,
 };
 use crate::infer::{InferCtxt, InferOk};
-use crate::traits::ObligationCause;
+use crate::traits::{ObligationCause, ObligationCtxt};
 
 pub mod ascribe_user_type;
 pub mod custom;
@@ -23,7 +23,7 @@ pub mod prove_predicate;
 
 pub use rustc_middle::traits::query::type_op::*;
 
-use self::custom::scrape_region_constraints;
+use self::custom::scrape_region_constraints_lazy_ocx;
 
 /// "Type ops" are used in NLL to perform some particular action and
 /// extract out the resulting region constraints (or an error if it
@@ -154,7 +154,7 @@ where
         // instead of an actual hidden type. In that case we don't register a hidden type but just
         // equate the lifetimes. Thus we need to scrape the region constraints even though we're
         // also manually collecting region constraints via `region_constraints`.
-        let (mut output, _) = scrape_region_constraints::<_, _, ScrubbedTraitError<'_>>(
+        let (mut output, _) = scrape_region_constraints_lazy_ocx::<_, _, ScrubbedTraitError<'_>>(
             infcx,
             root_def_id,
             "fully_perform",
@@ -164,7 +164,11 @@ where
                     Q::fully_perform_into(self, infcx, &mut region_constraints, span)?;
                 error_info = ei;
 
-                ocx.register_obligations(obligations);
+                // The query already did the work; most of the time nothing is left to
+                // prove here, and then we don't need an `ObligationCtxt` at all.
+                if !obligations.is_empty() {
+                    ocx.insert(ObligationCtxt::new_raw(infcx)).register_obligations(obligations);
+                }
                 Ok(output)
             },
         )?;

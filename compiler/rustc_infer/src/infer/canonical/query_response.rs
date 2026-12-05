@@ -632,6 +632,12 @@ pub fn make_query_region_constraints<'tcx>(
 
     debug!(?constraints);
 
+    // Most type ops produce no region constraints at all; don't set up the
+    // iterator chain and the `collect` below for them.
+    if constraints.is_empty() && type_outlives_constraints.is_empty() {
+        return QueryRegionConstraints { constraints: Vec::new(), assumptions };
+    }
+
     let constraints: Vec<QueryRegionConstraint<'tcx>> = constraints
         .iter()
         .map(|(c, origin)| match c.kind {

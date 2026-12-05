@@ -83,12 +83,14 @@ pub(super) fn simplify_cfg<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
     if body.basic_blocks.len() == 1 {
         body.basic_blocks.as_mut_preserves_cfg()[START_BLOCK].strip_nops();
     } else {
-        if CfgSimplifier::new(tcx, body).simplify() {
+        let (changed, reachable) = CfgSimplifier::new(tcx, body).simplify();
+        if changed {
             // `simplify` returns that it changed something. We must invalidate the CFG caches as they
             // are not consistent with the modified CFG any more.
             body.basic_blocks.invalidate_cfg_cache();
         }
-        remove_dead_blocks(body);
+        debug_assert_eq!(reachable, traversal::reachable_as_bitset(body));
+        remove_dead_blocks_with_reachable(body, reachable);
     }
 
     // FIXME: Should probably be moved into some kind of pass manager
@@ -141,8 +143,11 @@ impl<'a, 'tcx> CfgSimplifier<'a, 'tcx> {
 
     /// Returns whether we actually simplified anything. In that case, the caller *must* invalidate
     /// the CFG caches of the MIR body.
+    ///
+    /// Also returns the set of blocks that are reachable in the simplified CFG, so that the caller
+    /// does not have to traverse the CFG again to find the blocks to remove.
     #[must_use]
-    fn simplify(mut self) -> bool {
+    fn simplify(mut self) -> (bool, DenseBitSet<BasicBlock>) {
         self.strip_nops();
 
         // Vec of the blocks that should be merged. We store the indices here, instead of the
@@ -206,7 +211,22 @@ impl<'a, 'tcx> CfgSimplifier<'a, 'tcx> {
             outer_changed = true;
         }
 
-        outer_changed
+        // `pred_count` only counts the edges that come from reachable blocks (see `new`), and each
+        // step above keeps it that way: when the last counted edge to a block is redirected or
+        // merged away, the block's count is set to zero and its own outgoing edges stop being
+        // counted (the count is "moved" to the block that took them over). No step makes a block
+        // with a remaining counted predecessor unreachable, because a path from the start block
+        // that went through a collapsed goto chain or a merged block still exists, through the
+        // edges that replaced them. So the reachable blocks are exactly those that still have
+        // predecessors.
+        let mut reachable = DenseBitSet::new_empty(self.pred_count.len());
+        for (bb, &count) in self.pred_count.iter_enumerated() {
+            if count != 0 {
+                reachable.insert(bb);
+            }
+        }
+
+        (outer_changed, reachable)
     }
 
     /// Replaces the terminator of a basic block with a dummy value.
@@ -367,13 +387,18 @@ pub(super) fn simplify_duplicate_switch_targets(terminator: &mut Terminator<'_>)
 }
 
 pub(super) fn remove_dead_blocks(body: &mut Body<'_>) {
+    let reachable = traversal::reachable_as_bitset(body);
+    remove_dead_blocks_with_reachable(body, reachable)
+}
+
+/// Like [`remove_dead_blocks`], for a caller that already knows which blocks are reachable.
+fn remove_dead_blocks_with_reachable(body: &mut Body<'_>, reachable: DenseBitSet<BasicBlock>) {
     let should_deduplicate_unreachable = |bbdata: &BasicBlockData<'_>| {
         // We need to prevent confusing cleanup and non-cleanup blocks. In practice, we
         // don't emit empty unreachable cleanup blocks, so this simple check suffices.
         bbdata.is_empty_unreachable() && !bbdata.is_cleanup
     };
 
-    let reachable = traversal::reachable_as_bitset(body);
     let empty_unreachable_blocks = body
         .basic_blocks
         .iter_enumerated()

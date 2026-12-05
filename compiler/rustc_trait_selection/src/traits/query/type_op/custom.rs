@@ -131,6 +131,26 @@ where
     Op: super::TypeOp<'tcx, Output = R>,
     E: FromSolverError<'tcx, NextSolverError<'tcx>> + FromSolverError<'tcx, OldSolverError<'tcx>>,
 {
+    scrape_region_constraints_lazy_ocx(infcx, root_def_id, name, span, |ocx| {
+        op(ocx.insert(ObligationCtxt::new_raw(infcx)))
+    })
+}
+
+/// Like [`scrape_region_constraints`], but `op` only creates an `ObligationCtxt` if it has
+/// obligations to register. If `op` leaves `None` behind, there is nothing left to prove and
+/// we don't evaluate an empty fulfillment context.
+pub(super) fn scrape_region_constraints_lazy_ocx<'a, 'tcx, Op, R, E>(
+    infcx: &'a InferCtxt<'tcx>,
+    root_def_id: LocalDefId,
+    name: &'static str,
+    span: Span,
+    op: impl FnOnce(&mut Option<ObligationCtxt<'a, 'tcx, E>>) -> Result<R, NoSolution>,
+) -> Result<(TypeOpOutput<'tcx, Op>, RegionConstraintData<'tcx>), ErrorGuaranteed>
+where
+    R: TypeFoldable<TyCtxt<'tcx>>,
+    Op: super::TypeOp<'tcx, Output = R>,
+    E: FromSolverError<'tcx, NextSolverError<'tcx>> + FromSolverError<'tcx, OldSolverError<'tcx>>,
+{
     // During NLL, we expect that nobody will register region
     // obligations **except** as part of a custom type op (and, at the
     // end of each custom type op, we scrape out the region
@@ -148,9 +168,12 @@ where
     );
 
     let value = infcx.commit_if_ok(|_| {
-        let ocx = ObligationCtxt::<E>::new_raw(infcx);
-        op(&ocx)
+        let mut ocx = None;
+        op(&mut ocx)
             .and_then(|v| {
+                // Without an `ObligationCtxt` there is nothing left to prove.
+                let Some(ocx) = ocx else { return Ok(v) };
+
                 // This is specifically to report non region-dependent errors.
                 // Those can happen, for example, for the `Move` trait, which checks
                 // trait bounds (not lifetime bounds) in borrowck. In general,

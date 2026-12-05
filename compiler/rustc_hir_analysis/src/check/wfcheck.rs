@@ -28,6 +28,7 @@ use rustc_lint_defs::builtin::{
 use rustc_macros::{Diagnostic, TypeFoldable, TypeVisitable};
 use rustc_middle::mir::interpret::ErrorHandled;
 use rustc_middle::traits::solve::NoSolution;
+use rustc_middle::ty::fast_reject::SimplifiedType;
 use rustc_middle::ty::print::with_no_trimmed_paths;
 use rustc_middle::ty::region_constraint::{And, LeafRegionConstraint, Or};
 use rustc_middle::ty::trait_def::TraitSpecializationKind;
@@ -1425,6 +1426,14 @@ fn check_impl<'tcx>(
                     }
                 }
 
+                // The clauses of a trait end with `Self: Trait`, so the obligations above ask for
+                // the trait clause of this very impl. Proving it only finds this impl again,
+                // unless something else gets in the way.
+                if impl_trait_clause_holds_trivially(tcx, item.owner_id.def_id) {
+                    let impl_trait_clause: ty::Predicate<'tcx> = trait_pred.upcast(tcx);
+                    obligations.retain(|obligation| obligation.predicate != impl_trait_clause);
+                }
+
                 debug!(?obligations);
                 wfcx.register_obligations(obligations);
             }
@@ -1446,6 +1455,98 @@ fn check_impl<'tcx>(
         check_where_clauses(wfcx, item.owner_id.def_id);
         Ok(())
     })
+}
+
+/// Whether the trait clause of an impl, `Self: Trait<...>` with the impl's own generic
+/// parameters, can be left out of the obligations of the impl's trait reference.
+///
+/// Proving that clause in the impl's own environment selects this impl and then proves its
+/// where-clauses from the environment they come from. That cannot fail or add constraints if
+/// - the trait is not a `#[marker]` trait, whose impls may overlap, and specialization is not
+///   enabled, so that no other impl applies (the caller has checked coherence),
+/// - the trait reference of the impl, as written, has no regions and no aliases, so matching
+///   it against the impl header does not constrain any region or have to normalize anything,
+///   and
+/// - every where-clause of the impl is a trait bound on one of its type parameters or gives
+///   the type of a const parameter, without regions or aliases, so that it is found among the
+///   caller bounds as is.
+fn impl_trait_clause_holds_trivially<'tcx>(tcx: TyCtxt<'tcx>, impl_def_id: LocalDefId) -> bool {
+    let trait_ref = tcx.impl_trait_ref(impl_def_id).instantiate_identity().skip_normalization();
+    if tcx.trait_def(trait_ref.def_id).is_marker {
+        return false;
+    }
+    let features = tcx.features();
+    if features.specialization() || features.min_specialization() {
+        return false;
+    }
+
+    let disallowed = TypeFlags::HAS_FREE_REGIONS
+        | TypeFlags::HAS_RE_ERASED
+        | TypeFlags::HAS_BOUND_VARS
+        | TypeFlags::HAS_ALIAS
+        | TypeFlags::HAS_INFER
+        | TypeFlags::HAS_PLACEHOLDER
+        | TypeFlags::HAS_ERROR;
+    if trait_ref.has_type_flags(disallowed) {
+        return false;
+    }
+
+    let clauses = tcx.clauses_of(impl_def_id);
+    clauses.parent.is_none()
+        && clauses.clauses.iter().all(|(clause, _)| {
+            !clause.has_type_flags(disallowed)
+                && match clause.kind().skip_binder() {
+                    ty::ClauseKind::Trait(pred) => {
+                        pred.polarity == ty::ClausePolarity::Positive
+                            && matches!(pred.self_ty().kind(), ty::Param(_))
+                    }
+                    ty::ClauseKind::ConstArgHasType(..) => true,
+                    _ => false,
+                }
+        })
+        && tcx.impl_super_outlives(impl_def_id).skip_binder().is_empty()
+}
+
+/// Whether the obligations that `check_where_clauses` registers for the where-clauses which the
+/// method `def_id` inherits from its impl or trait have already been proven by the check of
+/// that parent item.
+///
+/// These obligations depend only on the clause and on the environment they are proven in. If
+/// the method has the same `ParamEnv` as its parent, they are the very obligations that the
+/// parent registers for itself, and the parent proves them with implied bounds that are a
+/// subset of the method's (`assumed_wf_types` of a method starts with those of its parent).
+/// If the check of the parent failed, the method is checked in full, as before, so that it
+/// reports the same errors and is itself considered not well-formed.
+fn inherited_where_clauses_are_checked_by_parent<'tcx>(
+    wfcx: &WfCheckingCtxt<'_, 'tcx>,
+    def_id: LocalDefId,
+) -> bool {
+    let tcx = wfcx.tcx();
+    if wfcx.body_def_id != def_id || tcx.def_kind(def_id) != DefKind::AssocFn {
+        return false;
+    }
+    // The well-formedness of a `const fn` can be requested by const evaluation while its
+    // parent is still being checked (see `mir_drops_elaborated_and_const_checked`).
+    if tcx.is_conditionally_const(def_id) {
+        return false;
+    }
+    let parent = tcx.local_parent(def_id);
+    match tcx.def_kind(parent) {
+        DefKind::Trait => {}
+        // Negative and reservation impls do not check their where-clauses, see `check_item`.
+        DefKind::Impl { of_trait } => {
+            if of_trait && tcx.impl_polarity(parent.to_def_id()) != ty::ImplPolarity::Positive {
+                return false;
+            }
+        }
+        _ => return false,
+    }
+    if tcx.opaque_types_defined_by(def_id).iter().any(|opaque| {
+        matches!(tcx.local_opaque_ty_origin(opaque), hir::OpaqueTyOrigin::TyAlias { .. })
+    }) {
+        return false;
+    }
+    wfcx.param_env == tcx.param_env(parent) && tcx.ensure_result().check_well_formed(parent).is_ok()
 }
 
 /// Checks where-clauses and inline bounds that are declared on `def_id`.
@@ -1612,7 +1713,18 @@ pub(super) fn check_where_clauses<'tcx>(wfcx: &WfCheckingCtxt<'_, 'tcx>, def_id:
             Obligation::new(tcx, cause, wfcx.param_env, clause)
         });
 
-    let gen_clauses = gen_clauses.instantiate_identity(tcx);
+    // The where-clauses that a method inherits from its impl or trait were shown to be
+    // well-formed when that item was checked, so only the method's own ones are checked here.
+    let gen_clauses = if inherited_where_clauses_are_checked_by_parent(wfcx, def_id) {
+        let mut own = ty::InstantiatedClauses::empty();
+        for (clause, span) in gen_clauses.instantiate_own_identity() {
+            own.clauses.push(clause);
+            own.spans.push(span);
+        }
+        own
+    } else {
+        gen_clauses.instantiate_identity(tcx)
+    };
 
     let assoc_const_obligations: Vec<_> = gen_clauses
         .clauses
@@ -2002,6 +2114,21 @@ fn receiver_is_valid<'tcx>(
         if arbitrary_self_types_enabled.is_none() {
             let legacy_receiver_trait_def_id =
                 tcx.require_lang_item(LangItem::LegacyReceiver, span);
+
+            // By far the most common step is a reference (`&self` and `&mut self`), and with
+            // the impls in `core`, references implement `LegacyReceiver` no matter what they
+            // point to. In that case there is nothing to prove for this step and no bound to
+            // register either, as proving it could not have any region side-effects.
+            if let ty::Ref(_, _, mutbl) = *potential_self_ty.kind()
+                && references_always_implement_legacy_receiver(
+                    tcx,
+                    legacy_receiver_trait_def_id,
+                    mutbl,
+                )
+            {
+                continue;
+            }
+
             if !legacy_receiver_is_implemented(
                 wfcx,
                 legacy_receiver_trait_def_id,
@@ -2060,6 +2187,34 @@ fn ignore_view<'tcx>(wfcx: &WfCheckingCtxt<'_, 'tcx>, ty: Ty<'tcx>) -> Ty<'tcx> 
         | ty::Infer(_)
         | ty::Error(_) => ty,
     }
+}
+
+/// Returns whether `LegacyReceiver` is implemented for all `&'a T` (or all `&'a mut T`) by an
+/// impl without any where-clauses, like the ones in `core`:
+/// `impl<T: PointeeSized> LegacyReceiver for &T {}`.
+///
+/// If so, `&'a T: LegacyReceiver` holds for every `T` and `'a`, and proving it for a
+/// particular type cannot result in any nested obligations or region constraints.
+fn references_always_implement_legacy_receiver<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    legacy_receiver_trait_def_id: DefId,
+    mutbl: hir::Mutability,
+) -> bool {
+    let impls = tcx.trait_impls_of(legacy_receiver_trait_def_id);
+    let Some(ref_impls) = impls.non_blanket_impls().get(&SimplifiedType::Ref(mutbl)) else {
+        return false;
+    };
+    ref_impls.iter().any(|&impl_def_id| {
+        let self_ty = tcx.impl_trait_ref(impl_def_id).skip_binder().self_ty();
+        let clauses = tcx.clauses_of(impl_def_id);
+        matches!(
+            *self_ty.kind(),
+            ty::Ref(region, pointee, _)
+                if region.is_param() && matches!(pointee.kind(), ty::Param(_))
+        ) && clauses.parent.is_none()
+            && clauses.clauses.is_empty()
+            && tcx.impl_polarity(impl_def_id) == ty::ImplPolarity::Positive
+    })
 }
 
 fn legacy_receiver_is_implemented<'tcx>(

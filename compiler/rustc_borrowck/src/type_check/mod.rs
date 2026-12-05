@@ -6,7 +6,7 @@ use std::{fmt, iter, mem};
 use rustc_abi::FieldIdx;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::frozen::Frozen;
-use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
+use rustc_data_structures::fx::{FxHashSet, FxIndexMap, FxIndexSet};
 use rustc_errors::ErrorGuaranteed;
 use rustc_hir as hir;
 use rustc_hir::def::DefKind;
@@ -152,6 +152,11 @@ pub(crate) fn type_check<'tcx>(
         region_bound_pairs: &region_bound_pairs,
         known_type_outlives_obligations: &known_type_outlives_obligations,
         reported_errors: Default::default(),
+        proven_predicates: Default::default(),
+        can_skip_proven_predicates: infcx
+            .tcx
+            .opaque_types_defined_by(body.source.def_id().expect_local())
+            .is_empty(),
         universal_regions: &universal_region_relations.universal_regions,
         location_table,
         polonius_facts,
@@ -237,6 +242,13 @@ struct TypeChecker<'a, 'tcx> {
     region_bound_pairs: &'a RegionBoundPairs<'tcx>,
     known_type_outlives_obligations: &'a [ty::PolyTypeOutlivesClause<'tcx>],
     reported_errors: FxIndexSet<(Ty<'tcx>, Span)>,
+    /// Predicates that were proven in this body without producing region constraints, see
+    /// `prove_clause`.
+    proven_predicates: FxHashSet<ty::Predicate<'tcx>>,
+    /// Whether `proven_predicates` may be used. It is not used for bodies that define opaque
+    /// types: proving a predicate can then also register hidden types, which is an effect that
+    /// we don't track.
+    can_skip_proven_predicates: bool,
     universal_regions: &'a UniversalRegions<'tcx>,
     location_table: &'a PoloniusLocationTable,
     polonius_facts: &'a mut Option<PoloniusFacts>,

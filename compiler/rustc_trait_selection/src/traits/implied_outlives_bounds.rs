@@ -6,7 +6,10 @@ use rustc_infer::traits::query::OutlivesBound;
 use rustc_infer::traits::query::type_op::ImpliedOutlivesBounds;
 use rustc_middle::traits::ObligationCause;
 use rustc_middle::ty::outlives::{Component, push_outlives_components};
-use rustc_middle::ty::{self, ParamEnvAnd, Ty, TyCtxt, TypeVisitable, TypeVisitor, Unnormalized};
+use rustc_middle::ty::{
+    self, ParamEnvAnd, Ty, TyCtxt, TypeFlags, TypeVisitable, TypeVisitableExt, TypeVisitor,
+    Unnormalized,
+};
 use rustc_span::def_id::CRATE_DEF_ID;
 use rustc_span::{DUMMY_SP, Span, sym};
 use smallvec::{SmallVec, smallvec};
@@ -16,6 +19,70 @@ use crate::traits::query::NoSolution;
 use crate::traits::query::type_op::QueryTypeOp;
 use crate::traits::{ObligationCtxt, wf};
 
+/// Returns `true` if `ty` is known to have no implied outlives bounds in `param_env`, without
+/// having to compute them.
+///
+/// Implied bounds are the outlives relations between regions and type parameters that follow
+/// from `ty` being well-formed. Besides the types that can't possibly have lifetimes, there
+/// are none if all of the following hold:
+/// - `ty` mentions no regions, no type or const parameters, no placeholders and no inference
+///   variables, so there is nothing its well-formedness could relate (at most `'static` to
+///   itself, through the where-clauses of an ADT),
+/// - `ty` contains no aliases, which could normalize to a type that does mention them, and
+/// - there are no where-clauses in scope that normalizing the where-clauses of an ADT could use
+///   to bring them in.
+///
+/// The same is true for a reference to such a type: `&'a T` is well-formed if `T: 'a`, which
+/// does not relate `'a` to anything when `T` has no regions or type parameters.
+///
+/// A type parameter on its own has no implied bounds either, whatever the where-clauses in
+/// scope are: nothing is required for it to be well-formed. Neither do tuples, slices, arrays
+/// and raw pointers of type parameters and primitive types, which only require their elements
+/// to be `Sized`.
+pub fn has_trivially_no_implied_bounds<'tcx>(param_env: ty::ParamEnv<'tcx>, ty: Ty<'tcx>) -> bool {
+    // Nothing but concrete types: no regions of any kind (`HAS_FREE_LOCAL_NAMES` covers erased
+    // ones), no parameters, no inference variables or placeholders, no bound variables and no
+    // aliases.
+    fn is_closed(ty: Ty<'_>) -> bool {
+        !ty.has_type_flags(
+            TypeFlags::HAS_FREE_LOCAL_NAMES
+                | TypeFlags::HAS_FREE_REGIONS
+                | TypeFlags::HAS_BOUND_VARS
+                | TypeFlags::HAS_ALIAS,
+        )
+    }
+
+    // Things that can't possibly have lifetimes, and type parameters.
+    fn is_built_from_params_and_primitives(ty: Ty<'_>) -> bool {
+        match *ty.kind() {
+            ty::Never
+            | ty::Str
+            | ty::Bool
+            | ty::Char
+            | ty::Int(_)
+            | ty::Uint(_)
+            | ty::Float(_)
+            | ty::Param(_) => true,
+            ty::Tuple(elems) => elems.iter().all(is_built_from_params_and_primitives),
+            ty::Slice(elem) | ty::RawPtr(elem, _) => is_built_from_params_and_primitives(elem),
+            ty::Array(elem, len) => {
+                is_built_from_params_and_primitives(elem)
+                    && matches!(len.kind(), ty::ConstKind::Param(_) | ty::ConstKind::Value(_))
+            }
+            _ => false,
+        }
+    }
+
+    if is_built_from_params_and_primitives(ty) {
+        return true;
+    }
+
+    match *ty.kind() {
+        ty::Ref(_, pointee, _) => param_env.is_empty() && is_closed(pointee),
+        _ => param_env.is_empty() && is_closed(ty),
+    }
+}
+
 // FIXME(#160491): Remove this once the new implied bounds impl is through FCP.
 impl<'tcx> QueryTypeOp<'tcx> for ImpliedOutlivesBounds<'tcx> {
     type QueryResponse = Vec<OutlivesBound<'tcx>>;
@@ -24,14 +91,8 @@ impl<'tcx> QueryTypeOp<'tcx> for ImpliedOutlivesBounds<'tcx> {
         _infcx: &InferCtxt<'tcx>,
         key: &ParamEnvAnd<'tcx, Self>,
     ) -> Option<Self::QueryResponse> {
-        // Don't go into the query for things that can't possibly have lifetimes.
-        match key.value.ty.kind() {
-            ty::Tuple(elems) if elems.is_empty() => Some(vec![]),
-            ty::Never | ty::Str | ty::Bool | ty::Char | ty::Int(_) | ty::Uint(_) | ty::Float(_) => {
-                Some(vec![])
-            }
-            _ => None,
-        }
+        // Don't go into the query for things that can't possibly have implied bounds.
+        has_trivially_no_implied_bounds(key.param_env, key.value.ty).then(Vec::new)
     }
 
     fn perform_query(
@@ -49,6 +110,13 @@ pub fn compute_implied_outlives_bounds_inner<'tcx>(
     normalized_ty: Ty<'tcx>,
     span: Span,
 ) -> Result<Vec<OutlivesBound<'tcx>>, NoSolution> {
+    // Nothing to compute for types that can't possibly have implied bounds.
+    if has_trivially_no_implied_bounds(param_env, ty)
+        && has_trivially_no_implied_bounds(param_env, normalized_ty)
+    {
+        return Ok(vec![]);
+    }
+
     let tcx = ocx.infcx.tcx;
     // Sometimes when we ask what it takes for T: WF, we get back that
     // U: WF is required; in that case, we push U onto this stack and

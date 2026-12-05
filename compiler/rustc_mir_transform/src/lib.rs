@@ -496,12 +496,35 @@ fn mir_promoted(
 
     // What we need to run borrowck etc.
     let promote_pass = promote_consts::PromoteTemps::default();
-    pm::run_passes(
-        tcx,
-        &mut body,
-        &[&promote_pass, &simplify::SimplifyCfg::PromoteConsts, &coverage::InstrumentCoverage],
-        Some(MirPhase::Analysis(AnalysisPhase::Initial)),
-    );
+    // `SimplifyCfg::Initial` already ran to a fixpoint at the end of `mir_built`, and nothing has
+    // touched the CFG or the statements since then unless something was promoted. In that case
+    // `SimplifyCfg::PromoteConsts` would scan the whole body only to find nothing to do, so skip
+    // it. Trivial consts are excluded because `mir_built` skips `SimplifyCfg::Initial` for them.
+    // When passes are overridden or MIR is being dumped, all passes run in a single `run_passes`
+    // call exactly as before, so that `-Zmir-enable-passes` (which reports unknown pass names
+    // once per call) and `-Zdump-mir` behave as before.
+    let may_skip_simplify = !tcx.is_trivial_const(def)
+        && tcx.sess.opts.unstable_opts.mir_enable_passes.is_empty()
+        && tcx.sess.opts.unstable_opts.dump_mir.is_none();
+    let promoted = if may_skip_simplify {
+        pm::run_passes(tcx, &mut body, &[&promote_pass], None);
+        let promoted = promote_pass.promoted_fragments.into_inner();
+        let passes: &[&dyn MirPass<'_>] = if promoted.is_empty() {
+            &[&coverage::InstrumentCoverage]
+        } else {
+            &[&simplify::SimplifyCfg::PromoteConsts, &coverage::InstrumentCoverage]
+        };
+        pm::run_passes(tcx, &mut body, passes, Some(MirPhase::Analysis(AnalysisPhase::Initial)));
+        promoted
+    } else {
+        pm::run_passes(
+            tcx,
+            &mut body,
+            &[&promote_pass, &simplify::SimplifyCfg::PromoteConsts, &coverage::InstrumentCoverage],
+            Some(MirPhase::Analysis(AnalysisPhase::Initial)),
+        );
+        promote_pass.promoted_fragments.into_inner()
+    };
 
     // Avoid over-capacity in the vectors of basic blocks, which can take up substantial memory.
     // This costs a tiny bit of performance to save a lot of memory.
@@ -511,7 +534,6 @@ fn mir_promoted(
 
     lint_tail_expr_drop_order::run_lint(tcx, def, &body);
 
-    let promoted = promote_pass.promoted_fragments.into_inner();
     (tcx.alloc_steal_mir(body), tcx.alloc_steal_promoted(promoted))
 }
 

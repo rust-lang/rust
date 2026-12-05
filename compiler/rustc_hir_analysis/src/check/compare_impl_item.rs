@@ -13,6 +13,7 @@ use rustc_hir::{self as hir, AmbigArg, GenericParamKind, ImplItemKind, intravisi
 use rustc_infer::infer::{self, BoundRegionConversionTime, InferCtxt, TyCtxtInferExt};
 use rustc_infer::traits::{TraitErrors, util};
 use rustc_middle::ty::error::{ExpectedFound, TypeError};
+use rustc_middle::ty::fast_reject::DeepRejectCtxt;
 use rustc_middle::ty::{
     self, BottomUpFolder, GenericArgs, GenericParamDefKind, Generics, Ty, TyCtxt, TypeFoldable,
     TypeFolder, TypeSuperFoldable, TypeVisitable, TypeVisitableExt, TypeVisitor, TypingMode,
@@ -216,10 +217,20 @@ fn compare_method_clause_entailment<'tcx>(
     // if all constraints hold.
     let impl_clauses = tcx.clauses_of(impl_m_clauses.parent.unwrap());
     let mut hybrid_clauses = impl_clauses.instantiate_identity(tcx).clauses;
+    let inherited_len = hybrid_clauses.len();
     hybrid_clauses
         .extend(trait_m_clauses.instantiate_own(tcx, trait_to_impl_args).map(|(clause, _)| clause));
 
     let is_conditionally_const = tcx.is_conditionally_const(impl_m.def_id);
+    // If the method declares exactly the where-clauses that the trait declares for it (most
+    // often none on either side), the hybrid environment consists of the same clauses as the
+    // environment of the method itself, and it is normalized below by the same function with
+    // the same cause as in the `param_env` query. Use the result of that query in that case.
+    let hybrid_is_own_env = !is_conditionally_const
+        && hybrid_clauses[inherited_len..]
+            .iter()
+            .copied()
+            .eq(impl_m_clauses.instantiate_own_identity().map(|(clause, _)| clause));
     if is_conditionally_const {
         // Augment the hybrid param-env with the const conditions
         // of the impl header and the trait method.
@@ -252,8 +263,11 @@ fn compare_method_clause_entailment<'tcx>(
     // should be due to missing implied bounds.
     //
     // cc trait-system-refactor-initiative/issues/166.
-    let param_env =
-        traits::normalize_param_env_or_error(tcx, hybrid_clauses.collect(), normalize_cause);
+    let own_param_env = if hybrid_is_own_env { Some(tcx.param_env(impl_m.def_id)) } else { None };
+    let param_env = match own_param_env {
+        Some(own_param_env) if tcx.dcx().has_errors_or_delayed_bugs().is_none() => own_param_env,
+        _ => traits::normalize_param_env_or_error(tcx, hybrid_clauses.collect(), normalize_cause),
+    };
     debug!(?param_env);
 
     let infcx = &tcx.infer_ctxt().build(TypingMode::non_body_analysis());
@@ -2704,8 +2718,33 @@ pub(super) fn check_type_bounds<'tcx>(
     // to its definition type. This should be the param-env we use to *prove* the
     // predicate too, but we don't do that because of performance issues.
     // See <https://github.com/rust-lang/rust/pull/117542#issue-1976337685>.
-    let normalize_param_env = param_env_with_gat_bounds(tcx, impl_ty, impl_trait_ref);
+    let mut own_projection_value = None;
+    let mut normalize_param_env = None;
     for obligation in &mut obligations {
+        let own_projection_value = *own_projection_value.get_or_insert_with(|| {
+            own_projection_value_for_bounds(tcx, param_env, trait_ty, impl_ty, rebased_args)
+        });
+        if let Some(value) = own_projection_value {
+            let predicate = obligation.predicate.fold_with(&mut BottomUpFolder {
+                tcx,
+                ty_op: |ty| match *ty.kind() {
+                    ty::Alias(_, ty::AliasTy { kind: ty::Projection { def_id }, args, .. })
+                        if def_id == trait_ty.def_id && args == rebased_args =>
+                    {
+                        value
+                    }
+                    _ => ty,
+                },
+                lt_op: |lt| lt,
+                ct_op: |ct| ct,
+            });
+            if !predicate.has_aliases() {
+                obligation.predicate = predicate;
+                continue;
+            }
+        }
+        let normalize_param_env = *normalize_param_env
+            .get_or_insert_with(|| param_env_with_gat_bounds(tcx, impl_ty, impl_trait_ref));
         match ocx.deeply_normalize(
             &normalize_cause,
             normalize_param_env,
@@ -2730,6 +2769,64 @@ pub(super) fn check_type_bounds<'tcx>(
     // Finally, resolve all regions. This catches wily misuses of
     // lifetime parameters.
     ocx.resolve_regions_and_report_errors(impl_ty_def_id, param_env, assumed_wf_types)
+}
+
+fn own_projection_value_for_bounds<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    param_env: ty::ParamEnv<'tcx>,
+    trait_ty: ty::AssocItem,
+    impl_ty: ty::AssocItem,
+    rebased_args: ty::GenericArgs<'tcx>,
+) -> Option<Ty<'tcx>> {
+    if impl_ty.is_impl_trait_in_trait()
+        || !tcx.generics_of(impl_ty.def_id).own_params.is_empty()
+        || !tcx.clauses_of(trait_ty.def_id).clauses.is_empty()
+    {
+        return None;
+    }
+    let features = tcx.features();
+    if features.specialization() || features.min_specialization() {
+        return None;
+    }
+    if rebased_args.references_error()
+        || rebased_args.has_aliases()
+        || matches!(rebased_args.type_at(0).kind(), ty::Dynamic(..))
+    {
+        return None;
+    }
+    if ty::CallerBoundsIterator::iter(param_env.caller_bounds().non_trait_clauses())
+        .filter_map(|clause| clause.as_projection_clause())
+        .any(|clause| clause.item_def_id() == trait_ty.def_id)
+    {
+        return None;
+    }
+    let trait_def_id = trait_ty.container_id(tcx);
+    let drcx = DeepRejectCtxt::relate_rigid_rigid(tcx);
+    if ty::CallerBoundsIterator::iter(param_env.caller_bounds().trait_clauses(tcx)).any(|bound| {
+        bound.def_id() == trait_def_id
+            && drcx.args_may_unify(rebased_args, bound.skip_binder().trait_ref.args)
+    }) {
+        return None;
+    }
+    let ty::AssocContainer::TraitImpl(_) = impl_ty.container else {
+        return None;
+    };
+    let impl_def_id = impl_ty.container_id(tcx).expect_local();
+    if tcx.ensure_result().enforce_impl_non_lifetime_params_are_constrained(impl_def_id).is_err() {
+        return None;
+    }
+    let value = tcx.type_of(impl_ty.def_id).instantiate_identity().skip_norm_wip();
+    if value.references_error() {
+        return None;
+    }
+    match *value.kind() {
+        ty::Alias(_, ty::AliasTy { kind: ty::Projection { def_id }, args, .. })
+            if def_id == trait_ty.def_id && args == rebased_args =>
+        {
+            None
+        }
+        _ => Some(value),
+    }
 }
 
 /// Install projection predicates that allow GATs to project to their own

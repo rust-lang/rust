@@ -154,6 +154,12 @@ fn param_env(tcx: TyCtxt<'_>, def_id: DefId) -> ty::ParamEnv<'_> {
     if tcx.is_typeck_child(def_id) {
         return tcx.param_env(tcx.typeck_root_def_id(def_id));
     }
+    if let Some(parent) = parent_with_same_param_env(tcx, def_id) {
+        let param_env = tcx.param_env(parent);
+        if tcx.dcx().has_errors_or_delayed_bugs().is_none() {
+            return param_env;
+        }
+    }
     // Compute the bounds on Self and the type parameters.
     let ty::InstantiatedClauses { clauses, .. } = tcx.clauses_of(def_id).instantiate_identity(tcx);
     let mut clauses: Vec<_> = clauses.into_iter().map(Unnormalized::skip_norm_wip).collect();
@@ -201,6 +207,33 @@ fn param_env(tcx: TyCtxt<'_>, def_id: DefId) -> ty::ParamEnv<'_> {
 
     let cause = traits::ObligationCause::misc(tcx.def_span(def_id), local_did);
     traits::normalize_param_env_or_error(tcx, clauses, cause)
+}
+
+fn parent_with_same_param_env(tcx: TyCtxt<'_>, def_id: DefId) -> Option<DefId> {
+    let def_kind = tcx.def_kind(def_id);
+    if !matches!(def_kind, DefKind::AssocFn | DefKind::AssocTy | DefKind::AssocConst { .. }) {
+        return None;
+    }
+    let clauses = tcx.clauses_of(def_id);
+    let parent = clauses.parent?;
+    if !clauses.clauses.is_empty() {
+        return None;
+    }
+    if tcx.is_conditionally_const(def_id) || tcx.is_conditionally_const(parent) {
+        return None;
+    }
+    if def_kind == DefKind::AssocTy && tcx.opt_rpitit_info(def_id).is_some() {
+        return None;
+    }
+    if def_kind == DefKind::AssocFn {
+        let assoc_item = tcx.associated_item(def_id);
+        if assoc_item.container == ty::AssocContainer::Trait
+            && assoc_item.defaultness(tcx).has_value()
+        {
+            return None;
+        }
+    }
+    Some(parent)
 }
 
 /// Walk through a function type, gathering all RPITITs and installing a

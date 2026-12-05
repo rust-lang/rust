@@ -19,6 +19,8 @@ use crate::diagnostics::ToUniverseInfo;
 use crate::type_check::{MirTypeckRegionConstraints, constraint_conversion};
 use crate::universal_regions::UniversalRegions;
 
+/// Returns the output of the operation, and whether the operation had any effect besides its
+/// output: whether it produced region constraints or created universes.
 #[instrument(skip(infcx, constraints, op), level = "trace")]
 pub(crate) fn fully_perform_op_raw<'tcx, R: fmt::Debug, Op>(
     infcx: &BorrowckInferCtxt<'tcx>,
@@ -30,7 +32,7 @@ pub(crate) fn fully_perform_op_raw<'tcx, R: fmt::Debug, Op>(
     locations: Locations,
     category: ConstraintCategory<'tcx>,
     op: Op,
-) -> Result<R, ErrorGuaranteed>
+) -> Result<(R, bool), ErrorGuaranteed>
 where
     Op: type_op::TypeOp<'tcx, Output = R>,
     Op::ErrorInfo: ToUniverseInfo<'tcx>,
@@ -47,6 +49,8 @@ where
     }
 
     debug!(?output, ?query_constraints);
+
+    let had_effects = query_constraints.is_some() || old_universe != infcx.universe();
 
     if let Some(data) = query_constraints {
         constraint_conversion::ConstraintConversion::new(
@@ -74,7 +78,7 @@ where
         }
     }
 
-    Ok(output)
+    Ok((output, had_effects))
 }
 
 impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
@@ -110,6 +114,7 @@ impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
             category,
             op,
         )
+        .map(|(output, _had_effects)| output)
     }
 
     pub(super) fn instantiate_canonical<T>(
@@ -182,12 +187,34 @@ impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
     ) {
         let param_env = self.infcx.param_env;
         // Upcast to a `Clause`, then to a `Predicate`.
-        let predicate = clause.upcast(self.tcx()).upcast(self.tcx());
-        let _: Result<(), ErrorGuaranteed> = self.fully_perform_op(
+        let predicate: ty::Predicate<'tcx> = clause.upcast(self.tcx()).upcast(self.tcx());
+
+        // The same predicate is often proven many times in a body, e.g. the where-clauses of a
+        // function that is called repeatedly, or the well-formedness of a type that appears in
+        // many signatures. If proving it once succeeded without producing region constraints,
+        // doing so again cannot produce any either: the result only depends on the predicate
+        // (including its region variables) and on the parameter environment, which is the same
+        // for the whole body. So there is nothing left to do for it.
+        if self.proven_predicates.contains(&predicate) {
+            return;
+        }
+
+        let result: Result<((), bool), ErrorGuaranteed> = fully_perform_op_raw(
+            self.infcx,
+            self.body,
+            self.universal_regions,
+            self.region_bound_pairs,
+            self.known_type_outlives_obligations,
+            self.constraints,
             locations,
             category,
             param_env.and(type_op::prove_predicate::ProvePredicate { predicate }),
         );
+        if let Ok(((), false)) = result
+            && self.can_skip_proven_predicates
+        {
+            self.proven_predicates.insert(predicate);
+        }
     }
 
     /// Certain proofs (e.g. `Move`) may error during MIR typeck for reasons that

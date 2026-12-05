@@ -10,6 +10,7 @@ use tracing::instrument;
 
 use crate::infer::InferCtxt;
 use crate::traits::ObligationCause;
+use crate::traits::implied_outlives_bounds::has_trivially_no_implied_bounds;
 
 /// Implied bounds are region relationships that we deduce
 /// automatically. The idea is that (e.g.) a caller must check that a
@@ -47,6 +48,13 @@ fn implied_outlives_bounds<'a, 'tcx>(
     // See `ui/implied-bounds/implied-bounds-unconstrained-2.rs` for
     // an example.
     assert!(!ty.has_non_region_infer());
+
+    // Don't go into the query for types that can't possibly have implied bounds. When checking
+    // items this is the common case: most types in signatures have no lifetimes or type
+    // parameters at all, or are a reference to such a type.
+    if has_trivially_no_implied_bounds(param_env, ty) {
+        return vec![];
+    }
 
     let mut canonical_var_values = OriginalQueryValues::default();
     let input = ImpliedOutlivesBounds { ty };

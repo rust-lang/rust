@@ -135,11 +135,15 @@ impl<'a, 'tcx> ConfirmContext<'a, 'tcx> {
         // In that case, we'll error anyway, but we'll also re-run the search with all traits
         // in scope, and if we find another method which can be used, we'll output an
         // appropriate hint suggesting to import the trait.
-        let filler_args = rcvr_args
-            .extend_to(self.tcx, pick.item.def_id, |def, _| self.tcx.mk_param_from_def(def));
-        let illegal_sized_bound = self.clauses_require_illegal_sized_bound(
-            self.tcx.clauses_of(pick.item.def_id).instantiate(self.tcx, filler_args),
-        );
+        let illegal_sized_bound = if self.may_require_illegal_sized_bound(pick, rcvr_args) {
+            let filler_args = rcvr_args
+                .extend_to(self.tcx, pick.item.def_id, |def, _| self.tcx.mk_param_from_def(def));
+            self.clauses_require_illegal_sized_bound(
+                self.tcx.clauses_of(pick.item.def_id).instantiate(self.tcx, filler_args),
+            )
+        } else {
+            None
+        };
 
         // Unify the (adjusted) self type with what the method expects.
         //
@@ -699,6 +703,42 @@ impl<'a, 'tcx> ConfirmContext<'a, 'tcx> {
 
     ///////////////////////////////////////////////////////////////////////////
     // MISCELLANY
+
+    /// Whether `clauses_require_illegal_sized_bound` could find a `Sized` bound on a trait
+    /// object among the clauses of the picked method. This is decided without instantiating
+    /// and elaborating them, which is not cheap and would be done for every method call.
+    ///
+    /// Instantiating a clause only makes its self type a trait object if it replaces a type
+    /// parameter by one, and a supertrait bound has the self type of the bound it comes from.
+    /// So there is nothing to find unless one of the receiver's generic arguments is a trait
+    /// object or one of the bounds is already written for a trait object. Bounds that use a
+    /// trait alias are left to the full check as well, because an alias can have where-clauses
+    /// on other types than its self type.
+    fn may_require_illegal_sized_bound(
+        &self,
+        pick: &probe::Pick<'tcx>,
+        rcvr_args: GenericArgs<'tcx>,
+    ) -> bool {
+        if rcvr_args.types().any(|ty| ty.is_trait()) {
+            return true;
+        }
+
+        let mut next = Some(pick.item.def_id);
+        while let Some(def_id) = next {
+            let clauses = self.tcx.clauses_of(def_id);
+            if clauses.clauses.iter().any(|(clause, _)| {
+                clause.as_trait_clause().is_some_and(|pred| {
+                    pred.self_ty().skip_binder().is_trait()
+                        || self.tcx.is_trait_alias(pred.def_id())
+                })
+            }) {
+                return true;
+            }
+            next = clauses.parent;
+        }
+
+        false
+    }
 
     fn clauses_require_illegal_sized_bound(
         &self,
