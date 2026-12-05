@@ -11,6 +11,7 @@ use crate::mir::{Mutability, Safety};
 use crate::target::MachineInfo;
 use crate::ty::def::*;
 use crate::{Error, Filename, Opaque, Symbol, ThreadLocalIndex, with};
+use crate::crate_def::DefId;
 
 #[derive(Copy, Clone, Eq, PartialEq, Hash)]
 pub struct Ty(usize, ThreadLocalIndex);
@@ -729,8 +730,15 @@ impl std::ops::Index<ParamConst> for GenericArgs {
 }
 
 impl GenericArgs {
-    pub fn as_closure(&self) -> ClosureArgs {
-        with(|cx| cx.as_closure(&self))
+    pub fn as_closure(&self, def_id: DefId) -> Result<ClosureArgs, Error> {
+        with(|cx| {
+            match cx.def_ty(def_id).kind() {
+                TyKind::RigidTy(RigidTy::Closure(..)) => {
+                    Ok(cx.as_closure(self))
+                }
+                _ => Err(error!("Type is not a closure")),
+            }
+        })
     }
 }
 

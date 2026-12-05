@@ -16,19 +16,30 @@ extern crate rustc_public;
 
 use std::io::Write;
 use std::ops::ControlFlow;
-use rustc_public::ty::{ClosureArgs, RigidTy, TyKind};
+use rustc_public::ty::{ClosureArgs, GenericArgs, RigidTy, TyKind};
+use rustc_public::CrateDef;
 use rustc_public::crate_def::DefId;
 
 const CRATE_NAME: &str = "crate_closure_body";
 
 fn test_closure_args() -> ControlFlow<()> {
     let crate_items = rustc_public::all_local_items();
+    let local_crate = rustc_public::local_crate();
+
+    let adts = local_crate.adts();
+
+    let my_struct =
+        adts.iter().find(|adt| adt.0.trimmed_name() == "MyStruct").expect("Failed to find MyStruct");
+
+    if let TyKind::RigidTy(RigidTy::Adt(def, args)) = my_struct.ty().kind() {
+        check_adt_args(args.clone(), def.def_id())
+    }
+
     for item in crate_items {
         let item_ty = item.ty();
         match &item_ty.kind() {
             TyKind::RigidTy(RigidTy::Closure(closure_def, args)) => {
-                assert!(DefId::is_closure_like(&closure_def.0));
-                let closure_args = args.as_closure();
+                let closure_args = args.as_closure(closure_def.def_id()).expect("closure");
                 check_closure_args(closure_args);
             }
             _ => {}
@@ -37,6 +48,13 @@ fn test_closure_args() -> ControlFlow<()> {
 
     ControlFlow::Continue(())
 }
+
+fn check_adt_args(args: GenericArgs, def_id: DefId) {
+    let result = args.as_closure(def_id);
+    assert_eq!(result.unwrap_err().to_string(), "Type is not a closure");
+}
+
+
 fn check_closure_args(args: ClosureArgs) {
     let parts = args.split();
 
@@ -97,6 +115,11 @@ fn generate_input(path: &str) -> std::io::Result<()> {
     write!(
         file,
         r#"
+        pub struct MyStruct<T> {{
+             pub arg1: T,
+             pub arg2: T,
+        }}
+
         fn incr(y: i32) -> i32 {{
             y + 1
         }}
