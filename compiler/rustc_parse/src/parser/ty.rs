@@ -102,6 +102,29 @@ fn can_begin_dyn_bound_in_rust_2015(t: Token) -> bool {
     t == token::OpenParen || t == token::Question || t.is_lifetime() || t.is_keyword(kw::For)
 }
 
+fn fill_trailing_empty_dyn(
+    ty: &mut Ty,
+    bounds: GenericBounds,
+    hi: Span,
+) -> Result<(), GenericBounds> {
+    let inner = match &mut ty.kind {
+        TyKind::TraitObject(empty, TraitObjectSyntax::Dyn) if empty.is_empty() => {
+            *empty = bounds;
+            ty.span = ty.span.to(hi);
+            return Ok(());
+        }
+        TyKind::Ref(_, child, _) | TyKind::PinnedRef(_, child, _) | TyKind::Ptr(child, _) => child,
+        TyKind::FnPtr(f) => match &mut f.decl.output {
+            FnRetTy::Ty(ret) => ret,
+            FnRetTy::Default(_) => return Err(bounds),
+        },
+        _ => return Err(bounds),
+    };
+    fill_trailing_empty_dyn(inner, bounds, hi)?;
+    ty.span = ty.span.to(hi);
+    Ok(())
+}
+
 impl<'a> Parser<'a> {
     /// Parses a type.
     pub fn parse_ty(&mut self) -> PResult<'a, Box<Ty>> {
@@ -142,7 +165,7 @@ impl<'a> Parser<'a> {
     /// The difference from `parse_ty` is that this version allows `...`
     /// (`CVarArgs`) at the top level of the type.
     pub(super) fn parse_ty_for_param(&mut self) -> PResult<'a, Box<Ty>> {
-        let ty = self.parse_ty_common(
+        let mut ty = self.parse_ty_common(
             AllowPlus::Yes,
             AllowCVariadic::Yes,
             RecoverQPath::Yes,
@@ -150,6 +173,7 @@ impl<'a> Parser<'a> {
             None,
             RecoverQuestionMark::Yes,
         )?;
+        self.recover_dyn_bounds_in_braces(&mut ty);
 
         // Recover a trailing `= EXPR` if present.
         if self.may_recover()
@@ -1030,45 +1054,52 @@ impl<'a> Parser<'a> {
                 || self.look_ahead(1, |&t| can_begin_dyn_bound_in_rust_2015(t)))
     }
 
+    pub(super) fn recover_dyn_bounds_in_braces(&mut self, ty: &mut Ty) {
+        if !(self.may_recover()
+            && self.prev_token.is_keyword(kw::Dyn)
+            && self.token == token::OpenBrace
+            && self.look_ahead(1, |t| t.is_path_start() || t.is_lifetime()))
+        {
+            return;
+        }
+
+        let snapshot = self.create_snapshot_for_diagnostic();
+
+        // Recover from `&dyn {Trait + Other}`.
+        let dyn_span = self.prev_token.span;
+        let open_span = self.token.span;
+        self.bump(); // `{`
+
+        // Empty bounds should be handled outside this branch
+        match self.parse_generic_bounds() {
+            Ok(bounds) if !bounds.is_empty() && self.token == token::CloseBrace => {
+                let close_span = self.token.span;
+                if fill_trailing_empty_dyn(ty, bounds, close_span).is_err() {
+                    self.restore_snapshot(snapshot);
+                    return;
+                }
+                self.bump(); // `}`
+
+                self.dcx().emit_err(diagnostics::IncorrectBracesTraitBounds {
+                    span: vec![open_span, close_span],
+                    sugg: diagnostics::IncorrectBracesTraitBoundsSugg {
+                        wrong_span: dyn_span.shrink_to_hi().to(open_span),
+                        new_open_span: dyn_span.shrink_to_lo(),
+                        new_close_span: close_span,
+                    },
+                });
+            }
+            Ok(_) => self.restore_snapshot(snapshot),
+            Err(err) => {
+                err.cancel();
+                self.restore_snapshot(snapshot);
+            }
+        }
+    }
+
     /// Parse a `dyn`-prefixed trait object type.
     fn parse_dyn_ty(&mut self, impl_dyn_multi: &mut bool) -> PResult<'a, TyKind> {
         self.bump(); // `dyn`
-
-        if self.token == token::OpenBrace
-            && self.may_recover()
-            && self.look_ahead(1, |t| t.is_path_start() || t.is_lifetime())
-        {
-            let snapshot = self.create_snapshot_for_diagnostic();
-
-            // Recover from `&dyn {Trait + Other}`.
-            let dyn_span = self.prev_token.span;
-            let open_span = self.token.span;
-            self.bump(); // `{`
-
-            // Empty bounds should be handled outside this branch
-            match self.parse_generic_bounds() {
-                Ok(bounds) if !bounds.is_empty() && self.token == token::CloseBrace => {
-                    let close_span = self.token.span;
-                    self.bump(); // `}`
-
-                    self.dcx().emit_err(diagnostics::IncorrectBracesTraitBounds {
-                        span: vec![open_span, close_span],
-                        sugg: diagnostics::IncorrectBracesTraitBoundsSugg {
-                            wrong_span: dyn_span.shrink_to_hi().to(open_span),
-                            new_open_span: dyn_span.shrink_to_lo(),
-                            new_close_span: close_span,
-                        },
-                    });
-
-                    return Ok(TyKind::TraitObject(bounds, TraitObjectSyntax::Dyn));
-                }
-                Ok(_) => self.restore_snapshot(snapshot),
-                Err(err) => {
-                    err.cancel();
-                    self.restore_snapshot(snapshot);
-                }
-            };
-        }
 
         // Always parse bounds greedily for better error recovery.
         let bounds = self.parse_generic_bounds()?;
