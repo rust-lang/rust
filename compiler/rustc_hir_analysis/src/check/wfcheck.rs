@@ -1454,7 +1454,7 @@ pub(super) fn check_where_clauses<'tcx>(wfcx: &WfCheckingCtxt<'_, 'tcx>, def_id:
     let infcx = wfcx.infcx;
     let tcx = wfcx.tcx();
 
-    let gen_clauses = tcx.clauses_of(def_id.to_def_id());
+    let gen_clauses: ty::GenericClauses<'_> = tcx.clauses_of(def_id.to_def_id());
     let generics = tcx.generics_of(def_id);
 
     // Check that concrete defaults are well-formed. See test `type-check-defaults.rs`.
@@ -1543,55 +1543,73 @@ pub(super) fn check_where_clauses<'tcx>(wfcx: &WfCheckingCtxt<'_, 'tcx>, def_id:
         tcx.mk_param_from_def(param)
     });
 
+    // Warning, don't iterate over this one since its order is random.
+    let gen_clauses_set: FxHashSet<_> =
+        gen_clauses.clauses.iter().map(|(clause, _)| clause).collect();
     // Now we build the instantiated clauses.
     let default_obligations = gen_clauses
         .clauses
         .iter()
         .flat_map(|&(clause, sp)| {
-            #[derive(Default)]
-            struct CountParams {
-                params: FxHashSet<u32>,
-            }
-            impl<'tcx> ty::TypeVisitor<TyCtxt<'tcx>> for CountParams {
-                type Result = ControlFlow<()>;
-                fn visit_ty(&mut self, t: Ty<'tcx>) -> Self::Result {
-                    if let ty::Param(param) = t.kind() {
-                        self.params.insert(param.index);
-                    }
-                    t.super_visit_with(self)
-                }
+            // Checks here go from cheap to expensive
 
-                fn visit_region(&mut self, _: ty::Region<'tcx>) -> Self::Result {
-                    ControlFlow::Break(())
-                }
-
-                fn visit_const(&mut self, c: ty::Const<'tcx>) -> Self::Result {
-                    if let ty::ConstKind::Param(param) = c.kind() {
-                        self.params.insert(param.index);
-                    }
-                    c.super_visit_with(self)
-                }
+            // Don't check clauses with regions
+            if clause.has_regions() {
+                return None;
             }
-            let mut param_count = CountParams::default();
-            let has_region = clause.visit_with(&mut param_count).is_break();
+
+            fn count_params(clause: ty::Clause<'_>) -> usize {
+                #[derive(Default)]
+                struct CountParams {
+                    params: FxHashSet<u32>,
+                }
+                impl<'tcx> ty::TypeVisitor<TyCtxt<'tcx>> for CountParams {
+                    fn visit_ty(&mut self, t: Ty<'tcx>) -> Self::Result {
+                        if !t.has_param() {
+                            return;
+                        }
+                        if let ty::Param(param) = t.kind() {
+                            self.params.insert(param.index);
+                        }
+                        t.super_visit_with(self)
+                    }
+
+                    fn visit_const(&mut self, c: ty::Const<'tcx>) -> Self::Result {
+                        if !c.has_param() {
+                            return;
+                        }
+                        if let ty::ConstKind::Param(param) = c.kind() {
+                            self.params.insert(param.index);
+                        }
+                        c.super_visit_with(self)
+                    }
+                }
+                let mut param_count = CountParams::default();
+                clause.visit_with(&mut param_count);
+                param_count.params.len()
+            }
+
+            // If we can cheaply determine it has no params,
+            // without doing a visit, hell yea!
+            let num_params = if !clause.has_param() { 0 } else { count_params(clause) };
+
+            // Dont check clauses with multiple params
+            if num_params > 1 {
+                return None;
+            }
+
             let instantiated_clause = ty::EarlyBinder::bind(tcx, clause).instantiate(tcx, args);
             // Don't check non-defaulted params, dependent defaults (including lifetimes)
-            // or clauses with multiple params.
-            if instantiated_clause.skip_normalization().has_non_region_param()
-                || param_count.params.len() > 1
-                || has_region
-            {
-                None
-            } else if gen_clauses
-                .clauses
-                .iter()
-                .any(|&(p, _)| Unnormalized::new_wip(p) == instantiated_clause)
-            {
-                // Avoid duplication of clauses that contain no parameters, for example.
-                None
-            } else {
-                Some((instantiated_clause, sp))
+            if instantiated_clause.skip_normalization().has_non_region_param() {
+                return None;
             }
+
+            // Avoid duplication of clauses that contain no parameters, for example.
+            if gen_clauses_set.contains(&instantiated_clause.skip_norm_wip()) {
+                return None;
+            }
+
+            Some((instantiated_clause, sp))
         })
         .map(|(clause, sp)| {
             // Convert each of those into an obligation. So if you have
