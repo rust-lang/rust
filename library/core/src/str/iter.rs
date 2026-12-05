@@ -661,14 +661,14 @@ impl<'a, P: Pattern> SplitInternal<'a, P> {
 
         let haystack = self.matcher.haystack();
         match self.matcher.next_match() {
-            // SAFETY: `Searcher` guarantees that:
-            // - `a` and `b` lie on unicode boundaries.
-            // - `a <= b <= haystack().len()` is satisfied.
-            Some((a, b)) => unsafe {
-                let elt = haystack.get_unchecked(self.start..a);
+            Some((a, b)) => {
+                // SAFETY: `Searcher` guarantees that:
+                // - `a` and `b` lie on unicode boundaries.
+                // - `a <= b <= haystack().len()` is satisfied.
+                let elt = unsafe { haystack.get_unchecked(self.start..a) };
                 self.start = b;
                 Some(elt)
-            },
+            }
             None => self.get_end(),
         }
     }
@@ -681,16 +681,16 @@ impl<'a, P: Pattern> SplitInternal<'a, P> {
 
         let haystack = self.matcher.haystack();
         match self.matcher.next_match() {
-            // SAFETY: `Searcher` guarantees that:
-            // - `b` lies on unicode boundary.
-            // - `self.start` is either the start of the original string,
-            // or `b` was assigned to it, so it also lies on unicode boundary.
-            // - `self.start <= b <= haystack().len()` is satisfied.
-            Some((_, b)) => unsafe {
-                let elt = haystack.get_unchecked(self.start..b);
+            Some((_, b)) => {
+                // SAFETY: `Searcher` guarantees that:
+                // - `b` lies on unicode boundary.
+                // - `self.start` is either the start of the original string,
+                // or `b` was assigned to it, so it also lies on unicode boundary.
+                // - `self.start <= b <= haystack().len()` is satisfied.
+                let elt = unsafe { haystack.get_unchecked(self.start..b) };
                 self.start = b;
                 Some(elt)
-            },
+            }
             None => self.get_end(),
         }
     }
@@ -718,21 +718,21 @@ impl<'a, P: Pattern> SplitInternal<'a, P> {
 
         let haystack = self.matcher.haystack();
         match self.matcher.next_match_back() {
-            // SAFETY: `Searcher` guarantees that:
-            // - `a` and `b` lie on unicode boundaries.
-            // - `self.end` is either the end of the original string,
-            // or `a` was assigned to it, so it also lies on unicode boundary.
-            // - `a <= b <= haystack().len()` is satisfied.
-            Some((a, b)) => unsafe {
-                let elt = haystack.get_unchecked(b..self.end);
+            Some((a, b)) => {
+                // SAFETY: `Searcher` guarantees that:
+                // - `a` and `b` lie on unicode boundaries.
+                // - `self.end` is either the end of the original string,
+                // or `a` was assigned to it, so it also lies on unicode boundary.
+                // - `a <= b <= haystack().len()` is satisfied.
+                let elt = unsafe { haystack.get_unchecked(b..self.end) };
                 self.end = a;
                 Some(elt)
-            },
-            // SAFETY: `self.start` and `self.end` always lie on unicode boundaries.
-            None => unsafe {
+            }
+            None => {
                 self.finished = true;
-                Some(haystack.get_unchecked(self.start..self.end))
-            },
+                // SAFETY: `self.start` and `self.end` always lie on unicode boundaries.
+                Some(unsafe { haystack.get_unchecked(self.start..self.end) })
+            }
         }
     }
 
@@ -759,25 +759,25 @@ impl<'a, P: Pattern> SplitInternal<'a, P> {
 
         let haystack = self.matcher.haystack();
         match self.matcher.next_match_back() {
-            // SAFETY: `Searcher` guarantees that:
-            // - `b` lies on unicode boundary.
-            // - self.end is either the end of the original string,
-            // or `b` was assigned to it, so it also lies on unicode boundary.
-            // - `self.end <= b <= haystack.len()` is satisfied.
-            Some((_, b)) => unsafe {
-                let elt = haystack.get_unchecked(b..self.end);
+            Some((_, b)) => {
+                // SAFETY: `Searcher` guarantees that:
+                // - `b` lies on unicode boundary.
+                // - self.end is either the end of the original string,
+                // or `b` was assigned to it, so it also lies on unicode boundary.
+                // - `self.end <= b <= haystack.len()` is satisfied.
+                let elt = unsafe { haystack.get_unchecked(b..self.end) };
                 self.end = b;
                 Some(elt)
-            },
-            // SAFETY: self.start is either the start of the original string,
-            // or start of a substring that represents the part of the string that hasn't
-            // iterated yet. Either way, it is guaranteed to lie on unicode boundary.
-            // self.end is either the end of the original string,
-            // or `b` was assigned to it, so it also lies on unicode boundary.
-            None => unsafe {
+            }
+            None => {
                 self.finished = true;
-                Some(haystack.get_unchecked(self.start..self.end))
-            },
+                // SAFETY: self.start is either the start of the original string,
+                // or start of a substring that represents the part of the string that hasn't
+                // iterated yet. Either way, it is guaranteed to lie on unicode boundary.
+                // self.end is either the end of the original string,
+                // or `b` was assigned to it, so it also lies on unicode boundary.
+                Some(unsafe { haystack.get_unchecked(self.start..self.end) })
+            }
         }
     }
 

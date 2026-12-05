@@ -653,22 +653,19 @@ pub const unsafe fn copy_nonoverlapping<T>(src: *const T, dst: *mut T, count: us
 #[cfg_attr(miri, track_caller)] // even without panics, this helps for Miri backtraces
 #[rustc_diagnostic_item = "ptr_copy"]
 pub const unsafe fn copy<T>(src: *const T, dst: *mut T, count: usize) {
+    ub_checks::assert_unsafe_precondition!(
+        check_language_ub,
+        "ptr::copy requires that both pointer arguments are aligned and non-null",
+        (
+            src: *const () = src as *const (),
+            dst: *mut () = dst as *mut (),
+            align: usize = align_of::<T>(),
+            zero_size: bool = T::IS_ZST || count == 0,
+        ) => ub_checks::maybe_is_aligned_and_not_null(src, align, zero_size)
+            && ub_checks::maybe_is_aligned_and_not_null(dst, align, zero_size)
+    );
     // SAFETY: the safety contract for `copy` must be upheld by the caller.
-    unsafe {
-        ub_checks::assert_unsafe_precondition!(
-            check_language_ub,
-            "ptr::copy requires that both pointer arguments are aligned and non-null",
-            (
-                src: *const () = src as *const (),
-                dst: *mut () = dst as *mut (),
-                align: usize = align_of::<T>(),
-                zero_size: bool = T::IS_ZST || count == 0,
-            ) =>
-            ub_checks::maybe_is_aligned_and_not_null(src, align, zero_size)
-                && ub_checks::maybe_is_aligned_and_not_null(dst, align, zero_size)
-        );
-        crate::intrinsics::copy(src, dst, count)
-    }
+    unsafe { crate::intrinsics::copy(src, dst, count) }
 }
 
 /// Sets `count * size_of::<T>()` bytes of memory starting at `dst` to
@@ -727,19 +724,17 @@ pub const unsafe fn copy<T>(src: *const T, dst: *mut T, count: usize) {
 #[cfg_attr(miri, track_caller)] // even without panics, this helps for Miri backtraces
 #[rustc_diagnostic_item = "ptr_write_bytes"]
 pub const unsafe fn write_bytes<T>(dst: *mut T, val: u8, count: usize) {
+    ub_checks::assert_unsafe_precondition!(
+        check_language_ub,
+        "ptr::write_bytes requires that the destination pointer is aligned and non-null",
+        (
+            addr: *const () = dst as *const (),
+            align: usize = align_of::<T>(),
+            zero_size: bool = T::IS_ZST || count == 0,
+        ) => ub_checks::maybe_is_aligned_and_not_null(addr, align, zero_size)
+    );
     // SAFETY: the safety contract for `write_bytes` must be upheld by the caller.
-    unsafe {
-        ub_checks::assert_unsafe_precondition!(
-            check_language_ub,
-            "ptr::write_bytes requires that the destination pointer is aligned and non-null",
-            (
-                addr: *const () = dst as *const (),
-                align: usize = align_of::<T>(),
-                zero_size: bool = T::IS_ZST || count == 0,
-            ) => ub_checks::maybe_is_aligned_and_not_null(addr, align, zero_size)
-        );
-        crate::intrinsics::write_bytes(dst, val, count)
-    }
+    unsafe { crate::intrinsics::write_bytes(dst, val, count) }
 }
 
 /// Executes the destructor (if any) of the pointed-to value.
@@ -1585,28 +1580,26 @@ unsafe fn swap_nonoverlapping_bytes(x: *mut u8, y: *mut u8, bytes: NonZero<usize
 #[rustc_diagnostic_item = "ptr_replace"]
 #[track_caller]
 pub const unsafe fn replace<T>(dst: *mut T, src: T) -> T {
+    ub_checks::assert_unsafe_precondition!(
+        check_language_ub,
+        "ptr::replace requires that the pointer argument is aligned and non-null",
+        (
+            addr: *const () = dst as *const (),
+            align: usize = align_of::<T>(),
+            is_zst: bool = T::IS_ZST,
+        ) => ub_checks::maybe_is_aligned_and_not_null(addr, align, is_zst)
+    );
+    if T::IS_ZST {
+        // If `T` is a ZST, `dst` is allowed to be null. However, we also don't have to actually
+        // do anything since there isn't actually any data to be copied anyway. All values of
+        // type `T` are bit-identical, so we can just return `src` here.
+        return src;
+    }
     // SAFETY: the caller must guarantee that `dst` is valid to be
     // cast to a mutable reference (valid for writes, aligned, initialized),
     // and cannot overlap `src` since `dst` must point to a distinct
     // allocation. We are excluding null (with a ZST check) before creating a reference.
-    unsafe {
-        ub_checks::assert_unsafe_precondition!(
-            check_language_ub,
-            "ptr::replace requires that the pointer argument is aligned and non-null",
-            (
-                addr: *const () = dst as *const (),
-                align: usize = align_of::<T>(),
-                is_zst: bool = T::IS_ZST,
-            ) => ub_checks::maybe_is_aligned_and_not_null(addr, align, is_zst)
-        );
-        if T::IS_ZST {
-            // If `T` is a ZST, `dst` is allowed to be null. However, we also don't have to actually
-            // do anything since there isn't actually any data to be copied anyway. All values of
-            // type `T` are bit-identical, so we can just return `src` here.
-            return src;
-        }
-        mem::replace(&mut *dst, src)
-    }
+    unsafe { mem::replace(&mut *dst, src) }
 }
 
 /// Reads the value from `src` without moving it. This leaves the
@@ -1748,20 +1741,19 @@ pub const unsafe fn read<T>(src: *const T) -> T {
     // Future enhancements to MIR optimizations might well allow this to return
     // to the previous implementation, rather than using an intrinsic.
 
+    #[cfg(debug_assertions)] // Too expensive to always enable (for now?)
+    ub_checks::assert_unsafe_precondition!(
+        check_language_ub,
+        "ptr::read requires that the pointer argument is aligned and non-null",
+        (
+            addr: *const () = src as *const (),
+            align: usize = align_of::<T>(),
+            is_zst: bool = T::IS_ZST,
+        ) => ub_checks::maybe_is_aligned_and_not_null(addr, align, is_zst)
+    );
+
     // SAFETY: the caller must guarantee that `src` is valid for reads.
-    unsafe {
-        #[cfg(debug_assertions)] // Too expensive to always enable (for now?)
-        ub_checks::assert_unsafe_precondition!(
-            check_language_ub,
-            "ptr::read requires that the pointer argument is aligned and non-null",
-            (
-                addr: *const () = src as *const (),
-                align: usize = align_of::<T>(),
-                is_zst: bool = T::IS_ZST,
-            ) => ub_checks::maybe_is_aligned_and_not_null(addr, align, is_zst)
-        );
-        crate::intrinsics::read_via_copy(src)
-    }
+    unsafe { crate::intrinsics::read_via_copy(src) }
 }
 
 /// Reads the value from `src` without moving it. This leaves the
@@ -1954,22 +1946,21 @@ pub const unsafe fn write<T>(dst: *mut T, src: T) {
     // MIR (11 statements shorter, at the time of writing), and also allows
     // `src` to stay an SSA value in codegen_ssa, rather than a memory one.
 
+    #[cfg(debug_assertions)] // Too expensive to always enable (for now?)
+    ub_checks::assert_unsafe_precondition!(
+        check_language_ub,
+        "ptr::write requires that the pointer argument is aligned and non-null",
+        (
+            addr: *mut () = dst as *mut (),
+            align: usize = align_of::<T>(),
+            is_zst: bool = T::IS_ZST,
+        ) => ub_checks::maybe_is_aligned_and_not_null(addr, align, is_zst)
+    );
+
     // SAFETY: the caller must guarantee that `dst` is valid for writes.
     // `dst` cannot overlap `src` because the caller has mutable access
     // to `dst` while `src` is owned by this function.
-    unsafe {
-        #[cfg(debug_assertions)] // Too expensive to always enable (for now?)
-        ub_checks::assert_unsafe_precondition!(
-            check_language_ub,
-            "ptr::write requires that the pointer argument is aligned and non-null",
-            (
-                addr: *mut () = dst as *mut (),
-                align: usize = align_of::<T>(),
-                is_zst: bool = T::IS_ZST,
-            ) => ub_checks::maybe_is_aligned_and_not_null(addr, align, is_zst)
-        );
-        intrinsics::write_via_move(dst, src)
-    }
+    unsafe { intrinsics::write_via_move(dst, src) }
 }
 
 /// Overwrites a memory location with the given value without reading or
@@ -2155,18 +2146,16 @@ pub const unsafe fn write_unaligned<T>(dst: *mut T, src: T) {
 #[track_caller]
 #[rustc_diagnostic_item = "ptr_read_volatile"]
 pub const unsafe fn read_volatile<T>(src: *const T) -> T {
+    ub_checks::assert_unsafe_precondition!(
+        check_language_ub,
+        "ptr::read_volatile requires that the pointer argument is aligned",
+        (
+            addr: *const () = src as *const (),
+            align: usize = align_of::<T>(),
+        ) => ub_checks::maybe_is_aligned(addr, align)
+    );
     // SAFETY: the caller must uphold the safety contract for `volatile_load`.
-    unsafe {
-        ub_checks::assert_unsafe_precondition!(
-            check_language_ub,
-            "ptr::read_volatile requires that the pointer argument is aligned",
-            (
-                addr: *const () = src as *const (),
-                align: usize = align_of::<T>(),
-            ) => ub_checks::maybe_is_aligned(addr, align)
-        );
-        intrinsics::volatile_load(src)
-    }
+    unsafe { intrinsics::volatile_load(src) }
 }
 
 /// Performs a volatile write of a memory location with the given value without reading or dropping
@@ -2261,16 +2250,16 @@ pub const unsafe fn read_volatile<T>(src: *const T) -> T {
 #[rustc_diagnostic_item = "ptr_write_volatile"]
 #[track_caller]
 pub const unsafe fn write_volatile<T>(dst: *mut T, src: T) {
+    ub_checks::assert_unsafe_precondition!(
+        check_language_ub,
+        "ptr::write_volatile requires that the pointer argument is aligned",
+        (
+            addr: *mut () = dst as *mut (),
+            align: usize = align_of::<T>(),
+        ) => ub_checks::maybe_is_aligned(addr, align)
+    );
     // SAFETY: the caller must uphold the safety contract for `volatile_store`.
     unsafe {
-        ub_checks::assert_unsafe_precondition!(
-            check_language_ub,
-            "ptr::write_volatile requires that the pointer argument is aligned",
-            (
-                addr: *mut () = dst as *mut (),
-                align: usize = align_of::<T>(),
-            ) => ub_checks::maybe_is_aligned(addr, align)
-        );
         intrinsics::volatile_store(dst, src);
     }
 }

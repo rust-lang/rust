@@ -277,9 +277,8 @@ where
             // SAFETY: since Self: TrustedRandomAccessNoCoerce we can trust the size-hint to
             // calculate the length and then use that to do unchecked iteration.
             // fold consumes the iterator so we don't need to fixup any state.
-            unsafe {
-                accum = f(accum, self.get_unchecked(i));
-            }
+            let val = unsafe { self.get_unchecked(i) };
+            accum = f(accum, val);
         }
         accum
     }

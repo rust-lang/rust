@@ -200,13 +200,13 @@ pub const unsafe fn unreachable_unchecked() -> ! {
 #[stable(feature = "hint_assert_unchecked", since = "1.81.0")]
 #[rustc_const_stable(feature = "hint_assert_unchecked", since = "1.81.0")]
 pub const unsafe fn assert_unchecked(cond: bool) {
+    ub_checks::assert_unsafe_precondition!(
+        check_language_ub,
+        "hint::assert_unchecked must never be called when the condition is false",
+        (cond: bool = cond) => cond,
+    );
     // SAFETY: The caller promised `cond` is true.
     unsafe {
-        ub_checks::assert_unsafe_precondition!(
-            check_language_ub,
-            "hint::assert_unchecked must never be called when the condition is false",
-            (cond: bool = cond) => cond,
-        );
         crate::intrinsics::assume(cond);
     }
 }
@@ -854,30 +854,32 @@ where
     let true_ptr = true_val.as_mut_ptr();
     let false_ptr = false_val.as_mut_ptr();
 
-    // SAFETY: The value that is not selected is dropped, and the selected one
-    // is returned. This is necessary because the intrinsic doesn't drop the
-    // value that is  not selected.
-    unsafe {
-        // Extract the selected value first, ensure it is dropped as well if dropping the unselected
-        // value panics. We construct a temporary by-pointer guard around the selected value while
-        // dropping the unselected value. Arguments overlap here, so we can not use mutable
-        // reference for these arguments.
-        let guard = crate::intrinsics::select_unpredictable(condition, true_ptr, false_ptr);
-        let drop = crate::intrinsics::select_unpredictable(condition, false_ptr, true_ptr);
+    // The value that is not selected is dropped, and the selected one is returned.
+    // This is necessary because the intrinsic doesn't drop the value that is not selected.
 
-        // SAFETY: both pointers are well-aligned and point to initialized values inside a
-        // `MaybeUninit` each. In both possible values for `condition` the pointer `guard` and
-        // `drop` do not alias (even though the two argument pairs we have selected from did alias
-        // each other).
+    // Extract the selected value first, ensure it is dropped as well if dropping the unselected
+    // value panics. We construct a temporary by-pointer guard around the selected value while
+    // dropping the unselected value. Arguments overlap here, so we can not use mutable
+    // reference for these arguments.
+    let guard = crate::intrinsics::select_unpredictable(condition, true_ptr, false_ptr);
+    let drop = crate::intrinsics::select_unpredictable(condition, false_ptr, true_ptr);
+
+    // SAFETY: both pointers are well-aligned and point to initialized values inside a
+    // `MaybeUninit` each. In both possible values for `condition` the pointer `guard` and
+    // `drop` do not alias (even though the two argument pairs we have selected from did alias
+    // each other).
+    unsafe {
         let guard = DropOnPanic { inner: guard };
         drop.drop_in_place();
         crate::mem::forget(guard);
-
-        // Note that it is important to use the values here. Reading from the pointer we got makes
-        // LLVM forget the !unpredictable annotation sometimes (in tests, integer sized values in
-        // particular seemed to confuse it, also observed in llvm/llvm-project #82340).
-        crate::intrinsics::select_unpredictable(condition, true_val, false_val).assume_init()
     }
+
+    // Note that it is important to use the values here. Reading from the pointer we got makes
+    // LLVM forget the !unpredictable annotation sometimes (in tests, integer sized values in
+    // particular seemed to confuse it, also observed in llvm/llvm-project #82340).
+    let value = crate::intrinsics::select_unpredictable(condition, true_val, false_val);
+    // SAFETY: Both potential values are initialized as they were created with `MaybeUninit::new`.
+    unsafe { value.assume_init() }
 }
 
 /// The expected temporal locality of a memory prefetch operation.
