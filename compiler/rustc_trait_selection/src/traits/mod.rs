@@ -782,16 +782,13 @@ pub fn try_evaluate_const<'tcx, E: Debug>(
 
                     // Since there is no generic parameter, we can just drop the environment
                     // to prevent query cycle.
-                    //
-                    // The args were normalized in the env we are dropping, so aliases which
-                    // were rigid there may be normalizable now.
                     let ty::PseudoCanonicalInput { typing_env, value: args } =
                         ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(
                             tcx,
                             alias_const.args,
                         );
 
-                    (args.skip_normalization(), typing_env)
+                    (args.skip_norm_wip(), typing_env)
                 }
             };
 
