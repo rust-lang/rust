@@ -755,11 +755,10 @@ pub const fn needs_drop<T: ?Sized>() -> bool {
 #[track_caller]
 #[rustc_const_stable(feature = "const_mem_zeroed", since = "1.75.0")]
 pub const unsafe fn zeroed<T>() -> T {
+    intrinsics::assert_zero_valid::<T>();
+
     // SAFETY: the caller must guarantee that an all-zero value is valid for `T`.
-    unsafe {
-        intrinsics::assert_zero_valid::<T>();
-        MaybeUninit::zeroed().assume_init()
-    }
+    unsafe { MaybeUninit::zeroed().assume_init() }
 }
 
 /// Bypasses Rust's normal memory-initialization checks by pretending to
@@ -792,19 +791,21 @@ pub const unsafe fn zeroed<T>() -> T {
 #[rustc_diagnostic_item = "mem_uninitialized"]
 #[track_caller]
 pub unsafe fn uninitialized<T>() -> T {
-    // SAFETY: the caller must guarantee that an uninitialized value is valid for `T`.
-    unsafe {
-        intrinsics::assert_mem_uninitialized_valid::<T>();
-        let mut val = MaybeUninit::<T>::uninit();
+    intrinsics::assert_mem_uninitialized_valid::<T>();
 
-        // Fill memory with 0x01, as an imperfect mitigation for old code that uses this function on
-        // bool, nonnull, and noundef types. But don't do this if we actively want to detect UB.
-        if !cfg!(any(miri, sanitize = "memory")) {
+    let mut val = MaybeUninit::<T>::uninit();
+
+    // Fill memory with 0x01, as an imperfect mitigation for old code that uses this function on
+    // bool, nonnull, and noundef types. But don't do this if we actively want to detect UB.
+    if !cfg!(any(miri, sanitize = "memory")) {
+        // SAFETY: Pointer is valid for writing; we just created the value.
+        unsafe {
             val.as_mut_ptr().write_bytes(0x01, 1);
         }
-
-        val.assume_init()
     }
+
+    // SAFETY: the caller must guarantee that an uninitialized value is valid for `T`.
+    unsafe { val.assume_init() }
 }
 
 /// Swaps the values at two mutable locations, without deinitializing either one.

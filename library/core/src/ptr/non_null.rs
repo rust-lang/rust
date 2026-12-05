@@ -142,11 +142,9 @@ impl<T: Sized> NonNull<T> {
     #[rustc_const_unstable(feature = "const_nonnull_with_exposed_provenance", issue = "154215")]
     #[inline]
     pub const fn with_exposed_provenance(addr: NonZero<usize>) -> Self {
+        let ptr = crate::ptr::with_exposed_provenance_mut(addr.get());
         // SAFETY: we know `addr` is non-zero.
-        unsafe {
-            let ptr = crate::ptr::with_exposed_provenance_mut(addr.get());
-            NonNull::new_unchecked(ptr)
-        }
+        unsafe { NonNull::new_unchecked(ptr) }
     }
 
     /// Returns a shared references to the value. In contrast to [`as_ref`], this does not require
@@ -236,15 +234,13 @@ impl<T: PointeeSized> NonNull<T> {
     #[inline]
     #[track_caller]
     pub const unsafe fn new_unchecked(ptr: *mut T) -> Self {
+        assert_unsafe_precondition!(
+            check_language_ub,
+            "NonNull::new_unchecked requires that the pointer is non-null",
+            (ptr: *mut () = ptr as *mut ()) => !ptr.is_null()
+        );
         // SAFETY: the caller must guarantee that `ptr` is non-null.
-        unsafe {
-            assert_unsafe_precondition!(
-                check_language_ub,
-                "NonNull::new_unchecked requires that the pointer is non-null",
-                (ptr: *mut () = ptr as *mut ()) => !ptr.is_null()
-            );
-            transmute(ptr)
-        }
+        unsafe { transmute(ptr) }
     }
 
     /// Creates a new `NonNull` if `ptr` is non-null.
@@ -314,10 +310,9 @@ impl<T: PointeeSized> NonNull<T> {
         data_pointer: NonNull<impl super::Thin>,
         metadata: <T as super::Pointee>::Metadata,
     ) -> NonNull<T> {
+        let ptr = super::from_raw_parts_mut(data_pointer.as_ptr(), metadata);
         // SAFETY: The result of `ptr::from::raw_parts_mut` is non-null because `data_pointer` is.
-        unsafe {
-            NonNull::new_unchecked(super::from_raw_parts_mut(data_pointer.as_ptr(), metadata))
-        }
+        unsafe { NonNull::new_unchecked(ptr) }
     }
 
     /// Decompose a (possibly wide) pointer into its data pointer and metadata components.

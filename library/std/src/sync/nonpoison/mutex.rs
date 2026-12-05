@@ -288,10 +288,8 @@ impl<T: ?Sized> Mutex<T> {
     /// ```
     #[unstable(feature = "nonpoison_mutex", issue = "134645")]
     pub fn lock(&self) -> MutexGuard<'_, T> {
-        unsafe {
-            self.inner.lock();
-            MutexGuard::new(self)
-        }
+        self.inner.lock();
+        unsafe { MutexGuard::new(self) }
     }
 
     /// Attempts to acquire this lock.

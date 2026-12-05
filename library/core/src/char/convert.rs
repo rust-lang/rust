@@ -24,15 +24,13 @@ pub(super) const fn from_u32(i: u32) -> Option<char> {
 #[allow(unnecessary_transmutes)]
 #[track_caller]
 pub(super) const unsafe fn from_u32_unchecked(i: u32) -> char {
+    assert_unsafe_precondition!(
+        check_language_ub,
+        "invalid value for `char`",
+        (i: u32 = i) => char_try_from_u32(i).is_ok()
+    );
     // SAFETY: the caller must guarantee that `i` is a valid char value.
-    unsafe {
-        assert_unsafe_precondition!(
-            check_language_ub,
-            "invalid value for `char`",
-            (i: u32 = i) => char_try_from_u32(i).is_ok()
-        );
-        transmute(i)
-    }
+    unsafe { transmute(i) }
 }
 
 #[stable(feature = "char_convert", since = "1.13.0")]

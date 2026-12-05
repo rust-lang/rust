@@ -3311,7 +3311,7 @@ pub(crate) const fn miri_promise_symbolic_alignment(ptr: *const (), align: usize
         /// Miri-provided extern function to promise that a given pointer is properly aligned for
         /// "symbolic" alignment checks. Will fail if the pointer is not actually aligned or `align` is
         /// not a power of two. Has no effect when alignment checks are concrete (which is the default).
-        fn miri_promise_symbolic_alignment(ptr: *const (), align: usize);
+        safe fn miri_promise_symbolic_alignment(ptr: *const (), align: usize);
     }
 
     const_eval_select!(
@@ -3319,10 +3319,7 @@ pub(crate) const fn miri_promise_symbolic_alignment(ptr: *const (), align: usize
         if const {
             // Do nothing.
         } else {
-            // SAFETY: this call is always safe.
-            unsafe {
-                miri_promise_symbolic_alignment(ptr, align);
-            }
+            miri_promise_symbolic_alignment(ptr, align);
         }
     )
 }
