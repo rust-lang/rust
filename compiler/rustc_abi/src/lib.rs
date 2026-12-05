@@ -194,7 +194,7 @@ impl ReprOptions {
     #[inline]
     pub fn rust(&self) -> bool {
         // `linear` is currently just an internal flag we set on Box; that's still `repr(Rust)`.
-        !self.c() & !self.simd() & !self.scalable() & !self.transparent()
+        !self.c() & !self.simd() & !self.scalable() & !self.transparent() & self.int.is_none()
     }
 
     #[inline]
