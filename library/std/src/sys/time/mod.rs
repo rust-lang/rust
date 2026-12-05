@@ -1,6 +1,7 @@
 cfg_select! {
     target_os = "motor" => {
-        use moto_rt::time as imp;
+        mod motor;
+        use motor as imp;
     }
     all(target_vendor = "fortanix", target_env = "sgx") => {
         mod sgx;
