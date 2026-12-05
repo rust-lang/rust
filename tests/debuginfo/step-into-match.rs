@@ -1,5 +1,4 @@
 //@ compile-flags: -g
-//@ ignore-android: FIXME(#10381)
 
 // On Arm64 Windows, stepping at the end of a function on goes to the callsite, not the instruction
 // after it.
