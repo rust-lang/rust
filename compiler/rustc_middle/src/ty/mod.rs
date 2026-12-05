@@ -1239,8 +1239,8 @@ pub struct TypingEnv<'tcx> {
 }
 
 impl<'tcx> rustc_type_ir::inherent::TypingEnv<TyCtxt<'tcx>> for TypingEnv<'tcx> {
-    fn fully_monomorphized() -> Self {
-        Self::fully_monomorphized()
+    fn fully_monomorphized_no_rigid_aliases() -> Self {
+        Self::fully_monomorphized_no_rigid_aliases()
     }
 
     fn layout_size(self, tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Size {
