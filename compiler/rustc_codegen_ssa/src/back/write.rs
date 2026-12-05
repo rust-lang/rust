@@ -24,8 +24,7 @@ use rustc_middle::dep_graph::{BorrowedIncrCompSession, IncrCompSession, WorkProd
 use rustc_middle::ty::TyCtxt;
 use rustc_session::Session;
 use rustc_session::config::{
-    self, JobsMode, Lto, OptimizationObjective, OutFileName, OutputFilenames, Passes,
-    SwitchWithOptPath,
+    self, JobsMode, Lto, OutFileName, OutputFilenames, Passes, SwitchWithOptPath,
 };
 use rustc_session::output::OutputType;
 use rustc_span::source_map::SourceMap;
@@ -232,7 +231,8 @@ impl ModuleConfig {
             // Copy what clang does by turning on loop vectorization at O2 and
             // slp vectorization at O3.
             vectorize_loop: !sess.opts.cg.no_vectorize_loops
-                && sess.optimization_objective() == OptimizationObjective::Speed,
+                && (sess.opts.optimize == config::OptLevel::More
+                    || sess.opts.optimize == config::OptLevel::Aggressive),
             vectorize_slp: !sess.opts.cg.no_vectorize_slp
                 && sess.opts.optimize == config::OptLevel::Aggressive,
 
@@ -247,10 +247,13 @@ impl ModuleConfig {
             // O2 and O3) since it can be useful for reducing code size.
             merge_functions: match sess.merge_functions() {
                 MergeFunctions::Disabled => false,
-                MergeFunctions::Trampolines | MergeFunctions::Aliases => matches!(
-                    sess.optimization_objective(),
-                    OptimizationObjective::Speed | OptimizationObjective::Size
-                ),
+                MergeFunctions::Trampolines | MergeFunctions::Aliases => {
+                    use config::OptLevel::*;
+                    match sess.opts.optimize {
+                        Aggressive | More | SizeMin | Size => true,
+                        Less | No => false,
+                    }
+                }
             },
 
             emit_lifetime_markers: sess.emit_lifetime_markers(),
