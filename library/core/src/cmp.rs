@@ -40,10 +40,10 @@ use crate::ops::ControlFlow;
 /// Implementing this trait for types provides the `==` and `!=` operators for
 /// those types.
 ///
-/// `x.eq(y)` can also be written `x == y`, and `x.ne(y)` can be written `x != y`.
+/// `x.eq(&y)` can also be written `x == y`, and `x.ne(&y)` can be written `x != y`.
 /// We use the easier-to-read infix notation in the remainder of this documentation.
 ///
-/// This trait allows for comparisons using the equality operator, for types
+/// This trait allows for comparisons using the equality operator for types
 /// that do not have a full equivalence relation. For example, in floating point
 /// numbers `NaN != NaN`, so floating point types implement `PartialEq` but not
 /// [`trait@Eq`]. Formally speaking, when `Rhs == Self`, this trait corresponds
@@ -51,63 +51,93 @@ use crate::ops::ControlFlow;
 ///
 /// [partial equivalence relation]: https://en.wikipedia.org/wiki/Partial_equivalence_relation
 ///
-/// Implementations must ensure that `eq` and `ne` are consistent with each other:
+/// # Requirements
 ///
-/// - `a != b` if and only if `!(a == b)`.
+/// ## Inverse
+///
+/// Given `A: PartialEq<B>`,<br>
+/// `let a: A`,<br>
+/// `let b: B`:
+///
+/// * **`a != b` if and only if `!(a == b)`**
 ///
 /// The default implementation of `ne` provides this consistency and is almost
-/// always sufficient. It should not be overridden without very good reason.
+/// always sufficient. It should not be overridden unless you have demonstrated
+/// that an alternative is equivalent and more performant.
 ///
-/// If [`PartialOrd`] or [`Ord`] are also implemented for `Self` and `Rhs`, their methods must also
-/// be consistent with `PartialEq` (see the documentation of those traits for the exact
-/// requirements). It's easy to accidentally make them disagree by deriving some of the traits and
-/// manually implementing others.
+/// ## Symmetry
 ///
-/// The equality relation `==` must satisfy the following conditions
-/// (for all `a`, `b`, `c` of type `A`, `B`, `C`):
+/// Given `A: PartialEq<B>, B: PartialEq<A>`,<br>
+/// `let a: A`,<br>
+/// `let b: B`:
 ///
-/// - **Symmetry**: if `A: PartialEq<B>` and `B: PartialEq<A>`, then **`a == b`
-///   implies `b == a`**; and
+/// * **`a == b` implies `b == a`**
 ///
-/// - **Transitivity**: if `A: PartialEq<B>` and `B: PartialEq<C>` and `A:
-///   PartialEq<C>`, then **`a == b` and `b == c` implies `a == c`**.
-///   This must also work for longer chains, such as when `A: PartialEq<B>`, `B: PartialEq<C>`,
-///   `C: PartialEq<D>`, and `A: PartialEq<D>` all exist.
+/// Note that the for any given `A: PartialEq<B>` impl, the symmetric `B: PartialEq<A>` impl
+/// is not forced to exist, but these requirements apply whenever they do exist. In particular,
+/// for any `A: PartialEq<A>` impl, this must be upheld.
 ///
-/// Note that the `B: PartialEq<A>` (symmetric) and `A: PartialEq<C>`
-/// (transitive) impls are not forced to exist, but these requirements apply
-/// whenever they do exist.
+/// ## Transitivity
 ///
-/// Violating these requirements is a logic error. The behavior resulting from a logic error is not
-/// specified, but users of the trait must ensure that such logic errors do *not* result in
-/// undefined behavior. This means that `unsafe` code **must not** rely on the correctness of these
-/// methods.
+/// Given `A: PartialEq<A>`,<br>
+/// `let a: A`,<br>
+/// `let b: A`,<br>
+/// `let c: A`:
 ///
-/// ## Cross-crate considerations
+/// * **`a == b` and `b == c` implies `a == c`**
 ///
-/// Upholding the requirements stated above can become tricky when one crate implements `PartialEq`
-/// for a type of another crate (i.e., to allow comparing one of its own types with a type from the
-/// standard library). The recommendation is to never implement this trait for a foreign type. In
-/// other words, such a crate should do `impl PartialEq<ForeignType> for LocalType`, but it should
-/// *not* do `impl PartialEq<LocalType> for ForeignType`.
+/// If this holds for the case of three arguments, it will similarly work for any number.
+/// For example:
 ///
-/// This avoids the problem of transitive chains that criss-cross crate boundaries: for all local
-/// types `T`, you may assume that no other crate will add `impl`s that allow comparing `T == U`. In
-/// other words, if other crates add `impl`s that allow building longer transitive chains `U1 == ...
-/// == T == V1 == ...`, then all the types that appear to the right of `T` must be types that the
-/// crate defining `T` already knows about. This rules out transitive chains where downstream crates
-/// can add new `impl`s that "stitch together" comparisons of foreign types in ways that violate
-/// transitivity.
+/// * **`a == b` and `b == c` and `c == d` implies `a == d`**
 ///
-/// Not having such foreign `impl`s also avoids forward compatibility issues where one crate adding
-/// more `PartialEq` implementations can cause build failures in downstream crates.
+/// ### Across types
 ///
-/// ## Derivable
+/// Note that transitivity for more than one type is *not guaranteed*.
+///
+/// In other words, given `A: PartialEq<B>, B: PartialEq<C>`,<br>
+/// `let a: A`,<br>
+/// `let b: B`,<br>
+/// `let c: C`:
+///
+/// * **`a == b` and `b == c` *does not necessarily* imply `a == c`**
+///
+/// Note that types are *allowed* to be transitive in this method, but it is not strictly required.
+///
+/// ### Between borrows
+///
+/// The above requirement changes if there is a `Borrow` relation between types.
+///
+/// Given `A: PartialEq<B> + Borrow<B>, B: PartialEq<C> + Borrow<C>`,<br>
+/// `let a: A`,<br>
+/// `let b: B`,<br>
+/// `let c: C`:
+///
+/// * **`a == b` and `b == c` *does* imply `a == c`**
+///
+/// # Safety
+///
+/// Violating the requirements of this trait is a *logic error*.
+/// The behavior resulting from a logic error is not specified,
+/// but users of the trait must ensure that such logic errors *do not* result in undefined behavior.
+/// This means that `unsafe` code *must not* rely on the correctness of these methods.
+///
+/// # Other traits
+///
+/// If [`PartialOrd`] or [`Ord`] is also implemented for `Self` and `Rhs`, their methods must also
+/// be consistent with `PartialEq`. It's easy to accidentally make them disagree by deriving some of
+/// the traits and manually implementing others.
+///
+/// See the documentation for these traits for their specific requirements.
+///
+/// # Derivable
 ///
 /// This trait can be used with `#[derive]`. When `derive`d on structs, two
 /// instances are equal if all fields are equal, and not equal if any fields
 /// are not equal. When `derive`d on enums, two instances are equal if they
 /// are the same variant and all fields are equal.
+///
+/// # Examples
 ///
 /// ## How can I implement `PartialEq`?
 ///
@@ -182,14 +212,6 @@ use crate::ops::ControlFlow;
 /// By changing `impl PartialEq for Book` to `impl PartialEq<BookFormat> for Book`,
 /// we allow `BookFormat`s to be compared with `Book`s.
 ///
-/// A comparison like the one above, which ignores some fields of the struct,
-/// can be dangerous. It can easily lead to an unintended violation of the
-/// requirements for a partial equivalence relation. For example, if we kept
-/// the above implementation of `PartialEq<Book>` for `BookFormat` and added an
-/// implementation of `PartialEq<Book>` for `Book` (either via a `#[derive]` or
-/// via the manual implementation from the first example) then the result would
-/// violate transitivity:
-///
 /// ```should_panic
 /// #[derive(PartialEq)]
 /// enum BookFormat {
@@ -223,12 +245,12 @@ use crate::ops::ControlFlow;
 ///     assert!(b1 == BookFormat::Paperback);
 ///     assert!(BookFormat::Paperback == b2);
 ///
-///     // The following should hold by transitivity but doesn't.
+///     // Note: transitivity across types isn't guaranteed!
 ///     assert!(b1 == b2); // <-- PANICS
 /// }
 /// ```
 ///
-/// # Examples
+/// ## Using `PartialEq`
 ///
 /// ```
 /// let x: u32 = 0;
@@ -236,10 +258,13 @@ use crate::ops::ControlFlow;
 ///
 /// assert_eq!(x == y, false);
 /// assert_eq!(x.eq(&y), false);
+/// assert_eq!(x != y, true);
+/// assert_eq!(x.ne(&y), true);
 /// ```
 ///
 /// [`eq`]: PartialEq::eq
 /// [`ne`]: PartialEq::ne
+/// [`Borrow`]: core::borrow::Borrow
 #[lang = "partial_eq"]
 #[stable(feature = "rust1", since = "1.0.0")]
 #[doc(alias = "==")]
@@ -289,36 +314,36 @@ pub macro PartialEq($item:item) {
     /* compiler built-in */
 }
 
-/// Trait for comparisons corresponding to [equivalence relations](
-/// https://en.wikipedia.org/wiki/Equivalence_relation).
+/// Trait for comparisons corresponding to [equivalence relations].
 ///
-/// The primary difference to [`PartialEq`] is the additional requirement for reflexivity. A type
-/// that implements [`PartialEq`] guarantees that for all `a`, `b` and `c`:
+/// [equivalence relations]: https://en.wikipedia.org/wiki/Equivalence_relation
 ///
-/// - symmetric: `a == b` implies `b == a`
-/// - transitive: `a == b` and `b == c` implies `a == c`
-/// - consistent: `a != b` if and only if `!(a == b)`
+/// The primary difference to [`PartialEq`] is the additional requirement for reflexivity.
+/// In other words, on top of the [requirements for `PartialEq`][PartialEq#Requirements], you must
+/// guarantee that for all `a`:
 ///
-/// `Eq`, which builds on top of [`PartialEq`] also implies:
-///
-/// - reflexive: `a == a`
+/// * **`a == a`**
 ///
 /// This property cannot be checked by the compiler, and therefore `Eq` is a trait without methods.
 ///
-/// Violating this property is a logic error. The behavior resulting from a logic error is not
-/// specified, but users of the trait must ensure that such logic errors do *not* result in
-/// undefined behavior. This means that `unsafe` code **must not** rely on the correctness of these
+/// Notably, floating-point types such as [`f32`] and [`f64`] implement [`PartialEq`] but do not
+/// implement `Eq` because NaN does not satisfy this reflexivity requirement.
+///
+/// # Safety
+///
+/// Violating this property is a *logic error*. The behavior resulting from a logic error is not
+/// specified, but users of the trait must ensure that such logic errors *do not* result in
+/// undefined behavior. This means that `unsafe` code *must not* rely on the correctness of these
 /// methods.
 ///
-/// Floating point types such as [`f32`] and [`f64`] implement only [`PartialEq`] but *not* `Eq`
-/// because `NaN` != `NaN`.
-///
-/// ## Derivable
+/// # Derivable
 ///
 /// This trait can be used with `#[derive]`. When `derive`d, because `Eq` has no extra methods, it
 /// is only informing the compiler that this is an equivalence relation rather than a partial
 /// equivalence relation. Note that the `derive` strategy requires all fields are `Eq`, which isn't
 /// always desired.
+///
+/// # Examples
 ///
 /// ## How can I implement `Eq`?
 ///
@@ -795,82 +820,40 @@ impl<K: Ord, V> Ord for KeyAndValue<K, V> {
     }
 }
 
-/// Trait for types that form a [total order](https://en.wikipedia.org/wiki/Total_order).
+/// Trait for types that form a [total order].
 ///
-/// Implementations must be consistent with the [`PartialOrd`] implementation, and ensure `max`,
-/// `min`, and `clamp` are consistent with `cmp`:
+/// [total order]: https://en.wikipedia.org/wiki/Total_order
 ///
-/// - `partial_cmp(a, b) == Some(cmp(a, b))`.
-/// - `max(a, b) == max_by(a, b, cmp)` (ensured by the default implementation).
-/// - `min(a, b) == min_by(a, b, cmp)` (ensured by the default implementation).
-/// - For `a.clamp(min, max)`, see the [method docs](#method.clamp) (ensured by the default
-///   implementation).
+/// The primary difference to [`PartialOrd`] is the omission of `None` as a valid value for `cmp`.
+/// In other words, on top of the [requirements for `PartialOrd`][PartialEq#Requirements]
+/// and [`Eq`], you must guarantee that for all `a`, `b`:
+///
+/// * **`partial_cmp(&a, &b) == Some(cmp(&a, &b))`**
+///
+/// Additionally, this implies that unlike [`PartialOrd`], where zero of the following can hold,
+/// [`Ord`] ensures that exactly one of the following is true:
+///
+/// * `a < b`
+/// * `a == b`
+/// * `a > b`
+///
+/// `Ord` also offers other methods with their own invariants that must be based upon the ordering
+/// defined by `cmp`. The default implementations will follow the definition correctly, but
+/// you should be careful when overriding them to follow their requirements carefully.
+///
+/// # Safety
 ///
 /// Violating these requirements is a logic error. The behavior resulting from a logic error is not
 /// specified, but users of the trait must ensure that such logic errors do *not* result in
 /// undefined behavior. This means that `unsafe` code **must not** rely on the correctness of these
 /// methods.
 ///
-/// ## Corollaries
+/// # Derivable
 ///
-/// From the above and the requirements of `PartialOrd`, it follows that for all `a`, `b` and `c`:
+/// This trait can be used with `#[derive]`, and its implementation will be identical to the one for
+/// [deriving `PartialOrd`][PartialOrd#Derivable], only using `cmp` instead of `partial_cmp`.
 ///
-/// - exactly one of `a < b`, `a == b` or `a > b` is true; and
-/// - `<` is transitive: `a < b` and `b < c` implies `a < c`. The same must hold for both `==` and
-///   `>`.
-///
-/// Mathematically speaking, the `<` operator defines a strict [weak order]. In cases where `==`
-/// conforms to mathematical equality, it also defines a strict [total order].
-///
-/// [weak order]: https://en.wikipedia.org/wiki/Weak_ordering
-/// [total order]: https://en.wikipedia.org/wiki/Total_order
-///
-/// ## Derivable
-///
-/// This trait can be used with `#[derive]`.
-///
-/// When `derive`d on structs, it will produce a
-/// [lexicographic](https://en.wikipedia.org/wiki/Lexicographic_order) ordering based on the
-/// top-to-bottom declaration order of the struct's members.
-///
-/// When `derive`d on enums, variants are ordered primarily by their discriminants. Secondarily,
-/// they are ordered by their fields. By default, the discriminant is smallest for variants at the
-/// top, and largest for variants at the bottom. Here's an example:
-///
-/// ```
-/// #[derive(PartialEq, Eq, PartialOrd, Ord)]
-/// enum E {
-///     Top,
-///     Bottom,
-/// }
-///
-/// assert!(E::Top < E::Bottom);
-/// ```
-///
-/// However, manually setting the discriminants can override this default behavior:
-///
-/// ```
-/// #[derive(PartialEq, Eq, PartialOrd, Ord)]
-/// enum E {
-///     Top = 2,
-///     Bottom = 1,
-/// }
-///
-/// assert!(E::Bottom < E::Top);
-/// ```
-///
-/// ## Lexicographical comparison
-///
-/// Lexicographical comparison is an operation with the following properties:
-///  - Two sequences are compared element by element.
-///  - The first mismatching element defines which sequence is lexicographically less or greater
-///    than the other.
-///  - If one sequence is a prefix of another, the shorter sequence is lexicographically less than
-///    the other.
-///  - If two sequences have equivalent elements and are of the same length, then the sequences are
-///    lexicographically equal.
-///  - An empty sequence is lexicographically less than any non-empty sequence.
-///  - Two empty sequences are lexicographically equal.
+/// # Examples
 ///
 /// ## How can I implement `Ord`?
 ///
@@ -1213,96 +1196,355 @@ pub macro Ord($item:item) {
     /* compiler built-in */
 }
 
-/// Trait for types that form a [partial order](https://en.wikipedia.org/wiki/Partial_order).
+/// Trait for comparisons using the `<`, `<=`, `>=`, and `>` operators.
 ///
-/// The `lt`, `le`, `gt`, and `ge` methods of this trait can be called using the `<`, `<=`, `>`, and
-/// `>=` operators, respectively.
+/// Implementing this trait for types provides the `<`, `<=`, `>`, and `>=` operators for those
+/// types. Because this trait depends on [`PartialEq`], such types can also use `==` and `!=` as
+/// well.
 ///
-/// This trait should **only** contain the comparison logic for a type **if one plans on only
-/// implementing `PartialOrd` but not [`Ord`]**. Otherwise the comparison logic should be in [`Ord`]
-/// and this trait implemented with `Some(self.cmp(other))`.
+/// `x.lt(&y)`, `x.le(&y)`, `x.ge(&y)`, and `x.gt(&y)` can be written as `x < y`, `x <= y`,
+/// `x >= y`, and `x > y` respectively. We use the easier-to-read infix notation in the remainder
+/// of the documentation.
 ///
-/// The methods of this trait must be consistent with each other and with those of [`PartialEq`].
-/// The following conditions must hold:
+/// **Note for implementors**: this trait should only contain the comparison logic for a type
+/// *if one plans on only implementing `PartialOrd` but not [`Ord`]*. Otherwise, the comparison
+/// logic should be in [`Ord`] and this trait implemented with `Some(self.cmp(other))`. See the
+/// later sections for details.
 ///
-/// 1. `a == b` if and only if `partial_cmp(a, b) == Some(Equal)`.
-/// 2. `a < b` if and only if `partial_cmp(a, b) == Some(Less)`
-/// 3. `a > b` if and only if `partial_cmp(a, b) == Some(Greater)`
-/// 4. `a <= b` if and only if `a < b || a == b`
-/// 5. `a >= b` if and only if `a > b || a == b`
-/// 6. `a != b` if and only if `!(a == b)`.
+/// # Requirements
 ///
-/// Conditions 2–5 above are ensured by the default implementation. Condition 6 is already ensured
-/// by [`PartialEq`].
+/// Implicitly, implementors of this trait must follow the
+/// [requirements for `PartialEq`][PartialEq#Requirements].
+///
+/// ## Weak operations (`<=`, `>=`)
+///
+/// Given `A: PartialEq<B>`,<br>
+/// `let a: A`,<br>
+/// `let b: B`:
+///
+/// * **`a <= b` if and only if `a < b || a == b`**
+/// * **`a >= b` if and only if `a > b || a == b`**
+///
+/// The default implementations of `le` and `ge` provide this consistency and are almost always
+/// sufficient. They should not be overridden unless you have demonstrated that an alternative is
+/// equivalent and more performant.
+///
+/// ## Strict operations (`<`, `==`, `>`)
+///
+/// Given `A: PartialOrd<B>`,<br>
+/// `let a: A`,<br>
+/// `let b: B`:
+///
+/// * **`a < b` if and only if `partial_cmp(&a, &b) == Some(Less)`**
+/// * **`a == b` if and only if `partial_cmp(&a, &b) == Some(Equal)`**
+/// * **`a > b` if and only if `partial_cmp(&a, &b) == Some(Greater)`**
+///
+/// This implicitly means:
+///
+/// * **`!(a < b) && !(a == b) && !(a > b)` if and only if `a.partial_cmp(&b) == None`**
+///
+/// And that at most one (potentially zero) of the following may be true:
+///
+/// * `a < b`
+/// * `a == b`
+/// * `a > b`
+///
+/// The implementations of `lt`, `gt`, and `eq` should be consistent with this. In particular,
+/// since `eq` must be separately implemented for `PartialEq`, you must ensure this consistency.
+///
+/// The default implementations of `lt` and `gt` provide this consistency and are almost always
+/// sufficient. They should not be overridden unless you have demonstrated that an alternative is
+/// equivalent and more performant.
+///
+/// ## Irreflexivity (`<`, `>`)
+///
+/// Note that this is implied for [`Eq`] due to its requirement of reflexivity (`a == a`), but
+/// notably can occur for types which are `PartialOrd` and `!Eq`, and thus has to be explicitly
+/// excluded.
+///
+/// ## Duality (`<`, `<=`, `>=`, `>`)
+///
+/// Given `A: PartialOrd<B>, B: PartialOrd<A>`,<br>
+/// `let a: A`,<br>
+/// `let b: B`:
+///
+/// * **`a < b` if and only if `b > a`**
+///
+/// This also implies the following, since you can't have `a < a` and `a > a` at the same time:
+///
+/// - **`!(a < a)`**
+/// - **`!(a > a)`**
+///
+/// Note that the for any given `A: PartialOrd<B>` impl, the symmetric `B: PartialOrd<A>` impl
+/// is not forced to exist, but these requirements apply whenever they do exist. In particular, for
+/// any `A: PartialOrd<A>`, this must be upheld.
+///
+/// From this condition, we can also deduce that this applies for the
+/// weak operations (`<=`, `>=`) as well:
+///
+/// * **`a <= b` if and only if `b >= a`**
+///
+/// <details><summary><b>Click here to view a proof.</b></summary>
+///
+/// * By cases:
+///     * If `partial_cmp(&a, &b) == Some(Less)`:
+///         1. `a < b` (case is definition of `<`)
+///         2. `a < b || a == b` (1. `||` anything)
+///         3. `a <= b` (2. is definition of `<=`)
+///         4. `b > a` (duality of 1.)
+///         5. `b > a || b == a` (4. `||` anything)
+///         6. `b >= a` (5. is definition of `>=`)
+///         7. `a <= b` if and only if `b >= a` (equivalence between 3. and 6.)
+///     * If `partial_cmp(&a, &b) == Some(Equal)`:
+///         1. `a == b` (case is definition of `==`)
+///         2. `a == b || a < b` (1. `||` anything)
+///         3. `a <= b` (2. is definition of `<=`)
+///         4. `b == a` (symmetry of 1.)
+///         5. `b == a || b > a` (4. `||` anything)
+///         6. `b >= a` (5. is definition of `>=`)
+///         7. `a <= b` if and only if `b >= a` (equivalence between 3. and 6.)
+///     * If `partial_cmp(&a, &b) == Some(Greater)`:
+///         * If you swap `<` and `>` for the `Some(Less)` case, you get the same equivalence.
+///     * If `partial_cmp(&a, &b) == None`:
+///         1. `!(a < b) && !(a == b) && !(a > b)` (case definition)
+///         2. `!(a < b)` (from 1.)
+///         3. `!(a == b)` (from 1.)
+///         4. `!(b > a)` (duality of 2.)
+///         5. `!(b == a)` (symmetry of 3.)
+///         6. `!(a < b) && !(a == b)` (2. `&&` 3.)
+///         7. `!(a < b || a == b)` (factoring `!` from 6.)
+///         8. `!(a <= b)` (7. is definition of `<=`)
+///         9. `!(b > a) && !(b == a)` (4. `&&` 5.)
+///         10. `!(b > a || b == a)` (factoring `!` from 9.)
+///         11. `!(b >= a)` (10. is definition of `<=`)
+///         12. `!(a <= b)` if and only if `!(b >= a)` (equivalence between 8. and 11.)
+///         13. `a <= b` if and only if `b >= a` (factoring `!` from 12.)
+///
+/// </details>
+///
+/// Combined with the symmetry of `==`, this means that the result of `partial_cmp` can always
+/// be computed for swapped operands:
+///
+/// * `partial_cmp(&a, &b) == Some(Less)` if and only if `partial_cmp(&b, &a) == Some(Greater)`
+/// * `partial_cmp(&a, &b) == Some(Equal)` if and only if `partial_cmp(&b, &a) == Some(Equal)`
+/// * `partial_cmp(&a, &b) == Some(Greater)` if and only if `partial_cmp(&b, &a) == Some(Less)`
+/// * `partial_cmp(&a, &b) == None` if and only if `partial_cmp(&b, &a) == None`
+///
+/// ## Transitivity (`<`, `<=`, `==`, `>=`, `>`)
+///
+/// Given `A: PartialOrd<A>`,<br>
+/// `let a: A`,<br>
+/// `let b: A`,<br>
+/// `let c: A`:
+///
+/// * **`a < b` and `b < c` implies `a < c`**
+/// * **`a <= b` and `b <= c` implies `a <= c`**
+///
+/// Duality (plus a change of variables) implies this also works for `>` and `>=`:
+///
+/// * **`a > b` and `b > c` implies `a > c`**
+/// * **`a >= b` and `b >= c` implies `a >= c`**
+///
+/// And `PartialEq` also implies transitivity for `==`:
+///
+/// * **`a == b` and `b == c` implies `a == c`**
+///
+/// ### Across types
+///
+/// Note that transitivity for more than one type is *not guaranteed*.
+///
+/// In other words, given `A: PartialOrd<B>, B: PartialOrd<C>`,<br>
+/// `let a: A`,<br>
+/// `let b: B`,<br>
+/// `let c: C`:
+///
+/// * **`a < b` and `b < c` *does not necessarily* imply `a < c`**
+/// * **`a <= b` and `b <= c` *does not necessarily* imply `a <= c`**
+/// * **`a >= b` and `b >= c` *does not necessarily* imply `a >= c`**
+/// * **`a > b` and `b > c` *does not necessarily* imply `a > c`**
+///
+/// Note that types are *allowed* to be transitive in this method, but it is not strictly required.
+///
+/// ### Between borrows
+///
+/// The above requirement changes if there is a `Borrow` relation between types:
+///
+/// Given `A: PartialOrd<B> + Borrow<B>, B: PartialOrd<C> + Borrow<C>`,<br>
+/// `let a: A`,<br>
+/// `let b: B`,<br>
+/// `let c: C`:
+///
+/// * **`a < b` and `b < c` *does* imply `a < c`**
+/// * **`a <= b` and `b <= c` *does* imply `a <= c`**
+/// * **`a >= b` and `b >= c` *does* imply `a >= c`**
+/// * **`a > b` and `b > c` *does* imply `a > c`**
+///
+/// ## Substitutability
+///
+/// This requirement is implied by the above requirements, but is useful for for checking whether
+/// all of the requirements have been upheld.
+///
+/// Given `A: PartialOrd<A>`,<br>
+/// `let a: A`,<br>
+/// `let b: A`:
+///
+/// * **If `a == b`, then for *any expression* containing only boolean operations, ordering
+///   relations (`<`, `<=`, `==`, `>=`, `>`), and [`borrow`]s, replacing all instances
+///   of `a` with `b` in the expression will create an equivalent expression.**
+///
+/// [`borrow`]: crate::borrow
+///
+/// Note that such guarantees cannot be generalized beyond ordering relations because in general,
+/// types have no obligation to uphold that `a == b` means that *any* method involving `a` or `b`
+/// will be identical, only methods involving [`PartialEq`] and `PartialOrd`.
+///
+/// <details><summary><b>The actual proof for this is quite lengthy:</b></summary>
+///
+/// Essentially, we must prove by cases that we get the same ordering after performing the
+/// substitution. We will use `c` as a stand-in for a third value being compared, whose relation to
+/// `a` and `b` is unknown.
+///
+/// Let's list all the possible substitutions for `partial_cmp`:
+///
+/// * `partial_cmp(&a, &a)` substitutes to `partial_cmp(&b, &b)`
+/// * `partial_cmp(&a, &b)` substitutes to `partial_cmp(&b, &b)`
+/// * `partial_cmp(&a, &c)` substitutes to `partial_cmp(&b, &c)`
+/// * `partial_cmp(&b, &a)` substitutes to `partial_cmp(&b, &b)`
+/// * `partial_cmp(&c, &a)` substitutes to `partial_cmp(&c, &b)`
+///
+/// We can actually prove that, if `a == b`, `a == a` also holds:
+///
+/// 1. `a == b` (assumption)
+/// 2. `a <= b` and `b <= a` implies `a <= a` (transitivity of `<=`)
+/// 3. `a < b || a == b` (anything `||` 1.)
+/// 4. `a <= b` (3. is definition of `<=`)
+/// 5. `b == a` (symmetry of 1.)
+/// 6. `b < a || b == a` (anything `||` 5.)
+/// 7. `b <= a` (6. is definition of `>=`)
+/// 8. `a <= b && b <= a` (4. `&&` 7.)
+/// 9. `a <= a` (from 2. and 8.)
+/// 10. `a < a || a == a` (definition of 9.)
+/// 11. `!(a < a)` (irreflexivity of `<`)
+/// 12. `a == a` (from 10. and 11.)
+///
+/// And, by symmetry of `==`, this also means that `b == b` holds. We can now use this to fill in
+/// most of our substitutions:
+///
+/// * `partial_cmp(&a, &a) == Some(Equal)` substitutes to `partial_cmp(&b, &b) == Some(Equal)`
+/// * `partial_cmp(&a, &b) == Some(Equal)` substitutes to `partial_cmp(&b, &b) == Some(Equal)`
+/// * `partial_cmp(&b, &a) == Some(Equal)` substitutes to `partial_cmp(&b, &b) == Some(Equal)`
+///
+/// This leaves the following cases:
+///
+/// 1. `partial_cmp(&a, &c)` substitutes to `partial_cmp(&b, &c)`
+/// 2. `partial_cmp(&c, &a)` substitutes to `partial_cmp(&c, &b)`
+///
+/// And really, we can just check the first case, because while swapping operands changes the
+/// result, we would be applying the same change to both sides, and so we just need to prove that
+/// one of these cases is equivalent. We can exhaustively check each option for `partial_cmp`:
+///
+/// * If `partial_cmp(&a, &c) == Some(Less)`:
+///     1. `a == b` (assumption)
+///     2. `a < c` (case is definition of `<`)
+///     3. `b <= a` and `a <= c` implies `b <= c` (transitivity of `<=`)
+///     4. `b == a` (symmetry of 1.)
+///     5. `b < a || b == a` (anything `||` 4.)
+///     6. `b <= a` (5. is definition of `<=`)
+///     7. `a < c || a == c` (2. `||` anything)
+///     8. `a <= c` (7. is definition of `<=`)
+///     9. `b <= a && a <= c` (6. `&&` 8.)
+///     10. `b <= c` (from 3. and 9.)
+///     11. `b < c || b == c` (definition of 10.)
+///     12. `a == c` and `b == c` implies `a == c` (transitivity of `==`)
+///     13. `!(a == c)` implies `!(a == b && b == c)` (contrapositive of 12.)
+///     14. `!(a == c)` (uniqueness of 2.)
+///     15. `!(a == b && b == c)` (from 13. and 14.)
+///     16. `!(b == c)` (from 1. and 15.)
+///     17. `b < c` (from 11. and 16.)
+///     18. `partial_cmp(&b, &c) == Some(Less)` (17. is definition)
+/// * If `partial_cmp(&a, &c) == Some(Equal)`:
+///     1. `a == b` (assumption)
+///     2. `a == c` (case is definition of `==`)
+///     3. `b == a` and `a == c` implies `b == c` (transitivity of `==`)
+///     4. `b == a` (symmetry of 1.)
+///     5. `b == a && a == c` (4. `&&` 2.)
+///     6. `b == c` (from 3. and 5.)
+///     7. `partial_cmp(&b, &c) == Some(Equal)` (6. is definition)
+/// * If `partial_cmp(&a, &c) == Some(Greater)`:
+///     * If you swap `<` and `>` from the `Some(Less)` case, you similarly can compute that
+///       `partial_cmp(&b, &c) == Some(Greater)` here.
+/// * If `partial_cmp(&a, &c) == None`:
+///     1. `a == b` (assumption)
+///     2. `!(a < c) && !(a == c) && !(a > c)` (case definition)
+///     3. `a == b` and `b == c` implies `a == c` (transitivity of `==`)
+///     4. `!(a == c)` implies `!(a == b && b == c)` (contrapositive of 3.)
+///     5. `!(a == c)` (from 2.)
+///     6. `!(a == b && b == c)` (from 4. and 5.)
+///     7. `!(b == c)` (from 1. and 6.)
+///     8. `a < b` and `b < c` implies `a < c` (transitivity of `<`)
+///     9. `!(a < c)` implies `!(a < b && b < c)` (contrapositive of 8.)
+///     10. `!(a < c)` (from 2.)
+///     11. `!(a < b && b < c)` (from 9. and 10.)
+///     12. `!(a < b)` (uniqueness of 1.)
+///     13. `!(b < c)` (from 11. and 12.)
+///     14. `a > b` and `b > c` implies `a > c` (transitivity of `>`)
+///     15. `!(a > c)` implies `!(a > b && b > c)` (contrapositive of 15.)
+///     16. `!(a > c)` (from 2.)
+///     17. `!(a > b && b > c)` (from 15. and 16.)
+///     18. `!(a > b)` (uniqueness of 1.)
+///     19. `!(b > c)` (from 17. and 18.)
+///     20. `!(b < c) && !(b == c) && !(b > c)` (13. `&&` 7. `&&` 19.)
+///     21. `partial_cmp(&b, &c) == None` (20. is definition)
+///
+/// </details>
+///
+/// # Safety
+///
+/// Violating the requirements of this trait is a *logic error*.
+/// The behavior resulting from a logic error is not specified,
+/// but users of the trait must ensure that such logic errors *do not* result in undefined behavior.
+/// This means that `unsafe` code *must not* rely on the correctness of these methods.
+///
+/// # Other traits
 ///
 /// If [`Ord`] is also implemented for `Self` and `Rhs`, it must also be consistent with
-/// `partial_cmp` (see the documentation of that trait for the exact requirements). It's easy to
-/// accidentally make them disagree by deriving some of the traits and manually implementing others.
+/// `PartialOrd`. It's easy to accidentally make them disagree by deriving some of the traits and
+/// manually implementing others.
 ///
-/// The comparison relations must satisfy the following conditions (for all `a`, `b`, `c` of type
-/// `A`, `B`, `C`):
+/// See the documentation for [`Ord`] for its specific requirements.
 ///
-/// - **Transitivity**: if `A: PartialOrd<B>` and `B: PartialOrd<C>` and `A: PartialOrd<C>`, then `a
-///   < b` and `b < c` implies `a < c`. The same must hold for both `==` and `>`. This must also
-///   work for longer chains, such as when `A: PartialOrd<B>`, `B: PartialOrd<C>`, `C:
-///   PartialOrd<D>`, and `A: PartialOrd<D>` all exist.
-/// - **Duality**: if `A: PartialOrd<B>` and `B: PartialOrd<A>`, then `a < b` if and only if `b >
-///   a`.
+/// # "Partial order"
 ///
-/// Note that the `B: PartialOrd<A>` (dual) and `A: PartialOrd<C>` (transitive) impls are not forced
-/// to exist, but these requirements apply whenever they do exist.
+/// While [`PartialEq`] explicitly corresponds to a [partial equivalence relation], it is not the
+/// case that [`PartialOrd`] corresponds to a [partial order], according to some definitions.
 ///
-/// Violating these requirements is a logic error. The behavior resulting from a logic error is not
-/// specified, but users of the trait must ensure that such logic errors do *not* result in
-/// undefined behavior. This means that `unsafe` code **must not** rely on the correctness of these
-/// methods.
+/// [partial equivalence relation]: https://en.wikipedia.org/wiki/Partial_equivalence_relation
+/// [partial order]: https://en.wikipedia.org/wiki/Partial_order
 ///
-/// ## Cross-crate considerations
+/// Note that the definition of `<` and `>` *does* meet the standard requirements for a strict
+/// partial order, given our below rules:
 ///
-/// Upholding the requirements stated above can become tricky when one crate implements `PartialOrd`
-/// for a type of another crate (i.e., to allow comparing one of its own types with a type from the
-/// standard library). The recommendation is to never implement this trait for a foreign type. In
-/// other words, such a crate should do `impl PartialOrd<ForeignType> for LocalType`, but it should
-/// *not* do `impl PartialOrd<LocalType> for ForeignType`.
+/// * **Irreflexivity** (`!(a < a)` and `!(a > a)`) is explicitly required.
+/// * **Transitivity** (`a < b` and `b < c` implies `a < c`; `a > b` and `b > c` implies `a > c`)
+///   is explicitly required.
+/// * **Asymmetry** (`a < b` implies `!(b < a)`) is implied by uniqueness and duality:
+///   if `a < b`, then `b > a` (duality), which implies `!(b < a)` (uniqueness).
 ///
-/// This avoids the problem of transitive chains that criss-cross crate boundaries: for all local
-/// types `T`, you may assume that no other crate will add `impl`s that allow comparing `T < U`. In
-/// other words, if other crates add `impl`s that allow building longer transitive chains `U1 < ...
-/// < T < V1 < ...`, then all the types that appear to the right of `T` must be types that the crate
-/// defining `T` already knows about. This rules out transitive chains where downstream crates can
-/// add new `impl`s that "stitch together" comparisons of foreign types in ways that violate
-/// transitivity.
+/// However, our definition of `<=` and `>=` *does not* meet the requirements for a weak partial
+/// order, namely it fails the requirement of reflexivity:
 ///
-/// Not having such foreign `impl`s also avoids forward compatibility issues where one crate adding
-/// more `PartialOrd` implementations can cause build failures in downstream crates.
+/// * **Reflexivity** (`a <= a` and `a >= a`) is not required, since `partial_cmp(&a, &a) == None`
+///   fails this case.
 ///
-/// ## Corollaries
+/// Note that the common terms "weak" and "strict" have nothing to do with the strength of the
+/// ordering, but instead whether the ordering operator includes equality.
 ///
-/// The following corollaries follow from the above requirements:
+/// # Derivable
 ///
-/// - irreflexivity of `<` and `>`: `!(a < a)`, `!(a > a)`
-/// - transitivity of `>`: if `a > b` and `b > c` then `a > c`
-/// - duality of `partial_cmp`: `partial_cmp(a, b) == partial_cmp(b, a).map(Ordering::reverse)`
+/// This trait can be used with `#[derive]`. When `derive`d on structs, it will produce a
+/// [lexicographic ordering] based on the top-to-bottom declaration order of the struct's members.
 ///
-/// ## Strict and non-strict partial orders
-///
-/// The `<` and `>` operators behave according to a *strict* partial order. However, `<=` and `>=`
-/// do **not** behave according to a *non-strict* partial order. That is because mathematically, a
-/// non-strict partial order would require reflexivity, i.e. `a <= a` would need to be true for
-/// every `a`. This isn't always the case for types that implement `PartialOrd`, for example:
-///
-/// ```
-/// let a = f64::NAN;
-/// assert_eq!(a <= a, false);
-/// ```
-///
-/// ## Derivable
-///
-/// This trait can be used with `#[derive]`.
-///
-/// When `derive`d on structs, it will produce a
-/// [lexicographic](https://en.wikipedia.org/wiki/Lexicographic_order) ordering based on the
-/// top-to-bottom declaration order of the struct's members.
+/// [lexicographic ordering]: https://en.wikipedia.org/wiki/Lexicographic_order
 ///
 /// When `derive`d on enums, variants are primarily ordered by their discriminants. Secondarily,
 /// they are ordered by their fields. By default, the discriminant is smallest for variants at the
@@ -1318,7 +1560,8 @@ pub macro Ord($item:item) {
 /// assert!(E::Top < E::Bottom);
 /// ```
 ///
-/// However, manually setting the discriminants can override this default behavior:
+/// However, manually setting the discriminants will result in the ordering based upon the values
+/// set:
 ///
 /// ```
 /// #[derive(PartialEq, PartialOrd)]
@@ -1330,13 +1573,15 @@ pub macro Ord($item:item) {
 /// assert!(E::Bottom < E::Top);
 /// ```
 ///
+/// # Examples
+///
 /// ## How can I implement `PartialOrd`?
 ///
 /// `PartialOrd` only requires implementation of the [`partial_cmp`] method, with the others
 /// generated from default implementations.
 ///
 /// However it remains possible to implement the others separately for types which do not have a
-/// total order. For example, for floating point numbers, `NaN < 0 == false` and `NaN >= 0 == false`
+/// total order. For example, for floating point numbers, `!(NaN < 0)` and `!(NaN >= 0)`
 /// (cf. IEEE 754-2008 section 5.11).
 ///
 /// `PartialOrd` requires your type to be [`PartialEq`].
@@ -1431,7 +1676,7 @@ pub macro Ord($item:item) {
 /// assert_ne!(a, b); // a != b according to `PartialEq`.
 /// ```
 ///
-/// # Examples
+/// ## Using `PartialOrd`
 ///
 /// ```
 /// let x: u32 = 0;
@@ -1439,10 +1684,17 @@ pub macro Ord($item:item) {
 ///
 /// assert_eq!(x < y, true);
 /// assert_eq!(x.lt(&y), true);
+/// assert_eq!(x <= y, true);
+/// assert_eq!(x.le(&y), true);
+/// assert_eq!(x >= y, false);
+/// assert_eq!(x.ge(&y), false);
+/// assert_eq!(x > y, false);
+/// assert_eq!(x.gt(&y), false);
 /// ```
 ///
 /// [`partial_cmp`]: PartialOrd::partial_cmp
 /// [`cmp`]: Ord::cmp
+/// [`Borrow`]: core::borrow::Borrow
 #[lang = "partial_ord"]
 #[stable(feature = "rust1", since = "1.0.0")]
 #[doc(alias = ">")]
