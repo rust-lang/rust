@@ -7,8 +7,8 @@ pub use rustc_ast::visit::AssocCtxt;
 use rustc_ast::{
     Arm, AssocItemKind, Closure, ConstBlockItem, ConstItem, Crate, EnumDef, Expr, ExprField,
     FieldDef, Fn, ForeignItemKind, ForeignMod, GenericParam, GenericParamKind, Generics, Impl,
-    InlineAsm, MacroDef, ModKind, Param, Pat, Safety, StaticItem, Stmt, Trait, TraitAlias, TyAlias,
-    UseTree, Variant, VariantData, WherePredicate, ast,
+    InlineAsm, Item, MacroDef, ModKind, Param, Pat, Safety, StaticItem, Stmt, Trait, TraitAlias,
+    TyAlias, UseTree, Variant, VariantData, WherePredicate, ast,
 };
 use rustc_macros::StableHash;
 use rustc_span::{Ident, Symbol};
@@ -58,7 +58,12 @@ pub enum AstTarget<'a> {
     Crate(&'a Crate),
     ExprField(&'a ExprField),
     Field(&'a FieldDef),
-    GenericParam(&'a GenericParam),
+    GenericParam {
+        param: &'a GenericParam,
+        /// Parent item for parameters declared in an item's generic list.
+        /// Binders pass `None`. The attribute parser has no parent link of its own.
+        owner: Option<&'a Item>,
+    },
     Param(&'a Param),
     PatField(&'a Pat),
     Statement(&'a Stmt),
@@ -271,7 +276,7 @@ impl Target {
             AstTarget::Crate(_) => Target::Crate,
             AstTarget::ExprField(_) => Target::ExprField,
             AstTarget::Field(_) => Target::Field,
-            AstTarget::GenericParam(g) => match g.kind {
+            AstTarget::GenericParam { param, .. } => match param.kind {
                 GenericParamKind::Type { .. } => Target::TypeParam,
                 GenericParamKind::Lifetime => Target::LifetimeParam,
                 GenericParamKind::Const { .. } => Target::ConstParam,

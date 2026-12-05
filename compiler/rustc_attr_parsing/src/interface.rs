@@ -20,8 +20,8 @@ use rustc_span::{DUMMY_SP, Ident, Span, Symbol, sym};
 use crate::attributes::AttributeSafety;
 use crate::attributes::doc_comment::target_check_doc_comment;
 use crate::context::{
-    ATTRIBUTE_PARSERS, AcceptContext, FinalizeCheckContext, FinalizeCheckFn, FinalizeContext,
-    FinalizeFn, FinalizeOutput, SharedContext,
+    ATTRIBUTE_PARSERS, AcceptContext, AttrResolution, FinalizeCheckContext, FinalizeCheckFn,
+    FinalizeContext, FinalizeFn, FinalizeOutput, SharedContext,
 };
 use crate::diagnostics::ParsedDescription;
 use crate::generated::GeneratedAttrState;
@@ -181,6 +181,7 @@ impl<'sess> AttributeParser<'sess> {
             attrs,
             target_span,
             ast_target,
+            None,
             std::convert::identity,
             |lint_id, span, kind| {
                 sess.psess.dyn_buffer_lint_sess(lint_id.lint, span, target_node_id, kind.0)
@@ -285,6 +286,7 @@ impl<'sess> AttributeParser<'sess> {
                 #[cfg(debug_assertions)]
                 has_lint_been_emitted: AtomicBool::new(false),
                 ast_target,
+                resolve: None,
             },
             attr_span,
             inner_span,
@@ -349,6 +351,7 @@ impl<'sess> AttributeParser<'sess> {
         attrs: &[ast::Attribute],
         target_span: Span,
         ast_target: AstTarget<'_>,
+        resolve: Option<&dyn AttrResolution>,
         lower_span: impl Copy + Fn(Span) -> Span,
         mut emit_lint: impl FnMut(LintId, MultiSpan, EmitAttribute),
     ) -> Vec<Attribute> {
@@ -477,6 +480,7 @@ impl<'sess> AttributeParser<'sess> {
                                 #[cfg(debug_assertions)]
                                 has_lint_been_emitted: AtomicBool::new(false),
                                 ast_target,
+                                resolve,
                             },
                             attr_span,
                             inner_span,
@@ -582,6 +586,7 @@ impl<'sess> AttributeParser<'sess> {
                     target_span,
                     target: Target::from_ast_target(&ast_target),
                     ast_target,
+                    resolve,
                     emit_lint: &mut emit_lint,
                     #[cfg(debug_assertions)]
                     has_lint_been_emitted: AtomicBool::new(false),
@@ -607,6 +612,7 @@ impl<'sess> AttributeParser<'sess> {
                             target_span,
                             target: Target::from_ast_target(&ast_target),
                             ast_target,
+                            resolve,
                             emit_lint: &mut emit_lint,
                             #[cfg(debug_assertions)]
                             has_lint_been_emitted: AtomicBool::new(false),
