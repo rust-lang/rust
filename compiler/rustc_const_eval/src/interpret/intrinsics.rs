@@ -223,6 +223,31 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             sym::needs_drop => {
                 let tp_ty = instance.args.type_at(0);
                 ensure_monomorphic_enough(tp_ty)?;
+                // `needs_drop` is only instantiation-stable for a *fully normalized* type.
+                // `ensure_monomorphic_enough` only rejects generic *parameters*, so a rigid
+                // projection such as `<&u8 as Tr>::A` (no params after region erasure) still
+                // gets here. Whether that projection normalizes depends on the `param_env` we
+                // evaluate under: inside a pre-monomorphization MIR body (GVN, JumpThreading, …)
+                // a `&'a u8: Tr` where-clause keeps it rigid, so `needs_drop` conservatively
+                // answers `true`; codegen later re-evaluates the very same constant against the
+                // monomorphized, where-clause-free env, where it normalizes to `u8` and answers
+                // `false`. Folding the `true` here and the `false` there is exactly the
+                // type-confusion miscompile of issue #165309 (a `&[usize; 3]` returned as a
+                // `&Vec<u8>` in `#![forbid(unsafe_code)]` code). So normalize under the current
+                // env and, if an alias survives, refuse to fold with `TooGeneric`: the optimizing
+                // passes then keep the call symbolic and codegen evaluates it correctly once the
+                // instance is monomorphic. Do NOT replace this with a bare `needs_drop` call
+                // "because the query already normalizes" — the query normalizes under *this* env
+                // too, which is the env that gives the wrong answer.
+                let tp_ty = tcx
+                    .try_normalize_erasing_regions(
+                        self.typing_env,
+                        ty::Unnormalized::new_wip(tp_ty),
+                    )
+                    .unwrap_or(tp_ty);
+                if tp_ty.has_aliases() {
+                    throw_inval!(TooGeneric);
+                }
                 let val = ConstValue::from_bool(tp_ty.needs_drop(tcx, self.typing_env));
                 let val = self.const_val_to_op(val, tcx.types.bool, Some(dest.layout))?;
                 self.copy_op(&val, dest)?;
