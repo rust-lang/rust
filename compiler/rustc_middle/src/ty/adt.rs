@@ -271,6 +271,13 @@ impl<'tcx> AdtDef<'tcx> {
         };
         Some(FieldInfo { base, ty, variant, variant_idx, name, field_idx })
     }
+
+    pub fn find_variant_by(
+        self,
+        f: impl Fn(&VariantDef) -> bool,
+    ) -> Option<(VariantIdx, &'tcx VariantDef)> {
+        self.variants().iter_enumerated().find(|(_, variant_def)| f(variant_def))
+    }
 }
 
 impl<'tcx> rustc_type_ir::inherent::AdtDef<TyCtxt<'tcx>> for AdtDef<'tcx> {

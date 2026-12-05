@@ -1595,6 +1595,10 @@ impl VariantDef {
     pub fn has_unsafe_fields(&self) -> bool {
         self.fields.iter().any(|x| x.safety.is_unsafe())
     }
+
+    pub fn find_field_by(&self, f: impl Fn(&FieldDef) -> bool) -> Option<(FieldIdx, &FieldDef)> {
+        self.fields.iter_enumerated().find(|(_, def)| f(def))
+    }
 }
 
 impl PartialEq for VariantDef {
