@@ -2149,7 +2149,12 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
                         if let Some(incr_comp_session) = incr_comp_session {
                             for module in needs_thin_lto {
                                 match module {
-                                    ThinLtoInput::Green { name, bitcode_path } => {
+                                    ThinLtoInput::Green { name, bitcode_path }
+                                    | ThinLtoInput::Red {
+                                        name,
+                                        path: Some(bitcode_path),
+                                        buffer: _,
+                                    } => {
                                         copy_cgu_workproduct_to_incr_comp_cache_dir(
                                             sess,
                                             incr_comp_session,
@@ -2157,16 +2162,7 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
                                             &[(PRE_LTO_BC_EXT, bitcode_path)],
                                         );
                                     }
-                                    ThinLtoInput::Red { name, path, buffer: _ } => {
-                                        if let Some(path) = path {
-                                            copy_cgu_workproduct_to_incr_comp_cache_dir(
-                                                sess,
-                                                incr_comp_session,
-                                                name,
-                                                &[(PRE_LTO_BC_EXT, path)],
-                                            );
-                                        }
-                                    }
+                                    ThinLtoInput::Red { path: None, .. } => {}
                                 }
                             }
                         }
