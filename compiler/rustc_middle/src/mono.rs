@@ -192,6 +192,18 @@ impl<'tcx> MonoItem<'tcx> {
             return InstantiationMode::GloballyShared { may_conflict: false };
         }
 
+        // closure and coroutine bodies are always private copies of the unit that uses them.
+        // This can cause async-heavy crates to have one or two very large CGU, which then
+        // limits our parallelism in the backend. Treat large bodies as shared items, so the
+        // partitioner can place them in a different CGU to better balance their sizes.
+        if tcx.sess.opts.incremental.is_none()
+            && matches!(instance.def, InstanceKind::Item(_))
+            && tcx.is_closure_like(instance.def_id())
+            && self.size_estimate(tcx) >= 200
+        {
+            return InstantiationMode::GloballyShared { may_conflict: true };
+        }
+
         // Beginning of heuristics. The handling of link-dead-code and inline(always) are QoL only,
         // the compiler should not crash and linkage should work, but codegen may be undesirable.
 
