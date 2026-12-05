@@ -340,6 +340,7 @@
 #![feature(error_iter)]
 #![feature(exact_size_is_empty)]
 #![feature(extend_one)]
+#![feature(float_from_ascii)]
 #![feature(float_gamma)]
 #![feature(float_minimum_maximum)]
 #![feature(fmt_internals)]
