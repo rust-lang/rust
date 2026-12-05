@@ -239,6 +239,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ps3-sys"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eea02d2ca86e23be0f411e627f3db34fb88ef8d801f0ac88dd27859ed6b90d21"
+dependencies = [
+ "rustc-std-workspace-core",
+]
+
+[[package]]
 name = "r-efi"
 version = "5.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -345,6 +354,7 @@ dependencies = [
  "object",
  "panic_abort",
  "panic_unwind",
+ "ps3-sys",
  "r-efi",
  "r-efi-alloc",
  "rand",
