@@ -173,6 +173,48 @@ fn test_trusted_len_flatten() {
 }
 
 #[test]
+fn test_trusted_len_flatten_empty_arrays() {
+    fn assert_trusted_len<T: TrustedLen>(_: &T) {}
+
+    let iter = repeat_n(&[0u8; 0], usize::MAX).chain(once(&[0u8; 0])).flatten();
+    assert_trusted_len(&iter);
+    assert_eq!(iter.size_hint(), (0, Some(0)));
+    assert_eq!(iter.clone().zip(once(())).fold(0, |acc, _| acc + 1), 0);
+    assert_eq!(iter.zip(once(())).count(), 0);
+
+    let iter = repeat(&[0u8; 0]).flatten();
+    assert_trusted_len(&iter);
+    assert_eq!(iter.size_hint(), (0, Some(0)));
+
+    let iter = repeat_n([0u8; 0], usize::MAX).chain(once([0u8; 0])).flatten();
+    assert_trusted_len(&iter);
+    assert_eq!(iter.size_hint(), (0, Some(0)));
+    assert_eq!(iter.clone().zip(once(())).fold(0, |acc, _| acc + 1), 0);
+    assert_eq!(iter.zip(once(())).count(), 0);
+
+    let iter = repeat_with(|| [0u8; 0]).flatten();
+    assert_trusted_len(&iter);
+    assert_eq!(iter.size_hint(), (0, Some(0)));
+
+    let mut empty = [0u8; 0];
+    let iter =
+        once(&mut empty).chain(repeat_with(|| -> &mut [u8; 0] { core::unreachable!() })).flatten();
+    assert_trusted_len(&iter);
+    assert_eq!(iter.size_hint(), (0, Some(0)));
+    assert_eq!(iter.zip(once(())).fold(0, |acc, _| acc + 1), 0);
+
+    let mut empty = [0u8; 0];
+    let iter = once(&mut empty).chain(from_fn(|| None)).flatten();
+    assert_eq!(iter.size_hint(), (0, Some(0)));
+    assert_eq!(iter.count(), 0);
+
+    let mut empty = [0u8; 0];
+    let iter = once(&mut empty).filter(|_| true).flatten();
+    assert_eq!(iter.size_hint(), (0, Some(0)));
+    assert_eq!(iter.count(), 0);
+}
+
+#[test]
 fn test_flatten_count() {
     let mut it = once(0..10).chain(once(10..30)).chain(once(30..40)).flatten();
 

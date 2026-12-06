@@ -537,6 +537,10 @@ where
         let lo = flo.saturating_add(blo);
 
         if let Some(fixed_size) = <<I as Iterator>::Item as ConstSizeIntoIterator>::size() {
+            if fixed_size == 0 {
+                return (lo, try { fhi?.checked_add(bhi?)? });
+            }
+
             let (lower, upper) = self.iter.size_hint();
 
             let lower = lower.saturating_mul(fixed_size).saturating_add(lo);
