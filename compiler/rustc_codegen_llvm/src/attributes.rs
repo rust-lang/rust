@@ -708,7 +708,7 @@ pub(crate) fn llfn_attrs_from_instance<'ll, 'tcx>(
         // Convert to LLVMFeatures and filter out unavailable ones
         .flat_map(|feat| llvm_util::to_llvm_features(&sess.target, feat))
         // Convert LLVMFeatures & dependencies to +<feats>s
-        .flat_map(|feat| feat.into_iter().map(|f| format!("+{f}")))
+        .flat_map(|feat| feat.into_iter().map(|f| f.enabled()))
         .chain(codegen_fn_attrs.instruction_set.iter().map(|x| match x {
             InstructionSetAttr::ArmA32 => "-thumb-mode".to_string(),
             InstructionSetAttr::ArmT32 => "+thumb-mode".to_string(),
