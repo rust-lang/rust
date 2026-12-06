@@ -524,6 +524,49 @@ fn test_iter_mixed() {
     test(size, map.into_iter());
 }
 
+// The *debug_with_outstanding_borrow tests below are test cases for #167157. This function accesses
+// a `&mut V` from a mutable iterator while calling the Debug impl on the iterator (which only
+// prints the remaining elements, so should be sound in principle).
+fn write_format_write(a: &mut u32, it: &impl Debug) -> String {
+    *a += 10;
+    let s = format!("{it:?}");
+    *a += 10;
+    s
+}
+
+#[test]
+fn test_iter_mut_debug_with_outstanding_borrow() {
+    let mut map = BTreeMap::from_iter((0..3).map(|i| (i, i)));
+    let mut iter = map.iter_mut();
+    let (_, front) = iter.next().unwrap();
+    assert_eq!(write_format_write(front, &iter), "[(1, 1), (2, 2)]");
+    let (_, back) = iter.next_back().unwrap();
+    assert_eq!(write_format_write(back, &iter), "[(1, 1)]");
+    assert_eq!(map, BTreeMap::from([(0, 20), (1, 1), (2, 22)]));
+}
+
+#[test]
+fn test_values_mut_debug_with_outstanding_borrow() {
+    let mut map = BTreeMap::from_iter((0..3).map(|i| (i, i)));
+    let mut iter = map.values_mut();
+    let front = iter.next().unwrap();
+    assert_eq!(write_format_write(front, &iter), "[1, 2]");
+    let back = iter.next_back().unwrap();
+    assert_eq!(write_format_write(back, &iter), "[1]");
+    assert_eq!(map, BTreeMap::from([(0, 20), (1, 1), (2, 22)]));
+}
+
+#[test]
+fn test_range_mut_debug_with_outstanding_borrow() {
+    let mut map = BTreeMap::from_iter((0..3).map(|i| (i, i)));
+    let mut iter = map.range_mut(..);
+    let (_, front) = iter.next().unwrap();
+    assert_eq!(write_format_write(front, &iter), "[(1, 1), (2, 2)]");
+    let (_, back) = iter.next_back().unwrap();
+    assert_eq!(write_format_write(back, &iter), "[(1, 1)]");
+    assert_eq!(map, BTreeMap::from([(0, 20), (1, 1), (2, 22)]));
+}
+
 #[test]
 fn test_iter_min_max() {
     let mut a = BTreeMap::new();
