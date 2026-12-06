@@ -784,7 +784,7 @@ fn transform_virtual_call<'tcx>(tcx: TyCtxt<'tcx>, mut instance: Instance<'tcx>)
 /// // VTableShim for it in the vtable is transformed into <dyn FnOnce() as FnOnce()>::call_once.
 /// ```
 fn transform_vtable_shim<'tcx>(tcx: TyCtxt<'tcx>, mut instance: Instance<'tcx>) -> Instance<'tcx> {
-    // VTableShims are only created for trait methods (see Instance::expect_resolve_for_vtable),
+    // VTableShims are only created for trait methods (see Instance::resolve_for_vtable),
     // so they always have a defining trait.
     let trait_id = tcx.trait_of_assoc(instance.def_id()).unwrap_or_else(|| {
         bug!("transform_vtable_shim: couldn't get defining trait of `{:?}`", instance.def_id())

@@ -1,6 +1,7 @@
 use std::fmt::Debug;
 use std::ops::ControlFlow;
 
+use rustc_errors::ErrorGuaranteed;
 use rustc_hir::def_id::DefId;
 use rustc_infer::traits::util::PredicateSet;
 use rustc_middle::query::Providers;
@@ -235,7 +236,7 @@ fn own_existential_vtable_entries_iter(
 fn vtable_entries<'tcx>(
     tcx: TyCtxt<'tcx>,
     trait_ref: ty::TraitRef<'tcx>,
-) -> &'tcx [VtblEntry<'tcx>] {
+) -> Result<&'tcx [VtblEntry<'tcx>], ErrorGuaranteed> {
     debug_assert!(!trait_ref.has_non_region_infer() && !trait_ref.has_non_region_param());
     tcx.debug_assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), trait_ref);
 
@@ -243,7 +244,7 @@ fn vtable_entries<'tcx>(
 
     let mut entries = vec![];
 
-    let vtable_segment_callback = |segment| -> ControlFlow<()> {
+    let vtable_segment_callback = |segment| -> ControlFlow<ErrorGuaranteed> {
         match segment {
             VtblSegment::MetadataDSA => {
                 entries.extend(TyCtxt::COMMON_VTABLE_ENTRIES);
@@ -255,7 +256,7 @@ fn vtable_entries<'tcx>(
                 let own_existential_entries =
                     tcx.own_existential_vtable_entries(existential_trait_ref.def_id);
 
-                let own_entries = own_existential_entries.iter().copied().map(|def_id| {
+                for &def_id in own_existential_entries {
                     debug!("vtable_entries: trait_method={:?}", def_id);
 
                     // The method may have some early-bound lifetimes; add regions for those.
@@ -279,21 +280,21 @@ fn vtable_entries<'tcx>(
                     // do not want to try and codegen it, in that case (see #23435).
                     if tcx.instantiate_and_check_impossible_clauses((def_id, args)) {
                         debug!("vtable_entries: clauses do not hold");
-                        return VtblEntry::Vacant;
+                        entries.push(VtblEntry::Vacant);
+                        continue;
                     }
 
-                    let instance = ty::Instance::expect_resolve_for_vtable(
+                    match ty::Instance::resolve_for_vtable(
                         tcx,
                         ty::TypingEnv::fully_monomorphized(),
                         def_id,
                         args,
                         DUMMY_SP,
-                    );
-
-                    VtblEntry::Method(instance)
-                });
-
-                entries.extend(own_entries);
+                    ) {
+                        Ok(instance) => entries.push(VtblEntry::Method(instance)),
+                        Err(guar) => return ControlFlow::Break(guar),
+                    }
+                }
 
                 if emit_vptr {
                     entries.push(VtblEntry::TraitVPtr(trait_ref));
@@ -304,9 +305,11 @@ fn vtable_entries<'tcx>(
         ControlFlow::Continue(())
     };
 
-    let _ = prepare_vtable_segments(tcx, trait_ref, vtable_segment_callback);
+    if let Some(guar) = prepare_vtable_segments(tcx, trait_ref, vtable_segment_callback) {
+        return Err(guar);
+    }
 
-    tcx.arena.alloc_from_iter(entries)
+    Ok(tcx.arena.alloc_from_iter(entries))
 }
 
 // Given a `dyn Subtrait: Supertrait` trait ref, find corresponding first slot

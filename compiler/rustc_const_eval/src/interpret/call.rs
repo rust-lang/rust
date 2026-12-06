@@ -927,7 +927,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
 
                 // Now determine the actual method to call. Usually we use the easy way of just
                 // looking up the method at index `idx`.
-                let vtable_entries = self.vtable_entries(receiver_trait.principal(), dyn_ty);
+                let vtable_entries = self.vtable_entries(receiver_trait.principal(), dyn_ty)?;
                 let Some(ty::VtblEntry::Method(fn_inst)) = vtable_entries.get(idx).copied() else {
                     // FIXME(fee1-dead) these could be variants of the UB info enum instead of this
                     throw_ub_format!("`dyn` call trying to call something that is not a method");
@@ -983,8 +983,8 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         let concrete_trait_ref = existential_trait_ref.with_self_ty(tcx, dyn_ty);
 
         let concrete_method = {
-            let _trace = enter_trace_span!(M, resolve::expect_resolve_for_vtable, ?def_id);
-            Instance::expect_resolve_for_vtable(
+            let _trace = enter_trace_span!(M, resolve::resolve_for_vtable, ?def_id);
+            Instance::resolve_for_vtable(
                 tcx,
                 self.typing_env,
                 def_id,
@@ -992,7 +992,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 self.cur_span(),
             )
         };
-        assert_eq!(concrete_instance, concrete_method);
+        assert_eq!(Ok(concrete_instance), concrete_method);
     }
 
     /// Initiate a tail call to this function -- popping the current stack frame, pushing the new

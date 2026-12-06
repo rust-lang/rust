@@ -472,7 +472,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 // our destination trait.
                 let vptr_entry_idx =
                     self.tcx.supertrait_vtable_slot((src_pointee_ty, dest_pointee_ty));
-                let vtable_entries = self.vtable_entries(data_a.principal(), ty);
+                let vtable_entries = self.vtable_entries(data_a.principal(), ty)?;
                 if let Some(entry_idx) = vptr_entry_idx {
                     let Some(&ty::VtblEntry::TraitVPtr(upcast_trait_ref)) =
                         vtable_entries.get(entry_idx)
@@ -496,7 +496,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                     // In this case codegen would keep using the old vtable. We don't want to do
                     // that as it has the wrong trait. The reason codegen can do this is that
                     // one vtable is a prefix of the other, so we double-check that.
-                    let vtable_entries_b = self.vtable_entries(data_b.principal(), ty);
+                    let vtable_entries_b = self.vtable_entries(data_b.principal(), ty)?;
                     assert!(&vtable_entries[..vtable_entries_b.len()] == vtable_entries_b);
                 };
 

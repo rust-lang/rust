@@ -701,13 +701,13 @@ impl<'tcx> Instance<'tcx> {
         })
     }
 
-    pub fn expect_resolve_for_vtable(
+    pub fn resolve_for_vtable(
         tcx: TyCtxt<'tcx>,
         typing_env: ty::TypingEnv<'tcx>,
         def_id: DefId,
         args: GenericArgs<'tcx>,
         span: Span,
-    ) -> Instance<'tcx> {
+    ) -> Result<Instance<'tcx>, ErrorGuaranteed> {
         debug!("resolve_for_vtable(def_id={:?}, args={:?})", def_id, args);
         let fn_sig = tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip();
         let is_vtable_shim = !fn_sig.inputs().skip_binder().is_empty()
@@ -716,10 +716,14 @@ impl<'tcx> Instance<'tcx> {
 
         if is_vtable_shim {
             debug!(" => associated item with unsizeable self: Self");
-            return Instance { def: InstanceKind::Shim(ShimKind::VTable(def_id)), args };
+            return Ok(Instance { def: InstanceKind::Shim(ShimKind::VTable(def_id)), args });
         }
 
-        let mut resolved = Instance::expect_resolve(tcx, typing_env, def_id, args, span);
+        let mut resolved = match Instance::try_resolve(tcx, typing_env, def_id, args) {
+            Ok(Some(instance)) => instance,
+            Err(guar) => return Err(guar),
+            Ok(None) => Instance::expect_resolve(tcx, typing_env, def_id, args, span),
+        };
 
         let reason = tcx.sess.is_sanitizer_kcfi_enabled().then_some(ReifyReason::Vtable);
         match resolved.def {
@@ -779,7 +783,7 @@ impl<'tcx> Instance<'tcx> {
             _ => {}
         }
 
-        resolved
+        Ok(resolved)
     }
 
     pub fn resolve_closure(

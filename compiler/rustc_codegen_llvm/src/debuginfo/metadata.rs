@@ -1601,7 +1601,7 @@ fn build_vtable_type_di_node<'ll, 'tcx>(
         let trait_ref = poly_trait_ref.with_self_ty(tcx, ty);
         let trait_ref = tcx.erase_and_anonymize_regions(trait_ref);
 
-        tcx.vtable_entries(trait_ref)
+        tcx.vtable_entries(trait_ref).unwrap_or_else(|guar| guar.raise_fatal())
     } else {
         TyCtxt::COMMON_VTABLE_ENTRIES
     };
