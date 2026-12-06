@@ -37,6 +37,31 @@ Where applicable, we may need to update the CHANGELOG entries with merged PRs (b
 repository and also in the `rust-lang/rust` `rustfmt` subtree that was included in the subtree-push
 merge), and then bump rustfmt version number.
 
+The commit that bumps the `rustfmt` version should be tagged with the same version. The tag should
+be *signed* and *verified in GitHub*. See the [`git` documentation for signing
+objects](https://git-scm.com/book/en/v2/Git-Tools-Signing-Your-Work), and to ensure you don't forget
+to sign any tag you should set the [`tag.gpgSign` config
+value](https://git-scm.com/docs/git-config#Documentation/git-config.txt-taggpgSign):
+
+```
+$ git config set --local tag.gpgSign true
+```
+
+To *verify* the commit in Github you will need to additionally [tell GitHub about your signing
+key](https://docs.github.com/en/authentication/managing-commit-signature-verification/telling-git-about-your-signing-key).
+
+As an example, commit `c27c61ad51fc4d312155b9848dad8e6410321e86` bumped the version to `v1.12.0`, so
+to tag it:
+
+```
+# create the signed tag
+$ git tag --message 'v1.12.0' v1.12.0 c27c61ad51fc4d312155b9848dad8e6410321e86
+# sanity check: verify the tag's signature
+$ git tag --verify v1.12.0
+# push the tag
+$ git push origin 'refs/tags/v1.12.0:refs/tags/v1.12.0'
+```
+
 ## Subtree push direction: syncing changes from `rustfmt` to `rust-lang/rust`
 
 1. Be in a `rustfmt` checkout
