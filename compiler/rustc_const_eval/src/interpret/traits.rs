@@ -1,5 +1,5 @@
 use rustc_abi::{Align, Size};
-use rustc_middle::mir::interpret::{InterpResult, Pointer, ReportedErrorInfo};
+use rustc_middle::mir::interpret::{InterpResult, Pointer};
 use rustc_middle::ty::{self, ExistentialPredicateStableCmpExt, Ty, TyCtxt, VtblEntry};
 use tracing::trace;
 
@@ -61,9 +61,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             // parts of the program when that happens, so we check it dynamically.
             match self.tcx.vtable_entries(trait_ref) {
                 Ok(entries) => interp_ok(entries),
-                Err(guar) => {
-                    throw_inval!(AlreadyReported(ReportedErrorInfo::non_const_eval_error(guar)))
-                }
+                Err(guar) => throw_inval!(ErroneousVtable(guar)),
             }
         } else {
             interp_ok(TyCtxt::COMMON_VTABLE_ENTRIES)
