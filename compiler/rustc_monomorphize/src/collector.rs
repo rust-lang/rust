@@ -1673,9 +1673,15 @@ impl<'v> RootCollector<'_, 'v> {
                     if self.tcx.generics_of(id.owner_id).own_requires_monomorphization() {
                         return;
                     }
+
+                    if self.tcx.const_of_item(def_id).is_some() {
+                        return;
+                    };
+
                     let Ok(val) = self.tcx.const_eval_poly(def_id) else {
                         return;
                     };
+
                     collect_const_value(self.tcx, val, self.output);
                 }
             }
