@@ -462,6 +462,7 @@ symbols! {
         as_dash_needed: "as-needed",
         as_ptr,
         as_ref,
+        as_usize,
         asm,
         asm_cfg,
         asm_const,

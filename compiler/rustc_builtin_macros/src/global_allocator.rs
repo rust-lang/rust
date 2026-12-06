@@ -45,7 +45,16 @@ pub(crate) fn expand(
         return vec![orig_item];
     }
 
-    let span = ecx.with_def_site_ctxt(item.span);
+    // Generate a bunch of new items using the AllocFnFactory
+    // FIXME : Attempting to use same approach as ProcMacroHarness to allow intrinsic call
+    // Does not work however.
+    let expn_id = ecx.resolver.expansion_for_ast_pass(
+        item.span,
+        rustc_span::hygiene::AstPass::ProcMacroHarness,
+        &[sym::core_intrinsics],
+        None,
+    );
+    let span = item.span.with_def_site_ctxt(expn_id.to_expn_id());
 
     // Generate item statements for the allocator methods.
     let stmts = ALLOCATOR_METHODS
@@ -74,7 +83,13 @@ fn allocator_fn(
 ) -> Stmt {
     let mut abi_args = ThinVec::new();
     let args = method.inputs.iter().map(|input| arg_ty(cx, span, input, &mut abi_args)).collect();
-    let result = call_allocator(cx, ty_span, global, method.name, args);
+    let result = match method.name {
+        sym::alloc | sym::alloc_zeroed => {
+            call_intrisinc_alloc(cx, span, ty_span, global, method.name, args)
+        }
+        sym::dealloc => call_intrinsic_dealloc(cx, span, ty_span, global, method.name, args),
+        _ => call_allocator(cx, ty_span, global, method.name, args),
+    };
     let output_ty = match method.output {
         AllocatorTy::ResultPtr => ptr_u8(cx, span),
         AllocatorTy::Unit => cx.ty_unit(span),
@@ -124,6 +139,47 @@ fn call_allocator(
     cx.expr_call(ty_span, method, args)
 }
 
+/// Inserts intrinsic call for `alloc` and `alloc_zeroed`.
+/// The `ptr` argument of the intrinsic calls is the result of either allocation call.
+fn call_intrisinc_alloc(
+    cx: &ExtCtxt<'_>,
+    span: Span,
+    ty_span: Span,
+    global: Ident,
+    method: Symbol,
+    args: ThinVec<Box<Expr>>,
+) -> Box<Expr> {
+    let (size, align) = intrinsic_size_align(cx, span);
+    let zeroed_flag = cx.expr_bool(span, method == sym::alloc_zeroed);
+    let intrinsic = cx.std_path(ty_span, &[sym::intrinsics, sym::global_allocator_alloc]);
+    let intrinsic = cx.expr_path(intrinsic);
+    let alloc_call = call_allocator(cx, ty_span, global, method, args);
+
+    cx.expr_call(ty_span, intrinsic, thin_vec![alloc_call, size, align, zeroed_flag])
+}
+
+/// Inserts intrinsic call for `dealloc`.
+/// The `dealloc` `ptr` argument is the result of the intrinsic call.
+fn call_intrinsic_dealloc(
+    cx: &ExtCtxt<'_>,
+    span: Span,
+    ty_span: Span,
+    global: Ident,
+    method: Symbol,
+    mut args: ThinVec<Box<Expr>>,
+) -> Box<Expr> {
+    // (needs ptr, size, align.as_usize())
+    let ptr = cx.expr_name(span, sym::ptr);
+    let (size, align) = intrinsic_size_align(cx, span);
+    // Need to replace ptr argument with call to dealloc intrinsic.
+    let intrinsic = cx.std_path(ty_span, &[sym::intrinsics, sym::global_allocator_dealloc]);
+    let intrinsic = cx.expr_path(intrinsic);
+    let intrinsic = cx.expr_call(ty_span, intrinsic, thin_vec![ptr, size, align]);
+    args[0] = intrinsic;
+
+    call_allocator(cx, ty_span, global, method, args)
+}
+
 fn arg_ty(
     cx: &ExtCtxt<'_>,
     span: Span,
@@ -164,6 +220,17 @@ fn arg_ty(
             panic!("can't convert AllocatorTy to an argument")
         }
     }
+}
+
+fn intrinsic_size_align(cx: &ExtCtxt<'_>, span: Span) -> (Box<Expr>, Box<Expr>) {
+    let size = cx.expr_name(span, sym::size);
+    let align = cx.expr_method_call(
+        span,
+        cx.expr_name(span, sym::align),
+        Ident::new(sym::as_usize, span),
+        thin_vec![],
+    );
+    (size, align)
 }
 
 fn ptr_u8(cx: &ExtCtxt<'_>, span: Span) -> Box<Ty> {

@@ -12,15 +12,17 @@ const _: () =
         #[rustc_allocator]
         unsafe fn __rust_alloc(size: usize, align: ::core::mem::Alignment)
             -> *mut u8 {
-            ::core::alloc::GlobalAlloc::alloc(&S,
-                ::core::alloc::Layout::from_size_alignment_unchecked(size,
-                    align))
+            ::core::intrinsics::global_allocator_alloc(::core::alloc::GlobalAlloc::alloc(&S,
+                    ::core::alloc::Layout::from_size_alignment_unchecked(size,
+                        align)), size, align.as_usize(), false)
         }
         #[rustc_std_internal_symbol]
         #[rustc_deallocator]
         unsafe fn __rust_dealloc(ptr: *mut u8, size: usize,
             align: ::core::mem::Alignment) -> () {
-            ::core::alloc::GlobalAlloc::dealloc(&S, ptr,
+            ::core::alloc::GlobalAlloc::dealloc(&S,
+                ::core::intrinsics::global_allocator_dealloc(ptr, size,
+                    align.as_usize()),
                 ::core::alloc::Layout::from_size_alignment_unchecked(size,
                     align))
         }
@@ -36,8 +38,8 @@ const _: () =
         #[rustc_allocator_zeroed]
         unsafe fn __rust_alloc_zeroed(size: usize,
             align: ::core::mem::Alignment) -> *mut u8 {
-            ::core::alloc::GlobalAlloc::alloc_zeroed(&S,
-                ::core::alloc::Layout::from_size_alignment_unchecked(size,
-                    align))
+            ::core::intrinsics::global_allocator_alloc(::core::alloc::GlobalAlloc::alloc_zeroed(&S,
+                    ::core::alloc::Layout::from_size_alignment_unchecked(size,
+                        align)), size, align.as_usize(), true)
         }
     };
