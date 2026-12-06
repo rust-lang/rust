@@ -233,6 +233,16 @@ trait UnusedDelimLint {
             }
         }
 
+        // Do not lint against parentheses around a closure body that is a
+        // bitwise or expression, like `|acc, flag| (acc | flag)`: without the
+        // parentheses the body's `|` reads like another closure pipe (#166783).
+        if let ast::ExprKind::Binary(op, ..) = inner.kind
+            && matches!(op.node, ast::BinOpKind::BitOr)
+            && ctx == UnusedDelimsCtx::ClosureBody
+        {
+            return true;
+        }
+
         // Check it's range in LetScrutineeExpr
         if let ast::ExprKind::Range(..) = inner.kind
             && matches!(ctx, UnusedDelimsCtx::LetScrutineeExpr)
