@@ -6,6 +6,8 @@ labels: C-bug
 <!--
 Thank you for filing a bug report! 🐛 Please provide a short summary of the bug,
 along with any information you feel relevant to replicating the bug.
+
+Please do not post LLM generated text in issues. LLM text must be clearly quoted, and the issue must stand on its own even if the quote is removed. You are welcome to post in your native language rather than English.
 -->
 
 I tried this code:

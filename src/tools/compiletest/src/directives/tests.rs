@@ -1361,40 +1361,34 @@ fn test_not_trailing_directive() {
 }
 
 #[test]
-fn test_needs_target_has_atomic() {
-    use std::collections::BTreeSet;
-
+fn test_needs_typical_atomics() {
     // `x86_64-unknown-linux-gnu` supports `["8", "16", "32", "64", "ptr"]` but not `128`.
+    {
+        let config = cfg().target("x86_64-unknown-linux-gnu").build();
+        // Expectation sanity check.
+        assert_eq!(
+            config.target_cfg().target_has_atomic.iter().collect::<Vec<_>>(),
+            &["16", "32", "64", "8", "ptr"],
+            "expected `x86_64-unknown-linux-gnu` to not have 128-bit atomic support"
+        );
 
-    let config = cfg().target("x86_64-unknown-linux-gnu").build();
-    // Expectation sanity check.
-    assert_eq!(
-        config.target_cfg().target_has_atomic,
-        BTreeSet::from([
-            "8".to_string(),
-            "16".to_string(),
-            "32".to_string(),
-            "64".to_string(),
-            "ptr".to_string()
-        ]),
-        "expected `x86_64-unknown-linux-gnu` to not have 128-bit atomic support"
-    );
+        assert!(!check_ignore(&config, "//@ needs-typical-atomics"));
+    }
 
-    assert!(!check_ignore(&config, "//@ needs-target-has-atomic: 8"));
-    assert!(!check_ignore(&config, "//@ needs-target-has-atomic: 16"));
-    assert!(!check_ignore(&config, "//@ needs-target-has-atomic: 32"));
-    assert!(!check_ignore(&config, "//@ needs-target-has-atomic: 64"));
-    assert!(!check_ignore(&config, "//@ needs-target-has-atomic: ptr"));
+    {
+        let config = cfg().target("aarch64-apple-darwin").build();
+        assert!(!check_ignore(&config, "//@ needs-typical-atomics"));
+    }
 
-    assert!(check_ignore(&config, "//@ needs-target-has-atomic: 128"));
-
-    assert!(!check_ignore(&config, "//@ needs-target-has-atomic: 8,16,32,64,ptr"));
-
-    assert!(check_ignore(&config, "//@ needs-target-has-atomic: 8,16,32,64,ptr,128"));
-
-    // Check whitespace between widths is permitted.
-    assert!(!check_ignore(&config, "//@ needs-target-has-atomic: 8, ptr"));
-    assert!(check_ignore(&config, "//@ needs-target-has-atomic: 8, ptr, 128"));
+    // A tier-2 target that doesn't support atomics.
+    {
+        let config = cfg().target("riscv32i-unknown-none-elf").build();
+        assert_eq!(
+            config.target_cfg().target_has_atomic.iter().collect::<Vec<_>>(),
+            &[] as &[&str]
+        );
+        assert!(check_ignore(&config, "//@ needs-typical-atomics"));
+    }
 }
 
 #[test]
