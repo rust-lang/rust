@@ -1209,53 +1209,67 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
             return true;
         }
 
-        // The global cache entry is also invalid if there's a provisional cache entry
-        // would apply for any of its nested goals.
-        // Any matching provisional entry rejects the candidate,
-        // so iteration order only affects when we return `false`, not the final answer.
-        #[allow(rustc::potential_query_instability)]
-        for (input, path_from_global_entry) in nested_goals.iter() {
-            let Some(entries) = self.provisional_cache.get(&input) else {
-                continue;
+        // The global cache entry is also invalid if a provisional cache entry would apply
+        // to any of its nested goals.
+        let has_applicable_provisional =
+            |input: X::Input,
+             path_from_global_entry: PathsToNested,
+             entries: &[ProvisionalCacheEntry<X>]| {
+                debug!(?input, ?path_from_global_entry, ?entries, "candidate_is_applicable");
+                // A provisional cache entry is applicable if the path to
+                // its highest cycle head is equal to the expected path.
+                for &ProvisionalCacheEntry {
+                    encountered_overflow,
+                    ref heads,
+                    path_from_head: head_to_provisional,
+                    result: _,
+                } in entries.iter()
+                {
+                    // We don't have to worry about provisional cache entries which encountered
+                    // overflow, see the relevant comment in `lookup_provisional_cache`.
+                    if encountered_overflow {
+                        continue;
+                    }
+
+                    // A provisional cache entry only applies if the path from its highest head
+                    // matches the path when encountering the goal.
+                    //
+                    // We check if any of the paths taken while computing the global goal
+                    // would end up with an applicable provisional cache entry.
+                    let head_index = heads.highest_cycle_head_index();
+                    let head_to_curr =
+                        Self::cycle_path_kind(&self.stack, step_kind_from_parent, head_index);
+                    let full_paths = path_from_global_entry.extend_with(head_to_curr);
+                    if full_paths.contains(head_to_provisional.into()) {
+                        debug!(
+                            ?full_paths,
+                            ?head_to_provisional,
+                            "cache entry not applicable due to matching paths"
+                        );
+                        return true;
+                    }
+                }
+                false
             };
 
-            debug!(?input, ?path_from_global_entry, ?entries, "candidate_is_applicable");
-            // A provisional cache entry is applicable if the path to
-            // its highest cycle head is equal to the expected path.
-            for &ProvisionalCacheEntry {
-                encountered_overflow,
-                ref heads,
-                path_from_head: head_to_provisional,
-                result: _,
-            } in entries.iter()
-            {
-                // We don't have to worry about provisional cache entries which encountered
-                // overflow, see the relevant comment in `lookup_provisional_cache`.
-                if encountered_overflow {
-                    continue;
-                }
+        let nested_goals = &nested_goals.nested_goals;
+        let provisional_entries = &self.provisional_cache;
 
-                // A provisional cache entry only applies if the path from its highest head
-                // matches the path when encountering the goal.
-                //
-                // We check if any of the paths taken while computing the global goal
-                // would end up with an applicable provisional cache entry.
-                let head_index = heads.highest_cycle_head_index();
-                let head_to_curr =
-                    Self::cycle_path_kind(&self.stack, step_kind_from_parent, head_index);
-                let full_paths = path_from_global_entry.extend_with(head_to_curr);
-                if full_paths.contains(head_to_provisional.into()) {
-                    debug!(
-                        ?full_paths,
-                        ?head_to_provisional,
-                        "cache entry not applicable due to matching paths"
-                    );
-                    return false;
-                }
-            }
-        }
-
-        true
+        #[allow(rustc::potential_query_instability)]
+        let has_conflict = if provisional_entries.len() < nested_goals.len() {
+            provisional_entries.iter().any(|(&input, entries)| {
+                nested_goals
+                    .get(&input)
+                    .is_some_and(|&paths| has_applicable_provisional(input, paths, entries))
+            })
+        } else {
+            nested_goals.iter().any(|(&input, &paths)| {
+                provisional_entries
+                    .get(&input)
+                    .is_some_and(|entries| has_applicable_provisional(input, paths, entries))
+            })
+        };
+        !has_conflict
     }
 
     /// Used when fuzzing the global cache. Accesses the global cache without
