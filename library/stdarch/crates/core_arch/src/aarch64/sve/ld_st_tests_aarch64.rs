@@ -8,11 +8,31 @@
 // ```
 #![allow(unused)]
 use super::*;
+use core::num::f16b as bfloat16_t;
 use std::boxed::Box;
 use std::convert::{TryFrom, TryInto};
 use std::sync::LazyLock;
 use std::vec::Vec;
 use stdarch_test::simd_test;
+static BFLOAT16_T_DATA: LazyLock<[bfloat16_t; 128 * 5]> = LazyLock::new(|| {
+    (0..128 * 5)
+        .map(|i| bfloat16_t::from_bits(i as u16))
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("BF16 data incorrectly initialised")
+});
+#[target_feature(enable = "sve,bf16")]
+fn assert_vector_matches_bfloat16_t(
+    vector: svbfloat16_t,
+    expected: svbfloat16_t,
+    defined: svbool_t,
+) {
+    assert_vector_matches_u16(
+        svreinterpret_u16_bf16(vector),
+        svreinterpret_u16_bf16(expected),
+        defined,
+    )
+}
 static F32_DATA: LazyLock<[f32; 64 * 5]> = LazyLock::new(|| {
     (0..64 * 5)
         .map(|i| i as f32)
@@ -186,6 +206,29 @@ unsafe fn test_svld1_f64_with_svst1_f64() {
             svptrue_b64(),
             svindex_s64((0usize).try_into().unwrap(), 1usize.try_into().unwrap()),
         ),
+        defined,
+    );
+}
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svld1_bf16_with_svst1_bf16() {
+    let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
+    let data = svreinterpret_bf16_u16(svindex_u16(
+        (0usize).try_into().unwrap(),
+        1usize.try_into().unwrap(),
+    ));
+    svst1_bf16(svptrue_b16(), storage.as_mut_ptr(), data);
+    for (i, &val) in storage.iter().enumerate() {
+        assert!(val.to_bits() == 0 || val.to_bits() == i as u16);
+    }
+    svsetffr();
+    let loaded = svld1_bf16(svptrue_b16(), storage.as_ptr() as *const bfloat16_t);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        loaded,
+        svreinterpret_bf16_u16(svindex_u16(
+            (0usize).try_into().unwrap(),
+            1usize.try_into().unwrap(),
+        )),
         defined,
     );
 }
@@ -1237,6 +1280,30 @@ unsafe fn test_svld1_vnum_f64_with_svst1_vnum_f64() {
         defined,
     );
 }
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svld1_vnum_bf16_with_svst1_vnum_bf16() {
+    let len = svcnth() as usize;
+    let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
+    let data = svreinterpret_bf16_u16(svindex_u16(
+        (len + 0usize).try_into().unwrap(),
+        1usize.try_into().unwrap(),
+    ));
+    svst1_vnum_bf16(svptrue_b16(), storage.as_mut_ptr(), 1, data);
+    for (i, &val) in storage.iter().enumerate() {
+        assert!(val.to_bits() == 0 || val.to_bits() == i as u16);
+    }
+    svsetffr();
+    let loaded = svld1_vnum_bf16(svptrue_b16(), storage.as_ptr() as *const bfloat16_t, 1);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        loaded,
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 0usize).try_into().unwrap(),
+            1usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+}
 #[simd_test(enable = "sve")]
 unsafe fn test_svld1_vnum_s8_with_svst1_vnum_s8() {
     let len = svcntb() as usize;
@@ -1463,6 +1530,43 @@ unsafe fn test_svld1ro_f64() {
         svtrn1q_f64(
             svdupq_n_f64(0usize as f64, 1usize as f64),
             svdupq_n_f64(2usize as f64, 3usize as f64),
+        ),
+        defined,
+    );
+}
+#[simd_test(enable = "sve,f64mm,bf16")]
+unsafe fn test_svld1ro_bf16() {
+    if svcntb() < 32 {
+        println!("Skipping test_svld1ro_bf16 due to SVE vector length");
+        return;
+    }
+    let ptr = BFLOAT16_T_DATA.as_ptr();
+    svsetffr();
+    let loaded = svld1ro_bf16(svptrue_b16(), ptr);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        loaded,
+        svtrn1q_bf16(
+            svdupq_n_bf16(
+                core::num::f16b::from_bits(0usize as u16),
+                core::num::f16b::from_bits(1usize as u16),
+                core::num::f16b::from_bits(2usize as u16),
+                core::num::f16b::from_bits(3usize as u16),
+                core::num::f16b::from_bits(4usize as u16),
+                core::num::f16b::from_bits(5usize as u16),
+                core::num::f16b::from_bits(6usize as u16),
+                core::num::f16b::from_bits(7usize as u16),
+            ),
+            svdupq_n_bf16(
+                core::num::f16b::from_bits(8usize as u16),
+                core::num::f16b::from_bits(9usize as u16),
+                core::num::f16b::from_bits(10usize as u16),
+                core::num::f16b::from_bits(11usize as u16),
+                core::num::f16b::from_bits(12usize as u16),
+                core::num::f16b::from_bits(13usize as u16),
+                core::num::f16b::from_bits(14usize as u16),
+                core::num::f16b::from_bits(15usize as u16),
+            ),
         ),
         defined,
     );
@@ -1742,6 +1846,27 @@ unsafe fn test_svld1rq_f64() {
     let loaded = svld1rq_f64(svptrue_b64(), ptr);
     let defined = svrdffr();
     assert_vector_matches_f64(loaded, svdupq_n_f64(0usize as f64, 1usize as f64), defined);
+}
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svld1rq_bf16() {
+    let ptr = BFLOAT16_T_DATA.as_ptr();
+    svsetffr();
+    let loaded = svld1rq_bf16(svptrue_b16(), ptr);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        loaded,
+        svdupq_n_bf16(
+            core::num::f16b::from_bits(0usize as u16),
+            core::num::f16b::from_bits(1usize as u16),
+            core::num::f16b::from_bits(2usize as u16),
+            core::num::f16b::from_bits(3usize as u16),
+            core::num::f16b::from_bits(4usize as u16),
+            core::num::f16b::from_bits(5usize as u16),
+            core::num::f16b::from_bits(6usize as u16),
+            core::num::f16b::from_bits(7usize as u16),
+        ),
+        defined,
+    );
 }
 #[simd_test(enable = "sve")]
 unsafe fn test_svld1rq_s8() {
@@ -5105,6 +5230,43 @@ unsafe fn test_svld2_f64_with_svst2_f64() {
         defined,
     );
 }
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svld2_bf16_with_svst2_bf16() {
+    let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
+    let data = svcreate2_bf16(
+        svreinterpret_bf16_u16(svindex_u16(
+            (0usize).try_into().unwrap(),
+            2usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (1usize).try_into().unwrap(),
+            2usize.try_into().unwrap(),
+        )),
+    );
+    svst2_bf16(svptrue_b16(), storage.as_mut_ptr(), data);
+    for (i, &val) in storage.iter().enumerate() {
+        assert!(val.to_bits() == 0 || val.to_bits() == i as u16);
+    }
+    svsetffr();
+    let loaded = svld2_bf16(svptrue_b16(), storage.as_ptr() as *const bfloat16_t);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        svget2_bf16::<{ 0usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (0usize).try_into().unwrap(),
+            2usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget2_bf16::<{ 1usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (1usize).try_into().unwrap(),
+            2usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+}
 #[simd_test(enable = "sve")]
 unsafe fn test_svld2_s8_with_svst2_s8() {
     let mut storage = [0 as i8; 1280usize];
@@ -5402,6 +5564,44 @@ unsafe fn test_svld2_vnum_f64_with_svst2_vnum_f64() {
                 2usize.try_into().unwrap(),
             ),
         ),
+        defined,
+    );
+}
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svld2_vnum_bf16_with_svst2_vnum_bf16() {
+    let len = svcnth() as usize;
+    let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
+    let data = svcreate2_bf16(
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 0usize).try_into().unwrap(),
+            2usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 1usize).try_into().unwrap(),
+            2usize.try_into().unwrap(),
+        )),
+    );
+    svst2_vnum_bf16(svptrue_b16(), storage.as_mut_ptr(), 1, data);
+    for (i, &val) in storage.iter().enumerate() {
+        assert!(val.to_bits() == 0 || val.to_bits() == i as u16);
+    }
+    svsetffr();
+    let loaded = svld2_vnum_bf16(svptrue_b16(), storage.as_ptr() as *const bfloat16_t, 1);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        svget2_bf16::<{ 0usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 0usize).try_into().unwrap(),
+            2usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget2_bf16::<{ 1usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 1usize).try_into().unwrap(),
+            2usize.try_into().unwrap(),
+        )),
         defined,
     );
 }
@@ -5807,6 +6007,55 @@ unsafe fn test_svld3_f64_with_svst3_f64() {
         defined,
     );
 }
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svld3_bf16_with_svst3_bf16() {
+    let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
+    let data = svcreate3_bf16(
+        svreinterpret_bf16_u16(svindex_u16(
+            (0usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (1usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (2usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
+    );
+    svst3_bf16(svptrue_b16(), storage.as_mut_ptr(), data);
+    for (i, &val) in storage.iter().enumerate() {
+        assert!(val.to_bits() == 0 || val.to_bits() == i as u16);
+    }
+    svsetffr();
+    let loaded = svld3_bf16(svptrue_b16(), storage.as_ptr() as *const bfloat16_t);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        svget3_bf16::<{ 0usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (0usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget3_bf16::<{ 1usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (1usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget3_bf16::<{ 2usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (2usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+}
 #[simd_test(enable = "sve")]
 unsafe fn test_svld3_s8_with_svst3_s8() {
     let mut storage = [0 as i8; 1280usize];
@@ -6188,6 +6437,56 @@ unsafe fn test_svld3_vnum_f64_with_svst3_vnum_f64() {
                 3usize.try_into().unwrap(),
             ),
         ),
+        defined,
+    );
+}
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svld3_vnum_bf16_with_svst3_vnum_bf16() {
+    let len = svcnth() as usize;
+    let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
+    let data = svcreate3_bf16(
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 0usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 1usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 2usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
+    );
+    svst3_vnum_bf16(svptrue_b16(), storage.as_mut_ptr(), 1, data);
+    for (i, &val) in storage.iter().enumerate() {
+        assert!(val.to_bits() == 0 || val.to_bits() == i as u16);
+    }
+    svsetffr();
+    let loaded = svld3_vnum_bf16(svptrue_b16(), storage.as_ptr() as *const bfloat16_t, 1);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        svget3_bf16::<{ 0usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 0usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget3_bf16::<{ 1usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 1usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget3_bf16::<{ 2usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 2usize).try_into().unwrap(),
+            3usize.try_into().unwrap(),
+        )),
         defined,
     );
 }
@@ -6713,6 +7012,67 @@ unsafe fn test_svld4_f64_with_svst4_f64() {
         defined,
     );
 }
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svld4_bf16_with_svst4_bf16() {
+    let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
+    let data = svcreate4_bf16(
+        svreinterpret_bf16_u16(svindex_u16(
+            (0usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (1usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (2usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (3usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+    );
+    svst4_bf16(svptrue_b16(), storage.as_mut_ptr(), data);
+    for (i, &val) in storage.iter().enumerate() {
+        assert!(val.to_bits() == 0 || val.to_bits() == i as u16);
+    }
+    svsetffr();
+    let loaded = svld4_bf16(svptrue_b16(), storage.as_ptr() as *const bfloat16_t);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        svget4_bf16::<{ 0usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (0usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget4_bf16::<{ 1usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (1usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget4_bf16::<{ 2usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (2usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget4_bf16::<{ 3usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (3usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+}
 #[simd_test(enable = "sve")]
 unsafe fn test_svld4_s8_with_svst4_s8() {
     let mut storage = [0 as i8; 1280usize];
@@ -7178,6 +7538,68 @@ unsafe fn test_svld4_vnum_f64_with_svst4_vnum_f64() {
                 4usize.try_into().unwrap(),
             ),
         ),
+        defined,
+    );
+}
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svld4_vnum_bf16_with_svst4_vnum_bf16() {
+    let len = svcnth() as usize;
+    let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
+    let data = svcreate4_bf16(
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 0usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 1usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 2usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 3usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+    );
+    svst4_vnum_bf16(svptrue_b16(), storage.as_mut_ptr(), 1, data);
+    for (i, &val) in storage.iter().enumerate() {
+        assert!(val.to_bits() == 0 || val.to_bits() == i as u16);
+    }
+    svsetffr();
+    let loaded = svld4_vnum_bf16(svptrue_b16(), storage.as_ptr() as *const bfloat16_t, 1);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        svget4_bf16::<{ 0usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 0usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget4_bf16::<{ 1usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 1usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget4_bf16::<{ 2usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 2usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+    assert_vector_matches_bfloat16_t(
+        svget4_bf16::<{ 3usize as i32 }>(loaded),
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 3usize).try_into().unwrap(),
+            4usize.try_into().unwrap(),
+        )),
         defined,
     );
 }
@@ -7706,6 +8128,22 @@ unsafe fn test_svldff1_f64() {
             svptrue_b64(),
             svindex_s64((0usize).try_into().unwrap(), 1usize.try_into().unwrap()),
         ),
+        defined,
+    );
+}
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svldff1_bf16() {
+    let ptr = BFLOAT16_T_DATA.as_ptr();
+    svsetffr();
+    let _ = svld1_bf16(svptrue_b16(), ptr);
+    let loaded = svldff1_bf16(svptrue_b16(), ptr);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        loaded,
+        svreinterpret_bf16_u16(svindex_u16(
+            (0usize).try_into().unwrap(),
+            1usize.try_into().unwrap(),
+        )),
         defined,
     );
 }
@@ -8486,6 +8924,23 @@ unsafe fn test_svldff1_vnum_f64() {
                 1usize.try_into().unwrap(),
             ),
         ),
+        defined,
+    );
+}
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svldff1_vnum_bf16() {
+    let ptr = BFLOAT16_T_DATA.as_ptr();
+    svsetffr();
+    let _ = svld1_vnum_bf16(svptrue_b16(), ptr, 1);
+    let loaded = svldff1_vnum_bf16(svptrue_b16(), ptr, 1);
+    let defined = svrdffr();
+    let len = svcnth() as usize;
+    assert_vector_matches_bfloat16_t(
+        loaded,
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 0usize).try_into().unwrap(),
+            1usize.try_into().unwrap(),
+        )),
         defined,
     );
 }
@@ -11013,6 +11468,22 @@ unsafe fn test_svldnf1_f64() {
         defined,
     );
 }
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svldnf1_bf16() {
+    let ptr = BFLOAT16_T_DATA.as_ptr();
+    svsetffr();
+    let _ = svld1_bf16(svptrue_b16(), ptr);
+    let loaded = svldnf1_bf16(svptrue_b16(), ptr);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        loaded,
+        svreinterpret_bf16_u16(svindex_u16(
+            (0usize).try_into().unwrap(),
+            1usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+}
 #[simd_test(enable = "sve")]
 unsafe fn test_svldnf1_s8() {
     let ptr = I8_DATA.as_ptr();
@@ -11154,6 +11625,23 @@ unsafe fn test_svldnf1_vnum_f64() {
                 1usize.try_into().unwrap(),
             ),
         ),
+        defined,
+    );
+}
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svldnf1_vnum_bf16() {
+    let ptr = BFLOAT16_T_DATA.as_ptr();
+    svsetffr();
+    let _ = svld1_vnum_bf16(svptrue_b16(), ptr, 1);
+    let loaded = svldnf1_vnum_bf16(svptrue_b16(), ptr, 1);
+    let defined = svrdffr();
+    let len = svcnth() as usize;
+    assert_vector_matches_bfloat16_t(
+        loaded,
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 0usize).try_into().unwrap(),
+            1usize.try_into().unwrap(),
+        )),
         defined,
     );
 }
@@ -12059,6 +12547,29 @@ unsafe fn test_svldnt1_f64_with_svstnt1_f64() {
         defined,
     );
 }
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svldnt1_bf16_with_svstnt1_bf16() {
+    let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
+    let data = svreinterpret_bf16_u16(svindex_u16(
+        (0usize).try_into().unwrap(),
+        1usize.try_into().unwrap(),
+    ));
+    svstnt1_bf16(svptrue_b16(), storage.as_mut_ptr(), data);
+    for (i, &val) in storage.iter().enumerate() {
+        assert!(val.to_bits() == 0 || val.to_bits() == i as u16);
+    }
+    svsetffr();
+    let loaded = svldnt1_bf16(svptrue_b16(), storage.as_ptr() as *const bfloat16_t);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        loaded,
+        svreinterpret_bf16_u16(svindex_u16(
+            (0usize).try_into().unwrap(),
+            1usize.try_into().unwrap(),
+        )),
+        defined,
+    );
+}
 #[simd_test(enable = "sve")]
 unsafe fn test_svldnt1_s8_with_svstnt1_s8() {
     let mut storage = [0 as i8; 1280usize];
@@ -12252,6 +12763,30 @@ unsafe fn test_svldnt1_vnum_f64_with_svstnt1_vnum_f64() {
                 1usize.try_into().unwrap(),
             ),
         ),
+        defined,
+    );
+}
+#[simd_test(enable = "sve,bf16")]
+unsafe fn test_svldnt1_vnum_bf16_with_svstnt1_vnum_bf16() {
+    let len = svcnth() as usize;
+    let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
+    let data = svreinterpret_bf16_u16(svindex_u16(
+        (len + 0usize).try_into().unwrap(),
+        1usize.try_into().unwrap(),
+    ));
+    svstnt1_vnum_bf16(svptrue_b16(), storage.as_mut_ptr(), 1, data);
+    for (i, &val) in storage.iter().enumerate() {
+        assert!(val.to_bits() == 0 || val.to_bits() == i as u16);
+    }
+    svsetffr();
+    let loaded = svldnt1_vnum_bf16(svptrue_b16(), storage.as_ptr() as *const bfloat16_t, 1);
+    let defined = svrdffr();
+    assert_vector_matches_bfloat16_t(
+        loaded,
+        svreinterpret_bf16_u16(svindex_u16(
+            (len + 0usize).try_into().unwrap(),
+            1usize.try_into().unwrap(),
+        )),
         defined,
     );
 }

@@ -375,6 +375,11 @@ impl Signature {
         }
         false
     }
+
+    pub fn has_bf16(&self) -> bool {
+        self.arguments.iter().any(|arg| arg.kind.is_bfloat())
+            || self.return_type.as_ref().map_or(false, |ty| ty.is_bfloat())
+    }
 }
 
 impl ToTokens for Signature {
@@ -1691,7 +1696,15 @@ enum Endianness {
 fn create_tokens(intrinsic: &Intrinsic, endianness: Endianness, tokens: &mut TokenStream) {
     let signature = &intrinsic.signature;
     let fn_name = signature.fn_name().to_string();
-    let target_feature = intrinsic.target_features.join(",");
+    let mut target_feature = intrinsic.target_features.join(",");
+    let is_sve_and_bf16 = intrinsic.target_features.contains(&"sve".into()) && signature.has_bf16();
+
+    // If the target features require `sve` and the signature has a `bf16` type,
+    // add the `bf16` target feature.
+    if is_sve_and_bf16 {
+        target_feature.push_str(",bf16");
+    }
+
     let safety = intrinsic
         .safety
         .as_ref()
@@ -1756,18 +1769,29 @@ fn create_tokens(intrinsic: &Intrinsic, endianness: Endianness, tokens: &mut Tok
             });
         }
 
+        if is_sve_and_bf16 {
+            add_attribute(tokens, &create_sve_bf16_attibute());
+        }
+
         /* Target feature will get added here */
         let attr_expressions = &mut attr.iter().peekable();
         for ex in attr_expressions {
-            let mut inner = TokenStream::new();
-            ex.to_tokens(&mut inner);
-            tokens.append(Punct::new('#', Spacing::Alone));
-            tokens.append(Group::new(Delimiter::Bracket, inner));
+            // BF16 variants use their own feature gate in place of the
+            // stability attribute shared with the other SVE variants.
+            if is_sve_and_bf16
+                && matches!(ex, Expression::FnCall(call) if call.is_expected_call("unstable"))
+            {
+                continue;
+            }
+            add_attribute(tokens, ex);
         }
     } else {
         tokens.append_all(quote! {
             #[target_feature(enable = #target_feature)]
         });
+        if is_sve_and_bf16 {
+            add_attribute(tokens, &create_sve_bf16_attibute());
+        }
     }
 
     #[allow(clippy::collapsible_if)]
@@ -1813,6 +1837,23 @@ fn create_tokens(intrinsic: &Intrinsic, endianness: Endianness, tokens: &mut Tok
     }
 
     tokens.append(Group::new(Delimiter::Brace, body));
+}
+
+fn add_attribute(tokens: &mut TokenStream, expr: &Expression) {
+    let mut inner = TokenStream::new();
+    expr.to_tokens(&mut inner);
+    tokens.append(Punct::new('#', Spacing::Alone));
+    tokens.append(Group::new(Delimiter::Bracket, inner));
+}
+
+fn create_sve_bf16_attibute() -> Expression {
+    FnCall::new_expression(
+        WildString::from(String::from("unstable")).into(),
+        vec![
+            create_symbol_identifier("feature = \"stdarch_sve_bf16\"", IdentifierType::Symbol),
+            create_symbol_identifier("issue = \"166648\"", IdentifierType::Symbol),
+        ],
+    )
 }
 
 impl ToTokens for Intrinsic {

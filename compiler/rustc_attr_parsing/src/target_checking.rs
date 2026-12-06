@@ -22,7 +22,6 @@ use crate::{AttributeParser, ShouldEmit};
 #[derive(Debug)]
 pub(crate) enum AllowedTargets<'a> {
     AllowList(&'a [Policy]),
-    AllowListWarnRest(&'a [Policy]),
     /// This is useful for argument-dependent target checking.
     /// If debug assertions are enabled,
     /// this emits a delayed bug if the `cx.check_target(...)` method is not called during attribute parsing.
@@ -50,30 +49,19 @@ impl AllowedTargets<'_> {
                     AllowedResult::Error
                 }
             }
-            AllowedTargets::AllowListWarnRest(list) => {
-                if list.contains(&Policy::Allow(target))
-                    || list.contains(&Policy::AllowSilent(target))
-                {
-                    AllowedResult::Allowed
-                } else if list.contains(&Policy::Error(target)) {
-                    AllowedResult::Error
-                } else {
-                    AllowedResult::Warn
-                }
-            }
             AllowedTargets::ManuallyChecked => unreachable!(),
         }
     }
 
     pub(crate) fn allowed_targets(&self) -> Vec<Target> {
         match self {
-            AllowedTargets::AllowList(list) | AllowedTargets::AllowListWarnRest(list) => list,
+            AllowedTargets::AllowList(list) => list,
             AllowedTargets::ManuallyChecked => unreachable!(),
         }
         .iter()
         .filter_map(|target| match target {
             Policy::Allow(target) => Some(*target),
-            Policy::AllowSilent(_) | Policy::Warn(_) | Policy::Error(_) => None,
+            Policy::AllowSilent(_) | Policy::Warn(_) => None,
         })
         .collect()
     }
@@ -90,8 +78,6 @@ pub(crate) enum Policy {
     /// Emits a FCW on this target.
     /// This is useful if the target was previously allowed but should not be.
     Warn(Target),
-    /// Emits an error on this target.
-    Error(Target),
 }
 
 impl<'sess> AttributeParser<'sess> {
@@ -115,7 +101,7 @@ impl<'sess> AttributeParser<'sess> {
 
         // For crate-level attributes we emit a specific set of lints to warn
         // people about accidentally not using them on the crate.
-        if let AllowedTargets::AllowList(policies) | AllowedTargets::AllowListWarnRest(policies) = allowed_targets
+        if let AllowedTargets::AllowList(policies)  = allowed_targets
             // If only crate is `Allow`
             && policies.iter().filter(|p| matches!(p, Allow(_))).all(|p| *p == Allow(Target::Crate))
         {
@@ -169,6 +155,12 @@ impl<'sess> AttributeParser<'sess> {
             on_macro_call: matches!(cx.target, Target::MacroCall),
         };
 
+        if is_diagnostic_attr {
+            let lint = MISPLACED_DIAGNOSTIC_ATTRIBUTES;
+            let attr_span = cx.attr_span;
+            cx.emit_lint(lint, diag, attr_span);
+            return;
+        }
         match result {
             AllowedResult::Allowed => unreachable!("Should have early returned above"),
             AllowedResult::Warn => {
@@ -185,8 +177,6 @@ impl<'sess> AttributeParser<'sess> {
                     USELESS_DEPRECATED
                 } else if cx.attr_path.segments[0] == sym::doc && attribute_args == "" {
                     UNUSED_DOC_COMMENTS //FIXME this is strange...
-                } else if is_diagnostic_attr {
-                    MISPLACED_DIAGNOSTIC_ATTRIBUTES
                 } else {
                     UNUSED_ATTRIBUTES
                 };

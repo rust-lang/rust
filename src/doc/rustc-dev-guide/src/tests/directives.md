@@ -182,6 +182,8 @@ The following directives will check rustc build settings and target settings:
 - `needs-rust-lld` — ignores if the rust lld support is not enabled (`rust.lld =
   true` in `bootstrap.toml`)
 - `needs-threads` — ignores if the target does not have threading support
+- `needs-typical-atomics` - ignores if the target does not support all of the "typical"
+  atomic widths for modern targets: `8, 16, 32, 64, ptr`.
 - `needs-subprocess`  — ignores if the target does not have subprocess support
 - `needs-symlink` — ignores if the target does not support symlinks.
   This can be the case on Windows if the developer did not enable privileged symlink permissions.
@@ -191,9 +193,6 @@ The following directives will check rustc build settings and target settings:
 - `needs-std-remap-debugino` — ignores if std was not built with remapping of it's sources.
 - `ignore-rustc-debug-assertions` — ignores if rustc was built with debug assertions.
 - `needs-rustc-debug-assertions` — ignores if rustc was not built with debug assertions.
-- `needs-target-has-atomic` — ignores if target does not have support for all
-  specified atomic widths, e.g. the test with `//@ needs-target-has-atomic: 8,
-  16, ptr` will only run if it supports the comma-separated list of atomic widths.
 - `needs-dynamic-linking` — ignores if target does not support dynamic linking
   (which is orthogonal to it being unable to create `dylib` and `cdylib` crate types)
 - `needs-crate-type` — ignores if target platform does not support one or more
@@ -321,6 +320,7 @@ See [Pretty-printer](compiletest.md#pretty-printer-tests).
 #### Misc directives
 
 - `no-auto-check-cfg` — disable auto check-cfg (only for `--check-cfg` tests)
+- `no-preset-lint-levels` — don't pass the [UI test mode preset lint levels](ui.md#ui-test-mode-preset-lint-levels)
 - [`revisions`](compiletest.md#revisions) — compile multiple times
 - [`forbid-output`](compiletest.md#incremental-tests) — check that output does not contain a specified string
 - [`reference`] — an annotation linking to a rule in the reference

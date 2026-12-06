@@ -1,7 +1,7 @@
 error[E0275]: overflow evaluating the requirement `(fn() -> impl Handler {one},): Handler`
    |
 note: required for `fn() -> impl Handler {one}` to implement `Handler`
-  --> $DIR/failed-to-resolve-instance-ice-123145.rs:10:32
+  --> $DIR/failed-to-resolve-instance-ice-123145.rs:14:32
    |
 LL | impl<H: Handler, F: Fn() -> H> Handler for F {}
    |         -------                ^^^^^^^     ^

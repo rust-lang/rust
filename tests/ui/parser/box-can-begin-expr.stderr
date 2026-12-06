@@ -1,5 +1,5 @@
 error: expected expression, found reserved keyword `box`
-  --> $DIR/box-can-begin-expr.rs:16:5
+  --> $DIR/box-can-begin-expr.rs:12:5
    |
 LL |     ($e:expr) => {};
    |      ------- while parsing argument for this `expr` macro fragment
