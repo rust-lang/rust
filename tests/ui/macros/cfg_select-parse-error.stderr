@@ -130,6 +130,41 @@ LL | |
 LL | |     //! inner doc comment
    | |_________________________^ doc comments are not allowed here
 
+error[E0425]: cannot find type `Thing1` in this scope
+  --> $DIR/cfg_select-parse-error.rs:281:13
+   |
+LL |     let t1: Thing1;
+   |             ^^^^^^ not found in this scope
+   |
+note: found an item that was configured out
+  --> $DIR/cfg_select-parse-error.rs:259:16
+   |
+LL |     all(true, false) => {
+   |               ----- the item is gated here
+LL |         struct Thing1;
+   |                ^^^^^^
+
+error[E0425]: cannot find type `Thing2` in this scope
+  --> $DIR/cfg_select-parse-error.rs:282:13
+   |
+LL |     let t2: Thing2;
+   |             ^^^^^^ not found in this scope
+   |
+note: found an item that was configured out
+  --> $DIR/cfg_select-parse-error.rs:266:16
+   |
+LL |     feature = "meow" => {
+   |     ---------------- the item is gated behind the `meow` feature
+LL |         struct Thing2;
+   |                ^^^^^^
+note: found an item that was configured out
+  --> $DIR/cfg_select-parse-error.rs:273:16
+   |
+LL |     all(true, feature = "meow") => {
+   |               ---------------- the item is gated behind the `meow` feature
+LL |         struct Thing2;
+   |                ^^^^^^
+
 warning: unreachable configuration predicate
   --> $DIR/cfg_select-parse-error.rs:137:5
    |
@@ -190,7 +225,7 @@ LL |     cfg!() => {}
    = help: to expect this configuration use `--check-cfg=cfg(cfg)`
    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg.html> for more information about checking conditional configuration
 
-error: aborting due to 18 previous errors; 7 warnings emitted
+error: aborting due to 20 previous errors; 7 warnings emitted
 
-Some errors have detailed explanations: E0539, E0565, E0753.
-For more information about an error, try `rustc --explain E0539`.
+Some errors have detailed explanations: E0425, E0539, E0565, E0753.
+For more information about an error, try `rustc --explain E0425`.

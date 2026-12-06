@@ -29,7 +29,7 @@ pub(crate) fn expand<'cx>(
     let item = cx.item(span, AttrVec::default(), ast::ItemKind::TestBinderConstraints(item));
     ExpandResult::Ready(Box::new(MacEager {
         expr: None,
-        items: Some(SmallVec::from_buf([item])),
+        items: Some(Ok(SmallVec::from_buf([item]))),
         ty: None,
     }))
 }

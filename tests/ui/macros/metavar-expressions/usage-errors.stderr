@@ -17,8 +17,8 @@ LL | macro_rules! no_curly__no_rhs_dollar__round {
 LL |     ( $( $i:ident ),* ) => { count(i) };
    |                              ^^^^^
 ...
-LL | no_curly__no_rhs_dollar__round !(a, b, c);
-   | ----------------------------------------- in this macro invocation
+LL | no_curly__no_rhs_dollar__round!(a, b, c);
+   | ---------------------------------------- in this macro invocation
    |
 help: if you meant to call a macro, try
    |
@@ -32,8 +32,8 @@ LL | macro_rules! no_curly__no_rhs_dollar__no_round {
 LL |     ( $i:ident ) => { count(i) };
    |                       ^^^^^
 ...
-LL | no_curly__no_rhs_dollar__no_round !(a);
-   | -------------------------------------- in this macro invocation
+LL | no_curly__no_rhs_dollar__no_round!(a);
+   | ------------------------------------- in this macro invocation
    |
 help: if you meant to call a macro, try
    |
@@ -46,5 +46,25 @@ error: variable `i` is still repeating at this depth
 LL |     ( $( $i:ident ),* ) => { count($i) };
    |                                    ^^
 
-error: aborting due to 5 previous errors
+error[E0425]: cannot find value `a` in this scope
+  --> $DIR/usage-errors.rs:54:48
+   |
+LL |     ( $i:ident ) => { count($i) };
+   |                             -- due to this macro variable
+...
+LL | const _: u32 = no_curly__rhs_dollar__no_round!(a);
+   |                                                ^ not found in this scope
 
+error[E0425]: cannot find function `count` in this scope
+  --> $DIR/usage-errors.rs:51:23
+   |
+LL | macro_rules! no_curly__rhs_dollar__no_round {
+LL |     ( $i:ident ) => { count($i) };
+   |                       ^^^^^ not found in this scope
+...
+LL | const _: u32 = no_curly__rhs_dollar__no_round!(a);
+   |                ---------------------------------- in this macro invocation
+
+error: aborting due to 7 previous errors
+
+For more information about this error, try `rustc --explain E0425`.

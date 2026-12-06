@@ -278,6 +278,6 @@ cfg_select! {
 fn usages() {
     // The two following do not emit an error due to the macro parsing errors, as those could also
     // be hiding item declarations.
-    let t1: Thing1;
-    let t2: Thing2;
+    let t1: Thing1; //~ ERROR: cannot find type `Thing1` in this scope
+    let t2: Thing2; //~ ERROR: cannot find type `Thing2` in this scope
 }
