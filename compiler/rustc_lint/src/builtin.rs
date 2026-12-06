@@ -2108,10 +2108,11 @@ impl<'tcx> LateLintPass<'tcx> for ExplicitOutlivesRequirements {
                 } else if predicate_span.from_expansion() {
                     // Don't try to extend the span if it comes from a macro expansion.
                     where_lint_spans.push(predicate_span);
-                } else if i + 1 < num_where_predicates {
+                } else if let Some(next_predicate) = generics.predicates.get(i + 1) {
                     // If all the bounds on a predicate were inferable and there are
                     // further predicates, we want to eat the trailing comma.
-                    let next_predicate_span = generics.predicates[i + 1].span;
+                    // `i` also counts inline-bound predicates, which precede where-clause ones.
+                    let next_predicate_span = next_predicate.span;
                     if next_predicate_span.from_expansion() {
                         where_lint_spans.push(predicate_span);
                     } else {
