@@ -79,7 +79,7 @@ pub(super) fn check<'cx>(
 fn should_lint<'cx>(cx: &LateContext<'cx>, cast_op: &Expr<'_>, cast_from: Ty<'cx>, cast_to: Ty<'_>) -> bool {
     match (cast_from.is_integral(), cast_to.is_integral()) {
         (true, true) => {
-            if !cast_from.is_signed() || cast_to.is_signed() {
+            if cast_from.signedness().is_unsigned() || cast_to.signedness().is_signed() {
                 return false;
             }
 
@@ -99,7 +99,7 @@ fn should_lint<'cx>(cx: &LateContext<'cx>, cast_op: &Expr<'_>, cast_from: Ty<'cx
             true
         },
 
-        (false, true) => !cast_to.is_signed(),
+        (false, true) => cast_to.signedness().is_unsigned(),
 
         (_, _) => false,
     }

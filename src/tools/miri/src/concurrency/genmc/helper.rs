@@ -123,14 +123,14 @@ impl AtomicRwOrd {
 }
 
 /// Convert an atomic binary operation to its GenMC counterpart.
-pub(super) fn to_genmc_rmw_op(atomic_op: AtomicRmwOp, is_signed: bool) -> RMWBinOp {
-    match (atomic_op, is_signed) {
-        (AtomicRmwOp::Min, true) => RMWBinOp::Min,
-        (AtomicRmwOp::Max, true) => RMWBinOp::Max,
-        (AtomicRmwOp::Min, false) => RMWBinOp::UMin,
-        (AtomicRmwOp::Max, false) => RMWBinOp::UMax,
-        (AtomicRmwOp::Swap, _is_signed) => RMWBinOp::Xchg,
-        (AtomicRmwOp::MirOp { op, neg }, _is_signed) =>
+pub(super) fn to_genmc_rmw_op(atomic_op: AtomicRmwOp, signedness: Signedness) -> RMWBinOp {
+    match (atomic_op, signedness) {
+        (AtomicRmwOp::Min, Signedness::Signed) => RMWBinOp::Min,
+        (AtomicRmwOp::Max, Signedness::Signed) => RMWBinOp::Max,
+        (AtomicRmwOp::Min, Signedness::Unsigned) => RMWBinOp::UMin,
+        (AtomicRmwOp::Max, Signedness::Unsigned) => RMWBinOp::UMax,
+        (AtomicRmwOp::Swap, _signedness) => RMWBinOp::Xchg,
+        (AtomicRmwOp::MirOp { op, neg }, _signedness) =>
             match (op, neg) {
                 (mir::BinOp::Add, false) => RMWBinOp::Add,
                 (mir::BinOp::Sub, false) => RMWBinOp::Sub,

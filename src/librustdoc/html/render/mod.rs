@@ -3110,7 +3110,10 @@ fn repr_attribute<'tcx>(
         result.push("simd".into());
     }
     if let Some(int) = repr.int {
-        let prefix = if int.is_signed() { 'i' } else { 'u' };
+        let prefix = match int.signedness() {
+            rustc_abi::Signedness::Signed => 'i',
+            rustc_abi::Signedness::Unsigned => 'u',
+        };
         let int = match int {
             rustc_abi::IntegerType::Pointer(_) => format!("{prefix}size"),
             rustc_abi::IntegerType::Fixed(int, _) => {

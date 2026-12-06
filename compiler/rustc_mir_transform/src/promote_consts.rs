@@ -508,7 +508,7 @@ impl<'tcx> Validator<'_, 'tcx> {
                             };
                             // Furthermore, for signed division, we also have to exclude `int::MIN /
                             // -1`.
-                            if lhs_ty.is_signed() && rhs_val.to_int(sz) == -1 {
+                            if lhs_ty.signedness().is_signed() && rhs_val.to_int(sz) == -1 {
                                 // The RHS is -1, so we have to be careful. But is the LHS int::MIN?
                                 if let Operand::Constant(lhs_c) = lhs
                                     && self.should_evaluate_for_promotion_checks(lhs_c.const_)

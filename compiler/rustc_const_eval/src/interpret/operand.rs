@@ -358,7 +358,7 @@ impl<'tcx, Prov: Provenance> ImmTy<'tcx, Prov> {
         assert!(self.layout.ty.is_integral());
         let int = self.imm.to_scalar_int();
         assert_eq!(int.size(), self.layout.size);
-        ConstInt::new(int, self.layout.ty.is_signed(), self.layout.ty.is_ptr_sized_integral())
+        ConstInt::new(int, self.layout.ty.signedness(), self.layout.ty.is_ptr_sized_integral())
     }
 
     #[inline]
