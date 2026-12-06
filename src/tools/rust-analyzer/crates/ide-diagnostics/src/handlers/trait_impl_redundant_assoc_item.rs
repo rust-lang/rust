@@ -51,7 +51,7 @@ pub(crate) fn trait_impl_redundant_assoc_item(
                 format!("`type {redundant_assoc_item_name}`"),
                 type_alias.source(db).map(|it| it.syntax().text_range()).unwrap_or(default_range),
                 // FIXME cannot generate generic parameter and bounds
-                format!("\ntype {};", type_alias.name(ctx.sema.db).display_no_db(ctx.edition)),
+                format!("\ntype {};", type_alias.name(db).display_no_db(ctx.edition)),
             )
         }
     };
@@ -61,7 +61,7 @@ pub(crate) fn trait_impl_redundant_assoc_item(
     Diagnostic::new(
         DiagnosticCode::RustcHardError("E0407"),
         format!("{redundant_item_name} is not a member of trait `{trait_name}`"),
-        ide_db::FileRange { file_id: file_id.file_id(ctx.sema.db), range },
+        ide_db::FileRange { file_id: file_id.file_id(db), range },
     )
     .stable()
     .with_fixes(quickfix_for_redundant_assoc_item(

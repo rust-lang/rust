@@ -54,6 +54,8 @@ pub(crate) fn missing_fields(
 }
 
 fn fixes(ctx: &DiagnosticsContext<'_, '_>, d: &hir::MissingFields) -> Option<Vec<Assist>> {
+    let db = ctx.db();
+
     // Note that although we could add a diagnostics to
     // fill the missing tuple field, e.g :
     // `struct A(usize);`
@@ -63,15 +65,15 @@ fn fixes(ctx: &DiagnosticsContext<'_, '_>, d: &hir::MissingFields) -> Option<Vec
         return None;
     }
 
-    let root = d.file.parse_or_expand(ctx.sema.db);
+    let root = d.file.parse_or_expand(db);
 
     let current_module =
         ctx.sema.scope(d.field_list_parent.to_node(&root).syntax()).map(|it| it.module());
     let range = InFile::new(d.file, d.field_list_parent.text_range())
-        .original_node_file_range_rooted_opt(ctx.sema.db)?;
+        .original_node_file_range_rooted_opt(db)?;
 
     if let Some(current_module) = current_module
-        && d.missed_fields.iter().any(|(_, field)| !field.is_visible_from(ctx.db(), current_module))
+        && d.missed_fields.iter().any(|(_, field)| !field.is_visible_from(db, current_module))
     {
         return None;
     }
@@ -98,7 +100,7 @@ fn fixes(ctx: &DiagnosticsContext<'_, '_>, d: &hir::MissingFields) -> Option<Vec
         Some(vec![fix(
             "fill_missing_fields",
             "Fill struct fields",
-            SourceChange::from_text_edit(range.file_id.file_id(ctx.sema.db), edit),
+            SourceChange::from_text_edit(range.file_id.file_id(db), edit),
             range.range,
         )])
     };
@@ -129,10 +131,10 @@ fn fixes(ctx: &DiagnosticsContext<'_, '_>, d: &hir::MissingFields) -> Option<Vec
 
             let mut new_fields = Vec::new();
             for (f, ty) in missing_fields.iter() {
-                let field_expr = if let Some(local_candidate) = locals.get(&f.name(ctx.sema.db)) {
+                let field_expr = if let Some(local_candidate) = locals.get(&f.name(db)) {
                     cov_mark::hit!(field_shorthand);
-                    let candidate_ty = local_candidate.ty(ctx.sema.db);
-                    if candidate_ty.could_coerce_to(ctx.sema.db, ty) {
+                    let candidate_ty = local_candidate.ty(db);
+                    if candidate_ty.could_coerce_to(db, ty) {
                         None
                     } else {
                         Some(generate_fill_expr(ty))
@@ -142,8 +144,8 @@ fn fixes(ctx: &DiagnosticsContext<'_, '_>, d: &hir::MissingFields) -> Option<Vec
                         let item_in_ns = hir::ItemInNs::from(hir::ModuleDef::from(ty.as_adt()?));
 
                         let type_path = current_module?.find_path(
-                            ctx.sema.db,
-                            item_for_path_search(ctx.sema.db, item_in_ns)?,
+                            db,
+                            item_for_path_search(db, item_in_ns)?,
                             FindPathConfig {
                                 prefer_no_std: ctx.config.prefer_no_std,
                                 prefer_prelude: ctx.config.prefer_prelude,
@@ -153,7 +155,7 @@ fn fixes(ctx: &DiagnosticsContext<'_, '_>, d: &hir::MissingFields) -> Option<Vec
                         )?;
 
                         use_trivial_constructor(
-                            ctx.sema.db,
+                            db,
                             ide_db::helpers::mod_path_to_ast(&type_path, ctx.edition),
                             ty,
                             ctx.edition,
@@ -163,7 +165,7 @@ fn fixes(ctx: &DiagnosticsContext<'_, '_>, d: &hir::MissingFields) -> Option<Vec
                     if expr.is_some() { expr } else { Some(generate_fill_expr(ty)) }
                 };
                 let field = make.record_expr_field(
-                    make.name_ref(&f.name(ctx.sema.db).display_no_db(ctx.edition).to_smolstr()),
+                    make.name_ref(&f.name(db).display_no_db(ctx.edition).to_smolstr()),
                     field_expr,
                 );
                 new_fields.push(field);
@@ -186,7 +188,7 @@ fn fixes(ctx: &DiagnosticsContext<'_, '_>, d: &hir::MissingFields) -> Option<Vec
                     make.ident_pat(
                         false,
                         false,
-                        make.name(&f.name(ctx.sema.db).display_no_db(ctx.edition).to_smolstr()),
+                        make.name(&f.name(db).display_no_db(ctx.edition).to_smolstr()),
                     )
                     .into(),
                 );
