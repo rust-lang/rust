@@ -1195,12 +1195,49 @@ impl<BorrowType: marker::BorrowType, K, V>
 impl<'a, K: 'a, V: 'a, NodeType> Handle<NodeRef<marker::Immut<'a>, K, V, NodeType>, marker::KV> {
     pub(super) fn into_kv(self) -> (&'a K, &'a V) {
         debug_assert!(self.idx < self.node.len());
-        let leaf = self.node.into_leaf();
-        // ignore-tidy-undocumented-unsafe
-        let k = unsafe { leaf.keys.get_unchecked(self.idx).assume_init_ref() };
-        // ignore-tidy-undocumented-unsafe
-        let v = unsafe { leaf.vals.get_unchecked(self.idx).assume_init_ref() };
-        (k, v)
+        // Create references to only the key and value we're going to return, and not to the node as
+        // a whole.
+        //
+        // A node that is borrowed as `Immut` can still have a `&mut V` pointing into it. One
+        // way in which that can happen is something like:
+        //
+        // ```
+        // let mut iter = map.iter_mut();
+        // let (_, a) = iter.next().unwrap();
+        // println!("{iter:?}");
+        // *a += 1;
+        // ```
+        //
+        // Here:
+        //
+        // * Suppose `a` is a `&mut V` to the first value in a leaf.
+        // * To print the remaining elements, the `Debug` impl for `IterMut` reborrows the
+        //   iterator's range as an `Immut` one, iterates over it, and calls this function on each
+        //   element.
+        // * By our supposition, those elements are in the same leaf as `a`.
+        //
+        // So if we called `self.node.into_leaf()` here, it would create a `&LeafNode` to the whole
+        // node. The node would include a shared reference to the memory that `a` points to, while
+        // `a` is a mutable reference to that same memory. This is UB.
+        let leaf = NodeRef::as_leaf_ptr(&self.node);
+
+        // SAFETY:
+        //
+        // * The tree is borrowed for `'a`, so the node that `leaf` points outlives `'a`.
+        // * A KV handle always has `idx < len`.
+        // * The first `len` keys and values of a node are initialized, so reading the
+        //   key and value is valid.
+        // * No `&mut` reference to the key or value at `idx` exists.
+        //   * For a tree that is borrowed immutably, there are no `&mut` references at all.
+        //   * The other way to get an `Immut` handle is to reborrow a `ValMut` range -- the `Debug`
+        //     impls for iterators like `IterMut` do this. Those impls only visit elements that the
+        //     iterator hasn't returned yet, so any `&mut V` the caller can access necessarily
+        //     points to a different (previously returned) element.
+        unsafe {
+            let k = (&raw const (*leaf).keys).cast::<MaybeUninit<K>>().add(self.idx);
+            let v = (&raw const (*leaf).vals).cast::<MaybeUninit<V>>().add(self.idx);
+            ((*k).assume_init_ref(), (*v).assume_init_ref())
+        }
     }
 }
 
