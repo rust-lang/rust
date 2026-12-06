@@ -96,7 +96,13 @@ pub(crate) fn get_fn<'ll, 'tcx>(cx: &CodegenCx<'ll, 'tcx>, instance: Instance<'t
         llvm::set_linkage(llfn, llvm::Linkage::ExternalLinkage);
         let is_generic = instance.args.non_erasable_generics().next().is_some();
 
-        let is_hidden = if is_generic {
+        let is_hidden = if instance.def.def_id_if_not_guaranteed_local_codegen().is_none()
+            && tcx.codegen_instance_attrs(instance.def).linkage.is_none()
+        {
+            // Compiler-generated shims that are always instantiated locally have hidden
+            // visibility unless they carry explicit linkage (see `mono_item_visibility`).
+            true
+        } else if is_generic {
             // This is a monomorphization of a generic function.
             if !(cx.tcx.sess.opts.share_generics()
                 || tcx.codegen_instance_attrs(instance.def).inline == InlineAttr::Never)

@@ -74,6 +74,7 @@ fn gather_unused_function_instances<'tcx>(cx: &CodegenCx<'_, 'tcx>) -> Vec<Unuse
         tcx.is_eligible_for_coverage(def_id)
             && (!usage.all_mono_items.contains(&d) || usage.missing_own_coverage.contains(&d))
             && !usage.used_via_inlining.contains(&d)
+            && !usage.used_coroutine_closures.contains(&d)
     };
 
     // FIXME(#79651): Consider trying to filter out dummy instantiations of
@@ -94,6 +95,7 @@ struct UsageSets<'tcx> {
     all_mono_items: &'tcx DefIdSet,
     used_via_inlining: FxHashSet<DefId>,
     missing_own_coverage: FxHashSet<DefId>,
+    used_coroutine_closures: FxHashSet<DefId>,
 }
 
 /// Prepare sets of definitions that are relevant to deciding whether something
@@ -101,6 +103,11 @@ struct UsageSets<'tcx> {
 fn prepare_usage_sets<'tcx>(tcx: TyCtxt<'tcx>) -> UsageSets<'tcx> {
     let MonoItemPartitions { all_mono_items, codegen_units, .. } =
         tcx.collect_and_partition_mono_items(());
+
+    // Coroutine-closures called via `AsyncFnOnce` only instantiate a
+    // `ConstructCoroutineInClosure` shim without `InstanceKind::Item`, so
+    // `all_mono_items` does not contain their `DefId`.
+    let mut used_coroutine_closures = FxHashSet::default();
 
     // Obtain a MIR body for each function participating in codegen, via an
     // arbitrary instance.
@@ -111,6 +118,15 @@ fn prepare_usage_sets<'tcx>(tcx: TyCtxt<'tcx>) -> UsageSets<'tcx> {
         .filter_map(|item| match item {
             MonoItem::Fn(instance) => Some(instance),
             MonoItem::Static(_) | MonoItem::GlobalAsm(_) => None,
+        })
+        .inspect(|instance| {
+            if let ty::InstanceKind::Shim(ty::ShimKind::ConstructCoroutineInClosure {
+                coroutine_closure_def_id,
+                ..
+            }) = instance.def
+            {
+                used_coroutine_closures.insert(coroutine_closure_def_id);
+            }
         })
         // We only need one arbitrary instance per definition.
         .filter(move |instance| def_ids_seen.insert(instance.def_id()))
@@ -150,7 +166,7 @@ fn prepare_usage_sets<'tcx>(tcx: TyCtxt<'tcx>) -> UsageSets<'tcx> {
         }
     }
 
-    UsageSets { all_mono_items, used_via_inlining, missing_own_coverage }
+    UsageSets { all_mono_items, used_via_inlining, missing_own_coverage, used_coroutine_closures }
 }
 
 fn make_dummy_instance<'tcx>(tcx: TyCtxt<'tcx>, local_def_id: LocalDefId) -> ty::Instance<'tcx> {

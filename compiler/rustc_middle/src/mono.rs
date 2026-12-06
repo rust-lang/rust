@@ -338,6 +338,8 @@ impl ToStableHashKey for MonoItem<'_> {
 #[derive(Debug, StableHash, Copy, Clone)]
 pub struct MonoItemPartitions<'tcx> {
     pub codegen_units: &'tcx [CodegenUnit<'tcx>],
+    /// `DefId`s of user-defined functions (`InstanceKind::Item`) and statics
+    /// (`MonoItem::Static`) codegenned in the current crate (excluding compiler-generated shims).
     pub all_mono_items: &'tcx DefIdSet,
 }
 

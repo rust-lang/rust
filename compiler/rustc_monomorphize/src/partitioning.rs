@@ -1198,9 +1198,12 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitio
     let mono_items: DefIdSet = items
         .iter()
         .filter_map(|mono_item| match *mono_item {
-            MonoItem::Fn(ref instance) => Some(instance.def_id()),
+            MonoItem::Fn(ref instance) => match instance.def {
+                InstanceKind::Item(def_id) => Some(def_id),
+                _ => None,
+            },
             MonoItem::Static(def_id) => Some(def_id),
-            _ => None,
+            MonoItem::GlobalAsm(_) => None,
         })
         .collect();
 
