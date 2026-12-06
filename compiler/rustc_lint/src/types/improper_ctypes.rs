@@ -181,6 +181,13 @@ impl_lint_pass!(ImproperCTypesLint => [
     USES_POWER_ALIGNMENT
 ]);
 
+/// Use `TypingMode::non_body_analysis` (empty defining opaques) so FFI-safety checks never
+/// reveal opaque types—even inside a defining body—and never populate `OpaqueTypeStorage`
+/// (which would ICE on `InferCtxt` drop; see #156352).
+fn non_body_typing_env<'tcx>(cx: &LateContext<'tcx>) -> ty::TypingEnv<'tcx> {
+    ty::TypingEnv::new(cx.param_env, ty::TypingMode::non_body_analysis())
+}
+
 /// A common pattern in this lint is to attempt normalize_erasing_regions,
 /// but keep the original type if it were to fail.
 /// This may or may not be supported in the logic behind the `Unnormalized` wrapper,
@@ -190,16 +197,9 @@ fn maybe_normalize_erasing_regions<'tcx>(
     cx: &LateContext<'tcx>,
     value: Unnormalized<'tcx, Ty<'tcx>>,
 ) -> Ty<'tcx> {
-    // Use `TypingMode::Borrowck` so the new solver doesn't reveal opaque types since we're now
-    // past hir typeck. If we were to attempt to reveal more opaque types, dropping the
-    // `InferCtxt` would ICE (see #156352).
-    let typing_env = if let Some(body_id) = cx.enclosing_body {
-        let body_def_id = cx.tcx.hir_enclosing_body_owner(body_id.hir_id);
-        ty::TypingEnv::new(cx.param_env, ty::TypingMode::borrowck(cx.tcx, body_def_id))
-    } else {
-        cx.typing_env()
-    };
-    cx.tcx.try_normalize_erasing_regions(typing_env, value).unwrap_or(value.skip_norm_wip())
+    cx.tcx
+        .try_normalize_erasing_regions(non_body_typing_env(cx), value)
+        .unwrap_or(value.skip_norm_wip())
 }
 
 /// Check a variant of a non-exhaustive enum for improper ctypes
@@ -528,14 +528,7 @@ impl<'a, 'tcx> ImproperCTypesVisitor<'a, 'tcx> {
         base_ty: Unnormalized<'tcx, Ty<'tcx>>,
         base_fn_mode: CItemKind,
     ) -> Self {
-        // Skip normalization for opaques: even in `TypingMode::Borrowck` the body's own
-        // defining opaques still get revealed, leaving entries in `OpaqueTypeStorage` that
-        // ICE on `InferCtxt` drop (issue #156352).
-        let base_ty = if base_ty.skip_norm_wip().has_opaque_types() {
-            base_ty.skip_norm_wip()
-        } else {
-            maybe_normalize_erasing_regions(cx, base_ty)
-        };
+        let base_ty = maybe_normalize_erasing_regions(cx, base_ty);
         ImproperCTypesVisitor { cx, base_ty, base_fn_mode, cache: FxHashSet::default() }
     }
 
@@ -561,7 +554,7 @@ impl<'a, 'tcx> ImproperCTypesVisitor<'a, 'tcx> {
                 if state.is_in_defined_function()
                     || (state.is_in_fnptr() && matches!(self.base_fn_mode, CItemKind::Definition))
                 {
-                    if inner_ty.is_sized(tcx, self.cx.typing_env()) {
+                    if inner_ty.is_sized(tcx, non_body_typing_env(self.cx)) {
                         return FfiSafe;
                     } else {
                         return FfiUnsafe {
@@ -601,7 +594,7 @@ impl<'a, 'tcx> ImproperCTypesVisitor<'a, 'tcx> {
                 // batch of behaviour changes. See the discussion that ends with
                 // https://github.com/rust-lang/rust/pull/134697#issuecomment-2692610258
                 if (state.is_in_defined_function() || state.is_in_fnptr())
-                    && inner_ty.is_sized(self.cx.tcx, self.cx.typing_env())
+                    && inner_ty.is_sized(self.cx.tcx, non_body_typing_env(self.cx))
                 {
                     FfiSafe
                 } else {
@@ -748,7 +741,8 @@ impl<'a, 'tcx> ImproperCTypesVisitor<'a, 'tcx> {
         // discriminant.
         if !def.repr().c() && !def.repr().transparent() && def.repr().int.is_none() {
             // Special-case types like `Option<extern fn()>` and `Result<extern fn(), ()>`
-            if let Some(inner_ty) = repr_nullable_ptr(self.cx.tcx, self.cx.typing_env(), ty) {
+            if let Some(inner_ty) = repr_nullable_ptr(self.cx.tcx, non_body_typing_env(self.cx), ty)
+            {
                 return self.visit_type(state.next(ty), inner_ty);
             }
 
@@ -963,10 +957,8 @@ impl<'a, 'tcx> ImproperCTypesVisitor<'a, 'tcx> {
                 help: None,
             },
 
-            // Safety net for when normalization reveals a body's own defining opaque
-            // (e.g. `async extern fn`'s `impl Future` → `Coroutine`); the nicer
-            // "opaque types have no C equivalent" message comes from `visit_for_opaque_ty`
-            // in `check_type` before normalization (issue #156352).
+            // Unreachable in practice because `non_body_typing_env` never reveals opaque types;
+            // kept as a defensive fallback.
             ty::Closure(..)
             | ty::CoroutineClosure(..)
             | ty::Coroutine(..)
@@ -1026,9 +1018,8 @@ impl<'a, 'tcx> ImproperCTypesVisitor<'a, 'tcx> {
         state: VisitorState,
         ty: Unnormalized<'tcx, Ty<'tcx>>,
     ) -> FfiResult<'tcx> {
-        // Catch opaques before normalization so the new solver doesn't reveal them
-        // (e.g. `async extern fn` return → `Coroutine`) and we get the nicer
-        // "opaque types have no C equivalent" message.
+        // Catch opaque types directly before normalizing, and again after normalizing in case
+        // normalization expands a type alias or projection to an opaque type.
         if let Some(res) = self.visit_for_opaque_ty(ty.skip_norm_wip()) {
             return res;
         }
