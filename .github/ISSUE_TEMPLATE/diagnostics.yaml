@@ -10,6 +10,8 @@ body:
         Please provide a short summary of the bug, along with any information you feel relevant to replicating the bug.
 
         If you cannot produce a minimal reproduction case (something that would work in isolation), please provide the steps or even link to a repository that causes the problematic output to occur.
+
+        Please do not post LLM generated text in issues. LLM text must be clearly quoted, and the issue must stand on its own even if the quote is removed. You are welcome to post in your native language rather than English.
   - type: textarea
     id: code
     attributes:

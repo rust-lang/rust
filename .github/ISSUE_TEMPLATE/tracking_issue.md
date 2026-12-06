@@ -17,6 +17,8 @@ For a language team feature, this would e.g., be `T-lang`:
 
 Such a feature should also be labeled with e.g., `F-my_feature`.
 This label is used to associate issues (e.g., bugs and design questions) to the feature.
+
+Please do not post LLM generated text in issues. LLM text must be clearly quoted, and the issue must stand on its own even if the quote is removed. You are welcome to post in your native language rather than English.
 -->
 
 This is a tracking issue for `#![feature(FFF)]`.
