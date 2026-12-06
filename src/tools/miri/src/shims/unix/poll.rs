@@ -223,9 +223,11 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let mut flags = Flags(flags);
         let readable = flags.take(ecx.eval_libc_u16("POLLIN"));
         let writable = flags.take(ecx.eval_libc_u16("POLLOUT"));
-        let write_closed = flags.take(ecx.eval_libc_u16("POLLHUP"));
-        let error = flags.take(ecx.eval_libc_u16("POLLERR"));
-        flags.take(ecx.eval_libc_u16("POLLNVAL")); // POLLNVAL is output-only, it is ignored when provided as a relevant event.
+        // POLLHUP and POLLERR are ignored here, and always cause a wakeup.
+        flags.take(ecx.eval_libc_u16("POLLHUP"));
+        flags.take(ecx.eval_libc_u16("POLLERR"));
+        // POLLNVAL is output-only, it is ignored when provided as a relevant event.
+        flags.take(ecx.eval_libc_u16("POLLNVAL"));
         let read_closed = if matches!(
             ecx.tcx.sess.target.os,
             Os::Linux | Os::Android | Os::FreeBsd | Os::Illumos
@@ -237,14 +239,8 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         };
         flags.check_empty("`poll` event")?;
 
-        let relevant = Readiness {
-            readable,
-            writable,
-            read_closed,
-            // these are always set, we ignore the flag
-            write_closed: write_closed || true,
-            error: error || true,
-        };
+        let relevant =
+            Readiness { readable, writable, read_closed, write_closed: true, error: true };
 
         interp_ok(relevant)
     }

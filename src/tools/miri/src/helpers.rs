@@ -11,7 +11,7 @@ use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::middle::dependency_format::Linkage;
 use rustc_middle::middle::exported_symbols::ExportedSymbol;
 use rustc_middle::ty::layout::{LayoutOf, TyAndLayout};
-use rustc_middle::ty::{self, FnSigKind, IntTy, Ty, TyCtxt, UintTy};
+use rustc_middle::ty::{self, FnSigKind, IntTy, Ty, UintTy};
 use rustc_span::{Span, Symbol};
 use rustc_structures::CrateType;
 use rustc_symbol_mangling::mangle_internal_symbol;

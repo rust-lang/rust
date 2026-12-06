@@ -153,7 +153,7 @@ impl FileDescription for UdpSocket {
         Some(&self.watched)
     }
 
-    fn readiness(&self) -> Readiness {
+    fn readiness<'tcx>(&self, _tcx: TyCtxt<'tcx>) -> Readiness {
         *self.io_readiness.borrow()
     }
 }

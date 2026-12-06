@@ -122,6 +122,7 @@ pub use rustc_const_eval::interpret::*;
 pub use rustc_const_eval::interpret::{self, Provenance as _};
 use rustc_data_structures::either::Either;
 use rustc_log::tracing::{self, info, trace, warn};
+use rustc_middle::ty::TyCtxt;
 use rustc_span::{bug, span_bug};
 
 #[cfg(all(feature = "native-lib", unix))]
