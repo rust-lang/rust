@@ -8,8 +8,8 @@ use tracing::trace;
 use super::CodegenUnitDebugContext;
 use super::namespace::item_namespace;
 use crate::common::CodegenCx;
-use crate::llvm;
-use crate::llvm::debuginfo::{DIArray, DIBuilder, DIDescriptor, DIScope};
+use crate::llvm::debuginfo::DIBuilder;
+use crate::llvm::{self, Metadata};
 
 pub(crate) fn is_node_local_to_unit(cx: &CodegenCx<'_, '_>, def_id: DefId) -> bool {
     // The is_local_to_unit flag indicates whether a function is local to the
@@ -26,8 +26,8 @@ pub(crate) fn is_node_local_to_unit(cx: &CodegenCx<'_, '_>, def_id: DefId) -> bo
 #[allow(non_snake_case)]
 pub(crate) fn create_DIArray<'ll>(
     builder: &DIBuilder<'ll>,
-    arr: &[Option<&'ll DIDescriptor>],
-) -> &'ll DIArray {
+    arr: &[Option<Metadata<'ll>>],
+) -> Metadata<'ll> {
     unsafe { llvm::LLVMDIBuilderGetOrCreateArray(builder, arr.as_ptr(), arr.len()) }
 }
 
@@ -44,7 +44,7 @@ pub(crate) fn DIB<'a, 'll>(cx: &'a CodegenCx<'ll, '_>) -> &'a DIBuilder<'ll> {
     cx.dbg_cx.as_ref().unwrap().builder.as_ref()
 }
 
-pub(crate) fn get_namespace_for_item<'ll>(cx: &CodegenCx<'ll, '_>, def_id: DefId) -> &'ll DIScope {
+pub(crate) fn get_namespace_for_item<'ll>(cx: &CodegenCx<'ll, '_>, def_id: DefId) -> Metadata<'ll> {
     item_namespace(cx, cx.tcx.parent(def_id))
 }
 

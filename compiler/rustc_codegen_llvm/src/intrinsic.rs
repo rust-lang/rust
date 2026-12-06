@@ -42,9 +42,7 @@ use crate::diagnostics::{
     OffloadWithoutEnable, UnknownIntrinsic,
 };
 use crate::intrinsic::ty::typetree::fnc_typetrees;
-use crate::llvm::{
-    self, Attribute, AttributePlace, FunctionSignature, Metadata, Type, TypeKind, Value,
-};
+use crate::llvm::{self, Attribute, AttributePlace, FunctionSignature, Type, TypeKind, Value};
 use crate::type_of::LayoutLlvmExt;
 
 impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
@@ -3485,7 +3483,7 @@ fn codegen_codeview_annotation<'ll, 'tcx>(
     });
 
     // Lower the strings
-    let md_strings: Vec<&Metadata> = strings.map(|s| bx.cx.create_metadata(s)).collect();
+    let md_strings = strings.map(|s| bx.cx.create_metadata(s)).collect::<Vec<_>>();
     let md_tuple = bx.cx.md_node_in_context(&md_strings);
     let md_value = bx.cx.get_metadata_value(md_tuple);
     let (fn_ty, intrinsic_fn) = bx.cx.get_intrinsic("llvm.codeview.annotation".into(), &[]);

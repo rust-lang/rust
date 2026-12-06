@@ -18,8 +18,8 @@ use crate::debuginfo::metadata::{
     unknown_file_metadata, visibility_di_flags,
 };
 use crate::debuginfo::utils::{DIB, create_DIArray, get_namespace_for_item};
-use crate::llvm;
-use crate::llvm::debuginfo::{DIFile, DIFlags, DIType};
+use crate::llvm::debuginfo::DIFlags;
+use crate::llvm::{self, Metadata};
 
 /// Build the debuginfo node for an enum type. The listing below shows how such a
 /// type looks like at the LLVM IR/DWARF level. It is a `DW_TAG_structure_type`
@@ -259,10 +259,10 @@ pub(super) fn build_coroutine_di_node<'ll, 'tcx>(
 fn build_enum_variant_part_di_node<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     enum_type_and_layout: TyAndLayout<'tcx>,
-    enum_type_di_node: &'ll DIType,
+    enum_type_di_node: Metadata<'ll>,
     enum_type_def_id: Option<rustc_span::def_id::DefId>,
     variant_member_infos: &[VariantMemberInfo<'_, 'll>],
-) -> &'ll DIType {
+) -> Metadata<'ll> {
     let tag_member_di_node =
         build_discr_member_di_node(cx, enum_type_and_layout, enum_type_di_node);
 
@@ -340,8 +340,8 @@ fn build_enum_variant_part_di_node<'ll, 'tcx>(
 fn build_discr_member_di_node<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     enum_or_coroutine_type_and_layout: TyAndLayout<'tcx>,
-    enum_or_coroutine_type_di_node: &'ll DIType,
-) -> Option<&'ll DIType> {
+    enum_or_coroutine_type_di_node: Metadata<'ll>,
+) -> Option<Metadata<'ll>> {
     let tag_name = match enum_or_coroutine_type_and_layout.ty.kind() {
         ty::Coroutine(..) => "__state",
         _ => "",
@@ -424,9 +424,9 @@ fn build_discr_member_di_node<'ll, 'tcx>(
 fn build_enum_variant_member_di_node<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     enum_type_and_layout: TyAndLayout<'tcx>,
-    variant_part_di_node: &'ll DIType,
+    variant_part_di_node: Metadata<'ll>,
     variant_member_info: &VariantMemberInfo<'_, 'll>,
-) -> &'ll DIType {
+) -> Metadata<'ll> {
     let variant_index = variant_member_info.variant_index;
     let discr_value = super::compute_discriminant_value(cx, enum_type_and_layout, variant_index);
 
@@ -475,6 +475,6 @@ fn build_enum_variant_member_di_node<'ll, 'tcx>(
 struct VariantMemberInfo<'a, 'll> {
     variant_index: VariantIdx,
     variant_name: Cow<'a, str>,
-    variant_struct_type_di_node: &'ll DIType,
-    source_info: Option<(&'ll DIFile, c_uint)>,
+    variant_struct_type_di_node: Metadata<'ll>,
+    source_info: Option<(Metadata<'ll>, c_uint)>,
 }

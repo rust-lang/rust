@@ -21,14 +21,11 @@ use bitflags::bitflags;
 use libc::{c_char, c_int, c_uchar, c_uint, c_ulonglong, c_void, size_t};
 
 pub(crate) use self::branded::{
-    Attribute, Context, ContextRaw, FunctionSignature, Module, ModuleRaw, Type, Value, wrap_llcx,
-    wrap_llmod,
+    Attribute, Context, ContextRaw, FunctionSignature, Metadata, Module, ModuleRaw, Type, Value,
+    wrap_llcx, wrap_llmod,
 };
 use super::RustString;
-use super::debuginfo::{
-    DIArray, DIBuilder, DIDerivedType, DIDescriptor, DIFile, DIFlags, DILocation, DISPFlags,
-    DIScope, DISubprogram, DITemplateTypeParameter, DIType, DebugEmissionKind, DebugNameTableKind,
-};
+use super::debuginfo::{DIBuilder, DIFlags, DISPFlags, DebugEmissionKind, DebugNameTableKind};
 use crate::llvm::{self, LLVMRustTpdeOptions, MetadataKindId};
 use crate::macros::TryFromU32;
 
@@ -708,7 +705,6 @@ struct InvariantOpaque<'a> {
 
 unsafe extern "C" {
     pub(crate) type ConstantInt;
-    pub(crate) type Metadata;
     pub(crate) type BasicBlock;
     pub(crate) type Comdat;
     /// `&'ll DbgRecord` represents `LLVMDbgRecordRef`.
@@ -742,7 +738,7 @@ pub(crate) type DiagnosticHandlerCallback = unsafe extern "C" fn(&DiagnosticInfo
 pub(crate) mod debuginfo {
     use bitflags::bitflags;
 
-    use super::{InvariantOpaque, Metadata};
+    use super::InvariantOpaque;
 
     /// Opaque target type for references to an LLVM debuginfo builder.
     ///
@@ -754,20 +750,6 @@ pub(crate) mod debuginfo {
     /// session (`'ll`) that it participates in.
     #[repr(C)]
     pub(crate) struct DIBuilder<'ll>(InvariantOpaque<'ll>);
-
-    pub(crate) type DIDescriptor = Metadata;
-    pub(crate) type DILocation = Metadata;
-    pub(crate) type DIScope = DIDescriptor;
-    pub(crate) type DIFile = DIScope;
-    pub(crate) type DILexicalBlock = DIScope;
-    pub(crate) type DISubprogram = DIScope;
-    pub(crate) type DIType = DIDescriptor;
-    pub(crate) type DIBasicType = DIType;
-    pub(crate) type DIDerivedType = DIType;
-    pub(crate) type DICompositeType = DIDerivedType;
-    pub(crate) type DIVariable = DIDescriptor;
-    pub(crate) type DIArray = DIDescriptor;
-    pub(crate) type DITemplateTypeParameter = DIDescriptor;
 
     bitflags! {
         /// Must match the layout of `LLVMDIFlags` in the LLVM-C API.
@@ -1010,14 +992,14 @@ unsafe extern "C" {
     pub(crate) fn LLVMGlobalSetMetadata<'ll>(
         Val: Value<'ll>,
         KindID: MetadataKindId,
-        Metadata: &'ll Metadata,
+        Metadata: Metadata<'ll>,
     );
     pub(crate) fn LLVMGlobalAddMetadata<'ll>(
         Global: Value<'ll>,
         Kind: MetadataKindId,
-        MD: &'ll Metadata,
+        MD: Metadata<'ll>,
     );
-    pub(crate) safe fn LLVMValueAsMetadata<'ll>(Node: Value<'ll>) -> &'ll Metadata;
+    pub(crate) safe fn LLVMValueAsMetadata<'ll>(Node: Value<'ll>) -> Metadata<'ll>;
 
     // Operations on constants of any type
     pub(crate) fn LLVMConstNull<'ll>(Ty: Type<'ll>) -> Value<'ll>;
@@ -1029,12 +1011,12 @@ unsafe extern "C" {
         C: Context<'ll>,
         Str: *const c_uchar, // See "PTR_LEN_STR".
         SLen: size_t,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
     pub(crate) fn LLVMMDNodeInContext2<'ll>(
         C: Context<'ll>,
-        Vals: *const &'ll Metadata,
+        Vals: *const Metadata<'ll>,
         Count: size_t,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
     pub(crate) fn LLVMAddNamedMetadataOperand<'ll>(
         M: Module<'ll>,
         Name: *const c_char,
@@ -1043,7 +1025,7 @@ unsafe extern "C" {
     pub(crate) fn LLVMReplaceMDNodeOperandWith<'ll>(
         Val: Value<'ll>,
         index: u32,
-        replacement: &'ll Metadata,
+        replacement: Metadata<'ll>,
     );
 
     // Operations on scalar constants
@@ -1238,8 +1220,13 @@ unsafe extern "C" {
     pub(crate) fn LLVMDisposeBuilder<'ll>(Builder: ptr::NonNull<Builder<'ll>>);
 
     // Metadata
-    pub(crate) fn LLVMSetCurrentDebugLocation2<'a>(Builder: &Builder<'a>, Loc: *const Metadata);
-    pub(crate) fn LLVMGetCurrentDebugLocation2<'a>(Builder: &Builder<'a>) -> Option<&'a Metadata>;
+    pub(crate) fn LLVMSetCurrentDebugLocation2<'ll>(
+        Builder: &Builder<'ll>,
+        Loc: Option<Metadata<'ll>>,
+    );
+    pub(crate) fn LLVMGetCurrentDebugLocation2<'ll>(
+        Builder: &Builder<'ll>,
+    ) -> Option<Metadata<'ll>>;
 
     // Terminators
     pub(crate) safe fn LLVMBuildRetVoid<'ll>(B: &Builder<'ll>) -> Value<'ll>;
@@ -1722,7 +1709,7 @@ unsafe extern "C" {
     pub(crate) fn LLVMCountStructElementTypes<'ll>(StructTy: Type<'ll>) -> c_uint;
     pub(crate) fn LLVMGetStructElementTypes<'ll>(StructTy: Type<'ll>, Dest: *mut Type<'ll>);
 
-    pub(crate) safe fn LLVMMetadataAsValue<'ll>(C: Context<'ll>, MD: &'ll Metadata) -> Value<'ll>;
+    pub(crate) safe fn LLVMMetadataAsValue<'ll>(C: Context<'ll>, MD: Metadata<'ll>) -> Value<'ll>;
 
     pub(crate) safe fn LLVMSetUnnamedAddress<'ll>(Global: Value<'ll>, UnnamedAddr: UnnamedAddr);
 
@@ -1790,42 +1777,42 @@ unsafe extern "C" {
 
     pub(crate) fn LLVMDIBuilderCreateNameSpace<'ll>(
         Builder: &DIBuilder<'ll>,
-        ParentScope: Option<&'ll Metadata>,
+        ParentScope: Option<Metadata<'ll>>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
         ExportSymbols: llvm::Bool,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateLexicalBlock<'ll>(
         Builder: &DIBuilder<'ll>,
-        Scope: &'ll Metadata,
-        File: &'ll Metadata,
+        Scope: Metadata<'ll>,
+        File: Metadata<'ll>,
         Line: c_uint,
         Column: c_uint,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateLexicalBlockFile<'ll>(
         Builder: &DIBuilder<'ll>,
-        Scope: &'ll Metadata,
-        File: &'ll Metadata,
+        Scope: Metadata<'ll>,
+        File: Metadata<'ll>,
         Discriminator: c_uint, // (optional "DWARF path discriminator"; default is 0)
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateDebugLocation<'ll>(
         Ctx: Context<'ll>,
         Line: c_uint,
         Column: c_uint,
-        Scope: &'ll Metadata,
-        InlinedAt: Option<&'ll Metadata>,
-    ) -> &'ll Metadata;
+        Scope: Metadata<'ll>,
+        InlinedAt: Option<Metadata<'ll>>,
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateSubroutineType<'ll>(
         Builder: &DIBuilder<'ll>,
-        File: Option<&'ll Metadata>, // (ignored and has no effect)
-        ParameterTypes: *const Option<&'ll Metadata>,
+        File: Option<Metadata<'ll>>, // (ignored and has no effect)
+        ParameterTypes: *const Option<Metadata<'ll>>,
         NumParameterTypes: c_uint,
         Flags: DIFlags, // (default is `DIFlags::DIFlagZero`)
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateEnumeratorOfArbitraryPrecision<'ll>(
         Builder: &DIBuilder<'ll>,
@@ -1834,33 +1821,33 @@ unsafe extern "C" {
         SizeInBits: u64,
         Words: *const u64, // LLVM computes `NumWords = (SizeInBits + 63) / 64`.
         IsUnsigned: llvm::Bool,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateUnionType<'ll>(
         Builder: &DIBuilder<'ll>,
-        Scope: Option<&'ll Metadata>,
+        Scope: Option<Metadata<'ll>>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
-        File: &'ll Metadata,
+        File: Metadata<'ll>,
         LineNumber: c_uint,
         SizeInBits: u64,
         AlignInBits: u32,
         Flags: DIFlags,
-        Elements: *const Option<&'ll Metadata>,
+        Elements: *const Option<Metadata<'ll>>,
         NumElements: c_uint,
         RunTimeLang: c_uint, // (optional Objective-C runtime version; default is 0)
         UniqueId: *const c_uchar, // See "PTR_LEN_STR".
         UniqueIdLen: size_t,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateArrayType<'ll>(
         Builder: &DIBuilder<'ll>,
         Size: u64,
         Align: u32,
-        Ty: &'ll Metadata,
-        Subscripts: *const &'ll Metadata,
+        Ty: Metadata<'ll>,
+        Subscripts: *const Metadata<'ll>,
         NumSubscripts: c_uint,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateBasicType<'ll>(
         Builder: &DIBuilder<'ll>,
@@ -1869,160 +1856,160 @@ unsafe extern "C" {
         SizeInBits: u64,
         Encoding: c_uint, // (`LLVMDWARFTypeEncoding`)
         Flags: DIFlags,   // (default is `DIFlags::DIFlagZero`)
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreatePointerType<'ll>(
         Builder: &DIBuilder<'ll>,
-        PointeeTy: Option<&'ll Metadata>,
+        PointeeTy: Option<Metadata<'ll>>,
         SizeInBits: u64,
         AlignInBits: u32,
         AddressSpace: c_uint, // (optional DWARF address space; default is 0)
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateStructType<'ll>(
         Builder: &DIBuilder<'ll>,
-        Scope: Option<&'ll Metadata>,
+        Scope: Option<Metadata<'ll>>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
-        File: &'ll Metadata,
+        File: Metadata<'ll>,
         LineNumber: c_uint,
         SizeInBits: u64,
         AlignInBits: u32,
         Flags: DIFlags,
-        DerivedFrom: Option<&'ll Metadata>,
-        Elements: *const Option<&'ll Metadata>,
+        DerivedFrom: Option<Metadata<'ll>>,
+        Elements: *const Option<Metadata<'ll>>,
         NumElements: c_uint,
         RunTimeLang: c_uint, // (optional Objective-C runtime version; default is 0)
-        VTableHolder: Option<&'ll Metadata>,
+        VTableHolder: Option<Metadata<'ll>>,
         UniqueId: *const c_uchar, // See "PTR_LEN_STR".
         UniqueIdLen: size_t,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateMemberType<'ll>(
         Builder: &DIBuilder<'ll>,
-        Scope: &'ll Metadata,
+        Scope: Metadata<'ll>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
-        File: &'ll Metadata,
+        File: Metadata<'ll>,
         LineNo: c_uint,
         SizeInBits: u64,
         AlignInBits: u32,
         OffsetInBits: u64,
         Flags: DIFlags,
-        Ty: &'ll Metadata,
-    ) -> &'ll Metadata;
+        Ty: Metadata<'ll>,
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateStaticMemberType<'ll>(
         Builder: &DIBuilder<'ll>,
-        Scope: &'ll Metadata,
+        Scope: Metadata<'ll>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
-        File: &'ll Metadata,
+        File: Metadata<'ll>,
         LineNumber: c_uint,
-        Type: &'ll Metadata,
+        Type: Metadata<'ll>,
         Flags: DIFlags,
         ConstantVal: Option<Value<'ll>>,
         AlignInBits: u32,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     /// Creates a "qualified type" in the C/C++ sense, by adding modifiers
     /// like `const` or `volatile`.
     pub(crate) fn LLVMDIBuilderCreateQualifiedType<'ll>(
         Builder: &DIBuilder<'ll>,
         Tag: c_uint, // (DWARF tag, e.g. `DW_TAG_const_type`)
-        Type: &'ll Metadata,
-    ) -> &'ll Metadata;
+        Type: Metadata<'ll>,
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateTypedef<'ll>(
         Builder: &DIBuilder<'ll>,
-        Type: &'ll Metadata,
+        Type: Metadata<'ll>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
-        File: &'ll Metadata,
+        File: Metadata<'ll>,
         LineNo: c_uint,
-        Scope: Option<&'ll Metadata>,
+        Scope: Option<Metadata<'ll>>,
         AlignInBits: u32, // (optional; default is 0)
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderGetOrCreateSubrange<'ll>(
         Builder: &DIBuilder<'ll>,
         LowerBound: i64,
         Count: i64,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderGetOrCreateArray<'ll>(
         Builder: &DIBuilder<'ll>,
-        Data: *const Option<&'ll Metadata>,
+        Data: *const Option<Metadata<'ll>>,
         NumElements: size_t,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateExpression<'ll>(
         Builder: &DIBuilder<'ll>,
         Addr: *const u64,
         Length: size_t,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateGlobalVariableExpression<'ll>(
         Builder: &DIBuilder<'ll>,
-        Scope: Option<&'ll Metadata>,
+        Scope: Option<Metadata<'ll>>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
         Linkage: *const c_uchar, // See "PTR_LEN_STR".
         LinkLen: size_t,
-        File: &'ll Metadata,
+        File: Metadata<'ll>,
         LineNo: c_uint,
-        Ty: &'ll Metadata,
+        Ty: Metadata<'ll>,
         LocalToUnit: llvm::Bool,
-        Expr: &'ll Metadata,
-        Decl: Option<&'ll Metadata>,
+        Expr: Metadata<'ll>,
+        Decl: Option<Metadata<'ll>>,
         AlignInBits: u32,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderInsertDeclareRecordAtEnd<'ll>(
         Builder: &DIBuilder<'ll>,
         Storage: Value<'ll>,
-        VarInfo: &'ll Metadata,
-        Expr: &'ll Metadata,
-        DebugLoc: &'ll Metadata,
+        VarInfo: Metadata<'ll>,
+        Expr: Metadata<'ll>,
+        DebugLoc: Metadata<'ll>,
         Block: &'ll BasicBlock,
     ) -> &'ll DbgRecord;
 
     pub(crate) fn LLVMDIBuilderInsertDbgValueRecordAtEnd<'ll>(
         Builder: &DIBuilder<'ll>,
         Val: Value<'ll>,
-        VarInfo: &'ll Metadata,
-        Expr: &'ll Metadata,
-        DebugLoc: &'ll Metadata,
+        VarInfo: Metadata<'ll>,
+        Expr: Metadata<'ll>,
+        DebugLoc: Metadata<'ll>,
         Block: &'ll BasicBlock,
     ) -> &'ll DbgRecord;
 
     pub(crate) fn LLVMDIBuilderCreateAutoVariable<'ll>(
         Builder: &DIBuilder<'ll>,
-        Scope: &'ll Metadata,
+        Scope: Metadata<'ll>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
-        File: &'ll Metadata,
+        File: Metadata<'ll>,
         LineNo: c_uint,
-        Ty: &'ll Metadata,
+        Ty: Metadata<'ll>,
         AlwaysPreserve: llvm::Bool, // "If true, this descriptor will survive optimizations."
         Flags: DIFlags,
         AlignInBits: u32,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 
     pub(crate) fn LLVMDIBuilderCreateParameterVariable<'ll>(
         Builder: &DIBuilder<'ll>,
-        Scope: &'ll Metadata,
+        Scope: Metadata<'ll>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
         ArgNo: c_uint,
-        File: &'ll Metadata,
+        File: Metadata<'ll>,
         LineNo: c_uint,
-        Ty: &'ll Metadata,
+        Ty: Metadata<'ll>,
         AlwaysPreserve: llvm::Bool, // "If true, this descriptor will survive optimizations."
         Flags: DIFlags,
-    ) -> &'ll Metadata;
+    ) -> Metadata<'ll>;
 }
 
 #[link(name = "llvm-wrapper", kind = "static")]
@@ -2281,10 +2268,10 @@ unsafe extern "C" {
     /// We can't use LLVM-C's `LLVMDIBuilderCreateCompileUnit` because it hardcodes
     /// `DICompileUnit::DebugNameTableKind::Default`, but we want to be able to
     /// pass other values.
-    pub(crate) fn LLVMRustDIBuilderCreateCompileUnit<'a>(
-        Builder: &DIBuilder<'a>,
+    pub(crate) fn LLVMRustDIBuilderCreateCompileUnit<'ll>(
+        Builder: &DIBuilder<'ll>,
         Lang: c_uint,
-        File: &'a DIFile,
+        File: Metadata<'ll>,
         Producer: *const c_uchar, // See "PTR_LEN_STR".
         ProducerLen: size_t,
         isOptimized: bool,
@@ -2297,12 +2284,12 @@ unsafe extern "C" {
         SplitDebugInlining: bool,
         DebugInfoForProfiling: bool,
         DebugNameTableKind: DebugNameTableKind,
-    ) -> &'a DIDescriptor;
+    ) -> Metadata<'ll>;
 
     /// We can't use LLVM-C's `LLVMDIBuilderCreateFileWithChecksum` because it
     /// _requires_ a checksum, but we sometimes don't provide one.
-    pub(crate) fn LLVMRustDIBuilderCreateFile<'a>(
-        Builder: &DIBuilder<'a>,
+    pub(crate) fn LLVMRustDIBuilderCreateFile<'ll>(
+        Builder: &DIBuilder<'ll>,
         Filename: *const c_uchar, // See "PTR_LEN_STR".
         FilenameLen: size_t,
         Directory: *const c_uchar, // See "PTR_LEN_STR".
@@ -2312,139 +2299,139 @@ unsafe extern "C" {
         ChecksumLen: size_t,
         Source: *const c_uchar, // See "PTR_LEN_STR".
         SourceLen: size_t,
-    ) -> &'a DIFile;
+    ) -> Metadata<'ll>;
 
     /// We can't use LLVM-C's `LLVMDIBuilderCreateFunction` because it only
     /// supports a subset of `DISubprogram::DISPFlags`.
     pub(crate) fn LLVMRustDIBuilderCreateFunction<'ll>(
         Builder: &DIBuilder<'ll>,
-        Scope: &'ll DIDescriptor,
+        Scope: Metadata<'ll>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
         LinkageName: *const c_uchar, // See "PTR_LEN_STR".
         LinkageNameLen: size_t,
-        File: &'ll DIFile,
+        File: Metadata<'ll>,
         LineNo: c_uint,
-        Ty: &'ll DIType,
+        Ty: Metadata<'ll>,
         ScopeLine: c_uint,
         Flags: DIFlags,
         SPFlags: DISPFlags,
         MaybeFn: Option<Value<'ll>>,
-        TParam: &'ll DIArray,
-        Decl: Option<&'ll DIDescriptor>,
-    ) -> &'ll DISubprogram;
+        TParam: Metadata<'ll>,
+        Decl: Option<Metadata<'ll>>,
+    ) -> Metadata<'ll>;
 
     /// As of LLVM 22 there is no corresponding LLVM-C function.
-    pub(crate) fn LLVMRustDIBuilderCreateMethod<'a>(
-        Builder: &DIBuilder<'a>,
-        Scope: &'a DIDescriptor,
+    pub(crate) fn LLVMRustDIBuilderCreateMethod<'ll>(
+        Builder: &DIBuilder<'ll>,
+        Scope: Metadata<'ll>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
         LinkageName: *const c_uchar, // See "PTR_LEN_STR".
         LinkageNameLen: size_t,
-        File: &'a DIFile,
+        File: Metadata<'ll>,
         LineNo: c_uint,
-        Ty: &'a DIType,
+        Ty: Metadata<'ll>,
         Flags: DIFlags,
         SPFlags: DISPFlags,
-        TParam: &'a DIArray,
-    ) -> &'a DISubprogram;
+        TParam: Metadata<'ll>,
+    ) -> Metadata<'ll>;
 
     /// As of LLVM 22 there is no corresponding LLVM-C function.
     pub(crate) fn LLVMRustDIBuilderCreateVariantMemberType<'ll>(
         Builder: &DIBuilder<'ll>,
-        Scope: &'ll DIScope,
+        Scope: Metadata<'ll>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
-        File: &'ll DIFile,
+        File: Metadata<'ll>,
         LineNumber: c_uint,
         SizeInBits: u64,
         AlignInBits: u32,
         OffsetInBits: u64,
         Discriminant: Option<Value<'ll>>,
         Flags: DIFlags,
-        Ty: &'ll DIType,
-    ) -> &'ll DIType;
+        Ty: Metadata<'ll>,
+    ) -> Metadata<'ll>;
 
     /// As of LLVM 22 there is no corresponding LLVM-C function.
-    pub(crate) fn LLVMRustDIBuilderCreateEnumerationType<'a>(
-        Builder: &DIBuilder<'a>,
-        Scope: &'a DIScope,
+    pub(crate) fn LLVMRustDIBuilderCreateEnumerationType<'ll>(
+        Builder: &DIBuilder<'ll>,
+        Scope: Metadata<'ll>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
-        File: &'a DIFile,
+        File: Metadata<'ll>,
         LineNumber: c_uint,
         SizeInBits: u64,
         AlignInBits: u32,
-        Elements: &'a DIArray,
-        ClassType: &'a DIType,
+        Elements: Metadata<'ll>,
+        ClassType: Metadata<'ll>,
         IsScoped: bool,
-    ) -> &'a DIType;
+    ) -> Metadata<'ll>;
 
     /// As of LLVM 22 there is no corresponding LLVM-C function.
-    pub(crate) fn LLVMRustDIBuilderCreateVariantPart<'a>(
-        Builder: &DIBuilder<'a>,
-        Scope: &'a DIScope,
+    pub(crate) fn LLVMRustDIBuilderCreateVariantPart<'ll>(
+        Builder: &DIBuilder<'ll>,
+        Scope: Metadata<'ll>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
-        File: &'a DIFile,
+        File: Metadata<'ll>,
         LineNo: c_uint,
         SizeInBits: u64,
         AlignInBits: u32,
         Flags: DIFlags,
-        Discriminator: Option<&'a DIDerivedType>,
-        Elements: &'a DIArray,
+        Discriminator: Option<Metadata<'ll>>,
+        Elements: Metadata<'ll>,
         UniqueId: *const c_uchar, // See "PTR_LEN_STR".
         UniqueIdLen: size_t,
-    ) -> &'a DIDerivedType;
+    ) -> Metadata<'ll>;
 
     /// As of LLVM 22 there is no corresponding LLVM-C function.
-    pub(crate) fn LLVMRustDIBuilderCreateTemplateTypeParameter<'a>(
-        Builder: &DIBuilder<'a>,
-        Scope: Option<&'a DIScope>,
+    pub(crate) fn LLVMRustDIBuilderCreateTemplateTypeParameter<'ll>(
+        Builder: &DIBuilder<'ll>,
+        Scope: Option<Metadata<'ll>>,
         Name: *const c_uchar, // See "PTR_LEN_STR".
         NameLen: size_t,
-        Ty: &'a DIType,
-    ) -> &'a DITemplateTypeParameter;
+        Ty: Metadata<'ll>,
+    ) -> Metadata<'ll>;
 
     /// We can't use LLVM-C's `LLVMReplaceArrays` because it doesn't take a
     /// `Params` argument.
-    pub(crate) fn LLVMRustDICompositeTypeReplaceArrays<'a>(
-        Builder: &DIBuilder<'a>,
-        CompositeType: &'a DIType,
-        Elements: Option<&'a DIArray>,
-        Params: Option<&'a DIArray>,
+    pub(crate) fn LLVMRustDICompositeTypeReplaceArrays<'ll>(
+        Builder: &DIBuilder<'ll>,
+        CompositeType: Metadata<'ll>,
+        Elements: Option<Metadata<'ll>>,
+        Params: Option<Metadata<'ll>>,
     );
 
     /// We can't use LLVM-C's `LLVMDIBuilderGetOrCreateSubrange` because it doesn't
     /// call the overload that takes a `Metadata` upper bound.
-    pub(crate) fn LLVMRustDIGetOrCreateSubrange<'a>(
-        Builder: &DIBuilder<'a>,
-        CountNode: Option<&'a Metadata>,
-        LB: &'a Metadata,
-        UB: Option<&'a Metadata>,
-        Stride: Option<&'a Metadata>,
-    ) -> &'a Metadata;
+    pub(crate) fn LLVMRustDIGetOrCreateSubrange<'ll>(
+        Builder: &DIBuilder<'ll>,
+        CountNode: Option<Metadata<'ll>>,
+        LB: Metadata<'ll>,
+        UB: Option<Metadata<'ll>>,
+        Stride: Option<Metadata<'ll>>,
+    ) -> Metadata<'ll>;
 
     /// We can't use LLVM-C's `LLVMDIBuilderCreateVectorType` because it doesn't
     /// take a `BitStride` argument.
-    pub(crate) fn LLVMRustDICreateVectorType<'a>(
-        Builder: &DIBuilder<'a>,
+    pub(crate) fn LLVMRustDICreateVectorType<'ll>(
+        Builder: &DIBuilder<'ll>,
         Size: u64,
         AlignInBits: u32,
-        Type: &'a DIType,
-        Subscripts: &'a DIArray,
-        BitStride: Option<&'a Metadata>,
-    ) -> &'a Metadata;
+        Type: Metadata<'ll>,
+        Subscripts: Metadata<'ll>,
+        BitStride: Option<Metadata<'ll>>,
+    ) -> Metadata<'ll>;
 
     /// As of LLVM 22 there is no corresponding LLVM-C function.
-    pub(crate) fn LLVMRustDILocationCloneWithBaseDiscriminator<'a>(
-        Location: &'a DILocation,
+    pub(crate) fn LLVMRustDILocationCloneWithBaseDiscriminator<'ll>(
+        Location: Metadata<'ll>,
         BD: c_uint,
-    ) -> Option<&'a DILocation>;
+    ) -> Option<Metadata<'ll>>;
 
     /// As of LLVM 22 there is no corresponding LLVM-C function.
-    pub(crate) fn LLVMRustGetDISubprogram<'a>(Scope: &'a DIScope) -> &'a DISubprogram;
+    pub(crate) fn LLVMRustGetDISubprogram<'ll>(Scope: Metadata<'ll>) -> Metadata<'ll>;
 
     pub(crate) fn LLVMRustWriteTypeToString<'ll>(Type: Type<'ll>, s: &RustString);
     pub(crate) fn LLVMRustWriteValueToString<'ll>(value_ref: Value<'ll>, s: &RustString);
