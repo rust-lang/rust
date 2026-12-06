@@ -39,6 +39,14 @@ impl SourceLocation {
     }
 }
 
+#[allow(dead_code)]
+pub(super) struct FrameDesc {
+    pub(super) name: String,
+    /// True when no frame was user-relevant and this is the fallback frame.
+    pub(super) fallback: bool,
+    pub(super) source: Option<SourceLocation>,
+}
+
 /// Source-level breakpoints indexed by normalized path, then line.
 type BreakpointTable = FxHashMap<PathBuf, FxHashSet<usize>>;
 
@@ -528,6 +536,48 @@ impl<'tcx> PrirodaContext<'tcx> {
         let frame = self.ecx.active_thread_stack().last()?;
 
         self.make_mir_local_desc(frame, local)
+    }
+
+    /// User-relevant frames on the active thread, innermost first.
+    ///
+    /// Falls back to Miri's `top_user_relevant_frame` (`fallback: true`) when no
+    /// frame passes the filter on a non-empty stack.
+    #[allow(dead_code)]
+    pub(super) fn frames(&self) -> Vec<FrameDesc> {
+        let stack = self.ecx.active_thread_stack();
+        let source_map = self.ecx.tcx.sess.source_map();
+        let describe = |index: usize| {
+            let frame = &stack[index];
+            FrameDesc {
+                name: frame.instance().to_string(),
+                fallback: false,
+                source: SourceLocation::from_span(frame.current_span(), source_map),
+            }
+        };
+
+        let mut frames: Vec<FrameDesc> = stack
+            .iter()
+            .enumerate()
+            .rev()
+            // `MiriMachine::user_relevance` assigns `u8::MAX` to local user frames
+            // (vs `1` for non-local and `0` for `#[track_caller]`).
+            .filter(|(_, frame)| frame.extra.user_relevance == u8::MAX)
+            .map(|(index, _)| describe(index))
+            .collect();
+
+        if frames.is_empty() && !stack.is_empty() {
+            // Reuse Miri's fallback selection so it stays in sync with `current_location`.
+            let index = self
+                .ecx
+                .active_thread_ref()
+                .top_user_relevant_frame()
+                .expect("a non-empty stack always has a most relevant frame");
+            let mut desc = describe(index);
+            desc.fallback = true;
+            frames.push(desc);
+        }
+
+        frames
     }
 
     /// Returns structured descriptions for locals in the innermost stack frame.
