@@ -412,25 +412,34 @@ pub(super) fn emit_frag_parse_err(
                      statement",
                 );
 
-                if parser.token == token::Semi
-                    || matches!(parser.token.kind, token::TokenKind::OpenInvisible(_))
-                {
-                    e.multipart_suggestion(
-                        "invoke the macro in a new block with a single statement to interpret the \
+                match parser.token.kind {
+                    token::Semi | token::OpenInvisible(_) => {
+                        e.multipart_suggestion(
+                            "invoke the macro in a new block with a single statement to interpret the \
                          expansion as a statement",
-                        vec![
-                            (site_span.shrink_to_lo(), "{ ".to_string()),
-                            (site_span.shrink_to_hi(), "; }".to_string()),
-                        ],
-                        Applicability::MaybeIncorrect,
-                    );
-                } else {
-                    e.span_suggestion_verbose(
-                        site_span.shrink_to_hi(),
-                        "add `;` to interpret the expansion as a statement",
-                        ";",
-                        Applicability::MaybeIncorrect,
-                    );
+                            vec![
+                                (site_span.shrink_to_lo(), "{ ".to_string()),
+                                (site_span.shrink_to_hi(), "; }".to_string()),
+                            ],
+                            Applicability::MaybeIncorrect,
+                        );
+                    }
+                    token::Eof => {
+                        e.span_suggestion_verbose(
+                            arm_span,
+                            "return an expression from the macro expansion",
+                            "{ /* expression */ }",
+                            Applicability::MaybeIncorrect,
+                        );
+                    }
+                    _ => {
+                        e.span_suggestion_verbose(
+                            site_span.shrink_to_hi(),
+                            "add `;` to interpret the expansion as a statement",
+                            ";",
+                            Applicability::MaybeIncorrect,
+                        );
+                    }
                 }
             }
         },
