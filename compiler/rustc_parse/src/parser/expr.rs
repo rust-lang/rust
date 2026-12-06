@@ -1269,18 +1269,8 @@ impl<'a> Parser<'a> {
                     return Ok(expr);
                 }
                 Ok(this.mk_expr(this.prev_token.span, ExprKind::Underscore))
-            } else if this.eat_forced_keyword_noexpect(kw::Gca) {
-                this.parse_expr_gca(lo)
-            } else if this.eat_forced_keyword_noexpect(kw::OffsetOf) {
-                this.parse_expr_offset_of(lo)
-            } else if this.eat_forced_keyword_noexpect(kw::RawHandle) {
-                this.parse_expr_raw_handle(lo)
-            } else if this.eat_forced_keyword_noexpect(kw::TypeAscribe) {
-                this.parse_expr_type_ascribe(lo)
-            } else if this.eat_forced_keyword_noexpect(kw::WrapBinder) {
-                this.parse_expr_unsafe_binder_cast(lo, UnsafeBinderCastKind::Wrap)
-            } else if this.eat_forced_keyword_noexpect(kw::UnwrapBinder) {
-                this.parse_expr_unsafe_binder_cast(lo, UnsafeBinderCastKind::Unwrap)
+            } else if let Some(expr) = this.parse_expr_internal_syntax(lo)? {
+                return Ok(expr);
             } else if this.token_uninterpolated_span().at_least_rust_2018() {
                 // `Span::at_least_rust_2018()` is somewhat expensive; don't get it repeatedly.
                 let at_async = this.check_keyword(exp!(Async));
@@ -1722,87 +1712,42 @@ impl<'a> Parser<'a> {
         self.maybe_recover_from_bad_qpath(expr)
     }
 
-    fn parse_expr_gca(&mut self, lo: Span) -> PResult<'a, Box<Expr>> {
-        self.expect(exp!(OpenParen))?;
-        let expr = self.parse_expr()?;
-        self.expect(exp!(CloseParen))?;
-        let span = lo.to(self.prev_token.span);
-        self.psess.gated_spans.gate(sym::internal_syntax, span);
-        Ok(self.mk_expr(span, ExprKind::Gca(expr)))
-    }
-
-    fn parse_expr_offset_of(&mut self, lo: Span) -> PResult<'a, Box<Expr>> {
-        self.expect(exp!(OpenParen))?;
-
-        let container = self.parse_ty()?;
-        self.expect(exp!(Comma))?;
-
-        let fields = self.parse_floating_field_access()?;
-        let trailing_comma = self.eat_noexpect(&TokenKind::Comma);
-
-        if let Err(mut e) = self.expect_one_of(&[], &[exp!(CloseParen)]) {
-            if trailing_comma {
-                e.note("unexpected third argument to offset_of");
-            } else {
-                e.note("offset_of expects dot-separated field and variant names");
-            }
-            e.emit();
-        }
-
-        // Eat tokens until the macro call ends.
-        if self.may_recover() {
-            while !self.token.kind.is_close_delim_or_eof() {
-                self.bump();
-            }
-        }
-
-        // FIXME: Odd not to include the closing paren (contrary to the leading one etc.) but
-        //        it actually "improves" diagnostics slightly by not pointing into the wrapper macros.
-        let span = lo.to(self.token.span);
-        self.expect(exp!(CloseParen))?;
-
-        self.psess.gated_spans.gate(sym::internal_syntax, lo.to(self.token.span));
-
-        Ok(self.mk_expr(span, ExprKind::OffsetOf(container, fields)))
-    }
-
-    fn parse_expr_raw_handle(&mut self, lo: Span) -> PResult<'a, Box<Expr>> {
-        self.expect(exp!(OpenParen))?;
-        let expr = self.parse_expr()?;
-        let span = lo.to(self.token.span);
-        self.expect(exp!(CloseParen))?;
-        self.psess.gated_spans.gate(sym::internal_syntax, lo.to(self.token.span));
-        Ok(self.mk_expr(span, ExprKind::RawHandle(expr)))
-    }
-
-    fn parse_expr_type_ascribe(&mut self, lo: Span) -> PResult<'a, Box<Expr>> {
-        self.expect(exp!(OpenParen))?;
-        let expr = self.parse_expr()?;
-        self.expect(exp!(Comma))?;
-        let ty = self.parse_ty()?;
-        // FIXME: Odd not to include the closing paren (contrary to the leading one etc.) but
-        //        it actually "improves" diagnostics slightly by not pointing into the wrapper macros.
-        let span = lo.to(self.token.span);
-        self.expect(exp!(CloseParen))?;
-        self.psess.gated_spans.gate(sym::internal_syntax, lo.to(self.token.span));
-        Ok(self.mk_expr(span, ExprKind::Type(expr, ty)))
+    fn parse_expr_internal_syntax(&mut self, lo: Span) -> PResult<'a, Option<Box<Expr>>> {
+        self.parse_internal_syntax(lo, |name| {
+            Some(match name {
+                kw::Gca => |this| Ok(ExprKind::Gca(this.parse_expr()?)),
+                kw::OffsetOf => |this| {
+                    let container = this.parse_ty()?;
+                    this.expect(exp!(Comma))?;
+                    let fields = this.parse_floating_field_access()?;
+                    Ok(ExprKind::OffsetOf(container, fields))
+                },
+                kw::RawHandle => |this| Ok(ExprKind::RawHandle(this.parse_expr()?)),
+                kw::TypeAscribe => |this| {
+                    let expr = this.parse_expr()?;
+                    this.expect(exp!(Comma))?;
+                    let ty = this.parse_ty()?;
+                    Ok(ExprKind::Type(expr, ty))
+                },
+                kw::WrapBinder => {
+                    |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Wrap)
+                }
+                kw::UnwrapBinder => {
+                    |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Unwrap)
+                }
+                _ => return None,
+            })
+        })
+        .map(|node| node.map(|(span, kind)| self.mk_expr(span, kind)))
     }
 
     fn parse_expr_unsafe_binder_cast(
         &mut self,
-        lo: Span,
         kind: UnsafeBinderCastKind,
-    ) -> PResult<'a, Box<Expr>> {
-        self.expect(exp!(OpenParen))?;
-
+    ) -> PResult<'a, ExprKind> {
         let expr = self.parse_expr()?;
         let ty = if self.eat(exp!(Comma)) { Some(self.parse_ty()?) } else { None };
-        // FIXME: Odd not to include the closing paren (contrary to the leading one etc.) but
-        //        it actually "improves" diagnostics slightly by not pointing into the wrapper macros.
-        let span = lo.to(self.token.span);
-        self.expect(exp!(CloseParen))?;
-        self.psess.gated_spans.gate(sym::internal_syntax, lo.to(self.token.span));
-        Ok(self.mk_expr(span, ExprKind::UnsafeBinderCast(kind, expr, ty)))
+        Ok(ExprKind::UnsafeBinderCast(kind, expr, ty))
     }
 
     /// Returns a string literal if the next token is a string literal.
@@ -2414,6 +2359,7 @@ impl<'a> Parser<'a> {
             self.error_on_if_block_attrs(lo, false, block.span, attrs);
             block
         };
+        self.recover_from_shorthand_struct_literal(&cond, &thn)?;
         let els = if self.eat_keyword(exp!(Else)) { Some(self.parse_expr_else()?) } else { None };
         Ok(self.mk_expr(lo.to(self.prev_token.span), ExprKind::If(cond, thn, els)))
     }
@@ -2789,6 +2735,7 @@ impl<'a> Parser<'a> {
                 err
             })?;
 
+        self.recover_from_shorthand_struct_literal(&cond, &body)?;
         self.recover_loop_else("while", lo)?;
 
         Ok(self.mk_expr_with_attrs(
@@ -3369,35 +3316,8 @@ impl<'a> Parser<'a> {
                 }
                 Some(self.parse_expr_struct(qself.clone(), path.clone(), true))
             }
-            (false, true) => {
-                // We have something like `match foo { bar,` or `match foo { bar:`, which means the
-                // user might have meant to write a struct literal as part of the `match`
-                // discriminant. This is done purely for error recovery.
-                let snapshot = self.create_snapshot_for_diagnostic();
-                if let Err(err) = self.expect(exp!(OpenBrace)) {
-                    return Some(Err(err));
-                }
-                match self.parse_expr_struct(qself.clone(), path.clone(), false) {
-                    Ok(expr) => {
-                        // This is a struct literal, but we don't accept them here.
-                        self.dcx().emit_err(crate::diagnostics::StructLiteralNotAllowedHere {
-                            span: expr.span,
-                            sub: crate::diagnostics::StructLiteralNotAllowedHereSugg {
-                                left: path.span.shrink_to_lo(),
-                                right: expr.span.shrink_to_hi(),
-                            },
-                        });
-                        Some(Ok(expr))
-                    }
-                    Err(err) => {
-                        // We couldn't parse a valid struct, rollback and let the parser emit an
-                        // error elsewhere.
-                        err.cancel();
-                        self.restore_snapshot(snapshot);
-                        None
-                    }
-                }
-            }
+            // Purely error recovery.
+            (false, true) => self.recover_from_non_shorthand_struct_literal(qself, path),
         }
     }
 

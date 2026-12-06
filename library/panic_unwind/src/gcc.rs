@@ -98,7 +98,7 @@ pub(crate) unsafe fn cleanup(ptr: *mut u8) -> Box<dyn Any + Send> {
             // foreign exceptions, because call into `_Unwind_DeleteException` will
             // call into `__rust_drop_panic` which produces a confusing
             // "Rust panic must be rethrown" message.
-            super::__rust_foreign_exception();
+            super::__rust_cross_instance_exception();
         }
 
         let exception = Box::from_raw(exception as *mut Exception);

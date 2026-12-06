@@ -472,7 +472,7 @@ mod metavar_exprs {
     #[diag("expected `(`")]
     pub(crate) struct MveMissingParen {
         #[primary_span]
-        #[label("for this this metavariable expression")]
+        #[label("for this metavariable expression")]
         pub ident_span: Span,
         #[label("unexpected token")]
         pub unexpected_span: Option<Span>,

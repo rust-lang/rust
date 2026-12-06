@@ -662,13 +662,17 @@ pub(crate) fn transform_instance<'tcx>(
         // (i.e., type ids are encoded for them as is).
         ty::InstanceKind::Shim(ty::ShimKind::Clone(..)) => instance,
 
-        // FnAddrAsPtrShims and FnPtrFromPtrShims (i.e., compiler-generated `<T as FnPtr>::as_ptr`
-        // and `<T as FnPtr>::from_ptr` implementations): the FnPtr trait is not dyn compatible, so
-        // they can not be called through a vtable and are not transformed (i.e., type ids are
-        // encoded for them as is).
-        ty::InstanceKind::Shim(ty::ShimKind::FnAddrAsPtr(..) | ty::ShimKind::FnPtrFromPtr(..)) => {
-            instance
-        }
+        // FnAddrAsPtrShims, FnPtrFromPtrShims, FnStaticInstanceShims and FnStaticAsPtrShims
+        // (i.e., compiler-generated `<T as FnAddr>::as_ptr`, `<T as FnPtr>::from_ptr`,
+        // `<T as FnStatic>::INSTANCE` and `<T as FnStatic>::as_fn` implementations): the traits are
+        // not dyn compatible, so they can not be called through a vtable and are not transformed
+        // (i.e., type ids are encoded for them as is).
+        ty::InstanceKind::Shim(
+            ty::ShimKind::FnAddrAsPtr(..)
+            | ty::ShimKind::FnPtrFromPtr(..)
+            | ty::ShimKind::FnStaticInstance(..)
+            | ty::ShimKind::FnStaticAsPtr(..),
+        ) => instance,
 
         // AsyncDropGlueCtorShims (i.e., `core::future::async_drop::async_drop_in_place::<'_,
         // T>`, the constructors of the async drop glue coroutines): do not implement any trait

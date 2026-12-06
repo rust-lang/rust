@@ -339,6 +339,9 @@ fn make_directive_handlers_map() -> HashMap<&'static str, Handler> {
         handler(NO_AUTO_CHECK_CFG, |config, ln, props| {
             config.set_name_directive(ln, NO_AUTO_CHECK_CFG, &mut props.no_auto_check_cfg);
         }),
+        handler(NO_PRESET_LINT_LEVELS, |config, ln, props| {
+            config.set_name_directive(ln, NO_PRESET_LINT_LEVELS, &mut props.no_preset_lint_levels);
+        }),
         handler(ADD_MINICORE, |config, ln, props| {
             props.update_add_minicore(ln, config);
         }),

@@ -241,8 +241,12 @@ impl TestCx<'_> {
             output_to_check,
         );
 
-        // Compiler diagnostics (expected errors) are always tied to the compile-time ProcRes.
-        self.check_expected_errors(&proc_res);
+        if self.props.ignore_diagnostic_expectations {
+            debug!("run_ui_test: ignore_diagnostic_expectations");
+        } else {
+            // Compiler diagnostics (expected errors) are always tied to the compile-time ProcRes.
+            self.check_expected_errors(&proc_res);
+        }
 
         // For runtime pattern/forbid checks prefer the executed program's ProcRes if available
         // so that missing pattern failures include the program's stdout/stderr.

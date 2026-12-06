@@ -20,6 +20,7 @@ For more context, see:
     * We want to ensure we can bootstrap a full toolchain with the next solver.
     * We do both by building the stage 2 library with the next solver enabled at
       stage 1.
+    * We run `tests/ui` in `next-solver` compare mode. We intentionally ignore the stderr and error annotations for all tests in `src/tools/compiletest/next-solver-different-output.txt`, only checking the compilation phase and exit status.
 * For the polonius alpha:
     * We run the UI test suite under the polonius [compare
       mode](./compiletest.md#compare-modes), against the stage 1 compiler/std
@@ -31,6 +32,8 @@ For more context, see:
 >
 > ```console
 > $ RUSTFLAGS_NOT_BOOTSTRAP="-Znext-solver=globally" ./x build library --stage 2
+> $ RUSTFLAGS_NOT_BOOTSTRAP="-Znext-solver=globally" ./x test tests/ui --compare-mode next-solver --stage 1 -- \
+>     --ignore-compare-mode-output=src/tools/compiletest/next-solver-different-output.txt
 > ```
 >
 > ```console

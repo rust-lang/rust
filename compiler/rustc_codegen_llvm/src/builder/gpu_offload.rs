@@ -606,6 +606,22 @@ pub(crate) fn gen_call_handling<'ll, 'tcx>(
     let fn_ty = offload_globals.mapper_fn_ty;
 
     let num_args = types.len() as u64;
+    // `codegen_offload` builds `metadata` and `types` together from the callee's ABI arguments, so
+    // they always have one entry each. `args` is built by `get_args_from_tuple` from the same ABI,
+    // and the loop below indexes it with `num_args`, so the three must agree: if they ever diverge,
+    // it would read past the end of `args` or pair a value with another argument's mapping.
+    assert_eq!(
+        args.len(),
+        metadata.len(),
+        "offload argument list and metadata disagree; `get_args_from_tuple` and `handle_abi` must \
+         produce one value and one metadata entry per kernel argument"
+    );
+    assert_eq!(
+        args.len(),
+        types.len(),
+        "offload argument list and type list disagree; `get_args_from_tuple` and `handle_abi` must \
+         produce one value and one type per kernel argument"
+    );
     let bb = builder.llbb();
 
     // Step 0)

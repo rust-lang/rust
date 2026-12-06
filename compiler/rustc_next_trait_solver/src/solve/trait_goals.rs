@@ -342,9 +342,21 @@ where
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         let self_ty = goal.predicate.self_ty();
 
-        // Is `Self` a function def/ptr? (none if it's unknown)
+        // Is `Self` a function def/ptr or non-capturing closure? (none if it's unknown)
         let is_fn = match self_ty.kind() {
             ty::FnDef(_, _) | ty::FnPtr(_, _) => Some(true),
+            ty::Closure(_, args) => {
+                let resolved_upvars = args.as_closure().tupled_upvars_ty();
+                if let ty::Tuple(upvars) = resolved_upvars.kind()
+                    && upvars.is_empty()
+                {
+                    Some(true)
+                } else if resolved_upvars.is_ty_var() {
+                    return ecx.forced_ambiguity(MaybeInfo::AMBIGUOUS);
+                } else {
+                    Some(false)
+                }
+            }
             _ if self_ty.is_known_rigid() => Some(false),
             _ => None,
         };
@@ -354,6 +366,42 @@ where
             // impl FnAddr for FnPtr {}
             (ty::ClausePolarity::Positive, Some(true))
             //  impl !FnAddr for T where T != FnDef && T != FnPtr && T is rigid {}
+            | (ty::ClausePolarity::Negative, Some(false)) => ecx
+                .probe_builtin_trait_candidate(BuiltinImplSource::Misc)
+                .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)),
+            _ => Err(NoSolution.into()),
+        }
+    }
+
+    fn consider_builtin_fn_static_trait_candidate(
+        ecx: &mut EvalCtxt<'_, D>,
+        goal: Goal<I, Self>,
+    ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
+        let self_ty = goal.predicate.self_ty();
+        // `FnStatic` is implemented for all `FnDef`s and all `Closure`s that do not capture any
+        // variables.
+        let is_static_fn = match self_ty.kind() {
+            ty::FnDef(_, _) => Some(true),
+            ty::Closure(_, args) => {
+                let resolved_upvars = args.as_closure().tupled_upvars_ty();
+                if let ty::Tuple(upvars) = resolved_upvars.kind()
+                    && upvars.is_empty()
+                {
+                    Some(true)
+                } else if resolved_upvars.is_ty_var() {
+                    return ecx.forced_ambiguity(MaybeInfo::AMBIGUOUS);
+                } else {
+                    Some(false)
+                }
+            }
+            _ if self_ty.is_known_rigid() => Some(false),
+            _ => None,
+        };
+
+        match (goal.predicate.polarity, is_static_fn) {
+            // impl FnStatic for FnDef/Closure {}
+            (ty::ClausePolarity::Positive, Some(true))
+            //  impl !FnStatic for T where T != FnDef/Closure && T is rigid {}
             | (ty::ClausePolarity::Negative, Some(false)) => ecx
                 .probe_builtin_trait_candidate(BuiltinImplSource::Misc)
                 .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)),

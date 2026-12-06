@@ -99,10 +99,19 @@ impl<Prov: Provenance> MemPlace<Prov> {
 }
 
 /// A MemPlace with its layout. Constructing it is only possible in this module.
-#[derive(Clone, Hash, Eq, PartialEq)]
+#[derive(Hash, Eq, PartialEq)]
 pub struct MPlaceTy<'tcx, Prov: Provenance = CtfeProvenance> {
     mplace: MemPlace<Prov>,
     pub layout: TyAndLayout<'tcx>,
+}
+
+// Written by hand instead of derived because the compiler doesn't know that `mplace` is `Copy`
+// when deriving due to the `Prov` generic arg and so it uses `clone`, which is slower.
+impl<Prov: Provenance> Clone for MPlaceTy<'_, Prov> {
+    #[inline]
+    fn clone(&self) -> Self {
+        Self { mplace: self.mplace, layout: self.layout }
+    }
 }
 
 impl<Prov: Provenance> std::fmt::Debug for MPlaceTy<'_, Prov> {
@@ -207,10 +216,18 @@ pub(super) enum Place<Prov: Provenance = CtfeProvenance> {
 /// for longer than a single operation. Popping and then pushing a stack frame can make `PlaceTy`
 /// point to the wrong destination. If the interpreter has multiple stacks, stack switching will
 /// also invalidate a `PlaceTy`.
-#[derive(Clone)]
 pub struct PlaceTy<'tcx, Prov: Provenance = CtfeProvenance> {
     place: Place<Prov>, // Keep this private; it helps enforce invariants.
     pub layout: TyAndLayout<'tcx>,
+}
+
+// Written by hand instead of derived because the compiler doesn't know that `place` is `Copy` when
+// deriving due to the `Prov` generic arg and so it uses `clone`, which is slower.
+impl<Prov: Provenance> Clone for PlaceTy<'_, Prov> {
+    #[inline]
+    fn clone(&self) -> Self {
+        Self { place: self.place, layout: self.layout }
+    }
 }
 
 impl<Prov: Provenance> std::fmt::Debug for PlaceTy<'_, Prov> {

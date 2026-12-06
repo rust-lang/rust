@@ -78,6 +78,10 @@ unsafe extern "Rust" {
     /// Handler in std called when a foreign exception is caught.
     #[rustc_std_internal_symbol]
     safe fn __rust_foreign_exception() -> !;
+
+    /// Handler in std called when an exception by a different instance is caught.
+    #[rustc_std_internal_symbol]
+    safe fn __rust_cross_instance_exception() -> !;
 }
 
 #[rustc_std_internal_symbol]

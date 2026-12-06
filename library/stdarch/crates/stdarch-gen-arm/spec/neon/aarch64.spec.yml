@@ -52,9 +52,9 @@ enable-fhm: &enable-fhm
 enable-fcma: &enable-fcma
   FnCall: [cfg_attr, [{ FnCall: [not, ['target_arch = "arm"']]}, { FnCall: [target_feature, ['enable = "fcma"']] }]]
 
-# #[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
-neon-unstable-fcma: &neon-unstable-fcma
-  FnCall: [unstable, ['feature = "stdarch_neon_fcma"', 'issue = "117222"']]
+# #[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
+neon-stable-fmca: &neon-stable-fmca
+  FnCall: [stable, ['feature = "stdarch_neon_fcma"', 'since = "CURRENT_RUSTC_VERSION"']]
 
 aarch64-crc-stable: &aarch64-crc-stable
   FnCall: [stable, ['feature = "stdarch_aarch64_crc32"', 'since = "1.80.0"']]
@@ -5715,7 +5715,7 @@ intrinsics:
     return_type: "{neon_type}"
     attr:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     assert_instr: [fcadd]
     safety: safe
     big_endian_inverse: true
@@ -5736,7 +5736,7 @@ intrinsics:
     return_type: "{neon_type}"
     attr:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     assert_instr: [fcadd]
     safety: safe
     big_endian_inverse: true
@@ -5758,7 +5758,7 @@ intrinsics:
     attr:
       - *neon-fp16
       - *enable-fcma
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     assert_instr: [fcadd]
     safety: safe
@@ -5780,7 +5780,7 @@ intrinsics:
     attr:
       - *neon-fp16
       - *enable-fcma
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     assert_instr: [fcadd]
     safety: safe
@@ -5801,7 +5801,7 @@ intrinsics:
     return_type: "{neon_type}"
     attr:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     assert_instr: [fcmla]
     safety: safe
     big_endian_inverse: true
@@ -5823,7 +5823,7 @@ intrinsics:
     attr:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     assert_instr: [fcmla]
     safety: safe
@@ -5844,7 +5844,7 @@ intrinsics:
     return_type: "{neon_type}"
     attr:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     assert_instr: [fcmla]
     safety: safe
     big_endian_inverse: true
@@ -5866,7 +5866,7 @@ intrinsics:
     attr:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     assert_instr: [fcmla]
     safety: safe
@@ -5887,7 +5887,7 @@ intrinsics:
     return_type: "{neon_type}"
     attr:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     assert_instr: [fcmla]
     safety: safe
     big_endian_inverse: true
@@ -5910,7 +5910,7 @@ intrinsics:
     attr:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     assert_instr: [fcmla]
     safety: safe
@@ -5933,7 +5933,7 @@ intrinsics:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     static_defs: ["const LANE: i32"]
     safety: safe
     types:
@@ -5955,7 +5955,7 @@ intrinsics:
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     static_defs: ["const LANE: i32"]
     safety: safe
@@ -5977,7 +5977,7 @@ intrinsics:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     static_defs: ["const LANE: i32"]
     safety: safe
     types:
@@ -5999,7 +5999,7 @@ intrinsics:
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     static_defs: ["const LANE: i32"]
     safety: safe
@@ -6021,7 +6021,7 @@ intrinsics:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     static_defs: ["const LANE: i32"]
     safety: safe
     types:
@@ -6043,7 +6043,7 @@ intrinsics:
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     static_defs: ["const LANE: i32"]
     safety: safe
@@ -6063,7 +6063,7 @@ intrinsics:
     return_type: "{neon_type}"
     attr:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     assert_instr: [fcmla]
     safety: safe
     big_endian_inverse: true
@@ -6086,7 +6086,7 @@ intrinsics:
     attr:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     assert_instr: [fcmla]
     safety: safe
@@ -6110,7 +6110,7 @@ intrinsics:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     static_defs: ["const LANE: i32"]
     safety: safe
     types:
@@ -6132,7 +6132,7 @@ intrinsics:
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     static_defs: ["const LANE: i32"]
     safety: safe
@@ -6154,7 +6154,7 @@ intrinsics:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     static_defs: ["const LANE: i32"]
     safety: safe
     types:
@@ -6176,7 +6176,7 @@ intrinsics:
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     static_defs: ["const LANE: i32"]
     safety: safe
@@ -6198,7 +6198,7 @@ intrinsics:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     static_defs: ["const LANE: i32"]
     safety: safe
     types:
@@ -6220,7 +6220,7 @@ intrinsics:
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     static_defs: ["const LANE: i32"]
     safety: safe
@@ -6242,7 +6242,7 @@ intrinsics:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     static_defs: ["const LANE: i32"]
     safety: safe
     types:
@@ -6265,7 +6265,7 @@ intrinsics:
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     static_defs: ["const LANE: i32"]
     safety: safe
@@ -6287,7 +6287,7 @@ intrinsics:
       - FnCall: [target_feature, ['enable = "neon,fcma"']]
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
     static_defs: ["const LANE: i32"]
     safety: safe
     types:
@@ -6309,7 +6309,7 @@ intrinsics:
       - FnCall: [cfg_attr, [test, {FnCall: [assert_instr, [fcmla, 'LANE = 0']]}]]
       - FnCall: [rustc_legacy_const_generics, ['3']]
       - *neon-fp16
-      - *neon-unstable-fcma
+      - *neon-stable-fmca
       - *target-not-arm64ec
     static_defs: ["const LANE: i32"]
     safety: safe

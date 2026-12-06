@@ -46,7 +46,7 @@ error: expected `(`
 LL |     ( $( $i:ident ),* ) => { ${ count } };
    |                                 ^^^^^- help: try adding parentheses: `( /* ... */ )`
    |                                 |
-   |                                 for this this metavariable expression
+   |                                 for this metavariable expression
    |
    = note: metavariable expressions use function-like parentheses syntax
 
@@ -56,7 +56,7 @@ error: expected `(`
 LL |     ( $( $i:ident ),* ) => { ${ count $i ($i) } };
    |                                 ^^^^^ - unexpected token
    |                                 |
-   |                                 for this this metavariable expression
+   |                                 for this metavariable expression
    |
    = note: metavariable expressions use function-like parentheses syntax
 
@@ -64,7 +64,7 @@ error: expected `(`
   --> $DIR/syntax-errors.rs:54:33
    |
 LL |     ( $( $i:ident ),* ) => { ${ count{i} } };
-   |                                 ^^^^^ for this this metavariable expression
+   |                                 ^^^^^ for this metavariable expression
    |
    = note: metavariable expressions use function-like parentheses syntax
 

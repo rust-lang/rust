@@ -330,7 +330,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     >(
         &self,
         value: T,
-    ) -> Result<T, InterpErrorKind<'tcx>> {
+    ) -> InterpResult<'tcx, T> {
         self.instantiate_from_frame_and_normalize_erasing_regions(self.frame(), value)
     }
 
@@ -340,7 +340,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         &self,
         frame: &Frame<'tcx, M::Provenance, M::FrameExtra>,
         value: T,
-    ) -> Result<T, InterpErrorKind<'tcx>> {
+    ) -> InterpResult<'tcx, T> {
         let _trace = enter_trace_span!(
             M,
             "instantiate_from_frame_and_normalize_erasing_regions",
@@ -354,6 +354,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 ty::EarlyBinder::bind(self.tcx.tcx, value),
             )
             .map_err(|err| err_inval!(NormalizationFailure(err)))
+            .into()
     }
 
     /// The `args` are assumed to already be in our interpreter "universe".

@@ -2,7 +2,7 @@ mod intrinsic;
 mod json_parser;
 mod types;
 
-use crate::common::argument::Argument;
+use crate::common::argument::{Argument, ArgumentList};
 use crate::common::cli::{CcArgStyle, ProcessedCli};
 use crate::common::intrinsic::Intrinsic;
 use crate::common::intrinsic_helpers::{SimdLen, TypeDefinition, TypeKind};
@@ -13,6 +13,23 @@ use json_parser::get_intrinsics;
 
 #[derive(PartialEq)]
 pub struct Arm(Vec<Intrinsic<Arm>>);
+
+#[inline]
+fn has_sve_arg(args: &ArgumentList<Arm>) -> bool {
+    args.iter()
+        .any(|arg| arg.ty.num_lanes() == SimdLen::Scalable)
+}
+
+#[inline]
+fn has_arg_with_base_type(args: &ArgumentList<Arm>, kind: TypeKind, bit_cnt: u32) -> bool {
+    args.iter()
+        .any(|a| a.ty.kind() == kind && a.ty.bit_len == Some(bit_cnt))
+}
+
+#[inline]
+fn has_sve_retval(ty: &ArmType, kind: TypeKind, bit_cnt: u32) -> bool {
+    ty.kind() == kind && ty.bit_len == Some(bit_cnt) && ty.num_lanes() == SimdLen::Scalable
+}
 
 impl SupportedArchitecture for Arm {
     type Type = ArmType;
@@ -33,6 +50,7 @@ impl SupportedArchitecture for Arm {
 #include <arm_neon.h>
 #ifdef __ARM_FEATURE_SVE
 #include <arm_sve.h>
+#include <arm_neon_sve_bridge.h>
 #endif
 "#;
     const RUST_PRELUDE: &str = RUST_PRELUDE;
@@ -46,7 +64,7 @@ impl SupportedArchitecture for Arm {
         match cli_options.cc_arg_style {
             CcArgStyle::Clang if !a32 && !big_endian => vec![
                 "-march=armv8.6a+crypto+crc+dotprod+fp16+bf16+sve2-aes+sve2-sm4+sve2-sha3+\
-                 sve2-bitperm+f32mm+f64mm+sve2p1",
+                 sve2-bitperm+f32mm+f64mm+sve2p1+sve-b16b16",
             ],
             CcArgStyle::Clang => vec!["-march=armv8.6a+crypto+crc+dotprod+fp16"],
             // SVE tests aren't run under GCC so there are no target features added for SVE
@@ -72,29 +90,17 @@ impl SupportedArchitecture for Arm {
             .filter(|i| i.results.kind() != TypeKind::Void)
             // Skip SVE intrinsics that have `f16` - not yet implemented!
             .filter(|i| {
-                let has_f16_arg = i
-                    .arguments
-                    .iter()
-                    .any(|a| a.ty.kind() == TypeKind::Float && a.ty.bit_len == Some(16));
-                let has_sve_arg = i
-                    .arguments
-                    .iter()
-                    .any(|a| a.ty.num_lanes() == SimdLen::Scalable);
-                !(has_f16_arg && has_sve_arg)
+                !(has_arg_with_base_type(&i.arguments, TypeKind::Float, 16)
+                    && has_sve_arg(&i.arguments))
             })
-            .filter(|i| {
-                let has_f16_ret =
-                    i.results.kind() == TypeKind::Float && i.results.bit_len == Some(16);
-                let has_sve_ret = i.results.num_lanes() == SimdLen::Scalable;
-                !(has_f16_ret && has_sve_ret)
-            })
+            .filter(|i| !has_sve_retval(&i.results, TypeKind::Float, 16))
             // Skip `svqcvtn{u,}n*_x2` intrinsics - not yet implemented!
             .filter(|i| !(i.name.starts_with("svqcvtn") && i.name.ends_with("_x2")))
             // Skip `svqrshr{u,}n*_x2` intrinsics - not yet implemented!
             .filter(|i| !(i.name.starts_with("svqrshrn") && i.name.ends_with("_x2")))
             .filter(|i| !(i.name.starts_with("svqrshrun") && i.name.ends_with("_x2")))
-            // Skip `svclamp*` intrinsics - not yet implemented!
-            .filter(|i| !i.name.starts_with("svclamp"))
+            // Only the BF16 forms of svclamp are implemented.
+            .filter(|i| !i.name.starts_with("svclamp") || i.results.kind() == TypeKind::BFloat)
             // Skip `svdot{_lane,}_{s,u}32_{s,u}16` intrinsics - not yet implemented!
             .filter(|i| {
                 i.name != "svdot_lane_u32_u16"
@@ -102,8 +108,8 @@ impl SupportedArchitecture for Arm {
                     && i.name != "svdot_u32_u16"
                     && i.name != "svdot_s32_s16"
             })
-            // Skip `svrevd*` intrinsics - not yet implemented!
-            .filter(|i| !i.name.starts_with("svrevd"))
+            // Only the BF16 forms of svrevd are implemented.
+            .filter(|i| !i.name.starts_with("svrevd") || i.results.kind() == TypeKind::BFloat)
             // Skip `svpsel_lane_b*` intrinsics - not yet implemented!
             .filter(|i| !i.name.starts_with("svpsel_lane_b"))
             // Skip `svundef*` intrinsics - to avoid undefined behaviour in Rust, these return
@@ -125,12 +131,12 @@ impl SupportedArchitecture for Arm {
             // Skip A64-specific intrinsics on A32
             .filter(|i| !(a32 && i.arch_tags == vec!["A64".to_string()]))
             // Skip SVE intrinsics on big endian
-            .filter(|i| !(big_endian && (i.extension == "SVE" || i.extension == "SVE2")))
+            .filter(|i| !(big_endian && (i.extensions[0] == "SVE" || i.extensions[0] == "SVE2")))
             // Skip SVE intrinsics when testing against GCC as our wrappers run into ICEs
             // See <https://gcc.gnu.org/bugzilla/show_bug.cgi?id=125818>
             .filter(|i| {
                 !(matches!(cli_options.cc_arg_style, CcArgStyle::Gcc)
-                    && (i.extension == "SVE" || i.extension == "SVE2"))
+                    && (i.extensions[0] == "SVE" || i.extensions[0] == "SVE2"))
             })
             .take(sample_size)
             .collect::<Vec<_>>();
@@ -179,6 +185,7 @@ const RUST_PRELUDE: &str = r#"
 #![cfg_attr(any(target_arch = "aarch64", target_arch = "arm64ec"), feature(stdarch_neon_fp8))]
 #![cfg_attr(any(target_arch = "aarch64", target_arch = "arm64ec"), feature(stdarch_neon_bf16))]
 #![cfg_attr(all(any(target_arch = "aarch64", target_arch = "arm64ec"), target_endian = "little"), feature(stdarch_aarch64_sve))]
+#![cfg_attr(all(any(target_arch = "aarch64", target_arch = "arm64ec"), target_endian = "little"), feature(stdarch_sve_bf16))]
 #![cfg_attr(any(target_arch = "aarch64", target_arch = "arm64ec"), feature(faminmax))]
 #![feature(stdarch_neon_f16)]
 #![feature(f16b)]
@@ -287,6 +294,13 @@ fn svint64_to_slice(a: &svint64_t) -> &[i64] {
 fn svuint64_to_slice(a: &svuint64_t) -> &[u64] {
     unsafe {
         core::slice::from_raw_parts(core::ptr::from_ref(a).cast(), svcntd() as usize)
+    }
+}
+
+#[cfg(all(any(target_arch = "aarch64", target_arch = "arm64ec"), target_endian = "little"))]
+fn svbfloat16_to_slice(a: &svbfloat16_t) -> &[NanEqF16b] {
+    unsafe {
+        core::slice::from_raw_parts(core::ptr::from_ref(a).cast(), svcnth() as usize)
     }
 }
 
