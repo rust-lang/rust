@@ -2416,8 +2416,6 @@ symbols! {
         vis,
         visible_private_types,
         volatile,
-        volatile_copy_memory,
-        volatile_copy_nonoverlapping_memory,
         volatile_load,
         volatile_set_memory,
         volatile_store,

@@ -252,30 +252,6 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 OperandValue::ZeroSized
             }
 
-            sym::volatile_copy_nonoverlapping_memory => {
-                copy_intrinsic(
-                    bx,
-                    false,
-                    true,
-                    fn_args.type_at(0),
-                    args[0].immediate(),
-                    args[1].immediate(),
-                    args[2].immediate(),
-                );
-                OperandValue::ZeroSized
-            }
-            sym::volatile_copy_memory => {
-                copy_intrinsic(
-                    bx,
-                    true,
-                    true,
-                    fn_args.type_at(0),
-                    args[0].immediate(),
-                    args[1].immediate(),
-                    args[2].immediate(),
-                );
-                OperandValue::ZeroSized
-            }
             sym::volatile_set_memory => {
                 memset_intrinsic(
                     bx,
