@@ -165,7 +165,7 @@ fn fixes(ctx: &DiagnosticsContext<'_, '_>, d: &hir::MissingFields) -> Option<Vec
                     if expr.is_some() { expr } else { Some(generate_fill_expr(ty)) }
                 };
                 let field = make.record_expr_field(
-                    make.name_ref(&f.name(db).display_no_db(ctx.edition).to_smolstr()),
+                    make.name_ref(&f.name(db).display(db, ctx.edition).to_smolstr()),
                     field_expr,
                 );
                 new_fields.push(field);
@@ -188,7 +188,7 @@ fn fixes(ctx: &DiagnosticsContext<'_, '_>, d: &hir::MissingFields) -> Option<Vec
                     make.ident_pat(
                         false,
                         false,
-                        make.name(&f.name(db).display_no_db(ctx.edition).to_smolstr()),
+                        make.name(&f.name(db).display(db, ctx.edition).to_smolstr()),
                     )
                     .into(),
                 );

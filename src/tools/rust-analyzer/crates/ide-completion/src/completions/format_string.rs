@@ -31,7 +31,7 @@ pub(crate) fn format_string(
         CompletionItem::new(
             CompletionItemKind::Binding,
             source_range,
-            name.display_no_db(ctx.edition).to_smolstr(),
+            name.display(db, ctx.edition).to_smolstr(),
             ctx.edition,
         )
         .add_to(acc, db);
@@ -51,7 +51,7 @@ pub(crate) fn format_string(
             let mut builder = CompletionItem::new(
                 CompletionItemKind::SymbolKind(symbol_kind),
                 source_range,
-                name.display_no_db(ctx.edition).to_smolstr(),
+                name.display(db, ctx.edition).to_smolstr(),
                 ctx.edition,
             );
             builder.const_value(const_value, db, ctx.display_target);

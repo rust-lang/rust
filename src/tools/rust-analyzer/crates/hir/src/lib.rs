@@ -5371,7 +5371,7 @@ impl<'db> Type<'db> {
         self.as_adt()
             .and_then(|a| {
                 // Lifetimes do not need edition-specific handling as they cannot be escaped.
-                a.lifetime(db).map(|lt| lt.name.display_no_db(Edition::Edition2015).to_smolstr())
+                a.lifetime(db).map(|lt| lt.name.display(db, Edition::Edition2015).to_smolstr())
             })
             .into_iter()
             // add the type and const parameters

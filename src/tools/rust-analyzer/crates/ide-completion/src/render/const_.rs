@@ -38,7 +38,7 @@ fn render(ctx: RenderContext<'_, '_>, const_: hir::Const) -> Option<CompletionIt
     if let Some(actm) = const_.as_assoc_item(db)
         && let Some(trt) = actm.container_or_implemented_trait(db)
     {
-        item.trait_name(trt.name(db).display_no_db(ctx.completion.edition).to_smolstr());
+        item.trait_name(trt.name(db).display(db, ctx.completion.edition).to_smolstr());
     }
     item.insert_text(escaped_name);
 

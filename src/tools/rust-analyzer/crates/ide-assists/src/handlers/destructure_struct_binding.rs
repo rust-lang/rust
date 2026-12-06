@@ -340,7 +340,8 @@ fn generate_field_names(
             .visible_fields
             .iter()
             .map(|field| {
-                let field_name = field.name(ctx.db()).display_no_db(data.edition).to_smolstr();
+                let db = ctx.db();
+                let field_name = field.name(db).display(db, data.edition).to_smolstr();
                 let new_name = new_field_name(field_name.clone(), &data.names_in_scope);
                 (field_name, new_name)
             })

@@ -331,7 +331,7 @@ pub(crate) fn runnable_fn(
             };
             canonical_path
                 .map(TestId::Path)
-                .unwrap_or(TestId::Name(def.name(db).display_no_db(edition).to_smolstr()))
+                .unwrap_or(TestId::Name(def.name(db).display(db, edition).to_smolstr()))
         };
 
         if def.is_test(db) {
@@ -536,8 +536,8 @@ fn module_def_doctest(sema: &Semantics<'_, RootDatabase>, def: Definition<'_>) -
         Some(path)
     })();
 
-    let test_id = path
-        .map_or_else(|| TestId::Name(def_name.display_no_db(edition).to_smolstr()), TestId::Path);
+    let test_id =
+        path.map_or_else(|| TestId::Name(def_name.display(db, edition).to_smolstr()), TestId::Path);
 
     let mut nav = match def {
         Definition::Module(def) => NavigationTarget::from_module_to_decl(db, def),

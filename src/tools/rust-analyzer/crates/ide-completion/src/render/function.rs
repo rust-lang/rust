@@ -174,7 +174,7 @@ fn render(
             if let Some(actm) = assoc_item
                 && let Some(trt) = actm.container_or_implemented_trait(db)
             {
-                item.trait_name(trt.name(db).display_no_db(ctx.completion.edition).to_smolstr());
+                item.trait_name(trt.name(db).display(db, ctx.completion.edition).to_smolstr());
             }
         }
     }
@@ -244,7 +244,7 @@ pub(super) fn add_call_parens<'b>(
                 params.iter().enumerate().format_with(", ", |(index, param), f| {
                     match param.name(ctx.db) {
                         Some(n) => {
-                            let smol_str = n.display_no_db(ctx.edition).to_smolstr();
+                            let smol_str = n.display(ctx.db, ctx.edition).to_smolstr();
                             let text = smol_str.as_str().trim_start_matches('_');
                             let ref_ = ref_of_param(
                                 ctx,
