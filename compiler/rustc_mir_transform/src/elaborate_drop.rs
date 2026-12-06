@@ -82,6 +82,34 @@ impl Unwind {
     }
 }
 
+/// Describes whether a drop has a dropline continuation or is already inside a dropline.
+#[derive(Copy, Clone, Debug)]
+pub(crate) enum Dropline {
+    /// Mainline drop with an explicit dropline continuation block.
+    Target(BasicBlock),
+    /// Already inside a dropline (coroutine drop path).
+    InDropline,
+}
+
+impl Dropline {
+    fn as_target(self) -> Option<BasicBlock> {
+        match self {
+            Dropline::Target(bb) => Some(bb),
+            Dropline::InDropline => None,
+        }
+    }
+
+    fn map<F>(self, f: F) -> Self
+    where
+        F: FnOnce(BasicBlock) -> BasicBlock,
+    {
+        match self {
+            Dropline::Target(bb) => Dropline::Target(f(bb)),
+            Dropline::InDropline => Dropline::InDropline,
+        }
+    }
+}
+
 pub(crate) trait DropElaborator<'a, 'tcx>: fmt::Debug {
     /// The type representing paths that can be moved out of.
     ///
@@ -152,7 +180,7 @@ where
     path: D::Path,
     succ: BasicBlock,
     unwind: Unwind,
-    dropline: Option<BasicBlock>,
+    dropline: Option<Dropline>,
 }
 
 /// "Elaborates" a drop of `place`/`path` and patches `bb`'s terminator to execute it.
@@ -171,7 +199,7 @@ pub(crate) fn elaborate_drop<'b, 'tcx, D>(
     succ: BasicBlock,
     unwind: Unwind,
     bb: BasicBlock,
-    dropline: Option<BasicBlock>,
+    dropline: Option<Dropline>,
 ) where
     D: DropElaborator<'b, 'tcx>,
     'tcx: 'b,
@@ -231,7 +259,7 @@ where
         drop_ty: Ty<'tcx>,
         succ: BasicBlock,
         unwind: Unwind,
-        dropline: Option<BasicBlock>,
+        dropline: Dropline,
         call_destructor_only: bool,
     ) -> BasicBlock {
         let tcx = self.tcx();
@@ -264,7 +292,7 @@ where
             thin_vec![self.storage_dead(fut)],
             TerminatorKind::goto(succ),
         );
-        let dropline_with_dead = dropline.map(|target| {
+        let dropline_with_dead = dropline.as_target().map(|target| {
             self.new_block_with_statements(
                 unwind,
                 thin_vec![self.storage_dead(fut)],
@@ -635,14 +663,14 @@ where
     fn build_drop(&mut self, bb: BasicBlock) {
         let drop_ty = self.place_ty(self.place);
         if !self.elaborator.patch_ref().block(self.elaborator.body(), bb).is_cleanup
-            && self.check_if_can_async_drop(drop_ty, false)
+            && self.check_if_can_async_drop(drop_ty, self.dropline, false)
         {
             let async_drop_bb = self.build_async_drop(
                 self.place,
                 drop_ty,
                 self.succ,
                 self.unwind,
-                self.dropline,
+                self.dropline.unwrap(),
                 false,
             );
             self.elaborator.patch().patch_terminator(bb, TerminatorKind::goto(async_drop_bb));
@@ -661,8 +689,14 @@ where
     }
 
     /// Function to check if we can generate an async drop here
-    fn check_if_can_async_drop(&mut self, drop_ty: Ty<'tcx>, call_destructor_only: bool) -> bool {
-        if !self.elaborator.allow_async_drops()
+    fn check_if_can_async_drop(
+        &mut self,
+        drop_ty: Ty<'tcx>,
+        dropline: Option<Dropline>,
+        call_destructor_only: bool,
+    ) -> bool {
+        if dropline.is_none()
+            || !self.elaborator.allow_async_drops()
             || !self
                 .elaborator
                 .body()
@@ -797,7 +831,7 @@ where
         path: Option<D::Path>,
         succ: BasicBlock,
         unwind: Unwind,
-        dropline: Option<BasicBlock>,
+        dropline: Option<Dropline>,
     ) -> BasicBlock {
         if let Some(path) = path {
             DropCtxt {
@@ -839,7 +873,7 @@ where
     fn drop_halfladder(
         &mut self,
         unwind_ladder: &[Unwind],
-        dropline_ladder: &[Option<BasicBlock>],
+        dropline_ladder: &[Option<Dropline>],
         mut succ: BasicBlock,
         fields: &[(Place<'tcx>, Option<D::Path>)],
     ) -> Vec<BasicBlock> {
@@ -853,7 +887,7 @@ where
             .collect()
     }
 
-    fn drop_ladder_bottom(&mut self) -> (BasicBlock, Unwind, Option<BasicBlock>) {
+    fn drop_ladder_bottom(&mut self) -> (BasicBlock, Unwind, Option<Dropline>) {
         // Clear the "master" drop flag at the end. This is needed
         // because the "master" drop protects the ADT's discriminant,
         // which is invalidated after the ADT is dropped.
@@ -920,8 +954,8 @@ where
         mut fields: Vec<(Place<'tcx>, Option<D::Path>)>,
         succ: BasicBlock,
         unwind: Unwind,
-        dropline: Option<BasicBlock>,
-    ) -> (BasicBlock, Unwind, Option<BasicBlock>) {
+        dropline: Option<Dropline>,
+    ) -> (BasicBlock, Unwind, Option<Dropline>) {
         assert!(
             if unwind.is_cleanup() { dropline.is_none() } else { true },
             "Dropline is set for cleanup drop ladder"
@@ -931,7 +965,7 @@ where
 
         debug!("drop_ladder - fields needing drop: {:?}", fields);
 
-        let dropline_ladder: Vec<Option<BasicBlock>> = vec![None; fields.len() + 1];
+        let mut dropline_ladder: Vec<Option<Dropline>> = vec![None; fields.len() + 1];
         let unwind_ladder = vec![Unwind::InCleanup; fields.len() + 1];
         let unwind_ladder: Vec<_> = if let Unwind::To(succ) = unwind {
             let halfladder = self.drop_halfladder(&unwind_ladder, &dropline_ladder, succ, &fields);
@@ -939,20 +973,25 @@ where
         } else {
             unwind_ladder
         };
-        let dropline_ladder: Vec<_> = if let Some(succ) = dropline {
-            let halfladder = self.drop_halfladder(&unwind_ladder, &dropline_ladder, succ, &fields);
-            halfladder.into_iter().map(Some).collect()
-        } else {
-            dropline_ladder
+        let res_dropline = match dropline {
+            Some(Dropline::Target(succ)) => {
+                dropline_ladder.fill(Some(Dropline::InDropline));
+                let halfladder =
+                    self.drop_halfladder(&unwind_ladder, &dropline_ladder, succ, &fields);
+                dropline_ladder =
+                    halfladder.into_iter().map(|bb| Some(Dropline::Target(bb))).collect();
+                *dropline_ladder.last().unwrap()
+            }
+            Some(Dropline::InDropline) => {
+                dropline_ladder.fill(Some(Dropline::InDropline));
+                Some(Dropline::InDropline)
+            }
+            None => None,
         };
 
         let normal_ladder = self.drop_halfladder(&unwind_ladder, &dropline_ladder, succ, &fields);
 
-        (
-            *normal_ladder.last().unwrap(),
-            *unwind_ladder.last().unwrap(),
-            *dropline_ladder.last().unwrap(),
-        )
+        (*normal_ladder.last().unwrap(), *unwind_ladder.last().unwrap(), res_dropline)
     }
 
     #[instrument(level = "debug", skip(self), ret)]
@@ -980,7 +1019,7 @@ where
         args: GenericArgs<'tcx>,
         succ: BasicBlock,
         unwind: Unwind,
-        dropline: Option<BasicBlock>,
+        dropline: Option<Dropline>,
     ) -> BasicBlock {
         // drop glue is sent straight to codegen
         // box cannot be directly dereferenced
@@ -1039,8 +1078,9 @@ where
                 let succ = self.destructor_call_block_sync(contents_succ, contents_unwind);
                 let unwind = contents_unwind
                     .map(|unwind| self.destructor_call_block_sync(unwind, Unwind::InCleanup));
-                let dropline = contents_dropline
-                    .map(|dropline| self.destructor_call_block_sync(dropline, contents_unwind));
+                let dropline = contents_dropline.map(|dropline| {
+                    dropline.map(|bb| self.destructor_call_block_sync(bb, contents_unwind))
+                });
                 self.open_drop_for_box_contents(adt, args, succ, unwind, dropline)
             } else {
                 self.destructor_call_block(contents_succ, contents_unwind, contents_dropline)
@@ -1056,7 +1096,7 @@ where
         &mut self,
         adt: ty::AdtDef<'tcx>,
         args: GenericArgs<'tcx>,
-    ) -> (BasicBlock, Unwind, Option<BasicBlock>) {
+    ) -> (BasicBlock, Unwind, Option<Dropline>) {
         let (succ, unwind, dropline) = self.drop_ladder_bottom();
         if !adt.is_enum() {
             let fields =
@@ -1073,14 +1113,18 @@ where
         args: GenericArgs<'tcx>,
         succ: BasicBlock,
         unwind: Unwind,
-        dropline: Option<BasicBlock>,
-    ) -> (BasicBlock, Unwind, Option<BasicBlock>) {
+        dropline: Option<Dropline>,
+    ) -> (BasicBlock, Unwind, Option<Dropline>) {
         let mut values = Vec::with_capacity(adt.variants().len());
         let mut normal_blocks = Vec::with_capacity(adt.variants().len());
         let mut unwind_blocks =
             Vec::with_capacity(if unwind.is_cleanup() { 0 } else { adt.variants().len() });
         let mut dropline_blocks =
-            Vec::with_capacity(if dropline.is_none() { 0 } else { adt.variants().len() });
+            Vec::with_capacity(if matches!(dropline, Some(Dropline::Target(..))) {
+                adt.variants().len()
+            } else {
+                0
+            });
 
         let mut have_otherwise_with_drop_glue = false;
         let mut have_otherwise = false;
@@ -1117,15 +1161,15 @@ where
                     // and non-MSVC.
 
                     let unwind_ladder = vec![Unwind::InCleanup; fields.len() + 1];
-                    let dropline_ladder: Vec<Option<BasicBlock>> = vec![None; fields.len() + 1];
+                    let dropline_ladder: Vec<Option<Dropline>> = vec![None; fields.len() + 1];
                     let halfladder =
                         self.drop_halfladder(&unwind_ladder, &dropline_ladder, unwind, &fields);
                     unwind_blocks.push(halfladder.last().cloned().unwrap());
                 }
                 let (normal, _, drop_bb) = self.drop_ladder(fields, succ, unwind, dropline);
                 normal_blocks.push(normal);
-                if dropline.is_some() {
-                    dropline_blocks.push(drop_bb.unwrap());
+                if let Some(Dropline::Target(drop_bb)) = drop_bb {
+                    dropline_blocks.push(drop_bb);
                 }
             } else {
                 have_otherwise = true;
@@ -1148,16 +1192,16 @@ where
             if let Unwind::To(unwind) = unwind {
                 unwind_blocks.push(unwind);
             }
-            if let Some(dropline) = dropline {
+            if let Some(Dropline::Target(dropline)) = dropline {
                 dropline_blocks.push(dropline);
             }
         } else {
-            normal_blocks.push(self.drop_block(succ, unwind));
+            normal_blocks.push(self.drop_block(succ, unwind, dropline));
             if let Unwind::To(unwind) = unwind {
-                unwind_blocks.push(self.drop_block(unwind, Unwind::InCleanup));
+                unwind_blocks.push(self.drop_block(unwind, Unwind::InCleanup, None));
             }
-            if let Some(dropline) = dropline {
-                dropline_blocks.push(self.drop_block(dropline, unwind));
+            if let Some(Dropline::Target(dropline)) = dropline {
+                dropline_blocks.push(self.drop_block(dropline, unwind, Some(Dropline::InDropline)));
             }
         }
 
@@ -1167,7 +1211,7 @@ where
                 self.adt_switch_block(adt, unwind_blocks, &values, unwind, Unwind::InCleanup)
             }),
             dropline.map(|dropline| {
-                self.adt_switch_block(adt, dropline_blocks, &values, dropline, unwind)
+                dropline.map(|bb| self.adt_switch_block(adt, dropline_blocks, &values, bb, unwind))
             }),
         )
     }
@@ -1244,11 +1288,11 @@ where
         &mut self,
         succ: BasicBlock,
         unwind: Unwind,
-        dropline: Option<BasicBlock>,
+        dropline: Option<Dropline>,
     ) -> BasicBlock {
         let ty = self.place_ty(self.place);
-        if !unwind.is_cleanup() && self.check_if_can_async_drop(ty, true) {
-            self.build_async_drop(self.place, ty, succ, unwind, dropline, true)
+        if !unwind.is_cleanup() && self.check_if_can_async_drop(ty, dropline, true) {
+            self.build_async_drop(self.place, ty, succ, unwind, dropline.unwrap(), true)
         } else {
             self.destructor_call_block_sync(succ, unwind)
         }
@@ -1272,7 +1316,7 @@ where
         len: Local,
         ety: Ty<'tcx>,
         unwind: Unwind,
-        dropline: Option<BasicBlock>,
+        dropline: Option<Dropline>,
     ) -> BasicBlock {
         let copy = |place: Place<'tcx>| Operand::Copy(place);
         let move_ = |place: Place<'tcx>| Operand::Move(place);
@@ -1309,9 +1353,9 @@ where
         );
 
         let place = tcx.mk_place_deref(ptr);
-        if !unwind.is_cleanup() && self.check_if_can_async_drop(ety, false) {
+        if !unwind.is_cleanup() && self.check_if_can_async_drop(ety, dropline, false) {
             let async_drop_bb =
-                self.build_async_drop(place, ety, loop_block, unwind, dropline, false);
+                self.build_async_drop(place, ety, loop_block, unwind, dropline.unwrap(), false);
             self.elaborator
                 .patch()
                 .patch_terminator(drop_block, TerminatorKind::goto(async_drop_bb));
@@ -1443,8 +1487,9 @@ where
             .unwind
             .map(|unwind| self.drop_loop(unwind, cur, len, ety, Unwind::InCleanup, None));
 
-        let dropline =
-            self.dropline.map(|dropline| self.drop_loop(dropline, cur, len, ety, unwind, None));
+        let dropline = self.dropline.map(|dropline| {
+            dropline.map(|bb| self.drop_loop(bb, cur, len, ety, unwind, Some(Dropline::InDropline)))
+        });
 
         let loop_block = self.drop_loop(self.succ, cur, len, ety, unwind, dropline);
 
@@ -1524,7 +1569,7 @@ where
 
     #[instrument(level = "debug", skip(self), ret)]
     fn complete_drop(&mut self, succ: BasicBlock, unwind: Unwind) -> BasicBlock {
-        let drop_block = self.drop_block(succ, unwind);
+        let drop_block = self.drop_block(succ, unwind, self.dropline);
         self.drop_flag_test_block(drop_block, succ, unwind)
     }
 
@@ -1567,17 +1612,22 @@ where
                 target: self.succ,
                 unwind: self.unwind.into_action(),
                 replace: false,
-                drop: self.dropline,
+                drop: self.dropline.and_then(Dropline::as_target),
             },
         );
         self.elaborate_drop(blk);
         blk
     }
 
-    fn drop_block(&mut self, target: BasicBlock, unwind: Unwind) -> BasicBlock {
+    fn drop_block(
+        &mut self,
+        target: BasicBlock,
+        unwind: Unwind,
+        dropline: Option<Dropline>,
+    ) -> BasicBlock {
         let drop_ty = self.place_ty(self.place);
-        if !unwind.is_cleanup() && self.check_if_can_async_drop(drop_ty, false) {
-            self.build_async_drop(self.place, drop_ty, self.succ, unwind, self.dropline, false)
+        if !unwind.is_cleanup() && self.check_if_can_async_drop(drop_ty, dropline, false) {
+            self.build_async_drop(self.place, drop_ty, target, unwind, dropline.unwrap(), false)
         } else {
             self.new_block(
                 unwind,

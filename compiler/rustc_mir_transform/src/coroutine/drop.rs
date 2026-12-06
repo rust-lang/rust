@@ -18,32 +18,35 @@ impl<'tcx> MutVisitor<'tcx> for FixReturnPendingVisitor<'tcx> {
         rvalue: &mut Rvalue<'tcx>,
         _location: Location,
     ) {
-        if place.local != RETURN_PLACE {
+        if place.as_local() != Some(RETURN_PLACE) {
             return;
         }
 
+        let poll_def_id = self.tcx.lang_items().poll();
         // Converting `_0 = Poll::<Rv>::Pending` to `_0 = Poll::<()>::Pending`
-        if let Rvalue::Aggregate(kind, _) = rvalue
-            && let AggregateKind::Adt(_, _, ref mut args, _, _) = **kind
+        if let Rvalue::Aggregate(kind, operands) = rvalue
+            && let AggregateKind::Adt(def_id, variant_idx, ref mut args, _, _) = **kind
+            && Some(def_id) == poll_def_id
+            && variant_idx == VariantIdx::from_u32(1)
         {
+            debug_assert!(operands.is_empty());
             *args = self.tcx.mk_args(&[self.tcx.types.unit.into()]);
-        } else if let Rvalue::Use(Operand::Constant(constant), _) = rvalue {
-            if let Some(async_gen_pending_def_id) = self.tcx.lang_items().async_gen_pending()
-                && let Const::Unevaluated(unevaluated, _) = constant.const_
-                && unevaluated.def == async_gen_pending_def_id
-            {
-                let poll_def_id = self.tcx.lang_items().poll().unwrap();
-                *rvalue = Rvalue::Aggregate(
-                    Box::new(AggregateKind::Adt(
-                        poll_def_id,
-                        VariantIdx::from_u32(1),
-                        self.tcx.mk_args(&[self.tcx.types.unit.into()]),
-                        None,
-                        None,
-                    )),
-                    IndexVec::new(),
-                );
-            }
+        } else if let Rvalue::Use(Operand::Constant(constant), _) = rvalue
+            && let Some(async_gen_pending_def_id) = self.tcx.lang_items().async_gen_pending()
+            && let Const::Unevaluated(unevaluated, _) = constant.const_
+            && unevaluated.def == async_gen_pending_def_id
+        {
+            let poll_def_id = poll_def_id.unwrap();
+            *rvalue = Rvalue::Aggregate(
+                Box::new(AggregateKind::Adt(
+                    poll_def_id,
+                    VariantIdx::from_u32(1),
+                    self.tcx.mk_args(&[self.tcx.types.unit.into()]),
+                    None,
+                    None,
+                )),
+                IndexVec::new(),
+            );
         }
     }
 }
@@ -83,7 +86,7 @@ pub(super) fn has_async_drops<'tcx>(body: &mut Body<'tcx>) -> bool {
 
 #[tracing::instrument(level = "trace", skip(tcx, body))]
 pub(super) fn elaborate_coroutine_drops<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
-    use crate::elaborate_drop::{Unwind, elaborate_drop};
+    use crate::elaborate_drop::{Dropline, Unwind, elaborate_drop};
     use crate::patch::MirPatch;
     use crate::shim::DropShimElaborator;
 
@@ -138,7 +141,7 @@ pub(super) fn elaborate_coroutine_drops<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body
             target,
             unwind,
             block,
-            dropline,
+            dropline.map(Dropline::Target),
         );
     }
     elaborator.patch.apply(body);

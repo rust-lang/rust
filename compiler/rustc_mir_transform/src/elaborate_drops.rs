@@ -15,7 +15,9 @@ use rustc_span::Span;
 use tracing::{debug, instrument};
 
 use crate::PassPolicy;
-use crate::elaborate_drop::{DropElaborator, DropFlagMode, DropStyle, Unwind, elaborate_drop};
+use crate::elaborate_drop::{
+    DropElaborator, DropFlagMode, DropStyle, Dropline, Unwind, elaborate_drop,
+};
 use crate::patch::MirPatch;
 
 /// During MIR building, Drop terminators are inserted in every place where a drop may occur.
@@ -116,6 +118,43 @@ fn compute_dead_unwinds<'a, 'tcx>(
     }
 
     dead_unwinds
+}
+
+/// Records non-cleanup blocks reachable from `Yield { drop: Some(..), .. }` or
+/// `Drop { drop: Some(..), .. }` terminators (the coroutine async-drop path).
+fn compute_dropline_blocks(body: &Body<'_>) -> Option<DenseBitSet<BasicBlock>> {
+    if !body.coroutine.as_ref().is_some_and(|c| c.coroutine_kind.is_async_desugaring()) {
+        return None;
+    }
+
+    let mut dropline_blocks = DenseBitSet::new_empty(body.basic_blocks.len());
+    let mut worklist = Vec::new();
+
+    for data in body.basic_blocks.iter() {
+        if data.is_cleanup {
+            continue;
+        }
+        let drop = match data.terminator.kind {
+            TerminatorKind::Yield { drop, .. } | TerminatorKind::Drop { drop, .. } => drop,
+            _ => continue,
+        };
+        if let Some(target) = drop
+            && !body.basic_blocks[target].is_cleanup
+            && dropline_blocks.insert(target)
+        {
+            worklist.push(target);
+        }
+    }
+
+    while let Some(bb) = worklist.pop() {
+        for succ in body.basic_blocks[bb].terminator.successors() {
+            if !body.basic_blocks[succ].is_cleanup && dropline_blocks.insert(succ) {
+                worklist.push(succ);
+            }
+        }
+    }
+
+    Some(dropline_blocks)
 }
 
 struct InitializationData<'a, 'tcx> {
@@ -334,6 +373,8 @@ impl<'a, 'tcx> ElaborateDropsCtxt<'a, 'tcx> {
     }
 
     fn elaborate_drops(&mut self) {
+        let dropline_blocks = compute_dropline_blocks(self.body);
+
         // This function should mirror what `collect_drop_flags` does.
         for (bb, data) in self.body.basic_blocks.iter_enumerated() {
             let terminator = &data.terminator;
@@ -373,6 +414,20 @@ impl<'a, 'tcx> ElaborateDropsCtxt<'a, 'tcx> {
                             Unwind::To(self.patch.terminate_block(reason))
                         }
                     };
+                    let dropline = if data.is_cleanup {
+                        None
+                    } else {
+                        match drop {
+                            Some(target) => Some(Dropline::Target(target)),
+                            None if dropline_blocks
+                                .as_ref()
+                                .is_some_and(|set| set.contains(bb)) =>
+                            {
+                                Some(Dropline::InDropline)
+                            }
+                            None => None,
+                        }
+                    };
                     self.init_data.seek_before(self.body.terminator_loc(bb));
                     elaborate_drop(
                         self,
@@ -382,7 +437,7 @@ impl<'a, 'tcx> ElaborateDropsCtxt<'a, 'tcx> {
                         target,
                         unwind,
                         bb,
-                        drop,
+                        dropline,
                     )
                 }
                 LookupResult::Parent(None) => {}

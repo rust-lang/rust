@@ -10,6 +10,7 @@ use rustc_middle::ty::{self, EarlyBinder, Ty, TyCtxt, TypeVisitableExt};
 
 use super::*;
 use crate::deref_separator::deref_finder;
+use crate::elaborate_drop::Dropline;
 use crate::patch::MirPatch;
 
 const SELF_ARG: Local = Local::arg(0);
@@ -152,7 +153,7 @@ pub(super) fn build_async_drop_shim<'tcx>(
                 return_block,
                 Unwind::To(resume_block),
                 START_BLOCK,
-                dropline,
+                dropline.map(Dropline::Target),
             );
             elaborator.patch
         };
