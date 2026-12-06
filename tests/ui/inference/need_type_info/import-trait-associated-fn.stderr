@@ -2,49 +2,75 @@ error[E0283]: type annotations needed
   --> $DIR/import-trait-associated-fn.rs:61:13
    |
 LL |     let _ = foo();
-   |             ^^^^^ cannot infer type
+   |             ^^^
    |
    = note: the type must implement `GenericTrait<_>`
+help: try using a fully qualified path to specify the expected types
+   |
+LL |     let _ = <_ as GenericTrait<_>>::foo();
+   |             ++++++++++++++++++++++++
 
 error[E0283]: type annotations needed
   --> $DIR/import-trait-associated-fn.rs:66:13
    |
 LL |     let _ = bar();
-   |             ^^^^^ cannot infer type
+   |             ^^^
    |
    = note: the type must implement `GenericTrait<_>`
+help: try using a fully qualified path to specify the expected types
+   |
+LL -     let _ = bar();
+LL +     let _ = <_ as GenericTrait<_>>::foo();
+   |
 
 error[E0283]: type annotations needed
   --> $DIR/import-trait-associated-fn.rs:71:13
    |
 LL |     let _ = baz::<i32>();
-   |             ^^^^^^^^^^^^ cannot infer type
+   |             ^^^^^^^^^^
    |
    = note: the type must implement `GenericTrait<_>`
+help: try using a fully qualified path to specify the expected types
+   |
+LL |     let _ = <_ as GenericTrait<_>>::baz::<i32>();
+   |             ++++++++++++++++++++++++
 
 error[E0283]: type annotations needed
   --> $DIR/import-trait-associated-fn.rs:76:13
    |
 LL |     let _ = with_args(1, 2);
-   |             ^^^^^^^^^^^^^^^ cannot infer type
+   |             ^^^^^^^^^
    |
    = note: the type must implement `GenericTrait<_>`
+help: try using a fully qualified path to specify the expected types
+   |
+LL |     let _ = <_ as GenericTrait<_>>::with_args(1, 2);
+   |             ++++++++++++++++++++++++
 
 error[E0283]: type annotations needed
   --> $DIR/import-trait-associated-fn.rs:81:13
    |
 LL |     let _ = m::foo();
-   |             ^^^^^^^^ cannot infer type
+   |             ^^^^^^
    |
    = note: the type must implement `GenericTrait<_>`
+help: try using a fully qualified path to specify the expected types
+   |
+LL -     let _ = m::foo();
+LL +     let _ = <_ as GenericTrait<_>>::foo();
+   |
 
 error[E0283]: type annotations needed
   --> $DIR/import-trait-associated-fn.rs:86:13
    |
 LL |     let _ = non_generic();
-   |             ^^^^^^^^^^^^^ cannot infer type
+   |             ^^^^^^^^^^^
    |
    = note: the type must implement `NonGeneric`
+help: try using a fully qualified path to specify the expected types
+   |
+LL |     let _ = <_ as NonGeneric>::non_generic();
+   |             +++++++++++++++++++
 
 error[E0283]: type annotations needed
   --> $DIR/import-trait-associated-fn.rs:91:9
@@ -77,12 +103,10 @@ LL |     let _ = generic_method::</* Type */>(&SingleImpl);
    |                           ++++++++++++++
 
 error[E0283]: type annotations needed
-  --> $DIR/import-trait-associated-fn.rs:101:23
+  --> $DIR/import-trait-associated-fn.rs:101:13
    |
 LL |     let _ = ambiguous(&MultiImpl);
-   |             --------- ^^^^^^^^^^ cannot infer type for type parameter `T` declared on the trait `Ambiguous`
-   |             |
-   |             required by a bound introduced by this call
+   |             ^^^^^^^^^ ---------- type must be known at this point
    |
 note: multiple `impl`s satisfying `MultiImpl: Ambiguous<_>` found
   --> $DIR/import-trait-associated-fn.rs:43:1
@@ -92,14 +116,22 @@ LL | impl Ambiguous<i32> for MultiImpl {
 ...
 LL | impl Ambiguous<u32> for MultiImpl {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: try using a fully qualified path to specify the expected types
+   |
+LL |     let _ = <MultiImpl as Ambiguous<_>>::ambiguous(&MultiImpl);
+   |             +++++++++++++++++++++++++++++
 
 error[E0283]: type annotations needed
   --> $DIR/import-trait-associated-fn.rs:106:13
    |
 LL |     let _ = with_trait_param(1i32);
-   |             ^^^^^^^^^^^^^^^^^^^^^^ cannot infer type
+   |             ^^^^^^^^^^^^^^^^
    |
    = note: the type must implement `GenericTrait<i32>`
+help: try using a fully qualified path to specify the expected types
+   |
+LL |     let _ = <_ as GenericTrait<i32>>::with_trait_param(1i32);
+   |             ++++++++++++++++++++++++++
 
 error[E0283]: type annotations needed
   --> $DIR/import-trait-associated-fn.rs:111:13
@@ -113,9 +145,13 @@ error[E0283]: type annotations needed
   --> $DIR/import-trait-associated-fn.rs:118:17
    |
 LL |     take_fn_ptr(foo);
-   |                 ^^^ cannot infer type
+   |                 ^^^
    |
    = note: the type must implement `GenericTrait<_>`
+help: try using a fully qualified path to specify the expected types
+   |
+LL |     take_fn_ptr(<_ as GenericTrait<_>>::foo);
+   |                 ++++++++++++++++++++++++
 
 error: aborting due to 12 previous errors
 

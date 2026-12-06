@@ -332,12 +332,11 @@ pub(crate) enum SourceKindSubdiag<'a> {
         applicability = "has-placeholders"
     )]
     FullyQualified {
-        #[suggestion_part(code = "{def_path}({adjustment}")]
+        #[suggestion_part(code = "{span_lo_code}")]
         span_lo: Span,
         #[suggestion_part(code = "{successor_pos}")]
-        span_hi: Span,
-        def_path: String,
-        adjustment: &'a str,
+        span_hi: Option<Span>,
+        span_lo_code: String,
         successor_pos: &'a str,
     },
     #[multipart_suggestion(
@@ -363,10 +362,18 @@ impl<'a> SourceKindSubdiag<'a> {
     ) -> Self {
         Self::FullyQualified {
             span_lo: span.shrink_to_lo(),
-            span_hi: span.shrink_to_hi().with_hi(successor.1),
-            def_path,
-            adjustment,
+            span_hi: Some(span.shrink_to_hi().with_hi(successor.1)),
+            span_lo_code: format!("{def_path}({adjustment}"),
             successor_pos: successor.0,
+        }
+    }
+
+    pub(crate) fn new_fully_qualified_path(span: Span, def_path: String) -> Self {
+        Self::FullyQualified {
+            span_lo: span,
+            span_hi: None,
+            span_lo_code: def_path,
+            successor_pos: "",
         }
     }
 
