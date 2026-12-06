@@ -2219,6 +2219,41 @@ pub fn test_compare() {
         ends_with: false,
         relative_from: None
         );
+
+        tc!(r"\\?\UNC\server\share\dir1\dir2", r"\\?\UNC\server\share",
+        eq: false,
+        starts_with: true,
+        ends_with: false,
+        relative_from: Some(r"dir1\dir2")
+        );
+
+        tc!(r"\\?\UNC\server\share\dir1\dir2", r"\\?\UNC\server\share\",
+        eq: false,
+        starts_with: true,
+        ends_with: false,
+        relative_from: Some(r"dir1\dir2")
+        );
+
+        tc!(r"\\?\UNC\server\share\", r"\\?\UNC\server\share",
+        eq: false,
+        starts_with: true,
+        ends_with: false,
+        relative_from: Some("")
+        );
+
+        tc!(r"\\?\UNC\server\share", r"\\?\UNC\server\share",
+        eq: true,
+        starts_with: true,
+        ends_with: true,
+        relative_from: Some("")
+        );
+
+        tc!(r"\\?\UNC\server\share\dir1\dir2", "",
+        eq: false,
+        starts_with: true,
+        ends_with: true,
+        relative_from: Some(r"\\?\UNC\server\share\dir1\dir2")
+        );
     }
 }
 
