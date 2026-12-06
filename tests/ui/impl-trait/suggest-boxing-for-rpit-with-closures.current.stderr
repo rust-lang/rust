@@ -1,0 +1,84 @@
+error[E0308]: `if` and `else` have incompatible types
+  --> $DIR/suggest-boxing-for-rpit-with-closures.rs:14:9
+   |
+LL | /     if even {
+LL | |         (0..=max).filter(|n| n % 2 == 0)
+   | |         --------------------------------
+   | |         |                |
+   | |         |                the expected closure
+   | |         expected because of this
+LL | |     } else {
+LL | |         (0..=max).filter(|n| n % 2 != 0)
+   | |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected closure, found a different closure
+LL | |
+LL | |     }
+   | |_____- `if` and `else` have incompatible types
+   |
+   = note: expected struct `Filter<_, {closure@$DIR/suggest-boxing-for-rpit-with-closures.rs:12:26: 12:29}>`
+              found struct `Filter<_, {closure@$DIR/suggest-boxing-for-rpit-with-closures.rs:14:26: 14:29}>`
+   = note: no two closures, even if identical, have the same type
+   = help: consider boxing your closure and/or using it as a trait object
+help: you could change the return type to be a boxed trait object
+   |
+LL - fn numbers_if(even: bool, max: i32) -> impl Iterator<Item = i32> {
+LL + fn numbers_if(even: bool, max: i32) -> Box<dyn Iterator<Item = i32>> {
+   |
+help: if you change the return type to expect trait objects, box the returned expressions
+   |
+LL ~         Box::new((0..=max).filter(|n| n % 2 == 0))
+LL |     } else {
+LL ~         Box::new((0..=max).filter(|n| n % 2 != 0))
+   |
+
+error[E0308]: `match` arms have incompatible types
+  --> $DIR/suggest-boxing-for-rpit-with-closures.rs:22:14
+   |
+LL | /     match kind {
+LL | |         0 => (0..=max).filter(|n| n % 2 == 0),
+   | |              --------------------------------
+   | |              |                |
+   | |              |                the expected closure
+   | |              this is found to be of type `Filter<std::ops::RangeInclusive<i32>, {closure@$DIR/suggest-boxing-for-rpit-with-closures.rs:21:31: 21:34}>`
+LL | |         _ => (0..=max).filter(|n| n % 2 != 0),
+   | |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected closure, found a different closure
+LL | |
+LL | |     }
+   | |_____- `match` arms have incompatible types
+   |
+   = note: expected struct `Filter<_, {closure@$DIR/suggest-boxing-for-rpit-with-closures.rs:21:31: 21:34}>`
+              found struct `Filter<_, {closure@$DIR/suggest-boxing-for-rpit-with-closures.rs:22:31: 22:34}>`
+   = note: no two closures, even if identical, have the same type
+   = help: consider boxing your closure and/or using it as a trait object
+help: you could change the return type to be a boxed trait object
+   |
+LL - fn numbers_match(kind: u8, max: i32) -> impl Iterator<Item = i32> {
+LL + fn numbers_match(kind: u8, max: i32) -> Box<dyn Iterator<Item = i32>> {
+   |
+help: if you change the return type to expect trait objects, box the returned expressions
+   |
+LL ~         0 => Box::new((0..=max).filter(|n| n % 2 == 0)),
+LL ~         _ => Box::new((0..=max).filter(|n| n % 2 != 0)),
+   |
+
+error[E0308]: `if` and `else` have incompatible types
+  --> $DIR/suggest-boxing-for-rpit-with-closures.rs:31:9
+   |
+LL | /     if even {
+LL | |         (0..=max).filter(|n| n % 2 == 0)
+   | |         --------------------------------
+   | |         |                |
+   | |         |                the expected closure
+   | |         expected because of this
+LL | |     } else {
+LL | |         (0..=max).map(|n| n as u32)
+   | |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Filter<_, {closure@...}>`, found `Map<RangeInclusive<i32>, {closure@...}>`
+LL | |
+LL | |     }
+   | |_____- `if` and `else` have incompatible types
+   |
+   = note: expected struct `Filter<std::ops::RangeInclusive<i32>, {closure@$DIR/suggest-boxing-for-rpit-with-closures.rs:29:26: 29:29}>`
+              found struct `Map<std::ops::RangeInclusive<i32>, {closure@$DIR/suggest-boxing-for-rpit-with-closures.rs:31:23: 31:26}>`
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0308`.
