@@ -2893,11 +2893,19 @@ impl DirEntry {
     ///
     /// # Platform-specific behavior
     ///
-    /// On Windows this function is cheap to call (no extra system calls
-    /// needed), but on Unix platforms this function is the equivalent of
-    /// calling `symlink_metadata` on the path. In that case, if the file has been renamed or
+    /// On Windows this function is cheap to call because it returns the
+    /// metadata cached during directory enumeration (no extra system calls
+    /// needed). As a result, the returned metadata may already be stale when
+    /// the directory is read or become stale if the file is modified or
+    /// removed afterward; use [`fs::symlink_metadata`] on
+    /// [`self.path()`](DirEntry::path) to query the filesystem again.
+    ///
+    /// On Unix platforms this function is the equivalent of calling
+    /// [`fs::symlink_metadata`] on the path. In that case, if the file has been renamed or
     /// replaced since the `DirEntry` was created, this can fail or return the metadata of a
     /// different file!
+    ///
+    /// [`fs::symlink_metadata`]: symlink_metadata
     ///
     /// # Examples
     ///
