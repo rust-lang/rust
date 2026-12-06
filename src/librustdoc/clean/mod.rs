@@ -431,9 +431,15 @@ fn clean_where_predicate<'tcx>(
                 .iter()
                 .map(|param| clean_generic_param(cx, None, param))
                 .collect();
+            let bounds: Vec<GenericBound> =
+                wbp.bounds.iter().filter_map(|x| clean_generic_bound(x, cx)).collect();
+            if bounds.is_empty() && !wbp.bounds.is_empty() {
+                // Hide where-clause when there is only a `[const] Destruct` bound (e.g. core::mem::drop)
+                return None;
+            }
             WherePredicate::BoundPredicate {
                 ty: clean_ty(wbp.bounded_ty, cx),
-                bounds: wbp.bounds.iter().filter_map(|x| clean_generic_bound(x, cx)).collect(),
+                bounds,
                 bound_params,
             }
         }
