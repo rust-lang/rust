@@ -541,11 +541,10 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     mir::CastKind::PointerCoercion(PointerCoercion::ClosureFnPointer(_), _) => {
                         match *operand.layout.ty.kind() {
                             ty::Closure(def_id, args) => {
-                                let instance = Instance::resolve_closure(
+                                let instance = Instance::resolve_closure_for_fn_ptr(
                                     bx.cx().tcx(),
                                     def_id,
                                     args,
-                                    ty::ClosureKind::FnOnce,
                                 );
                                 OperandValue::Immediate(
                                     bx.cx().get_fn_addr(

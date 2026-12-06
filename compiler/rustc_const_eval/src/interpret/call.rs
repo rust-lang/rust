@@ -7,6 +7,7 @@ use std::borrow::Cow;
 use either::{Left, Right};
 use rustc_abi::{self as abi, ExternAbi, FieldIdx, Integer, VariantIdx};
 use rustc_attr_ir::find_attr;
+use rustc_attr_ir::lang_items::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mir;
 use rustc_middle::ty::layout::{IntegerExt, TyAndLayout};
@@ -554,13 +555,19 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // argument can be skipped (and that's the only kind of argument skipping we allow).
         let is_non_capturing_closure =
             (matches!(instance.def, ty::InstanceKind::Shim(ty::ShimKind::ClosureOnce { .. }))
+                || matches!(
+                    instance.def,
+                    ty::InstanceKind::Shim(ty::ShimKind::Reify(reify_def_id, _))
+                        if self.tcx.trait_of_assoc(reify_def_id).is_some_and(|trait_id| {
+                            self.tcx.is_lang_item(trait_id, LangItem::FnOnce)
+                        })
+                )
                 || self.tcx.is_closure_like(def_id))
-                && {
-                    let arg = &callee_fn_abi.args[0];
-                    matches!(arg.layout.ty.kind(), ty::Closure (_def, closure_args) if {
+                && callee_fn_abi.args.first().is_some_and(|arg| {
+                    matches!(arg.layout.ty.kind(), ty::Closure(_def, closure_args) if {
                         closure_args.as_closure().upvar_tys().is_empty()
                     })
-                };
+                });
 
         // In principle, we have two iterators: Where the arguments come from, and where
         // they go to.

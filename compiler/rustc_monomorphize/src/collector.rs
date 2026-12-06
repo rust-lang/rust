@@ -787,8 +787,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                 self.used_mentioned_items.insert(MentionedItem::Closure(source_ty));
                 let source_ty = self.monomorphize(source_ty);
                 if let ty::Closure(def_id, args) = *source_ty.kind() {
-                    let instance =
-                        Instance::resolve_closure(self.tcx, def_id, args, ty::ClosureKind::FnOnce);
+                    let instance = Instance::resolve_closure_for_fn_ptr(self.tcx, def_id, args);
                     if self.tcx.should_codegen_locally(instance) {
                         self.used_items.push(create_fn_mono_item(self.tcx, instance, span));
                     }
@@ -1455,8 +1454,7 @@ fn visit_mentioned_item<'tcx>(
         }
         MentionedItem::Closure(source_ty) => {
             if let ty::Closure(def_id, args) = *source_ty.kind() {
-                let instance =
-                    Instance::resolve_closure(tcx, def_id, args, ty::ClosureKind::FnOnce);
+                let instance = Instance::resolve_closure_for_fn_ptr(tcx, def_id, args);
                 if tcx.should_codegen_locally(instance) {
                     output.push(create_fn_mono_item(tcx, instance, span));
                 }

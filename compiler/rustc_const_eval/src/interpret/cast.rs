@@ -174,13 +174,9 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 match *src.layout.ty.kind() {
                     ty::Closure(def_id, args) => {
                         let instance = {
-                            let _trace = enter_trace_span!(M, resolve::resolve_closure, ?def_id);
-                            ty::Instance::resolve_closure(
-                                *self.tcx,
-                                def_id,
-                                args,
-                                ty::ClosureKind::FnOnce,
-                            )
+                            let _trace =
+                                enter_trace_span!(M, resolve::resolve_closure_for_fn_ptr, ?def_id);
+                            ty::Instance::resolve_closure_for_fn_ptr(*self.tcx, def_id, args)
                         };
                         let fn_ptr = self.fn_ptr(FnVal::Instance(instance));
                         self.write_pointer(fn_ptr, dest)?;

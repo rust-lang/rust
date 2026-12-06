@@ -805,12 +805,8 @@ fn codegen_stmt<'tcx>(fx: &mut FunctionCx<'_, '_, 'tcx>, cur_block: Block, stmt:
                     let operand = codegen_operand(fx, operand);
                     match *operand.layout().ty.kind() {
                         ty::Closure(def_id, args) => {
-                            let instance = Instance::resolve_closure(
-                                fx.tcx,
-                                def_id,
-                                args,
-                                ty::ClosureKind::FnOnce,
-                            );
+                            let instance =
+                                Instance::resolve_closure_for_fn_ptr(fx.tcx, def_id, args);
                             let func_ref = fx.get_function_ref(instance);
                             let func_addr = fx.bcx.ins().func_addr(fx.pointer_type, func_ref);
                             lval.write_cvalue(fx, CValue::by_val(func_addr, lval.layout()));

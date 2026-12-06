@@ -1,0 +1,30 @@
+warning: skipping const checks
+   |
+help: skipping check that does not even have a feature gate
+  --> $DIR/caller-location-closure-fnptr-rt-ctfe-equiv.rs:24:5
+   |
+LL |     unit_ptr();
+   |     ^^^^^^^^^^
+help: skipping check that does not even have a feature gate
+  --> $DIR/caller-location-closure-fnptr-rt-ctfe-equiv.rs:27:16
+   |
+LL |     let loc0 = zero_ptr();
+   |                ^^^^^^^^^^
+help: skipping check that does not even have a feature gate
+  --> $DIR/caller-location-closure-fnptr-rt-ctfe-equiv.rs:31:16
+   |
+LL |     let res1 = arg_ptr(41);
+   |                ^^^^^^^^^^^
+help: skipping check that does not even have a feature gate
+  --> $DIR/caller-location-closure-fnptr-rt-ctfe-equiv.rs:35:16
+   |
+LL |     let res2 = reified_ptr(closure, (40,));
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: skipping check that does not even have a feature gate
+  --> $DIR/caller-location-closure-fnptr-rt-ctfe-equiv.rs:43:16
+   |
+LL |     let res3 = once_ptr(once_closure, (12,));
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: 1 warning emitted
+

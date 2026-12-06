@@ -681,18 +681,31 @@ impl<'tcx> Instance<'tcx> {
         args: GenericArgs<'tcx>,
     ) -> Option<Instance<'tcx>> {
         debug!("resolve(def_id={:?}, args={:?})", def_id, args);
-        // Use either `resolve_closure` or `resolve_for_vtable`
+        // Use either `resolve_closure_for_fn_ptr` or `expect_resolve_for_vtable`
         assert!(!tcx.is_closure_like(def_id), "Called `resolve_for_fn_ptr` on closure: {def_id:?}");
         let reason = tcx.sess.is_sanitizer_kcfi_enabled().then_some(ReifyReason::FnPtr);
         Instance::try_resolve(tcx, typing_env, def_id, args).ok().flatten().map(|mut resolved| {
             match resolved.def {
-                InstanceKind::Item(def) if resolved.def.requires_caller_location(tcx) => {
-                    debug!(" => fn pointer created for function with #[track_caller]");
-                    resolved.def = InstanceKind::Shim(ShimKind::Reify(def, reason));
-                }
                 InstanceKind::Virtual(def_id, _) => {
                     debug!(" => fn pointer created for virtual call");
                     resolved.def = InstanceKind::Shim(ShimKind::Reify(def_id, reason));
+                }
+                _ if resolved.def.requires_caller_location(tcx) => {
+                    debug!(" => fn pointer created for function with #[track_caller]");
+                    if tcx.is_closure_like(resolved.def_id())
+                        || tcx.def_kind(resolved.def_id()) == DefKind::SyntheticCoroutineBody
+                    {
+                        // Reroute through a reify via the *unresolved* instance. The resolved one
+                        // can't be directly reified because it's closure-like or a synthetic
+                        // coroutine body. The reify can handle the unresolved instance.
+                        resolved = Instance {
+                            def: InstanceKind::Shim(ShimKind::Reify(def_id, reason)),
+                            args,
+                        };
+                    } else {
+                        resolved.def =
+                            InstanceKind::Shim(ShimKind::Reify(resolved.def_id(), reason));
+                    }
                 }
                 _ if tcx.sess.is_sanitizer_kcfi_enabled() => {
                     // Reify `::call`-like method implementations
@@ -818,6 +831,29 @@ impl<'tcx> Instance<'tcx> {
         }
     }
 
+    /// Resolves a non-capturing closure to an `Instance` suitable for a function pointer
+    /// (`PointerCoercion::ClosureFnPointer`).
+    ///
+    /// Unlike [`Instance::resolve_closure`], if the closure is annotated with `#[track_caller]`,
+    /// this wraps `FnOnce::call_once` in a [`ShimKind::Reify`] shim so the resulting function
+    /// pointer does not expect an implicit caller location argument in its ABI.
+    pub fn resolve_closure_for_fn_ptr(
+        tcx: TyCtxt<'tcx>,
+        def_id: DefId,
+        args: ty::GenericArgs<'tcx>,
+    ) -> Instance<'tcx> {
+        if tcx.codegen_fn_attrs(def_id).flags.contains(CodegenFnAttrFlags::TRACK_CALLER) {
+            let reason = tcx.sess.is_sanitizer_kcfi_enabled().then_some(ReifyReason::FnPtr);
+            let (call_once, reify_args) = fn_once_call_once_and_args(tcx, def_id, args);
+            Instance {
+                def: InstanceKind::Shim(ShimKind::Reify(call_once, reason)),
+                args: reify_args,
+            }
+        } else {
+            Instance::resolve_closure(tcx, def_id, args, ty::ClosureKind::FnOnce)
+        }
+    }
+
     pub fn resolve_drop_glue(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> ty::Instance<'tcx> {
         let def_id = tcx.require_lang_item(LangItem::DropGlue, DUMMY_SP);
         let args = tcx.mk_args(&[ty.into()]);
@@ -857,13 +893,7 @@ impl<'tcx> Instance<'tcx> {
         closure_did: DefId,
         args: ty::GenericArgs<'tcx>,
     ) -> Instance<'tcx> {
-        let fn_once = tcx.require_lang_item(LangItem::FnOnce, DUMMY_SP);
-        let call_once = tcx
-            .associated_items(fn_once)
-            .in_definition_order()
-            .find(|it| it.is_fn())
-            .unwrap()
-            .def_id;
+        let (call_once, args) = fn_once_call_once_and_args(tcx, closure_did, args);
         let track_caller =
             tcx.codegen_fn_attrs(closure_did).flags.contains(CodegenFnAttrFlags::TRACK_CALLER);
         let def = ty::InstanceKind::Shim(ShimKind::ClosureOnce {
@@ -872,13 +902,6 @@ impl<'tcx> Instance<'tcx> {
             track_caller,
         });
 
-        let self_ty = Ty::new_closure(tcx, closure_did, args);
-
-        let tupled_inputs_ty = args.as_closure().sig().map_bound(|sig| sig.inputs()[0]);
-        let tupled_inputs_ty = tcx.instantiate_bound_regions_with_erased(tupled_inputs_ty);
-        let args = tcx.mk_args_trait(self_ty, [tupled_inputs_ty.into()]);
-
-        debug!(?self_ty, args=?tupled_inputs_ty.tuple_fields());
         Instance { def, args }
     }
 
@@ -1043,4 +1066,21 @@ fn needs_fn_once_adapter_shim(
         }
         (ty::ClosureKind::FnMut | ty::ClosureKind::FnOnce, _) => Err(()),
     }
+}
+
+fn fn_once_call_once_and_args<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    closure_did: DefId,
+    args: ty::GenericArgs<'tcx>,
+) -> (DefId, ty::GenericArgs<'tcx>) {
+    let fn_once = tcx.require_lang_item(LangItem::FnOnce, DUMMY_SP);
+    let call_once =
+        tcx.associated_items(fn_once).in_definition_order().find(|it| it.is_fn()).unwrap().def_id;
+
+    let self_ty = Ty::new_closure(tcx, closure_did, args);
+    let tupled_inputs_ty = args.as_closure().sig().map_bound(|sig| sig.inputs()[0]);
+    let tupled_inputs_ty = tcx.instantiate_bound_regions_with_erased(tupled_inputs_ty);
+    let args = tcx.mk_args_trait(self_ty, [tupled_inputs_ty.into()]);
+
+    (call_once, args)
 }
