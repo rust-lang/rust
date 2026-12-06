@@ -61,6 +61,12 @@ unsafe extern "C" fn print_stack_trace(signum: libc::c_int) {
         signame
     };
 
+    // Just a stack trace is cryptic. Explain what we're doing.
+    // Print this before anything else in case something goes wrong later; it gives at least a hint
+    // of what went wrong.
+    // `libc::backtrace` is technically async-unsafe and we probably shouldn't be calling it in a signal handler, but ...
+    raw_errln!("error: rustc interrupted by {signame}, printing backtrace\n");
+
     let stack = unsafe {
         // Reserve data segment so we don't have to malloc in a signal handler, which might fail
         // in incredibly undesirable and unexpected ways due to e.g. the allocator deadlocking
@@ -72,9 +78,6 @@ unsafe extern "C" fn print_stack_trace(signum: libc::c_int) {
         }
         slice::from_raw_parts(&raw const STACK_TRACE as _, depth as _)
     };
-
-    // Just a stack trace is cryptic. Explain what we're doing.
-    raw_errln!("error: rustc interrupted by {signame}, printing backtrace\n");
 
     let mut written = 1;
     let mut consumed = 0;
