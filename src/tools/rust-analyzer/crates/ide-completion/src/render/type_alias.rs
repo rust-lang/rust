@@ -1,7 +1,7 @@
 //! Renderer for type aliases.
 
 use hir::{AsAssocItem, HirDisplay};
-use ide_db::SymbolKind;
+use ide_db::{SymbolKind, documentation::HasDocs};
 use syntax::{SmolStr, ToSmolStr};
 
 use crate::{item::CompletionItem, render::RenderContext};
@@ -46,7 +46,7 @@ fn render(
         name,
         ctx.completion.edition,
     );
-    item.set_documentation(ctx.docs(type_alias))
+    item.set_documentation(type_alias.docs(db))
         .set_deprecated(ctx.is_deprecated(type_alias, type_alias.as_assoc_item(db)))
         .detail(detail)
         .set_relevance(crate::CompletionRelevance {

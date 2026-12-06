@@ -114,7 +114,7 @@ fn build_completion<'db>(
         label,
         ctx.completion.edition,
     );
-    item.set_documentation(ctx.docs(def))
+    item.set_documentation(def.docs(ctx.db()))
         .set_deprecated(
             ctx.is_deprecated(def, None /* the two current `def` arguments to this function, `Struct` and `EnumVariant`, both can't be assoc items */),
         )

@@ -1,7 +1,7 @@
 //! Renderer for `const` fields.
 
 use hir::{AsAssocItem, HirDisplay};
-use ide_db::SymbolKind;
+use ide_db::{SymbolKind, documentation::HasDocs};
 use syntax::ToSmolStr;
 
 use crate::{item::CompletionItem, render::RenderContext};
@@ -23,7 +23,7 @@ fn render(ctx: RenderContext<'_, '_>, const_: hir::Const) -> Option<CompletionIt
 
     let mut item =
         CompletionItem::new(SymbolKind::Const, ctx.source_range(), name, ctx.completion.edition);
-    item.set_documentation(ctx.docs(const_))
+    item.set_documentation(const_.docs(db))
         .set_deprecated(ctx.is_deprecated(const_, const_.as_assoc_item(db)))
         .detail(detail)
         .const_value(Some(const_), db, ctx.completion.display_target)
