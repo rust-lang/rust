@@ -1,0 +1,122 @@
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:61:13
+   |
+LL |     let _ = foo();
+   |             ^^^^^ cannot infer type
+   |
+   = note: the type must implement `GenericTrait<_>`
+
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:66:13
+   |
+LL |     let _ = bar();
+   |             ^^^^^ cannot infer type
+   |
+   = note: the type must implement `GenericTrait<_>`
+
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:71:13
+   |
+LL |     let _ = baz::<i32>();
+   |             ^^^^^^^^^^^^ cannot infer type
+   |
+   = note: the type must implement `GenericTrait<_>`
+
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:76:13
+   |
+LL |     let _ = with_args(1, 2);
+   |             ^^^^^^^^^^^^^^^ cannot infer type
+   |
+   = note: the type must implement `GenericTrait<_>`
+
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:81:13
+   |
+LL |     let _ = m::foo();
+   |             ^^^^^^^^ cannot infer type
+   |
+   = note: the type must implement `GenericTrait<_>`
+
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:86:13
+   |
+LL |     let _ = non_generic();
+   |             ^^^^^^^^^^^^^ cannot infer type
+   |
+   = note: the type must implement `NonGeneric`
+
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:91:9
+   |
+LL |     let _x = make();
+   |         ^^   ------ type must be known at this point
+   |
+   = note: the type must implement `Make`
+help: consider giving `_x` an explicit type
+   |
+LL |     let _x: /* Type */ = make();
+   |           ++++++++++++
+
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:96:13
+   |
+LL |     let _ = generic_method(&SingleImpl);
+   |             ^^^^^^^^^^^^^^ cannot infer type of the type parameter `T` declared on the method `generic_method`
+   |
+   = note: the type must implement `Default`
+note: required by a bound in `GenericMethod::generic_method`
+  --> $DIR/import-trait-associated-fn.rs:29:26
+   |
+LL | trait GenericMethod {
+LL |     fn generic_method<T: Default>(&self) -> String;
+   |                          ^^^^^^^ required by this bound in `GenericMethod::generic_method`
+help: consider specifying a concrete type for the type parameter `T`
+   |
+LL |     let _ = generic_method::</* Type */>(&SingleImpl);
+   |                           ++++++++++++++
+
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:101:23
+   |
+LL |     let _ = ambiguous(&MultiImpl);
+   |             --------- ^^^^^^^^^^ cannot infer type for type parameter `T` declared on the trait `Ambiguous`
+   |             |
+   |             required by a bound introduced by this call
+   |
+note: multiple `impl`s satisfying `MultiImpl: Ambiguous<_>` found
+  --> $DIR/import-trait-associated-fn.rs:43:1
+   |
+LL | impl Ambiguous<i32> for MultiImpl {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+LL | impl Ambiguous<u32> for MultiImpl {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:106:13
+   |
+LL |     let _ = with_trait_param(1i32);
+   |             ^^^^^^^^^^^^^^^^^^^^^^ cannot infer type
+   |
+   = note: the type must implement `GenericTrait<i32>`
+
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:111:13
+   |
+LL |     let _ = with_impl_trait(1);
+   |             ^^^^^^^^^^^^^^^^^^ cannot infer type
+   |
+   = note: the type must implement `WithImplTrait`
+
+error[E0283]: type annotations needed
+  --> $DIR/import-trait-associated-fn.rs:118:17
+   |
+LL |     take_fn_ptr(foo);
+   |                 ^^^ cannot infer type
+   |
+   = note: the type must implement `GenericTrait<_>`
+
+error: aborting due to 12 previous errors
+
+For more information about this error, try `rustc --explain E0283`.
