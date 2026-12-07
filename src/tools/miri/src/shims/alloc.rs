@@ -40,6 +40,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             | Arch::Xtensa => 8,
             Arch::X86_64
             | Arch::AArch64
+            | Arch::Alpha
             | Arch::Arm64EC
             | Arch::LoongArch64
             | Arch::Mips64
