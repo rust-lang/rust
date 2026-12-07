@@ -122,6 +122,8 @@ pub(crate) struct TestProps {
     pub(crate) dont_check_compiler_stdout: bool,
     // For UI tests, allows compiler to generate arbitrary output to stderr
     pub(crate) dont_check_compiler_stderr: bool,
+    /// For UI tests, ignore the explicit diagnostics expectations.
+    pub(crate) ignore_diagnostic_expectations: bool,
     // Don't force a --crate-type=dylib flag on the command line
     //
     // Set this for example if you have an auxiliary test file that contains
@@ -200,6 +202,8 @@ pub(crate) struct TestProps {
     pub(crate) filecheck_flags: Vec<String>,
     /// Don't automatically insert any `--check-cfg` args
     pub(crate) no_auto_check_cfg: bool,
+    /// Don't pass the preset lint level flags (`-A unused` and friends)
+    pub(crate) no_preset_lint_levels: bool,
     /// Build and use `minicore` as `core` stub for `no_core` tests in cross-compilation scenarios
     /// that don't otherwise want/need `-Z build-std`.
     pub(crate) add_minicore: bool,
@@ -260,6 +264,7 @@ mod directives {
     pub(crate) const LLVM_COV_FLAGS: &str = "llvm-cov-flags";
     pub(crate) const FILECHECK_FLAGS: &str = "filecheck-flags";
     pub(crate) const NO_AUTO_CHECK_CFG: &str = "no-auto-check-cfg";
+    pub(crate) const NO_PRESET_LINT_LEVELS: &str = "no-preset-lint-levels";
     pub(crate) const ADD_MINICORE: &str = "add-minicore";
     pub(crate) const MINICORE_COMPILE_FLAGS: &str = "minicore-compile-flags";
     pub(crate) const DISABLE_GDB_PRETTY_PRINTERS: &str = "disable-gdb-pretty-printers";
@@ -293,6 +298,7 @@ impl TestProps {
             check_run_results: false,
             dont_check_compiler_stdout: false,
             dont_check_compiler_stderr: false,
+            ignore_diagnostic_expectations: false,
             no_prefer_dynamic: false,
             pretty_mode: "normal".to_string(),
             pretty_compare_only: false,
@@ -317,6 +323,7 @@ impl TestProps {
             skip_filecheck: false,
             filecheck_flags: vec![],
             no_auto_check_cfg: false,
+            no_preset_lint_levels: false,
             add_minicore: false,
             minicore_compile_flags: vec![],
             dont_require_annotations: Default::default(),
@@ -350,6 +357,12 @@ impl TestProps {
         // UI tests default to `//@ check-fail` if unspecified.
         if config.mode == TestMode::Ui && props.pass_fail_mode.is_none() {
             props.pass_fail_mode = Some(PassFailMode::CheckFail);
+        }
+
+        if config.skip_output_checks(testfile, revision) {
+            props.dont_check_compiler_stderr = true;
+            props.dont_check_compiler_stdout = true;
+            props.ignore_diagnostic_expectations = true;
         }
 
         props

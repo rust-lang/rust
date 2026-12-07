@@ -1,6 +1,7 @@
 //@ignore-target: windows # No libc socket on Windows
 //@compile-flags: -Zmiri-disable-isolation
-//@run-native
+//@normalize-stderr-test: "address resolution failed: .*" -> "address resolution failed: $$MSG"
+//@run-native: ignore-output
 
 #[path = "../../utils/libc.rs"]
 mod libc_utils;
@@ -14,6 +15,7 @@ use libc_utils::*;
 
 fn main() {
     test_getaddrinfo_freeaddrinfo();
+    test_invalid();
 }
 
 /// Test doing address resolution using the `getaddrinfo` syscall.
@@ -87,5 +89,25 @@ fn test_getaddrinfo_freeaddrinfo() {
 
     unsafe {
         libc::freeaddrinfo(start.cast());
+    }
+}
+
+fn test_invalid() {
+    let node_c_str = c"this-is-not-a-valid-address";
+    let service_c_str = c"8080";
+
+    let mut hints: libc::addrinfo = unsafe { std::mem::zeroed() };
+    hints.ai_socktype = libc::SOCK_STREAM;
+    let mut res: *mut libc::addrinfo = ptr::null_mut();
+    let retval =
+        unsafe { libc::getaddrinfo(node_c_str.as_ptr(), service_c_str.as_ptr(), &hints, &mut res) };
+
+    // Miri returns a system error as we cannot configure out the actual error.
+    if cfg!(miri) {
+        assert_eq!(retval, libc::EAI_SYSTEM);
+        // Last error should be a generic protocol error.
+        assert_eq!(errno(), libc::EPROTO);
+    } else {
+        std::assert_matches!(retval, libc::EAI_NONAME | libc::EAI_AGAIN);
     }
 }

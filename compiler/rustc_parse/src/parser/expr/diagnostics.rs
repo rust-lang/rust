@@ -1,12 +1,12 @@
 use std::mem;
 
 use rustc_ast::util::parser::AssocOp;
-use rustc_ast::{BinOpKind, Expr, ExprKind, UnOp, token};
+use rustc_ast::{BinOpKind, Block, Expr, ExprKind, Path, QSelf, StmtKind, UnOp, token};
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, Diag, PResult};
 use rustc_span::{Span, Spanned, respan, sym};
 
-use crate::parser::{AttrWrapper, Parser, SeqSep, token_descr};
+use crate::parser::{AttrWrapper, Parser, Restrictions, SeqSep, token_descr};
 use crate::{diagnostics, exp};
 
 impl<'a> Parser<'a> {
@@ -21,15 +21,18 @@ impl<'a> Parser<'a> {
             add_parentheses: None,
         };
         // A block on the LHS might have been intended to be an expression instead.
-        if let Some(sp) = self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&lo) {
-            err.add_parentheses = Some(diagnostics::ExprParenthesesNeeded::surrounding(*sp));
+        if let Some((sp, op)) =
+            self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&lo)
+        {
+            err.add_parentheses =
+                Some(diagnostics::ExprParenthesesNeeded::surrounding(*sp, op.article(), op.name()));
         } else {
             err.remove_plus = Some(lo);
         }
-        self.dcx().emit_err(err);
 
         self.bump(); // `+`
-        self.parse_expr_prefix_common(lo).map(|(_, expr)| expr)
+        let _ = self.parse_expr_prefix_common(lo).map(|(_, expr)| expr).map_err(|err| err.emit());
+        Err(self.dcx().create_err(err))
     }
 
     pub(super) fn is_mistaken_alpha_logic_un_op(&self) -> bool {
@@ -114,10 +117,16 @@ impl<'a> Parser<'a> {
             // Instead of letting the stmt/pat parser emit a generic & rather confusing diagnostic,
             // let's emit a more targeted one, and continue parsing the expression.
 
+            let (an, op) = match op {
+                AssocOp::Binary(op) => (op.article(), op.name()),
+                AssocOp::Assign | AssocOp::AssignOp(_) => ("an", "assignment"),
+                AssocOp::Cast => ("a", "cast"),
+                AssocOp::Range(_) => ("a", "range"),
+            };
             self.dcx().emit_err(diagnostics::FoundExprWouldBeStmt {
                 span: self.token.span,
                 token: pprust::token_to_string(&self.token),
-                suggestion: diagnostics::ExprParenthesesNeeded::surrounding(lhs.span),
+                suggestion: diagnostics::ExprParenthesesNeeded::surrounding(lhs.span, an, op),
             });
             return true;
         }
@@ -130,12 +139,12 @@ impl<'a> Parser<'a> {
         // We've left out `BitAnd` because guessing its intent is hard. We can make suggestions
         // based on the assumption that double-refs are rarely intentional, and closures are
         // distinct enough that they don't get mixed up with their return value.
-        if let AssocOp::Binary(Add | And | BitOr | Mul | Or | Sub) = op {
+        if let AssocOp::Binary(binop @ (Add | And | BitOr | Mul | Or | Sub)) = op {
             let sp = self.psess.source_map().start_point(self.token.span);
             self.psess
                 .complete_stmt_exprs_before_bin_op_lookalike
                 .borrow_mut()
-                .insert(sp, lhs.span);
+                .insert(sp, (lhs.span, binop));
         }
 
         false
@@ -455,6 +464,85 @@ impl<'a> Parser<'a> {
             Err(err) => {
                 err.cancel();
                 Ok(())
+            }
+        }
+    }
+
+    /// Error for a struct literal appearing where struct literals aren't allowed, suggesting
+    /// parentheses around it: `if foo == Foo { x } {` -> `if foo == (Foo { x }) {`.
+    fn struct_literal_not_allowed_here_err(&self, path_span: Span, lit_span: Span) -> Diag<'a> {
+        self.dcx().create_err(diagnostics::StructLiteralNotAllowedHere {
+            span: lit_span,
+            sub: diagnostics::StructLiteralNotAllowedHereSugg {
+                left: path_span.shrink_to_lo(),
+                right: lit_span.shrink_to_hi(),
+            },
+        })
+    }
+
+    /// Recover from `if cond Path { field } { ... }` and the `while` equivalent, where `{ field }`
+    /// is a valid block, so the ambiguity can only be resolved by the `{` following the "body".
+    ///
+    /// The complementary half of this recovery covers the `Path { ident: … }` / `Path { ident, … }`
+    /// shapes, whose brace cannot start a block; see `recover_from_non_shorthand_struct_literal`.
+    pub(super) fn recover_from_shorthand_struct_literal(
+        &self,
+        head: &Expr,
+        body: &Block,
+    ) -> PResult<'a, ()> {
+        // In `if value == Foo { field } { ... }`, the parser initially treats `{ field }` as the
+        // `if` body. A following `{` suggests that `Foo { field }` was the intended condition and
+        // that the second block was meant to be the body.
+        if !self.may_recover()
+            || self.restrictions.contains(Restrictions::STMT_EXPR)
+            || self.token != token::OpenBrace
+        {
+            return Ok(());
+        }
+
+        let tail = match &head.kind {
+            ExprKind::Binary(_, _, rhs) => rhs.peel_parens_and_refs(),
+            _ => head.peel_parens_and_refs(),
+        };
+
+        if let ExprKind::Path(..) = tail.kind
+            && let [stmt] = body.stmts.as_slice()
+            && let StmtKind::Expr(field) = &stmt.kind
+            && let ExprKind::Path(None, field) = &field.kind
+            && field.is_single_argless_ident()
+        {
+            let span = tail.span.to(body.span);
+            return Err(self.struct_literal_not_allowed_here_err(tail.span, span));
+        }
+
+        Ok(())
+    }
+
+    /// Recover from `Path { ident: … }` / `Path { ident, … }` in a position that doesn't allow
+    /// struct literals, e.g. `match foo { bar:` or `if foo == Foo { x: 1 } {`. The brace cannot
+    /// start a block, so this needs no lookahead past the literal, unlike the shorthand
+    /// `Path { ident }` shape handled by `recover_from_shorthand_struct_literal`.
+    pub(super) fn recover_from_non_shorthand_struct_literal(
+        &mut self,
+        qself: &Option<Box<QSelf>>,
+        path: &Path,
+    ) -> Option<PResult<'a, Box<Expr>>> {
+        let snapshot = self.create_snapshot_for_diagnostic();
+        if let Err(err) = self.expect(exp!(OpenBrace)) {
+            return Some(Err(err));
+        }
+        match self.parse_expr_struct(qself.clone(), path.clone(), false) {
+            Ok(expr) => {
+                // This is a struct literal, but we don't accept them here.
+                self.struct_literal_not_allowed_here_err(path.span, expr.span).emit();
+                Some(Ok(expr))
+            }
+            Err(err) => {
+                // We couldn't parse a valid struct, rollback and let the parser emit an error
+                // elsewhere.
+                err.cancel();
+                self.restore_snapshot(snapshot);
+                None
             }
         }
     }

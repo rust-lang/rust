@@ -194,7 +194,7 @@ impl ReprOptions {
     #[inline]
     pub fn rust(&self) -> bool {
         // `linear` is currently just an internal flag we set on Box; that's still `repr(Rust)`.
-        !self.c() & !self.simd() & !self.scalable() & !self.transparent()
+        !self.c() & !self.simd() & !self.scalable() & !self.transparent() & self.int.is_none()
     }
 
     #[inline]
@@ -1289,6 +1289,18 @@ impl Integer {
             I32 => "u32",
             I64 => "u64",
             I128 => "u128",
+        }
+    }
+
+    #[cfg(feature = "nightly")]
+    pub fn int_ty_sym(self) -> Symbol {
+        use Integer::*;
+        match self {
+            I8 => sym::i8,
+            I16 => sym::i16,
+            I32 => sym::i32,
+            I64 => sym::i64,
+            I128 => sym::i128,
         }
     }
 

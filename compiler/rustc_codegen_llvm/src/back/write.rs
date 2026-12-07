@@ -1034,7 +1034,7 @@ pub(crate) fn codegen(
             }
         }
 
-        if config.emit_ir {
+        let llvm_ir = if config.emit_ir {
             let _timer =
                 prof.generic_activity_with_arg("LLVM_module_codegen_emit_ir", &*module.name);
             let out =
@@ -1075,7 +1075,11 @@ pub(crate) fn codegen(
             result
                 .into_result()
                 .unwrap_or_else(|()| llvm_err(dcx, LlvmError::WriteIr { path: &out }));
-        }
+
+            Some(out)
+        } else {
+            None
+        };
 
         // Lower llvm.type.checked.load into standard loads.
         //
@@ -1084,7 +1088,7 @@ pub(crate) fn codegen(
         // an rlib, or when passing --emit=asm) the checked loads are not supported.
         unsafe { llvm::LLVMRustRunFatLtoCleanup(llmod) };
 
-        if config.emit_asm {
+        let assembly = if config.emit_asm {
             let _timer =
                 prof.generic_activity_with_arg("LLVM_module_codegen_emit_asm", &*module.name);
             let path = cgcx.output_filenames.temp_path_for_cgu(OutputType::Assembly, &module.name);
@@ -1109,9 +1113,12 @@ pub(crate) fn codegen(
                 prof,
                 config.verify_llvm_ir,
             );
-        }
+            Some(path)
+        } else {
+            None
+        };
 
-        match config.emit_obj {
+        let (object, dwarf_object) = match config.emit_obj {
             EmitObj::ObjectCode(_) => {
                 let _timer =
                     prof.generic_activity_with_arg("LLVM_module_codegen_emit_obj", &*module.name);
@@ -1128,7 +1135,7 @@ pub(crate) fn codegen(
                     (_, SplitDwarfKind::Single) => None,
                     // Emit (a subset of the) DWARF into a separate dwarf object file in split
                     // mode.
-                    (_, SplitDwarfKind::Split) => Some(dwo_out.as_path()),
+                    (_, SplitDwarfKind::Split) => Some(dwo_out),
                 };
 
                 write_output_file(
@@ -1137,11 +1144,13 @@ pub(crate) fn codegen(
                     config.no_builtins,
                     llmod,
                     &obj_out,
-                    dwo_out,
+                    dwo_out.as_deref(),
                     llvm::FileType::ObjectFile,
                     prof,
                     config.verify_llvm_ir,
                 );
+
+                (Some(obj_out), dwo_out)
             }
 
             EmitObj::Bitcode => {
@@ -1154,34 +1163,26 @@ pub(crate) fn codegen(
                     debug!("removing_bitcode {:?}", bc_out);
                     ensure_removed(dcx, &bc_out);
                 }
+
+                (Some(obj_out), None)
             }
 
-            EmitObj::None => {}
-        }
+            EmitObj::None => (None, None),
+        };
 
         record_llvm_cgu_instructions_stats(prof, &module.name, llmod);
-    });
 
-    // `.dwo` files are only emitted if:
-    //
-    // - Object files are being emitted (i.e. bitcode only or metadata only compilations will not
-    //   produce dwarf objects, even if otherwise enabled)
-    // - Target supports Split DWARF
-    // - Split debuginfo is enabled
-    // - Split DWARF kind is `split` (i.e. debuginfo is split into `.dwo` files, not different
-    //   sections in the `.o` files).
-    let dwarf_object_emitted = matches!(config.emit_obj, EmitObj::ObjectCode(_))
-        && cgcx.target_can_use_split_dwarf
-        && cgcx.split_debuginfo != SplitDebuginfo::Off
-        && cgcx.split_dwarf_kind == SplitDwarfKind::Split;
-    module.into_compiled_module(
-        config.emit_obj != EmitObj::None,
-        dwarf_object_emitted,
-        config.emit_bc,
-        config.emit_asm,
-        config.emit_ir,
-        &cgcx.output_filenames,
-    )
+        CompiledModule {
+            name: module.name.clone(),
+            kind: module.kind,
+            object,
+            global_asm_object: None,
+            dwarf_object,
+            bytecode: config.emit_bc.then_some(bc_out),
+            assembly,
+            llvm_ir,
+        }
+    })
 }
 
 fn create_section_with_flags_asm(section_name: &str, section_flags: &str, data: &[u8]) -> Vec<u8> {

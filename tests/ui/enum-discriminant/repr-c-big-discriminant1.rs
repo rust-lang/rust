@@ -64,4 +64,11 @@ enum OkayEnum {
     O = 0xffffffff,
 }
 
+// Enums with explicit discriminant type are also okay.
+#[repr(C, u64)]
+enum E {
+    A(u8, u128) = 0x1_0000_0000,
+    B(u8),
+}
+
 fn main() {}

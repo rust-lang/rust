@@ -129,6 +129,9 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
                 Some(LangItem::FnAddrTrait) => {
                     self.assemble_candidates_for_fn_addr_trait(obligation, &mut candidates);
                 }
+                Some(LangItem::FnStaticTrait) => {
+                    self.assemble_candidates_for_fn_static_trait(obligation, &mut candidates);
+                }
                 Some(LangItem::BikeshedGuaranteedNoDrop) => {
                     self.assemble_candidates_for_bikeshed_guaranteed_no_drop_trait(
                         obligation,
@@ -1434,6 +1437,15 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
 
         match *self_ty.skip_binder().kind() {
             ty::FnDef(_, _) | ty::FnPtr(_, _) => candidates.vec.push(BuiltinCandidate),
+            ty::Closure(_, args) => {
+                let resolved_upvars =
+                    self.infcx.shallow_resolve(args.as_closure().tupled_upvars_ty());
+                if resolved_upvars.is_unit() {
+                    candidates.vec.push(BuiltinCandidate);
+                } else if resolved_upvars.is_ty_var() {
+                    candidates.ambiguous = true
+                }
+            }
             ty::Bool
             | ty::Char
             | ty::Int(_)
@@ -1449,7 +1461,6 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
             | ty::Ref(..)
             | ty::Placeholder(..)
             | ty::Dynamic(..)
-            | ty::Closure(..)
             | ty::CoroutineClosure(..)
             | ty::Coroutine(..)
             | ty::CoroutineWitness(..)
@@ -1471,6 +1482,31 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
             ty::Infer(ty::InferTy::TyVar(_) | ty::InferTy::FreshTy(_)) => {
                 candidates.ambiguous = true;
             }
+        }
+    }
+
+    fn assemble_candidates_for_fn_static_trait(
+        &mut self,
+        obligation: &PolyTraitObligation<'tcx>,
+        candidates: &mut SelectionCandidateSet<'tcx>,
+    ) {
+        let self_ty = self.infcx.deeply_resolve_ignoring_regions(obligation.self_ty());
+
+        match *self_ty.skip_binder().kind() {
+            ty::FnDef(_, _) => candidates.vec.push(BuiltinCandidate),
+            ty::Closure(_, args) => {
+                let resolved_upvars =
+                    self.infcx.shallow_resolve(args.as_closure().tupled_upvars_ty());
+                if resolved_upvars.is_unit() {
+                    candidates.vec.push(BuiltinCandidate);
+                } else if resolved_upvars.is_ty_var() {
+                    candidates.ambiguous = true
+                }
+            }
+            ty::Infer(ty::InferTy::TyVar(_) | ty::InferTy::FreshTy(_)) => {
+                candidates.ambiguous = true;
+            }
+            _ => {}
         }
     }
 
