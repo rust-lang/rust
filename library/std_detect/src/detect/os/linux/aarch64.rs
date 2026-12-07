@@ -1,6 +1,7 @@
 //! Run-time feature detection for Aarch64 on Linux.
 
 use super::auxvec;
+use super::auxvec::AuxVec;
 use crate::detect::{Feature, cache};
 
 /* Defined in <https://github.com/torvalds/linux/blob/master/arch/arm64/include/uapi/asm/hwcap.h> */
@@ -161,7 +162,7 @@ pub(crate) fn detect_features() -> cache::Initializer {
 ///
 /// The feature dependencies here come directly from LLVM's feature definitions:
 /// <https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64.td>
-fn auxv_cache(auxv: auxvec::AuxVec, is_exynos9810: bool) -> cache::Initializer {
+fn auxv_cache(auxv: AuxVec, is_exynos9810: bool) -> cache::Initializer {
     let mut value = cache::Initializer::default();
     let mut enable_feature = |f, enable| {
         if enable {
@@ -321,7 +322,7 @@ fn auxv_cache(auxv: auxvec::AuxVec, is_exynos9810: bool) -> cache::Initializer {
     enable_feature(Feature::f64mm, svef64mm && sve && asimd_enabled);
 
     // Cryptographic extensions require ASIMD
-    enable_feature(Feature::aes, aes && asimd_enabled);
+    enable_feature(Feature::aes, aes && pmull && asimd_enabled);
     enable_feature(Feature::sha2, sha1 && sha2 && asimd_enabled);
     // SHA512/SHA3 require SHA1 & SHA256
     enable_feature(Feature::sha3, sha512 && sha3 && sha1 && sha2 && asimd_enabled);
