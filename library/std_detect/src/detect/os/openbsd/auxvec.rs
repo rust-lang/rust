@@ -6,7 +6,7 @@ use core::ffi::{c_int, c_ulong, c_void};
 ///
 /// If an entry cannot be read all the bits in the bitfield are set to zero.
 /// This should be interpreted as all the features being disabled.
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, Default)]
 pub(crate) struct AuxVec {
     pub hwcap: usize,
     pub hwcap2: usize,

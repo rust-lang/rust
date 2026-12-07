@@ -2,7 +2,7 @@
 
 use super::auxvec;
 use super::auxvec::AuxVec;
-use crate::detect::{Feature, cache};
+use crate::detect::{Feature, FeatureSet, cache};
 
 /* Defined in <https://github.com/torvalds/linux/blob/master/arch/arm64/include/uapi/asm/hwcap.h> */
 
@@ -163,13 +163,6 @@ pub(crate) fn detect_features() -> cache::Initializer {
 /// The feature dependencies here come directly from LLVM's feature definitions:
 /// <https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64.td>
 fn auxv_cache(auxv: AuxVec, is_exynos9810: bool) -> cache::Initializer {
-    let mut value = cache::Initializer::default();
-    let mut enable_feature = |f, enable| {
-        if enable {
-            value.set(f as u32);
-        }
-    };
-
     // AT_HWCAP
     let fp = auxv.hwcap & HWCAP_FP != 0;
     let asimd = auxv.hwcap & HWCAP_ASIMD != 0;
@@ -250,6 +243,116 @@ fn auxv_cache(auxv: AuxVec, is_exynos9810: bool) -> cache::Initializer {
     let smesf8dp4 = auxv.hwcap2 & HWCAP2_SME_SF8DP4 != 0;
     let smesf8dp2 = auxv.hwcap2 & HWCAP2_SME_SF8DP2 != 0;
 
+    // RCPC2 (rcpc-immo in LLVM) requires RCPC support
+    let rcpc2_enabled = ilrcpc && lrcpc;
+    // ASIMD support requires float support - if half-floats are
+    // supported, it also requires half-float support:
+    let asimd_enabled = fp && asimd && (!fphp | asimdhp);
+    // SVE2 requires SVE
+    let sve2_enabled = sve2 && sve && asimd_enabled;
+    let fp8_enabled = f8cvt && asimd;
+    let fp8fma_enabled = f8fma && fp8_enabled;
+    let fp8dot4_enabled = f8dp4 && fp8fma_enabled;
+    let sme_enabled = sme && bf16;
+    let sme2_enabled = sme2 && sme_enabled;
+    let sme_f8f32_enabled = smef8f32 && sme2_enabled && fp8_enabled;
+    let ssve_fp8fma_enabled = smesf8fma && sme2_enabled && fp8_enabled;
+    let ssve_fp8dot4_enabled = smesf8dp4 && ssve_fp8fma_enabled;
+
+    let set = FeatureSet {
+        fp,
+        // Half-float support requires float support
+        fp16: fp && fphp,
+        // FHM (fp16fml in LLVM) requires half float support
+        fhm: fphp && fhm,
+        pmull,
+        crc: crc32,
+        lse: atomics,
+        lse2: uscat,
+        lse128: lse128 && atomics,
+        rcpc: lrcpc,
+        rcpc2: rcpc2_enabled,
+        rcpc3: lrcpc3 && rcpc2_enabled,
+        dit,
+        flagm,
+        flagm2,
+        ssbs,
+        sb,
+        paca,
+        pacg,
+        // pauth_lr: pauthlr,
+        dpb: dcpop,
+        dpb2: dcpodp,
+        rand: rng,
+        bti,
+        mte,
+        // jsconv requires float support
+        jsconv: jscvt && fp,
+        rdm: asimdrdm,
+        dotprod: asimddp,
+        frintts: frint,
+
+        // FEAT_I8MM & FEAT_BF16 also include optional SVE components which linux exposes
+        // separately. We ignore that distinction here.
+        i8mm,
+        bf16,
+
+        asimd: asimd_enabled,
+        // ASIMD extensions require ASIMD support:
+        fcma: fcma && asimd_enabled,
+        sve: sve && asimd_enabled,
+
+        // SVE extensions require SVE & ASIMD
+        f32mm: svef32mm && sve && asimd_enabled,
+        f64mm: svef64mm && sve && asimd_enabled,
+
+        // Cryptographic extensions require ASIMD
+        aes: aes && pmull && asimd_enabled,
+        sha2: sha1 && sha2 && asimd_enabled,
+        // SHA512/SHA3 require SHA1 & SHA256
+        sha3: sha512 && sha3 && sha1 && sha2 && asimd_enabled,
+        sm4: sm3 && sm4 && asimd_enabled,
+
+        sve2: sve2_enabled,
+        sve2p1: sve2p1 && sve2_enabled,
+        // SVE2 extensions require SVE2 and crypto features
+        sve2_aes: sveaes && svepmull && sve2_enabled && aes,
+        sve2_sm4: svesm4 && sve2_enabled && sm3 && sm4,
+        sve2_sha3: svesha3 && sve2_enabled && sha512 && sha3 && sha1 && sha2,
+        sve2_bitperm: svebitperm && sve2,
+        sve_b16b16: bf16 && sveb16b16,
+        hbc,
+        mops,
+        ecv,
+        lut,
+        cssc,
+        fpmr,
+        faminmax,
+        fp8: fp8_enabled,
+        fp8fma: fp8fma_enabled,
+        fp8dot4: fp8dot4_enabled,
+        fp8dot2: f8dp2 && fp8dot4_enabled,
+        wfxt,
+        sme: sme_enabled,
+        sme_i16i64: smei16i64 && sme_enabled,
+        sme_f64f64: smef64f64 && sme_enabled,
+        sme_fa64: smefa64 && sme_enabled && sve2_enabled,
+        sme2: sme2_enabled,
+        sme2p1: sme2p1 && sme2_enabled,
+        sme_b16b16: sme2_enabled && bf16 && sveb16b16 && smeb16b16,
+        sme_f16f16: smef16f16 && sme2_enabled,
+        sme_lutv2: smelutv2,
+        sme_f8f32: sme_f8f32_enabled,
+        sme_f8f16: smef8f16 && sme_f8f32_enabled,
+        ssve_fp8fma: ssve_fp8fma_enabled,
+        ssve_fp8dot4: ssve_fp8dot4_enabled,
+        ssve_fp8dot2: smesf8dp2 && ssve_fp8dot4_enabled,
+
+        // Not yet supported
+        pauth_lr: false,
+        tme: false,
+    };
+
     // Samsung Exynos 9810 has a bug that big and little cores have different
     // ISAs. And on older Android (pre-9), the kernel incorrectly reports
     // that features available only on some cores are available on all cores.
@@ -257,123 +360,23 @@ fn auxv_cache(auxv: AuxVec, is_exynos9810: bool) -> cache::Initializer {
     // $ rustc --print cfg --target aarch64-linux-android -C target-cpu=exynos-m3 | grep target_feature
     // See also <https://github.com/rust-lang/stdarch/pull/1378#discussion_r1103748342>.
     if is_exynos9810 {
-        enable_feature(Feature::fp, fp);
-        enable_feature(Feature::crc, crc32);
-        // ASIMD support requires float support - if half-floats are
-        // supported, it also requires half-float support:
-        let asimd_enabled = fp && asimd && (!fphp | asimdhp);
-        enable_feature(Feature::asimd, asimd_enabled);
-        // Cryptographic extensions require ASIMD
-        // AES also covers FEAT_PMULL
-        enable_feature(Feature::aes, aes && pmull && asimd_enabled);
-        enable_feature(Feature::sha2, sha1 && sha2 && asimd_enabled);
-        return value;
+        let mut ret = cache::Initializer::default();
+        let map = [
+            (Feature::fp, set.fp),
+            (Feature::crc, set.crc),
+            (Feature::asimd, set.asimd),
+            (Feature::aes, set.aes),
+            (Feature::sha2, set.sha2),
+        ];
+        for (feat, enabled) in map {
+            if enabled {
+                ret.set(feat as u32);
+            }
+        }
+        return ret;
     }
 
-    enable_feature(Feature::fp, fp);
-    // Half-float support requires float support
-    enable_feature(Feature::fp16, fp && fphp);
-    // FHM (fp16fml in LLVM) requires half float support
-    enable_feature(Feature::fhm, fphp && fhm);
-    enable_feature(Feature::pmull, pmull);
-    enable_feature(Feature::crc, crc32);
-    enable_feature(Feature::lse, atomics);
-    enable_feature(Feature::lse2, uscat);
-    enable_feature(Feature::lse128, lse128 && atomics);
-    enable_feature(Feature::rcpc, lrcpc);
-    // RCPC2 (rcpc-immo in LLVM) requires RCPC support
-    let rcpc2_enabled = ilrcpc && lrcpc;
-    enable_feature(Feature::rcpc2, rcpc2_enabled);
-    enable_feature(Feature::rcpc3, lrcpc3 && rcpc2_enabled);
-    enable_feature(Feature::dit, dit);
-    enable_feature(Feature::flagm, flagm);
-    enable_feature(Feature::flagm2, flagm2);
-    enable_feature(Feature::ssbs, ssbs);
-    enable_feature(Feature::sb, sb);
-    enable_feature(Feature::paca, paca);
-    enable_feature(Feature::pacg, pacg);
-    // enable_feature(Feature::pauth_lr, pauthlr);
-    enable_feature(Feature::dpb, dcpop);
-    enable_feature(Feature::dpb2, dcpodp);
-    enable_feature(Feature::rand, rng);
-    enable_feature(Feature::bti, bti);
-    enable_feature(Feature::mte, mte);
-    // jsconv requires float support
-    enable_feature(Feature::jsconv, jscvt && fp);
-    enable_feature(Feature::rdm, asimdrdm);
-    enable_feature(Feature::dotprod, asimddp);
-    enable_feature(Feature::frintts, frint);
-
-    // FEAT_I8MM & FEAT_BF16 also include optional SVE components which linux exposes
-    // separately. We ignore that distinction here.
-    enable_feature(Feature::i8mm, i8mm);
-    enable_feature(Feature::bf16, bf16);
-
-    // ASIMD support requires float support - if half-floats are
-    // supported, it also requires half-float support:
-    let asimd_enabled = fp && asimd && (!fphp | asimdhp);
-    enable_feature(Feature::asimd, asimd_enabled);
-    // ASIMD extensions require ASIMD support:
-    enable_feature(Feature::fcma, fcma && asimd_enabled);
-    enable_feature(Feature::sve, sve && asimd_enabled);
-
-    // SVE extensions require SVE & ASIMD
-    enable_feature(Feature::f32mm, svef32mm && sve && asimd_enabled);
-    enable_feature(Feature::f64mm, svef64mm && sve && asimd_enabled);
-
-    // Cryptographic extensions require ASIMD
-    enable_feature(Feature::aes, aes && pmull && asimd_enabled);
-    enable_feature(Feature::sha2, sha1 && sha2 && asimd_enabled);
-    // SHA512/SHA3 require SHA1 & SHA256
-    enable_feature(Feature::sha3, sha512 && sha3 && sha1 && sha2 && asimd_enabled);
-    enable_feature(Feature::sm4, sm3 && sm4 && asimd_enabled);
-
-    // SVE2 requires SVE
-    let sve2_enabled = sve2 && sve && asimd_enabled;
-    enable_feature(Feature::sve2, sve2_enabled);
-    enable_feature(Feature::sve2p1, sve2p1 && sve2_enabled);
-    // SVE2 extensions require SVE2 and crypto features
-    enable_feature(Feature::sve2_aes, sveaes && svepmull && sve2_enabled && aes);
-    enable_feature(Feature::sve2_sm4, svesm4 && sve2_enabled && sm3 && sm4);
-    enable_feature(Feature::sve2_sha3, svesha3 && sve2_enabled && sha512 && sha3 && sha1 && sha2);
-    enable_feature(Feature::sve2_bitperm, svebitperm && sve2);
-    enable_feature(Feature::sve_b16b16, bf16 && sveb16b16);
-    enable_feature(Feature::hbc, hbc);
-    enable_feature(Feature::mops, mops);
-    enable_feature(Feature::ecv, ecv);
-    enable_feature(Feature::lut, lut);
-    enable_feature(Feature::cssc, cssc);
-    enable_feature(Feature::fpmr, fpmr);
-    enable_feature(Feature::faminmax, faminmax);
-    let fp8_enabled = f8cvt && asimd;
-    enable_feature(Feature::fp8, fp8_enabled);
-    let fp8fma_enabled = f8fma && fp8_enabled;
-    enable_feature(Feature::fp8fma, fp8fma_enabled);
-    let fp8dot4_enabled = f8dp4 && fp8fma_enabled;
-    enable_feature(Feature::fp8dot4, fp8dot4_enabled);
-    enable_feature(Feature::fp8dot2, f8dp2 && fp8dot4_enabled);
-    enable_feature(Feature::wfxt, wfxt);
-    let sme_enabled = sme && bf16;
-    enable_feature(Feature::sme, sme_enabled);
-    enable_feature(Feature::sme_i16i64, smei16i64 && sme_enabled);
-    enable_feature(Feature::sme_f64f64, smef64f64 && sme_enabled);
-    enable_feature(Feature::sme_fa64, smefa64 && sme_enabled && sve2_enabled);
-    let sme2_enabled = sme2 && sme_enabled;
-    enable_feature(Feature::sme2, sme2_enabled);
-    enable_feature(Feature::sme2p1, sme2p1 && sme2_enabled);
-    enable_feature(Feature::sme_b16b16, sme2_enabled && bf16 && sveb16b16 && smeb16b16);
-    enable_feature(Feature::sme_f16f16, smef16f16 && sme2_enabled);
-    enable_feature(Feature::sme_lutv2, smelutv2);
-    let sme_f8f32_enabled = smef8f32 && sme2_enabled && fp8_enabled;
-    enable_feature(Feature::sme_f8f32, sme_f8f32_enabled);
-    enable_feature(Feature::sme_f8f16, smef8f16 && sme_f8f32_enabled);
-    let ssve_fp8fma_enabled = smesf8fma && sme2_enabled && fp8_enabled;
-    enable_feature(Feature::ssve_fp8fma, ssve_fp8fma_enabled);
-    let ssve_fp8dot4_enabled = smesf8dp4 && ssve_fp8fma_enabled;
-    enable_feature(Feature::ssve_fp8dot4, ssve_fp8dot4_enabled);
-    enable_feature(Feature::ssve_fp8dot2, smesf8dp2 && ssve_fp8dot4_enabled);
-
-    value
+    set.into_initializer()
 }
 
 /// Hardware capabilities from bits 32 to 63 should only be tested on LP64 targets with 64 bits

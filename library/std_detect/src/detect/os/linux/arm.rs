@@ -1,7 +1,7 @@
 //! Run-time feature detection for ARM on Linux.
 
 use super::auxvec;
-use crate::detect::{Feature, cache};
+use crate::detect::{FeatureSet, cache};
 
 /* Defined in <https://github.com/torvalds/linux/blob/master/arch/arm/include/uapi/asm/hwcap.h> */
 
@@ -45,25 +45,21 @@ const HWCAP2_CRC32: usize = 1 << 4;
 
 /// Try to read the features from the auxiliary vector.
 pub(crate) fn detect_features() -> cache::Initializer {
-    let mut value = cache::Initializer::default();
-    let mut enable_feature = |f, enable| {
-        if enable {
-            value.set(f as u32);
-        }
+    let auxv = auxvec::auxv().unwrap_or_default();
+
+    // SHA2 requires SHA1 & SHA2 features
+    let sha1 = auxv.hwcap2 & HWCAP2_SHA1 != 0;
+    let sha2 = auxv.hwcap2 & HWCAP2_SHA2 != 0;
+
+    let set = FeatureSet {
+        i8mm: auxv.hwcap & HWCAP_I8MM != 0,
+        dotprod: auxv.hwcap & HWCAP_ASIMDDP != 0,
+        neon: auxv.hwcap & HWCAP_NEON != 0,
+        pmull: auxv.hwcap2 & HWCAP2_PMULL != 0,
+        crc: auxv.hwcap2 & HWCAP2_CRC32 != 0,
+        aes: auxv.hwcap2 & HWCAP2_AES != 0,
+        sha2: sha1 && sha2,
     };
 
-    if let Ok(auxv) = auxvec::auxv() {
-        enable_feature(Feature::i8mm, auxv.hwcap & HWCAP_I8MM != 0);
-        enable_feature(Feature::dotprod, auxv.hwcap & HWCAP_ASIMDDP != 0);
-        enable_feature(Feature::neon, auxv.hwcap & HWCAP_NEON != 0);
-        enable_feature(Feature::pmull, auxv.hwcap2 & HWCAP2_PMULL != 0);
-        enable_feature(Feature::crc, auxv.hwcap2 & HWCAP2_CRC32 != 0);
-        enable_feature(Feature::aes, auxv.hwcap2 & HWCAP2_AES != 0);
-        // SHA2 requires SHA1 & SHA2 features
-        let sha1 = auxv.hwcap2 & HWCAP2_SHA1 != 0;
-        let sha2 = auxv.hwcap2 & HWCAP2_SHA2 != 0;
-        enable_feature(Feature::sha2, sha1 && sha2);
-        return value;
-    }
-    value
+    set.into_initializer()
 }

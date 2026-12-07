@@ -4,7 +4,7 @@
 
 use core::ffi::CStr;
 
-use crate::detect::{Feature, cache};
+use crate::detect::{FeatureSet, cache};
 
 #[inline]
 fn _sysctlbyname(name: &CStr) -> bool {
@@ -26,14 +26,6 @@ fn _sysctlbyname(name: &CStr) -> bool {
 
 /// Try to read the features using sysctlbyname.
 pub(crate) fn detect_features() -> cache::Initializer {
-    let mut value = cache::Initializer::default();
-
-    let mut enable_feature = |f, enable| {
-        if enable {
-            value.set(f as u32);
-        }
-    };
-
     // Armv8.0 features not using the standard identifiers
     let fp = _sysctlbyname(c"hw.optional.floatingpoint");
     let asimd = _sysctlbyname(c"hw.optional.AdvSIMD")
@@ -138,57 +130,83 @@ pub(crate) fn detect_features() -> cache::Initializer {
     let sme_i8i32 = _sysctlbyname(c"hw.optional.arm.SME_I8I32");
      */
 
-    enable_feature(Feature::aes, aes && pmull);
-    enable_feature(Feature::asimd, asimd);
-    enable_feature(Feature::bf16, bf16);
-    enable_feature(Feature::bti, bti);
-    enable_feature(Feature::crc, crc_old || crc);
-    enable_feature(Feature::cssc, cssc);
-    enable_feature(Feature::dit, dit);
-    enable_feature(Feature::dotprod, dotprod);
-    enable_feature(Feature::dpb, dpb);
-    enable_feature(Feature::dpb2, dpb2);
-    enable_feature(Feature::ecv, ecv);
-    enable_feature(Feature::faminmax, faminmax);
-    enable_feature(Feature::fcma, fcma_old || fcma);
-    enable_feature(Feature::fhm, fhm_old || fhm);
-    enable_feature(Feature::flagm, flagm);
-    enable_feature(Feature::flagm2, flagm2);
-    enable_feature(Feature::fp, fp);
-    enable_feature(Feature::fp8, fp8);
-    enable_feature(Feature::fp16, fp16_old || fp16);
-    enable_feature(Feature::fpmr, fpmr);
-    enable_feature(Feature::frintts, frintts);
-    enable_feature(Feature::hbc, hbc);
-    enable_feature(Feature::i8mm, i8mm);
-    enable_feature(Feature::jsconv, jsconv);
-    enable_feature(Feature::lse, lse_old || lse);
-    enable_feature(Feature::lse2, lse2);
-    enable_feature(Feature::lut, lut);
-    enable_feature(Feature::mte, mte && mte2);
-    enable_feature(Feature::paca, pauth);
-    enable_feature(Feature::pacg, pauth);
-    enable_feature(Feature::pauth_lr, pauth_lr);
-    enable_feature(Feature::pmull, aes && pmull);
-    enable_feature(Feature::rcpc, rcpc);
-    enable_feature(Feature::rcpc2, rcpc2);
-    enable_feature(Feature::rdm, rdm);
-    enable_feature(Feature::sb, sb);
-    enable_feature(Feature::sha2, sha1 && sha256 && asimd);
-    enable_feature(Feature::sha3, (sha512_old || sha512) && (sha3_old || sha3) && asimd);
-    enable_feature(Feature::sme, sme);
-    enable_feature(Feature::sme2, sme2);
-    enable_feature(Feature::sme2p1, sme2p1);
-    enable_feature(Feature::sme_b16b16, sme_b16b16);
-    enable_feature(Feature::sme_f8f16, sme_f8f16);
-    enable_feature(Feature::sme_f8f32, sme_f8f32);
-    enable_feature(Feature::sme_f16f16, sme_f16f16);
-    enable_feature(Feature::sme_f64f64, sme_f64f64);
-    enable_feature(Feature::sme_i16i64, sme_i16i64);
-    enable_feature(Feature::sme_lutv2, sme_lutv2);
-    enable_feature(Feature::ssbs, ssbs);
-    enable_feature(Feature::sve_b16b16, sve_b16b16);
-    enable_feature(Feature::wfxt, wfxt);
+    let set = FeatureSet {
+        aes: aes && pmull,
+        asimd,
+        bf16,
+        bti,
+        crc: crc_old || crc,
+        cssc,
+        dit,
+        dotprod,
+        dpb,
+        dpb2,
+        ecv,
+        faminmax,
+        fcma: fcma_old || fcma,
+        fhm: fhm_old || fhm,
+        flagm,
+        flagm2,
+        fp,
+        fp8,
+        fp16: fp16_old || fp16,
+        fpmr,
+        frintts,
+        hbc,
+        i8mm,
+        jsconv,
+        lse: lse_old || lse,
+        lse2,
+        lut,
+        mte: mte && mte2,
+        paca: pauth,
+        pacg: pauth,
+        pauth_lr,
+        pmull: aes && pmull,
+        rcpc,
+        rcpc2,
+        rdm,
+        sb,
+        sha2: sha1 && sha256 && asimd,
+        sha3: (sha512_old || sha512) && (sha3_old || sha3) && asimd,
+        sme,
+        sme2,
+        sme2p1,
+        sme_b16b16,
+        sme_f8f16,
+        sme_f8f32,
+        sme_f16f16,
+        sme_f64f64,
+        sme_i16i64,
+        sme_lutv2,
+        ssbs,
+        sve_b16b16,
+        wfxt,
 
-    value
+        // Not yet supported
+        f32mm: false,
+        f64mm: false,
+        fp8dot2: false,
+        fp8dot4: false,
+        fp8fma: false,
+        lse128: false,
+        mops: false,
+        rand: false,
+        rcpc3: false,
+        sm4: false,
+        sme_fa64: false,
+        ssve_fp8dot2: false,
+        ssve_fp8dot4: false,
+        ssve_fp8fma: false,
+        sve: false,
+        sve2: false,
+        sve2_aes: false,
+        sve2_bitperm: false,
+        sve2_sha3: false,
+        sve2_sm4: false,
+        sve2p1: false,
+        tme: false,
+    };
+
+    set.into_initializer()
 }
