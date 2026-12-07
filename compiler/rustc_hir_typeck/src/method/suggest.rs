@@ -49,7 +49,7 @@ use super::probe::{AutorefOrPtrAdjustment, IsSuggestion, Mode, ProbeScope};
 use super::{CandidateSource, MethodError, NoMatchData};
 use crate::diagnostics::{self, CandidateTraitNote, NoAssociatedItem};
 use crate::expr_use_visitor::expr_place;
-use crate::method::probe::UnsatisfiedPredicates;
+use crate::method::probe::{ProbeInferCtxtExt, UnsatisfiedPredicates};
 use crate::{Expectation, FnCtxt};
 
 /// Tracks trait bounds and detects duplicates between ref and non-ref versions of self types.
@@ -2293,6 +2293,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     rcvr_ty,
                     source_expr.hir_id,
                     ProbeScope::TraitsInScope,
+                    self.param_env,
+                    self.body_def_id,
+                    self.mod_id,
+                    Some(self),
                 ) else {
                     return;
                 };
@@ -2670,6 +2674,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             rcvr_ty,
                             expr_id,
                             ProbeScope::TraitsInScope,
+                            self.param_env,
+                            self.body_def_id.to_def_id(),
+                            self.mod_id.to_mod_id(),
+                            Some(self),
                         )
                         .is_ok()
             })
@@ -3784,6 +3792,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 deref_ty,
                 ty.hir_id,
                 ProbeScope::TraitsInScope,
+                self.param_env,
+                self.body_def_id.to_def_id(),
+                self.mod_id.to_mod_id(),
+                Some(self),
             ) {
                 if deref_ty.is_suggestable(self.tcx, true)
                     // If this method receives `&self`, then the provided

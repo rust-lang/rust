@@ -15,6 +15,7 @@ use tracing::instrument;
 
 use super::method::{MethodCallee, probe};
 use crate::FnCtxt;
+use crate::method::probe::ProbeInferCtxtExt;
 
 impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
     pub(crate) fn emit_type_mismatch_suggestions(
@@ -1014,6 +1015,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             self_ty,
             expr.hir_id,
             probe::ProbeScope::TraitsInScope,
+            self.param_env,
+            self.body_def_id,
+            self.mod_id,
+            Some(self),
         ) else {
             return;
         };
@@ -1029,6 +1034,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             self_ty,
             expr.hir_id,
             probe::ProbeScope::AllTraits,
+            self.param_env,
+            self.body_def_id,
+            self.mod_id,
+            Some(self),
         ) else {
             return;
         };
@@ -1183,6 +1192,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 // `as_mut`?
                 && find_attr!(self.tcx, m.def_id, RustcConversionSuggestion)
             },
+            self.param_env,
+            self.body_def_id,
+            self.mod_id,
+            Some(&self),
         );
 
         methods
