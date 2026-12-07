@@ -48,7 +48,7 @@ pub fn syscall<'tcx>(
             // Used by getrandom 0.1
             // The first argument is the syscall id, so skip over it.
             let ([ptr, len, flags], _) = ecx.check_varargs(
-                shim_varargs![*libc::c_void, usize, i32],
+                shim_varargs![*libc::c_void, usize, i32, ...],
                 varargs,
                 "syscall(SYS_getrandom, ...)",
             )?;
@@ -68,8 +68,11 @@ pub fn syscall<'tcx>(
             futex(ecx, varargs, dest)?;
         }
         num if num == sys_eventfd2 => {
-            let ([initval, flags], _) =
-                ecx.check_varargs(shim_varargs![u32, i32], varargs, "syscall(SYS_evetfd2, ...)")?;
+            let ([initval, flags], _) = ecx.check_varargs(
+                shim_varargs![u32, i32, ...],
+                varargs,
+                "syscall(SYS_evetfd2, ...)",
+            )?;
 
             let result = ecx.eventfd(&initval, &flags)?;
             ecx.write_int(result.to_i32()?, dest)?;
@@ -81,7 +84,7 @@ pub fn syscall<'tcx>(
         num if num == sys_accept4 => {
             // Used on Android.
             let ([socket, address, address_len, flags], _) = &ecx.check_varargs(
-                shim_varargs![i32, *libc::sockaddr, *libc::socklen_t, i32],
+                shim_varargs![i32, *libc::sockaddr, *libc::socklen_t, i32, ...],
                 varargs,
                 "syscall(SYS_accept4, ...)",
             )?;
@@ -89,7 +92,7 @@ pub fn syscall<'tcx>(
         }
         num if num == sys_copy_file_range => {
             let ([fd_in, off_in, fd_out, off_out, len, flags], _) = &ecx.check_varargs(
-                shim_varargs![i32, *libc::off_t, i32, *libc::off_t, libc::size_t, u32],
+                shim_varargs![i32, *libc::off_t, i32, *libc::off_t, libc::size_t, u32, ...],
                 varargs,
                 "syscall(SYS_copy_file_range, ...)",
             )?;
@@ -97,7 +100,7 @@ pub fn syscall<'tcx>(
         }
         num if num == sys_statx => {
             let ([dirfd, pathname, flags, mask, statxbuf], _) = &ecx.check_varargs(
-                shim_varargs![i32, *_, i32, u32, *libc::statx],
+                shim_varargs![i32, *_, i32, u32, *libc::statx, ...],
                 varargs,
                 "syscall(SYS_statx, ...)",
             )?;

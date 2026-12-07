@@ -187,13 +187,14 @@ macro_rules! declare_shim {
     // arguments of the signature and a callback to extract whether the signature is variadic or not.
     (@sig_collected $name:ident [extern $abi:literal fn($($args:tt)*) -> $($ret:tt)*] $defaults:tt ; $($rest:tt)*) => {
         shim_sig_args_sep! {
-            @callback dummy_ecx [$($args)*]
-            declare_shim!(@sig_resolved [$name [extern $abi fn($($args)*) -> $($ret)*] $defaults ; $($rest)*])
+            ecx: dummy_ecx,
+            args: [$($args)*],
+            callback: declare_shim!(@sig_resolved [$name [extern $abi fn($($args)*) -> $($ret)*] $defaults ; $($rest)*]),
         }
     };
     // Branch which is passed to `shim_sig_args_sep!` as a callback. We ignore the resolved arguments
     // since we only want to know whether the signature is variadic or not.
-    (@sig_resolved [$name:ident $sig:tt $defaults:tt ; $($rest:tt)*] $_:tt $variadic:tt) => {
+    (@sig_resolved [$name:ident $sig:tt $defaults:tt ; $($rest:tt)*] $_ecx:tt $_args:tt $variadic:tt) => {
         declare_shim! { @emit $name $variadic $sig $defaults ; $($rest)* }
     };
 

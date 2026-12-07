@@ -231,7 +231,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 );
             }
 
-            let ([value_ptr], _) = ecx.check_varargs(shim_varargs![*i32], varargs, "ioctl")?;
+            let ([value_ptr], _) = ecx.check_varargs(shim_varargs![*i32, ...], varargs, "ioctl")?;
             let value = ecx.deref_pointer(&value_ptr)?;
             let non_block = ecx.read_scalar(&value)?.to_i32()? != 0;
 
@@ -302,7 +302,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     "fcntl(fd, F_DUPFD_CLOEXEC, ...)"
                 };
 
-                let ([start], _) = ecx.check_varargs(shim_varargs![i32], varargs, cmd_name)?;
+                let ([start], _) = ecx.check_varargs(shim_varargs![i32, ...], varargs, cmd_name)?;
                 let start = ecx.read_scalar(&start)?.to_i32()?;
 
                 let Some(fd) = ecx.machine.fds.get(fd_num) else {
@@ -332,7 +332,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 };
 
                 let ([flag], _) =
-                    ecx.check_varargs(shim_varargs![i32], varargs, "fcntl(fd, F_SETFL, ...)")?;
+                    ecx.check_varargs(shim_varargs![i32, ...], varargs, "fcntl(fd, F_SETFL, ...)")?;
                 let flag = ecx.read_scalar(&flag)?.to_i32()?;
 
                 let scalar = fd.as_unix().set_flags(flag & !ecx.setfl_ignored_flags(), ecx)?;

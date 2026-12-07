@@ -597,11 +597,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             let ([mode], _) = ecx.check_varargs(
                 if ecx.libc_ty_layout("mode_t").size.bytes() >= 4 {
                     // `mode_t` is big enough, no C integer promotion.
-                    shim_varargs![libc::mode_t]
+                    shim_varargs![libc::mode_t, ...]
                 } else {
                     // Types smaller than int get promoted to int
                     // (see https://github.com/rust-lang/rust/issues/71915).
-                    shim_varargs![i32]
+                    shim_varargs![i32, ...]
                 },
                 varargs,
                 fn_name,

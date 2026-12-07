@@ -9,11 +9,10 @@ use crate::shims::ShimCall;
 use crate::*;
 
 /// Describes the expected signature of a shim.
-pub struct ShimSig<'tcx, const ARGS: usize> {
+pub struct ShimSig<'tcx, const ARGS: usize, const VARIADIC: bool> {
     pub abi: ExternAbi,
     pub args: [Ty<'tcx>; ARGS],
     pub ret: Ty<'tcx>,
-    pub c_variadic: bool,
 }
 
 /// Construct a `ShimSig` with convenient syntax:
@@ -30,26 +29,40 @@ pub struct ShimSig<'tcx, const ARGS: usize> {
 #[macro_export]
 macro_rules! shim_sig {
     (extern $abi:literal fn($($args:tt)*) -> $($ret:tt)*) => {
-        |ecx| {
-            let (args, c_variadic) = shim_sig_args_sep!(ecx, [$($args)*]);
-            $crate::shims::sig::ShimSig {
+        shim_sig_args_sep! {
+            ecx: ecx,
+            args: [$($args)*],
+            callback: shim_sig!(@sig_resolved [$abi] [$($ret)*]),
+        }
+    };
+    (@sig_resolved [$abi:literal] [$($ret:tt)*] [$ecx:ident] $args:tt [$variadic:tt]) => {
+        |$ecx| {
+            $crate::shims::sig::ShimSig::<'_, _, $variadic> {
                 abi: std::str::FromStr::from_str($abi).expect("incorrect abi specified"),
-                args,
-                ret: shim_sig_arg!(ecx, $($ret)*),
-                c_variadic,
+                args: $args,
+                ret: shim_sig_arg!($ecx, $($ret)*),
             }
         }
     };
 }
 
 /// Computes a list of types for varargs, using the same syntax as `shim_sig!`.
+/// Must end in `...`, since there can always be more variadic arguments.
 #[macro_export]
 macro_rules! shim_varargs {
+    // Have to put this branch first as the normal "entry" branch below would otherwise
+    // cover all possible invocations.
+    (@sig_resolved [$ecx:ident] $args:tt [$variadic:tt]) => {
+        |$ecx| {
+            const _: () = assert!($variadic, "`shim_varargs!` requires variadic argument list");
+            $args
+        }
+    };
     ($($args:tt)*) => {
-        |ecx| {
-            let (args, c_variadic) = shim_sig_args_sep!(ecx, [$($args)*]);
-            assert!(!c_variadic); // don't accept `...` here
-            args
+        shim_sig_args_sep! {
+            ecx: ecx,
+            args: [$($args)*],
+            callback: shim_varargs!(@sig_resolved),
         }
     };
 }
@@ -57,36 +70,22 @@ macro_rules! shim_varargs {
 /// Helper for `shim_sig!`.
 ///
 /// Groups tokens into comma-separated chunks and calls the provided macro on them.
-/// Returns a list of types and a boolean indicating whether there was a trailing `...`.
-///
-/// With the `@callback` branch, this macro can also be used by other declarative macros
-/// in a callback-pattern. This allows resolving the arguments of a signature and whether
-/// it's variadic directly within another macro.
 ///
 /// # Examples
 ///
 /// ```ignore
-/// shim_sig_args_sep!(ecx, [*_, i32, libc::off64_t]);
+/// shim_sig_args_sep! {
+///     ecx: ecx,
+///     args: [*_, i32, libc::off64_t, ...],
+///     callback: other_macro!(arg1 arg2),
+/// }
 /// // expands to:
-/// ([shim_sig_arg!(*_), shim_sig_arg!(i32), shim_sig_arg!(libc::off64_t)], /* c_variadic */ false);
+/// other_macro!(arg1 arg2 [ecx] [shim_sig_arg!(ecx, *_), shim_sig_arg!(ecx, i32), shim_sig_arg!(ecx, libc::off64_t)] [/* c_variadic */ true])
 /// ```
-///
-/// When used with the `@callback` branch:
-///
-/// ```ignore
-/// shim_sig_args_sep!(@callback ecx [*_, i32, libc::off64_t, ...] other_macro!(arg1 arg2));
-/// // expands to:
-/// other_macro!(arg1 arg2 [shim_sig_arg!(*_), shim_sig_arg!(i32), shim_sig_arg!(libc::off64_t)] [/* c_variadic */ true]);
-///
 #[macro_export]
 macro_rules! shim_sig_args_sep {
-    ($ecx:ident, [$($tt:tt)*]) => {
-        shim_sig_args_sep!(@ $ecx [] [] [] $($tt)*)
-    };
-    // Resolve the arguments of a signature and invoke a callback macro
-    // with the results of this macro.
-    (@callback $ecx:ident [$($tt:tt)*] $cb:ident!($($args:tt)*)) => {
-        shim_sig_args_sep! { @ $ecx [$cb $($args)*] [] [] $($tt)* }
+    (ecx: $ecx:ident, args: [$($tt:tt)*], callback: $cb:ident!($($args:tt)*) $(,)?) => {
+        shim_sig_args_sep! { @iter $ecx [$cb $($args)*] [] [] $($tt)* }
     };
 
     // All below matchers form a fairly simple iterator over the input.
@@ -96,37 +95,29 @@ macro_rules! shim_sig_args_sep {
 
     // Handles `,` token - take collected type and call shim_sig_arg on it.
     // Append the result to the final output.
-    (@ $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)*] , $($tt:tt)*) => {
-        shim_sig_args_sep! { @ $ecx $cb [$($final)* shim_sig_arg!($ecx, $($collected)*), ] [] $($tt)* }
+    (@iter $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)*] , $($tt:tt)*) => {
+        shim_sig_args_sep! { @iter $ecx $cb [$($final)* shim_sig_arg!($ecx, $($collected)*), ] [] $($tt)* }
     };
     // Handle non-comma token - append to collected type.
-    (@ $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)*] $first:tt $($tt:tt)*) => {
-        shim_sig_args_sep! { @ $ecx $cb [$($final)*] [$($collected)* $first] $($tt)* }
+    (@iter $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)*] $first:tt $($tt:tt)*) => {
+        shim_sig_args_sep! { @iter $ecx $cb [$($final)*] [$($collected)* $first] $($tt)* }
     };
     // No more tokens, trailing `...` - emit final output, indicate ecx is variadic.
-    (@ $ecx:ident $cb:tt [$($final:tt)*] [...] ) => {
-        shim_sig_args_sep! { @emit $cb [$($final)*] true }
+    (@iter $ecx:ident $cb:tt [$($final:tt)*] [...] ) => {
+        shim_sig_args_sep! { @emit $ecx $cb [$($final)*] true }
     };
     // No more tokens - emit final output, including final non-comma type.
-    (@ $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)+] ) => {
-        shim_sig_args_sep! { @emit $cb [$($final)* shim_sig_arg!($ecx, $($collected)*)] false }
+    (@iter $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)+] ) => {
+        shim_sig_args_sep! { @emit $ecx $cb [$($final)* shim_sig_arg!($ecx, $($collected)*)] false }
     };
     // No more tokens, empty collector - emit final output.
-    (@ $ecx:ident $cb:tt [$($final:tt)*] [] ) => {
-        shim_sig_args_sep! { @emit $cb [$($final)*] false }
+    (@iter $ecx:ident $cb:tt [$($final:tt)*] [] ) => {
+        shim_sig_args_sep! { @emit $ecx $cb [$($final)*] false }
     };
 
-    // The parsing of the arguments is finished. Depending on whether there is a callback
-    // we either produce `([..args], c_variadic)` or invoke the callback macro with
-    // `[..args] [c_variadic]`.
-
-    // There was no callback specified - output a tuple with the results of this macro.
-    (@emit [] [$($args:tt)*] $variadic:literal) => {
-        ([$($args)*], $variadic)
-    };
-    // There was a callback macro specified - invoke this with the results of this macro.
-    (@emit [$cb:ident $($cb_args:tt)*] [$($args:tt)*] $variadic:tt) => {
-        $cb! { $($cb_args)* [$($args)*] [$variadic] }
+    // The parsing of the arguments is finished. Invoke the callback.
+    (@emit $ecx:ident [$cb:ident $($cb_args:tt)*] [$($args:tt)*] $variadic:tt) => {
+        $cb! { $($cb_args)* [$ecx] [$($args)*] [/* variadic */ $variadic] }
     }
 }
 
@@ -222,14 +213,14 @@ macro_rules! shim_sig_arg {
     }
 }
 
-impl<'tcx, const ARGS: usize> ShimSig<'tcx, ARGS> {
+impl<'tcx, const ARGS: usize, const VARIADIC: bool> ShimSig<'tcx, ARGS, VARIADIC> {
     fn as_abi(&self, ecx: &MiriInterpCx<'tcx>) -> &FnAbi<'tcx, Ty<'tcx>> {
         let mut inputs_and_output = Vec::with_capacity(ARGS.strict_add(1));
         inputs_and_output.extend(&self.args);
         inputs_and_output.push(self.ret);
         let fn_sig_binder = Binder::dummy(FnSig {
             inputs_and_output: ecx.machine.tcx.mk_type_list(&inputs_and_output),
-            fn_sig_kind: FnSigKind::default().set_c_variadic(self.c_variadic).set_abi(self.abi),
+            fn_sig_kind: FnSigKind::default().set_c_variadic(VARIADIC).set_abi(self.abi),
         });
         ecx.fn_abi_of_fn_ptr(fn_sig_binder, Default::default()).unwrap()
     }
@@ -239,13 +230,12 @@ impl<'tcx, 'a> ShimCall<'tcx, 'a> {
     pub fn check_sig<const N: usize>(
         &self,
         ecx: &mut MiriInterpCx<'tcx>,
-        shim_sig: &ShimSig<'tcx, N>,
+        shim_sig: &ShimSig<'tcx, N, /* VARIADIC */ false>,
     ) -> InterpResult<'tcx, ([OpTy<'tcx>; N], MPlaceTy<'tcx>)> {
         // This is basically a copy of `ecx.check_shim_sig`, just that we also fix
         // the layout of the destination operand.
 
         // Compute callee ABI.
-        assert!(!shim_sig.c_variadic);
         let callee_fn_abi = shim_sig.as_abi(ecx);
 
         // Check everything.
@@ -265,13 +255,12 @@ impl<'tcx, 'a> ShimCall<'tcx, 'a> {
     pub fn check_sig_variadic<const N: usize>(
         &self,
         ecx: &mut MiriInterpCx<'tcx>,
-        shim_sig: &ShimSig<'tcx, N>,
+        shim_sig: &ShimSig<'tcx, N, /* VARIADIC */ true>,
     ) -> InterpResult<'tcx, ([OpTy<'tcx>; N], Varargs<'tcx, 'a>, MPlaceTy<'tcx>)> {
         // This is basically a copy of `ecx.check_shim_sig_variadic`, just that we also fix
         // the layout of the destination operand.
 
         // Compute callee ABI.
-        assert!(shim_sig.c_variadic);
         let callee_fn_abi = shim_sig.as_abi(ecx);
 
         // Check everything.
@@ -387,7 +376,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// then returns the list of arguments, transmuted to the expected (shim) types.
     fn check_shim_sig<const N: usize>(
         &self,
-        shim_sig: fn(&MiriInterpCx<'tcx>) -> ShimSig<'tcx, N>,
+        shim_sig: fn(&MiriInterpCx<'tcx>) -> ShimSig<'tcx, N, /* VARIADIC */ false>,
         // We take these as a tuple so that this takes less space on the caller side.
         (link_name, caller_fn_abi, caller_args): (Symbol, &FnAbi<'tcx, Ty<'tcx>>, &[OpTy<'tcx>]),
     ) -> InterpResult<'tcx, [OpTy<'tcx>; N]> {
@@ -395,7 +384,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // Compute callee ABI.
         let shim_sig = shim_sig(ecx);
-        assert!(!shim_sig.c_variadic);
         let callee_fn_abi = shim_sig.as_abi(ecx);
 
         // Check everything.
@@ -414,7 +402,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// The fixed arguments are transmuted to the expected (shim) types.
     fn check_shim_sig_variadic<'a, const N: usize>(
         &self,
-        shim_sig: fn(&MiriInterpCx<'tcx>) -> ShimSig<'tcx, N>,
+        shim_sig: fn(&MiriInterpCx<'tcx>) -> ShimSig<'tcx, N, /* VARIADIC */ true>,
         // We take these as a tuple so that this takes less space on the caller side.
         (link_name, caller_fn_abi, caller_args): (Symbol, &FnAbi<'tcx, Ty<'tcx>>, &'a [OpTy<'tcx>]),
     ) -> InterpResult<'tcx, ([OpTy<'tcx>; N], Varargs<'tcx, 'a>)> {
@@ -422,7 +410,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // Compute callee ABI.
         let shim_sig = shim_sig(ecx);
-        assert!(shim_sig.c_variadic);
         let callee_fn_abi = shim_sig.as_abi(ecx);
 
         // Check everything.
