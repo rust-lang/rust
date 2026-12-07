@@ -162,7 +162,7 @@ where
             .with_thread_names(verbose_thread_ids)
             .with_span_events(FmtSpan::ACTIVE);
         let fmt_layer = NonrecursiveLayer { inner: fmt_layer };
-        Layer::boxed(fmt_layer)
+        Layer::boxed(SuppressOnPanicLayer { inner: fmt_layer })
     } else {
         let mut layer = tracing_tree::HierarchicalLayer::default()
             .with_writer(output_target)
@@ -182,7 +182,7 @@ where
             }
         }
 
-        Layer::boxed(layer)
+        Layer::boxed(SuppressOnPanicLayer { inner: layer })
     };
 
     let subscriber = build_subscriber();
@@ -193,6 +193,7 @@ where
                 .with_writer(io::stderr)
                 .without_time()
                 .event_format(BacktraceFormatter { backtrace_target });
+            let fmt_layer = SuppressOnPanicLayer { inner: fmt_layer };
             let subscriber = subscriber.with(layer).with(fmt_layer).with(filter);
             tracing::subscriber::set_global_default(subscriber)?;
         }
@@ -367,6 +368,84 @@ impl<S: Subscriber, L: Layer<S>> Layer<S> for NonrecursiveLayer<L> {
 
     fn on_close(&self, id: span::Id, ctx: Context<'_, S>) {
         if let Some(_) = NonrecursiveGuard::lock() {
+            self.inner.on_close(id, ctx)
+        }
+    }
+
+    fn on_id_change(&self, old: &span::Id, new: &span::Id, ctx: Context<'_, S>) {
+        self.inner.on_id_change(old, new, ctx)
+    }
+}
+
+/// Suppresses logging on a panicking thread so that panic/ICE hooks cannot
+/// self-deadlock on the subscriber's internal locks (e.g. if a panic happens
+/// while formatting a log argument) or emit noisy tracing output during an ICE.
+struct SuppressOnPanicLayer<L> {
+    inner: L,
+}
+
+impl<S: Subscriber, L: Layer<S>> Layer<S> for SuppressOnPanicLayer<L> {
+    fn on_register_dispatch(&self, subscriber: &tracing::Dispatch) {
+        self.inner.on_register_dispatch(subscriber)
+    }
+
+    fn on_layer(&mut self, subscriber: &mut S) {
+        self.inner.on_layer(subscriber)
+    }
+
+    fn register_callsite(
+        &self,
+        metadata: &'static tracing::Metadata<'static>,
+    ) -> tracing_core::Interest {
+        self.inner.register_callsite(metadata)
+    }
+
+    fn enabled(&self, metadata: &tracing::Metadata<'_>, ctx: Context<'_, S>) -> bool {
+        self.inner.enabled(metadata, ctx)
+    }
+
+    fn on_new_span(&self, attrs: &span::Attributes<'_>, id: &span::Id, ctx: Context<'_, S>) {
+        if !std::thread::panicking() {
+            self.inner.on_new_span(attrs, id, ctx)
+        }
+    }
+
+    fn on_record(&self, span: &span::Id, values: &span::Record<'_>, ctx: Context<'_, S>) {
+        if !std::thread::panicking() {
+            self.inner.on_record(span, values, ctx)
+        }
+    }
+
+    fn on_follows_from(&self, span: &span::Id, follows: &span::Id, ctx: Context<'_, S>) {
+        if !std::thread::panicking() {
+            self.inner.on_follows_from(span, follows, ctx)
+        }
+    }
+
+    fn event_enabled(&self, event: &Event<'_>, ctx: Context<'_, S>) -> bool {
+        if !std::thread::panicking() { self.inner.event_enabled(event, ctx) } else { false }
+    }
+
+    fn on_event(&self, event: &Event<'_>, ctx: Context<'_, S>) {
+        if !std::thread::panicking() {
+            self.inner.on_event(event, ctx)
+        }
+    }
+
+    fn on_enter(&self, id: &span::Id, ctx: Context<'_, S>) {
+        if !std::thread::panicking() {
+            self.inner.on_enter(id, ctx)
+        }
+    }
+
+    fn on_exit(&self, id: &span::Id, ctx: Context<'_, S>) {
+        if !std::thread::panicking() {
+            self.inner.on_exit(id, ctx)
+        }
+    }
+
+    fn on_close(&self, id: span::Id, ctx: Context<'_, S>) {
+        if !std::thread::panicking() {
             self.inner.on_close(id, ctx)
         }
     }

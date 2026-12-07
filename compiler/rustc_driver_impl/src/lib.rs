@@ -21,8 +21,8 @@ use std::io::{self, IsTerminal, Read, Write};
 use std::panic::{self, PanicHookInfo};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio, Termination};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 use std::{env, str};
 
@@ -1488,8 +1488,12 @@ pub fn install_ice_hook(bug_report_url: &'static str, extra_info: fn(DiagCtxtHan
     panic::update_hook(Box::new(
         move |default_hook: &(dyn Fn(&PanicHookInfo<'_>) + Send + Sync + 'static),
               info: &PanicHookInfo<'_>| {
-            // Lock stderr to prevent interleaving of concurrent panics.
-            let _guard = io::stderr().lock();
+            // Serialize concurrent panics to prevent interleaving their output without
+            // holding `io::stderr().lock()` across `report_ice`, which can emit
+            // `tracing` events (whose subscriber acquires its own lock before locking
+            // `stderr` and would otherwise ABBA-deadlock with other threads logging).
+            static ICE_LOCK: Mutex<()> = Mutex::new(());
+            let _guard = ICE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             // If the error was caused by a broken pipe then this is not a bug.
             // Write the error and return immediately. See #98700.
             #[cfg(windows)]
@@ -1709,3 +1713,6 @@ pub fn main() -> ExitCode {
 
     exit_code
 }
+
+#[cfg(test)]
+mod tests;
