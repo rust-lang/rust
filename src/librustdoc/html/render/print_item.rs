@@ -105,7 +105,7 @@ pub(super) fn print_item(cx: &Context<'_>, item: &clean::Item) -> impl fmt::Disp
             }
         };
         let stability_since_raw =
-            render_stability_since_raw(item.stable_since(cx.tcx()), item.const_stability(cx.tcx()))
+            render_stability_since_raw(item.stable_since(cx.tcx), item.const_stability(cx.tcx))
                 .maybe_display()
                 .to_string();
 
@@ -297,9 +297,9 @@ fn item_module(cx: &Context<'_>, item: &clean::Item, items: &[clean::Item]) -> i
             }
         }
 
-        let tcx = cx.tcx();
+        let tcx = cx.tcx;
 
-        match cx.shared.module_sorting {
+        match cx.module_sorting {
             ModuleSorting::Alphabetical => {
                 for items in not_stripped_items.values_mut() {
                     items.sort_by(|(_, i1), (_, i2)| cmp(i1, i2, tcx));
@@ -552,7 +552,7 @@ fn print_extra_info_tags(
 
 fn item_function(cx: &Context<'_>, it: &clean::Item, f: &clean::Function) -> impl fmt::Display {
     fmt::from_fn(|w| {
-        let tcx = cx.tcx();
+        let tcx = cx.tcx;
         let header = it.fn_header(tcx).expect("printing a function which isn't a function");
         debug!(
             "item_function/const: {:?} {:?} {:?} {:?}",
@@ -629,7 +629,7 @@ impl NegativeMarker {
 
 fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt::Display {
     fmt::from_fn(|w| {
-        let tcx = cx.tcx();
+        let tcx = cx.tcx;
         let bounds = print_bounds(&t.bounds, false, cx);
 
         let required_types =
@@ -807,7 +807,7 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
             write!(
                 w,
                 "<div class=\"impl-restriction\">ⓘ <i>This trait cannot be implemented outside <code>{}</code>.</i></div>",
-                if cx.cache().document_private {
+                if cx.cache.document_private {
                     v1 =
                         rustc_middle::ty::print::with_resolve_crate_name!(tcx.def_path_str(def_id));
                     v1.as_str()
@@ -831,7 +831,7 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
                 let content = document_full(m, cx, HeadingOffset::H5).to_string();
 
                 let mut deprecation_class =
-                    if m.is_deprecated(cx.tcx()) { " deprecated" } else { "" };
+                    if m.is_deprecated(cx.tcx) { " deprecated" } else { "" };
 
                 let toggled = !content.is_empty();
                 if toggled {
@@ -1004,19 +1004,19 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
                     "<div class=\"dyn-compatibility-info\"><p>This trait {} \
                     <a href=\"{base}/reference/items/traits.html#dyn-compatibility\">dyn compatible</a>.</p>\
                     <p><i>In older versions of Rust, dyn compatibility was called \"object safety\".</i></p></div>",
-                    if t.is_dyn_compatible(cx.tcx()) { "<b>is</b>" } else { "is <b>not</b>" },
+                    if t.is_dyn_compatible(cx.tcx) { "<b>is</b>" } else { "is <b>not</b>" },
                     base = crate::clean::utils::DOC_RUST_LANG_ORG_VERSION
                 ),
             ),
         )?;
 
-        if let Some(implementors) = cx.shared.cache.implementors.get(&it.item_id.expect_def_id()) {
+        if let Some(implementors) = cx.cache.implementors.get(&it.item_id.expect_def_id()) {
             // The DefId is for the first Type found with that name. The bool is
             // if any Types with the same name but different DefId have been found.
             let mut implementor_dups: FxHashMap<Symbol, (DefId, bool)> = FxHashMap::default();
             for implementor in implementors {
                 if let Some(did) =
-                    implementor.inner_impl().for_.without_borrowed_ref().def_id(&cx.shared.cache)
+                    implementor.inner_impl().for_.without_borrowed_ref().def_id(&cx.cache)
                     && !did.is_local()
                 {
                     extern_crates.insert(did.krate);
@@ -1121,10 +1121,7 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
                             implementor,
                             it,
                             &implementor_dups,
-                            &collect_paths_for_type(
-                                &implementor.inner_impl().for_,
-                                &cx.shared.cache,
-                            ),
+                            &collect_paths_for_type(&implementor.inner_impl().for_, &cx.cache,),
                         )
                     )?;
                 }
@@ -1232,8 +1229,8 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
         let mut js_src_path: UrlPartsBuilder =
             iter::repeat_n("..", cx.current.len()).chain(iter::once("trait.impl")).collect();
         if let Some(did) = it.item_id.as_def_id()
-            && let get_extern = { || cx.shared.cache.external_paths.get(&did).map(|s| &s.0) }
-            && let Some(fqp) = cx.shared.cache.exact_paths.get(&did).or_else(get_extern)
+            && let get_extern = { || cx.cache.external_paths.get(&did).map(|s| &s.0) }
+            && let Some(fqp) = cx.cache.exact_paths.get(&did).or_else(get_extern)
         {
             js_src_path.extend(fqp[..fqp.len() - 1].iter().copied());
             js_src_path.push_fmt(format_args!("{}.{}.js", it.type_(), fqp.last().unwrap()));
@@ -1307,7 +1304,7 @@ fn item_type_alias(cx: &Context<'_>, it: &clean::Item, t: &clean::TypeAlias) -> 
             let where_clause =
                 print_where_clause(&t.generics, cx, 0, Ending::NoNewline).maybe_display();
 
-            if cx.tcx().type_alias_is_checked(def_id) {
+            if cx.tcx.type_alias_is_checked(def_id) {
                 write!(w, " = {type_}{where_clause}")
             } else {
                 write!(w, "{where_clause} = {type_}")
@@ -1321,7 +1318,7 @@ fn item_type_alias(cx: &Context<'_>, it: &clean::Item, t: &clean::TypeAlias) -> 
         if let Some(inner_type) = &t.inner_type {
             write!(w, "{}", write_section_heading("Aliased Type", "aliased-type", None, ""))?;
 
-            let ty = cx.tcx().type_of(def_id).instantiate_identity().skip_norm_wip();
+            let ty = cx.tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
             let adt_def_id = ty.ty_adt_def().unwrap().did();
 
             match inner_type {
@@ -1440,7 +1437,7 @@ fn item_type_alias(cx: &Context<'_>, it: &clean::Item, t: &clean::TypeAlias) -> 
         //
         // [JSONP]: https://en.wikipedia.org/wiki/JSONP
         // [^115718]: https://github.com/rust-lang/rust/issues/115718
-        let cache = &cx.shared.cache;
+        let cache = &cx.cache;
         if let Some(target_did) = t.type_.def_id(cache)
             && let get_extern = { || cache.external_paths.get(&target_did).map(|(fqp, shortty)| (fqp, *shortty)) }
             && let Some((target_fqp, target_type)) =
@@ -1520,7 +1517,7 @@ impl<'a, 'cx: 'a> ItemUnion<'a, 'cx> {
     }
 
     fn stability_field(&self, field: &clean::Item) -> Option<String> {
-        field.stability_class(self.cx.tcx())
+        field.stability_class(self.cx.tcx)
     }
 
     fn print_ty(&self, ty: &'a clean::Type) -> impl Display {
@@ -1682,7 +1679,7 @@ fn should_show_enum_discriminant(
     if has_variants_with_value {
         return true;
     }
-    let repr = cx.tcx().adt_def(enum_def_id).repr();
+    let repr = cx.tcx.adt_def(enum_def_id).repr();
     repr.c() || repr.int.is_some()
 }
 
@@ -1697,10 +1694,10 @@ fn display_c_like_variant(
     fmt::from_fn(move |w| {
         let name = item.name.unwrap();
         if let Some(ref value) = variant.discriminant {
-            write!(w, "{} = {}", name.as_str(), value.value(cx.tcx(), true))?;
+            write!(w, "{} = {}", name.as_str(), value.value(cx.tcx, true))?;
         } else if should_show_enum_discriminant {
-            let adt_def = cx.tcx().adt_def(enum_def_id);
-            let discr = adt_def.discriminant_for_variant(cx.tcx(), index);
+            let adt_def = cx.tcx.adt_def(enum_def_id);
+            let discr = adt_def.discriminant_for_variant(cx.tcx, index);
             // Use `discr`'s `Display` impl to render the value with the correct
             // signedness, including proper sign-extension for signed types.
             write!(w, "{} = {}", name.as_str(), discr)?;
@@ -1798,7 +1795,7 @@ fn item_variants(
     enum_def_id: DefId,
 ) -> impl fmt::Display {
     fmt::from_fn(move |w| {
-        let tcx = cx.tcx();
+        let tcx = cx.tcx;
         write!(
             w,
             "{}",
@@ -1991,8 +1988,7 @@ fn item_primitive(cx: &Context<'_>, it: &clean::Item) -> impl fmt::Display {
         } else {
             // We handle the "reference" primitive type on its own because we only want to list
             // implementations on generic types.
-            let (concrete, synthetic, blanket_impl) =
-                get_filtered_impls_for_reference(&cx.shared, it);
+            let (concrete, synthetic, blanket_impl) = get_filtered_impls_for_reference(cx, it);
 
             render_all_impls(w, cx, it, concrete, synthetic, blanket_impl)
         }
@@ -2008,7 +2004,7 @@ fn item_constant(
 ) -> impl fmt::Display {
     fmt::from_fn(|w| {
         wrap_item(w, |w| {
-            let tcx = cx.tcx();
+            let tcx = cx.tcx;
             render_attributes_in_code(w, it, "", cx)?;
 
             write!(
