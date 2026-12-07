@@ -101,19 +101,16 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         //
         // See the rustc-dev-guide section about how we deal with universes during canonicalization
         // in the new solver.
-        for var in canonicalizer.state.var_kinds.iter_mut() {
-            let uv = var.universe();
+        let mut max_universe = ty::UniverseIndex::ROOT;
+        for var_kind in canonicalizer.state.var_kinds.iter_mut() {
+            let uv = var_kind.universe();
             let new_uv =
                 ty::UniverseIndex::from(uv.index().saturating_sub(max_input_universe.index()));
-            *var = var.with_updated_universe(new_uv);
+            *var_kind = var_kind.with_updated_universe(new_uv);
+            if new_uv > max_universe {
+                max_universe = new_uv;
+            }
         }
-        let max_universe = canonicalizer
-            .state
-            .var_kinds
-            .iter()
-            .map(|kind| kind.universe())
-            .max()
-            .unwrap_or(ty::UniverseIndex::ROOT);
         let var_kinds = delegate.cx().mk_canonical_var_kinds(&canonicalizer.state.var_kinds);
 
         // We have finished with this canonicalizer and can return its state to the delegate for
