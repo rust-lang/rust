@@ -117,7 +117,11 @@ where
                 arg.make_indirect();
             }
         } else {
-            arg.extend_integer_width_to(32);
+            // The Win32 psABI does not require extension of integer arguments (except for bools to
+            // 8 bits). However, Clang prior to version 24 assumes extended arguments. To be
+            // compatible with both old Clang and the psABI, extend at the call-site, without
+            // assuming extension in the callee.
+            arg.extend_integer_width_to_without_assuming_extension(32);
         }
 
         self.inregs.fill_inregs(cx, arg);

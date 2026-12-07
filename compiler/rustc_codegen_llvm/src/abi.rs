@@ -63,7 +63,12 @@ const CAPTURES_ATTRIBUTES: [(ArgAttribute, llvm::AttributeKind); 3] = [
     (ArgAttribute::CapturesReadOnly, llvm::AttributeKind::CapturesReadOnly),
 ];
 
-fn get_attrs<'ll>(this: &ArgAttributes, cx: &CodegenCx<'ll, '_>) -> SmallVec<[Attribute<'ll>; 8]> {
+fn get_attrs<'ll>(
+    this: &ArgAttributes,
+    cx: &CodegenCx<'ll, '_>,
+    is_call_site: bool,
+    is_return: bool,
+) -> SmallVec<[Attribute<'ll>; 8]> {
     let mut regular = this.regular;
 
     let mut attrs = SmallVec::new();
@@ -77,10 +82,25 @@ fn get_attrs<'ll>(this: &ArgAttributes, cx: &CodegenCx<'ll, '_>) -> SmallVec<[At
     if let Some(align) = this.pointee_align {
         attrs.push(llvm::CreateAlignmentAttr(cx.llcx, align.bytes()));
     }
+
+    let mut add_ext_attr = |is_signed| {
+        attrs.push(if is_signed {
+            llvm::AttributeKind::SExt.create_attr(cx.llcx)
+        } else {
+            llvm::AttributeKind::ZExt.create_attr(cx.llcx)
+        });
+    };
     match this.arg_ext {
-        ArgExtension::None => {}
-        ArgExtension::Zext => attrs.push(llvm::AttributeKind::ZExt.create_attr(cx.llcx)),
-        ArgExtension::Sext => attrs.push(llvm::AttributeKind::SExt.create_attr(cx.llcx)),
+        None => {}
+        Some(ArgExtension { is_signed, with_assumption: true }) => add_ext_attr(is_signed),
+        Some(ArgExtension { is_signed, with_assumption: false }) => {
+            assert!(!is_return, "Extension without assumption currently not supported for returns");
+            // Only place the attribute at the call-site. This means we extend the argument at the
+            // call-site, but don't assume extension in the callee.
+            if is_call_site {
+                add_ext_attr(is_signed);
+            }
+        }
     }
 
     // Only apply remaining attributes when optimizing
@@ -128,7 +148,7 @@ impl ArgAttributesExt for ArgAttributes {
         cx: &CodegenCx<'ll, '_>,
         llfn: Value<'ll>,
     ) {
-        let attrs = get_attrs(self, cx);
+        let attrs = get_attrs(self, cx, false, matches!(idx, AttributePlace::ReturnValue));
         attributes::apply_to_llfn(llfn, idx, &attrs);
     }
 
@@ -138,7 +158,7 @@ impl ArgAttributesExt for ArgAttributes {
         cx: &CodegenCx<'ll, '_>,
         callsite: Value<'ll>,
     ) {
-        let attrs = get_attrs(self, cx);
+        let attrs = get_attrs(self, cx, true, matches!(idx, AttributePlace::ReturnValue));
         attributes::apply_to_callsite(callsite, idx, &attrs);
     }
 }
