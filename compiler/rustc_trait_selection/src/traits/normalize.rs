@@ -1,7 +1,6 @@
 //! Deeply normalize types using the old trait solver.
 
 use rustc_errors::msg;
-use rustc_infer::infer::at::At;
 use rustc_infer::infer::{InferCtxt, InferOk};
 use rustc_infer::traits::{
     FromSolverError, Normalized, Obligation, PredicateObligations, TraitEngine, TraitErrors,
