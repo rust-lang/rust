@@ -3956,6 +3956,8 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
             return Ty::new_error(self.tcx(), guar);
         }
 
+        viewed_indices.sort();
+
         Ty::new_view(self.tcx(), def, args, &viewed_indices)
     }
 }
