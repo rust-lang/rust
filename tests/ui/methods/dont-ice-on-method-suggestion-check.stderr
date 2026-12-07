@@ -19,7 +19,29 @@ error[E0609]: no field `kaboom` on type `Option<i32>`
 LL |     List { a: Some(&3) }.a.cloned().kaboom;
    |                                     ^^^^^^ unknown field
 
-error: aborting due to 3 previous errors
+error[E0599]: no method named `flatten` found for enum `Option<&A<B>>` in the current scope
+  --> $DIR/dont-ice-on-method-suggestion-check.rs:39:53
+   |
+LL |         Some(self.banks.get(bank as usize).copied().flatten()?.get())
+   |                                            ------   ^^^^^^^ `Option<&A<B>>` is not an iterator
+   |                                            |
+   |                                            this method is `std::option::Option::<&T>::copied`
+   |
+note: this returns `Option<&A<B>>`
+  --> $SRC_DIR/core/src/option.rs:LL:COL
+note: you might have meant to call `std::option::Option::<&mut T>::copied` instead
+  --> $SRC_DIR/core/src/option.rs:LL:COL
+help: consider calling `std::option::Option::<&mut T>::copied` using the fully-qualified path
+   |
+LL -         Some(self.banks.get(bank as usize).copied().flatten()?.get())
+LL +         Some(Option::<&mut _>::copied(self.banks.get(bank as usize)).flatten()?.get())
+   |
+help: call `.into_iter()` first
+   |
+LL |         Some(self.banks.get(bank as usize).copied().into_iter().flatten()?.get())
+   |                                                     ++++++++++++
+
+error: aborting due to 4 previous errors
 
 Some errors have detailed explanations: E0599, E0609.
 For more information about an error, try `rustc --explain E0599`.

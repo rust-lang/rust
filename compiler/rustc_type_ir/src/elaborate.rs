@@ -5,6 +5,7 @@ use smallvec::smallvec;
 use crate::data_structures::HashSet;
 use crate::inherent::*;
 use crate::outlives::{Component, push_outlives_components};
+use crate::visit::TypeVisitableExt;
 use crate::{self as ty, Interner, Region, Unnormalized, Upcast as _};
 
 /// "Elaboration" is the process of identifying all the predicates that
@@ -92,11 +93,18 @@ impl<I: Interner, O: Elaboratable<I>> Elaborator<I, O> {
         // This is necessary to prevent infinite recursion in some
         // cases. One common case is when people define
         // `trait Sized: Sized { }` rather than `trait Sized { }`.
-        self.stack.extend(
-            obligations.into_iter().filter(|o| {
-                self.visited.insert(self.cx.anonymize_bound_vars(o.predicate().kind()))
-            }),
-        );
+        self.stack.extend(obligations.into_iter().filter(|o| {
+            let predicate = o.predicate().kind();
+            // Don't anonymize if we know upfront we don't have to. Somewhere down in
+            // `anonymize_bound_vars` we check for the same the same condition. By doing
+            // it early we save a few cycles, saving up to 0.5% instructions on some benchmarks.
+            let anonymized_predicate = if predicate.skip_binder().has_escaping_bound_vars() {
+                self.cx.anonymize_bound_vars(predicate)
+            } else {
+                predicate
+            };
+            self.visited.insert(anonymized_predicate)
+        }));
     }
 
     /// Filter to only the supertraits of trait predicates, i.e. only the predicates

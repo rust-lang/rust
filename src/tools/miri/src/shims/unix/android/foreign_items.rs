@@ -11,7 +11,7 @@ use crate::shims::unix::*;
 use crate::*;
 
 pub fn is_dyn_sym(name: &str) -> bool {
-    matches!(name, "gettid")
+    matches!(name, "gettid" | "renameat2")
 }
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
@@ -26,6 +26,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let ecx = self.eval_context_mut();
         match link_name.as_str() {
             // File related shims
+            "renameat2" => {
+                let [oldfd, oldpath, newfd, newpath, flags] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(i32, *_, i32, *_, u32) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, Some(flags), dest)?;
+            }
             "pread64" => {
                 let [fd, buf, count, offset] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(i32, *_, usize, libc::off64_t) -> isize),

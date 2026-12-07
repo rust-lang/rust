@@ -4,6 +4,7 @@
 #![feature(io_error_more)]
 #![feature(io_error_uncategorized)]
 #![feature(dirfd)]
+#![feature(rename_noreplace)]
 #![feature(seek_stream_len)]
 #![feature(set_permissions_nofollow)]
 #![feature(is_ok_err_or)]
@@ -41,6 +42,10 @@ fn main() {
     test_file_set_len();
     test_file_sync();
     test_rename();
+    // Miri supports rename_noreplace on Linux and Android targets.
+    if cfg!(any(target_os = "linux", target_os = "android", not(miri))) {
+        test_rename_noreplace();
+    }
     // Only these targets lower `set_times` to `futimens`/`utimensat` (macOS/Windows differ).
     if cfg!(any(
         target_os = "linux",
@@ -300,6 +305,11 @@ fn test_metadata() {
     std::env::set_current_dir(path.parent().unwrap()).unwrap();
     check_metadata(bytes, Path::new(path.file_name().unwrap())).expect("relative path metadata");
 
+    assert!(path.exists());
+    assert!(path.try_exists().unwrap());
+    assert!(path.is_file());
+    assert!(!path.is_dir());
+
     // Removing file should succeed.
     remove_file(&path).unwrap();
 }
@@ -513,6 +523,22 @@ fn test_rename() {
     assert_eq!(ErrorKind::NotFound, rename(&path1, &path2).unwrap_err().kind());
 
     remove_file(&path2).unwrap();
+}
+
+fn test_rename_noreplace() {
+    let source = utils::prepare_with_content("miri_test_rename_noreplace_source", b"source");
+    let dest = utils::prepare_with_content("miri_test_rename_noreplace_dest", b"destination");
+
+    let err = fs::rename_noreplace(&source, &dest).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&source).unwrap(), b"source");
+    assert_eq!(fs::read(&dest).unwrap(), b"destination");
+
+    remove_file(&dest).unwrap();
+    fs::rename_noreplace(&source, &dest).unwrap();
+    assert!(!source.try_exists().unwrap());
+    assert_eq!(fs::read(&dest).unwrap(), b"source");
+    remove_file(dest).unwrap();
 }
 
 fn test_canonicalize() {
@@ -757,6 +783,9 @@ fn test_symlink() {
     check_metadata(bytes, &symlink_path).unwrap();
     // Test that the metadata of a symbolic link is correct when not following it.
     assert!(symlink_path.symlink_metadata().unwrap().file_type().is_symlink());
+    assert!(symlink_path.is_symlink());
+    assert!(symlink_path.is_file()); // following the symlink
+    assert!(!path.is_symlink());
     // Check that we can follow the link.
     assert_eq!(fs::read_link(&symlink_path).unwrap(), path);
     // Removing symbolic link should succeed.
@@ -778,6 +807,7 @@ fn test_symlink() {
     // Also test directory symlinks as that makes a difference on Windows hosts.
     symlink_dir("miri_test_fs_link_dir", &symlink_path).unwrap();
     fs::read_dir(&symlink_path).unwrap();
+    assert!(symlink_path.is_symlink());
     assert!(symlink_path.is_dir());
     // Symlinks to dirs are more like files on Linux, and more like dirs on Windows.
     if cfg!(windows) {

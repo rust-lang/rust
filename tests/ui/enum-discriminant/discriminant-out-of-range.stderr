@@ -1,0 +1,21 @@
+error: literal out of range for `u8`
+  --> $DIR/discriminant-out-of-range.rs:3:19
+   |
+LL |     A(u8, u128) = 0x1_0000_0000,
+   |                   ^^^^^^^^^^^^^
+   |
+   = note: the literal `0x1_0000_0000` (decimal `4294967296`) does not fit into the type `u8` and will become `0u8`
+   = help: consider using the type `u64` instead
+   = note: `#[deny(overflowing_literals)]` on by default
+
+error: literal out of range for `u8`
+  --> $DIR/discriminant-out-of-range.rs:9:19
+   |
+LL |     A(u8, u128) = 0x1_0000_0000,
+   |                   ^^^^^^^^^^^^^
+   |
+   = note: the literal `0x1_0000_0000` (decimal `4294967296`) does not fit into the type `u8` and will become `0u8`
+   = help: consider using the type `u64` instead
+
+error: aborting due to 2 previous errors
+

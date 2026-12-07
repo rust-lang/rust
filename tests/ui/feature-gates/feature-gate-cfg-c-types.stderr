@@ -1,0 +1,21 @@
+error[E0658]: `cfg(target_c_int)` is experimental and subject to change
+  --> $DIR/feature-gate-cfg-c-types.rs:2:5
+   |
+LL |     target_c_int = "i16" => i16,
+   |     ^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: add `#![feature(cfg_c_types)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error[E0658]: `cfg(target_c_int)` is experimental and subject to change
+  --> $DIR/feature-gate-cfg-c-types.rs:3:5
+   |
+LL |     target_c_int = "i32" => i32,
+   |     ^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: add `#![feature(cfg_c_types)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0658`.

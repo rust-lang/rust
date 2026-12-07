@@ -525,6 +525,11 @@ trigger_files = [
     "library/std/src/sys/**/net{.rs,}",
 ]
 
+[autolabel."A-num"]
+trigger_files = [
+    "library/{core,alloc,std}/src/num{.rs,}",
+]
+
 [autolabel."A-option-result"]
 trigger_files = [
     "library/{core,alloc,std}/src/option{.rs,}",
@@ -1952,6 +1957,10 @@ cc = ["@rust-lang/edition"]
 message = "Edition-relevant tests were updated."
 cc = ["@rust-lang/edition"]
 
+[mentions."triagebot.toml"]
+message = "The triagebot.toml has changed. Anything relevant to T-compiler-ops?"
+cc = ["@apiraino"]
+
 # Content-based mentions
 
 [mentions."miri"]
@@ -2238,6 +2247,10 @@ changelog-branch = "main"
 # Enable issue transfers within the org
 # Documentation at: https://forge.rust-lang.org/triagebot/transfer.html
 [transfer]
+
+# Enable closing of isssues and PRs
+# Documentation at: https://forge.rust-lang.org/triagebot/close.html
+[close]
 
 # Enable `@rustbot note` functionality
 # Documentation at: https://forge.rust-lang.org/triagebot/note.html

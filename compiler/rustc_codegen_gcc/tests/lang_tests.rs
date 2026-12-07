@@ -334,6 +334,7 @@ fn run_tests(tempdir: PathBuf, c_objects_dir: PathBuf, current_dir: String) {
         &[
             // FIXME: remove this when the unwind issue is fixed in GCC m68k upstream.
             "catch_unwind.rs",
+            "unwind_through_cleanups.rs",
         ],
     );
     build_test_runner(
@@ -347,6 +348,7 @@ fn run_tests(tempdir: PathBuf, c_objects_dir: PathBuf, current_dir: String) {
         &[
             // FIXME: remove this when the unwind issue is fixed in GCC m68k upstream.
             "catch_unwind.rs",
+            "unwind_through_cleanups.rs",
         ],
     );
 }

@@ -3,6 +3,7 @@ use std::path::{self, Path, PathBuf};
 use std::{io, iter, str};
 
 use rustc_abi::{Align, Size};
+use rustc_ast::Mutability;
 use rustc_middle::ty::Ty;
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
@@ -465,6 +466,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     Align::from_bytes(align).unwrap(),
                     MiriMemoryKind::WinHeap.into(),
                     init,
+                    Mutability::Mut,
                 )?;
                 ecx.write_pointer(ptr, dest)?;
             }
@@ -709,7 +711,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
             // Access to command-line arguments
             "GetCommandLineW" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn() -> *_),
                     (link_name, abi, args),
@@ -1089,7 +1090,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(ret, dest)?;
             }
             "GetModuleFileNameW" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [handle, filename, size] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(winapi::HMODULE, *_, u32) -> u32),
                     (link_name, abi, args),

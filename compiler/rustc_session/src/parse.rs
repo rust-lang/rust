@@ -103,7 +103,7 @@ pub struct ParseSess {
     /// the span of `{ true }`.
     ///
     /// [`start_point`]: SourceMap::start_point
-    pub complete_stmt_exprs_before_bin_op_lookalike: Lock<FxIndexMap<Span, Span>>,
+    pub complete_stmt_exprs_before_bin_op_lookalike: Lock<FxIndexMap<Span, (Span, ast::BinOpKind)>>,
     pub gated_spans: GatedSpans,
     pub symbol_gallery: SymbolGallery,
     /// Used to generate new `AttrId`s. Every `AttrId` is unique.

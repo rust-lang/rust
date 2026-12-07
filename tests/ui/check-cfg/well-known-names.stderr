@@ -22,6 +22,7 @@ LL | #[cfg(list_all_well_known_cfgs)]
 `sanitizer_cfi_normalize_integers`
 `target_abi`
 `target_arch`
+`target_c_int`
 `target_endian`
 `target_env`
 `target_family`

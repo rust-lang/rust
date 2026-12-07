@@ -90,8 +90,8 @@ use rustc_codegen_ssa::{
 };
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_data_structures::sync::IntoDynSyncSend;
-use rustc_errors::{DiagCtxt, DiagCtxtHandle};
-use rustc_middle::dep_graph::{BorrowedIncrCompSession, IncrCompSession};
+use rustc_errors::DiagCtxt;
+use rustc_middle::dep_graph::IncrCompSession;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::OptLevel;
 use rustc_session::{CodegenBackendInit, EarlySession, Session};
@@ -324,12 +324,24 @@ impl CodegenBackend for GccCodegenBackend {
         ongoing_codegen: Box<dyn Any>,
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
-        crate_info: &CrateInfo,
-    ) -> CompiledModules {
+    ) -> Box<dyn Any> {
         ongoing_codegen
             .downcast::<rustc_codegen_ssa::back::write::OngoingCodegen<GccCodegenBackend>>()
             .expect("Expected GccCodegenBackend's OngoingCodegen, found Box<Any>")
-            .join(sess, incr_comp_session, crate_info)
+            .join(sess, incr_comp_session)
+    }
+
+    fn perform_lto(
+        &self,
+        pending_lto: Box<dyn Any>,
+        sess: &Session,
+        incr_comp_session: Option<&mut IncrCompSession>,
+        crate_info: &CrateInfo,
+    ) -> CompiledModules {
+        pending_lto
+            .downcast::<rustc_codegen_ssa::back::write::PendingLto<GccCodegenBackend>>()
+            .expect("Expected GccCodegenBackend's PendingLto, found Box<Any>")
+            .perform_lto(sess, incr_comp_session, crate_info)
     }
 }
 
@@ -436,10 +448,9 @@ impl WriteBackendMethods for GccCodegenBackend {
     }
 
     fn run_thin_lto(
+        _sess: &Session,
         _cgcx: &CodegenContext,
-        _prof: &SelfProfilerRef,
-        _incr_comp_session: Option<&BorrowedIncrCompSession>,
-        _dcx: DiagCtxtHandle<'_>,
+        _incr_comp_session: Option<&IncrCompSession>,
         // FIXME(bjorn3): Limit LTO exports to these symbols
         _exported_symbols_for_lto: &[String],
         _each_linked_rlib_for_lto: &[PathBuf],

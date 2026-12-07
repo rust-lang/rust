@@ -17,7 +17,7 @@
 use std::cell::Cell;
 use std::{assert_matches, debug_assert_matches, iter};
 
-use rustc_abi::{ExternAbi, Size};
+use rustc_abi::ExternAbi;
 use rustc_ast::Recovered;
 use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::{FxHashSet, FxIndexMap};
@@ -511,10 +511,12 @@ impl<'tcx> ItemCtxt<'tcx> {
                 };
                 let rhs = self.lowerer().lower_lifetime(rhs, RegionInferReason::RegionPredicate);
                 SolverRegionConstraint::new_leaf(
-                    LeafRegionConstraint::AliasTyOutlivesViaEnv(ty::Binder::bind_with_vars(
-                        (lhs, rhs),
-                        bound_vars,
-                    )),
+                    LeafRegionConstraint::AliasTyOutlivesViaEnv(
+                        self.tcx().anonymize_bound_vars(ty::Binder::bind_with_vars(
+                            (lhs, rhs),
+                            bound_vars,
+                        )),
+                    ),
                     *span,
                 )
             }
@@ -863,7 +865,7 @@ pub(super) fn check_enum_variant_types(tcx: TyCtxt<'_>, def_id: LocalDefId) {
     let initial = repr_type.initial_discriminant(tcx);
     let mut prev_discr = None::<Discr<'_>>;
     // Some of the logic below relies on `i128` being able to hold all c_int and c_uint values.
-    assert!(tcx.sess.target.c_int_width < 128);
+    assert!(tcx.sess.target.c_int.size().bits() < 128);
     let mut min_discr = i128::MAX;
     let mut max_discr = i128::MIN;
 
@@ -876,18 +878,17 @@ pub(super) fn check_enum_variant_types(tcx: TyCtxt<'_>, def_id: LocalDefId) {
             Some(discr)
         } else {
             let span = tcx.def_span(variant.def_id);
-            tcx.dcx().emit_err(diagnostics::EnumDiscriminantOverflowed {
+            tcx.dcx().emit_fatal(diagnostics::EnumDiscriminantOverflowed {
                 span,
                 discr: prev_discr.unwrap().to_string(),
                 item_name: tcx.item_ident(variant.def_id),
                 wrapped_discr: wrapped_discr.to_string(),
             });
-            None
         }
         .unwrap_or(wrapped_discr);
 
-        if def.repr().c() {
-            let c_int = Size::from_bits(tcx.sess.target.c_int_width);
+        if def.repr().c() && def.repr().int.is_none() {
+            let c_int = tcx.sess.target.c_int.size();
             let c_uint_max = i128::try_from(c_int.unsigned_int_max()).unwrap();
             // c_int is a signed type, so get a proper signed version of the discriminant
             let discr_size = cur_discr.ty.int_size_and_signed(tcx).0;

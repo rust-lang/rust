@@ -179,6 +179,23 @@ impl<T> Mutex<T> {
         Mutex { inner: sys::Mutex::new(), data: UnsafeCell::new(t) }
     }
 
+    /// Consumes this mutex, returning the underlying data.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// #![feature(nonpoison_mutex)]
+    ///
+    /// use std::sync::nonpoison::Mutex;
+    ///
+    /// let mutex = Mutex::new(0);
+    /// assert_eq!(mutex.into_inner(), 0);
+    /// ```
+    #[unstable(feature = "nonpoison_mutex", issue = "134645")]
+    pub fn into_inner(self) -> T {
+        self.data.into_inner()
+    }
+
     /// Returns the contained value by cloning it.
     ///
     /// # Examples
@@ -328,26 +345,6 @@ impl<T: ?Sized> Mutex<T> {
     #[unstable(feature = "nonpoison_mutex", issue = "134645")]
     pub fn try_lock(&self) -> TryLockResult<MutexGuard<'_, T>> {
         unsafe { if self.inner.try_lock() { Ok(MutexGuard::new(self)) } else { Err(WouldBlock) } }
-    }
-
-    /// Consumes this mutex, returning the underlying data.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// #![feature(nonpoison_mutex)]
-    ///
-    /// use std::sync::nonpoison::Mutex;
-    ///
-    /// let mutex = Mutex::new(0);
-    /// assert_eq!(mutex.into_inner(), 0);
-    /// ```
-    #[unstable(feature = "nonpoison_mutex", issue = "134645")]
-    pub fn into_inner(self) -> T
-    where
-        T: Sized,
-    {
-        self.data.into_inner()
     }
 
     /// Returns a mutable reference to the underlying data.

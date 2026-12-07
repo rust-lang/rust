@@ -1269,7 +1269,7 @@ impl<'a> Parser<'a> {
         }
 
         if matches!(pat.kind, PatKind::Ident(BindingMode(ByRef::Yes(..), Mutability::Mut), ..)) {
-            self.psess.gated_spans.gate(sym::mut_ref, pat.span);
+            self.psess.gated_spans.gate(sym::mut_ref, mut_span.to(pat.span));
         }
         Ok(pat.kind)
     }
@@ -1342,8 +1342,10 @@ impl<'a> Parser<'a> {
         err.span_label(self.token.span, format!("expected {expected}"));
 
         let sp = self.psess.source_map().start_point(self.token.span);
-        if let Some(sp) = self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&sp) {
-            err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp));
+        if let Some((sp, op)) =
+            self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&sp)
+        {
+            err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp, op.article(), op.name()));
         }
 
         Err(err)

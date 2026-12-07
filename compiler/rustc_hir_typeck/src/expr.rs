@@ -444,10 +444,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     let mut err =
                         self.dcx().create_err(CantDereference { span: expr.span, ty: oprnd_t });
                     let sp = tcx.sess.source_map().start_point(expr.span).with_parent(None);
-                    if let Some(sp) =
+                    if let Some((sp, op)) =
                         tcx.sess.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&sp)
                     {
-                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp));
+                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(
+                            *sp,
+                            op.article(),
+                            op.name(),
+                        ));
                     }
                     // The operand may be an uncalled function, in which case it is its return type
                     // the user meant to dereference. Only suggest the call when that return type is

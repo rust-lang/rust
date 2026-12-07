@@ -1,4 +1,6 @@
 //@only-target: linux android  # Linux-specific API
+//@run-native
+
 use std::ffi::{CStr, CString};
 use std::thread;
 

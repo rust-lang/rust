@@ -24,7 +24,7 @@ fn main() {
     test_posix_gettimeofday();
     test_localtime_r_gmt();
     test_localtime_r_dst();
-    test_localtime_r_pst();
+    test_localtime_r_posix_tz_string();
     test_localtime_r_epoch();
     test_localtime_r_invalid_tz();
     #[cfg(any(
@@ -249,8 +249,10 @@ fn test_localtime_r_dst() {
 }
 
 /// PST timezone test (testing different timezone handling).
-fn test_localtime_r_pst() {
-    set_tz("America/Vancouver");
+fn test_localtime_r_posix_tz_string() {
+    // `PST8PDT` often works but doesn't actually specify the DST rule.
+    // jiff refuses to guess, so we only support TZ strings with explicit DST rules.
+    set_tz("PST8PDT,M3.2.0,M11.1.0");
 
     const TIME_SINCE_EPOCH: libc::time_t = 1712475836; // 2024-04-07 07:43:56 GMT
     let custom_time_ptr = &TIME_SINCE_EPOCH;

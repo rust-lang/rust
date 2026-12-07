@@ -93,6 +93,10 @@
         stdarch_powerpc_feature_detection,
     )
 )]
+#![cfg_attr(
+    all(test, any(target_arch = "aarch64", target_arch = "arm64ec")),
+    feature(stdarch_aarch64_feature_detection)
+)]
 
 #[cfg(test)]
 #[macro_use]
