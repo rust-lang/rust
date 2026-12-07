@@ -68,17 +68,17 @@ pub fn vanished() {} //~ NOTE found an item that was configured out
 ))]
 pub fn one_missing() {} //~ NOTE found an item that was configured out
 
-#[cfg(all(
+#[cfg(all( //~ NOTE the item is gated behind multiple features
     feature = "what",
     feature = "a", //~ NOTE the item is gated behind the `a` feature
-    feature = "cool",
-    feature = "feature",
+    feature = "cool", //~ NOTE the item is gated behind the `cool` feature
+    feature = "feature", //~ NOTE the item is gated behind the `feature` feature
 ))]
 pub fn many_missing() {} //~ NOTE found an item that was configured out
 
-#[cfg(any( //~ NOTE the item is gated here
-    feature = "a",
-    feature = "cool",
+#[cfg(any( //~ NOTE the item is gated behind multiple features
+    feature = "a", //~ NOTE the item is gated behind the `a` feature
+    feature = "cool", //~ NOTE the item is gated behind the `cool` feature
 ))]
 pub fn any_missing() {} //~ NOTE found an item that was configured out
 

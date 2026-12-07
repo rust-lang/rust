@@ -164,11 +164,31 @@ LL |     many_missing();
 note: found an item that was configured out
   --> $DIR/diagnostics-same-crate.rs:77:8
    |
+LL |   #[cfg(all(
+   |  __________-
+LL | |     feature = "what",
+LL | |     feature = "a",
+LL | |     feature = "cool",
+LL | |     feature = "feature",
+LL | | ))]
+   | |_- the item is gated behind multiple features
+LL |   pub fn many_missing() {}
+   |          ^^^^^^^^^^^^
+note: the item is gated behind the `a` feature
+  --> $DIR/diagnostics-same-crate.rs:73:5
+   |
 LL |     feature = "a",
-   |     ------------- the item is gated behind the `a` feature
-...
-LL | pub fn many_missing() {}
-   |        ^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^
+note: the item is gated behind the `cool` feature
+  --> $DIR/diagnostics-same-crate.rs:74:5
+   |
+LL |     feature = "cool",
+   |     ^^^^^^^^^^^^^^^^
+note: the item is gated behind the `feature` feature
+  --> $DIR/diagnostics-same-crate.rs:75:5
+   |
+LL |     feature = "feature",
+   |     ^^^^^^^^^^^^^^^^^^^
 
 error[E0425]: cannot find function `any_missing` in this scope
   --> $DIR/diagnostics-same-crate.rs:115:5
@@ -184,9 +204,19 @@ LL |   #[cfg(any(
 LL | |     feature = "a",
 LL | |     feature = "cool",
 LL | | ))]
-   | |_- the item is gated here
+   | |_- the item is gated behind multiple features
 LL |   pub fn any_missing() {}
    |          ^^^^^^^^^^^
+note: the item is gated behind the `a` feature
+  --> $DIR/diagnostics-same-crate.rs:80:5
+   |
+LL |     feature = "a",
+   |     ^^^^^^^^^^^^^
+note: the item is gated behind the `cool` feature
+  --> $DIR/diagnostics-same-crate.rs:81:5
+   |
+LL |     feature = "cool",
+   |     ^^^^^^^^^^^^^^^^
 
 error: aborting due to 13 previous errors
 
