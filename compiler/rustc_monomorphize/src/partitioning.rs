@@ -114,7 +114,7 @@ use rustc_middle::mono::{
     CodegenUnit, InstantiationMode, MonoItem, MonoItemData, MonoItemPartitions, Visibility,
 };
 use rustc_middle::ty::print::{characteristic_def_id_of_type, with_no_trimmed_paths};
-use rustc_middle::ty::{self, InstanceKind, ShimKind, TyCtxt};
+use rustc_middle::ty::{self, Instance, InstanceKind, ShimKind, TyCtxt};
 use rustc_middle::util::Providers;
 use rustc_session::CodegenUnits;
 use rustc_session::config::{DumpMonoStatsFormat, SwitchWithOptPath};
@@ -175,6 +175,22 @@ fn partition<'tcx>(
         internalize_symbols(cx, &mut codegen_units, internalization_candidates);
 
         debug_dump(tcx, "INTERNALIZE", &codegen_units);
+    }
+
+    // The backend may insert calls to this lang item at any time,
+    // so add it to every CGU.
+    if let Some(def_id) = tcx.lang_items().get(LangItem::CrashImpl) {
+        let crash_impl_mono_item = MonoItem::Fn(Instance::mono(tcx, def_id));
+        let crash_impl_mono_item_data = MonoItemData {
+            inlined: true,
+            linkage: Linkage::Internal,
+            // `Internal` linkage requires `Default` visibility.
+            visibility: Visibility::Default,
+            size_estimate: crash_impl_mono_item.size_estimate(tcx),
+        };
+        for cgu in &mut codegen_units {
+            cgu.items_mut().entry(crash_impl_mono_item).or_insert(crash_impl_mono_item_data);
+        }
     }
 
     // Mark one CGU for dead code, if necessary.
