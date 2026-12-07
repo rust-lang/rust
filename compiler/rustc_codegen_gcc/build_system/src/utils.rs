@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fmt::Debug;
 use std::fs;
-use std::io::{BufReader, Read};
+use std::io::{self, BufReader, Read, Write};
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
@@ -138,6 +138,58 @@ pub fn run_command_with_output_and_get_it(
         }
     }
     Ok((status, captured))
+}
+
+/// Runs a command, forwarding its stdout and stderr, merged like `2>&1`, to our stdout while
+/// keeping a copy.
+pub fn run_command_with_output_env_and_capture(
+    input: &[&dyn AsRef<OsStr>],
+    cwd: Option<&Path>,
+    env: Option<&HashMap<String, String>>,
+) -> Result<(ExitStatus, Vec<u8>), String> {
+    run_command_and_capture_into(input, cwd, env, io::stdout())
+}
+
+fn run_command_and_capture_into(
+    input: &[&dyn AsRef<OsStr>],
+    cwd: Option<&Path>,
+    env: Option<&HashMap<String, String>>,
+    output: impl Write,
+) -> Result<(ExitStatus, Vec<u8>), String> {
+    let (reader, writer) = io::pipe().map_err(|e| command_error(input, &cwd, e))?;
+    let mut command = get_command_inner(input, cwd, env);
+    command.stdout(writer.try_clone().map_err(|e| command_error(input, &cwd, e))?).stderr(writer);
+    let mut child = command.spawn().map_err(|e| command_error(input, &cwd, e))?;
+    // Closes the parent's write ends, otherwise `reader` never reaches end of file.
+    drop(command);
+
+    let captured =
+        forward_and_capture(reader, output).map_err(|e| command_error(input, &cwd, e))?;
+    let status = child.wait().map_err(|e| command_error(input, &cwd, e))?;
+    #[cfg(unix)]
+    {
+        if let Some(signal) = status.signal() {
+            // In case the signal didn't kill the current process.
+            return Err(command_error(input, &cwd, format!("Process received signal {signal}")));
+        }
+    }
+    Ok((status, captured))
+}
+
+fn forward_and_capture(mut input: impl Read, mut output: impl Write) -> io::Result<Vec<u8>> {
+    let mut captured = Vec::new();
+    let mut buffer = [0; 8192];
+    loop {
+        let length = match input.read(&mut buffer) {
+            Ok(0) => return Ok(captured),
+            Ok(length) => length,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        output.write_all(&buffer[..length])?;
+        output.flush()?;
+        captured.extend_from_slice(&buffer[..length]);
+    }
 }
 
 pub fn run_command_with_output_and_env(
@@ -519,11 +571,11 @@ pub fn setup_rustc_folder(env: &HashMap<String, String>) -> Result<PathBuf, Stri
     Ok(rust_dir_path)
 }
 
-pub fn show_help_with_indent(mut commands: Vec<(&str, &str)>, add_help: bool) {
-    commands.sort_unstable_by(|a, b| a.0.cmp(b.0));
+pub fn show_help_with_indent(mut commands: Vec<(String, &str)>, add_help: bool) {
+    commands.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     if add_help {
         // Always at the end.
-        commands.push(("--help", "Show this help"));
+        commands.push(("--help".to_string(), "Show this help"));
     }
     let longest = commands.iter().map(|(name, _)| name.len()).max().unwrap();
     for (name, doc) in commands {
@@ -535,6 +587,39 @@ pub fn show_help_with_indent(mut commands: Vec<(&str, &str)>, add_help: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs `script` with `sh`, failing instead of blocking forever if the capture never ends.
+    fn capture_within_timeout(script: &str) -> (ExitStatus, Vec<u8>) {
+        let script = script.to_string();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let input: &[&dyn AsRef<OsStr>] = &[&"sh", &"-c", &script];
+            let _ = sender.send(run_command_and_capture_into(input, None, None, io::sink()));
+        });
+        let result = receiver.recv_timeout(std::time::Duration::from_secs(60));
+        result.expect("the capture blocked").unwrap()
+    }
+
+    #[test]
+    fn test_run_command_and_capture_into() {
+        let (exit_status, captured) =
+            capture_within_timeout("printf 'out\\377'; printf err >&2; printf more; exit 3");
+        assert_eq!(exit_status.code(), Some(3));
+        // Both streams are kept in the order they were written, as bytes since test output is not
+        // always UTF-8.
+        assert_eq!(captured, b"out\xFFerrmore");
+    }
+
+    // More output than a pipe holds, on both streams: a capture that drains one stream at a time
+    // blocks forever.
+    #[test]
+    fn test_run_command_and_capture_into_does_not_block() {
+        const SIZE: usize = 1 << 20;
+        let script = format!("head -c {SIZE} /dev/zero >&2; head -c {SIZE} /dev/zero");
+        let (exit_status, captured) = capture_within_timeout(&script);
+        assert!(exit_status.success());
+        assert_eq!(captured.len(), 2 * SIZE);
+    }
 
     #[test]
     fn test_split_args() {

@@ -79,7 +79,12 @@ impl PredicateForm {
             format!("svdup_n_{}", ty.acle_notation_repr())
                 .parse()
                 .unwrap(),
-            vec![if ty.base_type().unwrap().is_float() {
+            vec![if ty.base_type().unwrap().is_bfloat() {
+                FnCall::new_expression(
+                    "core::num::f16b::from_bits".parse().unwrap(),
+                    vec![Expression::IntConstant(0)],
+                )
+            } else if ty.base_type().unwrap().is_float() {
                 Expression::FloatConstant(0.0)
             } else {
                 Expression::IntConstant(0)

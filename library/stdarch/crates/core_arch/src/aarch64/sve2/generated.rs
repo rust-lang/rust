@@ -2425,6 +2425,82 @@ pub fn svbext_u64(op1: svuint64_t, op2: svuint64_t) -> svuint64_t {
 pub fn svbext_n_u64(op1: svuint64_t, op2: u64) -> svuint64_t {
     svbext_u64(op1, svdup_n_u64(op2))
 }
+#[doc = "BFloat16 multiply-subtract long from single-precision (bottom)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svbfmlslb[_f32])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(bfmlslb))]
+pub fn svbfmlslb_f32(zda: svfloat32_t, zn: svbfloat16_t, zm: svbfloat16_t) -> svfloat32_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.bfmlslb")]
+        fn _svbfmlslb_f32(zda: svfloat32_t, zn: svbfloat16_t, zm: svbfloat16_t) -> svfloat32_t;
+    }
+    unsafe { _svbfmlslb_f32(zda, zn, zm) }
+}
+#[doc = "BFloat16 multiply-subtract long from single-precision (bottom, indexed)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svbfmlslb_lane[_f32])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(bfmlslb, IMM_IDX = 0))]
+pub fn svbfmlslb_lane_f32<const IMM_IDX: i32>(
+    zda: svfloat32_t,
+    zn: svbfloat16_t,
+    zm: svbfloat16_t,
+) -> svfloat32_t {
+    static_assert_range!(IMM_IDX, 0..=7);
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.bfmlslb.lane")]
+        fn _svbfmlslb_lane_f32(
+            zda: svfloat32_t,
+            zn: svbfloat16_t,
+            zm: svbfloat16_t,
+            imm_idx: i32,
+        ) -> svfloat32_t;
+    }
+    unsafe { _svbfmlslb_lane_f32(zda, zn, zm, IMM_IDX) }
+}
+#[doc = "BFloat16 multiply-subtract long from single-precision (top)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svbfmlslt[_f32])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(bfmlslt))]
+pub fn svbfmlslt_f32(zda: svfloat32_t, zn: svbfloat16_t, zm: svbfloat16_t) -> svfloat32_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.bfmlslt")]
+        fn _svbfmlslt_f32(zda: svfloat32_t, zn: svbfloat16_t, zm: svbfloat16_t) -> svfloat32_t;
+    }
+    unsafe { _svbfmlslt_f32(zda, zn, zm) }
+}
+#[doc = "BFloat16 multiply-subtract long from single-precision (top, indexed)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svbfmlslt_lane[_f32])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(bfmlslt, IMM_IDX = 0))]
+pub fn svbfmlslt_lane_f32<const IMM_IDX: i32>(
+    zda: svfloat32_t,
+    zn: svbfloat16_t,
+    zm: svbfloat16_t,
+) -> svfloat32_t {
+    static_assert_range!(IMM_IDX, 0..=7);
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.bfmlslt.lane")]
+        fn _svbfmlslt_lane_f32(
+            zda: svfloat32_t,
+            zn: svbfloat16_t,
+            zm: svbfloat16_t,
+            imm_idx: i32,
+        ) -> svfloat32_t;
+    }
+    unsafe { _svbfmlslt_lane_f32(zda, zn, zm, IMM_IDX) }
+}
 #[doc = "Group bits to right or left as selected by bitmask"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svbgrp[_u8])"]
 #[inline]
@@ -3494,6 +3570,31 @@ pub fn svcvtlt_f64_f32_x(pg: svbool_t, op: svfloat32_t) -> svfloat64_t {
     unsafe { svcvtlt_f64_f32_m(crate::intrinsics::transmute_unchecked(op), pg, op) }
 }
 #[doc = "Down convert and narrow (top)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svcvtnt_bf16[_f32]_m)"]
+#[inline]
+#[target_feature(enable = "sve,sve2,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(bfcvtnt))]
+pub fn svcvtnt_bf16_f32_m(even: svbfloat16_t, pg: svbool_t, op: svfloat32_t) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.fcvtnt.bf16f32.v2"
+        )]
+        fn _svcvtnt_bf16_f32_m(even: svbfloat16_t, pg: svbool4_t, op: svfloat32_t) -> svbfloat16_t;
+    }
+    unsafe { _svcvtnt_bf16_f32_m(even, pg.sve_into(), op) }
+}
+#[doc = "Down convert and narrow (top)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svcvtnt_bf16[_f32]_x)"]
+#[inline]
+#[target_feature(enable = "sve,sve2,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(bfcvtnt))]
+pub fn svcvtnt_bf16_f32_x(even: svbfloat16_t, pg: svbool_t, op: svfloat32_t) -> svbfloat16_t {
+    svcvtnt_bf16_f32_m(even, pg, op)
+}
+#[doc = "Down convert and narrow (top)"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svcvtnt_f32[_f64]_m)"]
 #[inline]
 #[target_feature(enable = "sve,sve2")]
@@ -3567,6 +3668,24 @@ pub fn svcvtxnt_f32_f64_m(even: svfloat32_t, pg: svbool_t, op: svfloat64_t) -> s
 #[cfg_attr(test, assert_instr(fcvtxnt))]
 pub fn svcvtxnt_f32_f64_x(even: svfloat32_t, pg: svbool_t, op: svfloat64_t) -> svfloat32_t {
     svcvtxnt_f32_f64_m(even, pg, op)
+}
+#[doc = "Broadcast indexed element within each quadword vector segment (unpredicated)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svdup_laneq[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(dupq, IMM_IDX = 0))]
+pub fn svdup_laneq_bf16<const IMM_IDX: i32>(zn: svbfloat16_t) -> svbfloat16_t {
+    static_assert_range!(IMM_IDX, 0..=7);
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.dup.laneq.nxv8bf16"
+        )]
+        fn _svdup_laneq_bf16(zn: svbfloat16_t, imm_idx: i32) -> svbfloat16_t;
+    }
+    unsafe { _svdup_laneq_bf16(zn, IMM_IDX) }
 }
 #[doc = "Bitwise exclusive OR of three vectors"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/sveor3[_s8])"]
@@ -4047,6 +4166,21 @@ pub fn sveortb_u64(even: svuint64_t, op1: svuint64_t, op2: svuint64_t) -> svuint
 #[cfg_attr(test, assert_instr(eortb))]
 pub fn sveortb_n_u64(even: svuint64_t, op1: svuint64_t, op2: u64) -> svuint64_t {
     sveortb_u64(even, op1, svdup_n_u64(op2))
+}
+#[doc = "Extract vector segment from each pair of quadword vector segments"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svextq[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(extq, IMM = 0))]
+pub fn svextq_bf16<const IMM: i32>(zdn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
+    static_assert_range!(IMM, 0..=7);
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.extq.nxv8bf16")]
+        fn _svextq_bf16(zdn: svbfloat16_t, zm: svbfloat16_t, imm: i32) -> svbfloat16_t;
+    }
+    unsafe { _svextq_bf16(zdn, zm, IMM) }
 }
 #[doc = "Halving add"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svhadd[_s8]_m)"]
@@ -5514,6 +5648,220 @@ pub fn svhsubr_u64_z(pg: svbool_t, op1: svuint64_t, op2: svuint64_t) -> svuint64
 #[cfg_attr(test, assert_instr(uhsub))]
 pub fn svhsubr_n_u64_z(pg: svbool_t, op1: svuint64_t, op2: u64) -> svuint64_t {
     svhsubr_u64_z(pg, op1, svdup_n_u64(op2))
+}
+#[doc = "Gather load quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svld1q_gather_u64base[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(ld1q))]
+pub unsafe fn svld1q_gather_u64base_bf16(pg: svbool_t, zn: svuint64_t) -> svbfloat16_t {
+    svld1q_gather_u64base_index_bf16(pg, zn, 0)
+}
+#[doc = "Gather load quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svld1q_gather_u64base_index[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(ld1q))]
+pub unsafe fn svld1q_gather_u64base_index_bf16(
+    pg: svbool_t,
+    zn: svuint64_t,
+    index: i64,
+) -> svbfloat16_t {
+    let idx: i64 = index.wrapping_shl(1);
+    svld1q_gather_u64base_offset_bf16(pg, zn, idx)
+}
+#[doc = "Gather load quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svld1q_gather_u64base_offset[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(ld1q))]
+pub unsafe fn svld1q_gather_u64base_offset_bf16(
+    pg: svbool_t,
+    zn: svuint64_t,
+    offset: i64,
+) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.ld1q.gather.scalar.offset.nxv8bf16.nxv2i64"
+        )]
+        fn _svld1q_gather_u64base_offset_bf16(
+            pg: svbool1_t,
+            zn: svint64_t,
+            offset: i64,
+        ) -> svbfloat16_t;
+    }
+    _svld1q_gather_u64base_offset_bf16(pg.sve_into(), zn.as_signed(), offset)
+}
+#[doc = "Gather load quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svld1q_gather_u64index[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(ld1q))]
+pub unsafe fn svld1q_gather_u64index_bf16(
+    pg: svbool_t,
+    base: *const bfloat16_t,
+    index: svuint64_t,
+) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.ld1q.gather.index.nxv8bf16.p0"
+        )]
+        fn _svld1q_gather_u64index_bf16(
+            pg: svbool1_t,
+            base: *const bfloat16_t,
+            index: svint64_t,
+        ) -> svbfloat16_t;
+    }
+    _svld1q_gather_u64index_bf16(pg.sve_into(), base, index.as_signed())
+}
+#[doc = "Gather load quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svld1q_gather_u64offset[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(ld1q))]
+pub unsafe fn svld1q_gather_u64offset_bf16(
+    pg: svbool_t,
+    base: *const bfloat16_t,
+    offset: svuint64_t,
+) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.ld1q.gather.vector.offset.nxv8bf16.p0"
+        )]
+        fn _svld1q_gather_u64offset_bf16(
+            pg: svbool1_t,
+            base: *const bfloat16_t,
+            index: svint64_t,
+        ) -> svbfloat16_t;
+    }
+    _svld1q_gather_u64offset_bf16(pg.sve_into(), base, offset.as_signed())
+}
+#[doc = "Contiguous load two-quadword structures to two vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svld2q[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(ld2q))]
+pub unsafe fn svld2q_bf16(pg: svbool_t, base: *const bfloat16_t) -> svbfloat16x2_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.ld2q.sret.nxv8bf16.p0"
+        )]
+        fn _svld2q_bf16(pg: svbool8_t, base: *const bfloat16_t) -> svbfloat16x2_t;
+    }
+    _svld2q_bf16(pg.sve_into(), base)
+}
+#[doc = "Contiguous load two-quadword structures to two vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svld2q_vnum[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(ld2q))]
+pub unsafe fn svld2q_vnum_bf16(pg: svbool_t, base: *const bfloat16_t, vnum: i64) -> svbfloat16x2_t {
+    let offset = vnum.wrapping_mul(svcntb() as i64);
+    let ptr = base.cast::<u8>().wrapping_offset(offset as isize);
+    svld2q_bf16(pg, ptr.cast::<bfloat16_t>())
+}
+#[doc = "Contiguous load three-quadword structures to three vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svld3q[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(ld3q))]
+pub unsafe fn svld3q_bf16(pg: svbool_t, base: *const bfloat16_t) -> svbfloat16x3_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.ld3q.sret.nxv8bf16.p0"
+        )]
+        fn _svld3q_bf16(pg: svbool8_t, base: *const bfloat16_t) -> svbfloat16x3_t;
+    }
+    _svld3q_bf16(pg.sve_into(), base)
+}
+#[doc = "Contiguous load three-quadword structures to three vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svld3q_vnum[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(ld3q))]
+pub unsafe fn svld3q_vnum_bf16(pg: svbool_t, base: *const bfloat16_t, vnum: i64) -> svbfloat16x3_t {
+    let offset = vnum.wrapping_mul(svcntb() as i64);
+    let ptr = base.cast::<u8>().wrapping_offset(offset as isize);
+    svld3q_bf16(pg, ptr.cast::<bfloat16_t>())
+}
+#[doc = "Contiguous load four-quadword structures to four vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svld4q[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(ld4q))]
+pub unsafe fn svld4q_bf16(pg: svbool_t, base: *const bfloat16_t) -> svbfloat16x4_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.ld4q.sret.nxv8bf16.p0"
+        )]
+        fn _svld4q_bf16(pg: svbool8_t, base: *const bfloat16_t) -> svbfloat16x4_t;
+    }
+    _svld4q_bf16(pg.sve_into(), base)
+}
+#[doc = "Contiguous load four-quadword structures to four vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svld4q_vnum[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(rdvl))]
+pub unsafe fn svld4q_vnum_bf16(pg: svbool_t, base: *const bfloat16_t, vnum: i64) -> svbfloat16x4_t {
+    let offset = vnum.wrapping_mul(svcntb() as i64);
+    let ptr = base.cast::<u8>().wrapping_offset(offset as isize);
+    svld4q_bf16(pg, ptr.cast::<bfloat16_t>())
 }
 #[doc = "Unextended load, non-temporal"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svldnt1_gather_[s64]index[_f64])"]
@@ -8248,6 +8596,83 @@ pub fn svlogb_f64_x(pg: svbool_t, op: svfloat64_t) -> svint64_t {
 #[cfg_attr(test, assert_instr(flogb))]
 pub fn svlogb_f64_z(pg: svbool_t, op: svfloat64_t) -> svint64_t {
     svlogb_f64_m(svdup_n_s64(0), pg, op)
+}
+#[doc = "Lookup table read with 2-bit indices (8-bit and 16-bit)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svluti2_lane[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2,lut,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(luti2, IMM_IDX = 0))]
+pub fn svluti2_lane_bf16<const IMM_IDX: i32>(
+    table: svbfloat16_t,
+    indices: svuint8_t,
+) -> svbfloat16_t {
+    static_assert_range!(IMM_IDX, 0..=7);
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.luti2.lane.nxv8bf16"
+        )]
+        fn _svluti2_lane_bf16(table: svbfloat16_t, indices: svint8_t, imm_idx: i32)
+            -> svbfloat16_t;
+    }
+    unsafe { _svluti2_lane_bf16(table, indices.as_signed(), IMM_IDX) }
+}
+#[doc = "Lookup table read with 4-bit indices (8-bit and 16-bit)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svluti4_lane[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2,lut,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(luti4, IMM_IDX = 0))]
+pub fn svluti4_lane_bf16<const IMM_IDX: i32>(
+    table: svbfloat16_t,
+    indices: svuint8_t,
+) -> svbfloat16_t {
+    static_assert_range!(IMM_IDX, 0..=3);
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.luti4.lane.nxv8bf16"
+        )]
+        fn _svluti4_lane_bf16(table: svbfloat16_t, indices: svint8_t, imm_idx: i32)
+            -> svbfloat16_t;
+    }
+    unsafe { _svluti4_lane_bf16(table, indices.as_signed(), IMM_IDX) }
+}
+#[doc = "Lookup table read with 4-bit indices (8-bit and 16-bit)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svluti4_lane[_bf16]_x2)"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2,lut,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(luti4, IMM_IDX = 0))]
+pub fn svluti4_lane_bf16_x2<const IMM_IDX: i32>(
+    table: svbfloat16x2_t,
+    indices: svuint8_t,
+) -> svbfloat16_t {
+    static_assert_range!(IMM_IDX, 0..=3);
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.luti4.lane.x2.nxv8bf16"
+        )]
+        fn _svluti4_lane_bf16_x2(
+            table0: svbfloat16_t,
+            table1: svbfloat16_t,
+            indices: svint8_t,
+            imm_idx: i32,
+        ) -> svbfloat16_t;
+    }
+    unsafe {
+        _svluti4_lane_bf16_x2(
+            svget2_bf16::<0>(table),
+            svget2_bf16::<1>(table),
+            indices.as_signed(),
+            IMM_IDX,
+        )
+    }
 }
 #[doc = "Detect any matching elements"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svmatch[_s8])"]
@@ -16793,6 +17218,40 @@ pub fn svrecpe_u32_x(pg: svbool_t, op: svuint32_t) -> svuint32_t {
 pub fn svrecpe_u32_z(pg: svbool_t, op: svuint32_t) -> svuint32_t {
     svrecpe_u32_m(svdup_n_u32(0), pg, op)
 }
+#[doc = "Reverse 64-bit doublewords in elements (predicated)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svrevd[_bf16]_m)"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(revd))]
+pub fn svrevd_bf16_m(zd: svbfloat16_t, pg: svbool_t, zn: svbfloat16_t) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.revd.nxv8bf16")]
+        fn _svrevd_bf16_m(zd: svbfloat16_t, pg: svbool8_t, zn: svbfloat16_t) -> svbfloat16_t;
+    }
+    unsafe { _svrevd_bf16_m(zd, pg.sve_into(), zn) }
+}
+#[doc = "Reverse 64-bit doublewords in elements (predicated)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svrevd[_bf16]_x)"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(revd))]
+pub fn svrevd_bf16_x(pg: svbool_t, zn: svbfloat16_t) -> svbfloat16_t {
+    unsafe { svrevd_bf16_m(svundef_bf16(), pg, zn) }
+}
+#[doc = "Reverse 64-bit doublewords in elements (predicated)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svrevd[_bf16]_z)"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(revd))]
+pub fn svrevd_bf16_z(pg: svbool_t, zn: svbfloat16_t) -> svbfloat16_t {
+    svrevd_bf16_m(svdup_n_bf16(bfloat16_t::from_bits(0)), pg, zn)
+}
 #[doc = "Rounding halving add"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svrhadd[_s8]_m)"]
 #[inline]
@@ -19486,6 +19945,313 @@ pub fn svsri_n_u32<const IMM3: i32>(op1: svuint32_t, op2: svuint32_t) -> svuint3
 pub fn svsri_n_u64<const IMM3: i32>(op1: svuint64_t, op2: svuint64_t) -> svuint64_t {
     static_assert_range!(IMM3, 1..=64);
     unsafe { svsri_n_s64::<IMM3>(op1.as_signed(), op2.as_signed()).as_unsigned() }
+}
+#[doc = "Scatter store quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst1q_scatter_bf16)"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(st1q))]
+unsafe fn svst1q_scatter_bf16(pg: svbool_t, zn: svuint64_t, data: svbfloat16_t, idx: i64) {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.st1q.scatter.scalar.offset.nxv8bf16.nxv2i64"
+        )]
+        fn _svst1q_scatter_bf16(data: svbfloat16_t, pg: svbool1_t, zn: svint64_t, idx: i64);
+    }
+    _svst1q_scatter_bf16(data, pg.sve_into(), zn.as_signed(), idx)
+}
+#[doc = "Scatter store quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst1q_scatter_s64index[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(st1q))]
+pub unsafe fn svst1q_scatter_s64index_bf16(
+    pg: svbool_t,
+    base: *mut bfloat16_t,
+    index: svint64_t,
+    data: svbfloat16_t,
+) {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.st1q.scatter.index.nxv8bf16.p0"
+        )]
+        fn _svst1q_scatter_s64index_bf16(
+            data: svbfloat16_t,
+            pg: svbool1_t,
+            base: *mut bfloat16_t,
+            index: svint64_t,
+        );
+    }
+    _svst1q_scatter_s64index_bf16(data, pg.sve_into(), base, index)
+}
+#[doc = "Scatter store quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst1q_scatter_u64index[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(st1q))]
+pub unsafe fn svst1q_scatter_u64index_bf16(
+    pg: svbool_t,
+    base: *mut bfloat16_t,
+    index: svuint64_t,
+    data: svbfloat16_t,
+) {
+    svst1q_scatter_s64index_bf16(pg, base, index.as_signed(), data)
+}
+#[doc = "Scatter store quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst1q_scatter_s64offset[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(st1q))]
+pub unsafe fn svst1q_scatter_s64offset_bf16(
+    pg: svbool_t,
+    base: *mut bfloat16_t,
+    offset: svint64_t,
+    data: svbfloat16_t,
+) {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.st1q.scatter.vector.offset.nxv8bf16.p0"
+        )]
+        fn _svst1q_scatter_s64offset_bf16(
+            data: svbfloat16_t,
+            pg: svbool1_t,
+            base: *mut bfloat16_t,
+            offset: svint64_t,
+        );
+    }
+    _svst1q_scatter_s64offset_bf16(data, pg.sve_into(), base, offset)
+}
+#[doc = "Scatter store quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst1q_scatter_u64offset[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(st1q))]
+pub unsafe fn svst1q_scatter_u64offset_bf16(
+    pg: svbool_t,
+    base: *mut bfloat16_t,
+    offset: svuint64_t,
+    data: svbfloat16_t,
+) {
+    svst1q_scatter_s64offset_bf16(pg, base, offset.as_signed(), data)
+}
+#[doc = "Scatter store quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst1q_scatter_u64base[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(st1q))]
+pub unsafe fn svst1q_scatter_u64base_bf16(pg: svbool_t, zn: svuint64_t, data: svbfloat16_t) {
+    svst1q_scatter_bf16(pg, zn, data, 0)
+}
+#[doc = "Scatter store quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst1q_scatter[_u64base]_index[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(st1q))]
+pub unsafe fn svst1q_scatter_u64base_index_bf16(
+    pg: svbool_t,
+    zn: svuint64_t,
+    index: i64,
+    data: svbfloat16_t,
+) {
+    let idx: i64 = index.wrapping_shl(1);
+    svst1q_scatter_bf16(pg, zn, data, idx)
+}
+#[doc = "Scatter store quadwords"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst1q_scatter[_u64base]_offset[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(st1q))]
+pub unsafe fn svst1q_scatter_u64base_offset_bf16(
+    pg: svbool_t,
+    zn: svuint64_t,
+    offset: i64,
+    data: svbfloat16_t,
+) {
+    svst1q_scatter_bf16(pg, zn, data, offset)
+}
+#[doc = "Contiguous store two-quadword structures from two vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst2q[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(st2q))]
+pub unsafe fn svst2q_bf16(pg: svbool_t, base: *const bfloat16_t, zt: svbfloat16x2_t) {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.st2q.nxv8bf16.p0"
+        )]
+        fn _svst2q_bf16(z1: svbfloat16_t, z2: svbfloat16_t, pg: svbool8_t, base: *const bfloat16_t);
+    }
+    _svst2q_bf16(
+        svget2_bf16::<0>(zt),
+        svget2_bf16::<1>(zt),
+        pg.sve_into(),
+        base,
+    )
+}
+#[doc = "Contiguous store two-quadword structures from two vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst2q_vnum[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(st2q))]
+pub unsafe fn svst2q_vnum_bf16(
+    pg: svbool_t,
+    base: *const bfloat16_t,
+    vnum: i64,
+    zt: svbfloat16x2_t,
+) {
+    let offset = vnum.wrapping_mul(svcntb() as i64);
+    let ptr = base.cast::<u8>().wrapping_offset(offset as isize);
+    svst2q_bf16(pg, ptr.cast::<bfloat16_t>(), zt)
+}
+#[doc = "Contiguous store three-quadword structures from three vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst3q[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(st3q))]
+pub unsafe fn svst3q_bf16(pg: svbool_t, base: *const bfloat16_t, zt: svbfloat16x3_t) {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.st3q.nxv8bf16.p0"
+        )]
+        fn _svst3q_bf16(
+            z0: svbfloat16_t,
+            z1: svbfloat16_t,
+            z2: svbfloat16_t,
+            pg: svbool8_t,
+            base: *const bfloat16_t,
+        );
+    }
+    _svst3q_bf16(
+        svget3_bf16::<0>(zt),
+        svget3_bf16::<1>(zt),
+        svget3_bf16::<2>(zt),
+        pg.sve_into(),
+        base,
+    )
+}
+#[doc = "Contiguous store three-quadword structures from three vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst3q_vnum[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(st3q))]
+pub unsafe fn svst3q_vnum_bf16(
+    pg: svbool_t,
+    base: *const bfloat16_t,
+    vnum: i64,
+    zt: svbfloat16x3_t,
+) {
+    let offset = vnum.wrapping_mul(svcntb() as i64);
+    let ptr = base.cast::<u8>().wrapping_offset(offset as isize);
+    svst3q_bf16(pg, ptr.cast::<bfloat16_t>(), zt)
+}
+#[doc = "Contiguous store four-quadword structures from four vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst4q[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(st4q))]
+pub unsafe fn svst4q_bf16(pg: svbool_t, base: *const bfloat16_t, zt: svbfloat16x4_t) {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(
+            target_arch = "aarch64",
+            link_name = "llvm.aarch64.sve.st4q.nxv8bf16.p0"
+        )]
+        fn _svst4q_bf16(
+            z0: svbfloat16_t,
+            z1: svbfloat16_t,
+            z2: svbfloat16_t,
+            z3: svbfloat16_t,
+            pg: svbool8_t,
+            base: *const bfloat16_t,
+        );
+    }
+    _svst4q_bf16(
+        svget4_bf16::<0>(zt),
+        svget4_bf16::<1>(zt),
+        svget4_bf16::<2>(zt),
+        svget4_bf16::<3>(zt),
+        pg.sve_into(),
+        base,
+    )
+}
+#[doc = "Contiguous store four-quadword structures from four vectors (immediate index)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svst4q_vnum[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::offset`](pointer#method.offset) safety constraints must be met for the address calculation for each active element (governed by `pg`)."]
+#[doc = "  * This dereferences and accesses the calculated address for each active element (governed by `pg`)."]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(st4q))]
+pub unsafe fn svst4q_vnum_bf16(
+    pg: svbool_t,
+    base: *const bfloat16_t,
+    vnum: i64,
+    zt: svbfloat16x4_t,
+) {
+    let offset = vnum.wrapping_mul(svcntb() as i64);
+    let ptr = base.cast::<u8>().wrapping_offset(offset as isize);
+    svst4q_bf16(pg, ptr.cast::<bfloat16_t>(), zt)
 }
 #[doc = "Non-truncating store, non-temporal"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svstnt1_scatter_[s64]index[_f64])"]
@@ -22226,6 +22992,29 @@ pub fn svtbl2_f64(data: svfloat64x2_t, indices: svuint64_t) -> svfloat64_t {
     }
 }
 #[doc = "Table lookup in two-vector table"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svtbl2[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(tbl))]
+pub fn svtbl2_bf16(data: svbfloat16x2_t, indices: svuint16_t) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.tbl2.nxv8bf16")]
+        fn _svtbl2_bf16(
+            data0: svbfloat16_t,
+            data1: svbfloat16_t,
+            indices: svint16_t,
+        ) -> svbfloat16_t;
+    }
+    unsafe {
+        _svtbl2_bf16(
+            svget2_bf16::<0>(data),
+            svget2_bf16::<1>(data),
+            indices.as_signed(),
+        )
+    }
+}
+#[doc = "Table lookup in two-vector table"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svtbl2[_s8])"]
 #[inline]
 #[target_feature(enable = "sve,sve2")]
@@ -22337,6 +23126,20 @@ pub fn svtbl2_u32(data: svuint32x2_t, indices: svuint32_t) -> svuint32_t {
 pub fn svtbl2_u64(data: svuint64x2_t, indices: svuint64_t) -> svuint64_t {
     unsafe { svtbl2_s64(data.as_signed(), indices).as_unsigned() }
 }
+#[doc = "Programmable table lookup within each quadword vector segment (zeroing)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svtblq[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(tblq))]
+pub fn svtblq_bf16(zn: svbfloat16_t, zm: svuint16_t) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.tblq.nxv8bf16")]
+        fn _svtblq_bf16(zn: svbfloat16_t, zm: svint16_t) -> svbfloat16_t;
+    }
+    unsafe { _svtblq_bf16(zn, zm.as_signed()) }
+}
 #[doc = "Table lookup in single-vector table (merging)"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svtbx[_f32])"]
 #[inline]
@@ -22362,6 +23165,23 @@ pub fn svtbx_f64(fallback: svfloat64_t, data: svfloat64_t, indices: svuint64_t) 
         fn _svtbx_f64(fallback: svfloat64_t, data: svfloat64_t, indices: svint64_t) -> svfloat64_t;
     }
     unsafe { _svtbx_f64(fallback, data, indices.as_signed()) }
+}
+#[doc = "Table lookup in single-vector table (merging)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svtbx[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(tbx))]
+pub fn svtbx_bf16(fallback: svbfloat16_t, data: svbfloat16_t, indices: svuint16_t) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.tbx.nxv8bf16")]
+        fn _svtbx_bf16(
+            fallback: svbfloat16_t,
+            data: svbfloat16_t,
+            indices: svint16_t,
+        ) -> svbfloat16_t;
+    }
+    unsafe { _svtbx_bf16(fallback, data, indices.as_signed()) }
 }
 #[doc = "Table lookup in single-vector table (merging)"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svtbx[_s8])"]
@@ -22450,6 +23270,20 @@ pub fn svtbx_u32(fallback: svuint32_t, data: svuint32_t, indices: svuint32_t) ->
 #[cfg_attr(test, assert_instr(tbx))]
 pub fn svtbx_u64(fallback: svuint64_t, data: svuint64_t, indices: svuint64_t) -> svuint64_t {
     unsafe { svtbx_s64(fallback.as_signed(), data.as_signed(), indices).as_unsigned() }
+}
+#[doc = "Programmable table lookup within each quadword vector segment (merging)"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svtbxq[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(tbxq))]
+pub fn svtbxq_bf16(fallback: svbfloat16_t, zn: svbfloat16_t, zm: svuint16_t) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.tbxq.nxv8bf16")]
+        fn _svtbxq_bf16(fallback: svbfloat16_t, zn: svbfloat16_t, zm: svint16_t) -> svbfloat16_t;
+    }
+    unsafe { _svtbxq_bf16(fallback, zn, zm.as_signed()) }
 }
 #[doc = "Unpack and extend high half"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svunpkhi[_b])"]
@@ -22906,6 +23740,34 @@ pub fn svuqadd_s64_z(pg: svbool_t, op1: svint64_t, op2: svuint64_t) -> svint64_t
 #[cfg_attr(test, assert_instr(suqadd))]
 pub fn svuqadd_n_s64_z(pg: svbool_t, op1: svint64_t, op2: u64) -> svint64_t {
     svuqadd_s64_z(pg, op1, svdup_n_u64(op2))
+}
+#[doc = "Concatenate even elements within each pair of quadword vector segments"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svuzpq1[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(uzpq1))]
+pub fn svuzpq1_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.uzpq1.nxv8bf16")]
+        fn _svuzpq1_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t;
+    }
+    unsafe { _svuzpq1_bf16(zn, zm) }
+}
+#[doc = "Concatenate odd elements within each pair of quadword vector segments"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svuzpq2[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(uzpq2))]
+pub fn svuzpq2_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.uzpq2.nxv8bf16")]
+        fn _svuzpq2_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t;
+    }
+    unsafe { _svuzpq2_bf16(zn, zm) }
 }
 #[doc = "While decrementing scalar is greater than or equal to"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svwhilege_b8[_s32])"]
@@ -23514,6 +24376,17 @@ pub unsafe fn svwhilerw_f64(op1: *const f64, op2: *const f64) -> svbool_t {
     svwhilerw_64ptr::<f64>(op1, op2)
 }
 #[doc = "While free of read-after-write conflicts"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svwhilerw[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::byte_offset_from`](pointer#method.byte_offset_from) safety constraints must be met for at least the base pointers, `op1` and `op2`."]
+#[inline]
+#[target_feature(enable = "sve,sve2,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(whilerw))]
+pub unsafe fn svwhilerw_bf16(op1: *const bfloat16_t, op2: *const bfloat16_t) -> svbool_t {
+    svwhilerw_16ptr::<bfloat16_t>(op1, op2)
+}
+#[doc = "While free of read-after-write conflicts"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svwhilerw[_s8])"]
 #[doc = "## Safety"]
 #[doc = "  * [`pointer::byte_offset_from`](pointer#method.byte_offset_from) safety constraints must be met for at least the base pointers, `op1` and `op2`."]
@@ -23694,6 +24567,17 @@ pub unsafe fn svwhilewr_f32(op1: *const f32, op2: *const f32) -> svbool_t {
 #[cfg_attr(test, assert_instr(whilewr))]
 pub unsafe fn svwhilewr_f64(op1: *const f64, op2: *const f64) -> svbool_t {
     svwhilewr_64ptr::<f64>(op1, op2)
+}
+#[doc = "While free of write-after-read conflicts"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svwhilewr[_bf16])"]
+#[doc = "## Safety"]
+#[doc = "  * [`pointer::byte_offset_from`](pointer#method.byte_offset_from) safety constraints must be met for at least the base pointers, `op1` and `op2`."]
+#[inline]
+#[target_feature(enable = "sve,sve2,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg_attr(test, assert_instr(whilewr))]
+pub unsafe fn svwhilewr_bf16(op1: *const bfloat16_t, op2: *const bfloat16_t) -> svbool_t {
+    svwhilewr_16ptr::<bfloat16_t>(op1, op2)
 }
 #[doc = "While free of write-after-read conflicts"]
 #[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svwhilewr[_s8])"]
@@ -23878,4 +24762,32 @@ pub fn svxar_n_u32<const IMM3: i32>(op1: svuint32_t, op2: svuint32_t) -> svuint3
 pub fn svxar_n_u64<const IMM3: i32>(op1: svuint64_t, op2: svuint64_t) -> svuint64_t {
     static_assert_range!(IMM3, 1..=64);
     unsafe { svxar_n_s64::<IMM3>(op1.as_signed(), op2.as_signed()).as_unsigned() }
+}
+#[doc = "Interleave elements from low halves of each pair of quadword vector segments"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svzipq1[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(zipq1))]
+pub fn svzipq1_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.zipq1.nxv8bf16")]
+        fn _svzipq1_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t;
+    }
+    unsafe { _svzipq1_bf16(zn, zm) }
+}
+#[doc = "Interleave elements from high halves of each pair of quadword vector segments"]
+#[doc = "[Arm's documentation](https://developer.arm.com/architectures/instruction-sets/intrinsics/svzipq2[_bf16])"]
+#[inline]
+#[target_feature(enable = "sve,sve2,sve,sve2p1,bf16")]
+#[unstable(feature = "stdarch_sve_bf16", issue = "166648")]
+#[cfg(not(target_env = "msvc"))]
+#[cfg_attr(test, assert_instr(zipq2))]
+pub fn svzipq2_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t {
+    unsafe extern "llvm-intrinsic" {
+        #[cfg_attr(target_arch = "aarch64", link_name = "llvm.aarch64.sve.zipq2.nxv8bf16")]
+        fn _svzipq2_bf16(zn: svbfloat16_t, zm: svbfloat16_t) -> svbfloat16_t;
+    }
+    unsafe { _svzipq2_bf16(zn, zm) }
 }

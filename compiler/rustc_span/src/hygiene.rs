@@ -1744,16 +1744,7 @@ impl SyntaxContext {
             const TAG_EXPANSION: u8 = 0;
             TAG_EXPANSION.stable_hash(hcx, &mut hasher);
 
-            let parent = self_data.parent;
-
-            // Don't hash parent when the parent is a root, as many syntax contexts have
-            // root as a parent and we need parent to distinguish syntax contexts with
-            // different parents and equal expansion and transparency hash. This happens
-            // during nested macros expansions for example.
-            if !parent.is_root() {
-                parent.stable_hash_internal(Some(data), hcx, &mut hasher);
-            }
-
+            self_data.parent.stable_hash_internal(Some(data), hcx, &mut hasher);
             let (expn_id, transparency) = data.outer_mark(self);
             data.expn_hash(expn_id).0.stable_hash(hcx, &mut hasher);
             transparency.stable_hash(hcx, &mut hasher);

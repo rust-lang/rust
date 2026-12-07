@@ -1362,6 +1362,7 @@ impl File {
     pub fn lock(&self) -> io::Result<()> {
         cfg_select! {
             any(
+                target_os = "dragonfly",
                 target_os = "freebsd",
                 target_os = "fuchsia",
                 target_os = "hurd",
@@ -1386,6 +1387,7 @@ impl File {
     pub fn lock_shared(&self) -> io::Result<()> {
         cfg_select! {
             any(
+                target_os = "dragonfly",
                 target_os = "freebsd",
                 target_os = "fuchsia",
                 target_os = "hurd",
@@ -1410,6 +1412,7 @@ impl File {
     pub fn try_lock(&self) -> Result<(), TryLockError> {
         cfg_select! {
             any(
+                target_os = "dragonfly",
                 target_os = "freebsd",
                 target_os = "fuchsia",
                 target_os = "hurd",
@@ -1446,6 +1449,7 @@ impl File {
     pub fn try_lock_shared(&self) -> Result<(), TryLockError> {
         cfg_select! {
             any(
+                target_os = "dragonfly",
                 target_os = "freebsd",
                 target_os = "fuchsia",
                 target_os = "hurd",
@@ -1482,6 +1486,7 @@ impl File {
     pub fn unlock(&self) -> io::Result<()> {
         cfg_select! {
             any(
+                target_os = "dragonfly",
                 target_os = "freebsd",
                 target_os = "fuchsia",
                 target_os = "hurd",

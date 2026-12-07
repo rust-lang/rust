@@ -291,7 +291,7 @@ pub(crate) unsafe fn cleanup(payload: *mut u8) -> Box<dyn Any + Send> {
         let canary = (&raw const (*exception).canary).read();
         if !core::ptr::eq(canary, &raw const TYPE_DESCRIPTOR) {
             // A foreign Rust exception.
-            super::__rust_foreign_exception();
+            super::__rust_cross_instance_exception();
         }
         (*exception).data.take().unwrap()
     }

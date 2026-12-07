@@ -1435,6 +1435,18 @@ impl<'a> Parser<'a> {
                             // All we know is that this is `foo < bar >` and *nothing* else. Try to
                             // be helpful, but don't attempt to recover.
                             err.help_turbofish = true;
+                        } else if op.node == BinOpKind::Lt
+                            && matches!(l1.kind, ExprKind::Path(..))
+                            && !self.token.can_begin_expr()
+                        {
+                            // `foo < 1 >` with no operand after the `>` can't be a comparison.
+                            //
+                            // The `op.node == BinOpKind::Lt` check is required here, not redundant.
+                            // The enclosing `if` is `op == Lt && outer_op == Lt || outer_op == Gt`,
+                            // and `&&` binds tighter than `||`, so this branch is also reached when
+                            // `outer_op` is `>` regardless of `op`. Without the check, `a > 1 >` and
+                            // `a >= 1 >` would also get the turbofish help, which only fits `<`.
+                            err.help_turbofish = true;
                         }
 
                         // If it looks like a genuine attempt to chain operators (as opposed to a
@@ -2242,8 +2254,10 @@ impl<'a> Parser<'a> {
         };
         let mut err = self.dcx().struct_span_err(span, msg);
         let sp = self.psess.source_map().start_point(self.token.span);
-        if let Some(sp) = self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&sp) {
-            err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp));
+        if let Some((sp, op)) =
+            self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&sp)
+        {
+            err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp, op.article(), op.name()));
         }
         err.span_label(span, "expected expression");
         err

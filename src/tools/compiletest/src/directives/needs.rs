@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 
-use crate::common::{
-    Config, KNOWN_CRATE_TYPES, KNOWN_TARGET_HAS_ATOMIC_WIDTHS, Sanitizer, query_rustc_output,
-};
+use crate::common::{Config, KNOWN_CRATE_TYPES, Sanitizer, query_rustc_output};
 use crate::directives::line::DirectivePayload;
 use crate::directives::{DirectiveLine, IgnoreDecision, KNOWN_DIRECTIVE_NAMES_SET};
 
@@ -17,48 +15,6 @@ pub(super) fn handle_needs(
         return IgnoreDecision::Continue;
     }
 
-    if name == "needs-target-has-atomic" {
-        let Some(DirectivePayload::Value(rest)) = ln.payload else {
-            return IgnoreDecision::Error {
-                message: "expected `needs-target-has-atomic` to have a comma-separated list of atomic widths".to_string(),
-            };
-        };
-
-        // Expect directive value to be a list of comma-separated atomic widths.
-        let specified_widths = rest
-            .split(',')
-            .map(|width| width.trim())
-            .map(ToString::to_string)
-            .collect::<Vec<String>>();
-
-        for width in &specified_widths {
-            if !KNOWN_TARGET_HAS_ATOMIC_WIDTHS.contains(&width.as_str()) {
-                return IgnoreDecision::Error {
-                    message: format!(
-                        "unknown width specified in `needs-target-has-atomic`: `{width}` is not a \
-                        known `target_has_atomic_width`, known values are `{:?}`",
-                        KNOWN_TARGET_HAS_ATOMIC_WIDTHS
-                    ),
-                };
-            }
-        }
-
-        let satisfies_all_specified_widths = specified_widths
-            .iter()
-            .all(|specified| config.target_cfg().target_has_atomic.contains(specified));
-        if satisfies_all_specified_widths {
-            return IgnoreDecision::Continue;
-        } else {
-            return IgnoreDecision::Ignore {
-                reason: format!(
-                    "skipping test as target does not support all of the required `target_has_atomic` widths `{:?}`",
-                    specified_widths
-                ),
-            };
-        }
-    }
-
-    // FIXME(jieyouxu): share multi-value directive logic with `needs-target-has-atomic` above.
     if name == "needs-crate-type" {
         let Some(DirectivePayload::Value(rest)) = ln.payload else {
             return IgnoreDecision::Error {
@@ -254,6 +210,16 @@ pub(crate) fn prepare_needs_conditions(config: &Config) -> PreparedNeedsConditio
             name: "needs-threads",
             condition: config.has_threads(),
             ignore_reason: "ignored on targets without threading support",
+        },
+        Need {
+            name: "needs-typical-atomics",
+            condition: {
+                let typical_widths = &["8", "16", "32", "64", "ptr"];
+                typical_widths
+                    .iter()
+                    .all(|&width| config.target_cfg().target_has_atomic.contains(width))
+            },
+            ignore_reason: "ignored on targets that don't have 8,16,32,64,ptr atomics",
         },
         Need {
             name: "needs-subprocess",

@@ -3,6 +3,7 @@
 #![allow(non_camel_case_types)]
 
 // `generated.rs` has a `super::*` and this import is for that
+use super::bfloat16_t;
 use super::sve::*;
 use crate::intrinsics::*;
 

@@ -1490,6 +1490,7 @@ supported_targets! {
     ("i686-win7-windows-gnu", i686_win7_windows_gnu),
 
     ("aarch64-pc-windows-gnullvm", aarch64_pc_windows_gnullvm),
+    ("arm64ec-pc-windows-gnullvm", arm64ec_pc_windows_gnullvm),
     ("i686-pc-windows-gnullvm", i686_pc_windows_gnullvm),
     ("x86_64-pc-windows-gnullvm", x86_64_pc_windows_gnullvm),
 
@@ -2132,10 +2133,11 @@ impl Target {
             });
         }
 
-        dl.c_enum_min_size = Integer::from_size(Size::from_bits(
-            self.c_enum_min_bits.unwrap_or(self.c_int_width as _),
-        ))
-        .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?;
+        dl.c_enum_min_size = match self.c_enum_min_bits {
+            Some(bits) => Integer::from_size(Size::from_bits(bits))
+                .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?,
+            None => self.c_int,
+        };
 
         Ok(dl)
     }
@@ -2255,8 +2257,8 @@ type StaticCow<T> = Cow<'static, T>;
 pub struct TargetOptions {
     /// Used as the `target_endian` `cfg` variable. Defaults to little endian.
     pub endian: Endian = Endian::Little,
-    /// Width of c_int type. Defaults to "32".
-    pub c_int_width: u16 = 32,
+    /// The integer type of `c_int`. Defaults to `Integer::I32`.
+    pub c_int: Integer = Integer::I32,
     /// OS name to use for conditional compilation (`target_os`). Defaults to [`Os::None`].
     /// [`Os::None`] implies a bare metal target without `std` library.
     /// A couple of targets having `std` also use [`Os::Unknown`] as their `os` value,
