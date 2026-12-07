@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::{Display, Formatter};
-use std::fs::{self, read_dir};
+use std::fs::{self, File, read_dir};
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{io, thread};
@@ -649,7 +650,8 @@ pub fn check(root: &Path, cargo: &Path, sem: &'_ crate::Semaphore, tidy_ctx: Tid
 
     check_proc_macro_dep_list(root, cargo, bless, &mut check);
 
-    thread::scope(|s| {
+    let permitted_deps_results = thread::scope(|s| {
+        let mut handles = Vec::new();
         for (i, WorkspaceInfo { path, exceptions, allowed_deps: crates_and_deps, submodules }) in
             WORKSPACES.iter().enumerate()
         {
@@ -659,14 +661,14 @@ pub fn check(root: &Path, cargo: &Path, sem: &'_ crate::Semaphore, tidy_ctx: Tid
             // this would deadlock if we tried to get one here for the first thread, so
             // we only do it for additional threads beyond the first one.
             let guard = if i > 0 { Some(sem.acquire()) } else { None };
-            s.spawn(move || {
+            handles.push(s.spawn(move || {
                 if has_missing_submodule(root, submodules, is_ci) {
-                    return;
+                    return None;
                 }
 
                 if !root.join(path).join("Cargo.lock").exists() {
                     check.error(format!("the `{path}` workspace doesn't have a Cargo.lock"));
-                    return;
+                    return None;
                 }
 
                 let mut cmd = cargo_metadata::MetadataCommand::new();
@@ -684,16 +686,15 @@ pub fn check(root: &Path, cargo: &Path, sem: &'_ crate::Semaphore, tidy_ctx: Tid
                     check.error(format!("{path} is part of another workspace ({} != {}), remove from `WORKSPACES` ({WORKSPACE_LOCATION})", absolute_root.display(), absolute_root_real.display()));
                 }
                 check_license_exceptions(&metadata, path, exceptions, &check);
-                if let Some(PermittedDeps { roots, deps: permitted_deps, deps_loc }) = crates_and_deps {
+                let mut result = None;
+                if let Some(PermittedDeps { roots, deps: permitted_deps, .. }) = crates_and_deps {
                     let descr = roots.map_or(path, |roots| roots.get(0).unwrap_or(&path));
-                    check_permitted_dependencies(
+                    result = Some(check_permitted_dependencies(
                         &metadata,
                         descr,
                         permitted_deps,
                         *roots,
-                        *deps_loc,
-                        &check,
-                    );
+                    ));
                 }
 
 
@@ -705,13 +706,86 @@ pub fn check(root: &Path, cargo: &Path, sem: &'_ crate::Semaphore, tidy_ctx: Tid
                 }
 
                 let _guard = guard;
-            });
+                result
+            }));
         }
+        handles.into_iter().map(|h| h.join().unwrap()).collect::<Vec<_>>()
     });
+
+    if bless {
+        let path = root.join(file!());
+        let mut source: Vec<String> =
+            BufReader::new(File::open(&path).unwrap()).lines().map(|r| r.unwrap()).collect();
+        for (allowed, result) in WORKSPACES
+            .iter()
+            .zip(permitted_deps_results)
+            .filter_map(|(allowed, result)| Option::zip(allowed.allowed_deps, result))
+            // Iterate backward to avoid breaking indexes
+            .rev()
+        {
+            edit_allowed_dependencies(&mut source, allowed.deps_loc, result.action_list);
+        }
+        let mut source = source.join("\n");
+        source.push('\n');
+        std::fs::write(path, source).unwrap();
+    } else {
+        let mut has_error = false;
+        for (allowed, result) in WORKSPACES
+            .iter()
+            .zip(permitted_deps_results)
+            .filter_map(|(allowed, result)| Option::zip(allowed.allowed_deps, result))
+        {
+            for error in result.errors {
+                has_error = true;
+                check.error(error);
+            }
+            if has_error {
+                eprintln!(
+                    "Go to `{}:{}` for the list, or rerun with `--bless`.",
+                    allowed.deps_loc.path, allowed.deps_loc.line
+                );
+            }
+        }
+    }
 
     // Sanity check to ensure we don't accidentally remove the workspace containing the runtime
     // crates.
     assert!(checked_runtime_licenses.load(Ordering::Relaxed));
+}
+
+fn edit_allowed_dependencies(
+    source: &mut Vec<String>,
+    location: ListLocation,
+    actions: Vec<PermittedDependenciesBlessAction>,
+) {
+    // Skip past line with declaration and 'tidy-alphabetical-start',
+    // then subtract one for zero-indexing.
+    let start = location.line as usize + 2 - 1;
+    // Find array end, then subtract two for the array close and 'tidy-alphabetical-end'
+    let end = source.iter().skip(start).position(|l| l == "];").unwrap() + start - 2;
+
+    fn line_to_dep(line: &str) -> &str {
+        let (_, rest) = line.split_once('"').unwrap_or_else(|| panic!("failed on `{line}`"));
+        let (dep, _) = rest.rsplit_once('"').unwrap();
+        match dep.split_once('@') {
+            Some((name, _version)) => name,
+            None => dep,
+        }
+    }
+
+    for action in actions {
+        let name = action.name();
+        let position = source[start..end - 1].binary_search_by(|val| line_to_dep(val).cmp(name));
+        match (position, action) {
+            (Ok(i), PermittedDependenciesBlessAction::Remove(_)) => {
+                source.remove(start + i);
+            }
+            (Err(i), PermittedDependenciesBlessAction::Insert(name)) => {
+                source.insert(start + i, format!("    \"{name}\","));
+            }
+            _ => unreachable!(),
+        }
+    }
 }
 
 /// Ensure the list of proc-macro crate transitive dependencies is up to date
@@ -945,6 +1019,28 @@ fn check_runtime_no_proc_macros(metadata: &Metadata, check: &RunningCheck) {
     }
 }
 
+enum PermittedDependenciesBlessAction {
+    Remove(&'static str),
+    Insert(String),
+}
+
+impl PermittedDependenciesBlessAction {
+    fn name(&self) -> &str {
+        match self {
+            Self::Remove(n) => *n,
+            Self::Insert(n) => n.as_str(),
+        }
+    }
+}
+
+struct PermittedDepenendenciesCheckResult {
+    /// Actions needed to `bless` the existing list
+    /// by removing/adding entries.
+    action_list: Vec<PermittedDependenciesBlessAction>,
+    /// Errors to report. If non-empty and not blessing, the check fails.
+    errors: Vec<String>,
+}
+
 /// Checks the dependency of `restricted_dependency_crates` at the given path. Changes `bad` to
 /// `true` if a check failed.
 ///
@@ -954,10 +1050,9 @@ fn check_permitted_dependencies(
     descr: &str,
     permitted_dependencies: &[&'static str],
     restricted_dependency_crates: Option<&[&'static str]>,
-    permitted_location: ListLocation,
-    check: &RunningCheck,
-) {
-    let mut has_permitted_dep_error = false;
+) -> PermittedDepenendenciesCheckResult {
+    let mut action_list = Vec::new();
+    let mut errors = Vec::new();
     let mut deps = HashSet::new();
     if let Some(restricted_dependency_crates) = restricted_dependency_crates {
         for to_check in restricted_dependency_crates {
@@ -983,11 +1078,11 @@ fn check_permitted_dependencies(
             }
         }
         if !deps.iter().any(|dep_id| compare(pkg_from_id(metadata, dep_id), permitted)) {
-            check.error(format!(
+            errors.push(format!(
                 "could not find allowed package `{permitted}`\n\
                 Remove from PERMITTED_DEPENDENCIES list if it is no longer used.",
             ));
-            has_permitted_dep_error = true;
+            action_list.push(PermittedDependenciesBlessAction::Remove(*permitted))
         }
     }
 
@@ -1013,15 +1108,15 @@ fn check_permitted_dependencies(
                 false
             };
             if !is_eq {
-                check.error(format!("Dependency for {descr} not explicitly permitted: {}", dep.id));
-                has_permitted_dep_error = true;
+                errors.push(format!("Dependency for {descr} not explicitly permitted: {}", dep.id));
+                action_list.push(PermittedDependenciesBlessAction::Insert(dep.name.to_string()));
             }
         }
     }
 
-    if has_permitted_dep_error {
-        eprintln!("Go to `{}:{}` for the list.", permitted_location.path, permitted_location.line);
-    }
+    action_list.sort_by(|a, b| a.name().cmp(b.name()));
+
+    PermittedDepenendenciesCheckResult { action_list, errors }
 }
 
 /// Finds a package with the given name.
