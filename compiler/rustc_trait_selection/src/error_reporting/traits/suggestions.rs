@@ -5067,8 +5067,11 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 [trait_pred.self_ty()],
             )
         });
-        let InferOk { value: projection_ty, .. } = self
-            .normalize(&obligation.cause, obligation.param_env, Unnormalized::new_wip(projection_ty));
+        let InferOk { value: projection_ty, .. } = self.normalize(
+            &obligation.cause,
+            obligation.param_env,
+            Unnormalized::new_wip(projection_ty),
+        );
 
         debug!(
             normalized_projection_type = ?self.deeply_resolve_ignoring_regions(projection_ty)

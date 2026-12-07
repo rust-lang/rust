@@ -426,10 +426,12 @@ where
 
             // implied_bounds.insert(ty);
             let cause = ObligationCause::misc(span, def_id);
-            match self
-                .infcx
-                .deeply_normalize(&cause, param_env, Unnormalized::new_wip(ty), &mut *self.engine.borrow_mut())
-            {
+            match self.infcx.deeply_normalize(
+                &cause,
+                param_env,
+                Unnormalized::new_wip(ty),
+                &mut *self.engine.borrow_mut(),
+            ) {
                 // Insert well-formed types, ignoring duplicates.
                 Ok(normalized) => drop(implied_bounds.insert(normalized)),
                 Err(normalization_errors) => errors.extend(normalization_errors),

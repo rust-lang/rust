@@ -474,9 +474,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
     where
         T: TypeFoldable<TyCtxt<'tcx>>,
     {
-        self.register_infer_ok_obligations(
-            self.infcx.normalize(&self.cause(span, code), self.param_env, value),
-        )
+        self.register_infer_ok_obligations(self.infcx.normalize(
+            &self.cause(span, code),
+            self.param_env,
+            value,
+        ))
     }
 
     pub(crate) fn require_type_meets(
