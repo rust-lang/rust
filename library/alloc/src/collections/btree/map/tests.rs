@@ -2928,3 +2928,30 @@ fn test_id_based_merge() {
     assert_eq!(merged_kv_pair.0.id, 0);
     assert_eq!(merged_kv_pair.0.name, "lhs_k".to_string());
 }
+
+#[test]
+fn test_mut_iter_debug_while_borrowed() {
+    fn check(a: &mut u32, it: &impl Debug, expected: &str) {
+        *a += 10;
+        let s = format!("{it:?}");
+        *a += 10;
+        assert_eq!(s, expected);
+    }
+
+    let mut map: BTreeMap<u32, u32> = (0..3).map(|i| (i, i)).collect();
+
+    let mut it = map.iter_mut();
+    let (_, a) = it.next().unwrap();
+    check(a, &it, "[(1, 1), (2, 2)]");
+    assert_eq!(map[&0], 20);
+
+    let mut it = map.values_mut();
+    let a = it.next().unwrap();
+    check(a, &it, "[1, 2]");
+    assert_eq!(map[&0], 40);
+
+    let mut it = map.range_mut(..);
+    let (_, a) = it.next().unwrap();
+    check(a, &it, "[(1, 1), (2, 2)]");
+    assert_eq!(map[&0], 60);
+}

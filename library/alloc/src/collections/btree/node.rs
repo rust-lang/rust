@@ -390,18 +390,17 @@ impl<BorrowType, K, V, Type> NodeRef<BorrowType, K, V, Type> {
 }
 
 impl<'a, K: 'a, V: 'a, Type> NodeRef<marker::Immut<'a>, K, V, Type> {
-    /// Exposes the leaf portion of any leaf or internal node in an immutable tree.
-    fn into_leaf(self) -> &'a LeafNode<K, V> {
-        let ptr = Self::as_leaf_ptr(&self);
-        // SAFETY: there can be no mutable references into this tree borrowed as `Immut`.
-        unsafe { &*ptr }
-    }
-
     /// Borrows a view into the keys stored in the node.
     pub(super) fn keys(&self) -> &[K] {
-        let leaf = self.into_leaf();
-        // ignore-tidy-undocumented-unsafe
-        unsafe { leaf.keys.get_unchecked(..usize::from(leaf.len)).assume_init_ref() }
+        let len = self.len();
+        let leaf = Self::as_leaf_ptr(self);
+        // SAFETY: `self` is an `Immut` borrow so no keys are mutably borrowed, and
+        // `len` elements of `keys` are initialized. We project to `keys` via raw
+        // pointer to avoid creating `&LeafNode` over `vals` (which may hold `&mut V`).
+        unsafe {
+            let keys: *const [_] = &raw const (*leaf).keys;
+            (&*keys.get_unchecked(..len)).assume_init_ref()
+        }
     }
 }
 
@@ -1195,12 +1194,19 @@ impl<BorrowType: marker::BorrowType, K, V>
 impl<'a, K: 'a, V: 'a, NodeType> Handle<NodeRef<marker::Immut<'a>, K, V, NodeType>, marker::KV> {
     pub(super) fn into_kv(self) -> (&'a K, &'a V) {
         debug_assert!(self.idx < self.node.len());
-        let leaf = self.node.into_leaf();
-        // ignore-tidy-undocumented-unsafe
-        let k = unsafe { leaf.keys.get_unchecked(self.idx).assume_init_ref() };
-        // ignore-tidy-undocumented-unsafe
-        let v = unsafe { leaf.vals.get_unchecked(self.idx).assume_init_ref() };
-        (k, v)
+        // We only create references to the one element we are interested in,
+        // to avoid aliasing with outstanding mutable references to other elements,
+        // in particular, those returned by an earlier `IterMut`/`RangeMut` step.
+        let leaf = NodeRef::as_leaf_ptr(&self.node);
+        // SAFETY: `self.idx < self.node.len()`, so both entries are initialized, and
+        // no mutable reference aliases this unvisited key/value pair.
+        unsafe {
+            let keys: *const [_] = &raw const (*leaf).keys;
+            let vals: *const [_] = &raw const (*leaf).vals;
+            let k = (&*keys.get_unchecked(self.idx)).assume_init_ref();
+            let v = (&*vals.get_unchecked(self.idx)).assume_init_ref();
+            (k, v)
+        }
     }
 }
 
