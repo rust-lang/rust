@@ -277,6 +277,7 @@ fn generate_quadword_test(intr: &Intrinsic) -> Result<TokenStream, String> {
             |attr| matches!(attr, Expression::FnCall(call) if call.is_expected_call("cfg")),
         );
     Ok(quote! {
+        #[cfg(target_has_reliable_f16b)]
         #(#[#cfg_attrs])*
         #[simd_test(enable = #features)]
         unsafe fn #test() {
@@ -547,9 +548,12 @@ fn generate_single_test(
     };
 
     let mut features = load.target_features.clone();
-    if load_type.is_bfloat() {
+    let bf16_gate = if load_type.is_bfloat() {
         features.push("bf16".into());
-    }
+        quote!(#[cfg(target_has_reliable_f16b)])
+    } else {
+        quote!()
+    };
     let feats = features.join(",");
 
     if let Some(store) = store {
@@ -610,6 +614,7 @@ fn generate_single_test(
         };
 
         Ok(quote! {
+            #bf16_gate
             #[simd_test(enable = #feats)]
             unsafe fn #test_name() {
                 #octaword_guard
@@ -657,6 +662,7 @@ fn generate_single_test(
             }
         };
         Ok(quote! {
+            #bf16_gate
             #[simd_test(enable = #feats)]
             unsafe fn #test_name() {
                 #octaword_guard
@@ -852,6 +858,7 @@ static PREAMBLE: LazyLock<String> = LazyLock::new(|| {
         r#"#![allow(unused)]
 
 use super::*;
+#[cfg(target_has_reliable_f16b)]
 use core::num::f16b as bfloat16_t;
 use std::boxed::Box;
 use std::convert::{{TryFrom, TryInto}};
@@ -859,6 +866,7 @@ use std::sync::LazyLock;
 use std::vec::Vec;
 use stdarch_test::simd_test;
 
+#[cfg(target_has_reliable_f16b)]
 static BFLOAT16_T_DATA: LazyLock<[bfloat16_t; {LEN_U16} * {NUM_VECS}]> = LazyLock::new(|| {{
     (0..{LEN_U16} * {NUM_VECS})
         .map(|i| bfloat16_t::from_bits(i as u16))
@@ -867,6 +875,7 @@ static BFLOAT16_T_DATA: LazyLock<[bfloat16_t; {LEN_U16} * {NUM_VECS}]> = LazyLoc
         .expect("BF16 data incorrectly initialised")
 }});
 
+#[cfg(target_has_reliable_f16b)]
 #[target_feature(enable = "sve,bf16")]
 fn assert_vector_matches_bfloat16_t(vector: svbfloat16_t, expected: svbfloat16_t, defined: svbool_t) {{
     assert_vector_matches_u16(svreinterpret_u16_bf16(vector), svreinterpret_u16_bf16(expected), defined)
