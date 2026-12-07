@@ -449,6 +449,7 @@ fn is_local_or_local_into(cx: &LateContext<'_>, expr: &Expr<'_>, val: HirId) -> 
 fn check_arms_are_try<'tcx>(
     cx: &LateContext<'tcx>,
     mode: TryMode,
+    scrutinee: &Expr<'tcx>,
     arm1: &Arm<'tcx>,
     arm2: &Arm<'tcx>,
 ) -> Option<IfLetOrMatchThen<'tcx>> {
@@ -458,8 +459,14 @@ fn check_arms_are_try<'tcx>(
     .flatten()?;
 
     if matches!(if_let_or_match_then, IfLetOrMatchThen::DirectReturn) {
+        if is_arm_adjusted(cx, arm1) || is_arm_adjusted(cx, arm2) {
+            return None;
+        }
+
+        // hand-writing `ref` or `ref mut` in arms
         let ref1 = arm1.pat.contains_explicit_ref_binding();
         let ref2 = arm2.pat.contains_explicit_ref_binding();
+
         if let Some(mutability) = ref1.or(ref2) {
             // `as_ref()` or `as_mut()` turns `Result<T, E>` into `Result<&T, &E>`, so the `Err` arm needs to bind by
             // the same kind of reference.
@@ -467,10 +474,24 @@ fn check_arms_are_try<'tcx>(
                 return None;
             }
             if_let_or_match_then = IfLetOrMatchThen::ByRef(mutability);
+        } else if let ExprKind::AddrOf(rustc_ast::BorrowKind::Ref, mutability, _) = scrutinee.kind {
+            // borrowes like `&self.field`
+            if_let_or_match_then = IfLetOrMatchThen::ByRef(mutability);
         }
     }
 
     Some(if_let_or_match_then)
+}
+
+fn is_arm_adjusted(cx: &LateContext<'_>, arm: &Arm<'_>) -> bool {
+    if let ExprKind::Ret(Some(ret)) = peel_blocks_with_stmt(arm.body).kind
+        && let ExprKind::Call(_, [payload]) = ret.kind
+    {
+        let typeck = cx.typeck_results();
+        typeck.expr_ty(payload) != typeck.expr_ty_adjusted(payload)
+    } else {
+        false
+    }
 }
 
 #[derive(Debug)]
@@ -488,7 +509,7 @@ fn check_if_try_match<'tcx>(cx: &LateContext<'tcx>, expr: &Expr<'tcx>) {
         && !expr.span.from_expansion()
         && let Some(mode) = find_try_mode(cx, scrutinee)
         && !span_contains_cfg(cx, expr.span)
-        && let Some(if_let_or_match_then) = check_arms_are_try(cx, mode, arm1, arm2)
+        && let Some(if_let_or_match_then) = check_arms_are_try(cx, mode, scrutinee, arm1, arm2)
     {
         span_lint_and_then(
             cx,

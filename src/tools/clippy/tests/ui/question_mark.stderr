@@ -132,7 +132,7 @@ LL | |
 LL | |         Some(v) => v,
 LL | |         None => return None,
 LL | |     };
-   | |_____^ help: try instead: `&Some(String::new())?`
+   | |_____^ help: try instead: `Some(String::new()).as_ref()?`
 
 error: this `match` expression can be replaced with `?`
   --> tests/ui/question_mark.rs:170:5
@@ -571,5 +571,49 @@ LL | |             Err(ref e) => return Err(e),
 LL | |         };
    | |_________^ help: try instead: `res.as_ref()?`
 
-error: aborting due to 52 previous errors
+error: this `match` expression can be replaced with `?`
+  --> tests/ui/question_mark.rs:809:21
+   |
+LL |               let l = match &self.opt {
+   |  _____________________^
+LL | |
+LL | |                 None => return None,
+LL | |                 Some(l) => l,
+LL | |             };
+   | |_____________^ help: try instead: `self.opt.as_ref()?`
+
+error: this `match` expression can be replaced with `?`
+  --> tests/ui/question_mark.rs:818:21
+   |
+LL |               let l = match &mut self.opt {
+   |  _____________________^
+LL | |
+LL | |                 None => return None,
+LL | |                 Some(l) => l,
+LL | |             };
+   | |_____________^ help: try instead: `self.opt.as_mut()?`
+
+error: this `match` expression can be replaced with `?`
+  --> tests/ui/question_mark.rs:827:21
+   |
+LL |               let l = match &self.res {
+   |  _____________________^
+LL | |
+LL | |                 Ok(s) => s,
+LL | |                 Err(e) => return Err(e),
+LL | |             };
+   | |_____________^ help: try instead: `self.res.as_ref()?`
+
+error: this `match` expression can be replaced with `?`
+  --> tests/ui/question_mark.rs:846:21
+   |
+LL |               let l = match &mut self.res {
+   |  _____________________^
+LL | |
+LL | |                 Ok(s) => s,
+LL | |                 Err(e) => return Err(e),
+LL | |             };
+   | |_____________^ help: try instead: `self.res.as_mut()?`
+
+error: aborting due to 56 previous errors
 
