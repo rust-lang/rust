@@ -208,9 +208,16 @@ where
             }
         }
 
+        // FIXME: we handle Complex<f128> below, but in general don't match GCC for aggregates
+        // containing f128. E.g. `#[repr(C)] struct Foo(f128)` is not currently ABI-compatible
+        // with GCC.
+
         let byval_align = if arg.layout.align < align_4 {
             // (1.)
             align_4
+        } else if !t.is_like_darwin && arg.layout.complex_float(cx) == Some(Float::F128) {
+            // GCC aligns `_Complex _Float128` to 16 bytes, like a scalar `f128`.
+            align_16
         } else if t.is_like_darwin && contains_vector(cx, arg.layout) {
             // (3.)
             align_16

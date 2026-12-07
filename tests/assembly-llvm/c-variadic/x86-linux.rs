@@ -2,13 +2,13 @@
 //@ assembly-output: emit-asm
 //
 //@ revisions: X86_64 X86_64_GNUX32 I686
-//@ [X86_64] compile-flags: -Copt-level=3 -Cllvm-args=-x86-asm-syntax=intel
 //@ [X86_64] compile-flags: --target x86_64-unknown-linux-gnu
-//@ [X86_64_GNUX32] compile-flags: -Copt-level=3 -Cllvm-args=-x86-asm-syntax=intel
 //@ [X86_64_GNUX32] compile-flags: --target x86_64-unknown-linux-gnux32
-//@ [I686] compile-flags: -Copt-level=3 -Cllvm-args=-x86-asm-syntax=intel
 //@ [I686] compile-flags: --target i686-unknown-linux-gnu
+//@ compile-flags: -Copt-level=3 -Cllvm-args=-x86-asm-syntax=intel
+//@ compile-flags: -Crelocation-model=static -Cforce-unwind-tables=no
 //@ needs-llvm-components: x86
+//@ min-llvm-version: 23
 #![feature(no_core, lang_items, intrinsics, rustc_attrs, f128)]
 #![no_core]
 #![crate_type = "lib"]
@@ -21,6 +21,7 @@ use minicore::arch::x86::x87_f80;
 #[cfg(target_arch = "x86_64")]
 use minicore::arch::x86_64::x87_f80;
 use minicore::ffi::VaList;
+use minicore::num::Complex;
 use minicore::*;
 
 // Using the `"C"` ABI for the test function here would make the ASM significantly more verbose on
@@ -271,6 +272,169 @@ unsafe extern "C" fn read_x87_f80(ap: &mut VaList<'_>) -> x87_f80 {
     // I686-NEXT: fld tbyte ptr [ecx]
     // I686-NEXT: ret
     ap.next_arg()
+}
+
+unsafe extern "C" {
+    safe fn sink(_: i32, _: ...);
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn pass_complex_f32(c: &Complex<f32>) {
+    // CHECK-LABEL: pass_complex_f32
+
+    // X86_64: movsd xmm0, qword ptr [rdi]
+    // X86_64-NEXT: xor edi, edi
+    // X86_64-NEXT: mov esi, 42
+    // X86_64-NEXT: mov al, 1
+    // X86_64-NEXT: jmp sink
+
+    // X86_64_GNUX32: movsd xmm0, qword ptr [edi]
+    // X86_64_GNUX32-NEXT: xor edi, edi
+    // X86_64_GNUX32-NEXT: mov esi, 42
+    // X86_64_GNUX32-NEXT: mov al, 1
+    // X86_64_GNUX32-NEXT: jmp sink
+
+    // I686: sub esp, 28
+    // I686-NEXT: mov eax, dword ptr [esp + 32]
+    // I686-NEXT: movsd xmm0, qword ptr [eax]
+    // I686-NEXT: movsd qword ptr [esp + 16], xmm0
+    // I686-NEXT: movsd qword ptr [esp + 8], xmm0
+    // I686-NEXT: mov dword ptr [esp + 4], 42
+    // I686-NEXT: mov dword ptr [esp], 0
+    // I686-NEXT: call sink
+    // I686-NEXT: add esp, 28
+    // I686-NEXT: ret
+    sink(0, 42i32, *c)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn pass_complex_f64(c: &Complex<f64>) {
+    // CHECK-LABEL: pass_complex_f64
+
+    // X86_64: movsd xmm0, qword ptr [rdi]
+    // X86_64-NEXT: movsd xmm1, qword ptr [rdi + 8]
+    // X86_64-NEXT: xor edi, edi
+    // X86_64-NEXT: mov esi, 42
+    // X86_64-NEXT: mov al, 2
+    // X86_64-NEXT: jmp sink
+
+    // X86_64_GNUX32: movsd xmm0, qword ptr [edi]
+    // X86_64_GNUX32-NEXT: movsd xmm1, qword ptr [edi + 8]
+    // X86_64_GNUX32-NEXT: xor edi, edi
+    // X86_64_GNUX32-NEXT: mov esi, 42
+    // X86_64_GNUX32-NEXT: mov al, 2
+    // X86_64_GNUX32-NEXT: jmp sink
+
+    // I686: sub esp, 60
+    // I686-NEXT: mov eax, dword ptr [esp + 64]
+    // I686-NEXT: movups xmm0, xmmword ptr [eax]
+    // I686-NEXT: movaps xmmword ptr [esp + 32], xmm0
+    // I686-NEXT: movsd xmm0, qword ptr [esp + 32]
+    // I686-NEXT: movsd xmm1, qword ptr [esp + 40]
+    // I686-NEXT: movsd qword ptr [esp + 16], xmm1
+    // I686-NEXT: movsd qword ptr [esp + 8], xmm0
+    // I686-NEXT: mov dword ptr [esp + 4], 42
+    // I686-NEXT: mov dword ptr [esp], 0
+    // I686-NEXT: call sink
+    // I686-NEXT: add esp, 60
+    // I686-NEXT: ret
+    sink(0, 42i32, *c)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn pass_complex_f128(c: &Complex<f128>) {
+    // CHECK-LABEL: pass_complex_f128
+
+    // X86_64: sub rsp, 72
+    // X86_64-NEXT: movaps xmm0, xmmword ptr [rdi]
+    // X86_64-NEXT: movaps xmm1, xmmword ptr [rdi + 16]
+    // X86_64-NEXT: movaps xmmword ptr [rsp + 32], xmm0
+    // X86_64-NEXT: movaps xmmword ptr [rsp + 48], xmm1
+    // X86_64-NEXT: movaps xmmword ptr [rsp + 16], xmm1
+    // X86_64-NEXT: movaps xmm0, xmmword ptr [rsp + 32]
+    // X86_64-NEXT: movaps xmmword ptr [rsp], xmm0
+    // X86_64-NEXT: xor edi, edi
+    // X86_64-NEXT: mov esi, 42
+    // X86_64-NEXT: xor eax, eax
+    // X86_64-NEXT: call sink
+    // X86_64-NEXT: add rsp, 72
+    // X86_64-NEXT: ret
+
+    // X86_64_GNUX32: sub esp, 72
+    // X86_64_GNUX32-NEXT: movaps xmm0, xmmword ptr [edi]
+    // X86_64_GNUX32-NEXT: movaps xmm1, xmmword ptr [edi + 16]
+    // X86_64_GNUX32-NEXT: movaps xmmword ptr [esp + 32], xmm0
+    // X86_64_GNUX32-NEXT: movaps xmmword ptr [esp + 48], xmm1
+    // X86_64_GNUX32-NEXT: movaps xmmword ptr [esp + 16], xmm1
+    // X86_64_GNUX32-NEXT: movaps xmm0, xmmword ptr [esp + 32]
+    // X86_64_GNUX32-NEXT: movaps xmmword ptr [esp], xmm0
+    // X86_64_GNUX32-NEXT: xor edi, edi
+    // X86_64_GNUX32-NEXT: mov esi, 42
+    // X86_64_GNUX32-NEXT: xor eax, eax
+    // X86_64_GNUX32-NEXT: call sink
+    // X86_64_GNUX32-NEXT: add esp, 72
+    // X86_64_GNUX32-NEXT: ret
+
+    // I686: sub esp, 92
+    // I686-NEXT: mov eax, dword ptr [esp + 96]
+    // I686-NEXT: movaps xmm0, xmmword ptr [eax]
+    // I686-NEXT: movaps xmm1, xmmword ptr [eax + 16]
+    // I686-NEXT: movaps xmmword ptr [esp + 48], xmm0
+    // I686-NEXT: movaps xmmword ptr [esp + 64], xmm1
+    // I686-NEXT: movaps xmm0, xmmword ptr [esp + 48]
+    // I686-NEXT: movaps xmm1, xmmword ptr [esp + 64]
+    // I686-NEXT: movaps xmmword ptr [esp + 32], xmm1
+    // I686-NEXT: movaps xmmword ptr [esp + 16], xmm0
+    // I686-NEXT: mov dword ptr [esp + 4], 42
+    // I686-NEXT: mov dword ptr [esp], 0
+    // I686-NEXT: call sink
+    // I686-NEXT: add esp, 92
+    // I686-NEXT: ret
+    sink(0, 42i32, *c)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn pass_complex_x87_f80(c: &Complex<x87_f80>) {
+    // CHECK-LABEL: pass_complex_x87_f80
+
+    // X86_64: sub rsp, 40
+    // X86_64-NEXT: movaps xmm0, xmmword ptr [rdi]
+    // X86_64-NEXT: movaps xmm1, xmmword ptr [rdi + 16]
+    // X86_64-NEXT: movaps xmmword ptr [rsp + 16], xmm1
+    // X86_64-NEXT: movaps xmmword ptr [rsp], xmm0
+    // X86_64-NEXT: xor edi, edi
+    // X86_64-NEXT: mov esi, 42
+    // X86_64-NEXT: xor eax, eax
+    // X86_64-NEXT: call sink
+    // X86_64-NEXT: add rsp, 40
+    // X86_64-NEXT: ret
+
+    // X86_64_GNUX32: sub esp, 40
+    // X86_64_GNUX32-NEXT: movaps xmm0, xmmword ptr [edi]
+    // X86_64_GNUX32-NEXT: movaps xmm1, xmmword ptr [edi + 16]
+    // X86_64_GNUX32-NEXT: movaps xmmword ptr [esp + 16], xmm1
+    // X86_64_GNUX32-NEXT: movaps xmmword ptr [esp], xmm0
+    // X86_64_GNUX32-NEXT: xor edi, edi
+    // X86_64_GNUX32-NEXT: mov esi, 42
+    // X86_64_GNUX32-NEXT: xor eax, eax
+    // X86_64_GNUX32-NEXT: call sink
+    // X86_64_GNUX32-NEXT: add esp, 40
+    // X86_64_GNUX32-NEXT: ret
+
+    // I686: sub esp, 44
+    // I686-NEXT: mov eax, dword ptr [esp + 48]
+    // I686-NEXT: movsd xmm0, qword ptr [eax + 16]
+    // I686-NEXT: movsd qword ptr [esp + 24], xmm0
+    // I686-NEXT: movsd xmm0, qword ptr [eax]
+    // I686-NEXT: movsd xmm1, qword ptr [eax + 8]
+    // I686-NEXT: movsd qword ptr [esp + 16], xmm1
+    // I686-NEXT: movsd qword ptr [esp + 8], xmm0
+    // I686-NEXT: mov dword ptr [esp + 4], 42
+    // I686-NEXT: mov dword ptr [esp], 0
+    // I686-NEXT: call sink
+    // I686-NEXT: add esp, 44
+    // I686-NEXT: ret
+    sink(0, 42i32, *c)
 }
 
 #[unsafe(no_mangle)]
