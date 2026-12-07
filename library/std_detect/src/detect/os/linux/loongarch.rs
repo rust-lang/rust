@@ -3,7 +3,7 @@
 use core::arch::asm;
 
 use super::auxvec;
-use crate::detect::{Feature, bit, cache};
+use crate::detect::{FeatureSet, bit, cache};
 
 /* Defined in <https://github.com/torvalds/linux/blob/master/arch/loongarch/include/uapi/asm/hwcap.h> */
 
@@ -25,12 +25,7 @@ const HWCAP_LOONGARCH_LBT_MIPS: usize = 1 << 12;
 
 /// Try to read the features from the auxiliary vector.
 pub(crate) fn detect_features() -> cache::Initializer {
-    let mut value = cache::Initializer::default();
-    let mut enable_feature = |feature, enable| {
-        if enable {
-            value.set(feature as u32);
-        }
-    };
+    let auxv = auxvec::auxv().unwrap_or_default();
 
     // The values are part of the platform-specific [cpucfg]
     //
@@ -49,24 +44,25 @@ pub(crate) fn detect_features() -> cache::Initializer {
             options(pure, nomem, preserves_flags, nostack)
         );
     }
-    enable_feature(Feature::_32s, bit::test(cpucfg1, 0) || bit::test(cpucfg1, 1));
-    enable_feature(Feature::frecipe, bit::test(cpucfg2, 25));
-    enable_feature(Feature::div32, bit::test(cpucfg2, 26));
-    enable_feature(Feature::lam_bh, bit::test(cpucfg2, 27));
-    enable_feature(Feature::lamcas, bit::test(cpucfg2, 28));
-    enable_feature(Feature::scq, bit::test(cpucfg2, 30));
-    enable_feature(Feature::ld_seq_sa, bit::test(cpucfg3, 23));
 
-    if let Ok(auxv) = auxvec::auxv() {
-        enable_feature(Feature::f, bit::test(cpucfg2, 1) && auxv.hwcap & HWCAP_LOONGARCH_FPU != 0);
-        enable_feature(Feature::d, bit::test(cpucfg2, 2) && auxv.hwcap & HWCAP_LOONGARCH_FPU != 0);
-        enable_feature(Feature::lsx, auxv.hwcap & HWCAP_LOONGARCH_LSX != 0);
-        enable_feature(Feature::lasx, auxv.hwcap & HWCAP_LOONGARCH_LASX != 0);
-        let lbt_mask = HWCAP_LOONGARCH_LBT_X86 | HWCAP_LOONGARCH_LBT_ARM | HWCAP_LOONGARCH_LBT_MIPS;
-        enable_feature(Feature::lbt, auxv.hwcap & lbt_mask == lbt_mask);
-        enable_feature(Feature::lvz, auxv.hwcap & HWCAP_LOONGARCH_LVZ != 0);
-        enable_feature(Feature::ual, auxv.hwcap & HWCAP_LOONGARCH_UAL != 0);
-        return value;
-    }
-    value
+    let lbt_mask = HWCAP_LOONGARCH_LBT_X86 | HWCAP_LOONGARCH_LBT_ARM | HWCAP_LOONGARCH_LBT_MIPS;
+
+    let set = FeatureSet {
+        _32s: bit::test(cpucfg1, 0) || bit::test(cpucfg1, 1),
+        frecipe: bit::test(cpucfg2, 25),
+        div32: bit::test(cpucfg2, 26),
+        lam_bh: bit::test(cpucfg2, 27),
+        lamcas: bit::test(cpucfg2, 28),
+        scq: bit::test(cpucfg2, 30),
+        ld_seq_sa: bit::test(cpucfg3, 23),
+        f: bit::test(cpucfg2, 1) && auxv.hwcap & HWCAP_LOONGARCH_FPU != 0,
+        d: bit::test(cpucfg2, 2) && auxv.hwcap & HWCAP_LOONGARCH_FPU != 0,
+        lsx: auxv.hwcap & HWCAP_LOONGARCH_LSX != 0,
+        lasx: auxv.hwcap & HWCAP_LOONGARCH_LASX != 0,
+        lbt: auxv.hwcap & lbt_mask == lbt_mask,
+        lvz: auxv.hwcap & HWCAP_LOONGARCH_LVZ != 0,
+        ual: auxv.hwcap & HWCAP_LOONGARCH_UAL != 0,
+    };
+
+    set.into_initializer()
 }

@@ -209,6 +209,29 @@ macro_rules! features {
             }
         }
 
+        /// Exploded representation of all features that can be converted to the
+        /// bitpacked representation.
+        // Don't implement `Default`: the point of this is to require exhaustive initialization.
+        #[derive(Copy, Clone, Debug)]
+        #[cfg($cfg)]
+        pub(crate) struct FeatureSet {
+            $(pub $feature: bool,)*
+        }
+
+        #[cfg($cfg)]
+        impl FeatureSet {
+            /// Pack the struct of bools into a bitmask.
+            pub(crate) fn into_initializer(self) -> $crate::detect::cache::Initializer {
+                let mut ret = $crate::detect::cache::Initializer::default();
+                $(
+                    if self.$feature {
+                        ret.set(Feature::$feature as u32);
+                    }
+                )*
+                ret
+            }
+        }
+
         /// Each function performs run-time feature detection for a single
         /// feature. This allow us to use stability attributes on a per feature
         /// basis.

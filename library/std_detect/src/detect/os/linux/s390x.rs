@@ -1,7 +1,7 @@
 //! Run-time feature detection for s390x on Linux.
 
 use super::auxvec;
-use crate::detect::{Feature, cache};
+use crate::detect::{FeatureSet, cache};
 
 /* Taken from the kernel definitions */
 
@@ -16,55 +16,48 @@ const HWCAP_VXRS: usize = 1 << HWCAP_NR_VXRS;
 /// [Facility Indications]: https://www.ibm.com/support/pages/sites/default/files/2021-05/SA22-7871-10.pdf#page=63
 /// [kernel]: https://github.com/torvalds/linux/blob/b62cef9a5c673f1b8083159f5dc03c1c5daced2f/arch/s390/include/asm/elf.h#L129
 pub(crate) fn detect_features() -> cache::Initializer {
-    let mut value = cache::Initializer::default();
     let auxv = auxvec::auxv().unwrap_or_default();
     let facilities = ExtendedFacilityList::new();
 
-    let mut enable_if_set = |bit_index, f| {
-        if facilities.get_bit(bit_index) {
-            value.set(f as u32);
-        }
+    let vector = auxv.hwcap & HWCAP_VXRS != 0;
+
+    let set = FeatureSet {
+        // We also check HWCAP for `vector` because it requires both hardware and kernel support.
+        // vector and related
+        vector: vector && facilities.get_bit(129),
+
+        vector_enhancements_1: vector && facilities.get_bit(135),
+        vector_enhancements_2: vector && facilities.get_bit(148),
+        vector_enhancements_3: vector && facilities.get_bit(198),
+
+        vector_packed_decimal: vector && facilities.get_bit(134),
+        vector_packed_decimal_enhancement: vector && facilities.get_bit(152),
+        vector_packed_decimal_enhancement_2: vector && facilities.get_bit(192),
+        vector_packed_decimal_enhancement_3: vector && facilities.get_bit(199),
+
+        nnp_assist: vector && facilities.get_bit(165),
+
+        // others
+        message_security_assist_extension3: facilities.get_bit(76),
+        message_security_assist_extension4: facilities.get_bit(77),
+        message_security_assist_extension5: facilities.get_bit(57),
+        message_security_assist_extension8: facilities.get_bit(146),
+        message_security_assist_extension9: facilities.get_bit(155),
+        message_security_assist_extension12: facilities.get_bit(86),
+
+        miscellaneous_extensions_2: facilities.get_bit(58),
+        miscellaneous_extensions_3: facilities.get_bit(61),
+        miscellaneous_extensions_4: facilities.get_bit(84),
+
+        high_word: facilities.get_bit(45),
+        transactional_execution: facilities.get_bit(73),
+        guarded_storage: facilities.get_bit(133),
+        enhanced_sort: facilities.get_bit(150),
+        deflate_conversion: facilities.get_bit(151),
+        concurrent_functions: facilities.get_bit(201),
     };
 
-    // We also check HWCAP for `vector` because it requires both hardware and kernel support.
-    if auxv.hwcap & HWCAP_VXRS != 0 {
-        // vector and related
-
-        enable_if_set(129, Feature::vector);
-
-        enable_if_set(135, Feature::vector_enhancements_1);
-        enable_if_set(148, Feature::vector_enhancements_2);
-        enable_if_set(198, Feature::vector_enhancements_3);
-
-        enable_if_set(134, Feature::vector_packed_decimal);
-        enable_if_set(152, Feature::vector_packed_decimal_enhancement);
-        enable_if_set(192, Feature::vector_packed_decimal_enhancement_2);
-        enable_if_set(199, Feature::vector_packed_decimal_enhancement_3);
-
-        enable_if_set(165, Feature::nnp_assist);
-    }
-
-    // others
-
-    enable_if_set(76, Feature::message_security_assist_extension3);
-    enable_if_set(77, Feature::message_security_assist_extension4);
-    enable_if_set(57, Feature::message_security_assist_extension5);
-    enable_if_set(146, Feature::message_security_assist_extension8);
-    enable_if_set(155, Feature::message_security_assist_extension9);
-    enable_if_set(86, Feature::message_security_assist_extension12);
-
-    enable_if_set(58, Feature::miscellaneous_extensions_2);
-    enable_if_set(61, Feature::miscellaneous_extensions_3);
-    enable_if_set(84, Feature::miscellaneous_extensions_4);
-
-    enable_if_set(45, Feature::high_word);
-    enable_if_set(73, Feature::transactional_execution);
-    enable_if_set(133, Feature::guarded_storage);
-    enable_if_set(150, Feature::enhanced_sort);
-    enable_if_set(151, Feature::deflate_conversion);
-    enable_if_set(201, Feature::concurrent_functions);
-
-    value
+    set.into_initializer()
 }
 
 struct ExtendedFacilityList([u64; 4]);
