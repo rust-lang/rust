@@ -328,7 +328,7 @@ fn emit_powerpc_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     // All instances of VaArgSafe are passed directly.
     let is_indirect = false;
 
-    let is_int = match layout.layout.backend_repr() {
+    let is_int = match layout.backend_repr {
         BackendRepr::Scalar(scalar) => match scalar.primitive() {
             Primitive::Bool | Primitive::Int(_, _) | Primitive::Pointer(_) => true,
             Primitive::Float(_) => false,
@@ -399,7 +399,7 @@ fn emit_powerpc_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         let overflow_area_align = Align::FOUR;
 
         let size = if !is_indirect {
-            layout.layout.size.align_to(overflow_area_align)
+            layout.size.align_to(overflow_area_align)
         } else {
             dl.pointer_size()
         };
@@ -473,7 +473,7 @@ fn emit_s390x_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
 
     // NOTE: if we ever allow aggregate types, this should handle structs with a single fp element.
     let is_single_fp_element = |layout: TyAndLayout<'_>| -> bool {
-        match layout.layout.backend_repr() {
+        match layout.backend_repr {
             BackendRepr::Scalar(scalar) => match scalar.primitive() {
                 Primitive::Float(Float::F16 | Float::F32 | Float::F64) => true,
                 Primitive::Float(Float::F128) => false,
@@ -602,7 +602,7 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         Primitive::Bool => bug!("bool should not be allowed in va_arg"),
     };
 
-    match layout.layout.backend_repr() {
+    match layout.backend_repr {
         BackendRepr::Scalar(scalar) => {
             registers_for_primitive(scalar.primitive());
         }
@@ -612,10 +612,7 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         }
         BackendRepr::SimdVector { .. } | BackendRepr::SimdScalableVector { .. } => {
             // Because no instance of VaArgSafe uses a non-scalar `BackendRepr`.
-            unreachable!(
-                "No x86-64 SysV va_arg implementation for {:?}",
-                layout.layout.backend_repr()
-            )
+            unreachable!("No x86-64 SysV va_arg implementation for {:?}", layout.backend_repr)
         }
         BackendRepr::Memory { .. } => {
             return x86_64_sysv64_va_arg_from_memory(bx, va_list_addr, layout);
@@ -1243,7 +1240,7 @@ fn next_va_arg_place_value<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
             std::assert_matches!(stability, CVariadicStatus::Unstable { .. });
 
             // f128 is passed indirectly.
-            let pass_mode = match layout.layout.backend_repr() {
+            let pass_mode = match layout.backend_repr {
                 BackendRepr::Scalar(scalar) => match scalar.primitive() {
                     Primitive::Float(Float::F128) => PassMode::Indirect,
                     _ => PassMode::Direct,
