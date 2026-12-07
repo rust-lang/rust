@@ -330,10 +330,8 @@ fn emit_powerpc_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
 
     let is_int = match layout.layout.backend_repr() {
         BackendRepr::Scalar(scalar) => match scalar.primitive() {
-            rustc_abi::Primitive::Bool
-            | rustc_abi::Primitive::Int(_, _)
-            | rustc_abi::Primitive::Pointer(_) => true,
-            rustc_abi::Primitive::Float(_) => false,
+            Primitive::Bool | Primitive::Int(_, _) | Primitive::Pointer(_) => true,
+            Primitive::Float(_) => false,
         },
         _ => unreachable!("all instances of VaArgSafe are represented as scalars"),
     };
@@ -500,7 +498,7 @@ fn emit_s390x_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         if gpr_type { (5, gpr, 2, padding) } else { (4, fpr, 16, 0) };
 
     // Check whether the value was passed in a register or in memory.
-    let reg_count_v = bx.load(bx.type_i64(), reg_count, Align::from_bytes(8).unwrap());
+    let reg_count_v = bx.load(bx.type_i64(), reg_count, Align::EIGHT);
     let use_regs = bx.icmp(IntPredicate::IntULT, reg_count_v, bx.const_u64(max_regs));
     bx.cond_br(use_regs, in_reg, in_mem);
 
@@ -515,7 +513,7 @@ fn emit_s390x_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
 
     // Update the register count.
     let new_reg_count_v = bx.add(reg_count_v, bx.const_u64(1));
-    bx.store(new_reg_count_v, reg_count, Align::from_bytes(8).unwrap());
+    bx.store(new_reg_count_v, reg_count, Align::EIGHT);
     let mut phi = bx.new_phi();
     bx.br_with_phi(end, [(&mut phi, reg_addr)]);
 
@@ -759,7 +757,7 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         let offset = bx.const_u32(num_gp_registers * 8);
         let sum = bx.add(gp_offset_v, offset);
         // An alignment of 8 because `__va_list_tag` is 8-aligned and this is its first field.
-        bx.store(sum, gp_offset_ptr, Align::from_bytes(8).unwrap());
+        bx.store(sum, gp_offset_ptr, Align::EIGHT);
     }
 
     // l->fp_offset = l->fp_offset + num_fp * 16.
