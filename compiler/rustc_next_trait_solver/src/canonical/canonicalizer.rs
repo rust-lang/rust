@@ -168,14 +168,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
                         param_env,
                         variables: canonicalizer.state.variables.clone(),
                         var_kinds,
-                        // SAFETY: The iterated elements go straight back into a hashmap.
-                        #[allow(rustc::potential_query_instability)]
-                        variable_lookup_table: canonicalizer
-                            .state
-                            .variable_lookup_table
-                            .iter()
-                            .map(|(&arg, &idx)| (arg, idx))
-                            .collect(),
+                        variable_lookup_table: canonicalizer.state.variable_lookup_table.clone(),
                     });
                     (param_env, Some(var_kinds))
                 }
