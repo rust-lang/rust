@@ -136,6 +136,7 @@
     - [\*-unknown-helenos](platform-support/helenos.md)
     - [\*-unknown-hermit](platform-support/hermit.md)
     - [\*-unknown-hyperlight](platform-support/hyperlight.md)
+    - [x86_64-unknown-dragonfly](platform-support/dragonfly.md)
     - [\*-unknown-freebsd](platform-support/freebsd.md)
     - [\*-unknown-managarm-mlibc](platform-support/managarm.md)
     - [\*-unknown-motor](platform-support/motor.md)

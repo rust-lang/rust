@@ -2552,20 +2552,22 @@ fn test_readv() {
     assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
 
     // The total length of the buffers must fit in `ssize_t`.
-    let mut buffer = [0u8; 4];
-    let iov = [
-        libc::iovec {
-            iov_base: buffer.as_mut_ptr().cast::<libc::c_void>(),
-            iov_len: buffer.len() as libc::size_t,
-        },
-        libc::iovec {
-            iov_base: buffer.as_mut_ptr().cast::<libc::c_void>(),
-            iov_len: libc::size_t::MAX,
-        },
-    ];
-    let err = errno_result(unsafe { libc::readv(fd, iov.as_ptr(), iov.len() as libc::c_int) })
-        .unwrap_err();
-    assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
+    // Since we do a deref check in `readv`, we can only really test this on 32bit targets.
+    if cfg!(target_pointer_width = "32") {
+        const CHUNKS: usize = 32;
+        let mut buffer = vec![0u8; (isize::MAX as usize) / CHUNKS];
+        let mut iov = vec![];
+        for _ in 0..=CHUNKS {
+            // add buffer CHUNKS+1 times
+            iov.push(libc::iovec {
+                iov_base: buffer.as_mut_ptr().cast::<libc::c_void>(),
+                iov_len: buffer.len() as libc::size_t,
+            });
+        }
+        let err = errno_result(unsafe { libc::readv(fd, iov.as_ptr(), iov.len() as libc::c_int) })
+            .unwrap_err();
+        assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
+    }
 }
 
 /// Test that vectored reads without any buffers return zero.
@@ -2722,21 +2724,22 @@ fn test_writev() {
     assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
 
     // The total length of the buffers must fit in `ssize_t`.
-    let invalid_iov = [
-        libc::iovec {
-            iov_base: buffer1.as_mut_ptr().cast::<libc::c_void>(),
-            iov_len: buffer1.len() as libc::size_t,
-        },
-        libc::iovec {
-            iov_base: buffer1.as_mut_ptr().cast::<libc::c_void>(),
-            iov_len: libc::size_t::MAX,
-        },
-    ];
-    let err = errno_result(unsafe {
-        libc::writev(fd, invalid_iov.as_ptr(), invalid_iov.len() as libc::c_int)
-    })
-    .unwrap_err();
-    assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
+    // Since we do a deref check in `readv`, we can only really test this on 32bit targets.
+    if cfg!(target_pointer_width = "32") {
+        const CHUNKS: usize = 32;
+        let mut buffer = vec![0u8; (isize::MAX as usize) / CHUNKS];
+        let mut iov = vec![];
+        for _ in 0..=CHUNKS {
+            // add buffer CHUNKS+1 times
+            iov.push(libc::iovec {
+                iov_base: buffer.as_mut_ptr().cast::<libc::c_void>(),
+                iov_len: buffer.len() as libc::size_t,
+            });
+        }
+        let err = errno_result(unsafe { libc::writev(fd, iov.as_ptr(), iov.len() as libc::c_int) })
+            .unwrap_err();
+        assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
+    }
 
     // The failed writes must not have written anything.
     let pos = errno_result(unsafe { libc::lseek(fd, 0, libc::SEEK_CUR) }).unwrap();
