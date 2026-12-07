@@ -123,7 +123,7 @@ impl NoArgsAttributeParser for AutomaticallyDerivedParser {
         Warn(Target::AssocTy(AssocCtxt::Trait)),
         Warn(Target::Break),
         Warn(Target::Closure),
-        Warn(Target::Const),
+        Warn(Target::Const), // #165441: `zerocopy`
         Warn(Target::ConstParam),
         Warn(Target::Enum),
         Warn(Target::ExprField),
@@ -136,10 +136,10 @@ impl NoArgsAttributeParser for AutomaticallyDerivedParser {
         Warn(Target::ForeignMod),
         Warn(Target::ForeignStatic),
         Warn(Target::GlobalAsm),
-        Warn(Target::Impl { of_trait: false }),
+        Warn(Target::Impl { of_trait: false }), // #165441: regression in `serde_derive` with remote derives
         Warn(Target::LifetimeParam),
         Warn(Target::Loop),
-        Warn(Target::MacroCall),
+        Warn(Target::MacroCall), // #158816: 100+ regressions in `cucumber`
         Warn(Target::MacroDef),
         Warn(Target::Method(MethodKind::Inherent)),
         Warn(Target::Method(MethodKind::Trait { body: false })),
