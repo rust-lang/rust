@@ -490,11 +490,10 @@ impl<'a> Substitutions<'a> {
     ///
     /// Same for {saved_file}.
     ///
-    #[expect(clippy::disallowed_types, reason = "generic parameter allows for `FxHashMap`")]
-    fn substitute<H>(
+    fn substitute(
         self,
         template: &project_json::Runnable,
-        extra_env: &std::collections::HashMap<String, Option<String>, H>,
+        extra_env: &FxHashMap<String, Option<String>>,
     ) -> Option<Command> {
         let mut cmd = toolchain::command(&template.program, &template.cwd, extra_env);
         for arg in &template.args {
