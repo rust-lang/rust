@@ -1062,6 +1062,8 @@ pub(crate) struct ExpectedItem<'a> {
     #[primary_span]
     pub span: Span,
     pub token: &'a str,
+    #[note("in this include macro")]
+    pub include: Span,
 }
 
 #[derive(Diagnostic)]
