@@ -38,17 +38,20 @@ repository and also in the `rust-lang/rust` `rustfmt` subtree that was included 
 merge), and then bump rustfmt version number.
 
 The commit that bumps the `rustfmt` version should be tagged with the same version. The tag should
-be *signed* and *verified in GitHub*. See the [`git` documentation for signing
-objects](https://git-scm.com/book/en/v2/Git-Tools-Signing-Your-Work), and to ensure you don't forget
-to sign any tag you should set the [`tag.gpgSign` config
+be *signed* and *verified in GitHub*. You will need to [tell `git` about your signing
+key](https://docs.github.com/en/authentication/managing-commit-signature-verification/telling-git-about-your-signing-key)
+then use it to [sign the
+tag](https://git-scm.com/book/en/v2/Git-Tools-Signing-Your-Work#_signing_tags). To ensure you don't
+forget to sign any tag you should set the [`tag.gpgSign` config
 value](https://git-scm.com/docs/git-config#Documentation/git-config.txt-taggpgSign):
 
 ```
 $ git config set --local tag.gpgSign true
 ```
 
-To *verify* the commit in Github you will need to additionally [tell GitHub about your signing
-key](https://docs.github.com/en/authentication/managing-commit-signature-verification/telling-git-about-your-signing-key).
+To *verify* the commit in Github you will need to ensure the email address [associated with the
+key](https://docs.github.com/en/authentication/managing-commit-signature-verification/associating-an-email-with-your-gpg-key)
+matches your committer email address.
 
 As an example, commit `c27c61ad51fc4d312155b9848dad8e6410321e86` bumped the version to `v1.12.0`, so
 to tag it:
