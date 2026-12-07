@@ -483,8 +483,16 @@ pub fn emit_lint_base<'a, D: Diagnostic<'a> + 'a>(
         // 2. If the corresponding `rustc_errors::Level` is warning, then that can be affected by
         //    `-A warnings` or `--cap-lints=xxx` on the command line. In which case, the diagnostic
         //    will be emitted if `can_emit_warnings` is true.
-        let skip =
-            err_level == rustc_errors::Level::Warning(None) && !sess.dcx().can_emit_warnings();
+        // 3. `Expected` diagnostics (from `#[expect(...)]`) are not emitted to the user unless
+        //    `has_future_breakage` is true (which records them for the future-breakage report).
+        //    Skipping `decorate` avoids side effects like writing `long-type` files to disk.
+        let skip = match err_level {
+            rustc_errors::Level::Warning(None) => !sess.dcx().can_emit_warnings(),
+            rustc_errors::Level::Warning(Some(EmissionOverride::Expected { .. })) => {
+                !has_future_breakage
+            }
+            _ => false,
+        };
 
         let mut err: Diag<'_> = if !skip {
             decorate(sess.dcx(), err_level)
