@@ -2515,6 +2515,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         field_idxs.push(idx);
                         self.tcx.check_stability(field.did, Some(expr.hir_id), expr.span, None);
                     }
+                    field_idxs.sort();
 
                     let adjustments = self.adjust_steps(&autoderef);
                     self.apply_adjustments(base, adjustments);
