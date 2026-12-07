@@ -1,3 +1,5 @@
+#[cfg(feature = "master")]
+mod amx;
 pub mod llvm;
 mod simd;
 
@@ -517,10 +519,27 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
         memory_return_place: Option<PlaceValue<Self::Value>>,
         is_cleanup: bool,
     ) -> Self::Value {
+        let fn_sig = match *instance.ty(self.tcx, self.typing_env()).kind() {
+            ty::FnDef(def_id, args) => self.tcx.instantiate_bound_regions_with_erased(
+                self.tcx
+                    .fn_sig(def_id)
+                    .instantiate(self.tcx, args.no_bound_vars().unwrap())
+                    .skip_norm_wip(),
+            ),
+            _ => unreachable!(),
+        };
+        let ret_layout = self.layout_of(fn_sig.output());
+
         let func = if let Some(&func) = self.intrinsic_instances.borrow().get(&instance) {
             func
         } else {
             let sym = self.symbol_name(instance);
+            // Tile intrinsics lower to inline asm rather than a function, so they are never
+            // cached in `intrinsic_instances`.
+            #[cfg(feature = "master")]
+            if let Some(result) = amx::codegen_tile_intrinsic(self, sym, args, ret_layout) {
+                return result;
+            }
 
             let func = if let Some(func) = self.intrinsics.borrow().get(sym) {
                 *func
@@ -560,17 +579,6 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
         if is_cleanup {
             self.apply_attrs_to_cleanup_callsite(llret);
         }
-
-        let fn_sig = match *instance.ty(self.tcx, self.typing_env()).kind() {
-            ty::FnDef(def_id, args) => self.tcx.instantiate_bound_regions_with_erased(
-                self.tcx
-                    .fn_sig(def_id)
-                    .instantiate(self.tcx, args.no_bound_vars().unwrap())
-                    .skip_norm_wip(),
-            ),
-            _ => unreachable!(),
-        };
-        let ret_layout = self.layout_of(fn_sig.output());
 
         if !ret_layout.is_zst() && ret_layout.is_aggregate() {
             let fields =
