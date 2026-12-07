@@ -865,7 +865,7 @@ fn emit_hexagon_va_arg_musl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     // Calculate next pointer position (following LLVM's logic)
     // Arguments <= 32 bits take 4 bytes, > 32 bits take 8 bytes
     let arg_size = if type_size_bits > 32 { 8 } else { 4 };
-    let next_ptr = bx.inbounds_ptradd(aligned_current, bx.const_usize(arg_size));
+    let next_ptr = bx.ptradd(aligned_current, bx.const_usize(arg_size));
 
     // Check if argument fits in register save area
     let fits_in_regs = bx.icmp(IntPredicate::IntULE, next_ptr, end_ptr);
