@@ -270,8 +270,7 @@ fn debug_fieldless_enum_concat_str(
     //
     // This reduces borrowck costs on larger enums.
     const THRESHOLD: usize = 5;
-    let variants_count = def.variants.len();
-    if variants_count < THRESHOLD {
+    if def.variants.len() < THRESHOLD {
         return None;
     }
     let fmt = cx.expr_name(span, sym::f);
@@ -281,16 +280,10 @@ fn debug_fieldless_enum_concat_str(
     let arms = def
         .variants
         .iter()
-        .enumerate()
-        .map(|(i, v)| {
-            let name_offset = concatenated_names.len();
-
+        .map(|v| {
+            let name_start = concatenated_names.len();
             concatenated_names.push_str(v.ident.as_str());
-
-            let is_last = i == def.variants.len() - 1;
-            if !is_last {
-                concatenated_names.push(' ');
-            }
+            let name_end = concatenated_names.len();
 
             let variant_path = cx.path(span, &[type_ident, v.ident]);
             let pat = match &v.data {
@@ -305,7 +298,14 @@ fn debug_fieldless_enum_concat_str(
                 ast::VariantData::Unit(_) => cx.pat_path(span, variant_path),
             };
 
-            cx.arm(span, pat, cx.expr_usize(span, name_offset))
+            cx.arm(
+                span,
+                pat,
+                cx.expr_tuple(
+                    span,
+                    thin_vec![cx.expr_usize(span, name_start), cx.expr_usize(span, name_end)],
+                ),
+            )
         })
         .collect::<ThinVec<_>>();
 

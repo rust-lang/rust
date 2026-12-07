@@ -2678,11 +2678,11 @@ impl<'a> Formatter<'a> {
     pub fn debug_c_like_enum_write_str<'b>(
         &'b mut self,
         names: &str,
-        start_index: usize,
+        range: (usize, usize),
     ) -> Result {
         // we use `get().unwrap()` instead of indexing to avoid binary size
         // bloat from the error path (`slice_error_fail_rt`)
-        self.write_str(split_str_by_space(names.get(start_index..).unwrap()).next().unwrap())
+        self.write_str(names.get(range.0..range.1).unwrap())
     }
 
     /// Creates a `DebugTuple` builder designed to assist with creation of
