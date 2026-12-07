@@ -70,6 +70,11 @@ cfg_select! {
         mod s390x;
         pub(crate) use self::s390x::detect_features;
     }
+    any(target_arch = "sparc", target_arch = "sparc64") => {
+        mod auxvec;
+        mod sparc;
+        pub(crate) use self::sparc::detect_features;
+    }
     _ => {
         #[cfg_attr(not(test), expect(dead_code, reason = "tested but unused"))]
         mod auxvec;

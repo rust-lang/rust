@@ -113,7 +113,8 @@ macro_rules! features {
             };
         }
 
-        // All other arches still validate the features, but also
+        // All other arches still validate the features exist, but also emit an error for use
+        // on the wrong platform.
         $(#[$macro_attrs])*
         #[macro_export]
         #[cfg(not($cfg))]

@@ -68,6 +68,13 @@ fn s390x() {
 }
 
 #[test]
+#[cfg(any(target_arch = "sparc", target_arch = "sparc64"))]
+fn sparc() {
+    let _ = is_sparc_feature_detected!("v9");
+    let _ = is_sparc_feature_detected!("v9",);
+}
+
+#[test]
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn x86() {
     let _ = is_x86_feature_detected!("sse");
