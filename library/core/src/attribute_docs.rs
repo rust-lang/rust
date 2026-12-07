@@ -1087,3 +1087,75 @@ const _: () = ();
 /// [`-C collapse-macro-debuginfo`]: ../rustc/codegen-options/index.html#collapse-macro-debuginfo
 /// [the `collapse_debuginfo` attribute]: ../reference/attributes/debugger.html#the-collapse_debuginfo-attribute
 const _: () = ();
+
+#[doc(attribute = "macro_export")]
+//
+/// Exports a declarative macro (`macro_rules!`) from the crate root.
+///
+/// By default, macros defined with `macro_rules!` are only visible in the modules that follow
+/// their definition and cannot be accessed from other crates or referred to by a module path.
+/// Adding `#[macro_export]` exports the macro as `pub` at the root of the defining crate,
+/// regardless of which module it is defined in.
+///
+/// ```
+/// mod helpers {
+///     #[macro_export]
+///     macro_rules! double {
+///         ($x:expr) => {
+///             $x * 2
+///         };
+///     }
+/// }
+///
+/// fn main() {
+///     // `double!` is exported at the crate root, even though it was defined inside `helpers`.
+///     assert_eq!(crate::double!(21), 42);
+///     assert_eq!(double!(21), 42);
+/// }
+/// ```
+///
+/// Without `#[macro_export]`, the macro cannot be resolved through a module or crate path:
+///
+/// ```compile_fail
+/// mod helpers {
+///     macro_rules! hidden {
+///         () => {};
+///     }
+/// }
+///
+/// fn main() {
+///     crate::helpers::hidden!();
+/// }
+/// ```
+///
+/// Other crates can import and call an exported macro from your crate's root (or re-export it
+/// elsewhere with `pub use`):
+///
+/// ```rust,ignore (requires external crate)
+/// // In crate `my_crate`:
+/// mod internal {
+///     #[macro_export]
+///     macro_rules! greet {
+///         () => {
+///             "hello"
+///         };
+///     }
+/// }
+///
+/// // In another crate:
+/// use my_crate::greet;
+///
+/// fn main() {
+///     assert_eq!(greet!(), "hello");
+/// }
+/// ```
+///
+/// Because an exported macro can be invoked from any module or crate, paths inside its body
+/// should start with `$crate::` so they resolve relative to the defining crate. (The older
+/// `#[macro_export(local_inner_macros)]` form automatically prefixes single-segment macro
+/// calls with `$crate::`, but writing `$crate::` explicitly is preferred in new code.)
+///
+/// For more information, see the Reference on [the `macro_export` attribute].
+///
+/// [the `macro_export` attribute]: ../reference/macros-by-example.html#the-macro_export-attribute
+const _: () = ();
