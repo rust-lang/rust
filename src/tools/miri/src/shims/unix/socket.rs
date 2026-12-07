@@ -758,6 +758,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             Err(e) => return ecx.set_errno_and_return_neg1_i32(e),
         };
 
+        // Ensure that the alignment of the user-provided output buffer matches the alignment
+        // of the temporary buffer returned from `socket.getsockopt`.
+        ecx.check_ptr_align(option_value_ptr, value_mplace.layout.align)?;
+
         // Truncated size of the output value.
         let output_value_len = value_mplace.layout.size.min(Size::from_bytes(option_len));
         // Copy the truncated value into the buffer pointed to by `option_value_ptr`.
