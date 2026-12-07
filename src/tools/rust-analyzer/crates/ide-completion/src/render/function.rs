@@ -1,7 +1,7 @@
 //! Renderer for function calls.
 
 use hir::{AsAssocItem, HirDisplay, db::HirDatabase};
-use ide_db::{SnippetCap, SymbolKind};
+use ide_db::{SnippetCap, SymbolKind, documentation::HasDocs};
 use itertools::Itertools;
 use stdx::{format_to, to_lower_snake_case};
 use syntax::{AstNode, SmolStr, ToSmolStr, format_smolstr};
@@ -147,7 +147,7 @@ fn render(
     } else {
         detail(ctx.completion, func)
     };
-    item.set_documentation(ctx.docs(func))
+    item.set_documentation(func.docs(db))
         .set_deprecated(ctx.is_deprecated(func, func.as_assoc_item(db)))
         .detail(detail)
         .lookup_by(name.as_str().to_smolstr());

@@ -1,7 +1,7 @@
 //! Renderer for `union` literals.
 
 use hir::{HirDisplay, Name, StructKind};
-use ide_db::SymbolKind;
+use ide_db::{SymbolKind, documentation::HasDocs};
 use itertools::Itertools;
 use syntax::ToSmolStr;
 
@@ -94,7 +94,7 @@ pub(crate) fn render_union_literal(
         if fields_omitted { ", .." } else { "" }
     );
 
-    item.set_documentation(ctx.docs(un))
+    item.set_documentation(un.docs(ctx.db()))
         .set_deprecated(ctx.is_deprecated(un, None /* unions can't be assoc items */))
         .detail(detail)
         .set_relevance(ctx.completion_relevance());

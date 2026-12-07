@@ -128,11 +128,6 @@ impl<'a, 'db> RenderContext<'a, 'db> {
         let db = self.db();
         variant.attrs(db).is_deprecated() || variant.parent_enum(db).attrs(db).is_deprecated()
     }
-
-    // FIXME: remove this
-    fn docs(&self, def: impl HasDocs) -> Option<Documentation<'a>> {
-        def.docs(self.db())
-    }
 }
 
 pub(crate) fn render_field(
