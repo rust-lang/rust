@@ -1,7 +1,9 @@
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::fmt::{self, Display, Write as _};
 use std::iter;
+use std::rc::Rc;
 
 use askama::Template;
 use rustc_abi::VariantIdx;
@@ -19,12 +21,13 @@ use tracing::{debug, info};
 
 use super::type_layout::document_type_layout;
 use super::{
-    AssocItemLink, AssocItemRender, Context, ImplRenderingParameters, RenderMode,
-    collect_paths_for_type, document, ensure_trailing_slash, get_filtered_impls_for_reference,
-    item_ty_to_section, notable_traits_button, notable_traits_json, render_all_impls,
-    render_assoc_item, render_assoc_items, render_assoc_items_with_aliased_type,
-    render_attributes_in_code, render_impl, render_repr_attribute_in_code, render_rightside,
-    render_stability_since_raw, render_stability_since_raw_with_extra, write_section_heading,
+    AssocItemLink, AssocItemRender, Context, ImplLinks, ImplRenderingParameters, ImplsLinks,
+    RenderMode, collect_paths_for_type, document, ensure_trailing_slash,
+    get_filtered_impls_for_reference, item_ty_to_section, notable_traits_button,
+    notable_traits_json, render_all_impls, render_assoc_item, render_assoc_items,
+    render_assoc_items_with_aliased_type, render_attributes_in_code, render_impl,
+    render_repr_attribute_in_code, render_rightside, render_stability_since_raw,
+    render_stability_since_raw_with_extra, write_section_heading,
 };
 use crate::clean::{self, ItemKind};
 use crate::config::ModuleSorting;
@@ -73,10 +76,89 @@ struct ItemVars<'a> {
     src_href: Option<&'a str>,
 }
 
-pub(super) fn print_item(cx: &Context<'_>, item: &clean::Item) -> impl fmt::Display {
+#[allow(dead_code)]
+#[derive(Debug)]
+pub(crate) struct LinkBlock {
+    /// The name of this section, e.g. 'Methods'
+    /// as well as the link to it, e.g. `#implementations`.
+    /// Will be rendered inside an `<h3>` tag
+    pub heading: Link,
+    pub class: &'static str,
+    pub links: Vec<Link>,
+    /// Render the heading even if there are no links
+    pub force_render: bool,
+}
+
+#[allow(dead_code)]
+impl LinkBlock {
+    pub fn new(heading: Link, class: &'static str, links: Vec<Link>) -> Self {
+        Self { heading, links, class, force_render: false }
+    }
+
+    pub fn forced(heading: Link, class: &'static str) -> Self {
+        Self { heading, links: vec![], class, force_render: true }
+    }
+
+    pub fn should_render(&self) -> bool {
+        self.force_render || !self.links.is_empty()
+    }
+
+    pub fn add_link(&mut self, link: Link) {
+        self.links.push(link);
+    }
+}
+
+#[derive(PartialEq, Eq, Hash, Clone, Debug)]
+pub(crate) struct Link {
+    /// The content for the anchor tag and title attr
+    pub name: String,
+    /// The content for the anchor tag (if different from name)
+    pub name_html: Option<String>,
+    /// The id of an anchor within the page (without a `#` prefix)
+    pub href: String,
+    /// Nested list of links (used only in top-toc)
+    pub children: Vec<Link>,
+}
+
+impl Link {
+    pub fn new(href: impl Into<String>, name: impl Into<String>) -> Self {
+        Self { href: href.into(), name: name.into(), children: vec![], name_html: None }
+    }
+    #[allow(dead_code)]
+    pub fn empty() -> Self {
+        Link::new(String::new(), String::new())
+    }
+}
+
+impl Ord for Link {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match compare_names(self.name.as_str(), other.name.as_str()) {
+            Ordering::Equal => {}
+            result => return result,
+        }
+        (&self.name_html, &self.href, &self.children).cmp(&(
+            &other.name_html,
+            &other.href,
+            &other.children,
+        ))
+    }
+}
+
+impl PartialOrd for Link {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+pub(super) fn print_item(
+    cx: &Context<'_>,
+    item: &clean::Item,
+    sidebar_links: Rc<RefCell<Vec<LinkBlock>>>,
+) -> impl fmt::Display {
     debug_assert!(!item.is_stripped());
 
-    fmt::from_fn(|buf| {
+    let sidebar_links = Rc::clone(&sidebar_links);
+    fmt::from_fn(move |buf| {
         let typ = match item.kind {
             ItemKind::Module(_) if item.is_crate() => "Crate ",
             ItemKind::Module(_) => "Module ",
@@ -167,12 +249,12 @@ pub(super) fn print_item(cx: &Context<'_>, item: &clean::Item) -> impl fmt::Disp
             }
             ItemKind::Trait(t) => write!(buf, "{}", item_trait(cx, item, t)),
             ItemKind::Struct(s) => {
-                write!(buf, "{}", item_struct(cx, item, s))
+                write!(buf, "{}", item_struct(cx, item, s, &sidebar_links))
             }
             ItemKind::Union(s) => write!(buf, "{}", item_union(cx, item, s)),
             ItemKind::Enum(e) => write!(buf, "{}", item_enum(cx, item, e)),
             ItemKind::TypeAlias(t) => {
-                write!(buf, "{}", item_type_alias(cx, item, t))
+                write!(buf, "{}", item_type_alias(cx, item, t, Rc::clone(&sidebar_links)))
             }
             ItemKind::DeclMacro(m, kinds) => write!(buf, "{}", item_macro(cx, item, m, *kinds)),
             ItemKind::ProcMacro(m) => {
@@ -918,7 +1000,9 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
                                 show_default_items: false,
                                 show_non_assoc_items: true,
                                 toggle_open_by_default: false,
+                                add_items_to_sidebar: false,
                             },
+                            Rc::new(RefCell::new(ImplLinks::new_impl(Default::default()))), // FIXME
                         )
                     )?;
                 }
@@ -1093,7 +1177,13 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
         write!(
             w,
             "{}",
-            render_assoc_items(cx, it, it.item_id.expect_def_id(), AssocItemRender::All)
+            render_assoc_items(
+                cx,
+                it,
+                it.item_id.expect_def_id(),
+                AssocItemRender::All,
+                Rc::new(RefCell::new(Default::default())), // FIXME
+            )
         )?;
 
         let mut extern_crates = FxIndexSet::default();
@@ -1280,13 +1370,24 @@ fn item_trait_alias(
         write!(
             w,
             "{}",
-            render_assoc_items(cx, it, it.item_id.expect_def_id(), AssocItemRender::All)
+            render_assoc_items(
+                cx,
+                it,
+                it.item_id.expect_def_id(),
+                AssocItemRender::All,
+                Rc::new(RefCell::new(Default::default())), // FIXME
+            )
         )
     })
 }
 
-fn item_type_alias(cx: &Context<'_>, it: &clean::Item, t: &clean::TypeAlias) -> impl fmt::Display {
-    fmt::from_fn(|w| {
+fn item_type_alias(
+    cx: &Context<'_>,
+    it: &clean::Item,
+    t: &clean::TypeAlias,
+    sidebar_links: Rc<RefCell<Vec<LinkBlock>>>,
+) -> impl fmt::Display {
+    fmt::from_fn(move |w| {
         let def_id = it.def_id().unwrap();
 
         wrap_item(w, |w| {
@@ -1348,7 +1449,7 @@ fn item_type_alias(cx: &Context<'_>, it: &clean::Item, t: &clean::TypeAlias) -> 
                         fields,
                         def_id: adt_def_id,
                     }
-                    .render_into(cx, it, true, w)?;
+                    .render_into(cx, it, true, w, Rc::clone(&sidebar_links))?;
                 }
             }
         } else {
@@ -1359,8 +1460,14 @@ fn item_type_alias(cx: &Context<'_>, it: &clean::Item, t: &clean::TypeAlias) -> 
             write!(
                 w,
                 "{}{}",
-                render_assoc_items(cx, it, def_id, AssocItemRender::All),
-                document_type_layout(cx, def_id)
+                render_assoc_items(
+                    cx,
+                    it,
+                    def_id,
+                    AssocItemRender::All,
+                    Rc::new(RefCell::new(Default::default())), // FIXME
+                ),
+                document_type_layout(cx, def_id),
             )?;
         }
 
@@ -1490,6 +1597,7 @@ impl<'a, 'cx: 'a> ItemUnion<'a, 'cx> {
             def_id,
             AssocItemRender::All,
             if self.is_type_alias { Some(self.def_id) } else { None },
+            Rc::new(RefCell::new(Default::default())), // FIXME
         )
     }
 
@@ -1650,6 +1758,7 @@ impl<'clean> DisplayEnum<'clean> {
                 def_id,
                 AssocItemRender::All,
                 if is_type_alias { Some(self.def_id) } else { None },
+                Rc::new(RefCell::new(Default::default())), // FIXME
             ),
             document_type_layout(cx, layout_def_id)
         )
@@ -1995,13 +2104,31 @@ fn item_primitive(cx: &Context<'_>, it: &clean::Item) -> impl fmt::Display {
         let def_id = it.item_id.expect_def_id();
         write!(w, "{}", document(cx, it, None, HeadingOffset::H2))?;
         if it.name.map(|n| n.as_str() != "reference").unwrap_or(false) {
-            write!(w, "{}", render_assoc_items(cx, it, def_id, AssocItemRender::All))
+            write!(
+                w,
+                "{}",
+                render_assoc_items(
+                    cx,
+                    it,
+                    def_id,
+                    AssocItemRender::All,
+                    Rc::new(RefCell::new(Default::default())), // FIXME
+                )
+            )
         } else {
             // We handle the "reference" primitive type on its own because we only want to list
             // implementations on generic types.
             let (concrete, synthetic, blanket_impl) = get_filtered_impls_for_reference(cx, it);
 
-            render_all_impls(w, cx, it, concrete, synthetic, blanket_impl)
+            render_all_impls(
+                w,
+                cx,
+                it,
+                concrete,
+                synthetic,
+                blanket_impl,
+                &Rc::new(RefCell::new(Default::default())), // FIXME
+            )
         }
     })
 }
@@ -2079,6 +2206,7 @@ impl<'a> DisplayStruct<'a> {
         it: &clean::Item,
         is_type_alias: bool,
         w: &mut W,
+        sidebar_links: Rc<RefCell<Vec<LinkBlock>>>,
     ) -> fmt::Result {
         wrap_item(w, |w| {
             if is_type_alias {
@@ -2102,28 +2230,34 @@ impl<'a> DisplayStruct<'a> {
         write!(
             w,
             "{}{}{}",
-            item_fields(cx, it, self.fields, self.ctor_kind),
+            item_fields(cx, it, self.fields, self.ctor_kind, Rc::clone(&sidebar_links)),
             render_assoc_items_with_aliased_type(
                 cx,
                 it,
                 def_id,
                 AssocItemRender::All,
                 if is_type_alias { Some(self.def_id) } else { None },
+                Rc::new(RefCell::new(ImplsLinks::new(sidebar_links))),
             ),
             document_type_layout(cx, def_id),
         )
     }
 }
 
-fn item_struct(cx: &Context<'_>, it: &clean::Item, s: &clean::Struct) -> impl fmt::Display {
-    fmt::from_fn(|w| {
+fn item_struct(
+    cx: &Context<'_>,
+    it: &clean::Item,
+    s: &clean::Struct,
+    sidebar_links: &Rc<RefCell<Vec<LinkBlock>>>,
+) -> impl fmt::Display {
+    fmt::from_fn(move |w| {
         DisplayStruct {
             ctor_kind: s.ctor_kind,
             generics: &s.generics,
             fields: s.fields.as_slice(),
             def_id: it.def_id().unwrap(),
         }
-        .render_into(cx, it, false, w)
+        .render_into(cx, it, false, w, Rc::clone(sidebar_links))
     })
 }
 
@@ -2132,6 +2266,7 @@ fn item_fields(
     it: &clean::Item,
     fields: &[clean::Item],
     ctor_kind: Option<CtorKind>,
+    sidebar_links: Rc<RefCell<Vec<LinkBlock>>>,
 ) -> impl fmt::Display {
     fmt::from_fn(move |w| {
         let mut fields = fields
@@ -2141,27 +2276,29 @@ fn item_fields(
                 _ => None,
             })
             .peekable();
-        if let None | Some(CtorKind::Fn) = ctor_kind
+        let sidebar_entry_name = match ctor_kind {
+            Some(CtorKind::Fn) => Some("Tuple Fields"),
+            None => Some("Fields"),
+            _ => None,
+        };
+        if let Some(sidebar_entry_name) = sidebar_entry_name
             && fields.peek().is_some()
         {
-            let title = format_args!(
-                "{}{}",
-                if ctor_kind.is_none() { "Fields" } else { "Tuple Fields" },
-                document_non_exhaustive_header(it),
-            );
+            let title = format_args!("{sidebar_entry_name}{}", document_non_exhaustive_header(it));
             write!(
                 w,
                 "{}",
                 write_section_heading(title, "fields", Some("fields"), document_non_exhaustive(it))
             )?;
+            let mut links = Vec::new();
             for (index, (field, struct_field)) in fields.enumerate() {
                 let field_name =
                     field.name.map_or_else(|| index.to_string(), |sym| sym.as_str().to_string());
-                let id = cx.derive_id(format!("{typ}.{field_name}", typ = ItemType::StructField));
+                links.push(Link::new(format!("structfield.{field_name}"), &field_name));
                 write!(
                     w,
-                    "<span id=\"{id}\" class=\"{item_type} section-header\">\
-                        <a href=\"#{id}\" class=\"anchor field\">§</a>\
+                    "<span id=\"structfield.{field_name}\" class=\"{item_type} section-header\">\
+                        <a href=\"#structfield.{field_name}\" class=\"anchor field\">§</a>\
                         <code>",
                     item_type = ItemType::StructField,
                 )?;
@@ -2176,6 +2313,11 @@ fn item_fields(
                     doc = document(cx, field, Some(it), HeadingOffset::H3),
                 )?;
             }
+            sidebar_links.borrow_mut().push(LinkBlock::new(
+                Link::new("fields".to_string(), sidebar_entry_name.to_string()),
+                "structfield",
+                links,
+            ));
         }
         Ok(())
     })
@@ -2217,7 +2359,13 @@ fn item_foreign_type(cx: &Context<'_>, it: &clean::Item) -> impl fmt::Display {
             w,
             "{}{}",
             document(cx, it, None, HeadingOffset::H2),
-            render_assoc_items(cx, it, it.item_id.expect_def_id(), AssocItemRender::All)
+            render_assoc_items(
+                cx,
+                it,
+                it.item_id.expect_def_id(),
+                AssocItemRender::All,
+                Rc::new(RefCell::new(Default::default())), // FIXME
+            )
         )
     })
 }
@@ -2444,7 +2592,9 @@ fn render_implementor(
             show_default_items: false,
             show_non_assoc_items: false,
             toggle_open_by_default: false,
+            add_items_to_sidebar: false,
         },
+        Rc::new(RefCell::new(ImplLinks::new_impl(Default::default()))), // FIXME
     )
 }
 

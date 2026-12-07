@@ -40,11 +40,14 @@ mod type_layout;
 mod write_shared;
 
 use std::borrow::{Borrow, Cow};
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::{self, Display as _, Write};
 use std::iter::Peekable;
+use std::mem::take;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::{fs, str};
 
 use askama::Template;
@@ -66,6 +69,7 @@ use rustc_span::symbol::{Symbol, sym};
 use tracing::{debug, info};
 
 pub(crate) use self::context::*;
+use self::print_item::{Link, LinkBlock};
 pub(crate) use self::write_shared::*;
 use crate::clean::{self, Defaultness, Item, ItemId, ItemKind, RenderedLink};
 use crate::display::{Joined as _, MaybeDisplay as _};
@@ -578,51 +582,51 @@ impl AllTypes {
         }
     }
 
-    fn item_sections(&self) -> FxHashSet<ItemSection> {
-        let mut sections = FxHashSet::default();
+    // fn item_sections(&self) -> FxHashSet<ItemSection> {
+    //     let mut sections = FxHashSet::default();
 
-        if !self.structs.is_empty() {
-            sections.insert(ItemSection::Structs);
-        }
-        if !self.enums.is_empty() {
-            sections.insert(ItemSection::Enums);
-        }
-        if !self.unions.is_empty() {
-            sections.insert(ItemSection::Unions);
-        }
-        if !self.primitives.is_empty() {
-            sections.insert(ItemSection::PrimitiveTypes);
-        }
-        if !self.traits.is_empty() {
-            sections.insert(ItemSection::Traits);
-        }
-        if !self.macros.is_empty() {
-            sections.insert(ItemSection::Macros);
-        }
-        if !self.functions.is_empty() {
-            sections.insert(ItemSection::Functions);
-        }
-        if !self.type_aliases.is_empty() {
-            sections.insert(ItemSection::TypeAliases);
-        }
-        if !self.statics.is_empty() {
-            sections.insert(ItemSection::Statics);
-        }
-        if !self.constants.is_empty() {
-            sections.insert(ItemSection::Constants);
-        }
-        if !self.attribute_macros.is_empty() {
-            sections.insert(ItemSection::AttributeMacros);
-        }
-        if !self.derive_macros.is_empty() {
-            sections.insert(ItemSection::DeriveMacros);
-        }
-        if !self.trait_aliases.is_empty() {
-            sections.insert(ItemSection::TraitAliases);
-        }
+    //     if !self.structs.is_empty() {
+    //         sections.insert(ItemSection::Structs);
+    //     }
+    //     if !self.enums.is_empty() {
+    //         sections.insert(ItemSection::Enums);
+    //     }
+    //     if !self.unions.is_empty() {
+    //         sections.insert(ItemSection::Unions);
+    //     }
+    //     if !self.primitives.is_empty() {
+    //         sections.insert(ItemSection::PrimitiveTypes);
+    //     }
+    //     if !self.traits.is_empty() {
+    //         sections.insert(ItemSection::Traits);
+    //     }
+    //     if !self.macros.is_empty() {
+    //         sections.insert(ItemSection::Macros);
+    //     }
+    //     if !self.functions.is_empty() {
+    //         sections.insert(ItemSection::Functions);
+    //     }
+    //     if !self.type_aliases.is_empty() {
+    //         sections.insert(ItemSection::TypeAliases);
+    //     }
+    //     if !self.statics.is_empty() {
+    //         sections.insert(ItemSection::Statics);
+    //     }
+    //     if !self.constants.is_empty() {
+    //         sections.insert(ItemSection::Constants);
+    //     }
+    //     if !self.attribute_macros.is_empty() {
+    //         sections.insert(ItemSection::AttributeMacros);
+    //     }
+    //     if !self.derive_macros.is_empty() {
+    //         sections.insert(ItemSection::DeriveMacros);
+    //     }
+    //     if !self.trait_aliases.is_empty() {
+    //         sections.insert(ItemSection::TraitAliases);
+    //     }
 
-        sections
-    }
+    //     sections
+    // }
 
     fn print(&self) -> impl fmt::Display {
         fn print_entries(e: &FxIndexSet<ItemEntry>, kind: ItemSection) -> impl fmt::Display {
@@ -979,6 +983,7 @@ fn render_impls<'a, 'cx>(
     mut impls: Vec<&'a Impl>,
     containing_item: &'a clean::Item,
     toggle_open_by_default: bool,
+    impls_links: &Rc<RefCell<ImplsLinks>>,
 ) -> impl fmt::Display + use<'a, 'cx> {
     impls.sort_by_cached_key(|imp| {
         let prefix = match imp.inner_impl().polarity {
@@ -990,6 +995,7 @@ fn render_impls<'a, 'cx>(
     // Render each impl alongside its `impl_trait_key`, which is used as the primary sorting key
     // to match the impl order in the sidebar.
 
+    let impl_links = Rc::new(RefCell::new(ImplLinks::new_impl(Rc::clone(impls_links))));
     fmt::from_fn(move |f| {
         impls
             .iter()
@@ -1011,7 +1017,9 @@ fn render_impls<'a, 'cx>(
                             show_default_items: true,
                             show_non_assoc_items: true,
                             toggle_open_by_default,
+                            add_items_to_sidebar: false,
                         },
+                        Rc::clone(&impl_links),
                     )
                     .fmt(f)
                 })
@@ -1379,9 +1387,10 @@ fn render_all_impls(
     concrete_impls: Vec<&Impl>,
     auto_trait_impls: Vec<&Impl>,
     blanket_impls: Vec<&Impl>,
+    links: &Rc<RefCell<ImplsLinks>>,
 ) -> fmt::Result {
     if !concrete_impls.is_empty() {
-        let impls = render_impls(cx, concrete_impls, containing_item, true);
+        let impls = render_impls(cx, concrete_impls, containing_item, true, links);
         write!(
             w,
             "{}<div id=\"trait-implementations-list\">{impls}</div>",
@@ -1390,7 +1399,7 @@ fn render_all_impls(
     }
 
     if !auto_trait_impls.is_empty() {
-        let impls = render_impls(cx, auto_trait_impls, containing_item, false);
+        let impls = render_impls(cx, auto_trait_impls, containing_item, false, links);
         // FIXME: Change the ID to `auto-trait-implementations-list`!
         write!(
             w,
@@ -1400,7 +1409,7 @@ fn render_all_impls(
     }
 
     if !blanket_impls.is_empty() {
-        let impls = render_impls(cx, blanket_impls, containing_item, false);
+        let impls = render_impls(cx, blanket_impls, containing_item, false, links);
         write!(
             w,
             "{}<div id=\"blanket-implementations-list\">{impls}</div>",
@@ -1464,8 +1473,9 @@ fn render_assoc_items(
     containing_item: &clean::Item,
     it: DefId,
     what: AssocItemRender<'_>,
+    links: Rc<RefCell<ImplsLinks>>,
 ) -> impl fmt::Display {
-    render_assoc_items_with_aliased_type(cx, containing_item, it, what, None)
+    render_assoc_items_with_aliased_type(cx, containing_item, it, what, None, links)
 }
 
 fn render_assoc_items_with_aliased_type(
@@ -1474,6 +1484,7 @@ fn render_assoc_items_with_aliased_type(
     it: DefId,
     what: AssocItemRender<'_>,
     aliased_type: Option<DefId>,
+    links: Rc<RefCell<ImplsLinks>>,
 ) -> impl fmt::Display {
     fmt::from_fn(move |f| {
         let mut derefs = DefIdSet::default();
@@ -1481,7 +1492,16 @@ fn render_assoc_items_with_aliased_type(
         if let Some(aliased_type) = aliased_type {
             derefs.insert(aliased_type);
         }
-        render_assoc_items_inner(f, cx, containing_item, it, what, &mut derefs, aliased_type)
+        render_assoc_items_inner(
+            f,
+            cx,
+            containing_item,
+            it,
+            what,
+            &mut derefs,
+            aliased_type,
+            Rc::clone(&links),
+        )
     })
 }
 
@@ -1493,6 +1513,7 @@ fn render_assoc_items_inner(
     what: AssocItemRender<'_>,
     derefs: &mut DefIdSet,
     aliased_type: Option<DefId>,
+    links: Rc<RefCell<ImplsLinks>>,
 ) -> fmt::Result {
     info!("Documenting associated items of {:?}", containing_item.name);
     let cache = &cx.cache;
@@ -1501,6 +1522,7 @@ fn render_assoc_items_inner(
         None if aliased_type.is_some() => &[],
         None => return Ok(()),
     };
+
     let (mut inherent_impls, trait_impls): (Vec<_>, _) =
         impls.iter().partition(|i| i.inner_impl().trait_.is_none());
     if !inherent_impls.is_empty() {
@@ -1509,6 +1531,8 @@ fn render_assoc_items_inner(
             .class()
             .map(|class| fmt::from_fn(move |f| write!(f, r#" class="{class}""#)))
             .maybe_display();
+        let mut deref_block_id = None;
+        let mut deref_block_title = None;
         let (section_heading, id) = match what {
             AssocItemRender::All => (
                 Either::Left(write_impl_section_heading("Implementations", "implementations")),
@@ -1532,6 +1556,12 @@ fn render_assoc_items_inner(
                 if let Some(def_id) = type_.def_id(&cx.cache) {
                     cx.deref_id_map.borrow_mut().insert(def_id, id.clone());
                 }
+                deref_block_title = Some(format!(
+                    "Methods from {:#}<Target={:#}>",
+                    print_path(trait_, cx),
+                    print_type(type_, cx),
+                ));
+                deref_block_id = Some(derived_id.clone());
                 (
                     Either::Right(fmt::from_fn(move |f| {
                         write!(
@@ -1552,29 +1582,42 @@ fn render_assoc_items_inner(
                 )
             }
         };
-        let inherent_impls_buf = fmt::from_fn(|f| {
-            inherent_impls
-                .iter()
-                .map(|i| {
-                    render_impl(
-                        cx,
-                        i,
-                        containing_item,
-                        AssocItemLink::Anchor(None),
-                        render_mode,
-                        None,
-                        &[],
-                        ImplRenderingParameters {
-                            show_def_docs: true,
-                            show_default_items: true,
-                            show_non_assoc_items: true,
-                            toggle_open_by_default: true,
-                        },
-                    )
-                })
-                .joined("", f)
-        })
-        .to_string();
+        let inherent_impls_buf = {
+            let links = Rc::new(RefCell::new(
+                if let (Some(deref_block_id), Some(deref_block_title)) =
+                    (deref_block_id, deref_block_title)
+                {
+                    ImplLinks::new_deref_impl(Rc::clone(&links), deref_block_id, deref_block_title)
+                } else {
+                    ImplLinks::new_impl(Rc::clone(&links))
+                },
+            ));
+            fmt::from_fn(|f| {
+                inherent_impls
+                    .iter()
+                    .map(|i| {
+                        render_impl(
+                            cx,
+                            i,
+                            containing_item,
+                            AssocItemLink::Anchor(None),
+                            render_mode,
+                            None,
+                            &[],
+                            ImplRenderingParameters {
+                                show_def_docs: true,
+                                show_default_items: true,
+                                show_non_assoc_items: true,
+                                toggle_open_by_default: true,
+                                add_items_to_sidebar: true,
+                            },
+                            Rc::clone(&links),
+                        )
+                    })
+                    .joined("", f)
+            })
+            .to_string()
+        };
 
         if !inherent_impls_buf.is_empty() {
             write!(
@@ -1588,7 +1631,15 @@ fn render_assoc_items_inner(
     }
 
     if let Some((impl_, has_deref_mut)) = get_deref_impls(cx, &trait_impls, it, aliased_type) {
-        render_deref_methods(&mut w, cx, impl_, containing_item, has_deref_mut, derefs)?;
+        render_deref_methods(
+            &mut w,
+            cx,
+            impl_,
+            containing_item,
+            has_deref_mut,
+            derefs,
+            Rc::clone(&links),
+        )?;
     }
 
     if !trait_impls.is_empty() {
@@ -1603,7 +1654,15 @@ fn render_assoc_items_inner(
         let (blanket_impls, concrete_impls): (Vec<&Impl>, _) =
             trait_impls.into_iter().partition(|t| t.inner_impl().kind.is_blanket());
 
-        render_all_impls(w, cx, containing_item, concrete_impls, auto_trait_impls, blanket_impls)?;
+        render_all_impls(
+            w,
+            cx,
+            containing_item,
+            concrete_impls,
+            auto_trait_impls,
+            blanket_impls,
+            &links,
+        )?;
     }
     Ok(())
 }
@@ -1616,6 +1675,7 @@ fn render_deref_methods(
     container_item: &clean::Item,
     deref_mut: bool,
     derefs: &mut DefIdSet,
+    links: Rc<RefCell<ImplsLinks>>,
 ) -> fmt::Result {
     let cache = &cx.cache;
     let deref_type = impl_.inner_impl().trait_.as_ref().unwrap();
@@ -1649,11 +1709,11 @@ fn render_deref_methods(
                 return Ok(());
             }
         }
-        render_assoc_items_inner(&mut w, cx, container_item, did, what, derefs, None)?;
+        render_assoc_items_inner(&mut w, cx, container_item, did, what, derefs, None, links)?;
     } else if let Some(prim) = target.primitive_type()
         && let Some(&did) = cache.primitive_locations.get(&prim)
     {
-        render_assoc_items_inner(&mut w, cx, container_item, did, what, derefs, None)?;
+        render_assoc_items_inner(&mut w, cx, container_item, did, what, derefs, None, links)?;
     }
     Ok(())
 }
@@ -1898,6 +1958,174 @@ struct ImplRenderingParameters {
     /// Whether or not to show methods.
     show_non_assoc_items: bool,
     toggle_open_by_default: bool,
+    add_items_to_sidebar: bool,
+}
+
+/// Because `deref methods from` and actual impl blocks are rendered in the same function and work
+/// differently, we group them in this struct. All non-deref impls merged their associated items
+/// whereas each `Deref` gets its own title in the sidebar.
+#[derive(Default)]
+struct ImplsLinks {
+    derefs: Vec<LinkBlock>,
+    associated_consts: Vec<Link>,
+    associated_types: Vec<Link>,
+    associated_fns: Vec<Link>,
+    methods: Vec<Link>,
+    blanket_trait_impls: Vec<Link>,
+    auto_trait_impls: Vec<Link>,
+    trait_impls: Vec<Link>,
+    sidebar_links: Rc<RefCell<Vec<LinkBlock>>>,
+}
+
+impl ImplsLinks {
+    fn new(sidebar_links: Rc<RefCell<Vec<LinkBlock>>>) -> Self {
+        Self {
+            derefs: Vec::new(),
+            associated_consts: Vec::new(),
+            associated_types: Vec::new(),
+            associated_fns: Vec::new(),
+            methods: Vec::new(),
+            blanket_trait_impls: Vec::new(),
+            auto_trait_impls: Vec::new(),
+            trait_impls: Vec::new(),
+            sidebar_links,
+        }
+    }
+}
+
+impl Drop for ImplsLinks {
+    fn drop(&mut self) {
+        let Self {
+            derefs,
+            associated_consts,
+            associated_types,
+            associated_fns,
+            methods,
+            sidebar_links,
+            blanket_trait_impls,
+            auto_trait_impls,
+            trait_impls,
+        } = self;
+        if !associated_consts.is_empty() {
+            let mut associated_consts = take(associated_consts);
+            associated_consts.sort();
+            sidebar_links.borrow_mut().push(LinkBlock::new(
+                Link::new("implementations", "Associated Constants"),
+                "associatedconstant",
+                associated_consts,
+            ));
+        }
+        if !associated_types.is_empty() {
+            let mut associated_types = take(associated_types);
+            associated_types.sort();
+            sidebar_links.borrow_mut().push(LinkBlock::new(
+                Link::new("implementations", "Associated Types"),
+                "associatedtype",
+                associated_types,
+            ));
+        }
+        if !associated_fns.is_empty() {
+            let mut associated_fns = take(associated_fns);
+            associated_fns.sort();
+            sidebar_links.borrow_mut().push(LinkBlock::new(
+                Link::new("implementations", "Associated Functions"),
+                "method",
+                associated_fns,
+            ));
+        }
+        if !methods.is_empty() {
+            let mut methods = take(methods);
+            methods.sort();
+            sidebar_links.borrow_mut().push(LinkBlock::new(
+                Link::new("implementations", "Methods"),
+                "method",
+                methods,
+            ));
+        }
+
+        let mut derefs = take(derefs);
+        for deref in &mut derefs {
+            deref.links.sort();
+        }
+        sidebar_links.borrow_mut().append(&mut derefs);
+
+        if !trait_impls.is_empty() {
+            let trait_impls = take(trait_impls);
+            sidebar_links.borrow_mut().push(LinkBlock::new(
+                Link::new("trait-implementations", "Trait Implementations"),
+                "trait-implementation",
+                trait_impls,
+            ));
+        }
+        if !auto_trait_impls.is_empty() {
+            let auto_trait_impls = take(auto_trait_impls);
+            sidebar_links.borrow_mut().push(LinkBlock::new(
+                Link::new("synthetic-implementations", "Auto Trait Implementations"),
+                "synthetic-implementation",
+                auto_trait_impls,
+            ));
+        }
+        if !blanket_trait_impls.is_empty() {
+            let blanket_trait_impls = take(blanket_trait_impls);
+            sidebar_links.borrow_mut().push(LinkBlock::new(
+                Link::new("blanket-implementations", "Blanket Implementations"),
+                "blanket-implementation",
+                blanket_trait_impls,
+            ));
+        }
+    }
+}
+
+enum ImplLinks {
+    Deref { impls: Rc<RefCell<ImplsLinks>> },
+    Normal { impls: Rc<RefCell<ImplsLinks>> },
+}
+
+impl ImplLinks {
+    fn new_impl(impls: Rc<RefCell<ImplsLinks>>) -> Self {
+        Self::Normal { impls }
+    }
+    fn new_deref_impl(impls: Rc<RefCell<ImplsLinks>>, id: String, title: String) -> Self {
+        impls.borrow_mut().derefs.push(LinkBlock::new(
+            Link::new(id, title),
+            "deref-methods",
+            Vec::new(),
+        ));
+        Self::Deref { impls }
+    }
+
+    fn impls(&self) -> Rc<RefCell<ImplsLinks>> {
+        match self {
+            Self::Deref { impls } | Self::Normal { impls } => Rc::clone(&impls),
+        }
+    }
+    fn add_associated_const(&mut self, link: Link) {
+        if let Self::Normal { impls } = self {
+            impls.borrow_mut().associated_consts.push(link);
+        }
+    }
+    fn add_associated_type(&mut self, link: Link) {
+        if let Self::Normal { impls } = self {
+            impls.borrow_mut().associated_types.push(link);
+        }
+    }
+    fn add_associated_fn(&mut self, link: Link, has_self_param: bool) {
+        match self {
+            Self::Normal { impls } => {
+                if has_self_param {
+                    impls.borrow_mut().methods.push(link);
+                } else {
+                    impls.borrow_mut().associated_fns.push(link);
+                }
+            }
+            Self::Deref { impls } => {
+                // We don't show associated fns for derefs.
+                if has_self_param {
+                    impls.borrow_mut().derefs.last_mut().unwrap().add_link(link);
+                }
+            }
+        }
+    }
 }
 
 fn render_impl(
@@ -1909,6 +2137,7 @@ fn render_impl(
     use_absolute: Option<bool>,
     aliases: &[String],
     rendering_params: ImplRenderingParameters,
+    links: Rc<RefCell<ImplLinks>>,
 ) -> impl fmt::Display {
     fmt::from_fn(move |w| {
         let cache = &cx.cache;
@@ -1932,6 +2161,7 @@ fn render_impl(
             is_default_item: bool,
             trait_: Option<&clean::Trait>,
             rendering_params: ImplRenderingParameters,
+            links: &mut ImplLinks,
         ) -> fmt::Result {
             let item_type = item.type_();
             let name = item.name.as_ref().unwrap();
@@ -2051,6 +2281,10 @@ fn render_impl(
                             cx,
                         ),
                     )?;
+                    if rendering_params.add_items_to_sidebar {
+                        links
+                            .add_associated_fn(Link::new(id, name.as_str()), item.has_self_param());
+                    }
                 }
                 ItemKind::AssocConstant(ct) => {
                     let source_id = format!("{item_type}.{name}");
@@ -2064,6 +2298,9 @@ fn render_impl(
                     if trait_.is_some() {
                         // Anchors are only used on trait impls.
                         write!(w, "<a href=\"#{id}\" class=\"anchor\">§</a>")?;
+                    }
+                    if rendering_params.add_items_to_sidebar {
+                        links.add_associated_const(Link::new(&id, name.as_str()));
                     }
                     write!(
                         w,
@@ -2091,6 +2328,9 @@ fn render_impl(
                     if trait_.is_some() {
                         // Anchors are only used on trait impls.
                         write!(w, "<a href=\"#{id}\" class=\"anchor\">§</a>")?;
+                    }
+                    if rendering_params.add_items_to_sidebar {
+                        links.add_associated_type(Link::new(&id, name.as_str()));
                     }
                     write!(
                         w,
@@ -2150,6 +2390,7 @@ fn render_impl(
                             false,
                             trait_,
                             rendering_params,
+                            &mut links.borrow_mut(),
                         )?;
                     }
                     _ => {}
@@ -2168,6 +2409,7 @@ fn render_impl(
                     false,
                     trait_,
                     rendering_params,
+                    &mut links.borrow_mut(),
                 )?;
             }
             for assoc_fn in assoc_fns {
@@ -2182,6 +2424,7 @@ fn render_impl(
                     false,
                     trait_,
                     rendering_params,
+                    &mut links.borrow_mut(),
                 )?;
             }
         }
@@ -2195,6 +2438,7 @@ fn render_impl(
             parent: &clean::Item,
             render_mode: RenderMode,
             rendering_params: ImplRenderingParameters,
+            links: &mut ImplLinks,
         ) -> fmt::Result {
             for trait_item in &t.items {
                 // Skip over any default trait items that are impossible to reference
@@ -2225,6 +2469,7 @@ fn render_impl(
                     true,
                     Some(t),
                     rendering_params,
+                    links,
                 )?;
             }
             Ok(())
@@ -2247,6 +2492,7 @@ fn render_impl(
                 &i.impl_item,
                 render_mode,
                 rendering_params,
+                &mut links.borrow_mut(),
             )?;
         }
         if render_mode == RenderMode::Normal {
@@ -2299,6 +2545,7 @@ fn render_impl(
                     aliases,
                     before_dox.as_deref(),
                     trait_.is_none() && impl_.items.is_empty(),
+                    RefCell::borrow(&links).impls(),
                 )
             )?;
             if toggled {
@@ -2379,10 +2626,21 @@ fn render_impl_summary(
     aliases: &[String],
     doc: Option<&str>,
     impl_is_empty: bool,
+    links: Rc<RefCell<ImplsLinks>>,
 ) -> impl fmt::Display {
     fmt::from_fn(move |w| {
         let inner_impl = i.inner_impl();
         let id = cx.derive_id(get_id_for_impl(cx.tcx, i.impl_item.item_id));
+        let impl_ = i.inner_impl();
+        if impl_.trait_.is_some() {
+            let mut links = links.borrow_mut();
+            match i.impl_item.item_id {
+                ItemId::Blanket { .. } => &mut links.blanket_trait_impls,
+                ItemId::Auto { .. } => &mut links.auto_trait_impls,
+                ItemId::DefId { .. } => &mut links.trait_impls,
+            }
+            .push(Link::new(&id, impl_trait_key(cx, i).unwrap()));
+        }
         let aliases = (!aliases.is_empty())
             .then_some(fmt::from_fn(|f| {
                 write!(f, " data-aliases=\"{}\"", fmt::from_fn(|f| aliases.iter().joined(",", f)))

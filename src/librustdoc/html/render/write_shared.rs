@@ -36,7 +36,7 @@ use serde::de::DeserializeOwned;
 use serde::ser::SerializeSeq;
 use serde::{Deserialize, Serialize, Serializer};
 
-use super::{Context, RenderMode, collect_paths_for_type, ensure_trailing_slash};
+use super::{Context, ImplLinks, RenderMode, collect_paths_for_type, ensure_trailing_slash};
 use crate::clean::types::impl_may_apply_to_type_alias;
 use crate::clean::{Crate, Item, ItemId, ItemKind};
 use crate::config::{EmitType, PathToParts, RenderOptions, ShouldMerge};
@@ -773,7 +773,9 @@ impl TypeAliasPart {
                                     show_default_items: true,
                                     show_non_assoc_items: true,
                                     toggle_open_by_default: true,
+                                    add_items_to_sidebar: true,
                                 },
+                                Rc::new(RefCell::new(ImplLinks::new_impl(Default::default()))), // FIXME
                             )
                             .to_string();
                             // The alternate display prints it as plaintext instead of HTML.

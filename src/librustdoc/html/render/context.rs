@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::mpsc::{Receiver, channel};
 
 use askama::Template;
@@ -18,7 +19,7 @@ use serde::ser::SerializeSeq;
 use tracing::info;
 
 use super::print_item::{full_path, print_item, print_item_path, print_ty_path};
-use super::sidebar::{ModuleLike, Sidebar, print_sidebar, sidebar_module_like};
+use super::sidebar::Sidebar;
 use super::{AllTypes, StylePath};
 use crate::clean::types::ExternalLocation;
 use crate::clean::utils::has_doc_flag;
@@ -251,7 +252,8 @@ impl<'tcx> Context<'tcx> {
                 tyname.as_str()
             };
 
-            let content = print_item(self, it);
+            let sidebar_links = Rc::new(RefCell::new(Vec::new()));
+            let content = print_item(self, it, Rc::clone(&sidebar_links));
             let page = layout::Page {
                 css_class: tyname_s,
                 root_path: &self.root_path(),
@@ -267,7 +269,59 @@ impl<'tcx> Context<'tcx> {
             layout::render(
                 &self.layout,
                 &page,
-                fmt::from_fn(|f| print_sidebar(self, it, f)),
+                // fmt::from_fn(|f| print_sidebar(self, it, f)),
+                fmt::from_fn(|buffer| {
+                    let blocks = sidebar_links.borrow();
+                    // The sidebar is designed to display sibling functions, modules and
+                    // other miscellaneous information. since there are lots of sibling
+                    // items (and that causes quadratic growth in large modules),
+                    // we refactor common parts into a shared JavaScript file per module.
+                    // still, we don't move everything into JS because we want to preserve
+                    // as much HTML as possible in order to allow non-JS-enabled browsers
+                    // to navigate the documentation (though slightly inefficiently).
+                    //
+                    // crate title is displayed as part of logo lockup
+                    let (title_prefix, title) = if !blocks.is_empty() && !it.is_crate() {
+                        (
+                            match it.kind {
+                                ItemKind::Module(..) => "Module ",
+                                _ => "",
+                            },
+                            it.name.as_ref().unwrap().as_str(),
+                        )
+                    } else {
+                        ("", "")
+                    };
+                    // need to show parent path header if:
+                    //   - it's a child module, instead of the crate root
+                    //   - there's a sidebar section for the item itself
+                    //
+                    // otherwise, the parent path header is redundant with the big crate
+                    // branding area at the top of the sidebar
+                    let sidebar_path = if it.is_mod() {
+                        &self.current[..self.current.len() - 1]
+                    } else {
+                        &self.current[..]
+                    };
+                    let path: String = if sidebar_path.len() > 1 || !title.is_empty() {
+                        let path =
+                            sidebar_path.iter().map(|s| s.as_str()).intersperse("::").collect();
+                        if sidebar_path.len() == 1 { format!("crate {path}") } else { path }
+                    } else {
+                        "".into()
+                    };
+                    let sidebar = Sidebar {
+                        title_prefix,
+                        title,
+                        is_mod: it.is_mod(),
+                        is_crate: it.is_crate(),
+                        parent_is_crate: sidebar_path.len() == 1,
+                        blocks: &blocks,
+                        path,
+                    };
+                    sidebar.render_into(buffer)?;
+                    Ok(())
+                }),
                 content,
                 &self.style_files,
             )
@@ -631,14 +685,15 @@ impl<'tcx> FormatRenderer<'tcx> for Context<'tcx> {
         let mut sidebar = String::new();
 
         // all.html is not customizable, so a blank id map is fine
-        let blocks = sidebar_module_like(all.item_sections(), &mut IdMap::new(), ModuleLike::Crate);
+        // let blocks = sidebar_module_like(all.item_sections(), &mut IdMap::new(), ModuleLike::Crate);
         let bar = Sidebar {
             title_prefix: "",
             title: "",
             is_crate: false,
             is_mod: false,
             parent_is_crate: false,
-            blocks: vec![blocks],
+            // blocks: vec![blocks],
+            blocks: &[],
             path: String::new(),
         };
 
