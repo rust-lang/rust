@@ -130,6 +130,18 @@ fn is_null_ptr<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'_>) -> Option<Spa
     }
 }
 
+/// Checks if the given expression is a constant integer zero literal.
+fn is_zero_lit<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'_>) -> bool {
+    let expr = cx.expr_or_init_with_outside_body(peel_casts(cx, expr));
+    if let ExprKind::Lit(spanned) = expr.kind
+        && let LitKind::Int(v, _) = spanned.node
+    {
+        v == 0
+    } else {
+        false
+    }
+}
+
 impl<'tcx> LateLintPass<'tcx> for PtrNullChecks {
     fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'_>) {
         match expr.kind {
@@ -158,20 +170,29 @@ impl<'tcx> LateLintPass<'tcx> for PtrNullChecks {
                 //
                 // We should probably have a `rustc` attribute, but checking them is costly,
                 // maybe if we checked for null ptr first, it would be acceptable?
-                let (arg_indices, are_zsts_allowed): (&[_], _) = match diag_name {
-                    sym::ptr_read
-                    | sym::ptr_read_unaligned
-                    | sym::ptr_replace
-                    | sym::ptr_write
-                    | sym::ptr_write_bytes
-                    | sym::ptr_write_unaligned => (&[0], true),
-                    sym::slice_from_raw_parts | sym::slice_from_raw_parts_mut => (&[0], false),
-                    sym::ptr_copy
-                    | sym::ptr_copy_nonoverlapping
-                    | sym::ptr_swap
-                    | sym::ptr_swap_nonoverlapping => (&[0, 1], true),
-                    _ => return,
-                };
+                let (arg_indices, are_zsts_allowed, allow_zero_count): (&[_], _, _) =
+                    match diag_name {
+                        sym::ptr_read
+                        | sym::ptr_read_unaligned
+                        | sym::ptr_replace
+                        | sym::ptr_write
+                        | sym::ptr_write_bytes
+                        | sym::ptr_write_unaligned => (&[0], true, false),
+                        sym::slice_from_raw_parts | sym::slice_from_raw_parts_mut => {
+                            (&[0], false, false)
+                        }
+                        sym::ptr_copy | sym::ptr_copy_nonoverlapping => (&[0, 1], true, true),
+                        sym::ptr_swap | sym::ptr_swap_nonoverlapping => (&[0, 1], true, false),
+                        _ => return,
+                    };
+
+                // `ptr::copy` and `ptr::copy_nonoverlapping` allow null pointers when `count` is 0.
+                if allow_zero_count
+                    && let Some(count_arg) = args.get(2)
+                    && is_zero_lit(cx, count_arg)
+                {
+                    return;
+                }
 
                 for &arg_idx in arg_indices {
                     if let Some(arg) = args.get(arg_idx)
@@ -179,13 +200,13 @@ impl<'tcx> LateLintPass<'tcx> for PtrNullChecks {
                         && let Some(ty) = cx.typeck_results().expr_ty_opt(arg)
                         && let RawPtr(ty, _mutbl) = ty.kind()
                     {
-                        // If ZST are fine, don't lint on them
+                        // If ZSTs are fine, don't lint on them (null is aligned for all ZSTs).
                         let typing_env = cx.typing_env();
                         if are_zsts_allowed
                             && cx
                                 .tcx
                                 .layout_of(typing_env.as_query_input(*ty))
-                                .is_ok_and(|layout| layout.is_1zst())
+                                .is_ok_and(|layout| layout.is_zst())
                         {
                             break;
                         }

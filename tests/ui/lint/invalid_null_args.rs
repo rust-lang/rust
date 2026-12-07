@@ -30,18 +30,18 @@ unsafe fn null_ptr() {
     let _: &[usize] = std::slice::from_raw_parts_mut(ptr::null_mut(), 0);
     //~^ ERROR calling this function with a null pointer is undefined behavior
 
-    ptr::copy::<usize>(ptr::null(), ptr::NonNull::dangling().as_ptr(), 0);
+    ptr::copy::<usize>(ptr::null(), ptr::NonNull::dangling().as_ptr(), 1);
     //~^ ERROR calling this function with a null pointer is undefined behavior
-    ptr::copy::<usize>(ptr::NonNull::dangling().as_ptr(), ptr::null_mut(), 0);
+    ptr::copy::<usize>(ptr::NonNull::dangling().as_ptr(), ptr::null_mut(), 1);
     //~^ ERROR calling this function with a null pointer is undefined behavior
 
-    ptr::copy_nonoverlapping::<usize>(ptr::null(), ptr::NonNull::dangling().as_ptr(), 0);
+    ptr::copy_nonoverlapping::<usize>(ptr::null(), ptr::NonNull::dangling().as_ptr(), 1);
     //~^ ERROR calling this function with a null pointer is undefined behavior
     ptr::copy_nonoverlapping::<usize>(
         //~^ ERROR calling this function with a null pointer is undefined behavior
         ptr::NonNull::dangling().as_ptr(),
         ptr::null_mut(),
-        0,
+        1,
     );
 
     #[derive(Copy, Clone)]
@@ -113,6 +113,11 @@ unsafe fn zst() {
 
     ptr::copy(ptr::null::<()>(), ptr::null_mut::<()>(), 1);
     ptr::copy(ptr::null::<Zst>(), ptr::null_mut::<Zst>(), 1);
+
+    // Over-aligned ZSTs are also allowed with null pointers (0 is aligned for any alignment).
+    let _a: [u64; 0] = ptr::read::<[u64; 0]>(ptr::null());
+    ptr::write::<[u64; 0]>(ptr::null_mut(), []);
+    ptr::copy(ptr::null::<[u64; 0]>(), ptr::null_mut::<[u64; 0]>(), 1);
 }
 
 unsafe fn not_invalid() {
@@ -130,6 +135,10 @@ unsafe fn not_invalid() {
     }
 
     ptr::write(a, ());
+
+    // `ptr::copy` and `ptr::copy_nonoverlapping` allow null pointers when `count` is 0.
+    ptr::copy::<usize>(ptr::null(), ptr::null_mut(), 0);
+    ptr::copy_nonoverlapping::<usize>(ptr::null(), ptr::null_mut(), 0);
 }
 
 fn main() {}

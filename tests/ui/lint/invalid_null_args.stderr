@@ -82,7 +82,7 @@ LL |     let _: &[usize] = std::slice::from_raw_parts_mut(ptr::null_mut(), 0);
 error: calling this function with a null pointer is undefined behavior, even if the result of the function is unused
   --> $DIR/invalid_null_args.rs:33:5
    |
-LL |     ptr::copy::<usize>(ptr::null(), ptr::NonNull::dangling().as_ptr(), 0);
+LL |     ptr::copy::<usize>(ptr::null(), ptr::NonNull::dangling().as_ptr(), 1);
    |     ^^^^^^^^^^^^^^^^^^^-----------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |                        |
    |                        null pointer originates from here
@@ -92,7 +92,7 @@ LL |     ptr::copy::<usize>(ptr::null(), ptr::NonNull::dangling().as_ptr(), 0);
 error: calling this function with a null pointer is undefined behavior, even if the result of the function is unused
   --> $DIR/invalid_null_args.rs:35:5
    |
-LL |     ptr::copy::<usize>(ptr::NonNull::dangling().as_ptr(), ptr::null_mut(), 0);
+LL |     ptr::copy::<usize>(ptr::NonNull::dangling().as_ptr(), ptr::null_mut(), 1);
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^---------------^^^^
    |                                                           |
    |                                                           null pointer originates from here
@@ -102,7 +102,7 @@ LL |     ptr::copy::<usize>(ptr::NonNull::dangling().as_ptr(), ptr::null_mut(), 
 error: calling this function with a null pointer is undefined behavior, even if the result of the function is unused
   --> $DIR/invalid_null_args.rs:38:5
    |
-LL |     ptr::copy_nonoverlapping::<usize>(ptr::null(), ptr::NonNull::dangling().as_ptr(), 0);
+LL |     ptr::copy_nonoverlapping::<usize>(ptr::null(), ptr::NonNull::dangling().as_ptr(), 1);
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^-----------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |                                       |
    |                                       null pointer originates from here
@@ -117,7 +117,7 @@ LL | |
 LL | |         ptr::NonNull::dangling().as_ptr(),
 LL | |         ptr::null_mut(),
    | |         --------------- null pointer originates from here
-LL | |         0,
+LL | |         1,
 LL | |     );
    | |_____^
    |
