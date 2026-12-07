@@ -102,8 +102,16 @@ impl<'tcx> LateLintPass<'tcx> for InvalidFromUtf8 {
             };
 
             let mut init = cx.expr_or_init_with_outside_body(arg);
-            while let ExprKind::AddrOf(.., inner) = init.kind {
-                init = cx.expr_or_init_with_outside_body(inner);
+            let mut through_binding = init.hir_id != arg.peel_blocks().hir_id;
+            while let ExprKind::AddrOf(_, mutability, inner) = init.kind {
+                // If we followed a binding to a `&mut` reference, the referenced bytes
+                // may have been mutated before this call.
+                if mutability.is_mut() && through_binding {
+                    return;
+                }
+                let next = cx.expr_or_init_with_outside_body(inner);
+                through_binding |= next.hir_id != inner.peel_blocks().hir_id;
+                init = next;
             }
             match init.kind {
                 ExprKind::Lit(Spanned { node: lit, .. }) => {

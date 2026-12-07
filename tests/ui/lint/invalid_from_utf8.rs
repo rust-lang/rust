@@ -181,6 +181,16 @@ pub fn from_utf8_with_indirections() {
         break;
     }
     std::str::from_utf8_mut(&mut a);
+
+    // Immutable bindings holding `&mut` references can still mutate the referenced bytes.
+    let bytes = &mut [0xff];
+    bytes[0] = b'a';
+    std::str::from_utf8(bytes);
+
+    let bytes = &mut [0xff];
+    let alias = bytes;
+    alias[0] = b'a';
+    std::str::from_utf8_mut(alias);
 }
 
 fn main() {}
