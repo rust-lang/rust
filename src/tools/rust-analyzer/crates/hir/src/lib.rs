@@ -602,6 +602,18 @@ impl Module {
         children.into_iter()
     }
 
+    /// Returns source files brought into this module by item-position `include!` calls.
+    pub fn included_files(
+        self,
+        db: &dyn HirDatabase,
+    ) -> impl Iterator<Item = EditionedFileId> + '_ {
+        hir_def::include_macro_invoc(db, self.id.krate(db))
+            .get(&self.id)
+            .into_iter()
+            .flatten()
+            .map(|&(_, file_id)| file_id)
+    }
+
     /// Finds a parent module.
     pub fn parent(self, db: &dyn HirDatabase) -> Option<Module> {
         let def_map = self.id.def_map(db);
