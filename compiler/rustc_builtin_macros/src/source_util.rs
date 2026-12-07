@@ -147,7 +147,7 @@ pub(crate) fn expand_include<'cx>(
                 StripTokens::Nothing,
                 Some(self.span),
             ));
-            let expr = parse_expr(&mut p).ok()?;
+            let expr = parse_expr(&mut p, self.span).ok()?;
             if p.token != token::Eof {
                 p.psess.buffer_lint(
                     INCOMPLETE_INCLUDE,
