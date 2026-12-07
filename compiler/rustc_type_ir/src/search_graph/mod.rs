@@ -115,7 +115,7 @@ pub trait Delegate: Sized {
 /// In the initial iteration of a cycle, we do not yet have a provisional
 /// result. In the case we return an initial provisional result depending
 /// on the kind of cycle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "nightly", derive(Decodable_NoContext, Encodable_NoContext, StableHash))]
 pub enum PathKind {
     /// A path consisting of only inductive/unproductive steps. Their initial
@@ -131,29 +131,18 @@ pub enum PathKind {
     Coinductive,
     /// A path which is treated as ambiguous. Once a path has this path kind
     /// any other segment does not change its kind.
-    ///
-    /// This is currently only used when fuzzing to support negative reasoning.
-    /// For more details, see #143054.
     ForcedAmbiguity,
 }
 
 impl PathKind {
     /// Returns the path kind when merging `self` with `rest`.
     ///
-    /// Given an inductive path `self` and a coinductive path `rest`,
-    /// the path `self -> rest` would be coinductive.
+    /// For example, given an inductive path `self` and a coinductive path `rest`,
+    /// the extension of `self` with `rest` is coinductive.
     ///
-    /// This operation represents an ordering and would be equivalent
-    /// to `max(self, rest)`.
+    /// This operation represents an ordering and is equivalent to `max(self, rest)`.
     fn extend(self, rest: PathKind) -> PathKind {
-        match (self, rest) {
-            (PathKind::ForcedAmbiguity, _) | (_, PathKind::ForcedAmbiguity) => {
-                PathKind::ForcedAmbiguity
-            }
-            (PathKind::Coinductive, _) | (_, PathKind::Coinductive) => PathKind::Coinductive,
-            (PathKind::Unknown, _) | (_, PathKind::Unknown) => PathKind::Unknown,
-            (PathKind::Inductive, PathKind::Inductive) => PathKind::Inductive,
-        }
+        std::cmp::max(self, rest)
     }
 }
 
