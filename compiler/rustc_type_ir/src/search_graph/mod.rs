@@ -1255,6 +1255,8 @@ impl<D: Delegate<Cx = X>, X: Cx> SearchGraph<D, X> {
         let nested_goals = &nested_goals.nested_goals;
         let provisional_entries = &self.provisional_cache;
 
+        // Any matching provisional entry rejects the candidate,
+        // so iteration order only affects when we return `false`, not the final answer.
         #[allow(rustc::potential_query_instability)]
         let has_conflict = if provisional_entries.len() < nested_goals.len() {
             provisional_entries.iter().any(|(&input, entries)| {
