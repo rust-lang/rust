@@ -1762,10 +1762,6 @@ fn check_mod_privacy(tcx: TyCtxt<'_>, mod_id: LocalModId) {
     for def_id in module.definitions() {
         let _ = rustc_ty_walk::walk_types(tcx, def_id, &mut visitor);
 
-        if let Some(body_id) = tcx.hir_maybe_body_owned_by(def_id) {
-            visitor.visit_nested_body(body_id.id());
-        }
-
         if let DefKind::Impl { of_trait: true } = tcx.def_kind(def_id) {
             let trait_ref = tcx.impl_trait_ref(def_id);
             let trait_ref = trait_ref.instantiate_identity().skip_norm_wip();
@@ -1773,6 +1769,11 @@ fn check_mod_privacy(tcx: TyCtxt<'_>, mod_id: LocalModId) {
                 tcx.hir_expect_item(def_id).expect_impl().of_trait.unwrap().trait_ref.path.span;
             let _ =
                 visitor.visit_def_id(trait_ref.def_id, "trait", &trait_ref.print_only_trait_path());
+        }
+    }
+    for def_id in module.body_owners() {
+        if let Some(id) = tcx.hir_node_by_def_id(def_id).body_id() {
+            visitor.visit_nested_body(id);
         }
     }
 }
