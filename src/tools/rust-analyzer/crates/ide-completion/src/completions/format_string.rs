@@ -17,6 +17,7 @@ pub(crate) fn format_string(
     if !is_format_string(expanded) {
         return;
     }
+    let db = ctx.db;
     let cursor = ctx.position.offset;
     let lit_start = ctx.original_token.text_range().start();
     let cursor_in_lit = cursor - lit_start;
@@ -30,10 +31,10 @@ pub(crate) fn format_string(
         CompletionItem::new(
             CompletionItemKind::Binding,
             source_range,
-            name.display_no_db(ctx.edition).to_smolstr(),
+            name.display(db, ctx.edition).to_smolstr(),
             ctx.edition,
         )
-        .add_to(acc, ctx.db);
+        .add_to(acc, db);
     });
     ctx.scope.process_all_names(&mut |name, scope| {
         if let ScopeDef::ModuleDef(module_def) = scope {
@@ -50,11 +51,11 @@ pub(crate) fn format_string(
             let mut builder = CompletionItem::new(
                 CompletionItemKind::SymbolKind(symbol_kind),
                 source_range,
-                name.display_no_db(ctx.edition).to_smolstr(),
+                name.display(db, ctx.edition).to_smolstr(),
                 ctx.edition,
             );
-            builder.const_value(const_value, ctx.db, ctx.display_target);
-            builder.add_to(acc, ctx.db);
+            builder.const_value(const_value, db, ctx.display_target);
+            builder.add_to(acc, db);
         }
     });
 }
