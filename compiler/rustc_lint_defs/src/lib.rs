@@ -492,9 +492,9 @@ pub const fn future_release_semantics_change(
 
 /// Constructs [`FutureIncompatibilityReason::EditionError`]; see it's documentation for more
 /// information.
-pub const fn edition_error(edition: u16, page_slug: &'static str) -> FutureIncompatibleInfo {
+pub const fn edition_error(edition: Edition, page_slug: &'static str) -> FutureIncompatibleInfo {
     FutureIncompatibleInfo::new(FutureIncompatibilityReason::EditionError(EditionFcw {
-        edition: edition_from_u16(edition),
+        edition,
         page_slug,
     }))
 }
@@ -502,11 +502,11 @@ pub const fn edition_error(edition: u16, page_slug: &'static str) -> FutureIncom
 /// Constructs [`FutureIncompatibilityReason::EditionSemanticsChange`]; see it's documentation for more
 /// information.
 pub const fn edition_semantics_change(
-    edition: u16,
+    edition: Edition,
     page_slug: &'static str,
 ) -> FutureIncompatibleInfo {
     FutureIncompatibleInfo::new(FutureIncompatibilityReason::EditionSemanticsChange(EditionFcw {
-        edition: edition_from_u16(edition),
+        edition,
         page_slug,
     }))
 }
@@ -520,16 +520,6 @@ pub const fn custom_future_incompatible(
         message,
         ReleaseFcw { issue_number, report_in_deps },
     ))
-}
-
-const fn edition_from_u16(x: u16) -> Edition {
-    match x {
-        2015 => Edition::Edition2015,
-        2018 => Edition::Edition2018,
-        2021 => Edition::Edition2021,
-        2024 => Edition::Edition2024,
-        _ => panic!("invalid edition number"),
-    }
 }
 
 impl FutureIncompatibleInfo {
@@ -839,7 +829,10 @@ macro_rules! declare_lint {
         $(#[$attr])*
         $vis static $NAME: &$crate::Lint = {
             #[allow(unused_imports)]
-            use $crate::{future_release_error, future_release_semantics_change, edition_error, edition_semantics_change, custom_future_incompatible};
+            use {
+                $crate::{future_release_error, future_release_semantics_change, edition_error, edition_semantics_change, custom_future_incompatible},
+                ::rustc_span::edition::Edition::*,
+            };
 
             &$crate::Lint {
                 name: stringify!($NAME),

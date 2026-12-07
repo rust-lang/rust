@@ -1687,7 +1687,7 @@ declare_lint! {
     pub RUST_2024_INCOMPATIBLE_PAT,
     Allow,
     "detects patterns whose meaning will change in Rust 2024",
-    @future_incompatible = edition_semantics_change(2024, "match-ergonomics"),
+    @future_incompatible = edition_semantics_change(Edition2024, "match-ergonomics"),
 }
 
 declare_lint! {
@@ -1832,7 +1832,7 @@ declare_lint! {
     pub TYVAR_BEHIND_RAW_POINTER,
     Warn,
     "raw pointer to an inference variable",
-    @future_incompatible = edition_error(2018, "tyvar-behind-raw-pointer"),
+    @future_incompatible = edition_error(Edition2018, "tyvar-behind-raw-pointer"),
 }
 
 declare_lint! {
@@ -1896,7 +1896,7 @@ declare_lint! {
     pub BARE_TRAIT_OBJECTS,
     Warn,
     "suggest using `dyn Trait` for trait objects",
-    @future_incompatible = edition_error(2021, "warnings-promoted-to-error"),
+    @future_incompatible = edition_error(Edition2021, "warnings-promoted-to-error"),
 }
 
 declare_lint! {
@@ -1948,7 +1948,7 @@ declare_lint! {
     Allow,
     "fully qualified paths that start with a module name \
      instead of `crate`, `self`, or an extern crate name",
-     @future_incompatible = edition_error( 2018, "path-changes"),
+    @future_incompatible = edition_error(Edition2018, "path-changes"),
 }
 
 declare_lint! {
@@ -2581,7 +2581,7 @@ declare_lint! {
     pub UNSAFE_OP_IN_UNSAFE_FN,
     Allow,
     "unsafe operations in unsafe functions without an explicit unsafe block are deprecated",
-    @future_incompatible = edition_error(2024, "unsafe-op-in-unsafe-fn").dont_explain_reason(),
+    @future_incompatible = edition_error(Edition2024, "unsafe-op-in-unsafe-fn").dont_explain_reason(),
     @edition Edition2024 => Warn,
 }
 
@@ -3384,7 +3384,7 @@ declare_lint! {
     pub RUST_2021_INCOMPATIBLE_CLOSURE_CAPTURES,
     Allow,
     "detects closures affected by Rust 2021 changes",
-    @future_incompatible = edition_semantics_change(2021, "disjoint-capture-in-closures").dont_explain_reason(),
+    @future_incompatible = edition_semantics_change(Edition2021, "disjoint-capture-in-closures").dont_explain_reason(),
 }
 
 declare_lint! {
@@ -3474,7 +3474,7 @@ declare_lint! {
     pub RUST_2021_INCOMPATIBLE_OR_PATTERNS,
     Allow,
     "detects usage of old versions of or-patterns",
-    @future_incompatible = edition_error(2021, "or-patterns-macro-rules"),
+    @future_incompatible = edition_error(Edition2021, "or-patterns-macro-rules"),
 }
 
 declare_lint! {
@@ -3520,7 +3520,7 @@ declare_lint! {
     Allow,
     "detects the usage of trait methods which are ambiguous with traits added to the \
         prelude in future editions",
-    @future_incompatible = edition_error(2021, "prelude"),
+    @future_incompatible = edition_error(Edition2021, "prelude"),
 }
 
 declare_lint! {
@@ -3557,7 +3557,7 @@ declare_lint! {
     Allow,
     "detects the usage of trait methods which are ambiguous with traits added to the \
         prelude in future editions",
-    @future_incompatible = edition_error(2024, "prelude"),
+    @future_incompatible = edition_error(Edition2024, "prelude"),
 }
 
 declare_lint! {
@@ -3591,7 +3591,7 @@ declare_lint! {
     pub RUST_2021_PREFIXES_INCOMPATIBLE_SYNTAX,
     Allow,
     "identifiers that will be parsed as a prefix in Rust 2021",
-    @future_incompatible = edition_semantics_change(2021, "reserving-syntax"),
+    @future_incompatible = edition_semantics_change(Edition2021, "reserving-syntax"),
     crate_level_only,
 }
 
@@ -4915,7 +4915,7 @@ declare_lint! {
     pub DEPRECATED_SAFE_2024,
     Allow,
     "detects unsafe functions being used as safe functions",
-    @future_incompatible = edition_error(2024, "newly-unsafe-functions"),
+    @future_incompatible = edition_error(Edition2024, "newly-unsafe-functions"),
 }
 
 declare_lint! {
@@ -4948,7 +4948,7 @@ declare_lint! {
     pub MISSING_UNSAFE_ON_EXTERN,
     Allow,
     "detects missing unsafe keyword on extern declarations",
-    @future_incompatible = edition_error(2024, "unsafe-extern"),
+    @future_incompatible = edition_error(Edition2024, "unsafe-extern"),
 }
 
 declare_lint! {
@@ -4986,7 +4986,7 @@ declare_lint! {
     pub UNSAFE_ATTR_OUTSIDE_UNSAFE,
     Allow,
     "detects unsafe attributes outside of unsafe",
-    @future_incompatible = edition_error(2024, "unsafe-attributes"),
+    @future_incompatible = edition_error(Edition2024, "unsafe-attributes"),
 }
 
 declare_lint! {
@@ -5177,7 +5177,7 @@ declare_lint! {
     pub TAIL_EXPR_DROP_ORDER,
     Allow,
     "Detect and warn on significant change in drop order in tail expression location",
-    @future_incompatible = edition_semantics_change(2024, "temporary-tail-expr-scope"),
+    @future_incompatible = edition_semantics_change(Edition2024, "temporary-tail-expr-scope"),
 }
 
 declare_lint! {
@@ -5213,7 +5213,7 @@ declare_lint! {
     pub RUST_2024_GUARDED_STRING_INCOMPATIBLE_SYNTAX,
     Allow,
     "will be parsed as a guarded string in Rust 2024",
-    @future_incompatible = edition_error(2024, "reserved-syntax"),
+    @future_incompatible = edition_error(Edition2024, "reserved-syntax"),
     crate_level_only,
 }
 

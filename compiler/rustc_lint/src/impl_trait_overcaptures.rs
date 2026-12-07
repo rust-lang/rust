@@ -68,7 +68,7 @@ declare_lint! {
     pub IMPL_TRAIT_OVERCAPTURES,
     Allow,
     "`impl Trait` will capture more lifetimes than possibly intended in edition 2024",
-    @future_incompatible = edition_semantics_change(2024, "rpit-lifetime-capture"),
+    @future_incompatible = edition_semantics_change(Edition2024, "rpit-lifetime-capture"),
 }
 
 declare_lint! {

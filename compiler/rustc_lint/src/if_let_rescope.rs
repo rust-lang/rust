@@ -83,7 +83,7 @@ declare_lint! {
     Allow,
     "`if let` assigns a shorter lifetime to temporary values being pattern-matched against in Edition 2024 and \
     rewriting in `match` is an option to preserve the semantics up to Edition 2021",
-    @future_incompatible = edition_semantics_change(2024, "temporary-if-let-scope"),
+    @future_incompatible = edition_semantics_change(Edition2024, "temporary-if-let-scope"),
 }
 
 /// Lint for potential change in program semantics of `if let`s

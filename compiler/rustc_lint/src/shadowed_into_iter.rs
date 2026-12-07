@@ -29,7 +29,7 @@ declare_lint! {
     pub ARRAY_INTO_ITER,
     Warn,
     "detects calling `into_iter` on arrays in Rust 2015 and 2018",
-    @future_incompatible = edition_semantics_change(2021, "IntoIterator-for-arrays"),
+    @future_incompatible = edition_semantics_change(Edition2021, "IntoIterator-for-arrays"),
 }
 
 declare_lint! {
@@ -55,7 +55,7 @@ declare_lint! {
     pub BOXED_SLICE_INTO_ITER,
     Warn,
     "detects calling `into_iter` on boxed slices in Rust 2015, 2018, and 2021",
-    @future_incompatible = edition_semantics_change(2024, "intoiterator-box-slice"),
+    @future_incompatible = edition_semantics_change(Edition2024, "intoiterator-box-slice"),
 }
 
 #[derive(Copy, Clone)]

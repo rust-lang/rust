@@ -181,7 +181,7 @@ declare_lint! {
     pub KEYWORD_IDENTS,
     Allow,
     "detects edition keywords being used as an identifier",
-    @future_incompatible = edition_error(2018, "slug-of-edition-guide-page"),
+    @future_incompatible = edition_error(Edition2018, "slug-of-edition-guide-page"),
 }
 ```
 

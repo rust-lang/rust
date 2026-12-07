@@ -694,7 +694,7 @@ declare_lint! {
     pub ANONYMOUS_PARAMETERS,
     Warn,
     "detects anonymous parameters",
-    @future_incompatible = edition_error(2018, "trait-fn-parameters"),
+    @future_incompatible = edition_error(Edition2018, "trait-fn-parameters"),
 }
 
 declare_lint_pass!(
@@ -1553,7 +1553,7 @@ declare_lint! {
     pub ELLIPSIS_INCLUSIVE_RANGE_PATTERNS,
     Warn,
     "`...` range patterns are deprecated",
-    @future_incompatible = edition_error(2021, "warnings-promoted-to-error"),
+    @future_incompatible = edition_error(Edition2021, "warnings-promoted-to-error"),
 }
 
 #[derive(Default)]
@@ -1686,7 +1686,7 @@ declare_lint! {
     pub KEYWORD_IDENTS_2018,
     Allow,
     "detects edition keywords being used as an identifier",
-    @future_incompatible = edition_error(2018, "new-keywords"),
+    @future_incompatible = edition_error(Edition2018, "new-keywords"),
 }
 
 declare_lint! {
@@ -1728,7 +1728,7 @@ declare_lint! {
     pub KEYWORD_IDENTS_2024,
     Allow,
     "detects edition keywords being used as an identifier",
-    @future_incompatible = edition_error(2024, "gen-keyword"),
+    @future_incompatible = edition_error(Edition2024, "gen-keyword"),
 }
 
 declare_lint_pass!(

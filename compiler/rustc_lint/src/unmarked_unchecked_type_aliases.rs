@@ -30,8 +30,7 @@ declare_lint! {
     // FIXME(checked_type_aliases): The generated URL obviously points to nothing which is fine
     //     for now. However, once a proper edition has been assigned to us, actually write a
     //     chapter in the edition guide.
-    // TODO: fix edition
-    @future_incompatible = edition_semantics_change(2015, "checked-type-aliases"),
+    @future_incompatible = edition_semantics_change(EditionFuture, "checked-type-aliases"),
 }
 
 declare_lint_pass!(UnmarkedUncheckedTypeAliases => [UNMARKED_UNCHECKED_TYPE_ALIASES]);

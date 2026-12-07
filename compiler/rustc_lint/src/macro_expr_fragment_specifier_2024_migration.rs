@@ -70,7 +70,7 @@ declare_lint! {
     Allow,
     "The `expr` fragment specifier will accept more expressions in the 2024 edition. \
     To keep the existing behavior, use the `expr_2021` fragment specifier.",
-    @future_incompatible = edition_semantics_change(2024, "macro-fragment-specifiers"),
+    @future_incompatible = edition_semantics_change(Edition2024, "macro-fragment-specifiers"),
 }
 
 declare_lint_pass!(Expr2024 => [EDITION_2024_EXPR_FRAGMENT_SPECIFIER,]);

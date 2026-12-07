@@ -51,7 +51,7 @@ declare_lint! {
     pub STATIC_MUT_REFS,
     Warn,
     "creating a shared reference to mutable static",
-    @future_incompatible = edition_error(2024, "static-mut-references").dont_explain_reason(),
+    @future_incompatible = edition_error(Edition2024, "static-mut-references").dont_explain_reason(),
     @edition Edition2024 => Deny,
 }
 
