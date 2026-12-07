@@ -23,11 +23,21 @@ pub mod time;
 pub mod tls;
 pub mod unwind;
 
+use std::rc::Rc;
+
+use rustc_const_eval::interpret::InterpResult;
+use rustc_data_structures::fx::FxHashMap;
+use rustc_middle::ty::{Ty, TyCtxt};
+use rustc_span::Symbol;
+use rustc_target::callconv::FnAbi;
+
 pub use self::cpu_affinity::CpuAffinityMask;
 pub use self::files::{FdId, FdTable, FileDescription, FileDescriptionRef, WeakFileDescriptionRef};
 #[cfg(all(feature = "native-lib", unix))]
 pub use self::native_lib::trace::{init_sv, register_retcode_sv};
 pub use self::unix::DirTable;
+use crate::shims::foreign_items::EvalContextExt;
+use crate::{MPlaceTy, MiriInterpCx, OpTy};
 
 /// What needs to be done after emulating an item (a shim or an intrinsic) is done.
 pub enum EmulateItemResult {
@@ -67,4 +77,192 @@ impl EmulateItemResult {
             EmulateItemResult::NotSupported => not_supported(ecx),
         }
     }
+}
+
+// Since the majority of shims returns `EmulateItemResult::NeedsReturn`, we
+// add this conversion such that those shims can return `InterpResult<'tcx, ()>`
+// and the `()` gets implicitly converted into an `EmulateItemResult`.
+impl From<()> for EmulateItemResult {
+    fn from(_: ()) -> Self {
+        EmulateItemResult::NeedsReturn
+    }
+}
+
+/// Describes the signature of a call to a shimmed function.
+pub struct ShimCall<'tcx, 'a> {
+    pub link_name: Symbol,
+    pub abi: &'a FnAbi<'tcx, Ty<'tcx>>,
+    pub args: &'a [OpTy<'tcx>],
+    pub dest: &'a MPlaceTy<'tcx>,
+}
+
+type Shim<'tcx> = Rc<
+    dyn Fn(&mut MiriInterpCx<'tcx>, ShimCall<'tcx, '_>) -> InterpResult<'tcx, EmulateItemResult>
+        + 'tcx,
+>;
+
+pub struct ShimTable<'tcx>(FxHashMap<Symbol, Shim<'tcx>>);
+
+impl<'tcx> ShimTable<'tcx> {
+    pub fn new(tcx: TyCtxt<'tcx>) -> Self {
+        let mut shims = ShimTable(FxHashMap::default());
+        MiriInterpCx::register_shims(tcx, &mut shims);
+        shims
+    }
+
+    pub fn register(&mut self, foreign_name: Symbol, shim: Shim<'tcx>) {
+        self.0
+            .try_insert(foreign_name, shim)
+            .unwrap_or_else(|_| panic!("attempted to register multiple shims for {foreign_name}"));
+    }
+
+    pub fn get(&self, foreign_name: Symbol) -> Option<Shim<'tcx>> {
+        self.0.get(&foreign_name).cloned()
+    }
+}
+
+/// Declares a shim, defining its registration function.
+///
+/// ```rust
+/// declare_shim! {
+///     name: poll,
+///     sig: extern "C" fn(*libc::pollfd, libc::nfds_t, i32) -> i32
+/// }
+/// ```
+///
+/// This will create a function `register_poll` which will invoke `ecx.poll(args, dest)` when
+/// a foreign function invocation on `poll` is encountered. `args` is the array of argument
+/// operands and `dest` is the destination place of the foreign function invocation.
+///
+/// For variadic shims like `fcntl`, the macro generates a function `register_fcntl` which internally
+/// invokes `ecx.fcntl(args, varargs, dest)` where the varargs are of type `Varargs`. Whether a shim
+/// is variadic or not is determined based off the signature (i.e., whether it contains an `...` argument).
+///
+/// Besides the required `name` and `sig` "fields", the macro also supports some optional "fields":
+///
+/// - `call`: A closure-like "field" which allows customizing the handler for a shim. This is
+///   useful when multiple shims share the same handler (e.g., in the case of `accept` and `accept4`):
+///   ```rust
+///   // `accept` doesn't have a `flags` argument, thus we add a `None` argument
+///   // to the handler.
+///   declare_shim! {
+///       name: accept,
+///       sig: extern "C" fn(i32, *libc::sockaddr, *libc::socklen_t) -> i32,
+///       call: |ecx, args, dest| ecx.accept4(args, /* flags */ None, dest)
+///   }
+///   // `accept4` has a `flags` argument, thus we insert `Some(flags)` argument
+///   // to the handler.
+///   declare_shim! {
+///       name: accept4,
+///       sig: extern "C" fn(i32, *libc::sockaddr, *libc::socklen_t, i32) -> i32,
+///       call: |ecx, [args @ .., flags], dest| ecx.accept4(args, Some(flags), dest)
+///   }
+///   ```
+///   **Note**: If the shimmed function is variadic, the "closure" has an additional `varargs` "argument"
+///   and thus it has the form `|ecx, args, varargs, dest|`.
+///
+#[macro_export]
+macro_rules! declare_shim {
+    (name: $name:ident, sig: $($rest:tt)*) => {
+        declare_shim! { @sig $name [] [ /* placeholder `call` */ [] ] ; $($rest)* }
+    };
+
+    // Since signatures can contain arbitrary token trees, we need to have a TT-mangler for them.
+    // We consume everything into `sig` until we either encounter the start of a new "field"
+    // (i.e., `, <ident>: <rest>`) or when only an optional trailing comma is left in the input.
+
+    // Stop `sig` when the next token trees are the start of a new "field".
+    (@sig $name:ident $sig:tt $defaults:tt ; , $field:ident : $($rest:tt)*) => {
+        declare_shim! { @sig_collected $name $sig $defaults ; $field: $($rest)* }
+    };
+    // Stop `sig` when there is only an optional trailing comma left.
+    (@sig $name:ident $sig:tt $defaults:tt ; $(,)?) => {
+        declare_shim! { @sig_collected $name $sig $defaults ; }
+    };
+    // Consume a single token tree into `sig` and continue matching on the rest.
+    (@sig $name:ident [$($sig:tt)*] $defaults:tt ; $tok:tt $($rest:tt)*) => {
+        declare_shim! { @sig $name [$($sig)* $tok] $defaults ; $($rest)* }
+    };
+    // The signature has been fully collected. We now need to invoke `shim_sig_args_sep!` with the
+    // arguments of the signature and a callback to extract whether the signature is variadic or not.
+    (@sig_collected $name:ident [extern $abi:literal fn($($args:tt)*) -> $($ret:tt)*] $defaults:tt ; $($rest:tt)*) => {
+        shim_sig_args_sep! {
+            @callback dummy_ecx [$($args)*]
+            declare_shim!(@sig_resolved [$name [extern $abi fn($($args)*) -> $($ret)*] $defaults ; $($rest)*])
+        }
+    };
+    // Branch which is passed to `shim_sig_args_sep!` as a callback. We ignore the resolved arguments
+    // since we only want to know whether the signature is variadic or not.
+    (@sig_resolved [$name:ident $sig:tt $defaults:tt ; $($rest:tt)*] $_:tt $variadic:tt) => {
+        declare_shim! { @emit $name $variadic $sig $defaults ; $($rest)* }
+    };
+
+    // Since this is the earliest point where we know whether the signature is variadic or not, we can
+    // set the default "value" of the `call` "field" here.
+
+    // In the non-variadic case we invoke `ecx.<name>(args, dest)` by default.
+    (@emit $name:ident [/* variadic */ false] $sig:tt [[]] ; $($rest:tt)*) => {
+        declare_shim! { @emit $name [/* variadic */ false] $sig [[ecx args dest ecx.$name(args, dest)]] ; $($rest)* }
+    };
+    // In the variadic case we invoke `ecx.<name>(args, varargs, dest)` by default.
+    (@emit $name:ident [/* variadic */ true] $sig:tt [[]] ; $($rest:tt)*) => {
+        declare_shim! { @emit $name [/* variadic */ true] $sig [[ecx args varargs dest ecx.$name(args, varargs, dest)]] ; $($rest)* }
+    };
+
+    // For every optional "field" that is provided, overwrite the default "value" for that field
+    // using the provided "value".
+
+    // Handle the "call" field.
+    // In the non-variadic case we don't have the `varargs` "closure" argument.
+    (@emit $name:ident [/* variadic */ false] $sig:tt [$call:tt] ; call: |$ecx:ident, $args:tt, $dest:ident| $handler:expr $(, $($rest:tt)*)?) => {
+        declare_shim! { @emit $name [/* variadic */ false] $sig [[$ecx $args $dest $handler]] ; $($($rest)*)? }
+    };
+    // In the variadic case we also have the `varargs` "closure" argument.
+    (@emit $name:ident [/* variadic */ true] $sig:tt [$call:tt] ; call: |$ecx:ident, $args:tt, $varargs:ident, $dest:ident| $handler:expr $(, $($rest:tt)*)?) => {
+        declare_shim! { @emit $name [/* variadic */ true] $sig [[$ecx $args $varargs $dest $handler]] ; $($($rest)*)? }
+    };
+    // We emit a compile error should one try to provide a "closure" without `varargs` for a variadic shim.
+    (@emit $name:ident $variadic:tt $sig:tt [$call:tt] ; call: |$ecx:ident, $args:tt, $dest:ident| $handler:expr $(, $($rest:tt)*)?) => {
+        compile_error!("expected signature `|ecx, args, varargs, dest|` for variadic shim, but got `|ecx, args, dest|`");
+    };
+
+    // When all "fields" are populated, we can emit the actual registration function.
+    // The `sig` token trees are passed to the `shim_sig!` macro.
+
+    (@emit $name:ident $variadic:tt [$($sig:tt)*] [[$ecx:ident $($args:tt)*]] ; ) => {
+        fn ${concat(register_, $name)}<'a>(
+            #[allow(unused)] tcx: ::rustc_middle::ty::TyCtxt<'a>,
+            shims: &mut $crate::shims::ShimTable<'a>
+        ) {
+            let cell = ::std::cell::OnceCell::new();
+            let eval_shim_sig: fn(&mut $crate::MiriInterpCx<'a>) -> _ =
+                shim_sig!($($sig)*);
+
+            shims.register(
+                ::rustc_span::Symbol::intern(stringify!($name)),
+                ::std::rc::Rc::new(move |$ecx, call| {
+                    let shim_sig = cell.get_or_init(|| eval_shim_sig($ecx));
+                    declare_shim! { @emit_inner $variadic call shim_sig [$ecx $($args)*] }
+                }),
+            );
+        }
+    };
+
+    // Depending on whether the signature is variadic or not, we need to emit different bodies for
+    // the shim callback function.
+
+    // In the non-variadic case, we internally use `call.check_sig`.
+    (@emit_inner [/* variadic */ false] $call:ident $shim_sig:ident [$ecx:ident $args:tt $dest:ident $handler:expr]) => {
+        let (args, ref $dest) = $call.check_sig($ecx, $shim_sig)?;
+        let $args = args.each_ref();
+
+        $handler.map($crate::EmulateItemResult::from)
+    };
+    // In the variadic case, we internally use `call.check_sig_variadic`.
+    (@emit_inner [/* variadic */ true] $call:ident $shim_sig:ident [$ecx:ident $args:tt $varargs:tt $dest:ident $handler:expr])  => {
+        let (args, $varargs, ref $dest) = $call.check_sig_variadic($ecx, $shim_sig)?;
+        let $args = args.each_ref();
+
+        $handler.map($crate::EmulateItemResult::from)
+    };
 }

@@ -5,6 +5,7 @@ use rustc_middle::ty::{Binder, FnSig, FnSigKind, Ty};
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
 
+use crate::shims::ShimCall;
 use crate::*;
 
 /// Describes the expected signature of a shim.
@@ -58,17 +59,34 @@ macro_rules! shim_varargs {
 /// Groups tokens into comma-separated chunks and calls the provided macro on them.
 /// Returns a list of types and a boolean indicating whether there was a trailing `...`.
 ///
+/// With the `@callback` branch, this macro can also be used by other declarative macros
+/// in a callback-pattern. This allows resolving the arguments of a signature and whether
+/// it's variadic directly within another macro.
+///
 /// # Examples
 ///
 /// ```ignore
 /// shim_sig_args_sep!(ecx, [*_, i32, libc::off64_t]);
 /// // expands to:
-/// [shim_sig_arg!(*_), shim_sig_arg!(i32), shim_sig_arg!(libc::off64_t)];
+/// ([shim_sig_arg!(*_), shim_sig_arg!(i32), shim_sig_arg!(libc::off64_t)], /* c_variadic */ false);
 /// ```
+///
+/// When used with the `@callback` branch:
+///
+/// ```ignore
+/// shim_sig_args_sep!(@callback ecx [*_, i32, libc::off64_t, ...] other_macro!(arg1 arg2));
+/// // expands to:
+/// other_macro!(arg1 arg2 [shim_sig_arg!(*_), shim_sig_arg!(i32), shim_sig_arg!(libc::off64_t)] [/* c_variadic */ true]);
+///
 #[macro_export]
 macro_rules! shim_sig_args_sep {
     ($ecx:ident, [$($tt:tt)*]) => {
-        shim_sig_args_sep!(@ $ecx [] [] $($tt)*)
+        shim_sig_args_sep!(@ $ecx [] [] [] $($tt)*)
+    };
+    // Resolve the arguments of a signature and invoke a callback macro
+    // with the results of this macro.
+    (@callback $ecx:ident [$($tt:tt)*] $cb:ident!($($args:tt)*)) => {
+        shim_sig_args_sep! { @ $ecx [$cb $($args)*] [] [] $($tt)* }
     };
 
     // All below matchers form a fairly simple iterator over the input.
@@ -78,25 +96,38 @@ macro_rules! shim_sig_args_sep {
 
     // Handles `,` token - take collected type and call shim_sig_arg on it.
     // Append the result to the final output.
-    (@ $ecx:ident [$($final:tt)*] [$($collected:tt)*] , $($tt:tt)*) => {
-        shim_sig_args_sep!(@ $ecx [$($final)* shim_sig_arg!($ecx, $($collected)*), ] [] $($tt)*)
+    (@ $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)*] , $($tt:tt)*) => {
+        shim_sig_args_sep! { @ $ecx $cb [$($final)* shim_sig_arg!($ecx, $($collected)*), ] [] $($tt)* }
     };
     // Handle non-comma token - append to collected type.
-    (@ $ecx:ident [$($final:tt)*] [$($collected:tt)*] $first:tt $($tt:tt)*) => {
-        shim_sig_args_sep!(@ $ecx [$($final)*] [$($collected)* $first] $($tt)*)
+    (@ $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)*] $first:tt $($tt:tt)*) => {
+        shim_sig_args_sep! { @ $ecx $cb [$($final)*] [$($collected)* $first] $($tt)* }
     };
     // No more tokens, trailing `...` - emit final output, indicate ecx is variadic.
-    (@ $ecx:ident [$($final:tt)*] [...] ) => {
-        ([$($final)*], true)
+    (@ $ecx:ident $cb:tt [$($final:tt)*] [...] ) => {
+        shim_sig_args_sep! { @emit $cb [$($final)*] true }
     };
     // No more tokens - emit final output, including final non-comma type.
-    (@ $ecx:ident [$($final:tt)*] [$($collected:tt)+] ) => {
-        ([$($final)* shim_sig_arg!($ecx, $($collected)*)], false)
+    (@ $ecx:ident $cb:tt [$($final:tt)*] [$($collected:tt)+] ) => {
+        shim_sig_args_sep! { @emit $cb [$($final)* shim_sig_arg!($ecx, $($collected)*)] false }
     };
     // No more tokens, empty collector - emit final output.
-    (@ $ecx:ident [$($final:tt)*] [] ) => {
-        ([$($final)*], false)
+    (@ $ecx:ident $cb:tt [$($final:tt)*] [] ) => {
+        shim_sig_args_sep! { @emit $cb [$($final)*] false }
     };
+
+    // The parsing of the arguments is finished. Depending on whether there is a callback
+    // we either produce `([..args], c_variadic)` or invoke the callback macro with
+    // `[..args] [c_variadic]`.
+
+    // There was no callback specified - output a tuple with the results of this macro.
+    (@emit [] [$($args:tt)*] $variadic:literal) => {
+        ([$($args)*], $variadic)
+    };
+    // There was a callback macro specified - invoke this with the results of this macro.
+    (@emit [$cb:ident $($cb_args:tt)*] [$($args:tt)*] $variadic:tt) => {
+        $cb! { $($cb_args)* [$($args)*] [$variadic] }
+    }
 }
 
 /// Helper for `shim_sig!`.
@@ -201,6 +232,62 @@ impl<'tcx, const ARGS: usize> ShimSig<'tcx, ARGS> {
             fn_sig_kind: FnSigKind::default().set_c_variadic(self.c_variadic).set_abi(self.abi),
         });
         ecx.fn_abi_of_fn_ptr(fn_sig_binder, Default::default()).unwrap()
+    }
+}
+
+impl<'tcx, 'a> ShimCall<'tcx, 'a> {
+    pub fn check_sig<const N: usize>(
+        &self,
+        ecx: &mut MiriInterpCx<'tcx>,
+        shim_sig: &ShimSig<'tcx, N>,
+    ) -> InterpResult<'tcx, ([OpTy<'tcx>; N], MPlaceTy<'tcx>)> {
+        // This is basically a copy of `ecx.check_shim_sig`, just that we also fix
+        // the layout of the destination operand.
+
+        // Compute callee ABI.
+        assert!(!shim_sig.c_variadic);
+        let callee_fn_abi = shim_sig.as_abi(ecx);
+
+        // Check everything.
+        check_shim_abi(ecx, self.link_name, callee_fn_abi, self.abi)?;
+        ecx.check_shim_symbol_clash(self.link_name)?;
+
+        // Transmute arguments.
+        let transmuted_args =
+            std::array::try_from_fn(|i| self.args[i].transmute(callee_fn_abi.args[i].layout, ecx))?;
+
+        // Transmute output destination.
+        let transmuted_dest = self.dest.transmute(callee_fn_abi.ret.layout, ecx)?;
+
+        interp_ok((transmuted_args, transmuted_dest))
+    }
+
+    pub fn check_sig_variadic<const N: usize>(
+        &self,
+        ecx: &mut MiriInterpCx<'tcx>,
+        shim_sig: &ShimSig<'tcx, N>,
+    ) -> InterpResult<'tcx, ([OpTy<'tcx>; N], Varargs<'tcx, 'a>, MPlaceTy<'tcx>)> {
+        // This is basically a copy of `ecx.check_shim_sig_variadic`, just that we also fix
+        // the layout of the destination operand.
+
+        // Compute callee ABI.
+        assert!(shim_sig.c_variadic);
+        let callee_fn_abi = shim_sig.as_abi(ecx);
+
+        // Check everything.
+        check_shim_abi(ecx, self.link_name, callee_fn_abi, self.abi)?;
+        ecx.check_shim_symbol_clash(self.link_name)?;
+
+        let Some((fixed, var)) = self.args.split_first_chunk::<N>() else { unreachable!() };
+
+        // Transmute arguments.
+        let transmuted_args =
+            std::array::try_from_fn(|i| fixed[i].transmute(callee_fn_abi.args[i].layout, ecx))?;
+
+        // Transmute output destination.
+        let transmuted_dest = self.dest.transmute(callee_fn_abi.ret.layout, ecx)?;
+
+        interp_ok((transmuted_args, Varargs { args: var, already_gone: N }, transmuted_dest))
     }
 }
 

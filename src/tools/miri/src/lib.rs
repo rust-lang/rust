@@ -34,6 +34,7 @@
 #![feature(derive_coerce_pointee)]
 #![feature(arbitrary_self_types)]
 #![feature(macro_metavar_expr)]
+#![feature(macro_metavar_expr_concat)]
 #![feature(uint_carryless_mul)]
 #![feature(rename_noreplace)]
 // Configure clippy and other lints
