@@ -1,6 +1,5 @@
 use std::any::Any;
 use std::collections::BTreeMap;
-use std::convert::BoundedCastFromInt;
 use std::io::{ErrorKind, IsTerminal, Read, Seek, SeekFrom, Write};
 use std::marker::CoercePointee;
 use std::ops::Deref;
@@ -731,8 +730,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     ) -> InterpResult<'tcx, Result<u64, IoError>> {
         let ecx = self.eval_context_mut();
 
-        let len = usize::saturating_cast_from(len);
-        let mut bytes = vec![0; len];
+        // Since `len` bytes have already been confirmed to exist at `ptr`, this cannot exceed the
+        // hosts's `usize`.
+        let mut bytes = vec![0; usize::try_from(len).unwrap()];
         let result = read_cb(&mut bytes);
         match result {
             Ok(read_size) => {
@@ -755,7 +755,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     ) -> InterpResult<'tcx, Result<u64, IoError>> {
         let ecx = self.eval_context_ref();
 
-        let len = usize::saturating_cast_from(len);
         let bytes = ecx.read_bytes_ptr_strip_provenance(ptr, Size::from_bytes(len))?;
         let result = write_cb(bytes);
         interp_ok(result.map_err(IoError::HostError).map(|written_size| written_size.to_u64()))
