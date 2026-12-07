@@ -59,7 +59,12 @@ error: fn_abi_of(test) = FnAbi {
                    mode: Direct(
                        ArgAttributes {
                            regular: NoUndef,
-                           arg_ext: Zext,
+                           arg_ext: Some(
+                               ArgExtension {
+                                   is_signed: false,
+                                   with_assumption: true,
+                               },
+                           ),
                            pointee_size: Size(0 bytes),
                            pointee_align: None,
                        },
@@ -96,7 +101,12 @@ error: fn_abi_of(test) = FnAbi {
                mode: Direct(
                    ArgAttributes {
                        regular: NoUndef,
-                       arg_ext: Zext,
+                       arg_ext: Some(
+                           ArgExtension {
+                               is_signed: false,
+                               with_assumption: true,
+                           },
+                       ),
                        pointee_size: Size(0 bytes),
                        pointee_align: None,
                    },
@@ -186,7 +196,12 @@ error: fn_abi_of(test_unsized) = FnAbi {
                mode: Direct(
                    ArgAttributes {
                        regular: NoUndef,
-                       arg_ext: Zext,
+                       arg_ext: Some(
+                           ArgExtension {
+                               is_signed: false,
+                               with_assumption: true,
+                           },
+                       ),
                        pointee_size: Size(0 bytes),
                        pointee_align: None,
                    },
@@ -234,7 +249,12 @@ error: fn_abi_of(TestFnPtr) = FnAbi {
                    mode: Direct(
                        ArgAttributes {
                            regular: NoUndef,
-                           arg_ext: Zext,
+                           arg_ext: Some(
+                               ArgExtension {
+                                   is_signed: false,
+                                   with_assumption: true,
+                               },
+                           ),
                            pointee_size: Size(0 bytes),
                            pointee_align: None,
                        },
@@ -383,7 +403,12 @@ error: ABIs are not compatible
                    mode: Direct(
                        ArgAttributes {
                            regular: NoUndef,
-                           arg_ext: Zext,
+                           arg_ext: Some(
+                               ArgExtension {
+                                   is_signed: false,
+                                   with_assumption: true,
+                               },
+                           ),
                            pointee_size: Size(0 bytes),
                            pointee_align: None,
                        },
@@ -447,7 +472,12 @@ error: ABIs are not compatible
                    mode: Direct(
                        ArgAttributes {
                            regular: NoUndef,
-                           arg_ext: Sext,
+                           arg_ext: Some(
+                               ArgExtension {
+                                   is_signed: true,
+                                   with_assumption: true,
+                               },
+                           ),
                            pointee_size: Size(0 bytes),
                            pointee_align: None,
                        },
@@ -729,7 +759,12 @@ error: ABIs are not compatible
                    mode: Direct(
                        ArgAttributes {
                            regular: NoUndef,
-                           arg_ext: Sext,
+                           arg_ext: Some(
+                               ArgExtension {
+                                   is_signed: true,
+                                   with_assumption: true,
+                               },
+                           ),
                            pointee_size: Size(0 bytes),
                            pointee_align: None,
                        },
@@ -799,7 +834,12 @@ error: ABIs are not compatible
                    mode: Direct(
                        ArgAttributes {
                            regular: NoUndef,
-                           arg_ext: Sext,
+                           arg_ext: Some(
+                               ArgExtension {
+                                   is_signed: true,
+                                   with_assumption: true,
+                               },
+                           ),
                            pointee_size: Size(0 bytes),
                            pointee_align: None,
                        },
@@ -863,7 +903,12 @@ error: ABIs are not compatible
                    mode: Direct(
                        ArgAttributes {
                            regular: NoUndef,
-                           arg_ext: Sext,
+                           arg_ext: Some(
+                               ArgExtension {
+                                   is_signed: true,
+                                   with_assumption: true,
+                               },
+                           ),
                            pointee_size: Size(0 bytes),
                            pointee_align: None,
                        },

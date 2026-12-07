@@ -36,16 +36,6 @@ LL | fn check() -> <u8 as Trait>::A<m::Leak> {
    |               ^^^^^^^^^^^^^^^^^^^^^^^^^ private type
 
 error: type `Priv` is private
-  --> $DIR/projections.rs:29:39
-   |
-LL |   fn check2() -> <u8 as Trait2>::A<u32> {
-   |  _______________________________________^
-LL | |
-LL | |     todo!()
-LL | | }
-   | |_^ private type
-
-error: type `Priv` is private
   --> $DIR/projections.rs:24:17
    |
 LL |     type A<T> = m::Leak;
@@ -56,6 +46,16 @@ error: type `Priv` is private
    |
 LL |     type A<T: Trait> = T::A<m::Leak>;
    |                        ^^^^^^^^^^^^^ private type
+
+error: type `Priv` is private
+  --> $DIR/projections.rs:29:39
+   |
+LL |   fn check2() -> <u8 as Trait2>::A<u32> {
+   |  _______________________________________^
+LL | |
+LL | |     todo!()
+LL | | }
+   | |_^ private type
 
 error: aborting due to 6 previous errors; 1 warning emitted
 
