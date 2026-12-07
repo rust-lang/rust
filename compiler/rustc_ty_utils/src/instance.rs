@@ -156,20 +156,7 @@ fn resolve_associated_item<'tcx>(
                 // Non-specializable items are always projectable.
                 true
             } else {
-                // Only reveal a specializable default if we're past type-checking
-                // and the obligation is monomorphic, otherwise passes such as
-                // transmute checking and polymorphic MIR optimizations could
-                // get a result which isn't correct for all monomorphizations.
-                match typing_env.typing_mode().assert_not_erased() {
-                    ty::TypingMode::Coherence
-                    | ty::TypingMode::Typeck { .. }
-                    | ty::TypingMode::PostTypeckThroughBorrowck { .. }
-                    | ty::TypingMode::Reflection
-                    | ty::TypingMode::PostBorrowck { .. } => false,
-                    ty::TypingMode::PostAnalysis | ty::TypingMode::Codegen => {
-                        !trait_ref.still_further_specializable()
-                    }
-                }
+                as_normalized_as_typing_mode_permits(typing_env, trait_ref)
             };
             if !eligible {
                 return Ok(None);
@@ -251,7 +238,7 @@ fn resolve_associated_item<'tcx>(
                 return Ok(Some(ty::Instance::new_raw(trait_item_id, rcvr_args)));
             }
 
-            if trait_ref.has_non_region_infer() || trait_ref.has_non_region_param() {
+            if !as_normalized_as_typing_mode_permits(typing_env, trait_ref) {
                 // We only resolve totally substituted vtable entries.
                 None
             } else {
@@ -447,6 +434,26 @@ fn resolve_associated_item<'tcx>(
         traits::ImplSource::Param(..)
         | traits::ImplSource::Builtin(BuiltinImplSource::TraitUpcasting { .. }, _) => None,
     })
+}
+
+/// Only reveal a specializable default if we're past type-checking
+/// and the obligation is monomorphic, otherwise passes such as
+/// transmute checking and polymorphic MIR optimizations could
+/// get a result which isn't correct for all monomorphizations.
+fn as_normalized_as_typing_mode_permits(
+    typing_env: ty::TypingEnv<'_>,
+    trait_ref: ty::TraitRef<'_>,
+) -> bool {
+    match typing_env.typing_mode().assert_not_erased() {
+        ty::TypingMode::Coherence
+        | ty::TypingMode::Typeck { .. }
+        | ty::TypingMode::PostTypeckThroughBorrowck { .. }
+        | ty::TypingMode::Reflection
+        | ty::TypingMode::PostBorrowck { .. } => false,
+        ty::TypingMode::PostAnalysis | ty::TypingMode::Codegen => {
+            !trait_ref.still_further_specializable()
+        }
+    }
 }
 
 pub(crate) fn provide(providers: &mut Providers) {
