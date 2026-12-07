@@ -96,7 +96,32 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         let value = value.fold_with(&mut canonicalizer);
         debug_assert!(!value.has_infer(), "unexpected infer in {value:?}");
         debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
-        let (max_universe, var_kinds) = canonicalizer.finalize();
+
+        // When canonicalizing a response we map a universe already entered by the caller to the
+        // root universe and only return useful universe information for placeholders and inference
+        // variables created inside of the query.
+        //
+        // See the rustc-dev-guide section about how we deal with universes during canonicalization
+        // in the new solver.
+        for var in canonicalizer.state.var_kinds.iter_mut() {
+            let uv = var.universe();
+            let new_uv =
+                ty::UniverseIndex::from(uv.index().saturating_sub(max_input_universe.index()));
+            *var = var.with_updated_universe(new_uv);
+        }
+        let max_universe = canonicalizer
+            .state
+            .var_kinds
+            .iter()
+            .map(|kind| kind.universe())
+            .max()
+            .unwrap_or(ty::UniverseIndex::ROOT);
+        let var_kinds = delegate.cx().mk_canonical_var_kinds(&canonicalizer.state.var_kinds);
+
+        // We have finished with this canonicalizer and can return its state to the delegate for
+        // later reuse.
+        delegate.release_canonicalizer_state(canonicalizer.state);
+
         Canonical { max_universe, var_kinds, value }
     }
 
@@ -221,8 +246,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
             })
         } else {
             // Do `env` canonicalization and get `rest_canonicalizer`.
-            let (param_env, rest_canonicalizer) = do_env_and_make_rest();
-            (param_env, rest_canonicalizer)
+            do_env_and_make_rest()
         };
 
         let predicate = input.goal.predicate;
@@ -242,7 +266,32 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         debug_assert!(!value.has_infer(), "unexpected infer in {value:?}");
         debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
         let variables = rest_canonicalizer.state.variables.clone();
-        let (max_universe, var_kinds) = rest_canonicalizer.finalize();
+
+        // All placeholders and vars are canonicalized in the root universe.
+        let max_universe = ty::UniverseIndex::ROOT;
+        debug_assert!(
+            rest_canonicalizer
+                .state
+                .var_kinds
+                .iter()
+                .all(|var| var.universe() == ty::UniverseIndex::ROOT),
+            "expected all vars to be canonicalized in root universe: {:#?}",
+            rest_canonicalizer.state.var_kinds,
+        );
+        let var_kinds = match rest_canonicalizer.canonicalize_mode {
+            CanonicalizeMode::Input(CanonicalizeInputKind::Predicate {
+                param_env_var_kinds: Some(cached),
+            }) if cached.len() == rest_canonicalizer.state.variables.len() => {
+                debug_assert_eq!(cached.as_slice(), rest_canonicalizer.state.var_kinds.as_slice());
+                cached
+            }
+            _ => delegate.cx().mk_canonical_var_kinds(&rest_canonicalizer.state.var_kinds),
+        };
+
+        // We have finished with this canonicalizer and can return its state to the delegate for
+        // later reuse.
+        delegate.release_canonicalizer_state(rest_canonicalizer.state);
+
         (variables, Canonical { max_universe, var_kinds, value })
     }
 
@@ -288,59 +337,6 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
             .entry(root_vid)
             .or_insert_with(|| self.state.variables.len());
         ty::BoundVar::from(idx)
-    }
-
-    fn finalize(mut self) -> (ty::UniverseIndex, I::CanonicalVarKinds) {
-        // See the rustc-dev-guide section about how we deal with universes
-        // during canonicalization in the new solver.
-        let max_universe = match self.canonicalize_mode {
-            // All placeholders and vars are canonicalized in the root universe.
-            CanonicalizeMode::Input(_) => {
-                debug_assert!(
-                    self.state
-                        .var_kinds
-                        .iter()
-                        .all(|var| var.universe() == ty::UniverseIndex::ROOT),
-                    "expected all vars to be canonicalized in root universe: {:#?}",
-                    self.state.var_kinds,
-                );
-                ty::UniverseIndex::ROOT
-            }
-            // When canonicalizing a response we map a universes already entered
-            // by the caller to the root universe and only return useful universe
-            // information for placeholders and inference variables created inside
-            // of the query.
-            CanonicalizeMode::Response { max_input_universe } => {
-                for var in self.state.var_kinds.iter_mut() {
-                    let uv = var.universe();
-                    let new_uv = ty::UniverseIndex::from(
-                        uv.index().saturating_sub(max_input_universe.index()),
-                    );
-                    *var = var.with_updated_universe(new_uv);
-                }
-                self.state
-                    .var_kinds
-                    .iter()
-                    .map(|kind| kind.universe())
-                    .max()
-                    .unwrap_or(ty::UniverseIndex::ROOT)
-            }
-        };
-        let var_kinds = match self.canonicalize_mode {
-            CanonicalizeMode::Input(CanonicalizeInputKind::Predicate {
-                param_env_var_kinds: Some(cached),
-            }) if cached.len() == self.state.variables.len() => {
-                debug_assert_eq!(cached.as_slice(), self.state.var_kinds.as_slice());
-                cached
-            }
-            _ => self.delegate.cx().mk_canonical_var_kinds(&self.state.var_kinds),
-        };
-
-        // We have finished with this canonicalizer and can return its state to the delegate for
-        // later reuse.
-        self.delegate.release_canonicalizer_state(self.state);
-
-        (max_universe, var_kinds)
     }
 
     fn inner_fold_ty(&mut self, t: I::Ty) -> I::Ty {
