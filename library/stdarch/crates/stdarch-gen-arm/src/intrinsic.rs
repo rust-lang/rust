@@ -1742,6 +1742,13 @@ fn create_tokens(intrinsic: &Intrinsic, endianness: Endianness, tokens: &mut Tok
 
     tokens.append_all(quote! { #[inline] });
 
+    if is_sve_and_bf16 {
+        tokens.append_all(quote! {
+            #[cfg(any(target_has_reliable_f16b, doc))]
+            #[doc(cfg(target_has_reliable_f16b))]
+        });
+    }
+
     match endianness {
         Endianness::Little => tokens.append_all(quote! { #[cfg(target_endian = "little")] }),
         Endianness::Big => tokens.append_all(quote! { #[cfg(target_endian = "big")] }),
