@@ -34,7 +34,8 @@ impl<'tcx> InferCtxt<'tcx> {
         value: Unnormalized<'tcx, T>,
     ) -> InferOk<'tcx, T> {
         if self.next_trait_solver() {
-            let Normalized { value, obligations } = crate::solve::normalize(self.at(cause, param_env), value);
+            let Normalized { value, obligations } =
+                crate::solve::normalize(self.at(cause, param_env), value);
             InferOk { value, obligations }
         } else {
             let mut selcx = SelectionContext::new(self);
