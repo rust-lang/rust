@@ -209,6 +209,10 @@ pub trait Ty<I: Interner<Ty = Self>>:
             ty::View(..) => unimplemented!(),
         }
     }
+
+    fn is_unit(self) -> bool {
+        matches!(self.kind(), ty::Tuple(tys) if tys.is_empty())
+    }
 }
 
 #[rust_analyzer::prefer_underscore_import]
