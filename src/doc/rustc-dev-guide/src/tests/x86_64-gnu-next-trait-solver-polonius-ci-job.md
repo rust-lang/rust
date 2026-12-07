@@ -1,7 +1,8 @@
 # Pre-stabilization testing of the next solver and polonius alpha on CI
 
 We want to improve the continuous test coverage of next solver and polonius
-alpha with a goal to stabilize them in 2026. To achieve this,
+alpha with a goal to stabilize them in 2026.
+To achieve this,
 we need to ensure these unstable features are well tested and continuously well tested so they do
 not regress.
 
@@ -50,8 +51,8 @@ For more context, see:
 ## Point of contact
 
 If you have questions or need advice on a test failure in this job,
-please open a new topic in [t-compiler zulip
-channel](https://rust-lang.zulipchat.com/#narrow/channel/131828-t-compiler).
+please open a new topic in [t-compiler zulip channel].
 
 
 [`test-x86_64-gnu-next-trait-solver-polonius`]: https://github.com/rust-lang/rust/pull/157322
+[t-compiler zulip channel]: https://rust-lang.zulipchat.com/#narrow/channel/131828-t-compiler
