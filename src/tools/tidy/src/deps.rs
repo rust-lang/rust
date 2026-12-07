@@ -293,7 +293,6 @@ const PERMITTED_RUSTC_DEPENDENCIES: &[&str] = &[
     "anstyle-query",
     "anstyle-wincon",
     "ar_archive_writer",
-    "arrayref",
     "arrayvec",
     "bitflags",
     "blake3",
@@ -351,6 +350,7 @@ const PERMITTED_RUSTC_DEPENDENCIES: &[&str] = &[
     "itertools",
     "itoa",
     "jiff",
+    "jiff-core",
     "jiff-static",
     "jiff-tzdb",
     "jiff-tzdb-platform",
@@ -409,8 +409,8 @@ const PERMITTED_RUSTC_DEPENDENCIES: &[&str] = &[
     "rustc-stable-hash",
     "rustc_apfloat",
     "rustix",
+    "rustversion",
     "ruzstd", // via object in thorin-dwp
-    "ryu",
     "schemars",
     "schemars_derive",
     "scoped-tls",
@@ -493,6 +493,7 @@ const PERMITTED_RUSTC_DEPENDENCIES: &[&str] = &[
     "zerovec",
     "zerovec-derive",
     "zlib-rs",
+    "zmij",
     // tidy-alphabetical-end-rustc
 ];
 
