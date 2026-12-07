@@ -277,7 +277,7 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                     }
                 }
 
-                emit_va_arg(self, args[0], result_layout)
+                return emit_va_arg(self, args[0], result_layout, result_place);
             }
 
             sym::volatile_load | sym::unaligned_volatile_load => {

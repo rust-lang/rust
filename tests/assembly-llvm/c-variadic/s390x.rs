@@ -88,16 +88,14 @@ unsafe extern "C" fn read_i128(ap: &mut VaList<'_>) -> i128 {
     // CHECK-NEXT: la %r0, 1(%r4)
     // CHECK-NEXT: stg %r0, 0(%r3)
     // CHECK-NEXT: lg %r1, 0(%r1)
-    // CHECK-NEXT: mvc 8(8,%r2), 8(%r1)
-    // CHECK-NEXT: mvc 0(8,%r2), 0(%r1)
+    // CHECK-NEXT: mvc 0(16,%r2), 0(%r1)
     // CHECK-NEXT: br %r14
     // CHECK-NEXT: .LBB3_2:
     // CHECK-NEXT: lg %r1, 16(%r3)
     // CHECK-NEXT: la %r0, 8(%r1)
     // CHECK-NEXT: stg %r0, 16(%r3)
     // CHECK-NEXT: lg %r1, 0(%r1)
-    // CHECK-NEXT: mvc 8(8,%r2), 8(%r1)
-    // CHECK-NEXT: mvc 0(8,%r2), 0(%r1)
+    // CHECK-NEXT: mvc 0(16,%r2), 0(%r1)
     // CHECK-NEXT: br %r14
     ap.next_arg()
 }
