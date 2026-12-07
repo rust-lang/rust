@@ -317,8 +317,8 @@ pub fn ident_can_begin_expr(name: Symbol, span: Span, kind: IdentKind) -> bool {
 
     let ident_token = Token::new(Ident(name, kind), span);
 
-    // FIXME: Remove `box` from this list given we officially no longer support box expressions
-    //        (#108471) (needs lang FCP as it affects stable macro matching behavior).
+    // NOTE: We officially no longer support box expressions (#108471),
+    // but `box` is still reserved for future use.
     !ident_token.is_reserved_ident()
         || ident_token.is_path_segment_keyword()
         || [

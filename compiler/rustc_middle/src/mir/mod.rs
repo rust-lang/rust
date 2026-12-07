@@ -37,6 +37,9 @@ use crate::ty::{
     TypeVisitableExt, TypingEnv, UserTypeAnnotationIndex,
 };
 
+#[cfg(test)]
+mod tests;
+
 pub mod basic_blocks;
 mod consts;
 pub mod coverage;
@@ -1624,7 +1627,7 @@ impl Location {
 
     #[inline]
     pub fn strictly_dominates(&self, other: Location, dominators: &Dominators<BasicBlock>) -> bool {
-        self.block != other.block && dominators.strictly_dominates(self.block, other.block)
+        self != &other && self.dominates(other, dominators)
     }
 }
 

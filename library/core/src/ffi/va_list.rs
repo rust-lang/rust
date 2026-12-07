@@ -317,8 +317,8 @@ const impl<'f> Drop for VaList<'f> {
 pub impl(self) unsafe trait VaArgSafe {}
 
 crate::cfg_select! {
-    any(target_arch = "avr", target_arch = "msp430") => {
-        // c_int/c_uint are i16/u16 on these targets.
+    target_c_int = "i16" => {
+        // When c_int/c_uint are i16/u16:
         //
         // - i8 is implicitly promoted to c_int in C, and cannot implement `VaArgSafe`.
         // - u8 is implicitly promoted to c_uint in C, and cannot implement `VaArgSafe`.
@@ -327,8 +327,8 @@ crate::cfg_select! {
         #[unstable(feature = "c_variadic_va_arg_safe", issue = "162911", implied_by = "c_variadic")]
         unsafe impl VaArgSafe for u16 {}
     }
-    _ => {
-        // c_int/c_uint are i32/u32 on this target.
+    target_c_int = "i32" => {
+        // When c_int/c_uint are i32/u32:
         //
         // - i8 and i16 are implicitly promoted to c_int in C, and cannot implement `VaArgSafe`.
         // - u8 and u16 are implicitly promoted to c_uint in C, and cannot implement `VaArgSafe`.

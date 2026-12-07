@@ -316,8 +316,16 @@ pub(crate) fn name_from_pat(p: &hir::Pat<'_>) -> Symbol {
         PatKind::Or(pats) => {
             fmt::from_fn(|f| pats.iter().map(|p| name_from_pat(p)).joined(" | ", f)).to_string()
         }
-        PatKind::Tuple(elts, _) => {
-            format!("({})", fmt::from_fn(|f| elts.iter().map(|p| name_from_pat(p)).joined(", ", f)))
+        PatKind::Tuple(elts, dotdotpos) => {
+            let mut args: Vec<_> = elts.iter().map(|p| name_from_pat(p)).collect();
+            if let Some(pos) = dotdotpos.as_opt_usize() {
+                args.insert(pos, sym::dotdot);
+            }
+            let trailing_comma = if args.len() == 1 { "," } else { "" };
+            format!(
+                "({}{trailing_comma})",
+                fmt::from_fn(|f| args.iter().joined(", ", f))
+            )
         }
         PatKind::Deref(p) => format!("deref!({})", name_from_pat(p)),
         PatKind::Expr(..) => {

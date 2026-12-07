@@ -211,9 +211,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::OnTypeError { directive, .. } => {
                 self.check_diagnostic_on_type_error(hir_id, directive.as_deref())
             }
-            AttributeKind::Linkage(_linkage, span) => {
-                self.check_linkage(*span, hir_id, target, item)
-            }
             AttributeKind::RustcAssertVariance { span: attr_span, kind } => {
                 self.check_rustc_assert_variance(span, *attr_span, hir_id, target, *kind);
             }
@@ -258,6 +255,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::LinkName { .. } => (),
             AttributeKind::LinkOrdinal { .. } => (),
             AttributeKind::LinkSection { .. } => (),
+            AttributeKind::Linkage(..) => (),
             AttributeKind::LintAsPtr => (),
             AttributeKind::LintMustMatchExhaustively(..) => (),
             AttributeKind::LintNeverReturnsNullPtr => (),
@@ -562,25 +560,35 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         let def_id = hir_id.owner.def_id;
         let names = self.tcx.fn_arg_idents(def_id);
         let sig = self.tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip().skip_binder();
+        let fn_span = self.tcx.item_ident(def_id).span;
         for (ident, is_pointer) in [(pointer, true), (length, false)] {
             let normalized_ident = ident.normalize_to_macro_rules();
-            let reason = match names.iter().zip(sig.inputs()).find(|(name, _)| {
-                name.is_some_and(|n| n.normalize_to_macro_rules() == normalized_ident)
-            }) {
-                None => "the name must refer to a parameter of this function",
-                Some((_, ty)) => {
-                    if is_pointer && !ty.is_raw_ptr() {
-                        "the buffer parameter must have a raw pointer type"
-                    } else if !is_pointer && !ty.is_integral() {
-                        "the length parameter must have an integer type"
-                    } else {
-                        continue;
-                    }
-                }
+            let param = names.iter().zip(sig.inputs()).find_map(|(name, &ty)| {
+                let name = name.filter(|n| n.normalize_to_macro_rules() == normalized_ident)?;
+                Some((name.span, ty))
+            });
+            let (span, name) = (ident.span, ident.name);
+            let Some((param_span, ty)) = param else {
+                self.dcx().emit_err(diagnostics::CBufferLengthParameter::Missing {
+                    span,
+                    fn_span,
+                    name,
+                });
+                continue;
             };
-            self.dcx().emit_err(diagnostics::CBufferLengthParameter {
-                span: ident.span,
-                name: ident.name,
+            let reason = if is_pointer && !ty.is_raw_ptr() {
+                "the buffer parameter must have a raw pointer type"
+            } else if !is_pointer && !ty.is_integral() {
+                "the length parameter must have an integer type"
+            } else {
+                continue;
+            };
+            self.dcx().emit_err(diagnostics::CBufferLengthParameter::WrongType {
+                span,
+                fn_span,
+                param_span,
+                name,
+                ty,
                 reason,
             });
         }
@@ -1282,31 +1290,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         {
             self.dcx()
                 .emit_err(diagnostics::BothOptimizeNoneAndInline { optimize_span, inline_span });
-        }
-    }
-
-    fn check_linkage(
-        &self,
-        span: Span,
-        hir_id: HirId,
-        target: Target,
-        item: Option<&'tcx Item<'tcx>>,
-    ) {
-        // FIXME(eii) Once eii is no longer so experimental, suggest doing
-        // linkage stuff with externally implementable items instead
-        match target {
-            Target::ForeignStatic
-                if self.tcx.is_mutable_static(hir_id.expect_owner().def_id.into()) =>
-            {
-                self.tcx.dcx().emit_err(diagnostics::StaticMutLinkage { span });
-            }
-            Target::Fn
-                if let Item { kind: ItemKind::Fn { sig, .. }, .. } = item.unwrap()
-                    && matches!(sig.header.constness, Constness::Const { .. }) =>
-            {
-                self.tcx.dcx().emit_err(diagnostics::ConstFnLinkage { span });
-            }
-            _ => {}
         }
     }
 

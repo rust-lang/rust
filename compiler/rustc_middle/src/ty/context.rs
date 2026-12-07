@@ -2683,7 +2683,6 @@ impl<'tcx> TyCtxt<'tcx> {
 
     // Avoid this in favour of more specific `Ty::new_*` methods where possible.
     // They will be faster because they avoid this match statement.
-    // FIXME(Jamesbarford): Minimise usage.
     #[allow(rustc::usage_of_ty_tykind)]
     #[inline]
     pub fn mk_ty_from_kind(self, st: TyKind<'tcx>) -> Ty<'tcx> {

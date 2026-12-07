@@ -511,10 +511,12 @@ impl<'tcx> ItemCtxt<'tcx> {
                 };
                 let rhs = self.lowerer().lower_lifetime(rhs, RegionInferReason::RegionPredicate);
                 SolverRegionConstraint::new_leaf(
-                    LeafRegionConstraint::AliasTyOutlivesViaEnv(ty::Binder::bind_with_vars(
-                        (lhs, rhs),
-                        bound_vars,
-                    )),
+                    LeafRegionConstraint::AliasTyOutlivesViaEnv(
+                        self.tcx().anonymize_bound_vars(ty::Binder::bind_with_vars(
+                            (lhs, rhs),
+                            bound_vars,
+                        )),
+                    ),
                     *span,
                 )
             }
@@ -876,17 +878,16 @@ pub(super) fn check_enum_variant_types(tcx: TyCtxt<'_>, def_id: LocalDefId) {
             Some(discr)
         } else {
             let span = tcx.def_span(variant.def_id);
-            tcx.dcx().emit_err(diagnostics::EnumDiscriminantOverflowed {
+            tcx.dcx().emit_fatal(diagnostics::EnumDiscriminantOverflowed {
                 span,
                 discr: prev_discr.unwrap().to_string(),
                 item_name: tcx.item_ident(variant.def_id),
                 wrapped_discr: wrapped_discr.to_string(),
             });
-            None
         }
         .unwrap_or(wrapped_discr);
 
-        if def.repr().c() {
+        if def.repr().c() && def.repr().int.is_none() {
             let c_int = tcx.sess.target.c_int.size();
             let c_uint_max = i128::try_from(c_int.unsigned_int_max()).unwrap();
             // c_int is a signed type, so get a proper signed version of the discriminant

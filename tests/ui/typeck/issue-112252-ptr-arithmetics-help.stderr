@@ -26,7 +26,7 @@ LL -     let _b = _ptr1 - 5;
 LL +     let _b = _ptr1.wrapping_sub(5);
    |
 
-error[E0369]: cannot subtract `*const u32` from `*const u32`
+error[E0369]: cannot subtract `*const u32`
   --> $DIR/issue-112252-ptr-arithmetics-help.rs:8:20
    |
 LL |     let _c = _ptr2 - _ptr1;

@@ -154,10 +154,10 @@ braces@^3.0.3:
   dependencies:
     fill-range "^7.1.1"
 
-browser-ui-test@^0.25.2:
-  version "0.25.2"
-  resolved "https://registry.yarnpkg.com/browser-ui-test/-/browser-ui-test-0.25.2.tgz#31db7386497b3eef4d79e236bd2091c1162148a9"
-  integrity sha512-74njL1/xjg5UumbhQblWa6oAn/PcaOnlJmoSe9FabJaXrLsI2f8DJ3B8vunvCJwZa90V4Jm94xyg/JPi+l+zZQ==
+browser-ui-test@0.26.0:
+  version "0.26.0"
+  resolved "https://registry.yarnpkg.com/browser-ui-test/-/browser-ui-test-0.26.0.tgz#0af1d27e163c8b6d1d6e59d1c85a3331ecc2d3bd"
+  integrity sha512-XJK6H0FbKkbjUAANTo2OH9eqw20A45lrF7uzGXY80X9albEv5PZFV48/BhUrtKJaG0hegREgnWva0pdMcF83xg==
   dependencies:
     css-unit-converter "^1.1.2"
     pngjs "^3.4.0"

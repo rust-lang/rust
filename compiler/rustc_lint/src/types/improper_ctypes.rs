@@ -976,6 +976,8 @@ impl<'a, 'tcx> ImproperCTypesVisitor<'a, 'tcx> {
                 help: None,
             },
 
+            ty::Error(_) => FfiSafe,
+
             ty::Param(..)
             | ty::Alias(
                 _,
@@ -986,7 +988,6 @@ impl<'a, 'tcx> ImproperCTypesVisitor<'a, 'tcx> {
             )
             | ty::Infer(..)
             | ty::Bound(..)
-            | ty::Error(_)
             | ty::Placeholder(..)
             | ty::FnDef(..) => bug!("unexpected type in foreign function: {:?}", ty),
 

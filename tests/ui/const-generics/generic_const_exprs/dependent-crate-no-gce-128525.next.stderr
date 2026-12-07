@@ -1,0 +1,11 @@
+error[E0284]: type annotations needed
+  --> $DIR/auxiliary/dep-with-gce-128525.rs:6:5
+   |
+LL |     fn configure(&mut self, cfg: &Config<{ Self::NUM }>);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot infer the value of the constant `_`
+   |
+   = note: cannot satisfy `<Self as library::LibTrait>::configure::{constant#0} == _`
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0284`.

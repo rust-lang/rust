@@ -5,11 +5,13 @@
 
 use std::ffi::CStr;
 use std::mem::MaybeUninit;
+use std::ptr;
 
 #[path = "../../utils/mod.rs"]
 mod utils;
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
 use libc_utils::{errno_check, errno_result};
 
@@ -37,6 +39,8 @@ fn test_chmod() {
     // We can leave the file type in the mode that we pass to `chmod`.
     unsafe { errno_check(libc::chmod(c_path.as_ptr(), getmod(&c_path) | 0o111)) };
     assert_eq!(getmod(&c_path) & !libc::S_IFMT, 0o711);
+
+    errno_check_err!(unsafe { libc::chmod(ptr::null(), 0o610) }, libc::EFAULT);
 }
 
 fn test_fchmod() {
@@ -111,16 +115,12 @@ fn test_fchmodat() {
     }
 
     let missing = c"miri_test_libc_fchmodat_missing";
-    assert_eq!(
-        unsafe { errno_result(libc::fchmodat(libc::AT_FDCWD, missing.as_ptr(), 0o600, 0)) }
-            .unwrap_err()
-            .raw_os_error(),
-        Some(libc::ENOENT),
+    errno_check_err!(
+        unsafe { libc::fchmodat(libc::AT_FDCWD, missing.as_ptr(), 0o600, 0) },
+        libc::ENOENT,
     );
-    assert_eq!(
-        unsafe { errno_result(libc::fchmodat(libc::AT_FDCWD, std::ptr::null(), 0o600, 0)) }
-            .unwrap_err()
-            .raw_os_error(),
-        Some(libc::EFAULT),
+    errno_check_err!(
+        unsafe { libc::fchmodat(libc::AT_FDCWD, ptr::null(), 0o600, 0) },
+        libc::EFAULT,
     );
 }

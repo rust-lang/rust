@@ -1,7 +1,7 @@
 error[E0275]: overflow evaluating the requirement `i32: Check`
    |
 note: required for `i32` to implement `Iterate<'_>`
-  --> $DIR/issue-38091-2.rs:10:13
+  --> $DIR/issue-38091-2.rs:14:13
    |
 LL | impl<'a, T> Iterate<'a> for T
    |             ^^^^^^^^^^^     ^
