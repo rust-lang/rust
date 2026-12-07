@@ -11,6 +11,7 @@ Target triplets available:
 * `i686-oe-linux-gnu`
 * `armv7-oe-linux-gnueabihf`
 * `riscv64-oe-linux-gnu`
+* `powerpc-oe-linux-gnu`
 * `powerpc64-oe-linux-gnu`
 * `powerpc64le-oe-linux-gnu`
 

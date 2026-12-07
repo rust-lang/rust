@@ -1702,6 +1702,7 @@ supported_targets! {
     ("i686-oe-linux-gnu", i686_oe_linux_gnu),
     ("riscv64-oe-linux-gnu", riscv64_oe_linux_gnu),
     ("x86_64-oe-linux-gnu", x86_64_oe_linux_gnu),
+    ("powerpc-oe-linux-gnu", powerpc_oe_linux_gnu),
     ("powerpc64-oe-linux-gnu", powerpc64_oe_linux_gnu),
     ("powerpc64le-oe-linux-gnu", powerpc64le_oe_linux_gnu),
 
