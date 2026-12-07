@@ -41,7 +41,7 @@ use crate::context::CodegenCx;
 use crate::declare::declare_raw_fn;
 use crate::diagnostics::{
     AutoDiffWithoutEnable, AutoDiffWithoutLto, IntrinsicSignatureMismatch, IntrinsicWrongArch,
-    OffloadWithoutEnable, OffloadWithoutFatLTO, UnknownIntrinsic,
+    OffloadWithoutEnable, UnknownIntrinsic,
 };
 use crate::intrinsic::ty::typetree::fnc_typetrees;
 use crate::llvm::{
@@ -131,10 +131,6 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
             sym::offload => {
                 if tcx.sess.opts.unstable_opts.offload.is_empty() {
                     let _ = tcx.dcx().emit_err(OffloadWithoutEnable);
-                }
-
-                if tcx.sess.lto() != rustc_session::config::Lto::Fat {
-                    let _ = tcx.dcx().emit_err(OffloadWithoutFatLTO);
                 }
 
                 codegen_offload(self, tcx, instance, args);
@@ -1103,7 +1099,7 @@ impl<'ll, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         }
     }
 
-    fn abort_immediate(&mut self) {
+    fn abort_immediate_fallback(&mut self) {
         self.call_intrinsic("llvm.trap", &[], &[]);
     }
 

@@ -1445,6 +1445,14 @@ impl<'db> Interner for DbInterner<'db> {
     ) -> R {
         let krate = self.krate.expect("trait solving requires setting `DbInterner::krate`");
         let trait_block = trait_def_id.0.loc(self.db).container.block(self.db);
+        let mut in_self_and_deps = None;
+        let mut in_self_and_deps = || {
+            in_self_and_deps
+                .get_or_insert_with(|| {
+                    TraitImpls::for_crate_and_deps_for_trait(self.db, krate, trait_def_id.0)
+                })
+                .clone()
+        };
         let mut consider_impls_for_simplified_type = |simp: SimplifiedType<'_>| {
             let type_block = simp.def().and_then(|def_id| {
                 let module = match def_id {
@@ -1470,7 +1478,7 @@ impl<'db> Interner for DbInterner<'db> {
             });
             TraitImpls::for_each_crate_and_block_trait_and_type(
                 self.db,
-                krate,
+                in_self_and_deps(),
                 type_block,
                 trait_block,
                 &mut |impls| {
@@ -1582,7 +1590,13 @@ impl<'db> Interner for DbInterner<'db> {
             | TyKind::Bound(_, _) => panic!("unexpected self type: {self_ty:?}"),
         }
 
-        self.for_each_blanket_impl(trait_def_id, f)
+        TraitImpls::for_each_blanket_impl(
+            self.db,
+            trait_def_id.0,
+            trait_block,
+            in_self_and_deps,
+            |impl_| f(impl_.into()),
+        )
     }
 
     fn for_each_blanket_impl<R: VisitorResult>(
@@ -1595,12 +1609,13 @@ impl<'db> Interner for DbInterner<'db> {
         };
         let block = trait_def_id.0.loc(self.db).container.block(self.db);
 
-        TraitImpls::for_each_crate_and_block(self.db, krate, block, &mut |impls| {
-            for &impl_ in impls.blanket_impls(trait_def_id.0) {
-                try_visit!(f(impl_.into()));
-            }
-            R::output()
-        })
+        TraitImpls::for_each_blanket_impl(
+            self.db,
+            trait_def_id.0,
+            block,
+            || TraitImpls::for_crate_and_deps_for_trait(self.db, krate, trait_def_id.0),
+            |impl_| f(impl_.into()),
+        )
     }
 
     fn has_item_definition(self, _def_id: Self::ImplOrTraitAssocTermId) -> bool {

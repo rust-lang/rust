@@ -1,4 +1,4 @@
-//@ compile-flags: -Zoffload=Test -Zunstable-options -Clto=fat -Copt-level=1
+//@ compile-flags: -Zoffload=Host -Zunstable-options -Clto=fat -Copt-level=1
 //@ no-prefer-dynamic
 //@ needs-offload
 

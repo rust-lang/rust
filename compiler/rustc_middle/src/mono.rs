@@ -384,6 +384,9 @@ pub struct MonoItemData {
 pub enum Visibility {
     /// Export the symbol from the DSO and apply overrides of the symbol by outside DSOs to within
     /// the DSO if the object file format supports this.
+    ///
+    /// Also required for use with [`Linkage::Internal`]
+    /// (in which case there is no symbol to affect the visibility of anyway).
     Default,
     /// Hide the symbol outside of the defining DSO even when external linkage is used to export it
     /// from the object file.

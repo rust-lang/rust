@@ -148,7 +148,7 @@ pub(crate) fn replace_with_eager_method(
     let callable = ctx.sema.resolve_method_call_as_callable(&call)?;
     let (_, receiver_ty) = callable.receiver_param(ctx.sema.db)?;
     let n_params = callable.n_params() + 1;
-    let params = callable.params();
+    let params = callable.params(ctx.sema.db);
 
     // FIXME: Check that the arg is of the form `() -> T`
     if !params.first()?.ty().impls_fnonce(ctx.sema.db) {
@@ -190,7 +190,7 @@ fn into_call(param: &Expr, sema: &Semantics<'_, RootDatabase>, make: &SyntaxFact
             let mut params = closure.param_list()?.params();
             match params.next() {
                 Some(_) if params.next().is_none() => {
-                    let params = sema.resolve_expr_as_callable(param)?.params();
+                    let params = sema.resolve_expr_as_callable(param)?.params(sema.db);
                     let used_param = Definition::Local(params.first()?.as_local(sema.db)?)
                         .usages(sema)
                         .at_least_one();
