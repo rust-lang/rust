@@ -219,7 +219,11 @@ impl<'tcx> InferCtxt<'tcx> {
         if let Some(solver_constraints) = solver_constraints {
             let constraint =
                 instantiate_value(self.tcx, &result_args, (**solver_constraints).clone());
-            self.register_solver_region_constraint(constraint.with_spans(cause.span));
+            // FIXME(-Zassumptions-on-binders): `VisibleForLeakCheck::No` diverges from old behaviour.
+            self.register_solver_region_constraint(
+                constraint.with_spans(cause.span),
+                ty::VisibleForLeakCheck::No,
+            );
         }
 
         let user_result: R =
@@ -338,26 +342,23 @@ impl<'tcx> InferCtxt<'tcx> {
             ref value,
         } = query_response.value;
 
-        let QueryRegionConstraints { constraints, assumptions, solver_constraints } = region_constraints;
+        let QueryRegionConstraints { constraints, assumptions, solver_constraints } =
+            region_constraints;
 
         // ...also include the other query region constraints from the query.
-        output_query_region_constraints.constraints.extend(
-            region_constraints.constraints.iter().filter_map(|&r_c| {
-                let r_c = instantiate_value(self.tcx, &result_args, r_c);
+        output_query_region_constraints.constraints.extend(constraints.iter().filter_map(|&r_c| {
+            let r_c = instantiate_value(self.tcx, &result_args, r_c);
 
-                // Screen out `'a: 'a` or `'a == 'a` cases.
-                if r_c.constraint.is_trivial() { None } else { Some(r_c) }
+            // Screen out `'a: 'a` or `'a == 'a` cases.
+            if r_c.constraint.is_trivial() { None } else { Some(r_c) }
         }));
 
         // FIXME(higher_ranked_auto): Optimize this to instantiate all assumptions
         // at once, rather than calling `instantiate_value` repeatedly which may
         // create more universes.
-        output_query_region_constraints.assumptions.extend(
-            region_constraints
-                .assumptions
-                .iter()
-                .map(|&r_c| instantiate_value(self.tcx, &result_args, r_c)),
-        );
+        output_query_region_constraints
+            .assumptions
+            .extend(assumptions.iter().map(|&r_c| instantiate_value(self.tcx, &result_args, r_c)));
 
         if let Some(solver_constraints) = solver_constraints {
             let constraint =

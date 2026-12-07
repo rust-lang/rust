@@ -568,7 +568,8 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
 
     pub fn take_and_reset_solver_data(&mut self) -> SolverRegionConstraint<'tcx> {
         assert!(!UndoLogs::<UndoLog<'_>>::in_snapshot(&self.undo_log));
-        mem::take(&mut self.storage.solver_data).0
+        self.storage.solver_data.leafs_not_deduplicated.clear();
+        mem::take(&mut self.storage.solver_data).constraint
     }
 
     pub fn overwrite_solver_constraint(&mut self, constraint: SolverRegionConstraint<'tcx>) {
