@@ -729,9 +729,7 @@ impl<'rt, 'tcx, M: Machine<'tcx>> ValidityVisitor<'rt, 'tcx, M> {
             if let Some(ctfe_mode) = self.ctfe_mode {
                 let mut skip_recursive_check = false;
                 // CTFE imposes restrictions on what references can point to.
-                if let Ok((alloc_id, _offset, _prov)) =
-                    self.ecx.ptr_try_get_alloc_id(place.ptr(), 0)
-                {
+                if let Ok((alloc_id, _offset, _prov)) = self.ecx.ptr_try_get_alloc_id(place.ptr()) {
                     // Everything should be already interned.
                     let Some(global_alloc) = self.ecx.tcx.try_get_global_alloc(alloc_id) else {
                         if self.ecx.memory.alloc_map.contains_key(&alloc_id) {

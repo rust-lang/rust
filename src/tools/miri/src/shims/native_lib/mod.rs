@@ -188,7 +188,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
             let mut rg = evt_rg.addr..evt_rg.end();
             while let Some(curr) = rg.next() {
                 let Some(alloc_id) =
-                    ecx.alloc_id_from_addr(curr.to_u64(), rg.len().try_into().unwrap())
+                    ecx.alloc_id_from_addr(curr.to_u64(), /* begin_at_addr */ true)
                 else {
                     throw_ub_format!("Foreign code did an out-of-bounds access!")
                 };
@@ -273,7 +273,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 if sz == 0 {
                     throw_unsup_format!("attempting to pass a ZST over FFI");
                 }
-                let (id, ofs, _) = ecx.ptr_get_alloc_id(mplace.ptr(), sz.try_into().unwrap())?;
+                let (id, ofs, _) = ecx.ptr_get_alloc_id(mplace.ptr())?;
                 let ofs = ofs.bytes_usize();
                 let range = ofs..ofs.strict_add(sz);
                 // Expose all provenances in the allocation within the byte range of the struct, if
@@ -346,7 +346,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
         // We have no idea which provenance these bytes have, so we reset it to wildcard.
         let tcx = ecx.tcx;
-        let (alloc_id, offset, _) = ecx.ptr_try_get_alloc_id(dest.ptr(), 0).unwrap();
+        let (alloc_id, offset, _) = ecx.ptr_try_get_alloc_id(dest.ptr()).unwrap();
         let alloc = ecx.get_alloc_raw_mut(alloc_id)?.0;
         alloc.process_native_write(&tcx, Some(alloc_range(offset, dest.layout.size)));
         // Run the validation that would usually be part of `return`, also to reset

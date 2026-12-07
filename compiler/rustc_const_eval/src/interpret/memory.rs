@@ -308,7 +308,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         kind: MemoryKind<M::MemoryKind>,
         init_growth: AllocInit,
     ) -> InterpResult<'tcx, Pointer<M::Provenance>> {
-        let (alloc_id, offset, _prov) = self.ptr_get_alloc_id(ptr, 0)?;
+        let (alloc_id, offset, _prov) = self.ptr_get_alloc_id(ptr)?;
         if offset.bytes() != 0 {
             throw_ub_format!(
                 "reallocating {ptr} which does not point to the beginning of an object"
@@ -344,7 +344,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     where
         M: Machine<'tcx, MemoryKind = crate::const_eval::MemoryKind, Provenance = CtfeProvenance>,
     {
-        let (alloc_id, offset, _) = self.ptr_get_alloc_id(ptr, 0)?;
+        let (alloc_id, offset, _) = self.ptr_get_alloc_id(ptr)?;
         if offset.bytes() != 0 {
             return Err(ConstEvalErrKind::ConstMakeGlobalWithOffset(ptr)).into();
         }
@@ -388,7 +388,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         old_size_and_align: Option<(Size, Align)>,
         kind: MemoryKind<M::MemoryKind>,
     ) -> InterpResult<'tcx> {
-        let (alloc_id, offset, prov) = self.ptr_get_alloc_id(ptr, 0)?;
+        let (alloc_id, offset, prov) = self.ptr_get_alloc_id(ptr)?;
         trace!("deallocating: {alloc_id}");
 
         if offset.bytes() != 0 {
@@ -463,11 +463,10 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         ptr: Pointer<Option<M::Provenance>>,
         size: Size,
     ) -> InterpResult<'tcx, Option<(AllocId, Size, M::ProvenanceExtra)>> {
-        let size = i64::try_from(size.bytes()).unwrap(); // it would be an error to even ask for more than isize::MAX bytes
         Self::check_and_deref_ptr(
             self,
             ptr,
-            size,
+            size.bytes().into(),
             CheckInAllocMsg::MemoryAccess,
             |this, alloc_id, offset, prov| {
                 let (size, align) =
@@ -486,8 +485,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         size: Size,
         msg: CheckInAllocMsg,
     ) -> InterpResult<'tcx> {
-        let size = i64::try_from(size.bytes()).unwrap(); // it would be an error to even ask for more than isize::MAX bytes
-        Self::check_and_deref_ptr(self, ptr, size, msg, |this, alloc_id, _, _| {
+        Self::check_and_deref_ptr(self, ptr, size.bytes().into(), msg, |this, alloc_id, _, _| {
             let (size, align) = this.get_live_alloc_size_and_align(alloc_id, msg)?;
             interp_ok((size, align, ()))
         })?;
@@ -503,7 +501,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         size: i64,
         msg: CheckInAllocMsg,
     ) -> InterpResult<'tcx> {
-        Self::check_and_deref_ptr(self, ptr, size, msg, |this, alloc_id, _, _| {
+        Self::check_and_deref_ptr(self, ptr, size.into(), msg, |this, alloc_id, _, _| {
             let (size, align) = this.get_live_alloc_size_and_align(alloc_id, msg)?;
             interp_ok((size, align, ()))
         })?;
@@ -521,7 +519,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     fn check_and_deref_ptr<T, R: Borrow<Self>>(
         this: R,
         ptr: Pointer<Option<M::Provenance>>,
-        size: i64,
+        size: i128, // must hold either `isize` or `usize` for the current target
         msg: CheckInAllocMsg,
         alloc_size: impl FnOnce(
             R,
@@ -535,7 +533,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             return interp_ok(None);
         }
 
-        interp_ok(match this.borrow().ptr_try_get_alloc_id(ptr, size) {
+        interp_ok(match this.borrow().ptr_try_get_alloc_id_signed(ptr, size >= 0) {
             Err(addr) => {
                 // We couldn't get a proper allocation.
                 throw_ub!(DanglingIntPointer { addr, inbounds_size: size, msg });
@@ -548,7 +546,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 let (begin, end) = if size >= 0 {
                     (Some(offset), offset.checked_add(size as u64))
                 } else {
-                    (offset.checked_sub(size.unsigned_abs()), Some(offset))
+                    (offset.checked_sub(u64::try_from(size.unsigned_abs()).unwrap()), Some(offset))
                 };
                 // Ensure both are within bounds.
                 let in_bounds = begin.is_some() && end.is_some_and(|e| e <= alloc_size.bytes());
@@ -598,7 +596,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             }
         }
 
-        match self.ptr_try_get_alloc_id(ptr, 0) {
+        match self.ptr_try_get_alloc_id(ptr) {
             Err(addr) => is_offset_misaligned(addr, align),
             Ok((alloc_id, offset, _prov)) => {
                 let alloc_info = self.get_alloc_info(alloc_id);
@@ -749,11 +747,10 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         size: Size,
     ) -> InterpResult<'tcx, Option<AllocRef<'a, 'tcx, M::Provenance, M::AllocExtra, M::Bytes>>>
     {
-        let size_i64 = i64::try_from(size.bytes()).unwrap(); // it would be an error to even ask for more than isize::MAX bytes
         let ptr_and_alloc = Self::check_and_deref_ptr(
             self,
             ptr,
-            size_i64,
+            size.bytes().into(),
             CheckInAllocMsg::MemoryAccess,
             |this, alloc_id, offset, prov| {
                 let alloc = this.get_alloc_raw(alloc_id)?;
@@ -764,7 +761,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // accesses. That means we cannot rely on the closure above or the `Some` branch below. We
         // do this after `check_and_deref_ptr` to ensure some basic sanity has already been checked.
         if !self.memory.ghost_mode.get() {
-            if let Ok((alloc_id, ..)) = self.ptr_try_get_alloc_id(ptr, size_i64) {
+            if let Ok((alloc_id, ..)) = self.ptr_try_get_alloc_id(ptr) {
                 M::before_alloc_access(self.tcx, &self.machine, alloc_id)?;
             }
         }
@@ -843,11 +840,10 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         let tcx = self.tcx;
         let validation_in_progress = self.memory.ghost_mode.get();
 
-        let size_i64 = i64::try_from(size.bytes()).unwrap(); // it would be an error to even ask for more than isize::MAX bytes
         let ptr_and_alloc = Self::check_and_deref_ptr(
             self,
             ptr,
-            size_i64,
+            size.bytes().into(),
             CheckInAllocMsg::MemoryAccess,
             |this, alloc_id, offset, prov| {
                 let (alloc, machine) = this.get_alloc_raw_mut(alloc_id)?;
@@ -995,7 +991,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         &self,
         ptr: Pointer<Option<M::Provenance>>,
     ) -> InterpResult<'tcx, (Ty<'tcx>, u64)> {
-        let (alloc_id, offset, _meta) = self.ptr_get_alloc_id(ptr, 0)?;
+        let (alloc_id, offset, _meta) = self.ptr_get_alloc_id(ptr)?;
         let Some(GlobalAlloc::TypeId { ty }) = self.tcx.try_get_global_alloc(alloc_id) else {
             throw_ub_format!("invalid `TypeId` value: not all bytes carry type id metadata")
         };
@@ -1007,7 +1003,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         ptr: Pointer<Option<M::Provenance>>,
     ) -> InterpResult<'tcx, FnVal<'tcx, M::ExtraFnVal>> {
         trace!("get_ptr_fn({:?})", ptr);
-        let (alloc_id, offset, _prov) = self.ptr_get_alloc_id(ptr, 0)?;
+        let (alloc_id, offset, _prov) = self.ptr_get_alloc_id(ptr)?;
         if offset.bytes() != 0 {
             throw_ub!(InvalidFunctionPointer(Pointer::new(alloc_id, offset)))
         }
@@ -1021,7 +1017,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         ptr: Pointer<Option<M::Provenance>>,
     ) -> InterpResult<'tcx, &VecDeque<MPlaceTy<'tcx, M::Provenance>>> {
         trace!("get_ptr_va_list({:?})", ptr);
-        let (alloc_id, offset, _prov) = self.ptr_get_alloc_id(ptr, 0)?;
+        let (alloc_id, offset, _prov) = self.ptr_get_alloc_id(ptr)?;
         if offset.bytes() != 0 {
             throw_ub!(InvalidVaListPointer(Pointer::new(alloc_id, offset)))
         }
@@ -1040,7 +1036,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         ptr: Pointer<Option<M::Provenance>>,
     ) -> InterpResult<'tcx, VecDeque<MPlaceTy<'tcx, M::Provenance>>> {
         trace!("deallocate_va_list({:?})", ptr);
-        let (alloc_id, offset, _prov) = self.ptr_get_alloc_id(ptr, 0)?;
+        let (alloc_id, offset, _prov) = self.ptr_get_alloc_id(ptr)?;
         if offset.bytes() != 0 {
             throw_ub!(InvalidVaListPointer(Pointer::new(alloc_id, offset)))
         }
@@ -1061,7 +1057,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         expected_trait: Option<&'tcx ty::List<ty::PolyExistentialPredicate<'tcx>>>,
     ) -> InterpResult<'tcx, Ty<'tcx>> {
         trace!("get_ptr_vtable({:?})", ptr);
-        let (alloc_id, offset, _tag) = self.ptr_get_alloc_id(ptr, 0).map_err_kind(|err| {
+        let (alloc_id, offset, _tag) = self.ptr_get_alloc_id(ptr).map_err_kind(|err| {
             let err_ub!(DanglingIntPointer { addr, .. }) = err else { bug!() };
             err_ub!(InvalidVTablePointer(Pointer::without_provenance(addr)))
         })?;
@@ -1488,8 +1484,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // Similar to `get_ptr_alloc`, we need to call `before_alloc_access` even for zero-sized
         // reads. However, just like in `get_ptr_alloc_mut`, the write part is okay to skip for
         // zero-sized writes.
-        if let Ok((alloc_id, ..)) = self.ptr_try_get_alloc_id(src, size.bytes().try_into().unwrap())
-        {
+        if let Ok((alloc_id, ..)) = self.ptr_try_get_alloc_id(src) {
             M::before_alloc_access(tcx, &self.machine, alloc_id)?;
         }
 
@@ -1632,7 +1627,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             Err(_) => {
                 // We can't cast this pointer to an integer. Can only happen during CTFE.
                 let ptr = scalar.to_pointer(self);
-                match self.ptr_try_get_alloc_id(ptr, 0) {
+                match self.ptr_try_get_alloc_id(ptr) {
                     Ok((alloc_id, offset, _)) => {
                         let info = self.get_alloc_info(alloc_id);
                         if info.kind == AllocKind::TypeId {
@@ -1664,23 +1659,15 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     /// Turning a "maybe pointer" into a proper pointer (and some information
     /// about where it points), or an absolute address.
     ///
-    /// `size` says how many bytes of memory are expected at that pointer. This is largely only used
-    /// for error messages; however, the *sign* of `size` can be used to disambiguate situations
-    /// where a wildcard pointer sits right in between two allocations.
-    /// It is almost always okay to just set the size to 0; this will be treated like a positive size
-    /// for handling wildcard pointers.
-    ///
-    /// The result must be used immediately; it is not allowed to convert
-    /// the returned data back into a `Pointer` and store that in machine state.
-    /// (In fact that's not even possible since `M::ProvenanceExtra` is generic and
-    /// we don't have an operation to turn it back into `M::Provenance`.)
-    pub fn ptr_try_get_alloc_id(
+    /// `begin_at_ptr` says whether the access begins or ends at this pointer, i.e., whether the
+    /// accessed bytes are to the right (higher addresses) or left (lower addresses) of `ptr`.
+    fn ptr_try_get_alloc_id_signed(
         &self,
         ptr: Pointer<Option<M::Provenance>>,
-        size: i64,
+        begin_at_ptr: bool,
     ) -> Result<(AllocId, Size, M::ProvenanceExtra), u64> {
         match ptr.into_pointer_or_addr() {
-            Ok(ptr) => match M::ptr_get_alloc(self, ptr, size) {
+            Ok(ptr) => match M::ptr_get_alloc(self, ptr, begin_at_ptr) {
                 Some((alloc_id, offset, extra)) => Ok((alloc_id, offset, extra)),
                 None => {
                     assert!(M::Provenance::OFFSET_IS_ADDR);
@@ -1693,29 +1680,28 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         }
     }
 
-    /// Turning a "maybe pointer" into a proper pointer (and some information about where it points).
-    ///
-    /// `size` says how many bytes of memory are expected at that pointer. This is largely only used
-    /// for error messages; however, the *sign* of `size` can be used to disambiguate situations
-    /// where a wildcard pointer sits right in between two allocations.
-    /// It is almost always okay to just set the size to 0; this will be treated like a positive size
-    /// for handling wildcard pointers.
-    ///
-    /// The result must be used immediately; it is not allowed to convert
-    /// the returned data back into a `Pointer` and store that in machine state.
-    /// (In fact that's not even possible since `M::ProvenanceExtra` is generic and
-    /// we don't have an operation to turn it back into `M::Provenance`.)
+    /// Turning a "maybe pointer" into a proper pointer (and some information
+    /// about where it points), or an absolute address.
+    #[inline(always)]
+    pub fn ptr_try_get_alloc_id(
+        &self,
+        ptr: Pointer<Option<M::Provenance>>,
+    ) -> Result<(AllocId, Size, M::ProvenanceExtra), u64> {
+        self.ptr_try_get_alloc_id_signed(ptr, /* begin_at_ptr */ true)
+    }
+
+    /// Turning a "maybe pointer" into information about where it points.
+    /// The assumption is that we want to access memory *to the right* of this pointer.
     #[inline(always)]
     pub fn ptr_get_alloc_id(
         &self,
         ptr: Pointer<Option<M::Provenance>>,
-        size: i64,
     ) -> InterpResult<'tcx, (AllocId, Size, M::ProvenanceExtra)> {
-        self.ptr_try_get_alloc_id(ptr, size)
+        self.ptr_try_get_alloc_id(ptr)
             .map_err(|addr| {
                 err_ub!(DanglingIntPointer {
                     addr,
-                    inbounds_size: size,
+                    inbounds_size: 0,
                     msg: CheckInAllocMsg::Dereferenceable("pointer")
                 })
             })
