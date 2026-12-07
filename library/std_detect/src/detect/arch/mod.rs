@@ -17,6 +17,8 @@ mod mips;
 mod loongarch;
 #[macro_use]
 mod s390x;
+#[macro_use]
+mod sparc;
 
 cfg_select! {
     any(target_arch = "x86", target_arch = "x86_64") => {
@@ -56,12 +58,16 @@ cfg_select! {
         pub use s390x::__is_feature_detected;
         pub(crate) use s390x::Feature;
     }
+    any(target_arch = "sparc", target_arch = "sparc64") => {
+        pub use sparc::__is_feature_detected;
+        pub(crate) use sparc::Feature;
+    }
     _ => {
         // Unimplemented architecture:
         #[doc(hidden)]
-        pub(crate) enum Feature {
-            Null,
-        }
+        #[derive(Copy, Clone)]
+        pub(crate) enum Feature {}
+
         #[doc(hidden)]
         pub mod __is_feature_detected {}
 

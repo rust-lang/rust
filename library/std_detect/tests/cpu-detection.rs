@@ -327,3 +327,15 @@ fn powerpc_linux_or_bsd() {
 fn s390x_linux() {
     println!("vector: {}", is_s390x_feature_detected!("vector"));
 }
+
+#[test]
+#[cfg(all(any(target_arch = "sparc", target_arch = "sparc64"), target_os = "linux"))]
+fn sparc_linux() {
+    println!("fmaf: {}", is_sparc_feature_detected!("fmaf"));
+    println!("fsmuld: {}", is_sparc_feature_detected!("fsmuld"));
+    println!("v8plus: {}", is_sparc_feature_detected!("v8plus"));
+    println!("v9: {}", is_sparc_feature_detected!("v9"));
+    println!("vis2: {}", is_sparc_feature_detected!("vis2"));
+    println!("vis3: {}", is_sparc_feature_detected!("vis3"));
+    println!("vis: {}", is_sparc_feature_detected!("vis"));
+}

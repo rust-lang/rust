@@ -140,6 +140,9 @@ pub fn simd_test(
                 target_arch = "s390x" => {
                     use std::arch::is_s390x_feature_detected as test_macro;
                 }
+                any(target_arch = "sparc", target_arch = "sparc64") => {
+                    use std::arch::is_sparc_feature_detected as test_macro;
+                }
                 any(
                     target_arch = "mips",
                     target_arch = "mips32r6",

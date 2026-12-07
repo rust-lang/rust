@@ -3,14 +3,15 @@
 //! To detect whether a feature is enabled in the system running the binary
 //! use one of the appropriate macro for the target:
 //!
-//! * `x86` and `x86_64`: [`is_x86_feature_detected`]
-//! * `arm`: [`is_arm_feature_detected`]
-//! * `aarch64`: [`is_aarch64_feature_detected`]
-//! * `riscv`: [`is_riscv_feature_detected`]
-//! * `mips`: [`is_mips_feature_detected`]
-//! * `powerpc`: [`is_powerpc_feature_detected`]
-//! * `loongarch`: [`is_loongarch_feature_detected`]
-//! * `s390x`: [`is_s390x_feature_detected`]
+//! * AArch64: [`is_aarch64_feature_detected`]
+//! * ARM: [`is_arm_feature_detected`]
+//! * Loongarch: [`is_loongarch_feature_detected`]
+//! * MIPS: [`is_mips_feature_detected`]
+//! * PowerPC: [`is_powerpc_feature_detected`]
+//! * RISC-V: [`is_riscv_feature_detected`]
+//! * s390x: [`is_s390x_feature_detected`]
+//! * SPARC: [`is_sparc_feature_detected`]
+//! * x86: [`is_x86_feature_detected`]
 
 #![unstable(feature = "stdarch_internal", issue = "none")]
 #![feature(staged_api, doc_cfg, allow_internal_unstable)]
