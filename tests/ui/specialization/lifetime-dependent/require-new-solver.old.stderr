@@ -1,0 +1,10 @@
+error: `lifetime_dependent_specialization` requires -Znext-solver=globally to be enabled
+  --> $DIR/require-new-solver.rs:7:12
+   |
+LL | #![feature(lifetime_dependent_specialization)]
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: enable all of these features
+
+error: aborting due to 1 previous error
+

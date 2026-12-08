@@ -1964,7 +1964,10 @@ impl<'hir> LoweringContext<'_, 'hir> {
     ) -> hir::WherePredicate<'hir> {
         let hir_id = self.lower_node_id(pred.id);
         let span = self.lower_span(pred.span);
-        self.lower_attrs(hir_id, &pred.attrs, span, AstTarget::WherePredicate(pred));
+        let attrs = self.lower_attrs(hir_id, &pred.attrs, span, AstTarget::WherePredicate(pred));
+        if find_attr!(attrs, RustcMaySpec) && self.dcx().has_errors().is_none() {
+            unimplemented!("lowering a specialization guard")
+        }
         let kind = self.arena.alloc(match &pred.kind {
             WherePredicateKind::BoundPredicate(WhereBoundPredicate {
                 bound_generic_params,
