@@ -19,8 +19,7 @@ pub(crate) const AT_HWCAP2: usize = 26;
 ///
 /// If an entry cannot be read all the bits in the bitfield are set to zero.
 /// This should be interpreted as all the features being disabled.
-#[derive(Debug, Copy, Clone, Default)]
-#[cfg_attr(test, derive(PartialEq))]
+#[derive(Debug, Copy, Clone, Default, PartialEq)]
 pub(crate) struct AuxVec {
     pub hwcap: usize,
     #[cfg(any(
@@ -69,52 +68,41 @@ pub(crate) struct AuxVec {
 /// [auxv_docs]: https://docs.rs/auxv/0.3.3/auxv/
 /// [`getauxval`]: https://man7.org/linux/man-pages/man3/getauxval.3.html
 pub(crate) fn auxv() -> Result<AuxVec, ()> {
+    let mut auxv = AuxVec::default();
+
+    // If calling getauxval fails, try to read the auxiliary vector from its file.
+    let fallback = || auxv_from_file(c"/proc/self/auxv").map_err(|_| ());
+
     // Try to call a getauxval function.
-    if let Ok(hwcap) = getauxval(AT_HWCAP) {
-        // Targets with only AT_HWCAP:
-        #[cfg(any(
-            target_arch = "riscv32",
-            target_arch = "riscv64",
-            target_arch = "mips",
-            target_arch = "mips64",
-            target_arch = "loongarch32",
-            target_arch = "loongarch64",
-        ))]
-        {
-            // Zero could indicate that no features were detected, but it's also used to indicate
-            // an error. In either case, try the fallback.
-            if hwcap != 0 {
-                return Ok(AuxVec { hwcap });
-            }
-        }
+    let Ok(hwcap) = getauxval(AT_HWCAP) else {
+        return fallback();
+    };
+    auxv.hwcap = hwcap;
 
-        // Targets with AT_HWCAP and AT_HWCAP2:
-        #[cfg(any(
-            target_arch = "aarch64",
-            target_arch = "arm",
-            target_arch = "powerpc",
-            target_arch = "powerpc64",
-            target_arch = "s390x",
-        ))]
-        {
-            if let Ok(hwcap2) = getauxval(AT_HWCAP2) {
-                // Zero could indicate that no features were detected, but it's also used to indicate
-                // an error. In particular, on many platforms AT_HWCAP2 will be legitimately zero,
-                // since it contains the most recent feature flags. Use the fallback only if no
-                // features were detected at all.
-                if hwcap != 0 || hwcap2 != 0 {
-                    return Ok(AuxVec { hwcap, hwcap2 });
-                }
-            }
-        }
-
-        // Intentionnaly not used
-        let _ = hwcap;
+    // Targets with AT_HWCAP and AT_HWCAP2:
+    #[cfg(any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "powerpc",
+        target_arch = "powerpc64",
+        target_arch = "s390x",
+    ))]
+    {
+        let Ok(hwcap2) = getauxval(AT_HWCAP2) else {
+            return fallback();
+        };
+        auxv.hwcap2 = hwcap2;
     }
 
-    // If calling getauxval fails, try to read the auxiliary vector from
-    // its file:
-    auxv_from_file(c"/proc/self/auxv").map_err(|_| ())
+    if auxv == AuxVec::default() {
+        // Zero could indicate that no features were detected, but it's also used to indicate
+        // an error. In particular, on many platforms AT_HWCAP2 will be legitimately zero,
+        // since it contains the most recent feature flags. Use the fallback only if no
+        // features were detected at all.
+        fallback()
+    } else {
+        Ok(auxv)
+    }
 }
 
 /// Tries to read the `key` from the auxiliary vector by calling the
