@@ -254,10 +254,15 @@ fn test_getsockopt_truncate() {
     let new_timeout = libc::timeval { tv_sec: 123, tv_usec: 40_000 };
     net::setsockopt(sockfd, libc::SOL_SOCKET, libc::SO_RCVTIMEO, new_timeout).unwrap();
 
-    let mut option_value = std::mem::MaybeUninit::<[u8; 5]>::zeroed();
-    // The actual `timeval` length is more than 5 bytes.
+    // For alignment reasons, we need to have an allocation with the `timeval` layout.
+    let mut option_value = std::mem::MaybeUninit::<libc::timeval>::zeroed();
+    // We'll only fill the first 5 bytes of the allocation; the actual `timeval` length is more than 5 bytes.
     let mut short_option_len = 5 as libc::socklen_t;
     assert!(short_option_len < size_of::<libc::timeval>() as libc::socklen_t);
+
+    // Fill with sentinel bytes. This is needed to later check that only the first 5 bytes
+    // of the output buffer have been touched.
+    unsafe { option_value.as_mut_ptr().cast::<u8>().write_bytes(0xAA, size_of::<libc::timeval>()) };
 
     let timeout =
         net::getsockopt::<libc::timeval>(sockfd, libc::SOL_SOCKET, libc::SO_RCVTIMEO).unwrap();
@@ -277,12 +282,19 @@ fn test_getsockopt_truncate() {
     .unwrap();
     // Ensure that the size wasn't changed.
     assert_eq!(short_option_len, 5);
-    let truncated_timeout = unsafe { option_value.assume_init() };
+    // The bytes of the output buffer passed to `getsockopt`.
+    let truncated_timeout_bytes = unsafe {
+        slice::from_raw_parts(option_value.as_ptr().cast::<u8>(), size_of::<libc::timeval>())
+    };
 
+    // Assert that none of the bytes after the fifth have been changed by
+    // the `getsockopt` call (i.e., we check that they are still the sentinel value).
+    assert!(truncated_timeout_bytes[5..].iter().all(|&b| b == 0xAA));
     unsafe {
         let timeout_ptr = (&new_timeout) as *const libc::timeval as *const u8;
-        // Assert that the value was silently truncated.
-        assert_eq!(&truncated_timeout, slice::from_raw_parts(timeout_ptr, 5));
+        // Assert that the first 5 bytes of the truncated timeout buffer match
+        // with the first 5 bytes from the non-truncated timeout buffer.
+        assert_eq!(&truncated_timeout_bytes[..5], slice::from_raw_parts(timeout_ptr, 5));
     }
 
     // The buffer must be at least as large as the length we claim.
