@@ -37,6 +37,7 @@ use rustc_type_ir::{CanonicalVarKind, InferTy, TypeFoldable, UniverseIndex, inhe
 
 pub mod canonicalizer;
 pub mod instantiate;
+pub mod query_response;
 
 impl<'db> InferCtxt<'db> {
     /// Creates an instantiation S for the canonical value with fresh inference
