@@ -1,9 +1,8 @@
 #![feature(const_block_items)]
 
-//@ check-pass
+//@ run-rustfix
 
-// FIXME(const_block_items): `pub` is useless here
-pub const {
+pub const { //~ ERROR: can't qualify const block with `pub`
     assert!(true);
 }
 

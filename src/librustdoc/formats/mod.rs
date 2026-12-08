@@ -53,7 +53,7 @@ impl Impl {
     // the type is in the current crate, or the type and the trait are both
     // re-exported by the current crate.
     pub(crate) fn is_on_local_type(&self, cx: &Context<'_>) -> bool {
-        let cache = cx.cache();
+        let cache = &cx.cache;
         let for_type = &self.inner_impl().for_;
         if let Some(for_type_did) = for_type.def_id(cache) {
             // The "for" type is local if it's in the paths for the current crate.
@@ -76,7 +76,7 @@ impl Impl {
                 // a foreign type. To make sure that confusion doesn't pass on to
                 // the reader, consider all implementations in std, core, and alloc
                 // to be on local types.
-                let crate_name = cx.tcx().crate_name(trait_did.krate);
+                let crate_name = cx.tcx.crate_name(trait_did.krate);
                 if matches!(crate_name.as_str(), "std" | "core" | "alloc") {
                     return true;
                 }
