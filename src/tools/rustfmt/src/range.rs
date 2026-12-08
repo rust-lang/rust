@@ -14,7 +14,7 @@ fn needs_space_before_range(context: &RewriteContext<'_>, lhs: &ast::Expr) -> bo
     }
 }
 
-fn needs_space_after_range(rhs: &ast::Expr) -> bool {
+pub(crate) fn needs_space_after_range(rhs: &ast::Expr) -> bool {
     // Don't format `.. ..` into `....`, which is invalid.
     //
     // This check is unnecessary for `lhs`, because a range
