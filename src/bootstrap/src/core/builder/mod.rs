@@ -1737,6 +1737,15 @@ Alternatively, you can set `build.local-rebuild=true` and use a stage0 compiler 
     pub fn exec_ctx(&self) -> &ExecutionContext {
         &self.config.exec_ctx
     }
+
+    /// Returns a key that changes when the LLVM build configuration changes.
+    pub(crate) fn llvm_cache_key(&self) -> String {
+        format!(
+            "sha={sha}\nkey={key}",
+            sha = self.in_tree_llvm_info.sha().unwrap_or_default(),
+            key = self.config.llvm_cache_key,
+        )
+    }
 }
 
 /// Return qualified step name, e.g. `compile::Rustc`.

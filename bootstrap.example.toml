@@ -164,6 +164,10 @@
 #llvm.cxxflags = ""
 #llvm.ldflags = ""
 
+# Linker flags to use when building LLVM for BOLT profiling.
+# This is used by opt-dist and is not intended for general use.
+#llvm.bolt-ldflags = ""
+
 # Use libc++ when building LLVM instead of libstdc++. This is the default on
 # platforms already use libc++ as the default C++ library, but this option
 # allows you to use libc++ even on platforms when it's not. You need to ensure

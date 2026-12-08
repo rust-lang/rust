@@ -181,6 +181,7 @@ pub(crate) struct Config {
     pub llvm_enable_warnings: bool,
     pub llvm_ci_mode: LlvmCiMode,
     pub llvm_build_config: HashMap<String, String>,
+    pub llvm_cache_key: String,
     pub llvm_tpde: bool,
 
     pub bootstrap_override_lld: BootstrapOverrideLld,
@@ -191,6 +192,7 @@ pub(crate) struct Config {
     pub llvm_cflags: Option<String>,
     pub llvm_cxxflags: Option<String>,
     pub llvm_ldflags: Option<String>,
+    pub llvm_bolt_ldflags: Option<String>,
     pub llvm_use_libcxx: bool,
     pub llvm_pgo: LlvmPgoConfig,
 
@@ -636,6 +638,8 @@ impl Config {
             wasm_panic_unwind_default,
         } = toml_rust.unwrap_or_default();
 
+        let llvm = toml_llvm.unwrap_or_default();
+        let llvm_cache_key = llvm.cache_key();
         let Llvm {
             optimize: llvm_optimize,
             thin_lto: llvm_thin_lto,
@@ -656,6 +660,7 @@ impl Config {
             cflags: llvm_cflags,
             cxxflags: llvm_cxxflags,
             ldflags: llvm_ldflags,
+            bolt_ldflags: llvm_bolt_ldflags,
             use_libcxx: llvm_use_libcxx,
             use_linker: llvm_use_linker,
             allow_old_toolchain: llvm_allow_old_toolchain,
@@ -667,7 +672,7 @@ impl Config {
             download_ci_llvm: llvm_download_ci_llvm,
             build_config: llvm_build_config,
             tpde: llvm_tpde,
-        } = toml_llvm.unwrap_or_default();
+        } = llvm;
 
         let Dist {
             sign_folder: dist_sign_folder,
@@ -1501,7 +1506,9 @@ NOTE: Please add `--stage 2` to your command line, or if you're sure you want to
             llvm_allow_old_toolchain: llvm_allow_old_toolchain.unwrap_or(false),
             llvm_assertions,
             llvm_bitcode_linker_enabled: rust_llvm_bitcode_linker.unwrap_or(false),
+            llvm_bolt_ldflags,
             llvm_build_config: llvm_build_config.clone().unwrap_or(Default::default()),
+            llvm_cache_key,
             llvm_cflags,
             llvm_ci_mode,
             llvm_clang: llvm_clang.unwrap_or(false),

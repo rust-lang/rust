@@ -31,9 +31,8 @@ pub fn print_free_disk_space() -> anyhow::Result<()> {
 }
 
 pub fn clear_llvm_files(env: &Environment) -> anyhow::Result<()> {
-    // Bootstrap currently doesn't support rebuilding LLVM when PGO options
-    // change (or any other llvm-related options); so just clear out the relevant
-    // directories ourselves.
+    // PGO options are not part of the LLVM/LLD cache keys, so clear out the
+    // relevant directories ourselves.
     log::info!("Clearing LLVM build files");
     delete_directory(&env.build_artifacts().join("llvm"))?;
     if env.build_artifacts().join("lld").is_dir() {
