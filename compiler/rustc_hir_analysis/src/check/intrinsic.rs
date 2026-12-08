@@ -162,8 +162,11 @@ fn intrinsic_operation_unsafety(tcx: TyCtxt<'_>, intrinsic_id: LocalDefId) -> hi
         | sym::type_id_field_representing_field_offset
         | sym::type_id_field_representing_outer_type_id
         | sym::type_id_fields
+        | sym::type_id_fn_def_to_fn_ptr
         | sym::type_id_function_ptr
         | sym::type_id_generics
+        | sym::type_id_get_impl_const
+        | sym::type_id_get_impl_fn_ty
         | sym::type_id_is_signed
         | sym::type_id_name
         | sym::type_id_non_exhaustive
@@ -281,6 +284,10 @@ pub(crate) fn check_intrinsic_type(
         sym::needs_drop => (1, 0, vec![], tcx.types.bool),
 
         sym::type_name => (1, 0, vec![], Ty::new_static_str(tcx)),
+        sym::type_id_fn_def_to_fn_ptr => (1, 0, vec![type_id_ty()], Ty::new_option(tcx, param(0))),
+        sym::type_id_get_impl_fn_ty => {
+            (0, 0, vec![type_id_ty(), Ty::new_static_str(tcx)], Ty::new_option(tcx, type_id_ty()))
+        }
         sym::type_id => (1, 0, vec![], type_id_ty()),
         sym::type_id_reflected_attrs => (
             0,
@@ -399,6 +406,19 @@ pub(crate) fn check_intrinsic_type(
                 ),
             ),
         ),
+        sym::type_id_get_impl_const => (
+            0,
+            0,
+            vec![type_id_ty(), Ty::new_static_str(tcx)],
+            Ty::new_option(
+                tcx,
+                Ty::new_tup(
+                    tcx,
+                    &[type_id_ty(), Ty::new_ptr(tcx, tcx.types.unit, ty::Mutability::Not)],
+                ),
+            ),
+        ),
+
         sym::offload => (
             3,
             0,
