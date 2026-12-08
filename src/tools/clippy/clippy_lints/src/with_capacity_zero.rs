@@ -36,7 +36,7 @@ declare_lint_pass!(WithCapacityZero => [WITH_CAPACITY_ZERO]);
 
 fn is_target_type(cx: &LateContext<'_>, ty: Ty<'_>) -> bool {
     let ty = ty.peel_refs();
-    ty.is_lang_item(cx, LangItem::String)
+    ty.is_lang_item(cx.tcx, LangItem::String)
         || matches!(
             ty.opt_diag_name(cx),
             Some(

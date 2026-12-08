@@ -134,7 +134,7 @@ bitflags::bitflags! {
     }
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub struct RetagInfo<V> {
     /// The size of the initial range within the allocation that is
     /// associated with the permission created by the retag.

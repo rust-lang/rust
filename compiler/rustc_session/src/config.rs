@@ -865,7 +865,7 @@ impl Input {
                 FileName::Anon(_) => None,
                 FileName::MacroExpansion(_) => None,
                 FileName::ProcMacroSourceCode(_) => None,
-                FileName::CliCrateAttr(_) => None,
+                FileName::CliCrateAttr(..) => None,
                 FileName::Custom(_) => None,
                 FileName::DocTest(path, _) => path.local_path(),
                 FileName::InlineAsm(_) => None,

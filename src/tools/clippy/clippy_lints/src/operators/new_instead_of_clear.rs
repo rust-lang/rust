@@ -34,7 +34,7 @@ fn check_collection_new(cx: &LateContext<'_>, expr: &Expr<'_>, lhs: &Expr<'_>, r
         && let Some(retains_allocation) = match rhs_ty.opt_diag_name(cx) {
             Some(sym::Vec | sym::HashMap | sym::HashSet | sym::VecDeque | sym::BinaryHeap) => Some(true),
             Some(sym::BTreeMap | sym::BTreeSet | sym::LinkedList) => Some(false),
-            _ if rhs_ty.is_lang_item(cx, LangItem::String) => Some(true),
+            _ if rhs_ty.is_lang_item(cx.tcx, LangItem::String) => Some(true),
             _ => None,
         }
         && let Some(name) = local_name(cx, lhs)

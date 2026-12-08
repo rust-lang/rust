@@ -1,15 +1,19 @@
 use rustc_abi::{FIRST_VARIANT, FieldIdx, VariantIdx};
 use rustc_ast::Mutability;
 use rustc_attr_ir::HasAttrs;
+use rustc_hir::def_id::CRATE_DEF_ID;
+use rustc_infer::infer::TyCtxtInferExt;
+use rustc_infer::traits::ObligationCause;
 use rustc_middle::mir;
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv};
-use rustc_middle::ty::{self, FieldInfo, ScalarInt, Ty};
+use rustc_middle::ty::{self, AssocTag, FieldInfo, GenericArgs, ScalarInt, Ty, TypeVisitableExt};
 use rustc_span::{Symbol, span_bug, sym};
+use rustc_trait_selection::traits::ObligationCtxt;
 
 use crate::const_eval::CompileTimeMachine;
 use crate::interpret::Immediate::ScalarPair;
 use crate::interpret::{
-    CtfeProvenance, Immediate, InterpCx, InterpResult, OpTy, PlaceTy, Scalar,
+    CtfeProvenance, FnVal, Immediate, InterpCx, InterpResult, OpTy, PlaceTy, Scalar,
     ensure_monomorphic_enough, interp_ok, throw_ub, type_implements_dyn_trait,
 };
 
@@ -18,7 +22,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
     pub(crate) fn call_type_info_intrinsic(
         &mut self,
         intrinsic_name: Symbol,
-        _instance: ty::Instance<'tcx>,
+        instance: ty::Instance<'tcx>,
         args: &[OpTy<'tcx>],
         dest: &PlaceTy<'tcx, CtfeProvenance>,
         target: Option<mir::BasicBlock>,
@@ -409,6 +413,94 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 };
 
                 self.write_scalar(Scalar::from_bool(non_exhaustive), dest)?;
+            }
+
+            sym::type_id_fn_def_to_fn_ptr => {
+                let tcx = self.tcx();
+
+                let ty = self.read_type_id(&args[0])?;
+                let ty_exp = instance.args.type_at(0); // Note: early bound lifetime parameters are erased
+
+                let (infcx, param_env) =
+                    self.tcx.infer_ctxt().build_with_typing_env(self.typing_env());
+                let ocx = ObligationCtxt::new(&infcx);
+                let cause = ObligationCause::dummy();
+
+                let res = if !ty_exp.has_erased_regions()
+                    && ty_exp.is_fn_ptr()
+                    && ty.is_fn()
+                    && !ty.has_erased_regions()
+                    && ocx.sup(&cause, param_env, ty_exp.fn_sig(tcx), ty.fn_sig(tcx)).is_ok()
+                    && ocx.evaluate_obligations_error_on_ambiguity().no_errors()
+                    && ocx.resolve_regions(CRATE_DEF_ID, param_env, []).is_empty()
+                    && let ty::FnDef(def_id, _args) = ty.kind()
+                    && let Some(inst) = ty::Instance::resolve_for_fn_ptr(
+                        tcx,
+                        self.typing_env(),
+                        *def_id,
+                        GenericArgs::empty(),
+                    ) {
+                    Some(self.fn_ptr(FnVal::Instance(inst)))
+                } else {
+                    None
+                };
+
+                self.write_option(res, dest, |s, dest, ptr| s.write_pointer(ptr, &dest))?;
+            }
+
+            sym::type_id_get_impl_fn_ty => {
+                let tcx = self.tcx();
+
+                let ty = self.read_type_id(&args[0])?;
+                let name = Symbol::intern(self.read_str(&self.deref_pointer(&args[1])?)?);
+
+                self.write_option(
+                    self.get_vis_impl_item(ty, AssocTag::Fn, name)
+                        .filter(|(itm, args)| tcx.generics_of(itm.def_id).count() == args.len())
+                        .map(|(itm, args)| {
+                            self.tcx.normalize_erasing_regions(
+                                self.typing_env(),
+                                tcx.type_of(itm.def_id).instantiate(tcx, args),
+                            )
+                        }),
+                    dest,
+                    |s, dest, ty| s.write_type_id(ty, &dest),
+                )?;
+            }
+
+            sym::type_id_get_impl_const => {
+                let tcx = self.tcx();
+
+                let ty = self.read_type_id(&args[0])?;
+                let name = Symbol::intern(self.read_str(&self.deref_pointer(&args[1])?)?);
+
+                let res = if let Some((itm, args)) =
+                    self.get_vis_impl_item(ty, AssocTag::Const, name)
+                    && tcx.generics_of(itm.def_id).count() == args.len()
+                {
+                    let itm_ty = self.tcx.normalize_erasing_regions(
+                        self.typing_env(),
+                        tcx.type_of(itm.def_id).instantiate(tcx, args),
+                    );
+
+                    if let Ok(Some(instance)) =
+                        ty::Instance::try_resolve(tcx, self.typing_env(), itm.def_id, args)
+                    {
+                        Some((itm_ty, self.eval_global(instance)?.ptr()))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+
+                self.write_option(res, dest, |s, dest, (ty, ptr)| {
+                    let ty_place = s.project_field(&dest, FieldIdx::ZERO)?;
+                    s.write_type_id(ty, &ty_place)?;
+
+                    let ptr_place = s.project_field(&dest, FieldIdx::ONE)?;
+                    s.write_pointer(ptr, &ptr_place)
+                })?;
             }
             _ => return interp_ok(false),
         }

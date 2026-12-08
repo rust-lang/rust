@@ -250,3 +250,36 @@ pub fn type_id_reflected_attrs(_type_id: crate::any::TypeId) -> &'static [&'stat
 #[unstable(feature = "core_intrinsics", issue = "none")]
 #[rustc_comptime]
 pub fn type_id_docs(_type_id: crate::any::TypeId) -> &'static [&'static str];
+
+/// Returns a function pointer of type `P` to the function item type `TypeId` represents. Returns `None` if `TypeId` is
+/// not a function item or if `P` does not match the function's pointer type.
+///
+/// The more user-friendly version of this intrinsic is [`core::any::TypeId::fn_def_to_fn_ptr`].
+#[rustc_intrinsic]
+#[unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_comptime]
+pub fn type_id_fn_def_to_fn_ptr<P>(_type_id: crate::any::TypeId) -> Option<P>;
+
+/// Returns the `TypeId` of a non generic function item type of an inherently associated function named `name` on the struct, enum or union that
+/// `TypeId` represents. Returns `None` if no such inherent function exists, or if `self` does not represent a struct, enum or union.
+///
+/// The more user-friendly version of this intrinsic is [`core::any::TypeId::get_impl_fn_ty`].
+#[rustc_intrinsic]
+#[unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_comptime]
+pub fn type_id_get_impl_fn_ty(
+    _type_id: crate::any::TypeId,
+    _name: &'static str,
+) -> Option<crate::any::TypeId>;
+
+/// Returns the `TypeId` and raw data pointer to the value of an inherenlty associated constant named `name` on the struct, enum or union that
+/// `TypeId` represents. Returns `None` if no such inherent constant exists, or if `self` does not represent a struct, enum or union.
+///
+/// The more user-friendly version of this intrinsic is [`core::any::TypeId::get_impl_const`].
+#[rustc_intrinsic]
+#[unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_comptime]
+pub fn type_id_get_impl_const(
+    _type_id: crate::any::TypeId,
+    _name: &'static str,
+) -> Option<(crate::any::TypeId, *const ())>;

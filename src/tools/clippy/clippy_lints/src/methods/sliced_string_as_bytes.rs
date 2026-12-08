@@ -1,6 +1,5 @@
 use clippy_utils::diagnostics::span_lint_and_sugg;
 use clippy_utils::higher;
-use clippy_utils::res::MaybeDef as _;
 use clippy_utils::source::snippet_with_applicability;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::Applicability;
@@ -18,7 +17,7 @@ pub(super) fn check(cx: &LateContext<'_>, expr: &Expr<'_>, recv: &Expr<'_>) {
     if let ExprKind::Index(indexed, index, _) = recv.kind
         && is_bounded_range_literal(cx, index)
         && let ty = cx.typeck_results().expr_ty(indexed).peel_refs()
-        && (ty.is_str() || ty.is_lang_item(cx, LangItem::String))
+        && (ty.is_str() || ty.is_lang_item(cx.tcx, LangItem::String))
     {
         let mut applicability = Applicability::MaybeIncorrect;
         let stringish = snippet_with_applicability(cx, indexed.span, "_", &mut applicability);

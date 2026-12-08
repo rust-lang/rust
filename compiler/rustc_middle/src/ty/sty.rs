@@ -1661,6 +1661,58 @@ impl<'tcx> Ty<'tcx> {
         }
     }
 
+    /// Returns true if `self` is the provided `lang_item`.
+    #[inline]
+    pub fn is_lang_item(self, tcx: TyCtxt<'_>, lang_item: LangItem) -> bool {
+        let def_id = match *self.kind() {
+            ty::Adt(adt_def, _) => adt_def.did(),
+
+            ty::FnDef(def_id, _) | ty::Foreign(def_id) => def_id,
+
+            ty::Alias(_, alias) => match alias.kind {
+                ty::AliasTyKind::Projection { def_id }
+                | ty::AliasTyKind::Inherent { def_id }
+                | ty::AliasTyKind::Opaque { def_id }
+                | ty::AliasTyKind::Free { def_id } => def_id,
+            },
+
+            // Do not have a def id of their own
+            ty::Bool
+            | ty::Char
+            | ty::Int(_)
+            | ty::Uint(_)
+            | ty::Str
+            | ty::Pat(..)
+            | ty::Array(..)
+            | ty::Slice(..)
+            | ty::RawPtr(..)
+            | ty::Ref(..)
+            | ty::Tuple(_)
+            | ty::FnPtr(..)
+            | ty::UnsafeBinder(_)
+            | ty::Placeholder(..)
+            | ty::Param(_)
+            | ty::Infer(_)
+            | ty::Bound(..)
+            | ty::Error(_)
+            | ty::Never
+            | ty::Float(_)
+            | ty::View(..) => return false,
+
+            // could technically use the principal trait def id,
+            // but that feels more confusing than helpful
+            ty::Dynamic(..) => return false,
+
+            // have a def id, but can't be marked as a lang item
+            ty::Closure(_def_id, _)
+            | ty::CoroutineClosure(_def_id, _)
+            | ty::Coroutine(_def_id, _)
+            | ty::CoroutineWitness(_def_id, _) => return false,
+        };
+
+        tcx.is_lang_item(def_id, lang_item)
+    }
+
     /// Returns a list of tuple type arguments.
     ///
     /// Panics when called on anything but a tuple.

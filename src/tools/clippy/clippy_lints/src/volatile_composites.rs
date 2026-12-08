@@ -155,7 +155,7 @@ impl<'tcx> LateLintPass<'tcx> for VolatileComposites {
                     // Raw pointers
                     ty::RawPtr(innerty, _) => report_volatile_safe(cx, expr, *innerty),
                     // std::ptr::NonNull
-                    ty::Adt(_, args) if self_ty.is_lang_item(cx, LangItem::NonNull) => {
+                    ty::Adt(_, args) if self_ty.is_lang_item(cx.tcx, LangItem::NonNull) => {
                         report_volatile_safe(cx, expr, args.type_at(0));
                     },
                     _ => (),
