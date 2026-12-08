@@ -1,0 +1,14 @@
+error: can't qualify const block with `pub`
+  --> $DIR/pub.rs:5:1
+   |
+LL | pub const {
+   | ^^^^
+   |
+help: remove the visibility
+   |
+LL - pub const {
+LL + const {
+   |
+
+error: aborting due to 1 previous error
+
