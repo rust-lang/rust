@@ -23,7 +23,7 @@ use crate::macros::{MacroPosition, rewrite_macro};
 use crate::matches::rewrite_match;
 use crate::overflow::{self, IntoOverflowableItem, OverflowableItem};
 use crate::pairs::{PairParts, rewrite_all_pairs, rewrite_pair};
-use crate::range::rewrite_range;
+use crate::range::{needs_space_after_range, rewrite_range};
 use crate::rewrite::{Rewrite, RewriteContext, RewriteError, RewriteErrorExt, RewriteResult};
 use crate::shape::{Indent, Shape};
 use crate::source_map::{LineRangeUtils, SpanUtils};
@@ -1902,9 +1902,14 @@ fn rewrite_struct_lit<'a>(
                 rewrite_field(context, field, v_shape.sub_width(1, span)?, 0)
             }
             StructLitField::Base(expr) => {
-                // 2 = ..
-                expr.rewrite_result(context, v_shape.offset_left(2, span)?)
-                    .map(|s| format!("..{}", s))
+                // The `..` representing `StructLitField::Base` is kind of like a range
+                let base = if needs_space_after_range(expr) {
+                    ".. "
+                } else {
+                    ".."
+                };
+                expr.rewrite_result(context, v_shape.offset_left(base.len(), span)?)
+                    .map(|s| format!("{}{}", base, s))
             }
             StructLitField::Rest(_) => Ok("..".to_owned()),
         };
