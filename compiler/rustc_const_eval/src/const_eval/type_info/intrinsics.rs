@@ -298,6 +298,10 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                     && let Some(FieldInfo { ty, .. }) =
                         def.field_representing_type_info(self.tcx.tcx, *args)
                 {
+                    let ty = self.tcx.normalize_erasing_regions(
+                        self.typing_env(),
+                        ty::Unnormalized::new_wip(ty),
+                    );
                     self.tcx.erase_and_anonymize_regions(ty)
                 } else {
                     span_bug!(self.cur_span(), "expected field representing type, got {frt_ty}")

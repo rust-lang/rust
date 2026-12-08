@@ -19,16 +19,11 @@ fn resolve_instance_raw<'tcx>(
     key: ty::PseudoCanonicalInput<'tcx, (DefId, GenericArgs<'tcx>)>,
 ) -> Result<Option<Instance<'tcx>>, ErrorGuaranteed> {
     let PseudoCanonicalInput { typing_env, value: (def_id, args) } = key;
+    let args = tcx.normalize_erasing_regions(typing_env, Unnormalized::new_wip(args));
 
     let result = if let Some(trait_def_id) = tcx.trait_of_assoc(def_id) {
         debug!(" => associated item, attempting to find impl in typing_env {:#?}", typing_env);
-        resolve_associated_item(
-            tcx,
-            def_id,
-            typing_env,
-            trait_def_id,
-            tcx.normalize_erasing_regions(typing_env, Unnormalized::new_wip(args)),
-        )
+        resolve_associated_item(tcx, def_id, typing_env, trait_def_id, args)
     } else {
         let def = if tcx.intrinsic(def_id).is_some() {
             debug!(" => intrinsic");
