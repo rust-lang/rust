@@ -234,6 +234,7 @@ pub static BUILTIN_ATTRIBUTES: &[Symbol] = &[
     sym::rustc_lint_untracked_query_information,
     sym::rustc_macro_transparency,
     sym::rustc_main,
+    sym::rustc_may_spec,
     sym::rustc_mir,
     sym::rustc_must_implement_one_of,
     sym::rustc_no_implicit_bounds,

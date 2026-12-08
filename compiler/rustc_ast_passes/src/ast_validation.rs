@@ -18,6 +18,7 @@
 
 use std::collections::BTreeMap;
 use std::mem;
+use std::ops::ControlFlow;
 use std::str::FromStr;
 
 use itertools::{Either, Itertools};
@@ -1336,6 +1337,93 @@ impl<'a> AstValidator<'a> {
             });
         }
     }
+
+    fn check_may_spec_predicate(&self, pred: &WherePredicate) {
+        if !attr::contains_name(&pred.attrs, sym::rustc_may_spec) {
+            return;
+        }
+
+        let WherePredicateKind::BoundPredicate(ast_pred) = &pred.kind else {
+            self.dcx().span_err(pred.span, "`#[rustc_may_spec]` can only be used on trait bounds");
+            return;
+        };
+
+        if !ast_pred.bound_generic_params.is_empty() {
+            self.dcx()
+                .span_err(pred.span, "binders are not allowed in a `#[rustc_may_spec]` clause");
+            return;
+        }
+
+        let bound = match &ast_pred.bounds[..] {
+            [GenericBound::Trait(bound)] => bound,
+            [_] => {
+                self.dcx()
+                    .span_err(pred.span, "`#[rustc_may_spec]` can only be used on trait bounds");
+                return;
+            }
+            [GenericBound::Trait(bound), ..] => {
+                let extra_bounds = bound.span.between(pred.span.shrink_to_hi());
+                self.dcx().span_err(
+                    extra_bounds,
+                    "`#[rustc_may_spec]` can only be applied to a single trait bound",
+                );
+                return;
+            }
+            [..] => {
+                self.dcx().span_err(
+                    pred.span,
+                    "`#[rustc_may_spec]` can only be applied to a single trait bound",
+                );
+                return;
+            }
+        };
+
+        if !bound.bound_generic_params.is_empty() {
+            self.dcx()
+                .span_err(pred.span, "binders are not allowed in a `#[rustc_may_spec]` clause");
+            return;
+        }
+
+        struct DisallowAssocItemConstraint;
+        impl<'ast> Visitor<'ast> for DisallowAssocItemConstraint {
+            type Result = ControlFlow<(Span, &'static str)>;
+            fn visit_assoc_item_constraint(
+                &mut self,
+                node: &'ast AssocItemConstraint,
+            ) -> Self::Result {
+                ControlFlow::Break((
+                    node.span,
+                    "associated item constraints are not allowed in a `#[rustc_may_spec]` clause",
+                ))
+            }
+        }
+
+        if let ControlFlow::Break((span, error)) =
+            DisallowAssocItemConstraint.visit_trait_ref(&bound.trait_ref)
+        {
+            self.dcx().span_err(span, error);
+            return;
+        }
+
+        if let BoundAsyncness::Async(span) = bound.modifiers.asyncness {
+            self.dcx().span_err(span, "`#[rustc_may_spec]` cannot be applied to async bounds");
+        }
+        if let BoundConstness::Always(span) = bound.modifiers.constness {
+            self.dcx().span_err(span, "`#[rustc_may_spec]` cannot be applied to const bounds");
+        }
+        if let BoundConstness::Maybe(span) = bound.modifiers.constness {
+            self.dcx()
+                .span_err(span, "`#[rustc_may_spec]` cannot be applied to maybe-const bounds");
+        }
+        if let BoundPolarity::Negative(span) = bound.modifiers.polarity {
+            self.dcx()
+                .span_err(span, "`#[rustc_may_spec]` cannot be applied to negative trait bounds");
+        }
+        if let BoundPolarity::Maybe(span) = bound.modifiers.polarity {
+            self.dcx()
+                .span_err(span, "`#[rustc_may_spec]` cannot be applied to maybe trait bounds");
+        }
+    }
 }
 
 /// Checks that generic parameters are in the correct order,
@@ -1874,6 +1962,11 @@ impl Visitor<'_> for AstValidator<'_> {
             }
             self.visit_where_predicate(predicate);
         }
+    }
+
+    fn visit_where_predicate(&mut self, predicate: &WherePredicate) {
+        self.check_may_spec_predicate(predicate);
+        visit::walk_where_predicate(self, predicate);
     }
 
     fn visit_param_bound(&mut self, bound: &GenericBound, ctxt: BoundKind) {

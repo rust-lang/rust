@@ -1433,6 +1433,11 @@ pub enum AttributeKind {
     /// Represents `#[rustc_main]`.
     RustcMain,
 
+    /// Represents `#[rustc_may_spec]`.
+    ///
+    /// Used to mark a where clause as something that can be used to specialize on.
+    RustcMaySpec,
+
     /// Represents `#[rustc_mir]`.
     RustcMir(ThinVec<RustcMirKind>),
 
