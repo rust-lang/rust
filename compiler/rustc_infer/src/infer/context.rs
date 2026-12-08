@@ -337,28 +337,11 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
         self.register_solver_region_constraint(c.with_spans(span), vis);
     }
 
-    fn register_ty_outlives(
-        &self,
-        ty: Ty<'tcx>,
-        r: ty::Region<'tcx>,
-        span: Span,
-    ) {
-        use rustc_type_ir::outlives::{
-            Component, push_outlives_components,
-        };
+    fn register_ty_outlives(&self, ty: Ty<'tcx>, r: ty::Region<'tcx>, span: Span) {
         use rustc_type_ir::TypeVisitableExt as _;
+        use rustc_type_ir::outlives::{Component, push_outlives_components};
 
         let cause = ObligationCause::dummy_with_span(span);
-
-        // Keep this opt-in while validating the eager path.
-        let eager =
-            std::env::var_os("EAGER_OUTLIVES_MODE").as_deref()
-                == Some(std::ffi::OsStr::new("eager"));
-
-        if !eager {
-            self.register_type_outlives_constraint(ty, r, &cause);
-            return;
-        }
 
         let resolved = self.deeply_resolve_ignoring_regions(ty);
 
@@ -368,8 +351,8 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
             || resolved.has_non_region_infer()
             || resolved.has_non_rigid_aliases()
             || resolved.has_escaping_bound_vars()
+            || r.has_escaping_bound_vars()
         {
-
             self.register_type_outlives_constraint(ty, r, &cause);
             return;
         }
@@ -395,19 +378,13 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
                         atoms.push(Atom::Region(*region));
                     }
                     Component::Param(param) => {
-                        atoms.push(Atom::Type(Ty::new_param(
-                            tcx, param.index, param.name,
-                        )));
+                        atoms.push(Atom::Type(Ty::new_param(tcx, param.index, param.name)));
                     }
                     Component::Placeholder(placeholder) => {
-                        atoms.push(Atom::Type(Ty::new_placeholder(
-                            tcx, *placeholder,
-                        )));
+                        atoms.push(Atom::Type(Ty::new_placeholder(tcx, *placeholder)));
                     }
                     Component::Alias(is_rigid, alias) => {
-                        atoms.push(Atom::Type(Ty::new_alias(
-                            tcx, *is_rigid, *alias,
-                        )));
+                        atoms.push(Atom::Type(Ty::new_alias(tcx, *is_rigid, *alias)));
                     }
                     Component::EscapingAlias(_) => {
                         // Leave escaping aliases to the existing outlives checker.
@@ -423,45 +400,34 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
         }
 
         let mut components = Default::default();
-        push_outlives_components(
-            self.tcx, resolved, &mut components,
-        );
+        push_outlives_components(self.tcx, resolved, &mut components);
 
         let mut atoms = Vec::new();
 
         if !collect(self.tcx, &components, &mut atoms) {
-
             self.register_type_outlives_constraint(ty, r, &cause);
             return;
         }
 
-
-
         for atom in atoms {
             match atom {
-                Atom::Region(region) if region == r => {
-                }
+                Atom::Region(region) if region == r => {}
 
                 Atom::Region(region) => {
-
-                    // This still needs a leak-check equivalence audit.
-                    InferCtxt::sub_regions(
-                        self,
-                        SubregionOrigin::RelateParamBound(
-                            span, resolved, None,
-                        ),
-                        r,
-                        region,
-                        ty::VisibleForLeakCheck::No,
-                    );
+                    let witness = Ty::new_imm_ref(self.tcx, region, self.tcx.types.unit);
+                    self.register_type_outlives_constraint(witness, r, &cause);
                 }
 
                 Atom::Type(component) => {
-
-                    // Let the existing outlives checker handle these components.
-                    self.register_type_outlives_constraint(
-                        component, r, &cause,
-                    );
+                    if !component.is_global() {
+                        self.register_type_outlives_constraint_inner(
+                            super::TypeOutlivesConstraint {
+                                sup_type: component,
+                                sub_region: r,
+                                origin: SubregionOrigin::RelateParamBound(span, ty, None),
+                            },
+                        );
+                    }
                 }
             }
         }
