@@ -1,5 +1,13 @@
-//! Helper routines for higher-ranked things. See the `doc` module at
-//! the end of the file for details.
+//! Helper routines for higher-ranked things.
+//!
+//! To learn more about how higher-ranked trait bounds work in the _old_ trait
+//! solver, see [this chapter][oldhrtb] of the rustc-dev-guide.
+//!
+//! To learn more about how they work in the _new_ trait solver, see [this
+//! chapter][newhrtb].
+//!
+//! [oldhrtb]: https://rustc-dev-guide.rust-lang.org/traits/hrtb.html
+//! [newhrtb]: https://rustc-dev-guide.rust-lang.org/borrow_check/region_inference.html#placeholders-and-universes
 
 use rustc_middle::ty::{self, FnMutDelegate, Ty, TyCtxt, TypeFoldable, TypeVisitableExt};
 use tracing::{debug, instrument};
