@@ -882,7 +882,7 @@ impl Config {
 
         let rust_info = git_info(&exec_ctx, omit_git_hash, &src);
 
-        if !is_user_configured_rust_channel && rust_info.is_from_tarball() {
+        if cfg!(not(test)) && !is_user_configured_rust_channel && rust_info.is_from_tarball() {
             channel = ci_channel.into();
         }
 
@@ -2189,7 +2189,8 @@ fn postprocess_toml(
 ) {
     let git_info = GitInfo::new(false, src_dir, exec_ctx);
 
-    if git_info.is_from_tarball() && toml.profile.is_none() {
+    // Unit tests expect the same defaults in a source tarball as in a Git checkout.
+    if cfg!(not(test)) && git_info.is_from_tarball() && toml.profile.is_none() {
         toml.profile = Some("dist".into());
     }
 

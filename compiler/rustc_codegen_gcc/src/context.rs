@@ -485,10 +485,18 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     }
 }
 
+pub struct PhiBuilder<'gcc> {
+    /// `None` means this `PhiBuilder` is empty and no temp variable has been created.
+    /// `Some(temp, type)` means that the result of the phi should be stored to `temp`, which has
+    /// the type `type`.
+    pub(crate) var: Option<(LValue<'gcc>, Type<'gcc>)>,
+}
+
 impl<'gcc, 'tcx> BackendTypes for CodegenCx<'gcc, 'tcx> {
     type Function = Function<'gcc>;
     type BasicBlock = Block<'gcc>;
     type Funclet = (); // FIXME(antoyo)
+    type PhiBuilder = PhiBuilder<'gcc>;
 
     type Value = RValue<'gcc>;
     type Type = Type<'gcc>;

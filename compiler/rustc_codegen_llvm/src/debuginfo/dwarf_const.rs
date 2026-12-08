@@ -24,6 +24,7 @@ declare_constant!(DW_LANG_Rust: c_uint);
 // DWARF attribute type encodings.
 declare_constant!(DW_ATE_boolean: c_uint);
 declare_constant!(DW_ATE_float: c_uint);
+declare_constant!(DW_ATE_signed_char: c_uint);
 declare_constant!(DW_ATE_signed: c_uint);
 declare_constant!(DW_ATE_unsigned: c_uint);
 declare_constant!(DW_ATE_UTF: c_uint);
