@@ -178,7 +178,7 @@ pub fn decode_error_kind(errno: i32) -> io::ErrorKind {
 
         libc::EACCES | libc::EPERM => PermissionDenied,
 
-        libc::ENOSYS => Unsupported,
+        libc::ENOSYS | libc::ENOPROTOOPT => Unsupported,
         // EOPNOTSUPP and ENOTSUP can have the same value on some systems,
         // but different values on others (e.g. Apple), so we can't use a
         // match clause
