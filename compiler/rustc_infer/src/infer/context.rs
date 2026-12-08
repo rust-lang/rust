@@ -47,7 +47,6 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
     fn create_next_universe(&self) -> ty::UniverseIndex {
         self.create_next_universe()
     }
-
     fn insert_placeholder_assumptions(
         &self,
         u: ty::UniverseIndex,
@@ -338,8 +337,134 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
         self.register_solver_region_constraint(c.with_spans(span), vis);
     }
 
-    fn register_ty_outlives(&self, ty: Ty<'tcx>, r: ty::Region<'tcx>, span: Span) {
-        self.register_type_outlives_constraint(ty, r, &ObligationCause::dummy_with_span(span));
+    fn register_ty_outlives(
+        &self,
+        ty: Ty<'tcx>,
+        r: ty::Region<'tcx>,
+        span: Span,
+    ) {
+        use rustc_type_ir::outlives::{
+            Component, push_outlives_components,
+        };
+        use rustc_type_ir::TypeVisitableExt as _;
+
+        let cause = ObligationCause::dummy_with_span(span);
+
+        // Keep this opt-in while validating the eager path.
+        let eager =
+            std::env::var_os("EAGER_OUTLIVES_MODE").as_deref()
+                == Some(std::ffi::OsStr::new("eager"));
+
+        if !eager {
+            self.register_type_outlives_constraint(ty, r, &cause);
+            return;
+        }
+
+        let resolved = self.deeply_resolve_ignoring_regions(ty);
+
+        // Assumptions-on-binders uses a different constraint representation.
+        if self.tcx.assumptions_on_binders()
+            || self.tcx.sess.opts.unstable_opts.higher_ranked_assumptions
+            || resolved.has_non_region_infer()
+            || resolved.has_non_rigid_aliases()
+            || resolved.has_escaping_bound_vars()
+        {
+
+            self.register_type_outlives_constraint(ty, r, &cause);
+            return;
+        }
+
+        if resolved.is_global() {
+            return;
+        }
+
+        enum Atom<'tcx> {
+            Region(ty::Region<'tcx>),
+            Type(Ty<'tcx>),
+        }
+
+        // Collect first so fallback cannot leave partial constraints.
+        fn collect<'tcx>(
+            tcx: TyCtxt<'tcx>,
+            components: &[Component<TyCtxt<'tcx>>],
+            atoms: &mut Vec<Atom<'tcx>>,
+        ) -> bool {
+            for component in components {
+                match component {
+                    Component::Region(region) => {
+                        atoms.push(Atom::Region(*region));
+                    }
+                    Component::Param(param) => {
+                        atoms.push(Atom::Type(Ty::new_param(
+                            tcx, param.index, param.name,
+                        )));
+                    }
+                    Component::Placeholder(placeholder) => {
+                        atoms.push(Atom::Type(Ty::new_placeholder(
+                            tcx, *placeholder,
+                        )));
+                    }
+                    Component::Alias(is_rigid, alias) => {
+                        atoms.push(Atom::Type(Ty::new_alias(
+                            tcx, *is_rigid, *alias,
+                        )));
+                    }
+                    Component::EscapingAlias(_) => {
+                        // Leave escaping aliases to the existing outlives checker.
+                        return false;
+                    }
+                    Component::UnresolvedInferenceVariable(_) => {
+                        return false;
+                    }
+                }
+            }
+
+            true
+        }
+
+        let mut components = Default::default();
+        push_outlives_components(
+            self.tcx, resolved, &mut components,
+        );
+
+        let mut atoms = Vec::new();
+
+        if !collect(self.tcx, &components, &mut atoms) {
+
+            self.register_type_outlives_constraint(ty, r, &cause);
+            return;
+        }
+
+
+
+        for atom in atoms {
+            match atom {
+                Atom::Region(region) if region == r => {
+                }
+
+                Atom::Region(region) => {
+
+                    // This still needs a leak-check equivalence audit.
+                    InferCtxt::sub_regions(
+                        self,
+                        SubregionOrigin::RelateParamBound(
+                            span, resolved, None,
+                        ),
+                        r,
+                        region,
+                        ty::VisibleForLeakCheck::No,
+                    );
+                }
+
+                Atom::Type(component) => {
+
+                    // Let the existing outlives checker handle these components.
+                    self.register_type_outlives_constraint(
+                        component, r, &cause,
+                    );
+                }
+            }
+        }
     }
 
     type OpaqueTypeStorageEntries = OpaqueTypeStorageEntries;
