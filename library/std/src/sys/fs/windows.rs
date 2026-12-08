@@ -947,11 +947,13 @@ impl<'a> Iterator for DirBuffIter<'a> {
             // caused crashes in some cases (https://github.com/rust-lang/rust/issues/104530).
             // Presumably, this can be blamed on buggy filesystem drivers, but who knows.
             let next_entry = (&raw const (*info).NextEntryOffset).read_unaligned() as usize;
-            let length = (&raw const (*info).FileNameLength).read_unaligned() as usize;
+            let name_length_bytes = (&raw const (*info).FileNameLength).read_unaligned() as usize;
             let attrs = (&raw const (*info).FileAttributes).read_unaligned();
+            // FIXME: do we have to check that the entire length fits in our buffer?
+            // We do have such a check in ReadDir::next below.
             let name = from_maybe_unaligned(
                 (&raw const (*info).FileName).cast::<u16>(),
-                length / size_of::<u16>(),
+                name_length_bytes / size_of::<u16>(),
             );
             let is_directory = (attrs & c::FILE_ATTRIBUTE_DIRECTORY) != 0;
 
@@ -1301,14 +1303,21 @@ impl Iterator for ReadDir {
         // it does not seem that reality is so kind, and assuming this
         // caused crashes in some cases (https://github.com/rust-lang/rust/issues/104530)
         // presumably, this can be blamed on buggy filesystem drivers, but who knows.
-        let entry = unsafe { info.read_unaligned() };
-        // SAFETY: the OS promises to store a name of the given length at this offset.
-        let name = unsafe {
-            from_maybe_unaligned(
-                (&raw const (*info).FileName).cast::<u16>(),
-                (entry.FileNameLength as usize) / size_of::<u16>(),
-            )
-        };
+        let entry = unsafe { info.read_unaligned() }; // does NOT copy the filename!
+        let name_ptr = unsafe { (&raw const (*info).FileName).cast::<u16>() };
+        let name_length_bytes = entry.FileNameLength as usize;
+        // Check that the filename actually fits the buffer.
+        let name_end_addr = name_ptr.addr().checked_add(name_length_bytes);
+        let buf_end_addr = buf.as_ref().as_ptr().addr() + buf.as_ref().len();
+        if name_end_addr.is_none_or(|addr| addr > buf_end_addr) {
+            self.buf = None; // Return this error only once
+            return Some(Err(io::const_error!(
+                io::ErrorKind::InvalidFilename,
+                "filename too long"
+            )));
+        }
+        // SAFETY: we just checked that this fits.
+        let name = unsafe { from_maybe_unaligned(name_ptr, name_length_bytes / size_of::<u16>()) };
 
         // Update offset for the next entry after this one.
         if entry.NextEntryOffset == 0 {
