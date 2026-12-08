@@ -310,7 +310,11 @@ impl<'tcx> TyCtxt<'tcx> {
     }
 
     pub fn hir_body_param_idents(self, id: BodyId) -> impl Iterator<Item = Option<Ident>> {
-        self.hir_body(id).params.iter().map(|param| match param.pat.kind {
+        self.param_idents(self.hir_body(id).params)
+    }
+
+    pub fn param_idents(self, params: &[Param<'tcx>]) -> impl Iterator<Item = Option<Ident>> {
+        params.iter().map(|param| match param.pat.kind {
             PatKind::Binding(_, _, ident, _) => Some(ident),
             PatKind::Wild => Some(Ident::new(kw::Underscore, param.pat.span)),
             _ => None,
@@ -370,7 +374,7 @@ impl<'tcx> TyCtxt<'tcx> {
     /// crate.
     #[inline]
     pub fn hir_body_owners(self) -> impl Iterator<Item = LocalDefId> {
-        self.hir_crate_items(()).body_owners.iter().copied()
+        self.hir_crate_items(()).body_owners()
     }
 
     #[inline]
@@ -796,8 +800,6 @@ impl<'tcx> TyCtxt<'tcx> {
             Node::WherePredicate(_) => node_str("where predicate"),
             Node::NestedUseTree(_) => node_str("use"),
             Node::PreciseCapturingNonLifetimeArg(_param) => node_str("parameter"),
-            Node::TestBinderForall(_) => node_str("forall"),
-            Node::TestBinderExists(_) => node_str("exists"),
             Node::TestBinderBoundTypeConstraint(_) => node_str("test bound type constraint"),
             Node::Synthetic => unreachable!(),
             Node::Err(_) => node_str("error"),
@@ -922,7 +924,7 @@ impl<'tcx> TyCtxt<'tcx> {
         name: &[Symbol],
     ) -> impl Iterator<Item = &'tcx rustc_attr_ir::AttrItem> {
         self.hir_attrs(id).iter().filter_map(|attr| {
-            if let rustc_attr_ir::Attribute::Tool(t) = attr
+            if let rustc_attr_ir::Attribute::Tool { item: t, .. } = attr
                 && *t.path.segments == *name
             {
                 Some(&**t)
@@ -1091,8 +1093,6 @@ impl<'tcx> TyCtxt<'tcx> {
             Node::WherePredicate(pred) => pred.span,
             Node::PreciseCapturingNonLifetimeArg(param) => param.ident.span,
             Node::NestedUseTree(tree) => tree.prefix.span,
-            Node::TestBinderForall(forall) => forall.span,
-            Node::TestBinderExists(exists) => exists.span,
             Node::TestBinderBoundTypeConstraint(bound_type) => bound_type.span,
             Node::Synthetic => unreachable!(),
             Node::Err(span) => span,

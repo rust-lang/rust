@@ -1,5 +1,8 @@
 // This test ensures that using `auto_cfg(show(key))` works correctly.
 
+//@ compile-flags: --check-cfg 'cfg(meow, another_meow, blob, values(none(), "lol", "lola"))'
+//@ compile-flags: --check-cfg 'cfg(bla, values(none(), "a", "tic", "top"))'
+//@ compile-flags: --check-cfg 'cfg(alb)'
 #![feature(doc_cfg)]
 #![crate_name = "foo"]
 

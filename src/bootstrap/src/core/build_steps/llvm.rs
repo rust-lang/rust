@@ -715,10 +715,6 @@ impl CommandLineStep for Llvm {
         configure_cmake(builder, target, &mut cfg, true, ldflags, CcFlags::default(), &[]);
         configure_llvm(builder, target, &mut cfg);
 
-        for (key, val) in &builder.config.llvm_build_config {
-            cfg.define(key, val);
-        }
-
         if builder.config.dry_run() {
             return output;
         }
@@ -1021,6 +1017,17 @@ fn configure_cmake(
     if use_compiler_launcher && let Some(ref ccache) = builder.config.ccache {
         cfg.define("CMAKE_C_COMPILER_LAUNCHER", ccache)
             .define("CMAKE_CXX_COMPILER_LAUNCHER", ccache);
+        // LLVM started using PreCompiledHeaders (PCH) to improve build times. In the default
+        // configuration, ccache won't cache pch, which makes it a lot less effective. We follow
+        // the ccache docs and LLVM's default to allow using pch and ccache together.
+        if builder.cxx_tool(target).is_like_clang() && env::var_os("CCACHE_SLOPPINESS").is_none() {
+            cfg.env("CCACHE_SLOPPINESS", "pch_defines,time_macros");
+        }
+        // FIXME(LLVM 24): Once our LLVM submodule version is 24, we can consider using
+        // `LLVM_CCACHE_BUILD` instead of tuning ccache ourselves.
+        if env::var_os("CCACHE_DEPEND").is_none() && env::var_os("CCACHE_NODEPEND").is_none() {
+            cfg.env("CCACHE_DEPEND", "1");
+        }
     }
     cfg.define("CMAKE_C_COMPILER", sanitize_cc(&cc))
         .define("CMAKE_CXX_COMPILER", sanitize_cc(&cxx))
@@ -1160,6 +1167,10 @@ fn configure_llvm(builder: &Builder<'_>, target: TargetSelection, cfg: &mut cmak
 
     if builder.config.llvm_allow_old_toolchain {
         cfg.define("LLVM_TEMPORARILY_ALLOW_OLD_TOOLCHAIN", "YES");
+    }
+
+    for (key, val) in &builder.config.llvm_build_config {
+        cfg.define(key, val);
     }
 }
 
@@ -1708,8 +1719,17 @@ impl CommandLineStep for Lld {
 
         let out_dir = builder.out.join(target).join("lld");
 
-        let lld_stamp = BuildStamp::new(&out_dir).with_prefix("lld");
-        if lld_stamp.path().exists() {
+        static STAMP_HASH_MEMO: OnceLock<String> = OnceLock::new();
+        let smart_stamp_hash = STAMP_HASH_MEMO.get_or_init(|| {
+            generate_smart_stamp_hash(
+                builder,
+                &builder.config.src.join("src/llvm-project"),
+                builder.in_tree_llvm_info.sha().unwrap_or_default(),
+            )
+        });
+
+        let lld_stamp = BuildStamp::new(&out_dir).with_prefix("lld").add_stamp(smart_stamp_hash);
+        if lld_stamp.is_up_to_date() {
             return out_dir;
         }
 

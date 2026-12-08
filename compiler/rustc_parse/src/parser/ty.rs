@@ -421,12 +421,8 @@ impl<'a> Parser<'a> {
             && self.look_ahead(1, |tok| tok.kind == token::Lt)
         {
             self.parse_unsafe_binder_ty()?
-        } else if self.eat_forced_keyword_noexpect(kw::FieldOf) {
-            self.parse_ty_field_of(lo)?
-        } else if self.eat_forced_keyword_noexpect(kw::PatternType) {
-            self.parse_pat_ty(lo)?
-        } else if self.eat_forced_keyword_noexpect(kw::ViewType) {
-            self.parse_view_ty(lo)?
+        } else if let Some(ty) = self.parse_ty_internal_syntax(lo)? {
+            ty
         } else {
             let msg = format!("expected type, found {}", super::token_descr(&self.token));
             let mut err = self.dcx().struct_span_err(lo, msg);
@@ -830,55 +826,45 @@ impl<'a> Parser<'a> {
         Ok(TyKind::Err(guar))
     }
 
-    fn parse_ty_field_of(&mut self, lo: Span) -> PResult<'a, TyKind> {
-        self.expect(exp!(OpenParen))?;
-
-        let container = self.parse_ty()?;
-        self.expect(exp!(Comma))?;
-
-        let fields = self.parse_floating_field_access()?;
-        let trailing_comma = self.eat_noexpect(&TokenKind::Comma);
-
-        if let Err(mut e) = self.expect_one_of(&[], &[exp!(CloseParen)]) {
-            if trailing_comma {
-                e.note("unexpected third argument to `field_of`");
-            } else {
-                e.note("`field_of` expects dot-separated field and variant names");
-            }
-            e.emit();
-        }
-
-        // Eat tokens until the construct ends.
-        if self.may_recover() {
-            while !self.token.kind.is_close_delim_or_eof() {
-                self.bump();
-            }
-        }
-
-        // FIXME: Odd not to include the closing paren (contrary to the leading one etc.) but
-        //        it actually "improves" diagnostics slightly by not pointing into the wrapper macros.
-        let span = self.token.span;
-        self.expect(exp!(CloseParen))?;
-
-        self.psess.gated_spans.gate(sym::internal_syntax, lo.to(self.token.span));
-
-        match *fields {
-            [] => Err(self
-                .dcx()
-                .struct_span_err(span, "`field_of` expects dot-separated field and variant names")),
-            [field] => Ok(TyKind::FieldOf(container, None, field)),
-            [variant, field] => Ok(TyKind::FieldOf(container, Some(variant), field)),
-            _ => Err(self.dcx().struct_span_err(
-                fields.iter().map(|f| f.span).collect::<Vec<_>>(),
-                "`field_of` only supports a single field or a variant with a field",
-            )),
-        }
+    fn parse_ty_internal_syntax(&mut self, lo: Span) -> PResult<'a, Option<TyKind>> {
+        self.parse_internal_syntax(lo, |name| {
+            Some(match name {
+                kw::FieldOf => |this| {
+                    let container = this.parse_ty()?;
+                    this.expect(exp!(Comma))?;
+                    match *this.parse_floating_field_access()? {
+                        [] => Err(this.dcx().struct_span_err(
+                            this.token.span,
+                            "`field_of` expects dot-separated field and variant names",
+                        )),
+                        [field] => Ok(TyKind::FieldOf(container, None, field)),
+                        [variant, field] => Ok(TyKind::FieldOf(container, Some(variant), field)),
+                        ref fields => Err(this.dcx().struct_span_err(
+                            fields.iter().map(|f| f.span).collect::<Vec<_>>(),
+                            "`field_of` only supports a single field or a variant with a field",
+                        )),
+                    }
+                },
+                kw::Gca => |this| Ok(TyKind::Gca(this.parse_expr()?)),
+                kw::PatternType => Self::parse_pat_ty,
+                kw::ViewType => |this| {
+                    let ty = this.parse_ty()?;
+                    this.expect(exp!(Dot))?;
+                    let (fields, _) =
+                        this.parse_delim_comma_seq(exp!(OpenBrace), exp!(CloseBrace), |p| {
+                            p.parse_field_name()
+                        })?;
+                    Ok(ast::TyKind::View(ty, fields))
+                },
+                _ => return None,
+            })
+        })
+        .map(|node| node.map(|(_, kind)| kind))
     }
 
-    fn parse_pat_ty(&mut self, lo: Span) -> PResult<'a, TyKind> {
-        self.expect(exp!(OpenParen))?;
-
+    fn parse_pat_ty(&mut self) -> PResult<'a, TyKind> {
         let ty = self.parse_ty()?;
+
         self.expect_keyword(exp!(Is))?;
 
         let pat = if self.eat(exp!(Bang)) {
@@ -894,10 +880,6 @@ impl<'a> Parser<'a> {
             )?;
             self.pat_to_ty_pat(pat)
         };
-
-        self.expect(exp!(CloseParen))?;
-
-        self.psess.gated_spans.gate(sym::internal_syntax, lo.to(self.token.span));
 
         Ok(TyKind::Pat(ty, Box::new(pat)))
     }
@@ -923,19 +905,6 @@ impl<'a> Parser<'a> {
 
     fn mk_ty_pat(kind: TyPatKind, span: Span) -> ast::TyPat {
         ast::TyPat { id: DUMMY_NODE_ID, kind, span }
-    }
-
-    fn parse_view_ty(&mut self, lo: Span) -> PResult<'a, ast::TyKind> {
-        self.expect(exp!(OpenParen))?;
-        let ty = self.parse_ty()?;
-        self.expect(exp!(Dot))?;
-        let (fields, _) = self
-            .parse_delim_comma_seq(exp!(OpenBrace), exp!(CloseBrace), |p| p.parse_field_name())?;
-        self.expect(exp!(CloseParen))?;
-
-        self.psess.gated_spans.gate(sym::internal_syntax, lo.to(self.prev_token.span));
-
-        Ok(ast::TyKind::View(ty, fields))
     }
 
     /// Parses a function pointer type (`TyKind::FnPtr`).
@@ -1553,9 +1522,9 @@ impl<'a> Parser<'a> {
                         args: Some(Box::new(ast::GenericArgs::Parenthesized(
                             ast::ParenthesizedArgs {
                                 span: args_lo.to(self.prev_token.span),
-                                inputs: decl.inputs.iter().map(|a| a.clone()).collect(),
+                                inputs: decl.inputs,
                                 inputs_span: args_lo.until(decl.output.span()),
-                                output: decl.output.clone(),
+                                output: decl.output,
                             }
                         ))),
                     }],
@@ -1671,7 +1640,7 @@ impl<'a> Parser<'a> {
             }
         };
         let args = ast::ParenthesizedArgs {
-            span: fn_path_segment.span().to(self.prev_token.span),
+            span: inputs_lo.to(self.prev_token.span),
             inputs,
             inputs_span,
             output,

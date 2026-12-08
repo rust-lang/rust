@@ -472,7 +472,7 @@ mod metavar_exprs {
     #[diag("expected `(`")]
     pub(crate) struct MveMissingParen {
         #[primary_span]
-        #[label("for this this metavariable expression")]
+        #[label("for this metavariable expression")]
         pub ident_span: Span,
         #[label("unexpected token")]
         pub unexpected_span: Option<Span>,
@@ -566,16 +566,6 @@ pub(crate) struct MacroArgsBadDelimSugg {
     pub open: Span,
     #[suggestion_part(code = ")")]
     pub close: Span,
-}
-
-#[derive(Diagnostic)]
-#[diag("unused doc comment")]
-#[help(
-    "to document an item produced by a macro, the macro must produce the documentation as part of its expansion"
-)]
-pub(crate) struct MacroCallUnusedDocComment {
-    #[label("rustdoc does not generate documentation for macro invocations")]
-    pub span: Span,
 }
 
 #[derive(Diagnostic)]

@@ -37,7 +37,8 @@
     repr_simd,
     transparent_unions,
     asm_experimental_arch,
-    unboxed_closures
+    unboxed_closures,
+    cfg_c_types
 )]
 #![allow(unused, improper_ctypes_definitions, internal_features, non_camel_case_types)]
 #![no_std]
@@ -203,6 +204,7 @@ impl<T> MaybeUninit<T> {
     }
 }
 
+#[lang = "non_null"]
 #[repr(transparent)]
 #[rustc_nonnull_optimization_guaranteed]
 pub struct NonNull<T: ?Sized> {
@@ -625,6 +627,16 @@ pub mod simd {
 
 pub mod ffi {
     use super::*;
+
+    pub type c_int = crate::cfg_select! {
+        target_c_int = "i16" => i16,
+        target_c_int = "i32" => i32,
+    };
+
+    pub type c_uint = crate::cfg_select! {
+        target_c_int = "i16" => u16,
+        target_c_int = "i32" => u32,
+    };
 
     #[repr(transparent)]
     #[lang = "va_list"]

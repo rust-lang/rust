@@ -26,6 +26,7 @@ use crate::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use crate::mir;
 use crate::query::Providers;
 use crate::traits::ObligationCause;
+use crate::ty::intrinsic::Intrinsic;
 use crate::ty::layout::{FloatExt, IntegerExt};
 use crate::ty::{
     self, Asyncness, FallibleTypeFolder, GenericArgKind, GenericArgs, Ty, TyCtxt, TypeFoldable,
@@ -1049,7 +1050,7 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for OpaqueTypeExpander<'tcx> {
                 projection_term: projection_clause.projection_term.fold_with(self),
                 // Don't fold the term on the RHS of the projection predicate.
                 // This is because for default trait methods with RPITITs, we
-                // install a `NormalizesTo(Projection(RPITIT) -> Opaque(RPITIT))`
+                // install a `SelectAssocCandidate(Projection(RPITIT) -> Opaque(RPITIT))`
                 // predicate, which would trivially cause a cycle when we do
                 // anything that requires `TypingEnv::with_post_analysis_normalized`.
                 term: projection_clause.term,
@@ -1613,11 +1614,10 @@ pub fn needs_drop_components_with_async<'tcx>(
     }
 }
 
-/// Does the equivalent of
-/// ```ignore (illustrative)
-/// let v = self.iter().map(|p| p.fold_with(folder)).collect::<SmallVec<[_; 8]>>();
-/// folder.tcx().intern_*(&v)
-/// ```
+/// Folds `list` and interns the result if it is different to `list`.
+///
+/// This function is performance-sensitive, being both hot and instantiated many times. Modify it
+/// with care.
 pub fn fold_list<'tcx, F, L, T>(
     list: L,
     folder: &mut F,
@@ -1629,31 +1629,27 @@ where
     T: TypeFoldable<TyCtxt<'tcx>> + PartialEq + Copy,
 {
     let slice = list.as_ref();
-    let mut iter = slice.iter().copied();
-    // Look for the first element that changed
-    match iter.by_ref().enumerate().find_map(|(i, t)| {
+    for (i, &t) in slice.iter().enumerate() {
         let new_t = t.fold_with(folder);
-        if new_t != t { Some((i, new_t)) } else { None }
-    }) {
-        Some((i, new_t)) => {
-            // An element changed, prepare to intern the resulting list
-            let mut new_list = SmallVec::<[_; 8]>::with_capacity(slice.len());
-            new_list.extend_from_slice(&slice[..i]);
-            new_list.push(new_t);
-            for t in iter {
-                new_list.push(t.fold_with(folder))
+        if new_t != t {
+            // An element changed. Copy all elements to `vec`, overwrite the first changed element
+            // (at index `i`) with `new_t`, and fold the remaining elements in place.
+            let mut vec = SmallVec::<[_; 8]>::from_slice(slice);
+            vec[i] = new_t;
+            for t in vec[i + 1..].iter_mut() {
+                *t = t.fold_with(folder);
             }
-            intern(folder.cx(), &new_list)
+            return intern(folder.cx(), &vec);
         }
-        None => list,
     }
+
+    // No elements changed. Return the original list.
+    list
 }
 
-/// Does the equivalent of
-/// ```ignore (illustrative)
-/// let v = self.iter().map(|p| p.try_fold_with(folder)).collect::<SmallVec<[_; 8]>>();
-/// folder.tcx().intern_*(&v)
-/// ```
+/// Folds `list` and interns the result if it is different to `list`.
+///
+/// This function is performance-sensitive, though less so than `fold_list`.
 pub fn try_fold_list<'tcx, F, L, T>(
     list: L,
     folder: &mut F,
@@ -1665,27 +1661,22 @@ where
     T: TypeFoldable<TyCtxt<'tcx>> + PartialEq + Copy,
 {
     let slice = list.as_ref();
-    let mut iter = slice.iter().copied();
-    // Look for the first element that changed
-    match iter.by_ref().enumerate().find_map(|(i, t)| match t.try_fold_with(folder) {
-        Ok(new_t) if new_t == t => None,
-        new_t => Some((i, new_t)),
-    }) {
-        Some((i, Ok(new_t))) => {
-            // An element changed, prepare to intern the resulting list
-            let mut new_list = SmallVec::<[_; 8]>::with_capacity(slice.len());
-            new_list.extend_from_slice(&slice[..i]);
-            new_list.push(new_t);
-            for t in iter {
-                new_list.push(t.try_fold_with(folder)?)
+    for (i, &t) in slice.iter().enumerate() {
+        let new_t = t.try_fold_with(folder)?;
+        if new_t != t {
+            // An element changed. Copy all elements to `vec`, overwrite the first changed element
+            // (at index `i`) with `new_t`, and fold the remaining elements in place.
+            let mut vec = SmallVec::<[_; 8]>::from_slice(slice);
+            vec[i] = new_t;
+            for t in vec[i + 1..].iter_mut() {
+                *t = t.try_fold_with(folder)?;
             }
-            Ok(intern(folder.cx(), &new_list))
+            return Ok(intern(folder.cx(), &vec));
         }
-        Some((_, Err(err))) => {
-            return Err(err);
-        }
-        None => Ok(list),
     }
+
+    // No elements changed. Return the original list.
+    Ok(list)
 }
 
 #[derive(Copy, Clone, Debug, StableHash, TyEncodable, TyDecodable)]
@@ -1695,8 +1686,8 @@ pub struct AlwaysRequiresDrop;
 /// with their underlying types.
 pub fn reveal_opaque_types_in_bounds<'tcx>(
     tcx: TyCtxt<'tcx>,
-    val: ty::Clauses<'tcx>,
-) -> ty::Clauses<'tcx> {
+    val: ty::ParamEnv<'tcx>,
+) -> ty::ParamEnv<'tcx> {
     assert!(!tcx.next_trait_solver_globally());
     let mut visitor = OpaqueTypeExpander {
         seen_opaque_tys: FxHashSet::default(),
@@ -1733,15 +1724,22 @@ pub fn doc_notable_trait(tcx: TyCtxt<'_>, def_id: DefId) -> Option<&'_ NotableTr
 /// the compiler to make some assumptions about its shape; if the user doesn't use a feature gate, they may
 /// cause an ICE that we otherwise may want to prevent.
 pub fn intrinsic_raw(tcx: TyCtxt<'_>, def_id: LocalDefId) -> Option<ty::IntrinsicDef> {
-    if tcx.features().intrinsics() && find_attr!(tcx, def_id, RustcIntrinsic) {
+    if tcx.features().intrinsics()
+        // find any rustc_intrinsic attribute, possibly with a "llvm = ..." argument
+        && let Some(maybe_llvm) = find_attr!(tcx, def_id, RustcIntrinsic{llvm} => *llvm)
+    {
         let must_be_overridden = match tcx.hir_node_by_def_id(def_id) {
             hir::Node::Item(hir::Item { kind: hir::ItemKind::Fn { has_body, .. }, .. }) => {
                 !has_body
             }
             _ => true,
         };
+        let name = match maybe_llvm {
+            Some(s) => Intrinsic::Backend { llvm: s },
+            None => Intrinsic::Rustc(tcx.item_name(def_id)),
+        };
         Some(ty::IntrinsicDef {
-            name: tcx.item_name(def_id),
+            name,
             must_be_overridden,
             const_stable_indirect: find_attr!(tcx, def_id, RustcIntrinsicConstStableIndirect),
         })

@@ -387,7 +387,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
             // 3. Check if the formal type is actually equal to the checked one
             //    and register any such obligations for future type checks.
-            let formal_ty_error = self.at(&self.misc(provided_arg.span), self.param_env).eq(
+            let formal_ty_error = self.eq_raw(
+                &self.misc(provided_arg.span),
+                self.param_env,
                 DefineOpaqueTypes::Yes,
                 formal_input_ty,
                 coerced_ty,
@@ -1285,14 +1287,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             hir::StmtKind::Expr(expr) => {
                 // Check with expected type of `()`.
                 self.check_expr_has_type_or_error(expr, self.tcx.types.unit, |err| {
-                    if self.is_next_stmt_expr_continuation(stmt.hir_id)
+                    if let Some((an, op)) = self.is_next_stmt_expr_continuation(stmt.hir_id)
                         && let hir::ExprKind::Match(..) | hir::ExprKind::If(..) = expr.kind
                     {
                         // We have something like `match () { _ => true } && true`. Suggest
                         // wrapping in parentheses. We find the statement or expression
                         // following the `match` (`&& true`) and see if it is something that
                         // can reasonably be interpreted as a binop following an expression.
-                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(expr.span));
+                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(expr.span, an, op));
                     } else if expr.can_have_side_effects() {
                         self.suggest_semicolon_at_end(expr.span, err);
                     }
@@ -2142,14 +2144,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         is_method: bool,
     ) -> Option<(IndexVec<ExpectedIdx, (Option<GenericIdx>, FnParam<'_>)>, &hir::Generics<'_>)>
     {
-        let (sig, generics, body_id, params) = match self.tcx.hir_get_if_local(def_id)? {
+        let (sig, generics, params) = match self.tcx.hir_get_if_local(def_id)? {
             hir::Node::TraitItem(&hir::TraitItem {
                 generics,
                 kind: hir::TraitItemKind::Fn(sig, trait_fn),
                 ..
             }) => match trait_fn {
-                hir::TraitFn::Required(params) => (sig, generics, None, Some(params)),
-                hir::TraitFn::Provided(body) => (sig, generics, Some(body), None),
+                hir::TraitFn::Required(params) => (sig, generics, params),
+                hir::TraitFn::Provided(body) => (sig, generics, self.tcx.hir_body(body).params),
             },
             hir::Node::ImplItem(&hir::ImplItem {
                 generics,
@@ -2159,11 +2161,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             | hir::Node::Item(&hir::Item {
                 kind: hir::ItemKind::Fn { sig, generics, body, .. },
                 ..
-            }) => (sig, generics, Some(body), None),
+            }) => (sig, generics, self.tcx.hir_body(body).params),
             hir::Node::ForeignItem(&hir::ForeignItem {
                 kind: hir::ForeignItemKind::Fn(sig, params, generics),
                 ..
-            }) => (sig, generics, None, Some(params)),
+            }) => (sig, generics, params),
             _ => return None,
         };
 
@@ -2184,29 +2186,18 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 None
             }
         });
-        let mut params_with_generics: IndexVec<ExpectedIdx, _> = match (body_id, params) {
-            (Some(_), Some(_)) | (None, None) => unreachable!(),
-            (Some(body), None) => {
-                let params = self.tcx.hir_body(body).params;
-                let params = params
-                    .get(is_method as usize..params.len() - sig.decl.c_variadic() as usize)?;
-                debug_assert_eq!(params.len(), fn_inputs.len());
-                fn_inputs.zip(params.iter().map(FnParam::Param)).collect()
-            }
-            (None, Some(params)) => {
-                let params = params
-                    .get(is_method as usize..params.len() - sig.decl.c_variadic() as usize)?;
-                debug_assert_eq!(params.len(), fn_inputs.len());
-                fn_inputs.zip(params.iter().map(|&ident| FnParam::Ident(ident))).collect()
-            }
-        };
+
+        let params =
+            params.get(is_method as usize..params.len() - sig.decl.c_variadic() as usize)?;
+        debug_assert_eq!(params.len(), fn_inputs.len());
+        let mut params_with_generics: IndexVec<ExpectedIdx, _> =
+            fn_inputs.zip(params.iter().map(FnParam::Param)).collect();
+
         for param in generics.params {
             if let hir::GenericParamKind::Const { arg_pos: Some(pos), .. } = param.kind
                 && let Some(idx) = (pos as usize).checked_sub(is_method as usize)
             {
-                params_with_generics
-                    .raw
-                    .insert(idx, (None, FnParam::Ident(Some(param.name.ident()))));
+                params_with_generics.raw.insert(idx, (None, FnParam::GenericParam(param)));
             }
         }
         Some((params_with_generics, generics))
@@ -2236,20 +2227,15 @@ impl<'tcx> Visitor<'tcx> for FindClosureArg<'tcx> {
 #[derive(Clone, Copy)]
 enum FnParam<'hir> {
     Param(&'hir hir::Param<'hir>),
-    Ident(Option<Ident>),
+    /// For function args const generics
+    GenericParam(&'hir hir::GenericParam<'hir>),
 }
 
 impl FnParam<'_> {
     fn span(&self) -> Span {
         match self {
             Self::Param(param) => param.span,
-            Self::Ident(ident) => {
-                if let Some(ident) = ident {
-                    ident.span
-                } else {
-                    DUMMY_SP
-                }
-            }
+            Self::GenericParam(param) => param.span,
         }
     }
 
@@ -2265,8 +2251,8 @@ impl FnParam<'_> {
                     {
                         Some(ident.name)
                     }
-                    FnParam::Ident(ident)
-                        if let Some(ident) = ident
+                    FnParam::GenericParam(param)
+                        if let ident = param.name.ident()
                             && ident.name != kw::Underscore =>
                     {
                         Some(ident.name)
@@ -3479,7 +3465,7 @@ impl<'a, 'tcx> ArgsCtxt<'a, 'tcx> {
                 callee_ty.peel_refs(),
                 self.call_ctxt.callee_expr.unwrap().hir_id,
                 TraitsInScope,
-                |mut ctxt| ctxt.probe_for_similar_candidate(),
+                |mut ctxt| ctxt.probe_for_similar_candidate(&[]),
             )
             && assoc.is_method()
         {

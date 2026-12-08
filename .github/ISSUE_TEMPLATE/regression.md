@@ -7,6 +7,8 @@ labels: C-bug, regression-untriaged
 Thank you for filing a regression report! 🐛 A regression is something that changed between versions of Rust but was not supposed to.
 
 Please provide a short summary of the regression, along with any information you feel is relevant to replicate it.
+
+Please do not post LLM generated text in issues. LLM text must be clearly quoted, and the issue must stand on its own even if the quote is removed. You are welcome to post in your native language rather than English.
 -->
 
 ### Code

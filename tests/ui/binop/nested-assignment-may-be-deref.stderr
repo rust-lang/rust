@@ -12,7 +12,7 @@ LL |     if true;
    |            +
 
 error[E0369]: cannot multiply `bool` by `&mut bool`
-  --> $DIR/nested-assignment-may-be-deref.rs:10:5
+  --> $DIR/nested-assignment-may-be-deref.rs:9:5
    |
 LL |     y = true
    |         ---- bool

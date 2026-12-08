@@ -39,27 +39,16 @@ use rustc_middle::ty::{
     self, AssocContainer, Ty, TyCtxt, TypeVisitableExt, Unnormalized, Upcast, VariantDef,
 };
 use rustc_span::edition::Edition;
+use rustc_span::hygiene::SyntaxContext;
 use rustc_span::{DUMMY_SP, Ident, InnerSpan, Span, Spanned, Symbol, bug, kw, sym};
 use rustc_target::asm::InlineAsmArch;
 use rustc_trait_selection::infer::{InferCtxtExt, TyCtxtInferExt};
 use rustc_trait_selection::traits;
 use rustc_trait_selection::traits::misc::type_allowed_to_implement_copy;
 use rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt as _;
+use smallvec::SmallVec;
 
-use crate::diagnostics::{
-    BuiltinAnonymousParams, BuiltinConstNoMangle, BuiltinDerefNullptr, BuiltinDoubleNegations,
-    BuiltinDoubleNegationsAddParens, BuiltinEllipsisInclusiveRangePatterns,
-    BuiltinEllipsisInclusiveRangePatternsLint, BuiltinExplicitOutlives,
-    BuiltinExplicitOutlivesSuggestion, BuiltinFeatureIssueNote, BuiltinIncompleteFeatures,
-    BuiltinIncompleteFeaturesHelp, BuiltinInternalFeatures, BuiltinKeywordIdents,
-    BuiltinMissingCopyImpl, BuiltinMissingDebugImpl, BuiltinMissingDoc, BuiltinMutablesTransmutes,
-    BuiltinNonShorthandFieldPatterns, BuiltinSpecialModuleNameUsed, BuiltinTrivialBounds,
-    BuiltinTypeAliasBounds, BuiltinUngatedAsyncFnTrackCaller, BuiltinUnpermittedTypeInit,
-    BuiltinUnpermittedTypeInitSub, BuiltinUnreachablePub, BuiltinUnsafe, BuiltinUnstableFeatures,
-    BuiltinUnusedDocComment, BuiltinUnusedDocCommentSub, BuiltinWhileTrue,
-    EqInternalMethodImplemented, InvalidAsmLabel,
-};
-use crate::{EarlyContext, EarlyLintPass, LateContext, LateLintPass, LintContext};
+use crate::{EarlyContext, EarlyLintPass, LateContext, LateLintPass, LintContext, diagnostics};
 
 declare_lint! {
     /// The `while_true` lint detects `while true { }`.
@@ -102,7 +91,7 @@ impl EarlyLintPass for WhileTrue {
             cx.emit_span_lint(
                 WHILE_TRUE,
                 condition_span,
-                BuiltinWhileTrue { suggestion: condition_span, replace },
+                diagnostics::BuiltinWhileTrue { suggestion: condition_span, replace },
             );
         }
     }
@@ -172,7 +161,7 @@ impl<'tcx> LateLintPass<'tcx> for NonShorthandFieldPatterns {
                         cx.emit_span_lint(
                             NON_SHORTHAND_FIELD_PATTERNS,
                             fieldpat.span,
-                            BuiltinNonShorthandFieldPatterns {
+                            diagnostics::BuiltinNonShorthandFieldPatterns {
                                 ident,
                                 suggestion: fieldpat.span,
                                 prefix: binding_annot.prefix_str(),
@@ -209,7 +198,7 @@ impl EarlyLintPass for UnsafeCode {
         if let ast::ExprKind::Block(ref blk, _) = e.kind {
             // Don't warn about generated blocks; that'll just pollute the output.
             if blk.rules == ast::BlockCheckMode::Unsafe(ast::UserProvided) {
-                self.report_unsafe(cx, blk.span, BuiltinUnsafe::UnsafeBlock);
+                self.report_unsafe(cx, blk.span, diagnostics::BuiltinUnsafe::UnsafeBlock);
             }
         }
     }
@@ -217,23 +206,23 @@ impl EarlyLintPass for UnsafeCode {
     fn check_item(&mut self, cx: &EarlyContext<'_>, it: &ast::Item) {
         match it.kind {
             ast::ItemKind::Trait(ast::Trait { safety: ast::Safety::Unsafe(_), .. }) => {
-                self.report_unsafe(cx, it.span, BuiltinUnsafe::UnsafeTrait);
+                self.report_unsafe(cx, it.span, diagnostics::BuiltinUnsafe::UnsafeTrait);
             }
 
             ast::ItemKind::Impl(ast::Impl {
                 of_trait: Some(ast::TraitImplHeader { safety: ast::Safety::Unsafe(_), .. }),
                 ..
             }) => {
-                self.report_unsafe(cx, it.span, BuiltinUnsafe::UnsafeImpl);
+                self.report_unsafe(cx, it.span, diagnostics::BuiltinUnsafe::UnsafeImpl);
             }
 
             ast::ItemKind::GlobalAsm(..) => {
-                self.report_unsafe(cx, it.span, BuiltinUnsafe::GlobalAsm);
+                self.report_unsafe(cx, it.span, diagnostics::BuiltinUnsafe::GlobalAsm);
             }
 
             ast::ItemKind::ForeignMod(ForeignMod { safety, .. }) => {
                 if let Safety::Unsafe(_) = safety {
-                    self.report_unsafe(cx, it.span, BuiltinUnsafe::UnsafeExternBlock);
+                    self.report_unsafe(cx, it.span, diagnostics::BuiltinUnsafe::UnsafeExternBlock);
                 }
             }
 
@@ -245,7 +234,7 @@ impl EarlyLintPass for UnsafeCode {
                     &it.attrs,
                     &[sym::allow_internal_unsafe],
                 ) {
-                    self.report_unsafe(cx, span, BuiltinUnsafe::AllowInternalUnsafe);
+                    self.report_unsafe(cx, span, diagnostics::BuiltinUnsafe::AllowInternalUnsafe);
                 }
             }
 
@@ -266,9 +255,9 @@ impl EarlyLintPass for UnsafeCode {
         {
             let decorator = match ctxt {
                 FnCtxt::Foreign => return,
-                FnCtxt::Free => BuiltinUnsafe::DeclUnsafeFn,
-                FnCtxt::Assoc(_) if body.is_none() => BuiltinUnsafe::DeclUnsafeMethod,
-                FnCtxt::Assoc(_) => BuiltinUnsafe::ImplUnsafeMethod,
+                FnCtxt::Free => diagnostics::BuiltinUnsafe::DeclUnsafeFn,
+                FnCtxt::Assoc(_) if body.is_none() => diagnostics::BuiltinUnsafe::DeclUnsafeMethod,
+                FnCtxt::Assoc(_) => diagnostics::BuiltinUnsafe::ImplUnsafeMethod,
             };
             self.report_unsafe(cx, span, decorator);
         }
@@ -341,7 +330,7 @@ impl MissingDoc {
             cx.emit_span_lint(
                 MISSING_DOCS,
                 cx.tcx.def_span(def_id),
-                BuiltinMissingDoc { article, desc },
+                diagnostics::BuiltinMissingDoc { article, desc },
             );
         }
     }
@@ -539,7 +528,11 @@ impl<'tcx> LateLintPass<'tcx> for MissingCopyImplementations {
         )
         .is_ok()
         {
-            cx.emit_span_lint(MISSING_COPY_IMPLEMENTATIONS, item.span, BuiltinMissingCopyImpl);
+            cx.emit_span_lint(
+                MISSING_COPY_IMPLEMENTATIONS,
+                item.span,
+                diagnostics::BuiltinMissingCopyImpl,
+            );
         }
     }
 }
@@ -654,7 +647,7 @@ impl<'tcx> LateLintPass<'tcx> for MissingDebugImplementations {
         cx.emit_span_lint(
             MISSING_DEBUG_IMPLEMENTATIONS,
             item.span,
-            BuiltinMissingDebugImpl { tcx: cx.tcx, def_id: debug },
+            diagnostics::BuiltinMissingDebugImpl { tcx: cx.tcx, def_id: debug },
         );
     }
 }
@@ -730,7 +723,10 @@ impl EarlyLintPass for AnonymousParameters {
                     cx.emit_span_lint(
                         ANONYMOUS_PARAMETERS,
                         arg.pat.span,
-                        BuiltinAnonymousParams { suggestion: (arg.pat.span, appl), ty_snip },
+                        diagnostics::BuiltinAnonymousParams {
+                            suggestion: (arg.pat.span, appl),
+                            ty_snip,
+                        },
                     );
                 }
             }
@@ -738,102 +734,90 @@ impl EarlyLintPass for AnonymousParameters {
     }
 }
 
-fn warn_if_doc(cx: &EarlyContext<'_>, node_span: Span, node_kind: &str, attrs: &[ast::Attribute]) {
-    use rustc_ast::token::CommentKind;
+declare_lint! {
+    /// The `duplicate_parameter_names` lint detects duplicate parameter names
+    /// in functions without bodies.
+    ///
+    /// ### Example
+    ///
+    #[cfg_attr(bootstrap, doc = "```rust,skip")]
+    #[cfg_attr(not(bootstrap), doc = "```rust,compile_fail")]
+    /// #![deny(duplicate_parameter_names)]
+    /// pub trait Foo {
+    ///     fn foo(x: usize, x: usize);
+    /// }
+    /// fn main() {}
+    #[doc = "```"]
+    ///
+    /// {{produces}}
+    ///
+    /// ### Explanation
+    ///
+    /// Duplicate parameter names are allowed in body-less functions,
+    /// in function pointers, and in parenthesised generic args, but this
+    /// is confusing and inconsistent behaviour, and is discouraged.
+    pub DUPLICATE_PARAMETER_NAMES,
+    Warn,
+    "detects duplicate parameter names in functions without bodies",
+}
 
-    let mut attrs = attrs.iter().peekable();
+declare_lint_pass!(
+    /// Checks for duplicate parameter names
+    DuplicateParameterNames => [DUPLICATE_PARAMETER_NAMES]
+);
 
-    // Accumulate a single span for sugared doc comments.
-    let mut sugared_span: Option<Span> = None;
+fn find_duplicated_parameters(cx: &EarlyContext<'_>, params: &[ast::Param]) {
+    if params.len() < 2 {
+        return;
+    }
 
-    while let Some(attr) = attrs.next() {
-        let (is_doc_comment, is_doc_attribute) = match &attr.kind {
-            AttrKind::DocComment(..) => (true, false),
-            AttrKind::Normal(normal) if normal.item.path == sym::doc => (true, true),
-            _ => (false, false),
-        };
-        if is_doc_comment {
-            sugared_span =
-                Some(sugared_span.map_or(attr.span, |span| span.with_hi(attr.span.hi())));
-        }
+    // 16 bytes per entry (Symbol: 4B, SyntaxContext: 4B, Span: 8B) -> 128B on stack
+    let mut seen: SmallVec<[(Symbol, SyntaxContext, Span); 8]> = SmallVec::new();
 
-        if !is_doc_attribute && attrs.peek().is_some_and(|next_attr| next_attr.is_doc_comment()) {
-            continue;
-        }
-
-        let span = sugared_span.take().unwrap_or(attr.span);
-
-        if is_doc_comment || is_doc_attribute {
-            let sub = match attr.kind {
-                AttrKind::DocComment(CommentKind::Line, _) | AttrKind::Normal(..) => {
-                    BuiltinUnusedDocCommentSub::PlainHelp
-                }
-                AttrKind::DocComment(CommentKind::Block, _) => {
-                    BuiltinUnusedDocCommentSub::BlockHelp
-                }
-                AttrKind::Synthetic(..) | AttrKind::Generated(..) => unreachable!(),
-            };
-            cx.emit_span_lint(
-                UNUSED_DOC_COMMENTS,
-                span,
-                BuiltinUnusedDocComment { kind: node_kind, label: node_span, sub },
-            );
+    for param in params {
+        if let ast::PatKind::Ident(_, ident, _) = param.pat.kind {
+            if param.is_self() {
+                continue;
+            }
+            let ctxt = ident.span.ctxt().normalize_to_macro_rules();
+            if let Some(prev_use) = seen.iter().find_map(|&(name, prev_ctxt, span)| {
+                (name == ident.name && prev_ctxt == ctxt).then_some(span)
+            }) {
+                cx.emit_span_lint(
+                    DUPLICATE_PARAMETER_NAMES,
+                    ident.span,
+                    diagnostics::BuiltinDuplicateParameterNames {
+                        span: ident.span,
+                        ident,
+                        prev_use,
+                    },
+                );
+            } else {
+                seen.push((ident.name, ctxt, ident.span));
+            }
         }
     }
 }
 
-impl EarlyLintPass for UnusedDocComment {
-    fn check_stmt(&mut self, cx: &EarlyContext<'_>, stmt: &ast::Stmt) {
-        let kind = match stmt.kind {
-            ast::StmtKind::Let(..) => "statements",
-            // Disabled pending discussion in #78306
-            ast::StmtKind::Item(..) => return,
-            // expressions will be reported by `check_expr`.
-            ast::StmtKind::Empty
-            | ast::StmtKind::Semi(_)
-            | ast::StmtKind::Expr(_)
-            | ast::StmtKind::MacCall(_) => return,
-        };
-
-        warn_if_doc(cx, stmt.span, kind, stmt.kind.attrs());
-    }
-
-    fn check_arm(&mut self, cx: &EarlyContext<'_>, arm: &ast::Arm) {
-        if let Some(body) = &arm.body {
-            let arm_span = arm.pat.span.with_hi(body.span.hi());
-            warn_if_doc(cx, arm_span, "match arms", &arm.attrs);
-        }
-    }
-
-    fn check_pat(&mut self, cx: &EarlyContext<'_>, pat: &ast::Pat) {
-        if let ast::PatKind::Struct(_, _, fields, _) = &pat.kind {
-            for field in fields {
-                warn_if_doc(cx, field.span, "pattern fields", &field.attrs);
+impl EarlyLintPass for DuplicateParameterNames {
+    fn check_fn(&mut self, cx: &EarlyContext<'_>, fk: FnKind<'_>, _: Span, _: ast::NodeId) {
+        if let FnKind::Fn(_, _, Fn { sig, body, .. }) = fk {
+            // if there's a body, an error is already thrown, so we shouldn't warn
+            if body.is_none() {
+                find_duplicated_parameters(cx, &sig.decl.inputs);
             }
         }
     }
 
-    fn check_expr(&mut self, cx: &EarlyContext<'_>, expr: &ast::Expr) {
-        warn_if_doc(cx, expr.span, "expressions", &expr.attrs);
-
-        if let ExprKind::Struct(s) = &expr.kind {
-            for field in &s.fields {
-                warn_if_doc(cx, field.span, "expression fields", &field.attrs);
-            }
+    fn check_ty(&mut self, cx: &EarlyContext<'_>, ty: &ast::Ty) {
+        if let TyKind::FnPtr(f) = &ty.kind {
+            find_duplicated_parameters(cx, &f.decl.inputs);
         }
     }
 
-    fn check_generic_param(&mut self, cx: &EarlyContext<'_>, param: &ast::GenericParam) {
-        warn_if_doc(cx, param.ident.span, "generic parameters", &param.attrs);
-    }
-
-    fn check_block(&mut self, cx: &EarlyContext<'_>, block: &ast::Block) {
-        warn_if_doc(cx, block.span, "blocks", block.attrs());
-    }
-
-    fn check_item(&mut self, cx: &EarlyContext<'_>, item: &ast::Item) {
-        if let ast::ItemKind::ForeignMod(_) = item.kind {
-            warn_if_doc(cx, item.span, "extern blocks", &item.attrs);
+    fn check_generic_args(&mut self, cx: &EarlyContext<'_>, args: &ast::GenericArgs) {
+        if let ast::GenericArgs::Parenthesized(parens) = args {
+            find_duplicated_parameters(cx, &parens.inputs);
         }
     }
 }
@@ -910,7 +894,7 @@ impl<'tcx> LateLintPass<'tcx> for InvalidNoMangleItems {
                     cx.emit_span_lint(
                         NO_MANGLE_CONST_ITEMS,
                         it.span,
-                        BuiltinConstNoMangle { suggestion },
+                        diagnostics::BuiltinConstNoMangle { suggestion },
                     );
                 }
             }
@@ -968,7 +952,11 @@ impl<'tcx> LateLintPass<'tcx> for MutableTransmutes {
             get_transmute_from_to(cx, expr).map(|(ty1, ty2)| (ty1.kind(), ty2.kind()))
         {
             if from_mutbl < to_mutbl {
-                cx.emit_span_lint(MUTABLE_TRANSMUTES, expr.span, BuiltinMutablesTransmutes);
+                cx.emit_span_lint(
+                    MUTABLE_TRANSMUTES,
+                    expr.span,
+                    diagnostics::BuiltinMutablesTransmutes,
+                );
             }
         }
 
@@ -991,7 +979,7 @@ impl<'tcx> LateLintPass<'tcx> for MutableTransmutes {
         }
 
         fn def_id_is_transmute(cx: &LateContext<'_>, def_id: DefId) -> bool {
-            cx.tcx.is_intrinsic(def_id, sym::transmute)
+            cx.tcx.is_rustc_intrinsic(def_id, sym::transmute)
         }
     }
 }
@@ -1032,7 +1020,11 @@ impl<'tcx> LateLintPass<'tcx> for UnstableFeatures {
     fn check_attributes(&mut self, cx: &LateContext<'_>, attrs: &[rustc_attr_ir::Attribute]) {
         if let Some(features) = find_attr!(attrs, Feature(features, _) => features) {
             for feature in features {
-                cx.emit_span_lint(UNSTABLE_FEATURES, feature.span, BuiltinUnstableFeatures);
+                cx.emit_span_lint(
+                    UNSTABLE_FEATURES,
+                    feature.span,
+                    diagnostics::BuiltinUnstableFeatures,
+                );
             }
         }
     }
@@ -1088,7 +1080,10 @@ impl<'tcx> LateLintPass<'tcx> for UngatedAsyncFnTrackCaller {
             cx.emit_span_lint(
                 UNGATED_ASYNC_FN_TRACK_CALLER,
                 attr_span,
-                BuiltinUngatedAsyncFnTrackCaller { label: span, session: &cx.tcx.sess },
+                diagnostics::BuiltinUngatedAsyncFnTrackCaller {
+                    label: span,
+                    session: &cx.tcx.sess,
+                },
             );
         }
     }
@@ -1175,7 +1170,7 @@ impl UnreachablePub {
         cx.emit_span_lint(
             UNREACHABLE_PUB,
             def_span,
-            BuiltinUnreachablePub {
+            diagnostics::BuiltinUnreachablePub {
                 what,
                 new_vis,
                 suggestion: (vis_span, applicability),
@@ -1321,7 +1316,7 @@ impl<'tcx> LateLintPass<'tcx> for TypeAliasBounds {
             cx.emit_span_lint(
                 TYPE_ALIAS_BOUNDS,
                 where_spans,
-                BuiltinTypeAliasBounds {
+                diagnostics::BuiltinTypeAliasBounds {
                     in_where_clause: true,
                     label: label_sp,
                     suggestions: vec![(generics.where_clause_span, String::new())],
@@ -1336,7 +1331,7 @@ impl<'tcx> LateLintPass<'tcx> for TypeAliasBounds {
             cx.emit_span_lint(
                 TYPE_ALIAS_BOUNDS,
                 inline_spans,
-                BuiltinTypeAliasBounds {
+                diagnostics::BuiltinTypeAliasBounds {
                     in_where_clause: false,
                     label: label_sp,
                     suggestions: inline_sugg,
@@ -1412,6 +1407,12 @@ impl<'tcx> LateLintPass<'tcx> for TrivialConstraints {
     fn check_item(&mut self, cx: &LateContext<'tcx>, item: &'tcx hir::Item<'tcx>) {
         use rustc_middle::ty::ClauseKind;
 
+        // Derived impls reuse the spans of the derive input, so the external macro check on the
+        // lint span alone does not catch them.
+        if item.span.in_external_macro(cx.sess().source_map()) {
+            return;
+        }
+
         if cx.tcx.features().trivial_bounds() {
             let gen_clauses = cx.tcx.clauses_of(item.owner_id);
             for &(clause, span) in gen_clauses.clauses {
@@ -1431,12 +1432,13 @@ impl<'tcx> LateLintPass<'tcx> for TrivialConstraints {
                     | ClauseKind::ConstEvaluatable(..)
                     // Users don't write this directly, only via another trait ref.
                     | ty::ClauseKind::HostEffect(..) => continue,
+                    ty::ClauseKind::CompressedTrait(_) => unreachable!(),
                 };
                 if clause.is_global() {
                     cx.emit_span_lint(
                         TRIVIAL_BOUNDS,
                         span,
-                        BuiltinTrivialBounds { clause_kind_name, clause },
+                        diagnostics::BuiltinTrivialBounds { clause_kind_name, clause },
                     );
                 }
             }
@@ -1491,8 +1493,8 @@ impl EarlyLintPass for DoubleNegations {
             cx.emit_span_lint(
                 DOUBLE_NEGATIONS,
                 expr.span,
-                BuiltinDoubleNegations {
-                    add_parens: BuiltinDoubleNegationsAddParens {
+                diagnostics::BuiltinDoubleNegations {
+                    add_parens: diagnostics::BuiltinDoubleNegationsAddParens {
                         start_span: inner.span.shrink_to_lo(),
                         end_span: inner.span.shrink_to_hi(),
                     },
@@ -1604,7 +1606,7 @@ impl EarlyLintPass for EllipsisInclusiveRangePatterns {
                     None => format!("&(..={end})"),
                 };
                 if join.edition() >= Edition::Edition2021 {
-                    cx.sess().dcx().emit_err(BuiltinEllipsisInclusiveRangePatterns {
+                    cx.sess().dcx().emit_err(diagnostics::BuiltinEllipsisInclusiveRangePatterns {
                         span: pat.span,
                         suggestion: pat.span,
                         replace,
@@ -1613,7 +1615,7 @@ impl EarlyLintPass for EllipsisInclusiveRangePatterns {
                     cx.emit_span_lint(
                         ELLIPSIS_INCLUSIVE_RANGE_PATTERNS,
                         pat.span,
-                        BuiltinEllipsisInclusiveRangePatternsLint::Parenthesise {
+                        diagnostics::BuiltinEllipsisInclusiveRangePatternsLint::Parenthesise {
                             suggestion: pat.span,
                             replace,
                         },
@@ -1622,7 +1624,7 @@ impl EarlyLintPass for EllipsisInclusiveRangePatterns {
             } else {
                 let replace = "..=";
                 if join.edition() >= Edition::Edition2021 {
-                    cx.sess().dcx().emit_err(BuiltinEllipsisInclusiveRangePatterns {
+                    cx.sess().dcx().emit_err(diagnostics::BuiltinEllipsisInclusiveRangePatterns {
                         span: pat.span,
                         suggestion: join,
                         replace: replace.to_string(),
@@ -1631,7 +1633,7 @@ impl EarlyLintPass for EllipsisInclusiveRangePatterns {
                     cx.emit_span_lint(
                         ELLIPSIS_INCLUSIVE_RANGE_PATTERNS,
                         join,
-                        BuiltinEllipsisInclusiveRangePatternsLint::NonParenthesise {
+                        diagnostics::BuiltinEllipsisInclusiveRangePatternsLint::NonParenthesise {
                             suggestion: join,
                         },
                     );
@@ -1813,7 +1815,12 @@ impl KeywordIdents {
         cx.emit_span_lint(
             lint,
             ident.span,
-            BuiltinKeywordIdents { kw: ident, next: edition, suggestion: ident.span, prefix },
+            diagnostics::BuiltinKeywordIdents {
+                kw: ident,
+                next: edition,
+                suggestion: ident.span,
+                prefix,
+            },
         );
     }
 }
@@ -2035,7 +2042,10 @@ impl<'tcx> LateLintPass<'tcx> for ExplicitOutlivesRequirements {
                                 let Res::Def(DefKind::TyParam, def_id) = path.res else {
                                     continue;
                                 };
-                                let index = ty_generics.param_def_id_to_index[&def_id];
+                                let Some(&index) = ty_generics.param_def_id_to_index.get(&def_id)
+                                else {
+                                    continue;
+                                };
                                 // Removing a `T: 'r` outlives bound can silently change
                                 // the object lifetime default for `Struct<'r, dyn Trait>`
                                 // (RFC 599): the explicit bound sets the default to `'r`,
@@ -2165,8 +2175,8 @@ impl<'tcx> LateLintPass<'tcx> for ExplicitOutlivesRequirements {
             cx.emit_span_lint(
                 EXPLICIT_OUTLIVES_REQUIREMENTS,
                 lint_spans.clone(),
-                BuiltinExplicitOutlives {
-                    suggestion: BuiltinExplicitOutlivesSuggestion {
+                diagnostics::BuiltinExplicitOutlives {
+                    suggestion: diagnostics::BuiltinExplicitOutlivesSuggestion {
                         spans: lint_spans,
                         applicability,
                         count: bound_count,
@@ -2242,18 +2252,22 @@ impl EarlyLintPass for IncompleteInternalFeatures {
             .for_each(|(name, span)| {
                 if features.incomplete(name) {
                     let note = rustc_feature::find_feature_issue(name, GateIssue::Language)
-                        .map(|n| BuiltinFeatureIssueNote { n });
+                        .map(|n| diagnostics::BuiltinFeatureIssueNote { n });
                     let help = HAS_MIN_FEATURES
                         .contains(&name)
-                        .then_some(BuiltinIncompleteFeaturesHelp { name });
+                        .then_some(diagnostics::BuiltinIncompleteFeaturesHelp { name });
 
                     cx.emit_span_lint(
                         INCOMPLETE_FEATURES,
                         span,
-                        BuiltinIncompleteFeatures { name, note, help },
+                        diagnostics::BuiltinIncompleteFeatures { name, note, help },
                     );
                 } else {
-                    cx.emit_span_lint(INTERNAL_FEATURES, span, BuiltinInternalFeatures { name });
+                    cx.emit_span_lint(
+                        INTERNAL_FEATURES,
+                        span,
+                        diagnostics::BuiltinInternalFeatures { name },
+                    );
                 }
             });
     }
@@ -2583,11 +2597,11 @@ impl<'tcx> LateLintPass<'tcx> for InvalidValue {
                         msg!("the type `{$ty}` does not permit being left uninitialized")
                     }
                 };
-                let sub = BuiltinUnpermittedTypeInitSub { err };
+                let sub = diagnostics::BuiltinUnpermittedTypeInitSub { err };
                 cx.emit_span_lint(
                     INVALID_VALUE,
                     expr.span,
-                    BuiltinUnpermittedTypeInit {
+                    diagnostics::BuiltinUnpermittedTypeInit {
                         msg,
                         ty: conjured_ty,
                         label: expr.span,
@@ -2693,7 +2707,7 @@ impl<'tcx> LateLintPass<'tcx> for DerefNullPtr {
                 cx.emit_span_lint(
                     DEREF_NULLPTR,
                     expr.span,
-                    BuiltinDerefNullptr { label: expr.span },
+                    diagnostics::BuiltinDerefNullptr { label: expr.span },
                 );
             }
         }
@@ -3002,14 +3016,14 @@ impl<'tcx> LateLintPass<'tcx> for AsmLabels {
                             cx.emit_span_lint(
                                 NAMED_ASM_LABELS,
                                 span,
-                                InvalidAsmLabel::Named { missing_precise_span },
+                                diagnostics::InvalidAsmLabel::Named { missing_precise_span },
                             );
                         }
                         AsmLabelKind::FormatArg => {
                             cx.emit_span_lint(
                                 NAMED_ASM_LABELS,
                                 span,
-                                InvalidAsmLabel::FormatArg { missing_precise_span },
+                                diagnostics::InvalidAsmLabel::FormatArg { missing_precise_span },
                             );
                         }
                         // the binary asm issue only occurs when using intel syntax on x86 targets
@@ -3023,7 +3037,7 @@ impl<'tcx> LateLintPass<'tcx> for AsmLabels {
                             cx.emit_span_lint(
                                 BINARY_ASM_LABELS,
                                 span,
-                                InvalidAsmLabel::Binary { missing_precise_span, span },
+                                diagnostics::InvalidAsmLabel::Binary { missing_precise_span, span },
                             )
                         }
                         // No lint on anything other than x86
@@ -3099,12 +3113,12 @@ impl EarlyLintPass for SpecialModuleName {
                     "lib" => cx.emit_span_lint(
                         SPECIAL_MODULE_NAME,
                         item.span,
-                        BuiltinSpecialModuleNameUsed::Lib,
+                        diagnostics::BuiltinSpecialModuleNameUsed::Lib,
                     ),
                     "main" => cx.emit_span_lint(
                         SPECIAL_MODULE_NAME,
                         item.span,
-                        BuiltinSpecialModuleNameUsed::Main,
+                        diagnostics::BuiltinSpecialModuleNameUsed::Main,
                     ),
                     _ => continue,
                 }
@@ -3166,7 +3180,7 @@ impl<'tcx> LateLintPass<'tcx> for InternalEqTraitMethodImpls {
             cx.emit_span_lint(
                 INTERNAL_EQ_TRAIT_METHOD_IMPLS,
                 item.span,
-                EqInternalMethodImplemented,
+                diagnostics::EqInternalMethodImplemented,
             );
         }
     }

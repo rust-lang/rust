@@ -5,11 +5,11 @@ use rustc_ast::expand::allocator::AllocatorMethod;
 use rustc_data_structures::sync::{DynSend, DynSync};
 use rustc_metadata::EncodedMetadata;
 use rustc_metadata::creader::MetadataLoaderDyn;
-use rustc_middle::dep_graph::WorkProductMap;
+use rustc_middle::dep_graph::IncrCompSession;
 use rustc_middle::ty::TyCtxt;
 use rustc_middle::util::Providers;
 use rustc_session::config::{OutputFilenames, PrintRequest};
-use rustc_session::{CodegenBackendInit, EarlySession, IncrCompSession, Session};
+use rustc_session::{CodegenBackendInit, EarlySession, Session};
 use rustc_span::Symbol;
 use rustc_structures::CrateType;
 
@@ -37,26 +37,23 @@ pub trait BackendTypes {
 pub trait CodegenBackend {
     fn name(&self) -> &'static str;
 
-    fn init(&mut self, _sess: &EarlySession) -> CodegenBackendInit {
-        Default::default()
+    fn init(&mut self, _sess: &EarlySession) -> (CodegenBackendInit, TargetConfig) {
+        (
+            Default::default(),
+            TargetConfig {
+                rust_target_features: Default::default(),
+                // `true` is used as a default so backends need to acknowledge when they do not
+                // support the float types, rather than accidentally quietly skipping all tests.
+                has_reliable_f16: true,
+                has_reliable_f16_math: true,
+                has_reliable_f16b: true,
+                has_reliable_f128: true,
+                has_reliable_f128_math: true,
+            },
+        )
     }
 
     fn print(&self, _req: &PrintRequest, _out: &mut String, _sess: &Session) {}
-
-    /// Collect target-specific options that should be set in `cfg(...)`, including
-    /// `target_feature` and support for unstable float types.
-    fn target_config(&self, _sess: &EarlySession) -> TargetConfig {
-        TargetConfig {
-            internal_target_features: Default::default(),
-            // `true` is used as a default so backends need to acknowledge when they do not
-            // support the float types, rather than accidentally quietly skipping all tests.
-            has_reliable_f16: true,
-            has_reliable_f16_math: true,
-            has_reliable_f16b: true,
-            has_reliable_f128: true,
-            has_reliable_f128_math: true,
-        }
-    }
 
     fn supported_crate_types(&self, _sess: &Session) -> Vec<CrateType> {
         vec![
@@ -106,19 +103,24 @@ pub trait CodegenBackend {
 
     fn codegen_crate<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Box<dyn Any>;
 
-    /// This is called on the returned `Box<dyn Any>` from [`codegen_crate`](Self::codegen_crate)
-    ///
-    /// # Panics
-    ///
-    /// Panics when the passed `Box<dyn Any>` was not returned by [`codegen_crate`](Self::codegen_crate).
+    /// This is called on the returned `Box<dyn Any>` from [`codegen_crate`](Self::codegen_crate).
     fn join_codegen(
         &self,
         ongoing_codegen: Box<dyn Any>,
         sess: &Session,
-        incr_comp_session: Option<&IncrCompSession>,
-        outputs: &OutputFilenames,
+        incr_comp_session: Option<&mut IncrCompSession>,
+    ) -> Box<dyn Any>;
+
+    /// This is called on the returned `Box<dyn Any>` from [`join_codegen`](Self::join_codegen).
+    fn perform_lto(
+        &self,
+        pending_lto: Box<dyn Any>,
+        sess: &Session,
+        incr_comp_session: Option<&mut IncrCompSession>,
         crate_info: &CrateInfo,
-    ) -> (CompiledModules, WorkProductMap);
+    ) -> CompiledModules;
+
+    fn post_codegen_metrics(&self, _sess: &Session, _outputs: &OutputFilenames) {}
 
     /// This is called on the returned [`CompiledModules`] from [`join_codegen`](Self::join_codegen).
     fn link(

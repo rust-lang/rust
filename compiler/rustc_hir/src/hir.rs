@@ -2266,6 +2266,7 @@ impl Expr<'_> {
             | ExprKind::Match(..)
             | ExprKind::MethodCall(..)
             | ExprKind::OffsetOf(..)
+            | ExprKind::RawHandle(..)
             | ExprKind::Path(..)
             | ExprKind::Repeat(..)
             | ExprKind::Struct(..)
@@ -2338,6 +2339,7 @@ impl Expr<'_> {
             | ExprKind::Assign(..)
             | ExprKind::InlineAsm(..)
             | ExprKind::OffsetOf(..)
+            | ExprKind::RawHandle(..)
             | ExprKind::AssignOp(..)
             | ExprKind::Lit(_)
             | ExprKind::ConstBlock(..)
@@ -2429,6 +2431,7 @@ impl Expr<'_> {
             | ExprKind::Become(_)
             | ExprKind::InlineAsm(_)
             | ExprKind::OffsetOf(..)
+            | ExprKind::RawHandle(..)
             | ExprKind::Struct(..)
             | ExprKind::Repeat(..)
             | ExprKind::Yield(..)
@@ -2486,9 +2489,11 @@ impl Expr<'_> {
 
     pub fn can_have_side_effects(&self) -> bool {
         match self.peel_drop_temps().kind {
-            ExprKind::Path(_) | ExprKind::Lit(_) | ExprKind::OffsetOf(..) | ExprKind::Use(..) => {
-                false
-            }
+            ExprKind::Path(_)
+            | ExprKind::Lit(_)
+            | ExprKind::OffsetOf(..)
+            | ExprKind::RawHandle(..)
+            | ExprKind::Use(..) => false,
             ExprKind::Type(base, _)
             | ExprKind::Unary(_, base)
             | ExprKind::Field(base, _)
@@ -2655,6 +2660,20 @@ pub fn expr_needs_parens(expr: &Expr<'_>) -> bool {
 }
 
 #[derive(Debug, Clone, Copy, StableHash)]
+pub struct PlaceExpr<'hir> {
+    pub path: QPath<'hir>,
+    pub path_span: Span,
+    /// Projections applied from innermost (directly on `path`) to outermost.
+    pub projections: &'hir [PlaceExprKind],
+}
+
+#[derive(Debug, Clone, Copy, StableHash)]
+pub enum PlaceExprKind {
+    Field(Ident, Span),
+    Deref(Span),
+}
+
+#[derive(Debug, Clone, Copy, StableHash)]
 pub enum ExprKind<'hir> {
     /// Allow anonymous constants from an inline `const` block
     ConstBlock(ConstBlock),
@@ -2769,6 +2788,9 @@ pub enum ExprKind<'hir> {
 
     /// Field offset (`offset_of!`)
     OffsetOf(&'hir Ty<'hir>, &'hir [Ident]),
+
+    /// Raw place handle (`raw_handle!`)
+    RawHandle(&'hir PlaceExpr<'hir>),
 
     /// A struct or struct-like variant literal expression.
     ///
@@ -3074,7 +3096,7 @@ impl<'hir> TraitItem<'hir> {
 #[derive(Debug, Clone, Copy, StableHash)]
 pub enum TraitFn<'hir> {
     /// No default body in the trait, just a signature.
-    Required(&'hir [Option<Ident>]),
+    Required(&'hir [Param<'hir>]),
 
     /// Both signature and body are provided in the trait.
     Provided(BodyId),
@@ -4637,7 +4659,6 @@ pub enum TestBinderItem<'hir> {
 #[derive(Debug, Clone, Copy, StableHash)]
 pub struct TestBinderForall<'hir> {
     pub span: Span,
-    pub hir_id: HirId,
     pub generics: &'hir Generics<'hir>,
     pub body: &'hir TestBinderBody<'hir>,
     pub assert_on_exit: Option<&'hir TestBinderConstraint<'hir>>,
@@ -4646,7 +4667,6 @@ pub struct TestBinderForall<'hir> {
 #[derive(Debug, Clone, Copy, StableHash)]
 pub struct TestBinderExists<'hir> {
     pub span: Span,
-    pub hir_id: HirId,
     pub params: &'hir [GenericParam<'hir>],
     pub body: &'hir TestBinderBody<'hir>,
 }
@@ -4876,12 +4896,7 @@ impl ForeignItem<'_> {
 #[derive(Debug, Clone, Copy, StableHash)]
 pub enum ForeignItemKind<'hir> {
     /// A foreign function.
-    ///
-    /// All argument idents are actually always present (i.e. `Some`), but
-    /// `&[Option<Ident>]` is used because of code paths shared with `TraitFn`
-    /// and `FnPtrTy`. The sharing is due to all of these cases not allowing
-    /// arbitrary patterns for parameters.
-    Fn(FnSig<'hir>, &'hir [Option<Ident>], &'hir Generics<'hir>),
+    Fn(FnSig<'hir>, &'hir [Param<'hir>], &'hir Generics<'hir>),
     /// A foreign static item (`static ext: u8`).
     Static(&'hir Ty<'hir>, Mutability, Safety),
     /// A foreign type.
@@ -5084,8 +5099,6 @@ pub enum Node<'hir> {
     Infer(&'hir InferArg),
     WherePredicate(&'hir WherePredicate<'hir>),
     PreciseCapturingNonLifetimeArg(&'hir PreciseCapturingNonLifetimeArg),
-    TestBinderForall(&'hir TestBinderForall<'hir>),
-    TestBinderExists(&'hir TestBinderExists<'hir>),
     TestBinderBoundTypeConstraint(&'hir TestBinderBoundTypeConstraint<'hir>),
     // Created by query feeding
     Synthetic,
@@ -5144,8 +5157,6 @@ impl<'hir> Node<'hir> {
             | Node::NestedUseTree(_)
             | Node::Infer(..)
             | Node::WherePredicate(..)
-            | Node::TestBinderForall(..)
-            | Node::TestBinderExists(..)
             | Node::TestBinderBoundTypeConstraint(..)
             | Node::Synthetic
             | Node::Err(..) => None,
@@ -5328,7 +5339,10 @@ impl<'hir> Node<'hir> {
     pub fn path(self) -> Option<&'hir QPath<'hir>> {
         match self {
             Node::Ty(Ty { kind: TyKind::Path(path), .. })
-            | Node::Expr(Expr { kind: ExprKind::Path(path), .. })
+            | Node::Expr(Expr {
+                kind: ExprKind::Path(path) | ExprKind::RawHandle(PlaceExpr { path, .. }),
+                ..
+            })
             | Node::PatExpr(PatExpr { kind: PatExprKind::Path(path), .. }) => Some(path),
             _ => None,
         }
@@ -5394,6 +5408,8 @@ mod size_asserts {
     static_assert_size!(PatKind<'_>, 56);
     static_assert_size!(Path<'_>, 40);
     static_assert_size!(PathSegment<'_>, 48);
+    static_assert_size!(PlaceExpr<'_>, 48);
+    static_assert_size!(PlaceExprKind, 20);
     static_assert_size!(QPath<'_>, 24);
     static_assert_size!(Res, 12);
     static_assert_size!(Stmt<'_>, 32);

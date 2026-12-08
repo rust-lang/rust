@@ -1,11 +1,11 @@
 use core::result::Result;
 
-use rustc_abi::Endian;
+use rustc_abi::{Endian, Integer};
 use rustc_data_structures::fx::FxHashSet;
 
 use crate::spec::{
-    Arch, Cc, CfgAbi, Env, FloatAbi, LinkerFlavor, Lld, LlvmAbi, Os, RelocModel, RustcAbi, Target,
-    TargetKind,
+    Arch, Cc, CfgAbi, Env, FloatAbi, LinkerFlavor, Lld, LlvmAbi, Os, RelocModel, RustcAbi,
+    StdCrate, Target, TargetKind,
 };
 
 impl Target {
@@ -70,8 +70,14 @@ impl Target {
             check!(self.is_like_windows, "if `is_like_msvc` is set, `is_like_windows` must be set");
         }
         if self.os == Os::Emscripten {
-            check!(self.is_like_wasm, "the `emcscripten` os only makes sense on wasm-like targets");
+            check!(self.is_like_wasm, "the `emscripten` os only makes sense on wasm-like targets");
         }
+        check_matches!(
+            self.c_int,
+            Integer::I16 | Integer::I32,
+            "`c_int` must be 16 or 32 bits wide, not {}",
+            self.c_int.size().bits()
+        );
 
         // Check that default linker flavor is compatible with some other key properties.
         check_eq!(
@@ -430,7 +436,7 @@ impl Target {
                     self.cfg_abi,
                 )
             }
-            Arch::AArch64 => {
+            Arch::AArch64 | Arch::Arm64EC => {
                 check!(self.llvm_floatabi.is_none(), "`llvm_floatabi` is unused on aarch64");
                 // FIXME: Ensure that target_abi = "ilp32" correlates with actually using that ABI.
                 // Do any of the others need a similar check?
@@ -730,6 +736,47 @@ impl Target {
                         "target feature `{feat}` is incompatible with the ABI but gets enabled in target spec"
                     ));
                 }
+            }
+        }
+        // Check that linker relaxation is enabled on RISC-V targets for binary size and runtime performance improvements
+        if kind == TargetKind::Builtin && matches!(self.arch, Arch::RiscV32 | Arch::RiscV64) {
+            check!(
+                self.features.contains("+relax"),
+                "The `+relax` feature should be enabled for RISC-V targets"
+            );
+        }
+
+        // Checks for `metadata.standard_library_support`.
+        {
+            let check_std_crates = |std_crates: &[StdCrate]| -> Result<(), String> {
+                check_matches!(
+                    std_crates,
+                    [StdCrate::Core, StdCrate::Alloc, StdCrate::Std]
+                        | [StdCrate::Core, StdCrate::Alloc]
+                        | [StdCrate::Core]
+                        | [],
+                    "Invalid combination of supported standard library crates"
+                );
+                Ok(())
+            };
+
+            check_std_crates(self.metadata.standard_library_support.default.as_ref())?;
+            check_std_crates(self.metadata.standard_library_support.supported.as_ref())?;
+
+            check!(
+                self.metadata.standard_library_support.default
+                    <= self.metadata.standard_library_support.supported,
+                "`standard_library_support.default` can only be set to a value which is a subset of `supported`"
+            );
+
+            // Make sure `metadata.std` and `metadata.standard_library_support` are
+            // consistent as long as `metadata.std` isn't fully removed.
+            if let Some(std_metadata) = self.metadata.std {
+                check_eq!(
+                    std_metadata,
+                    self.metadata.standard_library_support.is_std_supported(),
+                    "metadata.standard_library_support and metadata.std are not consistent"
+                );
             }
         }
 

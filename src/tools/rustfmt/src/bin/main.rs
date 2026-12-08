@@ -29,8 +29,11 @@ const BUG_REPORT_URL: &str = "https://github.com/rust-lang/rustfmt/issues/new?la
 extern crate rustc_driver;
 extern crate rustc_session;
 
+// Override the C allocator in the same way that the `rustc` binary would do.
+rustc_driver::override_c_allocator_in_binary!();
+
 use rustc_session::EarlyDiagCtxt;
-use rustc_session::config::ErrorOutputType;
+use rustc_session::output::ErrorOutputType;
 
 fn main() -> ExitCode {
     rustc_driver::install_ice_hook(BUG_REPORT_URL, |_| ());

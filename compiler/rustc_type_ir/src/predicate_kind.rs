@@ -53,6 +53,16 @@ pub enum ClauseKind<I: Interner> {
         #[type_visitable(ignore)]
         I::Symbol,
     ),
+
+    /// You never have to deal with this. It's an implementation detail of how ParamEnvs are stored.
+    /// It represents a couple of very simple, super common clauses as a bitset, and gets interned
+    /// as one. This variant is created behind the scenes, when constructing a ParamEnv, but when
+    /// iterating over a `ParamEnv` these are flattened out and reified into their corresponding
+    /// real clauses.
+    ///
+    /// There's some complexity surrounding these clauses in `TypeFoldable` and `TypeVisitable`,
+    /// to make sure that there these bitsets are also properly reified.
+    CompressedTrait(ty::CompressedTraitClause<I>),
 }
 
 impl<I: Interner> Eq for ClauseKind<I> {}
@@ -100,9 +110,9 @@ pub enum PredicateKind<I: Interner> {
     /// be normalized in the current environment - this constrains `term` to be equal to
     /// the alias itself.
     ///
-    /// It is likely more useful to think of this as a function `normalizes_to(alias)`,
+    /// It is likely more useful to think of this as a function `select_assoc_candidate(alias)`,
     /// whose return value is written into `term`.
-    NormalizesTo(ty::NormalizesTo<I>),
+    SelectAssocCandidate(ty::SelectAssocCandidate<I>),
 }
 
 impl<I: Interner> Eq for PredicateKind<I> {}
@@ -123,6 +133,9 @@ impl<I: Interner> fmt::Debug for ClauseKind<I> {
             ClauseKind::UnstableFeature(feature_name) => {
                 write!(f, "UnstableFeature({feature_name:?})")
             }
+            ClauseKind::CompressedTrait(c) => {
+                write!(f, "CompressedTrait({c:?})")
+            }
         }
     }
 }
@@ -138,7 +151,7 @@ impl<I: Interner> fmt::Debug for PredicateKind<I> {
             }
             PredicateKind::ConstEquate(c1, c2) => write!(f, "ConstEquate({c1:?}, {c2:?})"),
             PredicateKind::Ambiguous => write!(f, "Ambiguous"),
-            PredicateKind::NormalizesTo(p) => p.fmt(f),
+            PredicateKind::SelectAssocCandidate(p) => p.fmt(f),
         }
     }
 }

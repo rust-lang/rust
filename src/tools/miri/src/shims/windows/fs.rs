@@ -1,4 +1,4 @@
-use std::io::SeekFrom;
+use std::io::{Seek, SeekFrom};
 use std::time::SystemTime;
 use std::{fs, io};
 
@@ -181,7 +181,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             // so we cannot even support anything else.
             // But for all other creation dispositions we'd have to do actual work, so reject those.
             throw_unsup_format!(
-                "CreateFileW: FILE_FLAG_OPEN_REPARSE_POINT is only supported if and only if CREATE_NEW is set"
+                "CreateFileW: FILE_FLAG_OPEN_REPARSE_POINT must be set if and only if CREATE_NEW is set"
             );
         }
         if attributes.contains(FileAttributes::BACKUP_SEMANTICS)
@@ -226,7 +226,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             let mut options = fs::OpenOptions::new();
             options.read(desired_read);
             options.write(desired_write);
-            let mut append = false;
             match creation_disposition {
                 CreateAlways | OpenAlways => {
                     // These two create the file if it is missing, but also succeed if it
@@ -237,6 +236,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     // file to not exist, we use `create_new` to fail if it does exist.
                     if !exists_already {
                         options.create_new(true);
+                        // Per `create_new` documentation:
+                        // The file must be opened with write or append access in order to create a new file.
+                        // https://doc.rust-lang.org/std/fs/struct.OpenOptions.html#method.create_new
+                        // So we open it for writing anyway, to make creating the file work. Write
+                        // accesses will still be rejected because `writable` is not set on the
+                        // `FileHandle`.
+                        options.write(true);
                     }
                     if creation_disposition == CreateAlways {
                         options.truncate(true);
@@ -244,13 +250,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 }
                 CreateNew => {
                     options.create_new(true);
-                    // Per `create_new` documentation:
-                    // The file must be opened with write or append access in order to create a new file.
-                    // https://doc.rust-lang.org/std/fs/struct.OpenOptions.html#method.create_new
-                    if !desired_write {
-                        options.append(true);
-                        append = true;
-                    }
+                    // See above for why we need to also request write access.
+                    options.write(true);
                 }
                 OpenExisting => {
                     if !desired_read && !desired_write {
@@ -291,7 +292,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     }
                     return interp_ok(Handle::Invalid);
                 }
-                Ok(Either::Right(dir)) => {
+                Ok((Either::Right(dir), _file_type)) => {
                     // BACKUP_SEMANTICS is how Windows calls the act of opening a directory handle.
                     if !attributes.contains(FileAttributes::BACKUP_SEMANTICS) {
                         ecx.set_last_error(IoError::WindowsError("ERROR_ACCESS_DENIED"))?;
@@ -307,7 +308,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     };
                     interp_ok(Handle::File(fd_num))
                 }
-                Ok(Either::Left(file)) => {
+                Ok((Either::Left(file), file_type)) => {
                     // CreateAlways | OpenAlways update the status code even on success.
                     if matches!(creation_disposition, CreateAlways | OpenAlways) && exists_already {
                         ecx.set_last_error(IoError::WindowsError("ERROR_ALREADY_EXISTS"))?;
@@ -315,9 +316,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
                     let Some(fd_num) = ecx.machine.fds.insert_new(FileHandle {
                         file,
+                        file_type,
                         writable: desired_write,
                         readable: desired_read,
-                        append,
+                        append: false,
                     }) else {
                         throw_unsup_format!("we ran out of FD numbers")
                     };
@@ -447,6 +449,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             // "length" (called "EOF position") and "capacity" (called "allocation size").
             // Growing the allocation size is largely a performance hint which we can
             // ignore -- it can also be directly queried, but we currently do not support that.
+            // (Linux has something equivalent, `fallocate` with `FALLOC_FL_KEEP_SIZE`, but std does
+            // not expose it so we cannot easily use it.)
             // So we only need to do something if this operation shrinks the allocation size
             // so far that it affects the EOF position.
             let place =
@@ -456,8 +460,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 .to_i64()?
                 .try_into()
                 .unwrap();
-            let old_len = match file.file.metadata() {
-                Ok(m) => m.len(),
+            let old_len = match (&file.file).stream_len() {
+                Ok(l) => l,
                 Err(e) => {
                     ecx.set_last_error(e)?;
                     return interp_ok(ecx.eval_windows("c", "FALSE"));
@@ -655,9 +659,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                             ecx.write_int(0, &dest)
                         }
                         Err(e) => {
-                            ecx.write_int(0, &io_status_info)?;
+                            // Native testing indicates that `io_status_block` is not written here.
                             let status = e.into_ntstatus();
-                            ecx.write_int(status, &io_status)?;
                             ecx.write_int(status, &dest)
                         }
                 }}
@@ -755,9 +758,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                             ecx.write_int(0, &dest)
                         }
                         Err(e) => {
-                            ecx.write_int(0, &io_status_info)?;
+                            // Native testing indicates that `io_status_block` is not written here.
                             let status = e.into_ntstatus();
-                            ecx.write_int(status, &io_status)?;
                             ecx.write_int(status, &dest)
                         }
                 }}

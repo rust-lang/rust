@@ -1,12 +1,13 @@
 use std::borrow::Cow;
 
 use rustc_ast::{AttrStyle, Safety};
-use rustc_attr_ir::target::{AssocCtxt, MethodKind, Target};
-use rustc_attr_ir::{AttrItem, Attribute, AttributeKind};
+use rustc_attr_ir::target::{MethodKind, Target};
+use rustc_attr_ir::{AttrItem, Attribute};
 use rustc_errors::{DiagArgValue, MultiSpan, StashKey};
 use rustc_feature::Features;
 use rustc_lint_defs::builtin::{
-    INVALID_DOC_ATTRIBUTES, MISPLACED_DIAGNOSTIC_ATTRIBUTES, UNUSED_ATTRIBUTES, USELESS_DEPRECATED,
+    INVALID_DOC_ATTRIBUTES, MISPLACED_DIAGNOSTIC_ATTRIBUTES, UNUSED_ATTRIBUTES,
+    UNUSED_DOC_COMMENTS, USELESS_DEPRECATED,
 };
 use rustc_span::{BytePos, FileName, RemapPathScopeComponents, Span, Symbol, sym};
 
@@ -21,13 +22,13 @@ use crate::{AttributeParser, ShouldEmit};
 #[derive(Debug)]
 pub(crate) enum AllowedTargets<'a> {
     AllowList(&'a [Policy]),
-    AllowListWarnRest(&'a [Policy]),
     /// This is useful for argument-dependent target checking.
     /// If debug assertions are enabled,
     /// this emits a delayed bug if the `cx.check_target(...)` method is not called during attribute parsing.
     ManuallyChecked,
 }
 
+#[derive(Eq, PartialEq, Copy, Clone)]
 pub(crate) enum AllowedResult {
     Allowed,
     Warn,
@@ -48,30 +49,19 @@ impl AllowedTargets<'_> {
                     AllowedResult::Error
                 }
             }
-            AllowedTargets::AllowListWarnRest(list) => {
-                if list.contains(&Policy::Allow(target))
-                    || list.contains(&Policy::AllowSilent(target))
-                {
-                    AllowedResult::Allowed
-                } else if list.contains(&Policy::Error(target)) {
-                    AllowedResult::Error
-                } else {
-                    AllowedResult::Warn
-                }
-            }
             AllowedTargets::ManuallyChecked => unreachable!(),
         }
     }
 
     pub(crate) fn allowed_targets(&self) -> Vec<Target> {
         match self {
-            AllowedTargets::AllowList(list) | AllowedTargets::AllowListWarnRest(list) => list,
+            AllowedTargets::AllowList(list) => list,
             AllowedTargets::ManuallyChecked => unreachable!(),
         }
         .iter()
         .filter_map(|target| match target {
             Policy::Allow(target) => Some(*target),
-            Policy::AllowSilent(_) | Policy::Warn(_) | Policy::Error(_) => None,
+            Policy::AllowSilent(_) | Policy::Warn(_) => None,
         })
         .collect()
     }
@@ -88,8 +78,6 @@ pub(crate) enum Policy {
     /// Emits a FCW on this target.
     /// This is useful if the target was previously allowed but should not be.
     Warn(Target),
-    /// Emits an error on this target.
-    Error(Target),
 }
 
 impl<'sess> AttributeParser<'sess> {
@@ -98,7 +86,7 @@ impl<'sess> AttributeParser<'sess> {
         attribute_args: &str,
         cx: &mut AcceptContext<'_, 'sess>,
     ) {
-        if matches!(cx.should_emit, ShouldEmit::Nothing) {
+        if matches!(cx.should_emit, ShouldEmit::Nothing { .. }) {
             return;
         }
 
@@ -113,7 +101,7 @@ impl<'sess> AttributeParser<'sess> {
 
         // For crate-level attributes we emit a specific set of lints to warn
         // people about accidentally not using them on the crate.
-        if let AllowedTargets::AllowList(policies) | AllowedTargets::AllowListWarnRest(policies) = allowed_targets
+        if let AllowedTargets::AllowList(policies)  = allowed_targets
             // If only crate is `Allow`
             && policies.iter().filter(|p| matches!(p, Allow(_))).all(|p| *p == Allow(Target::Crate))
         {
@@ -167,6 +155,12 @@ impl<'sess> AttributeParser<'sess> {
             on_macro_call: matches!(cx.target, Target::MacroCall),
         };
 
+        if is_diagnostic_attr {
+            let lint = MISPLACED_DIAGNOSTIC_ATTRIBUTES;
+            let attr_span = cx.attr_span;
+            cx.emit_lint(lint, diag, attr_span);
+            return;
+        }
         match result {
             AllowedResult::Allowed => unreachable!("Should have early returned above"),
             AllowedResult::Warn => {
@@ -181,8 +175,8 @@ impl<'sess> AttributeParser<'sess> {
                     .contains(&cx.target)
                 {
                     USELESS_DEPRECATED
-                } else if is_diagnostic_attr {
-                    MISPLACED_DIAGNOSTIC_ATTRIBUTES
+                } else if cx.attr_path.segments[0] == sym::doc && attribute_args == "" {
+                    UNUSED_DOC_COMMENTS //FIXME this is strange...
                 } else {
                     UNUSED_ATTRIBUTES
                 };
@@ -371,12 +365,11 @@ impl<'sess> AttributeParser<'sess> {
             .into_iter()
             .filter_map(|attr| {
                 match attr {
-                    Attribute::Parsed(AttributeKind::DocComment { span, .. }) => Some(*span),
-                    // FIXME: We shouldn't need to special-case `doc`!
-                    Attribute::Parsed(AttributeKind::Doc(attr)) => Some(attr.first_span),
                     // Checked during attribute parsing target checking
                     Attribute::Parsed(_) => None,
-                    Attribute::Tool(attr) | Attribute::DeriveHelper(attr) => Some(attr.span),
+                    Attribute::Tool { item: attr, .. } | Attribute::DeriveHelper(attr) => {
+                        Some(attr.span)
+                    }
                 }
             })
             .collect::<Vec<_>>();
@@ -506,64 +499,3 @@ impl<'f, 'sess> AcceptContext<'f, 'sess> {
         }
     }
 }
-
-/// This is the list of all targets to which a attribute can be applied
-/// This is used for:
-/// - `rustc_dummy`, which can be applied to all targets
-/// - Attributes that are not parted to the new target system yet can use this list as a placeholder
-pub(crate) const ALL_TARGETS: &[Policy] = {
-    use Policy::Allow;
-    &[
-        Allow(Target::ExternCrate),
-        Allow(Target::Use),
-        Allow(Target::Static),
-        Allow(Target::Const),
-        Allow(Target::Fn),
-        Allow(Target::Closure),
-        Allow(Target::Mod),
-        Allow(Target::ForeignMod),
-        Allow(Target::GlobalAsm),
-        Allow(Target::TyAlias),
-        Allow(Target::Enum),
-        Allow(Target::Variant),
-        Allow(Target::Struct),
-        Allow(Target::Field),
-        Allow(Target::Union),
-        Allow(Target::Trait),
-        Allow(Target::TraitAlias),
-        Allow(Target::Impl { of_trait: false }),
-        Allow(Target::Impl { of_trait: true }),
-        Allow(Target::Expression),
-        Allow(Target::Statement),
-        Allow(Target::Arm),
-        Allow(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-        Allow(Target::AssocConst(AssocCtxt::Trait)),
-        Allow(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-        Allow(Target::Method(MethodKind::Inherent)),
-        Allow(Target::Method(MethodKind::Trait { body: false })),
-        Allow(Target::Method(MethodKind::Trait { body: true })),
-        Allow(Target::Method(MethodKind::TraitImpl)),
-        Allow(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
-        Allow(Target::AssocTy(AssocCtxt::Trait)),
-        Allow(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
-        Allow(Target::ForeignFn),
-        Allow(Target::ForeignStatic),
-        Allow(Target::ForeignTy),
-        Allow(Target::MacroDef),
-        Allow(Target::Param),
-        Allow(Target::PatField),
-        Allow(Target::ExprField),
-        Allow(Target::WherePredicate),
-        Allow(Target::MacroCall),
-        Allow(Target::Crate),
-        Allow(Target::Delegation { mac: false }),
-        Allow(Target::Delegation { mac: true }),
-        Allow(Target::ConstParam),
-        Allow(Target::LifetimeParam),
-        Allow(Target::TypeParam),
-        Allow(Target::Loop),
-        Allow(Target::ForLoop),
-        Allow(Target::While),
-        Allow(Target::Break),
-    ]
-};

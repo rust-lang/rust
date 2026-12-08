@@ -1490,6 +1490,7 @@ supported_targets! {
     ("i686-win7-windows-gnu", i686_win7_windows_gnu),
 
     ("aarch64-pc-windows-gnullvm", aarch64_pc_windows_gnullvm),
+    ("arm64ec-pc-windows-gnullvm", arm64ec_pc_windows_gnullvm),
     ("i686-pc-windows-gnullvm", i686_pc_windows_gnullvm),
     ("x86_64-pc-windows-gnullvm", x86_64_pc_windows_gnullvm),
 
@@ -1514,6 +1515,7 @@ supported_targets! {
     ("wasm32-wasip3", wasm32_wasip3),
     ("wasm32-wasip1-threads", wasm32_wasip1_threads),
     ("wasm32-wali-linux-musl", wasm32_wali_linux_musl),
+    ("wasm64-unknown-emscripten", wasm64_unknown_emscripten),
     ("wasm64-unknown-unknown", wasm64_unknown_unknown),
 
     ("thumbv6m-none-eabi", thumbv6m_none_eabi),
@@ -1649,6 +1651,7 @@ supported_targets! {
     ("armv7-unknown-linux-uclibceabihf", armv7_unknown_linux_uclibceabihf),
 
     ("x86_64-unknown-none", x86_64_unknown_none),
+    ("i686-unknown-none", i686_unknown_none),
 
     ("aarch64-unknown-teeos", aarch64_unknown_teeos),
 
@@ -1699,9 +1702,18 @@ supported_targets! {
     ("i686-oe-linux-gnu", i686_oe_linux_gnu),
     ("riscv64-oe-linux-gnu", riscv64_oe_linux_gnu),
     ("x86_64-oe-linux-gnu", x86_64_oe_linux_gnu),
+    ("powerpc64-oe-linux-gnu", powerpc64_oe_linux_gnu),
+    ("powerpc64le-oe-linux-gnu", powerpc64le_oe_linux_gnu),
+
+    ("aarch64-vega-linux-gnu", aarch64_vega_linux_gnu),
+    ("armv7-vega-linux-gnueabihf", armv7_vega_linux_gnueabihf),
+    ("x86_64-vega-linux-gnu", x86_64_vega_linux_gnu),
 
     ("aarch64-unknown-hyperlight", aarch64_unknown_hyperlight),
     ("x86_64-unknown-hyperlight", x86_64_unknown_hyperlight),
+
+    ("aarch64-unknown-serenity", aarch64_unknown_serenity),
+    ("x86_64-unknown-serenity", x86_64_unknown_serenity),
 }
 
 /// Cow-Vec-Str: Cow<'static, [Cow<'static, str>]>
@@ -1879,6 +1891,7 @@ crate::target_spec_enum! {
         Qurt = "qurt",
         Redox = "redox",
         Rtems = "rtems",
+        Serenity = "serenity",
         Solaris = "solaris",
         SolidAsp3 = "solid_asp3",
         TeeOs = "teeos",
@@ -2043,6 +2056,57 @@ pub struct TargetMetadata {
     /// Whether a target has the `std` library. This is usually true for targets running
     /// on an operating system.
     pub std: Option<bool>,
+    /// Determine which standard library crates are supported for a target. See [StdSupport] for
+    /// more details.
+    pub standard_library_support: StdSupport,
+}
+
+/// Information about standard library support. Was introduced in RFC 3874 (`build-std=always`).
+#[derive(PartialEq, Clone, Debug, schemars::JsonSchema, serde_derive::Deserialize)]
+pub struct StdSupport {
+    /// The standard library crates that can be built for this target
+    /// on a stable toolchain.
+    pub supported: StaticCow<[StdCrate]>,
+    /// The standard library crates that are built by default on this target.
+    ///
+    /// Cannot exceed `supported` level.
+    pub default: StaticCow<[StdCrate]>,
+}
+
+crate::target_spec_enum! {
+    /// An enum representing possible values for the fields of [`StdSupport`].
+    pub enum StdCrate {
+        Core = "core",
+        Alloc = "alloc",
+        Std = "std",
+    }
+
+    parse_error_type = "standard library support";
+}
+
+impl Default for StdSupport {
+    fn default() -> StdSupport {
+        StdSupport::empty()
+    }
+}
+
+impl StdSupport {
+    pub fn from_crate(krate: StdCrate) -> StdSupport {
+        let crates: &[_] = match krate {
+            StdCrate::Std => &[StdCrate::Core, StdCrate::Alloc, StdCrate::Std],
+            StdCrate::Core => &[StdCrate::Core, StdCrate::Alloc],
+            StdCrate::Alloc => &[StdCrate::Core],
+        };
+        StdSupport { supported: StaticCow::Borrowed(crates), default: StaticCow::Borrowed(crates) }
+    }
+
+    pub fn empty() -> StdSupport {
+        StdSupport { supported: StaticCow::Borrowed(&[]), default: StaticCow::Borrowed(&[]) }
+    }
+
+    pub fn is_std_supported(&self) -> bool {
+        matches!(self.supported.as_ref(), [StdCrate::Core, StdCrate::Alloc, StdCrate::Std])
+    }
 }
 
 impl Target {
@@ -2069,10 +2133,11 @@ impl Target {
             });
         }
 
-        dl.c_enum_min_size = Integer::from_size(Size::from_bits(
-            self.c_enum_min_bits.unwrap_or(self.c_int_width as _),
-        ))
-        .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?;
+        dl.c_enum_min_size = match self.c_enum_min_bits {
+            Some(bits) => Integer::from_size(Size::from_bits(bits))
+                .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?,
+            None => self.c_int,
+        };
 
         Ok(dl)
     }
@@ -2180,8 +2245,9 @@ type StaticCow<T> = Cow<'static, T>;
 
 /// Optional aspects of a target specification.
 ///
-/// This has an implementation of `Default`, see each field for what the default is. In general,
-/// these try to take "minimal defaults" that don't assume anything about the runtime they run in.
+/// This type uses default fields. In general, these try to take "minimal defaults"
+/// that don't assume anything about the runtime they run in. However these defaults
+/// are incomplete, and if used for compilation, will certainly not work.
 ///
 /// `TargetOptions` as a separate structure is mostly an implementation detail of `Target`
 /// construction, all its fields logically belong to `Target` and available from `Target`
@@ -2190,16 +2256,16 @@ type StaticCow<T> = Cow<'static, T>;
 #[rustc_lint_opt_ty]
 pub struct TargetOptions {
     /// Used as the `target_endian` `cfg` variable. Defaults to little endian.
-    pub endian: Endian,
-    /// Width of c_int type. Defaults to "32".
-    pub c_int_width: u16,
+    pub endian: Endian = Endian::Little,
+    /// The integer type of `c_int`. Defaults to `Integer::I32`.
+    pub c_int: Integer = Integer::I32,
     /// OS name to use for conditional compilation (`target_os`). Defaults to [`Os::None`].
     /// [`Os::None`] implies a bare metal target without `std` library.
     /// A couple of targets having `std` also use [`Os::Unknown`] as their `os` value,
     /// but they are exceptions.
-    pub os: Os,
+    pub os: Os = Os::None,
     /// Environment name to use for conditional compilation (`target_env`). Defaults to [`Env::Unspecified`].
-    pub env: Env,
+    pub env: Env = Env::Unspecified,
     /// ABI name to distinguish multiple ABIs on the same OS and architecture. For instance,
     /// `"eabi"` or `"eabihf"`. Defaults to [`CfgAbi::Unspecified`].
     /// The only purpose of this field is to control `cfg(target_abi)`. This does not control the
@@ -2211,80 +2277,84 @@ pub struct TargetOptions {
     /// correct. In the rest of the compiler, do not check this field if what you actually need to
     /// know about is the calling convention. Most targets have an open-ended set of values for this
     /// field.
-    pub cfg_abi: CfgAbi,
+    pub cfg_abi: CfgAbi = CfgAbi::Unspecified,
     /// Vendor name to use for conditional compilation (`target_vendor`). Defaults to "unknown".
     #[rustc_lint_opt_deny_field_access(
         "use `Target::is_like_*` instead of this field; see https://github.com/rust-lang/rust/issues/100343 for rationale"
     )]
-    vendor: StaticCow<str>,
+    vendor: StaticCow<str> = Cow::Borrowed("unknown"),
 
     /// Linker to invoke
-    pub linker: Option<StaticCow<str>>,
+    pub linker: Option<StaticCow<str>> = match option_env!("CFG_DEFAULT_LINKER") {
+        None => None,
+        Some(s) => Some(Cow::Borrowed(s)),
+    },
     /// Default linker flavor used if `-C linker-flavor` or `-C linker` are not passed
     /// on the command line. Defaults to `LinkerFlavor::Gnu(Cc::Yes, Lld::No)`.
-    pub linker_flavor: LinkerFlavor,
-    linker_flavor_json: LinkerFlavorCli,
-    lld_flavor_json: LldFlavor,
-    linker_is_gnu_json: bool,
+    pub linker_flavor: LinkerFlavor = LinkerFlavor::Gnu(Cc::Yes, Lld::No),
+    linker_flavor_json: LinkerFlavorCli = LinkerFlavorCli::Gcc,
+    lld_flavor_json: LldFlavor = LldFlavor::Ld,
+    linker_is_gnu_json: bool = true,
 
     /// Objects to link before and after all other object code.
-    pub pre_link_objects: CrtObjects,
-    pub post_link_objects: CrtObjects,
+    pub pre_link_objects: CrtObjects = CrtObjects::new(),
+    pub post_link_objects: CrtObjects = CrtObjects::new(),
     /// Same as `(pre|post)_link_objects`, but when self-contained linking mode is enabled.
-    pub pre_link_objects_self_contained: CrtObjects,
-    pub post_link_objects_self_contained: CrtObjects,
+    pub pre_link_objects_self_contained: CrtObjects = CrtObjects::new(),
+    pub post_link_objects_self_contained: CrtObjects = CrtObjects::new(),
     /// Behavior for the self-contained linking mode: inferred for some targets, or explicitly
     /// enabled (in bulk, or with individual components).
-    pub link_self_contained: LinkSelfContainedDefault,
+    pub link_self_contained: LinkSelfContainedDefault = LinkSelfContainedDefault::False,
+
 
     /// Linker arguments that are passed *before* any user-defined libraries.
-    pub pre_link_args: LinkArgs,
-    pre_link_args_json: LinkArgsCli,
+    pub pre_link_args: LinkArgs = LinkArgs::new(),
+    pre_link_args_json: LinkArgsCli = LinkArgsCli::new(),
     /// Linker arguments that are unconditionally passed after any
     /// user-defined but before post-link objects. Standard platform
     /// libraries that should be always be linked to, usually go here.
-    pub late_link_args: LinkArgs,
-    late_link_args_json: LinkArgsCli,
+    pub late_link_args: LinkArgs = LinkArgs::new(),
+    late_link_args_json: LinkArgsCli = LinkArgsCli::new(),
     /// Linker arguments used in addition to `late_link_args` if at least one
     /// Rust dependency is dynamically linked.
-    pub late_link_args_dynamic: LinkArgs,
-    late_link_args_dynamic_json: LinkArgsCli,
+    pub late_link_args_dynamic: LinkArgs = LinkArgs::new(),
+    late_link_args_dynamic_json: LinkArgsCli = LinkArgsCli::new(),
     /// Linker arguments used in addition to `late_link_args` if all Rust
     /// dependencies are statically linked.
-    pub late_link_args_static: LinkArgs,
-    late_link_args_static_json: LinkArgsCli,
+    pub late_link_args_static: LinkArgs = LinkArgs::new(),
+    late_link_args_static_json: LinkArgsCli = LinkArgsCli::new(),
     /// Linker arguments that are unconditionally passed *after* any
     /// user-defined libraries.
-    pub post_link_args: LinkArgs,
-    post_link_args_json: LinkArgsCli,
+    pub post_link_args: LinkArgs = LinkArgs::new(),
+    post_link_args_json: LinkArgsCli = LinkArgsCli::new(),
 
     /// Optional link script applied to `dylib` and `executable` crate types.
     /// This is a string containing the script, not a path. Can only be applied
     /// to linkers where linker flavor matches `LinkerFlavor::Gnu(..)`.
-    pub link_script: Option<StaticCow<str>>,
+    pub link_script: Option<StaticCow<str>> = None,
     /// Environment variables to be set for the linker invocation.
-    pub link_env: StaticCow<[(StaticCow<str>, StaticCow<str>)]>,
+    pub link_env: StaticCow<[(StaticCow<str>, StaticCow<str>)]> = cvs![],
     /// Environment variables to be removed for the linker invocation.
-    pub link_env_remove: StaticCow<[StaticCow<str>]>,
+    pub link_env_remove: StaticCow<[StaticCow<str>]> = cvs![],
 
     /// Extra arguments to pass to the external assembler (when used)
-    pub asm_args: StaticCow<[StaticCow<str>]>,
+    pub asm_args: StaticCow<[StaticCow<str>]> = cvs![],
 
     /// Default CPU to pass to LLVM. Corresponds to `llc -mcpu=$cpu`. Must be a name the backend
     /// accepts. Defaults to "generic" (which some backends won't accept).
-    pub cpu: StaticCow<str>,
+    pub cpu: StaticCow<str> = Cow::Borrowed("generic"),
     /// Whether a cpu needs to be explicitly set via `-Ctarget-cpu` for codegen to run. (Even if
     /// true, `cpu` is still consulted on non-codegen paths such as cfg/feature computation.)
     /// Defaults to false.
-    pub need_explicit_cpu: bool,
+    pub need_explicit_cpu: bool = false,
     /// Whether `-Ctarget-cpu` is treated as a target modifier. If this is set
     /// all crates that are linked together must have been compiled with the
     /// same target-cpu. Defaults to false.
-    pub requires_consistent_cpu: bool,
+    pub requires_consistent_cpu: bool = false,
     /// A list of CPUs that are provided by LLVM but are considered unsupported by Rust.
     /// These CPUs are omitted from `--print target-cpus` output and will cause an error
     /// if used with `-Ctarget-cpu`.
-    pub unsupported_cpus: StaticCow<[StaticCow<str>]>,
+    pub unsupported_cpus: StaticCow<[StaticCow<str>]> = cvs![],
     /// Default (Rust) target features to enable for this target. These features
     /// overwrite `-Ctarget-cpu` but can be overwritten with `-Ctarget-features`.
     /// Corresponds to `llc -mattr=$llvm_features` where `$llvm_features` is the
@@ -2293,64 +2363,64 @@ pub struct TargetOptions {
     /// Generally it is a bad idea to use negative target features because they often interact very
     /// poorly with how `-Ctarget-cpu` works. Instead, try to use a lower "base CPU" and enable the
     /// features you want to use.
-    pub features: StaticCow<str>,
+    pub features: StaticCow<str> = Cow::Borrowed(""),
     /// Direct or use GOT indirect to reference external data symbols
-    pub direct_access_external_data: Option<bool>,
+    pub direct_access_external_data: Option<bool> = None,
     /// Whether dynamic linking is available on this target. Defaults to false.
-    pub dynamic_linking: bool,
+    pub dynamic_linking: bool = false,
     /// Whether dynamic linking can export TLS globals. Defaults to true.
-    pub dll_tls_export: bool,
+    pub dll_tls_export: bool = true,
     /// If dynamic linking is available, whether only cdylibs are supported.
-    pub only_cdylib: bool,
+    pub only_cdylib: bool = false,
     /// Whether executables are available on this target. Defaults to true.
-    pub executables: bool,
+    pub executables: bool = true,
     /// Relocation model to use in object file. Corresponds to `llc
     /// -relocation-model=$relocation_model`. Defaults to `Pic`.
-    pub relocation_model: RelocModel,
+    pub relocation_model: RelocModel = RelocModel::Pic,
     /// Code model to use. Corresponds to `llc -code-model=$code_model`.
     /// Defaults to `None` which means "inherited from the base LLVM target".
-    pub code_model: Option<CodeModel>,
+    pub code_model: Option<CodeModel> = None,
     /// TLS model to use. Options are "global-dynamic" (default), "local-dynamic", "initial-exec"
     /// and "local-exec". This is similar to the -ftls-model option in GCC/Clang.
-    pub tls_model: TlsModel,
+    pub tls_model: TlsModel = TlsModel::GeneralDynamic,
     /// Do not emit code that uses the "red zone", if the ABI has one. Defaults to false.
-    pub disable_redzone: bool,
+    pub disable_redzone: bool = false,
     /// Frame pointer mode for this target. Defaults to `MayOmit`.
-    pub frame_pointer: FramePointer,
+    pub frame_pointer: FramePointer = FramePointer::MayOmit,
     /// Emit each function in its own section. Defaults to true.
-    pub function_sections: bool,
+    pub function_sections: bool = true,
     /// String to prepend to the name of every dynamic library. Defaults to "lib".
-    pub dll_prefix: StaticCow<str>,
+    pub dll_prefix: StaticCow<str> = Cow::Borrowed("lib"),
     /// String to append to the name of every dynamic library. Defaults to ".so".
-    pub dll_suffix: StaticCow<str>,
+    pub dll_suffix: StaticCow<str> = Cow::Borrowed(".so"),
     /// String to append to the name of every executable.
-    pub exe_suffix: StaticCow<str>,
+    pub exe_suffix: StaticCow<str> = Cow::Borrowed(""),
     /// String to prepend to the name of every static library. Defaults to "lib".
-    pub staticlib_prefix: StaticCow<str>,
+    pub staticlib_prefix: StaticCow<str> = Cow::Borrowed("lib"),
     /// String to append to the name of every static library. Defaults to ".a".
-    pub staticlib_suffix: StaticCow<str>,
+    pub staticlib_suffix: StaticCow<str> = Cow::Borrowed(".a"),
     /// Values of the `target_family` cfg set for this target.
     ///
     /// Common options are: "unix", "windows". Defaults to no families.
     ///
     /// See <https://doc.rust-lang.org/reference/conditional-compilation.html#target_family>.
-    pub families: StaticCow<[StaticCow<str>]>,
+    pub families: StaticCow<[StaticCow<str>]> = cvs![],
     /// Whether the target toolchain's ABI supports returning small structs as an integer.
-    pub abi_return_struct_as_int: bool,
+    pub abi_return_struct_as_int: bool = false,
     /// Whether the target toolchain is like AIX's. Linker options on AIX are special and it uses
     /// XCOFF as binary format. Defaults to false.
-    pub is_like_aix: bool,
+    pub is_like_aix: bool = false,
     /// Whether the target toolchain is like macOS's. Only useful for compiling against iOS/macOS,
     /// in particular running dsymutil and some other stuff like `-dead_strip`. Defaults to false.
     /// Also indicates whether to use Apple-specific ABI changes, such as extending function
     /// parameters to 32-bits.
-    pub is_like_darwin: bool,
+    pub is_like_darwin: bool = false,
     /// Whether the target is a GPU (e.g. NVIDIA, AMD, Intel).
-    pub is_like_gpu: bool,
+    pub is_like_gpu: bool = false,
     /// Whether the target toolchain is like Solaris's.
     /// Only useful for compiling against Illumos/Solaris,
     /// as they have a different set of linker flags. Defaults to false.
-    pub is_like_solaris: bool,
+    pub is_like_solaris: bool = false,
     /// Whether the target is like Windows.
     /// This is a combination of several more specific properties represented as a single flag:
     ///   - The target uses a Windows ABI,
@@ -2358,7 +2428,7 @@ pub struct TargetOptions {
     ///   - uses Windows-style dllexport/dllimport for shared libraries,
     ///   - uses import libraries and .def files for symbol exports,
     ///   - executables support setting a subsystem.
-    pub is_like_windows: bool,
+    pub is_like_windows: bool = false,
     /// Whether the target is like MSVC.
     /// This is a combination of several more specific properties represented as a single flag:
     ///   - The target has all the properties from `is_like_windows`
@@ -2368,90 +2438,90 @@ pub struct TargetOptions {
     ///   - uses CodeView/PDB for debuginfo and natvis for its visualization,
     ///   - uses SEH-based unwinding,
     ///   - supports control flow guard mechanism.
-    pub is_like_msvc: bool,
+    pub is_like_msvc: bool = false,
     /// Whether a target toolchain is like WASM.
-    pub is_like_wasm: bool,
+    pub is_like_wasm: bool = false,
     /// Whether a target toolchain is like Android, implying a Linux kernel and a Bionic libc
-    pub is_like_android: bool,
+    pub is_like_android: bool = false,
     /// Whether a target toolchain is like VEXos, the operating system used by the VEX Robotics V5 Brain.
-    pub is_like_vexos: bool,
+    pub is_like_vexos: bool = false,
     /// Target's binary file format. Defaults to BinaryFormat::Elf
-    pub binary_format: BinaryFormat,
+    pub binary_format: BinaryFormat = BinaryFormat::Elf,
     /// Default supported version of DWARF on this platform.
     /// Useful because some platforms (osx, bsd) only want up to DWARF2.
-    pub default_dwarf_version: u32,
+    pub default_dwarf_version: u32 = 4,
     /// Whether the linker support rpaths or not. Defaults to false.
-    pub has_rpath: bool,
+    pub has_rpath: bool = false,
     /// Whether to disable linking to the default libraries, typically corresponds
     /// to `-nodefaultlibs`. Defaults to true.
-    pub no_default_libraries: bool,
+    pub no_default_libraries: bool = true,
     /// Dynamically linked executables can be compiled as position independent
     /// if the default relocation model of position independent code is not
     /// changed. This is a requirement to take advantage of ASLR, as otherwise
     /// the functions in the executable are not randomized and can be used
     /// during an exploit of a vulnerability in any code.
-    pub position_independent_executables: bool,
+    pub position_independent_executables: bool = false,
     /// Executables that are both statically linked and position-independent are supported.
-    pub static_position_independent_executables: bool,
+    pub static_position_independent_executables: bool = false,
     /// Determines if the target always requires using the PLT for indirect
     /// library calls or not. This controls the default value of the `-Z plt` flag.
-    pub plt_by_default: bool,
+    pub plt_by_default: bool = true ,
     /// Either partial, full, or off. Full RELRO makes the dynamic linker
     /// resolve all symbols at startup and marks the GOT read-only before
     /// starting the program, preventing overwriting the GOT.
-    pub relro_level: RelroLevel,
+    pub relro_level: RelroLevel = RelroLevel::None,
     /// Format that archives should be emitted in. This affects whether we use
     /// LLVM to assemble an archive or fall back to the system linker, and
     /// currently only "gnu" is used to fall into LLVM. Unknown strings cause
     /// the system linker to be used.
-    pub archive_format: StaticCow<str>,
+    pub archive_format: StaticCow<str> = Cow::Borrowed("gnu"),
     /// Is asm!() allowed? Defaults to true.
-    pub allow_asm: bool,
+    pub allow_asm: bool = true,
     /// Static initializers must be acyclic.
     /// Defaults to false
-    pub static_initializer_must_be_acyclic: bool,
+    pub static_initializer_must_be_acyclic: bool = false,
     /// Whether the runtime startup code requires the `main` function be passed
     /// `argc` and `argv` values.
-    pub main_needs_argc_argv: bool,
+    pub main_needs_argc_argv: bool = true,
 
     /// Flag indicating whether #[thread_local] is available for this target.
-    pub has_thread_local: bool,
+    pub has_thread_local: bool = false,
     /// This is mainly for easy compatibility with emscripten.
     /// If we give emcc .o files that are actually .bc files it
     /// will 'just work'.
-    pub obj_is_bitcode: bool,
+    pub obj_is_bitcode: bool = false,
 
     /// Don't use this field; instead use the `.min_atomic_width()` method.
-    pub min_atomic_width: Option<u64>,
+    pub(crate) min_atomic_width: Option<u64> = None,
 
     /// Don't use this field; instead use the `.max_atomic_width()` method.
-    pub max_atomic_width: Option<u64>,
+    pub(crate) max_atomic_width: Option<u64> = None,
 
     /// Don't use this field; instead use the `.min_atomic_width()` and
     /// `max_atomic_width()` methods.
-    pub per_cpu_atomic_widths: BTreeMap<StaticCow<str>, (u64, u64)>,
+    pub per_cpu_atomic_widths: BTreeMap<StaticCow<str>, (u64, u64)> = BTreeMap::new(),
 
     /// Whether the target supports atomic CAS operations natively
-    pub atomic_cas: bool,
+    pub atomic_cas: bool = true,
 
     /// Panic strategy: "unwind" or "abort"
-    pub panic_strategy: PanicStrategy,
+    pub panic_strategy: PanicStrategy = PanicStrategy::Unwind,
 
     /// Whether or not linking dylibs to a static CRT is allowed.
-    pub crt_static_allows_dylibs: bool,
+    pub crt_static_allows_dylibs: bool = false,
     /// Whether or not the CRT is statically linked by default.
-    pub crt_static_default: bool,
+    pub crt_static_default: bool = false,
     /// Whether or not crt-static is respected by the compiler (or is a no-op).
-    pub crt_static_respected: bool,
+    pub crt_static_respected: bool = false,
 
     /// The implementation of stack probes to use.
-    pub stack_probes: StackProbeType,
+    pub stack_probes: StackProbeType = StackProbeType::None,
 
     /// The minimum alignment for global symbols.
-    pub min_global_align: Option<Align>,
+    pub min_global_align: Option<Align> = None,
 
     /// Default number of codegen units to use in debug mode
-    pub default_codegen_units: Option<u64>,
+    pub default_codegen_units: Option<u64> = None,
 
     /// Default codegen backend used for this target. Defaults to `None`.
     ///
@@ -2462,55 +2532,55 @@ pub struct TargetOptions {
     ///
     /// This was added by WaffleLapkin in #116793. The motivation is a rustc fork that requires a
     /// custom codegen backend for a particular target.
-    pub default_codegen_backend: Option<StaticCow<str>>,
+    pub default_codegen_backend: Option<StaticCow<str>> = None,
 
     /// Whether to generate trap instructions in places where optimization would
     /// otherwise produce control flow that falls through into unrelated memory.
-    pub trap_unreachable: bool,
+    pub trap_unreachable: bool = true,
 
     /// This target requires everything to be compiled with LTO to emit a final
     /// executable, aka there is no native linker for this target.
-    pub requires_lto: bool,
+    pub requires_lto: bool = false,
 
     /// This target has no support for threads.
     // This is private because wasm changes this depending on target features.
-    singlethread: bool,
+    singlethread: bool = false,
 
     /// Whether library functions call lowering/optimization is disabled in LLVM
     /// for this target unconditionally.
-    pub no_builtins: bool,
+    pub no_builtins: bool = false,
 
     /// The default visibility for symbols in this target.
     ///
     /// This value typically shouldn't be accessed directly, but through the
     /// `rustc_session::Session::default_visibility` method, which allows `rustc` users to override
     /// this setting using cmdline flags.
-    pub default_visibility: Option<SymbolVisibility>,
+    pub default_visibility: Option<SymbolVisibility> = None,
 
     /// Whether a .debug_gdb_scripts section will be added to the output object file
-    pub emit_debug_gdb_scripts: bool,
+    pub emit_debug_gdb_scripts: bool = true,
 
     /// Whether or not to unconditionally `uwtable` attributes on functions,
     /// typically because the platform needs to unwind for things like stack
     /// unwinders.
-    pub requires_uwtable: bool,
+    pub requires_uwtable: bool = false,
 
     /// Whether or not to emit `uwtable` attributes on functions if `-C force-unwind-tables`
     /// is not specified and `uwtable` is not required on this target.
-    pub default_uwtable: bool,
+    pub default_uwtable: bool = false,
 
     /// Whether or not SIMD types are passed by reference in the Rust ABI,
     /// typically required if a target can be compiled with a mixed set of
     /// target features. This is `true` by default, and `false` for targets like
     /// wasm32 where the whole program either has simd or not.
-    pub simd_types_indirect: bool,
+    pub simd_types_indirect: bool = true,
 
     /// Pass a list of symbol which should be exported in the dylib to the linker.
-    pub limit_rdylib_exports: bool,
+    pub limit_rdylib_exports: bool = true,
 
     /// If set, have the linker export exactly these symbols, instead of using
     /// the usual logic to figure this out from the crate itself.
-    pub override_export_symbols: Option<StaticCow<[StaticCow<str>]>>,
+    pub override_export_symbols: Option<StaticCow<[StaticCow<str>]>> = None,
 
     /// Determines how or whether the MergeFunctions LLVM pass should run for
     /// this target. Either "disabled", "trampolines", or "aliases".
@@ -2518,17 +2588,17 @@ pub struct TargetOptions {
     /// to opt out. The default is "aliases".
     ///
     /// Workaround for: <https://github.com/rust-lang/rust/issues/57356>
-    pub merge_functions: MergeFunctions,
+    pub merge_functions: MergeFunctions = MergeFunctions::Aliases,
 
     /// Use platform dependent mcount function
-    pub mcount: StaticCow<str>,
+    pub mcount: StaticCow<str> = Cow::Borrowed("mcount"),
 
     /// Use LLVM intrinsic for mcount function name
-    pub llvm_mcount_intrinsic: Option<StaticCow<str>>,
+    pub llvm_mcount_intrinsic: Option<StaticCow<str>> = None,
 
     /// LLVM ABI name, corresponds to the '-mabi' parameter available in multilib C compilers and
     /// the `-target-abi` flag in llc. In the LLVM API this is `MCTargetOptions::ABIName`.
-    pub llvm_abiname: LlvmAbi,
+    pub llvm_abiname: LlvmAbi = LlvmAbi::Unspecified,
 
     /// Control the float ABI to use, for architectures that support it. The only architecture we
     /// currently use this for is ARM. Corresponds to the `-float-abi` flag in llc. In the LLVM API
@@ -2536,85 +2606,88 @@ pub struct TargetOptions {
     /// can also affect the `soft-float` target feature.)
     ///
     /// If not provided, LLVM will infer the float ABI from the target triple (`llvm_target`).
-    pub llvm_floatabi: Option<FloatAbi>,
+    pub llvm_floatabi: Option<FloatAbi> = None,
 
     /// Picks a specific ABI for this target. This is *not* just for "Rust" ABI functions,
     /// it can also affect "C" ABI functions; the point is that this flag is interpreted by
     /// rustc and not forwarded to LLVM.
-    pub rustc_abi: Option<RustcAbi>,
+    pub rustc_abi: Option<RustcAbi> = None,
 
     /// Whether or not X86RelaxRelocations flag will be passed to LLVM (x86 only).
-    pub relax_elf_relocations: bool,
+    pub relax_elf_relocations: bool = false,
 
     /// Additional arguments to pass to LLVM, similar to the `-C llvm-args` codegen option.
-    pub llvm_args: StaticCow<[StaticCow<str>]>,
+    pub llvm_args: StaticCow<[StaticCow<str>]> = cvs![],
 
     /// Whether to use legacy .ctors initialization hooks rather than .init_array. Defaults
     /// to false (uses .init_array).
-    pub use_ctors_section: bool,
+    pub use_ctors_section: bool = false,
 
     /// Whether the linker is instructed to add a `GNU_EH_FRAME` ELF header
     /// used to locate unwinding information is passed
     /// (only has effect if the linker is `ld`-like).
-    pub eh_frame_header: bool,
+    pub eh_frame_header: bool = true,
 
     /// Is true if the target is an ARM architecture using thumb v1 which allows for
     /// thumb and arm interworking.
-    pub has_thumb_interworking: bool,
+    pub has_thumb_interworking: bool = false,
 
     /// Which kind of debuginfo is used by this target?
-    pub debuginfo_kind: DebuginfoKind,
+    pub debuginfo_kind: DebuginfoKind = DebuginfoKind::Dwarf,
     /// How to handle split debug information, if at all. Specifying `None` has
     /// target-specific meaning.
-    pub split_debuginfo: SplitDebuginfo,
+    pub split_debuginfo: SplitDebuginfo = SplitDebuginfo::Off,
     /// Which kinds of split debuginfo are supported by the target?
-    pub supported_split_debuginfo: StaticCow<[SplitDebuginfo]>,
+    ///
+    /// [`SplitDebuginfo::Off`] is supported by default, but targets can remove this
+    /// manually, e.g. Windows.
+    pub supported_split_debuginfo: StaticCow<[SplitDebuginfo]> = Cow::Borrowed(&[SplitDebuginfo::Off]),
 
     /// The sanitizers supported by this target
     ///
     /// Note that the support here is at a codegen level. If the machine code with sanitizer
     /// enabled can generated on this target, but the necessary supporting libraries are not
     /// distributed with the target, the sanitizer should still appear in this list for the target.
-    pub supported_sanitizers: SanitizerSet,
+    pub supported_sanitizers: SanitizerSet = SanitizerSet::empty(),
 
     /// The sanitizers that are enabled by default on this target.
     ///
     /// Note that the support here is at a codegen level. If the machine code with sanitizer
     /// enabled can generated on this target, but the necessary supporting libraries are not
     /// distributed with the target, the sanitizer should still appear in this list for the target.
-    pub default_sanitizers: SanitizerSet,
+    pub default_sanitizers: SanitizerSet = SanitizerSet::empty(),
 
     /// Minimum number of bits in #[repr(C)] enum. Defaults to the size of c_int
-    pub c_enum_min_bits: Option<u64>,
+    pub c_enum_min_bits: Option<u64> = None,
 
     /// Whether or not the DWARF `.debug_aranges` section should be generated.
-    pub generate_arange_section: bool,
+    pub generate_arange_section: bool = true,
 
     /// Whether the target supports stack canary checks. `true` by default,
     /// since this is most common among tier 1 and tier 2 targets.
-    pub supports_stack_protector: bool,
+    pub supports_stack_protector: bool = true,
 
     /// The name of entry function.
     /// Default value is "main"
-    pub entry_name: StaticCow<str>,
+    pub entry_name: StaticCow<str> = Cow::Borrowed("main"),
 
     /// The ABI of the entry function.
     /// Default value is `CanonAbi::C`
-    pub entry_abi: CanonAbi,
+    pub entry_abi: CanonAbi = CanonAbi::C,
 
     /// Whether the target supports fentry instrumentation.
-    pub supports_fentry: bool,
+    pub supports_fentry: bool = false,
 
     /// Whether the target supports XRay instrumentation.
-    pub supports_xray: bool,
+    pub supports_xray: bool = false,
 
     /// The default address space for this target. When using LLVM as a backend, most targets simply
     /// use LLVM's default address space (0). Some other targets, such as CHERI targets, use a
     /// custom default address space (in this specific case, `200`).
-    pub default_address_space: rustc_abi::AddressSpace,
+    pub default_address_space: rustc_abi::AddressSpace = rustc_abi::AddressSpace::ZERO,
 
     /// Whether the targets supports -Z small-data-threshold
-    small_data_threshold_support: SmallDataThresholdSupport,
+    small_data_threshold_support: SmallDataThresholdSupport = SmallDataThresholdSupport::DefaultForArch,
 }
 
 /// Add arguments for the given flavor and also for its "twin" flavors
@@ -2718,140 +2791,6 @@ impl TargetOptions {
                 .iter()
                 .map(|(flavor, args)| (flavor.to_cli_counterpart(), args.clone()))
                 .collect();
-        }
-    }
-}
-
-impl Default for TargetOptions {
-    /// Creates a set of "sane defaults" for any target. This is still
-    /// incomplete, and if used for compilation, will certainly not work.
-    fn default() -> TargetOptions {
-        TargetOptions {
-            endian: Endian::Little,
-            c_int_width: 32,
-            os: Os::None,
-            env: Env::Unspecified,
-            cfg_abi: CfgAbi::Unspecified,
-            vendor: "unknown".into(),
-            linker: option_env!("CFG_DEFAULT_LINKER").map(|s| s.into()),
-            linker_flavor: LinkerFlavor::Gnu(Cc::Yes, Lld::No),
-            linker_flavor_json: LinkerFlavorCli::Gcc,
-            lld_flavor_json: LldFlavor::Ld,
-            linker_is_gnu_json: true,
-            link_script: None,
-            asm_args: cvs![],
-            cpu: "generic".into(),
-            need_explicit_cpu: false,
-            requires_consistent_cpu: false,
-            unsupported_cpus: cvs![],
-            features: "".into(),
-            direct_access_external_data: None,
-            dynamic_linking: false,
-            dll_tls_export: true,
-            only_cdylib: false,
-            executables: true,
-            relocation_model: RelocModel::Pic,
-            code_model: None,
-            tls_model: TlsModel::GeneralDynamic,
-            disable_redzone: false,
-            frame_pointer: FramePointer::MayOmit,
-            function_sections: true,
-            dll_prefix: "lib".into(),
-            dll_suffix: ".so".into(),
-            exe_suffix: "".into(),
-            staticlib_prefix: "lib".into(),
-            staticlib_suffix: ".a".into(),
-            families: cvs![],
-            abi_return_struct_as_int: false,
-            is_like_aix: false,
-            is_like_darwin: false,
-            is_like_gpu: false,
-            is_like_solaris: false,
-            is_like_windows: false,
-            is_like_msvc: false,
-            is_like_wasm: false,
-            is_like_android: false,
-            is_like_vexos: false,
-            binary_format: BinaryFormat::Elf,
-            default_dwarf_version: 4,
-            has_rpath: false,
-            no_default_libraries: true,
-            position_independent_executables: false,
-            static_position_independent_executables: false,
-            plt_by_default: true,
-            relro_level: RelroLevel::None,
-            pre_link_objects: Default::default(),
-            post_link_objects: Default::default(),
-            pre_link_objects_self_contained: Default::default(),
-            post_link_objects_self_contained: Default::default(),
-            link_self_contained: LinkSelfContainedDefault::False,
-            pre_link_args: LinkArgs::new(),
-            pre_link_args_json: LinkArgsCli::new(),
-            late_link_args: LinkArgs::new(),
-            late_link_args_json: LinkArgsCli::new(),
-            late_link_args_dynamic: LinkArgs::new(),
-            late_link_args_dynamic_json: LinkArgsCli::new(),
-            late_link_args_static: LinkArgs::new(),
-            late_link_args_static_json: LinkArgsCli::new(),
-            post_link_args: LinkArgs::new(),
-            post_link_args_json: LinkArgsCli::new(),
-            link_env: cvs![],
-            link_env_remove: cvs![],
-            archive_format: "gnu".into(),
-            main_needs_argc_argv: true,
-            allow_asm: true,
-            static_initializer_must_be_acyclic: false,
-            has_thread_local: false,
-            obj_is_bitcode: false,
-            min_atomic_width: None,
-            max_atomic_width: None,
-            per_cpu_atomic_widths: BTreeMap::new(),
-            atomic_cas: true,
-            panic_strategy: PanicStrategy::Unwind,
-            crt_static_allows_dylibs: false,
-            crt_static_default: false,
-            crt_static_respected: false,
-            stack_probes: StackProbeType::None,
-            min_global_align: None,
-            default_codegen_units: None,
-            default_codegen_backend: None,
-            trap_unreachable: true,
-            requires_lto: false,
-            singlethread: false,
-            no_builtins: false,
-            default_visibility: None,
-            emit_debug_gdb_scripts: true,
-            requires_uwtable: false,
-            default_uwtable: false,
-            simd_types_indirect: true,
-            limit_rdylib_exports: true,
-            override_export_symbols: None,
-            merge_functions: MergeFunctions::Aliases,
-            mcount: "mcount".into(),
-            llvm_mcount_intrinsic: None,
-            llvm_abiname: LlvmAbi::Unspecified,
-            llvm_floatabi: None,
-            rustc_abi: None,
-            relax_elf_relocations: false,
-            llvm_args: cvs![],
-            use_ctors_section: false,
-            eh_frame_header: true,
-            has_thumb_interworking: false,
-            debuginfo_kind: Default::default(),
-            split_debuginfo: Default::default(),
-            // `Off` is supported by default, but targets can remove this manually, e.g. Windows.
-            supported_split_debuginfo: Cow::Borrowed(&[SplitDebuginfo::Off]),
-            supported_sanitizers: SanitizerSet::empty(),
-            default_sanitizers: SanitizerSet::empty(),
-            c_enum_min_bits: None,
-            generate_arange_section: true,
-            supports_stack_protector: true,
-            entry_name: "main".into(),
-            entry_abi: CanonAbi::C,
-            supports_fentry: false,
-            supports_xray: false,
-            default_address_space: rustc_abi::AddressSpace::ZERO,
-            small_data_threshold_support: SmallDataThresholdSupport::DefaultForArch,
         }
     }
 }
@@ -3024,7 +2963,7 @@ impl Target {
 
     pub fn object_architecture(
         &self,
-        internal_target_features: &FxIndexSet<Symbol>,
+        rust_target_features: &FxIndexSet<Symbol>,
     ) -> Option<(object::Architecture, Option<object::SubArchitecture>)> {
         use object::Architecture;
         Some(match self.arch {
@@ -3067,7 +3006,7 @@ impl Target {
             Arch::RiscV32 => (Architecture::Riscv32, None),
             Arch::RiscV64 => (Architecture::Riscv64, None),
             Arch::Sparc => {
-                if internal_target_features.contains(&sym::v8plus) {
+                if rust_target_features.contains(&sym::v8plus) {
                     // Target uses V8+, aka EM_SPARC32PLUS, aka 64-bit V9 but in 32-bit mode
                     (Architecture::Sparc32Plus, None)
                 } else {

@@ -70,8 +70,7 @@ pub struct ParseIntError {
     pub(super) kind: IntErrorKind,
 }
 
-/// Enum to store the various types of errors that can cause parsing or converting an
-/// integer to fail.
+/// Enum to store the various types of errors that can cause parsing or converting an integer to fail.
 ///
 /// # Example
 ///
@@ -91,6 +90,7 @@ pub enum IntErrorKind {
     /// This variant will be constructed when parsing an empty string.
     #[stable(feature = "int_error_matching", since = "1.55.0")]
     Empty,
+
     /// Contains an invalid digit in its context.
     ///
     /// Among other causes, this variant will be constructed when parsing a string that
@@ -100,18 +100,22 @@ pub enum IntErrorKind {
     /// either on its own or in the middle of a number.
     #[stable(feature = "int_error_matching", since = "1.55.0")]
     InvalidDigit,
+
     /// Integer is too large to store in target integer type.
     #[stable(feature = "int_error_matching", since = "1.55.0")]
     PosOverflow,
+
     /// Integer is too small to store in target integer type.
     #[stable(feature = "int_error_matching", since = "1.55.0")]
     NegOverflow,
-    /// Value was Zero
+
+    /// Value is Zero.
     ///
     /// This variant will be emitted when the parsing string or the converting integer
     /// has a value of zero, which would be illegal for non-zero types.
     #[stable(feature = "int_error_matching", since = "1.55.0")]
     Zero,
+
     /// Value is not a power of two.
     ///
     /// This variant will be emitted when converting an integer that is not a power of

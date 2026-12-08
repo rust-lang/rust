@@ -3,6 +3,7 @@ use std::{fmt, iter, mem};
 use itertools::Itertools;
 use rustc_abi::{FIRST_VARIANT, FieldIdx, VariantIdx};
 use rustc_attr_ir::lang_items::LangItem;
+use rustc_data_structures::thin_vec::{ThinVec, thin_vec};
 use rustc_hir::{CoroutineDesugaring, CoroutineKind};
 use rustc_index::Idx;
 use rustc_middle::mir::*;
@@ -260,20 +261,20 @@ where
         // in existing blocks, in case those are used somewhere else in MIR.
         let succ_with_dead = self.new_block_with_statements(
             unwind,
-            vec![self.storage_dead(fut)],
+            thin_vec![self.storage_dead(fut)],
             TerminatorKind::goto(succ),
         );
         let dropline_with_dead = dropline.map(|target| {
             self.new_block_with_statements(
                 unwind,
-                vec![self.storage_dead(fut)],
+                thin_vec![self.storage_dead(fut)],
                 TerminatorKind::goto(target),
             )
         });
         let unwind_with_dead = unwind.map(|target| {
             self.new_block_with_statements(
                 Unwind::InCleanup,
-                vec![self.storage_dead(fut)],
+                thin_vec![self.storage_dead(fut)],
                 TerminatorKind::goto(target),
             )
         });
@@ -362,7 +363,7 @@ where
         };
         let call_drop_bb = self.new_block_with_statements(
             unwind_with_dead,
-            vec![self.storage_live(fut)],
+            thin_vec![self.storage_live(fut)],
             TerminatorKind::Call {
                 func: Operand::function_handle(tcx, async_drop_fn_def_id, &[drop_ty.into()], span),
                 args: [dummy_spanned(drop_arg)].into(),
@@ -387,7 +388,7 @@ where
         );
         self.new_block_with_statements(
             unwind,
-            vec![assign_obj_ref_place],
+            thin_vec![assign_obj_ref_place],
             TerminatorKind::Call {
                 func: Operand::function_handle(
                     tcx,
@@ -475,7 +476,7 @@ where
         let yield_resume_local = self.new_temp(resume_arg_ty);
         let resume_bb = self.new_block_with_statements(
             unwind,
-            vec![
+            thin_vec![
                 self.assign(
                     resume_place,
                     Rvalue::Use(Operand::Move(yield_resume_local.into()), WithRetag::Yes),
@@ -487,7 +488,7 @@ where
         );
         let dropline_bb = self.new_block_with_statements(
             unwind,
-            vec![
+            thin_vec![
                 self.assign(
                     resume_place,
                     Rvalue::Use(Operand::Move(yield_resume_local.into()), WithRetag::Yes),
@@ -499,7 +500,7 @@ where
         );
         let yield_bb = self.new_block_with_statements(
             unwind,
-            vec![self.storage_live(yield_resume_local)],
+            thin_vec![self.storage_live(yield_resume_local)],
             TerminatorKind::Yield {
                 value: yield_value,
                 resume: resume_bb,
@@ -526,7 +527,7 @@ where
             let otherwise_bb = self.elaborator.patch().unreachable_no_cleanup_block();
             self.new_block_with_statements(
                 unwind,
-                vec![
+                thin_vec![
                     self.assign(
                         poll_discr_local.into(),
                         Rvalue::Discriminant(poll_unit_local.into()),
@@ -555,7 +556,7 @@ where
         let poll_fn = tcx.require_lang_item(LangItem::FuturePoll, source_info.span);
         let poll_bb = self.new_block_with_statements(
             unwind,
-            Vec::new(),
+            ThinVec::new(),
             TerminatorKind::Call {
                 func: Operand::function_handle(tcx, poll_fn, &[fut_ty.into()], source_info.span),
                 args: [
@@ -578,7 +579,7 @@ where
             let entry_resume_local = self.new_temp(resume_arg_ty);
             self.new_block_with_statements(
                 unwind,
-                vec![self.assign(
+                thin_vec![self.assign(
                     entry_resume_local.into(),
                     Rvalue::Use(Operand::Move(resume_place), WithRetag::Yes),
                 )],
@@ -604,7 +605,7 @@ where
             tcx.require_lang_item(LangItem::PinNewUnchecked, source_info.span);
         let pin_bb = self.new_block_with_statements(
             unwind,
-            vec![self.assign(
+            thin_vec![self.assign(
                 fut_ref_local.into(),
                 Rvalue::Ref(
                     tcx.lifetimes.re_erased,
@@ -1001,7 +1002,7 @@ where
 
         self.new_block_with_statements(
             unwind,
-            vec![self.assign(
+            thin_vec![self.assign(
                 Place::from(ptr_local),
                 Rvalue::Cast(CastKind::Transmute, Operand::Copy(nonnull_place), ptr_ty),
             )],
@@ -1192,7 +1193,7 @@ where
             let discr_rv = Rvalue::Discriminant(self.place);
             self.new_block_with_statements(
                 unwind,
-                vec![self.assign(discr, discr_rv)],
+                thin_vec![self.assign(discr, discr_rv)],
                 TerminatorKind::SwitchInt {
                     discr: Operand::Move(discr),
                     targets: SwitchTargets::new(
@@ -1218,7 +1219,7 @@ where
 
         self.new_block_with_statements(
             unwind,
-            vec![self.assign(
+            thin_vec![self.assign(
                 Place::from(ref_place),
                 Rvalue::Ref(
                     tcx.lifetimes.re_erased,
@@ -1284,7 +1285,7 @@ where
 
         let drop_block = self.new_block_with_statements(
             unwind,
-            vec![
+            thin_vec![
                 self.assign(
                     ptr,
                     Rvalue::RawPtr(RawPtrKind::Mut, tcx.mk_place_index(self.place, cur)),
@@ -1300,7 +1301,7 @@ where
 
         let loop_block = self.new_block_with_statements(
             unwind,
-            vec![self.assign(
+            thin_vec![self.assign(
                 can_go,
                 Rvalue::BinaryOp(BinOp::Eq, Box::new((copy(Place::from(cur)), copy(len.into())))),
             )],
@@ -1412,7 +1413,7 @@ where
 
         self.new_block_with_statements(
             self.unwind,
-            vec![
+            thin_vec![
                 self.assign(Place::from(array_ptr), Rvalue::RawPtr(RawPtrKind::Mut, self.place)),
                 self.assign(
                     Place::from(slice_ptr),
@@ -1458,7 +1459,7 @@ where
         let zero = self.constant_usize(0);
         let drop_block = self.new_block_with_statements(
             unwind,
-            vec![
+            thin_vec![
                 self.assign(
                     len.into(),
                     Rvalue::UnaryOp(
@@ -1542,7 +1543,7 @@ where
             return succ;
         }
         let flags = self.elaborator.drop_flags_for(self.path, mode);
-        let statements: Vec<_> = flags
+        let statements: ThinVec<_> = flags
             .into_iter()
             .map(|flag| {
                 self.assign(
@@ -1627,7 +1628,7 @@ where
     fn new_block_with_statements(
         &mut self,
         unwind: Unwind,
-        statements: Vec<Statement<'tcx>>,
+        statements: ThinVec<Statement<'tcx>>,
         k: TerminatorKind<'tcx>,
     ) -> BasicBlock {
         self.elaborator.patch().new_block(BasicBlockData::new_stmts(

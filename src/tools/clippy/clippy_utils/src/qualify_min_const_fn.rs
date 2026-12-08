@@ -41,11 +41,12 @@ pub fn is_min_const_fn<'tcx>(cx: &LateContext<'tcx>, body: &Body<'tcx>, msrv: Ms
             .caller_bounds()
             .all_clauses(cx.tcx)
             .iter()
-            .any(|bound| {
-                bound.as_trait_clause().is_some_and(|clause| {
+            .any(|bound| match bound.skip_binder() {
+                ty::ClauseKind::Trait(clause) => {
                     let did = clause.def_id();
                     did != sized_did && did != meta_sized_did
-                })
+                },
+                _ => false,
             })
     {
         return Err((
@@ -70,7 +71,7 @@ pub fn is_min_const_fn<'tcx>(cx: &LateContext<'tcx>, body: &Body<'tcx>, msrv: Ms
         // Cleanup blocks are ignored entirely by const eval, so we can too:
         // https://github.com/rust-lang/rust/blob/1dea922ea6e74f99a0e97de5cdb8174e4dea0444/compiler/rustc_const_eval/src/transform/check_consts/check.rs#L382
         if !bb.is_cleanup {
-            check_terminator(cx, body, bb.terminator(), msrv)?;
+            check_terminator(cx, body, &bb.terminator, msrv)?;
             for stmt in &bb.statements {
                 check_statement(cx, body, def_id, stmt, msrv)?;
             }
@@ -180,9 +181,10 @@ fn check_rvalue<'tcx>(
                 // We cannot allow this for now.
                 return Err((span, "unsizing casts are only allowed for references right now".into()));
             };
-            let unsized_ty = cx
-                .tcx
-                .struct_tail_for_codegen(pointee_ty, ty::TypingEnv::post_analysis(cx.tcx, def_id));
+            let unsized_ty = cx.tcx.struct_tail_for_codegen(
+                pointee_ty,
+                ty::TypingEnv::post_analysis_no_rigid_aliases(cx.tcx, def_id),
+            );
             if let ty::Slice(_) | ty::Str = unsized_ty.kind() {
                 check_operand(cx, op, span, body, msrv)?;
                 // Casting/coercing things to slices is fine.
@@ -330,7 +332,8 @@ fn check_place<'tcx>(
             | ProjectionElem::Subslice { .. }
             | ProjectionElem::Index(_)
             | ProjectionElem::UnwrapUnsafeBinder(_)
-            | ProjectionElem::PhantomDeref => {},
+            | ProjectionElem::PhantomDeref
+            | ProjectionElem::Wrap(_) => {},
         }
     }
 
@@ -405,7 +408,7 @@ fn check_terminator<'tcx>(
                 // within const fns. `transmute` is allowed in all other const contexts.
                 // This won't really scale to more intrinsics or functions. Let's allow const
                 // transmutes in const fn before we add more hacks to this.
-                if cx.tcx.is_intrinsic(fn_def_id, sym::transmute) {
+                if cx.tcx.is_rustc_intrinsic(fn_def_id, sym::transmute) {
                     return Err((
                         span,
                         "can only call `transmute` from const items, not `const fn`".into(),

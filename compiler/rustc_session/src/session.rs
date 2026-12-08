@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::{env, io};
 
-use rustc_data_structures::flock;
+use rustc_abi::PackCoroutineLayout;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexSet};
 use rustc_data_structures::profiling::{SelfProfiler, SelfProfilerRef};
 use rustc_data_structures::sync::{AppendOnlyVec, DynSend, DynSync, Lock};
@@ -20,12 +20,13 @@ use rustc_errors::{
     Diag, DiagCtxt, DiagCtxtHandle, DiagMessage, Diagnostic, ErrorGuaranteed, PResult, TerminalUrl,
 };
 use rustc_feature::UnstableFeatures;
+use rustc_lint_defs::{CheckLintNameResult, LintName, RegisteredTools};
 use rustc_macros::StableHash;
 pub use rustc_span::def_id::StableCrateId;
 use rustc_span::edition::Edition;
 use rustc_span::source_map::{FilePathMapping, SourceMap};
 use rustc_span::{RealFileName, Span, Symbol};
-use rustc_structures::{CrateType, Limit, LintName};
+use rustc_structures::{CrateType, Limit};
 use rustc_target::asm::InlineAsmArch;
 use rustc_target::spec::{
     Arch, CfgAbi, CodeModel, DebuginfoKind, MergeFunctions, Os, PanicStrategy, RelocModel,
@@ -37,11 +38,12 @@ use crate::code_stats::CodeStats;
 pub use crate::code_stats::{DataTypeKind, FieldInfo, FieldKind, SizeKind, VariantInfo};
 use crate::config::{
     self, BranchProtection, Cfg, CheckCfg, CoverageLevel, CoverageOptions, DebugInfo,
-    ErrorOutputType, FunctionReturn, Input, InstrumentCoverage, InstrumentMcount, LtoCli,
-    NATIVE_CPU, OutFileName, OutputType, PAuthKey, PointerAuthOption, SwitchWithOptPath,
+    FunctionReturn, Input, InstrumentCoverage, InstrumentMcount, LtoCli, NATIVE_CPU, OutFileName,
+    PAuthKey, PointerAuthOption, SwitchWithOptPath,
 };
 use crate::filesearch::FileSearch;
 use crate::lint::LintId;
+use crate::output::{ErrorOutputType, OutputType};
 use crate::parse::ParseSess;
 use crate::search_paths::SearchPath;
 use crate::{diagnostics, filesearch, lint};
@@ -82,6 +84,12 @@ pub struct CompilerIO {
 pub trait DynLintStore: Any + DynSync + DynSend {
     /// Provides a way to access lint groups without depending on `rustc_lint`
     fn lint_groups_iter(&self) -> Box<dyn Iterator<Item = LintGroup> + '_>;
+
+    fn check_attribute_lint_name(
+        &self,
+        lint_name: LintName,
+        lint_tools: &RegisteredTools,
+    ) -> CheckLintNameResult<'_>;
 }
 
 /// Hardware pointer-signing keys in ARM8.3.
@@ -436,14 +444,14 @@ impl EarlySession {
 /// Some info about the backend, returned by `CodegenBackend::init` and put into the `Session`.
 #[derive(Default)]
 pub struct CodegenBackendInit {
-    /// See `Session::global_backend_features`.
-    pub global_backend_features: Vec<String>,
+    /// See `Session::backend_target_features`.
+    pub backend_target_features: Vec<String>,
 
     /// See `Session::replaced_intrinsics`.
-    pub replaced_intrinsics: Vec<Symbol>,
+    pub replaced_rustc_intrinsics: Vec<Symbol>,
 
     /// See `Session::fallback_intrinsics`.
-    pub fallback_intrinsics: Vec<Symbol>,
+    pub fallback_rustc_intrinsics: Vec<Symbol>,
 
     /// See `Session::thin_lto_supported`.
     pub thin_lto_supported: bool = true,
@@ -501,17 +509,16 @@ pub struct Session {
     /// Architecture to use for interpreting asm!.
     pub asm_arch: Option<InlineAsmArch>,
 
-    /// Set of actually enabled features for the current target, including ones that are not
-    /// in `cfg(target_feature)` because they are unstable or internal-only.
+    /// Set of actually enabled *Rust* target features for the current target, including ones that
+    /// are not in `cfg(target_feature)` because they are unstable or internal-only.
     /// This is used by the compiler itself when it needs to know which target features are actually
     /// going to be enabled in the backend (e.g. for knowing which registers inline asm can use).
-    pub internal_target_features: FxIndexSet<Symbol>,
+    pub rust_target_features: FxIndexSet<Symbol>,
 
     /// The list of backend target features for this session. Not used by Rust itself because the
-    /// concrete feature names can be backend-specific. This is computed from the target's base
-    /// features, `-Ctarget-cpu`, `-Ctarget-feature`, and other flags that the current backend
-    /// models as target features (but that are not considered target features in Rust).
-    pub global_backend_features: Vec<String>,
+    /// concrete feature names can be backend-specific. This is basically just a cache so the
+    /// backend can compute this list during initialization and later use it during codegen.
+    pub backend_target_features: Vec<String>,
 
     /// The version of the rustc process, possibly including a commit hash and description.
     pub cfg_version: &'static str,
@@ -534,11 +541,11 @@ pub struct Session {
 
     /// A list of all intrinsics that the current codegen backend definitely replaces with its own
     /// implementations, which means their fallback bodies do not need to be monomorphized.
-    pub replaced_intrinsics: FxHashSet<Symbol>,
+    pub replaced_rustc_intrinsics: FxHashSet<Symbol>,
 
     /// A list of all intrinsics that the current codegen backend definitely does *not* replace
     /// with its own implementations, which means their fallback bodies can be MIR-inlined.
-    pub fallback_intrinsics: FxHashSet<Symbol>,
+    pub fallback_rustc_intrinsics: FxHashSet<Symbol>,
 
     /// Does the codegen backend support ThinLTO?
     pub thin_lto_supported: bool,
@@ -1309,7 +1316,7 @@ fn default_emitter(sopts: &config::Options, source_map: Arc<SourceMap>) -> Box<D
     let source_map = if sopts.unstable_opts.link_only { None } else { Some(source_map) };
 
     match sopts.error_format {
-        config::ErrorOutputType::HumanReadable { kind, color_config } => match kind {
+        ErrorOutputType::HumanReadable { kind, color_config } => match kind {
             HumanReadableErrorType { no_graphics, short, unicode } => {
                 let emitter = AnnotateSnippetEmitter::new(stderr_destination(color_config))
                     .sm(source_map)
@@ -1326,7 +1333,7 @@ fn default_emitter(sopts: &config::Options, source_map: Arc<SourceMap>) -> Box<D
                 Box::new(emitter.ui_testing(sopts.unstable_opts.ui_testing))
             }
         },
-        config::ErrorOutputType::Json { pretty, json_rendered, color_config } => Box::new(
+        ErrorOutputType::Json { pretty, json_rendered, color_config } => Box::new(
             JsonEmitter::new(
                 Box::new(io::BufWriter::new(io::stderr())),
                 source_map,
@@ -1496,9 +1503,9 @@ pub fn build_session(
     let sanitizers = early_sess.sanitizers();
 
     let CodegenBackendInit {
-        global_backend_features,
-        replaced_intrinsics,
-        fallback_intrinsics,
+        backend_target_features,
+        replaced_rustc_intrinsics,
+        fallback_rustc_intrinsics,
         thin_lto_supported,
     } = codegen_backend_init;
 
@@ -1520,8 +1527,8 @@ pub fn build_session(
         ctfe_backtrace,
         miri_unleashed_features: Lock::new(Default::default()),
         asm_arch,
-        internal_target_features: Default::default(),
-        global_backend_features,
+        rust_target_features: Default::default(),
+        backend_target_features,
         cfg_version,
         using_internal_features,
         env_depinfo: Default::default(),
@@ -1529,8 +1536,8 @@ pub fn build_session(
         target_filesearch,
         host_filesearch,
         wasm_proc_macro_filesearch,
-        replaced_intrinsics: FxHashSet::from_iter(replaced_intrinsics),
-        fallback_intrinsics: FxHashSet::from_iter(fallback_intrinsics),
+        replaced_rustc_intrinsics: FxHashSet::from_iter(replaced_rustc_intrinsics),
+        fallback_rustc_intrinsics: FxHashSet::from_iter(fallback_rustc_intrinsics),
         thin_lto_supported,
         mir_opt_bisect_eval_count: AtomicUsize::new(0),
         removed_rustc_main_attr: AtomicBool::new(false),
@@ -1861,6 +1868,13 @@ fn validate_commandline_args_with_session_available(sess: &Session) {
         }
     }
 
+    match sess.opts.unstable_opts.pack_coroutine_layout {
+        PackCoroutineLayout::Classic => {}
+        PackCoroutineLayout::CapturesOnly => {
+            sess.dcx().emit_warn(diagnostics::PackCoroutineLayoutNotImplemented);
+        }
+    }
+
     if let Some(ref cpu_name) = sess.opts.cg.target_cpu {
         if cpu_name == NATIVE_CPU && sess.target.requires_consistent_cpu {
             sess.dcx().emit_fatal(diagnostics::NativeTargetCpuNotAllowed {
@@ -1869,54 +1883,6 @@ fn validate_commandline_args_with_session_available(sess: &Session) {
             });
         }
     }
-}
-
-/// Holds data on the current incremental compilation session, if there is one.
-pub struct IncrCompSession {
-    /// The directory from which cached data of a previous session can be read.
-    pub old_session_directory: Option<flock::LockedDir>,
-    /// The directory to which cached data for the current session can be
-    /// written to.
-    pub new_session_directory: flock::LockedDir,
-    borrows: Arc<()>,
-}
-
-impl IncrCompSession {
-    pub fn new(
-        old_session_directory: Option<flock::LockedDir>,
-        new_session_directory: flock::LockedDir,
-    ) -> Self {
-        IncrCompSession { old_session_directory, new_session_directory, borrows: Arc::new(()) }
-    }
-
-    pub fn borrow(&self) -> BorrowedIncrCompSession {
-        BorrowedIncrCompSession {
-            old_session_directory: self.old_session_directory.as_deref().map(ToOwned::to_owned),
-            new_session_directory: (&*self.new_session_directory).to_owned(),
-            _borrows: Arc::clone(&self.borrows),
-        }
-    }
-}
-
-impl Drop for IncrCompSession {
-    fn drop(&mut self) {
-        // Check that there are no worker threads remaining that use the incr
-        // comp session before we unlock the old and new session dir. If there
-        // does exist a worker thread, there is not much we can do, but at
-        // least we will unconditionally complain rather than the worker thread
-        // sometimes crashing depending on what other rustc instances run.
-        assert!(
-            Arc::strong_count(&self.borrows) == 1,
-            "Incr comp session dropped while there are still references",
-        );
-    }
-}
-
-/// A runtime tracked borrow of the incr comp session. Can be sent to worker threads.
-pub struct BorrowedIncrCompSession {
-    pub old_session_directory: Option<PathBuf>,
-    pub new_session_directory: PathBuf,
-    _borrows: Arc<()>,
 }
 
 /// A wrapper around an [`DiagCtxt`] that is used for early error emissions.
@@ -1963,7 +1929,7 @@ impl EarlyDiagCtxt {
 
 fn mk_emitter(output: ErrorOutputType) -> Box<DynEmitter> {
     let emitter: Box<DynEmitter> = match output {
-        config::ErrorOutputType::HumanReadable { kind, color_config } => match kind {
+        ErrorOutputType::HumanReadable { kind, color_config } => match kind {
             HumanReadableErrorType { no_graphics, short, unicode } => Box::new(
                 AnnotateSnippetEmitter::new(stderr_destination(color_config))
                     .theme(if unicode { OutputTheme::Unicode } else { OutputTheme::Ascii })
@@ -1971,7 +1937,7 @@ fn mk_emitter(output: ErrorOutputType) -> Box<DynEmitter> {
                     .no_graphics(no_graphics),
             ),
         },
-        config::ErrorOutputType::Json { pretty, json_rendered, color_config } => {
+        ErrorOutputType::Json { pretty, json_rendered, color_config } => {
             Box::new(JsonEmitter::new(
                 Box::new(io::BufWriter::new(io::stderr())),
                 Some(Arc::new(SourceMap::new(FilePathMapping::empty()))),

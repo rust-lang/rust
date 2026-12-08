@@ -116,7 +116,7 @@ static AARCH64_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
         &[],
     ),
     // FEAT_FP8
-    ("fp8", Unstable(sym::aarch64_unstable_target_feature), &["faminmax", "lut", "bf16"]),
+    ("fp8", Unstable(sym::aarch64_unstable_target_feature), &["neon"]),
     // FEAT_FP8DOT2
     ("fp8dot2", Unstable(sym::aarch64_unstable_target_feature), &["fp8dot4"]),
     // FEAT_FP8DOT4
@@ -800,7 +800,15 @@ static LOONGARCH_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
 const IBMZ_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
     // tidy-alphabetical-start
     // For "backchain", https://github.com/rust-lang/rust/issues/142412 is a stabilization blocker
-    ("backchain", Unstable(sym::s390x_target_feature), &[]),
+    (
+        "backchain",
+        InternalOnly {
+            reason: "use `-Cforce-frame-pointers` compiler flag instead",
+            target_modifier: false,
+            hard_error: true,
+        },
+        &[],
+    ),
     ("concurrent-functions", Unstable(sym::s390x_target_feature), &[]),
     ("deflate-conversion", Unstable(sym::s390x_target_feature), &[]),
     ("enhanced-sort", Unstable(sym::s390x_target_feature), &[]),

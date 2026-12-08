@@ -329,6 +329,15 @@ pub(crate) struct Config {
     /// bootstrap option `build.compiletest-allow-stage0=true` and specifying `--stage=0`.
     pub(crate) rustc_path: Utf8PathBuf,
 
+    /// Path to the `compiletest-lint-driver` binary.
+    pub(crate) rustc_lint_driver_path: Option<Utf8PathBuf>,
+
+    /// Path to the libdir for the `compiletest-lint-driver` binary.
+    pub(crate) rustc_lint_driver_lib_path: Option<Utf8PathBuf>,
+
+    /// Path to the sysroot for the `compiletest-lint-driver` binary.
+    pub(crate) rustc_lint_driver_sysroot: Option<Utf8PathBuf>,
+
     /// Path to a *staged* **host** platform cargo executable (unless stage 0 is forced). This
     /// staged `cargo` is only used within `run-make` test recipes during recipe run time (and is
     /// *not* used to compile the test recipes), and so must be staged as there may be differences
@@ -671,6 +680,9 @@ pub(crate) struct Config {
     /// model, different trait solver, different debugger, etc.).
     pub(crate) compare_mode: Option<CompareMode>,
 
+    /// UI tests whose output checks are disabled, keyed by test path and revision.
+    pub(crate) ignore_compare_mode_output: HashMap<Utf8PathBuf, HashSet<String>>,
+
     /// If true, this will generate a coverage file with UI test files that run `MachineApplicable`
     /// diagnostics but are missing `run-rustfix` annotations. The generated coverage file is
     /// created in `$test_suite_build_root/rustfix_missing_coverage.txt`
@@ -789,6 +801,12 @@ pub(crate) struct Config {
 impl Config {
     pub(crate) const DEFAULT_PARALLEL_FRONTEND_THREADS: u32 = 1;
     pub(crate) const DEFAULT_ITERATION_COUNT: u32 = 1;
+
+    pub(crate) fn skip_output_checks(&self, file: &Utf8Path, revision: Option<&str>) -> bool {
+        self.ignore_compare_mode_output
+            .get(file)
+            .is_some_and(|revisions| revisions.contains(revision.unwrap_or_default()))
+    }
 
     /// FIXME: this run scheme is... confusing.
     pub(crate) fn run_enabled(&self) -> bool {

@@ -3,6 +3,7 @@
 //@run-native
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
 
 use std::ffi::CStr;
@@ -47,14 +48,12 @@ fn test_setenv() {
     assert_eq!(value, "new_value");
 
     // Test invalid parameters
-    let result = unsafe { libc::setenv(std::ptr::null(), c"value".as_ptr(), 1) };
-    assert_eq!(result, -1);
-
-    let result = unsafe { libc::setenv(c"".as_ptr(), c"value".as_ptr(), 1) };
-    assert_eq!(result, -1);
-
-    let result = unsafe { libc::setenv(c"INVALID=NAME".as_ptr(), c"value".as_ptr(), 1) };
-    assert_eq!(result, -1);
+    errno_check_err!(unsafe { libc::setenv(std::ptr::null(), c"value".as_ptr(), 1) }, libc::EINVAL);
+    errno_check_err!(unsafe { libc::setenv(c"".as_ptr(), c"value".as_ptr(), 1) }, libc::EINVAL);
+    errno_check_err!(
+        unsafe { libc::setenv(c"INVALID=NAME".as_ptr(), c"value".as_ptr(), 1) },
+        libc::EINVAL
+    );
 }
 
 fn test_unsetenv() {
@@ -80,14 +79,32 @@ fn test_unsetenv() {
     assert_eq!(result, 0);
 
     // Test invalid parameters
-    let result = unsafe { libc::unsetenv(std::ptr::null()) };
-    assert_eq!(result, -1);
+    errno_check_err!(unsafe { libc::unsetenv(std::ptr::null()) }, libc::EINVAL);
+    errno_check_err!(unsafe { libc::unsetenv(c"".as_ptr()) }, libc::EINVAL);
+    errno_check_err!(unsafe { libc::unsetenv(c"INVALID=NAME".as_ptr()) }, libc::EINVAL);
+}
 
-    let result = unsafe { libc::unsetenv(c"".as_ptr()) };
-    assert_eq!(result, -1);
+#[cfg(target_os = "macos")]
+fn test_ns_get_environ() {
+    unsafe {
+        errno_check(libc::setenv(c"MIRI_TEST_NSGETENVIRON".as_ptr(), c"test_value".as_ptr(), 1));
 
-    let result = unsafe { libc::unsetenv(c"INVALID=NAME".as_ptr()) };
-    assert_eq!(result, -1);
+        let environ = libc::_NSGetEnviron();
+        assert!(!environ.is_null());
+        let mut entry = *environ;
+        assert!(!entry.is_null());
+
+        let mut found = false;
+        while !(*entry).is_null() {
+            if CStr::from_ptr(*entry) == c"MIRI_TEST_NSGETENVIRON=test_value" {
+                found = true;
+            }
+            entry = entry.add(1);
+        }
+        assert!(found);
+
+        errno_check(libc::unsetenv(c"MIRI_TEST_NSGETENVIRON".as_ptr()));
+    }
 }
 
 fn test_getcwd() {
@@ -129,10 +146,65 @@ fn test_chdir() {
     assert_eq!(err.raw_os_error().unwrap(), libc::ENOENT);
 }
 
+#[cfg(target_os = "macos")]
+fn test_nsgetargv_argc() {
+    let argv = unsafe { *libc::_NSGetArgv() };
+    let c_argv_0 = unsafe { CStr::from_ptr(*argv).to_bytes() };
+    let argc = unsafe { *libc::_NSGetArgc() };
+    let argv_argc = unsafe { *argv.add(argc as usize) };
+
+    // In Miri, `argv[0]` points to the path of the source file,
+    // whereas natively, it points to the path of the compiled program.
+    if cfg!(miri) {
+        assert_eq!(c_argv_0, file!().as_bytes());
+    }
+
+    assert_eq!(argc, 1);
+
+    assert!(argv_argc.is_null());
+}
+
+#[cfg(target_os = "macos")]
+fn test_nsgetexecutablepath() {
+    let mut buf = [1u8; libc::PATH_MAX as usize];
+    let mut bufsize = buf.len() as u32;
+
+    assert_eq!(
+        unsafe { mach2::dyld::_NSGetExecutablePath(buf.as_mut_ptr().cast(), &mut bufsize) },
+        0
+    );
+
+    let cstr = CStr::from_bytes_until_nul(&buf).unwrap();
+    // In Miri, this path is the absolute path to the source file,
+    // whereas natively, it is the absolute path to the compiled program,
+    // so we check that it ends with the file name.
+    if cfg!(miri) {
+        // Since `file!()` contains `\` on Windows hosts, use a fixed filename instead of `file!()`.
+        assert!(cstr.to_bytes().ends_with(b"/env.rs"));
+    } else {
+        assert!(cstr.to_bytes().ends_with(b"/env"));
+    }
+
+    // If the buffer is too small, it returns `-1`,
+    // and the required size (including the null terminator) is written to `bufsize`.
+    bufsize = 0;
+    assert_eq!(
+        unsafe { mach2::dyld::_NSGetExecutablePath(std::ptr::null_mut(), &mut bufsize) },
+        -1
+    );
+    assert_eq!(bufsize as usize, cstr.count_bytes() + 1);
+}
+
 fn main() {
     test_getenv();
     test_setenv();
     test_unsetenv();
+    #[cfg(target_os = "macos")]
+    test_ns_get_environ();
     test_getcwd();
     test_chdir();
+    #[cfg(target_os = "macos")]
+    test_nsgetargv_argc();
+    #[cfg(target_os = "macos")]
+    test_nsgetexecutablepath();
 }

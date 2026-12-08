@@ -80,6 +80,10 @@ impl ModuleItems {
         self.foreign_items.iter().copied()
     }
 
+    pub fn body_owners(&self) -> impl Iterator<Item = LocalDefId> {
+        self.body_owners.iter().copied()
+    }
+
     pub fn owners(&self) -> impl Iterator<Item = OwnerId> {
         self.add_root
             .then_some(CRATE_OWNER_ID)
@@ -244,7 +248,7 @@ impl<'tcx> TyCtxt<'tcx> {
                     // Addr-of, field projections, and LHS of assignment don't constitute reads.
                     // Assignment does call `drop_glue`, though, but its safety requirements are
                     // not the same.
-                    ExprKind::AddrOf(..) | ExprKind::Field(..) => false,
+                    ExprKind::AddrOf(..) | ExprKind::Field(..) | ExprKind::RawHandle(..) => false,
 
                     // Place-preserving expressions only constitute reads if their
                     // parent expression constitutes a read.
@@ -353,8 +357,6 @@ impl<'tcx> TyCtxt<'tcx> {
             | Node::PreciseCapturingNonLifetimeArg(_)
             | Node::ConstArgExprField(_)
             | Node::OpaqueTy(_)
-            | Node::TestBinderForall(_)
-            | Node::TestBinderExists(_)
             | Node::TestBinderBoundTypeConstraint(_) => {
                 unreachable!("no sub-expr expected for {parent_node:?}")
             }
@@ -479,16 +481,16 @@ pub fn provide(providers: &mut Providers) {
         let node = tcx.hir_node_by_def_id(def_id);
         if let Some(body_id) = node.body_id() {
             tcx.arena.alloc_from_iter(tcx.hir_body_param_idents(body_id))
-        } else if let Node::TraitItem(&TraitItem {
-            kind: TraitItemKind::Fn(_, TraitFn::Required(idents)),
+        } else if let Node::ForeignItem(&ForeignItem {
+            kind: ForeignItemKind::Fn(_, params, _),
             ..
         })
-        | Node::ForeignItem(&ForeignItem {
-            kind: ForeignItemKind::Fn(_, idents, _),
+        | Node::TraitItem(&TraitItem {
+            kind: TraitItemKind::Fn(_, TraitFn::Required(params)),
             ..
         }) = node
         {
-            idents
+            tcx.arena.alloc_from_iter(tcx.param_idents(params))
         } else {
             span_bug!(
                 tcx.hir_span(tcx.local_def_id_to_hir_id(def_id)),

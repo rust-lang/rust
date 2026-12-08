@@ -13,7 +13,7 @@ use rustc_ast::{IntTy, UintTy};
 use rustc_middle::mir::interpret::{CTFE_ALLOC_SALT, read_target_uint, write_target_uint};
 use rustc_middle::mir::{self, BinOp, ConstValue, NonDivergingIntrinsic};
 use rustc_middle::ty::layout::TyAndLayout;
-use rustc_middle::ty::{self, FloatTy, ScalarInt, Ty, TyCtxt, TypeVisitableExt};
+use rustc_middle::ty::{self, FloatTy, Intrinsic, ScalarInt, Ty, TyCtxt, TypeVisitableExt};
 use rustc_span::{Symbol, bug, kw, span_bug, sym};
 use tracing::trace;
 
@@ -76,7 +76,7 @@ pub enum VarArgCompatible {
 
 /// Directly returns an `Allocation` containing an absolute path representation of the given type.
 pub(crate) fn alloc_type_name<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> (AllocId, u64) {
-    let path = crate::util::type_name(tcx, ty);
+    let path = crate::util::type_name_and_path(tcx, ty);
     let bytes = path.into_bytes();
     let len = bytes.len().try_into().unwrap();
     (tcx.allocate_bytes_dedup(bytes, CTFE_ALLOC_SALT), len)
@@ -117,6 +117,25 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             self.write_scalar(val, &elem)?;
         }
         interp_ok(())
+    }
+
+    /// Writes an option into dest, uses `write_some` to write to the field if val is some.
+    pub(crate) fn write_option<T>(
+        &mut self,
+        val: Option<T>,
+        dest: &PlaceTy<'tcx, M::Provenance>,
+        write_some: impl FnOnce(&mut Self, PlaceTy<'tcx, M::Provenance>, T) -> InterpResult<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let variant_idx = match val {
+            Some(val) => {
+                let (variant_idx, some_place) = self.project_downcast_named(dest, sym::Some)?;
+                let payload_place = self.project_field(&some_place, FieldIdx::ZERO)?;
+                write_some(self, payload_place, val)?;
+                variant_idx
+            }
+            None => self.project_downcast_named(dest, sym::None)?.0,
+        };
+        self.write_discriminant(variant_idx, dest)
     }
 
     /// Read a value of type `TypeId`, returning the type it represents.
@@ -176,7 +195,12 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         ret: Option<mir::BasicBlock>,
     ) -> InterpResult<'tcx, bool> {
         let instance_args = instance.args;
-        let intrinsic_name = self.tcx.item_name(instance.def_id());
+        let intrinsic_name = self.tcx.intrinsic(instance.def_id()).unwrap().name;
+
+        // We only support rustc intrinsics for now.
+        let Intrinsic::Rustc(intrinsic_name) = intrinsic_name else {
+            return interp_ok(false);
+        };
 
         if intrinsic_name.as_str().starts_with("atomic_") {
             return self.eval_atomic_intrinsic(intrinsic_name, instance_args, args, dest, ret);
@@ -422,7 +446,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 let (a_offset, b_offset, is_addr) = if M::Provenance::OFFSET_IS_ADDR {
                     (a.addr().bytes(), b.addr().bytes(), /*is_addr*/ true)
                 } else {
-                    match (self.ptr_try_get_alloc_id(a, 0), self.ptr_try_get_alloc_id(b, 0)) {
+                    match (self.ptr_try_get_alloc_id(a), self.ptr_try_get_alloc_id(b)) {
                         (Err(a), Err(b)) => {
                             // Neither pointer points to an allocation, so they are both absolute.
                             (a, b, /*is_addr*/ true)
@@ -494,8 +518,8 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                     .map_err_kind(|_| {
                         // This could mean they point to different allocations, or they point to the same allocation
                         // but not the entire range between the pointers is in-bounds.
-                        if let Ok((a_alloc_id, ..)) = self.ptr_try_get_alloc_id(a, 0)
-                            && let Ok((b_alloc_id, ..)) = self.ptr_try_get_alloc_id(b, 0)
+                        if let Ok((a_alloc_id, ..)) = self.ptr_try_get_alloc_id(a)
+                            && let Ok((b_alloc_id, ..)) = self.ptr_try_get_alloc_id(b)
                             && a_alloc_id == b_alloc_id
                         {
                             err_ub_format!(
@@ -649,6 +673,47 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 }
             }
 
+            sym::scalbn => {
+                let arg = self.read_immediate(&args[0])?;
+                let exp = self.read_immediate(&args[1])?;
+
+                let ty::Float(float_ty) = arg.layout.ty.kind() else {
+                    span_bug!(
+                        self.cur_span(),
+                        "non-float type for float intrinsic: {}",
+                        arg.layout.ty,
+                    );
+                };
+
+                let res = match float_ty {
+                    FloatTy::F16 => self.scalbn_intrinsic::<Half>(arg, exp)?,
+                    FloatTy::F32 => self.scalbn_intrinsic::<Single>(arg, exp)?,
+                    FloatTy::F64 => self.scalbn_intrinsic::<Double>(arg, exp)?,
+                    FloatTy::F128 => self.scalbn_intrinsic::<Quad>(arg, exp)?,
+                };
+                self.write_scalar(res, dest)?;
+            }
+
+            sym::ilogb => {
+                let arg = self.read_immediate(&args[0])?;
+
+                let ty::Float(float_ty) = arg.layout.ty.kind() else {
+                    span_bug!(
+                        self.cur_span(),
+                        "non-float type for float intrinsic: {}",
+                        arg.layout.ty,
+                    );
+                };
+
+                let res = match float_ty {
+                    FloatTy::F16 => self.ilogb_intrinsic::<Half>(arg)?,
+                    FloatTy::F32 => self.ilogb_intrinsic::<Single>(arg)?,
+                    FloatTy::F64 => self.ilogb_intrinsic::<Double>(arg)?,
+                    FloatTy::F128 => self.ilogb_intrinsic::<Quad>(arg)?,
+                };
+                self.write_scalar(res, dest)?;
+            }
+
             sym::va_copy => {
                 let va_list = self.deref_pointer(&args[0])?;
 
@@ -774,7 +839,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // guaranteed by our `VaList::next_arg` docs, but it is needed for Miri itself when it
         // checks whether shims were called with the right arguments. We should eventually put this
         // into the docs as well.
-        if self.identical_c_types(caller_type, callee_type) {
+        if self.identical_c_types(caller_type, callee_type)? {
             return interp_ok(VarArgCompatible::Compatible);
         }
 
@@ -1166,7 +1231,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     {
         let x: F = arg.to_scalar().to_float()?;
         match name {
-            // bitwise, no NaN adjustments
+            // fabs is bitwise, no NaN adjustments.
             sym::fabs => interp_ok(x.abs().into()),
 
             sym::floor => self.float_round(x, rustc_apfloat::Round::TowardNegative),
@@ -1177,6 +1242,45 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
 
             _ => bug!("not a unary float intrinsic: {}", name),
         }
+    }
+
+    fn scalbn_intrinsic<F>(
+        &self,
+        arg: ImmTy<'tcx, M::Provenance>,
+        exp: ImmTy<'tcx, M::Provenance>,
+    ) -> InterpResult<'tcx, Scalar<M::Provenance>>
+    where
+        F: rustc_apfloat::Float + rustc_apfloat::FloatConvert<F> + Into<Scalar<M::Provenance>>,
+    {
+        let arg: F = arg.to_scalar().to_float()?;
+        let exp: i32 = exp.to_scalar().to_i32()?;
+
+        let res = arg.scalbn(exp);
+        let res = self.adjust_nan(res, &[arg]);
+        interp_ok(res.into())
+    }
+
+    fn ilogb_intrinsic<F>(
+        &mut self,
+        arg: ImmTy<'tcx, M::Provenance>,
+    ) -> InterpResult<'tcx, Scalar<M::Provenance>>
+    where
+        F: rustc_apfloat::Float + rustc_apfloat::FloatConvert<F> + Into<Scalar<M::Provenance>>,
+    {
+        let x: F = arg.to_scalar().to_float()?;
+
+        // We handle the special values manually, according to the intrinsic docs:
+        // 0 and NaN are UB, infinity returns i32::MAX.
+
+        if x.is_zero() {
+            throw_ub_format!("`ilogb` called on zero");
+        }
+
+        if x.is_nan() {
+            throw_ub_format!("`ilogb` called on NaN");
+        }
+
+        interp_ok(Scalar::from_i32(if x.is_infinite() { i32::MAX } else { x.ilogb() }))
     }
 
     fn binop_float_intrinsic<F>(

@@ -12,6 +12,7 @@ use rustc_ast::expand::allocator::{
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::target::Target;
 use rustc_attr_ir::{DebuggerVisualizerType, EiiDecl, EiiImpl, find_attr};
+use rustc_crate_store::CrateSourceFlags;
 use rustc_data_structures::fx::{FxHashMap, FxIndexMap, FxIndexSet};
 use rustc_data_structures::profiling::{get_resident_set_size, print_time_passes_entry};
 use rustc_data_structures::sync::{IntoDynSyncSend, par_map};
@@ -24,7 +25,7 @@ use rustc_middle::middle::exported_symbols::{self, SymbolExportKind};
 use rustc_middle::middle::lang_items;
 use rustc_middle::mir::interpret::{CTFE_ALLOC_SALT, ErrorHandled, Scalar};
 use rustc_middle::mir::{BinOp, ConstValue};
-use rustc_middle::mono::{CodegenUnit, CodegenUnitNameBuilder, MonoItem, MonoItemPartitions};
+use rustc_middle::mono::{CodegenUnit, MonoItem, MonoItemPartitions};
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv, LayoutOf, TyAndLayout};
 use rustc_middle::ty::{self, Instance, PatternKind, Ty, TyCtxt, UintTy, Unnormalized};
 use rustc_session::config::{self, EntryFnType, JobsMode};
@@ -646,8 +647,8 @@ pub fn collect_debugger_visualizers_transitive(
             tcx.crates(())
                 .iter()
                 .filter(|&cnum| {
-                    let used_crate_source = tcx.used_crate_source(*cnum);
-                    used_crate_source.rlib.is_some() || used_crate_source.rmeta.is_some()
+                    tcx.used_crate_source_flags(*cnum)
+                        .intersects(CrateSourceFlags::RMETA | CrateSourceFlags::RLIB)
                 })
                 .flat_map(|&cnum| tcx.debugger_visualizers(cnum)),
         )
@@ -729,8 +730,6 @@ pub fn codegen_crate<
         tcx.dcx().emit_fatal(diagnostics::CpuUnsupported { target_cpu: target_cpu.clone() });
     }
 
-    let cgu_name_builder = &mut CodegenUnitNameBuilder::new(tcx);
-
     // Run the monomorphization collector and partition the collected items into
     // codegen units.
     let MonoItemPartitions { codegen_units, .. } = tcx.collect_and_partition_mono_items(());
@@ -748,8 +747,7 @@ pub fn codegen_crate<
 
     // Codegen an allocator shim, if necessary.
     let allocator_module = if let Some(kind) = allocator_kind_for_codegen(tcx) {
-        let llmod_id =
-            cgu_name_builder.build_cgu_name(LOCAL_CRATE, &["crate"], Some("allocator")).to_string();
+        let llmod_id = tcx.build_cgu_name(LOCAL_CRATE, &["crate"], Some("allocator")).to_string();
 
         tcx.sess.time("write_allocator_module", || {
             let module =
@@ -764,6 +762,7 @@ pub fn codegen_crate<
     let regular_module_config = ModuleConfig::new(ModuleKind::Regular, tcx, no_builtins);
     let bitcode_needed = regular_module_config.bitcode_needed();
     let allocator_module_config = ModuleConfig::new(ModuleKind::Allocator, tcx, no_builtins);
+    let output_filenames = tcx.output_filenames(());
 
     let ongoing_codegen = start_async_codegen(
         backend.clone(),
@@ -869,7 +868,9 @@ pub fn codegen_crate<
             }
             CguReuse::PreLto => {
                 submit_pre_lto_module_to_llvm(
-                    tcx,
+                    tcx.sess,
+                    output_filenames,
+                    tcx.incr_comp_session.unwrap(),
                     &ongoing_codegen.coordinator,
                     CachedModuleCodegen {
                         name: cgu.name().to_string(),
@@ -1061,7 +1062,7 @@ impl CrateInfo {
         let n_crates = crates.len();
         let mut info = CrateInfo {
             target_cpu,
-            target_features: tcx.sess.global_backend_features.clone(),
+            backend_target_features: tcx.sess.backend_target_features.clone(),
             crate_types,
             exported_symbols,
             linked_symbols,

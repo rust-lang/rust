@@ -111,8 +111,7 @@ use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::middle::exported_symbols::{SymbolExportInfo, SymbolExportLevel};
 use rustc_middle::mir::StatementKind;
 use rustc_middle::mono::{
-    CodegenUnit, CodegenUnitNameBuilder, InstantiationMode, MonoItem, MonoItemData,
-    MonoItemPartitions, Visibility,
+    CodegenUnit, InstantiationMode, MonoItem, MonoItemData, MonoItemPartitions, Visibility,
 };
 use rustc_middle::ty::print::{characteristic_def_id_of_type, with_no_trimmed_paths};
 use rustc_middle::ty::{self, InstanceKind, ShimKind, TyCtxt};
@@ -140,14 +139,11 @@ struct PlacedMonoItems<'tcx> {
 }
 
 // The output CGUs are sorted by name.
-fn partition<'tcx, I>(
+fn partition<'tcx>(
     tcx: TyCtxt<'tcx>,
-    mono_items: I,
+    mono_items: &[MonoItem<'tcx>],
     usage_map: &UsageMap<'tcx>,
-) -> Vec<CodegenUnit<'tcx>>
-where
-    I: Iterator<Item = MonoItem<'tcx>>,
-{
+) -> Vec<CodegenUnit<'tcx>> {
     let _prof_timer = tcx.prof.generic_activity("cgu_partitioning");
 
     let cx = &PartitioningCx { tcx, usage_map };
@@ -198,10 +194,10 @@ where
     codegen_units
 }
 
-fn place_mono_items<'tcx, I>(cx: &PartitioningCx<'_, 'tcx>, mono_items: I) -> PlacedMonoItems<'tcx>
-where
-    I: Iterator<Item = MonoItem<'tcx>>,
-{
+fn place_mono_items<'tcx>(
+    cx: &PartitioningCx<'_, 'tcx>,
+    mono_items: &[MonoItem<'tcx>],
+) -> PlacedMonoItems<'tcx> {
     let mut codegen_units = UnordMap::default();
     let is_incremental_build = cx.tcx.sess.opts.incremental.is_some();
     let mut internalization_candidates = UnordSet::default();
@@ -213,10 +209,11 @@ where
     let can_export_generics = cx.tcx.local_crate_exports_generics();
     let always_export_generics = can_export_generics && cx.tcx.sess.opts.share_generics();
 
-    let cgu_name_builder = &mut CodegenUnitNameBuilder::new(cx.tcx);
     let cgu_name_cache = &mut UnordMap::default();
 
-    for mono_item in mono_items {
+    let fallback_cgu_name = fallback_cgu_name(cx.tcx);
+
+    for &mono_item in mono_items {
         // Handle only root (GloballyShared) items directly here. Inlined (LocalCopy) items
         // are handled at the bottom of the loop based on reachability, with one exception.
         // The #[lang = "start"] item is the program entrypoint, so there are no calls to it in MIR.
@@ -230,14 +227,8 @@ where
         let is_volatile = is_incremental_build && mono_item.is_generic_fn();
 
         let cgu_name = match characteristic_def_id {
-            Some(def_id) => compute_codegen_unit_name(
-                cx.tcx,
-                cgu_name_builder,
-                def_id,
-                is_volatile,
-                cgu_name_cache,
-            ),
-            None => fallback_cgu_name(cgu_name_builder),
+            Some(def_id) => compute_codegen_unit_name(cx.tcx, def_id, is_volatile, cgu_name_cache),
+            None => fallback_cgu_name,
         };
 
         let cgu = codegen_units.entry(cgu_name).or_insert_with(|| CodegenUnit::new(cgu_name));
@@ -283,8 +274,7 @@ where
     // Always ensure we have at least one CGU; otherwise, if we have a
     // crate with just types (for example), we could wind up with no CGU.
     if codegen_units.is_empty() {
-        let cgu_name = fallback_cgu_name(cgu_name_builder);
-        codegen_units.insert(cgu_name, CodegenUnit::new(cgu_name));
+        codegen_units.insert(fallback_cgu_name, CodegenUnit::new(fallback_cgu_name));
     }
 
     let mut codegen_units: Vec<_> = cx.tcx.with_stable_hashing_context(|mut hcx| {
@@ -417,8 +407,6 @@ fn merge_codegen_units<'tcx>(
         // Don't update `cgu_contents`, that's only for incremental builds.
     }
 
-    let cgu_name_builder = &mut CodegenUnitNameBuilder::new(cx.tcx);
-
     // Rename the newly merged CGUs.
     if cx.tcx.sess.opts.incremental.is_some() {
         // If we are doing incremental compilation, we want CGU names to
@@ -496,7 +484,7 @@ fn merge_codegen_units<'tcx>(
             // sync with this code.
             let suffix = format!("{index:0num_digits$}");
             let numbered_codegen_unit_name =
-                cgu_name_builder.build_cgu_name_no_mangle(LOCAL_CRATE, &["cgu"], Some(suffix));
+                cx.tcx.build_cgu_name_no_mangle(LOCAL_CRATE, &["cgu"], Some(suffix));
             cgu.set_name(numbered_codegen_unit_name);
 
             cgu.set_symbol_name(Symbol::intern(&rustc_symbol_mangling::mangle_cgu(
@@ -655,6 +643,8 @@ fn characteristic_def_id_of_mono_item<'tcx>(
                 | ty::InstanceKind::Shim(ty::ShimKind::Clone(..))
                 | ty::InstanceKind::Shim(ty::ShimKind::ThreadLocal(..))
                 | ty::InstanceKind::Shim(ty::ShimKind::FnAddrAsPtr(..))
+                | ty::InstanceKind::Shim(ty::ShimKind::FnStaticInstance(..))
+                | ty::InstanceKind::Shim(ty::ShimKind::FnStaticAsPtr(..))
                 | ty::InstanceKind::Shim(ty::ShimKind::FnPtrFromPtr(..))
                 | ty::InstanceKind::Shim(ty::ShimKind::FutureDropPoll(..))
                 | ty::InstanceKind::Shim(ty::ShimKind::AsyncDropGlue(..))
@@ -703,7 +693,6 @@ fn characteristic_def_id_of_mono_item<'tcx>(
 
 fn compute_codegen_unit_name(
     tcx: TyCtxt<'_>,
-    name_builder: &mut CodegenUnitNameBuilder<'_>,
     def_id: DefId,
     volatile: bool,
     cache: &mut CguNameCache,
@@ -745,12 +734,12 @@ fn compute_codegen_unit_name(
 
         let volatile_suffix = volatile.then_some("volatile");
 
-        name_builder.build_cgu_name(def_path.krate, components, volatile_suffix)
+        tcx.build_cgu_name(def_path.krate, components, volatile_suffix)
     })
 }
 
 // Anything we can't find a proper codegen unit for goes into this.
-fn fallback_cgu_name(name_builder: &mut CodegenUnitNameBuilder<'_>) -> Symbol {
+fn fallback_cgu_name<'tcx>(name_builder: TyCtxt<'tcx>) -> Symbol {
     name_builder.build_cgu_name(LOCAL_CRATE, &["fallback"], Some("cgu"))
 }
 
@@ -842,6 +831,8 @@ fn mono_item_visibility<'tcx>(
         | InstanceKind::Shim(ShimKind::DropGlue(..))
         | InstanceKind::Shim(ShimKind::Clone(..))
         | InstanceKind::Shim(ShimKind::FnAddrAsPtr(..))
+        | InstanceKind::Shim(ShimKind::FnStaticInstance(..))
+        | InstanceKind::Shim(ShimKind::FnStaticAsPtr(..))
         | InstanceKind::Shim(ShimKind::FnPtrFromPtr(..)) => return Visibility::Hidden,
     };
 
@@ -1185,7 +1176,7 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitio
     let (codegen_units, _) = tcx.sess.time("partition_and_assert_distinct_symbols", || {
         par_join(
             || {
-                let mut codegen_units = partition(tcx, items.iter().copied(), &usage_map);
+                let mut codegen_units = partition(tcx, &items, &usage_map);
                 codegen_units[0].make_primary();
                 &*tcx.arena.alloc_from_iter(codegen_units)
             },

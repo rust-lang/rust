@@ -2,18 +2,18 @@ use rustc_abi::{
     Align, BackendRepr, CVariadicStatus, Endian, Float, HasDataLayout, Integer, Primitive, Size,
 };
 use rustc_codegen_ssa::common::IntPredicate;
+use rustc_codegen_ssa::mir::IntrinsicResult;
 use rustc_codegen_ssa::mir::operand::OperandRef;
+use rustc_codegen_ssa::mir::place::PlaceValue;
 use rustc_codegen_ssa::traits::{
     BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, LayoutTypeCodegenMethods,
 };
-use rustc_middle::ty::Ty;
-use rustc_middle::ty::layout::{HasTyCtxt, LayoutOf, TyAndLayout};
+use rustc_middle::ty::layout::{HasTyCtxt, TyAndLayout};
 use rustc_span::bug;
 use rustc_target::spec::{Arch, Env, LlvmAbi, RustcAbi, Target};
 
 use crate::builder::Builder;
 use crate::llvm::Value;
-use crate::type_of::LayoutLlvmExt;
 
 fn round_up_to_alignment<'ll>(
     bx: &mut Builder<'_, 'll, '_>,
@@ -47,7 +47,7 @@ fn emit_direct_ptr_va_arg<'ll, 'tcx>(
     slot_size: Align,
     allow_higher_align: bool,
     force_right_adjust: bool,
-) -> (Value<'ll>, Align) {
+) -> PlaceValue<Value<'ll>> {
     let va_list_ty = bx.type_ptr();
     let va_list_addr = list.immediate();
 
@@ -69,12 +69,12 @@ fn emit_direct_ptr_va_arg<'ll, 'tcx>(
         && bx.tcx().sess.target.endian == Endian::Big
         && force_right_adjust
     {
-        let adjusted_size = bx.cx().const_i32((slot_size.bytes() - size.bytes()) as i32);
+        let offset = Size::from_bytes(slot_size.bytes()) - size;
+        let adjusted_size = bx.cx().const_usize(offset.bytes());
         let adjusted = bx.inbounds_ptradd(addr, adjusted_size);
-        // We're in the middle of a slot now, so use the type's alignment, not the slot's.
-        (adjusted, align)
+        PlaceValue::new_sized(adjusted, addr_align.restrict_for_offset(offset))
     } else {
-        (addr, addr_align)
+        PlaceValue::new_sized(addr, addr_align)
     }
 }
 
@@ -83,12 +83,17 @@ fn get_param_type_alignment<'ll, 'tcx>(
     bx: &mut Builder<'_, 'll, 'tcx>,
     layout: TyAndLayout<'tcx>,
 ) -> Align {
+    if layout.is_x87_f80(bx) {
+        return layout.align;
+    }
+
     let BackendRepr::Scalar(scalar) = layout.backend_repr else {
         bug!("unexpected backend repr {:?}", layout.backend_repr);
     };
 
     match bx.cx.tcx.sess.target.arch {
         Arch::PowerPC | Arch::PowerPC64 => match scalar.primitive() {
+            Primitive::Bool => unreachable!(),
             Primitive::Int(integer, _) => match integer {
                 Integer::I8 | Integer::I16 => unreachable!(),
                 Integer::I32 | Integer::I64 => { /* fall through */ }
@@ -161,22 +166,18 @@ fn emit_ptr_va_arg<'ll, 'tcx>(
     slot_size: SlotSize,
     allow_higher_align: AllowHigherAlign,
     force_right_adjust: ForceRightAdjust,
-) -> Value<'ll> {
+) -> PlaceValue<Value<'ll>> {
     let indirect = matches!(pass_mode, PassMode::Indirect);
     let allow_higher_align = matches!(allow_higher_align, AllowHigherAlign::Yes);
     let force_right_adjust = matches!(force_right_adjust, ForceRightAdjust::Yes);
     let slot_size = Align::from_bytes(slot_size as u64).unwrap();
 
-    let (llty, size, align) = if indirect {
-        (
-            bx.cx.layout_of(Ty::new_imm_ptr(bx.cx.tcx, layout.ty)).llvm_type(bx.cx),
-            bx.cx.data_layout().pointer_size(),
-            bx.cx.data_layout().pointer_align(),
-        )
+    let (size, align) = if indirect {
+        (bx.cx.data_layout().pointer_size(), bx.cx.data_layout().pointer_align())
     } else {
-        (layout.llvm_type(bx.cx), layout.size, get_param_type_alignment(bx, layout))
+        (layout.size, get_param_type_alignment(bx, layout))
     };
-    let (addr, addr_align) = emit_direct_ptr_va_arg(
+    let place = emit_direct_ptr_va_arg(
         bx,
         list,
         size,
@@ -186,10 +187,10 @@ fn emit_ptr_va_arg<'ll, 'tcx>(
         force_right_adjust,
     );
     if indirect {
-        let tmp_ret = bx.load(llty, addr, addr_align);
-        bx.load(layout.llvm_type(bx.cx), tmp_ret, align)
+        let tmp_ret = bx.load(bx.type_ptr(), place.llval, place.align);
+        PlaceValue::new_sized(tmp_ret, layout.align)
     } else {
-        bx.load(llty, addr, addr_align)
+        place
     }
 }
 
@@ -197,7 +198,7 @@ fn emit_aapcs_va_arg<'ll, 'tcx>(
     bx: &mut Builder<'_, 'll, 'tcx>,
     list: OperandRef<'tcx, Value<'ll>>,
     layout: TyAndLayout<'tcx>,
-) -> Value<'ll> {
+) -> PlaceValue<Value<'ll>> {
     let dl = bx.cx.data_layout();
 
     // Implementation of the AAPCS64 calling convention for va_args see
@@ -273,13 +274,11 @@ fn emit_aapcs_va_arg<'ll, 'tcx>(
         let offset = bx.const_i32((slot_size - layout.size.bytes()) as i32);
         reg_addr = bx.ptradd(reg_addr, offset);
     }
-    let reg_type = layout.llvm_type(bx);
-    let reg_value = bx.load(reg_type, reg_addr, layout.align);
     bx.br(end);
 
     // On Stack block
     bx.switch_to_block(on_stack);
-    let stack_value = emit_ptr_va_arg(
+    let stack_place = emit_ptr_va_arg(
         bx,
         list,
         layout,
@@ -294,7 +293,8 @@ fn emit_aapcs_va_arg<'ll, 'tcx>(
     bx.br(end);
 
     bx.switch_to_block(end);
-    bx.phi(layout.immediate_llvm_type(bx), &[reg_value, stack_value], &[in_reg, on_stack])
+    let val_addr = bx.phi(bx.type_ptr(), &[reg_addr, stack_place.llval], &[in_reg, on_stack]);
+    PlaceValue::new_sized(val_addr, Ord::min(layout.align, stack_place.align))
 }
 
 fn is_powerpc_softfloat_abi(target: &Target) -> bool {
@@ -314,7 +314,7 @@ fn emit_powerpc_va_arg<'ll, 'tcx>(
     bx: &mut Builder<'_, 'll, 'tcx>,
     list: OperandRef<'tcx, Value<'ll>>,
     layout: TyAndLayout<'tcx>,
-) -> Value<'ll> {
+) -> PlaceValue<Value<'ll>> {
     let dl = bx.cx.data_layout();
 
     // struct __va_list_tag {
@@ -334,7 +334,9 @@ fn emit_powerpc_va_arg<'ll, 'tcx>(
 
     let is_int = match layout.layout.backend_repr() {
         BackendRepr::Scalar(scalar) => match scalar.primitive() {
-            rustc_abi::Primitive::Int(_, _) | rustc_abi::Primitive::Pointer(_) => true,
+            rustc_abi::Primitive::Bool
+            | rustc_abi::Primitive::Int(_, _)
+            | rustc_abi::Primitive::Pointer(_) => true,
             rustc_abi::Primitive::Float(_) => false,
         },
         _ => unreachable!("all instances of VaArgSafe are represented as scalars"),
@@ -348,7 +350,7 @@ fn emit_powerpc_va_arg<'ll, 'tcx>(
         bx.inbounds_ptradd(va_list_addr, bx.const_usize(1)) // fpr
     };
 
-    let mut num_regs = bx.load(bx.type_i8(), num_regs_addr, dl.i8_align);
+    let mut num_regs = bx.load(bx.type_i8(), num_regs_addr, Align::ONE);
 
     // "Align" the register count when the type is passed as `i64`.
     if layout.size.bytes() == 8 && !is_passed_in_fprs {
@@ -387,7 +389,7 @@ fn emit_powerpc_va_arg<'ll, 'tcx>(
 
         // Increase the used-register count.
         let new_num_regs = bx.add(num_regs, bx.cx.const_u8(reg_incr));
-        bx.store(new_num_regs, num_regs_addr, dl.i8_align);
+        bx.store(new_num_regs, num_regs_addr, Align::ONE);
 
         bx.br(end);
 
@@ -397,7 +399,7 @@ fn emit_powerpc_va_arg<'ll, 'tcx>(
     let mem_addr = {
         bx.switch_to_block(in_mem);
 
-        bx.store(bx.const_u8(max_regs), num_regs_addr, dl.i8_align);
+        bx.store(bx.const_u8(max_regs), num_regs_addr, Align::ONE);
 
         // Everything in the overflow area is rounded up to a size of at least 4.
         let overflow_area_align = Align::FOUR;
@@ -431,18 +433,17 @@ fn emit_powerpc_va_arg<'ll, 'tcx>(
     // Return the appropriate result.
     bx.switch_to_block(end);
     let val_addr = bx.phi(bx.type_ptr(), &[reg_addr, mem_addr], &[in_reg, in_mem]);
-    let val_type = layout.llvm_type(bx);
     let val_addr =
         if is_indirect { bx.load(bx.cx.type_ptr(), val_addr, ptr_align_abi) } else { val_addr };
     let align = get_param_type_alignment(bx, layout);
-    bx.load(val_type, val_addr, align)
+    PlaceValue::new_sized(val_addr, align)
 }
 
 fn emit_s390x_va_arg<'ll, 'tcx>(
     bx: &mut Builder<'_, 'll, 'tcx>,
     list: OperandRef<'tcx, Value<'ll>>,
     layout: TyAndLayout<'tcx>,
-) -> Value<'ll> {
+) -> PlaceValue<Value<'ll>> {
     let dl = bx.cx.data_layout();
 
     // Implementation of the s390x ELF ABI calling convention for va_args see
@@ -484,7 +485,7 @@ fn emit_s390x_va_arg<'ll, 'tcx>(
             BackendRepr::Scalar(scalar) => match scalar.primitive() {
                 Primitive::Float(Float::F16 | Float::F32 | Float::F64) => true,
                 Primitive::Float(Float::F128) => false,
-                Primitive::Int(_, _) | Primitive::Pointer(_) => false,
+                Primitive::Bool | Primitive::Int(_, _) | Primitive::Pointer(_) => false,
                 Primitive::Float(Float::F16B) => {
                     bug!("`f16b` use in varadics unsupported on s390x")
                 }
@@ -540,17 +541,16 @@ fn emit_s390x_va_arg<'ll, 'tcx>(
     // Return the appropriate result.
     bx.switch_to_block(end);
     let val_addr = bx.phi(bx.type_ptr(), &[reg_addr, mem_addr], &[in_reg, in_mem]);
-    let val_type = layout.llvm_type(bx);
     let val_addr =
         if indirect { bx.load(bx.cx.type_ptr(), val_addr, ptr_align_abi) } else { val_addr };
-    bx.load(val_type, val_addr, layout.align)
+    PlaceValue::new_sized(val_addr, layout.align)
 }
 
 fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
     bx: &mut Builder<'_, 'll, 'tcx>,
     list: OperandRef<'tcx, Value<'ll>>,
     layout: TyAndLayout<'tcx>,
-) -> Value<'ll> {
+) -> PlaceValue<Value<'ll>> {
     let dl = bx.cx.data_layout();
 
     // Implementation of the systemv x86_64 ABI calling convention for va_args, see
@@ -606,6 +606,7 @@ fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
         Primitive::Pointer(_) => {
             num_gp_registers += 1;
         }
+        Primitive::Bool => bug!("bool should not be allowed in va_arg"),
     };
 
     match layout.layout.backend_repr() {
@@ -625,7 +626,7 @@ fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
         }
         BackendRepr::Memory { .. } => {
             let mem_addr = x86_64_sysv64_va_arg_from_memory(bx, va_list_addr, layout);
-            return bx.load(layout.llvm_type(bx), mem_addr, layout.align);
+            return PlaceValue::new_sized(mem_addr, layout.align);
         }
     };
 
@@ -680,16 +681,16 @@ fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
         bx.inbounds_ptradd(va_list_addr, bx.cx.const_usize(2 * unsigned_int_offset + ptr_offset));
     let reg_save_area_v = bx.load(bx.type_ptr(), reg_save_area_ptr, dl.pointer_align());
 
-    let reg_addr = match layout.layout.backend_repr() {
+    // General-purpose registers are saved in 8-byte slots, so e.g. an `i128` may be under-aligned.
+    let gp_align = Align::EIGHT;
+
+    let (reg_addr, reg_align) = match layout.layout.backend_repr() {
         BackendRepr::Scalar(scalar) => match scalar.primitive() {
             Primitive::Int(_, _) | Primitive::Pointer(_) => {
-                let reg_addr = bx.inbounds_ptradd(reg_save_area_v, gp_offset_v);
-
-                // Copy into a temporary if the type is more aligned than the register save area.
-                let gp_align = Align::from_bytes(8).unwrap();
-                copy_to_temporary_if_more_aligned(bx, reg_addr, layout, gp_align)
+                (bx.inbounds_ptradd(reg_save_area_v, gp_offset_v), gp_align)
             }
-            Primitive::Float(_) => bx.inbounds_ptradd(reg_save_area_v, fp_offset_v),
+            Primitive::Float(_) => (bx.inbounds_ptradd(reg_save_area_v, fp_offset_v), layout.align),
+            Primitive::Bool => bug!("bool should not be allowed in va_arg"),
         },
         BackendRepr::ScalarPair { a: scalar1, b: scalar2, b_offset: offset } => {
             let ty_lo = bx.cx().scalar_pair_element_backend_type(layout, 0, false);
@@ -721,7 +722,7 @@ fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
                     bx.store(reg_lo, field0, align);
                     bx.store(reg_hi, field1, align);
 
-                    tmp
+                    (tmp, layout.align)
                 }
                 (Primitive::Float(_), _) | (_, Primitive::Float(_)) => {
                     let gp_addr = bx.inbounds_ptradd(reg_save_area_v, gp_offset_v);
@@ -730,6 +731,7 @@ fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
                     let (reg_lo_addr, reg_hi_addr) = match scalar1.primitive() {
                         Primitive::Float(_) => (fp_addr, gp_addr),
                         Primitive::Int(_, _) | Primitive::Pointer(_) => (gp_addr, fp_addr),
+                        Primitive::Bool => bug!("bool should not be allowed in va_arg"),
                     };
 
                     let tmp = bx.alloca(layout.size, layout.align);
@@ -743,15 +745,11 @@ fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
                     bx.store(reg_lo, field0, align_lo);
                     bx.store(reg_hi, field1, align_hi);
 
-                    tmp
+                    (tmp, layout.align)
                 }
                 (_, _) => {
                     // Two integer/pointer values are just contiguous in memory.
-                    let reg_addr = bx.inbounds_ptradd(reg_save_area_v, gp_offset_v);
-
-                    // Copy into a temporary if the type is more aligned than the register save area.
-                    let gp_align = Align::from_bytes(8).unwrap();
-                    copy_to_temporary_if_more_aligned(bx, reg_addr, layout, gp_align)
+                    (bx.inbounds_ptradd(reg_save_area_v, gp_offset_v), gp_align)
                 }
             }
         }
@@ -785,30 +783,8 @@ fn emit_x86_64_sysv64_va_arg<'ll, 'tcx>(
 
     bx.switch_to_block(end);
 
-    let val_type = layout.llvm_type(bx);
     let val_addr = bx.phi(bx.type_ptr(), &[reg_addr, mem_addr], &[in_reg, in_mem]);
-
-    bx.load(val_type, val_addr, layout.align)
-}
-
-/// Copy into a temporary if the type is more aligned than the register save area.
-fn copy_to_temporary_if_more_aligned<'ll, 'tcx>(
-    bx: &mut Builder<'_, 'll, 'tcx>,
-    reg_addr: Value<'ll>,
-    layout: TyAndLayout<'tcx>,
-    src_align: Align,
-) -> Value<'ll> {
-    if layout.layout.align > src_align {
-        assert!(layout.ty.is_integral());
-
-        // A memcpy below optimizes poorly for 128-bit integers.
-        let tmp = bx.alloca(layout.size, layout.align);
-        let val = bx.load(layout.llvm_type(bx), reg_addr, src_align);
-        bx.store(val, tmp, layout.align);
-        tmp
-    } else {
-        reg_addr
-    }
+    PlaceValue::new_sized(val_addr, reg_align)
 }
 
 fn x86_64_sysv64_va_arg_from_memory<'ll, 'tcx>(
@@ -854,7 +830,7 @@ fn emit_hexagon_va_arg_musl<'ll, 'tcx>(
     bx: &mut Builder<'_, 'll, 'tcx>,
     list: OperandRef<'tcx, Value<'ll>>,
     layout: TyAndLayout<'tcx>,
-) -> Value<'ll> {
+) -> PlaceValue<Value<'ll>> {
     // Implementation of va_arg for Hexagon musl target.
     // Based on LLVM's HexagonBuiltinVaList implementation.
     //
@@ -926,14 +902,14 @@ fn emit_hexagon_va_arg_musl<'ll, 'tcx>(
     bx.switch_to_block(end);
     let value_addr =
         bx.phi(bx.type_ptr(), &[reg_value_addr, overflow_value_addr], &[maybe_reg, from_overflow]);
-    bx.load(layout.llvm_type(bx), value_addr, layout.align)
+    PlaceValue::new_sized(value_addr, layout.align)
 }
 
 fn emit_hexagon_va_arg_bare_metal<'ll, 'tcx>(
     bx: &mut Builder<'_, 'll, 'tcx>,
     list: OperandRef<'tcx, Value<'ll>>,
     layout: TyAndLayout<'tcx>,
-) -> Value<'ll> {
+) -> PlaceValue<Value<'ll>> {
     // Implementation of va_arg for Hexagon bare-metal (non-musl) targets.
     // Based on LLVM's EmitVAArgForHexagon implementation.
     //
@@ -962,15 +938,14 @@ fn emit_hexagon_va_arg_bare_metal<'ll, 'tcx>(
     let next_ptr = bx.inbounds_ptradd(aligned_ptr, bx.const_usize(offset));
     bx.store(next_ptr, va_list_addr, ptr_align_abi);
 
-    // Load and return the argument value
-    bx.load(layout.llvm_type(bx), aligned_ptr, layout.align)
+    PlaceValue::new_sized(aligned_ptr, layout.align)
 }
 
 fn emit_xtensa_va_arg<'ll, 'tcx>(
     bx: &mut Builder<'_, 'll, 'tcx>,
     list: OperandRef<'tcx, Value<'ll>>,
     layout: TyAndLayout<'tcx>,
-) -> Value<'ll> {
+) -> PlaceValue<Value<'ll>> {
     // Implementation of va_arg for Xtensa. There doesn't seem to be an authoritative source for
     // this, other than "what GCC does".
     //
@@ -1060,7 +1035,7 @@ fn emit_xtensa_va_arg<'ll, 'tcx>(
     assert!(bx.tcx().sess.target.endian == Endian::Little);
     let value_ptr =
         bx.phi(bx.type_ptr(), &[regsave_value_ptr, stack_value_ptr], &[from_regsave, from_stack]);
-    bx.load(layout.llvm_type(bx), value_ptr, layout.align)
+    PlaceValue::new_sized(value_ptr, layout.align)
 }
 
 /// Determine the va_arg implementation to use. The LLVM va_arg instruction
@@ -1071,7 +1046,24 @@ pub(super) fn emit_va_arg<'ll, 'tcx>(
     bx: &mut Builder<'_, 'll, 'tcx>,
     addr: OperandRef<'tcx, Value<'ll>>,
     layout: TyAndLayout<'tcx>,
-) -> Value<'ll> {
+    result_place: Option<PlaceValue<Value<'ll>>>,
+) -> IntrinsicResult<'tcx, Value<'ll>> {
+    let place = next_va_arg_place_value(bx, addr, layout);
+    if let Some(result_place) = result_place {
+        bx.typed_place_copy(result_place, place, layout);
+        IntrinsicResult::WroteIntoPlace
+    } else {
+        assert!(layout.backend_repr.is_scalar());
+        IntrinsicResult::Operand(bx.load_operand(place.with_type(layout)).val)
+    }
+}
+
+/// The [`PlaceValue`] of the next value in the variable argument list.
+fn next_va_arg_place_value<'ll, 'tcx>(
+    bx: &mut Builder<'_, 'll, 'tcx>,
+    addr: OperandRef<'tcx, Value<'ll>>,
+    layout: TyAndLayout<'tcx>,
+) -> PlaceValue<Value<'ll>> {
     // Some ABIs have special behavior for zero-sized types. currently `VaArgSafe` is not
     // implemented for any zero-sized types, so this assert should always hold.
     assert!(!layout.is_zst());
@@ -1313,16 +1305,18 @@ pub(super) fn emit_va_arg<'ll, 'tcx>(
             AllowHigherAlign::No,
             ForceRightAdjust::No,
         ),
+        Arch::M68k => emit_ptr_va_arg(
+            bx,
+            addr,
+            layout,
+            PassMode::Direct,
+            SlotSize::Bytes4,
+            AllowHigherAlign::No,
+            ForceRightAdjust::Yes,
+        ),
 
         Arch::Bpf => bug!("bpf does not support c-variadic functions"),
         Arch::SpirV => bug!("spirv does not support c-variadic functions"),
-
-        Arch::M68k => {
-            std::assert_matches!(stability, CVariadicStatus::Unstable { .. });
-
-            // Clang uses the LLVM implementation for these architectures.
-            bx.va_arg(addr.immediate(), layout.llvm_type(bx.cx))
-        }
 
         Arch::Other(ref arch) => {
             std::assert_matches!(stability, CVariadicStatus::Unstable { .. });

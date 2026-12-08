@@ -269,6 +269,7 @@
 //
 // Language features:
 // tidy-alphabetical-start
+#![feature(abort_immediate)]
 #![feature(alloc_error_handler)]
 #![feature(allocator_internals)]
 #![feature(allow_internal_unsafe)]
@@ -279,6 +280,7 @@
 #![feature(cfg_target_has_threads)]
 #![feature(cfg_target_thread_local)]
 #![feature(cfi_encoding)]
+#![feature(const_eval_select)]
 #![feature(const_trait_impl)]
 #![feature(decl_macro)]
 #![feature(deprecated_suggestion)]
@@ -387,6 +389,7 @@
 #![feature(uint_carryless_mul)]
 #![feature(unsafe_pinned)]
 #![feature(used_with_arg)]
+#![feature(widening_mul)]
 #![feature(write_all_vectored)]
 // tidy-alphabetical-end
 //
@@ -712,6 +715,8 @@ pub mod arch {
     pub use std_detect::is_arm_feature_detected;
     #[stable(feature = "stdarch_loongarch_feature", since = "1.89.0")]
     pub use std_detect::is_loongarch_feature_detected;
+    #[unstable(feature = "stdarch_mips_feature_detection", issue = "111188")]
+    pub use std_detect::is_mips_feature_detected;
     #[unstable(feature = "stdarch_powerpc_feature_detection", issue = "111191")]
     pub use std_detect::is_powerpc_feature_detected;
     #[stable(feature = "riscv_ratified", since = "1.78.0")]
@@ -720,8 +725,6 @@ pub mod arch {
     pub use std_detect::is_s390x_feature_detected;
     #[stable(feature = "simd_x86", since = "1.27.0")]
     pub use std_detect::is_x86_feature_detected;
-    #[unstable(feature = "stdarch_mips_feature_detection", issue = "111188")]
-    pub use std_detect::{is_mips_feature_detected, is_mips64_feature_detected};
 }
 
 // This was stabilized in the crate root so we have to keep it there.
