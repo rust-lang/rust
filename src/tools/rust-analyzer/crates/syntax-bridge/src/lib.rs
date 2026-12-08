@@ -876,7 +876,7 @@ impl TtTreeSink<'_> {
     /// This occurs when a float literal is used as a field access.
     fn float_split(&mut self, has_pseudo_dot: bool) {
         let token_tree = self.cursor.token_tree();
-        let (text, span) = match &token_tree {
+        let (text, span) = match token_tree {
             Some(tt::TokenTree::Leaf(tt::Leaf::Literal(
                 lit @ tt::Literal { span, kind: tt::LitKind::Float, .. },
             ))) => (lit.text(), *span),
@@ -913,10 +913,10 @@ impl TtTreeSink<'_> {
                 self.text_pos += TextSize::of(text);
             }
             None => {
-                self.error("illegal float literal".to_owned());
+                let text_len = TextSize::of(text);
                 self.inner.start_node(SyntaxKind::ERROR);
                 self.inner.token(SyntaxKind::FLOAT_NUMBER, text);
-                self.token_map.push(self.text_pos + TextSize::of(text), span);
+                self.token_map.push(self.text_pos + text_len, span);
                 self.inner.finish_node();
                 self.inner.finish_node();
 
@@ -924,7 +924,8 @@ impl TtTreeSink<'_> {
                     self.inner.finish_node();
                 }
 
-                self.text_pos += TextSize::of(text);
+                self.error("illegal float literal".to_owned());
+                self.text_pos += text_len;
             }
         }
         self.cursor.bump();
@@ -988,9 +989,10 @@ impl TtTreeSink<'_> {
                         }
                     },
                     Some(tt::TokenTree::Subtree(subtree)) => {
+                        let delimiter = subtree.delimiter;
                         self.cursor.bump();
-                        match delim_to_str(subtree.delimiter.kind, false) {
-                            Some(it) => (it, subtree.delimiter.open),
+                        match delim_to_str(delimiter.kind, false) {
+                            Some(it) => (it, delimiter.open),
                             None => continue,
                         }
                     }

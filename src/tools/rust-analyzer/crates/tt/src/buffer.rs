@@ -62,14 +62,14 @@ impl<'a> Cursor<'a> {
     }
 
     /// Returns the `TokenTree` at the cursor if it is not at the end of a subtree.
-    pub fn token_tree(&self) -> Option<TokenTree> {
+    pub fn token_tree(&self) -> Option<&TokenTree> {
         if let Some((last_subtree_idx, last_subtree)) = self.last_subtree() {
             // +1 because `Subtree.len` excludes the subtree itself.
             if last_subtree_idx + last_subtree.usize_len() + 1 == self.advances_count {
                 return None;
             }
         }
-        self.next.clone()
+        self.next.as_ref()
     }
 
     fn advance(&mut self) {
