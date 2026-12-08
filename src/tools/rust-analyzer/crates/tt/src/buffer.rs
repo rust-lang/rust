@@ -1,7 +1,7 @@
 //! Stateful iteration over token trees.
 //!
 //! We use this as the source of tokens for parser.
-use crate::{Leaf, Subtree, TokenTree, TokenTreesView, storage::TokenTreesSlice};
+use crate::{Leaf, Punct, Subtree, TokenTree, TokenTreesView, storage::TokenTreesSlice};
 
 pub struct Cursor<'a> {
     origin: TokenTreesSlice<'a>,
@@ -109,20 +109,11 @@ impl<'a> Cursor<'a> {
         self.advance();
     }
 
-    pub fn peek_two_leaves(&self) -> Option<[Leaf; 2]> {
-        if let Some((last_subtree_idx, last_subtree)) = self.last_subtree() {
-            // +1 because `Subtree.len` excludes the subtree itself.
-            let last_end = last_subtree_idx + last_subtree.usize_len() + 1;
-            if last_end == self.advances_count || last_end == self.advances_count + 1 {
-                return None;
-            }
-        }
-        let mut buffer = self.buffer_after_current;
-        let next_next = if self.advances_count + 1 < self.len { buffer.advance() } else { None };
-        self.next.clone().zip(next_next).and_then(|it| match it {
-            (TokenTree::Leaf(a), TokenTree::Leaf(b)) => Some([a, b]),
+    pub fn punct(&self) -> Option<Punct> {
+        match self.token_tree()? {
+            TokenTree::Leaf(Leaf::Punct(p)) => Some(*p),
             _ => None,
-        })
+        }
     }
 
     pub fn crossed(&self) -> TokenTreesView<'a> {
