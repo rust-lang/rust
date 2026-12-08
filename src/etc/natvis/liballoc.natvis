@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <AutoVisualizer xmlns="http://schemas.microsoft.com/vstudio/debugger/natvis/2010">
+  <Type Name="alloc::vec::Vec&lt;char,*&gt;">
+    <DisplayString>{{ len={len} }}</DisplayString>
+    <Expand>
+      <Item Name="[len]" ExcludeView="simple">len</Item>
+      <Item Name="[capacity]" ExcludeView="simple">buf.inner.cap.__0</Item>
+      <ArrayItems>
+        <Size>len</Size>
+        <!-- Rust's `char` is 4 bytes (UTF-32), whereas C++'s `char` is 1 byte. -->
+        <ValuePointer>(char32_t*)buf.inner.ptr.pointer</ValuePointer>
+      </ArrayItems>
+    </Expand>
+  </Type>
   <Type Name="alloc::vec::Vec&lt;*&gt;">
     <DisplayString>{{ len={len} }}</DisplayString>
     <Expand>
@@ -9,6 +21,24 @@
         <Size>len</Size>
         <ValuePointer>($T1*)buf.inner.ptr.pointer</ValuePointer>
       </ArrayItems>
+    </Expand>
+  </Type>
+  <Type Name="alloc::collections::vec_deque::VecDeque&lt;char,*&gt;">
+    <DisplayString>{{ len={len} }}</DisplayString>
+    <Expand>
+      <Item Name="[len]" ExcludeView="simple">len</Item>
+      <Item Name="[capacity]" ExcludeView="simple">buf.inner.cap.__0</Item>
+      <CustomListItems>
+        <Variable Name="i" InitialValue="0" />
+        <Size>len</Size>
+        <Loop>
+          <If Condition="i == len">
+            <Break/>
+          </If>
+          <Item>((char32_t*)buf.inner.ptr.pointer)[(i + head.__0) % buf.inner.cap.__0]</Item>
+          <Exec>i = i + 1</Exec>
+        </Loop>
+      </CustomListItems>
     </Expand>
   </Type>
   <Type Name="alloc::collections::vec_deque::VecDeque&lt;*&gt;">
@@ -86,6 +116,20 @@
     </Expand>
   </Type>
 
+  <!-- alloc::rc::Rc<[char]> -->
+  <Type Name="alloc::rcs::rc::Rc&lt;slice2$&lt;char&gt;,*&gt;">
+    <DisplayString>{{ len={ptr.pointer.length} }}</DisplayString>
+    <Expand>
+      <Item Name="[Length]" ExcludeView="simple">ptr.pointer.length</Item>
+      <Item Name="[Reference count]">ptr.pointer.data_ptr->strong</Item>
+      <Item Name="[Weak reference count]">ptr.pointer.data_ptr->weak</Item>
+      <ArrayItems>
+        <Size>ptr.pointer.length</Size>
+        <ValuePointer>(char32_t*)(((size_t*)ptr.pointer.data_ptr) + 2)</ValuePointer>
+      </ArrayItems>
+    </Expand>
+  </Type>
+
   <!-- alloc::rc::Rc<[T]> -->
   <Type Name="alloc::rcs::rc::Rc&lt;slice2$&lt;*&gt;,*&gt;">
     <DisplayString>{{ len={ptr.pointer.length} }}</DisplayString>
@@ -113,6 +157,20 @@
       <!-- dyn -->
       <Item Name="[Reference count]" Optional="true">ptr.pointer.pointer->strong</Item>
       <Item Name="[Weak reference count]" Optional="true">ptr.pointer.pointer->weak</Item>
+    </Expand>
+  </Type>
+
+  <!-- alloc::rc::Weak<[char]> -->
+  <Type Name="alloc::rcs::rc::Weak&lt;slice2$&lt;char&gt;,*&gt;">
+    <DisplayString>{{ len={ptr.pointer.length} }}</DisplayString>
+    <Expand>
+      <Item Name="[Length]" ExcludeView="simple">ptr.pointer.length</Item>
+      <Item Name="[Reference count]">ptr.pointer.data_ptr->strong</Item>
+      <Item Name="[Weak reference count]">ptr.pointer.data_ptr->weak</Item>
+      <ArrayItems>
+        <Size>ptr.pointer.length</Size>
+        <ValuePointer>(char32_t*)(((size_t*)ptr.pointer.data_ptr) + 2)</ValuePointer>
+      </ArrayItems>
     </Expand>
   </Type>
 
@@ -145,6 +203,20 @@
     </Expand>
   </Type>
 
+  <!-- alloc::sync::Arc<[char]> -->
+  <Type Name="alloc::rcs::arc::Arc&lt;slice2$&lt;char&gt;,*&gt;">
+    <DisplayString>{{ len={ptr.pointer.length} }}</DisplayString>
+    <Expand>
+      <Item Name="[Length]" ExcludeView="simple">ptr.pointer.length</Item>
+      <Item Name="[Reference count]">ptr.pointer.data_ptr->strong</Item>
+      <Item Name="[Weak reference count]">ptr.pointer.data_ptr->weak</Item>
+      <ArrayItems>
+        <Size>ptr.pointer.length</Size>
+        <ValuePointer>(char32_t*)(((size_t*)ptr.pointer.data_ptr) + 2)</ValuePointer>
+      </ArrayItems>
+    </Expand>
+  </Type>
+
   <!-- alloc::sync::Arc<[T]> -->
   <Type Name="alloc::rcs::arc::Arc&lt;slice2$&lt;*&gt;,*&gt;">
     <DisplayString>{{ len={ptr.pointer.length} }}</DisplayString>
@@ -171,6 +243,20 @@
       <!-- dyn -->
       <Item Name="[Reference count]" Optional="true">ptr.pointer.pointer->strong</Item>
       <Item Name="[Weak reference count]" Optional="true">ptr.pointer.pointer->weak</Item>
+    </Expand>
+  </Type>
+
+  <!-- alloc::sync::Weak<[char]> -->
+  <Type Name="alloc::rcs::arc::Weak&lt;slice2$&lt;char&gt;,*&gt;">
+    <DisplayString>{{ len={ptr.pointer.length} }}</DisplayString>
+    <Expand>
+      <Item Name="[Length]" ExcludeView="simple">ptr.pointer.length</Item>
+      <Item Name="[Reference count]">ptr.pointer.data_ptr->strong</Item>
+      <Item Name="[Weak reference count]">ptr.pointer.data_ptr->weak</Item>
+      <ArrayItems>
+        <Size>ptr.pointer.length</Size>
+        <ValuePointer>(char32_t*)(((size_t*)ptr.pointer.data_ptr) + 2)</ValuePointer>
+      </ArrayItems>
     </Expand>
   </Type>
 
