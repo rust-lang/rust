@@ -519,11 +519,43 @@ pub struct CReaderCacheKey {
 }
 
 /// Use this rather than `TyKind`, whenever possible.
-#[derive(Copy, Clone, PartialEq, Eq, Hash, StableHash)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash)]
 #[rustc_diagnostic_item = "Ty"]
 #[cfg_attr(bootstrap, rustc_pass_by_value)]
 #[cfg_attr(not(bootstrap), lint::pass_by_value)]
 pub struct Ty<'tcx>(Interned<'tcx, WithCachedTypeInfo<TyKind<'tcx>>>);
+
+impl StableHash for Ty<'_> {
+    #[inline]
+    fn stable_hash<Hcx: StableHashCtxt>(
+        &self,
+        hcx: &mut Hcx,
+        hasher: &mut StableHasher,
+    ) {
+        if hcx.codegen_ordering() {
+            if let ty::Dynamic(predicates, region) = self.kind() {
+                use rustc_data_structures::fingerprint::Fingerprint;
+                use rustc_data_structures::smallvec::SmallVec;
+
+                1u8.stable_hash(hcx, hasher);
+
+                let mut hashes = SmallVec::<[Fingerprint; 4]>::new();
+                for predicate in predicates.iter() {
+                    let mut h = StableHasher::new();
+                    predicate.stable_hash(hcx, &mut h);
+                    hashes.push(h.finish());
+                }
+                hashes.sort_unstable();
+                hashes.as_slice().stable_hash(hcx, hasher);
+                region.stable_hash(hcx, hasher);
+                return;
+            }
+            0u8.stable_hash(hcx, hasher);
+        }
+
+        self.0.stable_hash(hcx, hasher);
+    }
+}
 
 impl<'tcx> rustc_type_ir::inherent::IntoKind for Ty<'tcx> {
     type Kind = TyKind<'tcx>;

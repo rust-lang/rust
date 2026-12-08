@@ -18,6 +18,18 @@ where
     T: StableHash,
 {
     fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
+        if let Some(hash) = hcx.codegen_ordering_list_hash(
+            ptr::from_ref(*self).cast::<()>(),
+            |hcx| {
+                let mut hasher = StableHasher::new();
+                self[..].stable_hash(hcx, &mut hasher);
+                hasher.finish()
+            },
+        ) {
+            hash.stable_hash(hcx, hasher);
+            return;
+        }
+
         // Note: this cache makes an *enormous* performance difference on certain benchmarks. E.g.
         // without it, compiling `diesel-2.2.10` can be 74% slower, and compiling
         // `deeply-nested-multi` can be ~4,000x slower(!)

@@ -1,15 +1,17 @@
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::fmt;
 use std::hash::Hash;
 
 use rustc_attr_ir::{InlineAttr, Linkage};
 use rustc_data_structures::base_n::{BaseNString, CASE_INSENSITIVE, ToBaseN};
 use rustc_data_structures::fingerprint::Fingerprint;
-use rustc_data_structures::fx::FxIndexMap;
+use rustc_data_structures::fx::{FxHashMap, FxIndexMap};
 use rustc_data_structures::stable_hash::{
-    StableHash, StableHashCtxt, StableHasher, ToStableHashKey,
+    RawDefId, RawSpan, StableHash, StableHashControls,
+    StableHashCtxt, StableHasher, ToStableHashKey,
 };
-use rustc_hashes::Hash128;
+use rustc_hashes::{Hash64, Hash128};
 use rustc_hir::ItemId;
 use rustc_hir::def_id::{CrateNum, DefId, DefIdSet, LOCAL_CRATE};
 use rustc_macros::{StableHash, TyDecodable, TyEncodable};
@@ -118,14 +120,18 @@ impl<'tcx> MonoItem<'tcx> {
         }
     }
 
-    pub fn symbol_name(&self, tcx: TyCtxt<'tcx>) -> SymbolName<'tcx> {
+    fn symbol_instance(&self, tcx: TyCtxt<'tcx>) -> Instance<'tcx> {
         match *self {
-            MonoItem::Fn(instance) => tcx.symbol_name(instance),
-            MonoItem::Static(def_id) => tcx.symbol_name(Instance::mono(tcx, def_id)),
+            MonoItem::Fn(instance) => instance,
+            MonoItem::Static(def_id) => Instance::mono(tcx, def_id),
             MonoItem::GlobalAsm(item_id) => {
-                tcx.symbol_name(Instance::mono(tcx, item_id.owner_id.to_def_id()))
+                Instance::mono(tcx, item_id.owner_id.to_def_id())
             }
         }
+    }
+
+    pub fn symbol_name(&self, tcx: TyCtxt<'tcx>) -> SymbolName<'tcx> {
+        tcx.symbol_name(self.symbol_instance(tcx))
     }
 
     pub fn instantiation_mode(&self, tcx: TyCtxt<'tcx>) -> InstantiationMode {
@@ -332,6 +338,68 @@ impl ToStableHashKey for MonoItem<'_> {
         let mut hasher = StableHasher::new();
         self.stable_hash(hcx, &mut hasher);
         hasher.finish()
+    }
+}
+
+// These fingerprints are exclusively for codegen ordering.
+// They must never be used as incremental compilation identities.
+struct CodegenOrderHash<'tcx> {
+    tcx: TyCtxt<'tcx>,
+    definitions: RefCell<FxHashMap<DefId, Fingerprint>>,
+    lists: FxHashMap<*const (), Fingerprint>,
+}
+
+impl StableHashCtxt for CodegenOrderHash<'_> {
+    fn def_path_hash(&self, raw: RawDefId) -> Fingerprint {
+        let id = DefId::from_raw_def_id(raw);
+
+        if let Some(&hash) = self.definitions.borrow().get(&id) {
+            return hash;
+        }
+
+        let key = self.tcx.def_key(id);
+        let hash = if let Some(index) = key.parent {
+            let parent = DefId { index, ..id };
+            let (crate_hash, local_hash) =
+                self.def_path_hash(parent.to_raw_def_id()).split();
+            Fingerprint::new(crate_hash, key.compute_local_hash(local_hash))
+        } else {
+            let mut hasher = StableHasher::new();
+            self.tcx.crate_name(id.krate).as_str().hash(&mut hasher);
+            let name: Hash64 = hasher.finish();
+            Fingerprint::new(name, name)
+        };
+
+        self.definitions.borrow_mut().insert(id, hash);
+        hash
+    }
+
+    fn codegen_ordering(&self) -> bool {
+        true
+    }
+
+    fn codegen_ordering_list_hash(
+        &mut self,
+        key: *const (),
+        compute: impl FnOnce(&mut Self) -> Fingerprint,
+    ) -> Option<Fingerprint> {
+        if let Some(&hash) = self.lists.get(&key) {
+            return Some(hash);
+        }
+
+        let hash = compute(self);
+        self.lists.insert(key, hash);
+        Some(hash)
+    }
+
+    fn stable_hash_span(&mut self, _: RawSpan, _: &mut StableHasher) {}
+
+    fn stable_hash_controls(&self) -> StableHashControls {
+        panic!("codegen ordering must not use ordinary stable-hash caches")
+    }
+
+    fn assert_default_stable_hash_controls(&self, msg: &str) {
+        panic!("unexpected stable hashing during codegen ordering: {msg}")
     }
 }
 
@@ -590,7 +658,46 @@ impl<'tcx> CodegenUnit<'tcx> {
             // See https://github.com/rust-lang/rust/pull/145358 for more details.
             //
             // Sorting by symbol name should not incur any new non-determinism.
-            items.sort_by_cached_key(|&(i, _)| i.symbol_name(tcx));
+            #[derive(PartialEq, Eq, PartialOrd, Ord)]
+            enum OrderKey<'tcx> {
+                Raw(SymbolName<'tcx>),
+                Structural(Fingerprint, Fingerprint, SymbolName<'tcx>),
+            }
+
+            let mut hcx = CodegenOrderHash {
+                tcx,
+                definitions: Default::default(),
+                lists: Default::default(),
+            };
+
+            items.sort_by_cached_key(|&(i, _)| {
+                let instance = i.symbol_instance(tcx);
+                let symbol = tcx.symbol_name(instance);
+
+                if tcx.uses_structural_symbol_order(instance, symbol) {
+                    let definition =
+                        hcx.def_path_hash(i.def_id().to_raw_def_id());
+
+                    let fingerprint = match i {
+                        MonoItem::Fn(instance)
+                            if matches!(instance.def, ty::InstanceKind::Item(_)) =>
+                        {
+                            if instance.args.is_empty() {
+                                Fingerprint::ZERO
+                            } else {
+                                let mut hasher = StableHasher::new();
+                                instance.args.stable_hash(&mut hcx, &mut hasher);
+                                hasher.finish()
+                            }
+                        }
+                        _ => i.to_stable_hash_key(&mut hcx),
+                    };
+
+                    OrderKey::Structural(definition, fingerprint, symbol)
+                } else {
+                    OrderKey::Raw(symbol)
+                }
+            });
         } else {
             items.sort_by_cached_key(|&(i, _)| item_sort_key(tcx, i));
         }
