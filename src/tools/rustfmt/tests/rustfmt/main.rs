@@ -3,7 +3,7 @@
 use std::env;
 use std::fs::File;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use rustfmt_config_proc_macro::{nightly_only_test, rustfmt_only_ci_test, stable_only_test};
@@ -135,8 +135,9 @@ fn print_config_writes_to_file() {
     assert_eq!(exit_code, 0);
 }
 
+#[nightly_only_test]
 fn this_file() -> String {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let p = p.join("tests/rustfmt/main.rs");
     p.into_os_string().into_string().expect("assumes UTF-8 path")
 }
