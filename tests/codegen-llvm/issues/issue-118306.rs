@@ -19,7 +19,7 @@ pub fn branchy(input: u64) -> u64 {
     // LLVM22-NEXT:   ret i64 [[SWITCH_LOAD]]
     // LLVM23-NEXT:   [[SWITCH_GEP:%.*]] = getelementptr inbounds{{( nuw)?}} i8, ptr @switch.table.branchy, i64 [[_2]]
     // LLVM23-NEXT:   [[SWITCH_LOAD:%.*]] = load i8, ptr [[SWITCH_GEP]], align 1
-    // LLVM23-NEXT:   [[SWITCH_EXT:%.*]] = zext i8 [[SWITCH_LOAD]] to i64
+    // LLVM23-NEXT:   [[SWITCH_EXT:%.*]] = zext{{( nneg)?}} i8 [[SWITCH_LOAD]] to i64
     // LLVM23-NEXT:   ret i64 [[SWITCH_EXT]]
     match input % 4 {
         1 | 2 => 1,
