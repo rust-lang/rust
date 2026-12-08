@@ -24,7 +24,6 @@ use crate::*;
 mod tests;
 
 const SOURCE_FILE_ALIGN: u32 = 128;
-const SOURCE_FILE_COUNT: u32 = 9;
 
 /// Returns the span itself if it doesn't come from a macro expansion,
 /// otherwise return the call site span up to the `enclosing_sp` by
@@ -176,7 +175,7 @@ impl FileLoader for RealFileLoader {
 struct SourceMapFiles {
     source_files: monotonic::MonotonicVec<Arc<SourceFile>>,
     stable_id_to_source_file: UnhashMap<StableSourceFileId, Arc<SourceFile>>,
-    idx_lookup: Option<Vec<u32>>,
+    idx_lookup: Vec<u32>,
 }
 
 impl std::fmt::Debug for SourceMapFiles {
@@ -327,6 +326,37 @@ impl SourceMap {
         self.files.borrow().stable_id_to_source_file.get(&stable_id).cloned()
     }
 
+    #[inline(never)]
+    fn extend_fast_lookup(&self, up_until: BytePos) -> usize {
+        let files = &mut *self.files.borrow_mut();
+        let up_until_idx = usize::try_from(up_until.to_u32() / SOURCE_FILE_ALIGN).unwrap();
+        // another thread might have extended it
+        if up_until_idx < files.idx_lookup.len() {
+            return files.idx_lookup[up_until_idx] as usize;
+        }
+        files.idx_lookup.reserve(up_until_idx - files.idx_lookup.len());
+        let mut i: usize = match files.idx_lookup.last() {
+            Some(ind) => *ind + 1,
+            None => 0,
+        }
+        .try_into()
+        .unwrap();
+        while let Some(file) = files.source_files.get(i)
+            && file.start_pos <= up_until
+        {
+            // normalized_source_len is one less than the real len, so this is correct.
+            let lookup_len = (file.normalized_source_len.to_u32() / SOURCE_FILE_ALIGN) + 1;
+            for _ in 0..lookup_len {
+                files.idx_lookup.push(i.try_into().unwrap());
+            }
+            i += 1;
+        }
+        match files.idx_lookup.get(up_until_idx) {
+            Some(&idx) => idx.try_into().unwrap(),
+            None => files.source_files.len().saturating_sub(1),
+        }
+    }
+
     fn register_source_file(
         &self,
         file_id: StableSourceFileId,
@@ -349,34 +379,8 @@ impl SourceMap {
         });
 
         let file = Arc::new(file);
-        let idx = u32::try_from(files.source_files.len()).unwrap();
         files.source_files.push(Arc::clone(&file));
         files.stable_id_to_source_file.insert(file_id, Arc::clone(&file));
-        match idx.cmp(&SOURCE_FILE_COUNT) {
-            cmp::Ordering::Less => (),
-            cmp::Ordering::Equal => {
-                // end_position is one less than the real end, so this is correct.
-                let len = (file.end_position().to_u32() / SOURCE_FILE_ALIGN) + 1;
-                let mut idx_lookup = Vec::with_capacity(len.try_into().unwrap());
-                for (idx, file) in files.source_files.iter().enumerate() {
-                    let idx: u32 = idx.try_into().unwrap();
-                    let lookup_len = (file.normalized_source_len.to_u32() / SOURCE_FILE_ALIGN) + 1;
-                    for _ in 0..lookup_len {
-                        idx_lookup.push(idx);
-                    }
-                }
-                files.idx_lookup = Some(idx_lookup)
-            }
-            cmp::Ordering::Greater => {
-                // normalized_source_len is one less than the real len, so this is correct.
-                let lookup_len = (file.normalized_source_len.to_u32() / SOURCE_FILE_ALIGN) + 1;
-                let idx_lookup = files.idx_lookup.as_mut().unwrap();
-                idx_lookup.reserve(lookup_len.try_into().unwrap());
-                for _ in 0..lookup_len {
-                    idx_lookup.push(idx);
-                }
-            }
-        }
 
         Ok(file)
     }
@@ -1087,16 +1091,17 @@ impl SourceMap {
     /// since `source_files` is a `MonotonicVec`
     pub fn lookup_source_file_idx(&self, pos: BytePos) -> usize {
         let files = self.files.borrow();
-        if let Some(idx_lookup) = &files.idx_lookup {
-            if let Some(idx) =
-                idx_lookup.get(usize::try_from(pos.to_u32() / SOURCE_FILE_ALIGN).unwrap())
-            {
-                usize::try_from(*idx).unwrap()
-            } else {
-                files.source_files.len() - 1
-            }
+        if let Some(idx) =
+            files.idx_lookup.get(usize::try_from(pos.to_u32() / SOURCE_FILE_ALIGN).unwrap())
+        {
+            usize::try_from(*idx).unwrap()
+        } else if files.idx_lookup.last().map(|i| *i + 1).unwrap_or(0) as usize
+            != files.source_files.len()
+        {
+            drop(files);
+            self.extend_fast_lookup(pos)
         } else {
-            files.source_files.partition_point(|x| x.start_pos <= pos) - 1
+            files.source_files.len() - 1
         }
     }
 
