@@ -50,10 +50,7 @@ fn check_one(variant: Variant) {
             };
 
             let code = status.code().unwrap();
-            let expected = match variant {
-                Variant::Abort => STATUS_STACK_BUFFER_OVERRUN.0,
-                Variant::Crash => STATUS_ILLEGAL_INSTRUCTION.0,
-            };
+            let expected = STATUS_STACK_BUFFER_OVERRUN.0;
             assert_eq!(code, expected);
         }
         _ => {

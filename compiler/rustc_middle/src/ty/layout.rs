@@ -104,7 +104,7 @@ impl abi::Integer {
             let fit = if ity.is_signed() { signed_fit } else { unsigned_fit };
             if discr < fit {
                 bug!(
-                    "Integer::repr_discr: `#[repr]` hint too small for \
+                    "Integer::discr_range_of_repr: `#[repr]` hint too small for \
                       discriminant range of enum `{}`",
                     ty
                 )

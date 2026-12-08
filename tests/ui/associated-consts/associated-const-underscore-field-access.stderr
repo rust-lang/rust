@@ -1,0 +1,9 @@
+error[E0609]: no field `x` on type `A`
+  --> $DIR/associated-const-underscore-field-access.rs:11:14
+   |
+LL |         self.x
+   |              ^ unknown field
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0609`.

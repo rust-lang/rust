@@ -15,21 +15,21 @@ const HWCAP2_CRC32: usize = 0x00000010;
 /// Try to read the features from the auxiliary vector
 pub(crate) fn detect_features() -> cache::Initializer {
     let mut value = cache::Initializer::default();
-    let enable_feature = |value: &mut cache::Initializer, f, enable| {
+    let mut enable_feature = |f, enable| {
         if enable {
             value.set(f as u32);
         }
     };
 
     if let Ok(auxv) = auxvec::auxv() {
-        enable_feature(&mut value, Feature::neon, auxv.hwcap & HWCAP_NEON != 0);
-        enable_feature(&mut value, Feature::pmull, auxv.hwcap2 & HWCAP2_PMULL != 0);
-        enable_feature(&mut value, Feature::crc, auxv.hwcap2 & HWCAP2_CRC32 != 0);
-        enable_feature(&mut value, Feature::aes, auxv.hwcap2 & HWCAP2_AES != 0);
+        enable_feature(Feature::neon, auxv.hwcap & HWCAP_NEON != 0);
+        enable_feature(Feature::pmull, auxv.hwcap2 & HWCAP2_PMULL != 0);
+        enable_feature(Feature::crc, auxv.hwcap2 & HWCAP2_CRC32 != 0);
+        enable_feature(Feature::aes, auxv.hwcap2 & HWCAP2_AES != 0);
         // SHA2 requires SHA1 & SHA2 features
         let sha1 = auxv.hwcap2 & HWCAP2_SHA1 != 0;
         let sha2 = auxv.hwcap2 & HWCAP2_SHA2 != 0;
-        enable_feature(&mut value, Feature::sha2, sha1 && sha2);
+        enable_feature(Feature::sha2, sha1 && sha2);
         return value;
     }
     value

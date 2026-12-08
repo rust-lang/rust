@@ -1,5 +1,3 @@
-use std::cell::{Cell, RefCell};
-use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 use std::{fmt, fs};
 
@@ -65,32 +63,27 @@ impl LocalSourcesCollector<'_, '_> {
         let span = item.span(self.tcx);
         let Some(span) = span else { return };
         // skip all synthetic "files"
-        let Some(p) = filename_real_and_local(span, sess).and_then(|file| file.into_local_path())
-        else {
+        let Some(file) = filename_real_and_local(span, sess) else {
             return;
         };
-        if self.local_sources.contains_key(&*p) {
+        let Some(p) = file.local_path() else {
+            return;
+        };
+        if self.local_sources.contains_key(p) {
             // We've already emitted this source
             return;
         }
+        let doc_path = file.path(RemapPathScopeComponents::DOCUMENTATION);
 
-        let components = RefCell::new(Vec::new());
-        clean_path(
-            self.src_root,
-            &p,
-            |component| {
-                components.borrow_mut().push(component.to_string_lossy().into_owned());
-            },
-            || {
-                components.borrow_mut().pop();
-            },
-        );
-
-        let mut href: String = components.into_inner().iter().map(|c| format!("{c}/")).collect();
-        let mut src_fname = p.file_name().expect("source has no filename").to_os_string();
-        src_fname.push(".html");
-        href.push_str(&src_fname.to_string_lossy());
-        self.local_sources.insert(p, href);
+        let Some(path) = source_page_path(self.src_root, doc_path) else {
+            return;
+        };
+        let href = path
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
+        self.local_sources.insert(p.to_path_buf(), href);
     }
 }
 
@@ -185,41 +178,19 @@ impl SourceCollector<'_, '_> {
         // Remove the utf-8 BOM if any
         let contents = contents.trim_prefix('\u{feff}');
 
+        let doc_path = file.path(RemapPathScopeComponents::DOCUMENTATION);
         let shared = &self.cx.shared;
-        // Create the intermediate directories
-        let cur = RefCell::new(PathBuf::new());
-        // Tracks the extra directory depth accumulated during path traversal.
-        // Starts at 0; `PathBuf::pop()` on empty is a no-op, so we mirror that
-        // with `saturating_sub`. The base depth of 2 (for `src/<crate>/`) is added after.
-        let extra_depth = Cell::new(0usize);
-
-        clean_path(
-            &shared.src_root,
-            &p,
-            |component| {
-                cur.borrow_mut().push(component);
-                extra_depth.set(extra_depth.get() + 1);
-            },
-            || {
-                cur.borrow_mut().pop();
-                extra_depth.set(extra_depth.get().saturating_sub(1));
-            },
-        );
-
-        let jump_to_def_path_depth = 2 + extra_depth.get();
-
-        let src_fname = p.file_name().expect("source has no filename").to_os_string();
-        let mut fname = src_fname.clone();
-        let mut file_path = Path::new(&self.crate_name).join(&*cur.borrow());
-        file_path.push(&fname);
-        fname.push(".html");
-        let mut cur = self.dst.join(cur.into_inner());
-        shared.ensure_dir(&cur)?;
-
-        cur.push(&fname);
+        let Some(page_path) = source_page_path(&shared.doc_src_root, doc_path) else {
+            return Ok(());
+        };
+        let src_fname = doc_path.file_name().unwrap();
+        let jump_to_def_path_depth = 1 + page_path.components().count();
+        let file_path = Path::new(self.crate_name).join(page_path.with_extension(""));
+        let cur = self.dst.join(page_path);
+        shared.ensure_dir(cur.parent().unwrap())?;
 
         let title = format!("{} - source", src_fname.to_string_lossy());
-        let desc = format!("Source of the Rust file `{}`.", p.to_string_lossy());
+        let desc = format!("Source of the Rust file `{}`.", doc_path.to_string_lossy());
         let root_path = "../".repeat(jump_to_def_path_depth);
         let page = layout::Page {
             title: &title,
@@ -257,33 +228,31 @@ impl SourceCollector<'_, '_> {
     }
 }
 
-/// Takes a path to a source file and cleans the path to it. This canonicalizes
-/// things like ".." to components which preserve the "top down" hierarchy of a
-/// static HTML tree. Each component in the cleaned path will be passed as an
-/// argument to `f`. The very last component of the path (ie the file name) is ignored.
-/// If a `..` is encountered, the `parent` closure will be called to allow the callee to
-/// handle it.
-pub(crate) fn clean_path<F, P>(src_root: &Path, p: &Path, mut f: F, mut parent: P)
-where
-    F: FnMut(&OsStr),
-    P: FnMut(),
-{
-    // make it relative, if possible
-    let p = p.strip_prefix(src_root).unwrap_or(p);
+/// Computes the relative HTML path for a documented source file.
+pub(crate) fn source_page_path(src_root: &Path, path: &Path) -> Option<PathBuf> {
+    let filename = path.file_name()?;
+    let relative = path.strip_prefix(src_root).unwrap_or(path);
+    let mut result = PathBuf::new();
+    let mut components = relative.components().peekable();
 
-    let mut iter = p.components().peekable();
-
-    while let Some(c) = iter.next() {
-        if iter.peek().is_none() {
+    while let Some(component) = components.next() {
+        if components.peek().is_none() {
             break;
         }
 
-        match c {
-            Component::ParentDir => parent(),
-            Component::Normal(c) => f(c),
-            _ => continue,
+        match component {
+            Component::ParentDir => {
+                result.pop();
+            }
+            Component::Normal(component) => result.push(component),
+            _ => {}
         }
     }
+
+    let mut filename = filename.to_os_string();
+    filename.push(".html");
+    result.push(filename);
+    Some(result)
 }
 
 pub(crate) struct ScrapedInfo<'a> {

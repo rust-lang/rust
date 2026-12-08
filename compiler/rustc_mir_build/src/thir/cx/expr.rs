@@ -354,14 +354,8 @@ impl<'tcx> ThirBuildCx<'tcx> {
                 .unwrap_or_else(|e| panic!("could not compute layout for {discr_ty:?}: {e:?}"))
                 .size;
 
-            let (lit, overflowing) = ScalarInt::truncate_from_uint(discr_offset as u128, size);
-            if overflowing {
-                // An erroneous enum with too many variants for its repr will emit E0081 and E0370
-                self.tcx.dcx().span_delayed_bug(
-                    source.span,
-                    "overflowing enum wasn't rejected by hir analysis",
-                );
-            }
+            let lit = ScalarInt::try_from_uint(discr_offset as u128, size)
+                .expect("overflowing enum wasn't rejected by hir analysis");
             let kind = ExprKind::NonHirLiteral { lit, user_ty: None };
             let offset = self.thir.exprs.push(Expr { temp_scope_id, ty: discr_ty, span, kind });
 

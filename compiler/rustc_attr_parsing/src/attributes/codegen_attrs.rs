@@ -113,15 +113,17 @@ pub(crate) struct CoverageParser;
 impl SingleAttributeParser for CoverageParser {
     const PATH: &[Symbol] = &[sym::coverage];
     const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
-        Allow(Target::Fn),
+        // tidy-alphabetical-start
         Allow(Target::Closure),
+        Allow(Target::Crate),
+        Allow(Target::Fn),
+        Allow(Target::Impl { of_trait: false }),
+        Allow(Target::Impl { of_trait: true }),
+        Allow(Target::Method(MethodKind::Inherent)),
         Allow(Target::Method(MethodKind::Trait { body: true })),
         Allow(Target::Method(MethodKind::TraitImpl)),
-        Allow(Target::Method(MethodKind::Inherent)),
-        Allow(Target::Impl { of_trait: true }),
-        Allow(Target::Impl { of_trait: false }),
         Allow(Target::Mod),
-        Allow(Target::Crate),
+        // tidy-alphabetical-end
     ]);
     const TEMPLATE: AttributeTemplate = template!(OneOf: &[sym::off, sym::on]);
     const STABILITY: AttributeStability = unstable!(coverage_attribute);
@@ -486,9 +488,9 @@ impl NoArgsAttributeParser for NoMangleParser {
         Warn(Target::ExternCrate),
         Warn(Target::Field),
         Warn(Target::ForLoop),
-        Warn(Target::ForeignFn),
-        Warn(Target::ForeignMod),
-        Warn(Target::ForeignStatic),
+        Warn(Target::ForeignFn),     // #164789: regressions in `sapp-linux`
+        Warn(Target::ForeignMod),    // #164789: regressions in `holochain-wasmer`, `cosnmic-space`
+        Warn(Target::ForeignStatic), // #164789: regressions in `rust-cpp`
         Warn(Target::GlobalAsm),
         Warn(Target::Impl { of_trait: false }),
         Warn(Target::Impl { of_trait: true }),
@@ -669,15 +671,17 @@ impl CombineAttributeParser for TargetFeatureParser {
     };
     const TEMPLATE: AttributeTemplate = template!(List: &["enable = \"feat1, feat2\""]);
     const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
         Allow(Target::Fn),
         Allow(Target::Method(MethodKind::Inherent)),
         Allow(Target::Method(MethodKind::Trait { body: true })),
         Allow(Target::Method(MethodKind::TraitImpl)),
-        Warn(Target::Statement),
-        Warn(Target::Field),
         Warn(Target::Arm),
+        Warn(Target::Field),
+        Warn(Target::MacroCall), // #158816: 181 regressions from old versions of `v_escape`
         Warn(Target::MacroDef),
-        Warn(Target::MacroCall),
+        Warn(Target::Statement),
+        // tidy-alphabetical-end
     ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
 

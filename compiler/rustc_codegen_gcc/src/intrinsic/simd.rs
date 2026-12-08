@@ -22,8 +22,6 @@ use rustc_span::{ErrorGuaranteed, Span, Symbol, span_bug, sym};
 use crate::builder::Builder;
 #[cfg(not(feature = "master"))]
 use crate::common::SignType;
-#[cfg(feature = "master")]
-use crate::context::CodegenCx;
 
 pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
     bx: &mut Builder<'a, 'gcc, 'tcx>,
@@ -957,67 +955,39 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
     }
 
     #[cfg(feature = "master")]
-    fn vector_ty<'gcc, 'tcx>(
-        cx: &CodegenCx<'gcc, 'tcx>,
-        elem_ty: Ty<'tcx>,
-        vec_len: u64,
-    ) -> Type<'gcc> {
-        // FIXME: use cx.layout_of(ty).llvm_type() ?
-        let elem_ty = match *elem_ty.kind() {
-            ty::Int(v) => cx.type_int_from_ty(v),
-            ty::Uint(v) => cx.type_uint_from_ty(v),
-            ty::Float(v) => cx.type_float_from_ty(v),
-            _ => unreachable!(),
-        };
-        cx.type_vector(elem_ty, vec_len)
-    }
-
-    #[cfg(feature = "master")]
     fn gather<'a, 'gcc, 'tcx>(
         default: RValue<'gcc>,
         pointers: RValue<'gcc>,
         mask: RValue<'gcc>,
         bx: &mut Builder<'a, 'gcc, 'tcx>,
         in_len: u64,
-        invert: bool,
     ) -> RValue<'gcc> {
         let vector_type = default.get_type();
         let elem_type =
             vector_type.unqualified().dyncast_vector().expect("vector type").get_element_type();
+        let ptr_type = elem_type.make_pointer();
+
+        let mask_vector_type = mask.get_type().unqualified().dyncast_vector().expect("vector type");
+        let mask_elem_type = mask_vector_type.get_element_type();
+        let mask_zero = bx.context.new_rvalue_zero(mask_elem_type);
 
         let mut values = Vec::with_capacity(in_len as usize);
         for i in 0..in_len {
             let index = bx.context.new_rvalue_from_long(bx.i32_type, i as i64);
             let int = bx.context.new_vector_access(None, pointers, index).to_rvalue();
-
-            let ptr_type = elem_type.make_pointer();
             let ptr = bx.context.new_bitcast(None, int, ptr_type);
-            let value = ptr.dereference(None).to_rvalue();
+
+            let mask_value = bx.context.new_vector_access(None, mask, index).to_rvalue();
+            let is_enabled =
+                bx.context.new_comparison(None, ComparisonOp::NotEquals, mask_value, mask_zero);
+
+            let then_val = ptr.dereference(None).to_rvalue();
+            let else_val = bx.context.new_vector_access(None, default, index).to_rvalue();
+            let value = bx.select(is_enabled, then_val, else_val);
             values.push(value);
         }
 
-        let vector = bx.context.new_rvalue_from_vector(None, vector_type, &values);
-
-        let mut mask_types = Vec::with_capacity(in_len as usize);
-        let mut mask_values = Vec::with_capacity(in_len as usize);
-        for i in 0..in_len {
-            let index = bx.context.new_rvalue_from_long(bx.i32_type, i as i64);
-            mask_types.push(bx.context.new_field(None, bx.i32_type, "m"));
-            let mask_value = bx.context.new_vector_access(None, mask, index).to_rvalue();
-            let mask_value_cast = bx.context.new_cast(None, mask_value, bx.i32_type);
-            let masked =
-                bx.context.new_rvalue_from_int(bx.i32_type, in_len as i32) & mask_value_cast;
-            let value = index + masked;
-            mask_values.push(value);
-        }
-        let mask_type = bx.context.new_struct_type(None, "mask_type", &mask_types);
-        let mask = bx.context.new_struct_constructor(None, mask_type.as_type(), None, &mask_values);
-
-        if invert {
-            bx.shuffle_vector(vector, default, mask)
-        } else {
-            bx.shuffle_vector(default, vector, mask)
-        }
+        bx.context.new_rvalue_from_vector(None, vector_type, &values)
     }
 
     #[cfg(feature = "master")]
@@ -1135,7 +1105,6 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
             args[2].immediate(),
             bx,
             in_len,
-            false,
         ));
     }
 
@@ -1243,26 +1212,38 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
             }
         }
 
-        let result =
-            gather(args[0].immediate(), args[1].immediate(), args[2].immediate(), bx, in_len, true);
-
+        let values = args[0].immediate();
         let pointers = args[1].immediate();
+        let mask = args[2].immediate();
 
-        let vector_type = if pointer_count > 1 {
-            bx.context.new_vector_type(bx.usize_type, in_len)
-        } else {
-            vector_ty(bx, underlying_ty, in_len)
-        };
-        let elem_type = vector_type.dyncast_vector().expect("vector type").get_element_type();
+        let vector_type = values.get_type();
+        let elem_type =
+            vector_type.unqualified().dyncast_vector().expect("vector type").get_element_type();
+        let ptr_type = elem_type.make_pointer();
+
+        let mask_vector_type = mask.get_type().unqualified().dyncast_vector().expect("vector type");
+        let mask_elem_type = mask_vector_type.get_element_type();
+        let mask_zero = bx.context.new_rvalue_zero(mask_elem_type);
 
         for i in 0..in_len {
             let index = bx.context.new_rvalue_from_int(bx.int_type, i as i32);
-            let value = bx.context.new_vector_access(None, result, index);
+            let value = bx.context.new_vector_access(None, values, index).to_rvalue();
 
+            let mask_value = bx.context.new_vector_access(None, mask, index).to_rvalue();
+            let is_enabled =
+                bx.context.new_comparison(None, ComparisonOp::NotEquals, mask_value, mask_zero);
+
+            let after_block = bx.current_func().new_block("after");
+            let then_block = bx.current_func().new_block("then");
+            bx.llbb().end_with_conditional(None, is_enabled, then_block, after_block);
+
+            bx.switch_to_block(then_block);
             let int = bx.context.new_vector_access(None, pointers, index).to_rvalue();
-            let ptr_type = elem_type.make_pointer();
             let ptr = bx.context.new_bitcast(None, int, ptr_type);
             bx.llbb().add_assignment(None, ptr.dereference(None), value);
+            bx.llbb().end_with_jump(None, after_block);
+
+            bx.switch_to_block(after_block);
         }
 
         return Ok(bx.context.new_rvalue_zero(bx.i32_type));

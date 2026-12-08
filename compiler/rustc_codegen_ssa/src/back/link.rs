@@ -1948,7 +1948,13 @@ pub fn linker_and_flavor(sess: &Session) -> (PathBuf, LinkerFlavor) {
                     }
                     LinkerFlavor::Msvc(..) => "link.exe",
                     LinkerFlavor::EmCc => {
-                        if cfg!(windows) {
+                        // Newer Emscripten releases have `emcc.exe` on Windows
+                        // rather than `emcc.bat`, which `emcc` finds.
+                        if cfg!(windows)
+                            && !env::var_os("PATH").is_some_and(|path| {
+                                env::split_paths(&path).any(|dir| dir.join("emcc.exe").is_file())
+                            })
+                        {
                             "emcc.bat"
                         } else {
                             "emcc"
@@ -3082,7 +3088,7 @@ fn linker_with_args(
         link_output_kind,
     );
 
-    if sess.opts.unstable_opts.offload.iter().any(|o| matches!(o, config::Offload::Host(_))) {
+    if sess.opts.unstable_opts.offload.iter().any(|o| matches!(o, config::Offload::Host)) {
         cmd.link_dylib_by_name("omptarget", false, true);
         cmd.link_dylib_by_name("omp", false, true);
         cmd.link_args(["-z", "nostart-stop-gc"]);

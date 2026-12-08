@@ -22,21 +22,23 @@ impl AttributeParser for InlineParser {
                 cx.check_target(
                     "",
                     &AllowedTargets::AllowList(&[
+                        // tidy-alphabetical-start
+                        Allow(Target::Closure),
+                        Allow(Target::Delegation { mac: false }),
                         Allow(Target::Fn),
                         Allow(Target::Method(MethodKind::Inherent)),
                         Allow(Target::Method(MethodKind::Trait { body: true })),
                         Allow(Target::Method(MethodKind::TraitImpl)),
-                        Allow(Target::Closure),
-                        Allow(Target::Delegation { mac: false }),
-                        Warn(Target::Method(MethodKind::Trait { body: false })),
-                        Warn(Target::ForeignFn),
-                        Warn(Target::Field),
-                        Warn(Target::MacroDef),
                         Warn(Target::Arm),
                         Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-                        Warn(Target::AssocConst(AssocCtxt::Trait)),
                         Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-                        Warn(Target::MacroCall),
+                        Warn(Target::AssocConst(AssocCtxt::Trait)),
+                        Warn(Target::Field),
+                        Warn(Target::ForeignFn),
+                        Warn(Target::MacroCall), // #158816: ~13k regressions from many old versions of `itertools`, `hashbrown`, `cgmath`, `ndarray`, `rkyv` etc
+                        Warn(Target::MacroDef),
+                        Warn(Target::Method(MethodKind::Trait { body: false })), // #165441 `subtle`
+                                                                                 // tidy-alphabetical-end
                     ]),
                 );
 

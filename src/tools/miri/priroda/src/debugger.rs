@@ -558,7 +558,7 @@ impl<'tcx> PrirodaContext<'tcx> {
         }
 
         let (alloc_id, offset, _) =
-            self.ecx.ptr_get_alloc_id(mplace.ptr(), size.try_into().unwrap())?;
+            self.ecx.ptr_get_alloc_id(mplace.ptr())?;
         let offset = offset.bytes_usize();
         let range = offset..offset.strict_add(size);
 

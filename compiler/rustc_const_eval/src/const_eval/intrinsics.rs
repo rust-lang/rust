@@ -67,7 +67,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
                 // If an allocation is created in an another const,
                 // we don't deallocate it.
-                let (alloc_id, _, _) = self.ptr_get_alloc_id(ptr, 0)?;
+                let (alloc_id, _, _) = self.ptr_get_alloc_id(ptr)?;
                 let is_allocated_in_another_const = matches!(
                     self.tcx.try_get_global_alloc(alloc_id),
                     Some(interpret::GlobalAlloc::Memory(_))

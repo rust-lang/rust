@@ -141,14 +141,6 @@ Tests for automatic referencing and dereferencing behavior, such as automaticall
 
 Runtime panics and error handling generate backtraces to assist in debugging and diagnostics.
 
-## `tests/ui/bench/`: Benchmarks and performance
-
-This directory was originally meant to contain tests related to time complexity and benchmarking.
-
-However, only a single test was ever added to this category: <https://github.com/rust-lang/rust/pull/32062>
-
-**FIXME**: It is also unclear what would happen were this test to "fail" - would it cause the test suite to remain stuck on this test for a much greater duration than normal?
-
 ## `tests/ui/binding/`: Pattern Binding
 
 Tests for pattern binding in match expressions, let statements, and other binding contexts. E.g. binding modes and refutability. See [Patterns | Reference](https://doc.rust-lang.org/reference/patterns.html).
