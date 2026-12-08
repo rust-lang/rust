@@ -351,7 +351,7 @@ impl<'a> StripUnconfigured<'a> {
 
     /// If attributes are not allowed on expressions, emit an error for `attr`
     #[instrument(level = "trace", skip(self))]
-    pub(crate) fn maybe_emit_expr_attr_err(&self, attr: &Attribute) {
+    pub(crate) fn maybe_emit_expr_attr_err(&self, attr: &Attribute, expr: Span) {
         if self.features.is_some_and(|features| !features.stmt_expr_attributes())
             && !attr.span.allows_unstable(sym::stmt_expr_attributes)
         {
@@ -361,13 +361,22 @@ impl<'a> StripUnconfigured<'a> {
                 attr.span,
                 msg!("attributes on expressions are experimental"),
             );
+            err.span_context(expr);
 
             if attr.is_doc_comment() {
                 err.help(if attr.style == AttrStyle::Outer {
-                    msg!("`///` is used for outer documentation comments; for a plain comment, use `//`")
+                    msg!(
+                        "`///` is used for outer documentation comments; for a plain comment, \
+                         use `//`"
+                    )
                 } else {
-                    msg!("`//!` is used for inner documentation comments; for a plain comment, use `//` by removing the `!` or inserting a space in between them: `// !`")
+                    msg!(
+                        "`//!` is used for inner documentation comments; for a plain comment, \
+                         use `//` by removing the `!` or inserting a space in between them: `// !`"
+                    )
                 });
+            } else {
+                err.note("attributes can be applied to statements");
             }
 
             err.emit();
@@ -378,7 +387,7 @@ impl<'a> StripUnconfigured<'a> {
     pub fn configure_expr(&self, expr: &mut ast::Expr, method_receiver: bool) {
         if !method_receiver {
             for attr in expr.attrs.iter() {
-                self.maybe_emit_expr_attr_err(attr);
+                self.maybe_emit_expr_attr_err(attr, expr.span);
             }
         }
 
