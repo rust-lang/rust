@@ -918,13 +918,12 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         args
     }
 
-    /// Lower a trait reference as found in an impl header as the implementee.
-    ///
-    /// The self type `self_ty` is the implementer of the trait.
-    pub fn lower_impl_trait_ref(
+    /// Lower a trait path with a known self type and no binder or associated item constraints.
+    pub(crate) fn lower_trait_ref(
         &self,
-        trait_ref: &hir::TraitRef<'tcx>,
+        trait_ref: &hir::TraitRef<'_>,
         self_ty: Ty<'tcx>,
+        is_impl: bool,
     ) -> ty::TraitRef<'tcx> {
         let [leading_segments @ .., segment] = trait_ref.path.segments else { bug!() };
 
@@ -935,7 +934,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
             trait_ref.trait_def_id().unwrap_or_else(|| FatalError.raise()),
             self_ty,
             segment,
-            true,
+            is_impl,
         )
     }
 
@@ -3807,7 +3806,8 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         };
         let i = tcx.parent_hir_node(fn_hir_id).expect_item().expect_impl();
 
-        let trait_ref = self.lower_impl_trait_ref(&i.of_trait?.trait_ref, self.lower_ty(i.self_ty));
+        let trait_ref =
+            self.lower_trait_ref(&i.of_trait?.trait_ref, self.lower_ty(i.self_ty), true);
 
         let assoc = tcx.associated_items(trait_ref.def_id).find_by_ident_and_kind(
             tcx,

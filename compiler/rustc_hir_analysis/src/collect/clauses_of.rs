@@ -365,10 +365,22 @@ pub(super) fn where_predicate_clauses<'tcx>(
                 (clause, span)
             }))
         }
-        hir::WherePredicateKind::MaySpec(_) => {
-            if tcx.dcx().has_errors().is_none() {
-                unimplemented!("collecting a specialization guard")
+        hir::WherePredicateKind::MaySpec(pred) => {
+            // Return type notation on the left can introduce a binder during bound var resolution.
+            if !tcx.late_bound_vars(predicate.hir_id).is_empty() {
+                tcx.dcx().span_err(
+                    pred.bounded_ty.span,
+                    "binders are not allowed in lifetime-dependent specialization bounds",
+                );
+                return;
             }
+            let [hir::GenericBound::Trait(bound)] = pred.bounds else {
+                span_bug!(predicate.span, "invalid lifetime-dependent specialization bound in HIR");
+            };
+            let lowerer = icx.lowerer();
+            let self_ty = lowerer.lower_ty_maybe_return_type_notation(pred.bounded_ty);
+            let trait_ref = lowerer.lower_trait_ref(&bound.trait_ref, self_ty, false);
+            clauses.insert((ty::ClauseKind::MaySpec(trait_ref).upcast(tcx), predicate.span));
         }
     }
 }
@@ -790,6 +802,7 @@ pub(super) fn assert_only_contains_clauses_from<'tcx>(
                     ty::ClauseKind::RegionOutlives(_)
                     | ty::ClauseKind::ConstArgHasType(_, _)
                     | ty::ClauseKind::WellFormed(_)
+                    | ty::ClauseKind::MaySpec(_)
                     | ty::ClauseKind::UnstableFeature(_)
                     | ty::ClauseKind::ConstEvaluatable(_) => {
                         bug!(
@@ -819,6 +832,7 @@ pub(super) fn assert_only_contains_clauses_from<'tcx>(
                     | ty::ClauseKind::ConstArgHasType(_, _)
                     | ty::ClauseKind::WellFormed(_)
                     | ty::ClauseKind::ConstEvaluatable(_)
+                    | ty::ClauseKind::MaySpec(_)
                     | ty::ClauseKind::UnstableFeature(_)
                     | ty::ClauseKind::HostEffect(..) => {
                         bug!(

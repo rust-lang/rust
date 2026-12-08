@@ -417,7 +417,8 @@ impl<I: Interner> FlagComputation<I> {
             ty::PredicateKind::Clause(ty::ClauseKind::HostEffect(ty::HostEffectClause {
                 trait_ref,
                 constness: _,
-            })) => {
+            }))
+            | ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(trait_ref)) => {
                 self.add_args(trait_ref.args.as_slice());
             }
             ty::PredicateKind::Clause(ty::ClauseKind::RegionOutlives(ty::OutlivesClause(a, b))) => {

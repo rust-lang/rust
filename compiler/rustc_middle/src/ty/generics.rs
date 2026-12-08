@@ -547,6 +547,7 @@ impl<'tcx> GenericClauses<'tcx> {
                 | ClauseKind::WellFormed(_)
                 | ClauseKind::ConstEvaluatable(_)
                 | ClauseKind::HostEffect(_)
+                | ClauseKind::MaySpec(_)
                 | ClauseKind::UnstableFeature(_) => {}
                 ClauseKind::CompressedTrait(_) => unreachable!(),
             }

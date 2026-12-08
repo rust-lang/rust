@@ -1668,7 +1668,7 @@ fn impl_trait_header(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::ImplTraitHeader
 
     check_impl_constness(tcx, impl_.constness, &of_trait.trait_ref);
 
-    let trait_ref = icx.lowerer().lower_impl_trait_ref(&of_trait.trait_ref, selfty);
+    let trait_ref = icx.lowerer().lower_trait_ref(&of_trait.trait_ref, selfty, true);
 
     ty::ImplTraitHeader {
         trait_ref: ty::EarlyBinder::bind(tcx, trait_ref),

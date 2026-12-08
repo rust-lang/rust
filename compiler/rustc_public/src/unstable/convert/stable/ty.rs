@@ -803,7 +803,7 @@ impl<'tcx> Stable<'tcx> for ty::ClauseKind<'tcx> {
             ClauseKind::CompressedTrait(_) => {
                 unreachable!()
             }
-            ClauseKind::HostEffect(..) => {
+            ClauseKind::HostEffect(..) | ClauseKind::MaySpec(_) => {
                 unimplemented!()
             }
             ClauseKind::UnstableFeature(_) => {

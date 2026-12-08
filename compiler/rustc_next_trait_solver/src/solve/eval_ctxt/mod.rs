@@ -784,6 +784,7 @@ where
                 | ty::PredicateKind::Clause(ty::ClauseKind::TypeOutlives(_))
                 | ty::PredicateKind::Clause(ty::ClauseKind::RegionOutlives(_))
                 | ty::PredicateKind::Clause(ty::ClauseKind::ConstArgHasType(_, _))
+                | ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(_))
                 | ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(_))
                 | ty::PredicateKind::Subtype(_)
                 | ty::PredicateKind::Coerce(_)
@@ -1058,6 +1059,9 @@ where
                 }
                 ty::PredicateKind::Clause(ty::ClauseKind::ConstArgHasType(ct, ty)) => {
                     ecx.compute_const_arg_has_type_goal(Goal { param_env, predicate: (ct, ty) })?
+                }
+                ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(_)) => {
+                    unimplemented!("deciding a lifetime-dependent specialization bound")
                 }
                 ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(symbol)) => {
                     ecx.compute_unstable_feature_goal(param_env, symbol)?
