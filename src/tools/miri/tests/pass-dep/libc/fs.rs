@@ -2553,7 +2553,8 @@ fn test_readv() {
 
     // The total length of the buffers must fit in `ssize_t`.
     // Since we do a deref check in `readv`, we can only really test this on 32bit targets.
-    if cfg!(target_pointer_width = "32") {
+    // Also 32bit Linux on 64bit hosts does not seem to check this either, so we only check in Miri.
+    if cfg!(miri) && cfg!(target_pointer_width = "32") {
         const CHUNKS: usize = 32;
         let mut buffer = vec![0u8; (isize::MAX as usize) / CHUNKS];
         let mut iov = vec![];
@@ -2724,8 +2725,8 @@ fn test_writev() {
     assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
 
     // The total length of the buffers must fit in `ssize_t`.
-    // Since we do a deref check in `readv`, we can only really test this on 32bit targets.
-    if cfg!(target_pointer_width = "32") {
+    // Also 32bit Linux on 64bit hosts does not seem to check this either, so we only check in Miri.
+    if cfg!(miri) && cfg!(target_pointer_width = "32") {
         const CHUNKS: usize = 32;
         let mut buffer = vec![0u8; (isize::MAX as usize) / CHUNKS];
         let mut iov = vec![];
