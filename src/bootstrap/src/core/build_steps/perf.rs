@@ -306,4 +306,7 @@ fn apply_config_opts(cmd: &mut BootstrapCommand, builder: &Builder<'_>) {
     if let Some(prepare_jobs) = builder.rustc_perf_prepare_jobs {
         cmd.arg("--prepare-jobs").arg(prepare_jobs.to_string());
     }
+    if let Some(benchmark_jobs) = builder.rustc_perf_benchmark_jobs {
+        cmd.arg("--benchmark-jobs").arg(benchmark_jobs.to_string());
+    }
 }
