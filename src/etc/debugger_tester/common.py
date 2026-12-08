@@ -730,7 +730,7 @@ generated for this test yet, consider using the `--bless` option."
         # While we could rely on git to help revert the test file, it's better to just not allow it
         # to save malformed json in the first place. Thus, we dump the JSON, re-read it to check
         # for `JSONDecodeError`, and write it to the target file if no error occurred.
-        x = json.dumps(clean_nones(asdict(self)), indent=" ")
+        x = dump_json(self)
         _ = json.loads(x)
 
         # ensure the necessary directories exist first
@@ -846,3 +846,44 @@ exist in the input data at breakpoint#{i}:\n  {v}"
         )
 
     return result
+
+
+def dump_json(o: object, indent: int = 1, condense: bool = False) -> str:
+    output = ""
+    indent_str = "" if condense else " " * indent
+
+    if isinstance(o, dict):
+        header = "{" if condense else f"{{\n{indent_str}"
+        sep = ", " if condense else f",\n{indent_str}"
+        footer = "}" if condense else f"\n{indent_str[:-1]}}}"
+
+        items = [f'"{k}": {dump_json(v, indent + 1, condense)}' for k, v in o.items()]
+
+        return header + sep.join(items) + footer
+    elif isinstance(o, list):
+        header = "[]" if condense else f"[\n{indent_str}"
+        sep = ", " if condense else f",\n{indent_str}"
+        footer = "]" if condense else f"\n{indent_str[:-1]}]"
+
+        items = [dump_json(item, indent + 1, condense) for item in o]
+
+        return header + sep.join(items) + footer
+    elif is_dataclass(o):
+        header = "{" if condense else f"{{\n{indent_str}"
+        sep = ", " if condense else f",\n{indent_str}"
+        footer = "}" if condense else f"\n{indent_str[:-1]}}}"
+
+        items = [
+            f'"{field.name}": {dump_json(val, indent + 1, condense)}'
+            for field in fields(o)
+            if (val := getattr(o, field.name)) is not None
+            and not (isinstance(val, list) and len(val) == 0)
+        ]
+
+        return header + sep.join(items) + footer
+    else:
+        output += json.dumps(
+            o,
+        )
+
+    return output
