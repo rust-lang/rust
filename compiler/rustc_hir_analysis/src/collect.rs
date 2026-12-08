@@ -460,6 +460,7 @@ impl<'tcx> ItemCtxt<'tcx> {
                     region_outlives.push(ty::OutlivesClause(lhs, rhs));
                 }
             }
+            hir::WherePredicateKind::MaySpec(_) => unreachable!("guards require a free function"),
         }
     }
 

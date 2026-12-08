@@ -1220,6 +1220,10 @@ pub enum WherePredicateKind<'hir> {
     BoundPredicate(WhereBoundPredicate<'hir>),
     /// A lifetime predicate (e.g., `'a: 'b + 'c`).
     RegionPredicate(WhereRegionPredicate<'hir>),
+    /// A specialization decision on a single positive trait bound. Does not imply the bound.
+    /// Note: we currently heavily restrict what bound this can be (i.e. `T: Trait<'a>`),
+    /// but this is not fundamentally a limitation and may be relaxed in the future.
+    MaySpec(WhereBoundPredicate<'hir>),
 }
 
 impl<'hir> WherePredicateKind<'hir> {
@@ -1227,12 +1231,13 @@ impl<'hir> WherePredicateKind<'hir> {
         match self {
             WherePredicateKind::BoundPredicate(p) => p.origin == PredicateOrigin::WhereClause,
             WherePredicateKind::RegionPredicate(p) => p.in_where_clause,
+            WherePredicateKind::MaySpec(_) => true,
         }
     }
 
     pub fn bounds(&self) -> GenericBounds<'hir> {
         match self {
-            WherePredicateKind::BoundPredicate(p) => p.bounds,
+            WherePredicateKind::BoundPredicate(p) | WherePredicateKind::MaySpec(p) => p.bounds,
             WherePredicateKind::RegionPredicate(p) => p.bounds,
         }
     }

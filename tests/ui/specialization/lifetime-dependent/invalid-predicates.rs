@@ -39,4 +39,27 @@ where
     //~^ ERROR associated item constraints are not allowed in a `#[rustc_may_spec]` clause
 {}
 
+struct Wrapper<T>(T)
+where
+    #[rustc_may_spec] T: Copy;
+//~^ ERROR `#[rustc_may_spec]` is only supported on free functions
+
+impl Wrapper<u8> {
+    fn method<T>() where #[rustc_may_spec] T: Copy {}
+    //~^ ERROR `#[rustc_may_spec]` is only supported on free functions
+}
+
+unsafe extern "C" {
+    fn foreign() where #[rustc_may_spec] u8: Copy;
+    //~^ ERROR `#[rustc_may_spec]` is only supported on free functions
+}
+
+trait Assoc {
+    type Item<T> where T: Copy;
+}
+impl Assoc for () {
+    type Item<T> = T where #[rustc_may_spec] T: Copy;
+    //~^ ERROR `#[rustc_may_spec]` is only supported on free functions
+}
+
 fn main() {}

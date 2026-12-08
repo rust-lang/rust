@@ -69,5 +69,29 @@ error: associated item constraints are not allowed in a `#[rustc_may_spec]` clau
 LL |     #[rustc_may_spec] T: Produce<produce(..): Copy>,
    |                                  ^^^^^^^^^^^^^^^^^
 
-error: aborting due to 11 previous errors
+error: `#[rustc_may_spec]` is only supported on free functions
+  --> $DIR/invalid-predicates.rs:44:23
+   |
+LL |     #[rustc_may_spec] T: Copy;
+   |                       ^^^^^^^
+
+error: `#[rustc_may_spec]` is only supported on free functions
+  --> $DIR/invalid-predicates.rs:48:44
+   |
+LL |     fn method<T>() where #[rustc_may_spec] T: Copy {}
+   |                                            ^^^^^^^
+
+error: `#[rustc_may_spec]` is only supported on free functions
+  --> $DIR/invalid-predicates.rs:53:42
+   |
+LL |     fn foreign() where #[rustc_may_spec] u8: Copy;
+   |                                          ^^^^^^^^
+
+error: `#[rustc_may_spec]` is only supported on free functions
+  --> $DIR/invalid-predicates.rs:61:46
+   |
+LL |     type Item<T> = T where #[rustc_may_spec] T: Copy;
+   |                                              ^^^^^^^
+
+error: aborting due to 15 previous errors
 

@@ -365,6 +365,11 @@ pub(super) fn where_predicate_clauses<'tcx>(
                 (clause, span)
             }))
         }
+        hir::WherePredicateKind::MaySpec(_) => {
+            if tcx.dcx().has_errors().is_none() {
+                unimplemented!("collecting a specialization guard")
+            }
+        }
     }
 }
 
