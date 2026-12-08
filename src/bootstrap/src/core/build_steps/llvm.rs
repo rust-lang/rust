@@ -8,6 +8,7 @@
 //! LLVM and compiler-rt are essentially just wired up to everything else to
 //! ensure that they're always in place if needed.
 
+use std::collections::HashMap;
 use std::env::consts::EXE_EXTENSION;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -203,6 +204,18 @@ pub fn get_llvm_build_status(builder: &Builder<'_>, target: TargetSelection) -> 
     get_locally_built_llvm_build_status(builder, target)
 }
 
+/// Deterministic representation of `llvm.build-config` for build stamps.
+fn llvm_build_config_stamp(config: &HashMap<String, String>) -> String {
+    // Keep existing stamps valid for builds that don't use `llvm.build-config`.
+    if config.is_empty() {
+        return String::new();
+    }
+
+    let mut entries: Vec<_> = config.iter().collect();
+    entries.sort_unstable();
+    format!("{entries:?}")
+}
+
 /// Return build status of LLVM, considering only the (possibly) locally built LLVM.
 ///
 /// Calling this function should never attempt to checkout the LLVM submodule.
@@ -228,7 +241,10 @@ fn get_locally_built_llvm_build_status(
         )
     });
 
-    let stamp = BuildStamp::new(&out_dir).with_prefix("llvm").add_stamp(smart_stamp_hash);
+    let stamp = BuildStamp::new(&out_dir)
+        .with_prefix("llvm")
+        .add_stamp(smart_stamp_hash)
+        .add_stamp(llvm_build_config_stamp(&builder.config.llvm_build_config));
 
     if stamp.is_up_to_date() {
         if stamp.stamp().is_empty() {
@@ -1728,7 +1744,10 @@ impl CommandLineStep for Lld {
             )
         });
 
-        let lld_stamp = BuildStamp::new(&out_dir).with_prefix("lld").add_stamp(smart_stamp_hash);
+        let lld_stamp = BuildStamp::new(&out_dir)
+            .with_prefix("lld")
+            .add_stamp(smart_stamp_hash)
+            .add_stamp(llvm_build_config_stamp(&builder.config.llvm_build_config));
         if lld_stamp.is_up_to_date() {
             return out_dir;
         }
@@ -2500,3 +2519,6 @@ impl CommandLineStep for Tpde {
         Some(StepMetadata::build("tpde", self.target))
     }
 }
+
+#[cfg(test)]
+mod tests;
