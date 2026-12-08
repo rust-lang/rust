@@ -1,0 +1,10 @@
+warning: skipping const checks
+   |
+help: skipping check that does not even have a feature gate
+  --> $DIR/const-eval.rs:35:5
+   |
+LL |     f(unsafe { transmute::<*const dyn Tr<'static>, *const Flat>(raw) });
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: 1 warning emitted
+
