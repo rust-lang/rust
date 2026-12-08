@@ -778,7 +778,10 @@ fn build_basic_type_di_node<'ll, 'tcx>(
     // .natvis visualizers (and perhaps other existing native debuggers?)
     let cpp_like_debuginfo = cpp_like_debuginfo(cx.tcx);
 
-    use dwarf_const::{DW_ATE_UTF, DW_ATE_boolean, DW_ATE_float, DW_ATE_signed, DW_ATE_unsigned};
+    use dwarf_const::{
+        DW_ATE_UTF, DW_ATE_boolean, DW_ATE_float, DW_ATE_signed, DW_ATE_signed_char,
+        DW_ATE_unsigned,
+    };
 
     let (name, encoding) = match t.kind() {
         ty::Never => ("!", DW_ATE_unsigned),
@@ -808,7 +811,15 @@ fn build_basic_type_di_node<'ll, 'tcx>(
         }
         ty::Float(ty::FloatTy::F32) if cpp_like_debuginfo => ("float", DW_ATE_float),
         ty::Float(ty::FloatTy::F64) if cpp_like_debuginfo => ("double", DW_ATE_float),
-        ty::Int(int_ty) => (int_ty.name_str(), DW_ATE_signed),
+        ty::Int(int_ty) => (
+            int_ty.name_str(),
+            // LLDB reads 8-bit `DW_ATE_signed` as `char`. This is fine on x86, where char is signed
+            // by default, but on ARM `char` is unsigned. This can cause the visualizers to display
+            // `i8` incorrectly since `SBType.GetBasicType` will return
+            // `lldb.eBasicTypeUnsignedChar` instead of `lldb.eBasicTypeChar`
+            // see: https://github.com/llvm/llvm-project/pull/250049
+            if matches!(int_ty, IntTy::I8) { DW_ATE_signed_char } else { DW_ATE_signed },
+        ),
         ty::Uint(uint_ty) => (uint_ty.name_str(), DW_ATE_unsigned),
         ty::Float(float_ty) => (float_ty.name_str(), DW_ATE_float),
         _ => bug!("debuginfo::build_basic_type_di_node - `t` is invalid type"),
