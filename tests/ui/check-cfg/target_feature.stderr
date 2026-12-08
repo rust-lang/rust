@@ -96,6 +96,7 @@ LL |     cfg!(target_feature = "_UNEXPECTED_VALUE");
 `elrw`
 `enhanced-sort`
 `ermsb`
+`ev6`
 `exception`
 `exception-handling`
 `extended-const`
