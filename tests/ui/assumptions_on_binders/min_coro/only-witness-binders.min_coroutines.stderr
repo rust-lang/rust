@@ -1,5 +1,5 @@
 error: higher-ranked lifetime bound could not be satisfied
-  --> $DIR/min-coroutines-only-witness-binders.rs:26:13
+  --> $DIR/only-witness-binders.rs:26:13
    |
 LL | fn check(_: Require) {}
    |             ^^^^^^^

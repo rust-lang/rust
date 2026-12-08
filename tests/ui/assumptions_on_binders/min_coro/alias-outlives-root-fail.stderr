@@ -1,5 +1,5 @@
 error[E0309]: the associated type `<T as Trait>::Assoc` may not live long enough
-  --> $DIR/min-coroutines-alias-outlives-root-fail.rs:13:30
+  --> $DIR/alias-outlives-root-fail.rs:13:30
    |
 LL |     impl<'a, T: Trait> {
    |          -- the associated type `<T as Trait>::Assoc` must be valid for the lifetime `'a` as defined here...
@@ -12,7 +12,7 @@ LL |     impl<'a, T: Trait> where <T as Trait>::Assoc: 'a {
    |                        +++++++++++++++++++++++++++++
 
 error[E0311]: the associated type `<T as Higher<'b>>::Assoc` may not live long enough
-  --> $DIR/min-coroutines-alias-outlives-root-fail.rs:30:23
+  --> $DIR/alias-outlives-root-fail.rs:30:23
    |
 LL |         predicates T: for<'a> Outer<'a>
    |                       ^^^^^^^^^^^^^^^^^
