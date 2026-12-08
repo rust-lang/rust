@@ -1,8 +1,9 @@
 //! Run-time feature detection on Linux
 
+use alloc::string::String;
 use alloc::vec::Vec;
 
-fn read_file(orig_path: &core::ffi::CStr) -> Result<Vec<u8>, alloc::string::String> {
+fn read_file(orig_path: &core::ffi::CStr) -> Result<Vec<u8>, String> {
     use alloc::format;
 
     unsafe {
