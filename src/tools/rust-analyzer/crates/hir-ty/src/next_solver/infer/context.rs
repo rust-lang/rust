@@ -13,7 +13,7 @@ use crate::{
     next_solver::{
         Binder, Const, ConstKind, DbInterner, ErrorGuaranteed, GenericArgs, OpaqueTypeKey, Region,
         SolverDefId, Ty, TyKind,
-        infer::opaque_types::{OpaqueHiddenType, table::OpaqueTypeStorageEntries},
+        infer::opaque_types::{ProvisionalHiddenType, table::OpaqueTypeStorageEntries},
         region_constraint,
     },
 };
@@ -357,7 +357,10 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
         hidden_ty: Ty<'db>,
         _span: Span,
     ) -> Option<Ty<'db>> {
-        self.register_hidden_type_in_storage(opaque_type_key, OpaqueHiddenType { ty: hidden_ty })
+        self.register_hidden_type_in_storage(
+            opaque_type_key,
+            ProvisionalHiddenType { ty: hidden_ty },
+        )
     }
     fn add_duplicate_opaque_type(
         &self,
@@ -368,7 +371,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
         self.inner
             .borrow_mut()
             .opaque_types()
-            .add_duplicate(opaque_type_key, OpaqueHiddenType { ty: hidden_ty })
+            .add_duplicate(opaque_type_key, ProvisionalHiddenType { ty: hidden_ty })
     }
 
     fn reset_opaque_types(&self) {

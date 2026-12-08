@@ -7,7 +7,7 @@ use std::sync::Arc;
 pub use BoundRegionConversionTime::*;
 use ena::unify as ut;
 use hir_def::{GenericParamId, TraitId};
-use opaque_types::{OpaqueHiddenType, OpaqueTypeStorage};
+use opaque_types::{OpaqueTypeStorage, ProvisionalHiddenType};
 use region_constraints::{RegionConstraintCollector, RegionConstraintStorage};
 use rustc_next_trait_solver::solve::{GoalEvaluation, SolverDelegateEvalExt};
 use rustc_type_ir::{
@@ -885,12 +885,12 @@ impl<'db> InferCtxt<'db> {
     #[instrument(level = "debug", skip(self))]
     pub fn take_opaque_types(
         &self,
-    ) -> impl IntoIterator<Item = (OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)> + use<'db> {
+    ) -> impl IntoIterator<Item = (OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)> + use<'db> {
         self.inner.borrow_mut().opaque_type_storage.take_opaque_types()
     }
 
     #[instrument(level = "debug", skip(self), ret)]
-    pub fn clone_opaque_types(&self) -> Vec<(OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)> {
+    pub fn clone_opaque_types(&self) -> Vec<(OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)> {
         self.inner.borrow_mut().opaque_type_storage.iter_opaque_types().collect()
     }
 
