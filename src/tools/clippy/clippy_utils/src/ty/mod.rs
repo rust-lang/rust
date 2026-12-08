@@ -462,7 +462,7 @@ pub fn needs_ordered_drop<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> bool {
             false
         }
         // Check for std types which implement drop, but only for memory allocation.
-        else if ty.is_lang_item(cx, LangItem::OwnedBox)
+        else if ty.is_lang_item(cx.tcx, LangItem::OwnedBox)
             || matches!(
                 ty.opt_diag_name(cx),
                 Some(sym::HashSet | sym::Rc | sym::Arc | sym::cstring_type | sym::RcWeak | sym::ArcWeak)

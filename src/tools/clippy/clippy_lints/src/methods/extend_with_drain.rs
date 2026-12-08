@@ -66,7 +66,7 @@ fn drain_args_are_full_range(cx: &LateContext<'_>, args: &[Expr<'_>], expect_dra
         (false, []) => true,
         (true, [drain_arg]) => {
             let src_ty_range = cx.typeck_results().expr_ty(drain_arg).peel_refs();
-            src_ty_range.is_lang_item(cx, LangItem::RangeFull)
+            src_ty_range.is_lang_item(cx.tcx, LangItem::RangeFull)
         },
         (_, _) => false,
     }
