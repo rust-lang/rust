@@ -1,8 +1,4 @@
 //! Parses ELF auxiliary vectors.
-#![cfg_attr(
-    any(target_arch = "aarch64", target_arch = "powerpc64", target_arch = "riscv64"),
-    allow(dead_code)
-)]
 
 /// Cache HWCAP bitfields of the ELF Auxiliary Vector.
 ///
