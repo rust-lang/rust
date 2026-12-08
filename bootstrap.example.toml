@@ -1064,10 +1064,14 @@
 
 # Use a local checkout of `rustc-perf` at the specified path, rather than the submodule in `src/tools/rustc-perf`
 # perf.rustc-perf-path = "/path/to/local/rustc-perf"
-# The amount of jobs to use to prepare benchmarks.
+# The number of jobs to use to prepare benchmarks.
 # Setting this to higher than 1 makes all preparation happen at the start, rather than just before the benchmark.
 # This causes a few gigabytes of higher peak memory usage.
 # perf.prepare-jobs = 1
+# The number of jobs to use to run benchmarks.
+# Setting this to higher than 1 will make all metrics other than `instructions` seriously noisy.
+# Depending on your system, it may also introduce some additional noise even to the `instructions` metric.
+# perf.benchmark-jobs = 1
 
 # =============================================================================
 # Options for specific targets

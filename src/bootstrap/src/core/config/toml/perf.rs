@@ -14,5 +14,6 @@ define_config! {
     struct Perf {
         rustc_perf_path: Option<PathBuf> = "rustc-perf-path",
         prepare_jobs: Option<usize> = "prepare-jobs",
+        benchmark_jobs: Option<usize> = "benchmark-jobs",
     }
 }
