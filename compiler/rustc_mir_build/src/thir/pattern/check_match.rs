@@ -1548,10 +1548,10 @@ fn report_adt_defined_here<'tcx>(
         adt_def_span?
     };
 
-    let mut variants = vec![];
-    for span in maybe_point_at_variant(tcx, *def, witnesses.iter().take(5)) {
-        variants.push(Variant { span });
-    }
+    let variants: Vec<_> = maybe_point_at_variant(tcx, *def, witnesses.iter().take(5))
+        .into_iter()
+        .map(|span| Variant { span })
+        .collect();
     Some(AdtDefinedHere { adt_def_span, ty, variants })
 }
 

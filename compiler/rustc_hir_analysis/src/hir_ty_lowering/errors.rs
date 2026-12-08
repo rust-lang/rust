@@ -1320,16 +1320,18 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                 items_count += 1;
                 *names.entry(item.name()).or_insert(0) += 1;
             }
-            let mut label = vec![];
-            for (item, trait_ref) in &missing_assoc_items {
-                let name = item.name();
-                let postfix = if names[&name] > 1 {
-                    format!(" (from trait `{}`)", trait_ref.print_trait_sugared())
-                } else {
-                    String::new()
-                };
-                label.push(format!("`{}`{}", name, postfix));
-            }
+            let label: Vec<_> = missing_assoc_items
+                .iter()
+                .map(|(item, trait_ref)| {
+                    let name = item.name();
+                    let postfix = if names[&name] > 1 {
+                        format!(" (from trait `{}`)", trait_ref.print_trait_sugared())
+                    } else {
+                        String::new()
+                    };
+                    format!("`{}`{}", name, postfix)
+                })
+                .collect();
             if !label.is_empty() {
                 err.span_label(
                     principal_span,

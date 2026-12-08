@@ -30,11 +30,8 @@ pub(super) fn extract_refined_covspans<'tcx>(
     // body span, return now and don't create any mappings.
     let Some(node) = expn_tree.get(hir_info.body_span.ctxt()) else { return };
 
-    let mut covspans = vec![];
-
-    for &SpanWithBcb { span, bcb } in &node.spans {
-        covspans.push(Covspan { span, bcb });
-    }
+    let mut covspans: Vec<_> =
+        node.spans.iter().map(|&SpanWithBcb { span, bcb }| Covspan { span, bcb }).collect();
 
     // For each expansion with its call-site in the body span, try to
     // distill a corresponding covspan.

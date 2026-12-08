@@ -24,11 +24,7 @@ pub fn fnc_typetrees<'tcx>(tcx: TyCtxt<'tcx>, fn_ty: Ty<'tcx>) -> FncTree {
     let sig = tcx.instantiate_bound_regions_with_erased(fn_sig);
 
     // Create TypeTrees for each input parameter
-    let mut args = vec![];
-    for ty in sig.inputs().iter() {
-        let type_tree = typetree_from_ty(tcx, *ty);
-        args.push(type_tree);
-    }
+    let args: Vec<_> = sig.inputs().iter().map(|ty| typetree_from_ty(tcx, *ty)).collect();
 
     // Create TypeTree for return type
     let ret = typetree_from_ty(tcx, sig.output());
@@ -129,10 +125,8 @@ fn typetree_from_ty_impl_inner<'tcx>(
             } else {
                 let element_tree =
                     typetree_from_ty_impl_inner(tcx, *element_ty, depth + 1, visited, false);
-                let mut types = Vec::new();
-                for elem_type in &element_tree.0 {
-                    types.push(Type::from_ty(-1, elem_type));
-                }
+                let types: Vec<_> =
+                    element_tree.0.iter().map(|elem_type| Type::from_ty(-1, elem_type)).collect();
 
                 TypeTree(types)
             }

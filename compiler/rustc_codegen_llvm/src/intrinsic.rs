@@ -793,9 +793,9 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
             _ if name.as_str().starts_with("simd_") => {
                 // Unpack non-power-of-2 #[repr(packed, simd)] arguments.
                 // This gives them the expected layout of a regular #[repr(simd)] vector.
-                let mut loaded_args = Vec::new();
-                for arg in args {
-                    loaded_args.push(
+                let loaded_args: Vec<_> = args
+                    .iter()
+                    .map(|arg| {
                         // #[repr(packed, simd)] vectors are passed like arrays (as references,
                         // with reduced alignment and no padding) rather than as immediates.
                         // We can use a vector load to fix the layout and turn the argument
@@ -816,9 +816,9 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                             OperandRef::from_immediate_or_packed_pair(self, loaded, arg.layout)
                         } else {
                             *arg
-                        },
-                    );
-                }
+                        }
+                    })
+                    .collect();
 
                 let llret_ty = if result_layout.ty.is_simd()
                     && let BackendRepr::Memory { .. } = result_layout.backend_repr

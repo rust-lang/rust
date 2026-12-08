@@ -358,27 +358,28 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         unsafe {
             let val = llvm::LLVMBuildBr(self.llbuilder(), dest);
 
-            let mut nodes = Vec::new();
-
-            for unroll in loop_hint_attrs {
-                // UnrollAttr::Count needs a second operand, the provided count, but the other
-                // unroll hints do not.
-                let md_node = if let UnrollAttr::Count(count) = unroll {
-                    let unroll_meta = self.create_metadata("llvm.loop.unroll.count".as_bytes());
-                    let count = llvm::LLVMValueAsMetadata(self.get_const_i32(u64::from(*count)));
-                    self.md_node_in_context(&[unroll_meta, count])
-                } else {
-                    let metadata_str = match unroll {
-                        UnrollAttr::Hint => "llvm.loop.unroll.enable",
-                        UnrollAttr::Full => "llvm.loop.unroll.full",
-                        UnrollAttr::Never => "llvm.loop.unroll.disable",
-                        UnrollAttr::Count(_) => unreachable!(),
-                    };
-                    let unroll_meta = self.create_metadata(metadata_str.as_bytes());
-                    self.md_node_in_context(&[unroll_meta])
-                };
-                nodes.push(md_node);
-            }
+            let mut nodes: Vec<_> = loop_hint_attrs
+                .iter()
+                .map(|unroll| {
+                    // UnrollAttr::Count needs a second operand, the provided count, but the other
+                    // unroll hints do not.
+                    if let UnrollAttr::Count(count) = unroll {
+                        let unroll_meta = self.create_metadata("llvm.loop.unroll.count".as_bytes());
+                        let count =
+                            llvm::LLVMValueAsMetadata(self.get_const_i32(u64::from(*count)));
+                        self.md_node_in_context(&[unroll_meta, count])
+                    } else {
+                        let metadata_str = match unroll {
+                            UnrollAttr::Hint => "llvm.loop.unroll.enable",
+                            UnrollAttr::Full => "llvm.loop.unroll.full",
+                            UnrollAttr::Never => "llvm.loop.unroll.disable",
+                            UnrollAttr::Count(_) => unreachable!(),
+                        };
+                        let unroll_meta = self.create_metadata(metadata_str.as_bytes());
+                        self.md_node_in_context(&[unroll_meta])
+                    }
+                })
+                .collect();
 
             if let [first, ..] = nodes[..] {
                 nodes.insert(0, first);

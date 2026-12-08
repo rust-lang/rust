@@ -371,10 +371,7 @@ fn gen_tgt_data_mappers<'ll>(
 
 fn add_priv_unnamed_arr<'ll>(cx: &SimpleCx<'ll>, name: &str, vals: &[u64]) -> llvm::Value<'ll> {
     let ti64 = cx.type_i64();
-    let mut size_val = Vec::with_capacity(vals.len());
-    for &val in vals {
-        size_val.push(cx.get_const_i64(val));
-    }
+    let size_val: Vec<_> = vals.iter().map(|&val| cx.get_const_i64(val)).collect();
     let initializer = cx.const_array(ti64, &size_val);
     add_unnamed_global(cx, name, initializer, PrivateLinkage)
 }

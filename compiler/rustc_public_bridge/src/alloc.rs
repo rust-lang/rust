@@ -89,15 +89,15 @@ pub fn allocation_filter<'tcx, B: Bridge>(
             *b = None;
         }
     }
-    let mut ptrs = Vec::new();
-    for (offset, prov) in alloc
+    let ptrs: Vec<_> = alloc
         .provenance()
         .ptrs()
         .iter()
         .filter(|a| a.0 >= alloc_range.start && a.0 <= alloc_range.end())
-    {
-        ptrs.push((offset.bytes_usize() - alloc_range.start.bytes_usize(), prov.alloc_id()));
-    }
+        .map(|(offset, prov)| {
+            (offset.bytes_usize() - alloc_range.start.bytes_usize(), prov.alloc_id())
+        })
+        .collect();
 
     B::Allocation::new(bytes, ptrs, alloc.align.bytes(), alloc.mutability, tables, cx)
 }
