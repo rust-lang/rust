@@ -65,7 +65,7 @@ fn handle_indirection<'a>(
     };
     // A pointer to a slice-tailed DST is a fat pointer `{data, len}`. `RustSlice` describes both
     // LLVM arguments, while its child describes the memory reached through `data`.
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
     if let ty::Slice(element_ty) = tcx.struct_tail_for_codegen(inner_ty, typing_env).kind() {
         // `layout.size` here is the sized prefix of `inner_ty`, not the slice element size.
         // Direct slices, transparent wrappers (`OsStr`), and ZST-prefixed DSTs have no byte
@@ -149,7 +149,10 @@ fn typetree_from_ty_impl_inner<'tcx>(
                         typetree_from_ty_impl_inner(tcx, tuple_ty, depth + 1, visited, false);
 
                     let element_layout = tcx
-                        .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(tuple_ty))
+                        .layout_of(
+                            ty::TypingEnv::fully_monomorphized_no_rigid_aliases()
+                                .as_query_input(tuple_ty),
+                        )
                         .ok()
                         .map(|layout| layout.size.bytes_usize())
                         .unwrap_or(0);
@@ -170,8 +173,9 @@ fn typetree_from_ty_impl_inner<'tcx>(
             }
         }
         ty::Adt(adt_def, args) if adt_def.is_struct() => {
-            let struct_layout =
-                tcx.layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(ty));
+            let struct_layout = tcx.layout_of(
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(ty),
+            );
             if let Ok(layout) = struct_layout {
                 let mut types = Vec::new();
 

@@ -169,7 +169,7 @@ fn encode_const_value<'tcx>(
         // Integer values are encoded as their decimal values, with negative values preceded by n.
         ty::Int(ity) => {
             let bits = cv
-                .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized())
+                .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases())
                 .expect("expected monomorphic const in cfi");
             let val = Integer::from_int_ty(&tcx, *ity).size().sign_extend(bits) as i128;
             if val < 0 {
@@ -180,7 +180,7 @@ fn encode_const_value<'tcx>(
 
         ty::Uint(..) => {
             let val = cv
-                .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized())
+                .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases())
                 .expect("expected monomorphic const in cfi");
             let _ = write!(s, "{val}");
         }
@@ -189,7 +189,7 @@ fn encode_const_value<'tcx>(
         // values).
         ty::Char => {
             let val = cv
-                .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized())
+                .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases())
                 .expect("expected monomorphic const in cfi");
             let _ = write!(s, "{val}");
         }

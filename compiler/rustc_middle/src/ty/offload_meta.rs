@@ -128,7 +128,7 @@ fn get_payload_size<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> OffloadSize {
     match ty.kind() {
         ty::Slice(elem_ty) => {
             let layout = tcx.layout_of(PseudoCanonicalInput {
-                typing_env: TypingEnv::fully_monomorphized(),
+                typing_env: TypingEnv::fully_monomorphized_no_rigid_aliases(),
                 value: *elem_ty,
             });
             OffloadSize::Slice { element_size: layout.unwrap().size.bytes() }
@@ -136,7 +136,7 @@ fn get_payload_size<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> OffloadSize {
         ty::RawPtr(inner, _) | ty::Ref(_, inner, _) => get_payload_size(tcx, *inner),
         _ => OffloadSize::Static(
             tcx.layout_of(PseudoCanonicalInput {
-                typing_env: TypingEnv::fully_monomorphized(),
+                typing_env: TypingEnv::fully_monomorphized_no_rigid_aliases(),
                 value: ty,
             })
             .unwrap()

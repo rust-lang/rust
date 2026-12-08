@@ -76,7 +76,7 @@
 //! function types only. It does NOT attempt to model full type system rules.
 
 use rustc_abi::ExternAbi;
-use rustc_middle::ty::{self, Instance, Ty, TyCtxt, Unnormalized};
+use rustc_middle::ty::{self, Instance, Ty, TyCtxt};
 use rustc_session::PointerAuthSchema;
 use rustc_span::sym;
 
@@ -134,7 +134,7 @@ impl<'tcx> FnPtrDiscriminatorSource<'tcx> for Instance<'tcx> {
         let sig = tcx
             .instantiate_and_normalize_erasing_regions(
                 self.args,
-                ty::TypingEnv::fully_monomorphized(),
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                 tcx.fn_sig(self.def_id()),
             )
             .skip_binder();
@@ -236,8 +236,10 @@ impl<'tcx> FnPtrTypeDiscriminatorInput<'tcx> {
 ///
 /// Only `Option<fn*>` is supported for nullability modeling, matching C ABI
 /// null pointer conventions.
-fn extract_fn_ptr_type<'tcx>(tcx: TyCtxt<'tcx>, mut ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
-    ty = tcx.normalize_erasing_regions(ty::TypingEnv::fully_monomorphized(), Unnormalized::new(ty));
+fn extract_fn_ptr_type<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+    let ty::PseudoCanonicalInput { typing_env, value: ty } =
+        ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(tcx, ty);
+    let mut ty = tcx.normalize_erasing_regions(typing_env, ty);
 
     loop {
         match ty.kind() {
@@ -392,7 +394,7 @@ fn to_clang_disc_ty<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> ClangDiscTy<'tcx> 
         ty::Adt(def, args) if def.repr().simd() => {
             // Clang encodes SIMD vectors by their total size
             let input = ty::PseudoCanonicalInput {
-                typing_env: ty::TypingEnv::fully_monomorphized(),
+                typing_env: ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                 value: ty,
             };
 

@@ -1982,7 +1982,7 @@ fn pretty_print_const_value_tcx<'tcx>(
         //
         // NB: the `has_non_region_param` check ensures that we can use
         // the `try_destructure_mir_constant_for_user_output ` query with
-        // an empty `TypingEnv::fully_monomorphized` without
+        // an empty `TypingEnv::fully_monomorphized_no_rigid_aliases` without
         // introducing ICEs (e.g. via `layout_of`) from missing bounds.
         // E.g. `transmute([0usize; 2]): (u8, *mut T)` needs to know `T: Sized`
         // to be able to destructure the tuple into `(0u8, *mut T)`

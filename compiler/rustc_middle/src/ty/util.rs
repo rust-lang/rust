@@ -1150,7 +1150,7 @@ impl<'tcx> Ty<'tcx> {
     /// Returns the maximum value for the given numeric type (including `char`s)
     /// or returns `None` if the type is not numeric.
     pub fn numeric_max_val(self, tcx: TyCtxt<'tcx>) -> Option<mir::Const<'tcx>> {
-        let typing_env = TypingEnv::fully_monomorphized();
+        let typing_env = TypingEnv::fully_monomorphized_no_rigid_aliases();
         self.numeric_min_and_max_as_bits(tcx)
             .map(|(_, max)| mir::Const::from_bits(tcx, max, typing_env, self))
     }
@@ -1158,7 +1158,7 @@ impl<'tcx> Ty<'tcx> {
     /// Returns the minimum value for the given numeric type (including `char`s)
     /// or returns `None` if the type is not numeric.
     pub fn numeric_min_val(self, tcx: TyCtxt<'tcx>) -> Option<mir::Const<'tcx>> {
-        let typing_env = TypingEnv::fully_monomorphized();
+        let typing_env = TypingEnv::fully_monomorphized_no_rigid_aliases();
         self.numeric_min_and_max_as_bits(tcx)
             .map(|(min, _)| mir::Const::from_bits(tcx, min, typing_env, self))
     }

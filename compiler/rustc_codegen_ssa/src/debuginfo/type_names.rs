@@ -21,9 +21,7 @@ use rustc_hir::def_id::DefId;
 use rustc_hir::definitions::{DefPathData, DefPathDataName, DisambiguatedDefPathData};
 use rustc_hir::{CoroutineDesugaring, CoroutineKind, CoroutineSource, Mutability};
 use rustc_middle::ty::layout::{IntegerExt, TyAndLayout};
-use rustc_middle::ty::{
-    self, ExistentialProjection, GenericArgKind, GenericArgs, Ty, TyCtxt, Unnormalized,
-};
+use rustc_middle::ty::{self, ExistentialProjection, GenericArgKind, GenericArgs, Ty, TyCtxt};
 use rustc_span::bug;
 use smallvec::SmallVec;
 
@@ -83,7 +81,9 @@ fn push_debuginfo_type_name<'tcx>(
         ty::Adt(def, args) => {
             // `layout_for_cpp_like_fallback` will be `Some` if we want to use the fallback encoding.
             let layout_for_cpp_like_fallback = if cpp_like_debuginfo && def.is_enum() {
-                match tcx.layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(t)) {
+                match tcx.layout_of(
+                    ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(t),
+                ) {
                     Ok(layout) => {
                         if !wants_c_like_enum_debuginfo(tcx, layout) {
                             Some(layout)
@@ -250,7 +250,7 @@ fn push_debuginfo_type_name<'tcx>(
 
             if let Some(principal) = trait_data.principal() {
                 let principal = tcx.normalize_erasing_late_bound_regions(
-                    ty::TypingEnv::fully_monomorphized(),
+                    ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                     principal,
                 );
                 push_item_name(tcx, principal.def_id, qualified, output);
@@ -353,7 +353,7 @@ fn push_debuginfo_type_name<'tcx>(
             }
 
             let sig = tcx.normalize_erasing_late_bound_regions(
-                ty::TypingEnv::fully_monomorphized(),
+                ty::TypingEnv::fully_monomorphized_no_rigid_aliases(),
                 t.fn_sig(tcx),
             );
 
@@ -418,8 +418,11 @@ fn push_debuginfo_type_name<'tcx>(
             // In the case of cpp-like debuginfo, the name additionally gets wrapped inside of
             // an artificial `enum2$<>` type, as defined in msvc_enum_fallback().
             if cpp_like_debuginfo && t.is_coroutine() {
-                let ty_and_layout =
-                    tcx.layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(t)).unwrap();
+                let ty_and_layout = tcx
+                    .layout_of(
+                        ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(t),
+                    )
+                    .unwrap();
                 msvc_enum_fallback(
                     tcx,
                     ty_and_layout,
@@ -546,10 +549,9 @@ pub fn compute_debuginfo_vtable_name<'tcx>(
     }
 
     if let Some(trait_ref) = trait_ref {
-        let trait_ref = tcx.normalize_erasing_regions(
-            ty::TypingEnv::fully_monomorphized(),
-            Unnormalized::new_wip(trait_ref),
-        );
+        let ty::PseudoCanonicalInput { typing_env, value: trait_ref } =
+            ty::TypingEnv::fully_monomorphized_invalidating_rigid_aliases(tcx, trait_ref);
+        let trait_ref = tcx.normalize_erasing_regions(typing_env, trait_ref);
         push_item_name(tcx, trait_ref.def_id, true, &mut vtable_name);
         visited.clear();
         push_generic_args_internal(tcx, trait_ref.args, &mut vtable_name, &mut visited);
@@ -662,7 +664,7 @@ fn push_generic_args_internal<'tcx>(
     output: &mut String,
     visited: &mut FxHashSet<Ty<'tcx>>,
 ) -> bool {
-    tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized(), args);
+    tcx.assert_fully_normalized(ty::TypingEnv::fully_monomorphized_no_rigid_aliases(), args);
     let mut args = args.non_erasable_generics().peekable();
     if args.peek().is_none() {
         return false;
@@ -708,14 +710,14 @@ fn push_debuginfo_const_name<'tcx>(tcx: TyCtxt<'tcx>, ct: ty::Const<'tcx>, outpu
             match cv.ty.kind() {
                 ty::Int(ity) => {
                     let bits = cv
-                        .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized())
+                        .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases())
                         .expect("expected monomorphic const in codegen");
                     let val = Integer::from_int_ty(&tcx, *ity).size().sign_extend(bits) as i128;
                     write!(output, "{val}")
                 }
                 ty::Uint(_) => {
                     let val = cv
-                        .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized())
+                        .try_to_bits(tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases())
                         .expect("expected monomorphic const in codegen");
                     write!(output, "{val}")
                 }

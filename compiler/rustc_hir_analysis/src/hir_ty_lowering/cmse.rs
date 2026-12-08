@@ -91,7 +91,7 @@ fn is_valid_cmse_inputs<'tcx>(
         }
 
         let layout = tcx
-            .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(*ty))
+            .layout_of(ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(*ty))
             .map_err(|e| (hir_ty.span, e))?;
 
         let align = layout.layout.align().bytes();
@@ -147,7 +147,7 @@ fn is_valid_cmse_output<'tcx>(
         return Err(tcx.arena.alloc(err));
     }
 
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
     let layout = tcx.layout_of(typing_env.as_query_input(return_type))?;
     let layout_cx = LayoutCx::new(tcx, typing_env);
 
