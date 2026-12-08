@@ -36,6 +36,7 @@ macro_rules! t {
 static TEST: AtomicUsize = AtomicUsize::new(0);
 const RETRY_INTERVAL: u64 = 1;
 const NUMBER_OF_RETRIES: usize = 5;
+const MAX_EXECUTABLE_FILENAME_LEN: usize = 50;
 
 #[derive(Copy, Clone)]
 struct Config {
@@ -178,7 +179,7 @@ fn bind_socket(addr: SocketAddr) -> TcpListener {
 
 fn handle_push(socket: TcpStream, work: &Path, config: Config) {
     let mut reader = BufReader::new(socket);
-    let dst = recv(&work, &mut reader);
+    let dst = recv(&work, &mut reader, None);
     print_verbose(&format!("push {:#?}", dst), config);
 
     let mut socket = reader.into_inner();
@@ -254,14 +255,14 @@ fn handle_run(socket: TcpStream, work: &Path, tmp: &Path, lock: &Mutex<()>, conf
 
     // Next there's a list of dynamic libraries preceded by their filenames.
     while t!(reader.fill_buf())[0] != 0 {
-        recv(&path, &mut reader);
+        recv(&path, &mut reader, None);
     }
     assert_eq!(t!(reader.read(&mut [0])), 1);
 
     // Finally we'll get the binary. The other end will tell us how big the
     // binary is and then we'll download it all to the exe path we calculated
     // earlier.
-    let exe = recv(&path, &mut reader);
+    let exe = recv(&path, &mut reader, Some(MAX_EXECUTABLE_FILENAME_LEN));
     print_verbose(&format!("run {:#?}", exe), config);
 
     let mut cmd = Command::new(&exe);
@@ -348,7 +349,7 @@ fn get_status_code(status: &ExitStatus) -> (u8, i32) {
     (0, status.code().unwrap())
 }
 
-fn recv<B: BufRead>(dir: &Path, io: &mut B) -> PathBuf {
+fn recv<B: BufRead>(dir: &Path, io: &mut B, max_filename_len: Option<usize>) -> PathBuf {
     let mut filename = Vec::new();
     t!(io.read_until(0, &mut filename));
 
@@ -357,11 +358,11 @@ fn recv<B: BufRead>(dir: &Path, io: &mut B) -> PathBuf {
     // debugging, but the targets we're emulating are often more restrictive
     // than the hosts as well.
     //
-    // To ensure we can run a maximum number of tests without modifications we
-    // just arbitrarily truncate the filename to 50 bytes. That should
-    // hopefully allow us to still identify what's running while staying under
-    // the filesystem limits.
-    let len = cmp::min(filename.len() - 1, 50);
+    // Executable filenames are truncated to stay under potentially restrictive
+    // target filesystem limits. Supporting libraries retain their original
+    // filenames so the dynamic loader can find them.
+    let filename_len = filename.len() - 1;
+    let len = max_filename_len.map_or(filename_len, |max| cmp::min(filename_len, max));
     let dst = dir.join(t!(str::from_utf8(&filename[..len])));
     let amt = read_u64(io);
     t!(io::copy(&mut io.take(amt), &mut t!(File::create(&dst))));
@@ -410,4 +411,67 @@ fn read_u64(r: &mut dyn Read) -> u64 {
     let mut len = [0; 8];
     t!(r.read_exact(&mut len));
     u64::from_be_bytes(len)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_EXECUTABLE_FILENAME_LEN, recv};
+    use std::fs;
+    use std::io::Cursor;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static NEXT_TEMP_DIR: AtomicUsize = AtomicUsize::new(0);
+
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "remote-test-server-recv-{}-{}",
+                std::process::id(),
+                NEXT_TEMP_DIR.fetch_add(1, Ordering::Relaxed),
+            ));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).unwrap();
+        }
+    }
+
+    fn receive_file(filename: &str, max_filename_len: Option<usize>) -> String {
+        let dir = TestDir::new();
+        let contents = b"test file contents";
+
+        let mut request = filename.as_bytes().to_vec();
+        request.push(0);
+        request.extend_from_slice(&(contents.len() as u64).to_be_bytes());
+        request.extend_from_slice(contents);
+
+        let mut reader = Cursor::new(request);
+        let received_path = recv(&dir.0, &mut reader, max_filename_len);
+
+        assert_eq!(fs::read(&received_path).unwrap().as_slice(), &contents[..]);
+
+        received_path.file_name().unwrap().to_str().unwrap().to_owned()
+    }
+
+    #[test]
+    fn recv_preserves_long_library_filename() {
+        let filename = "libdyn_associated_const_cross_crate_aux_issue_311.so";
+        assert_eq!(filename.len(), 52);
+        assert_eq!(receive_file(filename, None), filename);
+    }
+
+    #[test]
+    fn recv_truncates_long_executable_filename() {
+        let filename = "a".repeat(60);
+        let expected = "a".repeat(MAX_EXECUTABLE_FILENAME_LEN);
+
+        assert_eq!(receive_file(&filename, Some(MAX_EXECUTABLE_FILENAME_LEN)), expected);
+    }
 }
