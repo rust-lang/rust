@@ -7,8 +7,12 @@ use std::debug_assert_matches;
 use std::ops::{ControlFlow, Range};
 
 use hir::def::{CtorKind, DefKind};
-use rustc_abi::{ExternAbi, FIRST_VARIANT, FieldIdx, NumScalableVectors, ScalableElt, VariantIdx};
+use rustc_abi::{
+    Align, BackendRepr, ExternAbi, FIRST_VARIANT, FieldIdx, Niche, NumScalableVectors, ScalableElt,
+    Size, VariantIdx,
+};
 use rustc_attr_ir::lang_items::LangItem;
+use rustc_data_structures::intern::Interned;
 use rustc_errors::{ErrorGuaranteed, MultiSpan};
 use rustc_hir as hir;
 use rustc_hir::def_id::DefId;
@@ -360,6 +364,20 @@ impl ParamConst {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, StableHash)]
+pub struct ParamLayout<'tcx>(pub Interned<'tcx, ParamLayoutData<'tcx>>);
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, StableHash, TyEncodable, TyDecodable)]
+pub struct ParamLayoutData<'tcx> {
+    pub backend_repr: BackendRepr,
+    pub largest_niche: Option<Niche>,
+    pub align: Align,
+    pub size: Size,
+    // FIXME: do we need this? can we skip it somehow?
+    pub trivial_abi: bool,
+    pub discr_ty: Ty<'tcx>,
+}
+
 /// Constructors for `Ty`
 impl<'tcx> Ty<'tcx> {
     #[inline]
@@ -420,6 +438,15 @@ impl<'tcx> Ty<'tcx> {
     #[inline]
     pub fn new_param(tcx: TyCtxt<'tcx>, index: u32, name: Symbol) -> Ty<'tcx> {
         tcx.interners.intern_param(ParamTy { index, name })
+    }
+
+    #[inline]
+    pub fn new_erased(
+        tcx: TyCtxt<'tcx>,
+        param: Option<ParamTy>,
+        layout: ParamLayout<'tcx>,
+    ) -> Ty<'tcx> {
+        tcx.interners.intern_erased(param, layout)
     }
 
     #[inline]
@@ -944,6 +971,14 @@ impl<'tcx> rustc_type_ir::inherent::Ty<TyCtxt<'tcx>> for Ty<'tcx> {
         Ty::new_param(tcx, param.index, param.name)
     }
 
+    fn new_erased(
+        tcx: TyCtxt<'tcx>,
+        param: Option<ty::ParamTy>,
+        layout: ty::ParamLayout<'tcx>,
+    ) -> Self {
+        Ty::new_erased(tcx, param, layout)
+    }
+
     fn new_placeholder(tcx: TyCtxt<'tcx>, placeholder: ty::PlaceholderType<'tcx>) -> Self {
         Ty::new_placeholder(tcx, placeholder)
     }
@@ -1245,6 +1280,11 @@ impl<'tcx> Ty<'tcx> {
             ty::Param(data) => data.index == index,
             _ => false,
         }
+    }
+
+    #[inline]
+    pub fn is_erased(self) -> bool {
+        matches!(self.kind(), ty::Erased(..))
     }
 
     #[inline]
@@ -1779,6 +1819,7 @@ impl<'tcx> Ty<'tcx> {
         match self.kind() {
             ty::Adt(adt, _) if adt.is_enum() => adt.repr().discr_type().to_ty(tcx),
             ty::Coroutine(_, args) => args.as_coroutine().discr_ty(tcx),
+            ty::Erased(_, layout) => layout.0.0.discr_ty,
 
             ty::Param(_) | ty::Alias(..) | ty::Infer(ty::TyVar(_)) => {
                 let assoc_items = tcx.associated_item_def_ids(
@@ -1878,7 +1919,7 @@ impl<'tcx> Ty<'tcx> {
 
             // We don't know the metadata of `self`, but it must be equal to the
             // metadata of `tail`.
-            ty::Param(_) | ty::Alias(..) => Err(tail),
+            ty::Param(_) | ty::Erased(..) | ty::Alias(..) => Err(tail),
 
             ty::UnsafeBinder(_) => unimplemented!("FIXME(unsafe_binder)"),
 
@@ -2057,6 +2098,7 @@ impl<'tcx> Ty<'tcx> {
                 SizedTraitKind::Sized => false,
                 SizedTraitKind::MetaSized => true,
             },
+            ty::Erased(..) => true,
 
             ty::Foreign(..) => match sizedness {
                 SizedTraitKind::Sized | SizedTraitKind::MetaSized => false,
@@ -2133,9 +2175,12 @@ impl<'tcx> Ty<'tcx> {
             // Needs normalization or revealing to determine, so no is the safe answer.
             ty::Alias(..) => false,
 
-            ty::Param(..) | ty::Placeholder(..) | ty::Bound(..) | ty::Infer(..) | ty::Error(..) => {
-                false
-            }
+            ty::Param(..)
+            | ty::Erased(..)
+            | ty::Placeholder(..)
+            | ty::Bound(..)
+            | ty::Infer(..)
+            | ty::Error(..) => false,
 
             // FIXME(scrabsha)
             ty::View(..) => unimplemented!(),
@@ -2152,6 +2197,7 @@ impl<'tcx> Ty<'tcx> {
             | ty::Str
             | ty::Never
             | ty::Param(_)
+            | ty::Erased(..)
             | ty::Placeholder(_)
             | ty::Bound(..) => true,
 

@@ -827,6 +827,7 @@ where
                 | ty::Adt(..)
                 | ty::Alias(..)
                 | ty::Param(_)
+                | ty::Erased(..)
                 | ty::Placeholder(..)
                 | ty::Closure(..)
                 | ty::CoroutineClosure(..)
@@ -1459,6 +1460,7 @@ where
             // types, and therefore have no built-in auto impl.
             ty::Dynamic(..)
             | ty::Param(..)
+            | ty::Erased(..)
             | ty::Foreign(..)
             | ty::Alias(
                 ty::IsRigid::Yes,

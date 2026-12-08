@@ -670,6 +670,9 @@ impl<'tcx> EncodeContext<'tcx> {
         let externally_implementable_items = stat!("externally-implementable-items", || self
             .encode_externally_implementable_items());
 
+        let polymorphizable_fns =
+            stat!("polymorphizable-fns", || self.encode_polymorphizable_fns());
+
         let (crate_deps, dylib_dependency_formats) =
             stat!("dep", || (self.encode_crate_deps(), self.encode_dylib_dependency_formats()));
 
@@ -791,6 +794,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 has_panic_handler: tcx.has_panic_handler(LOCAL_CRATE),
                 has_default_lib_allocator: find_attr!(attrs, DefaultLibAllocator),
                 externally_implementable_items,
+                polymorphizable_fns,
                 proc_macro_data,
                 debugger_visualizers,
                 compiler_builtins: find_attr!(attrs, CompilerBuiltins),
@@ -1778,6 +1782,17 @@ impl<'tcx> EncodeContext<'tcx> {
                 )
             },
         ))
+    }
+
+    fn encode_polymorphizable_fns(&mut self) -> LazyArray<LocalDefId> {
+        empty_proc_macro!(self);
+        let tcx = self.tcx;
+        if tcx.sess.opts.unstable_opts.polymorphize && tcx.sess.opts.output_types.should_codegen() {
+            let polymorphizable_fns = &tcx.polymorphizable_fns(LOCAL_CRATE);
+            self.lazy_array(polymorphizable_fns.iter().map(|cs| cs.expect_local()))
+        } else {
+            self.lazy_array(std::iter::empty::<LocalDefId>())
+        }
     }
 
     #[instrument(level = "trace", skip(self))]

@@ -1788,6 +1788,7 @@ impl PrimitiveType {
             | ty::View(..)
             | ty::Infer(..)
             | ty::Param(..)
+            | ty::Erased(..)
             | ty::Placeholder(..)
             | ty::UnsafeBinder(..) => None,
         }

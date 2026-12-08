@@ -856,6 +856,7 @@ where
             | ty::Tuple(_)
             | ty::View(..)
             | ty::Param(_)
+            | ty::Erased(..)
             | ty::Placeholder(..)
             | ty::Infer(ty::IntVar(_) | ty::FloatVar(_))
             | ty::Error(_) => return Ok(()),
@@ -1001,6 +1002,7 @@ where
             | ty::Tuple(_)
             | ty::View(..)
             | ty::Param(_)
+            | ty::Erased(..)
             | ty::Placeholder(..)
             | ty::Infer(ty::IntVar(_) | ty::FloatVar(_))
             | ty::Error(_) => return,

@@ -793,7 +793,10 @@ where
                     .skip_norm_wip()
             }
 
-            ty::Alias(ty::IsRigid::Yes, _) | ty::Param(_) | ty::Placeholder(..) => {
+            ty::Alias(ty::IsRigid::Yes, _)
+            | ty::Param(_)
+            | ty::Erased(..)
+            | ty::Placeholder(..) => {
                 // This is the "fallback impl" for type parameters, unnormalizable projections
                 // and opaque types: If the `self_ty` is `Sized`, then the metadata is `()`.
                 // FIXME(ptr_metadata): This impl overlaps with the other impls and shouldn't
@@ -1048,6 +1051,7 @@ where
             | ty::Slice(_)
             | ty::Dynamic(_, _)
             | ty::Tuple(_)
+            | ty::Erased(..)
             | ty::Error(_) => self_ty.discriminant_ty(ecx.cx()),
 
             ty::UnsafeBinder(_) => {
