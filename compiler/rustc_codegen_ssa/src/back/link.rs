@@ -1948,7 +1948,13 @@ pub fn linker_and_flavor(sess: &Session) -> (PathBuf, LinkerFlavor) {
                     }
                     LinkerFlavor::Msvc(..) => "link.exe",
                     LinkerFlavor::EmCc => {
-                        if cfg!(windows) {
+                        // Newer Emscripten releases have `emcc.exe` on Windows
+                        // rather than `emcc.bat`, which `emcc` finds.
+                        if cfg!(windows)
+                            && !env::var_os("PATH").is_some_and(|path| {
+                                env::split_paths(&path).any(|dir| dir.join("emcc.exe").is_file())
+                            })
+                        {
                             "emcc.bat"
                         } else {
                             "emcc"
