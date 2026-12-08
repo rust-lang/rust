@@ -17,9 +17,9 @@ set -e
 
 # You only need to run the commands below once to generate lib.ll and <package_name>.elf from your rust code.
 
-# RUSTFLAGS="--emit=llvm-bc,llvm-ir -Csave-temps -Zunstable-options" cargo +offload rustc -r -- -Zoffload=HostMetadata=/absolute/path/to/offload.manifest
+# RUSTFLAGS="--emit=offload-info -Csave-temps -Zunstable-options -Zoffload=Host" cargo +offload check -r
 #
-# RUSTFLAGS="-Ctarget-cpu=gfx90a --emit=llvm-bc,llvm-ir -Csave-temps -Zunstable-options -Zoffload=Device" cargo +offload rustc -Zunstable-options -v --target amdgcn-amd-amdhsa -Zbuild-std=core -r -- -Zoffload=Device=/absolute/path/to/offload.manifest
+# RUSTFLAGS="-Ctarget-cpu=gfx90a --emit=llvm-bc,llvm-ir -Csave-temps -Zunstable-options -Zoffload=Device" cargo +offload rustc -Zunstable-options -v --target amdgcn-amd-amdhsa -Zbuild-std=core -r -- -Zoffload=Device=/absolute/path/to/project/target/release/build/<crate>/<hash>/out/<crate_name>-<hash>.roffload
 #
 # RUSTFLAGS="--emit=llvm-bc,llvm-ir -Csave-temps -Zunstable-options -Clto=fat -Cembed-bitcode=yes" cargo +offload rustc -r -- -Zoffload=Host -Zoffload=DeviceImage=/absolute/path/to/project/target/amdgcn-amd-amdhsa/release/<package_name>.elf
 #
