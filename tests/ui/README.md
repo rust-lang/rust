@@ -413,10 +413,6 @@ Tests for quality of diagnostics involving suppression of cascading errors in so
 
 Tests for built-in derive macros (`Debug`, `Clone`, etc.) when used in conjunction with built-in `#[derive(..)]` attributes.
 
-## `tests/ui/dest-prop/` Destination Propagation
-
-**FIXME**: Contains a single test for the `DestProp` mir-opt, should probably be rehomed.
-
 ## `tests/ui/destructuring-assignment/`
 
 Exercises destructuring assignments. See [RFC 2909 Destructuring assignment](https://rust-lang.github.io/rfcs/2909-destructuring-assignment.html).
