@@ -1,7 +1,7 @@
 //@ edition: 2024
 //@ dont-require-annotations: ERROR
+//@ compare-output-by-lines
 // Regression test for https://github.com/rust-lang/rust/issues/166458
-
 trait Uto {}
 
 struct Bar<A> {
