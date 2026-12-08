@@ -129,6 +129,42 @@ fn memrchr_aligned(x: u8, text: &[u8]) -> Option<usize> {
     // - the first remaining bytes, < 2 word size.
     let len = text.len();
     let ptr = text.as_ptr();
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+    if len >= 128 {
+        use crate::arch::x86_64::*;
+        unsafe {
+            let vn = _mm256_set1_epi8(x as i8);
+            let mut i = len;
+            while i >= 128 {
+                i -= 128;
+                let c3 = _mm256_cmpeq_epi8(_mm256_loadu_si256(ptr.add(i + 96) as *const __m256i), vn);
+                let c2 = _mm256_cmpeq_epi8(_mm256_loadu_si256(ptr.add(i + 64) as *const __m256i), vn);
+                let c1 = _mm256_cmpeq_epi8(_mm256_loadu_si256(ptr.add(i + 32) as *const __m256i), vn);
+                let c0 = _mm256_cmpeq_epi8(_mm256_loadu_si256(ptr.add(i) as *const __m256i), vn);
+                let any = _mm256_or_si256(_mm256_or_si256(c3, c2), _mm256_or_si256(c1, c0));
+                if _mm256_movemask_epi8(any) != 0 {
+                    let m3 = _mm256_movemask_epi8(c3) as u32;
+                    if m3 != 0 { return Some(i + 96 + 31 - m3.leading_zeros() as usize); }
+                    let m2 = _mm256_movemask_epi8(c2) as u32;
+                    if m2 != 0 { return Some(i + 64 + 31 - m2.leading_zeros() as usize); }
+                    let m1 = _mm256_movemask_epi8(c1) as u32;
+                    if m1 != 0 { return Some(i + 32 + 31 - m1.leading_zeros() as usize); }
+                    let m0 = _mm256_movemask_epi8(c0) as u32;
+                    return Some(i + 31 - m0.leading_zeros() as usize);
+                }
+            }
+            while i >= 32 {
+                i -= 32;
+                let m = _mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_loadu_si256(ptr.add(i) as *const __m256i), vn)) as u32;
+                if m != 0 { return Some(i + 31 - m.leading_zeros() as usize); }
+            }
+            while i > 0 {
+                i -= 1;
+                if *ptr.add(i) == x { return Some(i); }
+            }
+            return None;
+        }
+    }
     type Chunk = usize;
 
     let (min_aligned_offset, max_aligned_offset) = {
