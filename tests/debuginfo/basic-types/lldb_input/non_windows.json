@@ -1,6 +1,6 @@
 {
  "bless_metadata": {
-  "python_version": "3.14.5 (main, May 11 2026, 00:00:00) [GCC 16.1.1 20260501 (Red Hat 16.1.1-1)]",
+  "python_version": "3.14.8 (main, Oct  1 2026, 00:00:00) [GCC 16.2.1 20260819 (Red Hat 16.2.1-2)]",
   "debugger_version": "lldb version 22.1.8",
   "feature_flags": "LLDBFeature.StaticFields|TypeRecognizers|Float128"
  },
@@ -22,7 +22,7 @@
     "value": "a"
    },
    "i8": {
-    "type": "char",
+    "type": "signed char",
     "pretty_print": "68",
     "value": 68,
     "format": 9
@@ -77,19 +77,56 @@
     "type": "double",
     "pretty_print": "3.5",
     "value": 3.5
+   },
+   "array_u8": {
+    "type": "unsigned char[5]",
+    "pretty_print": "[0,1,2,3,4]",
+    "summary": "${var[]}",
+    "children": {
+     "type": "unsigned char",
+     "vals": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ]
+    }
+   },
+   "array_i8": {
+    "type": "signed char[4]",
+    "pretty_print": "[-1,-2,-3,-4]",
+    "summary": "${var[]}",
+    "children": {
+     "type": "signed char",
+     "vals": [
+      -1,
+      -2,
+      -3,
+      -4
+     ]
+    }
    }
   }
  ],
  "types": {
-  "char": {
+  "signed char": {
    "size": 1,
    "type_class": 4,
    "basic_type": 3
+  },
+  "signed char[4]": {
+   "size": 4,
+   "type_class": 1
   },
   "unsigned char": {
    "size": 1,
    "type_class": 4,
    "basic_type": 4
+  },
+  "unsigned char[5]": {
+   "size": 5,
+   "type_class": 1
   }
  }
 }
