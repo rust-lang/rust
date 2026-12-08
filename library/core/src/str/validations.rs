@@ -133,6 +133,29 @@ const fn contains_nonascii(x: usize) -> bool {
 pub(super) const fn run_utf8_validation(v: &[u8]) -> Result<(), Utf8Error> {
     let mut index = 0;
     let len = v.len();
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+    {
+        index = const_eval_select!(
+            @capture { v: &[u8] } -> usize:
+            if const { 0 } else {
+                use crate::arch::x86_64::*;
+                let mut i = 0usize;
+                let ptr = v.as_ptr();
+                unsafe {
+                    while i + 128 <= v.len() {
+                        let v0 = _mm256_loadu_si256(ptr.add(i) as *const __m256i);
+                        let v1 = _mm256_loadu_si256(ptr.add(i + 32) as *const __m256i);
+                        let v2 = _mm256_loadu_si256(ptr.add(i + 64) as *const __m256i);
+                        let v3 = _mm256_loadu_si256(ptr.add(i + 96) as *const __m256i);
+                        let any = _mm256_or_si256(_mm256_or_si256(v0, v1), _mm256_or_si256(v2, v3));
+                        if _mm256_movemask_epi8(any) != 0 { break; }
+                        i += 128;
+                    }
+                }
+                i
+            }
+        );
+    }
 
     const USIZE_BYTES: usize = size_of::<usize>();
 
