@@ -2655,3 +2655,22 @@ fn test_split_ascii_whitespace_remainder() {
     assert_eq!(split.next(), None);
     assert_eq!(split.remainder(), None);
 }
+
+#[test]
+fn test_split_zst_usize_max_size_hint() {
+    let mut v = [(); usize::MAX];
+
+    assert_eq!(v.split(|_| true).size_hint(), (1, None));
+    assert_eq!(v.rsplit(|_| true).size_hint(), (1, None));
+    assert_eq!(v.splitn(2, |_| true).size_hint(), (1, Some(2)));
+    assert_eq!(v.rsplitn(2, |_| true).size_hint(), (1, Some(2)));
+    assert_eq!(v.splitn(0, |_| true).size_hint(), (0, Some(0)));
+    assert_eq!(v.rsplitn(0, |_| true).size_hint(), (0, Some(0)));
+
+    assert_eq!(v.split_mut(|_| true).size_hint(), (1, None));
+    assert_eq!(v.rsplit_mut(|_| true).size_hint(), (1, None));
+    assert_eq!(v.splitn_mut(2, |_| true).size_hint(), (1, Some(2)));
+    assert_eq!(v.rsplitn_mut(2, |_| true).size_hint(), (1, Some(2)));
+    assert_eq!(v.splitn_mut(0, |_| true).size_hint(), (0, Some(0)));
+    assert_eq!(v.rsplitn_mut(0, |_| true).size_hint(), (0, Some(0)));
+}
