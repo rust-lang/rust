@@ -275,8 +275,6 @@ See [`std::collections`](https://doc.rust-lang.org/std/collections/index.html)
 
 This directory is actually for the standard library [`std::process::Command`](https://doc.rust-lang.org/std/process/struct.Command.html) type, where some tests are too difficult or inconvenient to write as unit tests or integration tests within the standard library itself.
 
-**FIXME**: the test `command-line-diagnostics` seems to have been misplaced in this category.
-
 ## `tests/ui/compare-method/`: Trait implementation and definition comparisons
 
 Some traits' implementation must be compared with their definition, checking for problems such as the implementation having stricter requirements (such as needing to implement `Copy`).
