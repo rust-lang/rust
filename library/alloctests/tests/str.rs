@@ -2578,3 +2578,58 @@ fn ceil_char_boundary() {
         check_many(s, [idx], ret);
     }
 }
+
+#[test]
+fn test_split_remainder_empty_iterators() {
+    // splitn(0) / rsplitn(0) yield no items
+    let mut it = "a,b".splitn(0, ',');
+    assert_eq!(it.remainder(), None);
+    assert_eq!(it.next(), None);
+    assert_eq!(it.remainder(), None);
+
+    let mut it = "a,b".rsplitn(0, ',');
+    assert_eq!(it.remainder(), None);
+    assert_eq!(it.next(), None);
+    assert_eq!(it.remainder(), None);
+
+    // Empty string with split_inclusive / split_terminator / rsplit_terminator
+    let mut it = "".split_inclusive(',');
+    assert_eq!(it.remainder(), None);
+    assert_eq!(it.next(), None);
+    assert_eq!(it.remainder(), None);
+
+    let mut it = "".split_terminator(',');
+    assert_eq!(it.remainder(), None);
+    assert_eq!(it.next(), None);
+    assert_eq!(it.remainder(), None);
+
+    let mut it = "".rsplit_terminator(',');
+    assert_eq!(it.remainder(), None);
+    assert_eq!(it.next(), None);
+    assert_eq!(it.remainder(), None);
+
+    // Non-empty string with trailing terminator after yielding the last item
+    let mut it = "a,".split_terminator(',');
+    assert_eq!(it.remainder(), Some("a,"));
+    assert_eq!(it.next(), Some("a"));
+    assert_eq!(it.remainder(), None);
+    assert_eq!(it.next(), None);
+
+    let mut it = "a,".split_inclusive(',');
+    assert_eq!(it.remainder(), Some("a,"));
+    assert_eq!(it.next(), Some("a,"));
+    assert_eq!(it.remainder(), None);
+    assert_eq!(it.next(), None);
+
+    let mut it = ",a".rsplit_terminator(',');
+    assert_eq!(it.remainder(), Some(",a"));
+    assert_eq!(it.next(), Some("a"));
+    assert_eq!(it.remainder(), None);
+    assert_eq!(it.next(), None);
+
+    // `split` on empty string yields one item `""`, so `Some("")` before `next()` is expected
+    let mut it = "".split(',');
+    assert_eq!(it.remainder(), Some(""));
+    assert_eq!(it.next(), Some(""));
+    assert_eq!(it.remainder(), None);
+}

@@ -784,7 +784,7 @@ impl<'a, P: Pattern> SplitInternal<'a, P> {
     #[inline]
     fn remainder(&self) -> Option<&'a str> {
         // `Self::get_end` doesn't change `self.start`
-        if self.finished {
+        if self.finished || (!self.allow_trailing_empty && self.start == self.end) {
             return None;
         }
 
@@ -980,6 +980,10 @@ impl<'a, P: Pattern> SplitNInternal<'a, P> {
 
     #[inline]
     fn remainder(&self) -> Option<&'a str> {
+        if self.count == 0 {
+            return None;
+        }
+
         self.iter.remainder()
     }
 }
