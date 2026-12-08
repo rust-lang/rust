@@ -805,10 +805,16 @@ fn compute_new_region_constraints<Infcx: InferCtxtLike<Interner = I>, I: Interne
 
         // Any region variable still referenced by a retained non-`RegionOutlives` leaf
         // (possible in minimal coroutine mode) cannot be eliminated without dropping its bounds.
-        let mut constrained_region_vars = CollectRegionVars(IndexSet::new());
+        let mut leaked_region_vars = CollectRegionVars(IndexSet::new());
         if infcx.cx().assumptions_on_binders_min_coroutines() {
             for (c, NoSpan) in &constraints {
-                c.visit_with(&mut constrained_region_vars);
+                use LeafRegionConstraint::*;
+                match c {
+                    AliasOutlives(..) | AliasTyOutlivesViaEnv(..) | PlaceholderTyOutlives(..) => {
+                        c.visit_with(&mut leaked_region_vars)
+                    }
+                    RegionOutlives(..) | Ambiguity => (),
+                }
             }
         }
 
@@ -821,7 +827,7 @@ fn compute_new_region_constraints<Infcx: InferCtxtLike<Interner = I>, I: Interne
             | RegionKind::RePlaceholder(..)
             | RegionKind::ReStatic => true,
             RegionKind::ReVar(..) => {
-                max_universe(infcx, r) < u || constrained_region_vars.0.contains(&r)
+                max_universe(infcx, r) < u || leaked_region_vars.0.contains(&r)
             }
             RegionKind::ReError(..) => false,
             RegionKind::ReErased | RegionKind::ReBound(..) => unreachable!(),
@@ -830,10 +836,25 @@ fn compute_new_region_constraints<Infcx: InferCtxtLike<Interner = I>, I: Interne
         // Eliminate only non-placeholder-like region variables by replacing paths
         // `p_ub: ?v_1: ...: ?v_k: p_lb` with `p_ub: p_lb`, without adding transitive edges
         // across placeholder-like regions (which would invent new constraints involving `u`
-        // that cannot be discharged after dropping a satisfied assumption edge).
+        // that cannot be discharged after dropping a satisfied assumption edge). E.g.
+        // ```
+        // core::test_binder_constraints! {
+        //    impl<'a: 'b, 'b> {
+        //         forall<'w> where 'b: 'w {
+        //             'b: 'w,
+        //             'a: 'b,
+        //         } expect {
+        //             'a: 'b,
+        //             'a: 'w
+        //         }
+        //     }
+        // }
+        //```
+        // Here `'a: 'b` is perfectly satisfiable, but `'a: 'w` is unable to be known
+        // to be satisfied without full assumptions on binders
         let mut var_flows_builder = TransitiveRelationBuilder::default();
-        let mut lb_to_vars: IndexMap<Region<I>, Vec<Region<I>>> = IndexMap::default();
-        let mut var_to_ubs: IndexMap<Region<I>, Vec<Region<I>>> = IndexMap::default();
+        let mut placeholder_flows_var: IndexMap<Region<I>, Vec<Region<I>>> = IndexMap::default();
+        let mut var_flows_placeholder: IndexMap<Region<I>, Vec<Region<I>>> = IndexMap::default();
 
         for (ub, lb) in edges {
             if matches!(ub.kind(), RegionKind::ReError(..))
@@ -844,19 +865,21 @@ fn compute_new_region_constraints<Infcx: InferCtxtLike<Interner = I>, I: Interne
             match (is_placeholder_like(ub), is_placeholder_like(lb)) {
                 (true, true) => constraints.push((RegionOutlives(ub, lb), NoSpan)),
                 (false, false) => var_flows_builder.add(lb, ub),
-                (false, true) => lb_to_vars.entry(lb).or_default().push(ub),
-                (true, false) => var_to_ubs.entry(lb).or_default().push(ub),
+                (false, true) => placeholder_flows_var.entry(lb).or_default().push(ub),
+                (true, false) => var_flows_placeholder.entry(lb).or_default().push(ub),
             }
         }
 
-        if !lb_to_vars.is_empty() && !var_to_ubs.is_empty() {
+        // Fast path: if there are no edges from placeholders to vars, or no edges from vars
+        // to placeholders, there can't be any path between placeholders going through a var.
+        if !placeholder_flows_var.is_empty() && !var_flows_placeholder.is_empty() {
             let var_flow = var_flows_builder.freeze();
-            for (lb, first_vars) in lb_to_vars {
+            for (lb, first_vars) in placeholder_flows_var {
                 for first_var in first_vars {
                     for last_var in
                         var_flow.reachable_from(first_var).into_iter().chain([first_var])
                     {
-                        if let Some(ubs) = var_to_ubs.get(&last_var) {
+                        if let Some(ubs) = var_flows_placeholder.get(&last_var) {
                             for &ub in ubs {
                                 constraints.push((RegionOutlives(ub, lb), NoSpan));
                             }
