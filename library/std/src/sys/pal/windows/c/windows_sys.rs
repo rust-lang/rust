@@ -3311,6 +3311,9 @@ pub struct SYSTEM_INFO_0_0 {
     pub wReserved: u16,
 }
 pub const S_OK: HRESULT = 0x0_u32 as _;
+pub const TCP_KEEPCNT: i32 = 16;
+pub const TCP_KEEPIDLE: i32 = 3;
+pub const TCP_KEEPINTVL: i32 = 17;
 pub const TCP_NODELAY: i32 = 1;
 pub const TIMER_ALL_ACCESS: i32 = 2031619;
 pub const TIMER_MODIFY_STATE: i32 = 2;

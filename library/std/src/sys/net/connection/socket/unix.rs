@@ -13,11 +13,14 @@ use crate::time::{Duration, Instant};
 use crate::{cmp, mem};
 
 cfg_select! {
+    any(target_os = "haiku", target_os = "openbsd", target_env = "nto70", target_env = "nto71") => {
+        use libc::SO_LINGER;
+    }
     target_vendor = "apple" => {
-        use libc::SO_LINGER_SEC as SO_LINGER;
+        use libc::{SO_LINGER_SEC as SO_LINGER, TCP_KEEPALIVE as TCP_KEEPIDLE};
     }
     _ => {
-        use libc::SO_LINGER;
+        use libc::{SO_LINGER, TCP_KEEPIDLE};
     }
 }
 
@@ -455,6 +458,94 @@ impl Socket {
     pub fn keepalive(&self) -> io::Result<bool> {
         let raw: c_int = unsafe { getsockopt(self, libc::SOL_SOCKET, libc::SO_KEEPALIVE)? };
         Ok(raw != 0)
+    }
+
+    pub fn set_keepalive_idle_time(&self, _idle_time: Duration) -> io::Result<()> {
+        cfg_select! {
+            // QNX io-pkt can support idle time via a different `timeval`-based interface, but we
+            // don't attempt to implement it. QNX io-sock works like other unix targets.
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => {
+                let value: u32 = super::duration_to_u32_keepalive_units(_idle_time)?;
+                unsafe { setsockopt(self, libc::IPPROTO_TCP, TCP_KEEPIDLE, value) }
+            }
+        }
+    }
+
+    pub fn keepalive_idle_time(&self) -> io::Result<Duration> {
+        cfg_select! {
+            // QNX io-pkt can support idle time via a different `timeval`-based interface, but we
+            // don't attempt to implement it. QNX io-sock works like other unix targets.
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => {
+                let raw: u32 = unsafe { getsockopt(self, libc::IPPROTO_TCP, TCP_KEEPIDLE)? };
+                Ok(super::keepalive_units_to_duration(raw))
+            }
+        }
+    }
+
+    pub fn set_keepalive_interval(&self, _interval: Duration) -> io::Result<()> {
+        cfg_select! {
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => {
+                let value: u32 = super::duration_to_u32_keepalive_units(_interval)?;
+                unsafe { setsockopt(self, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, value) }
+            }
+        }
+    }
+
+    pub fn keepalive_interval(&self) -> io::Result<Duration> {
+        cfg_select! {
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => {
+                let raw: u32 = unsafe { getsockopt(self, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL)? };
+                Ok(super::keepalive_units_to_duration(raw))
+            }
+        }
+    }
+
+    pub fn set_keepalive_retries(&self, _retries: u32) -> io::Result<()> {
+        cfg_select! {
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => unsafe { setsockopt(self, libc::IPPROTO_TCP, libc::TCP_KEEPCNT, _retries) },
+        }
+    }
+
+    pub fn keepalive_retries(&self) -> io::Result<u32> {
+        cfg_select! {
+            any(
+                target_os = "haiku",
+                target_os = "openbsd",
+                target_env = "nto70",
+                target_env = "nto71"
+            ) => Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported")),
+            _ => unsafe { getsockopt(self, libc::IPPROTO_TCP, libc::TCP_KEEPCNT) },
+        }
     }
 
     pub fn set_nodelay(&self, nodelay: bool) -> io::Result<()> {

@@ -487,8 +487,9 @@ impl TcpStream {
     /// no application-level traffic is exchanged, such as database or SSH
     /// connections.
     ///
-    /// The timing and frequency of keepalive probes are controlled by
-    /// system-level settings and are not configured by this method alone.
+    /// This method does not change the timing and frequency of keepalive probes. To change those,
+    /// see [`TcpStream::set_keepalive_idle_time`], [`TcpStream::set_keepalive_interval`], and
+    /// [`TcpStream::set_keepalive_retries`].
     ///
     /// # Examples
     ///
@@ -525,6 +526,103 @@ impl TcpStream {
     #[unstable(feature = "tcp_keepalive", issue = "155889")]
     pub fn keepalive(&self) -> io::Result<bool> {
         self.0.keepalive()
+    }
+
+    /// Sets the idle time before starting to send keepalives for this socket.
+    ///
+    /// See [`TcpStream::set_keepalive`] for more information. This only has an effect if keepalives
+    /// are enabled.
+    ///
+    /// This value will be rounded down to the granularity supported by the platform, with a minimum
+    /// of the smallest value supported by the platform. If the value is too large, this method will
+    /// return an error. If the value is zero, this method may produce an OS error, or may set a
+    /// platform-specific value (e.g. the system default).
+    ///
+    /// On platforms that don't support this, this will return an `ErrorKind::Unsupported` error.
+    ///
+    /// For Windows, the necessary interface exists in Windows 10 1709 or later (released
+    /// 2017-10-17), or Windows Server 1709 or later.
+    #[unstable(feature = "tcp_keepalive_options", issue = "167283")]
+    pub fn set_keepalive_idle_time(&self, idle_time: Duration) -> io::Result<()> {
+        self.0.set_keepalive_idle_time(idle_time)
+    }
+
+    /// Gets the idle time before starting to send keepalives for this socket.
+    ///
+    /// For more information about this option, see [`TcpStream::set_keepalive`].
+    ///
+    /// On platforms that don't support this, this will return an `ErrorKind::Unsupported` error.
+    ///
+    /// For Windows, the necessary interface exists in Windows 10 1709 or later (released
+    /// 2017-10-17), or Windows Server 1709 or later.
+    #[unstable(feature = "tcp_keepalive_options", issue = "167283")]
+    pub fn keepalive_idle_time(&self) -> io::Result<Duration> {
+        self.0.keepalive_idle_time()
+    }
+
+    /// Sets the interval between keepalives for this socket.
+    ///
+    /// See [`TcpStream::set_keepalive`] for more information. This only has an effect if keepalives
+    /// are enabled.
+    ///
+    /// This value will be rounded down to the granularity supported by the platform, with a minimum
+    /// of the smallest value supported by the platform. If the value is too large, this method will
+    /// return an error. If the value is zero, this method may produce an OS error, or may set a
+    /// platform-specific value (e.g. the system default).
+    ///
+    /// On platforms that don't support this, this will return an `ErrorKind::Unsupported` error.
+    ///
+    /// For Windows, the necessary interface exists in Windows 10 1709 or later (released
+    /// 2017-10-17), or Windows Server 1709 or later.
+    #[unstable(feature = "tcp_keepalive_options", issue = "167283")]
+    pub fn set_keepalive_interval(&self, interval: Duration) -> io::Result<()> {
+        self.0.set_keepalive_interval(interval)
+    }
+
+    /// Gets the interval between keepalives for this socket.
+    ///
+    /// For more information about this option, see [`TcpStream::set_keepalive`].
+    ///
+    /// On platforms that don't support this, this will return an `ErrorKind::Unsupported` error.
+    ///
+    /// For Windows, the necessary interface exists in Windows 10 1709 or later (released
+    /// 2017-10-17), or Windows Server 1709 or later.
+    #[unstable(feature = "tcp_keepalive_options", issue = "167283")]
+    pub fn keepalive_interval(&self) -> io::Result<Duration> {
+        self.0.keepalive_interval()
+    }
+
+    /// Sets the maximum number of unanswered keepalives on this socket before giving up.
+    ///
+    /// See [`TcpStream::set_keepalive`] for more information. This only has an effect if keepalives
+    /// are enabled.
+    ///
+    /// If the value is too large, this method will return an error. If the value is zero, this
+    /// method may produce an OS error, or may set a platform-specific value (e.g. the system
+    /// default).
+    ///
+    /// On platforms that don't support this, this will return an `ErrorKind::Unsupported` error.
+    ///
+    /// For Windows, the necessary interface exists in Windows 10 1703 or later (released
+    /// 2017-04-11), or Windows Server 1709 or later. (Note that this is slightly earlier than the
+    /// version that supports interval or idle time.)
+    #[unstable(feature = "tcp_keepalive_options", issue = "167283")]
+    pub fn set_keepalive_retries(&self, retries: u32) -> io::Result<()> {
+        self.0.set_keepalive_retries(retries)
+    }
+
+    /// Gets the maximum number of unanswered keepalives on this socket before giving up.
+    ///
+    /// For more information about this option, see [`TcpStream::set_keepalive`].
+    ///
+    /// On platforms that don't support this, this will return an `ErrorKind::Unsupported` error.
+    ///
+    /// For Windows, the necessary interface exists in Windows 10 1703 or later (released
+    /// 2017-04-11), or Windows Server 1709 or later. (Note that this is slightly earlier than the
+    /// version that supports interval or idle time.)
+    #[unstable(feature = "tcp_keepalive_options", issue = "167283")]
+    pub fn keepalive_retries(&self) -> io::Result<u32> {
+        self.0.keepalive_retries()
     }
 
     /// Sets the value of the `TCP_NODELAY` option on this socket.
