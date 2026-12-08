@@ -68,6 +68,42 @@ const fn memchr_aligned(x: u8, text: &[u8]) -> Option<usize> {
             // search up to an aligned boundary
             let len = text.len();
             let ptr = text.as_ptr();
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+            if len >= 128 {
+                use crate::arch::x86_64::*;
+                unsafe {
+                    let vn = _mm256_set1_epi8(x as i8);
+                    let mut i = 0usize;
+                    while i + 128 <= len {
+                        let c0 = _mm256_cmpeq_epi8(_mm256_loadu_si256(ptr.add(i) as *const __m256i), vn);
+                        let c1 = _mm256_cmpeq_epi8(_mm256_loadu_si256(ptr.add(i + 32) as *const __m256i), vn);
+                        let c2 = _mm256_cmpeq_epi8(_mm256_loadu_si256(ptr.add(i + 64) as *const __m256i), vn);
+                        let c3 = _mm256_cmpeq_epi8(_mm256_loadu_si256(ptr.add(i + 96) as *const __m256i), vn);
+                        let any = _mm256_or_si256(_mm256_or_si256(c0, c1), _mm256_or_si256(c2, c3));
+                        if _mm256_movemask_epi8(any) != 0 {
+                            let m0 = _mm256_movemask_epi8(c0) as u32;
+                            if m0 != 0 { return Some(i + m0.trailing_zeros() as usize); }
+                            let m1 = _mm256_movemask_epi8(c1) as u32;
+                            if m1 != 0 { return Some(i + 32 + m1.trailing_zeros() as usize); }
+                            let m2 = _mm256_movemask_epi8(c2) as u32;
+                            if m2 != 0 { return Some(i + 64 + m2.trailing_zeros() as usize); }
+                            let m3 = _mm256_movemask_epi8(c3) as u32;
+                            return Some(i + 96 + m3.trailing_zeros() as usize);
+                        }
+                        i += 128;
+                    }
+                    while i + 32 <= len {
+                        let m = _mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_loadu_si256(ptr.add(i) as *const __m256i), vn)) as u32;
+                        if m != 0 { return Some(i + m.trailing_zeros() as usize); }
+                        i += 32;
+                    }
+                    while i < len {
+                        if *ptr.add(i) == x { return Some(i); }
+                        i += 1;
+                    }
+                    return None;
+                }
+            }
             let mut offset = ptr.align_offset(USIZE_BYTES);
 
             if offset > 0 {
