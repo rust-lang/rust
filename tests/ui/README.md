@@ -1378,6 +1378,10 @@ Tests for [RFC 3716: Target Modifiers](https://github.com/rust-lang/rfcs/pull/37
 
 See [Tracking Issue for target modifiers #136966](https://github.com/rust-lang/rust/issues/136966).
 
+## `tests/ui/temporary_rescoping/`
+
+`#![feature(temporary_rescoping)]`. See [Tracking issue for `temporary_rescoping` operators](https://github.com/rust-lang/rust/issues/167166).
+
 ## `tests/ui/test-attrs/`
 
 Exercises the [`#[test]` attribute](https://doc.rust-lang.org/reference/attributes/testing.html#testing-attributes).
