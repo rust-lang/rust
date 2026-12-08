@@ -59,8 +59,8 @@ pub(crate) fn get_linker<'a>(
 
     // If our linker looks like a batch script on Windows then to execute this
     // we'll need to spawn `cmd` explicitly. This is primarily done to handle
-    // emscripten where the linker is `emcc.bat` and needs to be spawned as
-    // `cmd /c emcc.bat ...`.
+    // older emscripten releases, where the linker is `emcc.bat` rather than
+    // `emcc.exe` and needs to be spawned as `cmd /c emcc.bat ...`.
     //
     // This worked historically but is needed manually since #42436 (regression
     // was tagged as #42791) and some more info can be found on #44443 for
