@@ -1,38 +1,10 @@
 #![allow(internal_features, unused_features)]
-#![cfg_attr(
-    any(
-        target_arch = "arm",
-        target_arch = "aarch64",
-        target_arch = "arm64ec",
-        target_arch = "x86",
-        target_arch = "x86_64",
-        target_arch = "powerpc",
-        target_arch = "powerpc64",
-        target_arch = "s390x",
-        target_arch = "riscv32",
-        target_arch = "riscv64",
-        target_arch = "loongarch32",
-        target_arch = "loongarch64"
-    ),
-    feature(stdarch_internal)
-)]
-#![cfg_attr(target_arch = "arm", feature(stdarch_arm_feature_detection))]
-#![cfg_attr(
-    any(target_arch = "aarch64", target_arch = "arm64ec"),
-    feature(stdarch_aarch64_feature_detection)
-)]
-#![cfg_attr(
-    any(target_arch = "powerpc", target_arch = "powerpc64"),
-    feature(stdarch_powerpc_feature_detection)
-)]
-#![cfg_attr(
-    any(target_arch = "riscv32", target_arch = "riscv64"),
-    feature(stdarch_riscv_feature_detection)
-)]
-#![cfg_attr(
-    any(target_arch = "loongarch32", target_arch = "loongarch64"),
-    feature(stdarch_loongarch_feature_detection)
-)]
+#![feature(stdarch_aarch64_feature_detection)]
+#![feature(stdarch_arm_feature_detection)]
+#![feature(stdarch_internal)]
+#![feature(stdarch_loongarch_feature_detection)]
+#![feature(stdarch_powerpc_feature_detection)]
+#![feature(stdarch_riscv_feature_detection)]
 
 #[cfg(any(
     target_arch = "arm",
