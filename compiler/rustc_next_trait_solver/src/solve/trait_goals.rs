@@ -347,9 +347,7 @@ where
             ty::FnDef(_, _) | ty::FnPtr(_, _) => Some(true),
             ty::Closure(_, args) => {
                 let resolved_upvars = args.as_closure().tupled_upvars_ty();
-                if let ty::Tuple(upvars) = resolved_upvars.kind()
-                    && upvars.is_empty()
-                {
+                if resolved_upvars.is_unit() {
                     Some(true)
                 } else if resolved_upvars.is_ty_var() {
                     return ecx.forced_ambiguity(MaybeInfo::AMBIGUOUS);
@@ -384,9 +382,7 @@ where
             ty::FnDef(_, _) => Some(true),
             ty::Closure(_, args) => {
                 let resolved_upvars = args.as_closure().tupled_upvars_ty();
-                if let ty::Tuple(upvars) = resolved_upvars.kind()
-                    && upvars.is_empty()
-                {
+                if resolved_upvars.is_unit() {
                     Some(true)
                 } else if resolved_upvars.is_ty_var() {
                     return ecx.forced_ambiguity(MaybeInfo::AMBIGUOUS);

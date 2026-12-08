@@ -1,10 +1,16 @@
 //@ ignore-std-debug-assertions
 //@ compile-flags: -Copt-level=3 -C no-prepopulate-passes
 
+//@ revisions: is-windows not-windows
+//@[is-windows] only-windows
+//@[not-windows] ignore-windows
+
 #![crate_type = "lib"]
 
 // Ensure that MIR optimizations have cleaned things up enough that the IR we
 // emit is good even without running the LLVM optimizations.
+
+// is-windows: define{{.*}}crash_impl{{.*}}
 
 // CHECK-NOT: define
 

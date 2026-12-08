@@ -80,6 +80,10 @@ impl ModuleItems {
         self.foreign_items.iter().copied()
     }
 
+    pub fn body_owners(&self) -> impl Iterator<Item = LocalDefId> {
+        self.body_owners.iter().copied()
+    }
+
     pub fn owners(&self) -> impl Iterator<Item = OwnerId> {
         self.add_root
             .then_some(CRATE_OWNER_ID)

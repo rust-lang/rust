@@ -24,7 +24,12 @@ error: fn_abi_of(i8) = FnAbi {
                    mode: Direct(
                        ArgAttributes {
                            regular: NoUndef,
-                           arg_ext: Sext,
+                           arg_ext: Some(
+                               ArgExtension {
+                                   is_signed: true,
+                                   with_assumption: false,
+                               },
+                           ),
                            pointee_size: Size(0 bytes),
                            pointee_align: None,
                        },
@@ -99,7 +104,12 @@ error: fn_abi_of(u8) = FnAbi {
                    mode: Direct(
                        ArgAttributes {
                            regular: NoUndef,
-                           arg_ext: Zext,
+                           arg_ext: Some(
+                               ArgExtension {
+                                   is_signed: false,
+                                   with_assumption: false,
+                               },
+                           ),
                            pointee_size: Size(0 bytes),
                            pointee_align: None,
                        },
@@ -174,7 +184,12 @@ error: fn_abi_of(i16) = FnAbi {
                    mode: Direct(
                        ArgAttributes {
                            regular: NoUndef,
-                           arg_ext: Sext,
+                           arg_ext: Some(
+                               ArgExtension {
+                                   is_signed: true,
+                                   with_assumption: false,
+                               },
+                           ),
                            pointee_size: Size(0 bytes),
                            pointee_align: None,
                        },
@@ -249,7 +264,12 @@ error: fn_abi_of(u16) = FnAbi {
                    mode: Direct(
                        ArgAttributes {
                            regular: NoUndef,
-                           arg_ext: Zext,
+                           arg_ext: Some(
+                               ArgExtension {
+                                   is_signed: false,
+                                   with_assumption: false,
+                               },
+                           ),
                            pointee_size: Size(0 bytes),
                            pointee_align: None,
                        },

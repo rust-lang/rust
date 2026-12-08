@@ -172,7 +172,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return interp_ok(Scalar::from_i32(0));
         }
 
-        let (alloc_id, _, _) = ecx.ptr_get_alloc_id(addr, /* size */ 0)?;
+        let (alloc_id, _, _) = ecx.ptr_get_alloc_id(addr)?;
         let Some((memory_kind, _)) = ecx.memory.alloc_map().get(alloc_id) else { unreachable!() };
 
         if memory_kind != &MemoryKind::Machine(MiriMemoryKind::Mmap) {

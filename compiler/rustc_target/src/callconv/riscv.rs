@@ -409,7 +409,7 @@ fn extend_integer_width<Ty>(arg: &mut ArgAbi<'_, Ty>, xlen: u64) {
         && xlen > 32
         && let PassMode::Direct(ref mut attrs) = arg.mode
     {
-        attrs.ext(ArgExtension::Sext);
+        attrs.ext(ArgExtension { is_signed: true, with_assumption: true });
         return;
     }
 

@@ -446,7 +446,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 let (a_offset, b_offset, is_addr) = if M::Provenance::OFFSET_IS_ADDR {
                     (a.addr().bytes(), b.addr().bytes(), /*is_addr*/ true)
                 } else {
-                    match (self.ptr_try_get_alloc_id(a, 0), self.ptr_try_get_alloc_id(b, 0)) {
+                    match (self.ptr_try_get_alloc_id(a), self.ptr_try_get_alloc_id(b)) {
                         (Err(a), Err(b)) => {
                             // Neither pointer points to an allocation, so they are both absolute.
                             (a, b, /*is_addr*/ true)
@@ -518,8 +518,8 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                     .map_err_kind(|_| {
                         // This could mean they point to different allocations, or they point to the same allocation
                         // but not the entire range between the pointers is in-bounds.
-                        if let Ok((a_alloc_id, ..)) = self.ptr_try_get_alloc_id(a, 0)
-                            && let Ok((b_alloc_id, ..)) = self.ptr_try_get_alloc_id(b, 0)
+                        if let Ok((a_alloc_id, ..)) = self.ptr_try_get_alloc_id(a)
+                            && let Ok((b_alloc_id, ..)) = self.ptr_try_get_alloc_id(b)
                             && a_alloc_id == b_alloc_id
                         {
                             err_ub_format!(

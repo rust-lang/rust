@@ -811,12 +811,13 @@ impl<'a, 'b, 'db> PathLoweringContext<'a, 'b, 'db> {
             }
 
             fn parent_arg(&mut self, _param_idx: u32, param_id: GenericParamId) -> GenericArg<'db> {
+                let interner = self.ctx.interner();
                 match param_id {
                     GenericParamId::TypeParamId(_) => {
-                        Ty::new_error(self.ctx.ctx.interner, ErrorGuaranteed).into()
+                        Ty::new_error(interner, ErrorGuaranteed).into()
                     }
-                    GenericParamId::ConstParamId(_) => self.ctx.ctx.types.consts.error.into(),
-                    GenericParamId::LifetimeParamId(_) => self.ctx.ctx.types.regions.error.into(),
+                    GenericParamId::ConstParamId(_) => Region::error(interner).into(),
+                    GenericParamId::LifetimeParamId(_) => Const::error(interner).into(),
                 }
             }
 
