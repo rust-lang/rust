@@ -804,6 +804,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     ty::PredicateKind::Clause(ty::ClauseKind::ConstEvaluatable(..))
                     | ty::PredicateKind::ConstEquate { .. }
                     | ty::PredicateKind::Ambiguous
+                    | ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(_))
                     | ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature { .. })
                     | ty::PredicateKind::SelectAssocCandidate { .. }
                     | ty::PredicateKind::Clause(ty::ClauseKind::ConstArgHasType { .. })

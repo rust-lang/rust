@@ -465,6 +465,9 @@ impl<'a, 'tcx> ObligationProcessor for FulfillProcessor<'a, 'tcx> {
                 ty::PredicateKind::SelectAssocCandidate(..) => {
                     bug!("SelectAssocCandidate is only used by the new solver")
                 }
+                ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(_)) => {
+                    unimplemented!("lifetime-dependent specialization in the old solver")
+                }
                 ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(_)) => {
                     unreachable!("unexpected higher ranked `UnstableFeature` goal")
                 }
@@ -845,6 +848,9 @@ impl<'a, 'tcx> ObligationProcessor for FulfillProcessor<'a, 'tcx> {
                             }
                         }
                     }
+                }
+                ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(_)) => {
+                    unimplemented!("lifetime-dependent specialization in the old solver")
                 }
                 ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(symbol)) => {
                     if may_use_unstable_feature(self.selcx.infcx, obligation.param_env, symbol) {

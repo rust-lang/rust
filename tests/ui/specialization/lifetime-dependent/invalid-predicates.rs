@@ -27,6 +27,7 @@ where
     //~^ ERROR `#[rustc_may_spec]` can only be used on trait bounds
     #[rustc_may_spec] for<'c> T: Keep<'c>,
     //~^ ERROR binders are not allowed in a `#[rustc_may_spec]` clause
+    //~| ERROR binders are not allowed in lifetime-dependent specialization bounds
     #[rustc_may_spec] T: for<'c> Keep<'c>,
     //~^ ERROR binders are not allowed in a `#[rustc_may_spec]` clause
     #[rustc_may_spec] T: Iterator<Item = u8>,

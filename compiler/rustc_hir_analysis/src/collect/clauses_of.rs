@@ -3,6 +3,7 @@ use std::assert_matches;
 use hir::Node;
 use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::FxIndexSet;
+use rustc_errors::FatalError;
 use rustc_hir as hir;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LocalDefId};
@@ -365,10 +366,35 @@ pub(super) fn where_predicate_clauses<'tcx>(
                 (clause, span)
             }))
         }
-        hir::WherePredicateKind::MaySpec(_) => {
-            if tcx.dcx().has_errors().is_none() {
-                unimplemented!("collecting a specialization guard")
+        hir::WherePredicateKind::MaySpec(pred) => {
+            // Return type notation on the left can introduce a binder during bound var resolution.
+            if !tcx.late_bound_vars(predicate.hir_id).is_empty() {
+                tcx.dcx().span_err(
+                    predicate.span,
+                    "binders are not allowed in lifetime-dependent specialization bounds",
+                );
+                return;
             }
+            let [hir::GenericBound::Trait(bound)] = pred.bounds else {
+                span_bug!(predicate.span, "invalid lifetime-dependent specialization bound in HIR");
+            };
+            let lowerer = icx.lowerer();
+            let self_ty = lowerer.lower_ty_maybe_return_type_notation(pred.bounded_ty);
+            let [.., trait_segment] = bound.trait_ref.path.segments else { bug!() };
+            let span = bound.trait_ref.path.span;
+            let trait_def_id = bound.trait_ref.trait_def_id().unwrap_or_else(|| FatalError.raise());
+            lowerer.report_internal_fn_trait(span, trait_def_id, trait_segment, false);
+            let (generic_args, _) = lowerer.lower_generic_args_of_path(
+                span,
+                trait_def_id,
+                &[],
+                trait_segment,
+                Some(self_ty),
+            );
+            let trait_ref = ty::TraitRef::new_from_args(lowerer.tcx(), trait_def_id, generic_args);
+            let bound_vars = tcx.late_bound_vars(bound.trait_ref.hir_ref_id);
+            let clause = ty::Binder::bind_with_vars(ty::ClauseKind::MaySpec(trait_ref), bound_vars);
+            clauses.insert((clause.upcast(tcx), predicate.span));
         }
     }
 }
@@ -790,6 +816,7 @@ pub(super) fn assert_only_contains_clauses_from<'tcx>(
                     ty::ClauseKind::RegionOutlives(_)
                     | ty::ClauseKind::ConstArgHasType(_, _)
                     | ty::ClauseKind::WellFormed(_)
+                    | ty::ClauseKind::MaySpec(_)
                     | ty::ClauseKind::UnstableFeature(_)
                     | ty::ClauseKind::ConstEvaluatable(_) => {
                         bug!(
@@ -819,6 +846,7 @@ pub(super) fn assert_only_contains_clauses_from<'tcx>(
                     | ty::ClauseKind::ConstArgHasType(_, _)
                     | ty::ClauseKind::WellFormed(_)
                     | ty::ClauseKind::ConstEvaluatable(_)
+                    | ty::ClauseKind::MaySpec(_)
                     | ty::ClauseKind::UnstableFeature(_)
                     | ty::ClauseKind::HostEffect(..) => {
                         bug!(

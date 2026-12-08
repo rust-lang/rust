@@ -42,6 +42,7 @@ impl<'tcx> ExplicitClausesMap<'tcx> {
                     | ty::ClauseKind::ConstArgHasType(_, _)
                     | ty::ClauseKind::WellFormed(_)
                     | ty::ClauseKind::ConstEvaluatable(_)
+                    | ty::ClauseKind::MaySpec(_)
                     | ty::ClauseKind::UnstableFeature(_)
                     | ty::ClauseKind::HostEffect(..) => {}
                     ty::ClauseKind::CompressedTrait(..) => unreachable!(),

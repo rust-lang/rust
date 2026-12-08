@@ -47,6 +47,9 @@ pub enum ClauseKind<I: Interner> {
     /// implementation.
     HostEffect(ty::HostEffectClause<I>),
 
+    /// Requires that the TraitRef is decidable for specialization.
+    MaySpec(ty::TraitRef<I>),
+
     /// Support marking impl as unstable.
     UnstableFeature(
         #[type_foldable(identity)]
@@ -130,6 +133,7 @@ impl<I: Interner> fmt::Debug for ClauseKind<I> {
             ClauseKind::ConstEvaluatable(ct) => {
                 write!(f, "ConstEvaluatable({ct:?})")
             }
+            ClauseKind::MaySpec(trait_ref) => write!(f, "MaySpec({trait_ref:?})"),
             ClauseKind::UnstableFeature(feature_name) => {
                 write!(f, "UnstableFeature({feature_name:?})")
             }

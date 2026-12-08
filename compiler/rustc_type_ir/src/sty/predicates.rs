@@ -104,7 +104,8 @@ impl<I: Interner> Predicate<I> {
     #[inline]
     pub fn allow_normalization(self) -> bool {
         match self.kind().skip_binder() {
-            PredicateKind::Clause(ClauseKind::WellFormed(_)) => false,
+            PredicateKind::Clause(ClauseKind::WellFormed(_))
+            | PredicateKind::Clause(ClauseKind::MaySpec(_)) => false,
 
             PredicateKind::Clause(ClauseKind::Trait(_))
             | PredicateKind::Clause(ClauseKind::HostEffect(..))

@@ -765,6 +765,9 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
                 }
             }
 
+            ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(_)) => {
+                unimplemented!("lifetime-dependent specialization in the old solver")
+            }
             ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(symbol)) => {
                 if may_use_unstable_feature(self.infcx, obligation.param_env, symbol) {
                     Ok(EvaluatedToOk)

@@ -40,58 +40,64 @@ LL |     #[rustc_may_spec] for<'c> T: Keep<'c>,
    |                       ^^^^^^^^^^^^^^^^^^^
 
 error: binders are not allowed in a `#[rustc_may_spec]` clause
-  --> $DIR/invalid-predicates.rs:30:23
+  --> $DIR/invalid-predicates.rs:31:23
    |
 LL |     #[rustc_may_spec] T: for<'c> Keep<'c>,
    |                       ^^^^^^^^^^^^^^^^^^^
 
 error: associated item constraints are not allowed in a `#[rustc_may_spec]` clause
-  --> $DIR/invalid-predicates.rs:32:35
+  --> $DIR/invalid-predicates.rs:33:35
    |
 LL |     #[rustc_may_spec] T: Iterator<Item = u8>,
    |                                   ^^^^^^^^^
 
 error: associated item constraints are not allowed in a `#[rustc_may_spec]` clause
-  --> $DIR/invalid-predicates.rs:34:45
+  --> $DIR/invalid-predicates.rs:35:45
    |
 LL |     #[rustc_may_spec] T: Guard<dyn Iterator<Item = u8>>,
    |                                             ^^^^^^^^^
 
 error: associated item constraints are not allowed in a `#[rustc_may_spec]` clause
-  --> $DIR/invalid-predicates.rs:36:35
+  --> $DIR/invalid-predicates.rs:37:35
    |
 LL |     #[rustc_may_spec] T: Iterator<Item: Copy>,
    |                                   ^^^^^^^^^^
 
 error: associated item constraints are not allowed in a `#[rustc_may_spec]` clause
-  --> $DIR/invalid-predicates.rs:38:34
+  --> $DIR/invalid-predicates.rs:39:34
    |
 LL |     #[rustc_may_spec] T: Produce<produce(..): Copy>,
    |                                  ^^^^^^^^^^^^^^^^^
 
 error: `#[rustc_may_spec]` is only supported on free functions
-  --> $DIR/invalid-predicates.rs:44:23
+  --> $DIR/invalid-predicates.rs:45:23
    |
 LL |     #[rustc_may_spec] T: Copy;
    |                       ^^^^^^^
 
 error: `#[rustc_may_spec]` is only supported on free functions
-  --> $DIR/invalid-predicates.rs:48:44
+  --> $DIR/invalid-predicates.rs:49:44
    |
 LL |     fn method<T>() where #[rustc_may_spec] T: Copy {}
    |                                            ^^^^^^^
 
 error: `#[rustc_may_spec]` is only supported on free functions
-  --> $DIR/invalid-predicates.rs:53:42
+  --> $DIR/invalid-predicates.rs:54:42
    |
 LL |     fn foreign() where #[rustc_may_spec] u8: Copy;
    |                                          ^^^^^^^^
 
 error: `#[rustc_may_spec]` is only supported on free functions
-  --> $DIR/invalid-predicates.rs:61:46
+  --> $DIR/invalid-predicates.rs:62:46
    |
 LL |     type Item<T> = T where #[rustc_may_spec] T: Copy;
    |                                              ^^^^^^^
 
-error: aborting due to 15 previous errors
+error: binders are not allowed in lifetime-dependent specialization bounds
+  --> $DIR/invalid-predicates.rs:28:23
+   |
+LL |     #[rustc_may_spec] for<'c> T: Keep<'c>,
+   |                       ^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 16 previous errors
 

@@ -112,6 +112,7 @@ where
                 | ty::ClauseKind::WellFormed(..)
                 | ty::ClauseKind::ConstEvaluatable(..)
                 | ty::ClauseKind::HostEffect(..)
+                | ty::ClauseKind::MaySpec(_)
                 | ty::ClauseKind::UnstableFeature(..)
                 | ty::ClauseKind::CompressedTrait(_) => {
                     unreachable!("expected trait or projection predicate as an assumption")
