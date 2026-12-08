@@ -193,7 +193,8 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         // value contains `'static`. While we could alternatively handle this by
         // checking for `'static` when using cached entries, this does not
         // feel worth the effort. I do not expect that a `ParamEnv` will ever
-        // contain large enough types for caching to be necessary.
+        // contain huge types that are then repeated in the predicate, so there
+        // should be no missed caching of significance.
         //
         // We clear the cache rather than deleting it or replacing it with an empty cache. This
         // lets the allocated capacity be reused later.
