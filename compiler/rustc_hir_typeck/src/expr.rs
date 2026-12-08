@@ -24,6 +24,7 @@ use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::DefId;
 use rustc_hir::{ExprKind, HirId, QPath, is_range_literal};
 use rustc_hir_analysis::autoderef::Autoderef;
+use rustc_hir_analysis::check::{InvalidViewError, check_viewed_fields};
 use rustc_hir_analysis::diagnostics::{NoFieldOnType, NoVariantNamed};
 use rustc_hir_analysis::hir_ty_lowering::HirTyLowerer as _;
 use rustc_infer::infer::{self, RegionVariableOrigin};
@@ -2496,34 +2497,29 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
     ) -> Ty<'tcx> {
         let base_ty = self.check_expr(base);
 
-        let mut field_idxs = Vec::with_capacity(fields.len());
-
         let mut autoderef = self.autoderef(expr.span, base_ty);
-        'deref: while let Some((deref_base_ty, _)) = autoderef.next() {
-            match deref_base_ty.kind() {
-                ty::Adt(base_def, args) if base_def.is_struct() => {
-                    // we don't care to report errors for a struct if the struct itself is tainted
-                    if let Err(guar) = base_def.non_enum_variant().has_errors() {
-                        return Ty::new_error(self.tcx(), guar);
-                    }
-
-                    for field in fields {
-                        let Some((idx, field)) = self.find_adt_field(base_def, *field) else {
-                            field_idxs.clear();
-                            continue 'deref;
-                        };
-                        field_idxs.push(idx);
-                        self.tcx.check_stability(field.did, Some(expr.hir_id), expr.span, None);
-                    }
-                    field_idxs.sort();
-
-                    let adjustments = self.adjust_steps(&autoderef);
-                    self.apply_adjustments(base, adjustments);
-
-                    return Ty::new_view(self.tcx, base_def, args, &field_idxs);
+        while let Some((deref_base_ty, _)) = autoderef.next() {
+            let (base_def, args, fields) = match check_viewed_fields(
+                self.tcx,
+                expr.hir_id,
+                deref_base_ty,
+                fields,
+                expr.span,
+            ) {
+                Ok((def, args, fields)) => (def, args, fields),
+                Err(InvalidViewError::DefHasErrors(guar)) => {
+                    // We don't want to skip types that have errors in them, as
+                    // we could mistakenly select the incorrect type instead and
+                    // emit unrelated errors.
+                    return Ty::new_error(self.tcx, guar);
                 }
-                _ => {}
-            }
+                Err(_) => continue,
+            };
+
+            let adjustments = self.adjust_steps(&autoderef);
+            self.apply_adjustments(base, adjustments);
+
+            return Ty::new_view(self.tcx, base_def, args, fields);
         }
 
         // we have not found a deref step that has all the fields listed in `fields`. that's an

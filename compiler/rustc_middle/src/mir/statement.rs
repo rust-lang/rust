@@ -205,11 +205,7 @@ impl<'tcx> PlaceTy<'tcx> {
     /// `Ty` or downcast variant corresponding to that projection.
     /// The `handle_field` callback must map a `FieldIdx` to its `Ty`,
     /// (which should be trivial when `T` = `Ty`).
-    #[instrument(
-        level = "debug",
-        skip(tcx, handle_field, handle_opaque_cast_and_subtype),
-        ret
-    )]
+    #[instrument(level = "debug", skip(tcx, handle_field, handle_opaque_cast_and_subtype), ret)]
     pub fn projection_ty_core<V, T>(
         self,
         tcx: TyCtxt<'tcx>,
@@ -266,7 +262,11 @@ impl<'tcx> PlaceTy<'tcx> {
 
             ProjectionElem::View(fields) => {
                 let (def, args) = match self.ty.kind() {
-                    ty::Adt(def, args) => (def, args),
+                    ty::Adt(def, args)
+                    // We already checked that `fields` is a subset of viewed fields
+                    // during the HIR typechecking of `view_projection!()`.
+                    | ty::View(def, args, _) => (def, args),
+
                     _ => bug!("view projection on a non-ADT: {:?}", self.ty),
                 };
 
