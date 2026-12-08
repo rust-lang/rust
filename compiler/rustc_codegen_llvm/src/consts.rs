@@ -571,7 +571,16 @@ impl<'ll> CodegenCx<'ll, '_> {
         base::set_link_section(g, attrs);
         base::set_variable_sanitizer_attrs(g, attrs);
 
-        if let Some(ignorelist) = &self.sanitizer_ignorelist {
+        let sanitizers = self.tcx.sess.sanitizers();
+        if let Some(ignorelist) = &self.sanitizer_ignorelist
+            && sanitizers.intersects(
+                // Skip this block if there is no sanitizer that sets global attributes.
+                rustc_target::spec::SanitizerSet::ADDRESS
+                    | rustc_target::spec::SanitizerSet::KERNELADDRESS
+                    | rustc_target::spec::SanitizerSet::HWADDRESS
+                    | rustc_target::spec::SanitizerSet::KERNELHWADDRESS,
+            )
+        {
             let instance = ty::Instance::mono(self.tcx, def_id);
             let sym_name = self.tcx.symbol_name(instance).name;
             let span = self.tcx.def_span(def_id);
@@ -612,7 +621,6 @@ impl<'ll> CodegenCx<'ll, '_> {
                 (no_san, san)
             };
 
-            let sanitizers = self.tcx.sess.sanitizers();
             let (address_nosan, address_san) = global_blame(c"address");
             let (kaddress_nosan, kaddress_san) = global_blame(c"kernel-address");
             let (hwaddress_nosan, hwaddress_san) = global_blame(c"hwaddress");
