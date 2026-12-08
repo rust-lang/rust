@@ -1,4 +1,8 @@
-use crate::spec::{Arch, Cc, LinkerFlavor, Lld, RelocModel, Target, TargetOptions};
+use rustc_abi::Integer;
+
+use crate::spec::{
+    Arch, Cc, LinkerFlavor, Lld, RelocModel, StdCrate, StdSupport, Target, TargetOptions,
+};
 
 pub(crate) fn target() -> Target {
     Target {
@@ -8,12 +12,13 @@ pub(crate) fn target() -> Target {
             tier: Some(3),
             host_tools: Some(false),
             std: Some(false),
+            standard_library_support: StdSupport::from_crate(StdCrate::Core),
         },
         data_layout: "e-P1-p:16:8-i8:8-i16:8-i32:8-i64:8-f32:8-f64:8-n8:16-a:8".into(),
         llvm_target: "avr-unknown-unknown".into(),
         pointer_width: 16,
         options: TargetOptions {
-            c_int_width: 16,
+            c_int: Integer::I16,
             cpu: "avr2".into(),
             exe_suffix: ".elf".into(),
             linker: Some("avr-gcc".into()),
@@ -29,7 +34,7 @@ pub(crate) fn target() -> Target {
             need_explicit_cpu: true,
             // crates with different `target-cpu`s are not link-compatible for AVR
             requires_consistent_cpu: true,
-            ..TargetOptions::default()
+            ..
         },
     }
 }

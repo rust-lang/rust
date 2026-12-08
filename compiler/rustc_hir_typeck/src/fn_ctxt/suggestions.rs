@@ -891,9 +891,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     && let hir::ExprKind::If(_cond, _then, Some(_else)) = if_expr.kind
                     && let hir::Node::Stmt(stmt) = self.tcx.parent_hir_node(if_expr.hir_id)
                     && let hir::StmtKind::Expr(_) = stmt.kind
-                    && self.is_next_stmt_expr_continuation(stmt.hir_id)
+                    && let Some((an, op)) = self.is_next_stmt_expr_continuation(stmt.hir_id)
                 {
-                    err.subdiagnostic(ExprParenthesesNeeded::surrounding(stmt.span));
+                    err.subdiagnostic(ExprParenthesesNeeded::surrounding(stmt.span, an, op));
                 } else {
                     err.span_suggestion(
                         expression.span.shrink_to_hi(),
@@ -921,7 +921,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     && let hir::ExprKind::If(_cond, _then, Some(_else)) = if_expr.kind
                     && let hir::Node::Stmt(stmt) = self.tcx.parent_hir_node(if_expr.hir_id)
                     && let hir::StmtKind::Expr(_) = stmt.kind
-                    && self.is_next_stmt_expr_continuation(stmt.hir_id)
+                    && let Some((an, op)) = self.is_next_stmt_expr_continuation(stmt.hir_id)
                 {
                     // The error is pointing at an arm of an if-expression, and we want to get the
                     // `Span` of the whole if-expression for the suggestion. This only works for a
@@ -930,13 +930,16 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     // wrapping in parentheses. We find the statement or expression following the
                     // `if` (`&& true`) and see if it is something that can reasonably be
                     // interpreted as a binop following an expression.
-                    err.subdiagnostic(ExprParenthesesNeeded::surrounding(stmt.span));
+                    err.subdiagnostic(ExprParenthesesNeeded::surrounding(stmt.span, an, op));
                 }
             }
         }
     }
 
-    pub(crate) fn is_next_stmt_expr_continuation(&self, hir_id: HirId) -> bool {
+    pub(crate) fn is_next_stmt_expr_continuation(
+        &self,
+        hir_id: HirId,
+    ) -> Option<(&'static str, &'static str)> {
         if let hir::Node::Block(b) = self.tcx.parent_hir_node(hir_id)
             && let mut stmts = b.stmts.iter().skip_while(|s| s.hir_id != hir_id)
             && let Some(_) = stmts.next() // The statement the statement that was passed in
@@ -953,9 +956,17 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 | hir::ExprKind::Err(_) = next.kind
         // prev_stmt + next
         {
-            true
+            Some(match next.kind {
+                hir::ExprKind::AddrOf(..) => {
+                    (hir::BinOpKind::BitAnd.article(), hir::BinOpKind::BitAnd.name())
+                }
+                hir::ExprKind::Unary(..) => {
+                    (hir::BinOpKind::Mul.article(), hir::BinOpKind::Mul.name())
+                }
+                _ => ("a", "binop"),
+            })
         } else {
-            false
+            None
         }
     }
 
@@ -1464,11 +1475,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         expr: &hir::Expr<'_>,
     ) -> bool {
         let sp = self.tcx.sess.source_map().start_point(expr.span).with_parent(None);
-        if let Some(sp) =
+        if let Some((sp, op)) =
             self.tcx.sess.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&sp)
         {
             // `{ 42 } &&x` (#61475) or `{ 42 } && if x { 1 } else { 0 }`
-            err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp));
+            err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp, op.article(), op.name()));
             true
         } else {
             false
@@ -2740,7 +2751,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             self.tcx.def_path_str(variant.def_id)
                         ));
                         // FIXME #56861: DRYer prelude filtering
-                        if let Some(path) = variant_path.strip_prefix("std::prelude::")
+                        if let Some(path) = variant_path
+                            .strip_prefix("std::prelude::")
+                            .or_else(|| variant_path.strip_prefix("core::prelude::"))
                             && let Some((_, path)) = path.split_once("::")
                         {
                             return Some((path.to_string(), variant.ctor_kind(), sole_field.name, note_about_variant_field_privacy));
@@ -3927,7 +3940,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         rhs_expr: &'tcx hir::Expr<'tcx>,
         lhs_expr: &'tcx hir::Expr<'tcx>,
     ) {
-        if let Some(partial_eq_def_id) = self.infcx.tcx.lang_items().eq_trait()
+        if let Some(partial_eq_def_id) = self.infcx.tcx.lang_items().partial_eq_trait()
             && self
                 .infcx
                 .type_implements_trait(partial_eq_def_id, [rhs_ty, lhs_ty], self.param_env)

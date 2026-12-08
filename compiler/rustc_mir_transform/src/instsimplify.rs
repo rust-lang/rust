@@ -3,12 +3,13 @@
 use rustc_abi::{ExternAbi, Integer};
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
+use rustc_data_structures::thin_vec::ThinVec;
 use rustc_index::IndexVec;
 use rustc_middle::mir::visit::MutVisitor;
 use rustc_middle::mir::*;
 use rustc_middle::ty::layout::{IntegerExt, ValidityRequirement};
-use rustc_middle::ty::{self, GenericArgs, Ty, TyCtxt, layout};
-use rustc_span::{Symbol, bug, sym};
+use rustc_middle::ty::{self, GenericArgs, Intrinsic, Ty, TyCtxt, layout};
+use rustc_span::{bug, sym};
 
 use crate::PassPolicy;
 use crate::simplify::simplify_duplicate_switch_targets;
@@ -54,7 +55,7 @@ impl<'tcx> crate::MirPass<'tcx> for InstSimplify {
                 ctx.simplify_repeat_once(rvalue);
             }
 
-            let terminator = block.terminator.as_mut().unwrap();
+            let terminator = &mut block.terminator;
             ctx.simplify_primitive_clone(terminator, &mut block.statements);
             ctx.simplify_size_or_align_of_val(terminator, &mut block.statements);
             ctx.simplify_raw_eq(terminator, &mut block.statements);
@@ -216,7 +217,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
     fn simplify_primitive_clone(
         &self,
         terminator: &mut Terminator<'tcx>,
-        statements: &mut Vec<Statement<'tcx>>,
+        statements: &mut ThinVec<Statement<'tcx>>,
     ) {
         let TerminatorKind::Call {
             func, args, destination, target: Some(destination_block), ..
@@ -272,7 +273,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
     fn simplify_size_or_align_of_val(
         &self,
         terminator: &mut Terminator<'tcx>,
-        statements: &mut Vec<Statement<'tcx>>,
+        statements: &mut ThinVec<Statement<'tcx>>,
     ) {
         let source_info = terminator.source_info;
         if let TerminatorKind::Call {
@@ -281,9 +282,9 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
             && args.len() == 1
             && let Some((fn_def_id, generics)) = func.const_fn_def()
         {
-            let lang_item = if self.tcx.is_intrinsic(fn_def_id, sym::size_of_val) {
+            let lang_item = if self.tcx.is_rustc_intrinsic(fn_def_id, sym::size_of_val) {
                 LangItem::SizeOf
-            } else if self.tcx.is_intrinsic(fn_def_id, sym::align_of_val) {
+            } else if self.tcx.is_rustc_intrinsic(fn_def_id, sym::align_of_val) {
                 LangItem::AlignOf
             } else {
                 return;
@@ -323,7 +324,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
     fn simplify_raw_eq(
         &mut self,
         terminator: &mut Terminator<'tcx>,
-        statements: &mut Vec<Statement<'tcx>>,
+        statements: &mut ThinVec<Statement<'tcx>>,
     ) {
         let tcx = self.tcx;
         let source_info = terminator.source_info;
@@ -333,7 +334,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
         } = &terminator.kind
             && args.len() == 2
             && let Some((fn_def_id, generics)) = func.const_fn_def()
-            && tcx.is_intrinsic(fn_def_id, sym::raw_eq)
+            && tcx.is_rustc_intrinsic(fn_def_id, sym::raw_eq)
             && let generic_ty = generics.type_at(0)
             && let Ok(layout) = tcx.layout_of(self.typing_env.as_query_input(generic_ty))
             && let Ok(integer) = Integer::from_size(layout.size)
@@ -385,7 +386,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
 
         let body_ty = self.tcx.type_of(def_id).skip_binder();
         let body_abi = match body_ty.kind() {
-            ty::FnDef(..) => body_ty.fn_sig(self.tcx).abi(),
+            ty::FnDef(..) => body_ty.fn_sig_abi(self.tcx),
             ty::Closure(..) => ExternAbi::RustCall,
             ty::Coroutine(..) => ExternAbi::Rust,
             _ => bug!("unexpected body ty: {body_ty:?}"),
@@ -399,7 +400,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
     fn simplify_intrinsic_assert(
         &self,
         terminator: &mut Terminator<'tcx>,
-        statements: &mut Vec<Statement<'tcx>>,
+        statements: &mut ThinVec<Statement<'tcx>>,
     ) {
         let TerminatorKind::Call {
             ref func,
@@ -452,9 +453,10 @@ fn intrinsic_assert_panics<'tcx>(
     tcx: TyCtxt<'tcx>,
     typing_env: ty::TypingEnv<'tcx>,
     arg: ty::GenericArg<'tcx>,
-    intrinsic_name: Symbol,
+    intrinsic_name: Intrinsic,
 ) -> Option<bool> {
-    let requirement = ValidityRequirement::from_intrinsic(intrinsic_name)?;
+    let Intrinsic::Rustc(intrinsic_name) = intrinsic_name else { return None };
+    let requirement = ValidityRequirement::from_rustc_intrinsic(intrinsic_name)?;
     let ty = arg.expect_ty();
     Some(!tcx.check_validity_requirement((requirement, typing_env.as_query_input(ty))).ok()?)
 }
@@ -462,7 +464,7 @@ fn intrinsic_assert_panics<'tcx>(
 fn resolve_rust_intrinsic<'tcx>(
     tcx: TyCtxt<'tcx>,
     func_ty: Ty<'tcx>,
-) -> Option<(Symbol, GenericArgs<'tcx>)> {
+) -> Option<(Intrinsic, GenericArgs<'tcx>)> {
     let ty::FnDef(def_id, args) = *func_ty.kind() else { return None };
     let intrinsic = tcx.intrinsic(def_id)?;
     Some((intrinsic.name, args.no_bound_vars().unwrap()))

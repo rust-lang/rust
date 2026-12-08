@@ -16,16 +16,16 @@ const PPC_FEATURE2_ARCH_2_07: usize = 0x80000000;
 
 pub(crate) fn detect_features() -> cache::Initializer {
     let mut value = cache::Initializer::default();
-    let enable_feature = |value: &mut cache::Initializer, f, enable| {
+    let mut enable_feature = |f, enable| {
         if enable {
             value.set(f as u32);
         }
     };
 
     if let Ok(auxv) = auxvec::auxv() {
-        enable_feature(&mut value, Feature::altivec, auxv.hwcap & PPC_FEATURE_HAS_ALTIVEC != 0);
-        enable_feature(&mut value, Feature::vsx, auxv.hwcap & PPC_FEATURE_HAS_VSX != 0);
-        enable_feature(&mut value, Feature::power8, auxv.hwcap2 & PPC_FEATURE2_ARCH_2_07 != 0);
+        enable_feature(Feature::altivec, auxv.hwcap & PPC_FEATURE_HAS_ALTIVEC != 0);
+        enable_feature(Feature::vsx, auxv.hwcap & PPC_FEATURE_HAS_VSX != 0);
+        enable_feature(Feature::power8, auxv.hwcap2 & PPC_FEATURE2_ARCH_2_07 != 0);
         return value;
     }
     value

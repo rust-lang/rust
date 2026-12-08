@@ -20,8 +20,9 @@ const TASK_COMM_LEN: u64 = 16;
 
 pub fn is_dyn_sym(name: &str, target: &Target) -> bool {
     match name {
-        "copy_file_range" | "gettid" | "statx" => true,
-        "__cxa_thread_atexit_impl" => target.env == rustc_target::spec::Env::Gnu,
+        "copy_file_range" | "gettid" | "renameat2" | "statx" => true,
+        "__cxa_thread_atexit_impl" | "__pthread_get_minstack" =>
+            target.env == rustc_target::spec::Env::Gnu,
         // glibc only exposes this symbol on targets with a 32-bit time_t.
         "__futimens64" =>
             target.env == rustc_target::spec::Env::Gnu
@@ -45,6 +46,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         match link_name.as_str() {
             // File related shims
+            "renameat2" => {
+                let [oldfd, oldpath, newfd, newpath, flags] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(i32, *_, i32, *_, u32) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, Some(flags), dest)?;
+            }
             "open64" => {
                 // "open64" means that the file is opened with O_LARGEFILE, which we always do.
                 let ([path_raw, flag], varargs) = ecx.check_shim_sig_variadic(
@@ -71,7 +79,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let fd = ecx.read_scalar(fd)?.to_i32()?;
                 let buf = ecx.read_pointer(buf)?;
                 let count = ecx.read_target_usize(count)?;
-                let offset = ecx.read_scalar(offset)?.to_int(offset.layout.size)?;
+                let offset = ecx.read_scalar(offset)?.to_i64()?;
                 ecx.read(fd, buf, count, Some(offset), dest)?;
             }
             "pwrite64" => {
@@ -82,7 +90,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let fd = ecx.read_scalar(fd)?.to_i32()?;
                 let buf = ecx.read_pointer(buf)?;
                 let count = ecx.read_target_usize(n)?;
-                let offset = ecx.read_scalar(offset)?.to_int(offset.layout.size)?;
+                let offset = ecx.read_scalar(offset)?.to_i64()?;
                 trace!("Called pwrite64({:?}, {:?}, {:?}, {:?})", fd, buf, count, offset);
                 ecx.write(fd, buf, count, Some(offset), dest)?;
             }
@@ -92,7 +100,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let offset = ecx.read_scalar(offset)?.to_int(offset.layout.size)?;
+                let offset = ecx.read_scalar(offset)?.to_i64()?;
                 let whence = ecx.read_scalar(whence)?.to_i32()?;
                 ecx.lseek(fd, offset, whence, dest)?;
             }
@@ -118,9 +126,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let fd = ecx.read_scalar(fd)?.to_i32()?;
                 let mode = ecx.read_scalar(mode)?.to_i32()?;
                 // We don't support platforms which have libc::off_t bigger than 64 bits.
-                let offset =
-                    i64::try_from(ecx.read_scalar(offset)?.to_int(offset.layout.size)?).unwrap();
-                let len = i64::try_from(ecx.read_scalar(len)?.to_int(len.layout.size)?).unwrap();
+                let offset = ecx.read_int::<i64>(offset)?;
+                let len = ecx.read_int::<i64>(len)?;
 
                 let result = ecx.linux_fallocate(fd, mode, offset, len)?;
                 ecx.write_scalar(result, dest)?;
@@ -145,7 +152,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 let fd = ecx.read_scalar(fd)?.to_i32()?;
-                let length = ecx.read_scalar(length)?.to_int(length.layout.size)?;
+                let length = ecx.read_scalar(length)?.to_i64()?;
                 let result = ecx.ftruncate64(fd, length)?;
                 ecx.write_scalar(result, dest)?;
             }
@@ -169,8 +176,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     shim_sig!(extern "C" fn(i32, *_, i32, u32, *libc::statx) -> i32),
                     (link_name, abi, args),
                 )?;
-                let result = ecx.linux_statx(dirfd, pathname, flags, mask, statxbuf)?;
-                ecx.write_scalar(result, dest)?;
+                ecx.linux_statx(dirfd, pathname, flags, mask, statxbuf, dest)?;
             }
             "fstat64" => {
                 let [fd, buf] = &ecx.check_shim_sig(
@@ -234,8 +240,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 let res = match ecx.pthread_setname_np(
-                    ecx.read_scalar(thread)?,
-                    ecx.read_scalar(name)?,
+                    Some(thread),
+                    ecx.read_pointer(name)?,
                     TASK_COMM_LEN,
                     /* truncate */ false,
                 )? {
@@ -255,8 +261,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let len = ecx.read_scalar(len)?;
                 let res = if len.to_target_usize(ecx)? >= TASK_COMM_LEN {
                     match ecx.pthread_getname_np(
-                        ecx.read_scalar(thread)?,
-                        ecx.read_scalar(name)?,
+                        Some(thread),
+                        ecx.read_pointer(name)?,
                         len,
                         /* truncate*/ false,
                     )? {
@@ -318,7 +324,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 let offset = ecx.read_scalar(offset)?.to_i64()?;
-                let ptr = ecx.mmap(addr, length, prot, flags, fd, offset.into())?;
+                let ptr = ecx.mmap(addr, length, prot, flags, fd, offset)?;
                 ecx.write_scalar(ptr, dest)?;
             }
             "mremap" => {
@@ -356,14 +362,15 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_int(SIGRTMAX, dest)?;
             }
 
-            // Incomplete shims that we "stub out" just to get pre-main initialization code to work.
+            // Incomplete shims that we "stub out" just to get std to work.
             // These shims are enabled only when the caller is in the standard library.
             "pthread_getattr_np" if ecx.frame_in_std() => {
-                let [_thread, _attr] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(libc::pthread_t, *_) -> i32),
+                let [_thread, attr] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(libc::pthread_t, *libc::pthread_attr_t) -> i32),
                     (link_name, abi, args),
                 )?;
-                ecx.write_int(0, dest)?;
+                // The caller will `pthread_attr_destroy` this, so it needs to be initialized.
+                ecx.pthread_attr_init(attr, dest)?;
             }
             "gnu_get_libc_version"
                 if ecx.frame_in_std()
@@ -376,6 +383,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let version = "2.26\0";
                 let version = ecx.allocate_str_dedup(version)?;
                 ecx.write_pointer(version.ptr(), dest)?;
+            }
+            "__pthread_get_minstack"
+                if ecx.frame_in_std()
+                    && ecx.tcx.sess.target.env == rustc_target::spec::Env::Gnu =>
+            {
+                let [_attr] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::pthread_attr_t) -> usize),
+                    (link_name, abi, args),
+                )?;
+                let val = ecx.eval_libc("PTHREAD_STACK_MIN");
+                ecx.write_scalar(val, dest)?;
             }
             "sendfile64" if ecx.frame_in_std() => {
                 let [_out_fd, _in_fd, _offset, _count] = &ecx.check_shim_sig(

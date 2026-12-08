@@ -240,7 +240,7 @@ use crate::ops::ControlFlow;
 ///
 /// [`eq`]: PartialEq::eq
 /// [`ne`]: PartialEq::ne
-#[lang = "eq"]
+#[lang = "partial_eq"]
 #[stable(feature = "rust1", since = "1.0.0")]
 #[doc(alias = "==")]
 #[doc(alias = "!=")]
@@ -348,6 +348,7 @@ pub macro PartialEq($item:item) {
 #[doc(alias = "==")]
 #[doc(alias = "!=")]
 #[stable(feature = "rust1", since = "1.0.0")]
+#[lang = "eq"]
 #[rustc_diagnostic_item = "Eq"]
 #[rustc_const_unstable(feature = "const_cmp", issue = "143800")]
 pub const trait Eq: [const] PartialEq<Self> + PointeeSized {
@@ -1958,14 +1959,12 @@ macro impl_tuples($($mac:ident,)+) {
 /// for all types `T`.
 #[diagnostic::on_unimplemented(message = "`{Self}` is not a homogeneous tuple")]
 #[unstable(feature = "cmp_splat_internals", issue = "160728")]
-#[rustc_const_unstable(feature = "cmp_splat_internals", issue = "160728")]
-const trait HomogeneousTuple<T>: crate::marker::Tuple {}
+trait HomogeneousTuple<T>: crate::marker::Tuple {}
 
 /// Implements [`HomogeneousTuple`] for a provided tuple.
 macro impl_homogeneous_tuple($($x:ident,)*) {
     #[unstable(feature = "cmp_splat_internals", issue = "160728")]
-    #[rustc_const_unstable(feature = "cmp_splat_internals", issue = "160728")]
-    const impl<T> HomogeneousTuple<T> for ($(${ignore($x)}T,)*) { }
+    impl<T> HomogeneousTuple<T> for ($(${ignore($x)}T,)*) { }
 }
 
 impl_tuples! {
@@ -2379,8 +2378,15 @@ mod impls {
         }
 
         #[inline]
+        #[track_caller]
         fn clamp(self, min: bool, max: bool) -> bool {
-            assert!(min <= max);
+            const_assert!(
+                min <= max,
+                "min > max",
+                "min > max. min = {min:?}, max = {max:?}",
+                min: bool,
+                max: bool,
+            );
             self.max(min).min(max)
         }
     }

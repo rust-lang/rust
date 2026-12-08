@@ -285,11 +285,12 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             let place = &self.move_data.move_paths[mpi].place;
             let ty = place.ty(self.body, self.infcx.tcx).ty;
 
-            if self.infcx.param_env.caller_bounds().all_clauses(self.infcx.tcx).iter().any(|c| {
-                c.as_trait_clause().is_some_and(|pred| {
-                    pred.skip_binder().self_ty() == ty && self.infcx.tcx.is_fn_trait(pred.def_id())
-                })
-            }) {
+            if self.infcx.param_env.caller_bounds().trait_clauses(self.infcx.tcx).iter().any(
+                |clause| {
+                    clause.skip_binder().self_ty() == ty
+                        && self.infcx.tcx.is_fn_trait(clause.def_id())
+                },
+            ) {
                 // Suppress the next suggestion since we don't want to put more bounds onto
                 // something that already has `Fn`-like bounds (or is a closure), so we can't
                 // restrict anyways.
@@ -812,9 +813,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             }
             if visited.insert(block) {
                 let data = &self.body.basic_blocks[block];
-                for successor in data.terminator().successors() {
-                    stack.push(successor);
-                }
+                stack.extend(data.terminator.successors());
             }
         }
         false
@@ -4052,7 +4051,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
 
     fn explain_deref_coercion(&mut self, loan: &BorrowData<'tcx>, err: &mut Diag<'_>) {
         let tcx = self.infcx.tcx;
-        if let Some(Terminator { kind: TerminatorKind::Call { call_source, fn_span, .. }, .. }) =
+        if let Terminator { kind: TerminatorKind::Call { call_source, fn_span, .. }, .. } =
             &self.body[loan.reserve_location.block].terminator
             && let Some((method_did, method_args)) = mir::find_self_call(
                 tcx,
@@ -4264,7 +4263,8 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                         ProjectionElem::ConstantIndex { .. }
                         | ProjectionElem::Subslice { .. }
                         | ProjectionElem::Index(_)
-                        | ProjectionElem::UnwrapUnsafeBinder(_) => kind,
+                        | ProjectionElem::UnwrapUnsafeBinder(_)
+                        | ProjectionElem::Wrap(_) => kind,
                     },
                     place_ty.projection_ty(tcx, elem),
                 )
@@ -4474,7 +4474,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             }
 
             // Check the terminator if we didn't find anything in the statements.
-            let terminator = &self.body[location.block].terminator();
+            let terminator = &self.body[location.block].terminator;
             debug!(
                 "annotate_argument_and_return_for_borrow: target={:?} terminator={:?}",
                 target, terminator

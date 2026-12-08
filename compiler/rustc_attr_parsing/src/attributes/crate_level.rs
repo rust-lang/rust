@@ -1,14 +1,18 @@
 use rustc_attr_ir::WindowsSubsystemKind;
-use rustc_data_structures::fx::FxIndexSet;
+use rustc_data_structures::fx::FxIndexMap;
 use rustc_feature::AttributeStability;
+use rustc_lint_defs::Reflectiveness::{NonReflective, Reflective};
+use rustc_lint_defs::ToolOptions;
 use rustc_lint_defs::builtin::{DUPLICATE_TOOLS, UNKNOWN_CRATE_TYPES};
+use rustc_session::diagnostics::feature_err;
 use rustc_span::Symbol;
 use rustc_span::edit_distance::find_best_match_for_name_with_substrings;
 use rustc_structures::CrateType;
 
 use super::prelude::*;
 use crate::diagnostics::{
-    DuplicateTool, ToolReserved, UnknownCrateTypes, UnknownCrateTypesSuggestion,
+    DuplicateTool, PredefinedToolReflective, ToolReserved, UnknownCrateTypes,
+    UnknownCrateTypesSuggestion, UnrecognizedToolOption,
 };
 
 pub(crate) struct CrateNameParser;
@@ -17,8 +21,55 @@ impl SingleAttributeParser for CrateNameParser {
     const PATH: &[Symbol] = &[sym::crate_name];
     const ON_DUPLICATE: OnDuplicate = OnDuplicate::WarnButFutureError;
     const TEMPLATE: AttributeTemplate = template!(NameValueStr: "name");
-    const ALLOWED_TARGETS: AllowedTargets<'_> =
-        AllowedTargets::AllowListWarnRest(&[Allow(Target::Crate), Error(Target::Param)]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
+        Allow(Target::Crate),
+        Warn(Target::Arm),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocConst(AssocCtxt::Trait)),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocTy(AssocCtxt::Trait)),
+        Warn(Target::Break),
+        Warn(Target::Closure),
+        Warn(Target::Const),
+        Warn(Target::ConstParam),
+        Warn(Target::Enum),
+        Warn(Target::ExprField),
+        Warn(Target::Expression),
+        Warn(Target::ExternCrate),
+        Warn(Target::Field),
+        Warn(Target::Fn),
+        Warn(Target::ForLoop),
+        Warn(Target::ForeignFn),
+        Warn(Target::ForeignMod),
+        Warn(Target::ForeignStatic),
+        Warn(Target::GlobalAsm),
+        Warn(Target::Impl { of_trait: false }),
+        Warn(Target::Impl { of_trait: true }),
+        Warn(Target::LifetimeParam),
+        Warn(Target::Loop),
+        Warn(Target::MacroCall),
+        Warn(Target::MacroDef),
+        Warn(Target::Method(MethodKind::Inherent)),
+        Warn(Target::Method(MethodKind::Trait { body: false })),
+        Warn(Target::Method(MethodKind::Trait { body: true })),
+        Warn(Target::Method(MethodKind::TraitImpl)),
+        Warn(Target::Mod),
+        Warn(Target::PatField),
+        Warn(Target::Statement),
+        Warn(Target::Static),
+        Warn(Target::Struct),
+        Warn(Target::Trait),
+        Warn(Target::TyAlias),
+        Warn(Target::TypeParam),
+        Warn(Target::Union),
+        Warn(Target::Use),
+        Warn(Target::Variant),
+        Warn(Target::While),
+        // tidy-alphabetical-end
+    ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
 
     fn convert(cx: &mut AcceptContext<'_, '_>, args: &ArgParser) -> Option<AttributeKind> {
@@ -36,8 +87,55 @@ impl CombineAttributeParser for CrateTypeParser {
     const PATH: &[Symbol] = &[sym::crate_type];
     type Item = CrateType;
     const CONVERT: ConvertFn<Self::Item> = |items, _| AttributeKind::CrateType(items);
-    const ALLOWED_TARGETS: AllowedTargets<'_> =
-        AllowedTargets::AllowListWarnRest(&[Allow(Target::Crate), Error(Target::Param)]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
+        Allow(Target::Crate),
+        Warn(Target::Arm),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocConst(AssocCtxt::Trait)),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocTy(AssocCtxt::Trait)),
+        Warn(Target::Break),
+        Warn(Target::Closure),
+        Warn(Target::Const),
+        Warn(Target::ConstParam),
+        Warn(Target::Enum),
+        Warn(Target::ExprField),
+        Warn(Target::Expression),
+        Warn(Target::ExternCrate),
+        Warn(Target::Field),
+        Warn(Target::Fn),
+        Warn(Target::ForLoop),
+        Warn(Target::ForeignFn),
+        Warn(Target::ForeignMod),
+        Warn(Target::ForeignStatic),
+        Warn(Target::GlobalAsm),
+        Warn(Target::Impl { of_trait: false }),
+        Warn(Target::Impl { of_trait: true }),
+        Warn(Target::LifetimeParam),
+        Warn(Target::Loop),
+        Warn(Target::MacroCall),
+        Warn(Target::MacroDef),
+        Warn(Target::Method(MethodKind::Inherent)),
+        Warn(Target::Method(MethodKind::Trait { body: false })),
+        Warn(Target::Method(MethodKind::Trait { body: true })),
+        Warn(Target::Method(MethodKind::TraitImpl)),
+        Warn(Target::Mod),
+        Warn(Target::PatField),
+        Warn(Target::Statement),
+        Warn(Target::Static),
+        Warn(Target::Struct),
+        Warn(Target::Trait),
+        Warn(Target::TyAlias),
+        Warn(Target::TypeParam),
+        Warn(Target::Union),
+        Warn(Target::Use),
+        Warn(Target::Variant),
+        Warn(Target::While),
+        // tidy-alphabetical-end
+    ]);
     const TEMPLATE: AttributeTemplate =
         template!(NameValueStr: "crate type", "https://doc.rust-lang.org/reference/linkage.html");
     const STABILITY: AttributeStability = AttributeStability::Stable;
@@ -80,8 +178,55 @@ impl SingleAttributeParser for RecursionLimitParser {
     const PATH: &[Symbol] = &[sym::recursion_limit];
     const ON_DUPLICATE: OnDuplicate = OnDuplicate::WarnButFutureError;
     const TEMPLATE: AttributeTemplate = template!(NameValueStr: "N", "https://doc.rust-lang.org/reference/attributes/limits.html#the-recursion_limit-attribute");
-    const ALLOWED_TARGETS: AllowedTargets<'_> =
-        AllowedTargets::AllowListWarnRest(&[Allow(Target::Crate), Error(Target::Param)]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
+        Allow(Target::Crate),
+        Warn(Target::Arm),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocConst(AssocCtxt::Trait)),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocTy(AssocCtxt::Trait)),
+        Warn(Target::Break),
+        Warn(Target::Closure),
+        Warn(Target::Const),
+        Warn(Target::ConstParam),
+        Warn(Target::Enum),
+        Warn(Target::ExprField),
+        Warn(Target::Expression),
+        Warn(Target::ExternCrate),
+        Warn(Target::Field),
+        Warn(Target::Fn),
+        Warn(Target::ForLoop),
+        Warn(Target::ForeignFn),
+        Warn(Target::ForeignMod),
+        Warn(Target::ForeignStatic),
+        Warn(Target::GlobalAsm),
+        Warn(Target::Impl { of_trait: false }),
+        Warn(Target::Impl { of_trait: true }),
+        Warn(Target::LifetimeParam),
+        Warn(Target::Loop),
+        Warn(Target::MacroCall),
+        Warn(Target::MacroDef),
+        Warn(Target::Method(MethodKind::Inherent)),
+        Warn(Target::Method(MethodKind::Trait { body: false })),
+        Warn(Target::Method(MethodKind::Trait { body: true })),
+        Warn(Target::Method(MethodKind::TraitImpl)),
+        Warn(Target::Mod),
+        Warn(Target::PatField),
+        Warn(Target::Statement),
+        Warn(Target::Static),
+        Warn(Target::Struct),
+        Warn(Target::Trait),
+        Warn(Target::TyAlias),
+        Warn(Target::TypeParam),
+        Warn(Target::Union),
+        Warn(Target::Use),
+        Warn(Target::Variant),
+        Warn(Target::While),
+        // tidy-alphabetical-end
+    ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
 
     fn convert(cx: &mut AcceptContext<'_, '_>, args: &ArgParser) -> Option<AttributeKind> {
@@ -112,8 +257,55 @@ impl SingleAttributeParser for TypeLengthLimitParser {
     const PATH: &[Symbol] = &[sym::type_length_limit];
     const ON_DUPLICATE: OnDuplicate = OnDuplicate::WarnButFutureError;
     const TEMPLATE: AttributeTemplate = template!(NameValueStr: "N");
-    const ALLOWED_TARGETS: AllowedTargets<'_> =
-        AllowedTargets::AllowListWarnRest(&[Allow(Target::Crate), Error(Target::Param)]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
+        Allow(Target::Crate),
+        Warn(Target::Arm),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocConst(AssocCtxt::Trait)),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocTy(AssocCtxt::Trait)),
+        Warn(Target::Break),
+        Warn(Target::Closure),
+        Warn(Target::Const),
+        Warn(Target::ConstParam),
+        Warn(Target::Enum),
+        Warn(Target::ExprField),
+        Warn(Target::Expression),
+        Warn(Target::ExternCrate),
+        Warn(Target::Field),
+        Warn(Target::Fn),
+        Warn(Target::ForLoop),
+        Warn(Target::ForeignFn),
+        Warn(Target::ForeignMod),
+        Warn(Target::ForeignStatic),
+        Warn(Target::GlobalAsm),
+        Warn(Target::Impl { of_trait: false }),
+        Warn(Target::Impl { of_trait: true }),
+        Warn(Target::LifetimeParam),
+        Warn(Target::Loop),
+        Warn(Target::MacroCall),
+        Warn(Target::MacroDef),
+        Warn(Target::Method(MethodKind::Inherent)),
+        Warn(Target::Method(MethodKind::Trait { body: false })),
+        Warn(Target::Method(MethodKind::Trait { body: true })),
+        Warn(Target::Method(MethodKind::TraitImpl)),
+        Warn(Target::Mod),
+        Warn(Target::PatField),
+        Warn(Target::Statement),
+        Warn(Target::Static),
+        Warn(Target::Struct),
+        Warn(Target::Trait),
+        Warn(Target::TyAlias),
+        Warn(Target::TypeParam),
+        Warn(Target::Union),
+        Warn(Target::Use),
+        Warn(Target::Variant),
+        Warn(Target::While),
+        // tidy-alphabetical-end
+    ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
 
     fn convert(cx: &mut AcceptContext<'_, '_>, args: &ArgParser) -> Option<AttributeKind> {
@@ -155,8 +347,55 @@ pub(crate) struct NoStdParser;
 impl NoArgsAttributeParser for NoStdParser {
     const PATH: &[Symbol] = &[sym::no_std];
     const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
-    const ALLOWED_TARGETS: AllowedTargets<'_> =
-        AllowedTargets::AllowListWarnRest(&[Allow(Target::Crate), Error(Target::Param)]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
+        Allow(Target::Crate),
+        Warn(Target::Arm),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocConst(AssocCtxt::Trait)),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocTy(AssocCtxt::Trait)),
+        Warn(Target::Break),
+        Warn(Target::Closure),
+        Warn(Target::Const),
+        Warn(Target::ConstParam),
+        Warn(Target::Enum),
+        Warn(Target::ExprField),
+        Warn(Target::Expression),
+        Warn(Target::ExternCrate),
+        Warn(Target::Field),
+        Warn(Target::Fn),
+        Warn(Target::ForLoop),
+        Warn(Target::ForeignFn),
+        Warn(Target::ForeignMod),
+        Warn(Target::ForeignStatic),
+        Warn(Target::GlobalAsm),
+        Warn(Target::Impl { of_trait: false }),
+        Warn(Target::Impl { of_trait: true }),
+        Warn(Target::LifetimeParam),
+        Warn(Target::Loop),
+        Warn(Target::MacroCall),
+        Warn(Target::MacroDef),
+        Warn(Target::Method(MethodKind::Inherent)),
+        Warn(Target::Method(MethodKind::Trait { body: false })),
+        Warn(Target::Method(MethodKind::Trait { body: true })),
+        Warn(Target::Method(MethodKind::TraitImpl)),
+        Warn(Target::Mod),
+        Warn(Target::PatField),
+        Warn(Target::Statement),
+        Warn(Target::Static),
+        Warn(Target::Struct),
+        Warn(Target::Trait),
+        Warn(Target::TyAlias),
+        Warn(Target::TypeParam),
+        Warn(Target::Union),
+        Warn(Target::Use),
+        Warn(Target::Variant),
+        Warn(Target::While),
+        // tidy-alphabetical-end
+    ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
     const CREATE: fn(Span) -> AttributeKind = |_| AttributeKind::NoStd;
 }
@@ -166,8 +405,55 @@ pub(crate) struct NoMainParser;
 impl NoArgsAttributeParser for NoMainParser {
     const PATH: &[Symbol] = &[sym::no_main];
     const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
-    const ALLOWED_TARGETS: AllowedTargets<'_> =
-        AllowedTargets::AllowListWarnRest(&[Allow(Target::Crate), Error(Target::Param)]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
+        Allow(Target::Crate),
+        Warn(Target::Arm),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocConst(AssocCtxt::Trait)),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocTy(AssocCtxt::Trait)),
+        Warn(Target::Break),
+        Warn(Target::Closure),
+        Warn(Target::Const),
+        Warn(Target::ConstParam),
+        Warn(Target::Enum),
+        Warn(Target::ExprField),
+        Warn(Target::Expression),
+        Warn(Target::ExternCrate),
+        Warn(Target::Field),
+        Warn(Target::Fn),
+        Warn(Target::ForLoop),
+        Warn(Target::ForeignFn),
+        Warn(Target::ForeignMod),
+        Warn(Target::ForeignStatic),
+        Warn(Target::GlobalAsm),
+        Warn(Target::Impl { of_trait: false }),
+        Warn(Target::Impl { of_trait: true }),
+        Warn(Target::LifetimeParam),
+        Warn(Target::Loop),
+        Warn(Target::MacroCall),
+        Warn(Target::MacroDef),
+        Warn(Target::Method(MethodKind::Inherent)),
+        Warn(Target::Method(MethodKind::Trait { body: false })),
+        Warn(Target::Method(MethodKind::Trait { body: true })),
+        Warn(Target::Method(MethodKind::TraitImpl)),
+        Warn(Target::Mod),
+        Warn(Target::PatField),
+        Warn(Target::Statement),
+        Warn(Target::Static),
+        Warn(Target::Struct),
+        Warn(Target::Trait),
+        Warn(Target::TyAlias),
+        Warn(Target::TypeParam),
+        Warn(Target::Union),
+        Warn(Target::Use),
+        Warn(Target::Variant),
+        Warn(Target::While),
+        // tidy-alphabetical-end
+    ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
     const CREATE: fn(Span) -> AttributeKind = |_| AttributeKind::NoMain;
 }
@@ -186,8 +472,55 @@ pub(crate) struct WindowsSubsystemParser;
 impl SingleAttributeParser for WindowsSubsystemParser {
     const PATH: &[Symbol] = &[sym::windows_subsystem];
     const ON_DUPLICATE: OnDuplicate = OnDuplicate::WarnButFutureError;
-    const ALLOWED_TARGETS: AllowedTargets<'_> =
-        AllowedTargets::AllowListWarnRest(&[Allow(Target::Crate), Error(Target::Param)]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
+        Allow(Target::Crate),
+        Warn(Target::Arm),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocConst(AssocCtxt::Trait)),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocTy(AssocCtxt::Trait)),
+        Warn(Target::Break),
+        Warn(Target::Closure),
+        Warn(Target::Const),
+        Warn(Target::ConstParam),
+        Warn(Target::Enum),
+        Warn(Target::ExprField),
+        Warn(Target::Expression),
+        Warn(Target::ExternCrate),
+        Warn(Target::Field),
+        Warn(Target::Fn),
+        Warn(Target::ForLoop),
+        Warn(Target::ForeignFn),
+        Warn(Target::ForeignMod),
+        Warn(Target::ForeignStatic),
+        Warn(Target::GlobalAsm),
+        Warn(Target::Impl { of_trait: false }),
+        Warn(Target::Impl { of_trait: true }),
+        Warn(Target::LifetimeParam),
+        Warn(Target::Loop),
+        Warn(Target::MacroCall),
+        Warn(Target::MacroDef),
+        Warn(Target::Method(MethodKind::Inherent)),
+        Warn(Target::Method(MethodKind::Trait { body: false })),
+        Warn(Target::Method(MethodKind::Trait { body: true })),
+        Warn(Target::Method(MethodKind::TraitImpl)),
+        Warn(Target::Mod),
+        Warn(Target::PatField),
+        Warn(Target::Statement),
+        Warn(Target::Static),
+        Warn(Target::Struct),
+        Warn(Target::Trait),
+        Warn(Target::TyAlias),
+        Warn(Target::TypeParam),
+        Warn(Target::Union),
+        Warn(Target::Use),
+        Warn(Target::Variant),
+        Warn(Target::While),
+        // tidy-alphabetical-end
+    ]);
     const TEMPLATE: AttributeTemplate = template!(NameValueStr: ["windows", "console"], "https://doc.rust-lang.org/reference/runtime.html#the-windows_subsystem-attribute");
     const STABILITY: AttributeStability = AttributeStability::Stable;
 
@@ -242,8 +575,55 @@ pub(crate) struct NoBuiltinsParser;
 impl NoArgsAttributeParser for NoBuiltinsParser {
     const PATH: &[Symbol] = &[sym::no_builtins];
     const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
-    const ALLOWED_TARGETS: AllowedTargets<'_> =
-        AllowedTargets::AllowListWarnRest(&[Allow(Target::Crate), Error(Target::Param)]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
+        Allow(Target::Crate),
+        Warn(Target::Arm),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocConst(AssocCtxt::Trait)),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocTy(AssocCtxt::Trait)),
+        Warn(Target::Break),
+        Warn(Target::Closure),
+        Warn(Target::Const),
+        Warn(Target::ConstParam),
+        Warn(Target::Enum),
+        Warn(Target::ExprField),
+        Warn(Target::Expression),
+        Warn(Target::ExternCrate),
+        Warn(Target::Field),
+        Warn(Target::Fn),
+        Warn(Target::ForLoop),
+        Warn(Target::ForeignFn),
+        Warn(Target::ForeignMod),
+        Warn(Target::ForeignStatic),
+        Warn(Target::GlobalAsm),
+        Warn(Target::Impl { of_trait: false }),
+        Warn(Target::Impl { of_trait: true }),
+        Warn(Target::LifetimeParam),
+        Warn(Target::Loop),
+        Warn(Target::MacroCall),
+        Warn(Target::MacroDef),
+        Warn(Target::Method(MethodKind::Inherent)),
+        Warn(Target::Method(MethodKind::Trait { body: false })),
+        Warn(Target::Method(MethodKind::Trait { body: true })),
+        Warn(Target::Method(MethodKind::TraitImpl)),
+        Warn(Target::Mod),
+        Warn(Target::PatField),
+        Warn(Target::Statement),
+        Warn(Target::Static),
+        Warn(Target::Struct),
+        Warn(Target::Trait),
+        Warn(Target::TyAlias),
+        Warn(Target::TypeParam),
+        Warn(Target::Union),
+        Warn(Target::Use),
+        Warn(Target::Variant),
+        Warn(Target::While),
+        // tidy-alphabetical-end
+    ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
     const CREATE: fn(Span) -> AttributeKind = |_| AttributeKind::NoBuiltins;
 }
@@ -281,8 +661,55 @@ impl CombineAttributeParser for FeatureParser {
     const PATH: &[Symbol] = &[sym::feature];
     type Item = Ident;
     const CONVERT: ConvertFn<Self::Item> = AttributeKind::Feature;
-    const ALLOWED_TARGETS: AllowedTargets<'_> =
-        AllowedTargets::AllowListWarnRest(&[Allow(Target::Crate), Error(Target::Param)]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
+        Allow(Target::Crate),
+        Warn(Target::Arm),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocConst(AssocCtxt::Trait)),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
+        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
+        Warn(Target::AssocTy(AssocCtxt::Trait)),
+        Warn(Target::Break),
+        Warn(Target::Closure),
+        Warn(Target::Const),
+        Warn(Target::ConstParam),
+        Warn(Target::Enum),
+        Warn(Target::ExprField),
+        Warn(Target::Expression),
+        Warn(Target::ExternCrate),
+        Warn(Target::Field),
+        Warn(Target::Fn),
+        Warn(Target::ForLoop),
+        Warn(Target::ForeignFn),
+        Warn(Target::ForeignMod),
+        Warn(Target::ForeignStatic),
+        Warn(Target::GlobalAsm),
+        Warn(Target::Impl { of_trait: false }),
+        Warn(Target::Impl { of_trait: true }),
+        Warn(Target::LifetimeParam),
+        Warn(Target::Loop),
+        Warn(Target::MacroCall),
+        Warn(Target::MacroDef),
+        Warn(Target::Method(MethodKind::Inherent)),
+        Warn(Target::Method(MethodKind::Trait { body: false })),
+        Warn(Target::Method(MethodKind::Trait { body: true })),
+        Warn(Target::Method(MethodKind::TraitImpl)),
+        Warn(Target::Mod),
+        Warn(Target::PatField),
+        Warn(Target::Statement),
+        Warn(Target::Static),
+        Warn(Target::Struct),
+        Warn(Target::Trait),
+        Warn(Target::TyAlias),
+        Warn(Target::TypeParam),
+        Warn(Target::Union),
+        Warn(Target::Use),
+        Warn(Target::Variant),
+        Warn(Target::While),
+        // tidy-alphabetical-end
+    ]);
     const TEMPLATE: AttributeTemplate = template!(List: &["feature1, feature2, ..."]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
 
@@ -323,12 +750,15 @@ impl CombineAttributeParser for FeatureParser {
 
 #[derive(Default)]
 pub(crate) struct RegisterToolParser {
-    attr_tools: FxIndexSet<Ident>,
-    lint_tools: FxIndexSet<Ident>,
+    attr_tools: FxIndexMap<Ident, ToolOptions>,
+    lint_tools: FxIndexMap<Ident, ToolOptions>,
 }
 
+pub const PREDEFINED_TOOLS: &[Symbol] =
+    &[sym::clippy, sym::rustfmt, sym::diagnostic, sym::miri, sym::rust_analyzer];
+
 fn parse_register_tool(
-    tools: &mut [&mut FxIndexSet<Ident>],
+    tools: &mut [&mut FxIndexMap<Ident, ToolOptions>],
     cx: &mut AcceptContext<'_, '_>,
     args: &ArgParser,
 ) {
@@ -344,9 +774,6 @@ fn parse_register_tool(
     for elem in list.mixed() {
         let Some(elem) = elem.meta_item() else {
             cx.adcx().expected_identifier(elem.span());
-            continue;
-        };
-        let Some(()) = cx.expect_no_args(elem.args()) else {
             continue;
         };
 
@@ -366,9 +793,60 @@ fn parse_register_tool(
             continue;
         }
 
+        let reflectiveness =
+            match elem.args() {
+                ArgParser::NoArgs => NonReflective,
+                ArgParser::List(list) => 'reflect: {
+                    // features are not available during first pass, gate is emitted during second pass
+                    if cx.features.is_some_and(|f| !f.type_info()) {
+                        feature_err(
+                            cx.sess(),
+                            sym::type_info,
+                            elem.span(),
+                            "tool attribute options are currently unstable",
+                        )
+                        .emit();
+                        break 'reflect NonReflective;
+                    }
+
+                    let Some(itm) = cx.expect_single(list) else {
+                        break 'reflect NonReflective;
+                    };
+
+                    let Some(itm) = itm.meta_item_no_args() else {
+                        cx.adcx().expected_no_args(itm.span());
+                        break 'reflect NonReflective;
+                    };
+
+                    if !itm.path().word_is(sym::reflect) {
+                        cx.should_emit.emit_err(cx.dcx().create_err(UnrecognizedToolOption {
+                            span: itm.span(),
+                            option: itm.path().get_attribute_path(),
+                        }));
+
+                        break 'reflect NonReflective;
+                    }
+
+                    if PREDEFINED_TOOLS.iter().any(|t| t == &ident.name) {
+                        cx.should_emit.emit_err(cx.dcx().create_err(PredefinedToolReflective {
+                            span: elem.span(),
+                            tool: ident,
+                        }));
+
+                        break 'reflect NonReflective;
+                    }
+
+                    Reflective
+                }
+                ArgParser::NameValue(_) => {
+                    cx.adcx().expected_list_or_no_args(elem.span());
+                    NonReflective
+                }
+            };
+
         let mut lint_emitted = false;
         for tools in tools.iter_mut() {
-            if let Some(old_ident) = tools.replace(ident)
+            let opts = if let Some((old_ident, old_opts)) = tools.get_key_value(&ident)
                 && !lint_emitted
             {
                 lint_emitted = true;
@@ -377,7 +855,13 @@ fn parse_register_tool(
                     DuplicateTool { span: ident.span, tool: ident, old_ident_span: old_ident.span },
                     ident.span,
                 );
-            }
+
+                old_opts.union(ToolOptions { reflectiveness })
+            } else {
+                ToolOptions { reflectiveness }
+            };
+
+            tools.insert(ident, opts);
         }
     }
 }
@@ -386,7 +870,7 @@ impl AttributeParser for RegisterToolParser {
     const ATTRIBUTES: AcceptMapping<Self> = &[
         (
             &[sym::register_tool],
-            template!(List: &["tool1, tool2, ..."]),
+            template!(List: &["tool1, tool2(reflect), ..."]),
             unstable!(register_tool),
             |this, cx, args| {
                 parse_register_tool(&mut [&mut this.attr_tools, &mut this.lint_tools], cx, args)
@@ -394,13 +878,13 @@ impl AttributeParser for RegisterToolParser {
         ),
         (
             &[sym::register_attribute_tool],
-            template!(List: &["tool1, tool2, ..."]),
+            template!(List: &["tool1, tool2(reflect), ..."]),
             unstable!(register_tool),
             |this, cx, args| parse_register_tool(&mut [&mut this.attr_tools], cx, args),
         ),
         (
             &[sym::register_lint_tool],
-            template!(List: &["tool1, tool2, ..."]),
+            template!(List: &["tool1, tool2(reflect), ..."]),
             unstable!(register_tool),
             |this, cx, args| parse_register_tool(&mut [&mut this.lint_tools], cx, args),
         ),

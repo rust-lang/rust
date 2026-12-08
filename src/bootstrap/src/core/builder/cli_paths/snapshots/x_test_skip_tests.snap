@@ -40,7 +40,6 @@ expression: test --skip=tests
     - Set({compiler/rustc_ast_pretty})
     - Set({compiler/rustc_attr_ir})
     - Set({compiler/rustc_attr_parsing})
-    - Set({compiler/rustc_baked_icu_data})
     - Set({compiler/rustc_borrowck})
     - Set({compiler/rustc_builtin_macros})
     - Set({compiler/rustc_codegen_llvm})
@@ -107,6 +106,7 @@ expression: test --skip=tests
     - Set({compiler/rustc_ty_walk})
     - Set({compiler/rustc_type_ir})
     - Set({compiler/rustc_type_ir_macros})
+    - Set({compiler/rustc_unicode})
     - Set({compiler/rustc_windows_rc})
 [Test] test::CrateRustdoc
     targets: [x86_64-unknown-linux-gnu]
@@ -168,4 +168,4 @@ expression: test --skip=tests
     - Set({compiler-builtins})
 [Test] test::IntrinsicTest
     targets: [x86_64-unknown-linux-gnu]
-    - Set({intrinsic-test})
+    - Set({stdarch-intrinsic-test})

@@ -1038,9 +1038,40 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
             ty::View(def, args, fields) => {
                 write!(self, "view_type!(")?;
                 self.print_def_path(def.did(), args)?;
-                write!(self, ".{{ ")?;
-                self.print_type(fields)?;
-                write!(self, " }})")?;
+                write!(self, ".{{")?;
+                match fields.kind() {
+                    ty::Tuple(fields) => {
+                        let mut first = true;
+                        if !fields.is_empty() {
+                            write!(self, " ")?;
+                        }
+                        for field in fields.iter() {
+                            if first {
+                                first = false;
+                            } else {
+                                write!(self, ", ")?;
+                            }
+
+                            match field.kind() {
+                                ty::Adt(def_, args_)
+                                    if let Some(FieldInfo { variant, name, .. }) =
+                                        def_.field_representing_type_info(self.tcx(), *args_) =>
+                                {
+                                    // sanity check: view types on enums are not a thing.
+                                    debug_assert!(variant.is_none());
+                                    write!(self, "{name}")?;
+                                }
+                                _ => self.print_type(field)?,
+                            }
+                        }
+                        if !fields.is_empty() {
+                            write!(self, " ")?;
+                        }
+                    }
+
+                    _ => self.print_type(fields)?,
+                }
+                write!(self, "}})")?;
             }
         }
 
@@ -3273,6 +3304,7 @@ define_print! {
             ty::ClauseKind::UnstableFeature(symbol) => {
                 write!(p, "feature({symbol}) is enabled")?;
             }
+            ty::ClauseKind::CompressedTrait(_) => unreachable!(),
         }
     }
 
@@ -3294,7 +3326,7 @@ define_print! {
                 write!(p, "`")?;
             }
             ty::PredicateKind::Ambiguous => write!(p, "ambiguous")?,
-            ty::PredicateKind::NormalizesTo(data) => data.print(p)?,
+            ty::PredicateKind::SelectAssocCandidate(data) => data.print(p)?,
         }
     }
 
@@ -3344,9 +3376,9 @@ define_print! {
         self.b.print(p)?;
     }
 
-    ty::NormalizesTo<'tcx> {
+    ty::SelectAssocCandidate<'tcx> {
         self.alias.print(p)?;
-        write!(p, " normalizes-to ")?;
+        write!(p, " select-assoc-candidate ")?;
         p.reset_type_limit();
         self.term.print(p)?;
     }

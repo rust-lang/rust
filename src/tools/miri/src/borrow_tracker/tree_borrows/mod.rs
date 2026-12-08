@@ -1,3 +1,5 @@
+#![warn(clippy::arithmetic_side_effects)]
+
 use rustc_abi::Size;
 use rustc_attr_ir::find_attr;
 use rustc_middle::mir::Mutability;
@@ -273,7 +275,7 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         trace!("Reborrow of size {:?}", ptr_size);
         // Unlike SB, we *do* a proper retag for size 0 if can identify the allocation.
         // After all, the pointer may be lazily initialized outside this initial range.
-        let Ok((alloc_id, base_offset, parent_prov)) = ecx.ptr_try_get_alloc_id(place.ptr(), 0)
+        let Ok((alloc_id, base_offset, parent_prov)) = ecx.ptr_try_get_alloc_id(place.ptr())
         else {
             assert_eq!(ptr_size, Size::ZERO); // we did the deref check above, size has to be 0 here
             // This pointer doesn't come with an AllocId, so there's no
@@ -380,7 +382,7 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 // Adjust range to be relative to allocation start (rather than to `place`).
                 let range_in_alloc = AllocRange {
                     start: Size::from_bytes(perm_range.start) + base_offset,
-                    size: Size::from_bytes(perm_range.end - perm_range.start),
+                    size: Size::from_bytes(perm_range.end.strict_sub(perm_range.start)),
                 };
 
                 tree_borrows.perform_access(

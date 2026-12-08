@@ -15,9 +15,9 @@ mod assembly;
 mod effect_goals;
 mod eval_ctxt;
 pub mod inspect;
-mod normalizes_to;
 mod project_goals;
 mod search_graph;
+mod select_assoc_candidate;
 mod trait_goals;
 
 use derive_where::derive_where;
@@ -109,7 +109,10 @@ where
                 use rustc_type_ir::region_constraint::RegionConstraint;
 
                 let constraint = self.destructure_type_outlives(ty, lt);
-                self.register_solver_region_constraint(RegionConstraint::new_from_or(constraint));
+                self.register_solver_region_constraint(
+                    RegionConstraint::new_from_or(constraint),
+                    VisibleForLeakCheck::No,
+                );
             } else {
                 self.register_ty_outlives(ty, lt);
             }
@@ -131,8 +134,8 @@ where
             };
 
             let constraint =
-                RegionConstraint::new_leaf(LeafRegionConstraint::RegionOutlives(a, b, NoSpan));
-            self.register_solver_region_constraint(constraint);
+                RegionConstraint::new_leaf(LeafRegionConstraint::RegionOutlives(a, b), NoSpan);
+            self.register_solver_region_constraint(constraint, VisibleForLeakCheck::Yes);
         } else {
             self.register_region_outlives(a, b, VisibleForLeakCheck::Yes);
         }
@@ -438,7 +441,7 @@ pub struct GoalEvaluation<I: Interner> {
     pub has_changed: HasChanged,
     /// If the [`Certainty`] was `Maybe`, then keep track of whether the goal has changed
     /// before rerunning it.
-    pub stalled_on: Option<GoalStalledOn<I>>,
+    pub stalled_on: Option<GoalStalledOn>,
 }
 
 /// Flatten the `Condition` tree into a conjunction of predicates.

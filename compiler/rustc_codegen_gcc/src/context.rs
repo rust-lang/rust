@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 #[cfg(feature = "master")]
-use gccjit::Region;
+use gccjit::FnAttribute;
 use gccjit::{Block, CType, Context, Function, FunctionType, LValue, Location, RValue, Type};
 use rustc_abi::{Align, HasDataLayout, PointeeInfo, Size, TargetDataLayout, VariantIdx};
 use rustc_codegen_ssa::base::wants_msvc_seh;
@@ -16,11 +16,13 @@ use rustc_middle::ty::layout::{
     FnAbiError, FnAbiOf, FnAbiOfHelpers, FnAbiRequest, HasTyCtxt, HasTypingEnv, LayoutError,
     LayoutOfHelpers, codegen_handle_fn_abi_err,
 };
-use rustc_middle::ty::{self, ExistentialTraitRef, Instance, Ty, TyCtxt};
+use rustc_middle::ty::{self, ExistentialTraitRef, Instance, Intrinsic, Ty, TyCtxt};
 #[cfg(feature = "master")]
 use rustc_session::config::DebugInfo;
 use rustc_session::{PointerAuthSchema, Session};
-use rustc_span::{DUMMY_SP, Span, Symbol};
+use rustc_span::{DUMMY_SP, Span};
+#[cfg(feature = "master")]
+use rustc_target::spec::{Arch, Os};
 use rustc_target::spec::{HasTargetSpec, HasX86AbiOpt, Target, TlsModel, X86Abi};
 
 #[cfg(feature = "master")]
@@ -28,12 +30,6 @@ use crate::abi::conv_to_fn_attribute;
 use crate::callee::get_fn;
 use crate::common::SignType;
 use crate::type_::StructTypeKey;
-
-#[cfg(feature = "master")]
-pub struct PendingCleanup<'gcc> {
-    pub region: Region<'gcc>,
-    pub landing_pad: Block<'gcc>,
-}
 
 #[cfg_attr(not(feature = "master"), expect(dead_code))]
 pub struct CodegenCx<'gcc, 'tcx> {
@@ -151,14 +147,25 @@ pub struct CodegenCx<'gcc, 'tcx> {
 
     pub pointee_infos: RefCell<FxHashMap<(Ty<'tcx>, Size), Option<PointeeInfo>>>,
 
-    /// Blocks that are cleanup landing pads, so `invoke` can tell an unwind
-    /// edge into a cleanup from a catch/terminate.
+    /// Cleanup landing pads, with the variable holding the exception they unwind with, so `invoke`
+    /// can tell an unwind edge into a cleanup from a catch/terminate.
     #[cfg(feature = "master")]
-    pub landing_pads: RefCell<FxHashSet<Block<'gcc>>>,
-    /// Cleanup regions to be filled in once the function is fully codegened
-    /// (done in `populate_cleanup_regions`).
+    pub landing_pads: RefCell<FxHashMap<Block<'gcc>, LValue<'gcc>>>,
+    /// Catch blocks of `catch_unwind`, with the variable their handlers store the exception in.
     #[cfg(feature = "master")]
-    pub pending_cleanups: RefCell<Vec<PendingCleanup<'gcc>>>,
+    pub catch_pads: RefCell<FxHashMap<Block<'gcc>, LValue<'gcc>>>,
+    /// The blocks `rustc_codegen_ssa` created for the current function, from which
+    /// `finish_landing_pads` walks its control flow.
+    #[cfg(all(feature = "master", debug_assertions))]
+    codegen_blocks: RefCell<Vec<Block<'gcc>>>,
+    /// Terminate blocks, the only blocks other than landing pads and catch blocks that an `invoke`
+    /// can unwind to.
+    #[cfg(all(feature = "master", debug_assertions))]
+    pub terminate_pads: RefCell<FxHashSet<Block<'gcc>>>,
+    /// The `_Unwind_Resume` declaration that `unwind_resume` calls through a pointer, declared on
+    /// first use.
+    #[cfg(feature = "master")]
+    unwind_resume: Cell<Option<Function<'gcc>>>,
     /// The alignment of a u128/i128 type.
     // We cache this, since it is needed for alignment checks during loads.
     pub int128_align: Align,
@@ -338,39 +345,89 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             #[cfg(feature = "master")]
             landing_pads: Default::default(),
             #[cfg(feature = "master")]
-            pending_cleanups: Default::default(),
+            catch_pads: Default::default(),
+            #[cfg(all(feature = "master", debug_assertions))]
+            codegen_blocks: Default::default(),
+            #[cfg(all(feature = "master", debug_assertions))]
+            terminate_pads: Default::default(),
+            #[cfg(feature = "master")]
+            unwind_resume: Cell::new(None),
         };
         // FIXME(antoyo): instead of doing this, add SsizeT to libgccjit.
         cx.isize_type = usize_type.to_signed(&cx);
         cx
     }
 
-    /// Fill in the member blocks of every pending cleanup region.
-    ///
-    /// Clone all blocks reachable from a cleanup block into the cleanup region.
+    /// A pointer to the function that continues unwinding at the end of a cleanup. It must not be
+    /// `__builtin_unwind_resume`: `ipa-pure-const` doesn't count it as throwing, so the callers of
+    /// a function that resumes with it lose their cleanups and `catch_unwind` catches.
     #[cfg(feature = "master")]
-    pub fn populate_cleanup_regions(&self) {
-        let pending = std::mem::take(&mut *self.pending_cleanups.borrow_mut());
+    pub fn unwind_resume(&self) -> RValue<'gcc> {
+        let void_pointer = self.type_void().make_pointer();
+        let function = self.unwind_resume.get().unwrap_or_else(|| {
+            // The same choice as std's `unwind` crate, whose unwinder this resumes.
+            let target = &self.tcx.sess.target;
+            let name =
+                if target.is_like_darwin && target.arch == Arch::Arm && target.os != Os::WatchOs {
+                    "_Unwind_SjLj_Resume"
+                } else {
+                    "_Unwind_Resume"
+                };
+            let existing_function = self.functions.borrow().get(name).copied();
+            let function = existing_function.unwrap_or_else(|| {
+                let function = self.declare_func(name, self.type_void(), &[void_pointer], false);
+                function.add_attribute(FnAttribute::Cold);
+                function
+            });
+            self.unwind_resume.set(Some(function));
+            function
+        });
+        // The crate can declare or define the function with another signature, like the
+        // `_Unwind_Resume` stubs of `no_std` programs.
+        let pointer_type =
+            self.context.new_function_pointer_type(None, self.type_void(), &[void_pointer], false);
+        self.context.new_cast(None, function.get_address(None), pointer_type)
+    }
 
-        for cleanup in pending {
-            // The landing pad is the region's entry, so it must come first.
-            let mut blocks = vec![];
-            let mut visited = FxHashSet::default();
-            let mut stack = vec![cleanup.landing_pad];
-            while let Some(block) = stack.pop() {
-                if !visited.insert(block) {
-                    continue;
+    /// Create a block requested by `rustc_codegen_ssa`, through `append_block` and
+    /// `append_sibling_block`; cg_gcc's own helper blocks use `Function::new_block` directly.
+    /// Debug builds remember these blocks: `finish_landing_pads` walks the control flow from them
+    /// to check that no normal edge reaches a landing pad, wherever in cg_gcc the edge was made.
+    pub fn new_codegen_block(&self, function: Function<'gcc>, name: &str) -> Block<'gcc> {
+        let block = function.new_block(name);
+        #[cfg(all(feature = "master", debug_assertions))]
+        self.codegen_blocks.borrow_mut().push(block);
+        block
+    }
+
+    /// Forget the landing pads of the function that was just defined, checking in debug builds
+    /// that only unwind edges reach them: their exception variable is only set on those edges.
+    #[cfg(feature = "master")]
+    pub fn finish_landing_pads(&self) {
+        #[cfg(debug_assertions)]
+        {
+            // The handlers in `invoke`'s regions are no block's successor, so this walk sees every
+            // other edge, including those of the blocks cg_gcc adds itself.
+            let landing_pads = self.landing_pads.borrow();
+            let catch_pads = self.catch_pads.borrow();
+            let mut pending = std::mem::take(&mut *self.codegen_blocks.borrow_mut());
+            let mut visited: FxHashSet<Block<'gcc>> = pending.iter().copied().collect();
+            while let Some(block) = pending.pop() {
+                for successor in block.get_successors() {
+                    assert!(
+                        !landing_pads.contains_key(&successor)
+                            && !catch_pads.contains_key(&successor),
+                        "a normal edge reaches a landing pad",
+                    );
+                    if visited.insert(successor) {
+                        pending.push(successor);
+                    }
                 }
-                blocks.push(block);
-                stack.extend(block.get_successors());
             }
-
-            for clone in gccjit::clone_blocks(&blocks) {
-                cleanup.region.add_block(clone);
-            }
+            self.terminate_pads.borrow_mut().clear();
         }
-
         self.landing_pads.borrow_mut().clear();
+        self.catch_pads.borrow_mut().clear();
     }
 
     pub fn is_native_int_type(&self, typ: Type<'gcc>) -> bool {
@@ -457,7 +514,7 @@ impl<'gcc, 'tcx> MiscCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
         instance: Instance<'tcx>,
         _pointer_auth_schema: Option<&PointerAuthSchema>,
     ) -> RValue<'gcc> {
-        let func_name = self.tcx.symbol_name(instance).name;
+        let func_name = self.symbol_name(instance);
 
         let func = if let Some(variable) = self.get_declared_value(func_name) {
             return variable;
@@ -510,7 +567,7 @@ impl<'gcc, 'tcx> MiscCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
                     DUMMY_SP,
                 );
 
-                let symbol_name = tcx.symbol_name(instance).name;
+                let symbol_name = self.symbol_name(instance);
                 let fn_abi = self.fn_abi_of_instance(instance, ty::List::empty());
                 self.linkage.set(FunctionType::Extern);
                 self.declare_fn(symbol_name, fn_abi)
@@ -560,7 +617,7 @@ impl<'gcc, 'tcx> MiscCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
         }
     }
 
-    fn intrinsic_call_expects_place_always(&self, _name: Symbol) -> bool {
+    fn intrinsic_call_expects_place_always(&self, _name: Intrinsic) -> bool {
         true
     }
 }

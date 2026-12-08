@@ -236,7 +236,9 @@ fn project_and_unify_term<'cx, 'tcx>(
     obligations.extend(new);
 
     // Need to define opaque types to support nested opaque types like `impl Fn() -> impl Trait`
-    match infcx.at(&obligation.cause, obligation.param_env).eq(
+    match infcx.eq_raw(
+        &obligation.cause,
+        obligation.param_env,
         DefineOpaqueTypes::Yes,
         normalized,
         actual,
@@ -637,7 +639,7 @@ pub fn compute_inherent_assoc_term_args<'a, 'b, 'tcx>(
         self_ty.skip_normalization()
     };
 
-    match selcx.infcx.at(&cause, param_env).eq(DefineOpaqueTypes::Yes, impl_ty, self_ty) {
+    match selcx.infcx.eq_raw(&cause, param_env, DefineOpaqueTypes::Yes, impl_ty, self_ty) {
         Ok(mut ok) => obligations.append(&mut ok.obligations),
         Err(_) => {
             tcx.dcx().span_bug(
@@ -794,12 +796,17 @@ fn assemble_candidates_from_param_env<'cx, 'tcx>(
     obligation: &ProjectionTermObligation<'tcx>,
     candidate_set: &mut ProjectionCandidateSet<'tcx>,
 ) {
-    assemble_candidates_from_clauses(
+    assemble_candidates_from_projection_clauses(
         selcx,
         obligation,
         candidate_set,
         ProjectionCandidate::ParamEnv,
-        obligation.param_env.caller_bounds().all_clauses(selcx.tcx()).iter(),
+        obligation
+            .param_env
+            .caller_bounds()
+            .non_trait_clauses()
+            .iter()
+            .filter_map(|i| i.as_projection_clause()),
         false,
     );
 }
@@ -914,10 +921,6 @@ fn assemble_candidates_from_object_ty<'cx, 'tcx>(
     );
 }
 
-#[instrument(
-    level = "debug",
-    skip(selcx, candidate_set, ctor, env_clauses, potentially_unnormalized_candidates)
-)]
 fn assemble_candidates_from_clauses<'cx, 'tcx>(
     selcx: &mut SelectionContext<'cx, 'tcx>,
     obligation: &ProjectionTermObligation<'tcx>,
@@ -926,48 +929,66 @@ fn assemble_candidates_from_clauses<'cx, 'tcx>(
     env_clauses: impl Iterator<Item = ty::Clause<'tcx>>,
     potentially_unnormalized_candidates: bool,
 ) {
+    assemble_candidates_from_projection_clauses(
+        selcx,
+        obligation,
+        candidate_set,
+        ctor,
+        env_clauses.filter_map(|i| i.as_projection_clause()),
+        potentially_unnormalized_candidates,
+    );
+}
+
+#[instrument(
+    level = "debug",
+    skip(selcx, candidate_set, ctor, env_clauses, potentially_unnormalized_candidates)
+)]
+fn assemble_candidates_from_projection_clauses<'cx, 'tcx>(
+    selcx: &mut SelectionContext<'cx, 'tcx>,
+    obligation: &ProjectionTermObligation<'tcx>,
+    candidate_set: &mut ProjectionCandidateSet<'tcx>,
+    ctor: fn(ty::PolyProjectionClause<'tcx>) -> ProjectionCandidate<'tcx>,
+    env_clauses: impl Iterator<Item = ty::PolyProjectionClause<'tcx>>,
+    potentially_unnormalized_candidates: bool,
+) {
     let infcx = selcx.infcx;
     let drcx = DeepRejectCtxt::relate_rigid_rigid(selcx.tcx());
     for clause in env_clauses {
-        let bound_clause = clause.kind();
-        if let ty::ClauseKind::Projection(data) = clause.kind().skip_binder() {
-            let data = bound_clause.rebind(data);
-            if data.item_def_id() != obligation.predicate.expect_projection_def_id() {
-                continue;
-            }
+        if clause.item_def_id() != obligation.predicate.expect_projection_def_id() {
+            continue;
+        }
 
-            if !drcx
-                .args_may_unify(obligation.predicate.args, data.skip_binder().projection_term.args)
-            {
-                continue;
-            }
+        if !drcx
+            .args_may_unify(obligation.predicate.args, clause.skip_binder().projection_term.args)
+        {
+            continue;
+        }
 
-            let is_match = infcx.probe(|_| {
-                selcx.match_projection_projections(
-                    obligation,
-                    data,
-                    potentially_unnormalized_candidates,
-                )
-            });
+        let is_match = infcx.probe(|_| {
+            selcx.match_projection_projections(
+                obligation,
+                clause,
+                potentially_unnormalized_candidates,
+            )
+        });
 
-            match is_match {
-                ProjectionMatchesProjection::Yes => {
-                    candidate_set.push_candidate(ctor(data));
+        match is_match {
+            ProjectionMatchesProjection::Yes => {
+                candidate_set.push_candidate(ctor(clause));
 
-                    if potentially_unnormalized_candidates
-                        && !obligation.predicate.has_non_region_infer()
-                    {
-                        // HACK: Pick the first trait def candidate for a fully
-                        // inferred predicate. This is to allow duplicates that
-                        // differ only in normalization.
-                        return;
-                    }
+                if potentially_unnormalized_candidates
+                    && !obligation.predicate.has_non_region_infer()
+                {
+                    // HACK: Pick the first trait def candidate for a fully
+                    // inferred predicate. This is to allow duplicates that
+                    // differ only in normalization.
+                    return;
                 }
-                ProjectionMatchesProjection::Ambiguous => {
-                    candidate_set.mark_ambiguous();
-                }
-                ProjectionMatchesProjection::No => {}
             }
+            ProjectionMatchesProjection::Ambiguous => {
+                candidate_set.mark_ambiguous();
+            }
+            ProjectionMatchesProjection::No => {}
         }
     }
 }
@@ -1082,6 +1103,7 @@ fn assemble_candidates_from_impls<'cx, 'tcx>(
                         | LangItem::Fn
                         | LangItem::FnMut
                         | LangItem::FnOnce
+                        | LangItem::FnStaticTrait
                         | LangItem::AsyncFn
                         | LangItem::AsyncFnMut
                         | LangItem::AsyncFnOnce,
@@ -1652,6 +1674,21 @@ fn confirm_builtin_candidate<'cx, 'tcx>(
         } else {
             bug!("unexpected associated type {:?} in `Field`", obligation.predicate);
         }
+    } else if tcx.is_lang_item(trait_def_id, LangItem::FnStaticTrait) {
+        match tcx.as_lang_item(item_def_id) {
+            Some(LangItem::FnStaticFnPtr) => {
+                let sig = match self_ty.kind() {
+                    ty::FnDef(..) => self_ty.fn_sig(tcx),
+                    ty::Closure(_, args) => {
+                        let closure_sig = args.as_closure().sig();
+                        tcx.signature_unclosure(closure_sig, closure_sig.safety())
+                    }
+                    _ => bug!("unexpected self type {:?} in `FnStatic::FnPtr`", self_ty),
+                };
+                (Ty::new_fn_ptr(tcx, sig).into(), PredicateObligations::new())
+            }
+            _ => bug!("unexpected associated type {:?} in `FnStatic`", obligation.predicate),
+        }
     } else {
         bug!("unexpected builtin trait with associated type: {:?}", obligation.predicate);
     };
@@ -2027,7 +2064,9 @@ fn confirm_param_env_candidate<'cx, 'tcx>(
 
     debug!(?cache_projection, ?obligation_projection);
 
-    match infcx.at(cause, param_env).eq(
+    match infcx.eq_raw(
+        cause,
+        param_env,
         DefineOpaqueTypes::Yes,
         cache_projection,
         obligation_projection,

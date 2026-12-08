@@ -154,7 +154,8 @@ pub(crate) fn disallow_cfgs(sess: &Session, user_cfgs: &Cfg) {
             | (sym::target_has_reliable_f16b, None | Some(_))
             | (sym::target_has_reliable_f128, None | Some(_))
             | (sym::target_has_reliable_f128_math, None | Some(_))
-            | (sym::target_thread_local, None) => disallow(cfg, "--target"),
+            | (sym::target_thread_local, None)
+            | (sym::target_c_int, None | Some(_)) => disallow(cfg, "--target"),
             (sym::fmt_debug, None | Some(_)) => disallow(cfg, "-Z fmt-debug"),
             _ => {}
         }
@@ -274,7 +275,7 @@ pub(crate) fn default_configuration(sess: &Session) -> Cfg {
         sess.target.atomic_widths(cpu)
     };
     for (i, align) in [
-        (8, layout.i8_align),
+        (8, Align::ONE),
         (16, layout.i16_align),
         (32, layout.i32_align),
         (64, layout.i64_align),
@@ -306,7 +307,11 @@ pub(crate) fn default_configuration(sess: &Session) -> Cfg {
         }
     }
 
-    if !sess.target.singlethread(&sess.internal_target_features) {
+    if sess.is_nightly_build() {
+        ins_sym!(sym::target_c_int, sess.target.c_int.int_ty_sym());
+    }
+
+    if !sess.target.singlethread(&sess.rust_target_features) {
         ins_none!(sym::target_has_threads);
     }
 
@@ -421,6 +426,8 @@ impl CheckCfg {
                 .chain(rustc_target::target_features::RUSTC_SPECIFIC_FEATURES.iter().cloned())
                 .map(Symbol::intern),
         );
+
+        ins!(sym::target_c_int, empty_values).extend([sym::i16, sym::i32]);
 
         // sym::target_*
         {

@@ -5,8 +5,10 @@
 #![feature(impl_trait_in_assoc_type)]
 #![feature(iterator_try_collect)]
 #![feature(option_into_flat_iter)]
+#![feature(register_tool)]
 #![feature(try_blocks)]
 #![feature(yeet_expr)]
+#![register_tool(lint)]
 // tidy-alphabetical-end
 
 use hir::ConstContext;
@@ -247,7 +249,7 @@ fn remap_mir_for_const_eval_select<'tcx>(
     context: hir::Constness,
 ) -> Body<'tcx> {
     for bb in body.basic_blocks.as_mut().iter_mut() {
-        let terminator = bb.terminator.as_mut().expect("invalid terminator");
+        let terminator = &mut bb.terminator;
         match terminator.kind {
             TerminatorKind::Call {
                 func: Operand::Constant(ConstOperand { ref const_, .. }),
@@ -258,7 +260,7 @@ fn remap_mir_for_const_eval_select<'tcx>(
                 fn_span,
                 ..
             } if let ty::FnDef(def_id, _) = *const_.ty().kind()
-                && tcx.is_intrinsic(def_id, sym::const_eval_select) =>
+                && tcx.is_rustc_intrinsic(def_id, sym::const_eval_select) =>
             {
                 let Ok([tupled_args, called_in_const, called_at_rt]) = take_array(args) else {
                     unreachable!()
@@ -329,12 +331,13 @@ fn is_mir_available(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
 /// Finds the full set of `DefId`s within the current crate that have
 /// MIR associated with them.
 fn mir_keys(tcx: TyCtxt<'_>, (): ()) -> FxIndexSet<LocalDefId> {
-    // All body-owners have MIR associated with them.
+    // Most body-owners have MIR associated with them...
     let mut set: FxIndexSet<_> = tcx.hir_body_owners().collect();
-
-    // Remove the fake bodies for `global_asm!`, since they're not useful
-    // to be emitted (`--emit=mir`) or encoded (in metadata).
-    set.retain(|&def_id| !matches!(tcx.def_kind(def_id), DefKind::GlobalAsm));
+    // ... except for`global_asm!` and intrinsics without fallback bodies.
+    set.retain(|&def_id| {
+        let def_kind = tcx.def_kind(def_id);
+        !matches!(def_kind, DefKind::GlobalAsm) && !tcx.is_intrinsic_that_must_be_overridden(def_id)
+    });
 
     // Coroutine-closures (e.g. async closures) have an additional by-move MIR
     // body that isn't in the HIR.
@@ -355,6 +358,14 @@ fn mir_keys(tcx: TyCtxt<'_>, (): ()) -> FxIndexSet<LocalDefId> {
                     set.insert(ctor_def_id.expect_local());
                 }
             }
+        }
+    }
+
+    for def_id in tcx.hir_crate_items(()).definitions() {
+        if let DefKind::Const | DefKind::AssocConst = tcx.def_kind(def_id)
+            && tcx.const_of_item(def_id).is_some()
+        {
+            set.insert(def_id);
         }
     }
 
@@ -393,6 +404,13 @@ fn mir_const_qualif(tcx: TyCtxt<'_>, def: LocalDefId) -> ConstQualifs {
 
 /// Implementation of the `mir_built` query.
 fn mir_built(tcx: TyCtxt<'_>, def: LocalDefId) -> &Steal<Body<'_>> {
+    if tcx.is_intrinsic_that_must_be_overridden(def) {
+        span_bug!(
+            tcx.def_span(def),
+            "this intrinsic must be overridden by the codegen backend, it has no meaningful body",
+        )
+    }
+
     // Delegate to the main MIR building code in the `rustc_mir_build` crate.
     // This is the one place that is allowed to call `build_mir_inner_impl`.
     let mut body = tcx.build_mir_inner_impl(def);
@@ -826,7 +844,7 @@ fn inner_optimized_mir(tcx: TyCtxt<'_>, did: LocalDefId) -> Body<'_> {
     // If `mir_drops_elaborated_and_const_checked` found that the current body has unsatisfiable
     // predicates, it will shrink the MIR to a single `unreachable` terminator.
     // More generally, if MIR is a lone `unreachable`, there is nothing to optimize.
-    if let TerminatorKind::Unreachable = body.basic_blocks[START_BLOCK].terminator().kind
+    if let TerminatorKind::Unreachable = body.basic_blocks[START_BLOCK].terminator.kind
         && body.basic_blocks[START_BLOCK].statements.is_empty()
     {
         return body;

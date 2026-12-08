@@ -17,6 +17,7 @@
 
 pub use attr::*;
 pub use data_structures::*;
+pub use diagnostic::AttrErrorGuaranteed;
 pub use encode_cross_crate::EncodeCrossCrate;
 pub use lang_items::*;
 pub use pretty_printing::PrintAttribute;
@@ -132,7 +133,7 @@ macro_rules! find_attr {
                     $crate::Attribute::Parsed($pattern) $(if $guard)? => {
                         break 'done Some($e);
                     }
-                    $crate::Attribute::Tool(..) | $crate::Attribute::DeriveHelper(..)  => {}
+                    $crate::Attribute::Tool {..} | $crate::Attribute::DeriveHelper(..)  => {}
                     // In lint emitting, there's a specific exception for this warning.
                     // It's not usually emitted from inside macros from other crates
                     // (see https://github.com/rust-lang/rust/issues/110613)

@@ -1,4 +1,4 @@
-#![cfg(not(skip_unsupported_miri_tests))] // UDP sockets are not supported in Miri
+#![cfg(not(all(windows, skip_unsupported_miri_tests)))] // Miri has no net support on Windows
 
 use crate::io::ErrorKind;
 use crate::net::tests::{LOCALHOST_IP4, LOCALHOST_IP6, compare_ignore_zoneid};

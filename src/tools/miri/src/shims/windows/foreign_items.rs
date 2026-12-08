@@ -3,6 +3,7 @@ use std::path::{self, Path, PathBuf};
 use std::{io, iter, str};
 
 use rustc_abi::{Align, Size};
+use rustc_ast::Mutability;
 use rustc_middle::ty::Ty;
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
@@ -11,6 +12,7 @@ use rustc_target::spec::Env;
 use self::shims::windows::handle::{Handle, PseudoHandle};
 use crate::eval::{ExitType, ProgramExitHandler};
 use crate::shims::os_str::bytes_to_os_str;
+use crate::shims::tls::TlsKey;
 use crate::shims::windows::*;
 use crate::*;
 
@@ -212,7 +214,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(result, dest)?;
             }
             "GetCurrentProcessId" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn() -> u32),
                     (link_name, abi, args),
@@ -465,6 +466,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     Align::from_bytes(align).unwrap(),
                     MiriMemoryKind::WinHeap.into(),
                     init,
+                    Mutability::Mut,
                 )?;
                 ecx.write_pointer(ptr, dest)?;
             }
@@ -572,6 +574,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 )?;
                 let system_info = ecx.deref_pointer(system_info)?;
                 // Initialize with `0`.
+                // FIXME: ideally we'd just initialize fields that are guaranteed to be valid.
                 ecx.write_bytes_ptr(
                     system_info.ptr(),
                     iter::repeat_n(0u8, system_info.layout.size.bytes_usize()),
@@ -596,14 +599,14 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 let key = ecx.machine.tls.create_tls_key(None, dest.layout.size)?;
-                ecx.write_scalar(Scalar::from_uint(key, dest.layout.size), dest)?;
+                ecx.write_int(key, dest)?;
             }
             "TlsGetValue" => {
                 let [key] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(u32) -> *_),
                     (link_name, abi, args),
                 )?;
-                let key = u128::from(ecx.read_scalar(key)?.to_u32()?);
+                let key = TlsKey::from(ecx.read_scalar(key)?.to_u32()?);
                 let active_thread = ecx.active_thread();
                 let ptr = ecx.machine.tls.load_tls_key(key, active_thread)?;
                 ecx.write_pointer(ptr, dest)?;
@@ -613,7 +616,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     shim_sig!(extern "system" fn(u32, *_) -> winapi::BOOL),
                     (link_name, abi, args),
                 )?;
-                let key = u128::from(ecx.read_scalar(key)?.to_u32()?);
+                let key = TlsKey::from(ecx.read_scalar(key)?.to_u32()?);
                 let active_thread = ecx.active_thread();
                 let new_data = ecx.read_pointer(new_ptr)?;
                 ecx.machine.tls.store_tls_key(key, active_thread, new_data)?;
@@ -626,7 +629,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     shim_sig!(extern "system" fn(u32) -> winapi::BOOL),
                     (link_name, abi, args),
                 )?;
-                let key = u128::from(ecx.read_scalar(key)?.to_u32()?);
+                let key = TlsKey::from(ecx.read_scalar(key)?.to_u32()?);
                 ecx.machine.tls.delete_tls_key(key)?;
 
                 // Return success (`1`).
@@ -653,14 +656,14 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 };
 
                 let key = ecx.machine.tls.create_tls_key(dtor, dest.layout.size)?;
-                ecx.write_scalar(Scalar::from_uint(key, dest.layout.size), dest)?;
+                ecx.write_int(key, dest)?;
             }
             "FlsGetValue" => {
                 let [key] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(u32) -> *_),
                     (link_name, abi, args),
                 )?;
-                let key = u128::from(ecx.read_scalar(key)?.to_u32()?);
+                let key = TlsKey::from(ecx.read_scalar(key)?.to_u32()?);
                 let active_thread = ecx.active_thread();
                 let ptr = ecx.machine.tls.load_tls_key(key, active_thread)?;
                 ecx.write_pointer(ptr, dest)?;
@@ -670,7 +673,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     shim_sig!(extern "system" fn(u32, *_) -> winapi::BOOL),
                     (link_name, abi, args),
                 )?;
-                let key = u128::from(ecx.read_scalar(key)?.to_u32()?);
+                let key = TlsKey::from(ecx.read_scalar(key)?.to_u32()?);
                 let active_thread = ecx.active_thread();
                 let new_data = ecx.read_pointer(new_ptr)?;
                 ecx.machine.tls.store_tls_key(key, active_thread, new_data)?;
@@ -683,7 +686,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     shim_sig!(extern "system" fn(u32) -> winapi::BOOL),
                     (link_name, abi, args),
                 )?;
-                let key = u128::from(ecx.read_scalar(key)?.to_u32()?);
+                let key = TlsKey::from(ecx.read_scalar(key)?.to_u32()?);
                 let tls_entry = ecx.machine.tls.delete_tls_key(key)?;
 
                 // FIXME: We should run the destructor here *for all threads*. But that's non-trivial and std doesn't need it so we bail out with an "unsupported" error.
@@ -708,7 +711,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
             // Access to command-line arguments
             "GetCommandLineW" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn() -> *_),
                     (link_name, abi, args),
@@ -729,7 +731,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.GetSystemTimeAsFileTime(link_name.as_str(), filetime)?;
             }
             "QueryPerformanceCounter" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [performance_count] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(*i64) -> winapi::BOOL),
                     (link_name, abi, args),
@@ -738,7 +739,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(result, dest)?;
             }
             "QueryPerformanceFrequency" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [frequency] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(*i64) -> winapi::BOOL),
                     (link_name, abi, args),
@@ -832,6 +832,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 {
                     let ptr = ecx.fn_ptr(FnVal::Other(DynSym::from_str(name)));
                     ecx.write_pointer(ptr, dest)?;
+                } else if ecx.machine.error_on_unknown_optional_symbols {
+                    throw_unsup_format!("GetProcAddress: encountered unknown symbol {name:?}");
                 } else {
                     ecx.write_int(0, dest)?;
                 }
@@ -1088,7 +1090,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(ret, dest)?;
             }
             "GetModuleFileNameW" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [handle, filename, size] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(winapi::HMODULE, *_, u32) -> u32),
                     (link_name, abi, args),
@@ -1185,7 +1186,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 return interp_ok(EmulateItemResult::NeedsUnwind);
             }
 
-            // Incomplete shims that we "stub out" just to get pre-main initialization code to work.
+            // Incomplete shims that we "stub out" just to get std to work.
             // These shims are enabled only when the caller is in the standard library.
             "NtQueryVolumeInformationFile" if ecx.frame_in_std() => {
                 let [_handle, _iosb, _info, _length, _class] = &ecx.check_shim_sig(

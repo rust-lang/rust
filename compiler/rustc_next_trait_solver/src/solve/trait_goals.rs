@@ -10,7 +10,7 @@ use rustc_type_ir::solve::{
     QueryResultOrRerunNonErased, RerunNonErased, RerunReason, RerunResultExt, SizedTraitKind,
 };
 use rustc_type_ir::{
-    self as ty, ClausePolarity, ExistentialPredicate, FieldInfo, IncludeSizedImplicitBounds,
+    self as ty, CallerBoundsIterator, ExistentialPredicate, FieldInfo, IncludeSizedImplicitBounds,
     Interner, MayBeErased, Movability, Region, TraitClause, TraitRef, TypeVisitableExt as _,
     TypingMode, Unnormalized, Upcast as _, elaborate,
 };
@@ -66,20 +66,6 @@ where
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         let cx = ecx.cx();
 
-        let impl_trait_ref = cx.impl_trait_ref(impl_def_id);
-        if !DeepRejectCtxt::relate_rigid_infer(ecx.cx())
-            .args_may_unify(goal_trait_ref.args, impl_trait_ref.skip_binder().args)
-        {
-            return Err(NoSolution.into());
-        }
-
-        // For every `default impl`, there's always a non-default `impl` that will *also* apply.
-        // There's no reason to register a candidate for this impl, since it is *not* proof that
-        // the trait goal holds.
-        if cx.impl_is_default(impl_def_id) {
-            return Err(NoSolution.into());
-        }
-
         match (cx.impl_polarity(impl_def_id), goal.predicate.polarity) {
             // Impl matches polarity
             (ty::ImplPolarity::Positive, ty::ClausePolarity::Positive)
@@ -99,6 +85,7 @@ where
         ecx.probe_trait_candidate(CandidateSource::Impl(impl_def_id)).enter(|ecx| {
             let impl_args = ecx.fresh_args_for_item(impl_def_id.into());
             ecx.record_impl_args(impl_args);
+            let impl_trait_ref = cx.impl_trait_ref(impl_def_id);
             let impl_trait_ref = impl_trait_ref.instantiate(cx, impl_args).skip_norm_wip();
 
             ecx.eq(goal.param_env, goal_trait_ref, impl_trait_ref)?;
@@ -133,44 +120,39 @@ where
             .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes))
     }
 
+    fn non_fast_rejected_caller_bounds(
+        ecx: &mut EvalCtxt<'_, D>,
+        goal: Goal<I, Self>,
+    ) -> impl Iterator<Item = ty::Binder<I, ty::ClauseKind<I>>> {
+        goal.param_env
+            .caller_bounds()
+            .trait_clauses(ecx.cx())
+            .with_polarity(goal.predicate.polarity)
+            .for_trait(goal.predicate.def_id())
+            .filter(move |trait_clause| {
+                DeepRejectCtxt::relate_rigid_rigid(ecx.cx()).args_may_unify(
+                    goal.predicate.trait_ref.args,
+                    trait_clause.skip_binder().trait_ref.args,
+                )
+            })
+            .iter()
+            .map(|i| i.map_bound(|x| ty::ClauseKind::Trait(x)))
+    }
+
     fn fast_reject_assumption(
         ecx: &mut EvalCtxt<'_, D>,
         goal: Goal<I, Self>,
-        goal_lang_item: Option<SolverTraitLangItem>,
         assumption: I::Clause,
     ) -> Result<(), NoSolution> {
-        fn trait_def_id_matches<I: Interner>(
-            cx: I,
-            clause_def_id: I::TraitId,
-            goal_def_id: I::TraitId,
-            polarity: ClausePolarity,
-            goal_lang_item: Option<SolverTraitLangItem>,
-        ) -> bool {
-            clause_def_id == goal_def_id
-            // PERF(sized-hierarchy): Sizedness supertraits aren't elaborated to improve perf, so
-            // check for a `MetaSized` supertrait being matched against a `Sized` assumption.
-            //
-            // `PointeeSized` bounds are syntactic sugar for a lack of bounds so don't need this.
-                || (polarity == ClausePolarity::Positive
-                    && goal_lang_item == Some(SolverTraitLangItem::MetaSized)
-                    && cx.is_trait_lang_item(clause_def_id, SolverTraitLangItem::Sized))
-        }
-
         if let Some(trait_clause) = assumption.as_trait_clause()
             && trait_clause.polarity() == goal.predicate.polarity
-            && trait_def_id_matches(
-                ecx.cx(),
-                trait_clause.def_id(),
-                goal.predicate.def_id(),
-                goal.predicate.polarity,
-                goal_lang_item,
-            )
+            && trait_clause.def_id() == goal.predicate.def_id()
             && DeepRejectCtxt::relate_rigid_rigid(ecx.cx()).args_may_unify(
                 goal.predicate.trait_ref.args,
                 trait_clause.skip_binder().trait_ref.args,
             )
         {
-            return Ok(());
+            Ok(())
         } else {
             Err(NoSolution)
         }
@@ -179,23 +161,16 @@ where
     fn match_assumption(
         ecx: &mut EvalCtxt<'_, D>,
         goal: Goal<I, Self>,
-        assumption: I::Clause,
+        assumption: ty::Binder<I, ty::ClauseKind<I>>,
         then: impl FnOnce(&mut EvalCtxt<'_, D>) -> QueryResultOrRerunNonErased<I>,
     ) -> QueryResultOrRerunNonErased<I> {
-        let trait_clause = assumption.as_trait_clause().unwrap();
-
-        // PERF(sized-hierarchy): Sizedness supertraits aren't elaborated to improve perf, so
-        // check for a `Sized` subtrait when looking for `MetaSized`. `PointeeSized` bounds
-        // are syntactic sugar for a lack of bounds so don't need this.
-        // We don't need to check polarity, `fast_reject_assumption` already rejected non-`Positive`
-        // polarity `Sized` assumptions as matching non-`Positive` `MetaSized` goals.
-        if ecx.cx().is_trait_lang_item(goal.predicate.def_id(), SolverTraitLangItem::MetaSized)
-            && ecx.cx().is_trait_lang_item(trait_clause.def_id(), SolverTraitLangItem::Sized)
-        {
-            let meta_sized_clause =
-                trait_predicate_with_def_id(ecx.cx(), trait_clause, goal.predicate.def_id());
-            return Self::match_assumption(ecx, goal, meta_sized_clause, then);
-        }
+        let trait_clause = assumption
+            .map_bound(|i| match i {
+                ty::ClauseKind::Trait(t) => Some(t),
+                _ => None,
+            })
+            .transpose()
+            .unwrap();
 
         let assumption_trait_pred = ecx.instantiate_binder_with_infer(trait_clause);
         ecx.eq(goal.param_env, goal.predicate.trait_ref, assumption_trait_pred.trait_ref)?;
@@ -342,29 +317,57 @@ where
         goal: Goal<I, Self>,
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         let self_ty = goal.predicate.self_ty();
-        match goal.predicate.polarity {
+
+        // Is `Self` a function ptr? (none if it's unknown)
+        let is_fn_ptr = match self_ty.kind() {
+            ty::FnPtr(_, _) => Some(true),
+            _ if self_ty.is_known_rigid() => Some(false),
+            _ => None,
+        };
+
+        match (goal.predicate.polarity, is_fn_ptr) {
             // impl FnPtr for FnPtr {}
-            ty::ClausePolarity::Positive => {
-                if self_ty.is_fn_ptr() {
-                    ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
-                        ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
-                    })
-                } else {
-                    Err(NoSolution.into())
-                }
-            }
+            (ty::ClausePolarity::Positive, Some(true))
             //  impl !FnPtr for T where T != FnPtr && T is rigid {}
-            ty::ClausePolarity::Negative => {
-                // If a type is rigid and not a fn ptr, then we know for certain
-                // that it does *not* implement `FnPtr`.
-                if !self_ty.is_fn_ptr() && self_ty.is_known_rigid() {
-                    ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
-                        ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
-                    })
+            | (ty::ClausePolarity::Negative, Some(false)) => ecx
+                .probe_builtin_trait_candidate(BuiltinImplSource::Misc)
+                .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)),
+            _ => Err(NoSolution.into()),
+        }
+    }
+
+    fn consider_builtin_fn_addr_trait_candidate(
+        ecx: &mut EvalCtxt<'_, D>,
+        goal: Goal<I, Self>,
+    ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
+        let self_ty = goal.predicate.self_ty();
+
+        // Is `Self` a function def/ptr or non-capturing closure? (none if it's unknown)
+        let is_fn = match self_ty.kind() {
+            ty::FnDef(_, _) | ty::FnPtr(_, _) => Some(true),
+            ty::Closure(_, args) => {
+                let resolved_upvars = args.as_closure().tupled_upvars_ty();
+                if resolved_upvars.is_unit() {
+                    Some(true)
+                } else if resolved_upvars.is_ty_var() {
+                    return ecx.forced_ambiguity(MaybeInfo::AMBIGUOUS);
                 } else {
-                    Err(NoSolution.into())
+                    Some(false)
                 }
             }
+            _ if self_ty.is_known_rigid() => Some(false),
+            _ => None,
+        };
+
+        match (goal.predicate.polarity, is_fn) {
+            // impl FnAddr for FnDef {}
+            // impl FnAddr for FnPtr {}
+            (ty::ClausePolarity::Positive, Some(true))
+            //  impl !FnAddr for T where T != FnDef && T != FnPtr && T is rigid {}
+            | (ty::ClausePolarity::Negative, Some(false)) => ecx
+                .probe_builtin_trait_candidate(BuiltinImplSource::Misc)
+                .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)),
+            _ => Err(NoSolution.into()),
         }
     }
 
@@ -373,25 +376,32 @@ where
         goal: Goal<I, Self>,
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         let self_ty = goal.predicate.self_ty();
-        match goal.predicate.polarity {
-            // impl FnStatic for FnDef {}
-            ty::ClausePolarity::Positive => match self_ty.kind() {
-                ty::FnDef(_, _) => {
-                    ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
-                        ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
-                    })
+        // `FnStatic` is implemented for all `FnDef`s and all `Closure`s that do not capture any
+        // variables.
+        let is_static_fn = match self_ty.kind() {
+            ty::FnDef(_, _) => Some(true),
+            ty::Closure(_, args) => {
+                let resolved_upvars = args.as_closure().tupled_upvars_ty();
+                if resolved_upvars.is_unit() {
+                    Some(true)
+                } else if resolved_upvars.is_ty_var() {
+                    return ecx.forced_ambiguity(MaybeInfo::AMBIGUOUS);
+                } else {
+                    Some(false)
                 }
-                _ => Err(NoSolution.into()),
-            },
-            //  impl !FnStatic for T where T != FnDef && T is rigid {}
-            ty::ClausePolarity::Negative => match self_ty.kind() {
-                ty::FnDef(_, _) if self_ty.is_known_rigid() => {
-                    ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
-                        ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
-                    })
-                }
-                _ => Err(NoSolution.into()),
-            },
+            }
+            _ if self_ty.is_known_rigid() => Some(false),
+            _ => None,
+        };
+
+        match (goal.predicate.polarity, is_static_fn) {
+            // impl FnStatic for FnDef/Closure {}
+            (ty::ClausePolarity::Positive, Some(true))
+            //  impl !FnStatic for T where T != FnDef/Closure && T is rigid {}
+            | (ty::ClausePolarity::Negative, Some(false)) => ecx
+                .probe_builtin_trait_candidate(BuiltinImplSource::Misc)
+                .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)),
+            _ => Err(NoSolution.into()),
         }
     }
 
@@ -1015,25 +1025,6 @@ where
     }
 }
 
-/// Small helper function to change the `def_id` of a trait predicate - this is not normally
-/// something that you want to do, as different traits will require different args and so making
-/// it easy to change the trait is something of a footgun, but it is useful in the narrow
-/// circumstance of changing from `MetaSized` to `Sized`, which happens as part of the lazy
-/// elaboration of sizedness candidates.
-#[inline(always)]
-fn trait_predicate_with_def_id<I: Interner>(
-    cx: I,
-    clause: ty::Binder<I, ty::TraitClause<I>>,
-    did: I::TraitId,
-) -> I::Clause {
-    clause
-        .map_bound(|c| TraitClause {
-            trait_ref: TraitRef::new_from_args(cx, did, c.trait_ref.args),
-            polarity: c.polarity,
-        })
-        .upcast(cx)
-}
-
 impl<D, I> EvalCtxt<'_, D>
 where
     D: SolverDelegate<Interner = I>,
@@ -1086,7 +1077,7 @@ where
                     a_region,
                     b_data,
                     b_region,
-                    Some(new_a_principal.map_bound(|trait_ref| {
+                    Some(new_a_principal.skip_norm_wip().map_bound(|trait_ref| {
                         ty::ExistentialTraitRef::erase_self_ty(cx, trait_ref)
                     })),
                 ));
@@ -1573,7 +1564,7 @@ where
 
 /// How we've proven this trait goal.
 ///
-/// This is used by `NormalizesTo` goals to only normalize
+/// This is used by `SelectAssocCandidate` goals to only normalize
 /// by using the same 'kind of candidate' we've used to prove
 /// its corresponding trait goal. Most notably, we do not
 /// normalize by using an impl if the trait goal has been

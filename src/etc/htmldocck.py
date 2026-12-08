@@ -8,6 +8,7 @@ https://rustc-dev-guide.rust-lang.org/rustdoc-internals/rustdoc-test-suite.html
 
 from __future__ import absolute_import, print_function, unicode_literals
 
+import argparse
 import codecs
 import io
 import sys
@@ -150,22 +151,27 @@ def concat_multi_lines(f):
 
 LINE_PATTERN = re.compile(
     r"""
-    //@\s+
-    (?P<negated>!?)(?P<cmd>.+?)
+    //@\s*
+    (\[\s*(?P<revision>[\w_-]+)\s*\]\s*)?
+    (?P<negated>!?)(?P<directive>[\w_-]+?)
+    \s*?
     (?:[\s:](?P<args>.*))?$
 """,
     re.X | re.UNICODE,
 )
 
 
-def get_commands(template):
-    with io.open(template, encoding="utf-8") as f:
+def get_commands(test_file_path, active_revision):
+    with io.open(test_file_path, encoding="utf-8") as f:
         for lineno, line in concat_multi_lines(f):
             m = LINE_PATTERN.search(line)
             if not m:
                 continue
+            revision = m.group("revision")
+            if revision is not None and revision != active_revision:
+                continue
 
-            cmd = m.group("cmd")
+            cmd = m.group("directive")
             negated = m.group("negated") == "!"
             args = m.group("args") or ""
             try:
@@ -331,9 +337,10 @@ def get_tree_count(tree, path):
     return len(tree.findall(path))
 
 
-def check_snapshot(snapshot_name, actual_tree, normalize_to_text):
+def check_snapshot(snapshot_name, active_revision, actual_tree, normalize_to_text):
     assert rust_test_path.endswith(".rs")
-    snapshot_path = "{}.{}.{}".format(rust_test_path[:-3], snapshot_name, "html")
+    revision_suffix = f".{active_revision}" if active_revision is not None else ""
+    snapshot_path = f"{rust_test_path[:-3]}.{snapshot_name}{revision_suffix}.html"
     try:
         with open(snapshot_path, "r") as snapshot_file:
             expected_str = snapshot_file.read().replace("{{channel}}", channel)
@@ -505,7 +512,7 @@ def check_files_in_folder(c, cache, folder, files):
 ERR_COUNT = 0
 
 
-def check_command(c, cache):
+def check_command(c, active_revision, cache):
     try:
         cerr = ""
         if c.cmd in ["has", "hasraw", "matches", "matchesraw"]:  # string test
@@ -569,7 +576,9 @@ def check_command(c, cache):
                 if len(subtrees) == 1:
                     [subtree] = subtrees
                     try:
-                        check_snapshot(snapshot_name, subtree, normalize_to_text)
+                        check_snapshot(
+                            snapshot_name, active_revision, subtree, normalize_to_text
+                        )
                         ret = True
                     except FailedCheck as err:
                         cerr = str(err)
@@ -610,11 +619,11 @@ def check_command(c, cache):
         print_err(c.lineno, c.context, str(err))
 
 
-def check(target, commands):
+def check(target, commands, active_revision):
     cache = CachedFiles(target)
     run_commands = 0
     for c in commands:
-        check_command(c, cache)
+        check_command(c, active_revision, cache)
         run_commands += 1
     if run_commands == 0 and os.environ.get("IS_RMAKE") is None:
         stderr(
@@ -625,19 +634,19 @@ def check(target, commands):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in [3, 4]:
-        stderr("Usage: {} <doc dir> <template> [--bless]".format(sys.argv[0]))
-        raise SystemExit(1)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("docdir")
+    parser.add_argument("testfile")
+    parser.add_argument("--bless", action="store_true")
+    parser.add_argument("--revision")
+    args = parser.parse_args()
 
-    rust_test_path = sys.argv[2]
-    if len(sys.argv) > 3 and sys.argv[3] == "--bless":
-        bless = True
-    else:
-        # We only support `--bless` at the end of the arguments.
-        # This assert is to prevent silent failures.
-        assert "--bless" not in sys.argv
-        bless = False
-    check(sys.argv[1], get_commands(rust_test_path))
+    rust_test_path = args.testfile
+    bless = args.bless
+
+    commands = get_commands(args.testfile, args.revision)
+    check(args.docdir, commands, args.revision)
+
     if ERR_COUNT:
         stderr("\nEncountered {} errors".format(ERR_COUNT))
         raise SystemExit(1)

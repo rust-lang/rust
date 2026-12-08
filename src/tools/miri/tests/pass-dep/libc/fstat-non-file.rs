@@ -1,5 +1,6 @@
 //@ignore-target: windows # libc bits exist, but we don't support them
 //@compile-flags: -Zmiri-disable-isolation
+//@run-native
 
 use std::mem::MaybeUninit;
 
@@ -73,7 +74,10 @@ fn test_fstat_pipe() {
         let mut buf = MaybeUninit::uninit();
         let stat = do_fstat(*fd, &mut buf);
         assert_eq!(stat.st_mode & libc::S_IFMT, libc::S_IFIFO, "pipe should have S_IFIFO mode");
-        assert_ne!(stat.st_mode & !libc::S_IFMT, 0, "pipe should have permissions");
+        if cfg!(miri) || !cfg!(target_os = "freebsd") {
+            // It has no permissions on FreeBSD, apparently.
+            assert_ne!(stat.st_mode & !libc::S_IFMT, 0, "pipe should have permissions");
+        }
         assert_eq!(stat.st_size, 0, "pipe should have size 0");
         assert_stat_fields_are_accessible(stat);
     }

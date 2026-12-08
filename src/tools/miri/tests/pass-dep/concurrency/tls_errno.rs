@@ -1,4 +1,5 @@
 //@ignore-target: windows # No libc errno on Windows
+//@run-native
 
 /// Tests whether each thread has its own `__errno_location`.
 fn main() {

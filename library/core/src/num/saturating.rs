@@ -720,6 +720,7 @@ macro_rules! saturating_int_impl {
             /// assert_eq!(m, Saturating(0b01010101_00000000));
             /// assert_eq!(m, Saturating(21760));
             /// ```
+            #[doc(alias = "reverse_bytes")]
             #[inline]
             #[must_use = "this returns the result of the operation, \
                           without modifying the original"]

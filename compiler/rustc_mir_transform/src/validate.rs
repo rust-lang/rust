@@ -52,7 +52,7 @@ impl<'tcx> crate::MirPass<'tcx> for Validator {
         } else {
             let body_ty = tcx.type_of(def_id).skip_binder();
             let body_abi = match body_ty.kind() {
-                ty::FnDef(..) => body_ty.fn_sig(tcx).abi(),
+                ty::FnDef(..) => body_ty.fn_sig_abi(tcx),
                 ty::Closure(..) => ExternAbi::RustCall,
                 ty::CoroutineClosure(..) => ExternAbi::RustCall,
                 ty::Coroutine(..) => ExternAbi::Rust,
@@ -197,7 +197,7 @@ impl<'a, 'tcx> CfgChecker<'a, 'tcx> {
                 continue;
             }
             let bb = get_post_contract_node(bb);
-            for s in bb_data.terminator().successors() {
+            for s in bb_data.terminator.successors() {
                 let s = get_post_contract_node(s);
                 if s == bb {
                     continue;
@@ -673,13 +673,16 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
         location: Location,
     ) {
         match elem {
-            ProjectionElem::Deref
-                if self.body.phase >= MirPhase::Runtime(RuntimePhase::Initial) =>
-            {
-                let base_ty = place_ref.ty(&self.body.local_decls, self.tcx).ty;
+            ProjectionElem::Deref => {
+                if self.body.phase >= MirPhase::Runtime(RuntimePhase::Initial) {
+                    let base_ty = place_ref.ty(&self.body.local_decls, self.tcx).ty;
 
-                if base_ty.is_box() {
-                    self.fail(location, format!("{base_ty} dereferenced after ElaborateBoxDerefs"))
+                    if base_ty.is_box() {
+                        self.fail(
+                            location,
+                            format!("{base_ty} dereferenced after ElaborateBoxDerefs"),
+                        )
+                    }
                 }
             }
             ProjectionElem::Field(f, ty) => {
@@ -879,13 +882,15 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                     self.fail(location, "backwards subslice {from}..{to}");
                 }
             }
-            ProjectionElem::OpaqueCast(ty)
-                if self.body.phase >= MirPhase::Runtime(RuntimePhase::Initial) =>
-            {
-                self.fail(
-                    location,
-                    format!("explicit opaque type cast to `{ty}` after `PostAnalysisNormalize`"),
-                )
+            ProjectionElem::OpaqueCast(ty) => {
+                if self.body.phase >= MirPhase::Runtime(RuntimePhase::Initial) {
+                    self.fail(
+                        location,
+                        format!(
+                            "explicit opaque type cast to `{ty}` after `PostAnalysisNormalize`"
+                        ),
+                    )
+                }
             }
             ProjectionElem::UnwrapUnsafeBinder(unwrapped_ty) => {
                 let binder_ty = place_ref.ty(&self.body.local_decls, self.tcx);
@@ -906,7 +911,9 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                     );
                 }
             }
-            _ => {}
+            ProjectionElem::Downcast(..)
+            | ProjectionElem::PhantomDeref
+            | ProjectionElem::Wrap(_) => {}
         }
         self.super_projection_elem(place_ref, elem, context, location);
     }
@@ -1607,7 +1614,7 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                     ty::Uint(uint) => uint.normalize(target_width).bit_width().unwrap(),
                     ty::Int(int) => int.normalize(target_width).bit_width().unwrap(),
                     ty::Char => 32,
-                    ty::Bool => 1,
+                    ty::Bool => 8,
                     other => bug!("unhandled type: {:?}", other),
                 });
 

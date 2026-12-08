@@ -1,6 +1,6 @@
 use rustc_attr_ir::{RustcMirKind, find_attr};
 use rustc_middle::mir::{self, Body, Local, Location};
-use rustc_middle::ty::{self, Ty, TyCtxt};
+use rustc_middle::ty::{self, Intrinsic, Ty, TyCtxt};
 use rustc_span::{Span, sym};
 use tracing::{debug, info};
 
@@ -70,7 +70,7 @@ where
     debug!("sanity_check_via_rustc_peek def_id: {:?}", def_id);
 
     let peek_calls = cursor.body().basic_blocks.iter_enumerated().filter_map(|(bb, block_data)| {
-        PeekCall::from_terminator(tcx, block_data.terminator()).map(|call| (bb, block_data, call))
+        PeekCall::from_terminator(tcx, &block_data.terminator).map(|call| (bb, block_data, call))
     });
 
     for (bb, block_data, call) in peek_calls {
@@ -164,7 +164,7 @@ impl PeekCall {
         {
             let fn_args = fn_args.no_bound_vars().unwrap();
 
-            if tcx.intrinsic(def_id)?.name != sym::rustc_peek {
+            if tcx.intrinsic(def_id)?.name != Intrinsic::Rustc(sym::rustc_peek) {
                 return None;
             }
 

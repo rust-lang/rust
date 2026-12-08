@@ -60,7 +60,7 @@ fn do_check_simd_vector_abi<'tcx>(
 ) {
     let codegen_attrs = tcx.codegen_fn_attrs(def_id);
     let have_feature = |feat: Symbol| {
-        let target_feats = tcx.sess.internal_target_features.contains(&feat);
+        let target_feats = tcx.sess.rust_target_features.contains(&feat);
         let fn_feats = codegen_attrs.target_features.iter().any(|x| x.name == feat);
         target_feats || fn_feats
     };
@@ -170,8 +170,8 @@ fn do_check_unsized_params<'tcx>(
 /// - the signature requires target features that are not enabled
 fn check_instance_abi<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) {
     let typing_env = ty::TypingEnv::fully_monomorphized();
-    let ty = instance.ty(tcx, typing_env);
-    if ty.is_fn() && ty.fn_sig(tcx).abi() == ExternAbi::LlvmIntrinsic {
+    let ty_no_binder = tcx.type_of(instance.def.def_id()).skip_binder();
+    if ty_no_binder.is_fn() && ty_no_binder.fn_sig_abi(tcx) == ExternAbi::LlvmIntrinsic {
         // We disable all checks for the llvm-intrinsic ABI to allow linking to arbitrary
         // LLVM intrinsics
         return;
@@ -213,7 +213,7 @@ fn check_call_site_abi<'tcx>(
     caller: Instance<'tcx>,
     loc: impl Fn() -> (Span, HirId) + Copy,
 ) {
-    let extern_abi = callee.fn_sig(tcx).abi();
+    let extern_abi = callee.fn_sig_abi(tcx);
     if extern_abi.is_rustic_abi() {
         // We directly handle the soundness of Rust ABIs -- so let's skip the majority of
         // call sites to avoid a perf regression.
@@ -328,7 +328,7 @@ fn check_call_site_abi<'tcx>(
 fn check_callees_abi<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>, body: &mir::Body<'tcx>) {
     // Check all function call terminators.
     for (bb, _data) in traversal::mono_reachable(body, tcx, instance) {
-        let terminator = body.basic_blocks[bb].terminator();
+        let terminator = &body.basic_blocks[bb].terminator;
         match terminator.kind {
             mir::TerminatorKind::Call { ref func, ref fn_span, .. }
             | mir::TerminatorKind::TailCall { ref func, ref fn_span, .. } => {

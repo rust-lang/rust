@@ -11,6 +11,31 @@ use rustc_span::{DUMMY_SP, Ident, Span, Symbol};
 use crate::check_attr::ProcMacroKind;
 
 #[derive(Diagnostic)]
+pub(crate) enum CBufferLengthParameter<'tcx> {
+    #[diag("invalid parameter `{$name}` in `lint::c_buffer_length`")]
+    Missing {
+        #[primary_span]
+        span: Span,
+        #[label("the name must refer to a parameter of this function")]
+        fn_span: Span,
+        name: Symbol,
+    },
+    #[diag("invalid parameter `{$name}` in `lint::c_buffer_length`")]
+    #[help("{$reason}")]
+    WrongType {
+        #[primary_span]
+        span: Span,
+        #[context]
+        fn_span: Span,
+        #[label("this parameter has type `{$ty}`")]
+        param_span: Span,
+        name: Symbol,
+        ty: Ty<'tcx>,
+        reason: &'static str,
+    },
+}
+
+#[derive(Diagnostic)]
 #[diag("`{$no_mangle_attr}` attribute may not be used in combination with `{$export_name_attr}`")]
 pub(crate) struct MixedExportNameAndNoMangle {
     #[label("`{$no_mangle_attr}` is ignored")]
@@ -103,10 +128,6 @@ pub(crate) struct ReprConflicting {
     #[primary_span]
     pub hint_spans: Vec<Span>,
 }
-
-#[derive(Diagnostic)]
-#[diag("conflicting representation hints", code = E0566)]
-pub(crate) struct ReprConflictingLint;
 
 #[derive(Diagnostic)]
 #[diag("couldn't read {$file}: {$error}")]
@@ -888,26 +909,6 @@ pub(crate) struct OnTypeErrorMalformedFormatLiterals {
 )]
 pub(crate) struct OnTypeErrorNotExactlyOneGeneric {
     pub count: usize,
-}
-
-#[derive(Diagnostic)]
-#[diag("extern mutable statics are incompatible with the `linkage` attribute")]
-#[note(
-    "the `linkage` attribute on extern statics generates a symbol that contains the address of \
-    another static. Making the extern static mutable would allow changing the address, rather \
-    than the static the address is pointing to"
-)]
-pub(crate) struct StaticMutLinkage {
-    #[primary_span]
-    pub span: Span,
-}
-
-#[derive(Diagnostic)]
-#[diag("`const fn` are incompatible with the `linkage` attribute")]
-#[note("`const fn` may be called at compile time, which happens before linking")]
-pub(crate) struct ConstFnLinkage {
-    #[primary_span]
-    pub span: Span,
 }
 
 #[derive(Diagnostic)]

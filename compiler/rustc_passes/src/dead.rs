@@ -13,9 +13,10 @@ use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_errors::{ErrorGuaranteed, MultiSpan};
 use rustc_hir::def::{CtorOf, DefKind, Res};
-use rustc_hir::def_id::{DefId, LocalDefId, LocalDefIdMap, LocalModId};
+use rustc_hir::def_id::{DefId, DefIdSet, LocalDefId, LocalDefIdMap, LocalModId};
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{self as hir, ForeignItemId, ItemId, Node, PatKind, QPath};
+use rustc_index::IndexVec;
 use rustc_lint_defs::builtin::{DEAD_CODE, DEAD_CODE_PUB_IN_BINARY};
 use rustc_lint_defs::{self as lint, Lint, StableLintExpectationId};
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
@@ -72,10 +73,10 @@ fn should_explore(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
 
 /// Determine if a work from the worklist is coming from a `#[allow]`
 /// or a `#[expect]` of `dead_code`
-#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
+#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
 enum ComesFromAllowExpect {
-    Yes,
-    No,
+    Yes = 1,
+    No = 2,
 }
 
 /// Carries both the propagated `allow/expect` context and the current item's
@@ -117,13 +118,6 @@ struct WorkItem {
 enum ImplItemCheckResult {
     Live(ComesFromAllowExpect),
     Dead { require: LocalDefId },
-}
-
-#[derive(Eq, Hash, PartialEq, Debug)]
-struct ScannedItem {
-    id: LocalDefId,
-    propagated: ComesFromAllowExpect,
-    trivial_usage_site: Option<LocalDefId>,
 }
 
 #[derive(Default, Clone)]
@@ -173,7 +167,8 @@ struct MarkSymbolVisitor<'tcx> {
     worklist: Vec<WorkItem>,
     tcx: TyCtxt<'tcx>,
     maybe_typeck_results: Option<&'tcx ty::TypeckResults<'tcx>>,
-    scanned: FxHashSet<ScannedItem>,
+    scanned: IndexVec<LocalDefId, Option<ComesFromAllowExpect>>,
+    scanned_by_trivial_site: FxHashMap<(LocalDefId, LocalDefId), Option<ComesFromAllowExpect>>,
     live_symbols: LiveSymbols,
     repr_unconditionally_treats_fields_as_live: bool,
     repr_has_repr_simd_or_scalable: bool,
@@ -285,7 +280,7 @@ impl<'tcx> MarkSymbolVisitor<'tcx> {
 
     fn handle_field_access(&mut self, lhs: &hir::Expr<'_>, hir_id: hir::HirId) {
         match self.typeck_results().expr_ty_adjusted(lhs).kind() {
-            ty::Adt(def, _) => {
+            ty::Adt(def, _) | ty::View(def, _, _) => {
                 let index = self.typeck_results().field_index(hir_id);
                 self.insert_def_id(def.non_enum_variant().fields[index].did);
             }
@@ -432,6 +427,27 @@ impl<'tcx> MarkSymbolVisitor<'tcx> {
         }
     }
 
+    fn handle_raw_handle(&mut self, expr: &'tcx hir::Expr<'tcx>, pe: &'tcx hir::PlaceExpr<'tcx>) {
+        let typeck_results = self.typeck_results();
+        if let QPath::TypeRelative(..) = pe.path {
+            let res = typeck_results.qpath_res(&pe.path, expr.hir_id);
+            self.handle_res(res);
+        }
+        let data = typeck_results
+            .raw_handle_data()
+            .get(expr.hir_id)
+            .expect("no raw_handle_data for raw_handle");
+        for &ty::RawHandleField { adjusted_base_ty, field_idx, .. } in &data.fields {
+            match adjusted_base_ty.kind() {
+                ty::Adt(def, _) => {
+                    self.insert_def_id(def.non_enum_variant().fields[field_idx].did);
+                }
+                ty::Tuple(..) | ty::Error(_) => {}
+                kind => span_bug!(expr.span, "named field access on non-ADT: {kind:?}"),
+            }
+        }
+    }
+
     fn mark_live_symbols(&mut self) -> <MarkSymbolVisitor<'tcx> as Visitor<'tcx>>::Result {
         while let Some(work) = self.worklist.pop() {
             let WorkItem { mut id, propagated, own, propagated_trivial_usage_site } = work;
@@ -473,11 +489,8 @@ impl<'tcx> MarkSymbolVisitor<'tcx> {
                 }
             }
 
-            if self.should_skip_scanning_id(
-                id,
-                propagated,
-                self.trivial_usage_sites.last().copied(),
-            ) {
+            if self.check_and_mark_scanned(id, propagated, self.trivial_usage_sites.last().copied())
+            {
                 continue;
             }
 
@@ -493,36 +506,34 @@ impl<'tcx> MarkSymbolVisitor<'tcx> {
         ControlFlow::Continue(())
     }
 
-    fn should_skip_scanning_id(
+    /// Given an item and the current allow/expect state and
+    /// trivial usage site, check whether we have already
+    /// scanned this item.
+    fn check_and_mark_scanned(
         &mut self,
         id: LocalDefId,
         propagated: ComesFromAllowExpect,
         trivial_usage_site: Option<LocalDefId>,
     ) -> bool {
-        // If the item was previously scanned from a normal live seed,
-        // we don't need to scan it again.
-        if self.scanned.contains(&ScannedItem {
-            id,
-            propagated: ComesFromAllowExpect::No,
-            trivial_usage_site: None,
-        }) {
+        // If the item was previously scanned from a live seed,
+        // we don't need to scan it again. Note that we do this check here
+        // explicitly for performance, since this is a common case.
+        if self.scanned[id] == Some(ComesFromAllowExpect::No) {
             return true;
         }
-        // If the item was scanned from the same allow/expect context and the same
-        // trivial usage site, we don't need to scan it again
-        if !self.scanned.insert(ScannedItem { id, propagated, trivial_usage_site }) {
+
+        let recorded = match trivial_usage_site {
+            Some(site) => self.scanned_by_trivial_site.entry((site, id)).or_default(),
+            None => &mut self.scanned[id],
+        };
+
+        // This is written as `map_or` to circumvent
+        // https://github.com/rust-lang/rust/issues/49892 for perf
+        if recorded.map_or(0, |previous| previous as u8) >= propagated as u8 {
             return true;
         }
-        // If the item is not coming from an `#[allow]` or `#[expect]`,
-        // we also mark it as scanned with `ComesFromAllowExpect::Yes`
-        // to avoid re-scanning it in the future.
-        if propagated == ComesFromAllowExpect::No {
-            self.scanned.insert(ScannedItem {
-                id,
-                propagated: ComesFromAllowExpect::Yes,
-                trivial_usage_site,
-            });
-        }
+
+        *recorded = Some(propagated);
         false
     }
 
@@ -845,6 +856,9 @@ impl<'tcx> Visitor<'tcx> for MarkSymbolVisitor<'tcx> {
             hir::ExprKind::OffsetOf(..) => {
                 self.handle_offset_of(expr);
             }
+            hir::ExprKind::RawHandle(pe) => {
+                self.handle_raw_handle(expr, pe);
+            }
             hir::ExprKind::Assign(ref lhs, ..) => {
                 self.handle_assign(lhs);
                 self.check_for_self_assign(expr);
@@ -860,7 +874,15 @@ impl<'tcx> Visitor<'tcx> for MarkSymbolVisitor<'tcx> {
         // necessary for the pattern to match. Those construction sites
         // can't be reached unless the variant is constructed elsewhere.
         let len = self.ignore_variant_stack.len();
-        self.ignore_variant_stack.extend(arm.pat.necessary_variants());
+        let mut seen_variants = DefIdSet::default();
+        arm.pat.each_necessary_variant(|qpath, hir_id| {
+            if let Res::Def(DefKind::Variant | DefKind::Ctor(CtorOf::Variant, ..), id) =
+                self.typeck_results().qpath_res(qpath, hir_id)
+                && seen_variants.insert(id)
+            {
+                self.ignore_variant_stack.push(id);
+            }
+        });
         let result = intravisit::walk_arm(self, arm);
         self.ignore_variant_stack.truncate(len);
 
@@ -940,7 +962,7 @@ impl<'tcx> Visitor<'tcx> for MarkSymbolVisitor<'tcx> {
             && let Some(args) = segment.args
         {
             for constraint in args.constraints {
-                if let Some(local_def_id) = self
+                if let Some(def_id) = self
                     .tcx
                     .associated_items(trait_def_id)
                     .find_by_ident_and_kind(
@@ -949,14 +971,9 @@ impl<'tcx> Visitor<'tcx> for MarkSymbolVisitor<'tcx> {
                         AssocTag::Const,
                         trait_def_id,
                     )
-                    .and_then(|item| item.def_id.as_local())
+                    .map(|item| item.def_id)
                 {
-                    self.worklist.push(WorkItem {
-                        id: local_def_id,
-                        propagated: ComesFromAllowExpect::No,
-                        own: ComesFromAllowExpect::No,
-                        propagated_trivial_usage_site: self.trivial_usage_sites.last().copied(),
-                    });
+                    self.check_def_id(def_id);
                 }
             }
         }
@@ -1019,62 +1036,7 @@ fn maybe_record_as_seed<'tcx>(
     push_into_worklist: &mut impl FnMut(WorkItem),
     unsolved_items: &mut Vec<LocalDefId>,
 ) {
-    let allow_dead_code = has_allow_dead_code_or_lang_attr(tcx, owner_id.def_id);
-    if let Some(comes_from_allow) = allow_dead_code {
-        push_into_worklist(WorkItem {
-            id: owner_id.def_id,
-            propagated: comes_from_allow,
-            own: comes_from_allow,
-            propagated_trivial_usage_site: None,
-        });
-    }
-
     match tcx.def_kind(owner_id) {
-        DefKind::Enum => {
-            if let Some(comes_from_allow) = allow_dead_code {
-                let adt = tcx.adt_def(owner_id);
-                for variant in adt.variants().iter() {
-                    push_into_worklist(WorkItem {
-                        id: variant.def_id.expect_local(),
-                        propagated: comes_from_allow,
-                        own: comes_from_allow,
-                        propagated_trivial_usage_site: None,
-                    });
-                }
-            }
-        }
-        DefKind::AssocFn | DefKind::AssocConst | DefKind::AssocTy => {
-            // As with free constants named `_`, associated constants named `_` are always live.
-            if let hir::Node::ImplItem(impl_item) = tcx.hir_node_by_def_id(owner_id.def_id)
-                && impl_item.is_anon_const()
-            {
-                push_into_worklist(WorkItem {
-                    id: owner_id.def_id,
-                    propagated: ComesFromAllowExpect::No,
-                    own: ComesFromAllowExpect::No,
-                    propagated_trivial_usage_site: None,
-                });
-            }
-
-            if allow_dead_code.is_none() {
-                let parent = tcx.local_parent(owner_id.def_id);
-                match tcx.def_kind(parent) {
-                    DefKind::Impl { of_trait: false } | DefKind::Trait => {}
-                    DefKind::Impl { of_trait: true } => {
-                        // We only care about associated items of traits,
-                        // because they cannot be visited directly,
-                        // so we later mark them as live if their corresponding traits
-                        // or trait items and self types are both live,
-                        // but inherent associated items can be visited and marked directly.
-                        unsolved_items.push(owner_id.def_id);
-                    }
-                    _ => bug!(),
-                }
-            }
-        }
-        DefKind::Impl { of_trait: true } if allow_dead_code.is_none() => {
-            unsolved_items.push(owner_id.def_id);
-        }
         DefKind::GlobalAsm => {
             // global_asm! is always live.
             push_into_worklist(WorkItem {
@@ -1084,18 +1046,58 @@ fn maybe_record_as_seed<'tcx>(
                 propagated_trivial_usage_site: None,
             });
         }
-        DefKind::Const => {
-            if tcx.item_name(owner_id.def_id) == kw::Underscore {
-                // `const _` is always live, as that syntax only exists for the side effects
-                // of type checking and evaluating the constant expression, and marking them
-                // as dead code would defeat that purpose.
-                push_into_worklist(WorkItem {
-                    id: owner_id.def_id,
-                    propagated: ComesFromAllowExpect::No,
-                    own: ComesFromAllowExpect::No,
-                    propagated_trivial_usage_site: None,
-                });
+        DefKind::Const if tcx.item_name(owner_id.def_id) == kw::Underscore => {
+            // `const _` is always live, as that syntax only exists for the side effects
+            // of type checking and evaluating the constant expression, and marking them
+            // as dead code would defeat that purpose.
+            push_into_worklist(WorkItem {
+                id: owner_id.def_id,
+                propagated: ComesFromAllowExpect::No,
+                own: ComesFromAllowExpect::No,
+                propagated_trivial_usage_site: None,
+            });
+        }
+        DefKind::AssocFn | DefKind::AssocConst | DefKind::AssocTy
+            if let hir::Node::ImplItem(impl_item) = tcx.hir_node_by_def_id(owner_id.def_id)
+                && impl_item.is_anon_const() =>
+        {
+            // As with free constants named `_`, associated constants named `_` are always live.
+            push_into_worklist(WorkItem {
+                id: owner_id.def_id,
+                propagated: ComesFromAllowExpect::No,
+                own: ComesFromAllowExpect::No,
+                propagated_trivial_usage_site: None,
+            });
+        }
+
+        _ if let Some(comes_from_allow) =
+            has_allow_dead_code_or_lang_attr(tcx, owner_id.def_id) =>
+        {
+            push_into_worklist(WorkItem {
+                id: owner_id.def_id,
+                propagated: comes_from_allow,
+                own: comes_from_allow,
+                propagated_trivial_usage_site: None,
+            });
+        }
+
+        DefKind::AssocFn | DefKind::AssocConst | DefKind::AssocTy => {
+            let parent = tcx.local_parent(owner_id.def_id);
+            match tcx.def_kind(parent) {
+                DefKind::Impl { of_trait: false } | DefKind::Trait => {}
+                DefKind::Impl { of_trait: true } => {
+                    // We only care about associated items of traits,
+                    // because they cannot be visited directly,
+                    // so we later mark them as live if their corresponding traits
+                    // or trait items and self types are both live,
+                    // but inherent associated items can be visited and marked directly.
+                    unsolved_items.push(owner_id.def_id);
+                }
+                _ => bug!(),
             }
+        }
+        DefKind::Impl { of_trait: true } => {
+            unsolved_items.push(owner_id.def_id);
         }
         _ => {}
     }
@@ -1173,11 +1175,14 @@ fn live_symbols_and_trivial_usage_sites(
     (): (),
 ) -> Result<DeadCodeLivenessSummary, ErrorGuaranteed> {
     let SeedWorklists { worklist, deferred_seeds, unsolved_items } = create_and_seed_worklist(tcx);
+    // Pre-allocate one entry for each `LocalDefId`.
+    let scanned = IndexVec::from_elem_n(None, tcx.definitions().num_definitions());
     let mut symbol_visitor = MarkSymbolVisitor {
         worklist,
         tcx,
         maybe_typeck_results: None,
-        scanned: Default::default(),
+        scanned,
+        scanned_by_trivial_site: FxHashMap::default(),
         live_symbols: Default::default(),
         repr_unconditionally_treats_fields_as_live: false,
         repr_has_repr_simd_or_scalable: false,

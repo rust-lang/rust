@@ -297,7 +297,7 @@ impl<T: ?Sized> From<BoxRaw<T>> for NonNull<T> {
 
 /// A pointer type that uniquely owns a heap allocation of type `T`.
 ///
-/// See the [module-level documentation](../../std/boxed/index.html) for more.
+/// See the [module-level documentation](self) for more.
 #[lang = "owned_box"]
 #[fundamental]
 #[stable(feature = "rust1", since = "1.0.0")]
@@ -715,16 +715,6 @@ impl<T, A: Allocator> Box<T, A> {
         A: StaticAllocator,
     {
         Self::into_pin(Self::new_in(x, alloc))
-    }
-
-    /// Converts a `Box<T>` into a `Box<[T]>`
-    ///
-    /// This conversion does not allocate on the heap and happens in place.
-    #[unstable(feature = "box_into_boxed_slice", issue = "71582")]
-    pub fn into_boxed_slice(boxed: Self) -> Box<[T], A> {
-        let (raw, alloc) = Box::into_raw_with_allocator(boxed);
-        // SAFETY: A pointer to T is also a valid pointer to [T; 1].
-        unsafe { Box::from_raw_in(raw as *mut [T; 1], alloc) }
     }
 
     /// Consumes the `Box`, returning the wrapped value.
@@ -2693,6 +2683,10 @@ unsafe impl<T: ?Sized + Allocator, A: Allocator> Allocator for Box<T, A> {
         unsafe { (**self).shrink(ptr, old_layout, new_layout) }
     }
 }
+
+#[unstable(feature = "allocator_ext", issue = "163177", implied_by = "allocator_api")]
+#[unstable_feature_bound(allocator_ext)]
+unsafe impl<T: ?Sized + StaticAllocator, A: Allocator> StaticAllocator for Box<T, A> {}
 
 /// This trait impl is unstable and only usable on nightly with `feature(allocator_ext)`.
 #[unstable(feature = "allocator_ext", issue = "163177", implied_by = "allocator_api")]

@@ -1,0 +1,15 @@
+error[E0275]: overflow evaluating the requirement `one::{opaque#0} == (fn() -> impl Handler {one},)`
+  --> $DIR/failed-to-resolve-instance-ice-123145.rs:18:13
+   |
+LL | fn one() -> impl Handler {
+   |             ^^^^^^^^^^^^
+
+error[E0275]: overflow evaluating the requirement `one::{opaque#0} == _`
+  --> $DIR/failed-to-resolve-instance-ice-123145.rs:20:6
+   |
+LL |     (one,)
+   |      ^^^
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0275`.

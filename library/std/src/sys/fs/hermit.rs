@@ -11,7 +11,7 @@ use crate::os::hermit::io::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, Raw
 use crate::path::{Path, PathBuf};
 use crate::sync::Arc;
 use crate::sys::fd::FileDesc;
-pub use crate::sys::fs::common::{Dir, ExtraHomeDirs, ExtraMediaDirs, copy, exists};
+pub use crate::sys::fs::common::{Dir, ExtraHomeDirs, ExtraMediaDirs, copy};
 use crate::sys::helpers::run_path_with_cstr;
 use crate::sys::io::DEFAULT_BUF_SIZE;
 use crate::sys::time::SystemTime;
@@ -121,6 +121,7 @@ pub struct OpenOptions {
     truncate: bool,
     create: bool,
     create_new: bool,
+    pub(super) nofollow: bool,
     // system-specific
     mode: i32,
 }
@@ -301,9 +302,7 @@ impl DirEntry {
     }
 
     pub fn metadata(&self) -> io::Result<FileAttr> {
-        let mut path = self.path();
-        path.set_file_name(self.file_name_os_str());
-        lstat(&path)
+        run_path_with_cstr(&self.path(), &lstat)
     }
 
     pub fn file_type(&self) -> io::Result<FileType> {
@@ -330,6 +329,7 @@ impl OpenOptions {
             truncate: false,
             create: false,
             create_new: false,
+            nofollow: false,
             // system-specific
             mode: 0o777,
         }
@@ -352,6 +352,9 @@ impl OpenOptions {
     }
     pub fn create_new(&mut self, create_new: bool) {
         self.create_new = create_new;
+    }
+    pub fn nofollow(&mut self, nofollow: bool) {
+        self.nofollow = nofollow;
     }
 
     fn get_access_mode(&self) -> io::Result<i32> {
@@ -398,6 +401,19 @@ impl File {
     }
 
     pub fn open_c(path: &CStr, opts: &OpenOptions) -> io::Result<File> {
+        if opts.nofollow {
+            // No O_NOFOLLOW on hermit, so we have to do a racy check manually.
+            let mut stat_val: stat_struct = unsafe { mem::zeroed() };
+            cvt(unsafe { hermit_abi::lstat(path.as_ptr(), &mut stat_val) })?;
+            let attr = FileAttr { stat_val };
+            if attr.file_type().is_symlink() {
+                return Err(io::const_error!(
+                    ErrorKind::FilesystemLoop,
+                    "opening a symlink in nofollow mode"
+                ));
+            }
+        }
+
         let mut flags = opts.get_access_mode()?;
         flags = flags | opts.get_creation_mode()?;
 
@@ -594,70 +610,74 @@ pub fn readdir(path: &Path) -> io::Result<ReadDir> {
     Ok(ReadDir { inner, fd, buf })
 }
 
-pub fn unlink(path: &Path) -> io::Result<()> {
-    run_path_with_cstr(path, &|path| cvt(unsafe { hermit_abi::unlink(path.as_ptr()) }).map(|_| ()))
+pub fn unlink(path: &CStr) -> io::Result<()> {
+    cvt(unsafe { hermit_abi::unlink(path.as_ptr()) }).map(|_| ())
 }
 
-pub fn rename(_old: &Path, _new: &Path) -> io::Result<()> {
+pub fn rename(_old: &CStr, _new: &CStr) -> io::Result<()> {
     unsupported()
 }
 
-pub fn rename_noreplace(_old: &Path, _new: &Path) -> io::Result<()> {
+pub fn rename_noreplace(_old: &CStr, _new: &CStr) -> io::Result<()> {
     unsupported()
 }
 
-pub fn set_perm(_p: &Path, _perm: FilePermissions) -> io::Result<()> {
+pub fn set_perm(_p: &CStr, _perm: FilePermissions) -> io::Result<()> {
     unsupported()
 }
 
-pub fn set_perm_nofollow(_p: &Path, _perm: FilePermissions) -> io::Result<()> {
+pub fn set_perm_nofollow(_p: &CStr, _perm: FilePermissions) -> io::Result<()> {
     unsupported()
 }
 
-pub fn set_times(_p: &Path, _times: FileTimes) -> io::Result<()> {
+pub fn set_times(_p: &CStr, _times: FileTimes) -> io::Result<()> {
     unsupported()
 }
 
-pub fn set_times_nofollow(_p: &Path, _times: FileTimes) -> io::Result<()> {
+pub fn set_times_nofollow(_p: &CStr, _times: FileTimes) -> io::Result<()> {
     unsupported()
 }
 
-pub fn rmdir(path: &Path) -> io::Result<()> {
-    run_path_with_cstr(path, &|path| cvt(unsafe { hermit_abi::rmdir(path.as_ptr()) }).map(|_| ()))
+pub fn rmdir(path: &CStr) -> io::Result<()> {
+    cvt(unsafe { hermit_abi::rmdir(path.as_ptr()) }).map(|_| ())
+}
+
+pub fn exists(path: &CStr) -> io::Result<bool> {
+    match stat(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 pub fn remove_dir_all(_path: &Path) -> io::Result<()> {
     unsupported()
 }
 
-pub fn readlink(_p: &Path) -> io::Result<PathBuf> {
+pub fn readlink(_p: &CStr) -> io::Result<PathBuf> {
     unsupported()
 }
 
-pub fn symlink(_original: &Path, _link: &Path) -> io::Result<()> {
+pub fn symlink(_original: &CStr, _link: &CStr) -> io::Result<()> {
     unsupported()
 }
 
-pub fn link(_original: &Path, _link: &Path) -> io::Result<()> {
+pub fn link(_original: &CStr, _link: &CStr) -> io::Result<()> {
     unsupported()
 }
 
-pub fn stat(path: &Path) -> io::Result<FileAttr> {
-    run_path_with_cstr(path, &|path| {
-        let mut stat_val: stat_struct = unsafe { mem::zeroed() };
-        cvt(unsafe { hermit_abi::stat(path.as_ptr(), &mut stat_val) })?;
-        Ok(FileAttr::from_stat(stat_val))
-    })
+pub fn stat(path: &CStr) -> io::Result<FileAttr> {
+    let mut stat_val: stat_struct = unsafe { mem::zeroed() };
+    cvt(unsafe { hermit_abi::stat(path.as_ptr(), &mut stat_val) })?;
+    Ok(FileAttr::from_stat(stat_val))
 }
 
-pub fn lstat(path: &Path) -> io::Result<FileAttr> {
-    run_path_with_cstr(path, &|path| {
-        let mut stat_val: stat_struct = unsafe { mem::zeroed() };
-        cvt(unsafe { hermit_abi::lstat(path.as_ptr(), &mut stat_val) })?;
-        Ok(FileAttr::from_stat(stat_val))
-    })
+pub fn lstat(path: &CStr) -> io::Result<FileAttr> {
+    let mut stat_val: stat_struct = unsafe { mem::zeroed() };
+    cvt(unsafe { hermit_abi::lstat(path.as_ptr(), &mut stat_val) })?;
+    Ok(FileAttr::from_stat(stat_val))
 }
 
-pub fn canonicalize(_p: &Path) -> io::Result<PathBuf> {
+pub fn canonicalize(_p: &CStr) -> io::Result<PathBuf> {
     unsupported()
 }

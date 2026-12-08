@@ -343,6 +343,20 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let lhs_ty_str = self.tcx.short_string(lhs_ty, &mut path);
         let rhs_ty_str = self.tcx.short_string(rhs_ty, &mut path);
 
+        let is_compatible_after_call = |lhs_ty, rhs_ty| {
+            let op_ok = self
+                .lookup_op_method(
+                    (lhs_expr, lhs_ty),
+                    Some((rhs_expr, rhs_ty)),
+                    lang_item_for_binop(self.tcx, op),
+                    op.span(),
+                    expected,
+                )
+                .is_ok();
+
+            op_ok || self.can_eq(self.param_env, lhs_ty, rhs_ty)
+        };
+
         let (mut err, output_def_id) = match op {
             // Try and detect when `+=` was incorrectly
             // used instead of `==` in a let-chain
@@ -383,6 +397,15 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             Op::BinOp(bin_op) => {
                 use hir::BinOpKind;
                 let message = match bin_op.node {
+                    BinOpKind::Add if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot add `{rhs_ty_str}`")
+                    }
+                    BinOpKind::Sub if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot subtract `{rhs_ty_str}`")
+                    }
+                    BinOpKind::Mul if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot multiply `{lhs_ty_str}`")
+                    }
                     BinOpKind::Add => {
                         format!("cannot add `{rhs_ty_str}` to `{lhs_ty_str}`")
                     }
@@ -395,6 +418,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     BinOpKind::Div => {
                         format!("cannot divide `{lhs_ty_str}` by `{rhs_ty_str}`")
                     }
+                    BinOpKind::Eq | BinOpKind::Ne if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot compare `{lhs_ty_str}`")
+                    }
+                    BinOpKind::Eq | BinOpKind::Ne => {
+                        format!("cannot compare `{lhs_ty_str}` to `{rhs_ty_str}`")
+                    }
                     BinOpKind::Rem => format!(
                         "cannot calculate the remainder of `{lhs_ty_str}` divided by `{rhs_ty_str}`"
                     ),
@@ -406,8 +435,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         "no implementation for `{lhs_ty_str} {} {rhs_ty_str}`",
                         bin_op.node.as_str()
                     ),
-                    _ => format!(
+                    _ if lhs_ty_str == rhs_ty_str => format!(
                         "binary operation `{}` cannot be applied to type `{lhs_ty_str}`",
+                        bin_op.node.as_str()
+                    ),
+                    _ => format!(
+                        "no implementation for `{lhs_ty_str} {} {rhs_ty_str}`",
                         bin_op.node.as_str()
                     ),
                 };
@@ -439,6 +472,20 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 );
                 let suggest_derive = self.can_eq(self.param_env, lhs_ty, rhs_ty);
                 self.note_unmet_impls_on_type(&mut err, &errors, suggest_derive);
+
+                // The other case, where RHS had a shadowed method call earlier in the chain
+                // produces an E0277 instead, so adding a second call to
+                // `find_shadowed_method_and_provide_diagnostic_context` would be dead code.
+                self.find_shadowed_method_and_provide_diagnostic_context(
+                    &mut err,
+                    lhs_ty,
+                    lhs_expr,
+                    |ty| {
+                        self.autoderef(lhs_expr.span, ty)
+                            .silence_errors()
+                            .any(|(ty, _)| is_compatible_after_call(ty, rhs_ty))
+                    },
+                );
                 (err, output_def_id)
             }
         };
@@ -453,20 +500,6 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         if maybe_missing_semi && self.is_lhs_of_assign_stmt(expr) {
             err.downgrade_to_delayed_bug();
         }
-
-        let is_compatible_after_call = |lhs_ty, rhs_ty| {
-            let op_ok = self
-                .lookup_op_method(
-                    (lhs_expr, lhs_ty),
-                    Some((rhs_expr, rhs_ty)),
-                    lang_item_for_binop(self.tcx, op),
-                    op.span(),
-                    expected,
-                )
-                .is_ok();
-
-            op_ok || self.can_eq(self.param_env, lhs_ty, rhs_ty)
-        };
 
         // We should suggest `a + b` => `*a + b` if `a` is copy, and suggest
         // `a += b` => `*a += b` if a is a mut ref.
@@ -1010,7 +1043,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     }
 
                     let sp = self.tcx.sess.source_map().start_point(ex.span).with_parent(None);
-                    if let Some(sp) = self
+                    if let Some((sp, op)) = self
                         .tcx
                         .sess
                         .psess
@@ -1021,7 +1054,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         // If the previous expression was a block expression, suggest parentheses
                         // (turning this into a binary subtraction operation instead.)
                         // for example, `{2} - 2` -> `({2}) - 2` (see src\test\ui\parser\expr-as-stmt.rs)
-                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp));
+                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(
+                            *sp,
+                            op.article(),
+                            op.name(),
+                        ));
                     } else {
                         match actual.kind() {
                             ty::Uint(_) if op == hir::UnOp::Neg => {
@@ -1196,8 +1233,8 @@ fn lang_item_for_binop(tcx: TyCtxt<'_>, op: Op) -> (Symbol, Option<DefId>) {
             BinOpKind::Le => (sym::le, lang.partial_ord_trait()),
             BinOpKind::Ge => (sym::ge, lang.partial_ord_trait()),
             BinOpKind::Gt => (sym::gt, lang.partial_ord_trait()),
-            BinOpKind::Eq => (sym::eq, lang.eq_trait()),
-            BinOpKind::Ne => (sym::ne, lang.eq_trait()),
+            BinOpKind::Eq => (sym::eq, lang.partial_eq_trait()),
+            BinOpKind::Ne => (sym::ne, lang.partial_eq_trait()),
             BinOpKind::And | BinOpKind::Or => {
                 bug!("&& and || are not overloadable")
             }

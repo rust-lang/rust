@@ -573,8 +573,9 @@ fn write_coroutine_layout<'tcx>(
     w: &mut dyn io::Write,
     options: PrettyPrintMirOptions,
 ) -> io::Result<()> {
-    let CoroutineLayout { field_tys, variant_fields, variant_source_info, storage_conflicts } =
-        layout;
+    let CoroutineLayout {
+        field_tys, variant_fields, variant_source_info, storage_conflicts, ..
+    } = layout;
 
     writeln!(w, "{INDENT}coroutine layout {{")?;
 
@@ -836,32 +837,30 @@ impl<'a, 'tcx> MirWriter<'a, 'tcx> {
 
         // Terminator at the bottom.
         (self.extra_data)(PassWhere::BeforeLocation(current_location), w)?;
-        if data.terminator.is_some() {
-            let indented_terminator = format!("{0}{0}{1:?};", INDENT, data.terminator().kind);
-            if self.options.include_extra_comments {
-                writeln!(
-                    w,
-                    "{:A$} // {}{}",
-                    indented_terminator,
-                    if self.tcx.sess.verbose_internals() {
-                        format!("{current_location:?}: ")
-                    } else {
-                        String::new()
-                    },
-                    comment(self.tcx, data.terminator().source_info),
-                    A = ALIGN,
-                )?;
-            } else {
-                writeln!(w, "{indented_terminator}")?;
-            }
-
-            write_extra(
-                self.tcx,
+        let indented_terminator = format!("{0}{0}{1:?};", INDENT, data.terminator.kind);
+        if self.options.include_extra_comments {
+            writeln!(
                 w,
-                &|visitor| visitor.visit_terminator(data.terminator(), current_location),
-                self.options,
+                "{:A$} // {}{}",
+                indented_terminator,
+                if self.tcx.sess.verbose_internals() {
+                    format!("{current_location:?}: ")
+                } else {
+                    String::new()
+                },
+                comment(self.tcx, data.terminator.source_info),
+                A = ALIGN,
             )?;
+        } else {
+            writeln!(w, "{indented_terminator}")?;
         }
+
+        write_extra(
+            self.tcx,
+            w,
+            &|visitor| visitor.visit_terminator(&data.terminator, current_location),
+            self.options,
+        )?;
 
         (self.extra_data)(PassWhere::AfterLocation(current_location), w)?;
         (self.extra_data)(PassWhere::AfterTerminator(block), w)?;
@@ -1377,6 +1376,9 @@ fn pre_fmt_projection(projection: &[PlaceElem<'_>], fmt: &mut Formatter<'_>) -> 
             ProjectionElem::PhantomDeref => {
                 write!(fmt, "reborrow!(")?;
             }
+            ProjectionElem::Wrap(kind) => match kind {
+                PlaceWrapperTy::MaybeDangling => write!(fmt, "maybe_dangling!(")?,
+            },
         }
     }
 
@@ -1424,6 +1426,9 @@ fn post_fmt_projection(projection: &[PlaceElem<'_>], fmt: &mut Formatter<'_>) ->
             }
             ProjectionElem::UnwrapUnsafeBinder(ty) => {
                 write!(fmt, "; {ty})")?;
+            }
+            ProjectionElem::Wrap(_) => {
+                write!(fmt, ")")?;
             }
         }
     }

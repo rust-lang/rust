@@ -148,6 +148,10 @@ impl Crate {
     pub(crate) fn src(&self, tcx: TyCtxt<'_>) -> FileName {
         ExternalCrate::LOCAL.src(tcx)
     }
+
+    pub(crate) fn src_root(&self, tcx: TyCtxt<'_>) -> PathBuf {
+        ExternalCrate::LOCAL.src_root(tcx)
+    }
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -175,12 +179,7 @@ impl ExternalCrate {
     pub(crate) fn src_root(&self, tcx: TyCtxt<'_>) -> PathBuf {
         match self.src(tcx) {
             FileName::Real(ref p) => {
-                match p
-                    .local_path()
-                    .or(Some(p.path(RemapPathScopeComponents::DOCUMENTATION)))
-                    .unwrap()
-                    .parent()
-                {
+                match p.path(RemapPathScopeComponents::DOCUMENTATION).parent() {
                     Some(p) => p.to_path_buf(),
                     None => PathBuf::new(),
                 }
@@ -449,7 +448,7 @@ impl Item {
     }
 
     pub(crate) fn is_unstable(&self) -> bool {
-        self.stability.is_some_and(|x| x.is_unstable())
+        crate::clean::utils::stability_is_unstable(self.stability)
     }
 
     pub(crate) fn is_exported_decl_macro(&self) -> bool {

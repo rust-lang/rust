@@ -16,14 +16,15 @@ use rustc_codegen_ssa::back::write::{
     CodegenContext, FatLtoInput, ModuleConfig, SharedEmitter, TargetMachineFactoryFn, ThinLtoInput,
 };
 use rustc_codegen_ssa::traits::{ExtraBackendMethods, WriteBackendMethods};
-use rustc_codegen_ssa::{CompiledModule, ModuleCodegen, ModuleKind};
+use rustc_codegen_ssa::{CachedModuleCodegen, CompiledModule, ModuleCodegen, ModuleKind};
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle};
-use rustc_middle::dep_graph::WorkProduct;
+use rustc_middle::dep_graph::IncrCompSession;
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::mono::{MonoItem, MonoItemData, Visibility};
-use rustc_session::config::{OutputFilenames, OutputType};
-use rustc_session::{BorrowedIncrCompSession, Session};
+use rustc_session::Session;
+use rustc_session::config::OutputFilenames;
+use rustc_session::output::OutputType;
 use rustc_span::Symbol;
 
 use crate::base::CodegenedFunction;
@@ -335,14 +336,13 @@ impl WriteBackendMethods for AotDriver {
     }
 
     fn run_thin_lto(
+        _sess: &Session,
         _cgcx: &CodegenContext,
-        _prof: &SelfProfilerRef,
-        _incr_comp_session: Option<&BorrowedIncrCompSession>,
-        _dcx: rustc_errors::DiagCtxtHandle<'_>,
+        _incr_comp_session: Option<&IncrCompSession>,
         _exported_symbols_for_lto: &[String],
         _each_linked_rlib_for_lto: &[PathBuf],
         _modules: Vec<ThinLtoInput<Self>>,
-    ) -> (Vec<ThinModule<Self>>, Vec<WorkProduct>) {
+    ) -> (Vec<ThinModule<Self>>, Vec<CachedModuleCodegen>) {
         unreachable!()
     }
 

@@ -233,7 +233,7 @@ impl TestContext {
                 "-Ainternal_features",
                 "-Zui-testing",
                 "-Zdeduplicate-diagnostics=no",
-                // FIXME(#160895): While the new solver is enabled by default on nightly,
+                // FIXME(#160895): While the new solver is already enabled by default,
                 // we don't want to use it in our tests for now.
                 "-Znext-solver=coherence",
                 // Run tests with the sequential frontend, for now, because the parallel frontend can
@@ -346,7 +346,7 @@ fn run_ui_cargo(cx: &TestContext) {
         config.program.out_dir_flag = CommandBuilder::cargo().out_dir_flag;
         config.program.args = vec!["clippy".into(), "--color".into(), "never".into(), "--quiet".into()];
         config.program.envs.extend([
-            // FIXME(#160895): While the new solver is enabled by default on nightly,
+            // FIXME(#160895): While the new solver is already enabled by default,
             // we don't want to use it in our tests for now.
             ("RUSTFLAGS".into(), Some("-Dwarnings -Znext-solver=coherence".into())),
             ("CARGO_INCREMENTAL".into(), Some("0".into())),
@@ -694,11 +694,21 @@ impl LintMetadata {
         }
     }
 
-    fn applicability_str(&self) -> &str {
+    fn applicability_id(&self) -> &str {
         match self.applicability {
             Applicability::MachineApplicable => "MachineApplicable",
             Applicability::HasPlaceholders => "HasPlaceholders",
             Applicability::MaybeIncorrect => "MaybeIncorrect",
+            Applicability::Unspecified => "Unspecified",
+            _ => panic!("needs to update this code"),
+        }
+    }
+
+    fn applicability_str(&self) -> &str {
+        match self.applicability {
+            Applicability::MachineApplicable => "Machine applicable",
+            Applicability::HasPlaceholders => "Suggestion contains placeholders",
+            Applicability::MaybeIncorrect => "May be incorrect",
             Applicability::Unspecified => "Unspecified",
             _ => panic!("needs to update this code"),
         }

@@ -3,7 +3,7 @@ use rustc_feature::AttributeStability;
 use rustc_lint_defs::builtin::{ILL_FORMED_ATTRIBUTE_INPUT, UNUSED_ATTRIBUTES};
 
 use super::prelude::*;
-use crate::diagnostics::{InlineForceInlineConflict, InlineIgnoredForExported, UnusedMultiple};
+use crate::diagnostics::{DuplicateAttribute, InlineForceInlineConflict, InlineIgnoredForExported};
 
 #[derive(Default)]
 pub(crate) struct InlineParser(Option<(InlineAttr, Span)>);
@@ -22,21 +22,23 @@ impl AttributeParser for InlineParser {
                 cx.check_target(
                     "",
                     &AllowedTargets::AllowList(&[
+                        // tidy-alphabetical-start
+                        Allow(Target::Closure),
+                        Allow(Target::Delegation { mac: false }),
                         Allow(Target::Fn),
                         Allow(Target::Method(MethodKind::Inherent)),
                         Allow(Target::Method(MethodKind::Trait { body: true })),
                         Allow(Target::Method(MethodKind::TraitImpl)),
-                        Allow(Target::Closure),
-                        Allow(Target::Delegation { mac: false }),
-                        Warn(Target::Method(MethodKind::Trait { body: false })),
-                        Warn(Target::ForeignFn),
-                        Warn(Target::Field),
-                        Warn(Target::MacroDef),
                         Warn(Target::Arm),
                         Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-                        Warn(Target::AssocConst(AssocCtxt::Trait)),
                         Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-                        Warn(Target::MacroCall),
+                        Warn(Target::AssocConst(AssocCtxt::Trait)),
+                        Warn(Target::Field),
+                        Warn(Target::ForeignFn),
+                        Warn(Target::MacroCall), // #158816: ~13k regressions from many old versions of `itertools`, `hashbrown`, `cgmath`, `ndarray`, `rkyv` etc
+                        Warn(Target::MacroDef),
+                        Warn(Target::Method(MethodKind::Trait { body: false })), // #165441 `subtle`
+                                                                                 // tidy-alphabetical-end
                     ]),
                 );
 
@@ -70,7 +72,7 @@ impl AttributeParser for InlineParser {
                         cx.emit_err(InlineForceInlineConflict { inline_span, force_inline_span });
                     }
                     Some((_, first_inline_span)) => {
-                        cx.warn_unused_duplicate_future_error(first_inline_span, inline_span);
+                        cx.warn_unused_duplicate(first_inline_span, inline_span, sym::inline, true);
                     }
                 }
             },
@@ -108,10 +110,11 @@ impl AttributeParser for InlineParser {
                 match this.0 {
                     None => this.0 = Some((attr, force_inline_span)),
                     Some((InlineAttr::Force { .. }, first_force_inline_span)) => {
-                        cx.emit_err(UnusedMultiple {
+                        cx.emit_err(DuplicateAttribute {
                             this: force_inline_span,
                             other: first_force_inline_span,
                             name: sym::rustc_force_inline,
+                            warning: false,
                         });
                     }
                     Some((_, inline_span)) => {

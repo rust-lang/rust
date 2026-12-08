@@ -1006,7 +1006,7 @@ impl<T> RefCell<T> {
     /// Replaces the wrapped value with a new one, returning the old value,
     /// without deinitializing either one.
     ///
-    /// This function corresponds to [`std::mem::replace`](../mem/fn.replace.html).
+    /// This function corresponds to [`std::mem::replace`](crate::mem::replace).
     ///
     /// # Panics
     ///
@@ -1060,7 +1060,7 @@ impl<T> RefCell<T> {
     /// Swaps the wrapped value of `self` with the wrapped value of `other`,
     /// without deinitializing either one.
     ///
-    /// This function corresponds to [`std::mem::swap`](../mem/fn.swap.html).
+    /// This function corresponds to [`std::mem::swap`](crate::mem::swap).
     ///
     /// # Panics
     ///

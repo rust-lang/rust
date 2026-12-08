@@ -15,9 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustc_ast::token::{self, Delimiter, MetaVarKind};
 use rustc_ast::tokenstream::TokenStream;
-use rustc_ast::{
-    AttrArgs, Expr, ExprKind, LitKind, MetaItemLit, Path, PathSegment, StmtKind, UnOp,
-};
+use rustc_ast::{AttrArgs, Expr, ExprKind, MetaItemLit, Path, PathSegment, StmtKind, UnOp};
 use rustc_ast_pretty::pprust;
 use rustc_attr_ir::AttrPath;
 use rustc_errors::{Applicability, Diag, PResult};
@@ -424,26 +422,12 @@ fn expr_to_lit<'sess>(
                     Err(psess.dcx().create_err(SuffixedLiteralInAttribute { span: lit.span }))
                 }
             }
-            Err(err) => {
-                let err = create_lit_error(psess, err, token_lit, expr.span);
-                if matches!(
-                    should_emit,
-                    ShouldEmit::ErrorsAndLints { recovery: Recovery::Forbidden }
-                ) {
-                    Err(err)
-                } else {
-                    let lit = MetaItemLit {
-                        symbol: token_lit.symbol,
-                        suffix: token_lit.suffix,
-                        kind: LitKind::Err(err.emit_err()),
-                        span: expr.span,
-                    };
-                    Ok(Some(lit))
-                }
-            }
+            Err(err) => Err(create_lit_error(psess, err, token_lit, expr.span)),
         }
     } else {
-        if matches!(should_emit, ShouldEmit::Nothing) || matches!(expr.kind, ExprKind::Err(_)) {
+        if matches!(should_emit, ShouldEmit::Nothing { .. })
+            || matches!(expr.kind, ExprKind::Err(_))
+        {
             return Ok(None);
         }
 
@@ -637,8 +621,10 @@ impl<'a, 'sess> MetaItemListParserContext<'a, 'sess> {
             return self.parser.dcx().create_err(err);
         }
 
-        if let ShouldEmit::ErrorsAndLints { recovery: Recovery::Forbidden } = self.should_emit {
-            // Do not attempt to suggest anything in `Recovery::Forbidden` mode.
+        if let ShouldEmit::ErrorsAndLints { recovery: Recovery::Forbidden }
+        | ShouldEmit::Nothing { .. } = self.should_emit
+        {
+            // Do not attempt to suggest anything in `Recovery::Forbidden` or `Nothing` mode.
             // Malformed diagnostic-attr arguments that start with an `if` expression can lead to
             // an ICE (https://github.com/rust-lang/rust/issues/152744), because callers may cancel the `InvalidMetaItem` error.
             return self.parser.dcx().create_err(err);
@@ -701,7 +687,7 @@ impl<'a, 'sess> MetaItemListParserContext<'a, 'sess> {
             let mut found_comma = false;
             while self.parser.token != token::Eof {
                 let span = self.parser.prev_token.span.shrink_to_hi();
-                self.should_emit = ShouldEmit::Nothing;
+                self.should_emit = ShouldEmit::Nothing { no_bug: None };
                 match self.parse_meta_item_inner() {
                     Ok(_) => {
                         if !found_comma {
