@@ -90,6 +90,10 @@ mod issue18083 {
         //~^ iter_on_empty_collections
         std::iter::empty::<()>();
         //~^ iter_on_empty_collections
+        let v: Vec<&i32> = std::iter::empty::<&i32>().collect();
+        //~^ iter_on_empty_collections
+        let v: Vec<&mut i32> = std::iter::empty::<&mut i32>().collect();
+        //~^ iter_on_empty_collections
     }
 }
 

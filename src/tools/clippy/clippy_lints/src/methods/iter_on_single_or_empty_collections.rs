@@ -147,7 +147,11 @@ pub(super) fn check<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>, method
         },
         ReplacementType::Empty(opt_ty) => {
             let sugg = match opt_ty {
-                Some(ty) => format!("{}::iter::empty::<{}>()", top_crate, snippet(cx, ty.span, "..")),
+                Some(ty) => format!(
+                    "{top_crate}::iter::empty::<{}{}>()",
+                    iter_type.ref_prefix(),
+                    snippet(cx, ty.span, "..")
+                ),
                 None => format!("{top_crate}::iter::empty()"),
             };
 

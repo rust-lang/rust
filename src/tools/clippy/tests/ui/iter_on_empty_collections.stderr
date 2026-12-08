@@ -55,5 +55,17 @@ error: `into_iter` call on an empty collection
 LL |         None::<()>.into_iter();
    |         ^^^^^^^^^^^^^^^^^^^^^^ help: try: `std::iter::empty::<()>()`
 
-error: aborting due to 9 previous errors
+error: `iter` call on an empty collection
+  --> tests/ui/iter_on_empty_collections.rs:93:28
+   |
+LL |         let v: Vec<&i32> = None::<i32>.iter().collect();
+   |                            ^^^^^^^^^^^^^^^^^^ help: try: `std::iter::empty::<&i32>()`
+
+error: `iter_mut` call on an empty collection
+  --> tests/ui/iter_on_empty_collections.rs:95:32
+   |
+LL |         let v: Vec<&mut i32> = None::<i32>.iter_mut().collect();
+   |                                ^^^^^^^^^^^^^^^^^^^^^^ help: try: `std::iter::empty::<&mut i32>()`
+
+error: aborting due to 11 previous errors
 
