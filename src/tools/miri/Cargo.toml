@@ -34,7 +34,7 @@ directories = "6"
 bitflags = "2.6"
 serde_json = { version = "1.0", optional = true }
 mio = { version = "1.1.1", features = ["os-poll", "net"] }
-socket2 = "0.6.5"
+socket2 = { version = "0.6.5", features = ["all"] }
 
 # Only used by priroda binary.
 emmy_dap_types = { version = "0.2.0", optional = true }
