@@ -441,6 +441,7 @@ fn clean_where_predicate<'tcx>(
             lifetime: clean_lifetime(wrp.lifetime, cx),
             bounds: wrp.bounds.iter().filter_map(|x| clean_generic_bound(x, cx)).collect(),
         },
+        hir::WherePredicateKind::MaySpec(_) => unimplemented!("documenting a specialization guard"),
     })
 }
 

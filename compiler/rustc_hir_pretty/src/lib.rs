@@ -2579,12 +2579,8 @@ impl<'a> State<'a> {
     fn print_where_predicate(&mut self, predicate: &hir::WherePredicate<'_>) {
         self.print_attrs(self.attrs(predicate.hir_id));
         match *predicate.kind {
-            hir::WherePredicateKind::BoundPredicate(hir::WhereBoundPredicate {
-                bound_generic_params,
-                bounded_ty,
-                bounds,
-                ..
-            }) => {
+            hir::WherePredicateKind::BoundPredicate(p) | hir::WherePredicateKind::MaySpec(p) => {
+                let hir::WhereBoundPredicate { bound_generic_params, bounded_ty, bounds, .. } = p;
                 self.print_formal_generic_params(bound_generic_params);
                 self.print_type(bounded_ty);
                 self.print_bounds(":", bounds);

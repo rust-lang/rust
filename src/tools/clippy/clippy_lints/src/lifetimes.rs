@@ -534,7 +534,7 @@ fn has_where_lifetimes<'tcx>(cx: &LateContext<'tcx>, generics: &'tcx Generics<'_
     for predicate in generics.predicates {
         match *predicate.kind {
             WherePredicateKind::RegionPredicate(..) => return true,
-            WherePredicateKind::BoundPredicate(ref pred) => {
+            WherePredicateKind::BoundPredicate(ref pred) | WherePredicateKind::MaySpec(ref pred) => {
                 // a predicate like F: Trait or F: for<'a> Trait<'a>
                 let mut visitor = RefVisitor::new(cx);
                 // walk the type F, it may not contain LT refs

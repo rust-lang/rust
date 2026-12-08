@@ -1219,12 +1219,8 @@ pub fn walk_where_predicate<'v, V: Visitor<'v>>(
     let &WherePredicate { hir_id, kind, span: _ } = predicate;
     try_visit!(visitor.visit_id(hir_id));
     match *kind {
-        WherePredicateKind::BoundPredicate(WhereBoundPredicate {
-            ref bounded_ty,
-            bounds,
-            bound_generic_params,
-            origin: _,
-        }) => {
+        WherePredicateKind::BoundPredicate(p) | WherePredicateKind::MaySpec(p) => {
+            let WhereBoundPredicate { bounded_ty, bounds, bound_generic_params, origin: _ } = p;
             try_visit!(visitor.visit_ty_unambig(bounded_ty));
             walk_list!(visitor, visit_param_bound, bounds);
             walk_list!(visitor, visit_generic_param, bound_generic_params);

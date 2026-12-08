@@ -2075,6 +2075,7 @@ impl<'tcx> LateLintPass<'tcx> for ExplicitOutlivesRequirements {
                             }
                         }
                     }
+                    hir::WherePredicateKind::MaySpec(_) => continue,
                 };
             if relevant_lifetimes.is_empty() {
                 continue;
