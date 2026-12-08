@@ -1,0 +1,23 @@
+[package]
+name = "rustc_lexer"
+version = "0.0.0"
+license = "MIT OR Apache-2.0"
+edition = "2024"
+repository = "https://github.com/rust-lang/rust/"
+description = """
+Rust lexer used by rustc. No stability guarantees are provided.
+"""
+
+# Note: do not remove this blank `[lib]` section.
+# This will be used when publishing this crate as `rustc-ap-rustc_lexer`.
+[lib]
+
+# Note that this crate purposefully does not depend on other rustc crates other than `rustc-unicode`
+# This is because all rustc dependencies of rust-analyzer must be added to
+# <https://github.com/rust-analyzer/rustc-auto-publish>.
+[dependencies]
+memchr = "2.7.6"
+rustc_unicode = { path = "../rustc_unicode" }
+
+[dev-dependencies]
+expect-test = "1.4.0"

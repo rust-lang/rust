@@ -1,0 +1,157 @@
+warning: `#[repr(..)]` attribute is specified more than once
+  --> $DIR/repr-repeated-attrs.rs:4:8
+   |
+LL | #[repr(transparent, transparent)]
+   |        ^^^^^^^^^^^  ^^^^^^^^^^^
+LL |
+LL | #[repr(transparent)]
+   |        ^^^^^^^^^^^
+   |
+   = note: for consistency, only specify the representation once
+   = note: requested on the command line with `-W repeated-reprs`
+
+error[E0692]: transparent struct cannot have other repr hints
+  --> $DIR/repr-repeated-attrs.rs:4:8
+   |
+LL | #[repr(transparent, transparent)]
+   |        ^^^^^^^^^^^  ^^^^^^^^^^^
+LL |
+LL | #[repr(transparent)]
+   |        ^^^^^^^^^^^
+
+warning: `#[repr(..)]` attribute is specified more than once
+  --> $DIR/repr-repeated-attrs.rs:9:8
+   |
+LL | #[repr(transparent)]
+   |        ^^^^^^^^^^^
+LL |
+LL | #[repr(transparent)]
+   |        ^^^^^^^^^^^
+   |
+   = note: for consistency, only specify the representation once
+
+error[E0692]: transparent struct cannot have other repr hints
+  --> $DIR/repr-repeated-attrs.rs:9:8
+   |
+LL | #[repr(transparent)]
+   |        ^^^^^^^^^^^
+LL |
+LL | #[repr(transparent)]
+   |        ^^^^^^^^^^^
+
+warning: `#[repr(..)]` attribute is specified more than once
+  --> $DIR/repr-repeated-attrs.rs:14:8
+   |
+LL | #[repr(Rust, Rust)]
+   |        ^^^^  ^^^^
+   |
+   = note: for consistency, only specify the representation once
+
+warning: `#[repr(..)]` attribute is specified more than once
+  --> $DIR/repr-repeated-attrs.rs:18:8
+   |
+LL | #[repr(C, C)]
+   |        ^  ^
+LL |
+LL | #[repr(C, C, C)]
+   |        ^  ^  ^
+   |
+   = note: for consistency, only specify the representation once
+
+warning: `#[repr(..)]` attribute is specified more than once
+  --> $DIR/repr-repeated-attrs.rs:23:8
+   |
+LL | #[repr(u8, u8)]
+   |        ^^  ^^
+   |
+   = note: for consistency, only specify the representation once
+
+error[E0566]: conflicting representation hints
+  --> $DIR/repr-repeated-attrs.rs:23:8
+   |
+LL | #[repr(u8, u8)]
+   |        ^^  ^^
+
+warning: `#[repr(..)]` attribute is specified more than once
+  --> $DIR/repr-repeated-attrs.rs:29:8
+   |
+LL | #[repr(C, C, u8)]
+   |        ^  ^  ^^
+LL |
+LL | #[repr(C, u8, u8)]
+   |        ^  ^^  ^^
+   |
+   = note: for consistency, only specify the representation once
+
+error[E0566]: conflicting representation hints
+  --> $DIR/repr-repeated-attrs.rs:29:8
+   |
+LL | #[repr(C, C, u8)]
+   |        ^  ^  ^^
+LL |
+LL | #[repr(C, u8, u8)]
+   |        ^  ^^  ^^
+
+warning: `#[repr(..)]` attribute is specified more than once
+  --> $DIR/repr-repeated-attrs.rs:36:14
+   |
+LL | #[repr(Rust, u8, u8)]
+   |              ^^  ^^
+   |
+   = note: for consistency, only specify the representation once
+
+error[E0566]: conflicting representation hints
+  --> $DIR/repr-repeated-attrs.rs:36:8
+   |
+LL | #[repr(Rust, u8, u8)]
+   |        ^^^^  ^^  ^^
+
+error[E0566]: conflicting representation hints
+  --> $DIR/repr-repeated-attrs.rs:36:8
+   |
+LL | #[repr(Rust, u8, u8)]
+   |        ^^^^  ^^  ^^
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+warning: `#[repr(..)]` attribute is specified more than once
+  --> $DIR/repr-repeated-attrs.rs:43:8
+   |
+LL | #[repr(u8, u8)]
+   |        ^^  ^^
+   |
+   = note: for consistency, only specify the representation once
+
+error[E0566]: conflicting representation hints
+  --> $DIR/repr-repeated-attrs.rs:43:8
+   |
+LL | #[repr(u8, u8)]
+   |        ^^  ^^
+LL |
+LL | #[repr(u16)]
+   |        ^^^
+
+error[E0566]: conflicting representation hints
+  --> $DIR/repr-repeated-attrs.rs:50:8
+   |
+LL | #[repr(C, u8)]
+   |        ^  ^^
+
+warning: `#[repr(..)]` attribute is specified more than once
+  --> $DIR/repr-repeated-attrs.rs:57:8
+   |
+LL | #[repr(C, C, u8, u8, u8)]
+   |        ^  ^  ^^  ^^  ^^
+   |
+   = note: for consistency, only specify the representation once
+
+error[E0566]: conflicting representation hints
+  --> $DIR/repr-repeated-attrs.rs:57:8
+   |
+LL | #[repr(C, C, u8, u8, u8)]
+   |        ^  ^  ^^  ^^  ^^
+
+error: aborting due to 9 previous errors; 9 warnings emitted
+
+Some errors have detailed explanations: E0566, E0692.
+For more information about an error, try `rustc --explain E0566`.

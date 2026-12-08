@@ -1,0 +1,110 @@
+error: `#[foo]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:8:1
+   |
+LL | #[foo]
+   | ^^^^^^
+
+error: `#[eii]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:10:1
+   |
+LL | #[eii]
+   | ^^^^^^
+
+error: `#[foo]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:14:1
+   |
+LL | #[foo]
+   | ^^^^^^
+
+error: `#[eii]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:16:1
+   |
+LL | #[eii]
+   | ^^^^^^
+
+error: `#[foo]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:22:1
+   |
+LL | #[foo]
+   | ^^^^^^
+
+error: `#[eii]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:24:1
+   |
+LL | #[eii]
+   | ^^^^^^
+
+error: `#[foo]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:28:1
+   |
+LL | #[foo]
+   | ^^^^^^
+
+error: `#[eii]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:30:1
+   |
+LL | #[eii]
+   | ^^^^^^
+
+error: `#[foo]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:33:5
+   |
+LL |     #[foo]
+   |     ^^^^^^
+
+error: `#[eii]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:35:5
+   |
+LL |     #[eii]
+   |     ^^^^^^
+
+error: `#[foo]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:40:1
+   |
+LL | #[foo]
+   | ^^^^^^
+
+error: `#[eii]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:42:1
+   |
+LL | #[eii]
+   | ^^^^^^
+
+error: `#[foo]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:45:5
+   |
+LL |     #[foo]
+   |     ^^^^^^
+
+error: `#[eii]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:47:5
+   |
+LL |     #[eii]
+   |     ^^^^^^
+
+error: `#[foo]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:52:1
+   |
+LL | #[foo]
+   | ^^^^^^
+
+error: `#[eii]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:54:1
+   |
+LL | #[eii]
+   | ^^^^^^
+
+error: `#[foo]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:57:5
+   |
+LL |     #[foo]
+   |     ^^^^^^
+
+error: `#[eii]` is only valid on functions and statics
+  --> $DIR/attribute_targets.rs:59:5
+   |
+LL |     #[eii]
+   |     ^^^^^^
+
+error: aborting due to 18 previous errors
+

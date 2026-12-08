@@ -1,0 +1,4 @@
+error: using the offload feature requires -Z offload=<Device or Host>
+
+error: aborting due to 1 previous error
+

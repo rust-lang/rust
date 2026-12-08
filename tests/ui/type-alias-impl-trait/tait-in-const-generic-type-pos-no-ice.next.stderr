@@ -1,0 +1,48 @@
+error[E0271]: type mismatch resolving `Tait::{opaque#0} == usize`
+  --> $DIR/tait-in-const-generic-type-pos-no-ice.rs:22:27
+   |
+LL | type Tait = impl Foo;
+   |             -------- the found opaque type
+...
+LL | fn boom<const N: Tait>(_: DemandConstArgHasTy<[(); N]>) {}
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `usize`, found opaque type
+   |
+   = note:     expected type `usize`
+           found opaque type `Tait`
+note: this item must have a `#[define_opaque(Tait)]` attribute to be able to define hidden types
+  --> $DIR/tait-in-const-generic-type-pos-no-ice.rs:22:4
+   |
+LL | fn boom<const N: Tait>(_: DemandConstArgHasTy<[(); N]>) {}
+   |    ^^^^
+note: required for `[(); N]` to implement `Bar`
+  --> $DIR/tait-in-const-generic-type-pos-no-ice.rs:18:22
+   |
+LL | impl<const N: usize> Bar for [(); N] {}
+   |      --------------  ^^^     ^^^^^^^
+   |      |
+   |      unsatisfied trait bound introduced here
+note: required by a bound in `DemandConstArgHasTy`
+  --> $DIR/tait-in-const-generic-type-pos-no-ice.rs:20:31
+   |
+LL | struct DemandConstArgHasTy<T: Bar>(T);
+   |                               ^^^ required by this bound in `DemandConstArgHasTy`
+
+error: `Tait` is forbidden as the type of a const generic parameter
+  --> $DIR/tait-in-const-generic-type-pos-no-ice.rs:22:18
+   |
+LL | fn boom<const N: Tait>(_: DemandConstArgHasTy<[(); N]>) {}
+   |                  ^^^^
+   |
+   = note: the only supported types are integers, `bool`, and `char`
+
+error: unconstrained opaque type
+  --> $DIR/tait-in-const-generic-type-pos-no-ice.rs:13:13
+   |
+LL | type Tait = impl Foo;
+   |             ^^^^^^^^
+   |
+   = note: `Tait` must be used in combination with a concrete type within the same crate
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0271`.

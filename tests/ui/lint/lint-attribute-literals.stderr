@@ -1,0 +1,18 @@
+error: malformed `allow` attribute input
+  --> $DIR/lint-attribute-literals.rs:3:9
+   |
+LL | #[allow("literal")]
+   |         ^^^^^^^^^ not the name of a lint
+   |
+   = help: try using `#[allow(literal)]`
+
+error: malformed `deny` attribute input
+  --> $DIR/lint-attribute-literals.rs:5:8
+   |
+LL | #[deny(1.0)]
+   |        ^^^ not the name of a lint
+   |
+   = help: for example, write `#[deny(dead_code)]` for `dead_code`
+
+error: aborting due to 2 previous errors
+

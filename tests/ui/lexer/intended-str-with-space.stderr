@@ -1,0 +1,14 @@
+error: character literal may only contain one codepoint
+  --> $DIR/intended-str-with-space.rs:4:31
+   |
+LL |     println!("{}", roles.join(', '));
+   |                               ^^^^
+   |
+help: if you meant to write a string literal, use double quotes
+   |
+LL -     println!("{}", roles.join(', '));
+LL +     println!("{}", roles.join(", "));
+   |
+
+error: aborting due to 1 previous error
+

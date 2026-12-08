@@ -1,0 +1,19 @@
+error[E0599]: no method named `exec` found for mutable reference `&mut Command` in the current scope
+  --> $DIR/import-visible-path-39175.rs:13:47
+   |
+LL |     let _ = Command::new("echo").arg("hello").exec();
+   |                                               ^^^^ method not found in `&mut Command`
+   |
+note: the method is available on trait `CommandExt` for `Command`
+  --> $SRC_DIR/std/src/os/unix/process.rs:LL:COL
+   |
+   = note: the method is available here
+   = help: items from traits can only be used if the trait is in scope
+help: trait `CommandExt` which provides `exec` is implemented but not in scope; perhaps you want to import it
+   |
+LL + use std::os::unix::process::CommandExt;
+   |
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0599`.

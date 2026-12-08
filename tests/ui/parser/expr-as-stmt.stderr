@@ -1,0 +1,263 @@
+error: expected expression, found `+`
+  --> $DIR/expr-as-stmt.rs:8:9
+   |
+LL |     {2} + {2}
+   |         ^ expected expression
+   |
+help: parentheses are required to parse this as an addition expression
+   |
+LL |     ({2}) + {2}
+   |     +   +
+
+error: leading `+` is not supported
+  --> $DIR/expr-as-stmt.rs:12:9
+   |
+LL |     {2} + 2
+   |         ^ unexpected `+`
+   |
+help: parentheses are required to parse this as an addition expression
+   |
+LL |     ({2}) + 2
+   |     +   +
+
+error: expected expression, found `+`
+  --> $DIR/expr-as-stmt.rs:17:12
+   |
+LL |     { 42 } + foo;
+   |            ^ expected expression
+   |
+help: parentheses are required to parse this as an addition expression
+   |
+LL |     ({ 42 }) + foo;
+   |     +      +
+
+error: expected expression, found `>`
+  --> $DIR/expr-as-stmt.rs:29:7
+   |
+LL |     } > 0
+   |       ^ expected expression
+   |
+help: parentheses are required to parse this as a more-than expression
+   |
+LL ~     (match x {
+LL |         _ => 1,
+LL ~     }) > 0
+   |
+
+error: expected parameter name, found `{`
+  --> $DIR/expr-as-stmt.rs:38:16
+   |
+LL |     { true } | { true }
+   |                ^ expected parameter name
+   |
+help: parentheses are required to parse this as a bitwise-or expression
+   |
+LL |     ({ true }) | { true }
+   |     +        +
+
+error: expected expression, found `+`
+  --> $DIR/expr-as-stmt.rs:66:26
+   |
+LL |     match () { () => 1 } + match () { () => 1 }
+   |                          ^ expected expression
+   |
+help: parentheses are required to parse this as an addition expression
+   |
+LL |     (match () { () => 1 }) + match () { () => 1 }
+   |     +                    +
+
+error: expected expression, found `+`
+  --> $DIR/expr-as-stmt.rs:72:18
+   |
+LL |     unsafe { 1 } + unsafe { 1 }
+   |                  ^ expected expression
+   |
+help: parentheses are required to parse this as an addition expression
+   |
+LL |     (unsafe { 1 }) + unsafe { 1 }
+   |     +            +
+
+error: expected `;`, found keyword `match`
+  --> $DIR/expr-as-stmt.rs:78:53
+   |
+LL |     match () { _ => true } && match () { _ => true }
+   |                                                     ^ help: add `;` here
+LL |
+LL |     match () { _ => true } && true;
+   |     ----- unexpected token
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:61:7
+   |
+LL |     { foo() } || { true }
+   |       ^^^^^- help: consider using a semicolon here: `;`
+   |       |
+   |       expected `()`, found `i32`
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:22:7
+   |
+LL |     { 3 } * 3
+   |       ^ expected `()`, found integer
+   |
+help: you might have meant to return this value
+   |
+LL |     { return 3; } * 3
+   |       ++++++  +
+
+error[E0614]: type `{integer}` cannot be dereferenced
+  --> $DIR/expr-as-stmt.rs:22:11
+   |
+LL |     { 3 } * 3
+   |           ^^^ can't be dereferenced
+   |
+help: parentheses are required to parse this as a multiplication expression
+   |
+LL |     ({ 3 }) * 3
+   |     +     +
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:33:6
+   |
+LL |     {2} - 2
+   |      ^ expected `()`, found integer
+   |
+help: you might have meant to return this value
+   |
+LL |     {return 2;} - 2
+   |      ++++++  +
+
+error[E0600]: cannot apply unary operator `-` to type `u32`
+  --> $DIR/expr-as-stmt.rs:33:9
+   |
+LL |     {2} - 2
+   |         ^^^ cannot apply unary operator `-`
+   |
+help: parentheses are required to parse this as a subtraction expression
+   |
+LL |     ({2}) - 2
+   |     +   +
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:43:7
+   |
+LL |     { true } && { true }
+   |       ^^^^ expected `()`, found `bool`
+   |
+help: you might have meant to return this value
+   |
+LL |     { return true; } && { true }
+   |       ++++++     +
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:43:14
+   |
+LL | fn revenge_from_mars() -> bool {
+   |                           ---- expected `bool` because of return type
+LL |     { true } && { true }
+   |              ^^^^^^^^^^^ expected `bool`, found `&&bool`
+   |
+help: parentheses are required to parse this as an and expression
+   |
+LL |     ({ true }) && { true }
+   |     +        +
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:48:7
+   |
+LL |     { true } || { true }
+   |       ^^^^ expected `()`, found `bool`
+   |
+help: you might have meant to return this value
+   |
+LL |     { return true; } || { true }
+   |       ++++++     +
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:48:14
+   |
+LL | fn attack_from_mars() -> bool {
+   |                          ---- expected `bool` because of return type
+LL |     { true } || { true }
+   |              ^^^^^^^^^^^ expected `bool`, found closure
+   |
+   = note: expected type `bool`
+           found closure `{closure@$DIR/expr-as-stmt.rs:48:14: 48:16}`
+help: parentheses are required to parse this as an or expression
+   |
+LL |     ({ true }) || { true }
+   |     +        +
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:66:5
+   |
+LL |     match () { () => 1 } + match () { () => 1 }
+   |     ^^^^^^^^^^^^^^^^^^^^ expected `()`, found integer
+   |
+help: parentheses are required to parse this as a binop expression
+   |
+LL |     (match () { () => 1 }) + match () { () => 1 }
+   |     +                    +
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:77:5
+   |
+LL |     match () { _ => true } && match () { _ => true };
+   |     ^^^^^^^^^^^^^^^^^^^^^^ expected `()`, found `bool`
+   |
+help: parentheses are required to parse this as a bitwise-and expression
+   |
+LL |     (match () { _ => true }) && match () { _ => true };
+   |     +                      +
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:78:5
+   |
+LL |     match () { _ => true } && match () { _ => true }
+   |     ^^^^^^^^^^^^^^^^^^^^^^ expected `()`, found `bool`
+   |
+help: parentheses are required to parse this as a binop expression
+   |
+LL |     (match () { _ => true }) && match () { _ => true }
+   |     +                      +
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:80:5
+   |
+LL |     match () { _ => true } && true;
+   |     ^^^^^^^^^^^^^^^^^^^^^^ expected `()`, found `bool`
+   |
+help: parentheses are required to parse this as a bitwise-and expression
+   |
+LL |     (match () { _ => true }) && true;
+   |     +                      +
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:81:5
+   |
+LL |     match () { _ => true } && true
+   |     ^^^^^^^^^^^^^^^^^^^^^^ expected `()`, found `bool`
+   |
+help: parentheses are required to parse this as a bitwise-and expression
+   |
+LL |     (match () { _ => true }) && true
+   |     +                      +
+
+error[E0308]: mismatched types
+  --> $DIR/expr-as-stmt.rs:81:28
+   |
+LL | fn matches() -> bool {
+   |                 ---- expected `bool` because of return type
+...
+LL |     match () { _ => true } && true
+   |                            ^^^^^^^ expected `bool`, found `&&bool`
+   |
+help: parentheses are required to parse this as an and expression
+   |
+LL |     (match () { _ => true }) && true
+   |     +                      +
+
+error: aborting due to 23 previous errors
+
+Some errors have detailed explanations: E0308, E0600, E0614.
+For more information about an error, try `rustc --explain E0308`.
