@@ -1046,7 +1046,14 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     // Do the same for const arguments, if they are equal, do not highlight and
                     // elide them from the output.
                     (ty::GenericArgKind::Const(ca1), ty::GenericArgKind::Const(ca2)) => {
-                        self.maybe_highlight(ca1, ca2, &mut values, self.tcx);
+                        if ca1 != ca2 && ca1.to_string() == ca2.to_string() {
+                            // If the consts are different but print the same (e.g. `[1_u16]` vs `[1_i32]`),
+                            // print them with their types so the difference is visible.
+                            values.0.push_highlighted(self.tcx.const_to_string_with_ty(ca1));
+                            values.1.push_highlighted(self.tcx.const_to_string_with_ty(ca2));
+                        } else {
+                            self.maybe_highlight(ca1, ca2, &mut values, self.tcx);
+                        }
                     }
                     // The two params are of different kinds. We don't highlight because the problem
                     // is not with these arguments, but rather with the type containing them.
