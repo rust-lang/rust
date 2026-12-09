@@ -27,15 +27,13 @@ const NEEDS_CANONICAL: TypeFlags = TypeFlags::from_bits(
 .unwrap();
 
 #[derive(Debug, Clone, Copy)]
-enum CanonicalizeInputKind<I: Interner> {
+enum CanonicalizeInputKind {
     /// When canonicalizing the `param_env`, we keep `'static` as merging
     /// trait candidates relies on it when deciding whether a where-bound
     /// is trivial.
     ParamEnv,
     /// When canonicalizing predicates, we don't keep `'static`.
-    /// `param_env_var_kinds` caches the interned variable kinds to be
-    /// reused if there are no new vars.
-    Predicate { param_env_var_kinds: Option<I::CanonicalVarKinds> },
+    Predicate,
 }
 
 /// Whether we're canonicalizing a query input or the query response.
@@ -44,8 +42,8 @@ enum CanonicalizeInputKind<I: Interner> {
 /// while canonicalizing the response happens in the context of the
 /// query.
 #[derive(Debug, Clone, Copy)]
-enum CanonicalizeMode<I: Interner> {
-    Input(CanonicalizeInputKind<I>),
+enum CanonicalizeMode {
+    Input(CanonicalizeInputKind),
     /// FIXME: We currently return region constraints referring to
     /// placeholders and inference variables from a binder instantiated
     /// inside of the query.
@@ -70,14 +68,14 @@ enum CanonicalizeMode<I: Interner> {
 pub(super) struct Canonicalizer<'a, D: SolverDelegate<Interner = I>, I: Interner> {
     delegate: &'a D,
 
-    canonicalize_mode: CanonicalizeMode<I>,
+    canonicalize_mode: CanonicalizeMode,
 
     // Mutable fields.
     state: Box<CanonicalizerState<I>>,
 }
 
 impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
-    fn new(delegate: &'a D, canonicalize_mode: CanonicalizeMode<I>) -> Self {
+    fn new(delegate: &'a D, canonicalize_mode: CanonicalizeMode) -> Self {
         Canonicalizer { delegate, canonicalize_mode, state: delegate.obtain_canonicalizer_state() }
     }
 
@@ -96,7 +94,29 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         let value = value.fold_with(&mut canonicalizer);
         debug_assert!(!value.has_infer(), "unexpected infer in {value:?}");
         debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
-        let (max_universe, var_kinds) = canonicalizer.finalize();
+
+        // When canonicalizing a response we map a universe already entered by the caller to the
+        // root universe and only return useful universe information for placeholders and inference
+        // variables created inside of the query.
+        //
+        // See the rustc-dev-guide section about how we deal with universes during canonicalization
+        // in the new solver.
+        let mut max_universe = ty::UniverseIndex::ROOT;
+        for var_kind in canonicalizer.state.var_kinds.iter_mut() {
+            let uv = var_kind.universe();
+            let new_uv =
+                ty::UniverseIndex::from(uv.index().saturating_sub(max_input_universe.index()));
+            *var_kind = var_kind.with_updated_universe(new_uv);
+            if new_uv > max_universe {
+                max_universe = new_uv;
+            }
+        }
+        let var_kinds = delegate.cx().mk_canonical_var_kinds(&canonicalizer.state.var_kinds);
+
+        // We have finished with this canonicalizer and can return its state to the delegate for
+        // later reuse.
+        delegate.release_canonicalizer_state(canonicalizer.state);
+
         Canonical { max_universe, var_kinds, value }
     }
 
@@ -120,41 +140,10 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
 
         let param_env = input.goal.param_env;
 
-        // Do the `env` canonicalization, and then convert the canonicalizer to `rest` form for
-        // subsequent use.
-        let do_env_and_make_rest = || {
-            let mut env_canonicalizer = Canonicalizer::new(
-                delegate,
-                CanonicalizeMode::Input(CanonicalizeInputKind::ParamEnv),
-            );
-            let param_env = param_env.fold_with(&mut env_canonicalizer);
+        let mut canonicalizer =
+            Canonicalizer::new(delegate, CanonicalizeMode::Input(CanonicalizeInputKind::ParamEnv));
 
-            debug_assert!(env_canonicalizer.state.sub_root_lookup_table.is_empty());
-
-            // Transform the `env_canonicalizer` into the `rest_canonicalizer`, keeping some things
-            // and replacing others.
-            //
-            // We do not reuse the cache as it may contain entries whose canonicalized
-            // value contains `'static`. While we could alternatively handle this by
-            // checking for `'static` when using cached entries, this does not
-            // feel worth the effort. I do not expect that a `ParamEnv` will ever
-            // contain large enough types for caching to be necessary.
-            //
-            // We clear the cache rather than deleting it or replacing it with an empty cache. This
-            // lets the allocated capacity be reused later.
-            let mut rest_canonicalizer = Canonicalizer {
-                canonicalize_mode: CanonicalizeMode::Input(CanonicalizeInputKind::Predicate {
-                    param_env_var_kinds: None,
-                }),
-                ..env_canonicalizer
-            };
-            rest_canonicalizer.state.cache.clear();
-
-            (param_env, rest_canonicalizer)
-        };
-
-        // First canonicalize the `param_env` while keeping `'static`. This produces a
-        // canonicalizer that can canonicalize the rest of the input without keeping `'static`.
+        // First canonicalize the `param_env` while keeping `'static`.
         //
         // For this, we first check if `param_env` even needs canonicalization. If it does, then
         // we check whether we can use the global cache for this param_env. As we only use
@@ -164,75 +153,62 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         // track the universe of type and const inference variables so these must not be
         // globally cached. We don't rely on any additional information when canonicalizing
         // placeholders.
-        let (param_env, mut rest_canonicalizer) = if !param_env.has_type_flags(NEEDS_CANONICAL) {
-            let rest_canonicalizer = Canonicalizer::new(
-                delegate,
-                CanonicalizeMode::Input(CanonicalizeInputKind::Predicate {
-                    param_env_var_kinds: None,
-                }),
-            );
-
-            (param_env, rest_canonicalizer)
+        let (param_env, param_env_var_kinds) = if !param_env.has_type_flags(NEEDS_CANONICAL) {
+            (param_env, None)
         } else if !param_env.has_non_region_infer() {
             delegate.cx().with_canonical_param_env_cache(|cache| match cache.0.entry(param_env) {
                 Entry::Vacant(e) => {
-                    // Cache miss. Do `env` canonicalization and get `rest_canonicalizer`, make the
-                    // interned (i.e., uniquely identified) canonicalized variable kind list so it
-                    // can also be cached, and fill in the cache entry.
-                    let (param_env, mut rest_canonicalizer) = do_env_and_make_rest();
+                    // Cache miss. Do `env` canonicalization, make the interned (i.e., uniquely
+                    // identified) canonicalized variable kind list so it can also be cached, and
+                    // fill in the cache entry.
+                    let param_env = param_env.fold_with(&mut canonicalizer);
                     let var_kinds =
-                        delegate.cx().mk_canonical_var_kinds(&rest_canonicalizer.state.var_kinds);
-                    rest_canonicalizer.canonicalize_mode =
-                        CanonicalizeMode::Input(CanonicalizeInputKind::Predicate {
-                            param_env_var_kinds: Some(var_kinds),
-                        });
+                        delegate.cx().mk_canonical_var_kinds(&canonicalizer.state.var_kinds);
                     e.insert(CanonicalParamEnvCacheEntry {
                         param_env,
-                        variables: rest_canonicalizer.state.variables.clone(),
+                        variables: canonicalizer.state.variables.clone(),
                         var_kinds,
-                        // SAFETY: The iterated elements go straight back into a hashmap.
-                        #[allow(rustc::potential_query_instability)]
-                        variable_lookup_table: rest_canonicalizer
-                            .state
-                            .variable_lookup_table
-                            .iter()
-                            .map(|(&arg, &idx)| (arg, idx))
-                            .collect(),
+                        variable_lookup_table: canonicalizer.state.variable_lookup_table.clone(),
                     });
-                    (param_env, rest_canonicalizer)
+                    (param_env, Some(var_kinds))
                 }
                 Entry::Occupied(e) => {
-                    // Cache hit; no canonicalization required. Just set up `rest_canonicalizer`.
+                    // Cache hit; no canonicalization required. Just set up `canonicalizer`.
                     let e = e.get();
-                    let mut rest_canonicalizer = Canonicalizer::new(
-                        delegate,
-                        CanonicalizeMode::Input(CanonicalizeInputKind::Predicate {
-                            param_env_var_kinds: Some(e.var_kinds),
-                        }),
-                    );
-                    rest_canonicalizer.state.variables.clone_from(&e.variables);
-                    e.var_kinds.as_slice().clone_into(&mut rest_canonicalizer.state.var_kinds);
-                    rest_canonicalizer
-                        .state
-                        .variable_lookup_table
-                        .clone_from(&e.variable_lookup_table);
-                    (e.param_env, rest_canonicalizer)
+                    canonicalizer.state.variables.clone_from(&e.variables);
+                    e.var_kinds.as_slice().clone_into(&mut canonicalizer.state.var_kinds);
+                    canonicalizer.state.variable_lookup_table.clone_from(&e.variable_lookup_table);
+                    (e.param_env, Some(e.var_kinds))
                 }
             })
         } else {
-            // Do `env` canonicalization and get `rest_canonicalizer`.
-            let (param_env, rest_canonicalizer) = do_env_and_make_rest();
-            (param_env, rest_canonicalizer)
+            // Do `env` canonicalization.
+            (param_env.fold_with(&mut canonicalizer), None)
         };
 
-        let predicate = input.goal.predicate;
-        let predicate = predicate.fold_with(&mut rest_canonicalizer);
+        // Transform `canonicalizer` from `ParamEnv` to `Predicate` mode, resulting in a
+        // canonicalizer that can canonicalize the rest of the input without keeping `'static`.
+        //
+        // We do not reuse the cache as it may contain entries whose canonicalized
+        // value contains `'static`. While we could alternatively handle this by
+        // checking for `'static` when using cached entries, this does not
+        // feel worth the effort. I do not expect that a `ParamEnv` will ever
+        // contain huge types that are then repeated in the predicate, so there
+        // should be no missed caching of significance.
+        //
+        // We clear the cache rather than deleting it or replacing it with an empty cache. This
+        // lets the allocated capacity be reused later.
+        canonicalizer.canonicalize_mode = CanonicalizeMode::Input(CanonicalizeInputKind::Predicate);
+        canonicalizer.state.cache.clear();
+        debug_assert!(canonicalizer.state.sub_root_lookup_table.is_empty());
+
+        let predicate = input.goal.predicate.fold_with(&mut canonicalizer);
         let goal = Goal { param_env, predicate };
 
         let predefined_opaques_in_body = input.predefined_opaques_in_body;
         let predefined_opaques_in_body =
             if predefined_opaques_in_body.has_type_flags(NEEDS_CANONICAL) {
-                predefined_opaques_in_body.fold_with(&mut rest_canonicalizer)
+                predefined_opaques_in_body.fold_with(&mut canonicalizer)
             } else {
                 predefined_opaques_in_body
             };
@@ -241,8 +217,34 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
 
         debug_assert!(!value.has_infer(), "unexpected infer in {value:?}");
         debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
-        let variables = rest_canonicalizer.state.variables.clone();
-        let (max_universe, var_kinds) = rest_canonicalizer.finalize();
+
+        // All placeholders and vars are canonicalized in the root universe.
+        let max_universe = ty::UniverseIndex::ROOT;
+        debug_assert!(
+            canonicalizer
+                .state
+                .var_kinds
+                .iter()
+                .all(|var| var.universe() == ty::UniverseIndex::ROOT),
+            "expected all vars to be canonicalized in root universe: {:#?}",
+            canonicalizer.state.var_kinds,
+        );
+
+        let variables = canonicalizer.state.variables.clone();
+        let var_kinds = match param_env_var_kinds {
+            Some(cached) if cached.len() == canonicalizer.state.variables.len() => {
+                // We already interned the `param_env` var_kinds, and predicate canonicalization
+                // didn't add any new ones, so we can reuse it.
+                debug_assert_eq!(cached.as_slice(), canonicalizer.state.var_kinds.as_slice());
+                cached
+            }
+            _ => delegate.cx().mk_canonical_var_kinds(&canonicalizer.state.var_kinds),
+        };
+
+        // We have finished with this canonicalizer and can return its state to the delegate for
+        // later reuse.
+        delegate.release_canonicalizer_state(canonicalizer.state);
+
         (variables, Canonical { max_universe, var_kinds, value })
     }
 
@@ -288,59 +290,6 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
             .entry(root_vid)
             .or_insert_with(|| self.state.variables.len());
         ty::BoundVar::from(idx)
-    }
-
-    fn finalize(mut self) -> (ty::UniverseIndex, I::CanonicalVarKinds) {
-        // See the rustc-dev-guide section about how we deal with universes
-        // during canonicalization in the new solver.
-        let max_universe = match self.canonicalize_mode {
-            // All placeholders and vars are canonicalized in the root universe.
-            CanonicalizeMode::Input(_) => {
-                debug_assert!(
-                    self.state
-                        .var_kinds
-                        .iter()
-                        .all(|var| var.universe() == ty::UniverseIndex::ROOT),
-                    "expected all vars to be canonicalized in root universe: {:#?}",
-                    self.state.var_kinds,
-                );
-                ty::UniverseIndex::ROOT
-            }
-            // When canonicalizing a response we map a universes already entered
-            // by the caller to the root universe and only return useful universe
-            // information for placeholders and inference variables created inside
-            // of the query.
-            CanonicalizeMode::Response { max_input_universe } => {
-                for var in self.state.var_kinds.iter_mut() {
-                    let uv = var.universe();
-                    let new_uv = ty::UniverseIndex::from(
-                        uv.index().saturating_sub(max_input_universe.index()),
-                    );
-                    *var = var.with_updated_universe(new_uv);
-                }
-                self.state
-                    .var_kinds
-                    .iter()
-                    .map(|kind| kind.universe())
-                    .max()
-                    .unwrap_or(ty::UniverseIndex::ROOT)
-            }
-        };
-        let var_kinds = match self.canonicalize_mode {
-            CanonicalizeMode::Input(CanonicalizeInputKind::Predicate {
-                param_env_var_kinds: Some(cached),
-            }) if cached.len() == self.state.variables.len() => {
-                debug_assert_eq!(cached.as_slice(), self.state.var_kinds.as_slice());
-                cached
-            }
-            _ => self.delegate.cx().mk_canonical_var_kinds(&self.state.var_kinds),
-        };
-
-        // We have finished with this canonicalizer and can return its state to the delegate for
-        // later reuse.
-        self.delegate.release_canonicalizer_state(self.state);
-
-        (max_universe, var_kinds)
     }
 
     fn inner_fold_ty(&mut self, t: I::Ty) -> I::Ty {
@@ -471,7 +420,7 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
             // We don't canonicalize `ReStatic` in the `param_env` as we use it
             // when checking whether a `ParamEnv` candidate is global.
             ty::ReStatic => match self.canonicalize_mode {
-                CanonicalizeMode::Input(CanonicalizeInputKind::Predicate { .. }) => {
+                CanonicalizeMode::Input(CanonicalizeInputKind::Predicate) => {
                     self.new_placeholder_region()
                 }
                 CanonicalizeMode::Input(CanonicalizeInputKind::ParamEnv)
@@ -601,7 +550,7 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
         match self.canonicalize_mode {
             CanonicalizeMode::Input(CanonicalizeInputKind::ParamEnv)
             | CanonicalizeMode::Response { max_input_universe: _ } => {}
-            CanonicalizeMode::Input(CanonicalizeInputKind::Predicate { .. }) => {
+            CanonicalizeMode::Input(CanonicalizeInputKind::Predicate) => {
                 panic!("erasing 'static in env")
             }
         }

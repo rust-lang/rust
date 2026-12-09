@@ -206,8 +206,8 @@ fn check_paths<'tcx>(
     }
 }
 
-fn dump_graph(graph: &DepGraph) {
-    let Some(retained) = &graph.retained_dep_graph() else {
+fn dump_graph(dep_graph: &DepGraph) {
+    let Some(retained) = &dep_graph.retained_dep_graph() else {
         return;
     };
 
@@ -241,7 +241,7 @@ fn dump_graph(graph: &DepGraph) {
         let mut v = Vec::new();
         dot::render(
             &GraphvizDepGraph {
-                dep_graph: graph.clone(),
+                dep_graph,
                 nodes: nodes.clone(),
                 edges: edges.into_iter().map(|(&a, &b)| (a, b)).clone().collect(),
             },
@@ -254,7 +254,7 @@ fn dump_graph(graph: &DepGraph) {
 
 #[allow(missing_docs)]
 struct GraphvizDepGraph<'g> {
-    dep_graph: DepGraph,
+    dep_graph: &'g DepGraph,
     nodes: FxIndexSet<&'g DepNode>,
     edges: Vec<(DepNode, DepNode)>,
 }
