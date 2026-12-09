@@ -7,11 +7,13 @@ LL |         x.bar();
 note: candidate #1 is defined in an impl for the type `Bar<T>`
   --> $DIR/method-resolution2.rs:20:5
    |
+LL | impl<T: Trait> Bar<T> {
 LL |     fn bar(self) {}
    |     ^^^^^^^^^^^^
 note: candidate #2 is defined in an impl for the type `Bar<u32>`
   --> $DIR/method-resolution2.rs:16:5
    |
+LL | impl Bar<u32> {
 LL |     fn bar(self) {}
    |     ^^^^^^^^^^^^
 

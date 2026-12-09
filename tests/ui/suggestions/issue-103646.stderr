@@ -10,6 +10,7 @@ LL |     c.nya();
 note: the candidate is defined in the trait `Cat`
   --> $DIR/issue-103646.rs:2:5
    |
+LL | trait Cat {
 LL |     fn nya() {}
    |     ^^^^^^^^
 help: use associated function syntax instead
