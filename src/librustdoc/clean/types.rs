@@ -904,7 +904,7 @@ pub(crate) enum ItemKind {
     /// `doc_cfg` as trait impls are added to `clean::Crate` after we went through the whole tree.
     PlaceholderImpl,
     AssocFunction(Box<AssocFunction>),
-    StructField(Type),
+    StructField(StructField),
     Variant(Variant),
     /// `fn`s from an extern block
     ForeignFunction(Box<Function>, hir::Safety),
@@ -2319,6 +2319,13 @@ pub(crate) struct BareFunctionDecl {
 pub(crate) struct UnsafeBinderTy {
     pub(crate) generic_params: Vec<GenericParamDef>,
     pub(crate) type_: Type,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct StructField {
+    pub(crate) type_: Type,
+    /// Is this field `unsafe`? See `feature(unsafe_fields)`.
+    pub(crate) safety: hir::Safety,
 }
 
 #[derive(Clone, Debug)]
