@@ -4,6 +4,7 @@
 //! So, we use riscv_hwprobe that supports multi-letter extensions if available.
 //! <https://www.kernel.org/doc/html/latest/arch/riscv/hwprobe.html>
 
+use core::ffi::{c_long, c_uint, c_ulong};
 use core::ptr;
 
 use super::super::riscv::imply_features;
@@ -18,22 +19,6 @@ const PR_RISCV_V_VSTATE_CTRL_CUR_MASK: libc::c_int = 3;
 
 // See <https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/arch/riscv/include/uapi/asm/hwprobe.h?h=v6.16>
 // for riscv_hwprobe struct and hardware probing constants.
-
-#[repr(C)]
-struct riscv_hwprobe {
-    key: i64,
-    value: u64,
-}
-
-impl riscv_hwprobe {
-    // key is overwritten to -1 if not supported by riscv_hwprobe syscall.
-    pub fn get(&self) -> Option<u64> {
-        (self.key != -1).then_some(self.value)
-    }
-}
-
-#[allow(non_upper_case_globals)]
-const __NR_riscv_hwprobe: libc::c_long = 258;
 
 const RISCV_HWPROBE_KEY_BASE_BEHAVIOR: i64 = 3;
 const RISCV_HWPROBE_BASE_BEHAVIOR_IMA: u64 = 1 << 0;
@@ -110,20 +95,75 @@ const RISCV_HWPROBE_MISALIGNED_SCALAR_FAST: u64 = 3;
 const RISCV_HWPROBE_KEY_MISALIGNED_VECTOR_PERF: i64 = 10;
 const RISCV_HWPROBE_MISALIGNED_VECTOR_FAST: u64 = 3;
 
-// syscall returns an unsupported error if riscv_hwprobe is not supported,
-// so we can safely use this function on older versions of Linux.
-fn _riscv_hwprobe(out: &mut [riscv_hwprobe]) -> bool {
-    unsafe fn __riscv_hwprobe(
-        pairs: *mut riscv_hwprobe,
-        pair_count: libc::size_t,
-        cpu_set_size: libc::size_t,
-        cpus: *mut libc::c_ulong,
-        flags: libc::c_uint,
-    ) -> libc::c_long {
-        unsafe { libc::syscall(__NR_riscv_hwprobe, pairs, pair_count, cpu_set_size, cpus, flags) }
-    }
+#[allow(non_upper_case_globals)]
+const __NR_riscv_hwprobe: libc::c_long = 258;
 
-    unsafe { __riscv_hwprobe(out.as_mut_ptr(), out.len(), 0, ptr::null_mut(), 0) == 0 }
+/// On success 0 is returned, on failure a negative error code is returned (per the kernel
+/// hwprobe docs). Usable on all versions since unsupported just returns ENOSYS.
+unsafe fn sys_riscv_hwprobe(
+    pairs: *mut riscv_hwprobe,
+    pair_count: usize,
+    cpu_set_size: usize,
+    cpus: *mut c_ulong,
+    flags: c_uint,
+) -> c_long {
+    unsafe { libc::syscall(__NR_riscv_hwprobe, pairs, pair_count, cpu_set_size, cpus, flags) }
+}
+
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+struct riscv_hwprobe {
+    key: i64,
+    value: u64,
+}
+
+impl riscv_hwprobe {
+    /// Key is overwritten to -1 if not supported by riscv_hwprobe syscall.
+    fn get(self) -> Option<u64> {
+        (self.key != -1).then_some(self.value)
+    }
+}
+
+struct Probes {
+    base_behavior: Option<u64>,
+    extensions: Option<u64>,
+    misaligned_scalar_perf: Option<u64>,
+    misaligned_vector_perf: Option<u64>,
+    misaligned_scalar_perf_fallback: Option<u64>,
+}
+
+impl Probes {
+    fn probe() -> Option<Self> {
+        enum Index {
+            BaseBehavior,
+            ImaExt0,
+            MisalignedScalarPerf,
+            MisalignedVectorPerf,
+            CpuPerf,
+        }
+        use Index::*;
+
+        let mut pairs = [riscv_hwprobe::default(); 5];
+        pairs[BaseBehavior as usize].key = RISCV_HWPROBE_KEY_BASE_BEHAVIOR;
+        pairs[ImaExt0 as usize].key = RISCV_HWPROBE_KEY_IMA_EXT_0;
+        pairs[MisalignedScalarPerf as usize].key = RISCV_HWPROBE_KEY_MISALIGNED_SCALAR_PERF;
+        pairs[MisalignedVectorPerf as usize].key = RISCV_HWPROBE_KEY_MISALIGNED_VECTOR_PERF;
+        pairs[CpuPerf as usize].key = RISCV_HWPROBE_KEY_CPUPERF_0;
+
+        let r =
+            unsafe { sys_riscv_hwprobe(pairs.as_mut_ptr(), pairs.len(), 0, ptr::null_mut(), 0) };
+        if r != 0 {
+            return None;
+        }
+
+        Some(Self {
+            base_behavior: pairs[BaseBehavior as usize].get(),
+            extensions: pairs[ImaExt0 as usize].get(),
+            misaligned_scalar_perf: pairs[MisalignedScalarPerf as usize].get(),
+            misaligned_vector_perf: pairs[MisalignedVectorPerf as usize].get(),
+            misaligned_scalar_perf_fallback: pairs[CpuPerf as usize].get(),
+        })
+    }
 }
 
 /// Read list of supported features from (1) the auxiliary vector
@@ -154,33 +194,17 @@ pub(crate) fn detect_features() -> cache::Initializer {
     // Use riscv_hwprobe syscall to query more extensions and
     // performance-related capabilities.
     'hwprobe: {
-        macro_rules! init {
-            { $($name: ident : $key: expr),* $(,)? } => {
-                #[repr(usize)]
-                enum Indices { $($name),* }
-                let mut t = [$(riscv_hwprobe { key: $key, value: 0 }),*];
-                macro_rules! data_mut { () => { &mut t } }
-                macro_rules! query { [$idx: ident] => { t[Indices::$idx as usize].get() } }
-            }
-        }
-        init! {
-            BaseBehavior: RISCV_HWPROBE_KEY_BASE_BEHAVIOR,
-            Extensions:   RISCV_HWPROBE_KEY_IMA_EXT_0,
-            MisalignedScalarPerf: RISCV_HWPROBE_KEY_MISALIGNED_SCALAR_PERF,
-            MisalignedVectorPerf: RISCV_HWPROBE_KEY_MISALIGNED_VECTOR_PERF,
-            MisalignedScalarPerfFallback: RISCV_HWPROBE_KEY_CPUPERF_0,
-        };
-        if !_riscv_hwprobe(data_mut!()) {
+        let Some(probes) = Probes::probe() else {
             break 'hwprobe;
-        }
+        };
 
         // Query scalar misaligned behavior.
-        if let Some(value) = query![MisalignedScalarPerf] {
+        if let Some(value) = probes.misaligned_scalar_perf {
             enable_feature(
                 Feature::unaligned_scalar_mem,
                 value == RISCV_HWPROBE_MISALIGNED_SCALAR_FAST,
             );
-        } else if let Some(value) = query![MisalignedScalarPerfFallback] {
+        } else if let Some(value) = probes.misaligned_scalar_perf_fallback {
             // Deprecated method for fallback
             enable_feature(
                 Feature::unaligned_scalar_mem,
@@ -189,7 +213,7 @@ pub(crate) fn detect_features() -> cache::Initializer {
         }
 
         // Query vector misaligned behavior.
-        if let Some(value) = query![MisalignedVectorPerf] {
+        if let Some(value) = probes.misaligned_vector_perf {
             enable_feature(
                 Feature::unaligned_vector_mem,
                 value == RISCV_HWPROBE_MISALIGNED_VECTOR_FAST,
@@ -202,7 +226,7 @@ pub(crate) fn detect_features() -> cache::Initializer {
         // 20240411).
         // This is a current requirement of
         // `RISCV_HWPROBE_KEY_IMA_EXT_0`-based tests.
-        if query![BaseBehavior].is_none_or(|value| value & RISCV_HWPROBE_BASE_BEHAVIOR_IMA == 0) {
+        if probes.base_behavior.is_none_or(|value| value & RISCV_HWPROBE_BASE_BEHAVIOR_IMA == 0) {
             break 'hwprobe;
         }
         has_i = true;
@@ -213,7 +237,7 @@ pub(crate) fn detect_features() -> cache::Initializer {
         enable_feature(Feature::a, true);
 
         // Enable features based on `RISCV_HWPROBE_KEY_IMA_EXT_0`.
-        let Some(ima_ext_0) = query![Extensions] else {
+        let Some(ima_ext_0) = probes.extensions else {
             break 'hwprobe;
         };
         let test = |mask| (ima_ext_0 & mask) != 0;
