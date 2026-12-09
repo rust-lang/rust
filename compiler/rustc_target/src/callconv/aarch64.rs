@@ -1,8 +1,10 @@
 use std::iter;
 
-use rustc_abi::{BackendRepr, CanonAbi, HasDataLayout, Primitive, TyAbiInterface};
+use rustc_abi::{AbiShape, CanonAbi, HasDataLayout, Primitive, Size, TyAbiInterface};
 
-use crate::callconv::{ArgAbi, ComputeCallConv, FnAbi, Reg, RegKind, Uniform};
+use crate::callconv::{
+    ArgAbi, ArgExtension, ComputeCallConv, FnAbi, PassMode, Reg, RegKind, Uniform,
+};
 use crate::spec::{Arch, HasTargetSpec, RustcAbi, Target};
 
 /// Indicates the variant of the AArch64 ABI we are compiling for.
@@ -17,127 +19,119 @@ enum AbiKind {
 }
 
 #[tracing::instrument(skip(cx), level = "debug")]
-fn is_homogeneous_aggregate<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>) -> Option<Uniform>
-where
-    Ty: TyAbiInterface<'a, C> + Copy,
-    C: HasDataLayout + HasTargetSpec,
-{
-    arg.layout.homogeneous_aggregate(cx).ok().and_then(|ha| ha.unit()).and_then(|unit| {
-        let size = arg.layout.size;
+fn homogeneous_aggregate(
+    cx: &(impl HasDataLayout + HasTargetSpec),
+    shape: &AbiShape,
+    size: Size,
+) -> Option<Uniform> {
+    let unit = shape.homogeneous_aggregate().ok()?.unit()?;
 
-        // Ensure we have at most four uniquely addressable members.
-        if size > unit.size.checked_mul(4, cx).unwrap() {
-            return None;
-        }
+    // Ensure we have at most four uniquely addressable members.
+    if size > unit.size.checked_mul(4, cx).unwrap() {
+        return None;
+    }
 
-        let valid_unit = match unit.kind {
-            RegKind::Integer => false,
-            RegKind::PpcF128 => unreachable!(),
-            // The softfloat ABI treats floats like integers, so they
-            // do not get homogeneous aggregate treatment.
-            RegKind::Float => cx.target_spec().rustc_abi != Some(RustcAbi::Softfloat),
-            RegKind::Vector { .. } => unit.size.bits() == 64 || unit.size.bits() == 128,
-        };
+    let valid_unit = match unit.kind {
+        RegKind::Integer => false,
+        RegKind::PpcF128 => unreachable!(),
+        // The softfloat ABI treats floats like integers, so they
+        // do not get homogeneous aggregate treatment.
+        RegKind::Float => cx.target_spec().rustc_abi != Some(RustcAbi::Softfloat),
+        RegKind::Vector { .. } => unit.size.bits() == 64 || unit.size.bits() == 128,
+    };
 
-        valid_unit.then_some(Uniform::consecutive(unit, size))
-    })
+    valid_unit.then_some(Uniform::consecutive(unit, size))
 }
 
-fn softfloat_float_abi<Ty>(target: &Target, arg: &mut ArgAbi<'_, Ty>) {
-    if target.rustc_abi != Some(RustcAbi::Softfloat) {
-        return;
-    }
+fn cast_softfloat_scalar<Ty>(arg: &mut ArgAbi<'_, Ty>, primitive: Option<Primitive>) {
     // Do *not* use the float registers for passing arguments, as that would make LLVM pick the ABI
     // and its choice depends on whether `neon` instructions are enabled. Instead, we follow the
     // AAPCS "softfloat" ABI, which specifies that floats should be passed as equivalently-sized
     // integers. Nominally this only exists for "R" profile chips, but sometimes people don't want
     // to use hardfloats even if the hardware supports them, so we do this for all softfloat
     // targets.
-    if let BackendRepr::Scalar(s) = arg.layout.backend_repr
-        && let Primitive::Float(f) = s.primitive()
-    {
-        arg.cast_to(Reg { kind: RegKind::Integer, size: f.size() });
-    } else if let BackendRepr::ScalarPair { a: s1, b: s2, b_offset: _ } = arg.layout.backend_repr
-        && (matches!(s1.primitive(), Primitive::Float(_))
-            || matches!(s2.primitive(), Primitive::Float(_)))
-    {
-        // This case can only be reached for the Rust ABI, so we can do whatever we want here as
-        // long as it does not depend on target features (i.e., as long as we do not use float
-        // registers). So we pass small things in integer registers and large things via pointer
-        // indirection. This means we lose the nice "pass it as two arguments" optimization, but we
-        // currently just have to way to combine a `PassMode::Cast` with that optimization (and we
-        // need a cast since we want to pass the float as an int).
-        if arg.layout.size.bits() <= target.pointer_width.into() {
-            arg.cast_to(Reg { kind: RegKind::Integer, size: arg.layout.size });
-        } else {
-            arg.make_indirect();
-        }
+    if let Some(Primitive::Float(float)) = primitive {
+        arg.cast_to(Reg { kind: RegKind::Integer, size: float.size() });
+    }
+}
+
+fn rust_softfloat_abi<'a, Ty, C>(cx: &C, target: &Target, arg: &mut ArgAbi<'a, Ty>)
+where
+    Ty: TyAbiInterface<'a, C> + Copy,
+{
+    if !matches!(arg.mode, PassMode::Direct(_) | PassMode::Pair(..)) {
+        return;
+    }
+
+    let shape = AbiShape::new(cx, arg.layout);
+    if matches!(arg.mode, PassMode::Direct(_)) {
+        cast_softfloat_scalar(arg, shape.scalar_primitive());
+        return;
+    }
+    if !shape.contains_float_scalar() {
+        return;
+    }
+    let Some(size) = shape.fixed_size() else {
+        return;
+    };
+
+    // This case can only be reached for the Rust ABI, so we can do whatever we want here as
+    // long as it does not depend on target features (i.e., as long as we do not use float
+    // registers). So we pass small things in integer registers and large things via pointer
+    // indirection. This means we lose the nice "pass it as two arguments" optimization, but we
+    // currently have no way to combine a `PassMode::Cast` with that optimization (and we
+    // need a cast since we want to pass the float as an int).
+    if size.bits() <= target.pointer_width.into() {
+        arg.cast_to(Reg { kind: RegKind::Integer, size });
+    } else {
+        arg.make_indirect();
     }
 }
 
 #[tracing::instrument(skip(cx), level = "debug")]
-fn classify_ret<'a, Ty, C>(cx: &C, ret: &mut ArgAbi<'a, Ty>, kind: AbiKind)
+fn classify<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>, kind: AbiKind, is_ret: bool)
 where
     Ty: TyAbiInterface<'a, C> + Copy,
     C: HasDataLayout + HasTargetSpec,
 {
-    if !ret.layout.is_sized() || ret.layout.is_scalable_vector() {
-        // Not touching this...
+    let shape = AbiShape::new(cx, arg.layout);
+    let Some(size) = shape.fixed_size() else {
         return;
-    }
-    if !ret.layout.is_aggregate() {
-        if kind == AbiKind::DarwinPCS {
-            // On Darwin, when returning an i8/i16, it must be sign-extended to 32 bits,
-            // and likewise a u8/u16 must be zero-extended to 32-bits.
-            // See also: <https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-Arguments-to-Functions-Correctly>
-            ret.extend_integer_width_to(32)
-        }
-        softfloat_float_abi(cx.target_spec(), ret);
-        return;
-    }
-    if let Some(uniform) = is_homogeneous_aggregate(cx, ret) {
-        ret.cast_to(uniform);
-        return;
-    }
-    let size = ret.layout.size;
-    let bits = size.bits();
-    if bits <= 128 {
-        ret.cast_to(Uniform::new(Reg::i64(), size));
-        return;
-    }
-    ret.make_indirect();
-}
+    };
 
-#[tracing::instrument(skip(cx), level = "debug")]
-fn classify_arg<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>, kind: AbiKind)
-where
-    Ty: TyAbiInterface<'a, C> + Copy,
-    C: HasDataLayout + HasTargetSpec,
-{
-    if !arg.layout.is_sized() || arg.layout.is_scalable_vector() {
-        // Not touching this...
-        return;
-    }
-    if arg.layout.pass_indirectly_in_non_rustic_abis(cx) {
+    if !is_ret && arg.layout.pass_indirectly_in_non_rustic_abis(cx) {
         arg.make_indirect();
         return;
     }
-    if !arg.layout.is_aggregate() {
-        if kind == AbiKind::DarwinPCS {
-            // On Darwin, when passing an i8/i16, it must be sign-extended to 32 bits,
-            // and likewise a u8/u16 must be zero-extended to 32-bits.
-            // See also: <https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-Arguments-to-Functions-Correctly>
-            arg.extend_integer_width_to(32);
-        }
-        softfloat_float_abi(cx.target_spec(), arg);
 
+    if let PassMode::Direct(attrs) = &mut arg.mode {
+        let primitive = shape.scalar_primitive();
+        if kind == AbiKind::DarwinPCS {
+            // Darwin extends narrow integer arguments and returns to 32 bits.
+            // See also: <https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-Arguments-to-Functions-Correctly>
+            match primitive {
+                Some(Primitive::Int(int, true)) if int.size().bits() < 32 => {
+                    attrs.ext(ArgExtension::Sext);
+                }
+                Some(Primitive::Int(int, false)) if int.size().bits() < 32 => {
+                    attrs.ext(ArgExtension::Zext);
+                }
+                Some(Primitive::Bool) => {
+                    attrs.ext(ArgExtension::Zext);
+                }
+                _ => {}
+            }
+        }
+        if cx.target_spec().rustc_abi == Some(RustcAbi::Softfloat) {
+            cast_softfloat_scalar(arg, primitive);
+        }
         return;
     }
-    if let Some(uniform) = is_homogeneous_aggregate(cx, arg) {
+
+    if let Some(uniform) = homogeneous_aggregate(cx, &shape, size) {
         arg.cast_to(uniform);
         return;
     }
-    let size = arg.layout.size;
     let align = if kind == AbiKind::AAPCS {
         // When passing small aggregates by value, the AAPCS ABI mandates using the unadjusted
         // alignment of the type (not including `repr(align)`).
@@ -148,7 +142,7 @@ where
         arg.layout.align
     };
     if size.bits() <= 128 {
-        if align.bits() == 128 {
+        if !is_ret && align.bits() == 128 {
             arg.cast_to(Uniform::new(Reg::i128(), size));
         } else {
             arg.cast_to(Uniform::new(Reg::i64(), size));
@@ -179,7 +173,7 @@ where
     }
 
     fn compute_ret_abi(&mut self, cx: &C, ret: &mut ArgAbi<'a, Ty>) {
-        classify_ret(cx, ret, self.kind);
+        classify(cx, ret, self.kind, true);
     }
 
     fn compute_arg_abi(&mut self, cx: &C, arg: &mut ArgAbi<'a, Ty>, is_vararg: bool) {
@@ -194,7 +188,7 @@ where
             }
         }
 
-        classify_arg(cx, arg, self.kind);
+        classify(cx, arg, self.kind, false);
     }
 }
 
@@ -203,7 +197,10 @@ where
     Ty: TyAbiInterface<'a, C> + Copy,
     C: HasDataLayout + HasTargetSpec,
 {
-    for arg in fn_abi.args.iter_mut().chain(iter::once(&mut fn_abi.ret)) {
-        softfloat_float_abi(cx.target_spec(), arg);
+    let target = cx.target_spec();
+    if target.rustc_abi == Some(RustcAbi::Softfloat) {
+        for arg in fn_abi.args.iter_mut().chain(iter::once(&mut fn_abi.ret)) {
+            rust_softfloat_abi(cx, target, arg);
+        }
     }
 }
