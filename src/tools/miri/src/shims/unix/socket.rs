@@ -1,3 +1,4 @@
+use std::cell::RefMut;
 use std::io;
 use std::net::{Shutdown, SocketAddr};
 use std::time::Duration;
@@ -9,7 +10,7 @@ use crate::helpers::Flags;
 use crate::shims::files::FdNum;
 use crate::shims::unix::UnixFileDescription;
 use crate::shims::unix::socket_address::EvalContextExt as _;
-use crate::shims::unix::tcp_socket::TcpSocket;
+use crate::shims::unix::tcp_socket::{TcpKeepaliveOptions, TcpSocket};
 use crate::shims::unix::udp_socket::UdpSocket;
 use crate::shims::{FileDescription, FileDescriptionRef};
 use crate::*;
@@ -1109,10 +1110,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         value_ptr: Pointer,
         value_len: u64,
         socket: socket2::SockRef<'_>,
+        mut keepalive: RefMut<'_, TcpKeepaliveOptions>,
     ) -> InterpResult<'tcx, Result<(), IoError>> {
         let ecx = self.eval_context_ref();
 
         let opt_tcp_nodelay = ecx.eval_libc_i32("TCP_NODELAY");
+        let opt_tcp_keepidle = if matches!(ecx.tcx.sess.target.os, Os::MacOs) {
+            // On macOS, the socket option is called TCP_KEEPALIVE instead of TCP_KEEPIDLE.
+            ecx.eval_libc_i32("TCP_KEEPALIVE")
+        } else {
+            ecx.eval_libc_i32("TCP_KEEPIDLE")
+        };
 
         if matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android) {
             let opt_so_quickack = ecx.eval_libc_i32("TCP_QUICKACK");
@@ -1149,6 +1157,23 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             let nodelay = ecx.read_scalar(&option_value)?.to_i32()? != 0;
 
             return interp_ok(socket.set_tcp_nodelay(nodelay).map_err(IoError::HostError));
+        } else if option == opt_tcp_keepidle {
+            if value_len != 4 {
+                // Option value should be C-uint which is usually 4 bytes.
+                return interp_ok(Err(LibcError("EINVAL")));
+            }
+            let option_value = ecx.ptr_to_mplace(value_ptr, ecx.machine.layouts.i32);
+            let value = ecx.read_scalar(&option_value)?.to_u32()?;
+
+            if option == opt_tcp_keepidle {
+                keepalive.time.replace(Duration::from_secs(u64::from(value)));
+            };
+
+            return interp_ok(
+                socket
+                    .set_tcp_keepalive(&socket2::TcpKeepalive::from(&*keepalive))
+                    .map_err(IoError::HostError),
+            );
         }
 
         throw_unsup_format!("setsockopt: option {option:#x} is unsupported for level IPPROTO_TCP");
@@ -1347,10 +1372,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         &mut self,
         option: i32,
         socket: socket2::SockRef<'_>,
+        keepalive: &TcpKeepaliveOptions,
     ) -> InterpResult<'tcx, Result<MPlaceTy<'tcx>, IoError>> {
         let ecx = self.eval_context_mut();
 
         let opt_tcp_nodelay = ecx.eval_libc_i32("TCP_NODELAY");
+        let opt_tcp_keepidle = if matches!(ecx.tcx.sess.target.os, Os::MacOs) {
+            // On macOS, the socket option is called TCP_KEEPALIVE instead of TCP_KEEPIDLE.
+            ecx.eval_libc_i32("TCP_KEEPALIVE")
+        } else {
+            ecx.eval_libc_i32("TCP_KEEPIDLE")
+        };
 
         if matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android) {
             let opt_so_quickack = ecx.eval_libc_i32("TCP_QUICKACK");
@@ -1387,6 +1419,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             // Allocate new buffer on the stack with the `i32` layout.
             let value_buffer = ecx.allocate(ecx.machine.layouts.i32, MemoryKind::Stack)?;
             ecx.write_int(i32::from(nodelay), &value_buffer)?;
+            return interp_ok(Ok(value_buffer));
+        } else if option == opt_tcp_keepidle {
+            let duration = keepalive.time.unwrap_or(Duration::ZERO);
+
+            // Allocate new buffer on the stack with the `u32` layout.
+            let value_buffer = ecx.allocate(ecx.machine.layouts.u32, MemoryKind::Stack)?;
+            ecx.write_int(u32::try_from(duration.as_secs()).unwrap(), &value_buffer)?;
             return interp_ok(Ok(value_buffer));
         }
 

@@ -87,6 +87,35 @@ impl SocketState {
     }
 }
 
+/// Helper struct which stores all TCP keepalive options which are supported
+/// by [`socket2::TcpKeepalive`]. Since it's not possible to query the values
+/// of a [`socket2::TcpKeepalive`] we need this helper.
+#[derive(Debug, Clone, Default)]
+pub struct TcpKeepaliveOptions {
+    /// The maximum number of TCP keepalive probes that will be sent before dropping a connection.
+    pub(super) retries: Option<u32>,
+    /// The time interval between TCP keepalive probes.
+    pub(super) interval: Option<Duration>,
+    /// The amount of time after which TCP keepalive probes will be sent on idle connections.
+    pub(super) time: Option<Duration>,
+}
+
+impl From<&TcpKeepaliveOptions> for socket2::TcpKeepalive {
+    fn from(TcpKeepaliveOptions { retries, interval, time }: &TcpKeepaliveOptions) -> Self {
+        let mut keepalive = socket2::TcpKeepalive::new();
+        if let Some(retries) = retries {
+            keepalive = keepalive.with_retries(*retries)
+        }
+        if let Some(interval) = interval {
+            keepalive = keepalive.with_interval(*interval)
+        }
+        if let Some(time) = time {
+            keepalive = keepalive.with_time(*time)
+        }
+        keepalive
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct TcpSocket {
     /// Family of the socket, used to ensure socket only binds/connects to address of
@@ -114,6 +143,9 @@ pub(super) struct TcpSocket {
     /// for relative timeouts).
     /// This is ignored when the socket is non-blocking.
     write_timeout: Cell<Option<Duration>>,
+    /// TCP keepalive options of the socket. We need to manually keep track of this
+    /// since socket2 doesn't allow querying all TCP keepalive options on Windows hosts.
+    keepalive: RefCell<TcpKeepaliveOptions>,
     /// State for being watched by epoll.
     watched: ReadinessWatched,
 }
@@ -146,6 +178,7 @@ impl TcpSocket {
             error: RefCell::new(None),
             read_timeout: Cell::new(None),
             write_timeout: Cell::new(None),
+            keepalive: RefCell::default(),
             watched: ReadinessWatched::default(),
         };
 
@@ -726,6 +759,7 @@ impl UnixSocketFileDescription for TcpSocket {
                 value_ptr,
                 value_len,
                 self.state.borrow().as_socket_ref(),
+                self.keepalive.borrow_mut(),
             );
         }
 
@@ -752,7 +786,11 @@ impl UnixSocketFileDescription for TcpSocket {
                 /* supports_multicast */ false,
             )
         } else if level == ecx.eval_libc_i32("IPPROTO_TCP") {
-            ecx.get_tcp_socket_option(option, self.state.borrow().as_socket_ref())
+            ecx.get_tcp_socket_option(
+                option,
+                self.state.borrow().as_socket_ref(),
+                &self.keepalive.borrow(),
+            )
         } else {
             throw_unsup_format!(
                 "getsockopt: level {level:#x} is unsupported, only SOL_SOCKET, IPPROTO_IP, \
@@ -1042,6 +1080,7 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             error: RefCell::new(None),
             read_timeout: Cell::new(None),
             write_timeout: Cell::new(None),
+            keepalive: RefCell::default(),
             watched: ReadinessWatched::default(),
         });
         // Register the socket to the blocking I/O manager because
