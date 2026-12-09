@@ -219,10 +219,12 @@
           StorageLive(_10);
           _19 = const chained_conditions::promoted[1];
           _10 = &(*_19);
+          StorageAlloc(_7);
           StorageLive(_25);
           StorageLive(_26);
           _25 = no_retag copy (*_8);
           _26 = no_retag copy (*_10);
+          StorageAlloc(_7);
           StorageLive(_27);
           StorageLive(_28);
           StorageLive(_29);
@@ -242,7 +244,9 @@
           StorageDead(_28);
           StorageLive(_34);
           StorageLive(_36);
+          StorageAlloc(_34);
           _34 = copy _27 as &[u8] (Transmute);
+          StorageAlloc(_36);
           _36 = copy _26 as &[u8] (Transmute);
           StorageLive(_37);
           _37 = PtrMetadata(copy _34);
@@ -281,10 +285,12 @@
           StorageLive(_16);
           _18 = const chained_conditions::promoted[0];
           _16 = &(*_18);
+          StorageAlloc(_13);
           StorageLive(_45);
           StorageLive(_46);
           _45 = no_retag copy (*_14);
           _46 = no_retag copy (*_16);
+          StorageAlloc(_13);
           StorageLive(_47);
           StorageLive(_48);
           StorageLive(_49);
@@ -304,7 +310,9 @@
           StorageDead(_48);
           StorageLive(_54);
           StorageLive(_56);
+          StorageAlloc(_54);
           _54 = copy _47 as &[u8] (Transmute);
+          StorageAlloc(_56);
           _56 = copy _46 as &[u8] (Transmute);
           StorageLive(_57);
           _57 = PtrMetadata(copy _54);

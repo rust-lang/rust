@@ -102,6 +102,7 @@
 -     }
 - 
 -     bb1: {
++         StorageAlloc(_2);
 +         _2 = {coroutine@$DIR/inline_coroutine_body.rs:25:28: 27:6 (#0)} { self: move _3 };
           StorageDead(_3);
           StorageLive(_4);
@@ -111,6 +112,7 @@
 -     }
 - 
 -     bb2: {
++         StorageAlloc(_4);
 +         _4 = Pin::<&mut {async fn body of ActionPermit<'_, T>::perform()}> { pointer: copy _5 };
           StorageDead(_5);
           StorageLive(_6);
@@ -121,6 +123,7 @@
           _10 = no_retag copy (_1.1: &mut std::task::Context<'_>);
           _9 = &mut (*_10);
 -         _7 = <{async fn body of ActionPermit<'_, T>::perform()} as Future>::poll(move _8, move _9) -> [return: bb3, unwind: bb5];
++         StorageAlloc(_7);
 +         StorageLive(_16);
 +         StorageLive(_25);
 +         StorageLive(_29);
@@ -179,6 +182,7 @@
 +         StorageLive(_21);
 +         _21 = &mut (((*_31) as variant#3).1: std::future::Ready<()>);
 +         _20 = &mut (*_21);
++         StorageAlloc(_19);
 +         _19 = Pin::<&mut std::future::Ready<()>> { pointer: copy _20 };
 +         StorageDead(_20);
 +         StorageLive(_22);
@@ -188,6 +192,7 @@
 +         _23 = copy (_24.0: std::ptr::NonNull<std::task::Context<'_>>) as &mut std::task::Context<'_> (Transmute);
 +         _22 = &mut (*_23);
 +         StorageDead(_24);
++         StorageAlloc(_18);
 +         StorageLive(_37);
 +         StorageLive(_39);
 +         StorageLive(_44);
@@ -198,11 +203,13 @@
 +         _39 = copy _40 as *mut std::pin::helper::PinHelper<&mut std::future::Ready<()>> (PtrToPtr);
 +         StorageDead(_40);
 +         _37 = no_retag copy ((*_39).0: &mut std::future::Ready<()>);
++         StorageAlloc(_35);
 +         StorageLive(_42);
 +         _42 = Option::<()>::None;
 +         _35 = copy ((*_37).0: std::option::Option<()>);
 +         ((*_37).0: std::option::Option<()>) = move _42;
 +         StorageDead(_42);
++         StorageAlloc(_34);
 +         StorageLive(_43);
 +         _43 = discriminant(_35);
 +         switchInt(move _43) -> [0: bb16, 1: bb17, otherwise: bb6];
@@ -294,11 +301,13 @@
 +         StorageLive(_13);
 +         StorageLive(_14);
 +         _14 = ();
++         StorageAlloc(_13);
 +         StorageLive(_45);
 +         _45 = Option::<()>::Some(copy _14);
 +         _13 = std::future::Ready::<()>(move _45);
 +         StorageDead(_45);
 +         StorageDead(_14);
++         StorageAlloc(_12);
 +         _12 = move _13;
 +         StorageDead(_13);
 +         (((*_31) as variant#3).1: std::future::Ready<()>) = move _12;
