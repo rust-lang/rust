@@ -10,11 +10,11 @@ use run_make_support::parallel::check_reproducibility;
 fn main() {
     check_reproducibility(
         "main",
+        2,
         &[
             "--edition=2021",
             "-Zremap-cwd-prefix=reproducible_dir",
             "-Ccodegen-units=1",
-            "-Zthreads=2",
             "--crate-type=lib",
         ],
     );
