@@ -77,8 +77,12 @@ pub(crate) struct ArtifactFile {
 pub(crate) struct Target {
     pub(crate) available: bool,
     pub(crate) url: Option<String>,
+    /// Size in bytes of the `.tar.gz` at `url`.
+    pub(crate) size: Option<u64>,
     pub(crate) hash: Option<FileHash>,
     pub(crate) xz_url: Option<String>,
+    /// Size in bytes of the `.tar.xz` at `xz_url`.
+    pub(crate) xz_size: Option<u64>,
     pub(crate) xz_hash: Option<FileHash>,
     pub(crate) components: Option<Vec<Component>>,
     pub(crate) extensions: Option<Vec<Component>>,
@@ -100,9 +104,11 @@ impl Target {
             extensions: None,
             // .gz
             url: gz.as_ref().map(|path| builder.url(path)),
+            size: gz.as_deref().map(file_size),
             hash: gz.map(FileHash::Missing),
             // .xz
             xz_url: xz.as_ref().map(|path| builder.url(path)),
+            xz_size: xz.as_deref().map(file_size),
             xz_hash: xz.map(FileHash::Missing),
         }
     }
@@ -146,6 +152,12 @@ fn tarball_variant(builder: &mut Builder, base: &Path, ext: &str) -> Option<Path
     let mut path = base.to_path_buf();
     path.set_extension(ext);
     record_shipped_file(builder, path)
+}
+
+fn file_size(path: &Path) -> u64 {
+    std::fs::metadata(path)
+        .unwrap_or_else(|e| panic!("failed to read the metadata of {}: {e}", path.display()))
+        .len()
 }
 
 fn record_shipped_file(builder: &mut Builder, path: PathBuf) -> Option<PathBuf> {
