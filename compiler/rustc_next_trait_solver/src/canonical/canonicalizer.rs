@@ -6,7 +6,7 @@ use rustc_type_ir::{
     self as ty, Canonical, CanonicalParamEnvCacheEntry, CanonicalVarKind, CanonicalizerState,
     Const, Flags, InferCtxtLike, Interner, PlaceholderConst, PlaceholderRegion, PlaceholderType,
     PredicateProxy, Region, TypeFlags, TypeFoldable, TypeFolder, TypeSuperFoldable,
-    TypeVisitableExt,
+    TypeVisitableExt, TypingMode, TypingModeEqWrapper,
 };
 
 use crate::delegate::SolverDelegate;
@@ -128,14 +128,27 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
     ///
     /// We want to keep the option of canonicalizing `'static` to an existential
     /// variable in the future by changing the way we detect global where-bounds.
-    pub(super) fn canonicalize_input<P: TypeFoldable<I>>(
+    pub(super) fn canonicalize_goal(
         delegate: &'a D,
-        input: QueryInput<I, P>,
-    ) -> (Vec<I::GenericArg>, ty::Canonical<I, QueryInput<I, P>>) {
+        goal: Goal<I, I::Predicate>,
+        opaque_types: &[(ty::OpaqueTypeKey<I>, I::Ty)],
+        typing_mode: TypingMode<I>,
+    ) -> (Vec<I::GenericArg>, I::CanonicalInput) {
+        let input = QueryInput {
+            goal,
+            predefined_opaques_in_body: delegate.cx().mk_predefined_opaques_in_body(opaque_types),
+        };
+
+        let mk_canonical_input = |var_kinds, value| {
+            delegate.cx().mk_canonical_input(ty::CanonicalQueryInput {
+                canonical: Canonical { max_universe: ty::UniverseIndex::ROOT, var_kinds, value },
+                typing_mode: TypingModeEqWrapper(typing_mode),
+            })
+        };
+
         if !input.has_type_flags(NEEDS_CANONICAL) {
-            let max_universe = ty::UniverseIndex::ROOT;
             let var_kinds = delegate.cx().mk_canonical_var_kinds(&[]);
-            return (vec![], Canonical { max_universe, var_kinds, value: input });
+            return (vec![], mk_canonical_input(var_kinds, input));
         }
 
         let param_env = input.goal.param_env;
@@ -219,7 +232,6 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
 
         // All placeholders and vars are canonicalized in the root universe.
-        let max_universe = ty::UniverseIndex::ROOT;
         debug_assert!(
             canonicalizer
                 .state
@@ -245,7 +257,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         // later reuse.
         delegate.release_canonicalizer_state(canonicalizer.state);
 
-        (variables, Canonical { max_universe, var_kinds, value })
+        (variables, mk_canonical_input(var_kinds, value))
     }
 
     fn get_or_insert_bound_var(
