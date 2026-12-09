@@ -75,6 +75,7 @@ fn main() {
         check!(target_specific_tests, &tests_path);
 
         // Checks that are done on the cargo workspace.
+        // FIXME: Both this and the alphabetical bless edit `deps.rs`. This could race and discard edits.
         check!(deps, &root_path, &cargo, &sem);
         check!(extdeps, &root_path);
 
