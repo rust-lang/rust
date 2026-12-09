@@ -1480,8 +1480,13 @@ impl<'tcx> Visitor<'tcx> for TransferFunction<'_, 'tcx> {
                 ) =>
             {
                 self.super_statement(statement, location);
+                let stmt_span = statement.source_info.span;
                 for &(span, index) in self.fru_bases {
-                    if span.find_ancestor_inside(statement.source_info.span).is_some() {
+                    let used_here = match **kind {
+                        AggregateKind::Adt(..) => span == stmt_span,
+                        _ => span.find_ancestor_inside(stmt_span).is_some(),
+                    };
+                    if used_here {
                         self.trans.insert(index);
                     }
                 }

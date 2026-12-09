@@ -20,5 +20,13 @@ LL |     p = Point { x: 2, y: 2 };
    |
    = help: maybe it is overwritten before being read?
 
-error: aborting due to 2 previous errors
+error: value assigned to `p` is never read
+  --> $DIR/struct-update-base-dead-assignment-166652.rs:30:13
+   |
+LL |             p = Point { x: 2, y: 2 };
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: maybe it is overwritten before being read?
+
+error: aborting due to 3 previous errors
 
