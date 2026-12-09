@@ -1,6 +1,5 @@
 use rustc_data_structures::owned_slice::OwnedSlice;
-use rustc_hir::def_path_hash_map::{Config as HashMapConfig, DefPathHashMap};
-use rustc_hir::definitions::DefPathToIndexMap;
+use rustc_hir::def_path_hash_map::{Config as HashMapConfig, OnDiskDefPathHashMap};
 use rustc_serialize::{Decodable, Decoder, Encodable, Encoder};
 use rustc_span::def_id::{DefIndex, DefPathHash};
 
@@ -9,7 +8,7 @@ use crate::rmeta::decoder::BlobDecodeContext;
 
 pub(crate) enum DefPathHashMapRef<'tcx> {
     OwnedFromMetadata(odht::HashTable<HashMapConfig, OwnedSlice>),
-    BorrowedFromTcx(&'tcx DefPathToIndexMap),
+    BorrowedFromTcx(&'tcx OnDiskDefPathHashMap),
 }
 
 impl DefPathHashMapRef<'_> {
@@ -27,31 +26,11 @@ impl DefPathHashMapRef<'_> {
     }
 }
 
-impl<'tcx> Encodable<EncodeContext<'tcx>> for DefPathHashMapRef<'tcx> {
+impl<'a, 'tcx> Encodable<EncodeContext<'tcx>> for DefPathHashMapRef<'a> {
     fn encode(&self, e: &mut EncodeContext<'tcx>) {
         match *self {
             DefPathHashMapRef::BorrowedFromTcx(map) => {
-                let mut new_map = unsafe {
-                    // SAFETY: we reuse bytes from another `DefPathHashMap`, the other map is
-                    // well-formed at the moment, so creation of this new map must succeed.
-                    DefPathHashMap::from_raw_bytes_unchecked(map.before_parallel_alloc.raw_bytes())
-                };
-
-                #[allow(rustc::potential_query_instability)]
-                let mut non_det_ids = map
-                    .after_parallel_alloc
-                    .as_ref()
-                    .expect("must be set before metadata encoding")
-                    .iter()
-                    .collect::<Vec<_>>();
-
-                non_det_ids.sort_by_key(|(hash, _)| *hash);
-
-                for (hash, id) in non_det_ids {
-                    new_map.insert(hash, &e.local_defs_remapping.map_index(id.local_def_index));
-                }
-
-                let bytes = new_map.raw_bytes();
+                let bytes = map.raw_bytes();
                 e.emit_usize(bytes.len());
                 e.emit_raw_bytes(bytes);
             }

@@ -472,12 +472,12 @@ impl<'tcx> EncodeContext<'tcx> {
         self.emit_usize(distance);
     }
 
-    pub(super) fn lazy<T: ParameterizedOverTcx, B: Borrow<T::Value<'tcx>>>(
+    pub(super) fn lazy<'a, T: ParameterizedOverTcx, B: Borrow<T::Value<'a>>>(
         &mut self,
         value: B,
     ) -> LazyValue<T>
     where
-        T::Value<'tcx>: Encodable<EncodeContext<'tcx>>,
+        T::Value<'a>: Encodable<EncodeContext<'tcx>>,
     {
         let pos = NonZero::new(self.position()).unwrap();
 
@@ -554,7 +554,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 self.table_writer().def_path_hashes(def_id, def_path_hash.local_hash().as_u64());
             }
         } else {
-            for def_id in self.local_defs_remapping.iter_sorted_local_ids() {
+            for def_id in Rc::clone(&self.local_defs_remapping.sorted_ids).iter().copied() {
                 let def_key = defs.def_key(def_id);
                 let hash = defs.def_path_hash(def_id).local_hash().as_u64();
 
@@ -565,7 +565,18 @@ impl<'tcx> EncodeContext<'tcx> {
     }
 
     fn encode_def_path_hash_map(&mut self) -> LazyValue<DefPathHashMapRef<'static>> {
-        self.lazy(DefPathHashMapRef::BorrowedFromTcx(self.tcx.def_path_hash_to_def_index_map()))
+        use odht::HashTableOwned;
+        let len = self.tcx.def_path_hash_to_def_index_map().map.len();
+        // 87 is from HashTableOwned::default
+        let mut map = HashTableOwned::with_capacity(len, 87);
+        let defs = self.tcx.definitions_untracked();
+        for i in self.local_defs_remapping.sorted_ids.iter().copied() {
+            map.insert(
+                &defs.def_path_hash(i).local_hash(),
+                &self.local_defs_remapping.map_index(i.local_def_index),
+            );
+        }
+        self.lazy(DefPathHashMapRef::BorrowedFromTcx(&map))
     }
 
     fn encode_source_map(
@@ -1497,7 +1508,7 @@ impl<'tcx> EncodeContext<'tcx> {
         }
 
         let tcx = self.tcx;
-        for local_id in self.local_defs_remapping.iter_sorted_local_ids() {
+        for local_id in Rc::clone(&self.local_defs_remapping.sorted_ids).iter().copied() {
             let def_id = local_id.to_def_id();
             let def_kind = tcx.def_kind(local_id);
             self.table_writer().def_kind(local_id, def_kind);

@@ -1,3 +1,4 @@
+use rustc_data_structures::unhash::UnhashMap;
 use rustc_hashes::Hash64;
 use rustc_span::def_id::DefIndex;
 
@@ -35,4 +36,5 @@ impl odht::Config for Config {
     }
 }
 
-pub type DefPathHashMap = odht::HashTableOwned<Config>;
+pub type DefPathHashMap = UnhashMap<Hash64, DefIndex>;
+pub type OnDiskDefPathHashMap = odht::HashTableOwned<Config>;
