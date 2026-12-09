@@ -8,6 +8,7 @@ use rustc_ast_ir::visit::VisitorResult;
 #[cfg(feature = "nightly")]
 use rustc_data_structures::stable_hash::StableHash;
 use rustc_index::bit_set::DenseBitSet;
+use smallvec::SmallVec;
 
 use crate::fold::TypeFoldable;
 use crate::inherent::*;
@@ -650,44 +651,13 @@ pub trait CollectAndApply<T, R>: Sized {
 impl<T, R> CollectAndApply<T, R> for T {
     type Output = R;
 
-    /// Equivalent to `f(&iter.collect::<Vec<_>>())`.
-    fn collect_and_apply<I, F>(mut iter: I, f: F) -> R
+    #[inline]
+    fn collect_and_apply<I, F>(iter: I, f: F) -> R
     where
         I: Iterator<Item = T>,
         F: FnOnce(&[T]) -> R,
     {
-        // This code is hot enough that it's worth specializing for the most
-        // common length lists, to avoid the overhead of `Vec` creation.
-
-        let Some(t0) = iter.next() else {
-            return f(&[]);
-        };
-
-        let Some(t1) = iter.next() else {
-            return f(&[t0]);
-        };
-
-        let Some(t2) = iter.next() else {
-            return f(&[t0, t1]);
-        };
-
-        let Some(t3) = iter.next() else {
-            return f(&[t0, t1, t2]);
-        };
-
-        let Some(t4) = iter.next() else {
-            return f(&[t0, t1, t2, t3]);
-        };
-
-        let Some(t5) = iter.next() else {
-            return f(&[t0, t1, t2, t3, t4]);
-        };
-
-        let Some(t6) = iter.next() else {
-            return f(&[t0, t1, t2, t3, t4, t5]);
-        };
-
-        f(&[t0, t1, t2, t3, t4, t5, t6].into_iter().chain(iter).collect::<Vec<_>>())
+        f(&iter.collect::<SmallVec<[_; 8]>>())
     }
 }
 
@@ -696,54 +666,13 @@ impl<T, R> CollectAndApply<T, R> for T {
 impl<T, R, E> CollectAndApply<T, R> for Result<T, E> {
     type Output = Result<R, E>;
 
-    /// Equivalent to `Ok(f(&iter.collect::<Result<Vec<_>>>()?))`.
-    fn collect_and_apply<I, F>(mut iter: I, f: F) -> Result<R, E>
+    #[inline]
+    fn collect_and_apply<I, F>(iter: I, f: F) -> Result<R, E>
     where
         I: Iterator<Item = Result<T, E>>,
         F: FnOnce(&[T]) -> R,
     {
-        // This code is hot enough that it's worth specializing for the most
-        // common length lists, to avoid the overhead of `Vec` creation.
-
-        let Some(t0) = iter.next() else {
-            return Ok(f(&[]));
-        };
-        let t0 = t0?;
-
-        let Some(t1) = iter.next() else {
-            return Ok(f(&[t0]));
-        };
-        let t1 = t1?;
-
-        let Some(t2) = iter.next() else {
-            return Ok(f(&[t0, t1]));
-        };
-        let t2 = t2?;
-
-        let Some(t3) = iter.next() else {
-            return Ok(f(&[t0, t1, t2]));
-        };
-        let t3 = t3?;
-
-        let Some(t4) = iter.next() else {
-            return Ok(f(&[t0, t1, t2, t3]));
-        };
-        let t4 = t4?;
-
-        let Some(t5) = iter.next() else {
-            return Ok(f(&[t0, t1, t2, t3, t4]));
-        };
-        let t5 = t5?;
-
-        let Some(t6) = iter.next() else {
-            return Ok(f(&[t0, t1, t2, t3, t4, t5]));
-        };
-        let t6 = t6?;
-
-        Ok(f(&[Ok(t0), Ok(t1), Ok(t2), Ok(t3), Ok(t4), Ok(t5), Ok(t6)]
-            .into_iter()
-            .chain(iter)
-            .collect::<Result<Vec<_>, _>>()?))
+        Ok(f(&iter.collect::<Result<SmallVec<[_; 8]>, _>>()?))
     }
 }
 
