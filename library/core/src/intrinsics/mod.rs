@@ -2768,7 +2768,7 @@ pub const fn overflow_checks() -> bool {
 /// The caller must ensure that:
 ///
 /// - The `ptr` argument has to be a pointer to some live allocation.
-/// - It must be dereferencable for `size` bytes and aligned to `align`.
+/// - It must be dereferenceable for `size` bytes and aligned to `align`.
 /// - The `size` argument has to be non-zero.
 /// - The `align` argument must be a power of two.
 /// - If `zeroed` is true, the memory `ptr` points to must be zeroed.

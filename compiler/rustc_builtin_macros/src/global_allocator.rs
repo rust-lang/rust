@@ -45,16 +45,7 @@ pub(crate) fn expand(
         return vec![orig_item];
     }
 
-    // Generate a bunch of new items using the AllocFnFactory
-    // FIXME : Attempting to use same approach as ProcMacroHarness to allow intrinsic call
-    // Does not work however.
-    let expn_id = ecx.resolver.expansion_for_ast_pass(
-        item.span,
-        rustc_span::hygiene::AstPass::ProcMacroHarness,
-        &[sym::core_intrinsics],
-        None,
-    );
-    let span = item.span.with_def_site_ctxt(expn_id.to_expn_id());
+    let span = ecx.with_def_site_ctxt(item.span);
 
     // Generate item statements for the allocator methods.
     let stmts = ALLOCATOR_METHODS
@@ -85,7 +76,7 @@ fn allocator_fn(
     let args = method.inputs.iter().map(|input| arg_ty(cx, span, input, &mut abi_args)).collect();
     let result = match method.name {
         sym::alloc | sym::alloc_zeroed => {
-            call_intrisinc_alloc(cx, span, ty_span, global, method.name, args)
+            call_intrinsic_alloc(cx, span, ty_span, global, method.name, args)
         }
         sym::dealloc => call_intrinsic_dealloc(cx, span, ty_span, global, method.name, args),
         _ => call_allocator(cx, ty_span, global, method.name, args),
@@ -141,7 +132,7 @@ fn call_allocator(
 
 /// Inserts intrinsic call for `alloc` and `alloc_zeroed`.
 /// The `ptr` argument of the intrinsic calls is the result of either allocation call.
-fn call_intrisinc_alloc(
+fn call_intrinsic_alloc(
     cx: &ExtCtxt<'_>,
     span: Span,
     ty_span: Span,
