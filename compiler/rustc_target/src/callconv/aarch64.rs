@@ -110,14 +110,11 @@ where
             // Darwin extends narrow integer arguments and returns to 32 bits.
             // See also: <https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-Arguments-to-Functions-Correctly>
             match primitive {
-                Some(Primitive::Int(int, true)) if int.size().bits() < 32 => {
-                    attrs.ext(ArgExtension::Sext);
-                }
-                Some(Primitive::Int(int, false)) if int.size().bits() < 32 => {
-                    attrs.ext(ArgExtension::Zext);
+                Some(Primitive::Int(int, is_signed)) if int.size().bits() < 32 => {
+                    attrs.ext(ArgExtension { is_signed, with_assumption: true });
                 }
                 Some(Primitive::Bool) => {
-                    attrs.ext(ArgExtension::Zext);
+                    attrs.ext(ArgExtension { is_signed: false, with_assumption: true });
                 }
                 _ => {}
             }
