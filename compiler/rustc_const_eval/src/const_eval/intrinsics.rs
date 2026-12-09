@@ -1,4 +1,5 @@
 use rustc_abi::{Align, Size};
+use rustc_ast::Mutability;
 use rustc_middle::ty::layout::{HasTypingEnv, ValidityRequirement};
 use rustc_middle::ty::{self, FieldInfo};
 use rustc_middle::{mir, throw_machine_stop};
@@ -47,6 +48,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                     align,
                     interpret::MemoryKind::Machine(MemoryKind::Heap { was_made_global: false }),
                     AllocInit::Uninit,
+                    Mutability::Mut,
                 )?;
                 self.write_pointer(ptr, dest)?;
             }
@@ -65,7 +67,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
                 // If an allocation is created in an another const,
                 // we don't deallocate it.
-                let (alloc_id, _, _) = self.ptr_get_alloc_id(ptr, 0)?;
+                let (alloc_id, _, _) = self.ptr_get_alloc_id(ptr)?;
                 let is_allocated_in_another_const = matches!(
                     self.tcx.try_get_global_alloc(alloc_id),
                     Some(interpret::GlobalAlloc::Memory(_))

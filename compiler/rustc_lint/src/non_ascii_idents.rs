@@ -3,6 +3,7 @@ use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::unord::UnordMap;
 use rustc_lint_defs::{declare_lint, declare_lint_pass};
 use rustc_span::{OrdSpan, Symbol};
+use rustc_unicode::unicode_security;
 use unicode_security::general_security_profile::IdentifierType;
 
 use crate::diagnostics::{
@@ -37,7 +38,7 @@ declare_lint! {
     pub NON_ASCII_IDENTS,
     Allow,
     "detects non-ASCII identifiers",
-    crate_level_only
+    crate_level_only,
 }
 
 declare_lint! {
@@ -71,7 +72,7 @@ declare_lint! {
     pub UNCOMMON_CODEPOINTS,
     Warn,
     "detects uncommon Unicode codepoints in identifiers",
-    crate_level_only
+    crate_level_only,
 }
 
 declare_lint! {
@@ -110,7 +111,7 @@ declare_lint! {
     pub CONFUSABLE_IDENTS,
     Warn,
     "detects visually confusable pairs between identifiers",
-    crate_level_only
+    crate_level_only,
 }
 
 declare_lint! {
@@ -146,7 +147,7 @@ declare_lint! {
     pub MIXED_SCRIPT_CONFUSABLES,
     Warn,
     "detects Unicode scripts whose mixed script confusables codepoints are solely used",
-    crate_level_only
+    crate_level_only,
 }
 
 declare_lint_pass!(NonAsciiIdents => [NON_ASCII_IDENTS, UNCOMMON_CODEPOINTS, CONFUSABLE_IDENTS, MIXED_SCRIPT_CONFUSABLES]);

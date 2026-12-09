@@ -282,7 +282,8 @@ impl hash::Hash for Allocation {
 /// means that both the inner type (`Allocation`) and the outer type
 /// (`ConstAllocation`) are used quite a bit.
 #[derive(Copy, Clone, PartialEq, Eq, Hash, StableHash)]
-#[rustc_pass_by_value]
+#[cfg_attr(bootstrap, rustc_pass_by_value)]
+#[cfg_attr(not(bootstrap), lint::pass_by_value)]
 pub struct ConstAllocation<'tcx>(pub Interned<'tcx, Allocation>);
 
 impl<'tcx> fmt::Debug for ConstAllocation<'tcx> {
@@ -416,6 +417,7 @@ impl<Prov: Provenance, Bytes: AllocBytes> Allocation<Prov, (), Bytes> {
         size: Size,
         align: Align,
         init: AllocInit,
+        mutability: Mutability,
         params: <Bytes as AllocBytes>::AllocParams,
         fail: impl FnOnce() -> R,
     ) -> Result<Self, R> {
@@ -438,7 +440,7 @@ impl<Prov: Provenance, Bytes: AllocBytes> Allocation<Prov, (), Bytes> {
                 },
             ),
             align,
-            mutability: Mutability::Mut,
+            mutability,
             extra: (),
         })
     }
@@ -449,9 +451,10 @@ impl<Prov: Provenance, Bytes: AllocBytes> Allocation<Prov, (), Bytes> {
         size: Size,
         align: Align,
         init: AllocInit,
+        mutability: Mutability,
         params: <Bytes as AllocBytes>::AllocParams,
     ) -> InterpResult<'tcx, Self> {
-        Self::new_inner(size, align, init, params, || {
+        Self::new_inner(size, align, init, mutability, params, || {
             ty::tls::with(|tcx| tcx.dcx().delayed_bug("exhausted memory during interpretation"));
             InterpErrorKind::ResourceExhaustion(ResourceExhaustionInfo::MemoryExhausted)
         })
@@ -467,9 +470,10 @@ impl<Prov: Provenance, Bytes: AllocBytes> Allocation<Prov, (), Bytes> {
         size: Size,
         align: Align,
         init: AllocInit,
+        mutability: Mutability,
         params: <Bytes as AllocBytes>::AllocParams,
     ) -> Self {
-        match Self::new_inner(size, align, init, params, || {
+        match Self::new_inner(size, align, init, mutability, params, || {
             // `size` may actually be bigger than isize::MAX since it is a *target* size.
             // Clamp it to isize::MAX to still give a somewhat reasonable error message.
             alloc::handle_alloc_error(

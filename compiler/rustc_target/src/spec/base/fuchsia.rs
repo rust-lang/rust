@@ -45,6 +45,6 @@ pub(crate) fn opts() -> TargetOptions {
         position_independent_executables: true,
         has_thread_local: true,
         frame_pointer: FramePointer::NonLeaf,
-        ..Default::default()
+        ..
     }
 }

@@ -37,7 +37,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         if flags & ecx.eval_libc_i32("MREMAP_MAYMOVE") == 0 {
             // We only support MREMAP_MAYMOVE, so not passing the flag is just a failure
-            ecx.set_last_error(LibcError("EINVAL"))?;
+            ecx.set_last_error(LibcError("EFAULT"))?;
             return interp_ok(ecx.eval_libc("MAP_FAILED"));
         }
 

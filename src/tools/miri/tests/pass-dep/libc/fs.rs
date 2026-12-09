@@ -7,6 +7,8 @@
 //@[unix_host] ignore-host: windows
 //@[windows_host] only-host: windows
 
+#![feature(is_ok_err_or)]
+
 use std::ffi::{CStr, CString, OsString};
 use std::fs::File;
 use std::io::Write;
@@ -25,8 +27,9 @@ mod fs {
 mod utils;
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
-use libc_utils::{errno_check, errno_result};
+use libc_utils::{errno_check, errno_result, errno_result0};
 
 fn main() {
     test_dup();
@@ -34,6 +37,9 @@ fn main() {
     test_fcntl_getfd();
     test_canonicalize_too_long();
     test_rename();
+    test_renameat();
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    test_renameat2();
     test_mkdir();
     test_rmdir();
     test_unlink();
@@ -211,6 +217,19 @@ fn test_statx() {
     let c_path = utils::into_c_string(&path);
     let meta = fs::metadata(&path).unwrap();
 
+    let statx_syscall = |dirfd: libc::c_int,
+                         pathname: *const libc::c_char,
+                         flags: libc::c_int,
+                         mask: libc::c_uint,
+                         statxbuf: *mut libc::statx|
+     -> libc::c_int {
+        unsafe {
+            libc::syscall(libc::SYS_statx, dirfd, pathname, flags, mask, statxbuf)
+                .try_into()
+                .unwrap()
+        }
+    };
+
     // Relative to working directory.
     unsafe {
         let old_cwd = env::current_dir().unwrap();
@@ -234,7 +253,7 @@ fn test_statx() {
     // Setting AT_EMPTY_PATH is fine even if the path is not actually empty.
     unsafe {
         let mut stx = MaybeUninit::<libc::statx>::zeroed();
-        errno_check(libc::statx(
+        errno_check(statx_syscall(
             libc::AT_FDCWD,
             c_path.as_ptr(),
             libc::AT_EMPTY_PATH,
@@ -262,6 +281,41 @@ fn test_statx() {
         assert_statx_matches_metadata(&stx, &meta, bytes.len() as u64);
     }
 
+    // Test some error conditions.
+    unsafe {
+        let mut stx = MaybeUninit::<libc::statx>::zeroed();
+        errno_check_err!(
+            libc::statx(
+                libc::AT_FDCWD,
+                c"doesnotexist".as_ptr(),
+                0,
+                libc::STATX_BASIC_STATS,
+                stx.as_mut_ptr(),
+            ),
+            libc::ENOENT
+        );
+        errno_check_err!(
+            statx_syscall(
+                999, // bad dirfd
+                c"doesnotexist".as_ptr(),
+                0,
+                libc::STATX_BASIC_STATS,
+                stx.as_mut_ptr(),
+            ),
+            libc::EBADF
+        );
+        errno_check_err!(
+            libc::statx(
+                libc::AT_FDCWD,
+                ptr::null(), // null path
+                0,
+                libc::STATX_BASIC_STATS,
+                stx.as_mut_ptr(),
+            ),
+            libc::EFAULT
+        );
+    }
+
     // Symlink following.
     if utils::have_symlink_permission() {
         let symlinkpath = utils::prepare("miri_test_libc_statx.link");
@@ -285,7 +339,7 @@ fn test_statx() {
                 999, // dirfd
                 c_symlinkpath.as_ptr(),
                 libc::AT_SYMLINK_NOFOLLOW,
-                libc::STATX_BASIC_STATS | libc::STATX_BTIME,
+                libc::STATX_BASIC_STATS,
                 stx.as_mut_ptr(),
             ));
             let stx = stx.assume_init();
@@ -307,11 +361,11 @@ fn test_statx() {
     .unwrap();
     unsafe {
         let mut stx = MaybeUninit::<libc::statx>::zeroed();
-        errno_check(libc::statx(
+        errno_check(statx_syscall(
             dirfd,
             c"miri_test_libc_statx.txt".as_ptr(),
             libc::AT_EMPTY_PATH,
-            libc::STATX_BASIC_STATS | libc::STATX_BTIME,
+            libc::STATX_BASIC_STATS,
             stx.as_mut_ptr(),
         ));
 
@@ -451,13 +505,14 @@ fn test_open_nofollow() {
             matches!(err.raw_os_error().unwrap(), libc::ELOOP | libc::EMLINK),
             "unexpected errno: {err}"
         );
-        // If we set O_DIRECTORY, we get a different error on Linux, but still EMLINK on FreeBSD.
+        // If we set O_DIRECTORY, we get ENOTDIR on Linux, but still EMLINK on FreeBSD.
+        // On Windows hosts we get FilesystemLoop which translates to ELOOP.
         let err = errno_result(unsafe {
             libc::open(symlink_cpath.as_ptr(), libc::O_NOFOLLOW | libc::O_DIRECTORY)
         })
         .unwrap_err();
         assert!(
-            matches!(err.raw_os_error().unwrap(), libc::ENOTDIR | libc::EMLINK),
+            matches!(err.raw_os_error().unwrap(), libc::ENOTDIR | libc::ELOOP | libc::EMLINK),
             "unexpected errno: {err}"
         );
     }
@@ -612,6 +667,7 @@ fn test_openat(
 
         // FIXME: O_NOFOLLOW does not work with openat on Windows hosts.
         // See <https://github.com/rust-lang/miri/issues/5406>.
+        // cfg(bootstrap) -- remove `if` on bootstrap bump so test always runs
         if cfg!(not(windows_host)) {
             // That should fail with O_NOFOLLOW.
             let err = errno_result(unsafe { openat(dirfd, c"dirlink".as_ptr(), libc::O_NOFOLLOW) })
@@ -649,21 +705,20 @@ fn test_unlinkat() {
     let dirfd = errno_result(unsafe { libc::open(cpath.as_ptr(), libc::O_DIRECTORY) }).unwrap();
 
     let unlinkat = |dirfd: libc::c_int, path: &CStr, flags: libc::c_int| {
-        errno_result(unsafe { libc::unlinkat(dirfd, path.as_ptr(), flags) })
+        errno_result0(unsafe { libc::unlinkat(dirfd, path.as_ptr(), flags) })
     };
-    let errno = |res: std::io::Result<libc::c_int>| res.unwrap_err().raw_os_error().unwrap();
 
     // Remove a file relative to dirfd.
     fs::write(path.join("file.txt"), b"data").unwrap();
-    assert_eq!(unlinkat(dirfd, c"file.txt", 0).unwrap(), 0);
+    unlinkat(dirfd, c"file.txt", 0).unwrap();
     assert!(!path.join("file.txt").exists());
     // Now it is gone, so removing it again fails.
-    assert_eq!(errno(unlinkat(dirfd, c"file.txt", 0)), libc::ENOENT);
+    assert_os_err!(unlinkat(dirfd, c"file.txt", 0).unwrap_err(), libc::ENOENT);
 
     // Remove a file via its absolute path, can use garbage dirfd.
     fs::write(path.join("file.txt"), b"data").unwrap();
     let cfile = utils::into_c_string(path.join("file.txt"));
-    assert_eq!(unlinkat(999, &cfile, 0).unwrap(), 0);
+    unlinkat(999, &cfile, 0).unwrap();
     assert!(!path.join("file.txt").exists());
 
     // With `AT_FDCWD`, a relative path is relative to the working directory, not to an FD.
@@ -671,7 +726,7 @@ fn test_unlinkat() {
     env::set_current_dir(&path).unwrap();
     let cwd_file = Path::new("miri_test_unlinkat_cwd");
     fs::write(cwd_file, b"data").unwrap();
-    assert_eq!(unlinkat(libc::AT_FDCWD, c"miri_test_unlinkat_cwd", 0).unwrap(), 0,);
+    unlinkat(libc::AT_FDCWD, c"miri_test_unlinkat_cwd", 0).unwrap();
     assert!(!cwd_file.exists());
     env::set_current_dir(original_cwd).unwrap();
 
@@ -680,10 +735,12 @@ fn test_unlinkat() {
     fs::write(path.join("dir/file.txt"), b"data").unwrap();
     // Test error when it is not empty.
     // POSIX allows either of these errors.
-    let err = errno(unlinkat(dirfd, c"dir", libc::AT_REMOVEDIR));
-    assert!(matches!(err, libc::ENOTEMPTY | libc::EEXIST), "unexpected errno: {err}");
-    assert_eq!(unlinkat(dirfd, c"dir/file.txt", 0).unwrap(), 0);
-    assert_eq!(unlinkat(dirfd, c"dir", libc::AT_REMOVEDIR).unwrap(), 0);
+    assert_os_err!(
+        unlinkat(dirfd, c"dir", libc::AT_REMOVEDIR).unwrap_err(),
+        libc::ENOTEMPTY | libc::EEXIST
+    );
+    unlinkat(dirfd, c"dir/file.txt", 0).unwrap();
+    unlinkat(dirfd, c"dir", libc::AT_REMOVEDIR).unwrap();
     assert!(!path.join("dir").exists());
 
     // Symlinks are removed themselves, their targets are left alone.
@@ -697,23 +754,25 @@ fn test_unlinkat() {
             let filelink = utils::into_c_string(base.join("filelink"));
             let dirlink = utils::into_c_string(base.join("dirlink"));
 
-            assert_eq!(unlinkat(fd, &filelink, 0).unwrap(), 0);
+            unlinkat(fd, &filelink, 0).unwrap();
             assert!(path.join("filelink").symlink_metadata().is_err());
             assert!(path.join("file.txt").exists());
 
             // A symlink to a directory is not a directory, so `AT_REMOVEDIR` fails.
-            assert_eq!(errno(unlinkat(fd, &dirlink, libc::AT_REMOVEDIR)), libc::ENOTDIR);
+            assert_os_err!(unlinkat(fd, &dirlink, libc::AT_REMOVEDIR).unwrap_err(), libc::ENOTDIR);
             // But it can be removed like a file.
-            assert_eq!(unlinkat(fd, &dirlink, 0).unwrap(), 0);
+            unlinkat(fd, &dirlink, 0).unwrap();
             assert!(path.join("dirlink").symlink_metadata().is_err());
             assert!(path.join("dir").exists());
         }
+        unlinkat(dirfd, c"dir", libc::AT_REMOVEDIR).unwrap();
     }
 
     // A relative path needs a dirfd that is an open directory.
-    assert_eq!(errno(unlinkat(999, c"file.txt", 0)), libc::EBADF);
+    assert_os_err!(unlinkat(999, c"file.txt", 0).unwrap_err(), libc::EBADF);
     let file = File::create(path.join("file.txt")).unwrap();
-    assert_eq!(errno(unlinkat(file.as_raw_fd(), c"file.txt", 0)), libc::ENOTDIR);
+    assert_os_err!(unlinkat(file.as_raw_fd(), c"file.txt", 0).unwrap_err(), libc::ENOTDIR);
+    unlinkat(dirfd, c"file.txt", 0).unwrap();
 
     errno_check(unsafe { libc::close(dirfd) });
 }
@@ -725,32 +784,31 @@ fn test_mkdirat() {
     let dirfd = errno_result(unsafe { libc::open(cpath.as_ptr(), libc::O_DIRECTORY) }).unwrap();
 
     let mkdirat = |dirfd: libc::c_int, path: &CStr, mode: libc::mode_t| {
-        errno_result(unsafe { libc::mkdirat(dirfd, path.as_ptr(), mode) })
+        errno_result0(unsafe { libc::mkdirat(dirfd, path.as_ptr(), mode) })
     };
-    let errno = |res: std::io::Result<libc::c_int>| res.unwrap_err().raw_os_error().unwrap();
 
     // Make a dir relative to dirfd.
-    assert_eq!(mkdirat(dirfd, c"subdir", 0o777).unwrap(), 0);
+    mkdirat(dirfd, c"subdir", 0o777).unwrap();
     assert!(path.join("subdir").is_dir());
     // It already exists; creating it again will fail.
-    assert_eq!(errno(mkdirat(dirfd, c"subdir", 0o777)), libc::EEXIST);
+    assert_os_err!(mkdirat(dirfd, c"subdir", 0o777).unwrap_err(), libc::EEXIST);
 
     // Make a dir via its absolute path, can use garbage dirfd.
     let cdir = utils::into_c_string(path.join("abs_subdir"));
-    assert_eq!(mkdirat(999, &cdir, 0o777).unwrap(), 0);
+    mkdirat(999, &cdir, 0o777).unwrap();
     assert!(path.join("abs_subdir").is_dir());
 
     // With `AT_FDCWD`, a relative path is relative to the working directory, not to an FD.
     let original_cwd = env::current_dir().unwrap();
     env::set_current_dir(&path).unwrap();
-    assert_eq!(mkdirat(libc::AT_FDCWD, c"miri_test_mkdirat_cwd", 0o777).unwrap(), 0);
+    mkdirat(libc::AT_FDCWD, c"miri_test_mkdirat_cwd", 0o777).unwrap();
     assert!(path.join("miri_test_mkdirat_cwd").is_dir());
     env::set_current_dir(original_cwd).unwrap();
 
     // A relative path needs a dirfd that is an open directory.
-    assert_eq!(errno(mkdirat(999, c"rel_subdir", 0o777)), libc::EBADF);
+    assert_os_err!(mkdirat(999, c"rel_subdir", 0o777).unwrap_err(), libc::EBADF);
     let file = File::create(path.join("file.txt")).unwrap();
-    assert_eq!(errno(mkdirat(file.as_raw_fd(), c"rel_subdir", 0o777)), libc::ENOTDIR);
+    assert_os_err!(mkdirat(file.as_raw_fd(), c"rel_subdir", 0o777).unwrap_err(), libc::ENOTDIR);
 
     errno_check(unsafe { libc::close(dirfd) });
 }
@@ -856,9 +914,12 @@ fn test_dup() {
 
 fn test_fcntl_getfd() {
     // This should succeed for FDs that exist and fail for those that do not.
-    let _success = errno_result(unsafe { libc::fcntl(0, libc::F_GETFD) }).unwrap();
-    let err = errno_result(unsafe { libc::fcntl(1337, libc::F_GETFD) }).unwrap_err();
-    assert_eq!(err.raw_os_error().unwrap(), libc::EBADF);
+    // Miri always reports CLOEXEC.
+    std::assert_matches!(
+        errno_result(unsafe { libc::fcntl(0, libc::F_GETFD) }).unwrap(),
+        0 | libc::FD_CLOEXEC,
+    );
+    errno_check_err!(unsafe { libc::fcntl(1337, libc::F_GETFD) }, libc::EBADF);
 }
 
 fn test_canonicalize_too_long() {
@@ -868,28 +929,152 @@ fn test_canonicalize_too_long() {
 }
 
 fn test_rename() {
-    let path1 = utils::prepare("miri_test_libc_fs_source.txt");
+    let path1 = utils::prepare_with_content("miri_test_libc_fs_source.txt", b"");
     let path2 = utils::prepare("miri_test_libc_fs_rename_destination.txt");
-
-    let file = File::create(&path1).unwrap();
-    drop(file);
 
     let c_path1 = utils::into_c_string(&path1);
     let c_path2 = utils::into_c_string(&path2);
 
     // Renaming should succeed
-    unsafe { libc::rename(c_path1.as_ptr(), c_path2.as_ptr()) };
+    errno_check(unsafe { libc::rename(c_path1.as_ptr(), c_path2.as_ptr()) });
     // Check that old file path isn't present
-    assert_eq!(path1.metadata().unwrap_err().raw_os_error().unwrap(), libc::ENOENT);
+    assert_os_err!(path1.metadata().unwrap_err(), libc::ENOENT);
     // Check that the file has moved successfully
     assert!(path2.metadata().unwrap().is_file());
 
     // Renaming a nonexistent file should fail
-    let err =
-        errno_result(unsafe { libc::rename(c_path1.as_ptr(), c_path2.as_ptr()) }).unwrap_err();
-    assert_eq!(err.raw_os_error().unwrap(), libc::ENOENT);
+    errno_check_err!(unsafe { libc::rename(c_path1.as_ptr(), c_path2.as_ptr()) }, libc::ENOENT);
+    // Verify null ptr behavior.
+    errno_check_err!(unsafe { libc::rename(ptr::null(), c_path2.as_ptr()) }, libc::EFAULT);
+    errno_check_err!(unsafe { libc::rename(c_path2.as_ptr(), ptr::null()) }, libc::EFAULT);
 
     fs::remove_file(&path2).unwrap();
+}
+
+fn test_renameat() {
+    let temp = utils::prepare("miri_test_renameat");
+    fs::create_dir(&temp).unwrap();
+    let source = temp.join("source");
+    let dest = temp.join("dest");
+    fs::create_dir(&source).unwrap();
+    fs::create_dir(&dest).unwrap();
+    fs::write(source.join("file"), b"source").unwrap();
+    fs::write(dest.join("file"), b"destination").unwrap();
+
+    let open_dir = |path: &Path| {
+        let path = utils::into_c_string(path);
+        errno_result(unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY) })
+            .unwrap()
+    };
+    let source_fd = open_dir(&source);
+    let dest_fd = open_dir(&dest);
+    let file = File::open(source.join("file")).unwrap();
+
+    let renameat = |oldfd, old: &CStr, newfd, new: &CStr| unsafe {
+        errno_result0(libc::renameat(oldfd, old.as_ptr(), newfd, new.as_ptr()))
+    };
+
+    // A relative path requires a valid fd on either side.
+    assert_os_err!(renameat(-1, c"file", dest_fd, c"file").unwrap_err(), libc::EBADF);
+    assert_os_err!(renameat(source_fd, c"file", -1, c"file").unwrap_err(), libc::EBADF);
+
+    // A regular file fd cannot serve as the base for a relative path.
+    assert_os_err!(
+        renameat(file.as_raw_fd(), c"file", dest_fd, c"file").unwrap_err(),
+        libc::ENOTDIR
+    );
+    assert_os_err!(
+        renameat(source_fd, c"file", file.as_raw_fd(), c"file").unwrap_err(),
+        libc::ENOTDIR
+    );
+
+    // An empty source path is invalid even with a valid directory fd.
+    assert_os_err!(renameat(source_fd, c"", dest_fd, c"file").unwrap_err(), libc::ENOENT);
+    drop(file);
+
+    // A regular file cannot replace a directory. Both paths stay intact.
+    let dest_dir = dest.join("directory");
+    fs::create_dir(&dest_dir).unwrap();
+    // On Windows hosts, Miri reports this as EPERM.
+    assert_os_err!(
+        renameat(source_fd, c"file", dest_fd, c"directory").unwrap_err(),
+        libc::EISDIR | libc::EPERM
+    );
+    assert!(dest_dir.is_dir());
+    assert_eq!(fs::read(source.join("file")).unwrap(), b"source");
+    fs::remove_dir(dest_dir).unwrap();
+
+    // After moving the source directory, use its original fd to rename the file
+    // over an existing destination file.
+    let moved = temp.join("moved");
+    fs::rename(&source, &moved).unwrap();
+    renameat(source_fd, c"file", dest_fd, c"file").unwrap();
+    assert!(!moved.join("file").exists());
+    assert_eq!(fs::read(dest.join("file")).unwrap(), b"source");
+
+    // Absolute paths ignore the supplied fds, even when they are invalid.
+    let oldpath = utils::into_c_string(dest.join("file"));
+    let newpath = utils::into_c_string(moved.join("file"));
+    renameat(-1, &oldpath, -1, &newpath).unwrap();
+    assert_eq!(fs::read(moved.join("file")).unwrap(), b"source");
+
+    // AT_FDCWD resolves paths relative to the current directory.
+    let cwd = env::current_dir().unwrap();
+    env::set_current_dir(&temp).unwrap();
+    renameat(libc::AT_FDCWD, c"moved/file", libc::AT_FDCWD, c"dest/file").unwrap();
+    env::set_current_dir(cwd).unwrap();
+    assert_eq!(fs::read(dest.join("file")).unwrap(), b"source");
+
+    errno_check(unsafe { libc::close(source_fd) });
+    errno_check(unsafe { libc::close(dest_fd) });
+    fs::remove_file(dest.join("file")).unwrap();
+    fs::remove_dir(moved).unwrap();
+    fs::remove_dir(dest).unwrap();
+    fs::remove_dir(temp).unwrap();
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn test_renameat2() {
+    let source = utils::prepare("miri_test_renameat2_source");
+    let dest = utils::prepare("miri_test_renameat2_dest");
+    let cwd = env::current_dir().unwrap();
+    env::set_current_dir(source.parent().unwrap()).unwrap();
+    let old = utils::into_c_string(source.file_name().unwrap());
+    let new = utils::into_c_string(&dest);
+
+    // AT_FDCWD resolves the relative source, and the absolute
+    // destination ignores its directory fd, so -1 is valid here.
+    let rename_with_flags =
+        |flags| unsafe { libc::renameat2(libc::AT_FDCWD, old.as_ptr(), -1, new.as_ptr(), flags) };
+    fs::write(&source, b"source").unwrap();
+
+    // With two absolute paths, both directory fds are ignored.
+    assert!(source.is_absolute() && dest.is_absolute());
+    let absolute_old = utils::into_c_string(&source);
+    errno_check(unsafe {
+        libc::renameat2(
+            -1,
+            absolute_old.as_ptr(),
+            -1,
+            new.as_ptr(),
+            // Android defines RENAME_NOREPLACE as a signed integer.
+            libc::RENAME_NOREPLACE as libc::c_uint,
+        )
+    });
+    assert!(!source.exists());
+    assert_eq!(fs::read(&dest).unwrap(), b"source");
+
+    // Try renaming with the noreplace flag, which should fail if the destination exists.
+    fs::write(&source, b"second").unwrap();
+    errno_check_err!(rename_with_flags(libc::RENAME_NOREPLACE as libc::c_uint), libc::EEXIST);
+    assert_eq!(fs::read(&source).unwrap(), b"second");
+    assert_eq!(fs::read(&dest).unwrap(), b"source");
+
+    errno_check(rename_with_flags(0));
+    assert!(!source.try_exists().unwrap());
+    assert_eq!(fs::read(&dest).unwrap(), b"second");
+    fs::remove_file(&dest).unwrap();
+    env::set_current_dir(cwd).unwrap();
 }
 
 fn test_mkdir() {
@@ -1186,8 +1371,7 @@ fn test_posix_realpath_errors() {
     let c_path = c"./nothing_to_see_here";
     let r = unsafe { libc::realpath(c_path.as_ptr(), std::ptr::null_mut()) };
     assert!(r.is_null());
-    let e = std::io::Error::last_os_error();
-    assert_eq!(e.raw_os_error().unwrap(), libc::ENOENT);
+    assert_eq!(libc_utils::errno(), libc::ENOENT);
 }
 
 #[cfg(target_os = "linux")]
@@ -1940,7 +2124,7 @@ fn test_utimensat() {
     if cfg!(target_os = "linux") {
         res.expect("utimensat with UTIME_OMIT for both timestamps should always succeed on Linux");
     } else {
-        assert!(res.is_ok() || res.is_err_and(|e| e.raw_os_error().unwrap() == libc::ENOENT));
+        assert!(res.is_ok_or(|e| e.raw_os_error().unwrap() == libc::ENOENT));
     }
 }
 
@@ -1958,7 +2142,7 @@ fn test_isatty() {
         let file = File::create(&path).unwrap();
 
         assert_eq!(libc::isatty(file.as_raw_fd()), 0);
-        assert_eq!(std::io::Error::last_os_error().raw_os_error().unwrap(), libc::ENOTTY);
+        assert_eq!(libc_utils::errno(), libc::ENOTTY);
 
         // Cleanup after test.
         drop(file);
@@ -1966,32 +2150,95 @@ fn test_isatty() {
     }
 }
 
+// Defines flags for testing, and a string description of them for error messages.
+macro_rules! flag_with_str {
+    ($flag:expr) => {
+        ($flag, stringify!($flag))
+    };
+}
+
 fn test_getfl() {
-    let path = utils::prepare_with_content("miri-test-getfl.txt", b"hello");
+    let path = utils::prepare("miri-test-getfl.txt");
     let cpath = utils::into_c_string(&path);
 
-    for flag in [libc::O_RDONLY, libc::O_WRONLY, libc::O_RDWR] {
-        let fd = errno_result(unsafe { libc::open(cpath.as_ptr(), flag) }).unwrap();
-        // These flags contain "junk" that the kernel adds, such as a O_LARGEFILE flag, even on
-        // x86-64 where glibc sets O_LARGEFILE to 0 (but the kernel still says it is 0x8000).
-        // So we do not check the full flag, just the access mode.
+    // Flags that only have an effect when the file is opened are typically not preserved for GETFL.
+    // However, Linux preserves NOFOLLOW and DIRECTORY, and nobody preserves CLOEXEC?!?
+    // POSIX seems silent on the matter, so we match the BSDs and preserve as little as necessary.
+    let non_preserved_flags = libc::O_CREAT
+        | libc::O_EXCL
+        | libc::O_TRUNC
+        | libc::O_CLOEXEC
+        | if cfg!(miri) || cfg!(not(target_os = "linux")) {
+            libc::O_NOFOLLOW | libc::O_DIRECTORY
+        } else {
+            0
+        };
+
+    let test_flags = [
+        flag_with_str!(libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL),
+        flag_with_str!(libc::O_RDONLY),
+        flag_with_str!(libc::O_RDWR | libc::O_CREAT),
+        flag_with_str!(libc::O_WRONLY | libc::O_APPEND),
+        flag_with_str!(libc::O_RDONLY | libc::O_APPEND),
+        flag_with_str!(libc::O_RDWR | libc::O_NOFOLLOW),
+        flag_with_str!(libc::O_RDWR | libc::O_CLOEXEC),
+        flag_with_str!(libc::O_RDWR | libc::O_TRUNC),
+    ];
+    let test_flags_dir = [
+        flag_with_str!(libc::O_RDONLY),
+        flag_with_str!(libc::O_RDONLY | libc::O_DIRECTORY),
+        flag_with_str!(libc::O_RDONLY | libc::O_NOFOLLOW),
+    ];
+    #[allow(unused_parens)]
+    let relevant_bits = if cfg!(all(not(miri), any(target_os = "linux", target_vendor = "apple"))) {
+        // On Linux and macOS, the flags returned by GETFL contain "junk" that std/the kernel adds:
+        // - On Linux x86_32, std uses `open64` which sets O_LARGEFILE so we always see that.
+        // - On Linux x86_64, we see an 0x8000. Apparently that's the kernel value for O_LARGEFILE,
+        //   even though glibc says O_LARGEFILE is 0 as it is enabled by default.
+        // - On macOS aarch64, we see an 0x10000. No idea what that is.
+        // So we do not check the full flag, just the bits that correspond to the named options used
+        // above. For that purpose, compute a bitwise `|` of all flags in the list.
+        test_flags
+            .iter()
+            .chain(&test_flags_dir)
+            .fold(libc::O_ACCMODE, |acc, (flag, _desc)| (acc | flag))
+    } else {
+        // For other systems, test all bits.
+        !0
+    };
+
+    for (flag, desc) in test_flags {
+        let fd = errno_result(unsafe { libc::open(cpath.as_ptr(), flag, 0o666) })
+            .unwrap_or_else(|err| panic!("failed to open file with flags `{desc}`: {err:?}"));
+        let got_flags = errno_result(unsafe { libc::fcntl(fd, libc::F_GETFL) }).unwrap();
         assert_eq!(
-            errno_result(unsafe { libc::fcntl(fd, libc::F_GETFL) }).unwrap() & libc::O_ACCMODE,
-            flag
+            got_flags & relevant_bits,
+            flag & !non_preserved_flags,
+            "flags `{desc}` did not get preserved in the expected way\n\
+            got relevant bits: {:#x} ({got_flags:#x} & {relevant_bits:#x})\n\
+            expected preserved bits: {:#x} ({flag:#x} & !{non_preserved_flags:#x})",
+            got_flags & relevant_bits,
+            flag & !non_preserved_flags,
         );
         errno_check(unsafe { libc::close(fd) });
     }
 
     // Also test it on a directory.
-    let fd = errno_result(unsafe {
-        libc::open(utils::into_c_string(path.parent().unwrap()).as_ptr(), libc::O_RDONLY)
-    })
-    .unwrap();
-    assert_eq!(
-        errno_result(unsafe { libc::fcntl(fd, libc::F_GETFL) }).unwrap() & libc::O_ACCMODE,
-        libc::O_RDONLY
-    );
-    errno_check(unsafe { libc::close(fd) });
+    let cdir = utils::into_c_string(path.parent().unwrap());
+    for (flag, desc) in test_flags_dir {
+        let fd = errno_result(unsafe { libc::open(cdir.as_ptr(), flag) }).unwrap();
+        let got_flags = errno_result(unsafe { libc::fcntl(fd, libc::F_GETFL) }).unwrap();
+        assert_eq!(
+            got_flags & relevant_bits,
+            flag & !non_preserved_flags,
+            "flags `{desc}` did not get preserved in the expected way\n\
+            got relevant bits: {:#x} ({got_flags:#x} & {relevant_bits:#x})\n\
+            expected preserved bits: {:#x} ({flag:#x} & !{non_preserved_flags:#x})",
+            got_flags & relevant_bits,
+            flag & !non_preserved_flags,
+        );
+        errno_check(unsafe { libc::close(fd) });
+    }
 }
 
 fn test_read_and_uninit() {
@@ -2061,16 +2308,14 @@ fn test_opendir_closedir() {
     fs::remove_dir(&path).unwrap();
     let dir: *mut libc::DIR = unsafe { libc::opendir(cpath.as_ptr()) };
     assert!(dir.is_null());
-    let e = std::io::Error::last_os_error();
-    assert_eq!(e.raw_os_error().unwrap(), libc::ENOENT);
+    assert_eq!(libc_utils::errno(), libc::ENOENT);
 
     // open normal file as dir should fail
     let file_path = utils::prepare_with_content("miri_test_not_a_dir.txt", b"hello");
     let cfile = utils::into_c_string(&file_path);
     let dir: *mut libc::DIR = unsafe { libc::opendir(cfile.as_ptr()) };
     assert!(dir.is_null());
-    let e = std::io::Error::last_os_error();
-    assert_eq!(e.raw_os_error().unwrap(), libc::ENOTDIR);
+    assert_eq!(libc_utils::errno(), libc::ENOTDIR);
     fs::remove_file(&file_path).unwrap();
 }
 
@@ -2307,20 +2552,22 @@ fn test_readv() {
     assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
 
     // The total length of the buffers must fit in `ssize_t`.
-    let mut buffer = [0u8; 4];
-    let iov = [
-        libc::iovec {
-            iov_base: buffer.as_mut_ptr().cast::<libc::c_void>(),
-            iov_len: buffer.len() as libc::size_t,
-        },
-        libc::iovec {
-            iov_base: buffer.as_mut_ptr().cast::<libc::c_void>(),
-            iov_len: libc::size_t::MAX,
-        },
-    ];
-    let err = errno_result(unsafe { libc::readv(fd, iov.as_ptr(), iov.len() as libc::c_int) })
-        .unwrap_err();
-    assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
+    // Since we do a deref check in `readv`, we can only really test this on 32bit targets.
+    if cfg!(target_pointer_width = "32") {
+        const CHUNKS: usize = 32;
+        let mut buffer = vec![0u8; (isize::MAX as usize) / CHUNKS];
+        let mut iov = vec![];
+        for _ in 0..=CHUNKS {
+            // add buffer CHUNKS+1 times
+            iov.push(libc::iovec {
+                iov_base: buffer.as_mut_ptr().cast::<libc::c_void>(),
+                iov_len: buffer.len() as libc::size_t,
+            });
+        }
+        let err = errno_result(unsafe { libc::readv(fd, iov.as_ptr(), iov.len() as libc::c_int) })
+            .unwrap_err();
+        assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
+    }
 }
 
 /// Test that vectored reads without any buffers return zero.
@@ -2477,21 +2724,22 @@ fn test_writev() {
     assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
 
     // The total length of the buffers must fit in `ssize_t`.
-    let invalid_iov = [
-        libc::iovec {
-            iov_base: buffer1.as_mut_ptr().cast::<libc::c_void>(),
-            iov_len: buffer1.len() as libc::size_t,
-        },
-        libc::iovec {
-            iov_base: buffer1.as_mut_ptr().cast::<libc::c_void>(),
-            iov_len: libc::size_t::MAX,
-        },
-    ];
-    let err = errno_result(unsafe {
-        libc::writev(fd, invalid_iov.as_ptr(), invalid_iov.len() as libc::c_int)
-    })
-    .unwrap_err();
-    assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
+    // Since we do a deref check in `readv`, we can only really test this on 32bit targets.
+    if cfg!(target_pointer_width = "32") {
+        const CHUNKS: usize = 32;
+        let mut buffer = vec![0u8; (isize::MAX as usize) / CHUNKS];
+        let mut iov = vec![];
+        for _ in 0..=CHUNKS {
+            // add buffer CHUNKS+1 times
+            iov.push(libc::iovec {
+                iov_base: buffer.as_mut_ptr().cast::<libc::c_void>(),
+                iov_len: buffer.len() as libc::size_t,
+            });
+        }
+        let err = errno_result(unsafe { libc::writev(fd, iov.as_ptr(), iov.len() as libc::c_int) })
+            .unwrap_err();
+        assert_eq!(err.raw_os_error(), Some(libc::EINVAL));
+    }
 
     // The failed writes must not have written anything.
     let pos = errno_result(unsafe { libc::lseek(fd, 0, libc::SEEK_CUR) }).unwrap();
@@ -2711,6 +2959,16 @@ fn test_linkat() {
     fs::write(&source, b"hello world").unwrap();
     let contents = fs::read(&link).unwrap();
     assert_eq!(contents, b"hello world");
+
+    // Verify null ptr behavior.
+    errno_check_err!(
+        unsafe { libc::linkat(libc::AT_FDCWD, ptr::null(), libc::AT_FDCWD, c_link.as_ptr(), 0) },
+        libc::EFAULT
+    );
+    errno_check_err!(
+        unsafe { libc::linkat(libc::AT_FDCWD, c_source.as_ptr(), libc::AT_FDCWD, ptr::null(), 0) },
+        libc::EFAULT
+    );
 
     // Cleanup
     fs::remove_file(&source).unwrap();

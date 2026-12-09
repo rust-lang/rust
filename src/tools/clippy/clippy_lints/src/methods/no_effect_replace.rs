@@ -1,6 +1,5 @@
 use clippy_utils::SpanlessEq;
 use clippy_utils::diagnostics::span_lint;
-use clippy_utils::res::MaybeDef as _;
 use rustc_ast::LitKind;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_hir::ExprKind;
@@ -15,7 +14,7 @@ pub(super) fn check<'tcx>(
     arg2: &'tcx rustc_hir::Expr<'_>,
 ) {
     let ty = cx.typeck_results().expr_ty(expr).peel_refs();
-    if !(ty.is_str() || ty.is_lang_item(cx, LangItem::String)) {
+    if !(ty.is_str() || ty.is_lang_item(cx.tcx, LangItem::String)) {
         return;
     }
 

@@ -156,20 +156,7 @@ fn resolve_associated_item<'tcx>(
                 // Non-specializable items are always projectable.
                 true
             } else {
-                // Only reveal a specializable default if we're past type-checking
-                // and the obligation is monomorphic, otherwise passes such as
-                // transmute checking and polymorphic MIR optimizations could
-                // get a result which isn't correct for all monomorphizations.
-                match typing_env.typing_mode().assert_not_erased() {
-                    ty::TypingMode::Coherence
-                    | ty::TypingMode::Typeck { .. }
-                    | ty::TypingMode::PostTypeckThroughBorrowck { .. }
-                    | ty::TypingMode::Reflection
-                    | ty::TypingMode::PostBorrowck { .. } => false,
-                    ty::TypingMode::PostAnalysis | ty::TypingMode::Codegen => {
-                        !trait_ref.still_further_specializable()
-                    }
-                }
+                as_normalized_as_typing_mode_permits(typing_env, trait_ref)
             };
             if !eligible {
                 return Ok(None);
@@ -251,7 +238,7 @@ fn resolve_associated_item<'tcx>(
                 return Ok(Some(ty::Instance::new_raw(trait_item_id, rcvr_args)));
             }
 
-            if trait_ref.has_non_region_infer() || trait_ref.has_non_region_param() {
+            if !as_normalized_as_typing_mode_permits(typing_env, trait_ref) {
                 // We only resolve totally substituted vtable entries.
                 None
             } else {
@@ -312,7 +299,7 @@ fn resolve_associated_item<'tcx>(
                 }
             } else if tcx.is_lang_item(trait_ref.def_id, LangItem::FnAddrTrait) {
                 let self_ty = trait_ref.self_ty();
-                if !matches!(self_ty.kind(), ty::FnPtr(..) | ty::FnDef(..)) {
+                if !matches!(self_ty.kind(), ty::FnPtr(..) | ty::FnDef(..) | ty::Closure(..)) {
                     return Ok(None);
                 }
                 match tcx.as_lang_item(trait_item_id) {
@@ -328,6 +315,28 @@ fn resolve_associated_item<'tcx>(
                         args: rcvr_args,
                     }),
                     _ => bug!("Unknown item for FnAddr: {:?}", trait_item_id),
+                }
+            } else if tcx.is_lang_item(trait_ref.def_id, LangItem::FnStaticTrait) {
+                let self_ty = trait_ref.self_ty();
+                if !matches!(self_ty.kind(), ty::FnDef(..) | ty::Closure(..)) {
+                    return Ok(None);
+                }
+                match tcx.as_lang_item(trait_item_id) {
+                    Some(LangItem::FnStaticInstance) => Some(Instance {
+                        def: ty::InstanceKind::Shim(ty::ShimKind::FnStaticInstance(
+                            trait_item_id,
+                            self_ty,
+                        )),
+                        args: rcvr_args,
+                    }),
+                    Some(LangItem::FnStaticAsPtr) => Some(Instance {
+                        def: ty::InstanceKind::Shim(ty::ShimKind::FnStaticAsPtr(
+                            trait_item_id,
+                            self_ty,
+                        )),
+                        args: rcvr_args,
+                    }),
+                    _ => bug!("Unknown item for FnStatic: {:?}", trait_item_id),
                 }
             } else if let Some(target_kind) = tcx.fn_trait_kind_from_def_id(trait_ref.def_id) {
                 // FIXME: This doesn't check for malformed libcore that defines, e.g.,
@@ -447,6 +456,26 @@ fn resolve_associated_item<'tcx>(
         traits::ImplSource::Param(..)
         | traits::ImplSource::Builtin(BuiltinImplSource::TraitUpcasting { .. }, _) => None,
     })
+}
+
+/// Only reveal a specializable default if we're past type-checking
+/// and the obligation is monomorphic, otherwise passes such as
+/// transmute checking and polymorphic MIR optimizations could
+/// get a result which isn't correct for all monomorphizations.
+fn as_normalized_as_typing_mode_permits(
+    typing_env: ty::TypingEnv<'_>,
+    trait_ref: ty::TraitRef<'_>,
+) -> bool {
+    match typing_env.typing_mode().assert_not_erased() {
+        ty::TypingMode::Coherence
+        | ty::TypingMode::Typeck { .. }
+        | ty::TypingMode::PostTypeckThroughBorrowck { .. }
+        | ty::TypingMode::Reflection
+        | ty::TypingMode::PostBorrowck { .. } => false,
+        ty::TypingMode::PostAnalysis | ty::TypingMode::Codegen => {
+            !trait_ref.still_further_specializable()
+        }
+    }
 }
 
 pub(crate) fn provide(providers: &mut Providers) {

@@ -177,10 +177,10 @@ The corresponding reference file will use the normalized output to test both
 ...
 ```
 
-Please see [`ui/transmute/main.rs`][mrs] and [`main.stderr`] for a concrete usage example.
+Please see [`ui/transmute/main.rs`][mrs] and [`main.current.stderr`] for a concrete usage example.
 
 [mrs]: https://github.com/rust-lang/rust/blob/HEAD/tests/ui/transmute/main.rs
-[`main.stderr`]: https://github.com/rust-lang/rust/blob/HEAD/tests/ui/transmute/main.stderr
+[`main.current.stderr`]: https://github.com/rust-lang/rust/blob/HEAD/tests/ui/transmute/main.current.stderr
 
 ## Error annotations
 
@@ -652,6 +652,8 @@ Since they can be very noisy in ui tests.
 
 You can override them with `compile-flags` lint level flags or
 in-source lint level attributes as required.
+Tests of lint level handling itself can use the `no-preset-lint-levels` directive
+to not pass any of these flags.
 
 Note that the `rustfix` version will *not* have `-A unused` passed,
 meaning that you may have to `#[allow(unused)]` to suppress `unused`

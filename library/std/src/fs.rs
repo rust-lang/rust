@@ -2167,6 +2167,38 @@ impl OpenOptions {
         self
     }
 
+    /// Sets the option for *not* following symlinks when opening a file.
+    ///
+    /// If this option is set, then opening the file will fail if the file is a symlink.
+    /// This only affects the last component of the path; directory symlinks earlier in the path
+    /// will still behave as usual.
+    ///
+    /// # Platform-specific behavior
+    ///
+    /// On supported systems (including Windows and some UNIX-based OSes), this check will happen
+    /// atomically as part of filename resolution. Specifically, on UNIX this is implemented via the
+    /// `O_NOFOLLOW` flag, and on Windows via the `FILE_FLAG_OPEN_REPARSE_POINT` flag followed by a
+    /// symlink check after the file got opened.
+    ///
+    /// When that is not supported, the check will be done before opening the file. In the latter
+    /// case, no [TOCTOU] guarantees are made.
+    ///
+    /// [TOCTOU]: self#time-of-check-to-time-of-use-toctou
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// #![feature(open_options_nofollow)]
+    /// use std::fs::OpenOptions;
+    ///
+    /// let file = OpenOptions::new().read(true).nofollow(true).open("foo.txt");
+    /// ```
+    #[unstable(feature = "open_options_nofollow", issue = "166352")]
+    pub fn nofollow(&mut self, nofollow: bool) -> &mut Self {
+        self.0.nofollow(nofollow);
+        self
+    }
+
     /// Opens a file at `path` with the options specified by `self`.
     ///
     /// # Errors
@@ -3798,12 +3830,12 @@ pub fn set_permissions<P: AsRef<Path>>(path: P, perm: Permissions) -> io::Result
 /// # Platform-specific behavior
 ///
 /// This function currently corresponds to the following underlying operations:
-/// * Android: returns [`Unsupported`] on all files.
-/// * Linux, BSD-based platforms, QNX, NTO: `fchmodat` with `AT_SYMLINK_NOFOLLOW`.
+/// * Unix: whenever possible, we use `fchmodat` with `AT_SYMLINK_NOFOLLOW`.
+///   This should work on Linux (except for Android), BSD-based platforms, QNX, NTO, and NuttX.
 ///   If that is not supported, we fall back to:
 ///   * Unix-based platforms with symlinks: `open` with `O_NOFOLLOW` followed by
-///   [`fs::set_permissions`].
-///   * Unix-based platforms without symlinks: `open` followed by [`fs::set_permissions`].
+///   [`File::set_permissions`].
+///   * Unix-based platforms without symlinks: `open` followed by [`File::set_permissions`].
 /// * Windows: `CreateFileW` with `FILE_FLAG_OPEN_REPARSE_POINT` followed
 ///   by `SetFileInformationByHandle`.
 ///

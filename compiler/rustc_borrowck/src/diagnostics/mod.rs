@@ -243,7 +243,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
         }
 
         // Check if we are attempting to call a closure after it has been invoked.
-        let terminator = self.body[location.block].terminator();
+        let terminator = &self.body[location.block].terminator;
         debug!("add_moved_or_invoked_closure_note: terminator={:?}", terminator);
         if let TerminatorKind::Call {
             func: Operand::Constant(ConstOperand { const_, .. }),
@@ -381,11 +381,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                         }
                     }
                 }
-                ProjectionElem::PhantomDeref => (),
                 ProjectionElem::Downcast(..) if opt.including_downcast => return None,
-                ProjectionElem::Downcast(..) => (),
-                ProjectionElem::OpaqueCast(..) => (),
-                ProjectionElem::UnwrapUnsafeBinder(_) => (),
                 ProjectionElem::Field(field, _ty) => {
                     // FIXME(project-rfc_2229#36): print capture precisely here.
                     if let Some(field) = self.is_upvar_field_projection(PlaceRef {
@@ -419,6 +415,12 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                     // to avoid confusing the end-user
                     buf.push_str("[..]");
                 }
+
+                ProjectionElem::PhantomDeref
+                | ProjectionElem::Downcast(..)
+                | ProjectionElem::OpaqueCast(..)
+                | ProjectionElem::UnwrapUnsafeBinder(_)
+                | ProjectionElem::Wrap(_) => (),
             }
         }
         ok.ok().map(|_| buf)
@@ -457,7 +459,8 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 ProjectionElem::Deref
                 | ProjectionElem::Index(..)
                 | ProjectionElem::ConstantIndex { .. }
-                | ProjectionElem::Subslice { .. } => {
+                | ProjectionElem::Subslice { .. }
+                | ProjectionElem::Wrap(_) => {
                     PlaceRef { local, projection: proj_base }.ty(self.body, self.infcx.tcx)
                 }
                 ProjectionElem::Downcast(..) => place.ty(self.body, self.infcx.tcx),
@@ -556,7 +559,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                     );
                     if !is_terminator {
                         continue;
-                    } else if let Some(Terminator {
+                    } else if let Terminator {
                         kind:
                             TerminatorKind::Call {
                                 func,
@@ -564,7 +567,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                                 ..
                             },
                         ..
-                    }) = &bbd.terminator
+                    } = &bbd.terminator
                     {
                         if let Some(source) =
                             BorrowedContentSource::from_call(func.ty(self.body, tcx), tcx)
@@ -1071,9 +1074,8 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
 
         debug!("move_spans: target_temp = {:?}", target_temp);
 
-        if let Some(Terminator {
-            kind: TerminatorKind::Call { fn_span, call_source, .. }, ..
-        }) = &self.body[location.block].terminator
+        if let Terminator { kind: TerminatorKind::Call { fn_span, call_source, .. }, .. } =
+            &self.body[location.block].terminator
         {
             let Some((method_did, method_args)) =
                 find_self_call(self.infcx.tcx, self.body, target_temp, location.block)
@@ -1125,7 +1127,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
         // drop and replace might have moved the assignment to the next block
         let maybe_additional_statement =
             if let TerminatorKind::Drop { target: drop_target, .. } =
-                self.body[location.block].terminator().kind
+                self.body[location.block].terminator.kind
             {
                 self.body[drop_target].statements.first()
             } else {

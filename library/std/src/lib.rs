@@ -317,6 +317,8 @@
 //
 // Library features (core):
 // tidy-alphabetical-start
+#![cfg_attr(windows, feature(core_os_windows))]
+#![cfg_attr(windows, feature(windows_fastfail))]
 #![feature(borrowed_buf_init)]
 #![feature(byte_str)]
 #![feature(byte_str_internals)]
@@ -333,6 +335,7 @@
 #![feature(core_io)]
 #![feature(core_io_borrowed_buf)]
 #![feature(core_io_internals)]
+#![feature(core_os)]
 #![feature(cursor_split)]
 #![feature(derive_const)]
 #![feature(duration_constants)]
@@ -389,6 +392,7 @@
 #![feature(uint_carryless_mul)]
 #![feature(unsafe_pinned)]
 #![feature(used_with_arg)]
+#![feature(widening_mul)]
 #![feature(write_all_vectored)]
 // tidy-alphabetical-end
 //
@@ -764,6 +768,8 @@ pub use core::gca;
 pub use core::matches;
 #[stable(feature = "core_primitive", since = "1.43.0")]
 pub use core::primitive;
+#[unstable(feature = "temporary_rescoping", issue = "167166")]
+pub use core::temporary_rescoping;
 #[stable(feature = "todo_macro", since = "1.40.0")]
 pub use core::todo;
 // Re-export built-in macros defined through core.

@@ -315,12 +315,11 @@ fn make_test(cx: &TestCollectorCx, collector: &mut TestCollector, testpaths: &Te
         fs::read_to_string(&test_path).expect("reading test file for directives should succeed");
     let file_directives = FileDirectives::from_file_contents(&test_path, &file_contents);
 
-    if let Err(message) = directives::do_early_directives_check(cx.config.mode, &file_directives) {
-        // FIXME(Zalathar): Overhaul compiletest error handling so that we
-        // don't have to resort to ad-hoc panics everywhere.
-        panic!("directives check failed:\n{message}");
+    if let Err(e) = directives::do_early_directives_check(cx.config.mode, &file_directives) {
+        e.raise_fatal();
     }
-    let early_props = EarlyProps::from_file_directives(&cx.config, &file_directives);
+    let Ok(early_props) =
+        EarlyProps::from_file_directives(&cx.config, &file_directives).map_err(|e| e.raise_fatal());
 
     // Normally we create one structure per revision, with two exceptions:
     // - If a test doesn't use revisions, create a dummy revision (None) so that
@@ -364,7 +363,6 @@ fn make_test(cx: &TestCollectorCx, collector: &mut TestCollector, testpaths: &Te
                 &cx.config,
                 &cx.cache,
                 test_name,
-                &test_path,
                 &filterable_path,
                 &file_directives,
                 &variant,
@@ -483,7 +481,7 @@ fn is_up_to_date(
         // The test hasn't succeeded yet, so it is not up-to-date.
         Err(_) => return false,
     };
-    let expected_hash = runtest::compute_stamp_hash(&cx.config, variant);
+    let expected_hash = runtest::compute_stamp_hash(&cx.config, &testpaths.file, variant);
     if contents != expected_hash {
         // Some part of compiletest configuration has changed since the test
         // last succeeded, so it is not up-to-date.

@@ -470,7 +470,11 @@ pub fn check_crate(krate: &ast::Crate, sess: &Session, features: &Features) {
     gate_all!(internal_syntax, "this syntax is internal");
     gate_all!(more_qualified_paths, "usage of qualified paths in this context is experimental");
     gate_all!(move_expr, "`move(expr)` syntax is experimental");
-    gate_all!(mut_ref, "mutable by-reference bindings are experimental");
+    gate_all!(
+        mut_ref,
+        "mutable by-reference bindings are experimental",
+        "you might have meant to write `ref mut` instead"
+    );
     gate_all!(mut_restriction, "`mut` restrictions are experimental");
     gate_all!(pin_ergonomics, "pinned reference syntax is experimental");
     gate_all!(postfix_match, "postfix match is experimental");
@@ -777,6 +781,22 @@ fn check_features_requiring_new_solver(sess: &Session, features: &Features) {
         sess.dcx().emit_err(diagnostics::MissingDependentFeatures {
             parent_span: gca_span,
             parent: sym::gca_const_items,
+            missing: String::from("-Znext-solver=globally"),
+        });
+    }
+
+    // Require the new solver with unsafe binders. It's just too much work to
+    // support both solvers.
+    if let Some(unsafe_binders_span) = features
+        .enabled_lang_features()
+        .iter()
+        .find(|feat| feat.gate_name == sym::unsafe_binders)
+        .map(|feat| feat.attr_sp)
+    {
+        #[allow(rustc::symbol_intern_string_literal)]
+        sess.dcx().emit_err(diagnostics::MissingDependentFeatures {
+            parent_span: unsafe_binders_span,
+            parent: sym::unsafe_binders,
             missing: String::from("-Znext-solver=globally"),
         });
     }

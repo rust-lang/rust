@@ -947,7 +947,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         target_feature: &str,
     ) -> InterpResult<'tcx, ()> {
         let ecx = self.eval_context_ref();
-        if !ecx.tcx.sess.internal_target_features.contains(&Symbol::intern(target_feature)) {
+        if !ecx.tcx.sess.rust_target_features.contains(&Symbol::intern(target_feature)) {
             throw_ub_format!(
                 "attempted to call intrinsic `{intrinsic}` that requires missing target feature {target_feature}"
             );
@@ -1131,4 +1131,22 @@ macro_rules! enter_trace_span {
     ($($tt:tt)*) => {
         rustc_const_eval::enter_trace_span!($crate::MiriMachine<'static>, $($tt)*)
     };
+}
+
+pub trait OptionExt<T> {
+    fn try_map<'tcx, U>(
+        self,
+        f: impl FnOnce(T) -> InterpResult<'tcx, U>,
+    ) -> InterpResult<'tcx, Option<U>>;
+}
+impl<T> OptionExt<T> for Option<T> {
+    fn try_map<'tcx, U>(
+        self,
+        f: impl FnOnce(T) -> InterpResult<'tcx, U>,
+    ) -> InterpResult<'tcx, Option<U>> {
+        match self {
+            None => interp_ok(None),
+            Some(x) => interp_ok(Some(f(x)?)),
+        }
+    }
 }

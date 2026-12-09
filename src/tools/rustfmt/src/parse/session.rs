@@ -422,7 +422,6 @@ mod tests {
             assert_eq!(can_reset_errors.load(Ordering::Acquire), true);
         }
 
-        #[nightly_only_test]
         #[test]
         fn handles_recoverable_parse_error_in_non_ignored_file() {
             let num_emitted_errors = Arc::new(AtomicU32::new(0));

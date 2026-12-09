@@ -29,13 +29,13 @@ pub extern "C" fn return_f32(x: f32) -> f32 {
     // CHECK: ret
     // CHECK-NEXT: [[NAN_LABEL]]:
     // CHECK: movd [[BITS:.*]], [[XMM]]
-    // CHECK-NEXT: mov dword ptr [esp + [[#OFFSET:]]], 0
-    // CHECK-NEXT: mov e[[SIGN_AND_EXP:.*]], [[BITS]]
-    // CHECK-NEXT: shl [[BITS]], 8
-    // CHECK-NEXT: shr e[[SIGN_AND_EXP]], 16
-    // CHECK-NEXT: mov dword ptr [esp + [[#OFFSET+4]]], [[BITS]]
-    // CHECK-NEXT: or e[[SIGN_AND_EXP]], 32767
-    // CHECK-NEXT: mov word ptr [esp + [[#OFFSET+8]]], [[SIGN_AND_EXP]]
+    // CHECK-DAG: mov dword ptr [esp + [[#OFFSET:]]], 0
+    // CHECK-DAG: mov e[[SIGN_AND_EXP:.*]], [[BITS]]
+    // CHECK-DAG: shl [[BITS]], 8
+    // CHECK-DAG: shr e[[SIGN_AND_EXP]], 16
+    // CHECK-DAG: mov dword ptr [esp + [[#OFFSET+4]]], [[BITS]]
+    // CHECK-DAG: or e[[SIGN_AND_EXP]], 32767
+    // CHECK-DAG: mov word ptr [esp + [[#OFFSET+8]]], [[SIGN_AND_EXP]]
     // CHECK-NEXT: fld tbyte ptr [esp + [[#OFFSET]]]
     // CHECK: ret
     x

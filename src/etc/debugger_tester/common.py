@@ -3,10 +3,12 @@ from/into these types, see `./from_lldb.py`"""
 
 import json
 import os
-from dataclasses import asdict, dataclass, field, fields, is_dataclass
+from dataclasses import asdict, dataclass, field, fields
 from enum import Enum
 from pprint import pformat
-from typing import Any, Final, Optional, Union, _eval_type, get_origin
+from typing import Any, Callable, Final, Optional, Union
+
+NoneType = type(None)
 
 char = str
 Primitive = Union[int, float, bool, char]
@@ -89,80 +91,72 @@ TARGET: Final[Target] = get_target()
 set of test input we check."""
 
 
-def from_dict(ty: type[Any], data: JsonType):
-    """Translates a dictionary into an instance of the given dataclass type (with possibly nested
-    dataclasses).
+def dataclass_from_dict(
+    ty: type[Any], data: dict[str, JsonType], /, **extra_handling: Callable[[Any], Any]
+):
+    """
+    Converts a JSON dict `data` to an instance of `ty`. This mapping is done directly, none of the
+    dict data is processed beyond assigning it to the appropriate field in the dataclass.
 
-    Relies on accurate type hints for the dataclass's fields, and the default `dataclass.__init__`
-    definition."""
+    For fields that need additional handling, pass a kwarg with the fields name and a callable that
+    takes the field's raw data and outputs the processed data. For example, to process the list of
+    JSON data that represents a `Type` into its size and fields, one could implement the following:
 
-    ty = _eval_type(ty, globals(), locals())
+    ```
+    @dataclass
+    class Type:
+        size: int
+        # per dataclass `__init__` impl, if a default is provided,
+        # `None` in the json is handled gracefully
+        fields: Optional[list[Field]] = field(default_factory=list)
 
-    origin = get_origin(ty) or ty
-
-    # Optional isn't a constructor, so we have to "unwrap" it.
-    if origin == Union and len(ty.__args__) == 2 and ty.__args__[1] == type(None):
-        ty = ty.__args__[0]
-
-    # Special handling for array-like children space optimization
-    if (
-        ty == Union[list[Child], ArrayLikeChildren, type(None)]
-        or ty == Union[list["Child"], ArrayLikeChildren, type(None)]
-    ):
-        if isinstance(data, dict):
-            al_type = data["type"]
-            vals: Union[list[dict], list[Primitive]] = data["vals"]
-            # if we have a list of dict, we know we have array children
-            # otherwise, we have a list of primitives that can be used
-            # as-is
-            if len(vals) != 0 and isinstance(vals[0], dict):
-                vals = [from_dict(ArrayChild, v) for v in vals]
-
-            return ArrayLikeChildren(al_type, vals)
-        elif isinstance(data, list):
-            return [from_dict(Child, i) for i in data]
-
-    # recurse into lists
-    if isinstance(data, list):
-        # pulls the generic type from the list (e.g. `list[int]` -> `int`)
-        inner = ty.__args__[0]
-
-        return [from_dict(inner, i) for i in data]
-
-    if origin == dict and ty.__args__[0] == str:
-        assert isinstance(data, dict)
-        val_ty = ty.__args__[1]
-
-        if val_ty in [Variable, Child, Type, Field, ArrayChild]:
-            return {k: from_dict(val_ty, data[k]) for k in data}
-
-    # map dict -> dataclass, recursing for each field
-    if is_dataclass(ty):
-        assert isinstance(data, dict)
-
-        field_types = {f.name: f.type for f in fields(ty)}
-
-        try:
-            field_map = {}
-
-            for f in data:
-                f_type = field_types[f]
-
-                field_map[f] = from_dict(f_type, data[f])
-
-            # if you've never seen this before, `**` is the splat operator. It expands a mapping
-            # type (in this case a dict) to keyword arguments. The ordering of the mapping does not
-            # matter, only that the mapping's keys match the functions keyword args, and
-            # `len(mapping)` == the number of keyword args.
-            return ty(**field_map)
-        except KeyError as e:
-            print(
-                f"Unable to convert dict to {ty}: Invalid field name {e}. If the test schema was \
-changed intentionally, use the `--bless` option to update test data to the new schema."
+        @staticmethod
+        def from_dict(data: dict[str, JsonType]) -> "Type":
+            return dataclass_from_dict(
+                Type,
+                data,
+                fields=lambda d: [Field.from_dict(f) for f in d],
             )
+    ```
 
-    # for any other type, we don't need to do any processing
-    return data
+    Per dataclass `__init__` implementations, if a default value is provided in the field's
+    definition, missing values in the JSON will be gracefully handled:
+
+    ```
+    >>> Type.from_dict({"size": 8, "fields": None})
+    Type(size=8, fields=[])
+    ```
+
+    If a default is not provided, missing data is considered an error (as are unexpected extra
+    fields):
+
+    ```
+    >>> Type.from_dict({"fields": None})
+    Traceback (most recent call last):
+        ...
+    TypeError: Type.__init__() missing 1 required positional argument: 'size'
+    >>> Type.from_dict({"eef": 8, "fields": None})
+    Traceback (most recent call last):
+        ...
+    TypeError: Type.__init__() got an unexpected keyword argument 'eef'
+    """
+    assert isinstance(data, dict)
+
+    field_data = {
+        f.name: field_data
+        for f in fields(ty)
+        if (field_data := data.get(f.name)) is not None
+    }
+
+    for name, handler in extra_handling.items():
+        if (d := data.get(name)) is not None:
+            field_data[name] = handler(d)
+
+    # if you've never seen this before, `**` is the splat operator. It expands a mapping
+    # type (in this case a dict) to keyword arguments. The ordering of the mapping does not
+    # matter, only that the mapping's keys match the functions keyword args, and
+    # `len(mapping)` == the number of keyword args.
+    return ty(**field_data)
 
 
 @dataclass(frozen=True)
@@ -173,6 +167,10 @@ class Field:
     via `TargetData.types`"""
 
     offset: ByteSize
+
+    @staticmethod
+    def from_dict(data: dict[str, JsonType]) -> "Field":
+        return dataclass_from_dict(Field, data)
 
 
 @dataclass
@@ -204,6 +202,14 @@ class Type:
     # to discover them. ATM only sum-type enums on MSVC use static fields, and those are fixed
     # values, so it's not super urgent.
     # static_fields: list[StaticField]
+
+    @staticmethod
+    def from_dict(data: dict[str, JsonType]) -> "Type":
+        return dataclass_from_dict(
+            Type,
+            data,
+            fields=lambda d: [Field.from_dict(f) for f in d],
+        )
 
     def matches(
         self, expected: "Type", type_name: str, provider_ok: bool = False
@@ -347,6 +353,10 @@ class ArrayChild:
     value: Optional[Primitive] = None
     children: Optional[Union[list["Child"], "ArrayLikeChildren"]] = None
 
+    @staticmethod
+    def from_dict(data: dict[str, JsonType]) -> "ArrayChild":
+        return dataclass_from_dict(ArrayChild, data, children=Child.children_from_dict)
+
 
 @dataclass
 class ArrayLikeChildren:
@@ -361,6 +371,23 @@ class ArrayLikeChildren:
 
     type: str
     vals: Union[list[ArrayChild], list[Primitive]] = field(default_factory=list)
+
+    @staticmethod
+    def from_dict(data: JsonType) -> "ArrayLikeChildren":
+        assert isinstance(data, dict)
+
+        def vals_handler(
+            data: list[JsonType],
+        ) -> Union[list[ArrayChild], list[Primitive]]:
+            # if we have a list of dict, we know we have ArrayChild values,
+            # otherwise we have a list of primitives that can be used
+            # as-is
+            if len(data) != 0 and isinstance(data[0], dict):
+                return [ArrayChild.from_dict(c) for c in data]
+
+            return data
+
+        return dataclass_from_dict(ArrayLikeChildren, data, vals=vals_handler)
 
     def __len__(self):
         return len(self.vals)
@@ -393,6 +420,28 @@ class Child:
     """Children are stored as a list because of our use of `GetChildAtIndex()`. Providers can also
     dictate the order that children populate, so it's important to ensure that stays consistent too.
     """
+
+    @staticmethod
+    def children_from_dict(
+        data: JsonType,
+    ) -> Optional[Union[list["Child"], ArrayLikeChildren]]:
+        if data is None:
+            return None
+
+        if isinstance(data, dict):
+            return ArrayLikeChildren.from_dict(data)
+        elif isinstance(data, list):
+            return [Child.from_dict(d) for d in data]
+
+    @staticmethod
+    def from_dict(data: JsonType) -> "Child":
+        assert isinstance(data, dict)
+
+        return dataclass_from_dict(
+            Child,
+            data,
+            children=Child.children_from_dict,
+        )
 
 
 def is_arraylike(children: list[Child]) -> bool:
@@ -458,6 +507,14 @@ class Variable:
     """A list of children provided by the object. If the object has a synthetic provider, the
     children are the result of the provider's `get_child_at_index` function"""
 
+    @staticmethod
+    def from_dict(data: dict[str, JsonType]) -> "Variable":
+        return dataclass_from_dict(
+            Variable,
+            data,
+            children=Child.children_from_dict,
+        )
+
     def has_visualizer(self) -> bool:
         return (
             self.synthetic is not None
@@ -475,6 +532,10 @@ class BlessMetadata:
     python_version: str = ""
     debugger_version: str = ""
     feature_flags: str = ""
+
+    @staticmethod
+    def from_dict(data: dict[str, JsonType]) -> "BlessMetadata":
+        return dataclass_from_dict(BlessMetadata, data)
 
 
 @dataclass
@@ -510,6 +571,24 @@ class TargetData:
     """
 
     @staticmethod
+    def from_dict(data: dict[str, JsonType]) -> "TargetData":
+        return dataclass_from_dict(
+            TargetData,
+            data,
+            bless_metadata=BlessMetadata.from_dict,
+            breakpoints=lambda d: [
+                {
+                    name: Variable.from_dict(var_data)
+                    for name, var_data in breakpoint.items()
+                }
+                for breakpoint in d
+            ],
+            types=lambda d: {
+                name: Type.from_dict(type_data) for name, type_data in d.items()
+            },
+        )
+
+    @staticmethod
     def initialize() -> "TargetData":
         result = TargetData()
         path = os.environ["DEBUGGER_TESTER_INPUT_DATA_PATH"]
@@ -527,7 +606,7 @@ generated for this test yet, consider using the `--bless` option."
 
         with open(path, "r") as f:
             try:
-                result = from_dict(TargetData, json.load(f))
+                result = TargetData.from_dict(json.load(f))
             except json.decoder.JSONDecodeError:
                 print("Warning: Malformed input data, reverting to default")
 

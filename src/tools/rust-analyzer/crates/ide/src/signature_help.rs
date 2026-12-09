@@ -258,7 +258,7 @@ fn signature_help_for_call(
             format_to!(res.signature, "{}", self_param.display(db, display_target))
         }
         let mut buf = String::new();
-        for (idx, p) in callable.params().into_iter().enumerate() {
+        for (idx, p) in callable.params(db).into_iter().enumerate() {
             buf.clear();
             if let Some(param) = sema.source(p.clone()) {
                 match param.value {
@@ -292,14 +292,14 @@ fn signature_help_for_call(
     };
     match callable.kind() {
         hir::CallableKind::Function(func) => render(func.async_ret_type(db).unwrap_or_else(|| {
-            if callable.return_type().contains_unknown() {
+            if callable.return_type(db).contains_unknown() {
                 func.ret_type(db)
             } else {
-                callable.return_type()
+                callable.return_type(db)
             }
         })),
         hir::CallableKind::Closure(_) | hir::CallableKind::FnPtr | hir::CallableKind::FnImpl(_) => {
-            render(callable.return_type())
+            render(callable.return_type(db))
         }
         hir::CallableKind::TupleStruct(_) | hir::CallableKind::TupleEnumVariant(_) => {}
     }

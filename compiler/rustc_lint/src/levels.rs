@@ -5,7 +5,9 @@ use rustc_ast::CRATE_NODE_ID;
 use rustc_attr_ir::lint::{LintCheck, LintCheckKind};
 use rustc_attr_ir::target::{AstTarget, Target};
 use rustc_attr_ir::{Attribute, DocAttribute, find_attr};
-use rustc_attr_parsing::{AttributeParser, Recovery, ShouldEmit};
+use rustc_attr_parsing::{
+    AttributeParser, NoEmitBug, RenamedLintSuggestion, ShouldEmit, UnknownLintSuggestion,
+};
 use rustc_data_structures::fx::{FxHashSet, FxIndexMap};
 use rustc_data_structures::unord::UnordSet;
 use rustc_errors::{Diag, DiagCtxtHandle, Diagnostic, MultiSpan, msg};
@@ -19,7 +21,8 @@ use rustc_lint_defs::builtin::{
     UNFULFILLED_LINT_EXPECTATIONS, UNKNOWN_LINTS, UNUSED_ATTRIBUTES,
 };
 use rustc_lint_defs::{
-    Level, Lint, LintExpectationId, LintId, StableLintExpectationId, UnstableLintExpectationId,
+    CheckLintNameResult, Level, Lint, LintExpectationId, LintId, LintName, StableLintExpectationId,
+    UnstableLintExpectationId,
 };
 use rustc_middle::hir::nested_filter;
 use rustc_middle::lint::{
@@ -31,17 +34,14 @@ use rustc_middle::ty::{RegisteredTools, TyCtxt};
 use rustc_session::Session;
 use rustc_span::def_id::CRATE_MOD_ID;
 use rustc_span::{AttrId, DUMMY_SP, Span, Symbol, sym};
-use rustc_structures::LintName;
 use tracing::{debug, instrument};
 
 use crate::builtin::MISSING_DOCS;
-use crate::context::{CheckLintNameResult, LintStore};
+use crate::context::LintStore;
 use crate::diagnostics::{
-    CheckNameUnknownTool, DeprecatedLintName, DeprecatedLintNameFromCommandLine,
-    IgnoredUnlessCrateSpecified, OverruledAttribute, OverruledAttributeLint, OverruledAttributeSub,
-    RemovedLint, RemovedLintFromCommandLine, RenamedLint, RenamedLintFromCommandLine,
-    RenamedLintSuggestion, RequestedLevel, UnknownLint, UnknownLintFromCommandLine,
-    UnknownLintSuggestion, UnknownToolInScopedLint, UnsupportedGroup,
+    CheckNameUnknownTool, DeprecatedLintNameFromCommandLine, IgnoredUnlessCrateSpecified,
+    OverruledAttribute, OverruledAttributeLint, OverruledAttributeSub, RemovedLintFromCommandLine,
+    RenamedLintFromCommandLine, RequestedLevel, UnknownLintFromCommandLine, UnsupportedGroup,
 };
 use crate::late::unerased_lint_store;
 
@@ -674,36 +674,26 @@ where
             self.sess,
             attrs,
             Some(&|attr| {
-                // This is ...complicated. Sometimes we need to parse lint check
-                // attributes pre-expansion, but of course things are allowed to
-                // be invalid if they're removed by a macro/cfg attribute before
-                // we do attribute parsing, which happens (mostly) post-expansion.
-                //
-                // Unfortunately we're somewhat inconsistent - sometimes we just
-                // give up and sometimes we error. Take for example:
-                //
-                // #[expect] // OK
-                // #[expect[wut]] // OK
-                // #[expect(expect)] // OK
-                // #[expect(expect(expect))] //~ ERROR malformed lint attribute input
-                // #[deny(({!}))] // OK
-                // #[expect[helix::<ub>]] // OK
-                // #[cfg(false)]
-                // const _: () = ();
-                //
-                // FIXME: just allow everything?
-                (attr.path_matches(&[sym::allow])
+                attr.path_matches(&[sym::allow])
                     || attr.path_matches(&[sym::warn])
                     || attr.path_matches(&[sym::deny])
                     || attr.path_matches(&[sym::forbid])
-                    || attr.path_matches(&[sym::expect]))
-                    && attr.meta_item_list().is_some()
+                    || attr.path_matches(&[sym::expect])
             }),
             AstTarget::None(Target::Crate),
             DUMMY_SP,
             CRATE_NODE_ID,
             Some(self.features),
-            ShouldEmit::ErrorsAndLints { recovery: Recovery::Allowed },
+            ShouldEmit::Nothing {
+                no_bug: Some(
+                    #[expect(
+                        deprecated,
+                        reason = "pre-expansion lint attribute parsing is allowed by the method"
+                    )]
+                    NoEmitBug::new(),
+                ),
+            },
+            None,
             Some(self.registered_lint_tools),
         );
         self.add_hir_inner(&parsed, is_crate_node)
@@ -728,13 +718,9 @@ where
             return;
         };
 
-        let sess = self.sess;
-
-        // FIXME: consider performing these checks in attribute parsing instead
         for (lint_index, lint_check) in lint_checks.into_iter().enumerate() {
-            let LintCheck { lint_name, kind, reason, attr_id, attr_span: _, lint_span, tool_span } =
+            let LintCheck { lint_name_normalized, lint_span, kind, reason, attr_id, attr_span: _ } =
                 lint_check;
-            let LintName { tool, name: _ } = lint_name;
 
             let level = match kind {
                 LintCheckKind::Allow => Level::Allow,
@@ -749,105 +735,9 @@ where
             let lint_id = (level == Level::Expect)
                 .then(|| self.provider.mk_lint_expectation_id(attr_id.attr_id, lint_index as u16));
 
-            let lint_result = self.store.check_lint_name(lint_name, self.registered_lint_tools);
+            let src = LintLevelSource::Node { name: lint_name_normalized, span: lint_span, reason };
+            let ids = self.store.find_lints(lint_name_normalized).unwrap();
 
-            let (ids, name): (_, LintName) = match lint_result {
-                CheckLintNameResult::Ok(ids) => (ids, lint_name),
-
-                CheckLintNameResult::Tool(ids, new_lint_name) => {
-                    let name = match new_lint_name {
-                        None => lint_name,
-                        Some(replacement) => {
-                            self.emit_span_lint(
-                                builtin::RENAMED_AND_REMOVED_LINTS,
-                                lint_span.into(),
-                                DeprecatedLintName {
-                                    lint_name,
-                                    suggestion: lint_span,
-                                    replacement,
-                                },
-                            );
-                            replacement
-                        }
-                    };
-                    (ids, name)
-                }
-
-                CheckLintNameResult::MissingTool => {
-                    // If `MissingTool` is returned, then either the lint does not
-                    // exist in the tool or the code was not compiled with the tool and
-                    // therefore the lint was never added to the `LintStore`. To detect
-                    // this is the responsibility of the lint tool.
-                    continue;
-                }
-
-                CheckLintNameResult::NoTool(tool_name) => {
-                    sess.dcx().emit_err(UnknownToolInScopedLint {
-                        span: Some(tool_span.unwrap()),
-                        tool_name,
-                        lint_name,
-                        is_nightly_build: sess.is_nightly_build(),
-                    });
-                    continue;
-                }
-
-                CheckLintNameResult::Renamed(replacement) => {
-                    if self.lint_added_lints {
-                        let suggestion =
-                            RenamedLintSuggestion::WithSpan { suggestion: lint_span, replacement };
-
-                        self.emit_span_lint(
-                            RENAMED_AND_REMOVED_LINTS,
-                            lint_span.into(),
-                            RenamedLint { name: lint_name, replacement, suggestion },
-                        );
-                    }
-
-                    // If this lint was renamed, apply the new lint instead of ignoring the
-                    // attribute. Ignore any errors or warnings that happen because the new
-                    // name is inaccurate.
-                    let replace_check =
-                        self.store.check_lint_name(replacement, self.registered_lint_tools);
-                    let (CheckLintNameResult::Ok(ids) | CheckLintNameResult::Tool(ids, _)) =
-                        replace_check
-                    else {
-                        panic!("renamed lint does not exist: {replacement} :{replace_check:?}");
-                    };
-
-                    (ids, replacement)
-                }
-
-                CheckLintNameResult::Removed(ref reason) => {
-                    if self.lint_added_lints {
-                        self.emit_span_lint(
-                            RENAMED_AND_REMOVED_LINTS,
-                            lint_span.into(),
-                            RemovedLint { name: lint_name, reason },
-                        );
-                    }
-                    continue;
-                }
-
-                CheckLintNameResult::NoLint(suggestion) => {
-                    if self.lint_added_lints {
-                        let suggestion = suggestion.map(|(replacement, from_rustc)| {
-                            UnknownLintSuggestion::WithSpan {
-                                suggestion: lint_span,
-                                replacement,
-                                from_rustc,
-                            }
-                        });
-                        self.emit_span_lint(
-                            UNKNOWN_LINTS,
-                            lint_span.into(),
-                            UnknownLint { name: lint_name, suggestion },
-                        );
-                    }
-                    continue;
-                }
-            };
-
-            let src = LintLevelSource::Node { name, span: lint_span, reason };
             for &id in ids {
                 if self.check_gated_lint(id, lint_span, false) {
                     self.insert_spec(id, LevelSpec::new(level, lint_id, src));
@@ -869,7 +759,12 @@ where
                 };
                 self.provider.push_expectation(
                     expect_id,
-                    LintExpectation::new(reason, lint_span, is_unfulfilled_lint_expectations, tool),
+                    LintExpectation::new(
+                        reason,
+                        lint_span,
+                        is_unfulfilled_lint_expectations,
+                        lint_name_normalized.tool,
+                    ),
                 );
             }
         }

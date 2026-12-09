@@ -148,6 +148,10 @@ impl Crate {
     pub(crate) fn src(&self, tcx: TyCtxt<'_>) -> FileName {
         ExternalCrate::LOCAL.src(tcx)
     }
+
+    pub(crate) fn src_root(&self, tcx: TyCtxt<'_>) -> PathBuf {
+        ExternalCrate::LOCAL.src_root(tcx)
+    }
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -175,12 +179,7 @@ impl ExternalCrate {
     pub(crate) fn src_root(&self, tcx: TyCtxt<'_>) -> PathBuf {
         match self.src(tcx) {
             FileName::Real(ref p) => {
-                match p
-                    .local_path()
-                    .or(Some(p.path(RemapPathScopeComponents::DOCUMENTATION)))
-                    .unwrap()
-                    .parent()
-                {
+                match p.path(RemapPathScopeComponents::DOCUMENTATION).parent() {
                     Some(p) => p.to_path_buf(),
                     None => PathBuf::new(),
                 }
@@ -449,7 +448,7 @@ impl Item {
     }
 
     pub(crate) fn is_unstable(&self) -> bool {
-        self.stability.is_some_and(|x| x.is_unstable())
+        crate::clean::utils::stability_is_unstable(self.stability)
     }
 
     pub(crate) fn is_exported_decl_macro(&self) -> bool {
@@ -574,7 +573,7 @@ impl Item {
     pub(crate) fn links(&self, cx: &Context<'_>) -> Vec<RenderedLink> {
         use crate::html::format::{href_with_path_check, link_tooltip};
 
-        let Some(links) = cx.cache().intra_doc_links.get(&self.item_or_reexport_id()) else {
+        let Some(links) = cx.cache.intra_doc_links.get(&self.item_or_reexport_id()) else {
             return vec![];
         };
         links
@@ -585,7 +584,7 @@ impl Item {
                     debug!(?url);
                     match fragment {
                         Some(UrlFragment::Item(def_id)) => {
-                            write!(url, "{}", crate::html::format::fragment(*def_id, cx.tcx()))
+                            write!(url, "{}", crate::html::format::fragment(*def_id, cx.tcx))
                                 .unwrap();
                         }
                         Some(UrlFragment::UserWritten(raw)) => {
@@ -1476,7 +1475,7 @@ impl Type {
             if let Some(self_def_id) = self_cleared.real_def_id()
                 && let Some(other_def_id) = other_cleared.real_def_id()
             {
-                return impl_may_apply_to_type_alias(cx.tcx(), self_def_id, other_def_id);
+                return impl_may_apply_to_type_alias(cx.tcx, self_def_id, other_def_id);
             }
         }
 
@@ -1512,8 +1511,8 @@ impl Type {
             }
             // Other cases, such as primitives, just use recursion.
             (a, b) => a
-                .def_id(cx.cache())
-                .and_then(|a| Some((a, b.def_id(cx.cache())?)))
+                .def_id(&cx.cache)
+                .and_then(|a| Some((a, b.def_id(&cx.cache)?)))
                 .map(|(a, b)| a == b)
                 .unwrap_or(false),
         }

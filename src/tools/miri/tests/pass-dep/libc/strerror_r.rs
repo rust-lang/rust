@@ -1,15 +1,17 @@
 //@ignore-target: windows # Supported only on unixes
+//@run-native
 
 fn main() {
     unsafe {
         let mut buf = vec![0u8; 64];
         assert_eq!(libc::strerror_r(libc::EPERM, buf.as_mut_ptr().cast(), buf.len()), 0);
-        let mut buf2 = vec![0u8; 64];
-        assert_eq!(libc::strerror_r(-1i32, buf2.as_mut_ptr().cast(), buf2.len()), 0);
+        assert_eq!(libc::strerror_r(0, buf.as_mut_ptr().cast(), buf.len()), 0);
+        // Invalid error number
+        assert_eq!(libc::strerror_r(-1i32, buf.as_mut_ptr().cast(), buf.len()), libc::EINVAL);
         // This buffer is deliberately too small so this triggers ERANGE.
-        let mut buf3 = vec![0u8; 2];
+        let mut buf_small = vec![0u8; 2];
         assert_eq!(
-            libc::strerror_r(libc::E2BIG, buf3.as_mut_ptr().cast(), buf3.len()),
+            libc::strerror_r(libc::E2BIG, buf_small.as_mut_ptr().cast(), buf_small.len()),
             libc::ERANGE
         );
     }

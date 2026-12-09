@@ -1,0 +1,15 @@
+warning: address resolution failed: $MSG
+  --> tests/pass-dep/libc/socket-address.rs:LL:CC
+   |
+LL |         unsafe { libc::getaddrinfo(node_c_str.as_ptr(), service_c_str.as_ptr(), &hints, &mut res) };
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ error during address resolution
+   |
+   = note: Miri cannot return proper error information from this call; only a generic error code is being returned
+   = note: stack backtrace:
+           0: test_invalid
+               at tests/pass-dep/libc/socket-address.rs:LL:CC
+           1: main
+               at tests/pass-dep/libc/socket-address.rs:LL:CC
+
+warning: 1 warning emitted
+

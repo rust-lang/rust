@@ -1,7 +1,9 @@
 // tidy-alphabetical-start
 #![cfg_attr(feature = "nightly", allow(internal_features))]
+#![cfg_attr(feature = "nightly", feature(register_tool))]
 #![cfg_attr(feature = "nightly", feature(rustc_attrs))]
 #![cfg_attr(feature = "nightly", feature(step_trait))]
+#![cfg_attr(feature = "nightly", register_tool(lint))]
 // tidy-alphabetical-end
 
 /*! ABI handling for rustc
@@ -192,7 +194,7 @@ impl ReprOptions {
     #[inline]
     pub fn rust(&self) -> bool {
         // `linear` is currently just an internal flag we set on Box; that's still `repr(Rust)`.
-        !self.c() & !self.simd() & !self.scalable() & !self.transparent()
+        !self.c() & !self.simd() & !self.scalable() & !self.transparent() & self.int.is_none()
     }
 
     #[inline]
@@ -330,7 +332,6 @@ pub struct TargetDataLayout {
     pub f64_align: Align,
     pub x87_f80_align: Align,
     pub f128_align: Align,
-    pub aggregate_align: Align,
 
     /// Alignments for vector types.
     pub vector_align: Vec<(Size, Align)>,
@@ -369,7 +370,6 @@ impl Default for TargetDataLayout {
             f64_align: align(64),
             x87_f80_align: align(128),
             f128_align: align(128),
-            aggregate_align: align(8),
             vector_align: vec![
                 (Size::from_bits(64), align(64)),
                 (Size::from_bits(128), align(128)),
@@ -391,6 +391,7 @@ impl Default for TargetDataLayout {
 pub enum TargetDataLayoutError<'a> {
     InvalidAddressSpace { addr_space: &'a str, cause: &'a str, err: ParseIntError },
     InvalidBits { kind: &'a str, bit: &'a str, cause: &'a str, err: ParseIntError },
+    InvalidSize { cause: &'a str, bits: u64 },
     MissingAlignment { cause: &'a str },
     InvalidAlignment { cause: &'a str, err: AlignFromBytesError },
     AlignmentTooLargeForType { cause: &'a str, align: Align },
@@ -416,6 +417,11 @@ impl Diagnostic<'_> for TargetDataLayoutError<'_> {
                     .with_arg("bit", bit)
                     .with_arg("cause", cause)
                     .with_arg("err", err)
+            }
+            TargetDataLayoutError::InvalidSize { cause, bits } => {
+                Diag::new(dcx, level, msg!("size {$bits} bits for `{$cause}` in \"data-layout\" is not a multiple of 8"))
+                    .with_arg("bits", bits)
+                    .with_arg("cause", cause)
             }
             TargetDataLayoutError::MissingAlignment { cause } => {
                 Diag::new(dcx, level, msg!("missing alignment for `{$cause}` in \"data-layout\""))
@@ -476,8 +482,12 @@ impl TargetDataLayout {
         };
 
         // Parse a size string.
-        let parse_size =
-            |s: &'a str, cause: &'a str| parse_bits(s, "size", cause).map(Size::from_bits);
+        let parse_size = |s: &'a str, cause: &'a str| {
+            parse_bits(s, "size", cause).and_then(|size| {
+                Size::try_from_bits(size)
+                    .ok_or(TargetDataLayoutError::InvalidSize { cause, bits: size })
+            })
+        };
 
         // Parse an alignment string.
         let parse_align_str = |s: &'a str, cause: &'a str, size_bits: u64| {
@@ -517,7 +527,12 @@ impl TargetDataLayout {
                 [p] if p.starts_with('P') => {
                     dl.instruction_address_space = parse_address_space(&p[1..], "P")?
                 }
-                ["a", a @ ..] => dl.aggregate_align = parse_align_seq(a, "a", u64::MAX)?,
+                // Allow "0" as an alignment for the required aggregate alignment.
+                ["a", "0", ..] => {}
+                ["a", a @ ..] => {
+                    // This ensures that the required aggregate alignment is 1 byte.
+                    parse_align_seq(a, "a", 0)?;
+                }
                 ["f16", a @ ..] => dl.f16_align = parse_align_seq(a, "f16", 16)?,
                 ["f32", a @ ..] => dl.f32_align = parse_align_seq(a, "f32", 32)?,
                 ["f64", a @ ..] => dl.f64_align = parse_align_seq(a, "f64", 64)?,
@@ -898,11 +913,17 @@ impl fmt::Debug for Size {
 impl Size {
     pub const ZERO: Size = Size { raw: 0 };
 
-    /// Rounds `bits` up to the next-higher byte boundary, if `bits` is
-    /// not a multiple of 8.
+    pub fn try_from_bits(bits: u64) -> Option<Self> {
+        // FIXME: Use `div_exact` once it is stable.
+        bits.is_multiple_of(8).then_some(Size { raw: bits / 8 })
+    }
+
+    /// Create a `Size` from a number of bits. Will panic if `bits` is not a multiple of 8, or if
+    /// `bits` cannot be converted to a `u64`.
     pub fn from_bits(bits: impl TryInto<u64>) -> Size {
         let bits = bits.try_into().ok().unwrap();
-        Size { raw: bits.div_ceil(8) }
+        Self::try_from_bits(bits)
+            .unwrap_or_else(|| panic!("{bits} bits is not a whole number of bytes"))
     }
 
     #[inline]
@@ -1127,6 +1148,7 @@ impl fmt::Debug for Align {
 pub enum AlignFromBytesError {
     NotPowerOfTwo(u64),
     TooLarge(u64),
+    NotWholeNumberOfBytes(u64),
 }
 
 impl fmt::Debug for AlignFromBytesError {
@@ -1140,6 +1162,9 @@ impl fmt::Display for AlignFromBytesError {
         match self {
             AlignFromBytesError::NotPowerOfTwo(align) => write!(f, "{align} is not a power of 2"),
             AlignFromBytesError::TooLarge(align) => write!(f, "{align} is too large"),
+            AlignFromBytesError::NotWholeNumberOfBytes(bits) => {
+                write!(f, "{bits} bits is not a whole number of bytes")
+            }
         }
     }
 }
@@ -1160,16 +1185,15 @@ impl Align {
 
     #[inline]
     pub fn from_bits(bits: u64) -> Result<Align, AlignFromBytesError> {
-        Align::from_bytes(Size::from_bits(bits).bytes())
+        Align::from_bytes(
+            Size::try_from_bits(bits)
+                .ok_or(AlignFromBytesError::NotWholeNumberOfBytes(bits))?
+                .bytes(),
+        )
     }
 
     #[inline]
     pub const fn from_bytes(align: u64) -> Result<Align, AlignFromBytesError> {
-        // Treat an alignment of 0 bytes like 1-byte alignment.
-        if align == 0 {
-            return Ok(Align::ONE);
-        }
-
         #[cold]
         const fn not_power_of_2(align: u64) -> AlignFromBytesError {
             AlignFromBytesError::NotPowerOfTwo(align)
@@ -1180,14 +1204,19 @@ impl Align {
             AlignFromBytesError::TooLarge(align)
         }
 
-        let tz = align.trailing_zeros();
-        if align != (1 << tz) {
+        let Some(align) = NonZero::new(align) else {
+            // 0 isn't a power of two.
             return Err(not_power_of_2(align));
+        };
+
+        let tz = align.trailing_zeros();
+        if align.get() != (1 << tz) {
+            return Err(not_power_of_2(align.get()));
         }
 
         let pow2 = tz as u8;
         if pow2 > Self::MAX.pow2 {
-            return Err(too_large(align));
+            return Err(too_large(align.get()));
         }
 
         Ok(Align { pow2 })
@@ -1260,6 +1289,18 @@ impl Integer {
             I32 => "u32",
             I64 => "u64",
             I128 => "u128",
+        }
+    }
+
+    #[cfg(feature = "nightly")]
+    pub fn int_ty_sym(self) -> Symbol {
+        use Integer::*;
+        match self {
+            I8 => sym::i8,
+            I16 => sym::i16,
+            I32 => sym::i32,
+            I64 => sym::i64,
+            I128 => sym::i128,
         }
     }
 
@@ -1506,6 +1547,7 @@ impl Numeric {
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "nightly", derive(StableHash))]
 pub enum Primitive {
+    Bool,
     /// The `bool` is the signedness of the `Integer` type.
     ///
     /// One would think we would not care about such details this low down,
@@ -1521,6 +1563,7 @@ pub enum Primitive {
 impl fmt::Debug for Primitive {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = match *self {
+            Primitive::Bool => "bool",
             Primitive::Int(integer, is_signed) => {
                 if is_signed {
                     integer.int_ty_str()
@@ -1547,6 +1590,7 @@ impl Primitive {
         let dl = cx.data_layout();
 
         match self {
+            Bool => Size::from_bytes(1),
             Int(i, _) => i.size(),
             Float(f) => f.size(),
             Pointer(a) => dl.pointer_size_in(a),
@@ -1562,6 +1606,7 @@ impl Primitive {
         let dl = cx.data_layout();
 
         match self {
+            Bool => Align::ONE,
             Int(i, _) => i.align(dl),
             Float(f) => f.align(dl),
             Pointer(a) => dl.pointer_align_in(a),
@@ -1596,6 +1641,7 @@ impl fmt::Debug for Scalar {
         match self {
             Scalar::Initialized { value, valid_range } => {
                 let (size, is_signed) = match *value {
+                    Primitive::Bool => (Size::from_bytes(1), false),
                     Primitive::Int(integer, is_signed) => (integer.size(), is_signed),
                     Primitive::Float(float) => (float.size(), false),
                     Primitive::Pointer(_) => (Size::from_bits(128), false),
@@ -1612,14 +1658,7 @@ impl fmt::Debug for Scalar {
 impl Scalar {
     #[inline]
     pub fn is_bool(&self) -> bool {
-        use Integer::*;
-        matches!(
-            self,
-            Scalar::Initialized {
-                value: Primitive::Int(I8, false),
-                valid_range: WrappingRange { start: 0, end: 1 }
-            }
-        )
+        matches!(self, Scalar::Initialized { value: Primitive::Bool, valid_range: _ })
     }
 
     /// Get the primitive representation of this type, ignoring the valid range and whether the
@@ -2162,14 +2201,33 @@ impl Niche {
         // In practice this means that enums with `count > 1` are unlikely to claim niche zero,
         // since they have to fit perfectly. If niche zero is already reserved, the selection of
         // bounds are of little interest.
+        //
+        // Because bools still have a size of 1 byte, we may need to potentially adjust the scalar
+        // here to compensate for reserving more space than the single bit. Niche reservation will
+        // never try to go larger than the in-memory size though, so it's always an adjustment
+        // bool -> u8.
         let move_start = |v: WrappingRange| {
             let start = v.start.wrapping_sub(count) & max_value;
-            Some((start, Scalar::Initialized { value, valid_range: v.with_start(start) }))
+            let valid_range = v.with_start(start);
+            let mut value = value;
+            if let Primitive::Bool = value
+                && valid_range.end.wrapping_sub(valid_range.start) >= 2
+            {
+                value = Primitive::Int(Integer::I8, false);
+            }
+            Some((start, Scalar::Initialized { value, valid_range }))
         };
         let move_end = |v: WrappingRange| {
             let start = v.end.wrapping_add(1) & max_value;
             let end = v.end.wrapping_add(count) & max_value;
-            Some((start, Scalar::Initialized { value, valid_range: v.with_end(end) }))
+            let valid_range = v.with_end(end);
+            let mut value = value;
+            if let Primitive::Bool = value
+                && valid_range.end.wrapping_sub(valid_range.start) >= 2
+            {
+                value = Primitive::Int(Integer::I8, false);
+            }
+            Some((start, Scalar::Initialized { value, valid_range }))
         };
         let distance_end_zero = max_value - v.end;
         // FIXME: this ought to work for `bool` too, but that seems to be hitting a miscompilation
@@ -2264,12 +2322,14 @@ pub struct LayoutData<FieldIdx: Idx, VariantIdx: Idx> {
     /// alignment in some cases.
     pub unadjusted_abi_align: Align,
 
-    /// Whether this type is `repr(C)`, or a `repr(transparent)` wrapper around such,
-    /// or an array of such.
-    /// This matters because we must follow the C ABI for these types.
-    /// Some C ABIs pass `repr(C)` ZSTs by pointer, but `repr(Rust)` ZSTs should always
-    /// be ignored.
-    pub repr_c: bool,
+    /// Whether this type is a 1-ZST that is not `repr(C)`, or a `repr(transparent)` wrapper around
+    /// such, or an array of such.
+    /// This matters because we must follow the C ABI for non-trivial ZSTs.
+    /// Some C ABIs pass `repr(C)` ZSTs by pointer, but `repr(Rust)` ZSTs should always be ignored.
+    /// This is `true` iff a type has trivial ABI as described in the [function ABI docs].
+    ///
+    /// [function ABI docs]: https://doc.rust-lang.org/nightly/std/primitive.fn.html#abi-compatibility
+    pub trivial_abi: bool,
 
     /// The randomization seed based on this type's own repr and its fields.
     ///
@@ -2311,10 +2371,10 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
         }
     }
 
-    /// Returns `true` if this is a `repr(C)` type,
-    /// or an array of such, or a `repr(transparent)` wrapper around such
-    pub fn is_repr_c(&self) -> bool {
-        self.repr_c
+    /// Returns `true` if this is a 1-ZST that is not `repr(C)`,
+    /// or an array of such, or a `repr(transparent)` wrapper around such.
+    pub fn has_trivial_abi(&self) -> bool {
+        self.trivial_abi
     }
 }
 
@@ -2337,7 +2397,7 @@ where
             variants,
             max_repr_align,
             unadjusted_abi_align,
-            repr_c,
+            trivial_abi,
             randomization_seed,
         } = self;
         f.debug_struct("Layout")
@@ -2350,7 +2410,7 @@ where
             .field("variants", variants)
             .field("max_repr_align", max_repr_align)
             .field("unadjusted_abi_align", unadjusted_abi_align)
-            .field("repr_c", repr_c)
+            .field("trivial_abi", trivial_abi)
             .field("randomization_seed", randomization_seed)
             .finish()
     }
@@ -2463,6 +2523,9 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
             size,
             align,
             backend_repr,
+            // `trivial_abi` is not directly checked by codegen, but something went very wrong if it
+            // does not match, so we check it anyway.
+            trivial_abi,
             // We assume aggregates are passed via `Cast` or `Indirect*` so their details either
             // do not matter or they are checked by `PassMode::eq_abi`.
             fields: _,
@@ -2470,12 +2533,11 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
             // Inhabitedness and niches are not ABI-relevant.
             largest_niche: _,
             uninhabited: _,
-            // max_repr_align, unadjusted_abi_align, repr_c are not read directly by codegen
+            // max_repr_align and unadjusted_abi_align are not read directly by codegen
             // backends. They are only used to compute `PassMode`. So we can ignore them here, any
             // differences they may cause are picked up by the `PassMode` check.
             max_repr_align: _,
             unadjusted_abi_align: _,
-            repr_c: _,
             // The seed does not affect the ABI.
             randomization_seed: _,
         } = self;
@@ -2485,8 +2547,7 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
         *size == other.size
             && *align == other.align
             && backend_repr.eq_up_to_validity(&other.backend_repr)
-            // `is_bool` checks validity and is ABI-relevant, so we need to consider it.
-            && backend_repr.is_bool() == other.backend_repr.is_bool()
+            && *trivial_abi == other.trivial_abi
     }
 }
 

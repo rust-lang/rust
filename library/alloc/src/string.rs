@@ -413,7 +413,7 @@ pub struct FromUtf8Error {
 /// assert!(String::from_utf16(v).is_err());
 /// ```
 #[stable(feature = "rust1", since = "1.0.0")]
-#[derive(Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FromUtf16Error {
     kind: FromUtf16ErrorKind,
 }
@@ -1910,7 +1910,7 @@ impl String {
     #[stable(feature = "rust1", since = "1.0.0")]
     #[rustc_const_stable(feature = "const_vec_string_slice", since = "1.87.0")]
     #[rustc_confusables("length", "size")]
-    #[rustc_no_implicit_autorefs]
+    #[lint::no_implicit_autorefs]
     pub const fn len(&self) -> usize {
         self.vec.len()
     }
@@ -1930,7 +1930,7 @@ impl String {
     #[must_use]
     #[stable(feature = "rust1", since = "1.0.0")]
     #[rustc_const_stable(feature = "const_vec_string_slice", since = "1.87.0")]
-    #[rustc_no_implicit_autorefs]
+    #[lint::no_implicit_autorefs]
     pub const fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -2462,7 +2462,7 @@ where
     T: Iterator<Item = char>,
 {
     default fn to_string_spec(self) -> String {
-        let mut buf = String::with_capacity(self.size_hint().0);
+        let mut buf = String::new();
         buf.extend(self);
         buf
     }

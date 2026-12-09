@@ -66,20 +66,6 @@ where
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         let cx = ecx.cx();
 
-        let impl_trait_ref = cx.impl_trait_ref(impl_def_id);
-        if !DeepRejectCtxt::relate_rigid_infer(ecx.cx())
-            .args_may_unify(goal_trait_ref.args, impl_trait_ref.skip_binder().args)
-        {
-            return Err(NoSolution.into());
-        }
-
-        // For every `default impl`, there's always a non-default `impl` that will *also* apply.
-        // There's no reason to register a candidate for this impl, since it is *not* proof that
-        // the trait goal holds.
-        if cx.impl_is_default(impl_def_id) {
-            return Err(NoSolution.into());
-        }
-
         match (cx.impl_polarity(impl_def_id), goal.predicate.polarity) {
             // Impl matches polarity
             (ty::ImplPolarity::Positive, ty::ClausePolarity::Positive)
@@ -99,6 +85,7 @@ where
         ecx.probe_trait_candidate(CandidateSource::Impl(impl_def_id)).enter(|ecx| {
             let impl_args = ecx.fresh_args_for_item(impl_def_id.into());
             ecx.record_impl_args(impl_args);
+            let impl_trait_ref = cx.impl_trait_ref(impl_def_id);
             let impl_trait_ref = impl_trait_ref.instantiate(cx, impl_args).skip_norm_wip();
 
             ecx.eq(goal.param_env, goal_trait_ref, impl_trait_ref)?;
@@ -330,29 +317,57 @@ where
         goal: Goal<I, Self>,
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         let self_ty = goal.predicate.self_ty();
-        match goal.predicate.polarity {
+
+        // Is `Self` a function ptr? (none if it's unknown)
+        let is_fn_ptr = match self_ty.kind() {
+            ty::FnPtr(_, _) => Some(true),
+            _ if self_ty.is_known_rigid() => Some(false),
+            _ => None,
+        };
+
+        match (goal.predicate.polarity, is_fn_ptr) {
             // impl FnPtr for FnPtr {}
-            ty::ClausePolarity::Positive => {
-                if self_ty.is_fn_ptr() {
-                    ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
-                        ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
-                    })
-                } else {
-                    Err(NoSolution.into())
-                }
-            }
+            (ty::ClausePolarity::Positive, Some(true))
             //  impl !FnPtr for T where T != FnPtr && T is rigid {}
-            ty::ClausePolarity::Negative => {
-                // If a type is rigid and not a fn ptr, then we know for certain
-                // that it does *not* implement `FnPtr`.
-                if !self_ty.is_fn_ptr() && self_ty.is_known_rigid() {
-                    ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
-                        ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
-                    })
+            | (ty::ClausePolarity::Negative, Some(false)) => ecx
+                .probe_builtin_trait_candidate(BuiltinImplSource::Misc)
+                .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)),
+            _ => Err(NoSolution.into()),
+        }
+    }
+
+    fn consider_builtin_fn_addr_trait_candidate(
+        ecx: &mut EvalCtxt<'_, D>,
+        goal: Goal<I, Self>,
+    ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
+        let self_ty = goal.predicate.self_ty();
+
+        // Is `Self` a function def/ptr or non-capturing closure? (none if it's unknown)
+        let is_fn = match self_ty.kind() {
+            ty::FnDef(_, _) | ty::FnPtr(_, _) => Some(true),
+            ty::Closure(_, args) => {
+                let resolved_upvars = args.as_closure().tupled_upvars_ty();
+                if resolved_upvars.is_unit() {
+                    Some(true)
+                } else if resolved_upvars.is_ty_var() {
+                    return ecx.forced_ambiguity(MaybeInfo::AMBIGUOUS);
                 } else {
-                    Err(NoSolution.into())
+                    Some(false)
                 }
             }
+            _ if self_ty.is_known_rigid() => Some(false),
+            _ => None,
+        };
+
+        match (goal.predicate.polarity, is_fn) {
+            // impl FnAddr for FnDef {}
+            // impl FnAddr for FnPtr {}
+            (ty::ClausePolarity::Positive, Some(true))
+            //  impl !FnAddr for T where T != FnDef && T != FnPtr && T is rigid {}
+            | (ty::ClausePolarity::Negative, Some(false)) => ecx
+                .probe_builtin_trait_candidate(BuiltinImplSource::Misc)
+                .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)),
+            _ => Err(NoSolution.into()),
         }
     }
 
@@ -361,25 +376,32 @@ where
         goal: Goal<I, Self>,
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         let self_ty = goal.predicate.self_ty();
-        match goal.predicate.polarity {
-            // impl FnStatic for FnDef {}
-            ty::ClausePolarity::Positive => match self_ty.kind() {
-                ty::FnDef(_, _) => {
-                    ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
-                        ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
-                    })
+        // `FnStatic` is implemented for all `FnDef`s and all `Closure`s that do not capture any
+        // variables.
+        let is_static_fn = match self_ty.kind() {
+            ty::FnDef(_, _) => Some(true),
+            ty::Closure(_, args) => {
+                let resolved_upvars = args.as_closure().tupled_upvars_ty();
+                if resolved_upvars.is_unit() {
+                    Some(true)
+                } else if resolved_upvars.is_ty_var() {
+                    return ecx.forced_ambiguity(MaybeInfo::AMBIGUOUS);
+                } else {
+                    Some(false)
                 }
-                _ => Err(NoSolution.into()),
-            },
-            //  impl !FnStatic for T where T != FnDef && T is rigid {}
-            ty::ClausePolarity::Negative => match self_ty.kind() {
-                ty::FnDef(_, _) if self_ty.is_known_rigid() => {
-                    ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
-                        ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
-                    })
-                }
-                _ => Err(NoSolution.into()),
-            },
+            }
+            _ if self_ty.is_known_rigid() => Some(false),
+            _ => None,
+        };
+
+        match (goal.predicate.polarity, is_static_fn) {
+            // impl FnStatic for FnDef/Closure {}
+            (ty::ClausePolarity::Positive, Some(true))
+            //  impl !FnStatic for T where T != FnDef/Closure && T is rigid {}
+            | (ty::ClausePolarity::Negative, Some(false)) => ecx
+                .probe_builtin_trait_candidate(BuiltinImplSource::Misc)
+                .enter(|ecx| ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)),
+            _ => Err(NoSolution.into()),
         }
     }
 
@@ -1055,7 +1077,7 @@ where
                     a_region,
                     b_data,
                     b_region,
-                    Some(new_a_principal.map_bound(|trait_ref| {
+                    Some(new_a_principal.skip_norm_wip().map_bound(|trait_ref| {
                         ty::ExistentialTraitRef::erase_self_ty(cx, trait_ref)
                     })),
                 ));
@@ -1542,7 +1564,7 @@ where
 
 /// How we've proven this trait goal.
 ///
-/// This is used by `NormalizesTo` goals to only normalize
+/// This is used by `SelectAssocCandidate` goals to only normalize
 /// by using the same 'kind of candidate' we've used to prove
 /// its corresponding trait goal. Most notably, we do not
 /// normalize by using an impl if the trait goal has been

@@ -171,7 +171,7 @@ impl<'tcx> LateLintPass<'tcx> for StringAdd {
         match e.kind {
             ExprKind::Binary(op, lhs, _)
                 if let BinOpKind::Add = op.node
-                    && cx.typeck_results().expr_ty(lhs).is_lang_item(cx, LangItem::String)
+                    && cx.typeck_results().expr_ty(lhs).is_lang_item(cx.tcx, LangItem::String)
                     && let ctxt = e.span.ctxt()
                     && op.span.ctxt() == ctxt
                     && !ctxt.in_external_macro(cx.tcx.sess.source_map()) =>
@@ -194,7 +194,7 @@ impl<'tcx> LateLintPass<'tcx> for StringAdd {
             ExprKind::Assign(lhs, rhs, _)
                 if let ExprKind::Binary(op, add_lhs, _) = rhs.kind
                     && let BinOpKind::Add = op.node
-                    && cx.typeck_results().expr_ty(lhs).is_lang_item(cx, LangItem::String)
+                    && cx.typeck_results().expr_ty(lhs).is_lang_item(cx.tcx, LangItem::String)
                     && let ctxt = e.span.ctxt()
                     && SpanlessEq::new(cx).eq_expr(ctxt, lhs, add_lhs)
                     && rhs.span.ctxt() == ctxt

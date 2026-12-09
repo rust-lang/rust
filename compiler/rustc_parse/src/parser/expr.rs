@@ -15,7 +15,7 @@ use rustc_ast::{
     self as ast, AnonConst, Arm, AssignOp, AssignOpKind, AttrStyle, AttrVec, BinOp, BinOpKind,
     BlockCheckMode, CaptureBy, ClosureBinder, CoroutineKind, DUMMY_NODE_ID, Expr, ExprField,
     ExprKind, FnDecl, FnRetTy, ForLoop, Guard, Label, MacCall, MetaItemLit, Movability, Param,
-    RangeLimits, StmtKind, Ty, TyKind, UnOp, UnsafeBinderCastKind, YieldKind,
+    RangeLimits, RescopeKind, StmtKind, Ty, TyKind, UnOp, UnsafeBinderCastKind, YieldKind,
 };
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, Diag, PResult, StashKey, Subdiagnostic};
@@ -256,7 +256,7 @@ impl<'a> Parser<'a> {
             return Some(respan(self.token.span, op));
         }
 
-        self.recover_from_alpha_logic_op()
+        self.recover_from_alpha_logic_bin_op()
     }
 
     /// Checks if this expression is a successfully parsed statement.
@@ -341,80 +341,31 @@ impl<'a> Parser<'a> {
     fn parse_expr_prefix(&mut self, attrs: AttrWrapper) -> PResult<'a, Box<Expr>> {
         let lo = self.token.span;
 
-        macro_rules! make_it {
-            ($this:ident, $attrs:expr, |this, _| $body:expr) => {
-                $this.collect_tokens_for_expr($attrs, |$this, attrs| {
-                    let (hi, ex) = $body?;
-                    Ok($this.mk_expr_with_attrs(lo.to(hi), ex, attrs))
-                })
-            };
-        }
+        // NOTE: When adding new unary operators, don't forget to adjust TokenKind::can_begin_expr.
+        let parse: fn(&mut Self, _) -> _ = match self.token.uninterpolate().kind {
+            token::Bang => |this, lo| this.parse_expr_unary(lo, UnOp::Not),
+            token::Minus => |this, lo| this.parse_expr_unary(lo, UnOp::Neg),
+            token::Star => |this, lo| this.parse_expr_unary(lo, UnOp::Deref),
+            token::And | token::AndAnd => |this, lo| this.parse_expr_borrow(lo),
 
-        let this = self;
+            token::Tilde => |this, lo| this.recover_from_tilde_bitwise_neg_op(lo),
+            token::Plus if self.look_ahead(1, |t| t.is_numeric_lit()) => {
+                return self.recover_from_leading_plus_on_expr_lit(lo);
+            }
+            token::Plus if self.look_ahead(1, |t| *t == token::Plus) => {
+                return self.recover_from_prefix_inc_op(attrs);
+            }
+            token::Ident(..) if self.is_mistaken_alpha_logic_un_op() => {
+                |this, lo| this.recover_from_alpha_logic_un_op(lo)
+            }
 
-        // Note: when adding new unary operators, don't forget to adjust TokenKind::can_begin_expr()
-        match this.token.uninterpolate().kind {
-            // `!expr`
-            token::Bang => make_it!(this, attrs, |this, _| this.parse_expr_unary(lo, UnOp::Not)),
-            // `~expr`
-            token::Tilde => make_it!(this, attrs, |this, _| this.recover_tilde_expr(lo)),
-            // `-expr`
-            token::Minus => {
-                make_it!(this, attrs, |this, _| this.parse_expr_unary(lo, UnOp::Neg))
-            }
-            // `*expr`
-            token::Star => {
-                make_it!(this, attrs, |this, _| this.parse_expr_unary(lo, UnOp::Deref))
-            }
-            // `&expr` and `&&expr`
-            token::And | token::AndAnd => {
-                make_it!(this, attrs, |this, _| this.parse_expr_borrow(lo))
-            }
-            // `+lit`
-            token::Plus if this.look_ahead(1, |tok| tok.is_numeric_lit()) => {
-                let mut err = crate::diagnostics::LeadingPlusNotSupported {
-                    span: lo,
-                    remove_plus: None,
-                    add_parentheses: None,
-                };
+            _ => return self.parse_expr_dot_or_call(attrs),
+        };
 
-                // a block on the LHS might have been intended to be an expression instead
-                if let Some(sp) =
-                    this.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&lo)
-                {
-                    err.add_parentheses =
-                        Some(crate::diagnostics::ExprParenthesesNeeded::surrounding(*sp));
-                } else {
-                    err.remove_plus = Some(lo);
-                }
-                this.dcx().emit_err(err);
-
-                this.bump(); // `+`
-                Ok(this.parse_expr_prefix_common(lo)?.1)
-            }
-            // Recover from `++x`:
-            token::Plus if this.look_ahead(1, |t| *t == token::Plus) => {
-                let starts_stmt =
-                    this.prev_token == token::Semi || this.prev_token == token::CloseBrace;
-                let pre_span = this.token.span.to(this.look_ahead(1, |t| t.span));
-                // Eat both `+`s.
-                this.bump();
-                this.bump();
-
-                let operand = this.parse_expr_dot_or_call(attrs)?;
-                return Err(this.report_inc_dec_op(
-                    &operand,
-                    starts_stmt,
-                    diagnostics::IncOrDec::Inc,
-                    diagnostics::UnaryFixity::Pre,
-                    pre_span,
-                ));
-            }
-            token::Ident(..) if this.may_recover() && this.is_mistaken_not_ident_negation() => {
-                make_it!(this, attrs, |this, _| this.recover_not_expr(lo))
-            }
-            _ => this.parse_expr_dot_or_call(attrs),
-        }
+        self.collect_tokens_for_expr(attrs, |this, attrs| {
+            let (hi, kind) = parse(this, lo)?;
+            Ok(this.mk_expr_with_attrs(lo.to(hi), kind, attrs))
+        })
     }
 
     fn parse_expr_prefix_common(&mut self, lo: Span) -> PResult<'a, (Span, Box<Expr>)> {
@@ -432,49 +383,6 @@ impl<'a> Parser<'a> {
         self.bump(); // `op`
         let (span, expr) = self.parse_expr_prefix_common(lo)?;
         Ok((span, self.mk_unary(op, expr)))
-    }
-
-    /// Recover on `~expr` in favor of `!expr`.
-    fn recover_tilde_expr(&mut self, lo: Span) -> PResult<'a, (Span, ExprKind)> {
-        self.dcx().emit_err(crate::diagnostics::TildeAsUnaryOperator(lo));
-
-        self.parse_expr_unary(lo, UnOp::Not)
-    }
-
-    fn is_mistaken_not_ident_negation(&self) -> bool {
-        let token_cannot_continue_expr = |t: &Token| match t.uninterpolate().kind {
-            // These tokens can start an expression after `!`, but
-            // can't continue an expression after an ident
-            token::Ident(name, kind) => token::ident_can_begin_expr(name, t.span, kind),
-            token::Literal(..) | token::Pound => true,
-            _ => t.is_metavar_expr(),
-        };
-        self.token.is_ident_named(sym::not) && self.look_ahead(1, token_cannot_continue_expr)
-    }
-
-    /// Recover on `not expr` in favor of `!expr`.
-    fn recover_not_expr(&mut self, lo: Span) -> PResult<'a, (Span, ExprKind)> {
-        let negated_token = self.look_ahead(1, |t| *t);
-
-        let sub_diag = if negated_token.is_numeric_lit() {
-            crate::diagnostics::NotAsNegationOperatorSub::SuggestNotBitwise
-        } else if negated_token.is_bool_lit() {
-            crate::diagnostics::NotAsNegationOperatorSub::SuggestNotLogical
-        } else {
-            crate::diagnostics::NotAsNegationOperatorSub::SuggestNotDefault
-        };
-
-        self.dcx().emit_err(crate::diagnostics::NotAsNegationOperator {
-            negated: negated_token.span,
-            negated_desc: super::token_descr(&negated_token),
-            // Span the `not` plus trailing whitespace to avoid
-            // trailing whitespace after the `!` in our suggestion
-            sub: sub_diag(
-                self.psess.source_map().span_until_non_whitespace(lo.to(negated_token.span)),
-            ),
-        });
-
-        self.parse_expr_unary(lo, UnOp::Not)
     }
 
     /// Returns the span of expr if it was not interpolated, or the span of the interpolated token.
@@ -681,59 +589,35 @@ impl<'a> Parser<'a> {
     pub(super) fn parse_expr_dot_or_call_with(
         &mut self,
         mut attrs: ast::AttrVec,
-        mut e: Box<Expr>,
+        mut expr: Box<Expr>,
         lo: Span,
     ) -> PResult<'a, Box<Expr>> {
-        let mut res = loop {
-            let has_question = if self.prev_token.is_keyword(kw::Return) {
-                // We are using noexpect here because we don't expect a `?` directly after
-                // a `return` which could be suggested otherwise.
-                self.eat_noexpect(&token::Question)
+        loop {
+            expr = if self.eat(exp!(Question)) {
+                self.mk_expr(lo.to(self.prev_token.span), ExprKind::Try(expr))
+            } else if self.eat(exp!(Dot)) {
+                self.parse_dot_suffix_expr(lo, expr)?
+            } else if let Some(expr) = self.recover_from_c_arrow_op(lo, &mut expr) {
+                expr?
+            } else if self.expr_is_complete(&expr) {
+                break;
+            } else if self.token == token::OpenParen {
+                self.parse_expr_fn_call(lo, expr)
+            } else if self.token == token::OpenBracket {
+                self.parse_expr_index(lo, expr)?
             } else {
-                self.eat(exp!(Question))
+                break;
             };
-            if has_question {
-                // `expr?`
-                e = self.mk_expr(lo.to(self.prev_token.span), ExprKind::Try(e));
-                continue;
-            }
-            let has_dot = if self.prev_token.is_keyword(kw::Return) {
-                // We are using noexpect here because we don't expect a `.` directly after
-                // a `return` which could be suggested otherwise.
-                self.eat_noexpect(&token::Dot)
-            } else if self.token == TokenKind::RArrow && self.may_recover() {
-                // Recovery for `expr->suffix`.
-                self.bump();
-                let span = self.prev_token.span;
-                self.dcx().emit_err(crate::diagnostics::ExprRArrowCall { span });
-                true
-            } else {
-                self.eat(exp!(Dot))
-            };
-            if has_dot {
-                // expr.f
-                e = self.parse_dot_suffix_expr(lo, e)?;
-                continue;
-            }
-            if self.expr_is_complete(&e) {
-                break Ok(e);
-            }
-            e = match self.token.kind {
-                token::OpenParen => self.parse_expr_fn_call(lo, e),
-                token::OpenBracket => self.parse_expr_index(lo, e)?,
-                _ => break Ok(e),
-            }
-        };
+        }
 
         // Stitch the list of outer attributes onto the return value. A little
         // bit ugly, but the best way given the current code structure.
-        if !attrs.is_empty()
-            && let Ok(expr) = &mut res
-        {
+        if !attrs.is_empty() {
             mem::swap(&mut expr.attrs, &mut attrs);
             expr.attrs.extend(attrs)
         }
-        res
+
+        Ok(expr)
     }
 
     pub(super) fn parse_dot_suffix_expr(
@@ -1304,11 +1188,13 @@ impl<'a> Parser<'a> {
                 this.parse_expr_closure().map_err(|mut err| {
                     // If the input is something like `if a { 1 } else { 2 } | if a { 3 } else { 4 }`
                     // then suggest parens around the lhs.
-                    if let Some(sp) =
+                    if let Some((sp, op)) =
                         this.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&lo)
                     {
                         err.subdiagnostic(crate::diagnostics::ExprParenthesesNeeded::surrounding(
                             *sp,
+                            op.article(),
+                            op.name(),
                         ));
                     }
                     err
@@ -1383,14 +1269,8 @@ impl<'a> Parser<'a> {
                     return Ok(expr);
                 }
                 Ok(this.mk_expr(this.prev_token.span, ExprKind::Underscore))
-            } else if this.eat_forced_keyword_noexpect(kw::OffsetOf) {
-                this.parse_expr_offset_of(lo)
-            } else if this.eat_forced_keyword_noexpect(kw::TypeAscribe) {
-                this.parse_expr_type_ascribe(lo)
-            } else if this.eat_forced_keyword_noexpect(kw::WrapBinder) {
-                this.parse_expr_unsafe_binder_cast(lo, UnsafeBinderCastKind::Wrap)
-            } else if this.eat_forced_keyword_noexpect(kw::UnwrapBinder) {
-                this.parse_expr_unsafe_binder_cast(lo, UnsafeBinderCastKind::Unwrap)
+            } else if let Some(expr) = this.parse_expr_internal_syntax(lo)? {
+                return Ok(expr);
             } else if this.token_uninterpolated_span().at_least_rust_2018() {
                 // `Span::at_least_rust_2018()` is somewhat expensive; don't get it repeatedly.
                 let at_async = this.check_keyword(exp!(Async));
@@ -1832,69 +1712,62 @@ impl<'a> Parser<'a> {
         self.maybe_recover_from_bad_qpath(expr)
     }
 
-    pub(crate) fn parse_expr_offset_of(&mut self, lo: Span) -> PResult<'a, Box<Expr>> {
-        self.expect(exp!(OpenParen))?;
-
-        let container = self.parse_ty()?;
-        self.expect(exp!(Comma))?;
-
-        let fields = self.parse_floating_field_access()?;
-        let trailing_comma = self.eat_noexpect(&TokenKind::Comma);
-
-        if let Err(mut e) = self.expect_one_of(&[], &[exp!(CloseParen)]) {
-            if trailing_comma {
-                e.note("unexpected third argument to offset_of");
-            } else {
-                e.note("offset_of expects dot-separated field and variant names");
-            }
-            e.emit();
-        }
-
-        // Eat tokens until the macro call ends.
-        if self.may_recover() {
-            while !self.token.kind.is_close_delim_or_eof() {
-                self.bump();
-            }
-        }
-
-        // FIXME: Odd not to include the closing paren (contrary to the leading one etc.) but
-        //        it actually "improves" diagnostics slightly by not pointing into the wrapper macros.
-        let span = lo.to(self.token.span);
-        self.expect(exp!(CloseParen))?;
-
-        self.psess.gated_spans.gate(sym::internal_syntax, lo.to(self.token.span));
-
-        Ok(self.mk_expr(span, ExprKind::OffsetOf(container, fields)))
+    fn parse_expr_internal_syntax(&mut self, lo: Span) -> PResult<'a, Option<Box<Expr>>> {
+        self.parse_internal_syntax(lo, |name| {
+            Some(match name {
+                // tidy-alphabetical-start
+                kw::Gca => |this| Ok(ExprKind::Gca(this.parse_expr()?)),
+                kw::OffsetOf => |this| {
+                    let container = this.parse_ty()?;
+                    this.expect(exp!(Comma))?;
+                    let fields = this.parse_floating_field_access()?;
+                    Ok(ExprKind::OffsetOf(container, fields))
+                },
+                kw::RawHandle => |this| Ok(ExprKind::RawHandle(this.parse_expr()?)),
+                kw::RescopeExtend => |this| this.parse_expr_rescope(RescopeKind::Extend),
+                kw::RescopeScope => |this| this.parse_expr_rescope(RescopeKind::Scope),
+                kw::TypeAscribe => |this| {
+                    let expr = this.parse_expr()?;
+                    this.expect(exp!(Comma))?;
+                    let ty = this.parse_ty()?;
+                    Ok(ExprKind::Type(expr, ty))
+                },
+                kw::UnwrapBinder => {
+                    |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Unwrap)
+                }
+                kw::WrapBinder => {
+                    |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Wrap)
+                }
+                // tidy-alphabetical-end
+                _ => return None,
+            })
+        })
+        .map(|node| node.map(|(span, kind)| self.mk_expr(span, kind)))
     }
 
-    pub(crate) fn parse_expr_type_ascribe(&mut self, lo: Span) -> PResult<'a, Box<Expr>> {
-        self.expect(exp!(OpenParen))?;
-        let expr = self.parse_expr()?;
-        self.expect(exp!(Comma))?;
-        let ty = self.parse_ty()?;
-        // FIXME: Odd not to include the closing paren (contrary to the leading one etc.) but
-        //        it actually "improves" diagnostics slightly by not pointing into the wrapper macros.
-        let span = lo.to(self.token.span);
-        self.expect(exp!(CloseParen))?;
-        self.psess.gated_spans.gate(sym::internal_syntax, lo.to(self.token.span));
-        Ok(self.mk_expr(span, ExprKind::Type(expr, ty)))
-    }
-
-    pub(crate) fn parse_expr_unsafe_binder_cast(
+    fn parse_expr_unsafe_binder_cast(
         &mut self,
-        lo: Span,
         kind: UnsafeBinderCastKind,
-    ) -> PResult<'a, Box<Expr>> {
-        self.expect(exp!(OpenParen))?;
-
+    ) -> PResult<'a, ExprKind> {
         let expr = self.parse_expr()?;
         let ty = if self.eat(exp!(Comma)) { Some(self.parse_ty()?) } else { None };
-        // FIXME: Odd not to include the closing paren (contrary to the leading one etc.) but
-        //        it actually "improves" diagnostics slightly by not pointing into the wrapper macros.
-        let span = lo.to(self.token.span);
-        self.expect(exp!(CloseParen))?;
-        self.psess.gated_spans.gate(sym::internal_syntax, lo.to(self.token.span));
-        Ok(self.mk_expr(span, ExprKind::UnsafeBinderCast(kind, expr, ty)))
+        Ok(ExprKind::UnsafeBinderCast(kind, expr, ty))
+    }
+
+    /// Used in parsing `k#rescope_scope('label => expr)` and `k#rescope_extend('label => expr)`.
+    fn parse_expr_rescope(&mut self, kind: RescopeKind) -> PResult<'a, ExprKind> {
+        // FIXME(temporary_rescoping): we may be able to recover identifiers into labels here, or
+        // generally provide better diagnostics
+        let Some(label) = self.eat_label() else {
+            let err = self.dcx().create_err(crate::diagnostics::ExpectedLabel {
+                span: self.token.span,
+                token: super::token_descr(&self.token),
+            });
+            return Err(err);
+        };
+        self.expect(exp!(FatArrow))?;
+        let expr = self.parse_expr()?;
+        Ok(ExprKind::Rescope(kind, label, expr))
     }
 
     /// Returns a string literal if the next token is a string literal.
@@ -2199,7 +2072,10 @@ impl<'a> Parser<'a> {
                 let token = self.token;
                 match self.parse_expr_res(restrictions) {
                     Ok(expr) => expr,
-                    Err(err) => self.recover_closure_body(err, before, prev, token, lo, decl_hi)?,
+                    Err(err) if self.token.span == token.span => {
+                        self.recover_closure_body(err, before, prev, token, lo, decl_hi)?
+                    }
+                    Err(err) => return Err(err),
                 }
             }
             // Explicit return type (`->`) needs block `-> T { }`.
@@ -2503,6 +2379,7 @@ impl<'a> Parser<'a> {
             self.error_on_if_block_attrs(lo, false, block.span, attrs);
             block
         };
+        self.recover_from_shorthand_struct_literal(&cond, &thn)?;
         let els = if self.eat_keyword(exp!(Else)) { Some(self.parse_expr_else()?) } else { None };
         Ok(self.mk_expr(lo.to(self.prev_token.span), ExprKind::If(cond, thn, els)))
     }
@@ -2878,6 +2755,7 @@ impl<'a> Parser<'a> {
                 err
             })?;
 
+        self.recover_from_shorthand_struct_literal(&cond, &body)?;
         self.recover_loop_else("while", lo)?;
 
         Ok(self.mk_expr_with_attrs(
@@ -3458,35 +3336,8 @@ impl<'a> Parser<'a> {
                 }
                 Some(self.parse_expr_struct(qself.clone(), path.clone(), true))
             }
-            (false, true) => {
-                // We have something like `match foo { bar,` or `match foo { bar:`, which means the
-                // user might have meant to write a struct literal as part of the `match`
-                // discriminant. This is done purely for error recovery.
-                let snapshot = self.create_snapshot_for_diagnostic();
-                if let Err(err) = self.expect(exp!(OpenBrace)) {
-                    return Some(Err(err));
-                }
-                match self.parse_expr_struct(qself.clone(), path.clone(), false) {
-                    Ok(expr) => {
-                        // This is a struct literal, but we don't accept them here.
-                        self.dcx().emit_err(crate::diagnostics::StructLiteralNotAllowedHere {
-                            span: expr.span,
-                            sub: crate::diagnostics::StructLiteralNotAllowedHereSugg {
-                                left: path.span.shrink_to_lo(),
-                                right: expr.span.shrink_to_hi(),
-                            },
-                        });
-                        Some(Ok(expr))
-                    }
-                    Err(err) => {
-                        // We couldn't parse a valid struct, rollback and let the parser emit an
-                        // error elsewhere.
-                        err.cancel();
-                        self.restore_snapshot(snapshot);
-                        None
-                    }
-                }
-            }
+            // Purely error recovery.
+            (false, true) => self.recover_from_non_shorthand_struct_literal(qself, path),
         }
     }
 
@@ -4172,7 +4023,8 @@ impl MutVisitor for CondChecker<'_> {
             | ExprKind::Call(_, _)
             | ExprKind::MethodCall(_)
             | ExprKind::Tup(_)
-            | ExprKind::Paren(_) => {
+            | ExprKind::Paren(_)
+            | ExprKind::Rescope(_, _, _) => {
                 let forbid_let_reason = self.forbid_let_reason;
                 self.forbid_let_reason =
                     Some(crate::diagnostics::ForbiddenLetReason::OtherForbidden);
@@ -4181,6 +4033,7 @@ impl MutVisitor for CondChecker<'_> {
             }
             ExprKind::Cast(ref mut op, _)
             | ExprKind::Type(ref mut op, _)
+            | ExprKind::RawHandle(ref mut op)
             | ExprKind::UnsafeBinderCast(_, ref mut op, _) => {
                 let forbid_let_reason = self.forbid_let_reason;
                 self.forbid_let_reason =
@@ -4217,7 +4070,7 @@ impl MutVisitor for CondChecker<'_> {
             | ExprKind::IncludedBytes(_)
             | ExprKind::FormatArgs(_)
             | ExprKind::Err(_)
-            | ExprKind::GcaMacro(_)
+            | ExprKind::Gca(_)
             | ExprKind::Dummy => {
                 // These would forbid any let expressions they contain already.
             }

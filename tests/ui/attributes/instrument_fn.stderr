@@ -3,20 +3,25 @@ error[E0658]: attributes on expressions are experimental
    |
 LL |         #[instrument_fn = "off"]
    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+LL |
+LL |         x * 2
    |
    = note: see issue #15701 <https://github.com/rust-lang/rust/issues/15701> for more information
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+   = note: attributes can be applied to statements
 
 error[E0658]: attributes on expressions are experimental
   --> $DIR/instrument_fn.rs:47:14
    |
 LL |     let _x = #[instrument_fn = "on"]
    |              ^^^^^^^^^^^^^^^^^^^^^^^
+LL |     || {};
    |
    = note: see issue #15701 <https://github.com/rust-lang/rust/issues/15701> for more information
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+   = note: attributes can be applied to statements
 
 error: the `instrument_fn` attribute cannot be used on crates
   --> $DIR/instrument_fn.rs:2:4

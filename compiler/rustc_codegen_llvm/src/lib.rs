@@ -12,8 +12,10 @@
 #![feature(iter_intersperse)]
 #![feature(macro_derive)]
 #![feature(once_cell_try)]
+#![feature(register_tool)]
 #![feature(rustc_attrs)]
 #![feature(try_blocks)]
+#![register_tool(lint)]
 // tidy-alphabetical-end
 
 pub use crate::back::llvm_backend::{LlvmCodegenBackend, ModuleLlvm};
@@ -41,5 +43,4 @@ mod mono_item;
 mod type_;
 mod type_of;
 mod typetree;
-mod va_arg;
 mod value;

@@ -57,6 +57,7 @@ const GATED_CFGS: &[GatedCfg] = &[
     ),
     (sym::target_has_threads, sym::cfg_target_has_threads, Features::cfg_target_has_threads),
     (sym::target_object_format, sym::cfg_target_object_format, Features::cfg_target_object_format),
+    (sym::target_c_int, sym::cfg_c_types, Features::cfg_c_types),
 ];
 
 /// Find a gated cfg matching `name`.
@@ -229,8 +230,6 @@ pub static BUILTIN_ATTRIBUTES: &[Symbol] = &[
     sym::rustc_main,
     sym::rustc_mir,
     sym::rustc_must_implement_one_of,
-    sym::rustc_must_match_exhaustively,
-    sym::rustc_no_implicit_autorefs,
     sym::rustc_no_implicit_bounds,
     sym::rustc_no_mir_inline,
     sym::rustc_no_writable,
@@ -241,11 +240,9 @@ pub static BUILTIN_ATTRIBUTES: &[Symbol] = &[
     sym::rustc_objc_selector,
     sym::rustc_offload_kernel,
     sym::rustc_on_unimplemented,
-    sym::rustc_panics_when_zero,
     sym::rustc_paren_sugar,
     sym::rustc_partition_codegened,
     sym::rustc_partition_reused,
-    sym::rustc_pass_by_value,
     sym::rustc_pass_indirectly_in_non_rustic_abis,
     sym::rustc_preserve_ub_checks,
     sym::rustc_proc_macro_decls,

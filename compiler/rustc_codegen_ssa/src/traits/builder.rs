@@ -2,14 +2,14 @@ use std::ops::Deref;
 
 use rustc_abi::{Align, Scalar, Size, WrappingRange};
 use rustc_ast::expand::typetree::{FncTree, TypeTree};
-use rustc_attr_ir::UnrollAttr;
+use rustc_attr_ir::{LangItem, UnrollAttr};
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrs;
 use rustc_middle::mir;
 use rustc_middle::ty::layout::{FnAbiOf, LayoutOf, TyAndLayout};
 use rustc_middle::ty::typetree::typetree_from_ty;
 use rustc_middle::ty::{AtomicOrdering, Instance, Ty};
 use rustc_session::config::OptLevel;
-use rustc_span::Span;
+use rustc_span::{DUMMY_SP, Span};
 use rustc_target::callconv::FnAbi;
 
 use super::abi::AbiBuilderMethods;
@@ -22,7 +22,9 @@ use super::misc::MiscCodegenMethods;
 use super::type_::{ArgAbiBuilderMethods, BaseTypeCodegenMethods, LayoutTypeCodegenMethods};
 use super::{CodegenMethods, StaticBuilderMethods};
 use crate::MemFlags;
-use crate::common::{AtomicRmwBinOp, IntPredicate, RealPredicate, SynchronizationScope};
+use crate::common::{
+    AtomicRmwBinOp, IntPredicate, RealPredicate, SynchronizationScope, build_langcall,
+};
 use crate::mir::operand::{OperandRef, OperandValue};
 use crate::mir::place::{PlaceRef, PlaceValue};
 
@@ -71,6 +73,7 @@ pub trait BuilderMethods<'a, 'tcx>:
             Type = Self::Type,
             FunctionSignature = Self::FunctionSignature,
             Funclet = Self::Funclet,
+            PhiBuilder = Self::PhiBuilder,
             DIScope = Self::DIScope,
             DILocation = Self::DILocation,
             DIVariable = Self::DIVariable,
@@ -96,6 +99,17 @@ pub trait BuilderMethods<'a, 'tcx>:
     fn br_with_attrs(&mut self, dest: Self::BasicBlock, _loop_hint_attrs: &[UnrollAttr]) {
         self.br(dest)
     }
+    /// Unconditional branch to `dest` with the given values for the `phi_builders`.
+    ///
+    /// Inputs are added to a `PhiBuilder` as part of the branch (instead of with a separate method)
+    /// as some backends (like `rustc_codegen_gcc`) need to insert statements before the basic block
+    /// terminator. Having a combined `br_with_phi` operation prevents incorrect usage of the API
+    /// even on backends that don't need to insert any statements, like rustc_codegen_llvm.
+    fn br_with_phi<const N: usize>(
+        &mut self,
+        dest: Self::BasicBlock,
+        phi_builders: [(&mut Self::PhiBuilder, Self::Value); N],
+    );
     fn cond_br(
         &mut self,
         cond: Self::Value,
@@ -369,6 +383,7 @@ pub trait BuilderMethods<'a, 'tcx>:
     fn inbounds_ptradd(&mut self, ptr: Self::Value, offset: Self::Value) -> Self::Value {
         self.inbounds_gep(Size::from_bytes(1), ptr, offset)
     }
+    fn ptr_mask(&mut self, ptr: Self::Value, mask: Self::Value) -> Self::Value;
 
     fn trunc(&mut self, val: Self::Value, dest_ty: Self::Type) -> Self::Value;
     /// Produces the same value as [`Self::trunc`] (and defaults to that),
@@ -578,7 +593,6 @@ pub trait BuilderMethods<'a, 'tcx>:
         else_val: Self::Value,
     ) -> Self::Value;
 
-    fn va_arg(&mut self, list: Self::Value, ty: Self::Type) -> Self::Value;
     fn extract_element(&mut self, vec: Self::Value, idx: Self::Value) -> Self::Value;
     fn vector_splat(&mut self, num_elts: u64, elt: Self::Value) -> Self::Value;
     fn extract_value(&mut self, agg_val: Self::Value, idx: u64) -> Self::Value;
@@ -685,4 +699,31 @@ pub trait BuilderMethods<'a, 'tcx>:
     fn zext(&mut self, val: Self::Value, dest_ty: Self::Type) -> Self::Value;
 
     fn apply_attrs_to_cleanup_callsite(&mut self, llret: Self::Value);
+
+    fn abort_immediate(&mut self) {
+        if self.tcx().lang_items().crash_impl().is_some() {
+            let (fn_abi, fn_val, instance) = build_langcall(self, DUMMY_SP, LangItem::CrashImpl);
+            let fn_ty = self.fn_decl_backend_type(fn_abi);
+            self.call(
+                fn_ty,
+                None,
+                Some(fn_abi),
+                fn_val,
+                ReturnSlot::Direct,
+                &[],
+                None,
+                Some(instance),
+            );
+        } else {
+            self.abort_immediate_fallback();
+        }
+    }
+
+    /// Creates a new `PhiBuilder`, which allows a block to get a value from multiple direct
+    /// predecessors, with each predecessor supplying a value for this `PhiBuilder` via
+    /// [`BuilderMethods::br_with_phi`]. The destination block can then get the output with
+    /// [`BuilderMethods::phi_output`].
+    fn new_phi(&mut self) -> Self::PhiBuilder;
+    /// Gets the output of a phi. Must be called in the destination block.
+    fn phi_output(&mut self, phi: Self::PhiBuilder) -> Self::Value;
 }

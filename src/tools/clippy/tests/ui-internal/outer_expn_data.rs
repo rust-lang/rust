@@ -13,7 +13,7 @@ use rustc_lint::{LateContext, LateLintPass};
 declare_lint! {
     pub TEST_LINT,
     Warn,
-    ""
+    "",
 }
 
 declare_lint_pass!(Pass => [TEST_LINT]);

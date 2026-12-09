@@ -567,22 +567,25 @@ impl CopyWrite for StderrLock<'_> {
 
 impl<T: CopyRead> CopyRead for Take<T> {
     fn drain_to<W: Write>(&mut self, writer: &mut W, outer_limit: u64) -> Result<u64> {
-        let local_limit = self.limit();
+        let local_limit = self.limit;
         let combined_limit = min(outer_limit, local_limit);
         let bytes_drained = self.get_mut().drain_to(writer, combined_limit)?;
-        // update limit since read() was bypassed
-        self.set_limit(local_limit - bytes_drained);
+        // This is *not* equivalent to `set_limit` which also resets the number
+        // of bytes read so far.
+        self.limit -= bytes_drained;
 
         Ok(bytes_drained)
     }
 
     fn taken(&mut self, bytes: u64) {
-        self.set_limit(self.limit() - bytes);
+        // This is *not* equivalent to `set_limit` which also resets the number
+        // of bytes read so far.
+        self.limit -= bytes;
         self.get_mut().taken(bytes);
     }
 
     fn min_limit(&self) -> u64 {
-        min(Take::limit(self), self.get_ref().min_limit())
+        min(self.limit, self.get_ref().min_limit())
     }
 
     fn properties(&self) -> CopyParams {

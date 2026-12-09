@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::{iter, mem};
+use std::{iter, mem, slice};
 
 use rustc_ast::mut_visit::*;
 use rustc_ast::tokenstream::TokenStream;
@@ -1256,7 +1256,12 @@ trait InvocationCollectorNode: HasAttrs + HasNodeId + Sized + DeclaredIdents {
     fn flatten_outputs(_outputs: impl Iterator<Item = Self::OutputTy>) -> Self::OutputTy {
         unreachable!()
     }
-    fn pre_flat_map_node_collect_attr(_cfg: &StripUnconfigured<'_>, _attr: &ast::Attribute) {}
+    fn pre_flat_map_node_collect_attr(
+        _cfg: &StripUnconfigured<'_>,
+        _attr: &ast::Attribute,
+        _span: Span,
+    ) {
+    }
     fn post_flat_map_node_collect_bang(_output: &mut Self::OutputTy, _add_semicolon: AddSemicolon) {
     }
     fn wrap_flat_map_node_walk_flat_map(
@@ -1984,8 +1989,12 @@ impl InvocationCollectorNode for AstNodeWrapper<Box<ast::Expr>, OptExprTag> {
             _ => unreachable!(),
         }
     }
-    fn pre_flat_map_node_collect_attr(cfg: &StripUnconfigured<'_>, attr: &ast::Attribute) {
-        cfg.maybe_emit_expr_attr_err(attr);
+    fn pre_flat_map_node_collect_attr(
+        cfg: &StripUnconfigured<'_>,
+        attr: &ast::Attribute,
+        span: Span,
+    ) {
+        cfg.maybe_emit_expr_attr_err(attr, span);
     }
     fn as_target(&self) -> Target {
         Target::Expression
@@ -2228,17 +2237,35 @@ impl<'a, 'b> InvocationCollector<'a, 'b> {
     // Run attributes through the attribute parser
     // since they will not be detected after macro expansion.
     fn check_attributes(&self, attrs: &[ast::Attribute], call: &ast::MacCall) {
-        AttributeParser::parse_limited_all(
-            self.cx.sess,
-            attrs,
-            None,
-            AstTarget::MacroCall,
-            call.span(),
-            self.cx.current_expansion.lint_node_id,
-            Some(self.cx.ecfg.features),
-            ShouldEmit::ErrorsAndLints { recovery: Recovery::Allowed },
-            Some(self.cx.resolver.registered_attr_tools()),
-        );
+        let parse = |group| {
+            AttributeParser::parse_limited_all(
+                self.cx.sess,
+                group,
+                None,
+                AstTarget::MacroCall,
+                call.span(),
+                self.cx.current_expansion.lint_node_id,
+                Some(self.cx.ecfg.features),
+                ShouldEmit::ErrorsAndLints { recovery: Recovery::Allowed },
+                Some(self.cx.resolver.registered_attr_tools()),
+                Some(self.cx.resolver.registered_lint_tools()),
+            )
+        };
+
+        let mut doc_attrs = vec![];
+        for attr in attrs {
+            if matches!(attr.kind, AttrKind::DocComment(..)) {
+                doc_attrs.push(attr.clone());
+                continue;
+            }
+            parse(slice::from_ref(attr));
+        }
+
+        // Parse all doc comments together in a group, to prevent a group of
+        // unused doc comments from emitting multiple lints
+        if !doc_attrs.is_empty() {
+            parse(doc_attrs.as_slice());
+        }
     }
 
     fn expand_cfg_true(
@@ -2315,8 +2342,13 @@ impl<'a, 'b> InvocationCollector<'a, 'b> {
                         continue;
                     }
                     _ => {
-                        Node::pre_flat_map_node_collect_attr(&self.cfg(), &attr);
-                        self.collect_attr((attr, pos, derives), node.to_annotatable(), Node::KIND)
+                        let annotatable = node.to_annotatable();
+                        Node::pre_flat_map_node_collect_attr(
+                            &self.cfg(),
+                            &attr,
+                            annotatable.span(),
+                        );
+                        self.collect_attr((attr, pos, derives), annotatable, Node::KIND)
                             .make_ast::<Node>()
                     }
                 },
@@ -2543,7 +2575,7 @@ impl<'a, 'b> MutVisitor for InvocationCollector<'a, 'b> {
     fn visit_expr(&mut self, node: &mut ast::Expr) {
         // FIXME: Feature gating is performed inconsistently between `Expr` and `OptExpr`.
         if let Some(attr) = node.attrs.first() {
-            self.cfg().maybe_emit_expr_attr_err(attr);
+            self.cfg().maybe_emit_expr_attr_err(attr, node.span);
         }
         self.visit_node(node)
     }

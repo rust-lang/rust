@@ -14,7 +14,7 @@ pub mod util;
 /// The default set of crates for opt-dist to collect backend (LLVM, Cranelift) profiles.
 pub const BACKEND_PGO_CRATES: &[&str] = &[
     "syn-2.0.101",
-    "cargo-0.87.1",
+    "cargo-0.101.0",
     "serde-1.0.219",
     "ripgrep-14.1.1",
     "regex-automata-0.4.8",
@@ -26,11 +26,11 @@ pub const BACKEND_PGO_CRATES: &[&str] = &[
 pub const RUSTC_PGO_CRATES: &[&str] = &[
     "externs",
     "ctfe-stress-5",
-    "cargo-0.87.1",
+    "cargo-0.101.0",
     "token-stream-stress",
     "enum-stress",
     "tuple-stress",
     "diesel-2.2.10",
     "bitmaps-3.2.1",
-    "serde-1.0.219-new-solver",
+    "serde-1.0.219-old-solver",
 ];

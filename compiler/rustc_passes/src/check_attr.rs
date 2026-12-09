@@ -181,6 +181,9 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         attr: &AttributeKind,
     ) {
         match attr {
+            AttributeKind::LintCBufferLength { pointer, length } => {
+                self.check_c_buffer_length(hir_id, target, *pointer, *length)
+            }
             AttributeKind::ProcMacro => {
                 self.check_proc_macro(hir_id, target, ProcMacroKind::FunctionLike)
             }
@@ -207,9 +210,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             }
             AttributeKind::OnTypeError { directive, .. } => {
                 self.check_diagnostic_on_type_error(hir_id, directive.as_deref())
-            }
-            AttributeKind::Linkage(_linkage, span) => {
-                self.check_linkage(*span, hir_id, target, item)
             }
             AttributeKind::RustcAssertVariance { span: attr_span, kind } => {
                 self.check_rustc_assert_variance(span, *attr_span, hir_id, target, *kind);
@@ -255,8 +255,13 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::LinkName { .. } => (),
             AttributeKind::LinkOrdinal { .. } => (),
             AttributeKind::LinkSection { .. } => (),
+            AttributeKind::Linkage(..) => (),
             AttributeKind::LintAsPtr => (),
+            AttributeKind::LintMustMatchExhaustively(..) => (),
             AttributeKind::LintNeverReturnsNullPtr => (),
+            AttributeKind::LintNoImplicitAutorefs => (),
+            AttributeKind::LintPanicsWhenZero => (),
+            AttributeKind::LintPassByValue => (),
             AttributeKind::LintShouldNotBeCalledOnConstItems => (),
             AttributeKind::LoopMatch(..) => (),
             AttributeKind::MacroEscape => (),
@@ -355,8 +360,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::RustcMacroTransparency(_) => (),
             AttributeKind::RustcMain => (),
             AttributeKind::RustcMir(_) => (),
-            AttributeKind::RustcMustMatchExhaustively(..) => (),
-            AttributeKind::RustcNoImplicitAutorefs => (),
             AttributeKind::RustcNoImplicitBounds => (),
             AttributeKind::RustcNoMirInline => (),
             AttributeKind::RustcNoWritable => (),
@@ -366,9 +369,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::RustcObjcClass { .. } => (),
             AttributeKind::RustcObjcSelector { .. } => (),
             AttributeKind::RustcOffloadKernel => (),
-            AttributeKind::RustcPanicsWhenZero => (),
             AttributeKind::RustcParenSugar => (),
-            AttributeKind::RustcPassByValue => (),
             AttributeKind::RustcPassIndirectlyInNonRusticAbis(..) => (),
             AttributeKind::RustcPreserveUbChecks => (),
             AttributeKind::RustcProcMacroDecls => (),
@@ -548,6 +549,48 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
                 });
             }
             _ => {}
+        }
+    }
+
+    /// Checks use of buffer/length parameters in `#[lint::c_buffer_length]`
+    fn check_c_buffer_length(&self, hir_id: HirId, target: Target, pointer: Ident, length: Ident) {
+        if !matches!(target, Target::Fn | Target::ForeignFn) {
+            return;
+        }
+        let def_id = hir_id.owner.def_id;
+        let names = self.tcx.fn_arg_idents(def_id);
+        let sig = self.tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip().skip_binder();
+        let fn_span = self.tcx.item_ident(def_id).span;
+        for (ident, is_pointer) in [(pointer, true), (length, false)] {
+            let normalized_ident = ident.normalize_to_macro_rules();
+            let param = names.iter().zip(sig.inputs()).find_map(|(name, &ty)| {
+                let name = name.filter(|n| n.normalize_to_macro_rules() == normalized_ident)?;
+                Some((name.span, ty))
+            });
+            let (span, name) = (ident.span, ident.name);
+            let Some((param_span, ty)) = param else {
+                self.dcx().emit_err(diagnostics::CBufferLengthParameter::Missing {
+                    span,
+                    fn_span,
+                    name,
+                });
+                continue;
+            };
+            let reason = if is_pointer && !ty.is_raw_ptr() {
+                "the buffer parameter must have a raw pointer type"
+            } else if !is_pointer && !ty.is_integral() {
+                "the length parameter must have an integer type"
+            } else {
+                continue;
+            };
+            self.dcx().emit_err(diagnostics::CBufferLengthParameter::WrongType {
+                span,
+                fn_span,
+                param_span,
+                name,
+                ty,
+                reason,
+            });
         }
     }
 
@@ -1250,31 +1293,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         }
     }
 
-    fn check_linkage(
-        &self,
-        span: Span,
-        hir_id: HirId,
-        target: Target,
-        item: Option<&'tcx Item<'tcx>>,
-    ) {
-        // FIXME(eii) Once eii is no longer so experimental, suggest doing
-        // linkage stuff with externally implementable items instead
-        match target {
-            Target::ForeignStatic
-                if self.tcx.is_mutable_static(hir_id.expect_owner().def_id.into()) =>
-            {
-                self.tcx.dcx().emit_err(diagnostics::StaticMutLinkage { span });
-            }
-            Target::Fn
-                if let Item { kind: ItemKind::Fn { sig, .. }, .. } = item.unwrap()
-                    && matches!(sig.header.constness, Constness::Const { .. }) =>
-            {
-                self.tcx.dcx().emit_err(diagnostics::ConstFnLinkage { span });
-            }
-            _ => {}
-        }
-    }
-
     fn check_rustc_assert_variance(
         &self,
         span: Span,
@@ -1339,8 +1357,8 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
     }
 
     fn check_lint_check(&self, hir_id: HirId, lints: &[LintCheck]) {
-        for LintCheck { lint_name, lint_span, .. } in lints {
-            if lint_name.is(sym::dead_code_pub_in_binary) {
+        for LintCheck { lint_name_normalized, lint_span, .. } in lints {
+            if lint_name_normalized.is(sym::dead_code_pub_in_binary) {
                 if !self.tcx.crate_types().contains(&CrateType::Executable) {
                     self.tcx.emit_node_span_lint(
                         UNUSED_ATTRIBUTES,
@@ -1354,7 +1372,9 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
                 }
             }
 
-            if lint_name.is(sym::linker_messages) | lint_name.is(sym::linker_info) {
+            if lint_name_normalized.is(sym::linker_messages)
+                | lint_name_normalized.is(sym::linker_info)
+            {
                 if hir_id == CRATE_HIR_ID
                     && self
                         .tcx

@@ -137,7 +137,7 @@ mod iterator {
             output: _,
         } = filter;
         polarity_filter.allow_polarity(clause.polarity)
-            && self_type_filter.allow_self_ty(clause.self_ty())
+            && self_type_filter.allow_self_ty(|| clause.self_ty())
             && trait_filter.allow_clause(clause)
             && output_filter.allow_trait_clause(bound.rebind(clause))
     }
@@ -234,7 +234,7 @@ mod iterator {
                         }
                         // If we find a compressed trait clause, and it matches, store it in `self.compressed_elem`
                         ClauseKind::CompressedTrait(ct)
-                            if filter.self_type_filter.allow_self_ty(ct.self_ty.type_at(0))
+                            if filter.self_type_filter.allow_self_ty(|| ct.self_ty.type_at(0))
                                 && filter
                                     .polarity_filter
                                     .allow_polarity(ClausePolarity::Positive)
@@ -621,7 +621,8 @@ mod self_ty_filter {
     where
         I: Interner,
     {
-        fn allow_self_ty(&self, ty: I::Ty) -> bool;
+        // `ty` is built lazily, because some impls don't need it.
+        fn allow_self_ty(&self, ty: impl FnOnce() -> I::Ty) -> bool;
     }
 
     pub struct NoSelfTyFilter;
@@ -631,7 +632,7 @@ mod self_ty_filter {
         I: Interner,
     {
         #[inline]
-        fn allow_self_ty(&self, _ty: I::Ty) -> bool {
+        fn allow_self_ty(&self, _ty: impl FnOnce() -> I::Ty) -> bool {
             true
         }
     }
@@ -645,8 +646,8 @@ mod self_ty_filter {
         F: Fn(I::Ty) -> bool,
     {
         #[inline]
-        fn allow_self_ty(&self, ty: I::Ty) -> bool {
-            (self.f)(ty)
+        fn allow_self_ty(&self, ty: impl FnOnce() -> I::Ty) -> bool {
+            (self.f)(ty())
         }
     }
 }

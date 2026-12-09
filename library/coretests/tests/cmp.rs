@@ -1,3 +1,8 @@
+#![feature(cmp_minmax)]
+#![feature(cmp_splat)]
+#![feature(const_cmp)]
+#![feature(const_trait_impl)]
+
 use core::cmp;
 use core::cmp::Ordering::{self, *};
 
@@ -16,6 +21,12 @@ fn test_bool_totalord() {
     assert_eq!(false.cmp(&true), Less);
     assert_eq!(true.cmp(&true), Equal);
     assert_eq!(false.cmp(&false), Equal);
+}
+
+#[test]
+#[should_panic(expected = "min > max. min = true, max = false")]
+fn test_bool_clamp_panics() {
+    let _ = false.clamp(true, false);
 }
 
 #[test]

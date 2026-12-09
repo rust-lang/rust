@@ -45,7 +45,7 @@ declare_lint! {
     pub UNUSED_MUST_USE,
     Warn,
     "unused result of a type flagged as `#[must_use]`",
-    report_in_external_macro
+    report_in_external_macro,
 }
 
 declare_lint! {
@@ -84,7 +84,7 @@ declare_lint! {
     /// [`unused_must_use` lint]: warn-by-default.html#unused-must-use
     pub UNUSED_RESULTS,
     Allow,
-    "unused result of an expression in a statement"
+    "unused result of an expression in a statement",
 }
 
 declare_lint_pass!(UnusedResults => [UNUSED_MUST_USE, UNUSED_RESULTS]);
@@ -376,6 +376,7 @@ impl<'tcx> LateLintPass<'tcx> for UnusedResults {
             },
             hir::ExprKind::AddrOf(..) => Some("borrow"),
             hir::ExprKind::OffsetOf(..) => Some("`offset_of` call"),
+            hir::ExprKind::RawHandle(..) => Some("`raw_handle` call"),
             hir::ExprKind::Unary(..) => Some("unary operation"),
             // The `offset_of` macro wraps its contents inside a `const` block.
             hir::ExprKind::ConstBlock(block) => {
