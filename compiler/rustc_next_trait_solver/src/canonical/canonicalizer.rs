@@ -65,7 +65,7 @@ enum CanonicalizeMode {
     },
 }
 
-pub(super) struct Canonicalizer<'a, D: SolverDelegate<Interner = I>, I: Interner> {
+pub(crate) struct Canonicalizer<'a, D: SolverDelegate<Interner = I>, I: Interner> {
     delegate: &'a D,
 
     canonicalize_mode: CanonicalizeMode,
@@ -79,7 +79,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         Canonicalizer { delegate, canonicalize_mode, state: delegate.obtain_canonicalizer_state() }
     }
 
-    pub(super) fn canonicalize_response<T: TypeFoldable<I>>(
+    pub(crate) fn canonicalize_response<T: TypeFoldable<I>>(
         delegate: &'a D,
         max_input_universe: ty::UniverseIndex,
         value: T,
@@ -120,6 +120,10 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         Canonical { max_universe, var_kinds, value }
     }
 
+    /// Canonicalizes the goal remembering the original values for each bound variable.
+    ///
+    /// This expects `goal` and `opaque_types` to be eager resolved.
+    ///
     /// When canonicalizing query inputs, we keep `'static` in the `param_env`
     /// but erase it everywhere else. We generally don't want to depend on region
     /// identity, so while it should not matter whether `'static` is kept in the
@@ -128,7 +132,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
     ///
     /// We want to keep the option of canonicalizing `'static` to an existential
     /// variable in the future by changing the way we detect global where-bounds.
-    pub(super) fn canonicalize_goal(
+    pub(crate) fn canonicalize_goal(
         delegate: &'a D,
         goal: Goal<I, I::Predicate>,
         opaque_types: &[(ty::OpaqueTypeKey<I>, I::Ty)],

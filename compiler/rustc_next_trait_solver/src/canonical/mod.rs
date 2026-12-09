@@ -20,14 +20,14 @@ use rustc_type_ir::relate::{
 };
 use rustc_type_ir::{
     self as ty, Canonical, CanonicalVarKind, CanonicalVarValues, Canonicalized, Const,
-    InferCtxtLike, Interner, Region, TypeFoldable, TypingMode,
+    InferCtxtLike, Interner, Region, TypeFoldable,
 };
 use tracing::instrument;
 
 use crate::delegate::SolverDelegate;
 use crate::solve::{
-    CanonicalResponse, Certainty, ExternalConstraintsData, ExternalRegionConstraints, Goal,
-    IsIdentity, NestedNormalizationGoals, Response, VisibleForLeakCheck,
+    CanonicalResponse, Certainty, ExternalConstraintsData, ExternalRegionConstraints, IsIdentity,
+    NestedNormalizationGoals, Response, VisibleForLeakCheck,
     has_no_inference_or_external_constraints, inspect,
 };
 
@@ -47,36 +47,6 @@ impl<I: Interner, T> ResponseT<I> for inspect::State<I, T> {
     fn var_values(&self) -> I::GenericArgs {
         self.var_values
     }
-}
-
-/// Canonicalizes the goal remembering the original values
-/// for each bound variable.
-///
-/// This expects `goal` and `opaque_types` to be eager resolved.
-pub(super) fn canonicalize_goal<D, I>(
-    delegate: &D,
-    goal: Goal<I, I::Predicate>,
-    opaque_types: &[(ty::OpaqueTypeKey<I>, I::Ty)],
-    typing_mode: TypingMode<I>,
-) -> (Vec<I::GenericArg>, I::CanonicalInput)
-where
-    D: SolverDelegate<Interner = I>,
-    I: Interner,
-{
-    Canonicalizer::canonicalize_goal(delegate, goal, opaque_types, typing_mode)
-}
-
-pub(super) fn canonicalize_response<D, I, T>(
-    delegate: &D,
-    max_input_universe: ty::UniverseIndex,
-    value: T,
-) -> ty::Canonical<I, T>
-where
-    D: SolverDelegate<Interner = I>,
-    I: Interner,
-    T: TypeFoldable<I>,
-{
-    Canonicalizer::canonicalize_response(delegate, max_input_universe, value)
 }
 
 /// After calling a canonical query, we apply the constraints returned
