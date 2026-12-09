@@ -458,7 +458,7 @@ impl<T> OnceLock<T> {
     /// # Examples
     ///
     /// ```
-    /// #![feature(once_cell_get_mut)]
+    /// #![feature(once_cell_try)]
     ///
     /// use std::sync::OnceLock;
     ///
@@ -474,7 +474,7 @@ impl<T> OnceLock<T> {
     /// assert_eq!(cell.get(), Some(&1236))
     /// ```
     #[inline]
-    #[unstable(feature = "once_cell_get_mut", issue = "121641")]
+    #[unstable(feature = "once_cell_try", issue = "109737")]
     pub fn get_mut_or_try_init<F, E>(&mut self, f: F) -> Result<&mut T, E>
     where
         F: FnOnce() -> Result<T, E>,
