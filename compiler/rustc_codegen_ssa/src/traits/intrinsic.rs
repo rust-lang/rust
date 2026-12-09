@@ -39,9 +39,8 @@ pub trait IntrinsicCallBuilderMethods<'tcx>: BackendTypes {
         is_cleanup: bool,
     ) -> Self::Value;
 
-    /// Implementation of `abort_immediate` when not overwritten by the `crash_impl` lang item.
-    /// Do not call directly! Call `BuilderMethods::abort_immediate` instead.
-    fn abort_immediate_fallback(&mut self);
+    /// Ungracefully stop execution in the simplest way possible.
+    fn abort_immediate(&mut self);
     fn assume(&mut self, val: Self::Value);
     fn expect(&mut self, cond: Self::Value, expected: bool) -> Self::Value;
     /// Returns the number of bits set. The return type must be `u32`.
