@@ -36,6 +36,20 @@ pub struct MayBeErased;
 impl TypingModeErasedStatus for CantBeErased {}
 impl TypingModeErasedStatus for MayBeErased {}
 
+/// Whether we should consider new upstream trait impls in `TypingMode::Coherence`.
+/// Generally, if we want to know whether we are allowed to *write* an impl, we do
+/// want to consider these. However, if we just want to know if an impl *could exist*,
+/// then we should not (because we know the full set of upstream impls).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "nightly",
+    derive(Encodable_NoContext, Decodable_NoContext, StableHash_NoContext)
+)]
+pub enum ConsiderNewUpstreamImpls {
+    Yes,
+    No,
+}
+
 /// The current typing mode of an inference context. We unfortunately have some
 /// slightly different typing rules depending on the current context. See the
 /// doc comment for each variant for how and why they are used.
@@ -84,7 +98,7 @@ pub enum TypingMode<I: Interner, S: TypingModeErasedStatus = MayBeErased> {
     ///
     /// We also have to be careful when generalizing aliases inside of higher-ranked
     /// types to not unnecessarily constrain any inference variables.
-    Coherence,
+    Coherence(ConsiderNewUpstreamImpls),
     /// Typeck is the typing mode mainly used in `rustc_hir_typeck` and related crate.
     /// It includes type inference, checking that items are well-formed, and
     /// pretty much everything else which may emit proper type errors to the user.
@@ -188,7 +202,7 @@ impl<I: Interner> Hash for TypingModeEqWrapper<I> {
 impl<I: Interner> PartialEq for TypingModeEqWrapper<I> {
     fn eq(&self, other: &Self) -> bool {
         match (self.0, other.0) {
-            (TypingMode::Coherence, TypingMode::Coherence) => true,
+            (TypingMode::Coherence(l), TypingMode::Coherence(r)) => l == r,
             (TypingMode::Reflection, TypingMode::Reflection) => true,
             (
                 TypingMode::Typeck { defining_opaque_types_and_generators: l },
@@ -209,7 +223,7 @@ impl<I: Interner> PartialEq for TypingModeEqWrapper<I> {
                 TypingMode::ErasedNotCoherence(MayBeErased),
             ) => true,
             (
-                TypingMode::Coherence
+                TypingMode::Coherence(_)
                 | TypingMode::Reflection
                 | TypingMode::Typeck { .. }
                 | TypingMode::PostTypeckThroughBorrowck { .. }
@@ -233,7 +247,7 @@ impl<I: Interner, S: TypingModeErasedStatus> TypingMode<I, S> {
     /// See also the documentation on [`TypingMode`] about exhaustive matching.
     pub fn is_coherence(&self) -> bool {
         match self {
-            TypingMode::Coherence => true,
+            TypingMode::Coherence(_) => true,
             TypingMode::Typeck { .. }
             | TypingMode::PostTypeckThroughBorrowck { .. }
             | TypingMode::Reflection
@@ -254,7 +268,7 @@ impl<I: Interner, S: TypingModeErasedStatus> TypingMode<I, S> {
             TypingMode::Reflection => true,
             TypingMode::Typeck { .. }
             | TypingMode::PostTypeckThroughBorrowck { .. }
-            | TypingMode::Coherence
+            | TypingMode::Coherence(_)
             | TypingMode::PostBorrowck { .. }
             | TypingMode::PostAnalysis
             | TypingMode::Codegen
@@ -270,7 +284,7 @@ impl<I: Interner, S: TypingModeErasedStatus> TypingMode<I, S> {
     pub fn is_erased_not_coherence(&self) -> bool {
         match self {
             TypingMode::ErasedNotCoherence(_) => true,
-            TypingMode::Coherence
+            TypingMode::Coherence(_)
             | TypingMode::Typeck { .. }
             | TypingMode::PostTypeckThroughBorrowck { .. }
             | TypingMode::Reflection
@@ -288,7 +302,7 @@ impl<I: Interner> TypingMode<I, MayBeErased> {
     /// See the comment on `InferCtxt::typing_mode_raw`
     pub fn assert_not_erased(self) -> TypingMode<I, CantBeErased> {
         match self {
-            TypingMode::Coherence => TypingMode::Coherence,
+            TypingMode::Coherence(upstream) => TypingMode::Coherence(upstream),
             TypingMode::Typeck { defining_opaque_types_and_generators } => {
                 TypingMode::Typeck { defining_opaque_types_and_generators }
             }
@@ -354,7 +368,7 @@ impl<I: Interner> TypingMode<I, CantBeErased> {
 impl<I: Interner> From<TypingMode<I, CantBeErased>> for TypingMode<I, MayBeErased> {
     fn from(value: TypingMode<I, CantBeErased>) -> Self {
         match value {
-            TypingMode::Coherence => TypingMode::Coherence,
+            TypingMode::Coherence(upstream) => TypingMode::Coherence(upstream),
             TypingMode::Typeck { defining_opaque_types_and_generators } => {
                 TypingMode::Typeck { defining_opaque_types_and_generators }
             }
@@ -630,7 +644,7 @@ where
     // if we are in std/core even if there is a corresponding `feature` attribute on the crate.
 
     match infcx.typing_mode_raw().assert_not_erased() {
-        TypingMode::Coherence
+        TypingMode::Coherence(_)
         | TypingMode::Typeck { .. }
         | TypingMode::PostTypeckThroughBorrowck { .. }
         | TypingMode::Reflection

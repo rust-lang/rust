@@ -180,7 +180,7 @@ where
             | TypingMode::Reflection
             | TypingMode::PostAnalysis
             | TypingMode::Codegen => return Default::default(),
-            TypingMode::Coherence => {
+            TypingMode::Coherence(_) => {
                 unreachable!("old solver coherence")
             }
         };

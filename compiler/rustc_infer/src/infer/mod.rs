@@ -360,7 +360,7 @@ impl<'tcx> Drop for InferCtxt<'tcx> {
         // in relation to regions. In some places *after* typeck that aren't borrowck, we use
         // `TypingMode::PostTypeckThroughBorrowck` to prevent defining opaque types and we simply don't care about regions.
         match self.typing_mode_raw() {
-            TypingMode::Coherence
+            TypingMode::Coherence(_)
             | TypingMode::Typeck { .. }
             | TypingMode::PostBorrowck { .. }
             | TypingMode::Reflection
@@ -1193,7 +1193,7 @@ impl<'tcx> InferCtxt<'tcx> {
             // FIXME(#132279): This function is quite weird in post-analysis
             // and post-borrowck analysis mode. We may need to modify its uses
             // to support PostBorrowck in the old solver as well.
-            TypingMode::Coherence
+            TypingMode::Coherence(_)
             | TypingMode::Reflection
             | TypingMode::PostBorrowck { .. }
             | TypingMode::PostAnalysis
@@ -1678,7 +1678,7 @@ impl<'tcx> InferCtxt<'tcx> {
             | ty::TypingMode::PostTypeckThroughBorrowck { defining_opaque_types: _ } => {
                 TypingMode::non_body_analysis()
             }
-            mode @ (ty::TypingMode::Coherence
+            mode @ (ty::TypingMode::Coherence(_)
             | ty::TypingMode::PostBorrowck { .. }
             | ty::TypingMode::PostAnalysis
             | ty::TypingMode::Reflection

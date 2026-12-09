@@ -62,6 +62,19 @@ where
         return Ok(Err(Conflict::Downstream));
     }
 
+    // If we don't need to consider new upstream impls, then we are done.
+    match infcx.typing_mode_raw() {
+        ty::TypingMode::Coherence(ty::ConsiderNewUpstreamImpls::No) => return Ok(Ok(())),
+        ty::TypingMode::Coherence(ty::ConsiderNewUpstreamImpls::Yes) => {}
+        ty::TypingMode::Typeck { .. }
+        | ty::TypingMode::PostTypeckThroughBorrowck { .. }
+        | ty::TypingMode::PostBorrowck { .. }
+        | ty::TypingMode::Reflection
+        | ty::TypingMode::PostAnalysis
+        | ty::TypingMode::Codegen
+        | ty::TypingMode::ErasedNotCoherence(_) => unreachable!("expected a completeness check"),
+    }
+
     if trait_ref_is_local_or_fundamental(infcx.cx(), trait_ref) {
         // This is a local or fundamental trait, so future-compatibility
         // is no concern. We know that downstream/cousin crates are not

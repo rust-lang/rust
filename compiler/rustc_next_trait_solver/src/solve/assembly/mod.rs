@@ -547,7 +547,7 @@ where
                 // to worry about causing major performance regressions when doing so.
                 // See trait-system-refactor-initiative#226 for some ideas here.
                 let assemble_impls = match self.typing_mode() {
-                    TypingMode::Coherence => true,
+                    TypingMode::Coherence(_) => true,
                     TypingMode::Typeck { .. }
                     | TypingMode::PostTypeckThroughBorrowck { .. }
                     | TypingMode::Reflection
@@ -1173,7 +1173,7 @@ where
         // We only use this hack during HIR typeck.
         let opaque_types = match self.typing_mode() {
             TypingMode::Typeck { .. } => self.opaques_with_sub_unified_hidden_type(self_ty),
-            TypingMode::Coherence
+            TypingMode::Coherence(_)
             | TypingMode::PostTypeckThroughBorrowck { .. }
             | TypingMode::PostBorrowck { .. }
             | TypingMode::PostAnalysis
