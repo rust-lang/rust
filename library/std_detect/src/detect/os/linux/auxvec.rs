@@ -1,6 +1,8 @@
 //! Parses ELF auxiliary vectors.
 #![allow(dead_code)]
 
+use core::fmt;
+
 pub(crate) const AT_NULL: usize = 0;
 
 /// Key to access the CPU Hardware capabilities bitfield.
@@ -19,7 +21,7 @@ pub(crate) const AT_HWCAP2: usize = 26;
 ///
 /// If an entry cannot be read all the bits in the bitfield are set to zero.
 /// This should be interpreted as all the features being disabled.
-#[derive(Debug, Copy, Clone, Default)]
+#[derive(Copy, Clone, Default)]
 #[cfg_attr(test, derive(PartialEq))]
 pub(crate) struct AuxVec {
     pub hwcap: usize,
@@ -31,6 +33,23 @@ pub(crate) struct AuxVec {
         target_arch = "s390x",
     ))]
     pub hwcap2: usize,
+}
+
+impl fmt::Debug for AuxVec {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let width = (u32::BITS as usize / 4) + 2;
+        let mut s = f.debug_struct("AuxVec");
+        s.field("hwcap", &format_args!("{:#0width$x}", self.hwcap));
+        #[cfg(any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64",
+            target_arch = "s390x",
+        ))]
+        s.field("hwcap2", &format_args!("{:#0width$x}", self.hwcap2));
+        s.finish()
+    }
 }
 
 /// ELF Auxiliary Vector
