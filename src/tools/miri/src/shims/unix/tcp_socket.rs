@@ -144,7 +144,11 @@ pub(super) struct TcpSocket {
     /// This is ignored when the socket is non-blocking.
     write_timeout: Cell<Option<Duration>>,
     /// TCP keepalive options of the socket. We need to manually keep track of this
-    /// since socket2 doesn't allow querying all TCP keepalive options on Windows hosts.
+    /// since socket2 doesn't allow querying all TCP keepalive options on Windows hosts,
+    /// and since setting only one of the options without altering the
+    /// other is not portably supported either.
+    // FIXME: This is no longer needed once socket2 v0.6.8 is released.
+    // See <https://github.com/rust-lang/socket2/pull/717>.
     keepalive: RefCell<TcpKeepaliveOptions>,
     /// State for being watched by epoll.
     watched: ReadinessWatched,
@@ -759,7 +763,7 @@ impl UnixSocketFileDescription for TcpSocket {
                 value_ptr,
                 value_len,
                 self.state.borrow().as_socket_ref(),
-                self.keepalive.borrow_mut(),
+                &self.keepalive,
             );
         }
 
@@ -786,11 +790,7 @@ impl UnixSocketFileDescription for TcpSocket {
                 /* supports_multicast */ false,
             )
         } else if level == ecx.eval_libc_i32("IPPROTO_TCP") {
-            ecx.get_tcp_socket_option(
-                option,
-                self.state.borrow().as_socket_ref(),
-                &self.keepalive.borrow(),
-            )
+            ecx.get_tcp_socket_option(option, self.state.borrow().as_socket_ref(), &self.keepalive)
         } else {
             throw_unsup_format!(
                 "getsockopt: level {level:#x} is unsupported, only SOL_SOCKET, IPPROTO_IP, \
