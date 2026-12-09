@@ -1,6 +1,7 @@
-//@ known-bug: #152416
+// regression test for #152416
 //@ needs-rustc-debug-assertions
 //@ compile-flags: -Zunstable-options
+//@ check-pass
 
 trait AssetID {}
 trait Archive<X> {

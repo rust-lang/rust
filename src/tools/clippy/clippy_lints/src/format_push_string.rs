@@ -1,6 +1,5 @@
 use clippy_utils::diagnostics::span_lint_and_then;
 use clippy_utils::macros::{FormatArgsStorage, format_args_inputs_span, root_macro_call_first_node};
-use clippy_utils::res::MaybeDef as _;
 use clippy_utils::source::{snippet_with_applicability, snippet_with_context};
 use clippy_utils::sym;
 use rustc_attr_ir::lang_items::LangItem;
@@ -193,5 +192,5 @@ fn is_string(cx: &LateContext<'_>, e: &Expr<'_>) -> bool {
     cx.typeck_results()
         .expr_ty(e)
         .peel_refs()
-        .is_lang_item(cx, LangItem::String)
+        .is_lang_item(cx.tcx, LangItem::String)
 }

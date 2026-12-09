@@ -1,7 +1,6 @@
 use clippy_config::Conf;
 use clippy_utils::diagnostics::span_lint_and_sugg;
 use clippy_utils::msrvs::{self, Msrv};
-use clippy_utils::res::MaybeDef as _;
 use clippy_utils::source::snippet_opt;
 use clippy_utils::sugg::Sugg;
 use clippy_utils::{is_in_const_context, is_integer_literal, sym};
@@ -142,5 +141,5 @@ fn get_integer_ty<'tcx>(
 
 /// Checks if a Ty is `String` or `&str`
 fn is_ty_stringish(cx: &LateContext<'_>, ty: Ty<'_>) -> bool {
-    ty.is_lang_item(cx, LangItem::String) || ty.peel_refs().is_str()
+    ty.is_lang_item(cx.tcx, LangItem::String) || ty.peel_refs().is_str()
 }

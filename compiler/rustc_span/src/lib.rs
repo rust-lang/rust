@@ -520,8 +520,9 @@ pub enum FileName {
     // FIXME(jseyfried)
     MacroExpansion(Hash64),
     ProcMacroSourceCode(Hash64),
-    /// Strings provided as crate attributes in the CLI.
-    CliCrateAttr(Hash64),
+    /// Strings provided as crate attributes in the CLI, with the path of the crate root they are
+    /// injected into.
+    CliCrateAttr(Option<RealFileName>, Hash64),
     /// Custom sources for explicit parser calls from plugins and drivers.
     Custom(String),
     /// Custom path for doctests
@@ -555,7 +556,7 @@ impl fmt::Display for FileNameDisplay<'_> {
             MacroExpansion(_) => write!(fmt, "<macro expansion>"),
             Anon(_) => write!(fmt, "<anon>"),
             ProcMacroSourceCode(_) => write!(fmt, "<proc-macro source code>"),
-            CliCrateAttr(_) => write!(fmt, "<crate attribute>"),
+            CliCrateAttr(..) => write!(fmt, "<crate attribute>"),
             Custom(ref s) => write!(fmt, "<{s}>"),
             InlineAsm(_) => write!(fmt, "<inline asm>"),
         }
@@ -579,7 +580,7 @@ impl FileName {
             Anon(_)
             | MacroExpansion(_)
             | ProcMacroSourceCode(_)
-            | CliCrateAttr(_)
+            | CliCrateAttr(..)
             | Custom(_)
             | CfgSpec(_)
             | DocTest(_, _)
@@ -641,10 +642,10 @@ impl FileName {
         FileName::CfgSpec(hasher.finish())
     }
 
-    pub fn cli_crate_attr_source_code(src: &str) -> FileName {
+    pub fn cli_crate_attr_source_code(crate_root: Option<RealFileName>, src: &str) -> FileName {
         let mut hasher = StableHasher::new();
         src.hash(&mut hasher);
-        FileName::CliCrateAttr(hasher.finish())
+        FileName::CliCrateAttr(crate_root, hasher.finish())
     }
 
     pub fn doc_test_source_code(path: RealFileName, line: isize) -> FileName {
@@ -665,6 +666,8 @@ impl FileName {
         match self {
             FileName::Real(path) => path.into_local_path(),
             FileName::DocTest(path, _) => path.into_local_path(),
+            // `-Zcrate-attr` attributes behave as if written at the top of the crate root.
+            FileName::CliCrateAttr(Some(path), _) => path.into_local_path(),
             _ => None,
         }
     }

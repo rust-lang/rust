@@ -573,7 +573,7 @@ impl Item {
     pub(crate) fn links(&self, cx: &Context<'_>) -> Vec<RenderedLink> {
         use crate::html::format::{href_with_path_check, link_tooltip};
 
-        let Some(links) = cx.cache().intra_doc_links.get(&self.item_or_reexport_id()) else {
+        let Some(links) = cx.cache.intra_doc_links.get(&self.item_or_reexport_id()) else {
             return vec![];
         };
         links
@@ -584,7 +584,7 @@ impl Item {
                     debug!(?url);
                     match fragment {
                         Some(UrlFragment::Item(def_id)) => {
-                            write!(url, "{}", crate::html::format::fragment(*def_id, cx.tcx()))
+                            write!(url, "{}", crate::html::format::fragment(*def_id, cx.tcx))
                                 .unwrap();
                         }
                         Some(UrlFragment::UserWritten(raw)) => {
@@ -1475,7 +1475,7 @@ impl Type {
             if let Some(self_def_id) = self_cleared.real_def_id()
                 && let Some(other_def_id) = other_cleared.real_def_id()
             {
-                return impl_may_apply_to_type_alias(cx.tcx(), self_def_id, other_def_id);
+                return impl_may_apply_to_type_alias(cx.tcx, self_def_id, other_def_id);
             }
         }
 
@@ -1511,8 +1511,8 @@ impl Type {
             }
             // Other cases, such as primitives, just use recursion.
             (a, b) => a
-                .def_id(cx.cache())
-                .and_then(|a| Some((a, b.def_id(cx.cache())?)))
+                .def_id(&cx.cache)
+                .and_then(|a| Some((a, b.def_id(&cx.cache)?)))
                 .map(|(a, b)| a == b)
                 .unwrap_or(false),
         }

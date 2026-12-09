@@ -2381,7 +2381,7 @@ pub(crate) struct AmbiguousWidePointerComparisonsExpectSuggestion<'a> {
 }
 
 #[derive(Diagnostic)]
-pub(crate) enum UnpredictableFunctionPointerComparisons<'a, 'tcx> {
+pub(crate) enum UnpredictableFunctionPointerComparisons<'tcx> {
     #[diag(
         "function pointer comparisons do not produce meaningful results since their addresses are not guaranteed to be unique"
     )]
@@ -2394,7 +2394,7 @@ pub(crate) enum UnpredictableFunctionPointerComparisons<'a, 'tcx> {
     )]
     Suggestion {
         #[subdiagnostic]
-        sugg: UnpredictableFunctionPointerComparisonsSuggestion<'a, 'tcx>,
+        sugg: UnpredictableFunctionPointerComparisonsSuggestion<'tcx>,
     },
     #[diag(
         "function pointer comparisons do not produce meaningful results since their addresses are not guaranteed to be unique"
@@ -2410,7 +2410,7 @@ pub(crate) enum UnpredictableFunctionPointerComparisons<'a, 'tcx> {
 }
 
 #[derive(Subdiagnostic)]
-pub(crate) enum UnpredictableFunctionPointerComparisonsSuggestion<'a, 'tcx> {
+pub(crate) enum UnpredictableFunctionPointerComparisonsSuggestion<'tcx> {
     #[multipart_suggestion(
         "refactor your code, or use `{$krate}::ptr::fn_addr_eq` to suppress the lint",
         style = "verbose",
@@ -2418,9 +2418,9 @@ pub(crate) enum UnpredictableFunctionPointerComparisonsSuggestion<'a, 'tcx> {
     )]
     FnAddrEq {
         krate: &'static str,
-        ne: &'a str,
-        deref_left: &'a str,
-        deref_right: &'a str,
+        ne: &'static str,
+        deref_left: String,
+        deref_right: String,
         #[suggestion_part(code = "{ne}{krate}::ptr::fn_addr_eq({deref_left}")]
         left: Span,
         #[suggestion_part(code = ", {deref_right}")]
@@ -2435,9 +2435,9 @@ pub(crate) enum UnpredictableFunctionPointerComparisonsSuggestion<'a, 'tcx> {
     )]
     FnAddrEqWithCast {
         krate: &'static str,
-        ne: &'a str,
-        deref_left: &'a str,
-        deref_right: &'a str,
+        ne: &'static str,
+        deref_left: String,
+        deref_right: String,
         fn_sig: rustc_middle::ty::PolyFnSig<'tcx>,
         #[suggestion_part(code = "{ne}{krate}::ptr::fn_addr_eq({deref_left}")]
         left: Span,

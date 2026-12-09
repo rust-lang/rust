@@ -16,7 +16,7 @@ use rustc_lint::{EarlyContext, EarlyLintPass, LateContext, LateLintPass};
 declare_lint! {
     pub TEST_LINT,
     Warn,
-    ""
+    "",
 }
 
 struct Pass {

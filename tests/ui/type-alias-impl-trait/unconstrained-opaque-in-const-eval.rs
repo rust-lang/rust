@@ -1,7 +1,8 @@
-//@ known-bug: #148888
+//! regression test for #148888
 #![feature(type_alias_impl_trait)]
 
 type Foo = impl Send;
+//~^ ERROR: unconstrained opaque type
 
 trait Trait {
     const CONST: u32;

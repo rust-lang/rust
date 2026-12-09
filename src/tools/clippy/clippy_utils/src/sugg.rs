@@ -250,6 +250,7 @@ impl<'a> Sugg<'a> {
             | ast::ExprKind::While(..)
             | ast::ExprKind::Await(..)
             | ast::ExprKind::Gca(..)
+            | ast::ExprKind::Rescope(..)
             | ast::ExprKind::Err(_)
             | ast::ExprKind::RawHandle(..)
             | ast::ExprKind::Dummy

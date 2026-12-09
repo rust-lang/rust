@@ -43,7 +43,8 @@ use rustc_session::diagnostics::feature_err;
 use rustc_session::output::{OutputType, filename_for_input, invalid_output_for_target};
 use rustc_session::search_paths::PathKind;
 use rustc_span::{
-    DUMMY_SP, ErrorGuaranteed, ExpnKind, SourceFileHash, SourceFileHashAlgorithm, Span, Symbol, sym,
+    DUMMY_SP, ErrorGuaranteed, ExpnKind, FileName, SourceFileHash, SourceFileHashAlgorithm, Span,
+    Symbol, sym,
 };
 use rustc_structures::CrateType;
 use rustc_trait_selection::{solve, traits};
@@ -78,9 +79,14 @@ pub fn parse<'a>(sess: &'a Session) -> ast::Crate {
             guar.raise_fatal();
         });
 
+    let crate_root = match sess.io.input.file_name(sess) {
+        FileName::Real(path) | FileName::DocTest(path, _) => Some(path),
+        _ => None,
+    };
     rustc_builtin_macros::cmdline_attrs::inject(
         &mut krate,
         &sess.psess,
+        crate_root,
         &sess.opts.unstable_opts.crate_attr,
     );
 
