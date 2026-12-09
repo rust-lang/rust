@@ -1423,7 +1423,7 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
             // FIXME(#132279): This is still incorrect as we treat opaque types
             // and default associated items differently between these two modes.
             TypingMode::PostAnalysis | TypingMode::Codegen => true,
-            TypingMode::Coherence => {
+            TypingMode::Coherence(_) => {
                 unreachable!("old solver coherence")
             }
         }
@@ -2485,7 +2485,7 @@ impl<'tcx> SelectionContext<'_, 'tcx> {
             | TypingMode::ErasedNotCoherence(_)
             | TypingMode::Reflection
             | TypingMode::PostAnalysis => {}
-            TypingMode::Coherence => {
+            TypingMode::Coherence(_) => {
                 unreachable!("old solver coherence")
             }
         }
@@ -2842,7 +2842,7 @@ impl<'tcx> SelectionContext<'_, 'tcx> {
             | TypingMode::Codegen
             | TypingMode::PostTypeckThroughBorrowck { defining_opaque_types: _ }
             | TypingMode::PostBorrowck { defined_opaque_types: _ } => false,
-            TypingMode::Coherence => {
+            TypingMode::Coherence(_) => {
                 unreachable!("old solver coherence")
             }
         }

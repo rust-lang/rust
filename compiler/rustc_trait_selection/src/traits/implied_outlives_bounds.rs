@@ -172,7 +172,7 @@ pub fn query_compute_implied_outlives_bounds<'tcx>(
                 assert!(opaque_types.is_empty())
             }
 
-            TypingMode::Coherence
+            TypingMode::Coherence(_)
             | TypingMode::Reflection
             | TypingMode::PostAnalysis
             | TypingMode::Codegen

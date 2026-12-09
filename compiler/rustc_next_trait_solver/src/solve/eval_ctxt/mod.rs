@@ -824,7 +824,7 @@ where
 
         let (result, orig_values, canonical_goal, succeeded_in_erased) = 'retry_canonicalize: {
             let skip_erased_attempt = match typing_mode {
-                TypingMode::Reflection | TypingMode::Coherence => true,
+                TypingMode::Reflection | TypingMode::Coherence(_) => true,
                 TypingMode::Typeck { .. }
                 | TypingMode::PostTypeckThroughBorrowck { .. }
                 | TypingMode::PostBorrowck { .. }
@@ -2097,7 +2097,7 @@ fn should_rerun_after_erased_canonicalization<I: Interner>(
         // =============================
         // In coherence, we never switch to erased mode, so we will never register anything
         // in the rerun state, so we should've taken the first branch of this match
-        (_, TypingMode::Coherence) => unreachable!(),
+        (_, TypingMode::Coherence(_)) => unreachable!(),
         // =============================
         (RerunCondition::Always, _) => RerunDecision::Yes,
         // =============================

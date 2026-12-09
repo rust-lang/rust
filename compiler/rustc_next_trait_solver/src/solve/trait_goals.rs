@@ -1404,7 +1404,7 @@ where
                     return self.forced_ambiguity(MaybeInfo::AMBIGUOUS);
                 }
                 // we never add new uses to the opaque type storage
-                TypingMode::Coherence
+                TypingMode::Coherence(_)
                 | TypingMode::PostBorrowck { .. }
                 | TypingMode::Reflection
                 | TypingMode::PostAnalysis
@@ -1824,7 +1824,7 @@ where
                         },
                     );
                 }
-                TypingMode::Coherence
+                TypingMode::Coherence(_)
                 | TypingMode::PostAnalysis
                 | TypingMode::Reflection
                 | TypingMode::Codegen

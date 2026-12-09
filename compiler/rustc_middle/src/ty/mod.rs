@@ -1359,7 +1359,7 @@ impl<'tcx> TypingEnv<'tcx> {
     {
         let TypingEnv { typing_mode, param_env } = self;
         match typing_mode.0.assert_not_erased() {
-            TypingMode::Coherence
+            TypingMode::Coherence(_)
             | TypingMode::Reflection
             | TypingMode::Typeck { .. }
             | TypingMode::PostTypeckThroughBorrowck { .. }
@@ -1384,7 +1384,7 @@ impl<'tcx> TypingEnv<'tcx> {
     {
         let TypingEnv { typing_mode, param_env } = self;
         match typing_mode.0.assert_not_erased() {
-            TypingMode::Coherence
+            TypingMode::Coherence(_)
             | TypingMode::Reflection
             | TypingMode::Typeck { .. }
             | TypingMode::PostTypeckThroughBorrowck { .. }

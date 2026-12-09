@@ -467,7 +467,7 @@ fn as_normalized_as_typing_mode_permits(
     trait_ref: ty::TraitRef<'_>,
 ) -> bool {
     match typing_env.typing_mode().assert_not_erased() {
-        ty::TypingMode::Coherence
+        ty::TypingMode::Coherence(_)
         | ty::TypingMode::Typeck { .. }
         | ty::TypingMode::PostTypeckThroughBorrowck { .. }
         | ty::TypingMode::Reflection

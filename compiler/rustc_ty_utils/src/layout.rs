@@ -83,7 +83,7 @@ fn layout_of<'tcx>(
                 _ => return res,
             };
         }
-        ty::TypingMode::Coherence
+        ty::TypingMode::Coherence(_)
         | ty::TypingMode::Typeck { .. }
         | ty::TypingMode::PostTypeckThroughBorrowck { .. }
         | ty::TypingMode::PostBorrowck { .. }
@@ -551,7 +551,7 @@ fn layout_of_uncached<'tcx>(
         ty::Coroutine(def_id, args) => {
             match cx.typing_env.typing_mode() {
                 ty::TypingMode::Codegen => {}
-                ty::TypingMode::Coherence
+                ty::TypingMode::Coherence(_)
                 | ty::TypingMode::Typeck { .. }
                 | ty::TypingMode::PostTypeckThroughBorrowck { .. }
                 | ty::TypingMode::PostBorrowck { .. }
