@@ -415,7 +415,9 @@ pub fn struct_fields<'gcc, 'tcx>(
         let padding = target_offset - offset;
         let padding_align = prev_effective_align.min(effective_field_align);
         assert_eq!(offset.align_to(padding_align) + padding, target_offset);
-        result.push(cx.type_padding_filler(padding, padding_align));
+        if padding > Size::ZERO {
+            result.push(cx.type_padding_filler(padding, padding_align));
+        }
 
         result.push(field.gcc_type(cx));
         offset = target_offset + field.size;
@@ -428,8 +430,9 @@ pub fn struct_fields<'gcc, 'tcx>(
         let padding = layout.size - offset;
         let padding_align = prev_effective_align;
         assert_eq!(offset.align_to(padding_align) + padding, layout.size);
-        result.push(cx.type_padding_filler(padding, padding_align));
-        assert_eq!(result.len(), 1 + field_count * 2);
+        if padding > Size::ZERO {
+            result.push(cx.type_padding_filler(padding, padding_align));
+        }
     }
 
     (result, packed)
