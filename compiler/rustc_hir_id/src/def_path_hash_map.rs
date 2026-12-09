@@ -34,5 +34,3 @@ impl odht::Config for Config {
         DefIndex::from_u32(u32::from_le_bytes(*v))
     }
 }
-
-pub type DefPathHashMap = odht::HashTableOwned<Config>;
