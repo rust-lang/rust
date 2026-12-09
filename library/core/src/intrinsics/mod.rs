@@ -1689,6 +1689,10 @@ intrinsic_dispatch_on_type! {
 /// This intrinsic does not have a stable counterpart.
 #[rustc_intrinsic]
 #[rustc_nounwind]
+#[deprecated(
+    since = "CURRENT_RUSTC_VERSION",
+    note = "will be removed; use stable `algebraic_add` instead"
+)]
 pub unsafe fn fadd_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 
 /// Float subtraction that allows optimizations based on algebraic rules.
@@ -1697,6 +1701,10 @@ pub unsafe fn fadd_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 /// This intrinsic does not have a stable counterpart.
 #[rustc_intrinsic]
 #[rustc_nounwind]
+#[deprecated(
+    since = "CURRENT_RUSTC_VERSION",
+    note = "will be removed; use stable `algebraic_sub` instead"
+)]
 pub unsafe fn fsub_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 
 /// Float multiplication that allows optimizations based on algebraic rules.
@@ -1705,6 +1713,10 @@ pub unsafe fn fsub_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 /// This intrinsic does not have a stable counterpart.
 #[rustc_intrinsic]
 #[rustc_nounwind]
+#[deprecated(
+    since = "CURRENT_RUSTC_VERSION",
+    note = "will be removed; use stable `algebraic_mul` instead"
+)]
 pub unsafe fn fmul_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 
 /// Float division that allows optimizations based on algebraic rules.
@@ -1713,6 +1725,10 @@ pub unsafe fn fmul_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 /// This intrinsic does not have a stable counterpart.
 #[rustc_intrinsic]
 #[rustc_nounwind]
+#[deprecated(
+    since = "CURRENT_RUSTC_VERSION",
+    note = "will be removed; use stable `algebraic_div` instead"
+)]
 pub unsafe fn fdiv_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 
 /// Float remainder that allows optimizations based on algebraic rules.
@@ -1721,6 +1737,10 @@ pub unsafe fn fdiv_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 /// This intrinsic does not have a stable counterpart.
 #[rustc_intrinsic]
 #[rustc_nounwind]
+#[deprecated(
+    since = "CURRENT_RUSTC_VERSION",
+    note = "will be removed; use stable `algebraic_rem` instead"
+)]
 pub unsafe fn frem_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 
 /// Converts with LLVM’s fptoui/fptosi, which may return undef for values out of range
