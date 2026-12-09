@@ -537,11 +537,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             }
             // FIXME(-Znext-solver=no): Remove this branch once `replace_opaque_types_with_infer` is gone.
             ty::Infer(ty::TyVar(_)) => self
-                .inner
-                .borrow_mut()
-                .opaque_types()
-                .iter_opaque_types()
-                .find(|(_, v)| v.ty == expected_ty)
+                .clone_opaque_types()
+                .into_iter()
+                .find(|(_, v)| self.shallow_resolve(v.ty) == expected_ty)
                 .map(|(k, _)| (k.def_id, k.args))?,
             _ => return None,
         };
