@@ -120,6 +120,9 @@ use crate::ops::ControlFlow;
 ///   without changing the result, assuming `PartialEq` is still implemented for the resulting
 ///   combination of operands.
 ///
+/// Note that this means that implementing [`Borrow`] is a potentially breaking change. See the
+/// documentation for [`Borrow`](crate::borrow::Borrow#compatibility-hazards) for more details.
+///
 /// # Safety
 ///
 /// Violating the requirements of this trait is a *logic error*.
@@ -269,7 +272,7 @@ use crate::ops::ControlFlow;
 ///
 /// [`eq`]: PartialEq::eq
 /// [`ne`]: PartialEq::ne
-/// [`Borrow`]: core::borrow::Borrow
+/// [`Borrow`]: crate::borrow::Borrow
 /// [`borrow`]: crate::borrow::Borrow::borrow
 #[lang = "partial_eq"]
 #[stable(feature = "rust1", since = "1.0.0")]
@@ -1245,16 +1248,6 @@ pub macro Ord($item:item) {
 /// * **`a == b` if and only if `partial_cmp(&a, &b) == Some(Equal)`**
 /// * **`a > b` if and only if `partial_cmp(&a, &b) == Some(Greater)`**
 ///
-/// This implicitly means:
-///
-/// * **`!(a < b) && !(a == b) && !(a > b)` if and only if `a.partial_cmp(&b) == None`**
-///
-/// And that at most one (potentially zero) of the following may be true:
-///
-/// * `a < b`
-/// * `a == b`
-/// * `a > b`
-///
 /// The implementations of `lt`, `gt`, and `eq` should be consistent with this. In particular,
 /// since `eq` must be separately implemented for `PartialEq`, you must ensure this consistency.
 ///
@@ -1270,17 +1263,99 @@ pub macro Ord($item:item) {
 ///
 /// * **`a < b` if and only if `b > a`**
 ///
-/// This also implies the following, since you can't have `a < a` and `a > a` at the same time:
-///
-/// - **`!(a < a)`**
-/// - **`!(a > a)`**
-///
 /// Note that the for any given `A: PartialOrd<B>` impl, the symmetric `B: PartialOrd<A>` impl
 /// is not forced to exist, but these requirements apply whenever they do exist. In particular, for
 /// any `A: PartialOrd<A>`, this must be upheld.
 ///
-/// From this condition, we can also deduce that this applies for the
-/// weak operations (`<=`, `>=`) as well:
+/// ## Transitivity (`<`, `<=`, `==`, `>=`, `>`)
+///
+/// Given `A: PartialOrd<A>`,<br>
+/// `let a: A`,<br>
+/// `let b: A`,<br>
+/// `let c: A`:
+///
+/// * **`a < b && b < c` implies `a < c`**
+/// * **`a <= b && b <= c` implies `a <= c`**
+///
+/// Note that `>` and `>=` are also transitive, but only as a consequence of the other requirements:
+///
+/// * **`a > b && b > c` implies `a > c`**
+/// * **`a >= b && b >= c` implies `a >= c`**
+///
+/// Also note that the transitivity of `==` is already guaranteed by
+/// [`PartialEq`](PartialEq#transitivity).
+///
+/// ### Across types
+///
+/// Note that transitivity for more than one type is *not guaranteed*.
+///
+/// In other words, given `A: PartialOrd<B>, B: PartialOrd<C>`,<br>
+/// `let a: A`,<br>
+/// `let b: B`,<br>
+/// `let c: C`:
+///
+/// * **`a < b && b < c` *does not necessarily* imply `a < c`**
+/// * **`a <= b && b <= c` *does not necessarily* imply `a <= c`**
+/// * **`a >= b && b >= c` *does not necessarily* imply `a >= c`**
+/// * **`a > b && b > c` *does not necessarily* imply `a > c`**
+///
+/// Note that types are *allowed* to be transitive in this method, but it is not strictly required.
+///
+/// ### Between borrows
+///
+/// The above requirement changes if there is a [`Borrow`] relation between types.
+///
+/// Given `A: PartialOrd<B>, B: PartialOrd<C>, A: PartialOrd<C>`<br>
+/// and `A: Borrow<D>, B: Borrow<D>, C: Borrow<D>`,<br>
+/// and `D: PartialOrd<D>`,<br>
+/// `let a: A`,<br>
+/// `let b: B`,<br>
+/// `let c: C`:
+///
+/// * **`a < b && b < c` *does* imply `a < c`**
+/// * **`a <= b && b <= c` *does* imply `a <= c`**
+/// * **`a >= b && b >= c` *does* imply `a >= c`**
+/// * **`a > b && b > c` *does* imply `a > c`**
+/// * In the above, any value can be replaced with its [`borrow`]ed version
+///   without changing the result, assuming `PartialOrd` is still implemented for the resulting
+///   combination of operands.
+///
+/// Note that this means that implementing [`Borrow`] is a potentially breaking change. See the
+/// documentation for [`Borrow`](crate::borrow::Borrow#compatibility-hazards) for more details.
+///
+/// # Corollaries
+///
+/// There are several properties that are implicitly guaranteed by the requirements above.
+///
+/// In the below examples, all variables are the same type `A: PartialOrd<A>`.
+///
+/// ## Uniqueness (`<`, `==`, `>`)
+///
+/// Given how we already defined the result for when `a.partial_cmp(&b)` is `Some(_)`, we can
+/// similarly define what it means to be `None`:
+///
+/// * **`!(a < b) && !(a == b) && !(a > b)` if and only if `a.partial_cmp(&b) == None`**
+///
+/// We can also note that our definition of `partial_cmp` guarantees that at most one of the below
+/// is true, with potentially none of them being true:
+///
+/// * `a < b`
+/// * `a == b`
+/// * `a > b`
+///
+/// This is effectively guaranteed by the return type of `partial_cmp`, and how the various
+/// operators are defined.
+///
+/// ## Irreflexivity (`<`, `>`)
+///
+/// Duality implies following, since you can't have `a < a` and `a > a` at the same time:
+///
+/// - **`!(a < a)`**
+/// - **`!(a > a)`**
+///
+/// # Duality (`<=`, `>=`)
+///
+/// Duality also applies to the weak operations as well:
 ///
 /// * **`a <= b` if and only if `b >= a`**
 ///
@@ -1334,87 +1409,30 @@ pub macro Ord($item:item) {
 ///
 /// </details>
 ///
-/// Combined with the symmetry of `==`, this means that the result of `partial_cmp` can always
-/// be computed for swapped operands:
+/// ## Reversal
+///
+/// `partial_cmp` can always be computed for swapped operands, given the properties we've defined:
 ///
 /// * **`partial_cmp(&a, &b) == Some(Less)` if and only if `partial_cmp(&b, &a) == Some(Greater)`**
 /// * **`partial_cmp(&a, &b) == Some(Equal)` if and only if `partial_cmp(&b, &a) == Some(Equal)`**
 /// * **`partial_cmp(&a, &b) == Some(Greater)` if and only if `partial_cmp(&b, &a) == Some(Less)`**
 /// * **`partial_cmp(&a, &b) == None` if and only if `partial_cmp(&b, &a) == None`**
 ///
-/// ## Transitivity (`<`, `<=`, `==`, `>=`, `>`)
-///
-/// Given `A: PartialOrd<A>`,<br>
-/// `let a: A`,<br>
-/// `let b: A`,<br>
-/// `let c: A`:
-///
-/// * **`a < b && b < c` implies `a < c`**
-/// * **`a <= b && b <= c` implies `a <= c`**
-///
-/// Duality (plus a change of variables) implies this also works for `>` and `>=`:
-///
-/// * **`a > b && b > c` implies `a > c`**
-/// * **`a >= b && b >= c` implies `a >= c`**
-///
-/// And `PartialEq` also implies transitivity for `==`:
-///
-/// * **`a == b && b == c` implies `a == c`**
-///
-/// ### Across types
-///
-/// Note that transitivity for more than one type is *not guaranteed*.
-///
-/// In other words, given `A: PartialOrd<B>, B: PartialOrd<C>`,<br>
-/// `let a: A`,<br>
-/// `let b: B`,<br>
-/// `let c: C`:
-///
-/// * **`a < b && b < c` *does not necessarily* imply `a < c`**
-/// * **`a <= b && b <= c` *does not necessarily* imply `a <= c`**
-/// * **`a >= b && b >= c` *does not necessarily* imply `a >= c`**
-/// * **`a > b && b > c` *does not necessarily* imply `a > c`**
-///
-/// Note that types are *allowed* to be transitive in this method, but it is not strictly required.
-///
-/// ### Between borrows
-///
-/// The above requirement changes if there is a [`Borrow`] relation between types.
-///
-/// Given `A: PartialOrd<B>, B: PartialOrd<C>, A: PartialOrd<C>`<br>
-/// and `A: Borrow<D>, B: Borrow<D>, C: Borrow<D>`,<br>
-/// and `D: PartialOrd<D>`,<br>
-/// `let a: A`,<br>
-/// `let b: B`,<br>
-/// `let c: C`:
-///
-/// * **`a < b && b < c` *does* imply `a < c`**
-/// * **`a <= b && b <= c` *does* imply `a <= c`**
-/// * **`a >= b && b >= c` *does* imply `a >= c`**
-/// * **`a > b && b > c` *does* imply `a > c`**
-/// * In the above, any value can be replaced with its [`borrow`]ed version
-///   without changing the result, assuming `PartialOrd` is still implemented for the resulting
-///   combination of operands.
-///
 /// ## Substitutability
 ///
-/// This requirement is implied by the above requirements, but is useful for for checking whether
-/// all of the requirements have been upheld.
+/// Our intuition on equality indicating "substitutability" holds for `PartialOrd`:
 ///
-/// Given `A: PartialOrd<A>`,<br>
-/// `let a: A`,<br>
-/// `let b: A`:
-///
-/// * **If `a == b`, then for *any expression* containing only boolean operations, ordering
-///   relations (`<`, `<=`, `==`, `!=`, `>=`, `>`), replacing all instances of `a` with `b` in the
-///   expression will create an equivalent expression.**
+/// * **If `a == b`, then for *any expression* containing only boolean operations and ordering
+///   relations (`<`, `<=`, `==`, `!=`, `>=`, `>`) involving other values of type `A`, replacing
+///   all instances of `a` with `b` in the expression will create an equivalent expression.**
 ///
 /// Note that such guarantees cannot be generalized beyond ordering relations because in general,
 /// types have no obligation to uphold that `a == b` means that *any* method involving `a` or `b`
 /// will be identical, only methods involving [`PartialEq`] and `PartialOrd`.
 ///
-/// Additionally, the above additionally holds across [`borrow`]s according to the rules in the
-/// [between borrows](#between-borrows) section above.
+/// We also cannot guarantee this holds when comparing different types because transitivity is not
+/// guaranteed across types. However, the above *does hold* across [`borrow`]s according to the
+/// rules in the [between borrows](#between-borrows) section above.
 ///
 /// <details><summary><b>The actual proof for this is quite lengthy:</b></summary>
 ///
@@ -1545,20 +1563,19 @@ pub macro Ord($item:item) {
 /// Note that the definition of `<` and `>` *does* meet the standard requirements for a strict
 /// partial order, given our below rules:
 ///
-/// * **Irreflexivity** (`!(a < a)` and `!(a > a)`) is explicitly required.
+/// * **Irreflexivity** (`!(a < a)` and `!(a > a)`)
 /// * **Transitivity** (`a < b && b < c` implies `a < c` and `a > b && b > c` implies `a > c`)
-///   is explicitly required.
-/// * **Asymmetry** (`a < b` implies `!(b < a)`) is implied by uniqueness and duality:
-///   if `a < b`, then `b > a` (duality), which implies `!(b < a)` (uniqueness).
+/// * **Asymmetry** (`a < b` implies `!(b < a)`)
 ///
-/// However, our definition of `<=` and `>=` *does not* meet the requirements for a weak partial
-/// order, namely it fails the requirement of reflexivity:
+/// However, our definition of `<=` and `>=` *does not* meet the requirements for a weak or
+/// "non-strict" partial order. Specifically, it fails the requirement of reflexivity:
 ///
 /// * **Reflexivity** (`a <= a` and `a >= a`) is not required, since `partial_cmp(&a, &a) == None`
 ///   fails this case.
 ///
-/// Note that the common terms "weak" and "strict" have nothing to do with the strength of the
-/// ordering, but instead whether the ordering operator includes equality.
+/// Note that the common terms "weak" and "strict" have nothing to do with a "strength" of the
+/// ordering guarantees, whatever that might mean, but instead whether the ordering operator
+/// includes equality.
 ///
 /// # Derivable
 ///
@@ -1715,7 +1732,7 @@ pub macro Ord($item:item) {
 ///
 /// [`partial_cmp`]: PartialOrd::partial_cmp
 /// [`cmp`]: Ord::cmp
-/// [`Borrow`]: core::borrow::Borrow
+/// [`Borrow`]: crate::borrow::Borrow
 /// [`borrow`]: crate::borrow::Borrow::borrow
 #[lang = "partial_ord"]
 #[stable(feature = "rust1", since = "1.0.0")]
