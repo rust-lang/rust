@@ -114,6 +114,11 @@ fn test_unsigned_masked_gather() {
     let mask = u8x4::from_array([0, !0, 0, !0]);
     let vals = unsafe { simd_gather(default, black_box(ptrs), black_box(mask)) };
     assert_eq!(vals, u8x4::from_array([5, 42, 5, 42]));
+
+    // The elements of the mask (`u32`) are wider than the values (`u8`).
+    let mask = u32x4::from_array([0, !0, 0, !0]);
+    let vals = unsafe { simd_gather(default, black_box(ptrs), black_box(mask)) };
+    assert_eq!(vals, u8x4::from_array([5, 42, 5, 42]));
 }
 
 fn test_unsigned_masked_scatter() {
@@ -123,6 +128,16 @@ fn test_unsigned_masked_scatter() {
     let ptrs: Simd<*mut u8, 4> =
         Simd::from_array([std::ptr::null_mut(), &raw mut val1, &raw mut val1, &raw mut val2]);
     let mask = u8x4::from_array([0, !0, 0, !0]);
+    unsafe { simd_scatter(vals, black_box(ptrs), black_box(mask)) };
+    assert_eq!(val1, 2);
+    assert_eq!(val2, 4);
+
+    // The elements of the mask (`u32`) are wider than the values (`u8`).
+    let mask = u32x4::from_array([0, !0, 0, !0]);
+    let mut val1 = 0u8;
+    let mut val2 = 0u8;
+    let ptrs: Simd<*mut u8, 4> =
+        Simd::from_array([std::ptr::null_mut(), &raw mut val1, &raw mut val1, &raw mut val2]);
     unsafe { simd_scatter(vals, black_box(ptrs), black_box(mask)) };
     assert_eq!(val1, 2);
     assert_eq!(val2, 4);
