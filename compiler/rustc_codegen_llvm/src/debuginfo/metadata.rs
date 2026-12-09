@@ -1504,35 +1504,46 @@ fn build_generic_type_param_di_nodes<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     ty: Ty<'tcx>,
 ) -> SmallVec<Option<&'ll DIType>> {
-    if let ty::Adt(def, args) = ty.kind() {
-        // FIXME: also do consts?
-        if args.types().next().is_some() {
-            let generics = cx.tcx.generics_of(def.did());
-            let names = get_parameter_names(cx, generics);
-            let template_params: SmallVec<_> = iter::zip(args, names)
-                .filter_map(|(kind, name)| {
-                    kind.as_type().map(|ty| {
-                        let actual_type = cx
-                            .tcx
-                            .normalize_erasing_regions(cx.typing_env(), Unnormalized::new_wip(ty));
-                        let actual_type_di_node = type_di_node(cx, actual_type);
-                        Some(cx.create_template_type_parameter(name.as_str(), actual_type_di_node))
-                    })
-                })
-                .collect();
-
-            return template_params;
-        }
-    }
-
-    return smallvec![];
-
     fn get_parameter_names(cx: &CodegenCx<'_, '_>, generics: &ty::Generics) -> Vec<Symbol> {
         let mut names = generics
             .parent
             .map_or_else(Vec::new, |def_id| get_parameter_names(cx, cx.tcx.generics_of(def_id)));
         names.extend(generics.own_params.iter().map(|param| param.name));
         names
+    }
+
+    fn args_to_template_params<'ll, 'tcx>(
+        cx: &CodegenCx<'ll, 'tcx>,
+        def: DefId,
+        args: &[ty::GenericArg<'tcx>],
+    ) -> SmallVec<Option<&'ll DIType>> {
+        // FIXME: also do consts?
+        if args.iter().all(|a| a.as_type().is_none()) {
+            return smallvec![];
+        }
+
+        let generics = cx.tcx.generics_of(def);
+        let names = get_parameter_names(cx, generics);
+        iter::zip(args, names)
+            .filter_map(|(kind, name)| {
+                kind.as_type().map(|ty| {
+                    let actual_type = cx
+                        .tcx
+                        .normalize_erasing_regions(cx.typing_env(), Unnormalized::new_wip(ty));
+                    let actual_type_di_node = type_di_node(cx, actual_type);
+                    Some(cx.create_template_type_parameter(name.as_str(), actual_type_di_node))
+                })
+            })
+            .collect()
+    }
+
+    match ty.kind() {
+        ty::Adt(def, args) => args_to_template_params(cx, def.did(), args.as_slice()),
+        ty::Coroutine(def, args) => {
+            let coroutine = args.as_coroutine();
+            args_to_template_params(cx, def, coroutine.parent_args())
+        }
+        _ => smallvec![],
     }
 }
 

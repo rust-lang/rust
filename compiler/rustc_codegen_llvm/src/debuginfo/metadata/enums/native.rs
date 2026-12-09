@@ -235,9 +235,7 @@ pub(super) fn build_coroutine_di_node<'ll, 'tcx>(
                 &variant_struct_type_di_nodes[..],
             )]
         },
-        // We don't seem to be emitting generic args on the coroutine type, it seems. Rather
-        // they get attached to the struct type of each variant.
-        NO_GENERICS,
+        |cx| build_generic_type_param_di_nodes(cx, coroutine_type_and_layout.ty),
     )
 }
 

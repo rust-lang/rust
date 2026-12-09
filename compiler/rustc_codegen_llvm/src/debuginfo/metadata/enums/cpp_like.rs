@@ -307,7 +307,7 @@ pub(super) fn build_coroutine_di_node<'ll, 'tcx>(
                 )
             }
         },
-        NO_GENERICS,
+        |cx| build_generic_type_param_di_nodes(cx, coroutine_type_and_layout.ty),
     )
 }
 

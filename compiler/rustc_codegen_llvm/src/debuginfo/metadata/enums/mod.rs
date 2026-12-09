@@ -16,8 +16,8 @@ use super::{SmallVec, size_and_align_of};
 use crate::common::CodegenCx;
 use crate::debuginfo::metadata::type_map::{self, Stub};
 use crate::debuginfo::metadata::{
-    NO_GENERICS, UNKNOWN_LINE_NUMBER, build_field_di_node, build_generic_type_param_di_nodes,
-    file_metadata_from_def_id, type_di_node, unknown_file_metadata,
+    NO_GENERICS, UNKNOWN_LINE_NUMBER, build_field_di_node, file_metadata_from_def_id, type_di_node,
+    unknown_file_metadata,
 };
 use crate::debuginfo::utils::{DIB, create_DIArray, get_namespace_for_item};
 use crate::llvm::debuginfo::{DIFlags, DIType};
@@ -371,7 +371,7 @@ fn build_coroutine_variant_struct_type_di_node<'ll, 'tcx>(
 
             state_specific_fields.into_iter().chain(common_fields).collect()
         },
-        |cx| build_generic_type_param_di_nodes(cx, coroutine_type_and_layout.ty),
+        NO_GENERICS,
     )
     .di_node
 }
