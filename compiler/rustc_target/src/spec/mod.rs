@@ -2114,7 +2114,7 @@ impl Target {
         let c_enum_min_size = match self.c_enum_min_bits {
             Some(bits) => Integer::from_size(Size::from_bits(bits))
                 .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?,
-            None => self.c_int,
+            None => self.c_types.c_int,
         };
         let dl = TargetDataLayout::parse_from_llvm_data_layout_string(
             &self.data_layout,
@@ -2257,8 +2257,6 @@ type StaticCow<T> = Cow<'static, T>;
 pub struct TargetOptions {
     /// Used as the `target_endian` `cfg` variable. Defaults to little endian.
     pub endian: Endian = Endian::Little,
-    /// The integer type of `c_int`. Defaults to `Integer::I32`.
-    pub c_int: Integer = Integer::I32,
     /// Information about C types (that map to `c_int`, `c_float`, etc.) for the target.
     pub c_types: CTypes = CTypes::FALLBACK,
     /// OS name to use for conditional compilation (`target_os`). Defaults to [`Os::None`].

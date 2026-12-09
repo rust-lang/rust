@@ -1,4 +1,4 @@
-use rustc_abi::{Integer, Signedness};
+use rustc_abi::Signedness;
 
 use crate::spec::{
     Arch, CTypes, Cc, LinkerFlavor, PanicStrategy, RelocModel, StdCrate, StdSupport, Target,
@@ -20,7 +20,6 @@ pub(crate) fn target() -> Target {
         arch: Arch::Msp430,
 
         options: TargetOptions {
-            c_int: Integer::I16,
             c_types: CTypes::ip16(Signedness::Unsigned),
 
             // The LLVM backend currently can't generate object files. To

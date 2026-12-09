@@ -652,7 +652,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                             // Pointers are always OK.
                         }
                         Primitive::Bool => {
-                            let target_c_int = bx.sess().target.options.c_int;
+                            let target_c_int = bx.sess().target.options.c_types.c_int;
                             // Smaller integer types are automatically promoted and `va_arg`
                             // should not be called on them.
                             bug!(
@@ -661,7 +661,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                             );
                         }
                         Primitive::Int(integer, _) => {
-                            let target_c_int = bx.sess().target.options.c_int;
+                            let target_c_int = bx.sess().target.options.c_types.c_int;
                             if integer < target_c_int {
                                 // Smaller integer types are automatically promoted and `va_arg`
                                 // should not be called on them.

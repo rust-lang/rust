@@ -68,7 +68,7 @@ impl Target {
 
         forward!(frame_pointer);
         if let Some(c_int_width) = json.c_int_width {
-            base.c_int = Integer::from_size(Size::from_bits(c_int_width))
+            base.c_types.c_int = Integer::from_size(Size::from_bits(c_int_width))
                 .map_err(|e| format!("invalid value for target-c-int-width: {e}"))?;
         }
 
@@ -320,8 +320,8 @@ impl ToJson for Target {
         target_val!(data_layout);
 
         target_option_val!(endian, "target-endian");
-        if default.c_int != target.c_int {
-            d.insert("target-c-int-width".into(), target.c_int.size().bits().to_json());
+        if default.c_types.c_int != target.c_types.c_int {
+            d.insert("target-c-int-width".into(), target.c_types.c_int.size().bits().to_json());
         }
 
         macro_rules! c_type {

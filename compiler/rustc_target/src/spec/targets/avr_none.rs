@@ -1,4 +1,4 @@
-use rustc_abi::{Float, Integer, Signedness};
+use rustc_abi::{Float, Signedness};
 
 use crate::spec::{
     Arch, CTypes, Cc, LinkerFlavor, Lld, RelocModel, StdCrate, StdSupport, Target, TargetOptions,
@@ -18,7 +18,6 @@ pub(crate) fn target() -> Target {
         llvm_target: "avr-unknown-unknown".into(),
         pointer_width: 16,
         options: TargetOptions {
-            c_int: Integer::I16,
             c_types: CTypes { c_double: Float::F32, ..CTypes::ip16(Signedness::Signed) },
             cpu: "avr2".into(),
             exe_suffix: ".elf".into(),

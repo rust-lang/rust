@@ -73,10 +73,10 @@ impl Target {
             check!(self.is_like_wasm, "the `emscripten` os only makes sense on wasm-like targets");
         }
         check_matches!(
-            self.c_int,
+            self.c_types.c_int,
             Integer::I16 | Integer::I32,
-            "`c_int` must be 16 or 32 bits wide, not {}",
-            self.c_int.size().bits()
+            "`c_int` must be i16 or i32, not {}",
+            self.c_types.c_int.int_ty_str(),
         );
 
         // Check that default linker flavor is compatible with some other key properties.
