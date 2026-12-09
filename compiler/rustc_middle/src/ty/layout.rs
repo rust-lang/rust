@@ -847,7 +847,7 @@ where
         let dl = tcx.data_layout();
         let size = this.size;
         let align = this.align;
-        let primitive = match *this.ty.kind() {
+        let primitive = match this.ty.kind() {
             ty::Bool => Primitive::Bool,
             ty::Char => Primitive::Int(abi::Integer::I32, false),
             ty::Int(int) => Primitive::Int(abi::Integer::from_int_ty(dl, int), true),
