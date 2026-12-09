@@ -16,6 +16,7 @@ use rustc_middle::mir::interpret::{GlobalAlloc, PointerArithmetic, Scalar};
 use rustc_middle::ty::{Instance, TyCtxt};
 use rustc_session::{PointerAuthAddressDiscriminator, PointerAuthSchema};
 use rustc_span::bug;
+use smallvec::SmallVec;
 use tracing::debug;
 
 use crate::consts::{IsInitOrFini, IsStatic, const_alloc_to_llvm};
@@ -125,11 +126,33 @@ impl<'ll> Funclet<'ll> {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct PhiBuilder<'ll> {
+    // `values` and `blocks` must always be the same length, with `values[i]` being the value for
+    // `blocks[i]`.
+    values: SmallVec<[Value<'ll>; 2]>,
+    blocks: SmallVec<[&'ll BasicBlock; 2]>,
+}
+
+impl<'ll> PhiBuilder<'ll> {
+    pub(crate) fn add_input(&mut self, block: &'ll BasicBlock, value: Value<'ll>) {
+        self.values.push(value);
+        self.blocks.push(block);
+    }
+
+    pub(crate) fn build(&self) -> (&[Value<'ll>], &[&'ll BasicBlock]) {
+        assert!(!self.values.is_empty(), "empty `PhiBuilder`");
+        assert_eq!(self.values.len(), self.blocks.len());
+        (&self.values, &self.blocks)
+    }
+}
+
 impl<'ll, CX: Borrow<SCx<'ll>>> BackendTypes for GenericCx<'ll, CX> {
     // FIXME(eddyb) replace this with a `Function` "subclass" of `Value`.
     type Function = Value<'ll>;
     type BasicBlock = &'ll BasicBlock;
     type Funclet = Funclet<'ll>;
+    type PhiBuilder = PhiBuilder<'ll>;
 
     type Value = Value<'ll>;
     type Type = Type<'ll>;

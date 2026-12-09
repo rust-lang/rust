@@ -751,6 +751,98 @@ impl TypeId {
     pub fn docs(self) -> &'static [&'static str] {
         intrinsics::reflection::type_id_docs(self)
     }
+
+    /// Returns a function pointer of type `P` to the function item type `TypeId` represents. Returns `None` if `TypeId` is
+    /// not a function item or if `P` does not match the function's pointer type.
+    ///
+    /// Note: Querying function pointers with early bound variables is currently not supported and will return `None`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// #![feature(type_info)]
+    /// # use std::any::TypeId;
+    ///
+    /// struct Bar;
+    /// impl Bar {
+    ///     fn add_one(x: i32) -> i32 { x + 1 }
+    /// }
+    ///
+    /// let ptr = const {
+    ///     let fn_ty = TypeId::of::<Bar>().get_impl_fn_ty("add_one").unwrap();
+    ///     fn_ty.fn_def_to_fn_ptr::<fn(i32) -> i32>().unwrap()
+    /// };
+    /// assert_eq!(ptr(41), 42);
+    /// ```
+    ///
+    #[unstable(feature = "type_info", issue = "146922")]
+    #[rustc_const_unstable(feature = "type_info", issue = "146922")]
+    #[rustc_comptime]
+    pub fn fn_def_to_fn_ptr<P>(self) -> Option<P> {
+        intrinsics::reflection::type_id_fn_def_to_fn_ptr::<P>(self)
+    }
+
+    /// Returns the `TypeId` of a non generic function item type of an inherently associated function named `name` on the struct, enum or union that
+    /// `TypeId` represents. Returns `None` if no such inherent function exists, or if `self` does not represent a struct, enum or union.
+    ///
+    /// Note: Querying such a function item declared in an `impl` block generic over a lifetime currently is not supported and will return `None`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// #![feature(type_info, const_cmp, const_trait_impl)]
+    /// # use std::any::TypeId;
+    /// # const fn type_id_of_val<T: 'static>(_: &T) -> TypeId { TypeId::of::<T>() }
+    ///
+    /// struct Bar;
+    /// impl Bar {
+    ///     fn one() -> i32 { 1 }
+    /// }
+    ///
+    /// const {
+    ///     let fn_ty = TypeId::of::<Bar>().get_impl_fn_ty("one").unwrap();
+    ///     assert!(fn_ty == type_id_of_val(&Bar::one));
+    /// };
+    /// ```
+    ///
+    #[unstable(feature = "type_info", issue = "146922")]
+    #[rustc_const_unstable(feature = "type_info", issue = "146922")]
+    #[rustc_comptime]
+    pub fn get_impl_fn_ty(self, name: &'static str) -> Option<Self> {
+        intrinsics::reflection::type_id_get_impl_fn_ty(self, name)
+    }
+
+    /// Returns the `TypeId` and raw data pointer to the value of an inhernelty associated constant named `name` on the struct, enum or union that
+    /// `TypeId` represents. Returns `None` if no such inherent constant exists, or if `self` does not represent a struct, enum or union.
+    ///
+    /// The returned `*const ()` pointer points to the constant's value and can be cast to the type of `TypeId`.
+    ///
+    /// Note: Querying such a constant item declared in an `impl` block generic over a lifetime currently is not supported and will return `None`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// #![feature(type_info, const_cmp, const_trait_impl)]
+    /// # use std::any::TypeId;
+    ///
+    /// struct Bar;
+    /// impl Bar {
+    ///     const ANSWER: i32 = 42;
+    /// }
+    ///
+    /// const {
+    ///     let (ty, ptr) = TypeId::of::<Bar>().get_impl_const("ANSWER").unwrap();
+    ///     assert!(ty == TypeId::of::<i32>());
+    ///     assert!(unsafe { *(ptr as *const i32) } == 42);
+    /// };
+    /// ```
+    ///
+    #[unstable(feature = "type_info", issue = "146922")]
+    #[rustc_const_unstable(feature = "type_info", issue = "146922")]
+    #[rustc_comptime]
+    pub fn get_impl_const(self, name: &'static str) -> Option<(Self, *const ())> {
+        intrinsics::reflection::type_id_get_impl_const(self, name)
+    }
 }
 
 /// Variant representing type ID. Representing a variant of an enum.

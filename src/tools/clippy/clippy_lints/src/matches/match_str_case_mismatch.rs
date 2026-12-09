@@ -1,7 +1,6 @@
 use std::ops::ControlFlow;
 
 use clippy_utils::diagnostics::span_lint_and_sugg;
-use clippy_utils::res::MaybeDef as _;
 use clippy_utils::sym;
 use rustc_ast::ast::LitKind;
 use rustc_attr_ir::lang_items::LangItem;
@@ -59,7 +58,7 @@ impl MatchExprVisitor<'_, '_> {
         if let Some(case_method) = get_case_method(segment_ident) {
             let ty = self.cx.typeck_results().expr_ty(receiver).peel_refs();
 
-            if ty.is_lang_item(self.cx, LangItem::String) || ty.kind() == &ty::Str {
+            if ty.is_lang_item(self.cx.tcx, LangItem::String) || ty.kind() == &ty::Str {
                 return ControlFlow::Break(case_method);
             }
         }
