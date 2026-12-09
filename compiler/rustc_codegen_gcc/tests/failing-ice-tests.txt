@@ -11,7 +11,6 @@ tests/ui/panics/default-backtrace-ice.rs
 tests/ui/mir/lint/storage-live.rs
 tests/ui/higher-ranked/trait-bounds/future.rs
 tests/ui/consts/const-eval/const-eval-query-stack.rs
-tests/ui/simd/masked-load-store.rs
 tests/ui/simd/issue-39720.rs
 tests/ui/simd/intrinsic/ptr-cast.rs
 tests/ui/sepcomp/sepcomp-statics.rs
