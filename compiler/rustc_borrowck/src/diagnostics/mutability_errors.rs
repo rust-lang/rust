@@ -1656,11 +1656,11 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                     if let hir::ExprKind::MethodCall(segment, _rcvr, [], span) = expr.kind
                         && segment.ident.name == sym::clone
                     {
-                        err.span_help(
+                        err.span_label(
                             span,
                             format!(
-                                "`{}` doesn't implement `Clone`, so this call clones \
-                                             the reference `{ty}`",
+                                "`{}` doesn't implement `Clone`, so this call clones the reference \
+                                 `{ty}`",
                                 ty.peel_refs(),
                             ),
                         );
@@ -1690,9 +1690,8 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                         err.span_help(
                             span,
                             format!(
-                                "`{}` doesn't implement `Clone` because its \
-                                             implementations trait bounds could not be met, so \
-                                             this call clones the reference `{ty}`",
+                                "`{}` doesn't implement `Clone` because its implementations trait \
+                                 bounds could not be met, so this call clones the reference `{ty}`",
                                 ty.peel_refs(),
                             ),
                         );
@@ -1723,14 +1722,14 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 }
             }
         }
-        let (changing, span, sugg) = match local.ty {
-            Some(ty) => ("changing", ty.span, sugg_str),
-            None => ("specifying", local.pat.span.shrink_to_hi(), format!(": {sugg_str}")),
+        let Some(ty) = local.ty else {
+            err.span_context(local.pat.span);
+            return;
         };
         err.span_suggestion_verbose(
-            span,
-            format!("consider {changing} this binding's type"),
-            sugg,
+            ty.span,
+            format!("consider changing this binding's type"),
+            sugg_str,
             Applicability::HasPlaceholders,
         );
     }

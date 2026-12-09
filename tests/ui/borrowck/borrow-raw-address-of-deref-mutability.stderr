@@ -12,13 +12,10 @@ LL |     let x = &mut 0;
 error[E0596]: cannot borrow `*x` as mutable, as it is behind a `*const` pointer
   --> $DIR/borrow-raw-address-of-deref-mutability.rs:12:13
    |
+LL |     let x = &0 as *const i32;
+LL |
 LL |     let q = &raw mut *x;
    |             ^^^^^^^^^^^ `x` is a `*const` pointer, so it cannot be borrowed as mutable
-   |
-help: consider specifying this binding's type
-   |
-LL |     let x: *mut i32 = &0 as *const i32;
-   |          ++++++++++
 
 error: aborting due to 2 previous errors
 
