@@ -69,6 +69,13 @@ impl Feature {
             Some(x) => x.to_string(),
         }
     }
+
+    fn since_display(&self) -> impl fmt::Display {
+        match self.since {
+            None => "none".to_string(),
+            Some(x) => x.to_string(),
+        }
+    }
 }
 
 pub type Features = HashMap<String, Feature>;
@@ -450,16 +457,23 @@ fn get_and_check_lib_features(
     map_lib_features(base_src_path, &mut |res, file, line| match res {
         Ok((name, f)) => {
             let check_features = |f: &Feature, list: &Features, display: &str| {
-                if let Some(s) = list.get(name)
-                    && f.tracking_issue != s.tracking_issue
-                    && f.level != Status::Accepted
-                {
-                    check.error(format!(
+                if let Some(s) = list.get(name) {
+                    if f.level != Status::Accepted && f.tracking_issue != s.tracking_issue {
+                        check.error(format!(
                         "{}:{line}: feature gate {name} has inconsistent `issue`: \"{}\" mismatches the {display} `issue` of \"{}\"",
                         file.display(),
                         f.tracking_issue_display(),
                         s.tracking_issue_display(),
                     ));
+                    }
+                    if f.level == Status::Accepted && f.since != s.since {
+                        check.error(format!(
+                        "{}:{line}: feature gate {name} has inconsistent `since`: \"{}\" mismatches the {display} `since` of \"{}\"",
+                        file.display(),
+                        f.since_display(),
+                        s.since_display(),
+                    ));
+                    }
                 }
             };
             check_features(&f, lang_features, "corresponding lang feature");
