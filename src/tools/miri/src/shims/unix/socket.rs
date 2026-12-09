@@ -1121,6 +1121,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         } else {
             ecx.eval_libc_i32("TCP_KEEPIDLE")
         };
+        let opt_tcp_keepintvl = ecx.eval_libc_i32("TCP_KEEPINTVL");
 
         if matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android) {
             let opt_so_quickack = ecx.eval_libc_i32("TCP_QUICKACK");
@@ -1157,16 +1158,14 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             let nodelay = ecx.read_scalar(&option_value)?.to_i32()? != 0;
 
             return interp_ok(socket.set_tcp_nodelay(nodelay).map_err(IoError::HostError));
-        } else if option == opt_tcp_keepidle {
-            if value_len != 4 {
-                // Option value should be C-uint which is usually 4 bytes.
-                return interp_ok(Err(LibcError("EINVAL")));
-            }
+        } else if option == opt_tcp_keepidle || option == opt_tcp_keepintvl {
             let option_value = ecx.ptr_to_mplace(value_ptr, ecx.machine.layouts.i32);
             let value = ecx.read_scalar(&option_value)?.to_u32()?;
 
             if option == opt_tcp_keepidle {
                 keepalive.time.replace(Duration::from_secs(u64::from(value)));
+            } else if option == opt_tcp_keepintvl {
+                keepalive.interval.replace(Duration::from_secs(u64::from(value)));
             };
 
             return interp_ok(
@@ -1383,6 +1382,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         } else {
             ecx.eval_libc_i32("TCP_KEEPIDLE")
         };
+        let opt_tcp_keepintvl = ecx.eval_libc_i32("TCP_KEEPINTVL");
 
         if matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android) {
             let opt_so_quickack = ecx.eval_libc_i32("TCP_QUICKACK");
@@ -1420,8 +1420,12 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             let value_buffer = ecx.allocate(ecx.machine.layouts.i32, MemoryKind::Stack)?;
             ecx.write_int(i32::from(nodelay), &value_buffer)?;
             return interp_ok(Ok(value_buffer));
-        } else if option == opt_tcp_keepidle {
-            let duration = keepalive.time.unwrap_or(Duration::ZERO);
+        } else if option == opt_tcp_keepidle || option == opt_tcp_keepintvl {
+            let duration = if option == opt_tcp_keepidle {
+                keepalive.time.unwrap_or(Duration::ZERO)
+            } else {
+                keepalive.interval.unwrap_or(Duration::ZERO)
+            };
 
             // Allocate new buffer on the stack with the `u32` layout.
             let value_buffer = ecx.allocate(ecx.machine.layouts.u32, MemoryKind::Stack)?;
