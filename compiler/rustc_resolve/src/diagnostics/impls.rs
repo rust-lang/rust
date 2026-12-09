@@ -2939,8 +2939,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             if next_binding.is_none()
                 && let Some(span) = non_exhaustive
             {
+                note_span.push_span_context(span);
                 note_span.push_span_label(
-                    span,
+                    def_span,
                     format!(
                         "cannot be {constructed} because it is `#[non_exhaustive]`",
                         constructed = if let Some(

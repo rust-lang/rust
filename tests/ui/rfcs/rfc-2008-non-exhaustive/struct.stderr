@@ -24,9 +24,8 @@ note: the tuple struct constructor `TupleStruct` is defined here
   --> $DIR/auxiliary/structs.rs:12:1
    |
 LL | #[non_exhaustive]
-   | ----------------- cannot be constructed because it is `#[non_exhaustive]`
 LL | pub struct TupleStruct(pub u16, pub u16);
-   | ^^^^^^^^^^^^^^^^^^^^^^
+   | ^^^^^^^^^^^^^^^^^^^^^^ cannot be constructed because it is `#[non_exhaustive]`
 
 error[E0603]: tuple struct constructor `TupleStruct` is private
   --> $DIR/struct.rs:29:18
@@ -38,10 +37,9 @@ note: the tuple struct constructor `TupleStruct` is defined here
   --> $DIR/auxiliary/structs.rs:12:1
    |
 LL | #[non_exhaustive]
-   | ----------------- cannot be matched against because it is `#[non_exhaustive]`
 LL | pub struct TupleStruct(pub u16, pub u16);
-   | ^^^^^^^^^^^^^^^^^^^^^^
-help: you can use the pattern by using the struct-literal syntax ignoring unnamed fields
+   | ^^^^^^^^^^^^^^^^^^^^^^ cannot be matched against because it is `#[non_exhaustive]`
+help: you can use the pattern with the struct-literal syntax ignoring unnamed fields
    |
 LL -     let structs::TupleStruct(c, d) = ts;
 LL +     let structs::TupleStruct { 0: c, 1: d, .. } = ts;
@@ -57,9 +55,8 @@ note: the unit struct `UnitStruct` is defined here
   --> $DIR/auxiliary/structs.rs:9:1
    |
 LL | #[non_exhaustive]
-   | ----------------- cannot be constructed because it is `#[non_exhaustive]`
 LL | pub struct UnitStruct;
-   | ^^^^^^^^^^^^^^^^^^^^^
+   | ^^^^^^^^^^^^^^^^^^^^^ cannot be constructed because it is `#[non_exhaustive]`
 
 error[E0603]: unit struct `UnitStruct` is private
   --> $DIR/struct.rs:43:18
@@ -71,9 +68,8 @@ note: the unit struct `UnitStruct` is defined here
   --> $DIR/auxiliary/structs.rs:9:1
    |
 LL | #[non_exhaustive]
-   | ----------------- cannot be matched against because it is `#[non_exhaustive]`
 LL | pub struct UnitStruct;
-   | ^^^^^^^^^^^^^^^^^^^^^
+   | ^^^^^^^^^^^^^^^^^^^^^ cannot be matched against because it is `#[non_exhaustive]`
 help: you can use the pattern by explicitly ignoring the fields
    |
 LL |     let structs::UnitStruct { .. } = us;

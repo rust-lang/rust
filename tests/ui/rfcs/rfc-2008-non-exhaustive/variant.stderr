@@ -8,9 +8,7 @@ note: the tuple variant `Tuple` is defined here
   --> $DIR/auxiliary/variants.rs:5:23
    |
 LL |     #[non_exhaustive] Tuple(u32),
-   |     ----------------- ^^^^^
-   |     |
-   |     cannot be constructed because it is `#[non_exhaustive]`
+   |                       ^^^^^ cannot be constructed because it is `#[non_exhaustive]`
 
 error[E0603]: unit variant `Unit` is private
   --> $DIR/variant.rs:14:47
@@ -22,9 +20,7 @@ note: the unit variant `Unit` is defined here
   --> $DIR/auxiliary/variants.rs:4:23
    |
 LL |     #[non_exhaustive] Unit,
-   |     ----------------- ^^^^
-   |     |
-   |     cannot be constructed because it is `#[non_exhaustive]`
+   |                       ^^^^ cannot be constructed because it is `#[non_exhaustive]`
 
 error[E0603]: unit variant `Unit` is private
   --> $DIR/variant.rs:18:32
@@ -36,9 +32,7 @@ note: the unit variant `Unit` is defined here
   --> $DIR/auxiliary/variants.rs:4:23
    |
 LL |     #[non_exhaustive] Unit,
-   |     ----------------- ^^^^
-   |     |
-   |     cannot be matched against because it is `#[non_exhaustive]`
+   |                       ^^^^ cannot be matched against because it is `#[non_exhaustive]`
 help: you can use the pattern by explicitly ignoring the fields
    |
 LL |         NonExhaustiveVariants::Unit { .. } => "",
@@ -54,10 +48,8 @@ note: the tuple variant `Tuple` is defined here
   --> $DIR/auxiliary/variants.rs:5:23
    |
 LL |     #[non_exhaustive] Tuple(u32),
-   |     ----------------- ^^^^^
-   |     |
-   |     cannot be matched against because it is `#[non_exhaustive]`
-help: you can use the pattern by using the struct-literal syntax ignoring unnamed fields
+   |                       ^^^^^ cannot be matched against because it is `#[non_exhaustive]`
+help: you can use the pattern with the struct-literal syntax ignoring unnamed fields
    |
 LL -         NonExhaustiveVariants::Tuple(fe_tpl) => "",
 LL +         NonExhaustiveVariants::Tuple { 0: fe_tpl, .. } => "",
@@ -73,10 +65,8 @@ note: the tuple variant `Tuple` is defined here
   --> $DIR/auxiliary/variants.rs:5:23
    |
 LL |     #[non_exhaustive] Tuple(u32),
-   |     ----------------- ^^^^^
-   |     |
-   |     cannot be matched against because it is `#[non_exhaustive]`
-help: you can use the pattern by using the struct-literal syntax ignoring unnamed fields
+   |                       ^^^^^ cannot be matched against because it is `#[non_exhaustive]`
+help: you can use the pattern with the struct-literal syntax ignoring unnamed fields
    |
 LL -     if let NonExhaustiveVariants::Tuple(fe_tpl) = variant_struct {
 LL +     if let NonExhaustiveVariants::Tuple { 0: fe_tpl, .. } = variant_struct {
