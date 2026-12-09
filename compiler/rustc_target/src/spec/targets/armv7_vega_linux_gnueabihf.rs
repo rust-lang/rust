@@ -19,6 +19,7 @@ pub(crate) fn target() -> Target {
         vendor: "vega".into(),
         cpu: "cortex-a7".into(),
         features: "+v7,+db,+dsp,+aclass,+perfmon,+vfp4,+neon,+thumb2".into(),
+        only_cdylib: true,
         ..base.options
     };
 
