@@ -2,7 +2,6 @@ tests/ui/treat-err-as-bug/span_delayed_bug.rs
 tests/ui/treat-err-as-bug/err.rs
 tests/ui/simd/not-out-of-bounds.rs
 tests/ui/simd/monomorphize-shuffle-index.rs
-tests/ui/simd/masked-load-store-build-fail.rs
 tests/ui/simd/intrinsic/generic-shuffle.rs
 tests/ui/simd/intrinsic/generic-elements.rs
 tests/ui/simd/intrinsic/generic-cast.rs

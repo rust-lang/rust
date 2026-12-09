@@ -1540,7 +1540,17 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
 
         // FIXME: handle the alignment.
 
-        // The element type of the "mask" argument must be a signed integer type of any width
+        // The element type of the "mask" argument must be an integer type of any width:
+        match *in_elem.kind() {
+            ty::Int(_) | ty::Uint(_) => (),
+            _ => {
+                require!(
+                    false,
+                    InvalidMonomorphization::MaskWrongElementType { span, name, ty: in_elem }
+                );
+            }
+        }
+
         let mask_ty = in_ty;
         let mask_len = in_len;
 
@@ -1628,7 +1638,17 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
 
         // FIXME: handle the alignment.
 
-        // The element type of the "mask" argument must be a signed integer type of any width
+        // The element type of the "mask" argument must be an integer type of any width:
+        match *in_elem.kind() {
+            ty::Int(_) | ty::Uint(_) => (),
+            _ => {
+                require!(
+                    false,
+                    InvalidMonomorphization::MaskWrongElementType { span, name, ty: in_elem }
+                );
+            }
+        }
+
         let mask_ty = in_ty;
         let mask_len = in_len;
 
