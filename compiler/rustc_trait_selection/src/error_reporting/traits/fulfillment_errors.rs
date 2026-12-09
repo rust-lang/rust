@@ -36,7 +36,9 @@ use rustc_middle::ty::{
     TypeFoldable, TypeFolder, TypeSuperFoldable, TypeVisitableExt, Unnormalized, Upcast,
 };
 use rustc_span::def_id::CrateNum;
-use rustc_span::{BytePos, DUMMY_SP, STDLIB_STABLE_CRATES, Span, Symbol, bug, span_bug, sym};
+use rustc_span::{
+    BytePos, DUMMY_SP, ParentlessSpan, STDLIB_STABLE_CRATES, Span, Symbol, bug, span_bug, sym,
+};
 use tracing::{debug, instrument};
 
 use super::suggestions::get_explanation_based_on_obligation;
@@ -3440,7 +3442,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     .tcx
                     .resolutions(())
                     .paths_matching_assoc_types
-                    .contains(&span.with_parent(None))
+                    .contains(&ParentlessSpan::new(span))
             {
                 err.subdiagnostic(AssocTypeWithSameName { span: span.shrink_to_lo() });
             }

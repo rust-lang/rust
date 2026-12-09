@@ -744,7 +744,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
             .resolutions(())
             .confused_type_with_std_module
             .keys()
-            .any(|full_span| full_span.contains(span))
+            .any(|full_span| full_span.span().contains(span))
         {
             err.span_suggestion_verbose(
                 span.shrink_to_lo(),

@@ -13,7 +13,7 @@ use rustc_hir::def_id::{CrateNum, DefId, LocalDefId, LocalDefIdMap, LocalModId, 
 use rustc_hir::definitions::PerParentDisambiguatorState;
 use rustc_hir::{MissingLifetimeKind, TraitCandidate};
 use rustc_macros::{StableHash, TyDecodable, TyEncodable};
-use rustc_span::{ExpnId, Ident, Span, Symbol};
+use rustc_span::{ExpnId, Ident, ParentlessSpan, Span, Symbol};
 use smallvec::SmallVec;
 
 use crate::middle::privacy::EffectiveVisibilities;
@@ -184,10 +184,10 @@ pub struct ResolverGlobalCtxt {
     pub proc_macros: Vec<LocalDefId>,
     /// Path spans where the ident matches an associated type for an enclosing trait. Used to
     /// improve certain error messages.
-    pub paths_matching_assoc_types: UnordSet<Span>,
+    pub paths_matching_assoc_types: UnordSet<ParentlessSpan>,
     /// Mapping from ident span to path span for paths that don't exist as written, but that
     /// exist under `std`. For example, wrote `str::from_utf8` instead of `std::str::from_utf8`.
-    pub confused_type_with_std_module: FxIndexMap<Span, Span>,
+    pub confused_type_with_std_module: FxIndexMap<ParentlessSpan, Span>,
     pub doc_link_resolutions: FxIndexMap<LocalModId, DocLinkResMap>,
     pub doc_link_traits_in_scope: FxIndexMap<LocalModId, Vec<DefId>>,
     pub all_macro_rules: UnordSet<Symbol>,
