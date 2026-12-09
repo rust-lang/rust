@@ -338,7 +338,7 @@ fn build_adrop_for_adrop_shim<'tcx>(
     let call_bb = BasicBlock::new(1);
     let return_bb = BasicBlock::new(2);
 
-    let mut statements = Vec::new();
+    let mut statements = ThinVec::new();
 
     statements.push(Statement::new(
         source_info,

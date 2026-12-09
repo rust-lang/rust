@@ -10,7 +10,7 @@ use rustc_data_structures::stable_hash::StableHasher;
 use rustc_errors::{ColorConfig, TerminalUrl};
 use rustc_feature::UnstableFeatures;
 use rustc_hashes::Hash64;
-use rustc_macros::{BlobDecodable, Encodable};
+use rustc_macros::{BlobDecodable, Encodable, StableHash};
 use rustc_span::edit_distance::edit_distance;
 use rustc_span::edition::Edition;
 use rustc_span::{RealFileName, RemapPathScopeComponents, SourceFileHashAlgorithm};
@@ -22,6 +22,7 @@ use rustc_target::spec::{
 };
 
 use crate::config::*;
+use crate::output::{ErrorOutputType, OutputTypes, ResolveDocLinks};
 use crate::search_paths::SearchPath;
 use crate::utils::NativeLib;
 use crate::{EarlyDiagCtxt, Session, lint};
@@ -79,7 +80,8 @@ pub struct ExtendedTargetModifierInfo {
 
 /// A recorded -Zopt_name=opt_value (or -Copt_name=opt_value)
 /// which alter the ABI or effectiveness of exploit mitigations.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Encodable, BlobDecodable)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Encodable, BlobDecodable, StableHash)]
 pub struct TargetModifier {
     /// Option enum value
     pub opt: OptionsTargetModifiers,
@@ -261,7 +263,8 @@ macro_rules! top_level_options {
             )*
         }
     ) => {
-        #[derive(PartialEq, Eq, PartialOrd, Ord, Debug, Copy, Clone, Encodable, BlobDecodable)]
+        #[derive(PartialEq, Eq, PartialOrd, Ord, Debug, Copy, Clone)]
+        #[derive(Encodable, BlobDecodable, StableHash)]
         pub enum OptionsTargetModifiers {
             $(
                 $(
@@ -606,7 +609,8 @@ macro_rules! options {
             )*
         }
 
-        #[derive(PartialEq, Eq, PartialOrd, Ord, Debug, Copy, Clone, Encodable, BlobDecodable)]
+        #[derive(PartialEq, Eq, PartialOrd, Ord, Debug, Copy, Clone)]
+        #[derive(Encodable, BlobDecodable, StableHash)]
         pub enum $tmod_enum {
             $(
                 $( $tmod_variant, )?
@@ -905,7 +909,7 @@ mod desc {
         "a comma-separated list of strings, with elements beginning with + or -";
     pub(crate) const parse_pointer_authentication_list_with_polarity: &str = "a comma-separated list of options, each of the form `+<name>` or `-<name>`, where `<name>` is one of: `aarch64-jump-table-hardening`, `auth-traps`, `calls`, `elf-got`, `function-pointer-type-discrimination`, `indirect-gotos`, `init-fini`, `init-fini-address-discrimination`, `intrinsics`, `return-addresses`, `typeinfo-vt-ptr-discrimination`, `vt-ptr-addr-discrimination` or `vt-ptr-type-discrimination`";
     pub(crate) const parse_autodiff: &str = "a comma separated list of settings: `Enable`, `PrintSteps`, `PrintTA`, `PrintTAFn`, `PrintAA`, `PrintPerf`, `PrintModBefore`, `PrintModAfter`, `PrintModFinal`, `PrintPasses`, `NoPostopt`, `LooseTypes`, `Inline`, `NoTT`";
-    pub(crate) const parse_offload: &str = "a comma separated list of settings: `Host=<Absolute-Path>`, `HostMetadata=<Absolute-Path>`, `Device` (empty manifest) or `Device=<Absolute-Path>`, `Test`";
+    pub(crate) const parse_offload: &str = "a comma separated list of settings: `Host`, `HostMetadata=<Absolute-Path>`, `DeviceImage=<Absolute-Path>`, `Device` (empty manifest) or `Device=<Absolute-Path>`";
     pub(crate) const parse_comma_list: &str = "a comma-separated list of strings";
     pub(crate) const parse_opt_comma_list: &str = parse_comma_list;
     pub(crate) const parse_number: &str = "a number";
@@ -1594,10 +1598,11 @@ pub mod parse {
 
             let variant = match key {
                 "Host" => {
-                    if let Some(p) = arg {
-                        Offload::Host(p.to_string())
-                    } else {
+                    if let Some(_) = arg {
+                        // Host does not accept a value
                         return false;
+                    } else {
+                        Offload::Host
                     }
                 }
                 "HostMetadata" => {
@@ -1612,12 +1617,12 @@ pub mod parse {
                     // instantiations are discovered via monomorphization.
                     Offload::Device(arg.unwrap_or_default().to_string())
                 }
-                "Test" => {
-                    if let Some(_) = arg {
-                        // Test does not accept a value
+                "DeviceImage" => {
+                    if let Some(p) = arg {
+                        Offload::DeviceImage(p.to_string())
+                    } else {
                         return false;
                     }
-                    Offload::Test
                 }
                 _ => {
                     // FIXME(ZuseZ4): print an error saying which value is not recognized
@@ -3090,7 +3095,7 @@ written to standard error output)"),
     /// stable options. That separate check doesn't handle boolean values, so
     /// to avoid an inconsistent state we also forbid them here.
     #[rustc_lint_opt_deny_field_access("use `Session::unstable_options` instead of this field")]
-    unstable_options: bool = (false, parse_no_value, [UNTRACKED],
+    unstable_options: bool = (false, parse_no_value, [TRACKED_NO_CRATE_HASH],
         "adds unstable command line options to rustc interface (default: no)"),
     use_ctors_section: Option<bool> = (None, parse_opt_bool, [TRACKED],
         "use legacy .ctors section for initializers rather than .init_array"),

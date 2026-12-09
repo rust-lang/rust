@@ -15,13 +15,13 @@ fn test_find_source_directory_in_iter() {
     assert_eq!(
         find_source_directory_in_iter(
             [
-                PathBuf::from("crate-dir/s-3234-0000-svh"),
-                PathBuf::from("crate-dir/s-2234-0000-svh"),
-                PathBuf::from("crate-dir/s-1234-0000-svh")
+                PathBuf::from("crate-dir/s-3234-0000-final"),
+                PathBuf::from("crate-dir/s-2234-0000-final"),
+                PathBuf::from("crate-dir/s-1234-0000-final")
             ]
             .into_iter(),
         ),
-        Some(PathBuf::from("crate-dir/s-3234-0000-svh"))
+        Some(PathBuf::from("crate-dir/s-3234-0000-final"))
     );
 
     // Filter out "-working"
@@ -29,12 +29,12 @@ fn test_find_source_directory_in_iter() {
         find_source_directory_in_iter(
             [
                 PathBuf::from("crate-dir/s-3234-0000-working"),
-                PathBuf::from("crate-dir/s-2234-0000-svh"),
-                PathBuf::from("crate-dir/s-1234-0000-svh")
+                PathBuf::from("crate-dir/s-2234-0000-final"),
+                PathBuf::from("crate-dir/s-1234-0000-final")
             ]
             .into_iter(),
         ),
-        Some(PathBuf::from("crate-dir/s-2234-0000-svh"))
+        Some(PathBuf::from("crate-dir/s-2234-0000-final"))
     );
 
     // Handle empty

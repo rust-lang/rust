@@ -277,6 +277,8 @@ impl<'a, W: ?Sized + Write> Write for LineWriterShim<'a, W> {
         // see -- and therefore only ever write or buffer -- buffers we have
         // actually scanned for newlines.
         const MAX_BUFS_TO_SCAN: usize = 1024;
+        let skip = bufs.iter().take_while(|b| b.is_empty()).count();
+        let bufs = &bufs[skip..];
         self.write_vectored_scanned(&bufs[..bufs.len().min(MAX_BUFS_TO_SCAN)])
     }
 

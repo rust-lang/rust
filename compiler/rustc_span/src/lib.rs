@@ -23,8 +23,10 @@
 #![feature(map_try_insert)]
 #![feature(negative_impls)]
 #![feature(read_buf)]
+#![feature(register_tool)]
 #![feature(rustc_attrs)]
 #![feature(trait_alias)]
+#![register_tool(lint)]
 // tidy-alphabetical-end
 
 // The code produced by the `Encodable`/`Decodable` derive macros refer to
@@ -39,7 +41,6 @@ use rustc_serialize::opaque::mem_encoder::MemEncoder;
 use rustc_serialize::opaque::{FileEncoder, MemDecoder};
 use rustc_serialize::{Decodable, Decoder, Encodable, Encoder};
 use tracing::debug;
-pub use unicode_width::UNICODE_VERSION;
 
 mod caching_source_map_view;
 pub mod source_map;
@@ -89,6 +90,7 @@ use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_data_structures::sync::{FreezeLock, FreezeWriteGuard, Lock};
 use rustc_data_structures::unord::UnordMap;
 use rustc_hashes::{Hash64, Hash128};
+use rustc_unicode::unicode_width;
 use sha1::Sha1;
 use sha2::Sha256;
 use span_encoding::InlineCtxt;
@@ -518,8 +520,9 @@ pub enum FileName {
     // FIXME(jseyfried)
     MacroExpansion(Hash64),
     ProcMacroSourceCode(Hash64),
-    /// Strings provided as crate attributes in the CLI.
-    CliCrateAttr(Hash64),
+    /// Strings provided as crate attributes in the CLI, with the path of the crate root they are
+    /// injected into.
+    CliCrateAttr(Option<RealFileName>, Hash64),
     /// Custom sources for explicit parser calls from plugins and drivers.
     Custom(String),
     /// Custom path for doctests
@@ -553,7 +556,7 @@ impl fmt::Display for FileNameDisplay<'_> {
             MacroExpansion(_) => write!(fmt, "<macro expansion>"),
             Anon(_) => write!(fmt, "<anon>"),
             ProcMacroSourceCode(_) => write!(fmt, "<proc-macro source code>"),
-            CliCrateAttr(_) => write!(fmt, "<crate attribute>"),
+            CliCrateAttr(..) => write!(fmt, "<crate attribute>"),
             Custom(ref s) => write!(fmt, "<{s}>"),
             InlineAsm(_) => write!(fmt, "<inline asm>"),
         }
@@ -577,7 +580,7 @@ impl FileName {
             Anon(_)
             | MacroExpansion(_)
             | ProcMacroSourceCode(_)
-            | CliCrateAttr(_)
+            | CliCrateAttr(..)
             | Custom(_)
             | CfgSpec(_)
             | DocTest(_, _)
@@ -639,10 +642,10 @@ impl FileName {
         FileName::CfgSpec(hasher.finish())
     }
 
-    pub fn cli_crate_attr_source_code(src: &str) -> FileName {
+    pub fn cli_crate_attr_source_code(crate_root: Option<RealFileName>, src: &str) -> FileName {
         let mut hasher = StableHasher::new();
         src.hash(&mut hasher);
-        FileName::CliCrateAttr(hasher.finish())
+        FileName::CliCrateAttr(crate_root, hasher.finish())
     }
 
     pub fn doc_test_source_code(path: RealFileName, line: isize) -> FileName {
@@ -663,6 +666,8 @@ impl FileName {
         match self {
             FileName::Real(path) => path.into_local_path(),
             FileName::DocTest(path, _) => path.into_local_path(),
+            // `-Zcrate-attr` attributes behave as if written at the top of the crate root.
+            FileName::CliCrateAttr(Some(path), _) => path.into_local_path(),
             _ => None,
         }
     }
@@ -787,7 +792,7 @@ impl Span {
     pub fn is_from_async_await(self) -> bool {
         matches!(
             self.ctxt().outer_expn_data().kind,
-            ExpnKind::Desugaring(DesugaringKind::Async | DesugaringKind::Await),
+            ExpnKind::Desugaring(DesugaringKind::Async | DesugaringKind::Await, ..),
         )
     }
 
@@ -1034,7 +1039,7 @@ impl Span {
     /// Checks if this span arises from a compiler desugaring of kind `kind`.
     pub fn is_desugaring(self, kind: DesugaringKind) -> bool {
         match self.ctxt().outer_expn_data().kind {
-            ExpnKind::Desugaring(k) => k == kind,
+            ExpnKind::Desugaring(k, ..) => k == kind,
             _ => false,
         }
     }
@@ -1043,7 +1048,7 @@ impl Span {
     /// if this span is not from a desugaring.
     pub fn desugaring_kind(self) -> Option<DesugaringKind> {
         match self.ctxt().outer_expn_data().kind {
-            ExpnKind::Desugaring(k) => Some(k),
+            ExpnKind::Desugaring(k, ..) => Some(k),
             _ => None,
         }
     }
@@ -1411,7 +1416,7 @@ pub trait SpanEncoder: Encoder {
     }
 }
 
-impl SpanEncoder for FileEncoder<'_> {
+impl SpanEncoder for FileEncoder {
     fn encode_span(&mut self, span: Span) {
         let (lo, hi) = span.lo_hi();
         lo.encode(self);

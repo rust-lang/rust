@@ -791,7 +791,7 @@ impl<'db> CompletionContext<'_, 'db> {
         self.scope
             .generic_def()
             .and_then(|def| ty.try_rebase_into_owner(self.db, def))
-            .unwrap_or_else(|| ty.instantiate_with_errors())
+            .unwrap_or_else(|| ty.instantiate_with_errors(self.db))
     }
 }
 
@@ -910,8 +910,8 @@ impl<'a, 'db> CompletionContext<'a, 'db> {
         let exclude_subitems = exclude_flyimport
             .iter()
             .flat_map(|it| match it {
-                (ModuleDef::Module(module), AutoImportExclusionType::SubItems) => {
-                    module.scope(db, None)
+                (ModuleDef::Module(exclude_module), AutoImportExclusionType::SubItems) => {
+                    exclude_module.scope(db, Some(module))
                 }
                 _ => vec![],
             })

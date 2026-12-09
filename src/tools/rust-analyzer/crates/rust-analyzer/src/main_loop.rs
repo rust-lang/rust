@@ -672,7 +672,11 @@ impl GlobalState {
             let vfs = &self.vfs.read().0;
             self.mem_docs
                 .iter()
-                .map(|path| vfs.file_id(path).unwrap())
+                .filter_map(|path| {
+                    // Ignore paths that aren't in the VFS, such as library
+                    // files that we aren't watching for changes.
+                    vfs.file_id(path)
+                })
                 .filter_map(|(file_id, excluded)| {
                     (excluded == vfs::FileExcluded::No).then_some(file_id)
                 })
@@ -774,7 +778,11 @@ impl GlobalState {
         let subscriptions = self
             .mem_docs
             .iter()
-            .map(|path| self.vfs.read().0.file_id(path).unwrap())
+            .filter_map(|path| {
+                // Ignore paths that aren't in the VFS, such as library
+                // files that we aren't watching for changes.
+                self.vfs.read().0.file_id(path)
+            })
             .filter_map(|(file_id, excluded)| {
                 (excluded == vfs::FileExcluded::No).then_some(file_id)
             })
@@ -1034,11 +1042,15 @@ impl GlobalState {
 
                 let mut message = format!("{n_done}/{n_total}");
                 if let Some(dir) = dir {
+                    let common_std = "lib/rustlib/src/rust";
                     message += &format!(
                         ": {}",
                         match dir.strip_prefix(self.config.workspace_root_for(&dir)) {
                             Some(relative_path) => relative_path.as_utf8_path(),
-                            None => dir.as_ref(),
+                            None => match dir.short_relative_by(common_std) {
+                                Some(short) => short.as_ref(),
+                                None => dir.as_ref(),
+                            },
                         }
                     );
                 }

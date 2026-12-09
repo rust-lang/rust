@@ -9,6 +9,7 @@
 //@ compile-flags: --check-cfg=cfg()
 //@ compile-flags: -Zcheck-cfg-all-expected
 
+#![feature(cfg_c_types)]
 #![feature(cfg_overflow_checks)]
 #![feature(cfg_relocation_model)]
 #![feature(cfg_sanitize)]
@@ -56,6 +57,8 @@
     target_abi = "_UNEXPECTED_VALUE",
     //~^ WARN unexpected `cfg` condition value
     target_arch = "_UNEXPECTED_VALUE",
+    //~^ WARN unexpected `cfg` condition value
+    target_c_int = "_UNEXPECTED_VALUE",
     //~^ WARN unexpected `cfg` condition value
     target_endian = "_UNEXPECTED_VALUE",
     //~^ WARN unexpected `cfg` condition value
@@ -118,6 +121,9 @@ fn target_has_atomic() {}
 
 #[cfg(unix)]
 fn unix() {}
+
+#[cfg(target_c_int = "i32")]
+fn target_c_int_i32() {}
 
 #[cfg(doc)]
 fn doc() {}

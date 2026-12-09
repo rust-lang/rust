@@ -1447,7 +1447,7 @@ trait EvalContextPrivExt<'tcx>: MiriInterpCxExt<'tcx> {
         // We avoid `get_ptr_alloc` since we do *not* want to run the access hooks -- the actual
         // access will happen later.
         let (alloc_id, _offset, _prov) = ecx
-            .ptr_try_get_alloc_id(place.ptr(), 0)
+            .ptr_try_get_alloc_id(place.ptr())
             .expect("there are no zero-sized atomic accesses");
         if ecx.get_alloc_mutability(alloc_id)? == Mutability::Not {
             // See if this is fine.
@@ -1579,7 +1579,7 @@ trait EvalContextPrivExt<'tcx>: MiriInterpCxExt<'tcx> {
             return interp_ok(());
         }
         let size = place.layout.size;
-        let (alloc_id, base_offset, _prov) = ecx.ptr_get_alloc_id(place.ptr(), 0)?;
+        let (alloc_id, base_offset, _prov) = ecx.ptr_get_alloc_id(place.ptr())?;
         // Load and log the atomic operation.
         // Note that atomic loads are possible even from read-only allocations, so `get_alloc_extra_mut` is not an option.
         let alloc_meta = ecx.get_alloc_extra(alloc_id)?.data_race.as_vclocks_ref().unwrap();

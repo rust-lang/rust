@@ -147,7 +147,7 @@ pub(crate) fn expand_include<'cx>(
                 StripTokens::Nothing,
                 Some(self.span),
             ));
-            let expr = parse_expr(&mut p).ok()?;
+            let expr = parse_expr(&mut p, self.span).ok()?;
             if p.token != token::Eof {
                 p.psess.buffer_lint(
                     INCOMPLETE_INCLUDE,
@@ -169,7 +169,8 @@ pub(crate) fn expand_include<'cx>(
             let mut ret = SmallVec::new();
             loop {
                 match p.parse_item(ForceCollect::No, AllowConstBlockItems::Yes) {
-                    Err(err) => {
+                    Err(mut err) => {
+                        err.span_note(self.span, "in this include macro");
                         err.emit();
                         break;
                     }
@@ -179,6 +180,7 @@ pub(crate) fn expand_include<'cx>(
                             p.dcx().emit_err(diagnostics::ExpectedItem {
                                 span: p.token.span,
                                 token: &pprust::token_to_string(&p.token),
+                                include: self.span,
                             });
                         }
 

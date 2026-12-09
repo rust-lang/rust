@@ -1,6 +1,6 @@
 use crate::spec::{
     Arch, Cc, CfgAbi, CodeModel, Endian, FramePointer, LinkerFlavor, Lld, LlvmAbi, Os,
-    PanicStrategy, RelocModel, Target, TargetMetadata, TargetOptions,
+    PanicStrategy, RelocModel, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions,
 };
 
 pub(crate) fn target() -> Target {
@@ -48,6 +48,7 @@ pub(crate) fn target() -> Target {
             tier: Some(3),
             host_tools: Some(false),
             std: Some(false),
+            standard_library_support: StdSupport::from_crate(StdCrate::Alloc),
         },
 
         // We declare pointers to be 64-bit as the PPU _is_ a 64-bit core.
@@ -89,7 +90,6 @@ pub(crate) fn target() -> Target {
             relocation_model: RelocModel::Static,
 
             // Locking defaults against future changes.
-            c_int_width: 32,
             executables: true,
             frame_pointer: FramePointer::MayOmit,
             // Change this to `true` for developing kernel-mode applications.
@@ -99,7 +99,7 @@ pub(crate) fn target() -> Target {
 
             panic_strategy: PanicStrategy::Abort,
             pre_link_args,
-            ..Default::default()
+            ..
         },
     }
 }

@@ -104,7 +104,7 @@ impl abi::Integer {
             let fit = if ity.is_signed() { signed_fit } else { unsigned_fit };
             if discr < fit {
                 bug!(
-                    "Integer::repr_discr: `#[repr]` hint too small for \
+                    "Integer::discr_range_of_repr: `#[repr]` hint too small for \
                       discriminant range of enum `{}`",
                     ty
                 )
@@ -175,6 +175,7 @@ impl Primitive {
     #[inline]
     fn to_ty<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Ty<'tcx> {
         match *self {
+            Primitive::Bool => tcx.types.u8,
             Primitive::Int(i, signed) => i.to_ty(tcx, signed),
             Primitive::Float(f) => f.to_ty(tcx),
             // FIXME(erikdesjardins): handle non-default addrspace ptr sizes
@@ -187,6 +188,7 @@ impl Primitive {
     #[inline]
     fn to_int_ty<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Ty<'tcx> {
         match *self {
+            Primitive::Bool => tcx.types.u8,
             Primitive::Int(i, signed) => i.to_ty(tcx, signed),
             // FIXME(erikdesjardins): handle non-default addrspace ptr sizes
             Primitive::Pointer(_) => {
@@ -1049,6 +1051,8 @@ where
                     match this.variants {
                         Variants::Single { index } => {
                             let field = &def.variant(index).fields[FieldIdx::from_usize(i)];
+                            // Below we call `layout_of` which performs normalization, so we do not
+                            // need it here.
                             TyMaybeWithLayout::Ty(field.ty(tcx, args).skip_norm_wip())
                         }
                         Variants::Empty => panic!("there is no field in Variants::Empty types"),

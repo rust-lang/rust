@@ -148,11 +148,10 @@ pub(super) fn allocation_to_const<'db>(
                     );
                     return Const::error(interner);
                 }
-                let items = (0..count).map(|i| {
-                    let offset = size_one * i;
-                    let bytes = &bytes[offset..offset + size_one];
-                    allocation_to_const(interner, ty, bytes, memory_map, param_env)
-                });
+                let items = bytes
+                    .chunks_exact(size_one)
+                    .take(count)
+                    .map(|bytes| allocation_to_const(interner, ty, bytes, memory_map, param_env));
                 ValTreeKind::Branch(Consts::new_from_iter(items))
             }
             TyKind::Dynamic(_, _) => {
@@ -238,16 +237,10 @@ pub(super) fn allocation_to_const<'db>(
                 return Const::error(interner);
             };
             let size_one = layout.size.bytes_usize();
-            let items = (0..len as usize).map(|i| {
-                let offset = size_one * i;
-                allocation_to_const(
-                    interner,
-                    ty,
-                    &memory[offset..offset + size_one],
-                    memory_map,
-                    param_env,
-                )
-            });
+            let items = memory
+                .chunks_exact(size_one)
+                .take(len as usize)
+                .map(|bytes| allocation_to_const(interner, ty, bytes, memory_map, param_env));
             ValTreeKind::Branch(Consts::new_from_iter(items))
         }
         TyKind::Never => return Const::error(interner),

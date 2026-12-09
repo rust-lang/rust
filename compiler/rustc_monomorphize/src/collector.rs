@@ -1072,6 +1072,8 @@ fn visit_instance_use<'tcx>(
         | ty::InstanceKind::Shim(ty::ShimKind::FnPtr(..))
         | ty::InstanceKind::Shim(ty::ShimKind::Clone(..))
         | ty::InstanceKind::Shim(ty::ShimKind::FnAddrAsPtr(..))
+        | ty::InstanceKind::Shim(ty::ShimKind::FnStaticInstance(..))
+        | ty::InstanceKind::Shim(ty::ShimKind::FnStaticAsPtr(..))
         | ty::InstanceKind::Shim(ty::ShimKind::FnPtrFromPtr(..)) => {
             output.push(create_fn_mono_item(tcx, instance, source));
         }
@@ -1506,7 +1508,7 @@ fn collect_roots(tcx: TyCtxt<'_>, mode: MonoItemCollectionStrategy) -> Vec<MonoI
         match crate::offload::manifest::read_manifest(std::path::Path::new(manifest_path), tcx) {
             Ok(instances) => {
                 for instance in instances {
-                    if instance.def_id().is_local() {
+                    if tcx.should_codegen_locally(instance) {
                         roots.push(dummy_spanned(MonoItem::Fn(instance)));
                     }
                 }
@@ -1762,6 +1764,10 @@ impl<'v> RootCollector<'_, 'v> {
                         }
                         _ => true,
                     }
+                    // Bodyless intrinsics can't be codegenned, so we need to prevent collecting
+                    // them even with link-dead-code. Lazy mode prevents them by them not showing
+                    // up in `is_reachable_non_generic`.
+                    && !self.tcx.is_intrinsic_that_must_be_overridden(def_id)
                 }
                 MonoItemCollectionStrategy::Lazy => {
                     self.entry_fn.and_then(|(id, _)| id.as_local()) == Some(def_id)

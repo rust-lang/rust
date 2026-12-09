@@ -898,6 +898,10 @@ impl CommandLineStep for Priroda {
     fn run(self, builder: &Builder<'_>) {
         let host = builder.sess.host_target;
         let target = self.target;
+        if target != host {
+            builder.info(&format!("skipping Priroda tests for non-host target {target}"));
+            return;
+        }
         let stage = builder.top_stage;
 
         // Priroda tests run under Miri, so reuse the Miri binary and sysroot.
@@ -927,7 +931,8 @@ impl CommandLineStep for Priroda {
 
         cargo.env("MIRI_SYSROOT", &miri_sysroot);
         cargo.env("MIRI_HOST_SYSROOT", &host_sysroot);
-        cargo.env("MIRI_TEST_TARGET", target.rustc_target_arg());
+        // Keep `MIRI_TEST_TARGET` unset so the harness doesn't invoke `rustc` from `PATH`.
+        cargo.env_remove("MIRI_TEST_TARGET");
 
         {
             let _guard = builder.msg_test("priroda", target, target_compiler.stage);
@@ -1071,12 +1076,17 @@ pub struct IntrinsicTest {
     host: TargetSelection,
 }
 
+impl IntrinsicTest {
+    const ALIAS: &'static str = "stdarch-intrinsic-test";
+}
+
 impl CommandLineStep for IntrinsicTest {
     type Output = ();
     const IS_HOST: bool = true;
 
     fn should_run(run: ShouldRun<'_>) -> ShouldRun<'_> {
-        run.alias("intrinsic-test")
+        // Not using a path since we don't want this to be part of `./x test library`.
+        run.alias(Self::ALIAS)
     }
 
     fn is_default_step(_builder: &Builder<'_>) -> bool {
@@ -1087,12 +1097,12 @@ impl CommandLineStep for IntrinsicTest {
         let target = run.target;
         let builder = run.builder;
 
-        let is_explicit =
-            builder.config.paths.iter().any(|p| p.to_string_lossy() == "intrinsic-test");
+        let is_explicit = builder.config.paths.iter().any(|p| p.to_string_lossy() == Self::ALIAS);
 
         if target.contains("x86_64-unknown-linux") && builder.config.sde.is_none() && is_explicit {
             panic!(
-                "SDE is required to run intrinsic-test. Please configure `build.sde` in config.toml."
+                "SDE is required to run {}. Please configure `build.sde` in config.toml.",
+                Self::ALIAS
             );
         }
 
@@ -1300,6 +1310,7 @@ impl CommandLineStep for StdarchGenCheck {
         run_gen("-p", "stdarch-gen-loongarch", &[OsStr::new("lsx")]);
         run_gen("-p", "stdarch-gen-loongarch", &[OsStr::new("lasx")]);
         run_gen("-p", "stdarch-gen-hexagon", &[]);
+        run_gen("-p", "stdarch-gen-riscv", &[]);
     }
 }
 
@@ -2991,6 +3002,10 @@ Please disable assertions with `rust.debug-assertions = false`.
             // Note that if we encounter `PATH` we make sure to append to our own `PATH`
             // rather than stomp over it.
             if !builder.config.dry_run() && target.is_msvc() {
+                // Update VSCMD_ARG_TGT_ARCH when cross compiling to i686-msvc
+                if std::env::var_os("VSCMD_ARG_TGT_ARCH").is_some() && target.contains("i686") {
+                    cmd.env("VSCMD_ARG_TGT_ARCH", "x86");
+                }
                 for (k, v) in builder.cc[&target].env() {
                     if k != "PATH" {
                         cmd.env(k, v);
@@ -3412,7 +3427,7 @@ fn markdown_test(builder: &Builder<'_>, compiler: Compiler, markdown: &Path) -> 
     builder.do_if_verbose(|| println!("doc tests for: {}", markdown.display()));
     let mut cmd = builder.rustdoc_cmd(compiler);
     builder.add_rust_test_threads(&mut cmd);
-    // FIXME(#160895): While the new solver is enabled by default on nightly,
+    // FIXME(#160895): While the new solver is already enabled by default,
     // we don't want to use it in our tests for now.
     cmd.arg("-Znext-solver=coherence");
     // allow for unstable options such as new editions
@@ -3487,7 +3502,7 @@ impl CommandLineStep for CrateLibrustc {
 ///
 /// Returns whether the test succeeded.
 fn run_cargo_test<'a>(
-    mut cargo: builder::Cargo,
+    cargo: builder::Cargo,
     libtest_args: &[&str],
     crates: &[String],
     description: impl Into<Option<&'a str>>,
@@ -3500,10 +3515,6 @@ fn run_cargo_test<'a>(
         Mode::Std => compiler.stage,
         _ => compiler.stage + 1,
     };
-
-    // FIXME(#160895): While the new solver is enabled by default on nightly,
-    // we don't want to use it in our tests for now.
-    cargo.rustdocflag("-Znext-solver=coherence");
 
     let mut cargo = prepare_cargo_test(cargo, libtest_args, crates, target, builder);
     let _time = helpers::timeit(builder);

@@ -317,8 +317,8 @@ const impl<'f> Drop for VaList<'f> {
 pub impl(self) unsafe trait VaArgSafe {}
 
 crate::cfg_select! {
-    any(target_arch = "avr", target_arch = "msp430") => {
-        // c_int/c_uint are i16/u16 on these targets.
+    target_c_int = "i16" => {
+        // When c_int/c_uint are i16/u16:
         //
         // - i8 is implicitly promoted to c_int in C, and cannot implement `VaArgSafe`.
         // - u8 is implicitly promoted to c_uint in C, and cannot implement `VaArgSafe`.
@@ -327,8 +327,8 @@ crate::cfg_select! {
         #[unstable(feature = "c_variadic_va_arg_safe", issue = "162911", implied_by = "c_variadic")]
         unsafe impl VaArgSafe for u16 {}
     }
-    _ => {
-        // c_int/c_uint are i32/u32 on this target.
+    target_c_int = "i32" => {
+        // When c_int/c_uint are i32/u32:
         //
         // - i8 and i16 are implicitly promoted to c_int in C, and cannot implement `VaArgSafe`.
         // - u8 and u16 are implicitly promoted to c_uint in C, and cannot implement `VaArgSafe`.
@@ -467,6 +467,23 @@ cfg_select! {
         unsafe impl VaArgSafe for f128 {}
     }
     _ => { /* unsupported */ }
+}
+
+cfg_select! {
+    any(target_os = "android", target_env = "ohos", target_env = "msvc", target_os = "uefi") => {
+        /* x87_f80 is not used as long double */
+    }
+    target_arch = "x86" => {
+        #[unstable_feature_bound(x87_f80)]
+        #[unstable(feature = "x87_f80", issue = "163982")]
+        unsafe impl VaArgSafe for crate::arch::x86::x87_f80 {}
+    }
+    target_arch = "x86_64" => {
+        #[unstable_feature_bound(x87_f80)]
+        #[unstable(feature = "x87_f80", issue = "163982")]
+        unsafe impl VaArgSafe for crate::arch::x86_64::x87_f80 {}
+    }
+    _ => { /* x87_f80 is not defined */ }
 }
 
 cfg_select! {

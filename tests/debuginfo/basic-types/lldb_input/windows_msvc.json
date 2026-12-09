@@ -1,8 +1,8 @@
 {
  "bless_metadata": {
   "python_version": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
-  "debugger_version": "lldb version 22.1.2 (https://github.com/llvm/llvm-project revision 1ab49a973e210e97d61e5db6557180dcb92c3e98)\n  clang revision 1ab49a973e210e97d61e5db6557180dcb92c3e98\n  llvm revision 1ab49a973e210e97d61e5db6557180dcb92c3e98",
-  "feature_flags": "LLDBFeature.StaticFields|TypeRecognizers|Float128"
+  "debugger_version": "lldb version 23.1.4 (https://github.com/llvm/llvm-project revision 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)\n  clang revision 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5\n  llvm revision 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5",
+  "feature_flags": "LLDBFeature.StaticFields|TypeRecognizers|Float128|GetParent|ProviderDecorator"
  },
  "breakpoints": [
   {
@@ -77,6 +77,35 @@
     "type": "double",
     "pretty_print": "3.5",
     "value": 3.5
+   },
+   "array_u8": {
+    "type": "unsigned char[5]",
+    "pretty_print": "[0,1,2,3,4]",
+    "summary": "${var[]}",
+    "children": {
+     "type": "unsigned char",
+     "vals": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ]
+    }
+   },
+   "array_i8": {
+    "type": "signed char[4]",
+    "pretty_print": "[-1,-2,-3,-4]",
+    "summary": "${var[]}",
+    "children": {
+     "type": "signed char",
+     "vals": [
+      -1,
+      -2,
+      -3,
+      -4
+     ]
+    }
    }
   }
  ],
@@ -86,10 +115,18 @@
    "type_class": 4,
    "basic_type": 3
   },
+  "signed char[4]": {
+   "size": 4,
+   "type_class": 1
+  },
   "unsigned char": {
    "size": 1,
    "type_class": 4,
    "basic_type": 4
+  },
+  "unsigned char[5]": {
+   "size": 5,
+   "type_class": 1
   }
  }
 }

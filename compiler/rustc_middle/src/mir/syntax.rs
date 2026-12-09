@@ -486,7 +486,8 @@ pub enum NonDivergingIntrinsic<'tcx> {
 
 /// Describes whether this operand use performs a retag.
 #[derive(Copy, Clone, TyEncodable, TyDecodable, Debug, PartialEq, Eq, StableHash)]
-#[rustc_pass_by_value]
+#[cfg_attr(bootstrap, rustc_pass_by_value)]
+#[cfg_attr(not(bootstrap), lint::pass_by_value)]
 pub enum WithRetag {
     Yes,
     No,
@@ -1171,6 +1172,15 @@ pub struct Place<'tcx> {
     pub projection: &'tcx List<PlaceElem<'tcx>>,
 }
 
+/// Type constructor for [`ProjectionElem::Wrap`] to wrap a place with.
+/// Currently, only `MaybeDangling` is supported.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(TyEncodable, TyDecodable, StableHash, TypeFoldable, TypeVisitable)]
+pub enum PlaceWrapperTy {
+    /// `T` → `MaybeDangling<T>`
+    MaybeDangling,
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[derive(TyEncodable, TyDecodable, StableHash, TypeFoldable, TypeVisitable)]
 pub enum ProjectionElem<V, T> {
@@ -1280,6 +1290,10 @@ pub enum ProjectionElem<V, T> {
     ///
     /// [PR]: https://github.com/rust-lang/rust/pull/159103
     PhantomDeref,
+
+    /// Wraps the type of the place with the specified wrapper.
+    /// Currently disallowed in analysis MIR, though this may be relaxed in the future.
+    Wrap(PlaceWrapperTy),
 }
 
 /// Alias for projections as they appear in places, where the base is a place

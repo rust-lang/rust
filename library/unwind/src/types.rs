@@ -27,6 +27,7 @@ pub const unwinder_private_data_size: usize = cfg_select! {
     all(target_arch = "arm", target_vendor = "apple") => 5,
     all(target_arch = "aarch64", target_pointer_width = "64", not(target_os = "windows")) => 2,
     all(target_arch = "aarch64", target_pointer_width = "64", target_os = "windows") => 6,
+    all(target_arch = "arm64ec", target_pointer_width = "64", target_os = "windows") => 6,
     all(target_arch = "aarch64", target_pointer_width = "32") => 5,
     target_arch = "m68k" => 2,
     any(target_arch = "mips", target_arch = "mips32r6") => 2,
@@ -55,7 +56,7 @@ pub struct _Unwind_Exception {
 }
 
 // Check the size of _Unwind_Exception against the source of truth when using the unwinding crate.
-#[cfg(target_os = "xous")]
+#[cfg(any(target_os = "xous", target_os = "qtee"))]
 const _: () = {
     assert!(size_of::<unwinding::abi::UnwindException>() == size_of::<_Unwind_Exception>());
 };

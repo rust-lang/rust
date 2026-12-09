@@ -143,14 +143,16 @@ impl<'tcx> InferCtxt<'tcx> {
             TraitErrors::NoErrors => Certainty::Proven,
         };
 
-        let region_obligations = self.take_registered_region_obligations();
+        let type_outlives_constraints = self.take_registered_type_outlives_constraints();
         let region_assumptions = self.take_registered_region_assumptions();
-        debug!(?region_obligations);
+        debug!(?type_outlives_constraints);
+        let solver_constraints = self.take_solver_region_constraints();
         let region_constraints = self.with_region_constraints(|region_constraints| {
             make_query_region_constraints(
-                region_obligations,
+                type_outlives_constraints,
                 region_constraints,
                 region_assumptions,
+                solver_constraints,
             )
         });
         debug!(?region_constraints);
@@ -195,9 +197,9 @@ impl<'tcx> InferCtxt<'tcx> {
         let InferOk { value: result_args, obligations } =
             self.query_response_instantiation(cause, param_env, original_values, query_response)?;
 
-        for QueryRegionConstraint { constraint, visible_for_leak_check: vis, .. } in
-            &query_response.value.region_constraints.constraints
-        {
+        let QueryRegionConstraints { constraints, assumptions, solver_constraints } =
+            &query_response.value.region_constraints;
+        for QueryRegionConstraint { constraint, visible_for_leak_check: vis, .. } in constraints {
             let constraint = instantiate_value(self.tcx, &result_args, *constraint);
             match constraint {
                 ty::RegionConstraint::Outlives(clause) => {
@@ -209,9 +211,19 @@ impl<'tcx> InferCtxt<'tcx> {
             }
         }
 
-        for assumption in &query_response.value.region_constraints.assumptions {
+        for assumption in assumptions {
             let assumption = instantiate_value(self.tcx, &result_args, *assumption);
             self.register_region_assumption(assumption);
+        }
+
+        if let Some(solver_constraints) = solver_constraints {
+            let constraint =
+                instantiate_value(self.tcx, &result_args, (**solver_constraints).clone());
+            // FIXME(-Zassumptions-on-binders): `VisibleForLeakCheck::No` diverges from old behaviour.
+            self.register_solver_region_constraint(
+                constraint.with_spans(cause.span),
+                ty::VisibleForLeakCheck::No,
+            );
         }
 
         let user_result: R =
@@ -262,7 +274,7 @@ impl<'tcx> InferCtxt<'tcx> {
         original_values: &OriginalQueryValues<'tcx>,
         query_response: &Canonical<'tcx, QueryResponse<'tcx, R>>,
         output_query_region_constraints: &mut QueryRegionConstraints<'tcx>,
-    ) -> InferResult<'tcx, R>
+    ) -> InferResult<'tcx, (R, Certainty)>
     where
         R: Debug + TypeFoldable<TyCtxt<'tcx>>,
     {
@@ -304,16 +316,14 @@ impl<'tcx> InferCtxt<'tcx> {
 
                 (GenericArgKind::Type(v1), GenericArgKind::Type(v2)) => {
                     obligations.extend(
-                        self.at(&cause, param_env)
-                            .eq(DefineOpaqueTypes::Yes, v1, v2)?
+                        self.eq_raw(&cause, param_env, DefineOpaqueTypes::Yes, v1, v2)?
                             .into_obligations(),
                     );
                 }
 
                 (GenericArgKind::Const(v1), GenericArgKind::Const(v2)) => {
                     obligations.extend(
-                        self.at(&cause, param_env)
-                            .eq(DefineOpaqueTypes::Yes, v1, v2)?
+                        self.eq_raw(&cause, param_env, DefineOpaqueTypes::Yes, v1, v2)?
                             .into_obligations(),
                     );
                 }
@@ -324,32 +334,41 @@ impl<'tcx> InferCtxt<'tcx> {
             }
         }
 
-        // ...also include the other query region constraints from the query.
-        output_query_region_constraints.constraints.extend(
-            query_response.value.region_constraints.constraints.iter().filter_map(|&r_c| {
-                let r_c = instantiate_value(self.tcx, &result_args, r_c);
+        let QueryResponse {
+            var_values: _,
+            ref region_constraints,
+            certainty,
+            opaque_types: _,
+            ref value,
+        } = query_response.value;
 
-                // Screen out `'a: 'a` or `'a == 'a` cases.
-                if r_c.constraint.is_trivial() { None } else { Some(r_c) }
-            }),
-        );
+        let QueryRegionConstraints { constraints, assumptions, solver_constraints } =
+            region_constraints;
+
+        // ...also include the other query region constraints from the query.
+        output_query_region_constraints.constraints.extend(constraints.iter().filter_map(|&r_c| {
+            let r_c = instantiate_value(self.tcx, &result_args, r_c);
+
+            // Screen out `'a: 'a` or `'a == 'a` cases.
+            if r_c.constraint.is_trivial() { None } else { Some(r_c) }
+        }));
 
         // FIXME(higher_ranked_auto): Optimize this to instantiate all assumptions
         // at once, rather than calling `instantiate_value` repeatedly which may
         // create more universes.
-        output_query_region_constraints.assumptions.extend(
-            query_response
-                .value
-                .region_constraints
-                .assumptions
-                .iter()
-                .map(|&r_c| instantiate_value(self.tcx, &result_args, r_c)),
-        );
+        output_query_region_constraints
+            .assumptions
+            .extend(assumptions.iter().map(|&r_c| instantiate_value(self.tcx, &result_args, r_c)));
 
-        let user_result: R =
-            query_response.instantiate_projected(self.tcx, &result_args, |q_r| q_r.value.clone());
+        if let Some(solver_constraints) = solver_constraints {
+            let constraint =
+                instantiate_value(self.tcx, &result_args, (**solver_constraints).clone());
+            output_query_region_constraints.add_solver_constraints(constraint);
+        }
 
-        Ok(InferOk { value: user_result, obligations })
+        let user_result: R = instantiate_value(self.tcx, &result_args, value.clone());
+
+        Ok(InferOk { value: (user_result, certainty), obligations })
     }
 
     /// Given the original values and the (canonicalized) result from
@@ -526,13 +545,14 @@ impl<'tcx> InferCtxt<'tcx> {
             // variable that got constrained to the opaque type itself. In that case we want to equate
             // the generic args of the opaque with the generic params of its hidden type version.
             obligations.extend(
-                self.at(cause, param_env)
-                    .eq(
-                        DefineOpaqueTypes::Yes,
-                        Ty::new_opaque(self.tcx, ty::IsRigid::No, a.def_id.to_def_id(), a.args),
-                        b,
-                    )?
-                    .obligations,
+                self.eq_raw(
+                    cause,
+                    param_env,
+                    DefineOpaqueTypes::Yes,
+                    Ty::new_opaque(self.tcx, ty::IsRigid::No, a.def_id.to_def_id(), a.args),
+                    b,
+                )?
+                .obligations,
             );
         }
 
@@ -585,8 +605,7 @@ impl<'tcx> InferCtxt<'tcx> {
             match (value1.kind(), value2.kind()) {
                 (GenericArgKind::Type(v1), GenericArgKind::Type(v2)) => {
                     obligations.extend(
-                        self.at(cause, param_env)
-                            .eq(DefineOpaqueTypes::Yes, v1, v2)?
+                        self.eq_raw(cause, param_env, DefineOpaqueTypes::Yes, v1, v2)?
                             .into_obligations(),
                     );
                 }
@@ -604,7 +623,7 @@ impl<'tcx> InferCtxt<'tcx> {
                     );
                 }
                 (GenericArgKind::Const(v1), GenericArgKind::Const(v2)) => {
-                    let ok = self.at(cause, param_env).eq(DefineOpaqueTypes::Yes, v1, v2)?;
+                    let ok = self.eq_raw(cause, param_env, DefineOpaqueTypes::Yes, v1, v2)?;
                     obligations.extend(ok.into_obligations());
                 }
                 _ => {
@@ -616,12 +635,13 @@ impl<'tcx> InferCtxt<'tcx> {
     }
 }
 
-/// Given the region obligations and constraints scraped from the infcx,
+/// Given the type outlives constraints and region constraints scraped from the infcx,
 /// creates query region constraints.
 pub fn make_query_region_constraints<'tcx>(
-    outlives_obligations: Vec<TypeOutlivesConstraint<'tcx>>,
+    type_outlives_constraints: Vec<TypeOutlivesConstraint<'tcx>>,
     region_constraints: &RegionConstraintData<'tcx>,
     assumptions: Vec<ty::ArgOutlivesClause<'tcx>>,
+    solver_constraints: Option<Box<ty::region_constraint::RegionConstraint<TyCtxt<'tcx>>>>,
 ) -> QueryRegionConstraints<'tcx> {
     let RegionConstraintData { constraints, verifys } = region_constraints;
 
@@ -654,7 +674,7 @@ pub fn make_query_region_constraints<'tcx>(
                 }
             }
         })
-        .chain(outlives_obligations.into_iter().map(
+        .chain(type_outlives_constraints.into_iter().map(
             |TypeOutlivesConstraint { sub_region, sup_type, origin }| {
                 QueryRegionConstraint {
                     constraint: ty::OutlivesClause(sup_type.into(), sub_region).into(),
@@ -666,5 +686,6 @@ pub fn make_query_region_constraints<'tcx>(
         ))
         .collect();
 
-    QueryRegionConstraints { constraints, assumptions }
+    debug_assert!(solver_constraints.as_ref().is_none_or(|c| !c.is_true()));
+    QueryRegionConstraints { constraints, assumptions, solver_constraints }
 }

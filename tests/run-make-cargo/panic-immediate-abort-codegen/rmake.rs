@@ -5,10 +5,12 @@
 
 #![deny(warnings)]
 
-use run_make_support::{cargo, llvm_filecheck, path, recursive_find_files, target};
+use run_make_support::{cargo, is_windows, llvm_filecheck, path, recursive_find_files, target};
 
 fn main() {
     let target_dir = path("target");
+
+    let check_prefix = if is_windows() { "is-windows" } else { "not-windows" };
 
     cargo()
         .args(&[
@@ -23,6 +25,7 @@ fn main() {
         ])
         .env("RUSTFLAGS", "-Zunstable-options -Cpanic=immediate-abort")
         .env("CARGO_TARGET_DIR", &target_dir)
+        .env("CARGO_BUILD_BUILD_DIR", &target_dir)
         .env("RUSTC_BOOTSTRAP", "1")
         // Visual Studio 2022 requires that the LIB env var be set so it can
         // find the Windows SDK.
@@ -38,5 +41,10 @@ fn main() {
     assert_eq!(ir_files.len(), 1, "expected exactly one .ll file: {ir_files:?}");
     let ir_file = ir_files.pop().unwrap();
 
-    llvm_filecheck().patterns("lib.rs").input_file(ir_file).run();
+    llvm_filecheck()
+        .patterns("lib.rs")
+        .check_prefix("CHECK")
+        .check_prefix(check_prefix)
+        .input_file(ir_file)
+        .run();
 }

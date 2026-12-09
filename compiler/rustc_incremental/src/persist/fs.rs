@@ -20,7 +20,7 @@
 //!    that is, a session directory from a previous compilation session that
 //!    has been marked as valid and consistent. A session directory is
 //!    considered finalized if the "-working" suffix in the directory name has
-//!    been replaced by the SVH of the crate.
+//!    been replaced by "-final".
 //! 3. Once the compiler has found a valid, finalized session directory, it will
 //!    obtain a shared lock on the directory. If this succeeds, it will have
 //!    read-only access to the old session directory without having to worry
@@ -34,7 +34,7 @@
 //!    that are consistent with the state of the source code it was compiled
 //!    from, with no need to change them ever again. At this point, the compiler
 //!    finalizes and "publishes" its private session directory by renaming it
-//!    from "s-{timestamp}-{random}-working" to "s-{timestamp}-{SVH}".
+//!    from "s-{timestamp}-{random}-working" to "s-{timestamp}-{random}-final".
 //! 6. At this point the "old" session directory that we copied our data from
 //!    at the beginning of the session has become obsolete because we have just
 //!    published a more current version. Thus the compiler will delete it.
@@ -103,15 +103,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rand::{RngCore, rng};
 use rustc_data_structures::base_n::{BaseNString, CASE_INSENSITIVE, ToBaseN};
 use rustc_data_structures::fx::FxIndexSet;
-use rustc_data_structures::svh::Svh;
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_data_structures::{base_n, flock};
 use rustc_fs_util::try_canonicalize;
-use rustc_middle::dep_graph::WorkProduct;
-use rustc_session::config::OutputType;
-use rustc_session::{IncrCompSession, Session, StableCrateId};
+use rustc_middle::dep_graph::{IncrCompSession, WorkProduct};
+use rustc_session::output::OutputType;
+use rustc_session::{Session, StableCrateId};
 use rustc_span::{Symbol, bug};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::diagnostics;
 
@@ -218,10 +217,11 @@ pub fn in_incr_comp_dir_sess(incr_comp_session: &IncrCompSession, file_name: &st
 /// The garbage collection will take care of it.
 ///
 /// [`rustc_interface::queries::dep_graph`]: ../../rustc_interface/struct.Queries.html#structfield.dep_graph
-pub(crate) fn prepare_session_directory(
+pub fn prepare_session_directory(
     sess: &Session,
     crate_name: Symbol,
     stable_crate_id: StableCrateId,
+    suffix: &'static str,
 ) -> IncrCompSession {
     assert!(sess.opts.incremental.is_some());
 
@@ -229,8 +229,8 @@ pub(crate) fn prepare_session_directory(
 
     debug!("prepare_session_directory");
 
-    // {incr-comp-dir}/{crate-name-and-disambiguator}
-    let crate_dir = crate_path(sess, crate_name, stable_crate_id);
+    // {incr-comp-dir}/{crate-name}-{disambiguator}-{suffix}
+    let crate_dir = crate_path(sess, crate_name, stable_crate_id, suffix);
     debug!("crate-dir: {}", crate_dir.display());
     create_dir(sess, &crate_dir, "crate");
 
@@ -247,7 +247,7 @@ pub(crate) fn prepare_session_directory(
 
     // Generate a session directory of the form:
     //
-    // {incr-comp-dir}/{crate-name-and-disambiguator}/s-{timestamp}-{random}-working
+    // {incr-comp-dir}/{crate-name}-{disambiguator}-{suffix}/s-{timestamp}-{random}-{suffix}-working
     let new_session_dir = generate_session_dir_path(&crate_dir);
     debug!("session-dir: {}", new_session_dir.display());
 
@@ -268,25 +268,29 @@ pub(crate) fn prepare_session_directory(
         None
     };
 
-    IncrCompSession::new(old_session_directory, new_session_directory)
+    let incr_comp_session = IncrCompSession::new(old_session_directory, new_session_directory);
+
+    sess.time("incr_comp_garbage_collect_session_directories", || {
+        if let Err(e) = garbage_collect_session_directories(sess, &incr_comp_session) {
+            warn!(
+                "Error while trying to garbage collect incremental compilation \
+                cache directory: {e}",
+            );
+        }
+    });
+
+    incr_comp_session
 }
 
 /// This function finalizes and thus 'publishes' the session directory by
-/// renaming it to `s-{timestamp}-{svh}` and releasing the file lock.
+/// renaming it to `s-{timestamp}-{random-number}-final` and releasing the file lock.
 /// This must not be called if there have been any compilation errors.
-pub fn finalize_session_directory(
-    sess: &Session,
-    incr_comp_session: Option<IncrCompSession>,
-    svh: Option<Svh>,
-) {
+pub fn finalize_session_directory(sess: &Session, mut incr_comp_session: IncrCompSession) {
     assert!(sess.dcx().has_errors_or_delayed_bugs().is_none());
 
-    if sess.opts.incremental.is_none() {
-        return;
-    }
-    let mut incr_comp_session = incr_comp_session.unwrap();
-    // The svh is always produced when incr. comp. is enabled.
-    let svh = svh.unwrap();
+    sess.time("serialize_work_products", || {
+        crate::persist::save::save_work_product_index(sess, &incr_comp_session)
+    });
 
     let _timer = sess.timer("incr_comp_finalize_session_directory");
 
@@ -301,14 +305,14 @@ pub fn finalize_session_directory(
         .expect("malformed session dir name: contains non-Unicode characters")
         .to_string();
 
-    // Keep the 's-{timestamp}-{random-number}' prefix, but replace "working" with the SVH of the crate
+    // Keep the 's-{timestamp}-{random-number}' prefix, but replace "working" with "final"
     sub_dir_name.truncate(sub_dir_name.len() - "working".len());
     // Double-check that we kept this: "s-{timestamp}-{random-number}-"
     assert!(sub_dir_name.ends_with('-'), "{:?}", sub_dir_name);
     assert!(sub_dir_name.as_bytes().iter().filter(|b| **b == b'-').count() == 3);
 
-    // Append the SVH
-    sub_dir_name.push_str(&svh.as_u128().to_base_fixed_len(CASE_INSENSITIVE));
+    // Append the finalized marker
+    sub_dir_name.push_str("final");
 
     // Create the full path
     let new_path = incr_comp_session_dir.parent().unwrap().join(&*sub_dir_name);
@@ -539,11 +543,16 @@ fn string_to_timestamp(s: &str) -> Result<SystemTime, &'static str> {
     Ok(UNIX_EPOCH + duration)
 }
 
-fn crate_path(sess: &Session, crate_name: Symbol, stable_crate_id: StableCrateId) -> PathBuf {
+fn crate_path(
+    sess: &Session,
+    crate_name: Symbol,
+    stable_crate_id: StableCrateId,
+    suffix: &str,
+) -> PathBuf {
     let incr_dir = sess.opts.incremental.as_ref().unwrap().clone();
 
-    let crate_name =
-        format!("{crate_name}-{}", stable_crate_id.as_u64().to_base_fixed_len(CASE_INSENSITIVE));
+    let crate_id = stable_crate_id.as_u64().to_base_fixed_len(CASE_INSENSITIVE);
+    let crate_name = format!("{crate_name}-{crate_id}-{suffix}");
     incr_dir.join(crate_name)
 }
 
@@ -552,7 +561,7 @@ fn is_old_enough_to_be_collected(timestamp: SystemTime) -> bool {
 }
 
 /// Runs garbage collection for the current session.
-pub(crate) fn garbage_collect_session_directories(
+fn garbage_collect_session_directories(
     sess: &Session,
     incr_comp_session: &IncrCompSession,
 ) -> io::Result<()> {

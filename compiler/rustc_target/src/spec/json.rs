@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
-use rustc_abi::{Align, AlignFromBytesError};
+use rustc_abi::{Align, AlignFromBytesError, Integer, Size};
 
 use super::crt_objects::CrtObjects;
 use super::{
@@ -12,7 +12,7 @@ use super::{
     TargetKind, TargetOptions, TargetWarnings, TlsModel,
 };
 use crate::json::{Json, ToJson};
-use crate::spec::{AbiMap, LlvmAbi};
+use crate::spec::{AbiMap, LlvmAbi, StdSupport};
 
 impl Target {
     /// Loads a target descriptor from a JSON object.
@@ -28,7 +28,7 @@ impl Target {
             pointer_width: json.target_pointer_width,
             data_layout: json.data_layout,
             arch: json.arch,
-            options: Default::default(),
+            options: TargetOptions { .. },
         };
 
         // FIXME: This doesn't properly validate anything and just ignores the data if it's invalid.
@@ -39,6 +39,8 @@ impl Target {
             base.metadata.tier = metadata.tier.filter(|tier| (1..=3).contains(tier));
             base.metadata.host_tools = metadata.host_tools;
             base.metadata.std = metadata.std;
+            base.metadata.standard_library_support =
+                metadata.standard_library_support.unwrap_or_default();
         }
 
         let alignment_error = |field_name: &str, error: AlignFromBytesError| -> String {
@@ -65,8 +67,11 @@ impl Target {
         }
 
         forward!(frame_pointer);
-        forward!(c_int_width);
-        forward_opt!(c_enum_min_bits); // if None, matches c_int_width
+        if let Some(c_int_width) = json.c_int_width {
+            base.c_int = Integer::from_size(Size::from_bits(c_int_width))
+                .map_err(|e| format!("invalid value for target-c-int-width: {e}"))?;
+        }
+        forward_opt!(c_enum_min_bits); // if None, matches c_int
         forward!(os);
         forward!(env);
         if let Some(abi) = json.abi {
@@ -245,7 +250,7 @@ impl Target {
 impl ToJson for Target {
     fn to_json(&self) -> Json {
         let mut d = serde_json::Map::new();
-        let default: TargetOptions = Default::default();
+        let default = TargetOptions { .. };
         let mut target = self.clone();
         target.update_to_cli();
 
@@ -299,7 +304,9 @@ impl ToJson for Target {
         target_val!(data_layout);
 
         target_option_val!(endian, "target-endian");
-        target_option_val!(c_int_width, "target-c-int-width");
+        if default.c_int != target.c_int {
+            d.insert("target-c-int-width".into(), target.c_int.size().bits().to_json());
+        }
         target_option_val!(os);
         target_option_val!(env);
         target_option_val!(cfg_abi, "abi");
@@ -487,6 +494,7 @@ struct TargetSpecJsonMetadata {
     tier: Option<u64>,
     host_tools: Option<bool>,
     std: Option<bool>,
+    standard_library_support: Option<StdSupport>,
 }
 
 #[derive(serde_derive::Deserialize, schemars::JsonSchema)]

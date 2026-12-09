@@ -29,6 +29,7 @@ use rustc_lint::{BufferedEarlyLint, EarlyCheckNode, LintStore, unerased_lint_sto
 use rustc_metadata::EncodedMetadata;
 use rustc_metadata::creader::CStore;
 use rustc_middle::arena::Arena;
+use rustc_middle::dep_graph::IncrCompSession;
 use rustc_middle::middle::resolve::{ResolverAstLowering, ResolverGlobalCtxt};
 use rustc_middle::ty::{self, RegisteredTools, TyCtxt};
 use rustc_middle::util::Providers;
@@ -36,13 +37,14 @@ use rustc_parse::lexer::StripTokens;
 use rustc_parse::{new_parser_from_file, new_parser_from_source_str, unwrap_or_emit_fatal};
 use rustc_passes::{abi_test, input_stats, layout_test};
 use rustc_resolve::{Resolver, ResolverOutputs};
-use rustc_session::config::{Input, Offload, OutFileName, OutputFilenames, OutputType};
+use rustc_session::Session;
+use rustc_session::config::{Input, Offload, OutFileName, OutputFilenames};
 use rustc_session::diagnostics::feature_err;
-use rustc_session::output::{filename_for_input, invalid_output_for_target};
+use rustc_session::output::{OutputType, filename_for_input, invalid_output_for_target};
 use rustc_session::search_paths::PathKind;
-use rustc_session::{IncrCompSession, Session};
 use rustc_span::{
-    DUMMY_SP, ErrorGuaranteed, ExpnKind, SourceFileHash, SourceFileHashAlgorithm, Span, Symbol, sym,
+    DUMMY_SP, ErrorGuaranteed, ExpnKind, FileName, SourceFileHash, SourceFileHashAlgorithm, Span,
+    Symbol, sym,
 };
 use rustc_structures::CrateType;
 use rustc_trait_selection::{solve, traits};
@@ -77,9 +79,14 @@ pub fn parse<'a>(sess: &'a Session) -> ast::Crate {
             guar.raise_fatal();
         });
 
+    let crate_root = match sess.io.input.file_name(sess) {
+        FileName::Real(path) | FileName::DocTest(path, _) => Some(path),
+        _ => None,
+    };
     rustc_builtin_macros::cmdline_attrs::inject(
         &mut krate,
         &sess.psess,
+        crate_root,
         &sess.opts.unstable_opts.crate_attr,
     );
 
@@ -909,6 +916,13 @@ pub fn finish_and_emit_metadata<'tcx>(tcx: TyCtxt<'tcx>) -> EncodedMetadata {
         tcx.ensure_ok().trigger_delayed_bug(def_id);
     }
 
+    // Don't encode metadata or do code generation if there were any errors.
+    // Likewise if there were any delayed bugs, because both will likely cause
+    // more ICEs, obscuring the original problem.
+    if let Some(guar) = tcx.sess.dcx().has_errors_or_delayed_bugs() {
+        guar.raise_fatal();
+    }
+
     let metadata = match rustc_metadata::fs::encode_and_write_metadata(tcx) {
         Ok(metadata) => metadata,
         Err(guar) => guar.raise_fatal(),
@@ -919,7 +933,7 @@ pub fn finish_and_emit_metadata<'tcx>(tcx: TyCtxt<'tcx>) -> EncodedMetadata {
 
 pub static DEFAULT_QUERY_PROVIDERS: LazyLock<Providers> = LazyLock::new(|| {
     let providers = &mut Providers::default();
-    providers.queries.analysis = analysis;
+    providers.queries.required_analysis = run_required_analyses;
     providers.queries.resolver_for_lowering_raw = resolver_for_lowering_raw;
     providers.queries.stripped_cfg_items = |tcx, _| &tcx.resolutions(()).stripped_cfg_items[..];
     providers.queries.get_lang_items = |tcx, ()| &tcx.resolutions(()).lang_items;
@@ -1001,8 +1015,9 @@ pub fn create_and_enter_global_ctxt<T, F: for<'tcx> FnOnce(TyCtxt<'tcx>) -> T>(
     // incr. comp. yet.
     dep_graph.assert_ignored();
 
-    let query_result_on_disk_cache =
-        rustc_incremental::load_query_result_cache(sess, incr_comp_session.as_ref());
+    let query_result_on_disk_cache = incr_comp_session.as_ref().map(|incr_comp_session| {
+        rustc_incremental::load_query_result_cache(sess, incr_comp_session)
+    });
 
     let codegen_backend = &compiler.codegen_backend;
     let mut providers = *DEFAULT_QUERY_PROVIDERS;
@@ -1125,7 +1140,7 @@ pub fn emit_delayed_lints(tcx: TyCtxt<'_>) {
 
 /// Runs all analyses that we guarantee to run, even if errors were reported in earlier analyses.
 /// This function never fails.
-fn run_required_analyses(tcx: TyCtxt<'_>) {
+fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
     if tcx.sess.opts.unstable_opts.input_stats {
         rustc_passes::input_stats::print_hir_stats(tcx);
     }
@@ -1183,13 +1198,16 @@ fn run_required_analyses(tcx: TyCtxt<'_>) {
 
     sess.time("MIR_checking", || {
         tcx.par_hir_body_owners(|def_id| {
+            if tcx.is_intrinsic_that_must_be_overridden(def_id) {
+                return; // there is no MIR body that we can check
+            }
             let not_typeck_child = !tcx.is_typeck_child(def_id.to_def_id());
             if not_typeck_child {
                 // Child unsafety and borrowck happens together with the parent
                 tcx.ensure_ok().check_unsafety(def_id);
             }
             if tcx.is_trivial_const(def_id) {
-                return;
+                return; // we will never look at the MIR for trivial consts, so avoid building it
             }
             if not_typeck_child {
                 tcx.ensure_ok().mir_borrowck(def_id);
@@ -1227,8 +1245,8 @@ fn run_required_analyses(tcx: TyCtxt<'_>) {
 
 /// Runs the type-checking, region checking and other miscellaneous analysis
 /// passes on the crate.
-fn analysis(tcx: TyCtxt<'_>, (): ()) {
-    run_required_analyses(tcx);
+pub fn full_analysis(tcx: TyCtxt<'_>) {
+    tcx.ensure_ok().required_analysis(());
 
     let sess = tcx.sess;
 
@@ -1303,7 +1321,9 @@ fn analysis(tcx: TyCtxt<'_>, (): ()) {
     if tcx.sess.opts.unstable_opts.validate_mir {
         sess.time("ensuring_final_MIR_is_computable", || {
             tcx.par_hir_body_owners(|def_id| {
-                if !tcx.is_trivial_const(def_id) {
+                if !tcx.is_trivial_const(def_id)
+                    && !tcx.is_intrinsic_that_must_be_overridden(def_id)
+                {
                     tcx.instance_mir(ty::InstanceKind::Item(def_id.into()));
                 }
             });
@@ -1326,25 +1346,40 @@ pub(crate) fn start_codegen<'tcx>(
 
     info!("Pre-codegen\n{:?}", tcx.debug_stats());
 
-    let is_host_metadata = tcx
+    // This is placeholder logic waiting for UI improvements. We emit the host metadata if:
+    // - This is a host metadata only build triggered with a path (`-Zoffload=HostMetadata=<path>`)
+    // - Or to the default path if `-Zoffload=Host` is passed during a build
+    // We also avoid running the codegen backend if this is a host metadata only run.
+    let offload_host_metadata = tcx
         .sess
         .opts
         .unstable_opts
         .offload
         .iter()
-        .any(|o| matches!(o, rustc_session::config::Offload::HostMetadata(_)));
+        .find_map(|o| if let Offload::HostMetadata(path) = o { Some(path) } else { None });
+
+    let run_codegen_backend = !tcx.sess.opts.unstable_opts.no_codegen
+        && tcx.sess.opts.output_types.should_codegen()
+        && offload_host_metadata.is_none();
+
+    let is_offload_host = tcx.sess.opts.unstable_opts.offload.contains(&Offload::Host);
+
+    let offload_path = if let Some(path) = offload_host_metadata {
+        Some(PathBuf::from(path))
+    } else if is_offload_host && run_codegen_backend {
+        Some(tcx.output_filenames(()).with_extension("roffload"))
+    } else {
+        None
+    };
 
     let codegen = tcx.sess.time("codegen_crate", || {
-        if tcx.sess.opts.unstable_opts.no_codegen
-            || !tcx.sess.opts.output_types.should_codegen()
-            || is_host_metadata
-        {
+        if let Some(path) = offload_path {
+            let partitions = tcx.collect_and_partition_mono_items(());
+            rustc_monomorphize::pick_kernels_and_write_manifest(tcx, partitions, &path);
+        }
+
+        if !run_codegen_backend {
             tcx.sess.dcx().abort_if_errors();
-
-            if is_host_metadata {
-                rustc_monomorphize::write_host_metadata_offload_manifest(tcx);
-            }
-
             // Linker::link will skip join_codegen in case of a `CompiledModules` Any value.
             Box::new(CompiledModules { modules: vec![], allocator_module: None })
         } else {

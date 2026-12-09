@@ -200,7 +200,7 @@ impl<'tcx> InferCtxt<'tcx> {
     /// If possible, prefer the wrapper methods on `ObligationCtxt`,
     /// `FnCtxt`, or `TypeChecker`.
     pub fn eq_raw<T>(
-        self,
+        &self,
         cause: &ObligationCause<'tcx>,
         param_env: ParamEnv<'tcx>,
         define_opaque_types: DefineOpaqueTypes,
@@ -225,7 +225,7 @@ impl<'tcx> InferCtxt<'tcx> {
     /// If possible, prefer the wrapper methods on `ObligationCtxt`,
     /// `FnCtxt`, or `TypeChecker`.
     pub fn eq_trace_raw<T>(
-        self,
+        &self,
         cause: &ObligationCause<'tcx>,
         param_env: ParamEnv<'tcx>,
         define_opaque_types: DefineOpaqueTypes,
@@ -236,13 +236,28 @@ impl<'tcx> InferCtxt<'tcx> {
     where
         T: Relate<TyCtxt<'tcx>>,
     {
-        self.at(cause, param_env).eq_trace(define_opaque_types, trace, expected, actual)
+        if self.next_trait_solver {
+            return NextSolverRelate::relate(
+                self,
+                param_env,
+                expected,
+                ty::Invariant,
+                actual,
+                cause.span,
+            )
+            .map(|goals| self.goals_to_obligations(cause, goals));
+        } else {
+            let mut op =
+                TypeRelating::new(self, trace, param_env, define_opaque_types, ty::Invariant);
+            op.relate(expected, actual)?;
+            return Ok(InferOk { value: (), obligations: op.into_obligations() });
+        }
     }
 
     /// If possible, prefer the wrapper methods on `ObligationCtxt`,
     /// `FnCtxt`, or `TypeChecker`.
     pub fn relate_raw<T>(
-        self,
+        &self,
         cause: &ObligationCause<'tcx>,
         param_env: ParamEnv<'tcx>,
         define_opaque_types: DefineOpaqueTypes,
@@ -253,7 +268,20 @@ impl<'tcx> InferCtxt<'tcx> {
     where
         T: ToTrace<'tcx>,
     {
-        self.at(cause, param_env).relate(define_opaque_types, expected, variance, actual)
+        match variance {
+            ty::Covariant => self.sub_raw(cause, param_env, define_opaque_types, expected, actual),
+            ty::Invariant => self.eq_raw(cause, param_env, define_opaque_types, expected, actual),
+            ty::Contravariant => {
+                self.sup_raw(cause, param_env, define_opaque_types, expected, actual)
+            }
+
+            // We could make this make sense but it's not readily
+            // exposed and I don't feel like dealing with it. Note
+            // that bivariance in general does a bit more than just
+            // *nothing*, it checks that the types are the same
+            // "modulo variance" basically.
+            ty::Bivariant => panic!("Bivariant given to `relate_raw()`"),
+        }
     }
 
     /// Computes the least-upper-bound, or mutual supertype, of two
@@ -265,7 +293,7 @@ impl<'tcx> InferCtxt<'tcx> {
     /// If possible, prefer the wrapper methods on `ObligationCtxt`,
     /// `FnCtxt`, or `TypeChecker`.
     pub fn lub_raw<T>(
-        self,
+        &self,
         cause: &ObligationCause<'tcx>,
         param_env: ParamEnv<'tcx>,
         expected: T,
@@ -274,7 +302,14 @@ impl<'tcx> InferCtxt<'tcx> {
     where
         T: ToTrace<'tcx>,
     {
-        self.at(cause, param_env).lub(expected, actual)
+        let mut op = LatticeOp::new(
+            self,
+            ToTrace::to_trace(cause, expected, actual),
+            param_env,
+            LatticeOpKind::Lub,
+        );
+        let value = op.relate(expected, actual)?;
+        Ok(InferOk { value, obligations: op.into_obligations() })
     }
 
     pub fn goals_to_obligations(
@@ -296,143 +331,6 @@ impl<'tcx> InferCtxt<'tcx> {
 
 pub trait ToTrace<'tcx>: Relate<TyCtxt<'tcx>> + Copy {
     fn to_trace(cause: &ObligationCause<'tcx>, a: Self, b: Self) -> TypeTrace<'tcx>;
-}
-
-impl<'a, 'tcx> At<'a, 'tcx> {
-    /// Makes `expected == actual`.
-    ///
-    /// FIXME: To be removed in favor of the [`InferCtxt::eq_raw`] method instead.
-    pub fn eq<T>(
-        self,
-        define_opaque_types: DefineOpaqueTypes,
-        expected: T,
-        actual: T,
-    ) -> InferResult<'tcx, ()>
-    where
-        T: ToTrace<'tcx>,
-    {
-        self.eq_trace(
-            define_opaque_types,
-            ToTrace::to_trace(self.cause, expected, actual),
-            expected,
-            actual,
-        )
-    }
-
-    /// Makes `expected == actual`.
-    ///
-    /// FIXME: To be removed in favor of the [`InferCtxt::eq_trace_raw`] method instead.
-    pub fn eq_trace<T>(
-        self,
-        define_opaque_types: DefineOpaqueTypes,
-        trace: TypeTrace<'tcx>,
-        expected: T,
-        actual: T,
-    ) -> InferResult<'tcx, ()>
-    where
-        T: Relate<TyCtxt<'tcx>>,
-    {
-        if self.infcx.next_trait_solver {
-            NextSolverRelate::relate(
-                self.infcx,
-                self.param_env,
-                expected,
-                ty::Invariant,
-                actual,
-                self.cause.span,
-            )
-            .map(|goals| self.goals_to_obligations(goals))
-        } else {
-            let mut op = TypeRelating::new(
-                self.infcx,
-                trace,
-                self.param_env,
-                define_opaque_types,
-                ty::Invariant,
-            );
-            op.relate(expected, actual)?;
-            Ok(InferOk { value: (), obligations: op.into_obligations() })
-        }
-    }
-
-    /// FIXME: To be removed in favor of the [`InferCtxt::relate_raw`] method instead.
-    pub fn relate<T>(
-        self,
-        define_opaque_types: DefineOpaqueTypes,
-        expected: T,
-        variance: ty::Variance,
-        actual: T,
-    ) -> InferResult<'tcx, ()>
-    where
-        T: ToTrace<'tcx>,
-    {
-        match variance {
-            ty::Covariant => self.infcx.sub_raw(
-                self.cause,
-                self.param_env,
-                define_opaque_types,
-                expected,
-                actual,
-            ),
-            ty::Invariant => self.eq(define_opaque_types, expected, actual),
-            ty::Contravariant => self.infcx.sup_raw(
-                self.cause,
-                self.param_env,
-                define_opaque_types,
-                expected,
-                actual,
-            ),
-
-            // We could make this make sense but it's not readily
-            // exposed and I don't feel like dealing with it. Note
-            // that bivariance in general does a bit more than just
-            // *nothing*, it checks that the types are the same
-            // "modulo variance" basically.
-            ty::Bivariant => panic!("Bivariant given to `relate()`"),
-        }
-    }
-
-    /// Computes the least-upper-bound, or mutual supertype, of two
-    /// values. The order of the arguments doesn't matter, but since
-    /// this can result in an error (e.g., if asked to compute LUB of
-    /// u32 and i32), it is meaningful to call one of them the
-    /// "expected type".
-    ///
-    /// FIXME: To be removed in favor of the [`InferCtxt::lub_raw`] method instead.
-    pub fn lub<T>(self, expected: T, actual: T) -> InferResult<'tcx, T>
-    where
-        T: ToTrace<'tcx>,
-    {
-        let mut op = LatticeOp::new(
-            self.infcx,
-            ToTrace::to_trace(self.cause, expected, actual),
-            self.param_env,
-            LatticeOpKind::Lub,
-        );
-        let value = op.relate(expected, actual)?;
-        Ok(InferOk { value, obligations: op.into_obligations() })
-    }
-
-    /// FIXME: To be removed in favor of the [`InferCtxt::goals_to_obligations`] method instead.
-    fn goals_to_obligations(
-        &self,
-        goals: Vec<Goal<'tcx, ty::Predicate<'tcx>>>,
-    ) -> InferOk<'tcx, ()> {
-        InferOk {
-            value: (),
-            obligations: goals
-                .into_iter()
-                .map(|goal| {
-                    Obligation::new(
-                        self.infcx.tcx,
-                        self.cause.clone(),
-                        goal.param_env,
-                        goal.predicate,
-                    )
-                })
-                .collect(),
-        }
-    }
 }
 
 impl<'tcx> ToTrace<'tcx> for Ty<'tcx> {

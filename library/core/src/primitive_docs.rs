@@ -206,7 +206,7 @@ const _: () = ();
 /// In order for `Result<T, !>` to implement `Clone`, `!` must do so as well.
 ///
 /// In general, if a trait only has methods taking a `self` parameter (or `&self`, or an argument
-/// of type `Self`, etc.), consider implementing it for !. In such cases the implementation is
+/// of type `Self`, etc.), consider implementing it for `!`. In such cases the implementation is
 /// trivial, thanks to never-to-any coercion. As an example, take the [`Debug`] trait:
 ///
 /// ```
@@ -1191,12 +1191,13 @@ const _: () = ();
 ///     zero are treated.)
 ///     See the section below for what exactly is guaranteed about the bit pattern of a NaN.
 ///
-/// When a primitive operation (addition, subtraction, multiplication, or
-/// division) is performed on this type, the result is rounded according to the
+/// When a primitive operation (addition, subtraction, multiplication,
+/// division, or square root) is performed on this type, the result is rounded according to the
 /// roundTiesToEven direction defined in IEEE 754-2008. That means:
 ///
 /// - The result is the representable value closest to the true value, if there
-///   is a unique closest representable value.
+///   is a unique closest representable value. This includes [subnormal] numbers;
+///   they are not flushed to zero.
 /// - If the true value is exactly half-way between two representable values,
 ///   the result is the one with an even least-significant binary digit.
 /// - If the true value's magnitude is ≥ `f32::MAX` + 2<sup>(`f32::MAX_EXP` −
@@ -1206,7 +1207,13 @@ const _: () = ();
 ///   both arguments were negative, then it is -0.0. Subtraction `a - b` is
 ///   regarded as a sum `a + (-b)`.
 ///
+/// Note that the IEEE status flags (such as inexact, underflow, overflow) are not supported
+/// by Rust. There is no way to read these flags from Rust code, and using inline assembly
+/// or foreign-language code to read them directly from the hardware produces unspecified results.
+///
 /// For more information on floating-point numbers, see [Wikipedia][wikipedia].
+///
+/// [subnormal]: https://en.wikipedia.org/wiki/Subnormal_number
 ///
 /// *[See also the `std::f32::consts` module](crate::f32::consts).*
 ///

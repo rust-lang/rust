@@ -38,11 +38,7 @@ mod display;
 #[doc(hidden)]
 pub use hir_def::ModuleId;
 
-use std::{
-    borrow::Borrow,
-    fmt, iter,
-    ops::{ControlFlow, Not},
-};
+use std::{borrow::Borrow, fmt, iter, ops::ControlFlow};
 
 use arrayvec::ArrayVec;
 use base_db::{
@@ -110,7 +106,7 @@ use syntax::{
     ast::{self, HasName as _, HasVisibility as _},
     format_smolstr,
 };
-use triomphe::Arc;
+use triomphe::{Arc, ThinArc};
 
 use crate::db::HirDatabase;
 
@@ -206,7 +202,7 @@ pub use {
         diagnostics::UnsafetyReason,
         display::{ClosureStyle, DisplayTarget, HirDisplay, HirDisplayError, HirWrite},
         drop::DropGlue,
-        dyn_compatibility::{DynCompatibilityViolation, MethodViolationCode},
+        dyn_compatibility::{AssocConstViolation, MethodViolation},
         impl_hir_database,
         layout::LayoutError,
         mir::{MirEvalError, MirLowerError},
@@ -1530,7 +1526,7 @@ impl Function {
                 // because it has not `CallableDefId`.
                 // FIXME: This does not account for replacing `Self`. Do we really need that?
                 let Some(trait_method) = method.trait_method(db, impl_) else {
-                    return Type::unknown();
+                    return Type::unknown(db);
                 };
                 Function::from(trait_method).ty(db)
             }
@@ -1551,7 +1547,7 @@ impl Function {
                 // because it has not `CallableDefId`.
                 // FIXME: This does not account for replacing `Self`. Do we really need that?
                 let Some(trait_method) = method.trait_method(db, impl_) else {
-                    return Type::unknown();
+                    return Type::unknown(db);
                 };
                 Function::from(trait_method).fn_ptr_type(db)
             }
@@ -2282,24 +2278,14 @@ impl Trait {
             .count()
     }
 
-    pub fn dyn_compatibility(&self, db: &dyn HirDatabase) -> Option<DynCompatibilityViolation> {
-        hir_ide::dyn_compatibility::dyn_compatibility(db, self.id)
-    }
-
-    pub fn dyn_compatibility_all_violations(
+    pub fn dyn_compatibility_violations(
         &self,
         db: &dyn HirDatabase,
-    ) -> Option<Vec<DynCompatibilityViolation>> {
-        let mut violations = vec![];
-        _ = hir_ide::dyn_compatibility::dyn_compatibility_with_callback(
-            db,
-            self.id,
-            &mut |violation| {
-                violations.push(violation);
-                ControlFlow::Continue(())
-            },
-        );
-        violations.is_empty().not().then_some(violations)
+    ) -> Vec<DynCompatibilityViolation> {
+        match hir_ide::dyn_compatibility::dyn_compatibility_violations(db, self.id) {
+            Some(violations) => DynCompatibilityViolation::multiple_from_hir(violations),
+            None => Vec::new(),
+        }
     }
 
     /// `#[rust_analyzer::completions(...)]` mode.
@@ -2322,6 +2308,44 @@ impl Trait {
 
     pub fn must_implement_one_of(self, db: &dyn HirDatabase) -> Option<&[Name]> {
         AttrFlags::must_implement_one_of(db, self.id)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum DynCompatibilityViolation {
+    ExplicitlyDynIncompatible,
+    SizedSelf,
+    SupertraitSelf,
+    SupertraitNonLifetimeBinder,
+    SupertraitConst,
+    Method(Function, MethodViolation),
+    AssocConst(Const, AssocConstViolation),
+    GenericAssocTy(TypeAlias),
+    HasNonCompatibleSuperTrait(Trait, Vec<DynCompatibilityViolation>),
+}
+
+impl DynCompatibilityViolation {
+    fn from_hir(violation: &hir_ide::dyn_compatibility::DynCompatibilityViolation) -> Self {
+        use hir_ide::dyn_compatibility::DynCompatibilityViolation::*;
+        match violation {
+            ExplicitlyDynIncompatible => Self::ExplicitlyDynIncompatible,
+            SizedSelf => Self::SizedSelf,
+            SupertraitSelf => Self::SupertraitSelf,
+            SupertraitNonLifetimeBinder => Self::SupertraitNonLifetimeBinder,
+            SupertraitConst => Self::SupertraitConst,
+            &Method(id, violation) => Self::Method(id.into(), violation),
+            &AssocConst(id, violation) => Self::AssocConst(id.into(), violation),
+            &GenericAssocTy(id) => Self::GenericAssocTy(id.into()),
+            HasNonCompatibleSuperTrait(id, violations) => {
+                Self::HasNonCompatibleSuperTrait((*id).into(), Self::multiple_from_hir(violations))
+            }
+        }
+    }
+
+    fn multiple_from_hir(
+        violations: &ThinArc<(), hir_ide::dyn_compatibility::DynCompatibilityViolation>,
+    ) -> Vec<Self> {
+        violations.slice.iter().map(Self::from_hir).collect()
     }
 }
 
@@ -4506,7 +4530,7 @@ impl<'db> Type<'db> {
     fn from_value_def(db: &'db dyn HirDatabase, def: impl Into<ValueTyDefId>) -> Self {
         let def = def.into();
         let Some(ty) = db.value_ty(def) else {
-            return Type::unknown();
+            return Type::unknown(db);
         };
         let def = match def {
             ValueTyDefId::ConstId(it) => GenericDefId::ConstId(it),
@@ -4524,8 +4548,8 @@ impl<'db> Type<'db> {
     }
 
     /// Replace any generic parameters with error types.
-    pub fn instantiate_with_errors(&self) -> Self {
-        let interner = DbInterner::conjure();
+    pub fn instantiate_with_errors(&self, db: &'db dyn HirDatabase) -> Self {
+        let interner = DbInterner::new_no_crate(db);
         let krate = self.krate(interner.db());
         let args = match self.owner {
             TypeOwnerId::GenericDefId(def) => GenericArgs::error_for_item(interner, def.into()),
@@ -4538,8 +4562,12 @@ impl<'db> Type<'db> {
     }
 
     // FIXME: Find some way with const params, maybe even lifetimes?
-    pub fn instantiate(&self, args: impl IntoIterator<Item: Borrow<Type<'db>>>) -> Type<'db> {
-        let interner = DbInterner::conjure();
+    pub fn instantiate(
+        &self,
+        db: &'db dyn HirDatabase,
+        args: impl IntoIterator<Item: Borrow<Type<'db>>>,
+    ) -> Type<'db> {
+        let interner = DbInterner::new_no_crate(db);
         let (args, owner) = match self.owner {
             TypeOwnerId::GenericDefId(def) => generic_args_from_tys(interner, def.into(), args),
             TypeOwnerId::BuiltinDeriveImplId(def) => {
@@ -4596,7 +4624,7 @@ impl<'db> Type<'db> {
         db: &'db dyn HirDatabase,
         rebase_into: &Type<'db>,
     ) -> Type<'db> {
-        self.try_rebase_into(db, rebase_into).unwrap_or_else(|| self.instantiate_with_errors())
+        self.try_rebase_into(db, rebase_into).unwrap_or_else(|| self.instantiate_with_errors(db))
     }
 
     pub fn try_rebase_into_owner(
@@ -4617,15 +4645,13 @@ impl<'db> Type<'db> {
         db: &'db dyn HirDatabase,
         new_owner: GenericDef,
     ) -> Self {
-        self.try_rebase_into_owner(db, new_owner).unwrap_or_else(|| self.instantiate_with_errors())
+        self.try_rebase_into_owner(db, new_owner)
+            .unwrap_or_else(|| self.instantiate_with_errors(db))
     }
 
-    pub fn unknown() -> Self {
-        let interner = DbInterner::conjure();
-        Type::no_params(
-            Self::builtin_type_crate(interner.db()),
-            Ty::new_error(interner, ErrorGuaranteed),
-        )
+    pub fn unknown(db: &'db dyn HirDatabase) -> Self {
+        let interner = DbInterner::new_no_crate(db);
+        Type::no_params(Self::builtin_type_crate(db), Ty::new_error(interner, ErrorGuaranteed))
     }
 
     pub fn new_slice(db: &'db dyn HirDatabase, ty: Self) -> Self {
@@ -4657,9 +4683,9 @@ impl<'db> Type<'db> {
         Type { owner, ty }
     }
 
-    pub fn new_unit() -> Self {
-        let interner = DbInterner::conjure();
-        Type::no_params(Self::builtin_type_crate(interner.db()), Ty::new_unit(interner))
+    pub fn new_unit(db: &'db dyn HirDatabase) -> Self {
+        let interner = DbInterner::new_no_crate(db);
+        Type::no_params(Self::builtin_type_crate(db), Ty::new_unit(interner))
     }
 
     pub fn is_unit(&self) -> bool {
@@ -5836,8 +5862,8 @@ pub enum CallableKind<'db> {
 }
 
 impl<'db> Callable<'db> {
-    fn erased_sig(&self) -> FnSig<'db> {
-        DbInterner::conjure().instantiate_bound_regions_with_erased(self.sig)
+    fn erased_sig(&self, db: &'db dyn HirDatabase) -> FnSig<'db> {
+        DbInterner::new_no_crate(db).instantiate_bound_regions_with_erased(self.sig)
     }
 
     pub fn kind(&self) -> CallableKind<'db> {
@@ -5880,14 +5906,14 @@ impl<'db> Callable<'db> {
             return None;
         }
         let func = self.as_function()?;
-        Some((func.self_param(db)?, self.ty.derived(self.erased_sig().inputs()[0])))
+        Some((func.self_param(db)?, self.ty.derived(self.erased_sig(db).inputs()[0])))
     }
     pub fn n_params(&self) -> usize {
         self.sig.skip_binder().inputs_and_output.inputs().len()
             - if self.is_bound_method { 1 } else { 0 }
     }
-    pub fn params(&self) -> Vec<Param<'db>> {
-        self.erased_sig()
+    pub fn params(&self, db: &'db dyn HirDatabase) -> Vec<Param<'db>> {
+        self.erased_sig(db)
             .inputs()
             .iter()
             .enumerate()
@@ -5896,8 +5922,8 @@ impl<'db> Callable<'db> {
             .map(|(idx, ty)| Param { func: self.callee.clone(), idx, ty })
             .collect()
     }
-    pub fn return_type(&self) -> Type<'db> {
-        self.ty.derived(self.erased_sig().output())
+    pub fn return_type(&self, db: &'db dyn HirDatabase) -> Type<'db> {
+        self.ty.derived(self.erased_sig(db).output())
     }
     pub fn sig(&self) -> impl Eq {
         &self.sig

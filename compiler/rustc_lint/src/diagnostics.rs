@@ -2,6 +2,7 @@
 use std::num::NonZero;
 
 use rustc_attr_ir::find_attr;
+use rustc_attr_parsing::{RenamedLintSuggestion, UnknownLintSuggestion};
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_errors::codes::*;
 use rustc_errors::formatting::DiagMessageAddArg;
@@ -12,13 +13,13 @@ use rustc_errors::{
 use rustc_hir as hir;
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::intravisit::Visitor;
+use rustc_lint_defs::LintName;
 use rustc_macros::{Diagnostic, Subdiagnostic};
 use rustc_middle::ty::inhabitedness::InhabitedPredicate;
 use rustc_middle::ty::{Clause, PolyExistentialTraitRef, Ty, TyCtxt};
 use rustc_session::Session;
 use rustc_span::edition::Edition;
 use rustc_span::{Ident, Span, Symbol, sym};
-use rustc_structures::LintName;
 
 use crate::LateContext;
 use crate::builtin::{InitError, ShorthandAssocTyCollector, TypeAliasBounds};
@@ -64,17 +65,6 @@ impl Subdiagnostic for OverruledAttributeSub {
             }
         }
     }
-}
-
-#[derive(Diagnostic)]
-#[diag("unknown tool name `{$tool_name}` found in scoped lint: `{$lint_name}`", code = E0710)]
-pub(crate) struct UnknownToolInScopedLint {
-    #[primary_span]
-    pub span: Option<Span>,
-    pub tool_name: Symbol,
-    pub lint_name: LintName,
-    #[help("add `#![register_tool({$tool_name})]` to the crate root")]
-    pub is_nightly_build: bool,
 }
 
 #[derive(Diagnostic)]
@@ -957,8 +947,9 @@ pub(crate) enum RedefiningRuntimeSymbolsDiag<'tcx> {
 
 // drop_forget_useless.rs
 #[derive(Diagnostic)]
-#[diag("calls to `std::mem::drop` with a reference instead of an owned value does nothing")]
+#[diag("calls to `{$fn_path}` with a reference instead of an owned value does nothing")]
 pub(crate) struct DropRefDiag<'a> {
+    pub fn_path: String,
     pub arg_ty: Ty<'a>,
     #[label("argument has type `{$arg_ty}`")]
     pub label: Span,
@@ -967,8 +958,9 @@ pub(crate) struct DropRefDiag<'a> {
 }
 
 #[derive(Diagnostic)]
-#[diag("calls to `std::mem::drop` with a value that implements `Copy` does nothing")]
+#[diag("calls to `{$fn_path}` with a value that implements `Copy` does nothing")]
 pub(crate) struct DropCopyDiag<'a> {
+    pub fn_path: String,
     pub arg_ty: Ty<'a>,
     #[label("argument has type `{$arg_ty}`")]
     pub label: Span,
@@ -979,11 +971,12 @@ pub(crate) struct DropCopyDiag<'a> {
 #[derive(Diagnostic)]
 #[diag(
     "calls to {$from_fn ->
-        [true] `std::ptr::drop_in_place`
+        [true] `{$fn_path}`
         *[false] `drop_in_place`
     } with a pointer to a reference instead of a pointer to an owned value does nothing"
 )]
 pub(crate) struct DropInPlaceRefDiag<'a> {
+    pub fn_path: String,
     pub from_fn: bool,
     pub arg_ty: Ty<'a>,
     #[label("argument has type `{$arg_ty}`")]
@@ -995,11 +988,12 @@ pub(crate) struct DropInPlaceRefDiag<'a> {
 #[derive(Diagnostic)]
 #[diag(
     "calls to {$from_fn ->
-        [true] `std::ptr::drop_in_place`
+        [true] `{$fn_path}`
         *[false] `drop_in_place`
     } with a pointer to a value that implements `Copy` does nothing"
 )]
 pub(crate) struct DropInPlaceCopyDiag<'a> {
+    pub fn_path: String,
     pub from_fn: bool,
     pub arg_ty: Ty<'a>,
     #[label("argument has type `{$arg_ty}`")]
@@ -1009,8 +1003,9 @@ pub(crate) struct DropInPlaceCopyDiag<'a> {
 }
 
 #[derive(Diagnostic)]
-#[diag("calls to `std::mem::forget` with a reference instead of an owned value does nothing")]
+#[diag("calls to `{$fn_path}` with a reference instead of an owned value does nothing")]
 pub(crate) struct ForgetRefDiag<'a> {
+    pub fn_path: String,
     pub arg_ty: Ty<'a>,
     #[label("argument has type `{$arg_ty}`")]
     pub label: Span,
@@ -1019,8 +1014,9 @@ pub(crate) struct ForgetRefDiag<'a> {
 }
 
 #[derive(Diagnostic)]
-#[diag("calls to `std::mem::forget` with a value that implements `Copy` does nothing")]
+#[diag("calls to `{$fn_path}` with a value that implements `Copy` does nothing")]
 pub(crate) struct ForgetCopyDiag<'a> {
+    pub fn_path: String,
     pub arg_ty: Ty<'a>,
     #[label("argument has type `{$arg_ty}`")]
     pub label: Span,
@@ -1111,7 +1107,7 @@ pub(crate) struct ConstItemInteriorMutationsDiag<'tcx> {
     pub method_name: Ident,
     pub const_name: Ident,
     pub const_ty: Ty<'tcx>,
-    #[label("`{$const_name}` is a interior mutable `const` item of type `{$const_ty}`")]
+    #[label("`{$const_name}` is an interior mutable `const` item of type `{$const_ty}`")]
     pub receiver_span: Span,
     #[subdiagnostic]
     pub sugg_static: Option<ConstItemInteriorMutationsSuggestionStatic>,
@@ -1322,7 +1318,7 @@ pub(crate) struct AttributeKindInFindAttr;
 #[derive(Diagnostic)]
 #[diag("match is not exhaustive")]
 #[help("explicitly list all variants of the enum in a `match`")]
-pub(crate) struct RustcMustMatchExhaustivelyNotExhaustive {
+pub(crate) struct LintMustMatchExhaustivelyNotExhaustive {
     #[label("required because of this attribute")]
     pub attr_span: Span,
 
@@ -1414,42 +1410,12 @@ pub(crate) struct OverruledAttributeLint<'a> {
 
 #[derive(Diagnostic)]
 #[diag("lint name `{$lint_name}` is deprecated and may not have an effect in the future")]
-pub(crate) struct DeprecatedLintName {
-    pub lint_name: LintName,
-    #[suggestion("change it to", code = "{replacement}", applicability = "machine-applicable")]
-    pub suggestion: Span,
-    pub replacement: LintName,
-}
-
-#[derive(Diagnostic)]
-#[diag("lint name `{$lint_name}` is deprecated and may not have an effect in the future")]
 #[help("change it to {$replacement}")]
 pub(crate) struct DeprecatedLintNameFromCommandLine {
     pub lint_name: LintName,
     pub replacement: LintName,
     #[subdiagnostic]
     pub requested_level: RequestedLevel,
-}
-
-#[derive(Diagnostic)]
-#[diag("lint `{$name}` has been renamed to `{$replacement}`")]
-pub(crate) struct RenamedLint {
-    pub name: LintName,
-    pub replacement: LintName,
-    #[subdiagnostic]
-    pub suggestion: RenamedLintSuggestion,
-}
-
-#[derive(Subdiagnostic)]
-pub(crate) enum RenamedLintSuggestion {
-    #[suggestion("use the new name", code = "{replacement}", applicability = "machine-applicable")]
-    WithSpan {
-        #[primary_span]
-        suggestion: Span,
-        replacement: LintName,
-    },
-    #[help("use the new name `{$replacement}`")]
-    WithoutSpan { replacement: LintName },
 }
 
 #[derive(Diagnostic)]
@@ -1464,52 +1430,12 @@ pub(crate) struct RenamedLintFromCommandLine {
 }
 
 #[derive(Diagnostic)]
-#[diag("lint `{$name}` has been removed: {$reason}")]
-pub(crate) struct RemovedLint<'a> {
-    pub name: LintName,
-    pub reason: &'a str,
-}
-
-#[derive(Diagnostic)]
 #[diag("lint `{$lint_name}` has been removed: {$reason}")]
 pub(crate) struct RemovedLintFromCommandLine<'a> {
     pub lint_name: LintName,
     pub reason: &'a str,
     #[subdiagnostic]
     pub requested_level: RequestedLevel,
-}
-
-#[derive(Diagnostic)]
-#[diag("unknown lint: `{$name}`")]
-pub(crate) struct UnknownLint {
-    pub name: LintName,
-    #[subdiagnostic]
-    pub suggestion: Option<UnknownLintSuggestion>,
-}
-
-#[derive(Subdiagnostic)]
-pub(crate) enum UnknownLintSuggestion {
-    #[suggestion(
-        "{$from_rustc ->
-            [true] a lint with a similar name exists in `rustc` lints
-            *[false] did you mean
-        }",
-        code = "{replacement}",
-        applicability = "maybe-incorrect"
-    )]
-    WithSpan {
-        #[primary_span]
-        suggestion: Span,
-        replacement: LintName,
-        from_rustc: bool,
-    },
-    #[help(
-        "{$from_rustc ->
-            [true] a lint with a similar name exists in `rustc` lints: `{$replacement}`
-            *[false] did you mean: `{$replacement}`
-        }"
-    )]
-    WithoutSpan { replacement: LintName, from_rustc: bool },
 }
 
 #[derive(Diagnostic)]
@@ -2455,7 +2381,7 @@ pub(crate) struct AmbiguousWidePointerComparisonsExpectSuggestion<'a> {
 }
 
 #[derive(Diagnostic)]
-pub(crate) enum UnpredictableFunctionPointerComparisons<'a, 'tcx> {
+pub(crate) enum UnpredictableFunctionPointerComparisons<'tcx> {
     #[diag(
         "function pointer comparisons do not produce meaningful results since their addresses are not guaranteed to be unique"
     )]
@@ -2468,7 +2394,7 @@ pub(crate) enum UnpredictableFunctionPointerComparisons<'a, 'tcx> {
     )]
     Suggestion {
         #[subdiagnostic]
-        sugg: UnpredictableFunctionPointerComparisonsSuggestion<'a, 'tcx>,
+        sugg: UnpredictableFunctionPointerComparisonsSuggestion<'tcx>,
     },
     #[diag(
         "function pointer comparisons do not produce meaningful results since their addresses are not guaranteed to be unique"
@@ -2484,7 +2410,7 @@ pub(crate) enum UnpredictableFunctionPointerComparisons<'a, 'tcx> {
 }
 
 #[derive(Subdiagnostic)]
-pub(crate) enum UnpredictableFunctionPointerComparisonsSuggestion<'a, 'tcx> {
+pub(crate) enum UnpredictableFunctionPointerComparisonsSuggestion<'tcx> {
     #[multipart_suggestion(
         "refactor your code, or use `{$krate}::ptr::fn_addr_eq` to suppress the lint",
         style = "verbose",
@@ -2492,9 +2418,9 @@ pub(crate) enum UnpredictableFunctionPointerComparisonsSuggestion<'a, 'tcx> {
     )]
     FnAddrEq {
         krate: &'static str,
-        ne: &'a str,
-        deref_left: &'a str,
-        deref_right: &'a str,
+        ne: &'static str,
+        deref_left: String,
+        deref_right: String,
         #[suggestion_part(code = "{ne}{krate}::ptr::fn_addr_eq({deref_left}")]
         left: Span,
         #[suggestion_part(code = ", {deref_right}")]
@@ -2509,9 +2435,9 @@ pub(crate) enum UnpredictableFunctionPointerComparisonsSuggestion<'a, 'tcx> {
     )]
     FnAddrEqWithCast {
         krate: &'static str,
-        ne: &'a str,
-        deref_left: &'a str,
-        deref_right: &'a str,
+        ne: &'static str,
+        deref_left: String,
+        deref_right: String,
         fn_sig: rustc_middle::ty::PolyFnSig<'tcx>,
         #[suggestion_part(code = "{ne}{krate}::ptr::fn_addr_eq({deref_left}")]
         left: Span,
