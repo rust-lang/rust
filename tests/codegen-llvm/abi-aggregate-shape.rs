@@ -1,0 +1,186 @@
+//@ add-minicore
+//@ compile-flags: -Cno-prepopulate-passes --target aarch64-unknown-linux-gnu
+//@ needs-llvm-components: aarch64
+
+#![feature(no_core, repr_simd)]
+#![crate_type = "lib"]
+#![no_core]
+
+extern crate minicore;
+
+#[repr(C)]
+pub union Homogeneous {
+    f: f64,
+    g: f64,
+}
+
+// CHECK: define{{.*}} @homogeneous([1 x double] %
+#[unsafe(no_mangle)]
+pub extern "C" fn homogeneous(_: Homogeneous) {}
+
+#[repr(C)]
+pub union Mixed {
+    f: f64,
+    i: u64,
+}
+
+// CHECK: define{{.*}} @mixed(i64 %
+#[unsafe(no_mangle)]
+pub extern "C" fn mixed(_: Mixed) {}
+
+#[repr(transparent)]
+pub struct WrappedArray([f64; 2]);
+
+// CHECK: define{{.*}} @wrapped_array([2 x double] %
+#[unsafe(no_mangle)]
+pub extern "C" fn wrapped_array(_: WrappedArray) {}
+
+#[repr(C, u64)]
+pub enum Tagged {
+    Float(f64),
+    Integer(u64),
+}
+
+// CHECK: define{{.*}} @tagged([2 x i64] %
+#[unsafe(no_mangle)]
+pub extern "C" fn tagged(_: Tagged) {}
+
+#[repr(transparent)]
+pub struct TransparentFloat(f64);
+
+// CHECK-LABEL: define{{.*}} double @transparent_float(double{{( noundef)?}} %
+#[unsafe(no_mangle)]
+pub extern "C" fn transparent_float(value: TransparentFloat) -> TransparentFloat {
+    value
+}
+
+#[repr(C)]
+pub struct FloatRecord {
+    value: f64,
+}
+
+// CHECK-LABEL: define{{.*}} [1 x double] @float_record([1 x double] %
+#[unsafe(no_mangle)]
+pub extern "C" fn float_record(value: FloatRecord) -> FloatRecord {
+    value
+}
+
+#[repr(C)]
+pub struct FloatPair {
+    first: f64,
+    second: f64,
+}
+
+// CHECK-LABEL: define{{.*}} [2 x double] @float_pair([2 x double] %
+#[unsafe(no_mangle)]
+pub extern "C" fn float_pair(value: FloatPair) -> FloatPair {
+    value
+}
+
+#[repr(C)]
+pub struct FourFloats([f64; 4]);
+
+// CHECK-LABEL: define{{.*}} [4 x double] @four_floats([4 x double] %
+#[unsafe(no_mangle)]
+pub extern "C" fn four_floats(value: FourFloats) -> FourFloats {
+    value
+}
+
+#[repr(C)]
+pub struct FiveFloats([f64; 5]);
+
+// CHECK-LABEL: define{{.*}} void @five_floats(ptr{{[^,]*}}sret([40 x i8]){{[^,]*}}, ptr
+#[unsafe(no_mangle)]
+pub extern "C" fn five_floats(value: FiveFloats) -> FiveFloats {
+    value
+}
+
+#[repr(C)]
+pub struct FloatWithZst {
+    value: f32,
+    zst: [u8; 0],
+}
+
+// CHECK-LABEL: define{{.*}} [1 x float] @float_with_zst([1 x float] %
+#[unsafe(no_mangle)]
+pub extern "C" fn float_with_zst(value: FloatWithZst) -> FloatWithZst {
+    value
+}
+
+#[repr(C)]
+pub struct FloatWithAlignedZst {
+    value: f32,
+    zst: [u64; 0],
+}
+
+// CHECK-LABEL: define{{.*}} i64 @float_with_aligned_zst(i64 %
+#[unsafe(no_mangle)]
+pub extern "C" fn float_with_aligned_zst(value: FloatWithAlignedZst) -> FloatWithAlignedZst {
+    value
+}
+
+#[repr(C, align(8))]
+pub struct PaddedFloat(f32);
+
+// CHECK-LABEL: define{{.*}} i64 @padded_float(i64 %
+#[unsafe(no_mangle)]
+pub extern "C" fn padded_float(value: PaddedFloat) -> PaddedFloat {
+    value
+}
+
+#[repr(C)]
+pub struct BoolPair {
+    first: bool,
+    second: bool,
+}
+
+// CHECK-LABEL: define{{.*}} i64 @bool_pair(i64 %
+#[unsafe(no_mangle)]
+pub extern "C" fn bool_pair(value: BoolPair) -> BoolPair {
+    value
+}
+
+#[repr(C)]
+pub struct AlignedInteger(u128);
+
+// CHECK-LABEL: define{{.*}} [2 x i64] @aligned_integer(i128 %
+#[unsafe(no_mangle)]
+pub extern "C" fn aligned_integer(value: AlignedInteger) -> AlignedInteger {
+    value
+}
+
+#[repr(simd)]
+pub struct Vector32([i16; 2]);
+
+#[repr(simd)]
+pub struct Vector64([f32; 2]);
+
+#[repr(simd)]
+pub struct Vector128([f32; 4]);
+
+#[repr(C)]
+pub struct Vector32Pair([Vector32; 2]);
+
+// CHECK-LABEL: define{{.*}} i64 @vector32_pair(i64 %
+#[unsafe(no_mangle)]
+pub extern "C" fn vector32_pair(value: Vector32Pair) -> Vector32Pair {
+    value
+}
+
+#[repr(C)]
+pub struct Vector64Pair([Vector64; 2]);
+
+// CHECK-LABEL: define{{.*}} [2 x <2 x float>] @vector64_pair([2 x <2 x float>] %
+#[unsafe(no_mangle)]
+pub extern "C" fn vector64_pair(value: Vector64Pair) -> Vector64Pair {
+    value
+}
+
+#[repr(C)]
+pub struct Vector128Pair([Vector128; 2]);
+
+// CHECK-LABEL: define{{.*}} [2 x <4 x float>] @vector128_pair([2 x <4 x float>] %
+#[unsafe(no_mangle)]
+pub extern "C" fn vector128_pair(value: Vector128Pair) -> Vector128Pair {
+    value
+}
