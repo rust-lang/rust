@@ -1012,7 +1012,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
             let result = socket.with_socket_ref(|s| s.set_keepalive(keepalive)).map_err(|()| {
                 err_unsup_format!(
-                    "setsockopt: option SO_LINGER is unsupported for {}",
+                    "setsockopt: option SO_KEEPALIVE is unsupported for {}",
                     socket.name()
                 )
             })?;
