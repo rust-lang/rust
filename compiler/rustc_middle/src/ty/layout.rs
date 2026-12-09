@@ -1,9 +1,9 @@
 use std::{cmp, fmt};
 
 use rustc_abi::{
-    self as abi, AddressSpace, Align, ExternAbi, FieldIdx, FieldsShape, HasDataLayout, LayoutData,
-    PointeeInfo, PointerKind, Primitive, ReprFlags, ReprOptions, Scalar, Signedness, Size,
-    TagEncoding, TargetDataLayout, TyAbiInterface, VariantIdx, Variants,
+    self as abi, AbiShape, AddressSpace, Align, BackendLaneCount, ExternAbi, FieldIdx, FieldsShape,
+    HasDataLayout, LayoutData, PointeeInfo, PointerKind, Primitive, ReprFlags, ReprOptions, Scalar,
+    Signedness, Size, TagEncoding, TargetDataLayout, TyAbiInterface, VariantIdx, Variants,
 };
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::{Diag, DiagArgValue, DiagCtxtHandle, Diagnostic, IntoDiagArg, Level};
@@ -842,6 +842,77 @@ impl<'tcx, C> TyAbiInterface<'tcx, C> for Ty<'tcx>
 where
     C: HasTyCtxt<'tcx> + HasTypingEnv<'tcx>,
 {
+    fn abi_non_aggregate_shape(this: TyAndLayout<'tcx>, cx: &C) -> Option<AbiShape> {
+        let tcx = cx.tcx();
+        let dl = tcx.data_layout();
+        let size = this.size;
+        let align = this.align;
+        let primitive = match *this.ty.kind() {
+            ty::Bool => Primitive::Bool,
+            ty::Char => Primitive::Int(abi::Integer::I32, false),
+            ty::Int(int) => Primitive::Int(abi::Integer::from_int_ty(dl, int), true),
+            ty::Uint(int) => Primitive::Int(abi::Integer::from_uint_ty(dl, int), false),
+            ty::Float(float) => Primitive::Float(abi::Float::from_float_ty(float)),
+            ty::FnPtr(..) => Primitive::Pointer(dl.instruction_address_space),
+            ty::Ref(..) | ty::RawPtr(..) if matches!(this.fields, FieldsShape::Primitive) => {
+                Primitive::Pointer(AddressSpace::ZERO)
+            }
+            ty::Pat(..) => return Self::abi_non_aggregate_shape(this.field(cx, 0), cx),
+            ty::UnsafeBinder(bound_ty) => {
+                let ty = tcx.instantiate_bound_regions_with_erased(bound_ty.into());
+                return Self::abi_non_aggregate_shape(TyAndLayout { ty, ..this }, cx);
+            }
+            ty::Adt(def, _) if tcx.is_lang_item(def.did(), LangItem::F16B) => {
+                Primitive::Float(abi::Float::F16B)
+            }
+            ty::Adt(def, _) if tcx.is_lang_item(def.did(), LangItem::PpcF128) => {
+                Primitive::Float(abi::Float::PpcF128)
+            }
+            ty::Adt(def, _) if tcx.is_lang_item(def.did(), LangItem::X87F80Raw) => {
+                Primitive::Float(abi::Float::X87F80)
+            }
+            ty::Adt(def, _) if def.repr().simd() => {
+                let array = this.field(cx, 0);
+                let FieldsShape::Array { count, .. } = array.fields else {
+                    return None;
+                };
+                if def.repr().pack.is_some() && !count.is_power_of_two() {
+                    return None;
+                }
+                let AbiShape::Scalar { primitive: element, .. } =
+                    Self::abi_non_aggregate_shape(array.field(cx, 0), cx)?
+                else {
+                    return None;
+                };
+                let len = BackendLaneCount::new::<()>(count).ok()?;
+                return Some(AbiShape::Vector { element, len, size, align });
+            }
+            ty::Adt(def, _) if def.repr().scalable() => {
+                let (count, element, number_of_vectors) = this.ty.scalable_vector_parts(tcx)?;
+                let layout = tcx.layout_of(cx.typing_env().as_query_input(element)).ok()?;
+                let AbiShape::Scalar { primitive: element, .. } =
+                    Self::abi_non_aggregate_shape(layout, cx)?
+                else {
+                    return None;
+                };
+                let min_len = BackendLaneCount::new::<()>(count.into()).ok()?;
+                return Some(AbiShape::ScalableVector {
+                    element,
+                    min_len,
+                    number_of_vectors,
+                    min_size: size,
+                    align,
+                });
+            }
+            _ if !this.ty.is_sized(tcx, cx.typing_env()) => {
+                return Some(AbiShape::Opaque { size: None, align });
+            }
+            _ if size == Size::ZERO => return Some(AbiShape::Zst { align }),
+            _ => return None,
+        };
+        Some(AbiShape::Scalar { primitive, size, align })
+    }
+
     fn ty_and_layout_for_variant(
         this: TyAndLayout<'tcx>,
         cx: &C,
