@@ -182,7 +182,7 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
                     if ocx.try_evaluate_obligations().no_errors() {
                         Ok(InferOk { value, obligations: ocx.into_pending_obligations() })
                     } else {
-                        Err(TypeError::Mismatch)
+                        Err(TypeError::Misc)
                     }
                 }
                 res => res,
@@ -510,7 +510,7 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
                 // So when we have a type like `&<not well formed>`, then we get no
                 // autoderef steps (even though there should be at least one). That means
                 // we get no type mismatches, since the loop above just exits early.
-                return Err(TypeError::Mismatch);
+                return Err(TypeError::Misc);
             }
         };
 
@@ -571,11 +571,11 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
         // them both.
         if source.is_ty_var() {
             debug!("coerce_unsized: source is a TyVar, bailing out");
-            return Err(TypeError::Mismatch);
+            return Err(TypeError::Misc);
         }
         if target.is_ty_var() {
             debug!("coerce_unsized: target is a TyVar, bailing out");
-            return Err(TypeError::Mismatch);
+            return Err(TypeError::Misc);
         }
 
         // This is an optimization because coercion is one of the most common
@@ -619,10 +619,10 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
             | ty::Coroutine(_, _)
             | ty::CoroutineWitness(_, _)
             | ty::Never
-            | ty::Tuple(_) => return Err(TypeError::Mismatch),
+            | ty::Tuple(_) => return Err(TypeError::Misc),
             ty::Adt(adt, args) => match adt.adt_kind() {
-                ty::AdtKind::Enum | ty::AdtKind::Union => return Err(TypeError::Mismatch),
-                ty::AdtKind::Struct if args.is_empty() => return Err(TypeError::Mismatch),
+                ty::AdtKind::Enum | ty::AdtKind::Union => return Err(TypeError::Misc),
+                ty::AdtKind::Struct if args.is_empty() => return Err(TypeError::Misc),
                 _ => {}
             },
             _ => {}
@@ -634,14 +634,14 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
             && let ty::Ref(_, target_pointee, ty::Mutability::Not) = target.kind()
             && target_pointee.is_str()
         {
-            return Err(TypeError::Mismatch);
+            return Err(TypeError::Misc);
         }
 
         let traits =
             (self.tcx.lang_items().unsize_trait(), self.tcx.lang_items().coerce_unsized_trait());
         let (Some(unsize_did), Some(coerce_unsized_did)) = traits else {
             debug!("missing Unsize or CoerceUnsized traits");
-            return Err(TypeError::Mismatch);
+            return Err(TypeError::Misc);
         };
 
         // Note, we want to avoid unnecessary unsizing. We don't want to coerce to
@@ -721,7 +721,7 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
                     )
                     .is_break()
                 {
-                    return Err(TypeError::Mismatch);
+                    return Err(TypeError::Misc);
                 }
             } else {
                 self.coerce_unsized_old_solver(
@@ -792,17 +792,17 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
                                 // hit this case even if `Something` is a sized type, so just
                                 // don't do the coercion.
                                 debug!("coerce_unsized: ambiguous unsize");
-                                return Err(TypeError::Mismatch);
+                                return Err(TypeError::Misc);
                             }
                         }
                     } else {
                         debug!("coerce_unsized: early return - ambiguous");
-                        return Err(TypeError::Mismatch);
+                        return Err(TypeError::Misc);
                     }
                 }
                 Err(SelectionError::Unimplemented) => {
                     debug!("coerce_unsized: early return - can't prove obligation");
-                    return Err(TypeError::Mismatch);
+                    return Err(TypeError::Misc);
                 }
 
                 Err(SelectionError::TraitDynIncompatible(_)) => {
@@ -986,7 +986,7 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
 
         // We need to make sure the two types are compatible for reborrow.
         let (ty::Adt(a_def, _), ty::Adt(b_def, _)) = (a.kind(), b.kind()) else {
-            return Err(TypeError::Mismatch);
+            return Err(TypeError::Misc);
         };
         if a_def.did() == b_def.did() {
             // Reborrow is applicable here
@@ -1001,7 +1001,7 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
             Ok(coerce)
         } else {
             // FIXME: CoerceShared check goes here, error for now
-            Err(TypeError::Mismatch)
+            Err(TypeError::Misc)
         }
     }
 
@@ -1013,14 +1013,14 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
 
         // We need to make sure the two types are compatible for reborrow.
         let (ty::Adt(a_def, _), ty::Adt(b_def, _)) = (a.kind(), b.kind()) else {
-            return Err(TypeError::Mismatch);
+            return Err(TypeError::Misc);
         };
         if a_def.did() == b_def.did() {
             // CoerceShared cannot be T -> T.
-            return Err(TypeError::Mismatch);
+            return Err(TypeError::Misc);
         }
         let Some(coerce_shared_trait_did) = self.tcx.lang_items().coerce_shared() else {
-            return Err(TypeError::Mismatch);
+            return Err(TypeError::Misc);
         };
         let coerce_shared_trait_ref = ty::TraitRef::new(self.tcx, coerce_shared_trait_did, [a, b]);
         let obligation = traits::Obligation::new(
@@ -1045,7 +1045,7 @@ impl<'f, 'tcx> Coerce<'f, 'tcx> {
                 obligations: ocx.into_pending_obligations(),
             })
         } else {
-            Err(TypeError::Mismatch)
+            Err(TypeError::Misc)
         }
     }
 
@@ -1418,7 +1418,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         if ocx.try_evaluate_obligations().no_errors() {
                             Ok(InferOk { value, obligations: ocx.into_pending_obligations() })
                         } else {
-                            Err(TypeError::Mismatch)
+                            Err(TypeError::Misc)
                         }
                     } else {
                         self.lub_raw(cause, self.param_env, prev_ty, new_ty)

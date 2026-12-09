@@ -4122,7 +4122,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             return Ok(self.report_and_explain_type_error(
                 TypeTrace::trait_refs(&obligation.cause, expected_trait_ref, found_trait_ref),
                 obligation.param_env,
-                ty::error::TypeError::Mismatch,
+                ty::error::TypeError::Misc,
             ));
         }
         if found.len() != expected.len() {

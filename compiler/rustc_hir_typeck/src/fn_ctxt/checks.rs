@@ -275,7 +275,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         }
 
                         if !ocx.try_evaluate_obligations().no_errors() {
-                            return Err(TypeError::Mismatch);
+                            return Err(TypeError::Misc);
                         }
 
                         // Record all the argument types, with the args

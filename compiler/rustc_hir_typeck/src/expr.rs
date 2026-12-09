@@ -2060,7 +2060,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 let ocx = ObligationCtxt::new(self);
                 ocx.sup(&self.misc(path_span), self.param_env, expected, adt_ty)?;
                 if !ocx.try_evaluate_obligations().no_errors() {
-                    return Err(TypeError::Mismatch);
+                    return Err(TypeError::Misc);
                 }
                 Ok(self.deeply_resolve_ignoring_regions(adt_ty))
             })
