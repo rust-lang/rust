@@ -12,9 +12,7 @@ use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::traits::Obligation;
 use rustc_middle::mir::interpret::ErrorHandled;
 use rustc_middle::thir::{FieldPat, Pat, PatKind};
-use rustc_middle::ty::{
-    self, Ty, TyCtxt, TypeSuperVisitable, TypeVisitableExt, TypeVisitor, Unnormalized,
-};
+use rustc_middle::ty::{self, Ty, TyCtxt, TypeSuperVisitable, TypeVisitableExt, TypeVisitor};
 use rustc_span::def_id::DefId;
 use rustc_span::{DUMMY_SP, Span, span_bug};
 use rustc_trait_selection::error_reporting::traits::ambiguity::{
@@ -133,39 +131,13 @@ impl<'tcx> ConstToPat<'tcx> {
             return self.mk_err(err, ty);
         };
 
-        // Under gca_const_items, `alias_const` might be a regular const declared in a trait, but
-        // is `impl`d as a directly represented const. We do not know whether it is here, so we must
-        // use type system normalization for all consts under gca_const_items.
-        //
-        // We probably want to always use type system normalization on stable too, but that would be
-        // a breaking change (in addition to needing significant improvements to diagnostics), so
-        // right now, we limit this to just gca_const_items.
-        //
+        // FIXME(gca_const_items): Use type system normalization instead of CTFE.
         // See: https://github.com/rust-lang/project-const-generics/issues/105
-        let const_value = if self.tcx.features().gca_const_items()
-            || alias_const.kind.is_direct_const(self.tcx)
-        {
-            let Ok(normalize) = self
-                .tcx
-                .try_normalize_erasing_regions(self.typing_env, Unnormalized::new_wip(self.c))
-            else {
-                let err = self.tcx.dcx().create_err(CouldNotEvalConstPattern { span: self.span });
-                return self.mk_err(err, ty);
-            };
-
-            let ty::ConstKind::Value(value) = normalize.kind() else {
-                let err = self.tcx.dcx().create_err(CouldNotEvalConstPattern { span: self.span });
-                return self.mk_err(err, ty);
-            };
-            value
-        } else {
-            // try to resolve e.g. associated constants to their definition on an impl, and then
-            // evaluate the const.
-            let valtree = match self.tcx.const_eval_resolve_for_typeck(
-                self.typing_env,
-                alias_const,
-                self.span,
-            ) {
+        //
+        // Try to resolve e.g. associated constants to their definition on an impl, and then
+        // evaluate the const.
+        let valtree =
+            match self.tcx.const_eval_resolve_for_typeck(self.typing_env, alias_const, self.span) {
                 Ok(Ok(c)) => c,
                 Err(ErrorHandled::Reported(_, _)) => {
                     // Let's tell the use where this failing const occurs.
@@ -206,9 +178,8 @@ impl<'tcx> ConstToPat<'tcx> {
                 }
             };
 
-            // Lower the valtree to a THIR pattern.
-            ty::Value { ty, valtree }
-        };
+        // Lower the valtree to a THIR pattern.
+        let const_value = ty::Value { ty, valtree };
         if const_value.ty.has_param() {
             return mk_too_generic_err();
         }

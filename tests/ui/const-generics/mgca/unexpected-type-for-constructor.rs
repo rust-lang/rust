@@ -10,7 +10,7 @@ const C_INNER: (*const u8, u8) = (None::<u8>, None::<u8>);
 
 fn foo2(x: *const u8) {
     match (x, 1) {
-        C_INNER => {} //~ ERROR could not evaluate constant pattern
+        C_INNER => {}
         _ => {}
     }
 }
