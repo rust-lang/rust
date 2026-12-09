@@ -776,9 +776,21 @@ impl String {
     #[inline]
     #[stable(feature = "rust1", since = "1.0.0")]
     pub fn from_utf16_lossy(v: &[u16]) -> String {
-        char::decode_utf16(v.iter().cloned())
-            .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
-            .collect()
+        Self::from_utf16_lossy_units(v.iter().copied(), v.len())
+    }
+
+    /// Decodes an iterator of UTF-16 code units into a `String`, replacing
+    /// invalid data with the replacement character `U+FFFD`.
+    /// `capacity` should be the number of code units, which is used to
+    /// preallocate the output buffer.
+    #[cfg(not(no_global_oom_handling))]
+    #[inline]
+    fn from_utf16_lossy_units(units: impl Iterator<Item = u16>, capacity: usize) -> String {
+        let mut ret = String::with_capacity(capacity);
+        for c in char::decode_utf16(units) {
+            ret.push(c.unwrap_or(char::REPLACEMENT_CHARACTER));
+        }
+        ret
     }
 
     /// Decode a UTF-16LE–encoded vector `v` into a `String`,
