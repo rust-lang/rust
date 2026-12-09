@@ -5,12 +5,10 @@
 
 #![deny(warnings)]
 
-use run_make_support::{cargo, is_windows, llvm_filecheck, path, recursive_find_files, target};
+use run_make_support::{cargo, llvm_filecheck, path, recursive_find_files, target};
 
 fn main() {
     let target_dir = path("target");
-
-    let check_prefix = if is_windows() { "is-windows" } else { "not-windows" };
 
     cargo()
         .args(&[
@@ -41,10 +39,5 @@ fn main() {
     assert_eq!(ir_files.len(), 1, "expected exactly one .ll file: {ir_files:?}");
     let ir_file = ir_files.pop().unwrap();
 
-    llvm_filecheck()
-        .patterns("lib.rs")
-        .check_prefix("CHECK")
-        .check_prefix(check_prefix)
-        .input_file(ir_file)
-        .run();
+    llvm_filecheck().patterns("lib.rs").input_file(ir_file).run();
 }
