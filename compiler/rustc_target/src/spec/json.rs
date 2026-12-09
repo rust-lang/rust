@@ -71,6 +71,22 @@ impl Target {
             base.c_int = Integer::from_size(Size::from_bits(c_int_width))
                 .map_err(|e| format!("invalid value for target-c-int-width: {e}"))?;
         }
+
+        macro_rules! c_type {
+            ($json:ident => $field:ident) => {
+                if let Some(v) = json.$json {
+                    base.c_types.$field = v.0;
+                }
+            };
+        }
+
+        c_type!(target_c_char => c_char);
+        c_type!(target_c_short => c_short);
+        c_type!(target_c_long => c_long);
+        c_type!(target_c_longlong => c_longlong);
+        c_type!(target_c_float => c_float);
+        c_type!(target_c_double => c_double);
+
         forward_opt!(c_enum_min_bits); // if None, matches c_int
         forward!(os);
         forward!(env);
@@ -307,6 +323,24 @@ impl ToJson for Target {
         if default.c_int != target.c_int {
             d.insert("target-c-int-width".into(), target.c_int.size().bits().to_json());
         }
+
+        macro_rules! c_type {
+            ($field:ident, $key:literal, $to_str:expr) => {
+                if default.c_types.$field != target.c_types.$field {
+                    d.insert($key.into(), $to_str(target.c_types.$field).to_json());
+                }
+            };
+        }
+        c_type!(c_char, "target-c-char", |s| match s {
+            rustc_abi::Signedness::Signed => "i8",
+            rustc_abi::Signedness::Unsigned => "u8",
+        });
+        c_type!(c_short, "target-c-short", rustc_abi::Integer::int_ty_str);
+        c_type!(c_long, "target-c-long", rustc_abi::Integer::int_ty_str);
+        c_type!(c_longlong, "target-c-longlong", rustc_abi::Integer::int_ty_str);
+        c_type!(c_float, "target-c-float", rustc_abi::Float::ty_str);
+        c_type!(c_double, "target-c-double", rustc_abi::Float::ty_str);
+
         target_option_val!(os);
         target_option_val!(env);
         target_option_val!(cfg_abi, "abi");
@@ -463,6 +497,67 @@ impl schemars::JsonSchema for EndianWrapper {
     }
 }
 
+/// `Signedness` is in `rustc_abi`, which doesn't have access to the macro and serde.
+struct SignednessWrapper(rustc_abi::Signedness);
+impl FromStr for SignednessWrapper {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "i8" => Ok(Self(rustc_abi::Signedness::Signed)),
+            "u8" => Ok(Self(rustc_abi::Signedness::Unsigned)),
+            _ => Err(format!(r#"unknown signedness: "{s}""#)),
+        }
+    }
+}
+crate::json::serde_deserialize_from_str!(SignednessWrapper);
+impl schemars::JsonSchema for SignednessWrapper {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Signedness".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "enum": ["i8", "u8"] })
+    }
+}
+
+/// `Integer` is in `rustc_abi`, which doesn't have access to the macro and serde.
+struct IntegerWrapper(rustc_abi::Integer);
+impl FromStr for IntegerWrapper {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        rustc_abi::Integer::from_str(s).map(Self)
+    }
+}
+crate::json::serde_deserialize_from_str!(IntegerWrapper);
+impl schemars::JsonSchema for IntegerWrapper {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Integer".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "enum": ["i8", "i16", "i32", "i64", "i128"] })
+    }
+}
+
+/// `Float` is in `rustc_abi`, which doesn't have access to the macro and serde.
+struct FloatWrapper(rustc_abi::Float);
+impl FromStr for FloatWrapper {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        rustc_abi::Float::from_str(s).map(Self)
+    }
+}
+crate::json::serde_deserialize_from_str!(FloatWrapper);
+impl schemars::JsonSchema for FloatWrapper {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Float".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "enum": ["f32", "f64", "f128", "x87_f80", "ppcf128"]
+        })
+    }
+}
+
 /// `ExternAbi` is in `rustc_abi`, which doesn't have access to the macro and serde.
 struct ExternAbiWrapper(rustc_abi::ExternAbi);
 impl FromStr for ExternAbiWrapper {
@@ -517,6 +612,12 @@ struct TargetSpecJson {
     #[serde(rename = "target-c-int-width")]
     c_int_width: Option<u16>,
     c_enum_min_bits: Option<u64>,
+    target_c_char: Option<SignednessWrapper>,
+    target_c_short: Option<IntegerWrapper>,
+    target_c_long: Option<IntegerWrapper>,
+    target_c_longlong: Option<IntegerWrapper>,
+    target_c_float: Option<FloatWrapper>,
+    target_c_double: Option<FloatWrapper>,
     os: Option<Os>,
     env: Option<Env>,
     abi: Option<CfgAbi>,
