@@ -4,7 +4,6 @@ use rustc_target::callconv::FnAbi;
 use rustc_target::spec::{Arch, Target};
 
 use self::shims::unix::linux::mem::EvalContextExt as _;
-use self::shims::unix::linux_like::eventfd::EvalContextExt as _;
 use self::shims::unix::linux_like::syscall::syscall;
 use crate::machine::{SIGRTMAX, SIGRTMIN};
 use crate::shims::unix::foreign_items::EvalContextExt as _;
@@ -223,14 +222,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 ecx.epoll_wait(epfd, events, maxevents, timeout, dest)?;
-            }
-            "eventfd" => {
-                let [val, flag] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(u32, i32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.eventfd(val, flag)?;
-                ecx.write_scalar(result, dest)?;
             }
 
             // Threading

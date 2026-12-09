@@ -1566,5 +1566,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         MiriInterpCx::register_accept(tcx, shims);
         MiriInterpCx::register_accept4(tcx, shims);
         MiriInterpCx::register_poll(tcx, shims);
+        MiriInterpCx::register_eventfd(tcx, shims);
     }
 }

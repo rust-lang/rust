@@ -127,6 +127,11 @@ impl UnixFileDescription for EventFd {}
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
+    declare_shim! {
+        name: eventfd,
+        sig: extern "C" fn(u32, i32) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android | Os::Illumos),
+    }
     /// This function creates an `Event` that is used as an event wait/notify mechanism by
     /// user-space applications, and by the kernel to notify user-space applications of events.
     /// The `Event` contains an `u64` counter maintained by the kernel. The counter is initialized
@@ -143,7 +148,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// `EFD_SEMAPHORE` - miri does not support semaphore-like semantics.
     ///
     /// <https://linux.die.net/man/2/eventfd>
-    fn eventfd(&mut self, val: &OpTy<'tcx>, flags: &OpTy<'tcx>) -> InterpResult<'tcx, Scalar> {
+    fn eventfd(
+        &mut self,
+        [val, flags]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         let val = ecx.read_scalar(val)?.to_u32()?;
@@ -165,10 +174,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             blocked_write_tid: RefCell::new(Vec::new()),
             watched: ReadinessWatched::default(),
         }) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
+            return ecx.set_errno_and_return_neg1(LibcError("EMFILE"), dest);
         };
 
-        interp_ok(Scalar::from_i32(fd_value))
+        ecx.write_int(fd_value, dest)
     }
 }
 

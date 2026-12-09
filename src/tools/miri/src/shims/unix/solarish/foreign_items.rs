@@ -5,7 +5,6 @@ use rustc_target::spec::Os;
 
 use crate::shims::unix::foreign_items::EvalContextExt as _;
 use crate::shims::unix::linux_like::epoll::EvalContextExt as _;
-use crate::shims::unix::linux_like::eventfd::EvalContextExt as _;
 use crate::shims::unix::*;
 use crate::*;
 
@@ -48,15 +47,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 ecx.epoll_wait(epfd, events, maxevents, timeout, dest)?;
-            }
-            "eventfd" => {
-                ecx.assert_target_os(Os::Illumos, "eventfd");
-                let [val, flag] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(u32, i32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.eventfd(val, flag)?;
-                ecx.write_scalar(result, dest)?;
             }
 
             // Threading
