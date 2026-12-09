@@ -2584,8 +2584,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     }
                     if let Some(sugg_span) = sugg_span
                         && let Some(trait_ref) = self.tcx.impl_opt_trait_ref(impl_did)
-                        && let Some(sugg) = print_disambiguation_help(
-                            self,
+                        && let Some(sugg) = self.print_disambiguation_help(
                             err,
                             self_source,
                             args,
@@ -2626,8 +2625,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         None
                     };
                     if let Some(sugg_span) = sugg_span
-                        && let Some(sugg) = print_disambiguation_help(
-                            self,
+                        && let Some(sugg) = self.print_disambiguation_help(
                             err,
                             self_source,
                             args,
@@ -5181,6 +5179,98 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             false
         }
     }
+
+    fn print_disambiguation_help(
+        &self,
+        err: &mut Diag<'_>,
+        source: SelfSource<'tcx>,
+        args: Option<&'tcx [hir::Expr<'tcx>]>,
+        trait_ref: ty::TraitRef<'tcx>,
+        candidate_idx: Option<usize>,
+        span: Span,
+        item: ty::AssocItem,
+    ) -> Option<String> {
+        let trait_impl_type = trait_ref.self_ty().peel_refs();
+        let trait_ref = if item.is_method() {
+            trait_ref.print_only_trait_name().to_string()
+        } else {
+            format!("<{} as {}>", trait_ref.args[0], trait_ref.print_only_trait_name())
+        };
+        Some(
+            if item.is_fn()
+                && let SelfSource::MethodCall(receiver) = source
+                && let Some(args) = args
+            {
+                let def_kind_descr = self.tcx.def_kind_descr(item.as_def_kind(), item.def_id);
+                let item_name = item.ident(self.tcx);
+                let first_input = self
+                    .tcx
+                    .fn_sig(item.def_id)
+                    .instantiate_identity()
+                    .skip_binder()
+                    .inputs()
+                    .get(0);
+                let (first_arg_type, mut rcvr_ref) = (
+                    first_input.map(|first| first.peel_refs()),
+                    first_input
+                        .and_then(|ty| ty.ref_mutability())
+                        .map_or("", |mutbl| mutbl.ref_prefix_str()),
+                );
+
+                // If the type of first arg of this assoc function is `Self` or current trait impl type
+                // or `arbitrary_self_types`, we need to take the receiver as args. Otherwise, we don't.
+                let args = if let Some(first_arg_type) = first_arg_type
+                    && (first_arg_type == self.tcx.types.self_param
+                        || first_arg_type == trait_impl_type
+                        || item.is_method())
+                {
+                    if let Some(ty) = self.node_ty_opt(receiver.hir_id)
+                        && let ty::Ref(.., exp_mutbl) = ty.kind()
+                        && let Some(first) = first_input
+                        && let ty::Ref(.., found_mutbl) = first.kind()
+                        // FIXME: If the mutability doesn't match, it is likely that more changes to the
+                        // code will be needed in order to get it to compile, but for now just
+                        // fall-back to the naive suggestion.
+                        && exp_mutbl == found_mutbl
+                    {
+                        // Do not suggest a `&` if it is unnecessary. (#58988)
+                        rcvr_ref = "";
+                    }
+                    Some(receiver)
+                } else {
+                    None
+                }
+                .into_iter()
+                .chain(args)
+                .map(|arg| {
+                    self.tcx
+                        .sess
+                        .source_map()
+                        .span_to_snippet(arg.span)
+                        .unwrap_or_else(|_| "_".to_owned())
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+
+                err.span_suggestion_verbose(
+                    span,
+                    format!(
+                        "disambiguate the {def_kind_descr} for {}",
+                        if let Some(candidate) = candidate_idx {
+                            format!("candidate #{candidate}")
+                        } else {
+                            "the candidate".to_string()
+                        },
+                    ),
+                    format!("{trait_ref}::{item_name}({rcvr_ref}{args})"),
+                    Applicability::HasPlaceholders,
+                );
+                return None;
+            } else {
+                format!("{trait_ref}::")
+            },
+        )
+    }
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -5198,91 +5288,4 @@ pub(crate) struct TraitInfo {
 /// and wraps them into `TraitInfo` for custom sorting.
 pub(crate) fn all_traits(tcx: TyCtxt<'_>) -> Vec<TraitInfo> {
     tcx.all_traits_including_private().map(|def_id| TraitInfo { def_id }).collect()
-}
-
-fn print_disambiguation_help<'tcx>(
-    fcx: &FnCtxt<'_, 'tcx>,
-    err: &mut Diag<'_>,
-    source: SelfSource<'tcx>,
-    args: Option<&'tcx [hir::Expr<'tcx>]>,
-    trait_ref: ty::TraitRef<'tcx>,
-    candidate_idx: Option<usize>,
-    span: Span,
-    item: ty::AssocItem,
-) -> Option<String> {
-    let trait_impl_type = trait_ref.self_ty().peel_refs();
-    let trait_ref = if item.is_method() {
-        trait_ref.print_only_trait_name().to_string()
-    } else {
-        format!("<{} as {}>", trait_ref.args[0], trait_ref.print_only_trait_name())
-    };
-    Some(
-        if item.is_fn()
-            && let SelfSource::MethodCall(receiver) = source
-            && let Some(args) = args
-        {
-            let def_kind_descr = fcx.tcx.def_kind_descr(item.as_def_kind(), item.def_id);
-            let item_name = item.ident(fcx.tcx);
-            let first_input =
-                fcx.tcx.fn_sig(item.def_id).instantiate_identity().skip_binder().inputs().get(0);
-            let (first_arg_type, mut rcvr_ref) = (
-                first_input.map(|first| first.peel_refs()),
-                first_input
-                    .and_then(|ty| ty.ref_mutability())
-                    .map_or("", |mutbl| mutbl.ref_prefix_str()),
-            );
-
-            // If the type of first arg of this assoc function is `Self` or current trait impl type
-            // or `arbitrary_self_types`, we need to take the receiver as args. Otherwise, we don't.
-            let args = if let Some(first_arg_type) = first_arg_type
-                && (first_arg_type == fcx.tcx.types.self_param
-                    || first_arg_type == trait_impl_type
-                    || item.is_method())
-            {
-                if let Some(ty) = fcx.node_ty_opt(receiver.hir_id)
-                    && let ty::Ref(.., exp_mutbl) = ty.kind()
-                    && let Some(first) = first_input
-                    && let ty::Ref(.., found_mutbl) = first.kind()
-                    // FIXME: If the mutability doesn't match, it is likely that more changes to the
-                    // code will be needed in order to get it to compile, but for now just
-                    // fall-back to the naive suggestion.
-                    && exp_mutbl == found_mutbl
-                {
-                    // Do not suggest a `&` if it is unnecessary. (#58988)
-                    rcvr_ref = "";
-                }
-                Some(receiver)
-            } else {
-                None
-            }
-            .into_iter()
-            .chain(args)
-            .map(|arg| {
-                fcx.tcx
-                    .sess
-                    .source_map()
-                    .span_to_snippet(arg.span)
-                    .unwrap_or_else(|_| "_".to_owned())
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-
-            err.span_suggestion_verbose(
-                span,
-                format!(
-                    "disambiguate the {def_kind_descr} for {}",
-                    if let Some(candidate) = candidate_idx {
-                        format!("candidate #{candidate}")
-                    } else {
-                        "the candidate".to_string()
-                    },
-                ),
-                format!("{trait_ref}::{item_name}({rcvr_ref}{args})"),
-                Applicability::HasPlaceholders,
-            );
-            return None;
-        } else {
-            format!("{trait_ref}::")
-        },
-    )
 }
