@@ -322,7 +322,7 @@ pub(crate) fn default_configuration(sess: &Session) -> Cfg {
             }
         );
         ins_sym!(sym::target_c_short, sess.target.options.c_types.c_short.int_ty_sym());
-        ins_sym!(sym::target_c_int, sess.target.c_int.int_ty_sym());
+        ins_sym!(sym::target_c_int, sess.target.c_types.c_int.int_ty_sym());
         ins_sym!(sym::target_c_long, sess.target.options.c_types.c_long.int_ty_sym());
         ins_sym!(sym::target_c_longlong, sess.target.options.c_types.c_longlong.int_ty_sym());
 
