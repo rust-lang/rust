@@ -2,7 +2,7 @@
 
 use crate::mem::{self, ManuallyDrop, MaybeUninit};
 use crate::slice::sort::shared::FreezeMarker;
-use crate::{hint, intrinsics, ptr, slice};
+use crate::{hint, intrinsics, process, ptr, slice};
 
 // It's important to differentiate between SMALL_SORT_THRESHOLD performance for
 // small slices and small-sort performance sorting small sub-slices as part of
@@ -228,7 +228,7 @@ fn small_sort_general_with_scratch<T: FreezeMarker, F: FnMut(&T, &T) -> bool>(
     }
 
     if scratch.len() < len + 16 {
-        intrinsics::abort_immediate();
+        process::crash();
     }
 
     let v_base = v.as_mut_ptr();
@@ -321,7 +321,7 @@ where
     }
 
     if len > SMALL_SORT_NETWORK_SCRATCH_LEN {
-        intrinsics::abort_immediate();
+        process::crash();
     }
 
     let mut stack_array = MaybeUninit::<[T; SMALL_SORT_NETWORK_SCRATCH_LEN]>::uninit();
@@ -422,7 +422,7 @@ where
     F: FnMut(&T, &T) -> bool,
 {
     if v.len() < 9 {
-        intrinsics::abort_immediate();
+        process::crash();
     }
 
     let v_base = v.as_mut_ptr();
@@ -471,7 +471,7 @@ where
     F: FnMut(&T, &T) -> bool,
 {
     if v.len() < 13 {
-        intrinsics::abort_immediate();
+        process::crash();
     }
 
     let v_base = v.as_mut_ptr();
@@ -578,7 +578,7 @@ pub fn insertion_sort_shift_left<T, F: FnMut(&T, &T) -> bool>(
 ) {
     let len = v.len();
     if offset == 0 || offset > len {
-        intrinsics::abort_immediate();
+        process::crash();
     }
 
     // SAFETY: see individual comments.
