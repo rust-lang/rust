@@ -860,9 +860,10 @@ impl String {
             (true, ([], v, [_remainder])) => Self::from_utf16_lossy(v) + "\u{FFFD}",
             _ => {
                 let (chunks, remainder) = v.as_chunks::<2>();
-                let string = char::decode_utf16(chunks.iter().copied().map(u16::from_le_bytes))
-                    .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
-                    .collect();
+                let string = Self::from_utf16_lossy_units(
+                    chunks.iter().copied().map(u16::from_le_bytes),
+                    chunks.len(),
+                );
                 if remainder.is_empty() { string } else { string + "\u{FFFD}" }
             }
         }
@@ -935,9 +936,10 @@ impl String {
             (true, ([], v, [_remainder])) => Self::from_utf16_lossy(v) + "\u{FFFD}",
             _ => {
                 let (chunks, remainder) = v.as_chunks::<2>();
-                let string = char::decode_utf16(chunks.iter().copied().map(u16::from_be_bytes))
-                    .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
-                    .collect();
+                let string = Self::from_utf16_lossy_units(
+                    chunks.iter().copied().map(u16::from_be_bytes),
+                    chunks.len(),
+                );
                 if remainder.is_empty() { string } else { string + "\u{FFFD}" }
             }
         }
