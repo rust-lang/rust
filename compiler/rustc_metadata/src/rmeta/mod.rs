@@ -19,12 +19,13 @@ use rustc_crate_store::{CrateDepKind, ForeignModule, LinkagePreference, NativeLi
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::svh::Svh;
+use rustc_data_structures::thin_vec::ThinVec;
 use rustc_hir as hir;
 use rustc_hir::PreciseCapturingArgKind;
 use rustc_hir::def::{CtorKind, DefKind, MacroKinds};
 use rustc_hir::def_id::{
-    CRATE_DEF_INDEX, CrateNum, DefId, DefIdMap, DefIndex, DefPathHash, LOCAL_CRATE, LocalDefId,
-    StableCrateId,
+    CRATE_DEF_ID, CRATE_DEF_INDEX, CrateNum, DefId, DefIdMap, DefIndex, DefPathHash, LOCAL_CRATE,
+    LocalDefId, StableCrateId,
 };
 use rustc_hir::definitions::DefKey;
 use rustc_index::bit_set::DenseBitSet;
@@ -359,19 +360,15 @@ rustc_index::newtype_index! {
 
 #[derive(Default)]
 pub(crate) struct LocalDefsRemapping {
-    /// See `Definitions::first_non_det_index`, it is just cached version of it.
-    pub first_non_det_index: u32,
-
-    /// The map where for each non-det local def id the remapped def index
+    /// The map where for each local def id the remapped def index
     /// is stored. It can be accessed by
-    /// `remapping[id.local_def_index - first_non_det_index]`, the caller should
-    /// ensure that `id.local_def_index >= first_non_det_index`.
+    /// `remapping[id.local_def_index]`
     pub remapping: Vec<DefIndex>,
 
     /// The ordered list of NON-remapped non-det local def ids. This
     /// list is used when we need to iterate over all local defs in a
     /// stable order.
-    pub sorted_non_det_ids: Rc<[LocalDefId]>,
+    pub sorted_ids: Rc<[LocalDefId]>,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
@@ -423,78 +420,45 @@ impl LocalDefsRemapping {
     /// `DefIndex` is local.
     #[inline]
     fn map_index(&self, def_index: DefIndex) -> DefIndex {
-        let index = def_index.as_u32();
-
-        if index < self.first_non_det_index {
-            def_index
-        } else {
-            let shifted_idx = index - self.first_non_det_index;
-            self.remapping[shifted_idx as usize]
-        }
-    }
-
-    fn iter_sorted_local_ids(&self) -> impl Iterator<Item = LocalDefId> + use<> {
-        let first_non_det_index = self.first_non_det_index;
-        let non_det_part = Rc::clone(&self.sorted_non_det_ids);
-
-        gen move {
-            for i in 0..first_non_det_index {
-                yield LocalDefId { local_def_index: DefIndex::from_u32(i) }
-            }
-
-            let len = non_det_part.len();
-            for i in 0..len {
-                yield non_det_part[i]
-            }
-        }
+        self.remapping[def_index.as_usize()]
     }
 
     fn new(tcx: TyCtxt<'_>) -> LocalDefsRemapping {
         let defs = tcx.definitions();
-
-        let mut non_det_ids = vec![];
-        let start = defs.first_non_det_index().as_usize();
         let num_defs = defs.num_definitions();
 
-        for idx in start..num_defs {
-            let def_id_level = |mut id| {
-                let mut level = 0;
-                while let Some(parent) = tcx.opt_local_parent(id) {
-                    level += 1;
-                    id = parent;
-                }
+        let mut children = vec![ThinVec::default(); num_defs];
 
-                level
-            };
-
+        for idx in 1..defs.num_definitions() {
             let def_id = LocalDefId { local_def_index: idx.into() };
-            non_det_ids.push((
-                def_id,
-                def_id_level(def_id),
-                defs.def_path_hash(def_id).local_hash(),
-            ));
+            let parent = defs.def_key(def_id).parent.unwrap().as_usize();
+            if children[parent].is_empty() {
+                children[parent].reserve(16);
+            }
+            children[parent].push(def_id);
         }
 
-        // Sort by level first in order to satisfy the invariant that child def id
-        // always has a higher def index than its parent (see `def_id_partial_cmp`),
-        // in context of one level sort by stable hash. Ids from higher level will
-        // get higher remapped def index.
-        non_det_ids.sort_by_key(|(_, level, hash)| (*level, *hash));
-
-        let mut remapping = vec![CRATE_DEF_INDEX; non_det_ids.len()];
-        for (idx, (id, ..)) in non_det_ids.into_iter().enumerate() {
-            remapping[id.local_def_index.as_usize() - start] = DefIndex::from_usize(start + idx);
+        // Instead of sorting the full list of definitions, we do a bfs on the sorted children.
+        // This has complexity O(N log(max child count)), smaller than the O(N log N) of a full
+        // sort. It also preserves the invariant that index(parent) < index(child)
+        let mut sorted_ids: Rc<[LocalDefId]> = Rc::from(vec![CRATE_DEF_ID; num_defs]);
+        let sorted_non_det_ids = Rc::get_mut(&mut sorted_ids).unwrap();
+        let mut i = 0;
+        let mut len = 1;
+        while i != num_defs {
+            let ind = sorted_non_det_ids[i].local_def_index.as_usize();
+            children[ind].sort_by_key(|i| defs.def_path_hash(*i));
+            sorted_non_det_ids[len..len + children[ind].len()].copy_from_slice(&mut children[ind]);
+            len += children[ind].len();
+            i += 1;
         }
 
-        let mut sorted_non_det_ids = (start..num_defs)
-            .into_iter()
-            .map(|idx| LocalDefId { local_def_index: DefIndex::from(idx) })
-            .collect::<Vec<_>>();
+        let mut remapping = vec![CRATE_DEF_INDEX; num_defs];
+        for (i, id) in sorted_non_det_ids.iter().enumerate() {
+            remapping[id.local_def_index.as_usize()] = DefIndex::from_usize(i);
+        }
 
-        sorted_non_det_ids.sort_by_key(|id| remapping[id.local_def_index.as_usize() - start]);
-
-        let sorted_non_det_ids = Rc::from(sorted_non_det_ids);
-        LocalDefsRemapping { first_non_det_index: start as u32, remapping, sorted_non_det_ids }
+        LocalDefsRemapping { remapping, sorted_ids }
     }
 }
 
