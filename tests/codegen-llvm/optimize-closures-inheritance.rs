@@ -3,7 +3,7 @@
 
 //@ compile-flags: -C no-prepopulate-passes
 
-#![feature(optimize_attribute)]
+#![feature(optimize_size)]
 #![crate_type = "lib"]
 
 // CHECK-DAG: define{{.*}}test_none{{.*}}call_once{{.*}}#[[ATTR_NONE:[0-9]+]]

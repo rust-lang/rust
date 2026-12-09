@@ -35,7 +35,18 @@ impl SingleAttributeParser for OptimizeParser {
         let single = cx.expect_single_element_list(args, cx.attr_span)?;
 
         let res = match single.meta_item_no_args().and_then(|i| i.path().word().map(|i| i.name)) {
-            Some(sym::size) => OptimizeAttr::Size,
+            Some(sym::size) => {
+                if !cx.features().optimize_size() {
+                    feature_err(
+                        cx.sess(),
+                        sym::optimize_size,
+                        cx.attr_span,
+                        "`#[optimize(size)]` is currently unstable",
+                    )
+                    .emit();
+                }
+                OptimizeAttr::Size
+            }
             Some(sym::speed) => {
                 if !cx.features().optimize_speed() {
                     feature_err(

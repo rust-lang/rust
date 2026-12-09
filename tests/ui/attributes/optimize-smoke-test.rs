@@ -1,4 +1,4 @@
-#![feature(optimize_speed)]
+#![feature(optimize_size, optimize_speed)]
 //! Basic smoke test for `#[optimize(..)]` attributes.
 //@ run-pass
 

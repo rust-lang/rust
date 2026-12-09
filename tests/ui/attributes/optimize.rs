@@ -1,4 +1,4 @@
-#![feature(optimize_speed)]
+#![feature(optimize_size, optimize_speed)]
 #![feature(stmt_expr_attributes)]
 #![deny(unused_attributes)]
 #![allow(dead_code)]

@@ -2,7 +2,7 @@
 
 //@ compile-flags: -Copt-level=3
 
-#![feature(optimize_attribute)]
+#![feature(optimize_size)]
 #![feature(stmt_expr_attributes)]
 #![crate_type = "lib"]
 

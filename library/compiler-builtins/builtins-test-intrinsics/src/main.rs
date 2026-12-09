@@ -10,6 +10,7 @@
 #![feature(f128)]
 #![feature(f16)]
 #![feature(lang_items)]
+#![feature(optimize_size)]
 #![no_std]
 #![no_main]
 

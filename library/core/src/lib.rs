@@ -144,6 +144,7 @@
 #![feature(negative_impls)]
 #![feature(no_core)]
 #![feature(offset_of_enum)]
+#![feature(optimize_size)]
 #![feature(pin_macro_internals)]
 #![feature(prelude_import)]
 #![feature(register_tool)]
