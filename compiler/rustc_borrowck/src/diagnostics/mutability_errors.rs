@@ -1078,24 +1078,10 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
     // Attempt to search similar mutable associated items for suggestion.
     // In the future, attempt in all path but initially for RHS of for_loop
     fn suggest_similar_mut_method_for_for_loop(&self, err: &mut Diag<'_>, span: Span) {
+        use hir::BorrowKind;
         use hir::ExprKind::{AddrOf, Block, Call, MethodCall};
-        use hir::{BorrowKind, Expr};
 
         let tcx = self.infcx.tcx;
-        struct Finder {
-            span: Span,
-        }
-
-        impl<'tcx> Visitor<'tcx> for Finder {
-            type Result = ControlFlow<&'tcx Expr<'tcx>>;
-            fn visit_expr(&mut self, e: &'tcx hir::Expr<'tcx>) -> Self::Result {
-                if e.span == self.span {
-                    ControlFlow::Break(e)
-                } else {
-                    hir::intravisit::walk_expr(self, e)
-                }
-            }
-        }
         let Some(body) = tcx.hir_maybe_body_owned_by(self.mir_def_id()) else { return };
         let Block(block, _) = body.value.kind else { return };
         // `span` corresponds to the expression being iterated, find the `for`-loop desugared
@@ -1460,6 +1446,25 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                             local_span,
                             format!("this iterator yields `{pointer_sigil}` {pointer_desc}s",),
                         );
+                        if let Some(local_def_id) = self.body.source.def_id().as_local()
+                            && let Some(body) = self.infcx.tcx.hir_maybe_body_owned_by(local_def_id)
+                            && let Some(expr) =
+                                (Finder { span: local_span }).visit_body(body).break_value()
+                            && let hir::ExprKind::Call(_, [expr]) = expr.kind
+                        {
+                            let mut expr = expr;
+                            while let hir::ExprKind::Path(hir::QPath::Resolved(
+                                None,
+                                hir::Path { res: hir::def::Res::Local(hir_id), .. },
+                            )) = expr.kind
+                                && let hir::Node::LetStmt(stmt) =
+                                    self.infcx.tcx.parent_hir_node(*hir_id)
+                                && let Some(init) = stmt.init
+                            {
+                                expr = init;
+                            }
+                            self.is_clone_call(err, expr);
+                        }
                         return;
                     }
                 }
@@ -1629,42 +1634,50 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
             return;
         };
 
-        let tables = self.infcx.tcx.typeck(def_id.as_local().unwrap());
-        if let Some(clone_trait) = self.infcx.tcx.lang_items().clone_trait()
-            && let Some(expr) = local.init
-            && let ty = tables.node_type_opt(expr.hir_id)
-            && let Some(ty) = ty
-            && let ty::Ref(..) = ty.kind()
+        if let Some(expr) = local.init {
+            self.is_clone_call(err, expr);
+        }
+
+        let Some(ty) = local.ty else {
+            err.span_context(local.pat.span);
+            return;
+        };
+        err.span_suggestion_verbose(
+            ty.span,
+            format!("consider changing this binding's type"),
+            sugg_str,
+            Applicability::HasPlaceholders,
+        );
+    }
+
+    fn is_clone_call(&self, err: &mut Diag<'_>, expr: &hir::Expr<'_>) {
+        let tables = self.infcx.tcx.typeck(self.body.source.def_id().as_local().unwrap());
+        let Some(clone_trait) = self.infcx.tcx.lang_items().clone_trait() else { return };
+        let Some(ty) = tables.node_type_opt(expr.hir_id) else { return };
+        let ty::Ref(..) = ty.kind() else { return };
+        match self
+            .infcx
+            .type_implements_trait_shallow(clone_trait, ty.peel_refs(), self.infcx.param_env)
+            .as_ref()
+            .map(|it| it.as_slice())
         {
-            match self
-                .infcx
-                .type_implements_trait_shallow(clone_trait, ty.peel_refs(), self.infcx.param_env)
-                .as_ref()
-                .map(|it| it.as_slice())
-            {
-                Some([]) => {
-                    // FIXME: This error message isn't useful, since we're just
-                    // vaguely suggesting to clone a value that already
-                    // implements `Clone`.
-                    //
-                    // A correct suggestion here would take into account the fact
-                    // that inference may be affected by missing types on bindings,
-                    // etc., to improve "tests/ui/borrowck/issue-91206.stderr", for
-                    // example.
-                }
-                None => {
-                    if let hir::ExprKind::MethodCall(segment, _rcvr, [], span) = expr.kind
-                        && segment.ident.name == sym::clone
-                    {
-                        err.span_label(
-                            span,
-                            format!(
-                                "`{}` doesn't implement `Clone`, so this call clones the reference \
-                                 `{ty}`",
-                                ty.peel_refs(),
-                            ),
-                        );
-                    }
+            Some([]) => {
+                // FIXME: Add a correct suggestion here would take into account the fact that
+                // inference may be affected by missing types on bindings, etc., to improve
+                // `tests/ui/borrowck/issue-91206.stderr`, for example.
+            }
+            None => {
+                if let hir::ExprKind::MethodCall(segment, _rcvr, [], span) = expr.kind
+                    && segment.ident.name == sym::clone
+                {
+                    err.span_label(
+                        span,
+                        format!(
+                            "`{}` doesn't implement `Clone`, so this call clones the reference \
+                             `{ty}`",
+                            ty.peel_refs(),
+                        ),
+                    );
                     // The type doesn't implement Clone.
                     let trait_ref = ty::Binder::dummy(ty::TraitRef::new(
                         self.infcx.tcx,
@@ -1683,20 +1696,25 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                         trait_ref.upcast(self.infcx.tcx),
                     );
                 }
-                Some(errors) => {
-                    if let hir::ExprKind::MethodCall(segment, _rcvr, [], span) = expr.kind
-                        && segment.ident.name == sym::clone
-                    {
-                        err.span_help(
-                            span,
-                            format!(
-                                "`{}` doesn't implement `Clone` because its implementations trait \
-                                 bounds could not be met, so this call clones the reference `{ty}`",
-                                ty.peel_refs(),
-                            ),
-                        );
+            }
+            Some(errors) => {
+                if let hir::ExprKind::MethodCall(segment, _rcvr, [], span) = expr.kind
+                    && segment.ident.name == sym::clone
+                {
+                    let msg = format!(
+                        "`{}` doesn't implement `Clone` because {}, so this call clones the \
+                         reference `{ty}`",
+                        ty.peel_refs(),
+                        if let [e] = errors {
+                            format!("trait bound `{}` wasn't met", e.obligation.predicate)
+                        } else {
+                            "its implementation's trait bounds could not be met".to_string()
+                        },
+                    );
+                    err.span_label(span, msg);
+                    if errors.len() > 1 {
                         err.note(format!(
-                            "the following trait bounds weren't met: {}",
+                            "the following trait bounds weren't met for `Clone`:\n{}",
                             errors
                                 .iter()
                                 .map(|e| e.obligation.predicate.to_string())
@@ -1722,16 +1740,6 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 }
             }
         }
-        let Some(ty) = local.ty else {
-            err.span_context(local.pat.span);
-            return;
-        };
-        err.span_suggestion_verbose(
-            ty.span,
-            format!("consider changing this binding's type"),
-            sugg_str,
-            Applicability::HasPlaceholders,
-        );
     }
 
     /// Returns `true` if `local` is an argument in a closure passed to a
@@ -1785,6 +1793,21 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 })
                 .is_some_and(|def_id| !def_id.is_local()),
             _ => false,
+        }
+    }
+}
+
+struct Finder {
+    span: Span,
+}
+
+impl<'tcx> Visitor<'tcx> for Finder {
+    type Result = ControlFlow<&'tcx Expr<'tcx>>;
+    fn visit_expr(&mut self, e: &'tcx hir::Expr<'tcx>) -> Self::Result {
+        if e.span == self.span {
+            ControlFlow::Break(e)
+        } else {
+            hir::intravisit::walk_expr(self, e)
         }
     }
 }
