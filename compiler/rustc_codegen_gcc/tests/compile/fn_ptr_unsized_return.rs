@@ -6,7 +6,11 @@
 
 pub trait A {}
 
+#[inline(never)]
 pub fn with_a(_a: fn() -> dyn A) {}
+#[inline(never)]
 pub fn with_str(_a: fn() -> str) {}
+#[inline(never)]
 pub fn with_slice(_a: fn() -> [u8]) {}
+#[inline(never)]
 pub fn with_higher_ranked(_a: for<'a> fn(&'a u8) -> dyn A) {}
