@@ -312,6 +312,28 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
         true
     }
 
+    /// Like `comma_sep`, but for consts, forwarding `print_ty` to each element so that
+    /// nested values (e.g. array elements) are printed with their types when requested.
+    fn comma_sep_consts(
+        &mut self,
+        elems: impl Iterator<Item = ty::Const<'tcx>>,
+        print_ty: bool,
+    ) -> Result<(), PrintError> {
+        let mut first = true;
+        for elem in elems {
+            if !first {
+                if self.comma_sep_has_space() {
+                    self.write_str(", ")?;
+                } else {
+                    self.write_str(",")?;
+                }
+            }
+            first = false;
+            self.pretty_print_const(elem, print_ty)?;
+        }
+        Ok(())
+    }
+
     /// Prints `{f: t}` or `{f as t}` depending on the `cast` argument
     fn typed_value(
         &mut self,
@@ -1980,12 +2002,12 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                 match cv.ty.kind() {
                     ty::Array(..) => {
                         write!(self, "[")?;
-                        self.comma_sep(fields_iter)?;
+                        self.comma_sep_consts(fields_iter, print_ty)?;
                         write!(self, "]")?;
                     }
                     ty::Tuple(..) => {
                         write!(self, "(")?;
-                        self.comma_sep(fields_iter)?;
+                        self.comma_sep_consts(fields_iter, print_ty)?;
                         if fields.len() == 1 {
                             write!(self, ",")?;
                         }
@@ -2016,7 +2038,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                         Some(CtorKind::Const) => {}
                         Some(CtorKind::Fn) => {
                             write!(self, "(")?;
-                            self.comma_sep(fields)?;
+                            self.comma_sep_consts(fields, print_ty)?;
                             write!(self, ")")?;
                         }
                         None => {
@@ -2029,7 +2051,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                                     write!(self, ", ")?;
                                 }
                                 write!(self, "{}: ", field_def.name)?;
-                                field.print(self)?;
+                                self.pretty_print_const(field, print_ty)?;
                                 first = false;
                             }
                             write!(self, " }}")?;
