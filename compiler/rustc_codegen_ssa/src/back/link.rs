@@ -3788,7 +3788,13 @@ fn add_static_crate(
     bundled_lib_file_names: &FxIndexSet<Symbol>,
 ) {
     let src = &crate_info.used_crate_source[&cnum];
-    let cratepath = src.rlib.as_ref().unwrap();
+    let Some(cratepath) = src.rlib.as_ref() else {
+        let crate_name = crate_info.crate_name[&cnum];
+        if src.rmeta.is_some() {
+            sess.dcx().emit_fatal(diagnostics::LinkRlibError::OnlyRmetaFound { crate_name });
+        }
+        sess.dcx().emit_fatal(diagnostics::LinkRlibError::NotFound { crate_name });
+    };
 
     let mut link_upstream =
         |path: &Path| cmd.link_staticlib_by_path(&rehome_lib_path(sess, path), false);
