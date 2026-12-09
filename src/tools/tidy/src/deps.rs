@@ -1030,22 +1030,30 @@ fn check_permitted_dependencies(
 
     // Check that the PERMITTED_DEPENDENCIES does not have unused entries.
     for permitted in permitted_dependencies {
-        fn compare(pkg: &Package, permitted: &str) -> bool {
-            if let Some((name, version)) = permitted.split_once("@") {
+        fn compare(pkg: &Package, name: &str, version: Option<&str>) -> bool {
+            if let Some(version) = version {
                 let Ok(version) = Version::parse(version) else {
                     return false;
                 };
                 *pkg.name == name && pkg.version == version
             } else {
-                *pkg.name == permitted
+                *pkg.name == name
             }
         }
-        if !deps.iter().any(|dep_id| compare(pkg_from_id(metadata, dep_id), permitted)) {
+
+        let (name, version) = match permitted.split_once('@') {
+            Some((name, version)) => (name, Some(version)),
+            None => (*permitted, None),
+        };
+        if !deps.iter().any(|dep_id| compare(pkg_from_id(metadata, dep_id), name, version)) {
             errors.push(format!(
                 "could not find allowed package `{permitted}`\n\
                 Remove from PERMITTED_DEPENDENCIES list if it is no longer used.",
             ));
-            action_list.push(PermittedDependenciesBlessAction::Remove(*permitted))
+            // Explicit version pins are there for a reason and should have human intervention.
+            if version.is_none() {
+                action_list.push(PermittedDependenciesBlessAction::Remove(*permitted))
+            }
         }
     }
 
@@ -1065,14 +1073,22 @@ fn check_permitted_dependencies(
         let dep = pkg_from_id(metadata, dep);
         // If this path is in-tree, we don't require it to be explicitly permitted.
         if dep.source.is_some() {
-            let is_eq = if let Some(version) = permitted_dependencies.get(dep.name.as_str()) {
-                if let Some(version) = version { version == &dep.version } else { true }
-            } else {
-                false
-            };
+            let (is_eq, version_pinned) =
+                if let Some(version) = permitted_dependencies.get(dep.name.as_str()) {
+                    if let Some(version) = version {
+                        (version == &dep.version, true)
+                    } else {
+                        (true, false)
+                    }
+                } else {
+                    (false, false)
+                };
             if !is_eq {
                 errors.push(format!("Dependency for {name} not explicitly permitted: {}", dep.id));
-                action_list.push(PermittedDependenciesBlessAction::Insert(dep.name.to_string()));
+                if !version_pinned {
+                    action_list
+                        .push(PermittedDependenciesBlessAction::Insert(dep.name.to_string()));
+                }
             }
         }
     }
