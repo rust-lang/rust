@@ -120,11 +120,12 @@ impl FileAttr {
 #[derive(Clone, Debug)]
 pub struct OpenOptions {
     rt_open_options: u32,
+    pub(super) nofollow: bool,
 }
 
 impl OpenOptions {
     pub fn new() -> OpenOptions {
-        OpenOptions { rt_open_options: 0 }
+        OpenOptions { rt_open_options: 0, nofollow: false }
     }
 
     pub fn read(&mut self, read: bool) {
@@ -173,6 +174,10 @@ impl OpenOptions {
         } else {
             self.rt_open_options &= !moto_rt::fs::O_CREATE_NEW;
         }
+    }
+
+    pub fn nofollow(&mut self, nofollow: bool) {
+        self.nofollow = nofollow;
     }
 }
 

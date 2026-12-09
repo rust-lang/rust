@@ -17,7 +17,7 @@ use rustc_errors::{
 use rustc_span::edition::Edition;
 use rustc_span::hygiene::ExpnId;
 use rustc_span::source_map::{FilePathMapping, SourceMap};
-use rustc_span::{Span, Symbol};
+use rustc_span::{ParentlessSpan, Span, Symbol};
 
 use crate::Session;
 use crate::lint::{Lint, LintId};
@@ -103,7 +103,8 @@ pub struct ParseSess {
     /// the span of `{ true }`.
     ///
     /// [`start_point`]: SourceMap::start_point
-    pub complete_stmt_exprs_before_bin_op_lookalike: Lock<FxIndexMap<Span, (Span, ast::BinOpKind)>>,
+    pub complete_stmt_exprs_before_bin_op_lookalike:
+        Lock<FxIndexMap<ParentlessSpan, (Span, ast::BinOpKind)>>,
     pub gated_spans: GatedSpans,
     pub symbol_gallery: SymbolGallery,
     /// Used to generate new `AttrId`s. Every `AttrId` is unique.

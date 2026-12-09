@@ -16,7 +16,9 @@ use rustc_errors::{
     pluralize,
 };
 use rustc_span::symbol::used_keywords;
-use rustc_span::{BytePos, DUMMY_SP, Ident, Span, SpanSnippetError, Spanned, Symbol, kw, sym};
+use rustc_span::{
+    BytePos, DUMMY_SP, Ident, ParentlessSpan, Span, SpanSnippetError, Spanned, Symbol, kw, sym,
+};
 use thin_vec::{ThinVec, thin_vec};
 use tracing::{debug, trace};
 
@@ -2253,7 +2255,7 @@ impl<'a> Parser<'a> {
             ),
         };
         let mut err = self.dcx().struct_span_err(span, msg);
-        let sp = self.psess.source_map().start_point(self.token.span);
+        let sp = ParentlessSpan::new(self.psess.source_map().start_point(self.token.span));
         if let Some((sp, op)) =
             self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&sp)
         {

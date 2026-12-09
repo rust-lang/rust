@@ -1,7 +1,139 @@
 //! Run-time feature detection for Aarch64 on Linux.
 
 use super::auxvec;
-use crate::detect::{Feature, bit, cache};
+use super::auxvec::AuxVec;
+use crate::detect::{Feature, cache};
+
+/* Defined in <https://github.com/torvalds/linux/blob/master/arch/arm64/include/uapi/asm/hwcap.h> */
+
+const HWCAP_FP: usize = 1 << 0;
+const HWCAP_ASIMD: usize = 1 << 1;
+#[cfg(test)]
+const HWCAP_EVTSTRM: usize = 1 << 2;
+const HWCAP_AES: usize = 1 << 3;
+const HWCAP_PMULL: usize = 1 << 4;
+const HWCAP_SHA1: usize = 1 << 5;
+const HWCAP_SHA2: usize = 1 << 6;
+const HWCAP_CRC32: usize = 1 << 7;
+const HWCAP_ATOMICS: usize = 1 << 8;
+const HWCAP_FPHP: usize = 1 << 9;
+const HWCAP_ASIMDHP: usize = 1 << 10;
+#[cfg(test)]
+const HWCAP_CPUID: usize = 1 << 11;
+const HWCAP_ASIMDRDM: usize = 1 << 12;
+const HWCAP_JSCVT: usize = 1 << 13;
+const HWCAP_FCMA: usize = 1 << 14;
+const HWCAP_LRCPC: usize = 1 << 15;
+const HWCAP_DCPOP: usize = 1 << 16;
+const HWCAP_SHA3: usize = 1 << 17;
+const HWCAP_SM3: usize = 1 << 18;
+const HWCAP_SM4: usize = 1 << 19;
+const HWCAP_ASIMDDP: usize = 1 << 20;
+const HWCAP_SHA512: usize = 1 << 21;
+const HWCAP_SVE: usize = 1 << 22;
+const HWCAP_ASIMDFHM: usize = 1 << 23;
+const HWCAP_DIT: usize = 1 << 24;
+const HWCAP_USCAT: usize = 1 << 25;
+const HWCAP_ILRCPC: usize = 1 << 26;
+const HWCAP_FLAGM: usize = 1 << 27;
+const HWCAP_SSBS: usize = 1 << 28;
+const HWCAP_SB: usize = 1 << 29;
+const HWCAP_PACA: usize = 1 << 30;
+const HWCAP_PACG: usize = 1 << 31;
+// const HWCAP_GCS: usize = lp64_only_mask(32);
+// const HWCAP_CMPBR: usize = lp64_only_mask(33);
+// const HWCAP_FPRCVT: usize = lp64_only_mask(34);
+// const HWCAP_F8MM8: usize = lp64_only_mask(35);
+// const HWCAP_F8MM4: usize = lp64_only_mask(36);
+// const HWCAP_SVE_F16MM: usize = lp64_only_mask(37);
+// const HWCAP_SVE_ELTPERM: usize = lp64_only_mask(38);
+// const HWCAP_SVE_AES2: usize = lp64_only_mask(39);
+// const HWCAP_SVE_BFSCALE: usize = lp64_only_mask(40);
+// const HWCAP_SVE2P2: usize = lp64_only_mask(41);
+// const HWCAP_SME2P2: usize = lp64_only_mask(42);
+// const HWCAP_SME_SBITPERM: usize = lp64_only_mask(43);
+// const HWCAP_SME_AES: usize = lp64_only_mask(44);
+// const HWCAP_SME_SFEXPA: usize = lp64_only_mask(45);
+// const HWCAP_SME_STMOP: usize = lp64_only_mask(46);
+// const HWCAP_SME_SMOP4: usize = lp64_only_mask(47);
+
+const HWCAP2_DCPODP: usize = 1 << 0;
+const HWCAP2_SVE2: usize = 1 << 1;
+const HWCAP2_SVEAES: usize = 1 << 2;
+const HWCAP2_SVEPMULL: usize = 1 << 3;
+const HWCAP2_SVEBITPERM: usize = 1 << 4;
+const HWCAP2_SVESHA3: usize = 1 << 5;
+const HWCAP2_SVESM4: usize = 1 << 6;
+const HWCAP2_FLAGM2: usize = 1 << 7;
+const HWCAP2_FRINT: usize = 1 << 8;
+// const HWCAP2_SVEI8MM: usize = 1 << 9;
+const HWCAP2_SVEF32MM: usize = 1 << 10;
+const HWCAP2_SVEF64MM: usize = 1 << 11;
+// const HWCAP2_SVEBF16: usize = 1 << 12;
+const HWCAP2_I8MM: usize = 1 << 13;
+const HWCAP2_BF16: usize = 1 << 14;
+// const HWCAP2_DGH: usize = 1 << 15;
+const HWCAP2_RNG: usize = 1 << 16;
+const HWCAP2_BTI: usize = 1 << 17;
+const HWCAP2_MTE: usize = 1 << 18;
+const HWCAP2_ECV: usize = 1 << 19;
+// const HWCAP2_AFP: usize = 1 << 20;
+// const HWCAP2_RPRES: usize = 1 << 21;
+// const HWCAP2_MTE3: usize = 1 << 22;
+const HWCAP2_SME: usize = 1 << 23;
+const HWCAP2_SME_I16I64: usize = 1 << 24;
+const HWCAP2_SME_F64F64: usize = 1 << 25;
+// const HWCAP2_SME_I8I32: usize = 1 << 26;
+// const HWCAP2_SME_F16F32: usize = 1 << 27;
+// const HWCAP2_SME_B16F32: usize = 1 << 28;
+// const HWCAP2_SME_F32F32: usize = 1 << 29;
+const HWCAP2_SME_FA64: usize = 1 << 30;
+const HWCAP2_WFXT: usize = 1 << 31;
+// const HWCAP2_EBF16: usize = lp64_only_mask(32);
+// const HWCAP2_SVE_EBF16: usize = lp64_only_mask(33);
+const HWCAP2_CSSC: usize = lp64_only_mask(34);
+// const HWCAP2_RPRFM: usize = lp64_only_mask(35);
+const HWCAP2_SVE2P1: usize = lp64_only_mask(36);
+const HWCAP2_SME2: usize = lp64_only_mask(37);
+const HWCAP2_SME2P1: usize = lp64_only_mask(38);
+// const HWCAP2_SME_I16I32: usize = lp64_only_mask(39);
+// const HWCAP2_SME_BI32I32: usize = lp64_only_mask(40);
+const HWCAP2_SME_B16B16: usize = lp64_only_mask(41);
+const HWCAP2_SME_F16F16: usize = lp64_only_mask(42);
+const HWCAP2_MOPS: usize = lp64_only_mask(43);
+const HWCAP2_HBC: usize = lp64_only_mask(44);
+const HWCAP2_SVE_B16B16: usize = lp64_only_mask(45);
+const HWCAP2_LRCPC3: usize = lp64_only_mask(46);
+const HWCAP2_LSE128: usize = lp64_only_mask(47);
+const HWCAP2_FPMR: usize = lp64_only_mask(48);
+const HWCAP2_LUT: usize = lp64_only_mask(49);
+const HWCAP2_FAMINMAX: usize = lp64_only_mask(50);
+const HWCAP2_F8CVT: usize = lp64_only_mask(51);
+const HWCAP2_F8FMA: usize = lp64_only_mask(52);
+const HWCAP2_F8DP4: usize = lp64_only_mask(53);
+const HWCAP2_F8DP2: usize = lp64_only_mask(54);
+// const HWCAP2_F8E4M3: usize = lp64_only_mask(55);
+// const HWCAP2_F8E5M2: usize = lp64_only_mask(56);
+const HWCAP2_SME_LUTV2: usize = lp64_only_mask(57);
+const HWCAP2_SME_F8F16: usize = lp64_only_mask(58);
+const HWCAP2_SME_F8F32: usize = lp64_only_mask(59);
+const HWCAP2_SME_SF8FMA: usize = lp64_only_mask(60);
+const HWCAP2_SME_SF8DP4: usize = lp64_only_mask(61);
+const HWCAP2_SME_SF8DP2: usize = lp64_only_mask(62);
+// const HWCAP2_POE: usize = lp64_only_mask(63);
+
+// const HWCAP3_MTE_FAR: usize = 1 << 0;
+// const HWCAP3_MTE_STORE_ONLY: usize = 1 << 1;
+// const HWCAP3_LSFE: usize = 1 << 2;
+// const HWCAP3_LS64: usize = 1 << 3;
+// const HWCAP3_SVE_B16MM: usize = 1 << 4;
+// const HWCAP3_SVE2P3: usize = 1 << 5;
+// const HWCAP3_SME_LUT6: usize = 1 << 6;
+// const HWCAP3_SME2P3: usize = 1 << 7;
+// const HWCAP3_F16MM: usize = 1 << 8;
+// const HWCAP3_F16F32DOT: usize = 1 << 9;
+// const HWCAP3_F16F32MM: usize = 1 << 10;
+// const HWCAP3_SVE_LUT6: usize = 1 << 11;
 
 /// Try to read the features from the auxiliary vector.
 pub(crate) fn detect_features() -> cache::Initializer {
@@ -22,385 +154,238 @@ pub(crate) fn detect_features() -> cache::Initializer {
     #[cfg(not(target_os = "android"))]
     let is_exynos9810 = false;
 
-    if let Ok(auxv) = auxvec::auxv() {
-        let hwcap: AtHwcap = auxv.into();
-        return hwcap.cache(is_exynos9810);
-    }
-    cache::Initializer::default()
+    let auxv = auxvec::auxv().unwrap_or_default();
+    auxv_cache(auxv, is_exynos9810)
 }
 
-/// These values are part of the platform-specific [asm/hwcap.h][hwcap] .
+/// Initializes the cache from the feature -bits.
 ///
-/// The names match those used for cpuinfo.
-///
-/// [hwcap]: https://github.com/torvalds/linux/blob/master/arch/arm64/include/uapi/asm/hwcap.h
-#[derive(Debug, Default, PartialEq)]
-struct AtHwcap {
+/// The feature dependencies here come directly from LLVM's feature definitions:
+/// <https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64.td>
+fn auxv_cache(auxv: AuxVec, is_exynos9810: bool) -> cache::Initializer {
+    let mut value = cache::Initializer::default();
+    let mut enable_feature = |f, enable| {
+        if enable {
+            value.set(f as u32);
+        }
+    };
+
     // AT_HWCAP
-    fp: bool,
-    asimd: bool,
-    // evtstrm: No LLVM support.
-    aes: bool,
-    pmull: bool,
-    sha1: bool,
-    sha2: bool,
-    crc32: bool,
-    atomics: bool,
-    fphp: bool,
-    asimdhp: bool,
-    // cpuid: No LLVM support.
-    asimdrdm: bool,
-    jscvt: bool,
-    fcma: bool,
-    lrcpc: bool,
-    dcpop: bool,
-    sha3: bool,
-    sm3: bool,
-    sm4: bool,
-    asimddp: bool,
-    sha512: bool,
-    sve: bool,
-    fhm: bool,
-    dit: bool,
-    uscat: bool,
-    ilrcpc: bool,
-    flagm: bool,
-    ssbs: bool,
-    sb: bool,
-    paca: bool,
-    pacg: bool,
+    let fp = auxv.hwcap & HWCAP_FP != 0;
+    let asimd = auxv.hwcap & HWCAP_ASIMD != 0;
+    let aes = auxv.hwcap & HWCAP_AES != 0;
+    let pmull = auxv.hwcap & HWCAP_PMULL != 0;
+    let sha1 = auxv.hwcap & HWCAP_SHA1 != 0;
+    let sha2 = auxv.hwcap & HWCAP_SHA2 != 0;
+    let crc32 = auxv.hwcap & HWCAP_CRC32 != 0;
+    let atomics = auxv.hwcap & HWCAP_ATOMICS != 0;
+    let fphp = auxv.hwcap & HWCAP_FPHP != 0;
+    let asimdhp = auxv.hwcap & HWCAP_ASIMDHP != 0;
+    let asimdrdm = auxv.hwcap & HWCAP_ASIMDRDM != 0;
+    let jscvt = auxv.hwcap & HWCAP_JSCVT != 0;
+    let fcma = auxv.hwcap & HWCAP_FCMA != 0;
+    let lrcpc = auxv.hwcap & HWCAP_LRCPC != 0;
+    let dcpop = auxv.hwcap & HWCAP_DCPOP != 0;
+    let sha3 = auxv.hwcap & HWCAP_SHA3 != 0;
+    let sm3 = auxv.hwcap & HWCAP_SM3 != 0;
+    let sm4 = auxv.hwcap & HWCAP_SM4 != 0;
+    let asimddp = auxv.hwcap & HWCAP_ASIMDDP != 0;
+    let sha512 = auxv.hwcap & HWCAP_SHA512 != 0;
+    let sve = auxv.hwcap & HWCAP_SVE != 0;
+    let fhm = auxv.hwcap & HWCAP_ASIMDFHM != 0;
+    let dit = auxv.hwcap & HWCAP_DIT != 0;
+    let uscat = auxv.hwcap & HWCAP_USCAT != 0;
+    let ilrcpc = auxv.hwcap & HWCAP_ILRCPC != 0;
+    let flagm = auxv.hwcap & HWCAP_FLAGM != 0;
+    let ssbs = auxv.hwcap & HWCAP_SSBS != 0;
+    let sb = auxv.hwcap & HWCAP_SB != 0;
+    let paca = auxv.hwcap & HWCAP_PACA != 0;
+    let pacg = auxv.hwcap & HWCAP_PACG != 0;
 
     // AT_HWCAP2
-    dcpodp: bool,
-    sve2: bool,
-    sveaes: bool,
-    svepmull: bool,
-    svebitperm: bool,
-    svesha3: bool,
-    svesm4: bool,
-    flagm2: bool,
-    frint: bool,
-    // svei8mm: See i8mm feature.
-    svef32mm: bool,
-    svef64mm: bool,
-    // svebf16: See bf16 feature.
-    i8mm: bool,
-    bf16: bool,
-    // dgh: No LLVM support.
-    rng: bool,
-    bti: bool,
-    mte: bool,
-    ecv: bool,
-    // afp: bool,
-    // rpres: bool,
-    // mte3: bool,
-    sme: bool,
-    smei16i64: bool,
-    smef64f64: bool,
-    // smei8i32: bool,
-    // smef16f32: bool,
-    // smeb16f32: bool,
-    // smef32f32: bool,
-    smefa64: bool,
-    wfxt: bool,
-    // ebf16: bool,
-    // sveebf16: bool,
-    cssc: bool,
-    // rprfm: bool,
-    sve2p1: bool,
-    sme2: bool,
-    sme2p1: bool,
-    // smei16i32: bool,
-    // smebi32i32: bool,
-    smeb16b16: bool,
-    smef16f16: bool,
-    mops: bool,
-    hbc: bool,
-    sveb16b16: bool,
-    lrcpc3: bool,
-    lse128: bool,
-    fpmr: bool,
-    lut: bool,
-    faminmax: bool,
-    f8cvt: bool,
-    f8fma: bool,
-    f8dp4: bool,
-    f8dp2: bool,
-    f8e4m3: bool,
-    f8e5m2: bool,
-    smelutv2: bool,
-    smef8f16: bool,
-    smef8f32: bool,
-    smesf8fma: bool,
-    smesf8dp4: bool,
-    smesf8dp2: bool,
-    // pauthlr: bool,
-}
+    let dcpodp = auxv.hwcap2 & HWCAP2_DCPODP != 0;
+    let sve2 = auxv.hwcap2 & HWCAP2_SVE2 != 0;
+    let sveaes = auxv.hwcap2 & HWCAP2_SVEAES != 0;
+    let svepmull = auxv.hwcap2 & HWCAP2_SVEPMULL != 0;
+    let svebitperm = auxv.hwcap2 & HWCAP2_SVEBITPERM != 0;
+    let svesha3 = auxv.hwcap2 & HWCAP2_SVESHA3 != 0;
+    let svesm4 = auxv.hwcap2 & HWCAP2_SVESM4 != 0;
+    let flagm2 = auxv.hwcap2 & HWCAP2_FLAGM2 != 0;
+    let frint = auxv.hwcap2 & HWCAP2_FRINT != 0;
+    let svef32mm = auxv.hwcap2 & HWCAP2_SVEF32MM != 0;
+    let svef64mm = auxv.hwcap2 & HWCAP2_SVEF64MM != 0;
+    let i8mm = auxv.hwcap2 & HWCAP2_I8MM != 0;
+    let bf16 = auxv.hwcap2 & HWCAP2_BF16 != 0;
+    let rng = auxv.hwcap2 & HWCAP2_RNG != 0;
+    let bti = auxv.hwcap2 & HWCAP2_BTI != 0;
+    let mte = auxv.hwcap2 & HWCAP2_MTE != 0;
+    let ecv = auxv.hwcap2 & HWCAP2_ECV != 0;
+    let sme = auxv.hwcap2 & HWCAP2_SME != 0;
+    let smei16i64 = auxv.hwcap2 & HWCAP2_SME_I16I64 != 0;
+    let smef64f64 = auxv.hwcap2 & HWCAP2_SME_F64F64 != 0;
+    let smefa64 = auxv.hwcap2 & HWCAP2_SME_FA64 != 0;
+    let wfxt = auxv.hwcap2 & HWCAP2_WFXT != 0;
+    let cssc = auxv.hwcap2 & HWCAP2_CSSC != 0;
+    let sve2p1 = auxv.hwcap2 & HWCAP2_SVE2P1 != 0;
+    let sme2 = auxv.hwcap2 & HWCAP2_SME2 != 0;
+    let sme2p1 = auxv.hwcap2 & HWCAP2_SME2P1 != 0;
+    let smeb16b16 = auxv.hwcap2 & HWCAP2_SME_B16B16 != 0;
+    let smef16f16 = auxv.hwcap2 & HWCAP2_SME_F16F16 != 0;
+    let mops = auxv.hwcap2 & HWCAP2_MOPS != 0;
+    let hbc = auxv.hwcap2 & HWCAP2_HBC != 0;
+    let sveb16b16 = auxv.hwcap2 & HWCAP2_SVE_B16B16 != 0;
+    let lrcpc3 = auxv.hwcap2 & HWCAP2_LRCPC3 != 0;
+    let lse128 = auxv.hwcap2 & HWCAP2_LSE128 != 0;
+    let fpmr = auxv.hwcap2 & HWCAP2_FPMR != 0;
+    let lut = auxv.hwcap2 & HWCAP2_LUT != 0;
+    let faminmax = auxv.hwcap2 & HWCAP2_FAMINMAX != 0;
+    let f8cvt = auxv.hwcap2 & HWCAP2_F8CVT != 0;
+    let f8fma = auxv.hwcap2 & HWCAP2_F8FMA != 0;
+    let f8dp4 = auxv.hwcap2 & HWCAP2_F8DP4 != 0;
+    let f8dp2 = auxv.hwcap2 & HWCAP2_F8DP2 != 0;
+    let smelutv2 = auxv.hwcap2 & HWCAP2_SME_LUTV2 != 0;
+    let smef8f16 = auxv.hwcap2 & HWCAP2_SME_F8F16 != 0;
+    let smef8f32 = auxv.hwcap2 & HWCAP2_SME_F8F32 != 0;
+    let smesf8fma = auxv.hwcap2 & HWCAP2_SME_SF8FMA != 0;
+    let smesf8dp4 = auxv.hwcap2 & HWCAP2_SME_SF8DP4 != 0;
+    let smesf8dp2 = auxv.hwcap2 & HWCAP2_SME_SF8DP2 != 0;
 
-impl From<auxvec::AuxVec> for AtHwcap {
-    /// Reads AtHwcap from the auxiliary vector.
-    fn from(auxv: auxvec::AuxVec) -> Self {
-        let mut cap = AtHwcap {
-            fp: bit::test(auxv.hwcap, 0),
-            asimd: bit::test(auxv.hwcap, 1),
-            // evtstrm: bit::test(auxv.hwcap, 2),
-            aes: bit::test(auxv.hwcap, 3),
-            pmull: bit::test(auxv.hwcap, 4),
-            sha1: bit::test(auxv.hwcap, 5),
-            sha2: bit::test(auxv.hwcap, 6),
-            crc32: bit::test(auxv.hwcap, 7),
-            atomics: bit::test(auxv.hwcap, 8),
-            fphp: bit::test(auxv.hwcap, 9),
-            asimdhp: bit::test(auxv.hwcap, 10),
-            // cpuid: bit::test(auxv.hwcap, 11),
-            asimdrdm: bit::test(auxv.hwcap, 12),
-            jscvt: bit::test(auxv.hwcap, 13),
-            fcma: bit::test(auxv.hwcap, 14),
-            lrcpc: bit::test(auxv.hwcap, 15),
-            dcpop: bit::test(auxv.hwcap, 16),
-            sha3: bit::test(auxv.hwcap, 17),
-            sm3: bit::test(auxv.hwcap, 18),
-            sm4: bit::test(auxv.hwcap, 19),
-            asimddp: bit::test(auxv.hwcap, 20),
-            sha512: bit::test(auxv.hwcap, 21),
-            sve: bit::test(auxv.hwcap, 22),
-            fhm: bit::test(auxv.hwcap, 23),
-            dit: bit::test(auxv.hwcap, 24),
-            uscat: bit::test(auxv.hwcap, 25),
-            ilrcpc: bit::test(auxv.hwcap, 26),
-            flagm: bit::test(auxv.hwcap, 27),
-            ssbs: bit::test(auxv.hwcap, 28),
-            sb: bit::test(auxv.hwcap, 29),
-            paca: bit::test(auxv.hwcap, 30),
-            pacg: bit::test(auxv.hwcap, 31),
-
-            // AT_HWCAP2
-            dcpodp: bit::test(auxv.hwcap2, 0),
-            sve2: bit::test(auxv.hwcap2, 1),
-            sveaes: bit::test(auxv.hwcap2, 2),
-            svepmull: bit::test(auxv.hwcap2, 3),
-            svebitperm: bit::test(auxv.hwcap2, 4),
-            svesha3: bit::test(auxv.hwcap2, 5),
-            svesm4: bit::test(auxv.hwcap2, 6),
-            flagm2: bit::test(auxv.hwcap2, 7),
-            frint: bit::test(auxv.hwcap2, 8),
-            // svei8mm: bit::test(auxv.hwcap2, 9),
-            svef32mm: bit::test(auxv.hwcap2, 10),
-            svef64mm: bit::test(auxv.hwcap2, 11),
-            // svebf16: bit::test(auxv.hwcap2, 12),
-            i8mm: bit::test(auxv.hwcap2, 13),
-            bf16: bit::test(auxv.hwcap2, 14),
-            // dgh: bit::test(auxv.hwcap2, 15),
-            rng: bit::test(auxv.hwcap2, 16),
-            bti: bit::test(auxv.hwcap2, 17),
-            mte: bit::test(auxv.hwcap2, 18),
-            ecv: bit::test(auxv.hwcap2, 19),
-            // afp: bit::test(auxv.hwcap2, 20),
-            // rpres: bit::test(auxv.hwcap2, 21),
-            // mte3: bit::test(auxv.hwcap2, 22),
-            sme: bit::test(auxv.hwcap2, 23),
-            smei16i64: bit::test(auxv.hwcap2, 24),
-            smef64f64: bit::test(auxv.hwcap2, 25),
-            // smei8i32: bit::test(auxv.hwcap2, 26),
-            // smef16f32: bit::test(auxv.hwcap2, 27),
-            // smeb16f32: bit::test(auxv.hwcap2, 28),
-            // smef32f32: bit::test(auxv.hwcap2, 29),
-            smefa64: bit::test(auxv.hwcap2, 30),
-            wfxt: bit::test(auxv.hwcap2, 31),
-            ..Default::default()
-        };
-
-        // Hardware capabilities from bits 32 to 63 should only
-        // be tested on LP64 targets with 64 bits `usize`.
-        // On ILP32 targets like `aarch64-unknown-linux-gnu_ilp32`,
-        // these hardware capabilities will default to `false`.
-        // https://github.com/rust-lang/rust/issues/146230
-        #[cfg(target_pointer_width = "64")]
-        {
-            // cap.ebf16: bit::test(auxv.hwcap2, 32);
-            // cap.sveebf16: bit::test(auxv.hwcap2, 33);
-            cap.cssc = bit::test(auxv.hwcap2, 34);
-            // cap.rprfm: bit::test(auxv.hwcap2, 35);
-            cap.sve2p1 = bit::test(auxv.hwcap2, 36);
-            cap.sme2 = bit::test(auxv.hwcap2, 37);
-            cap.sme2p1 = bit::test(auxv.hwcap2, 38);
-            // cap.smei16i32 = bit::test(auxv.hwcap2, 39);
-            // cap.smebi32i32 = bit::test(auxv.hwcap2, 40);
-            cap.smeb16b16 = bit::test(auxv.hwcap2, 41);
-            cap.smef16f16 = bit::test(auxv.hwcap2, 42);
-            cap.mops = bit::test(auxv.hwcap2, 43);
-            cap.hbc = bit::test(auxv.hwcap2, 44);
-            cap.sveb16b16 = bit::test(auxv.hwcap2, 45);
-            cap.lrcpc3 = bit::test(auxv.hwcap2, 46);
-            cap.lse128 = bit::test(auxv.hwcap2, 47);
-            cap.fpmr = bit::test(auxv.hwcap2, 48);
-            cap.lut = bit::test(auxv.hwcap2, 49);
-            cap.faminmax = bit::test(auxv.hwcap2, 50);
-            cap.f8cvt = bit::test(auxv.hwcap2, 51);
-            cap.f8fma = bit::test(auxv.hwcap2, 52);
-            cap.f8dp4 = bit::test(auxv.hwcap2, 53);
-            cap.f8dp2 = bit::test(auxv.hwcap2, 54);
-            cap.f8e4m3 = bit::test(auxv.hwcap2, 55);
-            cap.f8e5m2 = bit::test(auxv.hwcap2, 56);
-            cap.smelutv2 = bit::test(auxv.hwcap2, 57);
-            cap.smef8f16 = bit::test(auxv.hwcap2, 58);
-            cap.smef8f32 = bit::test(auxv.hwcap2, 59);
-            cap.smesf8fma = bit::test(auxv.hwcap2, 60);
-            cap.smesf8dp4 = bit::test(auxv.hwcap2, 61);
-            cap.smesf8dp2 = bit::test(auxv.hwcap2, 62);
-            // cap.pauthlr = bit::test(auxv.hwcap2, ??);
-        }
-        cap
+    // Samsung Exynos 9810 has a bug that big and little cores have different
+    // ISAs. And on older Android (pre-9), the kernel incorrectly reports
+    // that features available only on some cores are available on all cores.
+    // So, only check features that are known to be available on exynos-m3:
+    // $ rustc --print cfg --target aarch64-linux-android -C target-cpu=exynos-m3 | grep target_feature
+    // See also <https://github.com/rust-lang/stdarch/pull/1378#discussion_r1103748342>.
+    if is_exynos9810 {
+        enable_feature(Feature::fp, fp);
+        enable_feature(Feature::crc, crc32);
+        // ASIMD support requires float support - if half-floats are
+        // supported, it also requires half-float support:
+        let asimd_enabled = fp && asimd && (!fphp | asimdhp);
+        enable_feature(Feature::asimd, asimd_enabled);
+        // Cryptographic extensions require ASIMD
+        // AES also covers FEAT_PMULL
+        enable_feature(Feature::aes, aes && pmull && asimd_enabled);
+        enable_feature(Feature::sha2, sha1 && sha2 && asimd_enabled);
+        return value;
     }
+
+    enable_feature(Feature::fp, fp);
+    // Half-float support requires float support
+    enable_feature(Feature::fp16, fp && fphp);
+    // FHM (fp16fml in LLVM) requires half float support
+    enable_feature(Feature::fhm, fphp && fhm);
+    enable_feature(Feature::pmull, pmull);
+    enable_feature(Feature::crc, crc32);
+    enable_feature(Feature::lse, atomics);
+    enable_feature(Feature::lse2, uscat);
+    enable_feature(Feature::lse128, lse128 && atomics);
+    enable_feature(Feature::rcpc, lrcpc);
+    // RCPC2 (rcpc-immo in LLVM) requires RCPC support
+    let rcpc2_enabled = ilrcpc && lrcpc;
+    enable_feature(Feature::rcpc2, rcpc2_enabled);
+    enable_feature(Feature::rcpc3, lrcpc3 && rcpc2_enabled);
+    enable_feature(Feature::dit, dit);
+    enable_feature(Feature::flagm, flagm);
+    enable_feature(Feature::flagm2, flagm2);
+    enable_feature(Feature::ssbs, ssbs);
+    enable_feature(Feature::sb, sb);
+    enable_feature(Feature::paca, paca);
+    enable_feature(Feature::pacg, pacg);
+    // enable_feature(Feature::pauth_lr, pauthlr);
+    enable_feature(Feature::dpb, dcpop);
+    enable_feature(Feature::dpb2, dcpodp);
+    enable_feature(Feature::rand, rng);
+    enable_feature(Feature::bti, bti);
+    enable_feature(Feature::mte, mte);
+    // jsconv requires float support
+    enable_feature(Feature::jsconv, jscvt && fp);
+    enable_feature(Feature::rdm, asimdrdm);
+    enable_feature(Feature::dotprod, asimddp);
+    enable_feature(Feature::frintts, frint);
+
+    // FEAT_I8MM & FEAT_BF16 also include optional SVE components which linux exposes
+    // separately. We ignore that distinction here.
+    enable_feature(Feature::i8mm, i8mm);
+    enable_feature(Feature::bf16, bf16);
+
+    // ASIMD support requires float support - if half-floats are
+    // supported, it also requires half-float support:
+    let asimd_enabled = fp && asimd && (!fphp | asimdhp);
+    enable_feature(Feature::asimd, asimd_enabled);
+    // ASIMD extensions require ASIMD support:
+    enable_feature(Feature::fcma, fcma && asimd_enabled);
+    enable_feature(Feature::sve, sve && asimd_enabled);
+
+    // SVE extensions require SVE & ASIMD
+    enable_feature(Feature::f32mm, svef32mm && sve && asimd_enabled);
+    enable_feature(Feature::f64mm, svef64mm && sve && asimd_enabled);
+
+    // Cryptographic extensions require ASIMD
+    enable_feature(Feature::aes, aes && pmull && asimd_enabled);
+    enable_feature(Feature::sha2, sha1 && sha2 && asimd_enabled);
+    // SHA512/SHA3 require SHA1 & SHA256
+    enable_feature(Feature::sha3, sha512 && sha3 && sha1 && sha2 && asimd_enabled);
+    enable_feature(Feature::sm4, sm3 && sm4 && asimd_enabled);
+
+    // SVE2 requires SVE
+    let sve2_enabled = sve2 && sve && asimd_enabled;
+    enable_feature(Feature::sve2, sve2_enabled);
+    enable_feature(Feature::sve2p1, sve2p1 && sve2_enabled);
+    // SVE2 extensions require SVE2 and crypto features
+    enable_feature(Feature::sve2_aes, sveaes && svepmull && sve2_enabled && aes);
+    enable_feature(Feature::sve2_sm4, svesm4 && sve2_enabled && sm3 && sm4);
+    enable_feature(Feature::sve2_sha3, svesha3 && sve2_enabled && sha512 && sha3 && sha1 && sha2);
+    enable_feature(Feature::sve2_bitperm, svebitperm && sve2);
+    enable_feature(Feature::sve_b16b16, bf16 && sveb16b16);
+    enable_feature(Feature::hbc, hbc);
+    enable_feature(Feature::mops, mops);
+    enable_feature(Feature::ecv, ecv);
+    enable_feature(Feature::lut, lut);
+    enable_feature(Feature::cssc, cssc);
+    enable_feature(Feature::fpmr, fpmr);
+    enable_feature(Feature::faminmax, faminmax);
+    let fp8_enabled = f8cvt && asimd;
+    enable_feature(Feature::fp8, fp8_enabled);
+    let fp8fma_enabled = f8fma && fp8_enabled;
+    enable_feature(Feature::fp8fma, fp8fma_enabled);
+    let fp8dot4_enabled = f8dp4 && fp8fma_enabled;
+    enable_feature(Feature::fp8dot4, fp8dot4_enabled);
+    enable_feature(Feature::fp8dot2, f8dp2 && fp8dot4_enabled);
+    enable_feature(Feature::wfxt, wfxt);
+    let sme_enabled = sme && bf16;
+    enable_feature(Feature::sme, sme_enabled);
+    enable_feature(Feature::sme_i16i64, smei16i64 && sme_enabled);
+    enable_feature(Feature::sme_f64f64, smef64f64 && sme_enabled);
+    enable_feature(Feature::sme_fa64, smefa64 && sme_enabled && sve2_enabled);
+    let sme2_enabled = sme2 && sme_enabled;
+    enable_feature(Feature::sme2, sme2_enabled);
+    enable_feature(Feature::sme2p1, sme2p1 && sme2_enabled);
+    enable_feature(Feature::sme_b16b16, sme2_enabled && bf16 && sveb16b16 && smeb16b16);
+    enable_feature(Feature::sme_f16f16, smef16f16 && sme2_enabled);
+    enable_feature(Feature::sme_lutv2, smelutv2);
+    let sme_f8f32_enabled = smef8f32 && sme2_enabled && fp8_enabled;
+    enable_feature(Feature::sme_f8f32, sme_f8f32_enabled);
+    enable_feature(Feature::sme_f8f16, smef8f16 && sme_f8f32_enabled);
+    let ssve_fp8fma_enabled = smesf8fma && sme2_enabled && fp8_enabled;
+    enable_feature(Feature::ssve_fp8fma, ssve_fp8fma_enabled);
+    let ssve_fp8dot4_enabled = smesf8dp4 && ssve_fp8fma_enabled;
+    enable_feature(Feature::ssve_fp8dot4, ssve_fp8dot4_enabled);
+    enable_feature(Feature::ssve_fp8dot2, smesf8dp2 && ssve_fp8dot4_enabled);
+
+    value
 }
 
-impl AtHwcap {
-    /// Initializes the cache from the feature -bits.
-    ///
-    /// The feature dependencies here come directly from LLVM's feature definitions:
-    /// <https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64.td>
-    fn cache(self, is_exynos9810: bool) -> cache::Initializer {
-        let mut value = cache::Initializer::default();
-        {
-            let mut enable_feature = |f, enable| {
-                if enable {
-                    value.set(f as u32);
-                }
-            };
-
-            // Samsung Exynos 9810 has a bug that big and little cores have different
-            // ISAs. And on older Android (pre-9), the kernel incorrectly reports
-            // that features available only on some cores are available on all cores.
-            // So, only check features that are known to be available on exynos-m3:
-            // $ rustc --print cfg --target aarch64-linux-android -C target-cpu=exynos-m3 | grep target_feature
-            // See also https://github.com/rust-lang/stdarch/pull/1378#discussion_r1103748342.
-            if is_exynos9810 {
-                enable_feature(Feature::fp, self.fp);
-                enable_feature(Feature::crc, self.crc32);
-                // ASIMD support requires float support - if half-floats are
-                // supported, it also requires half-float support:
-                let asimd = self.fp && self.asimd && (!self.fphp | self.asimdhp);
-                enable_feature(Feature::asimd, asimd);
-                // Cryptographic extensions require ASIMD
-                // AES also covers FEAT_PMULL
-                enable_feature(Feature::aes, self.aes && self.pmull && asimd);
-                enable_feature(Feature::sha2, self.sha1 && self.sha2 && asimd);
-                return value;
-            }
-
-            enable_feature(Feature::fp, self.fp);
-            // Half-float support requires float support
-            enable_feature(Feature::fp16, self.fp && self.fphp);
-            // FHM (fp16fml in LLVM) requires half float support
-            enable_feature(Feature::fhm, self.fphp && self.fhm);
-            enable_feature(Feature::pmull, self.pmull);
-            enable_feature(Feature::crc, self.crc32);
-            enable_feature(Feature::lse, self.atomics);
-            enable_feature(Feature::lse2, self.uscat);
-            enable_feature(Feature::lse128, self.lse128 && self.atomics);
-            enable_feature(Feature::rcpc, self.lrcpc);
-            // RCPC2 (rcpc-immo in LLVM) requires RCPC support
-            let rcpc2 = self.ilrcpc && self.lrcpc;
-            enable_feature(Feature::rcpc2, rcpc2);
-            enable_feature(Feature::rcpc3, self.lrcpc3 && rcpc2);
-            enable_feature(Feature::dit, self.dit);
-            enable_feature(Feature::flagm, self.flagm);
-            enable_feature(Feature::flagm2, self.flagm2);
-            enable_feature(Feature::ssbs, self.ssbs);
-            enable_feature(Feature::sb, self.sb);
-            enable_feature(Feature::paca, self.paca);
-            enable_feature(Feature::pacg, self.pacg);
-            // enable_feature(Feature::pauth_lr, self.pauthlr);
-            enable_feature(Feature::dpb, self.dcpop);
-            enable_feature(Feature::dpb2, self.dcpodp);
-            enable_feature(Feature::rand, self.rng);
-            enable_feature(Feature::bti, self.bti);
-            enable_feature(Feature::mte, self.mte);
-            // jsconv requires float support
-            enable_feature(Feature::jsconv, self.jscvt && self.fp);
-            enable_feature(Feature::rdm, self.asimdrdm);
-            enable_feature(Feature::dotprod, self.asimddp);
-            enable_feature(Feature::frintts, self.frint);
-
-            // FEAT_I8MM & FEAT_BF16 also include optional SVE components which linux exposes
-            // separately. We ignore that distinction here.
-            enable_feature(Feature::i8mm, self.i8mm);
-            enable_feature(Feature::bf16, self.bf16);
-
-            // ASIMD support requires float support - if half-floats are
-            // supported, it also requires half-float support:
-            let asimd = self.fp && self.asimd && (!self.fphp | self.asimdhp);
-            enable_feature(Feature::asimd, asimd);
-            // ASIMD extensions require ASIMD support:
-            enable_feature(Feature::fcma, self.fcma && asimd);
-            enable_feature(Feature::sve, self.sve && asimd);
-
-            // SVE extensions require SVE & ASIMD
-            enable_feature(Feature::f32mm, self.svef32mm && self.sve && asimd);
-            enable_feature(Feature::f64mm, self.svef64mm && self.sve && asimd);
-
-            // Cryptographic extensions require ASIMD
-            enable_feature(Feature::aes, self.aes && asimd);
-            enable_feature(Feature::sha2, self.sha1 && self.sha2 && asimd);
-            // SHA512/SHA3 require SHA1 & SHA256
-            enable_feature(
-                Feature::sha3,
-                self.sha512 && self.sha3 && self.sha1 && self.sha2 && asimd,
-            );
-            enable_feature(Feature::sm4, self.sm3 && self.sm4 && asimd);
-
-            // SVE2 requires SVE
-            let sve2 = self.sve2 && self.sve && asimd;
-            enable_feature(Feature::sve2, sve2);
-            enable_feature(Feature::sve2p1, self.sve2p1 && sve2);
-            // SVE2 extensions require SVE2 and crypto features
-            enable_feature(Feature::sve2_aes, self.sveaes && self.svepmull && sve2 && self.aes);
-            enable_feature(Feature::sve2_sm4, self.svesm4 && sve2 && self.sm3 && self.sm4);
-            enable_feature(
-                Feature::sve2_sha3,
-                self.svesha3 && sve2 && self.sha512 && self.sha3 && self.sha1 && self.sha2,
-            );
-            enable_feature(Feature::sve2_bitperm, self.svebitperm && self.sve2);
-            enable_feature(Feature::sve_b16b16, self.bf16 && self.sveb16b16);
-            enable_feature(Feature::hbc, self.hbc);
-            enable_feature(Feature::mops, self.mops);
-            enable_feature(Feature::ecv, self.ecv);
-            enable_feature(Feature::lut, self.lut);
-            enable_feature(Feature::cssc, self.cssc);
-            enable_feature(Feature::fpmr, self.fpmr);
-            enable_feature(Feature::faminmax, self.faminmax);
-            let fp8 = self.f8cvt && self.asimd;
-            enable_feature(Feature::fp8, fp8);
-            let fp8fma = self.f8fma && fp8;
-            enable_feature(Feature::fp8fma, fp8fma);
-            let fp8dot4 = self.f8dp4 && fp8fma;
-            enable_feature(Feature::fp8dot4, fp8dot4);
-            enable_feature(Feature::fp8dot2, self.f8dp2 && fp8dot4);
-            enable_feature(Feature::wfxt, self.wfxt);
-            let sme = self.sme && self.bf16;
-            enable_feature(Feature::sme, sme);
-            enable_feature(Feature::sme_i16i64, self.smei16i64 && sme);
-            enable_feature(Feature::sme_f64f64, self.smef64f64 && sme);
-            enable_feature(Feature::sme_fa64, self.smefa64 && sme && sve2);
-            let sme2 = self.sme2 && sme;
-            enable_feature(Feature::sme2, sme2);
-            enable_feature(Feature::sme2p1, self.sme2p1 && sme2);
-            enable_feature(
-                Feature::sme_b16b16,
-                sme2 && self.bf16 && self.sveb16b16 && self.smeb16b16,
-            );
-            enable_feature(Feature::sme_f16f16, self.smef16f16 && sme2);
-            enable_feature(Feature::sme_lutv2, self.smelutv2);
-            let sme_f8f32 = self.smef8f32 && sme2 && fp8;
-            enable_feature(Feature::sme_f8f32, sme_f8f32);
-            enable_feature(Feature::sme_f8f16, self.smef8f16 && sme_f8f32);
-            let ssve_fp8fma = self.smesf8fma && sme2 && fp8;
-            enable_feature(Feature::ssve_fp8fma, ssve_fp8fma);
-            let ssve_fp8dot4 = self.smesf8dp4 && ssve_fp8fma;
-            enable_feature(Feature::ssve_fp8dot4, ssve_fp8dot4);
-            enable_feature(Feature::ssve_fp8dot2, self.smesf8dp2 && ssve_fp8dot4);
+/// Hardware capabilities from bits 32 to 63 should only be tested on LP64 targets with 64 bits
+/// `usize`. On ILP32 targets like `aarch64-unknown-linux-gnu_ilp32`, these hardware capabilities
+/// will default to `false`. See <https://github.com/rust-lang/rust/issues/146230>.
+const fn lp64_only_mask(n: u32) -> usize {
+    cfg_select! {
+        target_pointer_width = "64" => 1 << n,
+        target_pointer_width = "32" => {
+            let _ = n; // unused
+            0
         }
-        value
     }
 }
 

@@ -4,7 +4,7 @@ use rustc_ast::util::parser::AssocOp;
 use rustc_ast::{BinOpKind, Block, Expr, ExprKind, Path, QSelf, StmtKind, UnOp, token};
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, Diag, PResult};
-use rustc_span::{Span, Spanned, respan, sym};
+use rustc_span::{ParentlessSpan, Span, Spanned, respan, sym};
 
 use crate::parser::{AttrWrapper, Parser, Restrictions, SeqSep, token_descr};
 use crate::{diagnostics, exp};
@@ -21,8 +21,11 @@ impl<'a> Parser<'a> {
             add_parentheses: None,
         };
         // A block on the LHS might have been intended to be an expression instead.
-        if let Some((sp, op)) =
-            self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&lo)
+        if let Some((sp, op)) = self
+            .psess
+            .complete_stmt_exprs_before_bin_op_lookalike
+            .borrow()
+            .get(&ParentlessSpan::new(lo))
         {
             err.add_parentheses =
                 Some(diagnostics::ExprParenthesesNeeded::surrounding(*sp, op.article(), op.name()));
@@ -140,7 +143,7 @@ impl<'a> Parser<'a> {
         // based on the assumption that double-refs are rarely intentional, and closures are
         // distinct enough that they don't get mixed up with their return value.
         if let AssocOp::Binary(binop @ (Add | And | BitOr | Mul | Or | Sub)) = op {
-            let sp = self.psess.source_map().start_point(self.token.span);
+            let sp = ParentlessSpan::new(self.psess.source_map().start_point(self.token.span));
             self.psess
                 .complete_stmt_exprs_before_bin_op_lookalike
                 .borrow_mut()

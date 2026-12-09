@@ -5,12 +5,12 @@ use rustc_data_structures::fx::FxHashMap;
 use rustc_lexer::{FrontmatterAllowed, TokenKind, tokenize};
 use rustc_lint::{EarlyContext, EarlyLintPass, LintContext as _, impl_lint_pass};
 use rustc_span::source_map::SourceMap;
-use rustc_span::{Span, SpanData};
+use rustc_span::{ParentlessSpan, Span, SpanData};
 use std::mem;
 
 /// Populates [`FormatArgsStorage`] with AST [`FormatArgs`] nodes
 pub struct FormatArgsCollector {
-    format_args: FxHashMap<Span, FormatArgs>,
+    format_args: FxHashMap<ParentlessSpan, FormatArgs>,
     parent_spans: Vec<SpanData>,
     storage: FormatArgsStorage,
 }
@@ -34,7 +34,7 @@ impl EarlyLintPass for FormatArgsCollector {
                 return;
             }
 
-            self.format_args.insert(expr.span.with_parent(None), (**args).clone());
+            self.format_args.insert(ParentlessSpan::new(expr.span), (**args).clone());
         }
     }
 

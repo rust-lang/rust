@@ -36,7 +36,7 @@ use rustc_middle::ty::{
 };
 use rustc_session::diagnostics::feature_err;
 use rustc_span::hygiene::DesugaringKind;
-use rustc_span::{Ident, Span, Spanned, Symbol, bug, kw, span_bug, sym};
+use rustc_span::{Ident, ParentlessSpan, Span, Spanned, Symbol, bug, kw, span_bug, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::traits::{self, ObligationCauseCode, ObligationCtxt};
 use tracing::{debug, instrument, trace};
@@ -443,7 +443,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 self.lookup_derefing(expr, oprnd, oprnd_t).unwrap_or_else(|| {
                     let mut err =
                         self.dcx().create_err(CantDereference { span: expr.span, ty: oprnd_t });
-                    let sp = tcx.sess.source_map().start_point(expr.span).with_parent(None);
+                    let sp = ParentlessSpan::new(tcx.sess.source_map().start_point(expr.span));
                     if let Some((sp, op)) =
                         tcx.sess.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&sp)
                     {

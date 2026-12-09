@@ -60,7 +60,7 @@ pub use rustc_span::ErrorGuaranteed;
 pub use rustc_span::fatal_error::{FatalError, FatalErrorMarker, catch_fatal_errors};
 pub use rustc_span::macros::ExplicitBug;
 use rustc_span::source_map::SourceMap;
-use rustc_span::{DUMMY_SP, Span};
+use rustc_span::{DUMMY_SP, ParentlessSpan, Span};
 use tracing::debug;
 
 use crate::emitter::TimingEvent;
@@ -289,8 +289,10 @@ struct DiagCtxtInner {
     /// add more information). All stashed diagnostics must be emitted with
     /// `emit_stashed_diagnostics` by the time the `DiagCtxtInner` is dropped,
     /// otherwise an assertion failure will occur.
-    stashed_diagnostics:
-        FxIndexMap<StashKey, FxIndexMap<Span, (DiagInner, Option<ErrorGuaranteed>, ThreadId)>>,
+    stashed_diagnostics: FxIndexMap<
+        StashKey,
+        FxIndexMap<ParentlessSpan, (DiagInner, Option<ErrorGuaranteed>, ThreadId)>,
+    >,
 
     future_breakage_diagnostics: Vec<DiagInner>,
 
@@ -568,7 +570,7 @@ impl<'a> DiagCtxtHandle<'a> {
             .stashed_diagnostics
             .entry(key)
             .or_default()
-            .insert(span.with_parent(None), (diag, guar, std::thread::current().id()));
+            .insert(ParentlessSpan::new(span), (diag, guar, std::thread::current().id()));
 
         guar
     }
@@ -580,7 +582,7 @@ impl<'a> DiagCtxtHandle<'a> {
         // FIXME(#120456) - is `swap_remove` correct?
         let (diag, guar, _) =
             self.dcx.inner.borrow_mut().stashed_diagnostics.get_mut(&key).and_then(
-                |stashed_diagnostics| stashed_diagnostics.swap_remove(&span.with_parent(None)),
+                |stashed_diagnostics| stashed_diagnostics.swap_remove(&ParentlessSpan::new(span)),
             )?;
         assert!(!diag.is_error());
         assert!(guar.is_none());
@@ -602,7 +604,7 @@ impl<'a> DiagCtxtHandle<'a> {
     {
         // FIXME(#120456) - is `swap_remove` correct?
         let err = self.dcx.inner.borrow_mut().stashed_diagnostics.get_mut(&key).and_then(
-            |stashed_diagnostics| stashed_diagnostics.swap_remove(&span.with_parent(None)),
+            |stashed_diagnostics| stashed_diagnostics.swap_remove(&ParentlessSpan::new(span)),
         );
         err.map(|(err, guar, _)| {
             assert_eq!(err.level, Error);
@@ -625,7 +627,7 @@ impl<'a> DiagCtxtHandle<'a> {
     ) -> ErrorGuaranteed {
         // FIXME(#120456) - is `swap_remove` correct?
         let old_err = self.dcx.inner.borrow_mut().stashed_diagnostics.get_mut(&key).and_then(
-            |stashed_diagnostics| stashed_diagnostics.swap_remove(&span.with_parent(None)),
+            |stashed_diagnostics| stashed_diagnostics.swap_remove(&ParentlessSpan::new(span)),
         );
         match old_err {
             Some((old_err, guar, _)) => {
@@ -645,7 +647,7 @@ impl<'a> DiagCtxtHandle<'a> {
         if let Some(stashed_diagnostics) = inner.stashed_diagnostics.get(&key)
             && !stashed_diagnostics.is_empty()
         {
-            stashed_diagnostics.contains_key(&span.with_parent(None))
+            stashed_diagnostics.contains_key(&ParentlessSpan::new(span))
         } else {
             false
         }
