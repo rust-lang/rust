@@ -131,6 +131,10 @@ impl Thread {
         }
     }
 
+    pub fn is_finished(&self) -> Option<bool> {
+        None
+    }
+
     pub fn join(self) {
         let id = self.into_id();
         let ret = unsafe { libc::pthread_join(id, ptr::null_mut()) };
