@@ -12,7 +12,6 @@ pub fn never_borrowed() -> u8 {
     // CHECK-LABEL: fn never_borrowed(
     // CHECK: bb0: {
     // CHECK-NEXT: StorageLive([[SOURCE:_[0-9]+]]);
-    // CHECK-NEXT: StorageAlloc([[SOURCE]]);
     // CHECK-NEXT: [[SOURCE]] = const 42_u8;
     // CHECK-NEXT: _0 = Add(copy [[SOURCE]], const 1_u8);
     // CHECK-NEXT: StorageDead([[SOURCE]]);
@@ -95,8 +94,8 @@ pub fn borrowed_ret(p: *mut &u32) -> u32 {
 pub fn borrowed_renamed_to_ret(p: *mut &u16) -> u16 {
     // CHECK-LABEL: fn borrowed_renamed_to_ret(
     // CHECK: bb0: {
-    // CHECK-NEXT: _0 = const 7_u16;
     // CHECK-NEXT:  StorageAlloc(_0)
+    // CHECK-NEXT: _0 = const 7_u16;
     // CHECK-NEXT: (*_1) = &_0;
     // CHECK-NEXT: return;
     mir! {
