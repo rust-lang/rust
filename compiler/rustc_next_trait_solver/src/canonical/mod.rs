@@ -615,7 +615,6 @@ fn register_new_opaque_types<D, I>(
 pub fn make_canonical_state<D, I, T>(
     delegate: &D,
     var_values: &[I::GenericArg],
-    max_input_universe: ty::UniverseIndex,
     data: T,
 ) -> inspect::CanonicalState<I, T>
 where
@@ -626,7 +625,7 @@ where
     let var_values = delegate.cx().mk_args(var_values);
     let state = inspect::State { var_values, data };
     let state = delegate.deeply_resolve_via_unification_table(state);
-    Canonicalizer::canonicalize_response(delegate, max_input_universe, state)
+    Canonicalizer::canonicalize_response(delegate, state)
 }
 
 // FIXME: needs to be pub to be accessed by downstream
