@@ -56,8 +56,8 @@ use crate::{
     AmbiguityError, AmbiguityKind, AmbiguityWarning, BindingError, BindingKey, Decl, DeclKind,
     DelayedVisResolutionError, Finalize, ForwardGenericParamBanReason, HasGenericParams, IdentKey,
     LateDecl, MacroRulesScope, Module, ModuleKind, ModuleOrUniformRoot, ParentScope, PathResult,
-    PrivacyError, Res, ResolutionError, Resolver, Scope, ScopeSet, Segment, UseError, Used,
-    VisResolutionError, path_names_to_string,
+    PrivacyError, PrivacySource, Res, ResolutionError, Resolver, Scope, ScopeSet, Segment,
+    UseError, Used, VisResolutionError, path_names_to_string,
 };
 
 /// A vector of spans and replacements, a message and applicability.
@@ -2939,10 +2939,54 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             if next_binding.is_none()
                 && let Some(span) = non_exhaustive
             {
+                note_span.push_span_context(span);
                 note_span.push_span_label(
-                    span,
-                    "cannot be constructed because it is `#[non_exhaustive]`",
+                    def_span,
+                    format!(
+                        "cannot be {constructed} because it is `#[non_exhaustive]`",
+                        constructed = if let Some(
+                            PrivacySource::Pat | PrivacySource::TuplePat(_, _),
+                        ) = source
+                        {
+                            "matched against"
+                        } else {
+                            "constructed"
+                        },
+                    ),
                 );
+                if let Some(PrivacySource::Pat) = source {
+                    err.span_suggestion_verbose(
+                        ident.span.shrink_to_hi(),
+                        "you can use the pattern by explicitly ignoring the fields",
+                        " { .. }".to_string(),
+                        Applicability::MachineApplicable,
+                    );
+                }
+                if let Some(PrivacySource::TuplePat(sp, fields)) = source {
+                    let mut sugg: Vec<_> = fields
+                        .iter()
+                        .enumerate()
+                        .map(|(i, f)| (f.shrink_to_lo(), format!("{i}: ")))
+                        .collect();
+                    sugg.push((
+                        ident.span.shrink_to_hi().to(fields
+                            .iter()
+                            .next()
+                            .unwrap_or(&ident.span)
+                            .shrink_to_lo()),
+                        " { ".to_string(),
+                    ));
+                    sugg.push((
+                        fields.iter().last().unwrap_or(sp).shrink_to_hi().with_hi(sp.hi()),
+                        ", .. }".to_string(),
+                    ));
+                    err.multipart_suggestion(
+                        "you can use the pattern with the struct-literal syntax ignoring \
+                         unnamed fields",
+                        sugg,
+                        Applicability::MaybeIncorrect,
+                    );
+                }
             }
             let note = diagnostics::NoteAndRefersToTheItemDefinedHere {
                 span: note_span,
@@ -3009,11 +3053,11 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
     /// ```
     fn mention_default_field_values(
         &self,
-        source: &Option<ast::Expr>,
+        source: &Option<PrivacySource>,
         ident: Ident,
         err: &mut Diag<'_>,
     ) {
-        let Some(expr) = source else { return };
+        let Some(PrivacySource::Expr(expr)) = source else { return };
         let ast::ExprKind::Struct(struct_expr) = &expr.kind else { return };
         // We don't have to handle type-relative paths because they're forbidden in ADT
         // expressions, but that would change with `#[feature(more_qualified_paths)]`.
