@@ -51,7 +51,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
             sym::type_id_is_signed => {
                 let ty = self.read_type_id(&args[0])?;
-                self.write_scalar(Scalar::from_bool(ty.is_signed()), dest)?;
+                self.write_scalar(Scalar::from_bool(ty.signedness().is_signed()), dest)?;
             }
 
             sym::type_id_points_mutably => {

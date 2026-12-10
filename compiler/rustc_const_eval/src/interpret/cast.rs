@@ -331,7 +331,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         cast_ty: Ty<'tcx>,
     ) -> InterpResult<'tcx, Scalar<M::Provenance>> {
         // Let's make sure v is sign-extended *if* it has a signed type.
-        let signed = src_layout.backend_repr.is_signed(); // Also asserts that abi is `Scalar`.
+        let signedness = src_layout.backend_repr.signedness(); // Also asserts that abi is `Scalar`.
 
         // We go through the actual type of `src` to ensure the value is valid.
         let v = match src_layout.ty.kind() {
@@ -355,7 +355,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             }
 
             // signed int -> float
-            ty::Float(fty) if signed => {
+            ty::Float(fty) if signedness.is_signed() => {
                 let v = v as i128;
                 match fty {
                     FloatTy::F16 => Scalar::from_f16(Half::from_i128(v).value),

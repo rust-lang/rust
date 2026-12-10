@@ -171,12 +171,12 @@ pub(crate) fn type_zero_value(bcx: &mut FunctionBuilder<'_>, ty: Type) -> Value 
 pub(crate) fn type_min_max_value(
     bcx: &mut FunctionBuilder<'_>,
     ty: Type,
-    signed: bool,
+    signedness: Signedness,
 ) -> (Value, Value) {
     assert!(ty.is_int());
 
     if ty == types::I128 {
-        if signed {
+        if signedness.is_signed() {
             let min = i128::MIN as u128;
             let min_lsb = bcx.ins().iconst(types::I64, min as u64 as i64);
             let min_msb = bcx.ins().iconst(types::I64, (min >> 64) as u64 as i64);
@@ -199,26 +199,24 @@ pub(crate) fn type_min_max_value(
         }
     }
 
-    let min = match (ty, signed) {
-        (types::I8, false) | (types::I16, false) | (types::I32, false) | (types::I64, false) => {
-            0i64
-        }
-        (types::I8, true) => i64::from(i8::MIN as u8),
-        (types::I16, true) => i64::from(i16::MIN as u16),
-        (types::I32, true) => i64::from(i32::MIN as u32),
-        (types::I64, true) => i64::MIN,
+    let min = match (ty, signedness) {
+        (types::I8 | types::I16 | types::I32 | types::I64, Signedness::Unsigned) => 0i64,
+        (types::I8, Signedness::Signed) => i64::from(i8::MIN as u8),
+        (types::I16, Signedness::Signed) => i64::from(i16::MIN as u16),
+        (types::I32, Signedness::Signed) => i64::from(i32::MIN as u32),
+        (types::I64, Signedness::Signed) => i64::MIN,
         _ => unreachable!(),
     };
 
-    let max = match (ty, signed) {
-        (types::I8, false) => i64::from(u8::MAX),
-        (types::I16, false) => i64::from(u16::MAX),
-        (types::I32, false) => i64::from(u32::MAX),
-        (types::I64, false) => u64::MAX as i64,
-        (types::I8, true) => i64::from(i8::MAX as u8),
-        (types::I16, true) => i64::from(i16::MAX as u16),
-        (types::I32, true) => i64::from(i32::MAX as u32),
-        (types::I64, true) => i64::MAX,
+    let max = match (ty, signedness) {
+        (types::I8, Signedness::Unsigned) => i64::from(u8::MAX),
+        (types::I16, Signedness::Unsigned) => i64::from(u16::MAX),
+        (types::I32, Signedness::Unsigned) => i64::from(u32::MAX),
+        (types::I64, Signedness::Unsigned) => u64::MAX as i64,
+        (types::I8, Signedness::Signed) => i64::from(i8::MAX as u8),
+        (types::I16, Signedness::Signed) => i64::from(i16::MAX as u16),
+        (types::I32, Signedness::Signed) => i64::from(i32::MAX as u32),
+        (types::I64, Signedness::Signed) => i64::MAX,
         _ => unreachable!(),
     };
 
@@ -227,12 +225,18 @@ pub(crate) fn type_min_max_value(
     (min, max)
 }
 
-pub(crate) fn type_sign(ty: Ty<'_>) -> bool {
+pub(crate) fn type_signedness(ty: Ty<'_>) -> Signedness {
     match ty.kind() {
-        ty::Ref(..) | ty::RawPtr(..) | ty::FnPtr(..) | ty::Char | ty::Uint(..) | ty::Bool => false,
-        ty::Int(..) => true,
-        ty::Float(..) => false, // `signed` is unused for floats
-        _ => panic!("{}", ty),
+        // `signedness` is unused for floats
+        ty::Ref(..)
+        | ty::RawPtr(..)
+        | ty::FnPtr(..)
+        | ty::Char
+        | ty::Uint(..)
+        | ty::Bool
+        | ty::Int(..)
+        | ty::Float(..) => ty.signedness(),
+        _ => panic!("{ty}",),
     }
 }
 
