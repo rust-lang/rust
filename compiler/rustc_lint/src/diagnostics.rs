@@ -1170,7 +1170,7 @@ pub(crate) enum InvalidReferenceCastingDiag<'tcx> {
 
 // map_unit_fn.rs
 #[derive(Diagnostic)]
-#[diag("`Iterator::map` call that discard the iterator's values")]
+#[diag("`Iterator::map` call that discards the iterator's values")]
 #[note(
     "`Iterator::map`, like many of the methods on `Iterator`, gets executed lazily, meaning that its effects won't be visible until it is iterated"
 )]
