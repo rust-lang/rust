@@ -228,6 +228,9 @@ impl<'tcx> InferCtxt<'tcx> {
         &self,
         outlives_env: &OutlivesEnvironment<'tcx>,
     ) {
+        assert!(self.tcx.assumptions_on_binders());
+        assert!(self.next_trait_solver());
+
         // `FreeRegionMap::relation` stores `'sub <= 'sup` edges while
         // `Assumptions::region_outlives` expects `'longer: 'shorter` ones, so the
         // edges have to be inverted here.
@@ -246,7 +249,41 @@ impl<'tcx> InferCtxt<'tcx> {
             ty::UniverseIndex::ROOT,
         );
         let constraint = self.get_solver_region_constraint();
-        self.destructure_solver_region_constraints(constraint, assumptions, self);
+        // FIXME(-Zassumptions-on-binders): refactor this and
+        // `destructure_solver_region_constraints` to reduce duplicate code.
+        let region_constraint::RootDestructuredConstraints { constraint, failing_leafs } =
+            region_constraint::destructure_type_outlives_constraints_in_root(
+                self,
+                constraint,
+                &assumptions,
+            );
+        debug!(?constraint);
+
+        if constraint.is_false() {
+            use rustc_type_ir::region_constraint::LeafRegionConstraint::*;
+            match failing_leafs.first() {
+                Some((PlaceholderTyOutlives(_a, _b), span)) => {
+                    self.dcx()
+                        .struct_span_err(
+                            *span,
+                            "unable to satisfy constraints because it cannot be proven",
+                        )
+                        .emit();
+                }
+                Some((AliasTyOutlivesViaEnv(_), span)) => {
+                    self.dcx()
+                        .struct_span_err(
+                            *span,
+                            "unable to satisfy constraints because it cannot be proven",
+                        )
+                        .emit();
+                }
+                _ => {
+                    unreachable!()
+                }
+            }
+        }
+        self.overwrite_solver_region_constraint(constraint);
     }
 
     #[instrument(level = "debug", skip(self, conversion))]
