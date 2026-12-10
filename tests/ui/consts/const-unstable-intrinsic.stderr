@@ -1,5 +1,5 @@
 error[E0658]: use of unstable library feature `unstable`
-  --> $DIR/const-unstable-intrinsic.rs:17:9
+  --> $DIR/const-unstable-intrinsic.rs:16:9
    |
 LL |         unstable_intrinsic::size_of_val(&x);
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -9,7 +9,7 @@ LL |         unstable_intrinsic::size_of_val(&x);
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: use of unstable library feature `unstable`
-  --> $DIR/const-unstable-intrinsic.rs:20:9
+  --> $DIR/const-unstable-intrinsic.rs:19:9
    |
 LL |         unstable_intrinsic::align_of_val(&x);
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -19,7 +19,7 @@ LL |         unstable_intrinsic::align_of_val(&x);
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: use of unstable library feature `unstable`
-  --> $DIR/const-unstable-intrinsic.rs:30:9
+  --> $DIR/const-unstable-intrinsic.rs:32:9
    |
 LL |         unstable_intrinsic::llvm_fshl(0, 0, 0);
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -29,7 +29,7 @@ LL |         unstable_intrinsic::llvm_fshl(0, 0, 0);
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error[E0658]: use of unstable library feature `unstable`
-  --> $DIR/const-unstable-intrinsic.rs:33:9
+  --> $DIR/const-unstable-intrinsic.rs:35:9
    |
 LL |         unstable_intrinsic::llvm_fshl2(0, 0, 0);
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -39,7 +39,7 @@ LL |         unstable_intrinsic::llvm_fshl2(0, 0, 0);
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error: `size_of_val` is not yet stable as a const intrinsic
-  --> $DIR/const-unstable-intrinsic.rs:17:9
+  --> $DIR/const-unstable-intrinsic.rs:16:9
    |
 LL |         unstable_intrinsic::size_of_val(&x);
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -50,7 +50,7 @@ LL + #![feature(unstable)]
    |
 
 error: `align_of_val` is not yet stable as a const intrinsic
-  --> $DIR/const-unstable-intrinsic.rs:20:9
+  --> $DIR/const-unstable-intrinsic.rs:19:9
    |
 LL |         unstable_intrinsic::align_of_val(&x);
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -61,7 +61,7 @@ LL + #![feature(unstable)]
    |
 
 error: const function that might be (indirectly) exposed to stable cannot use `#[feature(local)]`
-  --> $DIR/const-unstable-intrinsic.rs:24:9
+  --> $DIR/const-unstable-intrinsic.rs:26:9
    |
 LL |         size_of_val(&x);
    |         ^^^^^^^^^^^^^^^
@@ -73,7 +73,7 @@ LL | const fn const_main() {
    |
 
 error: const function that might be (indirectly) exposed to stable cannot use `#[feature(local)]`
-  --> $DIR/const-unstable-intrinsic.rs:26:9
+  --> $DIR/const-unstable-intrinsic.rs:28:9
    |
 LL |         align_of_val(&x);
    |         ^^^^^^^^^^^^^^^^
@@ -85,7 +85,7 @@ LL | const fn const_main() {
    |
 
 error: `llvm.fshl.i64` is not yet stable as a const intrinsic
-  --> $DIR/const-unstable-intrinsic.rs:30:9
+  --> $DIR/const-unstable-intrinsic.rs:32:9
    |
 LL |         unstable_intrinsic::llvm_fshl(0, 0, 0);
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -96,7 +96,7 @@ LL + #![feature(unstable)]
    |
 
 error: `llvm.fshl.i64` is not yet stable as a const intrinsic
-  --> $DIR/const-unstable-intrinsic.rs:33:9
+  --> $DIR/const-unstable-intrinsic.rs:35:9
    |
 LL |         unstable_intrinsic::llvm_fshl2(0, 0, 0);
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -107,7 +107,7 @@ LL + #![feature(unstable)]
    |
 
 error: const function that might be (indirectly) exposed to stable cannot use `#[feature(local)]`
-  --> $DIR/const-unstable-intrinsic.rs:37:9
+  --> $DIR/const-unstable-intrinsic.rs:39:9
    |
 LL |         llvm_fshl(0, 0, 0);
    |         ^^^^^^^^^^^^^^^^^^
@@ -119,7 +119,7 @@ LL | const fn const_main() {
    |
 
 error: const function that might be (indirectly) exposed to stable cannot use `#[feature(local)]`
-  --> $DIR/const-unstable-intrinsic.rs:39:9
+  --> $DIR/const-unstable-intrinsic.rs:41:9
    |
 LL |         llvm_fshl2(0, 0, 0);
    |         ^^^^^^^^^^^^^^^^^^^
@@ -131,7 +131,7 @@ LL | const fn const_main() {
    |
 
 error: intrinsic `copy::copy` cannot be (indirectly) exposed to stable
-  --> $DIR/const-unstable-intrinsic.rs:69:14
+  --> $DIR/const-unstable-intrinsic.rs:71:14
    |
 LL |     unsafe { copy(src, dst, count) }
    |              ^^^^^^^^^^^^^^^^^^^^^
@@ -139,7 +139,7 @@ LL |     unsafe { copy(src, dst, count) }
    = help: mark the caller as `#[rustc_const_unstable]`, or mark the intrinsic `#[rustc_intrinsic_const_stable_indirect]` (but this requires team approval)
 
 error: const function that might be (indirectly) exposed to stable cannot use `#[feature(local)]`
-  --> $DIR/const-unstable-intrinsic.rs:77:9
+  --> $DIR/const-unstable-intrinsic.rs:79:9
    |
 LL |         super::size_of_val(src);
    |         ^^^^^^^^^^^^^^^^^^^^^^^
@@ -151,7 +151,7 @@ LL |     const unsafe fn copy<T>(src: *const T, _dst: *mut T, _count: usize) {
    |
 
 error: const function that might be (indirectly) exposed to stable cannot use `#[feature(local)]`
-  --> $DIR/const-unstable-intrinsic.rs:83:9
+  --> $DIR/const-unstable-intrinsic.rs:85:9
    |
 LL |         super::llvm_fshl(a, b, sh)
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -163,19 +163,19 @@ LL |     const unsafe fn llvm_fshl(a: i64, b: i64, sh: i64) -> i64 {
    |
 
 error: const function that might be (indirectly) exposed to stable cannot use `#[feature(local)]`
-  --> $DIR/const-unstable-intrinsic.rs:93:9
+  --> $DIR/const-unstable-intrinsic.rs:95:9
    |
 LL |         super::align_of_val(x)
    |         ^^^^^^^^^^^^^^^^^^^^^^
 
 error: const function that might be (indirectly) exposed to stable cannot use `#[feature(local)]`
-  --> $DIR/const-unstable-intrinsic.rs:101:9
+  --> $DIR/const-unstable-intrinsic.rs:103:9
    |
 LL |         super::llvm_fshl2(a, b, sh)
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: intrinsic `non_const_fallback::size_of_val` cannot be (indirectly) exposed to stable
-  --> $DIR/const-unstable-intrinsic.rs:120:18
+  --> $DIR/const-unstable-intrinsic.rs:122:18
    |
 LL |         unsafe { size_of_val(x) }
    |                  ^^^^^^^^^^^^^^
