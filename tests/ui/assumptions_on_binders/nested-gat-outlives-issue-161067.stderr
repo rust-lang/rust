@@ -1,0 +1,32 @@
+error: unable to satisfy constraints because it cannot be proven
+
+error: unable to satisfy constraints because it cannot be proven
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: unable to satisfy constraints because it cannot be proven
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: unable to satisfy constraints because it cannot be proven
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: unable to satisfy constraints because it cannot be proven
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: unable to satisfy constraints because it cannot be proven
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: unable to satisfy constraints because it cannot be proven
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: unable to satisfy constraints because it cannot be proven
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: aborting due to 8 previous errors
+

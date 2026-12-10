@@ -1,12 +1,17 @@
 //@ compile-flags: -Zassumptions-on-binders -Znext-solver=globally
 //@ needs-rustc-debug-assertions
-//@ check-pass
-
-// FIXME(-Zassumptions-on-binders): this shouldn't compile, we're missing the
-// GATs wf check requiring a `where Self: 'x` clause on `Out`.
 
 // Regression test for #161067. A nested non-rigid alias must be normalized
 // before it reaches lexical region solving through `ty_known_to_outlive`.
+
+//~^^^^^^ ERROR: unable to satisfy constraints because it cannot be proven
+//~| ERROR: unable to satisfy constraints because it cannot be proven
+//~| ERROR: unable to satisfy constraints because it cannot be proven
+//~| ERROR: unable to satisfy constraints because it cannot be proven
+//~| ERROR: unable to satisfy constraints because it cannot be proven
+//~| ERROR: unable to satisfy constraints because it cannot be proven
+//~| ERROR: unable to satisfy constraints because it cannot be proven
+//~| ERROR: unable to satisfy constraints because it cannot be proven
 
 struct D;
 
