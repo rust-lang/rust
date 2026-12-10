@@ -156,7 +156,7 @@ error[E0570]: "cmse-nonsecure-entry" is not a supported ABI for the current targ
 LL | extern "cmse-nonsecure-entry" {}
    |        ^^^^^^^^^^^^^^^^^^^^^^
 
-warning: "cdecl" is not a supported ABI for the current target
+error: "cdecl" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:104:17
    |
 LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
@@ -165,9 +165,9 @@ LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
    = help: use `extern "C"` instead
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
-   = note: `#[warn(unsupported_calling_conventions)]` (part of `#[warn(future_incompatible)]`) on by default
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
 
-warning: "cdecl" is not a supported ABI for the current target
+error: "cdecl" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:109:1
    |
 LL | extern "cdecl" {}
@@ -177,7 +177,7 @@ LL | extern "cdecl" {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-warning: "cdecl-unwind" is not a supported ABI for the current target
+error: "cdecl-unwind" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:112:1
    |
 LL | extern "cdecl-unwind" {}
@@ -187,7 +187,7 @@ LL | extern "cdecl-unwind" {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-warning: "cdecl" is not a supported ABI for the current target
+error: "cdecl" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:101:1
    |
 LL | extern "cdecl" fn cdecl() {}
@@ -197,6 +197,54 @@ LL | extern "cdecl" fn cdecl() {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-error: aborting due to 25 previous errors; 4 warnings emitted
+error: aborting due to 29 previous errors
 
 For more information about this error, try `rustc --explain E0570`.
+Future incompatibility report: Future breakage diagnostic:
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:104:17
+   |
+LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
+   |                 ^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:109:1
+   |
+LL | extern "cdecl" {}
+   | ^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "cdecl-unwind" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:112:1
+   |
+LL | extern "cdecl-unwind" {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C-unwind"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:101:1
+   |
+LL | extern "cdecl" fn cdecl() {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+

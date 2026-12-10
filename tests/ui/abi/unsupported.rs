@@ -81,36 +81,36 @@ extern "thiscall" {}
 
 extern "stdcall" fn stdcall() {}
 //[x64,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
-//[x64_win]~^^ WARN unsupported_calling_conventions
+//[x64_win]~^^ ERROR unsupported_calling_conventions
 //[x64_win]~^^^ WARN this was previously accepted
 fn stdcall_ptr(f: extern "stdcall" fn()) {
     //[x64,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
-    //[x64_win]~^^ WARN unsupported_calling_conventions
+    //[x64_win]~^^ ERROR unsupported_calling_conventions
     //[x64_win]~|  WARN this was previously accepted
     f()
 }
 extern "stdcall" {}
 //[x64,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
-//[x64_win]~^^ WARN unsupported_calling_conventions
+//[x64_win]~^^ ERROR unsupported_calling_conventions
 //[x64_win]~^^^ WARN this was previously accepted
 extern "stdcall-unwind" {}
 //[x64,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
-//[x64_win]~^^ WARN unsupported_calling_conventions
+//[x64_win]~^^ ERROR unsupported_calling_conventions
 //[x64_win]~^^^ WARN this was previously accepted
 
 extern "cdecl" fn cdecl() {}
-//[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ WARN unsupported_calling_conventions
+//[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR unsupported_calling_conventions
 //[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^^ WARN this was previously accepted
 fn cdecl_ptr(f: extern "cdecl" fn()) {
-    //[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ WARN unsupported_calling_conventions
+    //[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR unsupported_calling_conventions
     //[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~| WARN this was previously accepted
     f()
 }
 extern "cdecl" {}
-//[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ WARN unsupported_calling_conventions
+//[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR unsupported_calling_conventions
 //[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^^ WARN this was previously accepted
 extern "cdecl-unwind" {}
-//[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ WARN unsupported_calling_conventions
+//[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR unsupported_calling_conventions
 //[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^^ WARN this was previously accepted
 
 extern "vectorcall" fn vectorcall() {}
@@ -139,7 +139,7 @@ extern "cmse-nonsecure-entry" {}
 #[cfg(windows)]
 #[link(name = "foo", kind = "raw-dylib")]
 extern "cdecl" {}
-//[x64_win]~^ WARN unsupported_calling_conventions
+//[x64_win]~^ ERROR unsupported_calling_conventions
 //[x64_win]~^^ WARN this was previously accepted
 
 fn custom_ptr(f: unsafe extern "custom" fn()) {

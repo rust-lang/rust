@@ -100,7 +100,7 @@ error[E0570]: "cmse-nonsecure-entry" is not a supported ABI for the current targ
 LL | extern "cmse-nonsecure-entry" {}
    |        ^^^^^^^^^^^^^^^^^^^^^^
 
-warning: "stdcall" is not a supported ABI for the current target
+error: "stdcall" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:86:19
    |
 LL | fn stdcall_ptr(f: extern "stdcall" fn()) {
@@ -109,9 +109,9 @@ LL | fn stdcall_ptr(f: extern "stdcall" fn()) {
    = help: if you need `extern "stdcall"` on win32 and `extern "C"` everywhere else, use `extern "system"`
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
-   = note: `#[warn(unsupported_calling_conventions)]` (part of `#[warn(future_incompatible)]`) on by default
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
 
-warning: "stdcall" is not a supported ABI for the current target
+error: "stdcall" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:92:1
    |
 LL | extern "stdcall" {}
@@ -121,7 +121,7 @@ LL | extern "stdcall" {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-warning: "stdcall-unwind" is not a supported ABI for the current target
+error: "stdcall-unwind" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:96:1
    |
 LL | extern "stdcall-unwind" {}
@@ -131,7 +131,7 @@ LL | extern "stdcall-unwind" {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-warning: "cdecl" is not a supported ABI for the current target
+error: "cdecl" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:104:17
    |
 LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
@@ -141,7 +141,7 @@ LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-warning: "cdecl" is not a supported ABI for the current target
+error: "cdecl" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:109:1
    |
 LL | extern "cdecl" {}
@@ -151,7 +151,7 @@ LL | extern "cdecl" {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-warning: "cdecl-unwind" is not a supported ABI for the current target
+error: "cdecl-unwind" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:112:1
    |
 LL | extern "cdecl-unwind" {}
@@ -161,7 +161,7 @@ LL | extern "cdecl-unwind" {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-warning: "cdecl" is not a supported ABI for the current target
+error: "cdecl" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:141:1
    |
 LL | extern "cdecl" {}
@@ -171,7 +171,7 @@ LL | extern "cdecl" {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-warning: "stdcall" is not a supported ABI for the current target
+error: "stdcall" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:82:1
    |
 LL | extern "stdcall" fn stdcall() {}
@@ -181,7 +181,7 @@ LL | extern "stdcall" fn stdcall() {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-warning: "cdecl" is not a supported ABI for the current target
+error: "cdecl" is not a supported ABI for the current target
   --> $DIR/unsupported.rs:101:1
    |
 LL | extern "cdecl" fn cdecl() {}
@@ -191,6 +191,114 @@ LL | extern "cdecl" fn cdecl() {}
    = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
-error: aborting due to 17 previous errors; 9 warnings emitted
+error: aborting due to 26 previous errors
 
 For more information about this error, try `rustc --explain E0570`.
+Future incompatibility report: Future breakage diagnostic:
+error: "stdcall" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:86:19
+   |
+LL | fn stdcall_ptr(f: extern "stdcall" fn()) {
+   |                   ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: if you need `extern "stdcall"` on win32 and `extern "C"` everywhere else, use `extern "system"`
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "stdcall" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:92:1
+   |
+LL | extern "stdcall" {}
+   | ^^^^^^^^^^^^^^^^^^^
+   |
+   = help: if you need `extern "stdcall"` on win32 and `extern "C"` everywhere else, use `extern "system"`
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "stdcall-unwind" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:96:1
+   |
+LL | extern "stdcall-unwind" {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: if you need `extern "stdcall-unwind"` on win32 and `extern "C-unwind"` everywhere else, use `extern "system-unwind"`
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:104:17
+   |
+LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
+   |                 ^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:109:1
+   |
+LL | extern "cdecl" {}
+   | ^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "cdecl-unwind" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:112:1
+   |
+LL | extern "cdecl-unwind" {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C-unwind"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:141:1
+   |
+LL | extern "cdecl" {}
+   | ^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "stdcall" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:82:1
+   |
+LL | extern "stdcall" fn stdcall() {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: if you need `extern "stdcall"` on win32 and `extern "C"` everywhere else, use `extern "system"`
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
+Future breakage diagnostic:
+error: "cdecl" is not a supported ABI for the current target
+  --> $DIR/unsupported.rs:101:1
+   |
+LL | extern "cdecl" fn cdecl() {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use `extern "C"` instead
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
+   = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
+
