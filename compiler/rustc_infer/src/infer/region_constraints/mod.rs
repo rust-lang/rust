@@ -752,6 +752,23 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
         b: Region<'tcx>,
         visible_for_leak_check: ty::VisibleForLeakCheck,
     ) {
+        match self.storage.data {
+            RegionConstraintData::Legacy(_) => {
+                self.make_eqregion_legacy(origin, a, b, visible_for_leak_check)
+            }
+            RegionConstraintData::Solver(_) => {
+                self.make_eqregion_solver(origin, a, b, visible_for_leak_check)
+            }
+        }
+    }
+
+    fn make_eqregion_legacy(
+        &mut self,
+        origin: SubregionOrigin<'tcx>,
+        a: Region<'tcx>,
+        b: Region<'tcx>,
+        visible_for_leak_check: ty::VisibleForLeakCheck,
+    ) {
         if a != b {
             // FIXME: We could only emit constraints if `unify_var_{var, value}` fails when
             // equating region vars.
@@ -833,8 +850,72 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
         }
     }
 
+    pub(super) fn make_eqregion_solver(
+        &mut self,
+        origin: SubregionOrigin<'tcx>,
+        a: Region<'tcx>,
+        b: Region<'tcx>,
+        visible_for_leak_check: ty::VisibleForLeakCheck,
+    ) {
+        debug!("unify_eqregion: unifying {:?} with {:?}", a, b);
+        if a != b {
+            self.register_solver_constraint(
+                SolverRegionConstraint::new_leaf(
+                    rustc_type_ir::region_constraint::LeafRegionConstraint::RegionOutlives(a, b),
+                    origin.span(),
+                ),
+                visible_for_leak_check,
+            );
+            self.register_solver_constraint(
+                SolverRegionConstraint::new_leaf(
+                    rustc_type_ir::region_constraint::LeafRegionConstraint::RegionOutlives(b, a),
+                    origin.span(),
+                ),
+                visible_for_leak_check,
+            );
+
+            match (a.kind(), b.kind(), a, b) {
+                (ReBound(..), _, _, _) | (_, ReBound(..), _, _) => {
+                    span_bug!(origin.span(), "cannot relate bound region: {:?} == {:?}", a, b);
+                }
+                (ReVar(a_vid), ReVar(b_vid), _, _) => {
+                    if self.unification_table_mut().unify_var_var(a_vid, b_vid).is_ok() {
+                        self.storage.any_unifications = true;
+                    }
+                }
+                (ReVar(vid), _, _var, reg) | (_, ReVar(vid), reg, _var) => {
+                    if self
+                        .unification_table_mut()
+                        .unify_var_value(vid, RegionVariableValue::Known { value: reg })
+                        .is_ok()
+                    {
+                        self.storage.any_unifications = true;
+                    };
+                }
+                _ => {}
+            }
+        }
+    }
+
     #[instrument(skip(self, origin), level = "debug")]
     pub(super) fn make_subregion(
+        &mut self,
+        origin: SubregionOrigin<'tcx>,
+        sub: Region<'tcx>,
+        sup: Region<'tcx>,
+        visible_for_leak_check: ty::VisibleForLeakCheck,
+    ) {
+        match self.storage.data {
+            RegionConstraintData::Legacy(_) => {
+                self.make_subregion_legacy(origin, sub, sup, visible_for_leak_check)
+            }
+            RegionConstraintData::Solver(_) => {
+                self.make_subregion_solver(origin, sub, sup, visible_for_leak_check)
+            }
+        }
+    }
+
+    fn make_subregion_legacy(
         &mut self,
         origin: SubregionOrigin<'tcx>,
         sub: Region<'tcx>,
@@ -886,6 +967,22 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
                 }
             }
         }
+    }
+
+    fn make_subregion_solver(
+        &mut self,
+        origin: SubregionOrigin<'tcx>,
+        sub: Region<'tcx>,
+        sup: Region<'tcx>,
+        visible_for_leak_check: ty::VisibleForLeakCheck,
+    ) {
+        self.register_solver_constraint(
+            SolverRegionConstraint::new_leaf(
+                rustc_type_ir::region_constraint::LeafRegionConstraint::RegionOutlives(sup, sub),
+                origin.span(),
+            ),
+            visible_for_leak_check,
+        );
     }
 
     pub(super) fn verify_generic_bound(
