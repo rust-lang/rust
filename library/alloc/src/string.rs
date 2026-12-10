@@ -731,8 +731,10 @@ impl String {
     /// Decodes an iterator of UTF-16 code units into a `String`, returning
     /// [`Err`] on the first lone surrogate. `capacity` should be the number of
     /// code units, which is used to preallocate the output buffer.
-    // This isn't done via collect::<Result<_, _>>() for performance reasons.
-    // FIXME: the function can be simplified again when #48994 is closed.
+    // This isn't done via `collect::<Result<_, _>>()` for performance reasons.
+    // The iterator's `size_hint` counts characters, but the String capacity is
+    // measured in bytes, so it would allocate less bytes than needed, causing
+    // it to need to reallocate.
     #[cfg(not(no_global_oom_handling))]
     #[inline]
     fn from_utf16_units(
@@ -783,6 +785,10 @@ impl String {
     /// invalid data with the replacement character `U+FFFD`.
     /// `capacity` should be the number of code units, which is used to
     /// preallocate the output buffer.
+    // This isn't done via `collect::<String>()` for performance reasons.
+    // The iterator's `size_hint` counts characters, but the String capacity is
+    // measured in bytes, so it would allocate less bytes than needed, causing
+    // it to need to reallocate.
     #[cfg(not(no_global_oom_handling))]
     #[inline]
     fn from_utf16_lossy_units(units: impl Iterator<Item = u16>, capacity: usize) -> String {
