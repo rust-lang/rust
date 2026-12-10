@@ -4,6 +4,7 @@
 
 // `generated.rs` has a `super::*` and this import is for that
 use crate::intrinsics::{simd::*, *};
+#[cfg(any(target_has_reliable_f16b, doc))]
 use core::num::f16b;
 
 #[rustfmt::skip]
@@ -38,7 +39,8 @@ impl<T> SveInto<T> for T {
 }
 
 macro_rules! impl_sve_type {
-    ($(($v:vis, $elem_type:ty, $name:ident, $elt:literal))*) => ($(
+    ($($(#[$attr:meta])* ($v:vis, $elem_type:ty, $name:ident, $elt:literal))*) => ($(
+        $(#[$attr])*
         #[doc = concat!("Scalable vector of type ", stringify!($elem_type))]
         #[derive(Clone, Copy)]
         #[rustc_scalable_vector($elt)]
@@ -48,24 +50,27 @@ macro_rules! impl_sve_type {
 }
 
 macro_rules! impl_sve_tuple_type {
-    ($(($v:vis, $vec_type:ty, $elt:tt, $name:ident))*) => ($(
-        impl_sve_tuple_type!(@ ($v, $vec_type, $elt, $name));
+    ($($(#[$attr:meta])* ($v:vis, $vec_type:ty, $elt:tt, $name:ident))*) => ($(
+        impl_sve_tuple_type!(@ $(#[$attr])* ($v, $vec_type, $elt, $name));
     )*);
-    (@ ($v:vis, $vec_type:ty, 2, $name:ident)) => (
+    (@ $(#[$attr:meta])* ($v:vis, $vec_type:ty, 2, $name:ident)) => (
+        $(#[$attr])*
         #[doc = concat!("Two-element tuple of scalable vectors of type ", stringify!($vec_type))]
         #[derive(Clone, Copy)]
         #[rustc_scalable_vector]
         #[unstable(feature = "stdarch_aarch64_sve", issue = "145052")]
         $v struct $name($vec_type, $vec_type);
     );
-    (@ ($v:vis, $vec_type:ty, 3, $name:ident)) => (
+    (@ $(#[$attr:meta])* ($v:vis, $vec_type:ty, 3, $name:ident)) => (
+        $(#[$attr])*
         #[doc = concat!("Three-element tuple of scalable vectors of type ", stringify!($vec_type))]
         #[derive(Clone, Copy)]
         #[rustc_scalable_vector]
         #[unstable(feature = "stdarch_aarch64_sve", issue = "145052")]
         $v struct $name($vec_type, $vec_type, $vec_type);
     );
-    (@ ($v:vis, $vec_type:ty, 4, $name:ident)) => (
+    (@ $(#[$attr:meta])* ($v:vis, $vec_type:ty, 4, $name:ident)) => (
+        $(#[$attr])*
         #[doc = concat!("Four-element tuple of scalable vectors of type ", stringify!($vec_type))]
         #[derive(Clone, Copy)]
         #[rustc_scalable_vector]
@@ -175,7 +180,10 @@ impl_sve_type! {
     (pub, i8, svint8_t, 16)
     (pub, u8, svuint8_t, 16)
 
+    #[cfg(any(target_has_reliable_f16b, doc))]
+    #[doc(cfg(target_has_reliable_f16b))]
     (pub, core::num::f16b, svbfloat16_t, 8)
+
     (pub, i16, svint16_t, 8)
     (pub, u16, svuint16_t, 8)
     (pub, f32, svfloat32_t, 4)
@@ -210,6 +218,8 @@ impl_sve_tuple_type! {
     (pub, svuint8_t, 2, svuint8x2_t)
     (pub, svint16_t, 2, svint16x2_t)
     (pub, svuint16_t, 2, svuint16x2_t)
+    #[cfg(any(target_has_reliable_f16b, doc))]
+    #[doc(cfg(target_has_reliable_f16b))]
     (pub, svbfloat16_t, 2, svbfloat16x2_t)
     (pub, svfloat32_t, 2, svfloat32x2_t)
     (pub, svint32_t, 2, svint32x2_t)
@@ -222,6 +232,8 @@ impl_sve_tuple_type! {
     (pub, svuint8_t, 3, svuint8x3_t)
     (pub, svint16_t, 3, svint16x3_t)
     (pub, svuint16_t, 3, svuint16x3_t)
+    #[cfg(any(target_has_reliable_f16b, doc))]
+    #[doc(cfg(target_has_reliable_f16b))]
     (pub, svbfloat16_t, 3, svbfloat16x3_t)
     (pub, svfloat32_t, 3, svfloat32x3_t)
     (pub, svint32_t, 3, svint32x3_t)
@@ -234,6 +246,8 @@ impl_sve_tuple_type! {
     (pub, svuint8_t, 4, svuint8x4_t)
     (pub, svint16_t, 4, svint16x4_t)
     (pub, svuint16_t, 4, svuint16x4_t)
+    #[cfg(any(target_has_reliable_f16b, doc))]
+    #[doc(cfg(target_has_reliable_f16b))]
     (pub, svbfloat16_t, 4, svbfloat16x4_t)
     (pub, svfloat32_t, 4, svfloat32x4_t)
     (pub, svint32_t, 4, svint32x4_t)
@@ -392,7 +406,7 @@ pub enum svprfop {
 #[path = "ld_st_tests_aarch64.rs"]
 mod ld_st_tests;
 
-#[cfg(all(test, not(target_env = "msvc")))]
+#[cfg(all(test, target_has_reliable_f16b, not(target_env = "msvc")))]
 mod bf16_tests {
     use super::*;
     use std::vec;

@@ -15,7 +15,7 @@ use stdarch_test::assert_instr;
 // at some point in the future, we can know in time and then update our
 // implementation.
 
-/// Adds packed 16-bit signed numbers, discarding overflow bits
+/// Adds packed 16-bit signed numbers, discarding overflow bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -27,7 +27,7 @@ pub fn add16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Halves the sum of packed 16-bit signed numbers, dropping least bits
+/// Halves the sum of packed 16-bit signed numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -39,7 +39,7 @@ pub fn radd16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Halves the sum of packed 16-bit unsigned numbers, dropping least bits
+/// Halves the sum of packed 16-bit unsigned numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -51,7 +51,7 @@ pub fn uradd16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Adds packed 16-bit signed numbers, saturating at the numeric bounds
+/// Adds packed 16-bit signed numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -63,7 +63,7 @@ pub fn kadd16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Adds packed 16-bit unsigned numbers, saturating at the numeric bounds
+/// Adds packed 16-bit unsigned numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -75,7 +75,7 @@ pub fn ukadd16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Subtracts packed 16-bit signed numbers, discarding overflow bits
+/// Subtracts packed 16-bit signed numbers, discarding overflow bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -87,7 +87,7 @@ pub fn sub16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Halves the subtraction result of packed 16-bit signed numbers, dropping least bits
+/// Halves the subtraction result of packed 16-bit signed numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -99,7 +99,7 @@ pub fn rsub16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Halves the subtraction result of packed 16-bit unsigned numbers, dropping least bits
+/// Halves the subtraction result of packed 16-bit unsigned numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -111,7 +111,7 @@ pub fn ursub16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Subtracts packed 16-bit signed numbers, saturating at the numeric bounds
+/// Subtracts packed 16-bit signed numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -123,7 +123,7 @@ pub fn ksub16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Subtracts packed 16-bit unsigned numbers, saturating at the numeric bounds
+/// Subtracts packed 16-bit unsigned numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -135,7 +135,7 @@ pub fn uksub16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Cross adds and subtracts packed 16-bit signed numbers, discarding overflow bits
+/// Cross adds and subtracts packed 16-bit signed numbers, discarding overflow bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -147,7 +147,7 @@ pub fn cras16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Cross halves of adds and subtracts packed 16-bit signed numbers, dropping least bits
+/// Cross halves of adds and subtracts packed 16-bit signed numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -159,7 +159,7 @@ pub fn rcras16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Cross halves of adds and subtracts packed 16-bit unsigned numbers, dropping least bits
+/// Cross halves of adds and subtracts packed 16-bit unsigned numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -171,7 +171,7 @@ pub fn urcras16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Cross adds and subtracts packed 16-bit signed numbers, saturating at the numeric bounds
+/// Cross adds and subtracts packed 16-bit signed numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -183,7 +183,7 @@ pub fn kcras16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Cross adds and subtracts packed 16-bit unsigned numbers, saturating at the numeric bounds
+/// Cross adds and subtracts packed 16-bit unsigned numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -195,7 +195,7 @@ pub fn ukcras16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Cross subtracts and adds packed 16-bit signed numbers, discarding overflow bits
+/// Cross subtracts and adds packed 16-bit signed numbers, discarding overflow bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -207,7 +207,7 @@ pub fn crsa16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Cross halves of subtracts and adds packed 16-bit signed numbers, dropping least bits
+/// Cross halves of subtracts and adds packed 16-bit signed numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -219,7 +219,7 @@ pub fn rcrsa16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Cross halves of subtracts and adds packed 16-bit unsigned numbers, dropping least bits
+/// Cross halves of subtracts and adds packed 16-bit unsigned numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -231,7 +231,7 @@ pub fn urcrsa16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Cross subtracts and adds packed 16-bit signed numbers, saturating at the numeric bounds
+/// Cross subtracts and adds packed 16-bit signed numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -243,7 +243,7 @@ pub fn kcrsa16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Cross subtracts and adds packed 16-bit unsigned numbers, saturating at the numeric bounds
+/// Cross subtracts and adds packed 16-bit unsigned numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -255,7 +255,7 @@ pub fn ukcrsa16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Straight adds and subtracts packed 16-bit signed numbers, discarding overflow bits
+/// Straight adds and subtracts packed 16-bit signed numbers, discarding overflow bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -267,7 +267,7 @@ pub fn stas16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Straight halves of adds and subtracts packed 16-bit signed numbers, dropping least bits
+/// Straight halves of adds and subtracts packed 16-bit signed numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -279,7 +279,7 @@ pub fn rstas16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Straight halves of adds and subtracts packed 16-bit unsigned numbers, dropping least bits
+/// Straight halves of adds and subtracts packed 16-bit unsigned numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -291,7 +291,7 @@ pub fn urstas16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Straight adds and subtracts packed 16-bit signed numbers, saturating at the numeric bounds
+/// Straight adds and subtracts packed 16-bit signed numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -303,7 +303,7 @@ pub fn kstas16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Straight adds and subtracts packed 16-bit unsigned numbers, saturating at the numeric bounds
+/// Straight adds and subtracts packed 16-bit unsigned numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -315,7 +315,7 @@ pub fn ukstas16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Straight subtracts and adds packed 16-bit signed numbers, discarding overflow bits
+/// Straight subtracts and adds packed 16-bit signed numbers, discarding overflow bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -327,7 +327,7 @@ pub fn stsa16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Straight halves of subtracts and adds packed 16-bit signed numbers, dropping least bits
+/// Straight halves of subtracts and adds packed 16-bit signed numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -339,7 +339,7 @@ pub fn rstsa16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Straight halves of subtracts and adds packed 16-bit unsigned numbers, dropping least bits
+/// Straight halves of subtracts and adds packed 16-bit unsigned numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -351,7 +351,7 @@ pub fn urstsa16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Straight subtracts and adds packed 16-bit signed numbers, saturating at the numeric bounds
+/// Straight subtracts and adds packed 16-bit signed numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -363,7 +363,7 @@ pub fn kstsa16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Straight subtracts and adds packed 16-bit unsigned numbers, saturating at the numeric bounds
+/// Straight subtracts and adds packed 16-bit unsigned numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -375,7 +375,7 @@ pub fn ukstsa16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Adds packed 8-bit signed numbers, discarding overflow bits
+/// Adds packed 8-bit signed numbers, discarding overflow bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -387,7 +387,7 @@ pub fn add8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Halves the sum of packed 8-bit signed numbers, dropping least bits
+/// Halves the sum of packed 8-bit signed numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -399,7 +399,7 @@ pub fn radd8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Halves the sum of packed 8-bit unsigned numbers, dropping least bits
+/// Halves the sum of packed 8-bit unsigned numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -411,7 +411,7 @@ pub fn uradd8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Adds packed 8-bit signed numbers, saturating at the numeric bounds
+/// Adds packed 8-bit signed numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -423,7 +423,7 @@ pub fn kadd8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Adds packed 8-bit unsigned numbers, saturating at the numeric bounds
+/// Adds packed 8-bit unsigned numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -435,7 +435,7 @@ pub fn ukadd8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Subtracts packed 8-bit signed numbers, discarding overflow bits
+/// Subtracts packed 8-bit signed numbers, discarding overflow bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -459,7 +459,7 @@ pub fn rsub8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Halves the subtraction result of packed 8-bit unsigned numbers, dropping least bits
+/// Halves the subtraction result of packed 8-bit unsigned numbers, dropping least bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -471,7 +471,7 @@ pub fn ursub8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Subtracts packed 8-bit signed numbers, saturating at the numeric bounds
+/// Subtracts packed 8-bit signed numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -483,7 +483,7 @@ pub fn ksub8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Subtracts packed 8-bit unsigned numbers, saturating at the numeric bounds
+/// Subtracts packed 8-bit unsigned numbers, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -495,7 +495,7 @@ pub fn uksub8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Arithmetic right shift packed 16-bit elements without rounding up
+/// Arithmetic right shift packed 16-bit elements without rounding up.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -507,7 +507,7 @@ pub fn sra16(a: usize, b: u32) -> usize {
     value
 }
 
-/// Arithmetic right shift packed 16-bit elements with rounding up
+/// Arithmetic right shift packed 16-bit elements with rounding up.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -519,7 +519,7 @@ pub fn sra16u(a: usize, b: u32) -> usize {
     value
 }
 
-/// Logical right shift packed 16-bit elements without rounding up
+/// Logical right shift packed 16-bit elements without rounding up.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -531,7 +531,7 @@ pub fn srl16(a: usize, b: u32) -> usize {
     value
 }
 
-/// Logical right shift packed 16-bit elements with rounding up
+/// Logical right shift packed 16-bit elements with rounding up.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -543,7 +543,7 @@ pub fn srl16u(a: usize, b: u32) -> usize {
     value
 }
 
-/// Logical left shift packed 16-bit elements, discarding overflow bits
+/// Logical left shift packed 16-bit elements, discarding overflow bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -555,7 +555,7 @@ pub fn sll16(a: usize, b: u32) -> usize {
     value
 }
 
-/// Logical left shift packed 16-bit elements, saturating at the numeric bounds
+/// Logical left shift packed 16-bit elements, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -567,7 +567,7 @@ pub fn ksll16(a: usize, b: u32) -> usize {
     value
 }
 
-/// Logical saturating left then arithmetic right shift packed 16-bit elements
+/// Logical saturating left then arithmetic right shift packed 16-bit elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -579,7 +579,7 @@ pub fn kslra16(a: usize, b: i32) -> usize {
     value
 }
 
-/// Logical saturating left then arithmetic right shift packed 16-bit elements
+/// Logical saturating left then arithmetic right shift packed 16-bit elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -591,7 +591,7 @@ pub fn kslra16u(a: usize, b: i32) -> usize {
     value
 }
 
-/// Arithmetic right shift packed 8-bit elements without rounding up
+/// Arithmetic right shift packed 8-bit elements without rounding up.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -603,7 +603,7 @@ pub fn sra8(a: usize, b: u32) -> usize {
     value
 }
 
-/// Arithmetic right shift packed 8-bit elements with rounding up
+/// Arithmetic right shift packed 8-bit elements with rounding up.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -615,7 +615,7 @@ pub fn sra8u(a: usize, b: u32) -> usize {
     value
 }
 
-/// Logical right shift packed 8-bit elements without rounding up
+/// Logical right shift packed 8-bit elements without rounding up.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -627,7 +627,7 @@ pub fn srl8(a: usize, b: u32) -> usize {
     value
 }
 
-/// Logical right shift packed 8-bit elements with rounding up
+/// Logical right shift packed 8-bit elements with rounding up.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -639,7 +639,7 @@ pub fn srl8u(a: usize, b: u32) -> usize {
     value
 }
 
-/// Logical left shift packed 8-bit elements, discarding overflow bits
+/// Logical left shift packed 8-bit elements, discarding overflow bits.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -651,7 +651,7 @@ pub fn sll8(a: usize, b: u32) -> usize {
     value
 }
 
-/// Logical left shift packed 8-bit elements, saturating at the numeric bounds
+/// Logical left shift packed 8-bit elements, saturating at the numeric bounds.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -663,7 +663,7 @@ pub fn ksll8(a: usize, b: u32) -> usize {
     value
 }
 
-/// Logical saturating left then arithmetic right shift packed 8-bit elements
+/// Logical saturating left then arithmetic right shift packed 8-bit elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -687,7 +687,7 @@ pub fn kslra8u(a: usize, b: i32) -> usize {
     value
 }
 
-/// Compare equality for packed 16-bit elements
+/// Compares equality for packed 16-bit elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -699,7 +699,7 @@ pub fn cmpeq16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Compare whether 16-bit packed signed integers are less than the others
+/// Compares whether 16-bit packed signed integers are less than the others.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -711,7 +711,7 @@ pub fn scmplt16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Compare whether 16-bit packed signed integers are less than or equal to the others
+/// Compares whether 16-bit packed signed integers are less than or equal to the others.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -723,7 +723,7 @@ pub fn scmple16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Compare whether 16-bit packed unsigned integers are less than the others
+/// Compares whether 16-bit packed unsigned integers are less than the others.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -735,7 +735,7 @@ pub fn ucmplt16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Compare whether 16-bit packed unsigned integers are less than or equal to the others
+/// Compares whether 16-bit packed unsigned integers are less than or equal to the others.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -759,7 +759,7 @@ pub fn cmpeq8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Compare whether 8-bit packed signed integers are less than the others
+/// Compares whether 8-bit packed signed integers are less than the others.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -771,7 +771,7 @@ pub fn scmplt8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Compare whether 8-bit packed signed integers are less than or equal to the others
+/// Compares whether 8-bit packed signed integers are less than or equal to the others.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -783,7 +783,7 @@ pub fn scmple8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Compare whether 8-bit packed unsigned integers are less than the others
+/// Compares whether 8-bit packed unsigned integers are less than the others.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -795,7 +795,7 @@ pub fn ucmplt8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Compare whether 8-bit packed unsigned integers are less than or equal to the others
+/// Compares whether 8-bit packed unsigned integers are less than or equal to the others.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -807,7 +807,7 @@ pub fn ucmple8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Get minimum values from 16-bit packed signed integers
+/// Gets the minimum values from 16-bit packed signed integers.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -819,7 +819,7 @@ pub fn smin16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Get minimum values from 16-bit packed unsigned integers
+/// Gets the minimum values from 16-bit packed unsigned integers.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -831,7 +831,7 @@ pub fn umin16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Get maximum values from 16-bit packed signed integers
+/// Gets the maximum values from 16-bit packed signed integers.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -843,7 +843,7 @@ pub fn smax16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Get maximum values from 16-bit packed unsigned integers
+/// Gets the maximum values from 16-bit packed unsigned integers.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -857,7 +857,7 @@ pub fn umax16(a: usize, b: usize) -> usize {
 
 /* todo: sclip16, uclip16 */
 
-/// Compute the absolute value of packed 16-bit signed integers
+/// Computes the absolute value of packed 16-bit signed integers.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -869,7 +869,7 @@ pub fn kabs16(a: usize) -> usize {
     value
 }
 
-/// Count the number of redundant sign bits of the packed 16-bit elements
+/// Counts the number of redundant sign bits of the packed 16-bit elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -881,7 +881,7 @@ pub fn clrs16(a: usize) -> usize {
     value
 }
 
-/// Count the number of leading zero bits of the packed 16-bit elements
+/// Counts the number of leading zero bits of the packed 16-bit elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -893,7 +893,7 @@ pub fn clz16(a: usize) -> usize {
     value
 }
 
-/// Swap the 16-bit halfwords within each 32-bit word of a register
+/// Swaps the 16-bit halfwords within each 32-bit word of a register.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -906,7 +906,7 @@ pub fn swap16(a: usize) -> usize {
     value
 }
 
-/// Get minimum values from 8-bit packed signed integers
+/// Gets minimum values from 8-bit packed signed integers.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -930,7 +930,7 @@ pub fn umin8(a: usize, b: usize) -> usize {
     value
 }
 
-/// Get maximum values from 8-bit packed signed integers
+/// Gets maximum values from 8-bit packed signed integers.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -956,7 +956,7 @@ pub fn umax8(a: usize, b: usize) -> usize {
 
 /* todo: sclip8, uclip8 */
 
-/// Compute the absolute value of packed 8-bit signed integers
+/// Computes the absolute value of packed 8-bit signed integers.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -968,7 +968,7 @@ pub fn kabs8(a: usize) -> usize {
     value
 }
 
-/// Count the number of redundant sign bits of the packed 8-bit elements
+/// Counts the number of redundant sign bits of the packed 8-bit elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -980,7 +980,7 @@ pub fn clrs8(a: usize) -> usize {
     value
 }
 
-/// Count the number of leading zero bits of the packed 8-bit elements
+/// Counts the number of leading zero bits of the packed 8-bit elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -992,7 +992,7 @@ pub fn clz8(a: usize) -> usize {
     value
 }
 
-/// Swap the 8-bit bytes within each 16-bit halfword of a register.
+/// Swaps the 8-bit bytes within each 16-bit halfword of a register.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1004,7 +1004,7 @@ pub fn swap8(a: usize) -> usize {
     value
 }
 
-/// Unpack first and zeroth into two 16-bit signed halfwords in each 32-bit chunk
+/// Unpack first and zeroth into two 16-bit signed halfwords in each 32-bit chunk.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1016,7 +1016,7 @@ pub fn sunpkd810(a: usize) -> usize {
     value
 }
 
-/// Unpack second and zeroth into two 16-bit signed halfwords in each 32-bit chunk
+/// Unpacks second and zeroth into two 16-bit signed halfwords in each 32-bit chunk.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1028,7 +1028,7 @@ pub fn sunpkd820(a: usize) -> usize {
     value
 }
 
-/// Unpack third and zeroth into two 16-bit signed halfwords in each 32-bit chunk
+/// Unpacks third and zeroth into two 16-bit signed halfwords in each 32-bit chunk.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1040,7 +1040,7 @@ pub fn sunpkd830(a: usize) -> usize {
     value
 }
 
-/// Unpack third and first into two 16-bit signed halfwords in each 32-bit chunk
+/// Unpacks third and first into two 16-bit signed halfwords in each 32-bit chunk.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1052,7 +1052,7 @@ pub fn sunpkd831(a: usize) -> usize {
     value
 }
 
-/// Unpack third and second into two 16-bit signed halfwords in each 32-bit chunk
+/// Unpacks third and second into two 16-bit signed halfwords in each 32-bit chunk.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1064,7 +1064,7 @@ pub fn sunpkd832(a: usize) -> usize {
     value
 }
 
-/// Unpack first and zeroth into two 16-bit unsigned halfwords in each 32-bit chunk
+/// Unpacks first and zeroth into two 16-bit unsigned halfwords in each 32-bit chunk.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1076,7 +1076,7 @@ pub fn zunpkd810(a: usize) -> usize {
     value
 }
 
-/// Unpack second and zeroth into two 16-bit unsigned halfwords in each 32-bit chunk
+/// Unpacks second and zeroth into two 16-bit unsigned halfwords in each 32-bit chunk.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1088,7 +1088,7 @@ pub fn zunpkd820(a: usize) -> usize {
     value
 }
 
-/// Unpack third and zeroth into two 16-bit unsigned halfwords in each 32-bit chunk
+/// Unpacks third and zeroth into two 16-bit unsigned halfwords in each 32-bit chunk.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1100,7 +1100,7 @@ pub fn zunpkd830(a: usize) -> usize {
     value
 }
 
-/// Unpack third and first into two 16-bit unsigned halfwords in each 32-bit chunk
+/// Unpacks third and first into two 16-bit unsigned halfwords in each 32-bit chunk.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1112,7 +1112,7 @@ pub fn zunpkd831(a: usize) -> usize {
     value
 }
 
-/// Unpack third and second into two 16-bit unsigned halfwords in each 32-bit chunk
+/// Unpacks third and second into two 16-bit unsigned halfwords in each 32-bit chunk.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1126,7 +1126,7 @@ pub fn zunpkd832(a: usize) -> usize {
 
 // todo: pkbb16, pktt16
 
-/// Pack two 16-bit data from bottom and top half from 32-bit chunks
+/// Packs two 16-bit data from bottom and top half from 32-bit chunks.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1138,7 +1138,7 @@ pub fn pkbt16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Pack two 16-bit data from top and bottom half from 32-bit chunks
+/// Packs two 16-bit data from top and bottom half from 32-bit chunks.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1150,7 +1150,7 @@ pub fn pktb16(a: usize, b: usize) -> usize {
     value
 }
 
-/// Count the number of redundant sign bits of the packed 32-bit elements
+/// Counts the number of redundant sign bits of the packed 32-bit elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1162,7 +1162,7 @@ pub fn clrs32(a: usize) -> usize {
     value
 }
 
-/// Count the number of leading zero bits of the packed 32-bit elements
+/// Counts the number of leading zero bits of the packed 32-bit elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1174,7 +1174,7 @@ pub fn clz32(a: usize) -> usize {
     value
 }
 
-/// Calculate the sum of absolute difference of unsigned 8-bit data elements
+/// Calculates the sum of absolute difference of unsigned 8-bit data elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1186,7 +1186,7 @@ pub fn pbsad(a: usize, b: usize) -> usize {
     value
 }
 
-/// Calculate and accumulate the sum of absolute difference of unsigned 8-bit data elements
+/// Calculates and accumulate the sum of absolute difference of unsigned 8-bit data elements.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1198,7 +1198,7 @@ pub fn pbsada(t: usize, a: usize, b: usize) -> usize {
     value
 }
 
-/// Multiply signed 8-bit elements and add 16-bit elements on results for packed 32-bit chunks
+/// Multiplies signed 8-bit elements and adds 16-bit elements on results for packed 32-bit chunks.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1210,7 +1210,7 @@ pub fn smaqa(t: usize, a: usize, b: usize) -> usize {
     value
 }
 
-/// Multiply unsigned 8-bit elements and add 16-bit elements on results for packed 32-bit chunks
+/// Multiplies unsigned 8-bit elements and adds 16-bit elements on results for packed 32-bit chunks.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1222,7 +1222,7 @@ pub fn umaqa(t: usize, a: usize, b: usize) -> usize {
     value
 }
 
-/// Multiply signed to unsigned 8-bit and add 16-bit elements on results for packed 32-bit chunks
+/// Multiplies signed to unsigned 8-bit and adds 16-bit elements on results for packed 32-bit chunks.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1234,7 +1234,7 @@ pub fn smaqasu(t: usize, a: usize, b: usize) -> usize {
     value
 }
 
-/// Adds signed lower 16-bit content of two registers with Q15 saturation
+/// Adds signed lower 16-bit content of two registers with Q15 saturation.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1246,7 +1246,7 @@ pub fn kaddh(a: usize, b: usize) -> usize {
     value
 }
 
-/// Subtracts signed lower 16-bit content of two registers with Q15 saturation
+/// Subtracts signed lower 16-bit content of two registers with Q15 saturation.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1258,7 +1258,7 @@ pub fn ksubh(a: usize, b: usize) -> usize {
     value
 }
 
-/// Adds signed lower 16-bit content of two registers with U16 saturation
+/// Adds signed lower 16-bit content of two registers with U16 saturation.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]
@@ -1270,7 +1270,7 @@ pub fn ukaddh(a: usize, b: usize) -> usize {
     value
 }
 
-/// Subtracts signed lower 16-bit content of two registers with U16 saturation
+/// Subtracts signed lower 16-bit content of two registers with U16 saturation.
 #[inline]
 #[cfg_attr(test, assert_instr(unknown))]
 #[unstable(feature = "riscv_ext_intrinsics", issue = "114544")]

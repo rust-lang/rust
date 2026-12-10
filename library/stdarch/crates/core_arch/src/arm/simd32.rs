@@ -164,7 +164,7 @@ unsafe extern "llvm-intrinsic" {
     fn arm_usad8(a: i32, b: i32) -> u32;
 }
 
-/// Saturating four 8-bit integer additions
+/// Saturating four 8-bit integer additions.
 ///
 /// Returns the 8-bit signed equivalent of
 ///
@@ -179,7 +179,7 @@ pub unsafe fn __qadd8(a: int8x4_t, b: int8x4_t) -> int8x4_t {
     dsp_call!(arm_qadd8, a, b)
 }
 
-/// Saturating two 8-bit integer subtraction
+/// Saturating two 8-bit integer subtraction.
 ///
 /// Returns the 8-bit signed equivalent of
 ///
@@ -194,7 +194,7 @@ pub unsafe fn __qsub8(a: int8x4_t, b: int8x4_t) -> int8x4_t {
     dsp_call!(arm_qsub8, a, b)
 }
 
-/// Saturating two 16-bit integer subtraction
+/// Saturating two 16-bit integer subtraction.
 ///
 /// Returns the 16-bit signed equivalent of
 ///
@@ -207,7 +207,7 @@ pub unsafe fn __qsub16(a: int16x2_t, b: int16x2_t) -> int16x2_t {
     dsp_call!(arm_qsub16, a, b)
 }
 
-/// Saturating two 16-bit integer additions
+/// Saturating two 16-bit integer additions.
 ///
 /// Returns the 16-bit signed equivalent of
 ///
@@ -282,7 +282,7 @@ pub unsafe fn __smlad(a: int16x2_t, b: int16x2_t, c: i32) -> i32 {
     arm_smlad(transmute(a), transmute(b), c)
 }
 
-/// Dual 16-bit Signed Multiply with Subtraction  of products
+/// Dual 16-bit Signed Multiply with Subtraction of products
 /// and 32-bit accumulation and overflow detection.
 ///
 /// Returns the 16-bit signed equivalent of
@@ -307,7 +307,7 @@ pub unsafe fn __sasx(a: int16x2_t, b: int16x2_t) -> int16x2_t {
     dsp_call!(arm_sasx, a, b)
 }
 
-/// Select bytes from each operand according to APSR GE flags
+/// Selects bytes from each operand according to APSR GE flags.
 ///
 /// Returns the equivalent of
 ///
