@@ -22,8 +22,8 @@ use rustc_middle::traits::solve::MaybeInfo;
 use rustc_middle::ty::print::{FmtPrinter, Print};
 use rustc_middle::ty::transmute::Answer;
 use rustc_middle::ty::{
-    self, CanonicalizerState, MayBeErased, Region, Ty, TyCtxt, TypeFlags, TypeFoldable,
-    TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, TypingMode,
+    self, CanonicalizerState, MayBeErased, Region, SizedTraitKind, Ty, TyCtxt, TypeFlags,
+    TypeFoldable, TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, TypingMode,
 };
 use rustc_next_trait_solver::solve::{GoalStalledOn, GoalStalledOnOpaques, TyOrConstInferVar};
 use rustc_span::{DUMMY_SP, Span};
@@ -173,49 +173,50 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
                 {
                     goal_stalled_on_args_or_nonempty_opaques(thin_vec![TyOrConstInferVar::Ty(vid)])
                 } else if trait_pred.polarity() == ty::ClausePolarity::Positive {
-                    match self.0.tcx.as_lang_item(trait_pred.def_id()) {
-                        Some(lang_item @ (LangItem::Sized | LangItem::MetaSized)) => {
-                            let sizedness = if lang_item == LangItem::Sized {
-                                ty::SizedTraitKind::Sized
-                            } else {
-                                ty::SizedTraitKind::MetaSized
-                            };
-
-                            // Avoid deep resolution when sizedness is already known.
-                            // Keep the fallback for error tainting and nontrivial goals.
-                            if !goal.predicate.references_error()
-                                && self_ty.has_trivial_sizedness(self.tcx, sizedness)
-                            {
-                                Outcome::TriviallyHolds
-                            } else {
-                                let predicate =
-                                    self.deeply_resolve_ignoring_regions(goal.predicate);
-                                if implicit_fast_path(self.tcx, predicate, goal.param_env) {
-                                    Outcome::TriviallyHolds
-                                } else {
-                                    Outcome::NoFastPath
-                                }
-                            }
-                        }
-                        Some(LangItem::Copy | LangItem::Clone) => {
-                            let self_ty = self.deeply_resolve_ignoring_regions(
-                                trait_pred.self_ty().skip_binder(),
-                            );
-                            // Unlike `Sized` traits, which always prefer the built-in impl,
-                            // `Copy`/`Clone` may be shadowed by a param-env candidate which
-                            // could force a lifetime error or guide inference. While that's
-                            // not generally desirable, it is observable, so for now let's
-                            // ignore this fast path for types that have regions or infer.
-                            if !self_ty
-                                .has_type_flags(TypeFlags::HAS_FREE_REGIONS | TypeFlags::HAS_INFER)
-                                && self_ty.is_trivially_pure_clone_copy()
-                            {
+                    let lang_items = self.tcx.lang_items();
+                    let def_id = trait_pred.def_id();
+                    let sizedness = if lang_items.get(LangItem::Sized) == Some(def_id) {
+                        Some(SizedTraitKind::Sized)
+                    } else if lang_items.get(LangItem::MetaSized) == Some(def_id) {
+                        Some(SizedTraitKind::MetaSized)
+                    } else {
+                        None
+                    };
+                    if let Some(sizedness) = sizedness {
+                        // Avoid deep resolution when sizedness is already known.
+                        // Keep the fallback for error tainting and nontrivial goals.
+                        if !goal.predicate.references_error()
+                            && self_ty.has_trivial_sizedness(self.tcx, sizedness)
+                        {
+                            Outcome::TriviallyHolds
+                        } else {
+                            let predicate = self.deeply_resolve_ignoring_regions(goal.predicate);
+                            if implicit_fast_path(self.tcx, predicate, goal.param_env) {
                                 Outcome::TriviallyHolds
                             } else {
                                 Outcome::NoFastPath
                             }
                         }
-                        _ => Outcome::NoFastPath,
+                    } else if lang_items.get(LangItem::Copy) == Some(def_id)
+                        || lang_items.get(LangItem::Clone) == Some(def_id)
+                    {
+                        let self_ty = self
+                            .deeply_resolve_ignoring_regions(trait_pred.self_ty().skip_binder());
+                        // Unlike `Sized` traits, which always prefer the built-in impl,
+                        // `Copy`/`Clone` may be shadowed by a param-env candidate which
+                        // could force a lifetime error or guide inference. While that's
+                        // not generally desirable, it is observable, so for now let's
+                        // ignore this fast path for types that have regions or infer.
+                        if !self_ty
+                            .has_type_flags(TypeFlags::HAS_FREE_REGIONS | TypeFlags::HAS_INFER)
+                            && self_ty.is_trivially_pure_clone_copy()
+                        {
+                            Outcome::TriviallyHolds
+                        } else {
+                            Outcome::NoFastPath
+                        }
+                    } else {
+                        Outcome::NoFastPath
                     }
                 } else {
                     Outcome::NoFastPath
