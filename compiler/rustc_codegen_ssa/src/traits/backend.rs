@@ -119,6 +119,7 @@ pub trait CodegenBackend {
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
         crate_info: &CrateInfo,
+        output_filenames: &OutputFilenames,
     ) -> CompiledModules;
 
     fn post_codegen_metrics(&self, _sess: &Session, _outputs: &OutputFilenames) {}

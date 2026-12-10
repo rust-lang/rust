@@ -2175,11 +2175,7 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
                     }
                 }
 
-                Box::new(PendingLto {
-                    backend: self.backend,
-                    output_filenames: self.output_filenames,
-                    lto_modules,
-                })
+                Box::new(PendingLto { backend: self.backend, lto_modules })
             }
         }
     }
@@ -2209,7 +2205,6 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
 
 pub struct PendingLto<B: WriteBackendMethods> {
     backend: B,
-    output_filenames: Arc<OutputFilenames>,
     lto_modules: LtoModules<B>,
 }
 
@@ -2219,6 +2214,7 @@ impl<B: WriteBackendMethods> PendingLto<B> {
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
         crate_info: &CrateInfo,
+        output_filenames: &OutputFilenames,
     ) -> CompiledModules {
         let (shared_emitter, shared_emitter_main) = SharedEmitter::new();
 
@@ -2282,7 +2278,7 @@ impl<B: WriteBackendMethods> PendingLto<B> {
         // out deterministic results.
         compiled_modules.modules.sort_by(|a, b| a.name.cmp(&b.name));
 
-        produce_final_output_artifacts(sess, &compiled_modules, &self.output_filenames);
+        produce_final_output_artifacts(sess, &compiled_modules, output_filenames);
 
         compiled_modules
     }

@@ -438,11 +438,12 @@ impl CodegenBackend for LlvmCodegenBackend {
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
         crate_info: &CrateInfo,
+        output_filenames: &OutputFilenames,
     ) -> CompiledModules {
         ongoing_codegen
             .downcast::<rustc_codegen_ssa::back::write::PendingLto<LlvmCodegenBackend>>()
             .expect("Expected LlvmCodegenBackend's PendingLto, found Box<Any>")
-            .perform_lto(sess, incr_comp_session, crate_info)
+            .perform_lto(sess, incr_comp_session, crate_info, output_filenames)
     }
 
     fn post_codegen_metrics(&self, sess: &Session, outputs: &OutputFilenames) {

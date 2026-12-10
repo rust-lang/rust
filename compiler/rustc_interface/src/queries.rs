@@ -114,6 +114,7 @@ impl Linker {
                         sess,
                         lto_incr_comp_session.as_mut(),
                         &self.crate_info,
+                        &self.output_filenames,
                     );
 
                     if let Some(lto_incr_comp_session) = lto_incr_comp_session {

@@ -93,7 +93,7 @@ use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_errors::DiagCtxt;
 use rustc_middle::dep_graph::IncrCompSession;
 use rustc_middle::ty::TyCtxt;
-use rustc_session::config::OptLevel;
+use rustc_session::config::{OptLevel, OutputFilenames};
 use rustc_session::{CodegenBackendInit, EarlySession, Session};
 use rustc_span::{Symbol, sym};
 use rustc_target::spec::{RelocModel, TargetTuple};
@@ -338,11 +338,12 @@ impl CodegenBackend for GccCodegenBackend {
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
         crate_info: &CrateInfo,
+        output_filenames: &OutputFilenames,
     ) -> CompiledModules {
         pending_lto
             .downcast::<rustc_codegen_ssa::back::write::PendingLto<GccCodegenBackend>>()
             .expect("Expected GccCodegenBackend's PendingLto, found Box<Any>")
-            .perform_lto(sess, incr_comp_session, crate_info)
+            .perform_lto(sess, incr_comp_session, crate_info, output_filenames)
     }
 }
 
