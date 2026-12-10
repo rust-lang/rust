@@ -25,8 +25,8 @@ use crate::{
     AmbiguityError, AmbiguityKind, AmbiguityWarning, BindingKey, CmResolver, Decl, DeclKind,
     Determinacy, ExternModule, Finalize, IdentKey, ImportKind, ImportSummary, LateDecl,
     LocalModule, Module, ModuleKind, ModuleOrUniformRoot, ParentScope, PathResult, PrivacyError,
-    Res, ResolutionError, Resolver, Scope, ScopeSet, Segment, Stage, Symbol, Used, diagnostics,
-    module_to_string,
+    PrivacySource, Res, ResolutionError, Resolver, Scope, ScopeSet, Segment, Stage, Symbol, Used,
+    diagnostics, module_to_string,
 };
 
 #[derive(Copy, Clone)]
@@ -2095,7 +2095,13 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                             error.outermost_res = Some((res, ident));
                             error.source = match source {
                                 Some(PathSource::Struct(Some(expr)))
-                                | Some(PathSource::Expr(Some(expr))) => Some(expr.clone()),
+                                | Some(PathSource::Expr(Some(expr))) => {
+                                    Some(PrivacySource::Expr(expr.clone()))
+                                }
+                                Some(PathSource::Pat) => Some(PrivacySource::Pat),
+                                Some(PathSource::TupleStruct(span, fields)) => {
+                                    Some(PrivacySource::TuplePat(span, fields.to_vec()))
+                                }
                                 _ => None,
                             };
                         }
