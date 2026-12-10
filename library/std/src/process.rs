@@ -623,7 +623,9 @@ impl Command {
     /// Builder methods are provided to change these defaults and
     /// otherwise configure the process.
     ///
-    /// If `program` is not an absolute path, the `PATH` environment variable
+    /// If `program` contains a path separator, it is interpreted either as an absolute
+    /// path or as a relative path starting from the current working directory.
+    /// If `program` does not contain a path separator, the `PATH` environment variable
     /// will be searched in an OS-defined way.
     ///
     /// # Platform-specific behavior
@@ -646,7 +648,7 @@ impl Command {
     ///
     /// On Windows, Rust resolves the executable path before spawning, rather
     /// than passing the name to `CreateProcessW` for resolution. When
-    /// `program` is not an absolute path, the following locations are searched
+    /// `program` does not contain a path separator, the following locations are searched
     /// in order:
     ///
     /// 1. The child's `PATH`, if explicitly set via [`env`].
