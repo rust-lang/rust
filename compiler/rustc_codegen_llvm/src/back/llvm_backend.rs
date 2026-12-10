@@ -12,8 +12,8 @@ use std::ptr;
 use rustc_ast::expand::allocator::AllocatorMethod;
 use rustc_codegen_ssa::back::lto::ThinModule;
 use rustc_codegen_ssa::back::write::{
-    CodegenContext, FatLtoInput, ModuleConfig, SharedEmitter, TargetMachineFactoryConfig,
-    TargetMachineFactoryFn, ThinLtoInput,
+    CodegenContext, FatLtoInput, ModuleConfig, OngoingCodegen, PendingLto, SharedEmitter,
+    TargetMachineFactoryConfig, TargetMachineFactoryFn, ThinLtoInput,
 };
 use rustc_codegen_ssa::traits::{CodegenBackend, ExtraBackendMethods, WriteBackendMethods};
 use rustc_codegen_ssa::{
@@ -427,7 +427,7 @@ impl CodegenBackend for LlvmCodegenBackend {
         incr_comp_session: Option<&mut IncrCompSession>,
     ) -> Box<dyn Any> {
         ongoing_codegen
-            .downcast::<rustc_codegen_ssa::back::write::OngoingCodegen<LlvmCodegenBackend>>()
+            .downcast::<OngoingCodegen<LlvmCodegenBackend>>()
             .expect("Expected LlvmCodegenBackend's OngoingCodegen, found Box<Any>")
             .join(sess, incr_comp_session)
     }
@@ -441,7 +441,7 @@ impl CodegenBackend for LlvmCodegenBackend {
         output_filenames: &OutputFilenames,
     ) -> CompiledModules {
         ongoing_codegen
-            .downcast::<rustc_codegen_ssa::back::write::PendingLto<LlvmCodegenBackend>>()
+            .downcast::<PendingLto<LlvmCodegenBackend>>()
             .expect("Expected LlvmCodegenBackend's PendingLto, found Box<Any>")
             .perform_lto(sess, incr_comp_session, crate_info, output_filenames)
     }

@@ -38,6 +38,7 @@ use std::sync::Arc;
 
 use cranelift_codegen::isa::TargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
+use rustc_codegen_ssa::back::write::{OngoingCodegen, PendingLto};
 use rustc_codegen_ssa::traits::CodegenBackend;
 use rustc_codegen_ssa::{CompiledModules, CrateInfo, TargetConfig, back};
 use rustc_data_structures::unord::UnordSet;
@@ -49,6 +50,7 @@ use rustc_span::{Symbol, sym};
 use rustc_target::spec::{Arch, CfgAbi, Env, Os};
 
 pub use crate::config::*;
+use crate::driver::aot::AotDriver;
 use crate::prelude::*;
 
 mod abi;
@@ -236,7 +238,7 @@ impl CodegenBackend for CraneliftCodegenBackend {
             #[cfg(not(feature = "jit"))]
             tcx.dcx().fatal("jit support was disabled when compiling rustc_codegen_cranelift");
         } else {
-            Box::new(rustc_codegen_ssa::base::codegen_crate(driver::aot::AotDriver, tcx))
+            Box::new(rustc_codegen_ssa::base::codegen_crate(AotDriver, tcx))
         }
     }
 
@@ -247,7 +249,7 @@ impl CodegenBackend for CraneliftCodegenBackend {
         incr_comp_session: Option<&mut IncrCompSession>,
     ) -> Box<dyn Any> {
         ongoing_codegen
-            .downcast::<rustc_codegen_ssa::back::write::OngoingCodegen<driver::aot::AotDriver>>()
+            .downcast::<OngoingCodegen<AotDriver>>()
             .unwrap()
             .join(sess, incr_comp_session)
     }
@@ -260,10 +262,12 @@ impl CodegenBackend for CraneliftCodegenBackend {
         crate_info: &CrateInfo,
         output_filenames: &OutputFilenames,
     ) -> CompiledModules {
-        pending_lto
-            .downcast::<rustc_codegen_ssa::back::write::PendingLto<driver::aot::AotDriver>>()
-            .unwrap()
-            .perform_lto(sess, incr_comp_session, crate_info, output_filenames)
+        pending_lto.downcast::<PendingLto<AotDriver>>().unwrap().perform_lto(
+            sess,
+            incr_comp_session,
+            crate_info,
+            output_filenames,
+        )
     }
 }
 
