@@ -27,9 +27,6 @@ error: layout_of(A) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(1 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -76,9 +73,6 @@ error: layout_of(B) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(1 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -125,9 +119,6 @@ error: layout_of(C) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -174,9 +165,6 @@ error: layout_of(P) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(4 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -223,9 +211,6 @@ error: layout_of(T) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(4 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,

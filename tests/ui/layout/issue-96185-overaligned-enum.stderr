@@ -27,9 +27,6 @@ error: layout_of(Aligned1) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(8 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -37,9 +34,6 @@ error: layout_of(Aligned1) = Layout {
                    },
                    VariantLayout {
                        size: Size(8 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -88,9 +82,6 @@ error: layout_of(Aligned2) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(1 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -98,9 +89,6 @@ error: layout_of(Aligned2) = Layout {
                    },
                    VariantLayout {
                        size: Size(1 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,

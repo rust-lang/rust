@@ -95,9 +95,6 @@ error: layout_of(Option<pattern_type!(u32 is 1..)>) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(0 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -105,9 +102,6 @@ error: layout_of(Option<pattern_type!(u32 is 1..)>) = Layout {
                    },
                    VariantLayout {
                        size: Size(4 bytes),
-                       backend_repr: Scalar(
-                           u32 is 1..=4294967295,
-                       ),
                        field_offsets: [
                            Size(0 bytes),
                        ],
@@ -162,9 +156,6 @@ error: layout_of(Option<NonZero<u32>>) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(0 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -172,9 +163,6 @@ error: layout_of(Option<NonZero<u32>>) = Layout {
                    },
                    VariantLayout {
                        size: Size(4 bytes),
-                       backend_repr: Scalar(
-                           u32 is 1..=4294967295,
-                       ),
                        field_offsets: [
                            Size(0 bytes),
                        ],

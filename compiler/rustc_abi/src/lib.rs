@@ -2603,7 +2603,6 @@ pub struct VariantLayout<FieldIdx: Idx> {
     // FIXME: ideally we'd remove these as variants should not have their own
     // size or backend_repr.
     pub size: Size,
-    pub backend_repr: BackendRepr,
 
     pub field_offsets: IndexVec<FieldIdx, Size>,
     fields_in_memory_order: IndexVec<u32, FieldIdx>,
@@ -2619,7 +2618,6 @@ impl<FieldIdx: Idx> VariantLayout<FieldIdx> {
 
         Self {
             size: layout.size,
-            backend_repr: layout.backend_repr,
             field_offsets: offsets,
             fields_in_memory_order: in_memory_order,
             largest_niche: layout.largest_niche,

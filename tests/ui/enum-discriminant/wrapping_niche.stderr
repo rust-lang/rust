@@ -27,9 +27,6 @@ error: layout_of(UnsignedAroundZero) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -37,9 +34,6 @@ error: layout_of(UnsignedAroundZero) = Layout {
                    },
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -47,9 +41,6 @@ error: layout_of(UnsignedAroundZero) = Layout {
                    },
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -96,9 +87,6 @@ error: layout_of(SignedAroundZero) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -106,9 +94,6 @@ error: layout_of(SignedAroundZero) = Layout {
                    },
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -116,9 +101,6 @@ error: layout_of(SignedAroundZero) = Layout {
                    },
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,

@@ -60,9 +60,6 @@ error: layout_of(Option<pattern_type!(*const () is !null)>) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(0 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -70,9 +67,6 @@ error: layout_of(Option<pattern_type!(*const () is !null)>) = Layout {
                    },
                    VariantLayout {
                        size: Size(8 bytes),
-                       backend_repr: Scalar(
-                           pointer is 1..=18446744073709551615,
-                       ),
                        field_offsets: [
                            Size(0 bytes),
                        ],

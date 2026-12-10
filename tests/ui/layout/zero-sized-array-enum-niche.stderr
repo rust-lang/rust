@@ -27,9 +27,6 @@ error: layout_of(Result<[u32; 0], bool>) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(4 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -41,9 +38,6 @@ error: layout_of(Result<[u32; 0], bool>) = Layout {
                    },
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -100,9 +94,6 @@ error: layout_of(MultipleAlignments) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(2 bytes),
                        ],
@@ -114,9 +105,6 @@ error: layout_of(MultipleAlignments) = Layout {
                    },
                    VariantLayout {
                        size: Size(4 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -128,9 +116,6 @@ error: layout_of(MultipleAlignments) = Layout {
                    },
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -187,9 +172,6 @@ error: layout_of(Result<[u32; 0], Packed<NonZero<u16>>>) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(4 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -201,9 +183,6 @@ error: layout_of(Result<[u32; 0], Packed<NonZero<u16>>>) = Layout {
                    },
                    VariantLayout {
                        size: Size(3 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -264,9 +243,6 @@ error: layout_of(Result<[u32; 0], Packed<U16IsZero>>) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(0 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(0 bytes),
                        ],
@@ -278,9 +254,6 @@ error: layout_of(Result<[u32; 0], Packed<U16IsZero>>) = Layout {
                    },
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(0 bytes),
                        ],

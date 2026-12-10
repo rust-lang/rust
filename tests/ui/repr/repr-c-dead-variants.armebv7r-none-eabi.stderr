@@ -27,9 +27,6 @@ error: layout_of(Univariant) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(1 bytes),
-                       backend_repr: Scalar(
-                           u8 is 0..=0,
-                       ),
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -82,11 +79,6 @@ error: layout_of(TwoVariants) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: ScalarPair {
-                           a: u8 is 0..=1,
-                           b: union u8,
-                           b_offset: Size(1 bytes),
-                       },
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -98,11 +90,6 @@ error: layout_of(TwoVariants) = Layout {
                    },
                    VariantLayout {
                        size: Size(2 bytes),
-                       backend_repr: ScalarPair {
-                           a: u8 is 0..=1,
-                           b: union u8,
-                           b_offset: Size(1 bytes),
-                       },
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -153,9 +140,6 @@ error: layout_of(DeadBranchHasOtherField) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(16 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(8 bytes),
                            Size(8 bytes),
@@ -169,9 +153,6 @@ error: layout_of(DeadBranchHasOtherField) = Layout {
                    },
                    VariantLayout {
                        size: Size(16 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(8 bytes),
                        ],

@@ -399,6 +399,8 @@ where
         min_ity.align(dl)
     };
 
+    let mut variants_info = IndexVec::<VariantIdx, _>::with_capacity(variants.len());
+
     // Create the set of structs that represent each variant.
     let mut layout_variants = variants
         .iter()
@@ -408,6 +410,10 @@ where
                 repr,
                 StructKind::Prefixed(min_ity.size(), prefix_align),
             )?;
+
+            variants_info
+                .push(VariantLayoutInfo { align_abi: st.align, backend_repr: st.backend_repr });
+
             // Find the first field we can't move later
             // to make room for a larger discriminant.
             for field_idx in st.fields.index_by_increasing_offset() {
@@ -449,11 +455,11 @@ where
     // variants to ensure they are consistent. This is because a downcast is
     // semantically a NOP, and thus should not affect layout.
     if matches!(abi, BackendRepr::Scalar(..) | BackendRepr::ScalarPair { .. }) {
-        for variant in &mut layout_variants {
+        for (i, variant) in layout_variants.iter_enumerated_mut() {
             // We only do this for variants with fields; the others are not accessed anyway.
             // Also do not overwrite any already existing "clever" ABIs.
-            if matches!(variant.backend_repr, BackendRepr::Memory { .. } if variant.has_fields()) {
-                variant.backend_repr = abi;
+            if matches!(variants_info[i].backend_repr, BackendRepr::Memory { .. } if variant.has_fields())
+            {
                 // Also need to bump up the size, so that the entire value fits in here.
                 variant.size = cmp::max(variant.size, size);
             }
@@ -487,6 +493,7 @@ where
 
 struct VariantLayoutInfo {
     align_abi: Align,
+    backend_repr: BackendRepr,
 }
 
 /// We are trying to add the tag at `niche_offset` with `niche_size` size in variants
@@ -494,7 +501,7 @@ struct VariantLayoutInfo {
 /// such that the data stored does not overlap with the tag.
 fn try_fit_variants_around_niche_tag<VariantIdx: Idx, FieldIdx: Idx>(
     mut variant_layouts: IndexVec<VariantIdx, VariantLayout<FieldIdx>>,
-    variants_info: &IndexSlice<VariantIdx, VariantLayoutInfo>,
+    variants_info: &mut IndexSlice<VariantIdx, VariantLayoutInfo>,
     largest_variant_index: VariantIdx,
     niche_offset: Size,
     niche_size: Size,
@@ -527,7 +534,7 @@ fn try_fit_variants_around_niche_tag<VariantIdx: Idx, FieldIdx: Idx>(
 
         // It can't be a Scalar or ScalarPair because the offset isn't 0.
         if !layout.is_uninhabited() {
-            layout.backend_repr = BackendRepr::Memory { sized: true };
+            variants_info[i].backend_repr = BackendRepr::Memory { sized: true };
         }
         layout.size += this_offset;
     }
@@ -550,7 +557,7 @@ fn calculate_niche_abi<FieldIdx: Idx, VariantIdx: Idx>(
     let same_align = align == variants_info[largest_variant_index].align_abi;
 
     if same_size && same_align && others_zst {
-        match variant_layouts[largest_variant_index].backend_repr {
+        match variants_info[largest_variant_index].backend_repr {
             // When the total alignment and size match, we can use the
             // same ABI as the scalar variant with the reserved niche.
             BackendRepr::Scalar(_) => BackendRepr::Scalar(niche_scalar),
@@ -600,7 +607,8 @@ where
         .map(|v| {
             let st = calculator.layout_of_univariant(v, repr, StructKind::AlwaysSized).ok()?;
 
-            variants_info.push(VariantLayoutInfo { align_abi: st.align });
+            variants_info
+                .push(VariantLayoutInfo { align_abi: st.align, backend_repr: st.backend_repr });
 
             align = align.max(st.align);
             max_repr_align = max_repr_align.max(st.max_repr_align);
@@ -632,7 +640,7 @@ where
 
     let variant_layouts = try_fit_variants_around_niche_tag(
         variant_layouts,
-        &variants_info,
+        &mut variants_info,
         largest_variant_index,
         niche.offset,
         niche.value.size(dl),

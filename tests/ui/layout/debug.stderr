@@ -51,9 +51,6 @@ error: layout_of(E) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(4 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -61,9 +58,6 @@ error: layout_of(E) = Layout {
                    },
                    VariantLayout {
                        size: Size(12 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [
                            Size(4 bytes),
                            Size(4 bytes),
@@ -179,11 +173,6 @@ error: layout_of(Result<i32, i32>) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(8 bytes),
-                       backend_repr: ScalarPair {
-                           a: u32 is 0..=1,
-                           b: i32 is ..,
-                           b_offset: Size(4 bytes),
-                       },
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -195,11 +184,6 @@ error: layout_of(Result<i32, i32>) = Layout {
                    },
                    VariantLayout {
                        size: Size(8 bytes),
-                       backend_repr: ScalarPair {
-                           a: u32 is 0..=1,
-                           b: i32 is ..,
-                           b_offset: Size(4 bytes),
-                       },
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -513,9 +497,6 @@ error: layout_of(Option<bool>) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(0 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -523,9 +504,6 @@ error: layout_of(Option<bool>) = Layout {
                    },
                    VariantLayout {
                        size: Size(1 bytes),
-                       backend_repr: Scalar(
-                           bool is 0..=1,
-                       ),
                        field_offsets: [
                            Size(0 bytes),
                        ],
@@ -586,9 +564,6 @@ error: layout_of(Option<char>) = Layout {
                variants: [
                    VariantLayout {
                        size: Size(0 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -596,9 +571,6 @@ error: layout_of(Option<char>) = Layout {
                    },
                    VariantLayout {
                        size: Size(4 bytes),
-                       backend_repr: Scalar(
-                           u32 is 0..=1114111,
-                       ),
                        field_offsets: [
                            Size(0 bytes),
                        ],
