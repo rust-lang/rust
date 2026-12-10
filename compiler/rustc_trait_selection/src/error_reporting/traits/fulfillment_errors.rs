@@ -3071,7 +3071,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
     ) -> bool {
         let get_trait_impls = |trait_def_id| {
             let mut trait_impls = vec![];
-            self.tcx.for_each_relevant_impl(
+            self.tcx.for_each_impl_reject_via_simplified_self_ty(
                 trait_def_id,
                 trait_pred.skip_binder().self_ty(),
                 |impl_def_id| {

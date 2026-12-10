@@ -1373,7 +1373,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
             let ty_span = self.infcx.tcx.def_span(def.did());
             let mut span: MultiSpan = ty_span.into();
             let mut derive_clone = false;
-            self.infcx.tcx.for_each_relevant_impl(
+            self.infcx.tcx.for_each_impl_reject_via_simplified_self_ty(
                 self.infcx.tcx.lang_items().clone_trait().unwrap(),
                 ty,
                 |def_id| {
