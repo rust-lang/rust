@@ -1156,10 +1156,6 @@ impl<I: Interner> PlaceholderRegion<I> {
         self.bound.var()
     }
 
-    pub fn with_updated_universe(self, ui: UniverseIndex) -> Self {
-        Self { universe: ui, bound: self.bound, _tcx: PhantomData }
-    }
-
     pub fn new(ui: UniverseIndex, bound: BoundRegion<I>) -> Self {
         Self { universe: ui, bound, _tcx: PhantomData }
     }
@@ -1212,10 +1208,6 @@ impl<I: Interner> PlaceholderType<I> {
         self.bound.var
     }
 
-    pub fn with_updated_universe(self, ui: UniverseIndex) -> Self {
-        Self { universe: ui, bound: self.bound, _tcx: PhantomData }
-    }
-
     pub fn new(ui: UniverseIndex, bound: BoundTy<I>) -> Self {
         Self { universe: ui, bound, _tcx: PhantomData }
     }
@@ -1261,10 +1253,6 @@ impl<I: Interner> PlaceholderConst<I> {
 
     pub fn var(self) -> ty::BoundVar {
         self.bound.var
-    }
-
-    pub fn with_updated_universe(self, ui: UniverseIndex) -> Self {
-        Self { universe: ui, bound: self.bound, _tcx: PhantomData }
     }
 
     pub fn new(ui: UniverseIndex, bound: BoundConst<I>) -> Self {
