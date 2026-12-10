@@ -41,9 +41,19 @@ pub enum Conflict {
 /// Returns whether all impls which would apply to the `trait_ref`
 /// e.g. `Ty: Trait<Arg>` are already known in the local crate.
 ///
-/// This both checks whether any downstream or sibling crates could
-/// implement it and whether an upstream crate can add this impl
-/// without breaking backwards compatibility.
+/// This can logically mean two things, and this function can be used for both,
+/// depending on the `TypingMode`:
+/// - Under `TypingMode::Coherence(ty::ConsiderNewUpstreamImpls::Yes)`, we are
+/// effectively asking if any *allowed* impl could be written elsewhere. This
+/// could be downstream impls (actual or allowed) that we obviously can't know
+/// about, or any upstream impls that are allowed to be added *later*. This is
+/// the rule we typically need for coherence checking to know if we are allowed
+/// to write an impl in the local crate.
+/// - Under `TypingMode::Coherence(ty::ConsiderNewUpstreamImpls::No)`, we are
+/// effectively asking if any *existing* impl could be written elsewhere. This
+/// can similarly be downstream impls, but *cannot* be upstream impls because we
+/// *know* all that exists. This is used to know if a trait ref is *decidable*
+/// (i.e. we know that it will apply considering regions).
 #[instrument(level = "debug", skip(infcx, lazily_normalize_ty), ret)]
 pub fn trait_ref_is_knowable<Infcx, I, E>(
     infcx: &Infcx,
@@ -458,7 +468,10 @@ where
             | ty::CoroutineClosure(..)
             | ty::Coroutine(..)
             | ty::CoroutineWitness(..) => {
-                unreachable!("unnameable type in coherence: {ty:?}");
+                match self.in_crate {
+                    InCrate::Remote => self.found_non_local_ty(ty),
+                    InCrate::Local { .. } => unreachable!("unnameable type in coherence: {ty:?}"),
+                }
             }
 
             // FIXME(scrabsha)
