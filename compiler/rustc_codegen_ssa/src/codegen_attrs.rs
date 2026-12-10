@@ -202,7 +202,7 @@ fn process_builtin_attrs(
                     if tcx.is_mutable_static(did.into()) {
                         tcx.dcx().span_delayed_bug(
                             *span,
-                            "`extern { #[linkage] static mut ...` is checked in check_attr}",
+                            "`extern { #[linkage] static mut ...` is checked during attribute parsing",
                         );
                     }
                 } else {

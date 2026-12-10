@@ -329,21 +329,21 @@ fn codegen_fn_body(fx: &mut FunctionCx<'_, '_, '_>, start_block: Block) {
         if fx.clif_comments.enabled() {
             let mut terminator_head = "\n".to_string();
             with_no_trimmed_paths!({
-                bb_data.terminator().kind.fmt_head(&mut terminator_head).unwrap();
+                bb_data.terminator.kind.fmt_head(&mut terminator_head).unwrap();
             });
             let inst = fx.bcx.func.layout.last_inst(block).unwrap();
             fx.add_post_comment(inst, terminator_head);
         }
 
-        let source_info = bb_data.terminator().source_info;
+        let source_info = bb_data.terminator.source_info;
         fx.set_debug_loc(source_info);
 
         let _print_guard =
-            crate::PrintOnPanic(|| format!("terminator {:?}", bb_data.terminator().kind));
+            crate::PrintOnPanic(|| format!("terminator {:?}", bb_data.terminator.kind));
 
-        match &bb_data.terminator().kind {
+        match &bb_data.terminator.kind {
             TerminatorKind::Goto { target, loop_hint_attrs: _ } => {
-                if let TerminatorKind::Return = fx.mir[*target].terminator().kind {
+                if let TerminatorKind::Return = fx.mir[*target].terminator.kind {
                     let mut can_immediately_return = true;
                     for stmt in &fx.mir[*target].statements {
                         if let StatementKind::StorageDead(_) = stmt.kind {
@@ -593,7 +593,7 @@ fn codegen_fn_body(fx: &mut FunctionCx<'_, '_, '_>, start_block: Block) {
             | TerminatorKind::FalseEdge { .. }
             | TerminatorKind::FalseUnwind { .. }
             | TerminatorKind::CoroutineDrop => {
-                bug!("shouldn't exist at codegen {:?}", bb_data.terminator());
+                bug!("shouldn't exist at codegen {:?}", &bb_data.terminator);
             }
             TerminatorKind::Drop { place, target, unwind, replace: _, drop } => {
                 assert!(
@@ -613,7 +613,9 @@ fn codegen_stmt<'tcx>(fx: &mut FunctionCx<'_, '_, 'tcx>, cur_block: Block, stmt:
     fx.set_debug_loc(stmt.source_info);
 
     match &stmt.kind {
-        StatementKind::StorageLive(..) | StatementKind::StorageDead(..) => {} // Those are not very useful
+        StatementKind::StorageAlloc(..)
+        | StatementKind::StorageLive(..)
+        | StatementKind::StorageDead(..) => {} // Those are not very useful
         _ => {
             if fx.clif_comments.enabled() {
                 let inst = fx.bcx.func.layout.last_inst(cur_block).unwrap();
@@ -714,7 +716,7 @@ fn codegen_stmt<'tcx>(fx: &mut FunctionCx<'_, '_, 'tcx>, cur_block: Block, stmt:
                 ) => {
                     let from_ty = fx.monomorphize(operand.ty(&fx.mir.local_decls, fx.tcx));
                     let to_layout = fx.layout_of(fx.monomorphize(to_ty));
-                    match *from_ty.kind() {
+                    match from_ty.kind() {
                         ty::FnDef(def_id, args) => {
                             let func_ref = fx.get_function_ref(
                                 Instance::resolve_for_fn_ptr(
@@ -803,7 +805,7 @@ fn codegen_stmt<'tcx>(fx: &mut FunctionCx<'_, '_, 'tcx>, cur_block: Block, stmt:
                     _to_ty,
                 ) => {
                     let operand = codegen_operand(fx, operand);
-                    match *operand.layout().ty.kind() {
+                    match operand.layout().ty.kind() {
                         ty::Closure(def_id, args) => {
                             let instance = Instance::resolve_closure(
                                 fx.tcx,
@@ -926,7 +928,8 @@ fn codegen_stmt<'tcx>(fx: &mut FunctionCx<'_, '_, 'tcx>, cur_block: Block, stmt:
                 Rvalue::CopyForDeref(_) => bug!("`CopyForDeref` in codegen"),
             }
         }
-        StatementKind::StorageLive(_)
+        StatementKind::StorageAlloc(_)
+        | StatementKind::StorageLive(_)
         | StatementKind::StorageDead(_)
         | StatementKind::ConstEvalCounter
         | StatementKind::Nop
@@ -946,7 +949,7 @@ fn codegen_stmt<'tcx>(fx: &mut FunctionCx<'_, '_, 'tcx>, cur_block: Block, stmt:
             }) => {
                 let dst = codegen_operand(fx, dst);
 
-                let &ty::RawPtr(pointee, _) = dst.layout().ty.kind() else {
+                let ty::RawPtr(pointee, _) = dst.layout().ty.kind() else {
                     bug!("expected pointer")
                 };
                 let pointee_layout = fx
@@ -972,7 +975,7 @@ fn codegen_stmt<'tcx>(fx: &mut FunctionCx<'_, '_, 'tcx>, cur_block: Block, stmt:
 }
 
 fn codegen_array_len<'tcx>(fx: &mut FunctionCx<'_, '_, 'tcx>, place: CPlace<'tcx>) -> Value {
-    match *place.layout().ty.kind() {
+    match place.layout().ty.kind() {
         ty::Array(_elem_ty, len) => {
             let len = fx
                 .monomorphize(len)
@@ -1001,6 +1004,12 @@ pub(crate) fn codegen_place<'tcx>(
             PlaceElem::UnwrapUnsafeBinder(ty) => {
                 cplace = cplace.place_transmute_type(fx, fx.monomorphize(ty));
             }
+            PlaceElem::Wrap(kind) => {
+                cplace = cplace.place_transmute_type(
+                    fx,
+                    fx.monomorphize(kind.wrap_type(fx.tcx, cplace.layout().ty)),
+                );
+            }
             PlaceElem::Field(field, _ty) => {
                 cplace = cplace.place_field(fx, field);
             }
@@ -1028,16 +1037,16 @@ pub(crate) fn codegen_place<'tcx>(
                 match cplace.layout().ty.kind() {
                     ty::Array(elem_ty, _len) => {
                         assert!(!from_end, "array subslices are never `from_end`");
-                        let elem_layout = fx.layout_of(*elem_ty);
+                        let elem_layout = fx.layout_of(elem_ty);
                         let ptr = cplace.to_ptr();
                         cplace = CPlace::for_ptr(
                             ptr.offset_i64(fx, elem_layout.size.bytes() as i64 * (from as i64)),
-                            fx.layout_of(Ty::new_array(fx.tcx, *elem_ty, to - from)),
+                            fx.layout_of(Ty::new_array(fx.tcx, elem_ty, to - from)),
                         );
                     }
                     ty::Slice(elem_ty) => {
                         assert!(from_end, "slice subslices should be `from_end`");
-                        let elem_layout = fx.layout_of(*elem_ty);
+                        let elem_layout = fx.layout_of(elem_ty);
                         let (ptr, len) = cplace.to_ptr_unsized();
                         cplace = CPlace::for_ptr_with_extra(
                             ptr.offset_i64(fx, elem_layout.size.bytes() as i64 * (from as i64)),

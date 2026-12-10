@@ -41,7 +41,7 @@ declare_lint! {
     /// to optionally add a value to an iterator.
     pub FOR_LOOPS_OVER_FALLIBLES,
     Warn,
-    "for-looping over an `Option` or a `Result`, which is more clearly expressed as an `if let`"
+    "for-looping over an `Option` or a `Result`, which is more clearly expressed as an `if let`",
 }
 
 declare_lint_pass!(ForLoopsOverFallibles => [FOR_LOOPS_OVER_FALLIBLES]);
@@ -60,9 +60,9 @@ impl<'tcx> LateLintPass<'tcx> for ForLoopsOverFallibles {
         let ty = cx.typeck_results().expr_ty(arg);
 
         let (adt, args, ref_mutability) = match ty.kind() {
-            &ty::Adt(adt, args) => (adt, args, None),
-            &ty::Ref(_, ty, mutability) => match ty.kind() {
-                &ty::Adt(adt, args) => (adt, args, Some(mutability)),
+            ty::Adt(adt, args) => (adt, args, None),
+            ty::Ref(_, ty, mutability) => match ty.kind() {
+                ty::Adt(adt, args) => (adt, args, Some(mutability)),
                 _ => return,
             },
             _ => return,

@@ -22,7 +22,7 @@ use thin_vec::ThinVec;
 use crate::ast::*;
 use crate::tokenstream::DelimSpan;
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq, StableHash)]
+#[derive(Copy, Clone, Hash, Debug, PartialEq, Eq, StableHash)]
 pub enum AssocCtxt {
     Trait,
     Impl { of_trait: bool },
@@ -553,6 +553,7 @@ macro_rules! common_visitor_and_walkers {
             RangeLimits,
             RangeSyntax,
             Recovered,
+            RescopeKind,
             RestrictionKind,
             Safety,
             StaticItem,
@@ -1101,6 +1102,8 @@ macro_rules! common_visitor_and_walkers {
                     visit_visitable!(vis, f),
                 ExprKind::OffsetOf(container, fields) =>
                     visit_visitable!(vis, container, fields),
+                ExprKind::RawHandle(subexpression) =>
+                    visit_visitable!(vis, subexpression),
                 ExprKind::Yield(kind) =>
                     visit_visitable!(vis, kind),
                 ExprKind::Try(subexpression) =>
@@ -1115,6 +1118,8 @@ macro_rules! common_visitor_and_walkers {
                     visit_visitable!(vis, kind, expr, ty),
                 ExprKind::Gca(expr) =>
                     visit_visitable!(vis, expr),
+                ExprKind::Rescope(kind, label, expr) =>
+                    visit_visitable!(vis, kind, label, expr),
                 ExprKind::Err(_guar) => {}
                 ExprKind::Dummy => {}
             }

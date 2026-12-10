@@ -285,10 +285,15 @@ impl<'tcx> Stable<'tcx> for callconv::ArgAttributes {
                 writable: self.regular.contains(callconv::ArgAttribute::Writable),
                 no_free: self.regular.contains(callconv::ArgAttribute::NoFree),
             },
+            // FIXME: Preserve with_assumption value.
             arg_ext: match self.arg_ext {
-                callconv::ArgExtension::None => ArgExtension::None,
-                callconv::ArgExtension::Zext => ArgExtension::Zext,
-                callconv::ArgExtension::Sext => ArgExtension::Sext,
+                None => ArgExtension::None,
+                Some(callconv::ArgExtension { is_signed: false, with_assumption: _ }) => {
+                    ArgExtension::Zext
+                }
+                Some(callconv::ArgExtension { is_signed: true, with_assumption: _ }) => {
+                    ArgExtension::Sext
+                }
             },
             pointee_size: Size::from_bits(self.pointee_size.bits_usize()),
             pointee_align: self.pointee_align.map(|a| a.bytes()),

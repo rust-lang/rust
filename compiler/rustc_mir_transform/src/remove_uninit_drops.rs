@@ -30,7 +30,7 @@ impl<'tcx> crate::MirPass<'tcx> for RemoveUninitDrops {
 
         let mut to_remove = vec![];
         for (bb, block) in body.basic_blocks.iter_enumerated() {
-            let terminator = block.terminator();
+            let terminator = &block.terminator;
             let TerminatorKind::Drop { place, .. } = &terminator.kind else { continue };
 
             maybe_inits.seek_before_primary_effect(body.terminator_loc(bb));
@@ -57,12 +57,12 @@ impl<'tcx> crate::MirPass<'tcx> for RemoveUninitDrops {
         for bb in to_remove {
             let block = &mut body.basic_blocks_mut()[bb];
 
-            let TerminatorKind::Drop { target, .. } = &block.terminator().kind else {
+            let TerminatorKind::Drop { target, .. } = &block.terminator.kind else {
                 unreachable!()
             };
 
             // Replace block terminator with `Goto`.
-            block.terminator_mut().kind = TerminatorKind::goto(*target);
+            block.terminator.kind = TerminatorKind::goto(*target);
         }
     }
 
@@ -118,7 +118,7 @@ fn is_needs_drop_and_init<'tcx>(
                     let downcast =
                         move_path_children_matching(move_data, mpi, |x| x.is_downcast_to(vid));
                     let Some(dc_mpi) = downcast else {
-                        return variant_needs_drop(tcx, typing_env, *args, variant);
+                        return variant_needs_drop(tcx, typing_env, args, variant);
                     };
 
                     dc_mpi
@@ -131,7 +131,7 @@ fn is_needs_drop_and_init<'tcx>(
                     .iter()
                     .enumerate()
                     .map(|(f, field)| {
-                        (FieldIdx::from_usize(f), field.ty(tcx, *args).skip_norm_wip(), mpi)
+                        (FieldIdx::from_usize(f), field.ty(tcx, args).skip_norm_wip(), mpi)
                     })
                     .any(field_needs_drop_and_init)
             })

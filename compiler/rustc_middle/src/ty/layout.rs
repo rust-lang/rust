@@ -104,7 +104,7 @@ impl abi::Integer {
             let fit = if ity.is_signed() { signed_fit } else { unsigned_fit };
             if discr < fit {
                 bug!(
-                    "Integer::repr_discr: `#[repr]` hint too small for \
+                    "Integer::discr_range_of_repr: `#[repr]` hint too small for \
                       discriminant range of enum `{}`",
                     ty
                 )
@@ -421,7 +421,7 @@ impl<'tcx> SizeSkeleton<'tcx> {
             ) => return Err(e),
         };
 
-        match *ty.kind() {
+        match ty.kind() {
             ty::Ref(_, pointee, _) | ty::RawPtr(pointee, _) => {
                 let non_zero = !ty.is_raw_ptr();
 
@@ -459,7 +459,7 @@ impl<'tcx> SizeSkeleton<'tcx> {
                     }
                     ty::Error(guar) => {
                         // Fixes ICE #124031
-                        return Err(tcx.arena.alloc(LayoutError::ReferencesError(*guar)));
+                        return Err(tcx.arena.alloc(LayoutError::ReferencesError(guar)));
                     }
                     _ => bug!(
                         "SizeSkeleton::compute({ty}): layout errored ({err:?}), yet \
@@ -904,7 +904,7 @@ where
                 }
             };
 
-            match *this.ty.kind() {
+            match this.ty.kind() {
                 ty::Bool
                 | ty::Char
                 | ty::Int(_)
@@ -1051,6 +1051,8 @@ where
                     match this.variants {
                         Variants::Single { index } => {
                             let field = &def.variant(index).fields[FieldIdx::from_usize(i)];
+                            // Below we call `layout_of` which performs normalization, so we do not
+                            // need it here.
                             TyMaybeWithLayout::Ty(field.ty(tcx, args).skip_norm_wip())
                         }
                         Variants::Empty => panic!("there is no field in Variants::Empty types"),
@@ -1103,7 +1105,7 @@ where
         // attributes in LLVM have compile-time cost even in unoptimized builds).
         let optimize = tcx.sess.opts.optimize != OptLevel::No;
 
-        let pointee_info = match *this.ty.kind() {
+        let pointee_info = match this.ty.kind() {
             ty::RawPtr(_, _) | ty::FnPtr(..) if offset.bytes() == 0 => {
                 Some(PointeeInfo { safe: None, size: Size::ZERO, align: Align::ONE })
             }

@@ -179,7 +179,7 @@ fn get_callee_span_generic_args_and_args<'tcx>(
         && let ty::FnDef(callee_def_id, generic_args) = callee_ty.kind()
     {
         return Some((
-            *callee_def_id,
+            callee_def_id,
             callee.span,
             generic_args.no_bound_vars().unwrap(),
             None,
@@ -249,7 +249,12 @@ impl<'tcx> LateLintPass<'tcx> for TyTyKind {
                             ..
                         })
                         | hir::Node::Expr(
-                            hir::Expr { kind: hir::ExprKind::Path(qpath), .. }
+                            hir::Expr {
+                                kind:
+                                    hir::ExprKind::Path(qpath)
+                                    | hir::ExprKind::RawHandle(hir::PlaceExpr { path: qpath, .. }),
+                                ..
+                            }
                             | &hir::Expr { kind: hir::ExprKind::Struct(qpath, ..), .. },
                         ) => {
                             if let hir::QPath::TypeRelative(qpath_ty, ..) = qpath
@@ -748,7 +753,7 @@ fn is_must_match_exhaustively(cx: &LateContext<'_>, id: HirId) -> Option<Span> {
 
     let ty = res.node_type(id);
 
-    let ty = if let ty::Ref(_, ty, _) = ty.kind() { *ty } else { ty };
+    let ty = if let ty::Ref(_, inner_ty, _) = ty.kind() { inner_ty } else { ty };
 
     if let Some(adt_def) = ty.ty_adt_def()
         && adt_def.is_enum()

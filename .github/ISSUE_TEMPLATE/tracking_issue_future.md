@@ -12,6 +12,8 @@ Remember to add team labels to the tracking issue.
 For something that affects the language, this would be `T-lang`, and for libs
 it would be `T-libs`.
 Also check for any `A-` labels to add.
+
+Please do not post LLM generated text in issues. LLM text must be clearly quoted, and the issue must stand on its own even if the quote is removed. You are welcome to post in your native language rather than English.
 -->
 
 This is the **tracking issue** for the `YOUR_LINT_NAME_HERE` future-compatibility warning and other related errors. The goal of this page is to describe why this change was made and how you can fix code that is affected by it. It also provides a place to ask questions or register a complaint if you feel the change should not be made. For more information on the policy around future-compatibility warnings, see our [breaking change policy guidelines][guidelines].

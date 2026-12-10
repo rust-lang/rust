@@ -813,6 +813,14 @@ impl<'a> State<'a> {
                 self.end(ib);
                 self.pclose();
             }
+            ast::ExprKind::RawHandle(expr) => {
+                self.word("raw_handle!");
+                self.popen();
+                let ib = self.ibox(0);
+                self.print_expr(expr, FixupContext::default());
+                self.end(ib);
+                self.pclose();
+            }
             ast::ExprKind::MacCall(m) => self.print_mac(m),
             ast::ExprKind::Paren(e) => {
                 self.popen();
@@ -868,6 +876,24 @@ impl<'a> State<'a> {
                     self.space();
                     self.print_type(ty);
                 }
+
+                self.end(ib);
+                self.pclose();
+            }
+            ast::ExprKind::Rescope(kind, label, expr) => {
+                let keyword_str = match kind {
+                    ast::RescopeKind::Scope => "k#rescope_scope",
+                    ast::RescopeKind::Extend => "k#rescope_extend",
+                };
+                self.word(keyword_str);
+                self.popen();
+                let ib = self.ibox(0);
+
+                self.print_ident(label.ident);
+                self.nbsp();
+                self.word("=>");
+                self.space();
+                self.print_expr(expr, FixupContext::default());
 
                 self.end(ib);
                 self.pclose();

@@ -183,7 +183,7 @@ impl IncompatibleMsrv {
             match expn.kind {
                 // FIXME(@Jarcho): Check that the actual desugaring or std macro is supported by the
                 // current MSRV. Note that nested expansions need to be handled as well.
-                ExpnKind::AstPass(_) | ExpnKind::Desugaring(_) => return,
+                ExpnKind::AstPass(_) | ExpnKind::Desugaring(..) => return,
                 ExpnKind::Macro(..) if expn.macro_def_id.is_some_and(|did| self.std_crates.contains(did.krate)) => {
                     return;
                 },
@@ -230,7 +230,7 @@ impl<'tcx> LateLintPass<'tcx> for IncompatibleMsrv {
                 let needs_const = is_in_const_context(cx);
                 let def_id = if let Some(def_id) = cx.qpath_res(&qpath, callee.hir_id).opt_def_id() {
                     def_id
-                } else if needs_const && let ty::FnDef(def_id, _) = *cx.typeck_results().expr_ty(callee).kind() {
+                } else if needs_const && let ty::FnDef(def_id, _) = cx.typeck_results().expr_ty(callee).kind() {
                     // Edge case where a function is first assigned then called.
                     // We previously would have warned for the non-const MSRV, when
                     // checking the path, but now that it's called the const MSRV

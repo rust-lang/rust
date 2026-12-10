@@ -312,6 +312,28 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
         true
     }
 
+    /// Like `comma_sep`, but for consts, forwarding `print_ty` to each element so that
+    /// nested values (e.g. array elements) are printed with their types when requested.
+    fn comma_sep_consts(
+        &mut self,
+        elems: impl Iterator<Item = ty::Const<'tcx>>,
+        print_ty: bool,
+    ) -> Result<(), PrintError> {
+        let mut first = true;
+        for elem in elems {
+            if !first {
+                if self.comma_sep_has_space() {
+                    self.write_str(", ")?;
+                } else {
+                    self.write_str(",")?;
+                }
+            }
+            first = false;
+            self.pretty_print_const(elem, print_ty)?;
+        }
+        Ok(())
+    }
+
     /// Prints `{f: t}` or `{f as t}` depending on the `cast` argument
     fn typed_value(
         &mut self,
@@ -759,7 +781,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
     }
 
     fn pretty_print_type(&mut self, ty: Ty<'tcx>) -> Result<(), PrintError> {
-        match *ty.kind() {
+        match ty.kind() {
             ty::Bool => write!(self, "bool")?,
             ty::Char => write!(self, "char")?,
             ty::Int(t) => write!(self, "{}", t.name_str())?,
@@ -898,12 +920,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                         // NOTE: I know we should check for NO_QUERIES here, but it's alright.
                         // `type_of` on a type alias or assoc type should never cause a cycle.
                         if let ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id: d }, .. }) =
-                            *self
-                                .tcx()
-                                .type_of(parent)
-                                .instantiate_identity()
-                                .skip_norm_wip()
-                                .kind()
+                            self.tcx().type_of(parent).instantiate_identity().skip_norm_wip().kind()
                         {
                             if d == def_id {
                                 // If the type alias directly starts with the `impl` of the
@@ -1055,7 +1072,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                             match field.kind() {
                                 ty::Adt(def_, args_)
                                     if let Some(FieldInfo { variant, name, .. }) =
-                                        def_.field_representing_type_info(self.tcx(), *args_) =>
+                                        def_.field_representing_type_info(self.tcx(), args_) =>
                                 {
                                     // sanity check: view types on enums are not a thing.
                                     debug_assert!(variant.is_none());
@@ -1330,7 +1347,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
 
         if trait_pred.polarity() == ty::ClausePolarity::Positive
             && let Some((kind, is_async)) = fn_trait_and_async
-            && let ty::Tuple(types) = *trait_pred.skip_binder().trait_ref.args.type_at(1).kind()
+            && let ty::Tuple(types) = trait_pred.skip_binder().trait_ref.args.type_at(1).kind()
         {
             let entry = fn_traits
                 .entry((trait_pred.rebind((types, trait_pred.skip_binder().self_ty())), is_async))
@@ -1885,7 +1902,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                 )?;
             }
             ty::Pat(base_ty, pat) if self.tcx().validate_scalar_in_layout(int, ty) => {
-                self.pretty_print_const_scalar_int(int, *base_ty, print_ty)?;
+                self.pretty_print_const_scalar_int(int, base_ty, print_ty)?;
                 write!(self, " is {pat:?}")?;
             }
             // Nontrivial types with scalar bit representation
@@ -1943,9 +1960,9 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
         }
 
         let u8_type = self.tcx().types.u8;
-        match (*cv.valtree, *cv.ty.kind()) {
+        match (*cv.valtree, cv.ty.kind()) {
             (ty::ValTreeKind::Branch(_), ty::Ref(_, inner_ty, _)) => match inner_ty.kind() {
-                ty::Slice(t) if *t == u8_type => {
+                ty::Slice(t) if t == u8_type => {
                     let bytes = cv.try_to_raw_bytes(self.tcx()).unwrap_or_else(|| {
                         bug!(
                             "expected to convert valtree {:?} to raw bytes for type {:?}",
@@ -1982,15 +1999,15 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
             (ty::ValTreeKind::Branch(fields), ty::Array(..) | ty::Tuple(..)) => {
                 let fields_iter = fields.iter();
 
-                match *cv.ty.kind() {
+                match cv.ty.kind() {
                     ty::Array(..) => {
                         write!(self, "[")?;
-                        self.comma_sep(fields_iter)?;
+                        self.comma_sep_consts(fields_iter, print_ty)?;
                         write!(self, "]")?;
                     }
                     ty::Tuple(..) => {
                         write!(self, "(")?;
-                        self.comma_sep(fields_iter)?;
+                        self.comma_sep_consts(fields_iter, print_ty)?;
                         if fields.len() == 1 {
                             write!(self, ",")?;
                         }
@@ -2021,7 +2038,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                         Some(CtorKind::Const) => {}
                         Some(CtorKind::Fn) => {
                             write!(self, "(")?;
-                            self.comma_sep(fields)?;
+                            self.comma_sep_consts(fields, print_ty)?;
                             write!(self, ")")?;
                         }
                         None => {
@@ -2034,7 +2051,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                                     write!(self, ", ")?;
                                 }
                                 write!(self, "{}: ", field_def.name)?;
-                                field.print(self)?;
+                                self.pretty_print_const(field, print_ty)?;
                                 first = false;
                             }
                             write!(self, " }}")?;
@@ -2793,7 +2810,7 @@ impl<'a, 'tcx> ty::TypeFolder<TyCtxt<'tcx>> for RegionFolder<'a, 'tcx> {
     }
 
     fn fold_ty(&mut self, t: Ty<'tcx>) -> Ty<'tcx> {
-        match *t.kind() {
+        match t.kind() {
             _ if t.has_vars_bound_at_or_above(self.current_index) || t.has_placeholders() => {
                 return t.super_fold_with(self);
             }
@@ -3326,7 +3343,7 @@ define_print! {
                 write!(p, "`")?;
             }
             ty::PredicateKind::Ambiguous => write!(p, "ambiguous")?,
-            ty::PredicateKind::NormalizesTo(data) => data.print(p)?,
+            ty::PredicateKind::SelectAssocCandidate(data) => data.print(p)?,
         }
     }
 
@@ -3376,9 +3393,9 @@ define_print! {
         self.b.print(p)?;
     }
 
-    ty::NormalizesTo<'tcx> {
+    ty::SelectAssocCandidate<'tcx> {
         self.alias.print(p)?;
-        write!(p, " normalizes-to ")?;
+        write!(p, " select-assoc-candidate ")?;
         p.reset_type_limit();
         self.term.print(p)?;
     }

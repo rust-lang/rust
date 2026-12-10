@@ -1384,6 +1384,28 @@ fn link_natively(
             continue;
         }
 
+        // Check if linking failed with an error message that indicates the linker doesn't
+        // recognize the `--no-rosegment` option. Some targets (e.g. LoongArch) pass it by default,
+        // but older GNU ld and some other linkers do not support it. If so, re-perform the link
+        // step without it.
+        let is_no_rosegment_arg =
+            |arg: &OsString| arg == "-Wl,--no-rosegment" || arg == "--no-rosegment";
+        if matches!(flavor, LinkerFlavor::Gnu(..))
+            && unknown_arg_regex.is_match(&out)
+            && out.contains("no-rosegment")
+            && cmd.get_args().iter().any(is_no_rosegment_arg)
+        {
+            info!("linker output: {:?}", out);
+            info!("The linker does not support `--no-rosegment`. Retrying without it.");
+            for arg in cmd.take_args() {
+                if !is_no_rosegment_arg(&arg) {
+                    cmd.arg(arg);
+                }
+            }
+            info!("{cmd:?}");
+            continue;
+        }
+
         // Detect '-static-pie' used with an older version of gcc or clang not supporting it,
         // or with glibc that's missing crt objects, e.g. for arches that don't support it.
         // Fallback from '-static-pie' to '-static' in either case.
@@ -3060,7 +3082,7 @@ fn linker_with_args(
         link_output_kind,
     );
 
-    if sess.opts.unstable_opts.offload.iter().any(|o| matches!(o, config::Offload::Host(_))) {
+    if sess.opts.unstable_opts.offload.iter().any(|o| matches!(o, config::Offload::Host)) {
         cmd.link_dylib_by_name("omptarget", false, true);
         cmd.link_dylib_by_name("omp", false, true);
         cmd.link_args(["-z", "nostart-stop-gc"]);
@@ -3308,8 +3330,11 @@ fn add_order_independent_options(
             "--target-cpu",
             &crate_info.target_cpu,
         ]);
-        if crate_info.target_features.len() > 0 {
-            cmd.link_arg(&format!("--target-feature={}", &crate_info.target_features.join(",")));
+        if crate_info.backend_target_features.len() > 0 {
+            cmd.link_arg(&format!(
+                "--target-feature={}",
+                &crate_info.backend_target_features.join(",")
+            ));
         }
     } else if flavor == LinkerFlavor::Bpf {
         cmd.link_args(&["--cpu", &crate_info.target_cpu]);

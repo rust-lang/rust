@@ -4,7 +4,10 @@
 #![feature(io_error_more)]
 #![feature(io_error_uncategorized)]
 #![feature(dirfd)]
+#![feature(rename_noreplace)]
 #![feature(seek_stream_len)]
+#![feature(set_permissions_nofollow)]
+#![feature(is_ok_err_or)]
 #![cfg_attr(unix, feature(unix_file_vectored_at))]
 #![allow(unused_features)] // feature use depends on target
 
@@ -39,26 +42,20 @@ fn main() {
     test_file_set_len();
     test_file_sync();
     test_rename();
-    // Only these targets lower `File::set_times` to the `futimens` shim (macOS/Windows differ).
+    // Miri supports rename_noreplace on Linux and Android targets.
+    if cfg!(any(target_os = "linux", target_os = "android", not(miri))) {
+        test_rename_noreplace();
+    }
+    // Only these targets lower `set_times` to `futimens`/`utimensat` (macOS/Windows differ).
     if cfg!(any(
         target_os = "linux",
+        target_os = "android",
         target_os = "freebsd",
         target_os = "solaris",
         target_os = "illumos",
-        target_os = "android",
         not(miri)
     )) {
         test_file_set_times();
-    }
-    // In Miri, only these targets lower `fs::set_times` to the `utimensat` shim. Natively, it
-    // works everywhere.
-    if cfg!(any(
-        target_os = "linux",
-        target_os = "freebsd",
-        target_os = "solaris",
-        target_os = "illumos",
-        not(miri)
-    )) {
         test_set_times();
         test_set_times_nofollow();
     }
@@ -66,6 +63,7 @@ fn main() {
     if cfg!(not(windows)) || cfg!(not(miri)) {
         test_append();
         test_fs_set_permissions();
+        test_set_permissions_nofollow();
         test_file_set_permissions();
 
         test_create_new_dangling_symlink();
@@ -307,6 +305,11 @@ fn test_metadata() {
     std::env::set_current_dir(path.parent().unwrap()).unwrap();
     check_metadata(bytes, Path::new(path.file_name().unwrap())).expect("relative path metadata");
 
+    assert!(path.exists());
+    assert!(path.try_exists().unwrap());
+    assert!(path.is_file());
+    assert!(!path.is_dir());
+
     // Removing file should succeed.
     remove_file(&path).unwrap();
 }
@@ -452,7 +455,7 @@ fn test_set_times() {
     if cfg!(target_os = "linux") {
         res.expect("`set_times` without any timestamps should always succeed on Linux");
     } else {
-        assert!(res.is_ok() || res.is_err_and(|e| e.kind() == ErrorKind::NotFound));
+        assert!(res.is_ok_or(|e| e.kind() == ErrorKind::NotFound));
     }
 }
 
@@ -520,6 +523,22 @@ fn test_rename() {
     assert_eq!(ErrorKind::NotFound, rename(&path1, &path2).unwrap_err().kind());
 
     remove_file(&path2).unwrap();
+}
+
+fn test_rename_noreplace() {
+    let source = utils::prepare_with_content("miri_test_rename_noreplace_source", b"source");
+    let dest = utils::prepare_with_content("miri_test_rename_noreplace_dest", b"destination");
+
+    let err = fs::rename_noreplace(&source, &dest).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&source).unwrap(), b"source");
+    assert_eq!(fs::read(&dest).unwrap(), b"destination");
+
+    remove_file(&dest).unwrap();
+    fs::rename_noreplace(&source, &dest).unwrap();
+    assert!(!source.try_exists().unwrap());
+    assert_eq!(fs::read(&dest).unwrap(), b"source");
+    remove_file(dest).unwrap();
 }
 
 fn test_canonicalize() {
@@ -764,6 +783,9 @@ fn test_symlink() {
     check_metadata(bytes, &symlink_path).unwrap();
     // Test that the metadata of a symbolic link is correct when not following it.
     assert!(symlink_path.symlink_metadata().unwrap().file_type().is_symlink());
+    assert!(symlink_path.is_symlink());
+    assert!(symlink_path.is_file()); // following the symlink
+    assert!(!path.is_symlink());
     // Check that we can follow the link.
     assert_eq!(fs::read_link(&symlink_path).unwrap(), path);
     // Removing symbolic link should succeed.
@@ -785,6 +807,7 @@ fn test_symlink() {
     // Also test directory symlinks as that makes a difference on Windows hosts.
     symlink_dir("miri_test_fs_link_dir", &symlink_path).unwrap();
     fs::read_dir(&symlink_path).unwrap();
+    assert!(symlink_path.is_symlink());
     assert!(symlink_path.is_dir());
     // Symlinks to dirs are more like files on Linux, and more like dirs on Windows.
     if cfg!(windows) {
@@ -874,12 +897,17 @@ fn test_directory_handle() {
     dir.create_dir("subdir").unwrap();
     let subdir = dir.open_dir("subdir").unwrap();
 
-    // Delete subdir.
-    // Close the handles first, Windows hosts may refuse to remove things that are still open.
+    // Close the file before going on. Windows hosts may refuse to rename a file that is still open.
     drop(file);
-    drop(subdir);
-    dir.remove_file("file.txt").unwrap();
+    // Move the file between directory handles and check that its contents survive at the new path.
+    dir.rename("file.txt", &subdir, "renamed.txt").unwrap();
     assert!(!filename.exists());
+    let renamed = dirname.join("subdir").join("renamed.txt");
+    assert_eq!(fs::read(&renamed).unwrap(), b"hello");
+    subdir.remove_file("renamed.txt").unwrap();
+    assert!(!renamed.exists());
+
+    drop(subdir);
     dir.remove_dir("subdir").unwrap();
     assert!(!dirname.join("subdir").exists());
 }
@@ -904,6 +932,29 @@ fn test_fs_set_permissions() {
     match fs::set_permissions(&file.with_file_name("foo"), p) {
         Ok(..) => panic!("wanted an error"),
         Err(err) => assert_eq!(err.kind(), ErrorKind::NotFound),
+    }
+}
+
+fn test_set_permissions_nofollow() {
+    let path = utils::prepare_with_content("miri_test_fs_set_permissions_nofollow.txt", b"hello");
+
+    let mut permissions = fs::metadata(&path).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions_nofollow(&path, permissions.clone()).unwrap();
+    assert!(fs::metadata(&path).unwrap().permissions().readonly());
+
+    permissions.set_readonly(false);
+    if utils::have_symlink_permission() {
+        let link = utils::prepare("miri_test_fs_set_permissions_nofollow.link");
+        symlink_file(&path, &link).unwrap();
+        // Behavior depends on the host: on Linux, we get an error;
+        // on BSD, it changes the permissions of the link itself.
+        if let Err(err) = fs::set_permissions_nofollow(&link, permissions) {
+            assert_eq!(err.kind(), ErrorKind::Unsupported);
+        }
+        // But either way, the file is still readonly.
+        assert!(fs::metadata(&path).unwrap().permissions().readonly());
+        fs::remove_file(link).unwrap();
     }
 }
 

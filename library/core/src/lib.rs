@@ -87,6 +87,7 @@
 // tidy-alphabetical-start
 #![feature(asm_experimental_arch)]
 #![feature(byte_str_internals)]
+#![feature(cfg_c_types)]
 #![feature(cfg_target_has_reliable_f16_f128)]
 #![feature(cfg_target_has_reliable_f16b)]
 #![feature(const_cmp)]
@@ -250,6 +251,9 @@ mod internal_macros;
 
 #[unstable(feature = "gca_min_const_items", issue = "132980", implied_by = "gca_adts")]
 pub use crate::marker::gca;
+
+#[unstable(feature = "temporary_rescoping", issue = "167166")]
+pub mod temporary_rescoping;
 
 #[path = "num/shells/legacy_int_modules.rs"]
 mod legacy_int_modules;

@@ -31,14 +31,14 @@ use smallvec::SmallVec;
 use tracing::{debug, instrument};
 
 use crate::abi::FnAbiLlvmExt;
-use crate::attributes;
-use crate::common::Funclet;
+use crate::common::{Funclet, PhiBuilder};
 use crate::context::{CodegenCx, FullCx, GenericCx, SCx};
 use crate::llvm::{
-    self, AtomicOrdering, AtomicRmwBinOp, BasicBlock, FromGeneric, GEPNoWrapFlags, Metadata, TRUE,
-    ToLlvmBool, Type, TypeKind, Value,
+    self, AtomicOrdering, AtomicRmwBinOp, BasicBlock, FromGeneric, FunctionSignature,
+    GEPNoWrapFlags, Metadata, TRUE, ToLlvmBool, Type, TypeKind, Value,
 };
 use crate::type_of::LayoutLlvmExt;
+use crate::{attributes, common, llvm_util};
 
 #[must_use]
 pub(crate) struct GenericBuilder<'a, 'll, CX: Borrow<SCx<'ll>>> {
@@ -60,14 +60,14 @@ impl<'a, 'll, CX: Borrow<SCx<'ll>>> Drop for GenericBuilder<'a, 'll, CX> {
 impl<'a, 'll> SBuilder<'a, 'll> {
     pub(crate) fn call(
         &mut self,
-        llty: Type<'ll>,
+        llty: FunctionSignature<'ll>,
         llfn: Value<'ll>,
         args: &[Value<'ll>],
         funclet: Option<&Funclet<'ll>>,
     ) -> Value<'ll> {
         debug!("call {:?} with args ({:?})", llfn, args);
 
-        let args = self.check_call("call", llty, llfn, args);
+        let args = self.check_call(llty, llfn, args);
         let funclet_bundle = funclet.map(|funclet| funclet.bundle());
         let mut bundles: SmallVec<[_; 2]> = SmallVec::new();
         if let Some(funclet_bundle) = funclet_bundle {
@@ -214,6 +214,7 @@ impl<'ll, CX: Borrow<SCx<'ll>>> BackendTypes for GenericBuilder<'_, 'll, CX> {
     type Function = <GenericCx<'ll, CX> as BackendTypes>::Function;
     type BasicBlock = <GenericCx<'ll, CX> as BackendTypes>::BasicBlock;
     type Funclet = <GenericCx<'ll, CX> as BackendTypes>::Funclet;
+    type PhiBuilder = <GenericCx<'ll, CX> as BackendTypes>::PhiBuilder;
 
     type Value = <GenericCx<'ll, CX> as BackendTypes>::Value;
     type Type = <GenericCx<'ll, CX> as BackendTypes>::Type;
@@ -396,6 +397,17 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         }
     }
 
+    fn br_with_phi<const N: usize>(
+        &mut self,
+        dest: &'ll BasicBlock,
+        phi_builders: [(&mut PhiBuilder<'ll>, Value<'ll>); N],
+    ) {
+        for (builder, value) in phi_builders {
+            builder.add_input(self.llbb(), value);
+        }
+        self.br(dest);
+    }
+
     fn cond_br(
         &mut self,
         cond: Value<'ll>,
@@ -461,7 +473,7 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
 
     fn invoke(
         &mut self,
-        llty: Type<'ll>,
+        llty: FunctionSignature<'ll>,
         fn_attrs: Option<&CodegenFnAttrs>,
         fn_abi: Option<&FnAbi<'tcx, Ty<'tcx>>>,
         llfn: Value<'ll>,
@@ -483,7 +495,7 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
             }
         };
         debug!("invoke {:?} with args ({:?})", llfn, args);
-        let args = self.check_call("invoke", llty, llfn, &args);
+        let args = self.check_call(llty, llfn, &args);
         let funclet_bundle = funclet.map(|funclet| funclet.bundle());
         let mut bundles: SmallVec<[_; 2]> = SmallVec::new();
         if let Some(funclet_bundle) = funclet_bundle {
@@ -859,6 +871,41 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         }
     }
 
+    fn assume_nonnull(&mut self, val: Self::Value) {
+        if self.cx.sess().opts.optimize != OptLevel::No {
+            // In LLVM 23 and later we use an assume operand bundle
+            // <https://llvm.org/docs/LangRef.html#assume-operand-bundles>. In earlier versions we
+            // use a vanilla `assume` call because operand bundles aren't handled as well by LLVM
+            // optimization passes.
+            if llvm_util::get_version() < (23, 0, 0) {
+                let null = self.const_null(self.type_ptr());
+                let is_nonnull = self.icmp(IntPredicate::IntNE, val, null);
+                self.assume(is_nonnull);
+            } else {
+                // An assume with an operand bundle must have the following form:
+                //
+                //   call void @llvm.assume(i1 true) [<bundle>]
+                //
+                let (ty, f) = self.cx.get_intrinsic("llvm.assume".into(), &[]);
+                let args = [self.const_bool(true)];
+                let bundle = llvm::OperandBundleBox::new("nonnull", &[val]);
+                let bundles = [bundle.as_ref()];
+                unsafe {
+                    llvm::LLVMBuildCallWithOperandBundles(
+                        self.llbuilder(),
+                        ty,
+                        f,
+                        args.as_ptr(),
+                        args.len() as c_uint,
+                        bundles.as_ptr(),
+                        bundles.len() as c_uint,
+                        c"".as_ptr(),
+                    );
+                }
+            }
+        }
+    }
+
     fn range_metadata(&mut self, load: Value<'ll>, range: WrappingRange) {
         if self.cx.sess().opts.optimize == OptLevel::No {
             // Don't emit metadata we're not going to use
@@ -957,6 +1004,10 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
             // LLVM requires the alignment of atomic stores to be at least the size of the type.
             llvm::LLVMSetAlignment(store, size.bytes() as c_uint);
         }
+    }
+
+    fn ptr_mask(&mut self, ptr: Self::Value, mask: Self::Value) -> Self::Value {
+        self.call_intrinsic("llvm.ptrmask", &[self.val_ty(ptr), self.type_isize()], &[ptr, mask])
     }
 
     fn gep(&mut self, stride: Size, ptr: Value<'ll>, index: Value<'ll>) -> Value<'ll> {
@@ -1224,10 +1275,6 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         unsafe { llvm::LLVMBuildSelect(self.llbuilder(), cond, then_val, else_val, UNNAMED) }
     }
 
-    fn va_arg(&mut self, list: Value<'ll>, ty: Type<'ll>) -> Value<'ll> {
-        unsafe { llvm::LLVMBuildVAArg(self.llbuilder(), list, ty, UNNAMED) }
-    }
-
     fn extract_element(&mut self, vec: Value<'ll>, idx: Value<'ll>) -> Value<'ll> {
         unsafe { llvm::LLVMBuildExtractElement(self.llbuilder(), vec, idx, UNNAMED) }
     }
@@ -1433,7 +1480,7 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
 
     fn call(
         &mut self,
-        llty: Type<'ll>,
+        llty: FunctionSignature<'ll>,
         caller_attrs: Option<&CodegenFnAttrs>,
         fn_abi: Option<&FnAbi<'tcx, Ty<'tcx>>>,
         llfn: Value<'ll>,
@@ -1453,7 +1500,7 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
             }
         };
         debug!("call {:?} with args ({:?})", llfn, args);
-        let args = self.check_call("call", llty, llfn, &args);
+        let args = self.check_call(llty, llfn, &args);
         let funclet_bundle = funclet.map(|funclet| funclet.bundle());
         let mut bundles: SmallVec<[_; 2]> = SmallVec::new();
         if let Some(funclet_bundle) = funclet_bundle {
@@ -1495,7 +1542,7 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
 
     fn tail_call(
         &mut self,
-        llty: Self::Type,
+        llty: Self::FunctionSignature,
         caller_attrs: Option<&CodegenFnAttrs>,
         fn_abi: &FnAbi<'tcx, Ty<'tcx>>,
         llfn: Self::Value,
@@ -1531,6 +1578,15 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         // Cleanup is always the cold path.
         let cold_inline = llvm::AttributeKind::Cold.create_attr(self.llcx);
         attributes::apply_to_callsite(llret, llvm::AttributePlace::Function, &[cold_inline]);
+    }
+
+    fn new_phi(&mut self) -> PhiBuilder<'ll> {
+        PhiBuilder::default()
+    }
+
+    fn phi_output(&mut self, phi: PhiBuilder<'ll>) -> Value<'ll> {
+        let (values, blocks) = phi.build();
+        self.phi(values, blocks)
     }
 }
 
@@ -1599,7 +1655,7 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
         // CFICheckFailData UBSan struct: { uint8_t CheckKind, SourceLocation Loc, TypeDescriptor *Type }
         let cfi_check_fail_data =
             cx.const_struct(&[cx.const_u8(check_kind), source_location, type_descriptor_ptr]);
-        let align = tcx.data_layout.aggregate_align;
+        let align = Align::ONE;
 
         // Returns the final opaque pointer to the struct to be passed to __ubsan_handle_cfi_check_fail
         cx.static_addr_of_mut(cfi_check_fail_data, align, Some("__ubsan_cfi_check_fail_data"))
@@ -1643,7 +1699,7 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
         self.br(header_bb);
 
         let mut header_bx = Self::build(self.cx, header_bb);
-        let i = header_bx.phi(self.val_ty(zero), &[zero], &[self.llbb()]);
+        let i = header_bx.phi(&[zero], &[self.llbb()]);
 
         let keep_going = header_bx.icmp(IntPredicate::IntULT, i, count);
         header_bx.cond_br(keep_going, body_bb, next_bb);
@@ -1677,7 +1733,7 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
         self.br(header_bb);
 
         let mut header_bx = Self::build(self.cx, header_bb);
-        let current = header_bx.phi(self.val_ty(start), &[start], &[self.llbb()]);
+        let current = header_bx.phi(&[start], &[self.llbb()]);
 
         let keep_going = header_bx.icmp(IntPredicate::IntNE, current, end);
         header_bx.cond_br(keep_going, body_bb, next_bb);
@@ -1804,16 +1860,10 @@ impl<'a, 'll, CX: Borrow<SCx<'ll>>> GenericBuilder<'a, 'll, CX> {
 
     pub(crate) fn check_call<'b>(
         &mut self,
-        typ: &str,
-        fn_ty: Type<'ll>,
+        fn_ty: FunctionSignature<'ll>,
         llfn: Value<'ll>,
         args: &'b [Value<'ll>],
     ) -> Cow<'b, [Value<'ll>]> {
-        assert!(
-            self.cx.type_kind(fn_ty) == TypeKind::Function,
-            "builder::{typ} not passed a function, but {fn_ty:?}"
-        );
-
         let param_tys = self.cx.func_params_types(fn_ty);
 
         let all_args_match = iter::zip(&param_tys, args.iter().map(|&v| self.cx.val_ty(v)))
@@ -1873,13 +1923,9 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
     }
 }
 impl<'a, 'll, CX: Borrow<SCx<'ll>>> GenericBuilder<'a, 'll, CX> {
-    pub(crate) fn phi(
-        &mut self,
-        ty: Type<'ll>,
-        vals: &[Value<'ll>],
-        bbs: &[&'ll BasicBlock],
-    ) -> Value<'ll> {
+    pub(crate) fn phi(&mut self, vals: &[Value<'ll>], bbs: &[&'ll BasicBlock]) -> Value<'ll> {
         assert_eq!(vals.len(), bbs.len());
+        let ty = common::val_ty(vals[0]);
         let phi = unsafe { llvm::LLVMBuildPhi(self.llbuilder(), ty, UNNAMED) };
         unsafe {
             llvm::LLVMAddIncoming(phi, vals.as_ptr(), bbs.as_ptr(), vals.len() as c_uint);
@@ -1911,7 +1957,7 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
 
     pub(crate) fn callbr(
         &mut self,
-        llty: Type<'ll>,
+        llty: FunctionSignature<'ll>,
         fn_attrs: Option<&CodegenFnAttrs>,
         fn_abi: Option<&FnAbi<'tcx, Ty<'tcx>>>,
         llfn: Value<'ll>,
@@ -1923,7 +1969,7 @@ impl<'a, 'll, 'tcx> Builder<'a, 'll, 'tcx> {
     ) -> Value<'ll> {
         debug!("invoke {:?} with args ({:?})", llfn, args);
 
-        let args = self.check_call("callbr", llty, llfn, args);
+        let args = self.check_call(llty, llfn, args);
         let funclet_bundle = funclet.map(|funclet| funclet.bundle());
         let mut bundles: SmallVec<[_; 2]> = SmallVec::new();
         if let Some(funclet_bundle) = funclet_bundle {

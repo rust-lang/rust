@@ -32,6 +32,7 @@ struct ParseSourceInfo {
     has_global_allocator: bool,
     has_macro_def: bool,
     everything_else: String,
+    everything_else_line: usize,
     crates: String,
     /// Inner attributes (`#![...]`) from the source that have to be put at the crate level.
     crate_attrs: String,
@@ -144,6 +145,7 @@ impl<'a> BuildDocTestBuilder<'a> {
             has_global_allocator,
             has_macro_def,
             everything_else,
+            everything_else_line,
             crates,
             crate_attrs,
             module_attrs,
@@ -193,6 +195,7 @@ impl<'a> BuildDocTestBuilder<'a> {
             module_attrs,
             crates,
             everything_else,
+            everything_else_line,
             already_has_extern_crate,
             test_id,
             invalid_ast: false,
@@ -214,6 +217,7 @@ pub(crate) struct DocTestBuilder {
     pub(crate) module_attrs: String,
     pub(crate) crates: String,
     pub(crate) everything_else: String,
+    pub(crate) everything_else_line: usize,
     pub(crate) test_id: Option<String>,
     pub(crate) invalid_ast: bool,
     pub(crate) can_be_merged: bool,
@@ -310,6 +314,7 @@ impl DocTestBuilder {
             module_attrs,
             crates,
             everything_else,
+            everything_else_line: 0,
             already_has_extern_crate: false,
             test_id,
             invalid_ast: true,
@@ -332,7 +337,6 @@ impl DocTestBuilder {
             debug!("invalid AST:\n{test_code}");
             return (DocTestWrapResult::SyntaxError(test_code.to_string()), 0);
         }
-        let mut line_offset = 0;
         let mut crate_level_code = String::new();
         let processed_code = self.everything_else.trim();
         if self.global_crate_attrs.is_empty() {
@@ -341,13 +345,11 @@ impl DocTestBuilder {
             // commonly used to make tests fail in case they trigger warnings, so having this there in
             // that case may cause some tests to pass when they shouldn't have.
             crate_level_code.push_str("#![allow(unused)]\n");
-            line_offset += 1;
         }
 
         // Next, any attributes that came from #![doc(test(attr(...)))].
         for attr in &self.global_crate_attrs {
             crate_level_code.push_str(&format!("#![{attr}]\n"));
-            line_offset += 1;
         }
 
         // Now push any outer attributes from the example (both crate and module attributes).
@@ -387,7 +389,6 @@ impl DocTestBuilder {
             crate_level_code.push_str("#[allow(unused_extern_crates)]\n");
 
             crate_level_code.push_str(&format!("extern crate r#{crate_name};\n"));
-            line_offset += 1;
         }
 
         // FIXME: This code cannot yet handle no_std test cases yet
@@ -429,7 +430,6 @@ impl DocTestBuilder {
             // /// ``` <- start of the inner main
             // /// <- code under doctest
             // /// ``` <- end of the inner main
-            line_offset += 1;
 
             Some(WrapperInfo {
                 before: main_pre,
@@ -438,6 +438,10 @@ impl DocTestBuilder {
                 insert_indent_space: opts.insert_indent_space,
             })
         };
+
+        let generated_line = crate_level_code.matches('\n').count()
+            + wrapper.as_ref().map_or(0, |wrapper| wrapper.before.matches('\n').count());
+        let line_offset = generated_line.saturating_sub(self.everything_else_line);
 
         (
             DocTestWrapResult::Valid {
@@ -600,6 +604,7 @@ fn parse_source(
             }
             let mut has_non_items = false;
             let mut first_non_item_span = None;
+            let mut everything_else_start = None;
             for stmt in &body.stmts {
                 let mut is_extern_crate = false;
                 match stmt.kind {
@@ -662,10 +667,18 @@ fn parse_source(
                     push_to_s(&mut info.crates, source, span.shrink_to_lo(), &mut prev_span_hi);
                 }
                 if !is_extern_crate {
+                    if info.everything_else.is_empty() {
+                        everything_else_start = Some(prev_span_hi);
+                    }
                     push_to_s(&mut info.everything_else, source, span, &mut prev_span_hi);
                 } else {
                     push_to_s(&mut info.crates, source, span, &mut prev_span_hi);
                 }
+            }
+            if let Some(start) = everything_else_start {
+                let leading_ws =
+                    info.everything_else.len() - info.everything_else.trim_start().len();
+                info.everything_else_line = source[..start + leading_ws].matches('\n').count();
             }
             if has_non_items {
                 let warning_span = first_non_item_span

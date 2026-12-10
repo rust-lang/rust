@@ -37,7 +37,7 @@ pub fn codegen_naked_asm<
         line_spans,
         targets: _,
         unwind: _,
-    } = mir.basic_blocks[START_BLOCK].terminator().kind
+    } = mir.basic_blocks[START_BLOCK].terminator.kind
     else {
         bug!("#[naked] functions should always terminate with an asm! block")
     };
@@ -101,7 +101,7 @@ fn inline_to_global_operand<'a, 'tcx, Cx: LayoutOf<'tcx, LayoutOfResult = TyAndL
             );
 
             let instance = match mono_type.kind() {
-                &ty::FnDef(def_id, args) => Instance::expect_resolve(
+                ty::FnDef(def_id, args) => Instance::expect_resolve(
                     cx.tcx(),
                     cx.typing_env(),
                     def_id,
@@ -153,7 +153,7 @@ fn prefix_and_suffix<'tcx>(
     let asm_binary_format = &tcx.sess.target.binary_format;
 
     let is_arm = tcx.sess.target.arch == Arch::Arm;
-    let is_thumb = tcx.sess.internal_target_features.contains(&sym::thumb_mode);
+    let is_thumb = tcx.sess.rust_target_features.contains(&sym::thumb_mode);
     let function_sections =
         tcx.sess.opts.unstable_opts.function_sections.unwrap_or(tcx.sess.target.function_sections);
 

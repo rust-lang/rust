@@ -1,5 +1,4 @@
 use clippy_utils::diagnostics::span_lint_and_sugg;
-use clippy_utils::res::MaybeDef as _;
 use clippy_utils::sugg::Sugg;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::Applicability;
@@ -11,7 +10,7 @@ use super::NEEDLESS_AS_BYTES;
 
 pub fn check(cx: &LateContext<'_>, prev_method: Symbol, method: Symbol, prev_recv: &Expr<'_>, span: Span) {
     let ty1 = cx.typeck_results().expr_ty_adjusted(prev_recv).peel_refs();
-    if ty1.is_lang_item(cx, LangItem::String) || ty1.is_str() {
+    if ty1.is_lang_item(cx.tcx, LangItem::String) || ty1.is_str() {
         let mut app = Applicability::MachineApplicable;
         let sugg = Sugg::hir_with_context(cx, prev_recv, span.ctxt(), "..", &mut app);
         span_lint_and_sugg(

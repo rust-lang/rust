@@ -30,6 +30,8 @@ pub mod util;
 
 use std::{mem::ManuallyDrop, sync::OnceLock};
 
+use rustc_type_ir::{BoundVar, BoundVarIndexKind, InferTy, RegionVid, TyVid};
+
 pub use allocation::*;
 pub use binder::*;
 pub use consts::*;
@@ -60,6 +62,10 @@ pub type TypingMode<'db, S = MayBeErased> = rustc_type_ir::TypingMode<DbInterner
 pub type TypeError<'db> = rustc_type_ir::error::TypeError<DbInterner<'db>>;
 pub type QueryResult<'db> = rustc_type_ir::solve::QueryResult<DbInterner<'db>>;
 pub type FxIndexMap<K, V> = rustc_type_ir::data_structures::IndexMap<K, V>;
+
+const NUM_PREINTERNED_TY_VARS: usize = 1024;
+const NUM_PREINTERNED_REGION_VARS: usize = 256;
+const NUM_PREINTERNED_CANONICAL_BOUNDS: usize = 128;
 
 pub struct DefaultTypes<'db> {
     pub usize: Ty<'db>,
@@ -93,6 +99,8 @@ pub struct DefaultTypes<'db> {
     /// `*mut ()`
     pub mut_unit_ptr: Ty<'db>,
     pub dyn_trait_dummy_self: Ty<'db>,
+    ty_vars: [Ty<'db>; NUM_PREINTERNED_TY_VARS],
+    canonical_bound: [Ty<'db>; NUM_PREINTERNED_CANONICAL_BOUNDS],
 }
 
 pub struct DefaultConsts<'db> {
@@ -109,6 +117,8 @@ pub struct DefaultRegions<'db> {
     pub error: Region<'db>,
     pub statik: Region<'db>,
     pub erased: Region<'db>,
+    re_vars: [Region<'db>; NUM_PREINTERNED_REGION_VARS],
+    canonical_bound: [Region<'db>; NUM_PREINTERNED_CANONICAL_BOUNDS],
 }
 
 pub struct DefaultEmpty<'db> {
@@ -138,6 +148,34 @@ pub struct DefaultAny<'db> {
     pub one_covariant: VariancesOf<'db>,
     /// `for<'env>`
     pub coroutine_captures_by_ref_bound_var_kinds: BoundVarKinds<'db>,
+}
+
+impl<'db> DbInterner<'db> {
+    #[inline]
+    fn preinterned_ty_var(&self, vid: TyVid) -> Option<Ty<'db>> {
+        let index = vid.as_usize();
+        (index < NUM_PREINTERNED_TY_VARS).then(|| self.default_types().types.ty_vars[index])
+    }
+
+    #[inline]
+    fn preinterned_region_var(&self, vid: RegionVid) -> Option<Region<'db>> {
+        let index = vid.as_usize();
+        (index < NUM_PREINTERNED_REGION_VARS).then(|| self.default_types().regions.re_vars[index])
+    }
+
+    #[inline]
+    fn preinterned_canonical_bound_ty(&self, var: BoundVar) -> Option<Ty<'db>> {
+        let index = var.as_usize();
+        (index < NUM_PREINTERNED_CANONICAL_BOUNDS)
+            .then(|| self.default_types().types.canonical_bound[index])
+    }
+
+    #[inline]
+    fn preinterned_canonical_bound_region(&self, var: BoundVar) -> Option<Region<'db>> {
+        let index = var.as_usize();
+        (index < NUM_PREINTERNED_CANONICAL_BOUNDS)
+            .then(|| self.default_types().regions.canonical_bound[index])
+    }
 }
 
 impl std::fmt::Debug for DefaultAny<'_> {
@@ -293,7 +331,16 @@ pub fn default_types<'db>() -> &'db DefaultAny<'db> {
                 static_u8_slice,
                 mut_unit_ptr: create_ty(TyKind::RawPtr(unit, rustc_ast_ir::Mutability::Mut)),
                 // This type must not appear anywhere except here.
-                dyn_trait_dummy_self: create_ty(TyKind::Infer(rustc_type_ir::InferTy::FreshTy(0))),
+                dyn_trait_dummy_self: create_ty(TyKind::Infer(InferTy::FreshTy(0))),
+                ty_vars: std::array::from_fn(|vid| {
+                    create_ty(TyKind::Infer(InferTy::TyVar(TyVid::from_usize(vid))))
+                }),
+                canonical_bound: std::array::from_fn(|var| {
+                    create_ty(TyKind::Bound(
+                        BoundVarIndexKind::Canonical,
+                        BoundTy { var: BoundVar::from_usize(var), kind: BoundTyKind::Anon },
+                    ))
+                }),
             },
             consts: DefaultConsts {
                 error: create_const(ConstKind::Error(ErrorGuaranteed)),
@@ -318,6 +365,15 @@ pub fn default_types<'db>() -> &'db DefaultAny<'db> {
                 error: create_region(RegionKind::ReError(ErrorGuaranteed)),
                 statik,
                 erased: create_region(RegionKind::ReErased),
+                re_vars: std::array::from_fn(|vid| {
+                    create_region(RegionKind::ReVar(RegionVid::from_usize(vid)))
+                }),
+                canonical_bound: std::array::from_fn(|var| {
+                    create_region(RegionKind::ReBound(
+                        BoundVarIndexKind::Canonical,
+                        BoundRegion { var: BoundVar::from_usize(var), kind: BoundRegionKind::Anon },
+                    ))
+                }),
             },
             empty: DefaultEmpty {
                 tys: empty_tys,

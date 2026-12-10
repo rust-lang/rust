@@ -76,7 +76,7 @@ impl<'tcx> crate::MirPass<'tcx> for SingleUseConsts {
             if let Some(use_statement) = use_block.statements.get_mut(use_loc.statement_index) {
                 replacer.visit_statement(use_statement, use_loc);
             } else {
-                replacer.visit_terminator(use_block.terminator_mut(), use_loc);
+                replacer.visit_terminator(&mut use_block.terminator, use_loc);
             }
 
             if replacer.operand.is_some() {
@@ -143,7 +143,9 @@ impl<'tcx> Visitor<'tcx> for SingleUseConstsFinder {
     fn visit_statement(&mut self, statement: &Statement<'tcx>, location: Location) {
         match &statement.kind {
             // Storage markers are irrelevant to this.
-            StatementKind::StorageLive(_) | StatementKind::StorageDead(_) => {}
+            StatementKind::StorageAlloc(_)
+            | StatementKind::StorageLive(_)
+            | StatementKind::StorageDead(_) => {}
             _ => self.super_statement(statement, location),
         }
     }

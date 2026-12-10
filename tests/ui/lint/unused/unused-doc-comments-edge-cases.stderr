@@ -9,6 +9,8 @@ error[E0658]: attributes on expressions are experimental
    |
 LL |     /// useless doc comment
    |     ^^^^^^^^^^^^^^^^^^^^^^^
+...
+LL |     num == 3
    |
    = note: see issue #15701 <https://github.com/rust-lang/rust/issues/15701> for more information
    = help: add `#![feature(stmt_expr_attributes)]` to the crate attributes to enable

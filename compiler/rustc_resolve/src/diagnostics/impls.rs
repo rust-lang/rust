@@ -3898,10 +3898,30 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 continue;
             }
 
-            let item_was = if let CfgEntry::NameValue { value: Some(feature), .. } = cfg.0 {
-                diagnostics::ItemWas::BehindFeature { feature, span: cfg.1 }
-            } else {
-                diagnostics::ItemWas::CfgOut { span: cfg.1 }
+            let item_was = match cfg.0 {
+                CfgEntry::NameValue { name: sym::feature, value: Some(feature), .. } => {
+                    diagnostics::ItemWas::BehindFeature { feature, span: cfg.1 }
+                }
+                // We can use the same wording for `All`/`Any` failures
+                CfgEntry::All(ref subs, ..) | CfgEntry::Any(ref subs, ..) if subs.len() > 1 => {
+                    let features: Result<Vec<_>, _> = subs
+                        .iter()
+                        .map(|sub| match sub {
+                            CfgEntry::NameValue {
+                                name: sym::feature,
+                                value: Some(feature),
+                                span,
+                            } => Ok((*feature, *span)),
+                            _ => Err(()),
+                        })
+                        .collect();
+                    if let Ok(features) = features {
+                        diagnostics::ItemWas::BehindMultipleFeatures { features, span: cfg.1 }
+                    } else {
+                        diagnostics::ItemWas::CfgOut { span: cfg.1 }
+                    }
+                }
+                _ => diagnostics::ItemWas::CfgOut { span: cfg.1 },
             };
             let note = diagnostics::FoundItemConfigureOut { span: ident.span, item_was };
             err.subdiagnostic(note);

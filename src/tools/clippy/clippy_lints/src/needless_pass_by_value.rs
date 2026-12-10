@@ -263,7 +263,7 @@ impl<'tcx> LateLintPass<'tcx> for NeedlessPassByValue {
                         return;
                     }
 
-                    if ty.is_lang_item(cx, LangItem::String)
+                    if ty.is_lang_item(cx.tcx, LangItem::String)
                         && let Some(clone_spans) =
                             get_spans(cx, body, idx, &[(sym::clone, ".to_string()"), (sym::as_str, "")])
                     {

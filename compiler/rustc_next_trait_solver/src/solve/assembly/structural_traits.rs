@@ -152,8 +152,8 @@ where
             SizedTraitKind::MetaSized => Ok(ty::Binder::dummy(vec![])),
         },
 
-        // impl {} for extern type
-        ty::Foreign(..) => Err(NoSolution),
+        // impl {} for extern type and view type
+        ty::Foreign(..) | ty::View(..) => Err(NoSolution),
 
         ty::Alias(..) | ty::Param(_) | ty::Placeholder(..) => Err(NoSolution),
 
@@ -189,9 +189,6 @@ where
                 Ok(ty::Binder::dummy(vec![]))
             }
         }
-
-        // FIXME(scrabsha)
-        ty::View(..) => unimplemented!(),
     }
 }
 

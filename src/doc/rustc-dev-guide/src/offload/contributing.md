@@ -13,17 +13,17 @@ Only when you are then happy with the IR changes you can work on updating rustc 
 set -e
 # set -e to avoid continuing on errors, which would likely use stale artifacts
 # inputs:
-# lib.ll (host code) + host.out (device)
+# lib.ll (host code) + <package_name>.elf (device)
 
-# You only need to run the commands below once to generate lib.ll and host.out from your rust code.
+# You only need to run the commands below once to generate lib.ll and <package_name>.elf from your rust code.
 
-# RUSTFLAGS="--emit=llvm-bc,llvm-ir -Csave-temps -Zoffload=HostMetadata=/absolute/path/to/offload.manifest -Zunstable-options" cargo +offload build -r
+# RUSTFLAGS="--emit=llvm-bc,llvm-ir -Csave-temps -Zunstable-options" cargo +offload rustc -r -- -Zoffload=HostMetadata=/absolute/path/to/offload.manifest
 #
-# RUSTFLAGS="-Ctarget-cpu=gfx90a --emit=llvm-bc,llvm-ir -Zoffload=Device=/absolute/path/to/offload.manifest -Csave-temps -Zunstable-options" cargo +offload build -Zunstable-options -v --target amdgcn-amd-amdhsa -Zbuild-std=core -r
+# RUSTFLAGS="-Ctarget-cpu=gfx90a --emit=llvm-bc,llvm-ir -Csave-temps -Zunstable-options -Zoffload=Device" cargo +offload rustc -Zunstable-options -v --target amdgcn-amd-amdhsa -Zbuild-std=core -r -- -Zoffload=Device=/absolute/path/to/offload.manifest
 #
-# RUSTFLAGS="--emit=llvm-bc,llvm-ir -Csave-temps -Zoffload=Host=/absolute/path/to/project/target/amdgcn-amd-amdhsa/release/deps/host.out -Zunstable-options" cargo +offload build -r
+# RUSTFLAGS="--emit=llvm-bc,llvm-ir -Csave-temps -Zunstable-options -Clto=fat -Cembed-bitcode=yes" cargo +offload rustc -r -- -Zoffload=Host -Zoffload=DeviceImage=/absolute/path/to/project/target/amdgcn-amd-amdhsa/release/<package_name>.elf
 #
-# cp target/release/deps/<project_name>.ll lib.ll
+# cp <path to host>.ll lib.ll
 
 opt lib.ll -o lib.bc
 

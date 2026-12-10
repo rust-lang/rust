@@ -109,7 +109,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         'tcx: 'a,
     {
         let ecx = self.eval_context_ref();
-        let Ok((alloc_id, offset, ..)) = ecx.ptr_try_get_alloc_id(ptr, 0) else {
+        let Ok((alloc_id, offset, ..)) = ecx.ptr_try_get_alloc_id(ptr) else {
             return Err(GetMetaError::NoMem);
         };
         let info = ecx.get_alloc_info(alloc_id);
@@ -138,7 +138,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         // Now we can insert the object.
-        let (alloc_id, offset, ..) = ecx.ptr_try_get_alloc_id(place.ptr(), 0).unwrap();
+        let (alloc_id, offset, ..) = ecx.ptr_try_get_alloc_id(place.ptr()).unwrap();
         let (alloc_extra, _machine) = ecx.get_alloc_extra_mut(alloc_id)?;
         alloc_extra.insert_meta(AllocRange { start: offset, size: place.layout.size }, obj);
         interp_ok(())
@@ -153,7 +153,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         'tcx: 'a,
     {
         let ecx = self.eval_context_mut();
-        let (alloc_id, offset, ..) = ecx.ptr_get_alloc_id(place.ptr(), 0)?;
+        let (alloc_id, offset, ..) = ecx.ptr_get_alloc_id(place.ptr())?;
         // Sadly, without Polonius, we cannot reuse `get_meta`, and we do some double-lookups.
         let alloc_extra = ecx.get_alloc_extra(alloc_id)?;
         if alloc_extra.get_meta::<T>(offset).is_none() {
@@ -171,7 +171,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         place: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx, Option<Box<T>>> {
         let ecx = self.eval_context_mut();
-        let (alloc_id, offset, ..) = ecx.ptr_get_alloc_id(place.ptr(), 0)?;
+        let (alloc_id, offset, ..) = ecx.ptr_get_alloc_id(place.ptr())?;
         let (alloc_extra, _machine) = ecx.get_alloc_extra_mut(alloc_id).unwrap();
 
         interp_ok(

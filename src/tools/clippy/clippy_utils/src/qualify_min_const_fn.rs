@@ -71,7 +71,7 @@ pub fn is_min_const_fn<'tcx>(cx: &LateContext<'tcx>, body: &Body<'tcx>, msrv: Ms
         // Cleanup blocks are ignored entirely by const eval, so we can too:
         // https://github.com/rust-lang/rust/blob/1dea922ea6e74f99a0e97de5cdb8174e4dea0444/compiler/rustc_const_eval/src/transform/check_consts/check.rs#L382
         if !bb.is_cleanup {
-            check_terminator(cx, body, bb.terminator(), msrv)?;
+            check_terminator(cx, body, &bb.terminator, msrv)?;
             for stmt in &bb.statements {
                 check_statement(cx, body, def_id, stmt, msrv)?;
             }
@@ -105,7 +105,7 @@ fn check_ty<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>, span: Span, msrv: Msrv) 
                 return Err((span, "function pointers in const fn are unstable".into()));
             },
             ty::Dynamic(preds, _) => {
-                for pred in *preds {
+                for pred in preds {
                     match pred.skip_binder() {
                         ty::ExistentialPredicate::AutoTrait(_) | ty::ExistentialPredicate::Projection(_) => {
                             return Err((
@@ -263,7 +263,8 @@ fn check_statement<'tcx>(
             check_operand(cx, count, span, body, msrv)
         },
         // These are all NOPs
-        StatementKind::StorageLive(_)
+        StatementKind::StorageAlloc(_)
+        | StatementKind::StorageLive(_)
         | StatementKind::StorageDead(_)
         | StatementKind::AscribeUserType(..)
         | StatementKind::PlaceMention(..)
@@ -332,7 +333,8 @@ fn check_place<'tcx>(
             | ProjectionElem::Subslice { .. }
             | ProjectionElem::Index(_)
             | ProjectionElem::UnwrapUnsafeBinder(_)
-            | ProjectionElem::PhantomDeref => {},
+            | ProjectionElem::PhantomDeref
+            | ProjectionElem::Wrap(_) => {},
         }
     }
 
@@ -382,16 +384,13 @@ fn check_terminator<'tcx>(
                 // FIXME: when analyzing a function with generic parameters, we may not have enough information to
                 // resolve to an instance. However, we could check if a host effect clause can guarantee that
                 // this can be made a `const` call.
-                let fn_def_id = match Instance::try_resolve(
-                    cx.tcx,
-                    cx.typing_env(),
-                    *fn_def_id,
-                    fn_substs.no_bound_vars().unwrap(),
-                ) {
-                    Ok(Some(fn_inst)) => fn_inst.def_id(),
-                    Ok(None) => return Err((span, format!("cannot resolve instance for {func:?}").into())),
-                    Err(_) => return Err((span, format!("error during instance resolution of {func:?}").into())),
-                };
+                let fn_def_id =
+                    match Instance::try_resolve(cx.tcx, cx.typing_env(), fn_def_id, fn_substs.no_bound_vars().unwrap())
+                    {
+                        Ok(Some(fn_inst)) => fn_inst.def_id(),
+                        Ok(None) => return Err((span, format!("cannot resolve instance for {func:?}").into())),
+                        Err(_) => return Err((span, format!("error during instance resolution of {func:?}").into())),
+                    };
                 if !is_stable_const_fn(cx, fn_def_id, msrv) {
                     return Err((
                         span,

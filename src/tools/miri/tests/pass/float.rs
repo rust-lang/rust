@@ -72,17 +72,7 @@ const F128_SNAN: f128 =
 
 fn main() {
     // Natively we only run if f16 and f128 are reliable as we are using them all over this file.
-    // Except on x86-64 Linux where it seems to work anyway.
-    if !cfg!(any(
-        miri,
-        all(target_arch = "x86_64", target_os = "linux"),
-        // exclude aarch64 to work around <https://github.com/rust-lang/rust/issues/164972>
-        all(
-            target_has_reliable_f16_math,
-            target_has_reliable_f128_math,
-            not(target_arch = "aarch64"),
-        ),
-    )) {
+    if cfg!(not(any(miri, all(target_has_reliable_f16_math, target_has_reliable_f128_math)))) {
         eprintln!("skipping due to lack of f16/f128 support");
         return;
     }
@@ -1186,7 +1176,7 @@ fn libm() {
     assert_approx_eq!(8f32.log2(), 3f32);
     assert_approx_eq!(f64_consts::E.log2(), f64_consts::LOG2_E);
 
-    #[allow(deprecated)]
+    #[expect(deprecated)]
     {
         assert_approx_eq!(5.0f32.abs_sub(3.0), 2.0);
         assert_approx_eq!(3.0f64.abs_sub(5.0), 0.0);
@@ -1431,6 +1421,7 @@ fn libm() {
     assert_eq!(f64::INFINITY.erfc(), 0.0);
 }
 
+#[expect(deprecated)] // the fast operations are deprecated
 fn test_fast() {
     use std::intrinsics::{fadd_fast, fdiv_fast, fmul_fast, frem_fast, fsub_fast};
 
@@ -1572,6 +1563,7 @@ fn test_fmuladd() {
     test_operations_f64(1.1, 1.2, 1.3);
 }
 
+#[expect(deprecated)] // the fast operations are deprecated
 fn test_non_determinism() {
     use std::intrinsics::{
         fadd_algebraic, fadd_fast, fdiv_algebraic, fdiv_fast, fmul_algebraic, fmul_fast,

@@ -197,10 +197,22 @@ impl<I: Interner> Region<I> {
         }
     }
 
-    // FIXME this should be made private and instead accessed via the
-    // trait Flags
     #[inline]
-    pub fn type_flags(self) -> TypeFlags {
+    pub fn kind(self) -> RegionKind<I> {
+        self.0.get()
+    }
+
+    #[inline]
+    pub fn bound_at_or_above_binder(self, index: DebruijnIndex) -> bool {
+        match self.kind() {
+            RegionKind::ReBound(BoundVarIndexKind::Bound(debruijn), _) => debruijn >= index,
+            _ => false,
+        }
+    }
+}
+
+impl<I: Interner> Flags for Region<I> {
+    fn flags(&self) -> TypeFlags {
         let mut flags = TypeFlags::empty();
 
         match self.0.get() {
@@ -244,25 +256,6 @@ impl<I: Interner> Region<I> {
         debug!("type_flags({:?}) = {:?}", self, flags);
 
         flags
-    }
-
-    #[inline]
-    pub fn kind(self) -> RegionKind<I> {
-        self.0.get()
-    }
-
-    #[inline]
-    pub fn bound_at_or_above_binder(self, index: DebruijnIndex) -> bool {
-        match self.kind() {
-            RegionKind::ReBound(BoundVarIndexKind::Bound(debruijn), _) => debruijn >= index,
-            _ => false,
-        }
-    }
-}
-
-impl<I: Interner> Flags for Region<I> {
-    fn flags(&self) -> TypeFlags {
-        self.type_flags()
     }
 
     fn outer_exclusive_binder(&self) -> DebruijnIndex {

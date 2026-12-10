@@ -109,7 +109,7 @@ pub(super) fn locals_live_across_suspend_points<'tcx>(
     let mut borrowed_locals_cursor = ResultsCursor::new_owning(body, borrowed_locals);
 
     for (block, data) in body.basic_blocks.iter_enumerated() {
-        let TerminatorKind::Yield { .. } = data.terminator().kind else { continue };
+        let TerminatorKind::Yield { .. } = data.terminator.kind else { continue };
 
         let loc = Location { block, statement_index: data.statements.len() };
 
@@ -152,7 +152,7 @@ pub(super) fn locals_live_across_suspend_points<'tcx>(
         live_locals_at_any_suspension_point.union(&live_locals);
 
         live_locals_at_suspension_points.push(live_locals);
-        source_info_at_suspension_points.push(data.terminator().source_info);
+        source_info_at_suspension_points.push(data.terminator.source_info);
     }
 
     debug!(?live_locals_at_any_suspension_point);
@@ -259,7 +259,7 @@ fn compute_storage_conflicts<'mir, 'tcx>(
     // - reachable blocks that end in `Unreachable`, because they never complete execution and
     //   conflicts within them are spurious.
     let blocks = traversal::reachable(body).filter_map(|(bb, data)| {
-        (!matches!(data.terminator().kind, TerminatorKind::Unreachable)).then_some(bb)
+        (!matches!(data.terminator.kind, TerminatorKind::Unreachable)).then_some(bb)
     });
     visit_results(body, blocks, results, &mut visitor);
 
@@ -468,7 +468,7 @@ pub(crate) fn mir_coroutine_witnesses<'tcx>(
     // The first argument is the coroutine type passed by value
     let coroutine_ty = body.local_decls[ty::CAPTURE_STRUCT_LOCAL].ty;
 
-    let movable = match *coroutine_ty.kind() {
+    let movable = match coroutine_ty.kind() {
         ty::Coroutine(def_id, _) => tcx.coroutine_movability(def_id) == hir::Movability::Movable,
         ty::Error(_) => return None,
         _ => span_bug!(body.span, "unexpected coroutine type {}", coroutine_ty),
@@ -590,7 +590,7 @@ fn check_must_not_suspend_ty<'tcx>(
 
     debug!("Checking must_not_suspend for {}", ty);
 
-    match *ty.kind() {
+    match ty.kind() {
         ty::Adt(_, args) if ty.is_box() => {
             let boxed_ty = args.type_at(0);
             let allocator_ty = args.type_at(1);

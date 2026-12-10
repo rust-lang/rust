@@ -128,7 +128,7 @@ impl<'tcx> LateLintPass<'tcx> for Symbols {
     fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'_>) {
         if let ExprKind::Call(func, [arg]) = &expr.kind
             && let ty::FnDef(def_id, _) = cx.typeck_results().expr_ty(func).kind()
-            && cx.tcx.is_diagnostic_item(sym::SymbolIntern, *def_id)
+            && cx.tcx.is_diagnostic_item(sym::SymbolIntern, def_id)
             && let Some((_, sugg)) = self.expr_suggestion(arg)
         {
             span_lint_and_then(

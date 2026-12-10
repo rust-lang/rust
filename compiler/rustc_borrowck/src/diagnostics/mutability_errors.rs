@@ -5,7 +5,7 @@ use hir::{ExprKind, Param};
 use rustc_abi::FieldIdx;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::{Applicability, Diag};
-use rustc_hir::def_id::DefId;
+use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::intravisit::Visitor;
 use rustc_hir::{self as hir, BindingMode, ByRef, Expr, Node};
 use rustc_middle::hir::place::PlaceBase;
@@ -200,7 +200,8 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                         | ProjectionElem::OpaqueCast { .. }
                         | ProjectionElem::Subslice { .. }
                         | ProjectionElem::Downcast(..)
-                        | ProjectionElem::UnwrapUnsafeBinder(_),
+                        | ProjectionElem::UnwrapUnsafeBinder(_)
+                        | ProjectionElem::Wrap(_),
                     ],
             } => bug!("Unexpected immutable place."),
         }
@@ -401,7 +402,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                                     }
                                 }
 
-                                let typeck = tcx.typeck(expr.hir_id.owner.def_id);
+                                let typeck = tcx.typeck(self.mir_def_id());
                                 is_deref_coerced =
                                     typeck.expr_adjustments(expr).iter().any(|adj| {
                                         matches!(adj.kind, ty::adjustment::Adjust::Deref(_))
@@ -474,7 +475,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 if suggest {
                     self.construct_mut_suggestion_for_local_binding_patterns(&mut err, local);
                     let tcx = self.infcx.tcx;
-                    if let ty::Closure(id, _) = *the_place_err.ty(self.body, tcx).ty.kind() {
+                    if let ty::Closure(id, _) = the_place_err.ty(self.body, tcx).ty.kind() {
                         self.show_mutating_upvar(tcx, id.expect_local(), the_place_err, &mut err);
                     }
                 }
@@ -528,7 +529,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
 
                 let tcx = self.infcx.tcx;
                 if let ty::Ref(_, ty, Mutability::Mut) = the_place_err.ty(self.body, tcx).ty.kind()
-                    && let ty::Closure(id, _) = *ty.kind()
+                    && let ty::Closure(id, _) = ty.kind()
                 {
                     self.show_mutating_upvar(tcx, id.expect_local(), the_place_err, &mut err);
                 }
@@ -679,6 +680,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 ty: Ty<'tcx>,
                 suggested: bool,
                 infcx: &'a rustc_infer::infer::InferCtxt<'tcx>,
+                body_def_id: LocalDefId,
             }
 
             impl<'tcx> Visitor<'tcx> for SuggestIndexOperatorAlternativeVisitor<'_, '_, 'tcx> {
@@ -708,7 +710,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                     fn count_ty_refs<'tcx>(mut ty: Ty<'tcx>) -> usize {
                         let mut count = 0;
                         while let ty::Ref(_, inner_ty, _) = ty.kind() {
-                            ty = *inner_ty;
+                            ty = inner_ty;
                             count += 1;
                         }
                         count
@@ -742,8 +744,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                         && (expr.span == self.assign_span || place.span == self.assign_span)
                     {
                         // val[index] = rv;
-                        let index_ty =
-                            self.infcx.tcx.typeck(val.hir_id.owner.def_id).expr_ty(index);
+                        let index_ty = self.infcx.tcx.typeck(self.body_def_id).expr_ty(index);
 
                         let (borrowed_prefix, borrowed_index);
 
@@ -887,6 +888,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 ty,
                 suggested: false,
                 infcx: self.infcx,
+                body_def_id: local_def_id,
             };
             v.visit_body(body);
             if !v.suggested {
@@ -1112,7 +1114,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                     // We have `for _ in iter.read_only_iter()`, try to
                     // suggest `for _ in iter.mutable_iter()` instead.
                     let opt_suggestions = tcx
-                        .typeck(path_segment.hir_id.owner.def_id)
+                        .typeck(self.mir_def_id())
                         .type_dependent_def_id(expr.hir_id)
                         .and_then(|def_id| tcx.impl_of_assoc(def_id))
                         .map(|def_id| tcx.associated_items(def_id))
@@ -1261,7 +1263,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                     {
                         let arg_pos = args.iter().position(|arg| arg.hir_id == closure_id)?;
                         Some((
-                            *def_id,
+                            def_id,
                             expr.span,
                             arg_pos,
                             arg_pos,
@@ -1370,7 +1372,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                     let res = self
                         .infcx
                         .tcx
-                        .typeck(path_segment.hir_id.owner.def_id)
+                        .typeck(self.mir_def_id())
                         .type_dependent_def_id(cur_expr.hir_id)
                         .and_then(|def_id| self.infcx.tcx.impl_of_assoc(def_id))
                         .map(|def_id| self.infcx.tcx.associated_items(def_id))
@@ -1767,16 +1769,16 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
             return false;
         };
         match closure_parent.kind {
-            ExprKind::MethodCall(method, _, _, _) => self
+            ExprKind::MethodCall(_, _, _, _) => self
                 .infcx
                 .tcx
-                .typeck(method.hir_id.owner.def_id)
+                .typeck(self.mir_def_id())
                 .type_dependent_def_id(closure_parent.hir_id)
                 .is_some_and(|def_id| !def_id.is_local()),
             ExprKind::Call(func, _) => self
                 .infcx
                 .tcx
-                .typeck(func.hir_id.owner.def_id)
+                .typeck(self.mir_def_id())
                 .node_type_opt(func.hir_id)
                 .and_then(|ty| match ty.kind() {
                     ty::FnDef(def_id, _) => Some(def_id),
@@ -1933,7 +1935,7 @@ fn suggest_ampmut<'tcx>(
             if let Either::Right(call) = body.stmt_at(*assign)
                 && let TerminatorKind::Call { func: Operand::Constant(const_operand), args, .. } =
                     &call.kind
-                && let ty::FnDef(method_def_id, method_args) = *const_operand.ty().kind()
+                && let ty::FnDef(method_def_id, method_args) = const_operand.ty().kind()
                 && let Some(trait_) = tcx.trait_of_assoc(method_def_id)
                 && tcx.is_lang_item(trait_, LangItem::Index)
             {

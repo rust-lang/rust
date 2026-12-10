@@ -1,5 +1,7 @@
 //! Things related to tys in the next-trait-solver.
 
+mod erase_regions;
+
 use std::ops::ControlFlow;
 
 use hir_def::{
@@ -113,6 +115,9 @@ impl<'db> Ty<'db> {
     }
 
     pub fn new_infer(interner: DbInterner<'db>, infer: InferTy) -> Self {
+        if let InferTy::TyVar(vid) = infer {
+            return Ty::new_var(interner, vid);
+        }
         Ty::new(interner, TyKind::Infer(infer))
     }
 
@@ -809,33 +814,6 @@ impl<'db> Ty<'db> {
             _ => None,
         }
     }
-
-    /// FIXME: Get rid of this, it's not a good abstraction
-    pub fn equals_ctor(self, other: Ty<'db>) -> bool {
-        match (self.kind(), other.kind()) {
-            (TyKind::Adt(adt, ..), TyKind::Adt(adt2, ..)) => adt.def_id() == adt2.def_id(),
-            (TyKind::Slice(_), TyKind::Slice(_)) | (TyKind::Array(_, _), TyKind::Array(_, _)) => {
-                true
-            }
-            (TyKind::FnDef(def_id, ..), TyKind::FnDef(def_id2, ..)) => def_id == def_id2,
-            (TyKind::Alias(alias), TyKind::Alias(alias2)) => alias.kind == alias2.kind,
-            (TyKind::Foreign(ty_id, ..), TyKind::Foreign(ty_id2, ..)) => ty_id == ty_id2,
-            (TyKind::Closure(id1, _), TyKind::Closure(id2, _)) => id1 == id2,
-            (TyKind::Ref(.., mutability), TyKind::Ref(.., mutability2))
-            | (TyKind::RawPtr(.., mutability), TyKind::RawPtr(.., mutability2)) => {
-                mutability == mutability2
-            }
-            (TyKind::FnPtr(sig, hdr), TyKind::FnPtr(sig2, hdr2)) => sig == sig2 && hdr == hdr2,
-            (TyKind::Tuple(tys), TyKind::Tuple(tys2)) => tys.len() == tys2.len(),
-            (TyKind::Str, TyKind::Str)
-            | (TyKind::Never, TyKind::Never)
-            | (TyKind::Char, TyKind::Char)
-            | (TyKind::Bool, TyKind::Bool) => true,
-            (TyKind::Int(int), TyKind::Int(int2)) => int == int2,
-            (TyKind::Float(float), TyKind::Float(float2)) => float == float2,
-            _ => false,
-        }
-    }
 }
 
 pub fn references_non_lt_error<'db, T: TypeVisitableExt<DbInterner<'db>>>(t: &T) -> bool {
@@ -1114,12 +1092,15 @@ impl<'db> rustc_type_ir::inherent::Ty<DbInterner<'db>> for Ty<'db> {
         interner.default_types().types.usize
     }
 
-    fn new_infer(interner: DbInterner<'db>, var: rustc_type_ir::InferTy) -> Self {
-        Ty::new(interner, TyKind::Infer(var))
+    fn new_infer(interner: DbInterner<'db>, var: InferTy) -> Self {
+        Ty::new_infer(interner, var)
     }
 
-    fn new_var(interner: DbInterner<'db>, var: rustc_type_ir::TyVid) -> Self {
-        Ty::new(interner, TyKind::Infer(rustc_type_ir::InferTy::TyVar(var)))
+    fn new_var(interner: DbInterner<'db>, var: TyVid) -> Self {
+        let Some(ty) = interner.preinterned_ty_var(var) else {
+            return Ty::new(interner, TyKind::Infer(InferTy::TyVar(var)));
+        };
+        ty
     }
 
     fn new_param(interner: DbInterner<'db>, param: ParamTy) -> Self {
@@ -1145,18 +1126,26 @@ impl<'db> rustc_type_ir::inherent::Ty<DbInterner<'db>> for Ty<'db> {
     }
 
     fn new_canonical_bound(interner: DbInterner<'db>, var: BoundVar) -> Self {
-        Ty::new(
-            interner,
-            TyKind::Bound(BoundVarIndexKind::Canonical, BoundTy { var, kind: BoundTyKind::Anon }),
-        )
+        let Some(ty) = interner.preinterned_canonical_bound_ty(var) else {
+            return Ty::new(
+                interner,
+                TyKind::Bound(
+                    BoundVarIndexKind::Canonical,
+                    BoundTy { var, kind: BoundTyKind::Anon },
+                ),
+            );
+        };
+        ty
     }
 
     fn new_alias(interner: DbInterner<'db>, alias_ty: AliasTy<'db>) -> Self {
         Ty::new(interner, TyKind::Alias(alias_ty))
     }
 
-    fn new_error(interner: DbInterner<'db>, guar: ErrorGuaranteed) -> Self {
-        Ty::new(interner, TyKind::Error(guar))
+    // NOTE: don't remove the `guar` param, as it will most likely be present in the `Ty::new_error`
+    // method when `Ty` gets upstreamed
+    fn new_error(interner: DbInterner<'db>, _guar: ErrorGuaranteed) -> Self {
+        interner.default_types().types.error
     }
 
     fn new_adt(
@@ -1224,15 +1213,11 @@ impl<'db> rustc_type_ir::inherent::Ty<DbInterner<'db>> for Ty<'db> {
         // cycle detection in fulfillment will not kick in, which leads
         // to unnecessary overflows in async code. See the issue:
         // <https://github.com/rust-lang/rust/issues/145151>.
-        let coroutine_args = interner.mk_args_from_iter(coroutine_args.iter().map(|arg| {
-            match arg.kind() {
+        let coroutine_args =
+            interner.mk_args_from_iter(coroutine_args.iter().map(|arg| match arg.kind() {
                 GenericArgKind::Type(_) | GenericArgKind::Const(_) => arg,
-                GenericArgKind::Lifetime(_) => {
-                    crate::next_solver::Region::new(interner, rustc_type_ir::RegionKind::ReErased)
-                        .into()
-                }
-            }
-        }));
+                GenericArgKind::Lifetime(_) => Region::new_erased(interner).into(),
+            }));
         Ty::new_coroutine_witness(interner, def_id, coroutine_args)
     }
 

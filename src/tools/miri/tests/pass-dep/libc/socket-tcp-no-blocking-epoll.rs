@@ -3,8 +3,10 @@
 //@run-native
 
 #![feature(io_error_inprogress)]
+#![feature(is_ok_err_or)]
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
 
 use std::io::ErrorKind;
@@ -59,7 +61,7 @@ fn test_connect_nonblock() {
 
     let result = net::connect_ipv4(client_sockfd, addr);
     // This might succeed immediately or return EINPROGRESS.
-    assert!(result.is_ok() || result.is_err_and(|e| e.kind() == ErrorKind::InProgress));
+    assert!(result.is_ok_or(|e| e.kind() == ErrorKind::InProgress));
 
     // Add client socket with WRITABLE interest to epoll.
     epoll_ctl_add(epfd, client_sockfd, EPOLLOUT | EPOLLET | EPOLLERR).unwrap();
@@ -774,7 +776,7 @@ fn test_writable_after_write_shutdown_with_full_buffer() {
     // A write should not block and return an error.
     let result =
         unsafe { errno_result(libc::write(client_sockfd, buffer.as_ptr().cast(), buffer.len())) };
-    assert_eq!(result.unwrap_err().kind(), ErrorKind::BrokenPipe);
+    assert_os_err!(result.unwrap_err(), libc::EPIPE);
 }
 
 /// Test that a socket reports the EPOLLHUP and EPOLLOUT readiness

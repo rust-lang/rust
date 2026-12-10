@@ -42,7 +42,7 @@ declare_lint! {
     /// non-letters (such as `X86_64`).
     pub NON_CAMEL_CASE_TYPES,
     Warn,
-    "types, variants, traits and type parameters should have camel case names"
+    "types, variants, traits and type parameters should have camel case names",
 }
 
 declare_lint_pass!(NonCamelCaseTypes => [NON_CAMEL_CASE_TYPES]);
@@ -203,7 +203,9 @@ impl EarlyLintPass for NonCamelCaseTypes {
     }
 
     fn check_generic_param(&mut self, cx: &EarlyContext<'_>, param: &ast::GenericParam) {
-        if let ast::GenericParamKind::Type { .. } = param.kind {
+        if let ast::GenericParamKind::Type { .. } = param.kind
+            && !cx.in_external_macro_item
+        {
             self.check_case(cx, "type parameter", &param.ident);
         }
     }
@@ -228,7 +230,7 @@ declare_lint! {
     /// single underscore, such as `my_value`.
     pub NON_SNAKE_CASE,
     Warn,
-    "variables, methods, functions, lifetime parameters and modules should have snake case names"
+    "variables, methods, functions, lifetime parameters and modules should have snake case names",
 }
 
 declare_lint_pass!(NonSnakeCase => [NON_SNAKE_CASE]);
@@ -482,7 +484,7 @@ declare_lint! {
     /// letters such as `MAX_POINTS`.
     pub NON_UPPER_CASE_GLOBALS,
     Warn,
-    "static constants should have uppercase identifiers"
+    "static constants should have uppercase identifiers",
 }
 
 declare_lint_pass!(NonUpperCaseGlobals => [NON_UPPER_CASE_GLOBALS]);
@@ -648,6 +650,11 @@ impl<'tcx> LateLintPass<'tcx> for NonUpperCaseGlobals {
 
     fn check_generic_param(&mut self, cx: &LateContext<'_>, param: &hir::GenericParam<'_>) {
         if let GenericParamKind::Const { .. } = param.kind {
+            // Derived impls reuse the spans of the derive input, so the external macro check on
+            // the lint span alone does not catch them.
+            if cx.tcx.def_span(param.hir_id.owner).in_external_macro(cx.sess().source_map()) {
+                return;
+            }
             NonUpperCaseGlobals::check_upper_case(
                 cx,
                 "const parameter",

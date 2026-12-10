@@ -1,0 +1,30 @@
+warning: function `type_id_of_val` is never used
+  --> $DIR/const-evalfn_ptr.rs:7:10
+   |
+LL | const fn type_id_of_val<T: 'static>(_: &T) -> TypeId {
+   |          ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `A` is never constructed
+  --> $DIR/const-evalfn_ptr.rs:12:8
+   |
+LL | struct A;
+   |        ^
+
+warning: associated function `a` is never used
+  --> $DIR/const-evalfn_ptr.rs:15:8
+   |
+LL | impl A {
+   | ------ associated function in this implementation
+LL |     fn a<'a, 'b>(_: &'a str, _: &'b str) -> &'a str {
+   |        ^
+
+warning: function `c` is never used
+  --> $DIR/const-evalfn_ptr.rs:21:4
+   |
+LL | fn c<'a, 'b>() {
+   |    ^
+
+warning: 4 warnings emitted
+

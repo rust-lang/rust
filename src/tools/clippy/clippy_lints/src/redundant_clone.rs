@@ -1,6 +1,5 @@
 use clippy_utils::diagnostics::{span_lint_hir, span_lint_hir_and_then};
 use clippy_utils::mir::{LocalUsage, PossibleBorrowerMap, visit_local_usage};
-use clippy_utils::res::MaybeDef as _;
 use clippy_utils::source::SpanExt as _;
 use clippy_utils::ty::{has_drop, is_copy, peel_and_count_ty_refs};
 use clippy_utils::visitors::for_each_expr_without_closures;
@@ -83,7 +82,7 @@ impl<'tcx> LateLintPass<'tcx> for RedundantClone {
         let mut possible_borrower = PossibleBorrowerMap::new(cx, mir);
 
         for (bb, bbdata) in mir.basic_blocks.iter_enumerated() {
-            let terminator = bbdata.terminator();
+            let terminator = &bbdata.terminator;
 
             if terminator.source_info.span.from_expansion() {
                 continue;
@@ -102,7 +101,7 @@ impl<'tcx> LateLintPass<'tcx> for RedundantClone {
 
             let from_borrow = cx.tcx.lang_items().get(LangItem::CloneFn) == Some(fn_def_id)
                 || fn_name == Some(sym::to_owned_method)
-                || (fn_name == Some(sym::to_string_method) && arg_ty.is_lang_item(cx, LangItem::String));
+                || (fn_name == Some(sym::to_string_method) && arg_ty.is_lang_item(cx.tcx, LangItem::String));
 
             let from_deref = !from_borrow && matches!(fn_name, Some(sym::path_to_pathbuf | sym::os_str_to_os_string));
 
@@ -144,7 +143,7 @@ impl<'tcx> LateLintPass<'tcx> for RedundantClone {
                 if ps.len() != 1 {
                     continue;
                 }
-                let pred_terminator = mir[ps[0]].terminator();
+                let pred_terminator = &mir[ps[0]].terminator;
 
                 // receiver of the `deref()` call
                 let (pred_arg, deref_clone_ret) = if let Some((pred_fn_def_id, pred_arg, pred_arg_ty, res)) =
@@ -283,7 +282,7 @@ fn is_call_with_ref_arg<'tcx>(
     } = kind
         && args.len() == 1
         && let mir::Operand::Move(mir::Place { local, .. }) = &args[0].node
-        && let ty::FnDef(def_id, _) = *func.ty(mir, cx.tcx).kind()
+        && let ty::FnDef(def_id, _) = func.ty(mir, cx.tcx).kind()
         && let (inner_ty, 1, _) = peel_and_count_ty_refs(args[0].node.ty(mir, cx.tcx))
         && !is_copy(cx, inner_ty)
     {

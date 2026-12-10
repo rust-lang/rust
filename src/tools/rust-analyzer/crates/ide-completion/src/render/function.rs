@@ -410,8 +410,8 @@ fn params<'db>(
         && let Some(expected) = &ctx.expected.func
         && let Some(completed) = func.ty(ctx.db).as_callable(ctx.db)
         && expected.n_params() == completed.n_params()
-        && ctx.rebase_ty(&expected.return_type()).could_unify_with(ctx.db, ret_type)
-        && !completed.return_type().impls_fnonce(ctx.db)
+        && ctx.rebase_ty(&expected.return_type(ctx.db)).could_unify_with(ctx.db, ret_type)
+        && !completed.return_type(ctx.db).impls_fnonce(ctx.db)
     {
         cov_mark::hit!(no_call_parens_if_ty_with_fn_bounds);
         return None;

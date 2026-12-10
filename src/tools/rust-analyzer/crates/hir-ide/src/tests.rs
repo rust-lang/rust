@@ -49,6 +49,48 @@ use crate::{
     test_db::TestDB,
 };
 
+#[test]
+fn leaf_variables_keep_their_interned_identity() {
+    use rustc_type_ir::{
+        BoundVar, BoundVarIndexKind, InferTy, RegionVid, TyVid,
+        inherent::{Region as _, Ty as _},
+    };
+
+    use crate::next_solver::{
+        BoundRegion, BoundRegionKind, BoundTy, BoundTyKind, DbInterner, Region, RegionKind, TyKind,
+    };
+
+    let db = TestDB::default();
+    let interner = DbInterner::new_no_crate(&db);
+    for index in [0, 127, 128, 255, 256, 1023, 1024] {
+        let ty_vid = TyVid::from_usize(index);
+        let infer = InferTy::TyVar(ty_vid);
+        let ty = Ty::new_without_interner(TyKind::Infer(infer));
+        assert_eq!(Ty::new_var(interner, ty_vid), ty);
+        assert_eq!(Ty::new_infer(interner, infer), ty);
+
+        let region_vid = RegionVid::from_usize(index);
+        let region = Region::new_without_interner(RegionKind::ReVar(region_vid));
+        assert_eq!(Region::new_var(interner, region_vid), region);
+
+        let var = BoundVar::from_usize(index);
+        assert_eq!(
+            Ty::new_canonical_bound(interner, var),
+            Ty::new_without_interner(TyKind::Bound(
+                BoundVarIndexKind::Canonical,
+                BoundTy { var, kind: BoundTyKind::Anon },
+            )),
+        );
+        assert_eq!(
+            Region::new_canonical_bound(interner, var),
+            Region::new_without_interner(RegionKind::ReBound(
+                BoundVarIndexKind::Canonical,
+                BoundRegion { var, kind: BoundRegionKind::Anon },
+            )),
+        );
+    }
+}
+
 // These tests compare the inference results for all expressions in a file
 // against snapshots of the expected results using expect. Use
 // `env UPDATE_EXPECT=1 cargo test -p hir_ty` to update the snapshots.

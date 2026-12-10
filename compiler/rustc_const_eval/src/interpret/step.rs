@@ -64,7 +64,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
 
         M::before_terminator(self)?;
 
-        let terminator = basic_block.terminator();
+        let terminator = &basic_block.terminator;
         self.eval_terminator(terminator)?;
         if !self.stack().is_empty() {
             if let Either::Left(loc) = self.frame().loc {
@@ -107,6 +107,11 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             // Mark locals as dead
             StorageDead(local) => {
                 self.storage_dead(*local)?;
+            }
+
+            // Allocate storage for a local
+            StorageAlloc(local) => {
+                self.storage_alloc(*local)?;
             }
 
             // No dynamic semantics attached to `FakeRead`; MIR
@@ -498,7 +503,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         let extra_args =
             self.tcx.mk_type_list_from_iter(extra_args.iter().map(|arg| arg.layout().ty));
 
-        let (callee, fn_abi, with_caller_location) = match *func.layout.ty.kind() {
+        let (callee, fn_abi, with_caller_location) = match func.layout.ty.kind() {
             ty::FnPtr(..) => {
                 let fn_ptr = self.read_pointer(&func)?;
                 let fn_val = self.get_ptr_fn(fn_ptr)?;

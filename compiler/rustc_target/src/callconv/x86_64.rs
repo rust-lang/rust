@@ -306,12 +306,17 @@ impl X86_64CallConv {
                 if arg.layout.is_aggregate() {
                     let size = arg.layout.size;
                     arg.cast_to(cast_target(cls, size));
-                } else if is_arg || cx.target_spec().is_like_darwin {
+                } else if cx.target_spec().is_like_darwin {
                     arg.extend_integer_width_to(32);
-                }
-                // The x86_64 psABI requires bools to be zero-extended to 8-bits, with high bits unspecified.
-                // zeroext i1 has this behavior in the LLVM X86 backend.
-                if !is_arg && arg.layout.backend_repr.is_bool() {
+                } else if is_arg {
+                    // The x86_64 psABI does not require extension of integer arguments (except
+                    // for bools to 8 bits). However, Clang prior to version 24 assumes extended
+                    // arguments. To be compatible with both old Clang and the psABI, extend at
+                    // the call-site, without assuming extension in the callee.
+                    arg.extend_integer_width_to_without_assuming_extension(32);
+                } else if arg.layout.backend_repr.is_bool() {
+                    // The x86_64 psABI requires bools to be zero-extended to 8 bits, with high
+                    // bits unspecified. zeroext i1 has this behavior in the LLVM X86 backend.
                     arg.extend_integer_width_to(8);
                 }
             }

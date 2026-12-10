@@ -60,7 +60,7 @@ fn do_check_simd_vector_abi<'tcx>(
 ) {
     let codegen_attrs = tcx.codegen_fn_attrs(def_id);
     let have_feature = |feat: Symbol| {
-        let target_feats = tcx.sess.internal_target_features.contains(&feat);
+        let target_feats = tcx.sess.rust_target_features.contains(&feat);
         let fn_feats = codegen_attrs.target_features.iter().any(|x| x.name == feat);
         target_feats || fn_feats
     };
@@ -226,7 +226,7 @@ fn check_call_site_abi<'tcx>(
         // We disable all checks for the llvm-intrinsic ABI to allow linking to arbitrary
         // LLVM intrinsics. The caller is responsible for ensuring the ABI makes sense.
         let typing_env = ty::TypingEnv::fully_monomorphized();
-        match *callee.kind() {
+        match callee.kind() {
             ty::FnDef(def_id, args) => {
                 let instance = ty::Instance::expect_resolve(
                     tcx,
@@ -262,7 +262,7 @@ fn check_call_site_abi<'tcx>(
         typing_env,
         ty::EarlyBinder::bind(tcx, callee),
     );
-    let callee_abi = match *callee.kind() {
+    let callee_abi = match callee.kind() {
         ty::FnPtr(..) => {
             let sig = callee.fn_sig(tcx);
             match tcx.fn_abi_of_fn_ptr(typing_env.as_query_input((sig, ty::List::empty()))) {
@@ -328,7 +328,7 @@ fn check_call_site_abi<'tcx>(
 fn check_callees_abi<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>, body: &mir::Body<'tcx>) {
     // Check all function call terminators.
     for (bb, _data) in traversal::mono_reachable(body, tcx, instance) {
-        let terminator = body.basic_blocks[bb].terminator();
+        let terminator = &body.basic_blocks[bb].terminator;
         match terminator.kind {
             mir::TerminatorKind::Call { ref func, ref fn_span, .. }
             | mir::TerminatorKind::TailCall { ref func, ref fn_span, .. } => {

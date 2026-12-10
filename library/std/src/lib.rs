@@ -389,6 +389,7 @@
 #![feature(uint_carryless_mul)]
 #![feature(unsafe_pinned)]
 #![feature(used_with_arg)]
+#![feature(widening_mul)]
 #![feature(write_all_vectored)]
 // tidy-alphabetical-end
 //
@@ -764,6 +765,8 @@ pub use core::gca;
 pub use core::matches;
 #[stable(feature = "core_primitive", since = "1.43.0")]
 pub use core::primitive;
+#[unstable(feature = "temporary_rescoping", issue = "167166")]
+pub use core::temporary_rescoping;
 #[stable(feature = "todo_macro", since = "1.40.0")]
 pub use core::todo;
 // Re-export built-in macros defined through core.

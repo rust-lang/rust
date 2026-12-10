@@ -14,6 +14,12 @@ sve-unstable: &sve-unstable
 msvc-disabled: &msvc-disabled
   FnCall: [all, [test, {FnCall: [not, ['target_env = "msvc"']]}]]
 
+# LLVM fails to emit Windows ARM64 SEH unwind info for these unoptimized
+# BF16 quadword memory wrappers. MSVC dumpbin also cannot decode the BF16
+# instruction encodings in the arithmetic and permutation entries below.
+non-msvc: &non-msvc
+  FnCall: [cfg, [{FnCall: [not, ['target_env = "msvc"']]}]]
+
 intrinsics:
   - name: svbext[{_n}_{type}]
     attr: [*sve-unstable]
@@ -623,7 +629,7 @@ intrinsics:
         must be met for at least the base pointers, `op1` and `op2`."
     arguments: ["op1: *{type}", "op2: *{type}"]
     return_type: "svbool_t"
-    types: [f32, f64, i8, i16, i32, i64, u8, u16, u32, u64]
+    types: [f32, f64, i8, i16, i32, i64, u8, u16, u32, u64, bf16]
     assert_instr: [whilerw]
     compose:
       - FnCall:
@@ -667,7 +673,7 @@ intrinsics:
         must be met for at least the base pointers, `op1` and `op2`."
     arguments: ["op1: *{type}", "op2: *{type}"]
     return_type: "svbool_t"
-    types: [f32, f64, i8, i16, i32, i64, u8, u16, u32, u64]
+    types: [f32, f64, i8, i16, i32, i64, u8, u16, u32, u64, bf16]
     assert_instr: [whilewr]
     compose:
       - FnCall:
@@ -682,6 +688,7 @@ intrinsics:
     arguments: ["data: {sve_type_x2[0]}", "indices: {sve_type[1]}"]
     return_type: "{sve_type[0]}"
     types:
+      - [bf16, u16]
       - [f32, u32]
       - [f64, u64]
       - [i8, u8]
@@ -715,6 +722,7 @@ intrinsics:
       - "indices: {sve_type[1]}"
     return_type: "{sve_type[0]}"
     types:
+      - [bf16, u16]
       - [f32, u32]
       - [f64, u64]
       - [i8, u8]
@@ -3204,3 +3212,720 @@ intrinsics:
     assert_instr: [sm4ekey]
     compose:
       - LLVMLink: { name: "sm4ekey" }
+
+## BF16
+  - name: svbfmlslb[_{type[1]}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: BFloat16 multiply-subtract long from single-precision (bottom)
+    arguments: ["zda: {sve_type[1]}", "zn: {sve_type[0]}", "zm: {sve_type[0]}"]
+    return_type: "{sve_type[1]}"
+    types:
+      - [bf16, f32]
+    assert_instr: [bfmlslb]
+    compose:
+      - LLVMLink:
+          name: llvm.aarch64.sve.bfmlslb
+
+  - name: svbfmlslb_lane[_{type[1]}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: BFloat16 multiply-subtract long from single-precision (bottom, indexed)
+    static_defs: ["const IMM_IDX: i32"]
+    constraints: [{ variable: IMM_IDX, range: [0, 7] }]
+    arguments: ["zda: {sve_type[1]}", "zn: {sve_type[0]}", "zm: {sve_type[0]}"]
+    return_type: "{sve_type[1]}"
+    types:
+      - [bf16, f32, u64]
+    assert_instr: [[bfmlslb, "IMM_IDX = 0"]]
+    compose:
+      - LLVMLink:
+          name: 'bfmlslb.lane'
+          arguments: ["zda: {sve_type[1]}", "zn: {sve_type[0]}", "zm: {sve_type[0]}", "imm_idx: i32"]
+      - FnCall: ['{llvm_link}', [$zda, $zn, $zm, $IMM_IDX]]
+
+  - name: svbfmlslt[_{type[1]}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: BFloat16 multiply-subtract long from single-precision (top)
+    arguments: ["zda: {sve_type[1]}", "zn: {sve_type[0]}", "zm: {sve_type[0]}"]
+    return_type: "{sve_type[1]}"
+    types:
+      - [bf16, f32]
+    assert_instr: [bfmlslt]
+    compose:
+      - LLVMLink:
+          name: llvm.aarch64.sve.bfmlslt
+
+  - name: svbfmlslt_lane[_{type[1]}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: BFloat16 multiply-subtract long from single-precision (top, indexed)
+    static_defs: ["const IMM_IDX: i32"]
+    constraints: [{ variable: IMM_IDX, range: [0, 7] }]
+    arguments: ["zda: {sve_type[1]}", "zn: {sve_type[0]}", "zm: {sve_type[0]}"]
+    return_type: "{sve_type[1]}"
+    types:
+      - [bf16, f32, u64]
+    assert_instr: [[bfmlslt, "IMM_IDX = 0"]]
+    compose:
+      - LLVMLink:
+          name: "bfmlslt.lane"
+          arguments: ["zda: {sve_type[1]}", "zn: {sve_type[0]}", "zm: {sve_type[0]}", "imm_idx: i32"]
+      - FnCall: ['_svbfmlslt_lane_{type[1]}', [$zda, $zn, $zm, $IMM_IDX]]
+
+  # Requires SVE2.2 which is not currently avalible on a per-function basis in Rust
+  # - name: svcompact[_{type}]
+  #   doc: Copy Active vector elements to lower-numbered elements
+  #   arguments: ["pg: {predicate}", "zn: {sve_type}"]
+  #   return_type: "{sve_type}"
+  #   types: [bf16]
+  #   assert_instr: [compact]
+  #   compose:
+  #     - LLVMLink:
+  #         name: "compact.nxv8bf16"
+  #         arguments: ["pg: svbool8_t", "zn: {sve_type}"]
+  #         return_type: "{sve_type}"
+  #     - FnCall: ['{llvm_link}', ['pg.sve_into()', zn]]
+
+  # svcvtnt_bf16_f32_z and svexpand_bf16 require SVE2.2 or SME2.2.
+  # Add them when Rust supports the required per-function target features.
+
+  - name: svdup_laneq[_{type[0]}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: Broadcast indexed element within each quadword vector segment (unpredicated)
+    static_defs: ["const IMM_IDX: i32"]
+    constraints: [{ variable: IMM_IDX, range: [0, 7] }]
+    arguments: ["zn: {sve_type[0]}"]
+    return_type: "svbfloat16_t"
+    types:
+      - [bf16, u64]
+    assert_instr: [[dupq, "IMM_IDX = 0"]]
+    compose:
+      - LLVMLink:
+          name: "dup.laneq.{sve_type[0]}"
+          arguments: ["zn: {sve_type[0]}", "imm_idx: i32"]
+      - FnCall: ["{llvm_link}", [$zn, $IMM_IDX]]
+
+  - name: svextq[_{type[0]}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: Extract vector segment from each pair of quadword vector segments
+    static_defs: ["const IMM: i32"]
+    constraints: [{ variable: IMM, range: [0, 7] }]
+    arguments: ["zdn: {sve_type[0]}", "zm: {sve_type[0]}"]
+    return_type: "svbfloat16_t"
+    types:
+      - [bf16, i32]
+    assert_instr: [[extq, "IMM = 0"]]
+    compose:
+      - LLVMLink:
+          name: "extq.{sve_type[0]}"
+          arguments: ["zdn: {sve_type[0]}", "zm: {sve_type[0]}", "imm: i32"]
+      - FnCall: ["{llvm_link}", [$zdn, $zm, $IMM]]
+
+  - name: svld1q_gather_u64base_offset[_{type[0]}]
+    test: { load: 0 }
+    target_features: [sve, sve2p1]
+    doc: Gather load quadwords
+    arguments: ["pg: svbool_t", "zn: {sve_type[1]}", "offset: {type[2]}"]
+    return_type: "{sve_type[0]}"
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    types:
+      - [bf16, u64, i64]
+    assert_instr: [ld1q]
+    compose:
+      - LLVMLink:
+          name: "ld1q.gather.scalar.offset.nxv8bf16.nxv2i64"
+          arguments: ["pg: svbool1_t", "zn: {sve_type[1]}", "offset: {type[2]}"]
+      - FnCall: ['_svld1q_gather_u64base_offset_{type[0]}', ['pg.sve_into()', $zn, $offset]]
+
+  - name: svld1q_gather_u64base_index[_{type[0]}]
+    attr: [*non-msvc]
+    test: { load: 0 }
+    target_features: [sve, sve2p1]
+    doc: Gather load quadwords
+    arguments: ["pg: {predicate[0]}", "zn: {sve_type[1]}", "index: {type[2]}"]
+    return_type: "{sve_type[0]}"
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    types:
+      - [bf16, u64, i64]
+    assert_instr: [ld1q]
+    compose:
+      - Let: [idx, '{type[2]}', 'index.wrapping_shl(1)']
+      - FnCall: ['svld1q_gather_u64base_offset_{type[0]}', [pg, zn, idx]]
+
+  - name: svld1q_gather_u64base[_{type[0]}]
+    attr: [*non-msvc]
+    test: { load: 0 }
+    target_features: [sve, sve2p1]
+    doc: Gather load quadwords
+    arguments: ["pg: svbool_t", "zn: {sve_type[1]}"]
+    return_type: "{sve_type[0]}"
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    types:
+      - [bf16, u64]
+    assert_instr: [ld1q]
+    compose:
+      - FnCall: ['svld1q_gather_u64base_index_bf16', [pg, zn, 0]]
+
+  - name: svld1q_gather_u64index[_{type[0]}]
+    test: { load: 0 }
+    target_features: [sve, sve2p1]
+    doc: Gather load quadwords
+    arguments: ["pg: {predicate[0]}", "base: *const {type[0]}", "index: {sve_type[1]}"]
+    return_type: "svbfloat16_t"
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    types:
+      - [bf16, u64]
+    assert_instr: [ld1q]
+    compose:
+      - LLVMLink:
+          name: "ld1q.gather.index.nxv8bf16.p0"
+          arguments: ["pg: svbool1_t", "base: *const {type[0]}", "index: {sve_type[1]}"]
+      - FnCall: ['{llvm_link}', ['pg.sve_into()', $base, $index]]
+
+  - name: svld1q_gather_u64offset[_{type[0]}]
+    test: { load: 0 }
+    target_features: [sve, sve2p1]
+    doc: Gather load quadwords
+    arguments: ["pg: {predicate[0]}", "base: *const {type[0]}", "offset: {sve_type[1]}"]
+    return_type: "svbfloat16_t"
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    types:
+      - [bf16, u64]
+    assert_instr: [ld1q]
+    compose:
+      - LLVMLink: 
+          name: "ld1q.gather.vector.offset.nxv8bf16.p0"
+          arguments: ["pg: svbool1_t", "base: *const {type[0]}", "index: {sve_type[1]}"]
+      - FnCall: ['{llvm_link}', ['pg.sve_into()', $base, $offset]]
+
+  - name: svld2q[_{type}]
+    test: { load: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous load two-quadword structures to two vectors (immediate index)
+    arguments: ["pg: {predicate}", "base: *const {type}"]
+    return_type: "svbfloat16x2_t"
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    types: [bf16]
+    assert_instr: [ld2q]
+    compose:
+      - LLVMLink:
+          name: "ld2q.sret.nxv8bf16.p0"
+          arguments: ["pg: svbool8_t", "base: *const {type}"]
+      - FnCall: ['_svld2q_{type}', ['pg.sve_into()', base]]
+
+  - name: svld2q_vnum[_{type[0]}]
+    attr: [*non-msvc]
+    test: { load: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous load two-quadword structures to two vectors (immediate index)
+    arguments: ["pg: svbool_t", "base: *const {type[0]}", "vnum: {type[1]}"]
+    return_type: "svbfloat16x2_t"
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    types:
+      - [bf16, i64]
+    assert_instr: [ld2q]
+    compose:
+      - Let: [offset, MethodCall: [vnum, wrapping_mul, [CastAs: [FnCall: [svcntb, []], i64]]]]
+      - Let: [ptr, 'base.cast::<u8>().wrapping_offset(offset as isize)']
+      - FnCall: [svld2q_bf16, [pg, 'ptr.cast::<bfloat16_t>()']]
+
+  - name: svld3q[_{type}]
+    test: { load: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous load three-quadword structures to three vectors (immediate index)
+    arguments: ["pg: {predicate}", "base: *const {type}"]
+    return_type: "svbfloat16x3_t"
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    types: [bf16]
+    assert_instr: [ld3q]
+    compose:
+      - LLVMLink:
+          name: "ld3q.sret.nxv8bf16.p0"
+          arguments: ["pg: svbool8_t", "base: *const {type}"]
+      - FnCall: ["_svld3q_{type}", ['pg.sve_into()', base]]
+
+  - name: svld3q_vnum[_{type[0]}]
+    attr: [*non-msvc]
+    test: { load: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous load three-quadword structures to three vectors (immediate index)
+    arguments: ["pg: {predicate[0]}", "base: *const {type[0]}", "vnum: {type[1]}"]
+    return_type: "svbfloat16x3_t"
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    types:
+      - [bf16, i64]
+    assert_instr: [ld3q]
+    compose:
+      - Let: [offset, MethodCall: [vnum, wrapping_mul, [CastAs: [FnCall: [svcntb, []], i64]]]]
+      - Let: [ptr, 'base.cast::<u8>().wrapping_offset(offset as isize)']
+      - FnCall: [svld3q_bf16, [pg, 'ptr.cast::<bfloat16_t>()']]
+
+  - name: svld4q[_{type}]
+    test: { load: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous load four-quadword structures to four vectors (immediate index)
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate}", "base: *const {type}"]
+    return_type: "svbfloat16x4_t"
+    types: [bf16]
+    assert_instr: [ld4q]
+    compose:
+      - LLVMLink:
+          name: "ld4q.sret.nxv8bf16.p0"
+          arguments: ["pg: svbool8_t", "base: *const {type}"]
+      - FnCall: ["_svld4q_{type}", ['pg.sve_into()', base]]
+
+  - name: svld4q_vnum[_{type[0]}]
+    attr: [*non-msvc]
+    test: { load: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous load four-quadword structures to four vectors (immediate index)
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate[0]}", "base: *const {type[0]}", "vnum: {type[1]}"]
+    return_type: "svbfloat16x4_t"
+    types:
+      - [bf16, i64]
+    assert_instr: [rdvl]
+    compose:
+      - Let: [offset, MethodCall: [vnum, wrapping_mul, [CastAs: [FnCall: [svcntb, []], i64]]]]
+      - Let: [ptr, 'base.cast::<u8>().wrapping_offset(offset as isize)']
+      - FnCall: [svld4q_bf16, [pg, 'ptr.cast::<bfloat16_t>()']]
+
+  - name: svluti2_lane[_{type[0]}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2, lut]
+    doc: Lookup table read with 2-bit indices (8-bit and 16-bit)
+    static_defs: ["const IMM_IDX: i32"]
+    constraints: [{ variable: IMM_IDX, range: [0, 7] }]
+    arguments: ["table: {sve_type[0]}", "indices: {sve_type[1]}"]
+    return_type: "svbfloat16_t"
+    types:
+      - [bf16, u8]
+    assert_instr: [[luti2, "IMM_IDX = 0"]]
+    compose:
+      - LLVMLink:
+          name: "luti2.lane.nxv8bf16"
+          arguments: ["table: {sve_type[0]}", "indices: {sve_type[1]}", "imm_idx: i32"]
+      - FnCall: ["_svluti2_lane_{type[0]}", [$table, $indices, $IMM_IDX]]
+
+  - name: svluti4_lane[_{type[0]}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2, lut]
+    doc: Lookup table read with 4-bit indices (8-bit and 16-bit)
+    static_defs: ["const IMM_IDX: i32"]
+    constraints: [{ variable: IMM_IDX, range: [0, 3] }]
+    arguments: ["table: {sve_type[0]}", "indices: {sve_type[1]}"]
+    return_type: "svbfloat16_t"
+    types:
+      - [bf16, u8]
+    assert_instr: [[luti4, "IMM_IDX = 0"]]
+    compose:
+      - LLVMLink:
+          name: "luti4.lane.nxv8bf16"
+          arguments: ["table: {sve_type[0]}", "indices: {sve_type[1]}", "imm_idx: i32"]
+      - FnCall: ["_svluti4_lane_{type[0]}", [$table, $indices, $IMM_IDX]]
+
+  - name: svluti4_lane[_{type[0]}]_x2
+    attr: [*non-msvc]
+    target_features: [sve, sve2, lut]
+    doc: Lookup table read with 4-bit indices (8-bit and 16-bit)
+    static_defs: ["const IMM_IDX: i32"]
+    constraints: [{ variable: IMM_IDX, range: [0, 3] }]
+    arguments: ["table: svbfloat16x2_t", "indices: {sve_type[1]}"]
+    return_type: "svbfloat16_t"
+    types:
+      - [bf16, u8]
+    assert_instr: [[luti4, "IMM_IDX = 0"]]
+    compose:
+      - LLVMLink: 
+          name: "luti4.lane.x2.nxv8bf16"
+          arguments: ["table0: {sve_type[0]}", "table1: {sve_type[0]}", "indices: {sve_type[1]}", "imm_idx: i32"]
+      - FnCall:
+          - "{llvm_link}"
+          - - FnCall: ["svget2_{type[0]}", [$table], [0]]
+            - FnCall: ["svget2_{type[0]}", [$table], [1]]
+            - $indices
+            - $IMM_IDX
+
+  - name: svrevd[{_n}_{type}]_m
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: Reverse 64-bit doublewords in elements (predicated)
+    arguments: ["zd: {sve_type}", "pg: {predicate}", "zn: {sve_type}"]
+    return_type: "svbfloat16_t"
+    types: [bf16]
+    assert_instr: [revd]
+    compose:
+      - LLVMLink:
+          name: "revd.{sve_type}"
+          arguments: ["zd: {sve_type}", "pg: svbool8_t", "zn: {sve_type}"]
+      - FnCall: ['_svrevd_{type}_m', [zd, 'pg.sve_into()', zn]]
+
+  - name: svrevd[{_n}_{type}]_x
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: Reverse 64-bit doublewords in elements (predicated)
+    arguments: ["pg: {predicate}", "zn: {sve_type}"]
+    return_type: "svbfloat16_t"
+    types: [bf16]
+    assert_instr: [revd]
+    compose:
+      - FnCall: ['svrevd_{type}_m', [FnCall: [svundef_bf16, [], [], true], pg, zn]]
+
+  - name: svrevd[{_n}_{type}]_z
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: Reverse 64-bit doublewords in elements (predicated)
+    arguments: ["pg: {predicate}", "zn: {sve_type}"]
+    return_type: "svbfloat16_t"
+    types: [bf16]
+    assert_instr: [revd]
+    compose:
+      - FnCall: ['svrevd_{type}_m', [FnCall: [svdup_n_bf16, ['bfloat16_t::from_bits(0)']], pg, zn]]
+
+  - name: svst1q_scatter_bf16
+    visibility: private
+    target_features: [sve, sve2p1]
+    doc: Scatter store quadwords
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate[0]}", "zn: {sve_type[1]}", "data: {sve_type[0]}", 'idx: i64']
+    types:
+      - [bf16, u64]
+    assert_instr: [st1q]
+    compose:
+      - LLVMLink:
+          name: "st1q.scatter.scalar.offset.nxv8bf16.nxv2i64"
+          arguments: ["data: {sve_type[0]}", "pg: svbool1_t", "zn: {sve_type[1]}", 'idx: i64']
+      - FnCall: ['_svst1q_scatter_bf16', [$data, 'pg.sve_into()', $zn, $idx]]
+
+  - name: svst1q_scatter_u64base[_{type[0]}]
+    test: { store: 0 }
+    target_features: [sve, sve2p1]
+    doc: Scatter store quadwords
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate[0]}", "zn: {sve_type[1]}", "data: {sve_type[0]}"]
+    types:
+      - [bf16, u64]
+    assert_instr: [st1q]
+    compose:
+      - FnCall: ['svst1q_scatter_bf16', [pg, zn, data, 0]]
+
+  - name: svst1q_scatter[_u64base]_index[_{type[0]}]
+    attr: [*non-msvc]
+    test: { store: 0 }
+    target_features: [sve, sve2p1]
+    doc: Scatter store quadwords
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate[0]}", "zn: {sve_type[1]}", "index: {type[2]}", "data: {sve_type[0]}"]
+    types:
+      - [bf16, u64, i64]
+    assert_instr: [st1q]
+    compose:
+      - Let: [idx, '{type[2]}', 'index.wrapping_shl(1)']
+      - FnCall: ['svst1q_scatter_bf16', [pg, zn, data, idx]]
+
+  - name: svst1q_scatter[_u64base]_offset[_{type[0]}]
+    test: { store: 0 }
+    target_features: [sve, sve2p1]
+    doc: Scatter store quadwords
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate[0]}", "zn: {sve_type[1]}", "offset: {type[2]}", "data: {sve_type[0]}"]
+    types:
+      - [bf16, u64, i64]
+    assert_instr: [st1q]
+    compose:
+      - FnCall: [svst1q_scatter_bf16, [pg, zn, data, offset]]
+
+  - name: svst1q_scatter_{type[1]}index[_{type[0]}]
+    test: { store: 0 }
+    target_features: [sve, sve2p1]
+    doc: Scatter store quadwords
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate[0]}", "base: *mut {type[0]}", "index: {sve_type[1]}", "data: {sve_type[0]}"]
+    types:
+      - [bf16, i64]
+      - [bf16, u64]
+    assert_instr: [st1q]
+    compose:
+      - LLVMLink:
+          name: "st1q.scatter.index.nxv8bf16.p0"
+          arguments: ["data: {sve_type[0]}", "pg: svbool1_t", "base: *mut {type[0]}", "index: {sve_type[1]}"]
+      - FnCall: ['_svst1q_scatter_{type[1]}index_{type[0]}', [$data, 'pg.sve_into()', $base, $index]]
+
+  - name: svst1q_scatter_{type[1]}offset[_{type[0]}]
+    test: { store: 0 }
+    target_features: [sve, sve2p1]
+    doc: Scatter store quadwords
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate[0]}", "base: *mut {type[0]}", "offset: {sve_type[1]}", "data: {sve_type[0]}"]
+    types:
+      - [bf16, i64]
+      - [bf16, u64]
+    assert_instr: [st1q]
+    compose:
+      - LLVMLink:
+          name: "st1q.scatter.vector.offset.nxv8bf16.p0"
+          arguments: ["data: {sve_type[0]}", "pg: svbool1_t", "base: *mut {type[0]}", "offset: {sve_type[1]}"]
+      - FnCall: ["_svst1q_scatter_{type[1]}offset_{type[0]}", [$data, 'pg.sve_into()', $base, $offset]]
+
+  - name: svst2q[_{type[0]}]
+    test: { store: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous store two-quadword structures from two vectors (immediate index)
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate[0]}", "base: *const {type[0]}", "zt: svbfloat16x2_t"]
+    types:
+      - [bf16, bool]
+    assert_instr: [st2q]
+    compose:
+      - LLVMLink:
+          name: "st2q.{sve_type[0]}.p0"
+          arguments: ["z1: svbfloat16_t", "z2: svbfloat16_t", "pg: svbool8_t", "base: *const {type[0]}"]
+      - FnCall:
+          - "_svst2q_{type[0]}"
+          - - FnCall: ["svget2_{type[0]}", ["zt"], [0]]
+            - FnCall: ["svget2_{type[0]}", ["zt"], [1]]
+            - 'pg.sve_into()'
+            - $base
+
+  - name: svst2q_vnum[_{type[0]}]
+    attr: [*non-msvc]
+    test: { store: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous store two-quadword structures from two vectors (immediate index)
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate[0]}", "base: *const {type[0]}", "vnum: {type[1]}", "zt: svbfloat16x2_t"]
+    types:
+      - [bf16, i64]
+    assert_instr: [st2q]
+    compose:
+      - Let: [offset, MethodCall: [vnum, wrapping_mul, [CastAs: [FnCall: [svcntb, []], i64]]]]
+      - Let: [ptr, "base.cast::<u8>().wrapping_offset(offset as isize)"]
+      - FnCall: ["svst2q_{type[0]}", [pg, "ptr.cast::<bfloat16_t>()", zt]]
+
+  - name: svst3q[_{type}]
+    test: { store: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous store three-quadword structures from three vectors (immediate index)
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate}", "base: *const {type}", "zt: {sve_type_x3}"]
+    types: [bf16]
+    assert_instr: [st3q]
+    compose:
+      - LLVMLink:
+          name: "st3q.{sve_type}.p0"
+          arguments: ["z0: {sve_type}", "z1: {sve_type}", "z2: {sve_type}", "pg: svbool8_t", "base: *const {type}"]
+      - FnCall:
+          - '_svst3q_{type}'
+          - - FnCall: ["svget3_{type}", ["zt"], [0]]
+            - FnCall: ["svget3_{type}", ["zt"], [1]]
+            - FnCall: ["svget3_{type}", ["zt"], [2]]
+            - 'pg.sve_into()'
+            - $base
+
+  - name: svst3q_vnum[_{type[0]}]
+    attr: [*non-msvc]
+    test: { store: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous store three-quadword structures from three vectors (immediate index)
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate[0]}", "base: *const {type[0]}", "vnum: {type[1]}", "zt: {sve_type_x3[0]}"]
+    types:
+      - [bf16, i64]
+    assert_instr: [st3q]
+    compose:
+      - Let: [offset, MethodCall: [vnum, wrapping_mul, [CastAs: [FnCall: [svcntb, []], i64]]]]
+      - Let: [ptr, "base.cast::<u8>().wrapping_offset(offset as isize)"]
+      - FnCall: ['svst3q_{type[0]}', [pg, "ptr.cast::<bfloat16_t>()", zt]]
+
+  - name: svst4q[_{type}]
+    test: { store: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous store four-quadword structures from four vectors (immediate index)
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate}", "base: *const {type}", "zt: {sve_type_x4}"]
+    types: [bf16]
+    assert_instr: [st4q]
+    compose:
+      - LLVMLink:
+          name: "st4q.{sve_type}.p0"
+          arguments: ["z0: {sve_type}", "z1: {sve_type}", "z2: {sve_type}", "z3: {sve_type}", "pg: svbool8_t", "base: *const {type}"]
+      - FnCall:
+          - '_svst4q_{type}'
+          - - FnCall: ["svget4_{type}", ["zt"], [0]]
+            - FnCall: ["svget4_{type}", ["zt"], [1]]
+            - FnCall: ["svget4_{type}", ["zt"], [2]]
+            - FnCall: ["svget4_{type}", ["zt"], [3]]
+            - 'pg.sve_into()'
+            - $base
+
+  - name: svst4q_vnum[_{type[0]}]
+    attr: [*non-msvc]
+    test: { store: 0 }
+    target_features: [sve, sve2p1]
+    doc: Contiguous store four-quadword structures from four vectors (immediate index)
+    safety:
+      unsafe:
+        - pointer_offset: predicated
+        - dereference: predicated
+    arguments: ["pg: {predicate[0]}", "base: *const {type[0]}", "vnum: {type[1]}","zt: {sve_type_x4[0]}"]
+    types:
+      - [bf16, i64]
+    assert_instr: [st4q]
+    compose:
+      - Let: [offset, MethodCall: [vnum, wrapping_mul, [CastAs: [FnCall: [svcntb, []], i64]]]]
+      - Let: [ptr, "base.cast::<u8>().wrapping_offset(offset as isize)"]
+      - FnCall: ['svst4q_{type[0]}', [pg, "ptr.cast::<bfloat16_t>()", zt]]
+
+  - name: svtblq[_{type[0]}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: Programmable table lookup within each quadword vector segment (zeroing)
+    arguments: ["zn: {sve_type[0]}", "zm: {sve_type[1]}"]
+    return_type: "{sve_type[0]}"
+    types:
+      - [bf16, u16]
+    assert_instr: [tblq]
+    compose:
+      - LLVMLink: { name: "tblq.{sve_type[0]}" }
+
+  - name: svtbxq[_{type[0]}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: Programmable table lookup within each quadword vector segment (merging)
+    arguments: ["fallback: {sve_type[0]}", "zn: {sve_type[0]}", "zm: {sve_type[1]}"]
+    return_type: "{sve_type[0]}"
+    types:
+      - [bf16, u16]
+    assert_instr: [tbxq]
+    compose:
+      - LLVMLink:
+          name: "tbxq.{sve_type[0]}"
+
+  - name: svuzpq1[_{type}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: Concatenate even elements within each pair of quadword vector segments
+    arguments: ["zn: {sve_type}", "zm: {sve_type}"]
+    return_type: "{sve_type}"
+    types: [bf16]
+    assert_instr: [uzpq1]
+    compose:
+      - LLVMLink: { name: "uzpq1.{sve_type}" }
+
+  - name: svuzpq2[_{type}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: Concatenate odd elements within each pair of quadword vector segments
+    arguments: ["zn: {sve_type}", "zm: {sve_type}"]
+    return_type: "{sve_type}"
+    types: [bf16]
+    assert_instr: [uzpq2]
+    compose:
+      - LLVMLink: { name: "uzpq2.{sve_type}" }
+
+  - name: svzipq1[_{type}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: Interleave elements from low halves of each pair of quadword vector segments
+    arguments: ["zn: {sve_type}", "zm: {sve_type}"]
+    return_type: "{sve_type}"
+    types: [bf16]
+    assert_instr: [zipq1]
+    compose:
+      - LLVMLink: { name: "zipq1.{sve_type}" }
+
+  - name: svzipq2[_{type}]
+    attr: [*non-msvc]
+    target_features: [sve, sve2p1]
+    doc: Interleave elements from high halves of each pair of quadword vector segments
+    arguments: ["zn: {sve_type}", "zm: {sve_type}"]
+    return_type: "{sve_type}"
+    types: [bf16]
+    assert_instr: [zipq2]
+    compose:
+      - LLVMLink: { name: "zipq2.{sve_type}" }
+
+  - name: svcvtnt_bf16[_{type[1]}]{_mx}
+    doc: Down convert and narrow (top)
+    arguments: ["even: {sve_type[0]}", "pg: svbool_t", "op: {sve_type[1]}"]
+    return_type: "{sve_type[0]}"
+    zeroing_method: { select: op1 }
+    types:
+      - [bf16, f32]
+    assert_instr: [bfcvtnt]
+    compose:
+      - LLVMLink:
+          name: "fcvtnt.bf16f32.v2"
+          arguments: ["even: {sve_type[0]}", "pg: svbool4_t", "op: {sve_type[1]}"]
+      - FnCall: ["_svcvtnt_bf16_{type[1]}{_mx}", [even, 'pg.sve_into()', op]]

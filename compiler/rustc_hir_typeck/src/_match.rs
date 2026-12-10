@@ -530,18 +530,16 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         expectation: Expectation<'tcx>,
     ) -> Option<LocalDefId> {
         let expected_ty = expectation.to_option(self)?;
-        let (def_id, args) = match *expected_ty.kind() {
+        let (def_id, args) = match expected_ty.kind() {
             // FIXME: Could also check that the RPIT is not defined
             ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id }, args, .. }) => {
                 (def_id.as_local()?, args)
             }
             // FIXME(-Znext-solver=no): Remove this branch once `replace_opaque_types_with_infer` is gone.
             ty::Infer(ty::TyVar(_)) => self
-                .inner
-                .borrow_mut()
-                .opaque_types()
-                .iter_opaque_types()
-                .find(|(_, v)| v.ty == expected_ty)
+                .clone_opaque_types()
+                .into_iter()
+                .find(|(_, v)| self.shallow_resolve(v.ty) == expected_ty)
                 .map(|(k, _)| (k.def_id, k.args))?,
             _ => return None,
         };

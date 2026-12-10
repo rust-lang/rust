@@ -46,7 +46,7 @@ macro_rules! parse_by_kind {
                 ExprKind::Call { ty, fun: _, args: $args, .. } if {
                     match ty.kind() {
                         ty::FnDef(did, _) => {
-                            $self.tcx.is_diagnostic_item(rustc_span::sym::$name, *did)
+                            $self.tcx.is_diagnostic_item(rustc_span::sym::$name, did)
                         }
                         _ => false,
                     }
@@ -67,6 +67,7 @@ macro_rules! parse_by_kind {
     }};
 }
 pub(crate) use parse_by_kind;
+use rustc_data_structures::thin_vec::thin_vec;
 
 impl<'a, 'tcx> ParseCtxt<'a, 'tcx> {
     /// Expressions should only ever be matched on after preparsing them. This removes extra scopes
@@ -308,7 +309,7 @@ impl<'a, 'tcx> ParseCtxt<'a, 'tcx> {
             ExprKind::Block { block } => &self.thir[*block],
         );
 
-        let mut statements = vec![];
+        let mut statements = thin_vec![];
         for stmt_id in &*block.stmts {
             let stmt = self.statement_as_expr(*stmt_id)?;
             let span = self.thir[stmt].span;

@@ -1,7 +1,5 @@
 use std::any::Any;
 use std::collections::BTreeMap;
-use std::convert::BoundedCastFromInt;
-use std::fs::{Dir, File};
 use std::io::{ErrorKind, IsTerminal, Read, Seek, SeekFrom, Write};
 use std::marker::CoercePointee;
 use std::ops::Deref;
@@ -472,7 +470,8 @@ impl FileDescription for NullOutput {
 
 #[derive(Debug)]
 pub struct FileHandle {
-    pub(crate) file: File,
+    pub(crate) file: fs::File,
+    pub(crate) file_type: fs::FileType,
     pub(crate) readable: bool,
     pub(crate) writable: bool,
     pub(crate) append: bool,
@@ -545,7 +544,9 @@ impl FileDescription for FileHandle {
         communicate_allowed: bool,
     ) -> InterpResult<'tcx, Either<io::Result<fs::Metadata>, &'static str>> {
         assert!(communicate_allowed);
-        interp_ok(Either::Left(self.file.metadata()))
+        interp_ok(Either::Left(
+            self.file.metadata().inspect(|m| assert_eq!(m.file_type(), self.file_type)),
+        ))
     }
 
     fn is_tty(&self, communicate_allowed: bool) -> bool {
@@ -556,8 +557,8 @@ impl FileDescription for FileHandle {
     fn short_fd_operations(&self) -> bool {
         // While short accesses on file-backed FDs are very rare (at least for sufficiently small
         // accesses), they can realistically happen when a signal interrupts the syscall.
-        // FIXME: we should return `false` if this is a named pipe...
-        true
+        // Checking `is_file` excludes named pipes and other special files.
+        self.file_type.is_file()
     }
 
     fn as_unix(self: FileDescriptionRef<Self>) -> FileDescriptionRef<dyn UnixFileDescription> {
@@ -567,7 +568,7 @@ impl FileDescription for FileHandle {
 
 #[derive(Debug)]
 pub struct DirHandle {
-    pub(super) dir: Dir,
+    pub(super) dir: fs::Dir,
 }
 
 impl FileDescription for DirHandle {
@@ -729,8 +730,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     ) -> InterpResult<'tcx, Result<u64, IoError>> {
         let ecx = self.eval_context_mut();
 
-        let len = usize::saturating_cast_from(len);
-        let mut bytes = vec![0; len];
+        // Since `len` bytes have already been confirmed to exist at `ptr`, this cannot exceed the
+        // hosts's `usize`.
+        let mut bytes = vec![0; usize::try_from(len).unwrap()];
         let result = read_cb(&mut bytes);
         match result {
             Ok(read_size) => {
@@ -753,7 +755,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     ) -> InterpResult<'tcx, Result<u64, IoError>> {
         let ecx = self.eval_context_ref();
 
-        let len = usize::saturating_cast_from(len);
         let bytes = ecx.read_bytes_ptr_strip_provenance(ptr, Size::from_bytes(len))?;
         let result = write_cb(bytes);
         interp_ok(result.map_err(IoError::HostError).map(|written_size| written_size.to_u64()))
@@ -767,7 +768,7 @@ pub fn open_file_or_dir(
     root: Option<&fs::Dir>,
     path: &std::path::Path,
     opts: &fs::OpenOptions,
-) -> io::Result<Either<fs::File, fs::Dir>> {
+) -> io::Result<(Either<fs::File, fs::Dir>, fs::FileType)> {
     // On Unix, `open`/`openat` works for files and directories.
     // On Windows, that fails with `PermissionDenied`, so we need to open an `fs::Dir` instead.
     // (But that may succeed even on a file! So we still have to check the metadata.)
@@ -784,16 +785,16 @@ pub fn open_file_or_dir(
             // have to use `open_dir`.
             let dir = match root {
                 Some(root) => root.open_dir_with(path, opts),
-                None => Dir::open_with(path, opts),
+                None => fs::Dir::open_with(path, opts),
             };
             match dir {
                 // Convert back to file so it always has the same type.
-                Ok(dir) => Ok(File::from(OwnedHandle::from(dir))),
+                Ok(dir) => Ok(fs::File::from(OwnedHandle::from(dir))),
                 Err(err2) => {
-                    // If this 2nd attempt says "not a directory", preserve the original error. It's
-                    // possible that we lost a race twice if this keeps being changed from directory
-                    // to file and back. However, in that case it was entirely non-existent for a
-                    // little while, so returning an error is still fine.
+                    // It's possible that we lost a race twice if this keeps being changed from
+                    // directory to file and back. However, in that case it was entirely
+                    // non-existent for a little while, so returning an error is still fine.
+                    // If this 2nd attempt says "not a directory", preserve the original error.
                     Err(if err2.kind() == io::ErrorKind::NotADirectory { err } else { err2 })
                 }
             }
@@ -803,21 +804,22 @@ pub fn open_file_or_dir(
     });
     let file = file?;
 
-    let metadata = file.metadata().expect("just-opened file/dir should have metadata");
-    if metadata.is_dir() {
-        assert!(!metadata.is_symlink()); // Rust makes this mutually exclusive with `is_dir`
+    let file_type = file.metadata().expect("just-opened file/dir should have metadata").file_type();
+    #[cfg(not(bootstrap))]
+    assert!(!file_type.is_symlink()); // we either follow symlinks or error, never open them
+    if file_type.is_dir() {
         // Convert to dir.
         cfg_select! {
             unix => {
                 use std::os::fd::OwnedFd;
-                Ok(Either::Right(OwnedFd::from(file).into()))
+                Ok((Either::Right(OwnedFd::from(file).into()), file_type))
             }
             windows => {
                 use std::os::windows::io::OwnedHandle;
-                Ok(Either::Right(OwnedHandle::from(file).into()))
+                Ok((Either::Right(OwnedHandle::from(file).into()), file_type))
             }
         }
     } else {
-        Ok(Either::Left(file))
+        Ok((Either::Left(file), file_type))
     }
 }

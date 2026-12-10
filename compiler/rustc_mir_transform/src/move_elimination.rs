@@ -215,9 +215,10 @@ impl<'tcx> Visitor<'tcx> for UnprojectableLocals {
     }
 
     fn visit_local(&mut self, local: Local, context: PlaceContext, location: Location) {
-        // Storage markers are removed.
-        if let PlaceContext::NonUse(NonUseContext::StorageLive | NonUseContext::StorageDead) =
-            context
+        // Storage markers are removed, and StorageAlloc is rewritten explicitly.
+        if let PlaceContext::NonUse(
+            NonUseContext::StorageLive | NonUseContext::StorageDead | NonUseContext::StorageAlloc,
+        ) = context
         {
             return;
         }
@@ -247,7 +248,7 @@ fn find_rust_call_tuples<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> DenseBit
     let mut rust_call_tuples = DenseBitSet::new_empty(body.local_decls.len());
 
     for block in body.basic_blocks.iter() {
-        let terminator = block.terminator();
+        let terminator = &block.terminator;
         let (func, args) = match &terminator.kind {
             TerminatorKind::Call { func, args, .. }
             | TerminatorKind::TailCall { func, args, .. } => (func, args),
@@ -590,6 +591,14 @@ impl<'tcx> MutVisitor<'tcx> for PlaceUpdater<'_, 'tcx> {
 
     fn visit_statement(&mut self, statement: &mut Statement<'tcx>, location: Location) {
         match statement.kind {
+            // Rewrite StorageAlloc to the base local of the remapped place.
+            StatementKind::StorageAlloc(ref mut local) => {
+                if let Some(place) = self.remapped_locals[*local] {
+                    *local = place.local;
+                }
+                return;
+            }
+
             // Remove storage lifetime markers because they no longer describe
             // the merged locals. The later storage reconstruction pass rebuilds
             // these markers for all locals, which can also shorten the storage
@@ -740,7 +749,7 @@ fn get_or_split_edge<'tcx>(
     if let Some(&split_bb) = split_edges.get(&(pred, succ)) {
         return split_bb;
     }
-    let source_info = body.basic_blocks[pred].terminator().source_info;
+    let source_info = body.basic_blocks[pred].terminator.source_info;
     let split_bb = patcher.new_block(BasicBlockData::new(
         Terminator { source_info, kind: TerminatorKind::goto(succ) },
         body.basic_blocks[succ].is_cleanup,
@@ -861,7 +870,7 @@ fn reconstruct_storage<'tcx>(
                         // we need to split the critical edge before inserting
                         // StorageLive, otherwise the local would end up live on
                         // paths where it is supposed to be dead.
-                        let loc = if body.basic_blocks[pred].terminator().successors().count() > 1 {
+                        let loc = if body.basic_blocks[pred].terminator.successors().count() > 1 {
                             get_or_split_edge(patcher, body, &mut split_edges, pred, block)
                                 .start_location()
                         } else {
@@ -876,7 +885,7 @@ fn reconstruct_storage<'tcx>(
              patcher: &mut MirPatch<'tcx>,
              local: Local,
              block: BasicBlock| {
-                for succ in body.basic_blocks[block].terminator().successors() {
+                for succ in body.basic_blocks[block].terminator.successors() {
                     if !row.contains(SplitPointIndex::new(
                         points.entry_point(succ),
                         SplitPointEffect::Early,
