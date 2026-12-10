@@ -2,7 +2,7 @@ use rustc_index::IndexVec;
 use rustc_type_ir::RegionVid;
 
 use crate::infer::SubregionOrigin;
-use crate::infer::region_constraints::{Constraint, ConstraintKind, RegionConstraintData};
+use crate::infer::region_constraints::{Constraint, ConstraintKind, LegacyRegionConstraintData};
 
 /// Selects either out-edges or in-edges for [`IndexedConstraintEdges::adjacent_edges`].
 #[derive(Clone, Copy, Debug)]
@@ -11,7 +11,7 @@ pub(super) enum EdgeDirection {
     In,
 }
 
-/// Type alias for the pairs stored in [`RegionConstraintData::constraints`],
+/// Type alias for the pairs stored in [`LegacyRegionConstraintData::constraints`],
 /// which we are indexing.
 type ConstraintPair<'data, 'tcx> = (Constraint<'tcx>, &'data SubregionOrigin<'tcx>);
 
@@ -23,7 +23,10 @@ pub(super) struct IndexedConstraintEdges<'data, 'tcx> {
 }
 
 impl<'data, 'tcx> IndexedConstraintEdges<'data, 'tcx> {
-    pub(super) fn build_index(num_vars: usize, data: &'data RegionConstraintData<'tcx>) -> Self {
+    pub(super) fn build_index(
+        num_vars: usize,
+        data: &'data LegacyRegionConstraintData<'tcx>,
+    ) -> Self {
         let mut out_edges = IndexVec::from_fn_n(|_| vec![], num_vars);
         let mut in_edges = IndexVec::from_fn_n(|_| vec![], num_vars);
 
