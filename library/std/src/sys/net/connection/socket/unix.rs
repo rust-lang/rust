@@ -324,8 +324,9 @@ impl Socket {
         buf: &mut [u8],
         flags: c_int,
     ) -> io::Result<(usize, SocketAddr)> {
-        // The `recvfrom` function will fill in the storage with the address,
-        // so we don't need to zero it here.
+        // `recvfrom` reports in `addrlen` how much of the storage it filled in.
+        // `socket_addr_from_c` will read no further than that, so we don't need
+        // to zero it here.
         // reference: https://linux.die.net/man/2/recvfrom
         let mut storage: mem::MaybeUninit<libc::sockaddr_storage> = mem::MaybeUninit::uninit();
         let mut addrlen = size_of_val(&storage) as libc::socklen_t;
