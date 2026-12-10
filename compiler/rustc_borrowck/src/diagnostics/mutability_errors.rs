@@ -1446,6 +1446,8 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                             local_span,
                             format!("this iterator yields `{pointer_sigil}` {pointer_desc}s",),
                         );
+                        // See if the binding being iterated on has a `.clone()` call that clones a
+                        // reference instead of the underlying container. If so, point it out.
                         if let Some(local_def_id) = self.body.source.def_id().as_local()
                             && let Some(body) = self.infcx.tcx.hir_maybe_body_owned_by(local_def_id)
                             && let Some(expr) =
