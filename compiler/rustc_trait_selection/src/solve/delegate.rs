@@ -393,7 +393,7 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
         let region_constraints = self.0.with_region_constraints(|region_constraints| {
             make_query_region_constraints(
                 type_outlives_constraints,
-                region_constraints,
+                region_constraints.unwrap_legacy(),
                 region_assumptions,
                 None,
             )

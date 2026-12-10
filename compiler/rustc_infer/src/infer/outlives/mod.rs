@@ -9,7 +9,7 @@ use rustc_type_ir::CallerBoundsIterator;
 use tracing::instrument;
 
 use self::env::OutlivesEnvironment;
-use super::region_constraints::{LegacyRegionConstraintData, UndoLog};
+use super::region_constraints::{LegacyRegionConstraintData, RegionConstraintData, UndoLog};
 use super::{InferCtxt, RegionResolutionError};
 use crate::infer::free_regions::RegionRelations;
 use crate::infer::region_constraints::{Constraint, ConstraintKind};
@@ -186,10 +186,10 @@ impl<'tcx> InferCtxt<'tcx> {
     /// Gives temporary access to the region constraint data.
     pub fn with_region_constraints<R>(
         &self,
-        op: impl FnOnce(&LegacyRegionConstraintData<'tcx>) -> R,
+        op: impl FnOnce(&RegionConstraintData<'tcx>) -> R,
     ) -> R {
         let mut inner = self.inner.borrow_mut();
         // FIXME(-Zassumptions-on-binders): Handle solver_data
-        op(inner.unwrap_region_constraints().legacy_data())
+        op(inner.unwrap_region_constraints().data())
     }
 }
