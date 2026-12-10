@@ -1965,12 +1965,6 @@ impl<'tcx> EncodeContext<'tcx> {
                     def_id,
                     tcx.closure_saved_names_of_captured_variables(def_id),
                 );
-
-                if tcx.is_coroutine(def_id.to_def_id())
-                    && let Some(witnesses) = tcx.mir_coroutine_witnesses(def_id)
-                {
-                    self.table_writer().mir_coroutine_witnesses(def_id, witnesses);
-                }
             }
             let mut is_trivial = false;
             if encode_const {
