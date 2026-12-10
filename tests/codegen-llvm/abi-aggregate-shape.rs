@@ -2,9 +2,10 @@
 //@ compile-flags: -Cno-prepopulate-passes --target aarch64-unknown-linux-gnu
 //@ needs-llvm-components: aarch64
 
-#![feature(no_core, repr_simd)]
+#![feature(no_core, repr_simd, rustc_attrs)]
 #![crate_type = "lib"]
 #![no_core]
+#![allow(improper_ctypes_definitions, improper_ctypes_definitions)]
 
 extern crate minicore;
 
@@ -184,3 +185,22 @@ pub struct Vector128Pair([Vector128; 2]);
 pub extern "C" fn vector128_pair(value: Vector128Pair) -> Vector128Pair {
     value
 }
+
+pub struct Example {
+    a: f32,
+    b: [f32; 2],
+}
+
+// CHECK-LABEL: define{{.*}} float @sum([2 x i64]
+#[unsafe(no_mangle)]
+pub extern "C" fn sum(x: Example) -> f32 {
+    x.a
+}
+
+#[repr(simd)]
+#[rustc_pass_indirectly_in_non_rustic_abis]
+pub struct V([f32; 4]);
+
+// CHECK-LABEL: define{{.*}} void @take(ptr{{[^,]*}}align 16
+#[unsafe(no_mangle)]
+pub extern "C" fn take(_: V) {}
