@@ -80,6 +80,44 @@ impl Default for x87_f80 {
 }
 
 impl x87_f80 {
+    /// Smallest finite `x87_f80` value.
+    ///
+    /// Equal to &minus;[`MAX`](Self::MAX).
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const MIN: Self =
+        Self::from_le_bytes([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe, 0xff]);
+
+    /// Largest finite `x87_f80` value.
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const MAX: Self =
+        Self::from_le_bytes([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe, 0x7f]);
+
+    /// Not a Number (NaN).
+    ///
+    /// Note that IEEE 754 doesn't define just a single NaN value; a plethora of bit patterns are
+    /// considered to be NaN. Furthermore, the standard makes a difference between a "signaling" and
+    /// a "quiet" NaN, and allows inspecting its "payload" (the unspecified bits in the bit pattern)
+    /// and its sign. See the [specification of NaN bit patterns](f32#nan-bit-patterns) for more
+    /// info.
+    ///
+    /// This constant is guaranteed to be a quiet NaN (on targets that follow the Rust assumptions
+    /// that the quiet/signaling bit being set to 1 indicates a quiet NaN). Beyond that, nothing is
+    /// guaranteed about the specific bit pattern chosen here: both payload and sign are arbitrary.
+    /// The concrete bit pattern may change across Rust versions and target platforms.
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const NAN: Self =
+        Self::from_le_bytes([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0xff, 0x7f]);
+
+    /// Infinity (∞).
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const INFINITY: Self =
+        Self::from_le_bytes([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xff, 0x7f]);
+
+    /// Negative infinity (−∞).
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const NEG_INFINITY: Self =
+        Self::from_le_bytes([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xff, 0xff]);
+
     /// Returns the memory representation of this floating point number as a byte array in
     /// native byte order.
     ///
