@@ -25,7 +25,7 @@
 // trigger runtime aborts. (Fortunately these are obvious and easy to fix.)
 
 use std::cell::RefCell;
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 use std::marker::PhantomData;
 use std::sync::Arc;
 use std::{fmt, iter, mem};
@@ -357,8 +357,7 @@ impl ExpnId {
 
 #[derive(Default)]
 pub struct HygieneRemappingResults<TKey, TRemappedKey> {
-    remapping: FxHashMap<u32, u32>,
-    first_non_det_index: u32,
+    remapping: Vec<u32>,
     data: PhantomData<(TKey, TRemappedKey)>,
 }
 
@@ -369,13 +368,7 @@ impl<TKey: RemappableIdx + Into<u32>, TRemappedKey: RemappableIdx + From<u32>>
     #[inline]
     pub fn map_id(&self, idx: TKey) -> TRemappedKey {
         let raw_idx: u32 = idx.into();
-        let remapped_idx = if raw_idx < self.first_non_det_index {
-            raw_idx
-        } else {
-            self.remapping.get(&raw_idx).copied().unwrap_or(raw_idx)
-        };
-
-        TRemappedKey::from(remapped_idx)
+        TRemappedKey::from(self.remapping.get(raw_idx as usize).copied().unwrap_or(raw_idx))
     }
 }
 
@@ -384,20 +377,8 @@ impl<TKey: RemappableIdx + Into<u32>, TRemappedKey: RemappableIdx + From<u32>>
 /// that are allocated during metadata encoding, if we will have non-determinism there
 /// this remapping will not help as it is constructed before metadata encoding.
 pub trait HygieneRemapper<T> {
-    fn stable_hash(&mut self, t: T, hcx: &mut impl StableHashCtxt, hasher: &mut StableHasher);
+    fn stable_hash(&mut self, t: T, hcx: &mut impl StableHashCtxt) -> Fingerprint;
     fn len(&self) -> usize;
-    fn first_non_det_index_mut(&mut self) -> &mut Option<T>;
-    fn first_non_det_index(&self) -> u32;
-
-    fn commit_end_of_determinism(&mut self)
-    where
-        T: From<u32>,
-    {
-        let len = self.len() as u32;
-
-        let prev = self.first_non_det_index_mut().replace(T::from(len));
-        assert!(prev.is_none(), "this function can be called only once")
-    }
 
     fn remapping_results<TRemappedKey>(
         &mut self,
@@ -406,29 +387,20 @@ pub trait HygieneRemapper<T> {
     where
         T: RemappableIdx + From<u32>,
     {
-        let start = self.first_non_det_index();
-        let range = start..self.len() as u32;
+        let range = 0..self.len() as u32;
 
         let mut indices_to_remap = range.collect::<Vec<_>>();
-        indices_to_remap.sort_by_cached_key(|&key| {
-            let hasher = &mut StableHasher::new();
-            self.stable_hash(T::from(key), hcx, hasher);
+        indices_to_remap[1..].sort_by_key(|&key| self.stable_hash(T::from(key), hcx));
 
-            hasher.finish()
-        });
-
-        let mut remapping = FxHashMap::default();
+        let mut remapping = vec![0; self.len()];
 
         for (idx, key) in indices_to_remap.into_iter().enumerate() {
             let from = key;
-            let to = start + idx as u32;
-
-            if from != to {
-                remapping.insert(from, to);
-            }
+            let to = idx as u32;
+            remapping[from as usize] = to;
         }
 
-        HygieneRemappingResults { remapping, first_non_det_index: start, data: PhantomData }
+        HygieneRemappingResults { remapping, data: PhantomData }
     }
 }
 
@@ -453,23 +425,10 @@ impl HygieneRemapper<SyntaxContext> for SyntaxContextRemapper<'_> {
     }
 
     #[inline]
-    fn first_non_det_index_mut(&mut self) -> &mut Option<SyntaxContext> {
-        &mut self.0.first_non_det_syntax_context
-    }
-
-    #[inline]
-    fn first_non_det_index(&self) -> u32 {
-        self.0.first_non_det_syntax_context.map(|s| s.as_u32()).expect("must be set at this point")
-    }
-
-    #[inline]
-    fn stable_hash(
-        &mut self,
-        ctxt: SyntaxContext,
-        hcx: &mut impl StableHashCtxt,
-        hasher: &mut StableHasher,
-    ) {
-        ctxt.stable_hash_internal(Some(self.0), hcx, hasher);
+    fn stable_hash(&mut self, ctxt: SyntaxContext, hcx: &mut impl StableHashCtxt) -> Fingerprint {
+        // we don't remap root
+        assert!(!ctxt.is_root());
+        ctxt.get_or_calculate_hash(self.0, hcx)
     }
 }
 
@@ -480,23 +439,12 @@ impl HygieneRemapper<LocalExpnId> for LocalExpnIdRemapper<'_> {
     }
 
     #[inline]
-    fn first_non_det_index_mut(&mut self) -> &mut Option<LocalExpnId> {
-        &mut self.0.first_non_det_local_expn_id
-    }
-
-    #[inline]
-    fn first_non_det_index(&self) -> u32 {
-        self.0.first_non_det_local_expn_id.map(|l| l.as_u32()).expect("must be set at this point")
-    }
-
-    #[inline]
     fn stable_hash(
         &mut self,
         local_expn_id: LocalExpnId,
-        hcx: &mut impl StableHashCtxt,
-        hasher: &mut StableHasher,
-    ) {
-        local_expn_id.to_expn_id().stable_hash_internal(Some(self.0), hcx, hasher);
+        _hcx: &mut impl StableHashCtxt,
+    ) -> Fingerprint {
+        self.0.local_expn_hashes[local_expn_id].0
     }
 }
 
@@ -513,8 +461,6 @@ pub(crate) struct HygieneData {
     foreign_expn_hashes: FxHashMap<ExpnId, ExpnHash>,
     expn_hash_to_expn_id: UnhashMap<ExpnHash, ExpnId>,
     syntax_context_data: IndexVec<SyntaxContext, SyntaxContextData>,
-    first_non_det_syntax_context: Option<SyntaxContext>,
-    first_non_det_local_expn_id: Option<LocalExpnId>,
     syntax_context_map: FxHashMap<SyntaxContextKey, SyntaxContext>,
     /// Maps the `local_hash` of an `ExpnData` to the next disambiguator value.
     /// This is used by `update_disambiguator` to keep track of which `ExpnData`s
@@ -547,8 +493,6 @@ impl HygieneData {
             syntax_context_data: IndexVec::from_elem_n(root_ctxt_data, 1),
             syntax_context_map: iter::once((root_ctxt_data.key(), SyntaxContext::root())).collect(),
             expn_data_disambiguators: UnhashMap::default(),
-            first_non_det_syntax_context: None,
-            first_non_det_local_expn_id: None,
         }
     }
 
