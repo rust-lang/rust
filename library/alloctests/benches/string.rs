@@ -1,6 +1,8 @@
 use alloc::wtf8::Wtf8Buf;
 use std::iter::repeat;
 
+use rand::Rng;
+use rand::seq::SliceRandom;
 use test::{Bencher, black_box};
 
 #[bench]
@@ -381,4 +383,58 @@ utf16_bench! {
     bench_from_wide_err_cjk_start_100000: Wtf8Buf::from_wide, with_lone(utf16_input(100_000, 1, '中'), START);
     bench_from_wide_err_cjk_middle_100000: Wtf8Buf::from_wide, with_lone(utf16_input(100_000, 1, '中'), MIDDLE);
     bench_from_wide_err_cjk_end_100000: Wtf8Buf::from_wide, with_lone(utf16_input(100_000, 1, '中'), END);
+}
+
+fn bench_utf16_mixed_len<T>(b: &mut Bencher, decode: impl Fn(&[u16]) -> T) {
+    use super::str::corpora::{emoji, en, ru, zh};
+
+    const MAX_LEN: usize = 128;
+    let mut rng = crate::bench_rng();
+    let mut sources =
+        [zh::SMALL, ru::SMALL, en::MEDIUM, emoji::SMALL].map(|text| text.chars().cycle());
+    let mut units = Vec::new();
+    let mut boundaries = vec![0];
+    while units.len() < MAX_LEN {
+        sources.shuffle(&mut rng);
+        for source in &mut sources {
+            for ch in source.take(rng.random_range(1..=32)) {
+                units.extend_from_slice(ch.encode_utf16(&mut [0; 2]));
+                boundaries.push(units.len());
+            }
+        }
+    }
+
+    let boundaries = &boundaries[..boundaries.partition_point(|&len| len <= MAX_LEN)];
+    let texts: Vec<_> = boundaries
+        .iter()
+        .enumerate()
+        .skip(1)
+        .map(|(index, &len)| {
+            let mut text = units[..len].to_vec();
+            if len < MAX_LEN && rng.random_bool(0.5) {
+                let at = boundaries[rng.random_range(0..=index)];
+                text.insert(at, rng.random_range(0xD800..=0xDFFF));
+            }
+            text
+        })
+        .collect();
+    let mut inputs: Vec<_> = texts.iter().map(Vec::as_slice).cycle().take(4096).collect();
+    inputs.shuffle(&mut rng);
+    let mut inputs = inputs.iter().copied().cycle();
+    b.iter(|| decode(black_box(inputs.next().unwrap())));
+}
+
+#[bench]
+fn bench_from_utf16_mixed_len(b: &mut Bencher) {
+    bench_utf16_mixed_len(b, String::from_utf16);
+}
+
+#[bench]
+fn bench_from_utf16_lossy_mixed_len(b: &mut Bencher) {
+    bench_utf16_mixed_len(b, String::from_utf16_lossy);
+}
+
+#[bench]
+fn bench_from_wide_mixed_len(b: &mut Bencher) {
+    bench_utf16_mixed_len(b, Wtf8Buf::from_wide);
 }
