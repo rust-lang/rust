@@ -94,14 +94,12 @@ error: layout_of(Option<pattern_type!(u32 is 1..)>) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(0 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(4 bytes),
                        field_offsets: [
                            Size(0 bytes),
                        ],
@@ -155,14 +153,12 @@ error: layout_of(Option<NonZero<u32>>) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(0 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(4 bytes),
                        field_offsets: [
                            Size(0 bytes),
                        ],

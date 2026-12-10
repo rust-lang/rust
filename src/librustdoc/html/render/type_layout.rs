@@ -4,7 +4,7 @@ use askama::Template;
 use rustc_abi::{Primitive, TagEncoding, Variants};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty;
-use rustc_middle::ty::layout::LayoutError;
+use rustc_middle::ty::layout::{LayoutCx, LayoutError};
 use rustc_span::span_bug;
 use rustc_span::symbol::Symbol;
 
@@ -50,6 +50,7 @@ pub(crate) fn document_type_layout(cx: &Context<'_>, ty_def_id: DefId) -> impl f
             } else {
                 span_bug!(tcx.def_span(ty_def_id), "tag is neither niche nor int")
             };
+            let cx = LayoutCx::new(tcx, typing_env);
             variants
                 .iter_enumerated()
                 .map(|(variant_idx, variant_layout)| {
@@ -57,9 +58,17 @@ pub(crate) fn document_type_layout(cx: &Context<'_>, ty_def_id: DefId) -> impl f
                         span_bug!(tcx.def_span(ty_def_id), "not an adt")
                     };
                     let name = adt.variant(variant_idx).name;
-                    let is_unsized = variant_layout.backend_repr.is_unsized();
+                    let is_unsized = type_layout.backend_repr.is_unsized();
                     let is_uninhabited = variant_layout.is_uninhabited();
-                    let size = variant_layout.size.bytes() - tag_size;
+                    let size = variant_layout.last_field_in_memory_order().map_or(0, |field| {
+                        variant_layout.field_offsets[field].bytes()
+                            + type_layout
+                                .for_variant(&cx, variant_idx)
+                                .field(&cx, field.as_usize())
+                                .size
+                                .bytes()
+                            - tag_size
+                    });
                     let type_layout_size = TypeLayoutSize { is_unsized, is_uninhabited, size };
                     (name, type_layout_size)
                 })

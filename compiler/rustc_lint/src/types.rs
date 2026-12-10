@@ -1043,24 +1043,35 @@ impl<'tcx> LateLintPass<'tcx> for VariantSizeDifferences {
                 layout
             );
 
-            let (largest, slargest, largest_index) = iter::zip(enum_definition.variants, variants)
-                .map(|(variant, variant_layout)| {
-                    // Subtract the size of the enum tag.
-                    let bytes = variant_layout.size.bytes().saturating_sub(tag_size);
+            let (largest, slargest, largest_index) =
+                iter::zip(enum_definition.variants, variants.iter_enumerated())
+                    .map(|(variant, (idx, variant_layout))| {
+                        let bytes = variant_layout.last_field_in_memory_order().map_or_default(
+                            |field_idx| {
+                                let size =
+                                    layout.for_variant(cx, idx).field(cx, field_idx.index()).size;
+                                // The last field (in memory order) plus its size make up the size of the variant.
+                                // Everything behind it is padding.
+                                // Subtract the size of the enum tag so diagnostics only report the part that can be modified.
+                                (size + variant_layout.field_offsets[field_idx])
+                                    .bytes()
+                                    .saturating_sub(tag_size)
+                            },
+                        );
 
-                    debug!("- variant `{}` is {} bytes large", variant.ident, bytes);
-                    bytes
-                })
-                .enumerate()
-                .fold((0, 0, 0), |(l, s, li), (idx, size)| {
-                    if size > l {
-                        (size, l, idx)
-                    } else if size > s {
-                        (l, size, li)
-                    } else {
-                        (l, s, li)
-                    }
-                });
+                        debug!("- variant `{}` is {} bytes large", variant.ident, bytes);
+                        bytes
+                    })
+                    .enumerate()
+                    .fold((0, 0, 0), |(l, s, li), (idx, size)| {
+                        if size > l {
+                            (size, l, idx)
+                        } else if size > s {
+                            (l, size, li)
+                        } else {
+                            (l, s, li)
+                        }
+                    });
 
             // We only warn if the largest variant is at least thrice as large as
             // the second-largest.

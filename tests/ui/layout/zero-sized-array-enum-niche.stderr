@@ -26,7 +26,6 @@ error: layout_of(Result<[u32; 0], bool>) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(4 bytes),
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -37,7 +36,6 @@ error: layout_of(Result<[u32; 0], bool>) = Layout {
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -93,7 +91,6 @@ error: layout_of(MultipleAlignments) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [
                            Size(2 bytes),
                        ],
@@ -104,7 +101,6 @@ error: layout_of(MultipleAlignments) = Layout {
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(4 bytes),
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -115,7 +111,6 @@ error: layout_of(MultipleAlignments) = Layout {
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -171,7 +166,6 @@ error: layout_of(Result<[u32; 0], Packed<NonZero<u16>>>) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(4 bytes),
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -182,7 +176,6 @@ error: layout_of(Result<[u32; 0], Packed<NonZero<u16>>>) = Layout {
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(3 bytes),
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -242,7 +235,6 @@ error: layout_of(Result<[u32; 0], Packed<U16IsZero>>) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(0 bytes),
                        field_offsets: [
                            Size(0 bytes),
                        ],
@@ -253,7 +245,6 @@ error: layout_of(Result<[u32; 0], Packed<U16IsZero>>) = Layout {
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [
                            Size(0 bytes),
                        ],

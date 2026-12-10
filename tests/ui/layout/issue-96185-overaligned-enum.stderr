@@ -26,14 +26,12 @@ error: layout_of(Aligned1) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(8 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(8 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -81,14 +79,12 @@ error: layout_of(Aligned2) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(1 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(1 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,

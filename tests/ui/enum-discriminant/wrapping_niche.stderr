@@ -26,21 +26,18 @@ error: layout_of(UnsignedAroundZero) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -86,21 +83,18 @@ error: layout_of(SignedAroundZero) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,

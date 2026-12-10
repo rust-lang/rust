@@ -26,7 +26,6 @@ error: layout_of(UnivariantU8) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(1 bytes),
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -78,7 +77,6 @@ error: layout_of(TwoVariantsU8) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -89,7 +87,6 @@ error: layout_of(TwoVariantsU8) = Layout {
                        uninhabited: true,
                    },
                    VariantLayout {
-                       size: Size(2 bytes),
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -139,7 +136,6 @@ error: layout_of(DeadBranchHasOtherFieldU8) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(16 bytes),
                        field_offsets: [
                            Size(8 bytes),
                            Size(8 bytes),
@@ -152,7 +148,6 @@ error: layout_of(DeadBranchHasOtherFieldU8) = Layout {
                        uninhabited: true,
                    },
                    VariantLayout {
-                       size: Size(16 bytes),
                        field_offsets: [
                            Size(8 bytes),
                        ],

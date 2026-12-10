@@ -2600,10 +2600,6 @@ pub enum AbiFromStrErr {
 #[derive(PartialEq, Eq, Hash, Clone, Debug)]
 #[cfg_attr(feature = "nightly", derive(StableHash))]
 pub struct VariantLayout<FieldIdx: Idx> {
-    // FIXME: ideally we'd remove these as variants should not have their own
-    // size or backend_repr.
-    pub size: Size,
-
     pub field_offsets: IndexVec<FieldIdx, Size>,
     fields_in_memory_order: IndexVec<u32, FieldIdx>,
     largest_niche: Option<Niche>,
@@ -2617,7 +2613,6 @@ impl<FieldIdx: Idx> VariantLayout<FieldIdx> {
         };
 
         Self {
-            size: layout.size,
             field_offsets: offsets,
             fields_in_memory_order: in_memory_order,
             largest_niche: layout.largest_niche,
@@ -2631,5 +2626,9 @@ impl<FieldIdx: Idx> VariantLayout<FieldIdx> {
 
     pub fn has_fields(&self) -> bool {
         self.field_offsets.len() > 0
+    }
+
+    pub fn last_field_in_memory_order(&self) -> Option<FieldIdx> {
+        self.fields_in_memory_order.get(self.fields_in_memory_order.last_index()?).copied()
     }
 }

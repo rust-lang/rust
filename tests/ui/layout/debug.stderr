@@ -50,14 +50,12 @@ error: layout_of(E) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(4 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(12 bytes),
                        field_offsets: [
                            Size(4 bytes),
                            Size(4 bytes),
@@ -172,7 +170,6 @@ error: layout_of(Result<i32, i32>) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(8 bytes),
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -183,7 +180,6 @@ error: layout_of(Result<i32, i32>) = Layout {
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(8 bytes),
                        field_offsets: [
                            Size(4 bytes),
                        ],
@@ -496,14 +492,12 @@ error: layout_of(Option<bool>) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(0 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(1 bytes),
                        field_offsets: [
                            Size(0 bytes),
                        ],
@@ -563,14 +557,12 @@ error: layout_of(Option<char>) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(0 bytes),
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(4 bytes),
                        field_offsets: [
                            Size(0 bytes),
                        ],
