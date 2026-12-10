@@ -2503,9 +2503,27 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     };
 
                     let note_span = if item.def_id.is_local() {
-                        Some(self.tcx.def_span(item.def_id))
+                        let assoc_span = self.tcx.def_span(item.def_id);
+                        let mut span: MultiSpan = assoc_span.into();
+                        let parent_span = self.tcx.def_span(self.tcx.parent(item.def_id));
+                        let impl_span = self.tcx.def_span(impl_did);
+                        if impl_span != parent_span {
+                            span.push_span_context(parent_span);
+                            span.push_span_label(
+                                impl_span,
+                                "the trait is implemented for the type here",
+                            );
+                            span.push_span_label(
+                                assoc_span,
+                                "the associated item is provided by the trait here",
+                            );
+                        } else {
+                            span.push_span_context(parent_span);
+                            span.push_span_context(impl_span);
+                        }
+                        Some(span)
                     } else if impl_did.is_local() {
-                        Some(self.tcx.def_span(impl_did))
+                        Some(self.tcx.def_span(impl_did).into())
                     } else {
                         None
                     };
@@ -2571,7 +2589,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 }
                 CandidateSource::Trait(trait_did) => {
                     let Some(item) = self.associated_value(trait_did, item_name) else { continue };
-                    let item_span = self.tcx.def_span(item.def_id);
+                    let mut item_span: MultiSpan = self.tcx.def_span(item.def_id).into();
+                    item_span.push_span_context(self.tcx.def_span(trait_did));
+
                     let idx = if sources.len() > 1 {
                         let msg = format!(
                             "candidate #{} is defined in the trait `{}`",

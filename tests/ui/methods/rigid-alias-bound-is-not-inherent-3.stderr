@@ -7,13 +7,21 @@ LL |     x.call_me();
 note: candidate #1 is defined in an impl of the trait `Trait1` for the type `T`
   --> $DIR/rigid-alias-bound-is-not-inherent-3.rs:4:5
    |
+LL | trait Trait1 {
 LL |     fn call_me(&self) {}
-   |     ^^^^^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl<T> Trait1 for T {}
+   | -------------------- the trait is implemented for the type here
 note: candidate #2 is defined in an impl of the trait `Trait2` for the type `T`
   --> $DIR/rigid-alias-bound-is-not-inherent-3.rs:10:5
    |
+LL | trait Trait2 {
 LL |     fn call_me(&self) {}
-   |     ^^^^^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl<T> Trait2 for T {}
+   | -------------------- the trait is implemented for the type here
 help: disambiguate the method for candidate #1
    |
 LL -     x.call_me();
