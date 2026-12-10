@@ -119,6 +119,17 @@ extern "fastcall-unwind" {}
 //[x64_win]~^^ ERROR unsupported_calling_conventions
 //[x64_win]~^^^ WARN this was previously accepted
 
+extern "vectorcall" fn vectorcall() {}
+//[arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
+fn vectorcall_ptr(f: extern "vectorcall" fn()) {
+    //[arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
+    f()
+}
+extern "vectorcall" {}
+//[arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
+extern "vectorcall-unwind" {}
+//[arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
+
 extern "cdecl" fn cdecl() {}
 //[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR unsupported_calling_conventions
 //[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^^ WARN this was previously accepted
@@ -133,17 +144,6 @@ extern "cdecl" {}
 extern "cdecl-unwind" {}
 //[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR unsupported_calling_conventions
 //[x64,x64_win,arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^^ WARN this was previously accepted
-
-extern "vectorcall" fn vectorcall() {}
-//[arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
-fn vectorcall_ptr(f: extern "vectorcall" fn()) {
-    //[arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
-    f()
-}
-extern "vectorcall" {}
-//[arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
-extern "vectorcall-unwind" {}
-//[arm,aarch64,riscv32,riscv64,wasm32,wasm64]~^ ERROR is not a supported ABI
 
 fn cmse_call_ptr(f: extern "cmse-nonsecure-call" fn()) {
     //~^ ERROR is not a supported ABI

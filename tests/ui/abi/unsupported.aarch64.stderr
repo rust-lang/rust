@@ -145,25 +145,25 @@ LL | extern "fastcall-unwind" {}
    |        ^^^^^^^^^^^^^^^^^
 
 error[E0570]: "vectorcall" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:137:8
+  --> $DIR/unsupported.rs:122:8
    |
 LL | extern "vectorcall" fn vectorcall() {}
    |        ^^^^^^^^^^^^
 
 error[E0570]: "vectorcall" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:139:29
+  --> $DIR/unsupported.rs:124:29
    |
 LL | fn vectorcall_ptr(f: extern "vectorcall" fn()) {
    |                             ^^^^^^^^^^^^
 
 error[E0570]: "vectorcall" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:143:8
+  --> $DIR/unsupported.rs:128:8
    |
 LL | extern "vectorcall" {}
    |        ^^^^^^^^^^^^
 
 error[E0570]: "vectorcall-unwind" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:145:8
+  --> $DIR/unsupported.rs:130:8
    |
 LL | extern "vectorcall-unwind" {}
    |        ^^^^^^^^^^^^^^^^^^^
@@ -193,7 +193,7 @@ LL | extern "cmse-nonsecure-entry" {}
    |        ^^^^^^^^^^^^^^^^^^^^^^
 
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:125:17
+  --> $DIR/unsupported.rs:136:17
    |
 LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
    |                 ^^^^^^^^^^^^^^^^^^^
@@ -204,7 +204,7 @@ LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
    = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
 
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:130:1
+  --> $DIR/unsupported.rs:141:1
    |
 LL | extern "cdecl" {}
    | ^^^^^^^^^^^^^^^^^
@@ -214,7 +214,7 @@ LL | extern "cdecl" {}
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
 error: "cdecl-unwind" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:133:1
+  --> $DIR/unsupported.rs:144:1
    |
 LL | extern "cdecl-unwind" {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -224,7 +224,7 @@ LL | extern "cdecl-unwind" {}
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:122:1
+  --> $DIR/unsupported.rs:133:1
    |
 LL | extern "cdecl" fn cdecl() {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -238,7 +238,7 @@ error: aborting due to 35 previous errors
 For more information about this error, try `rustc --explain E0570`.
 Future incompatibility report: Future breakage diagnostic:
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:125:17
+  --> $DIR/unsupported.rs:136:17
    |
 LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
    |                 ^^^^^^^^^^^^^^^^^^^
@@ -250,7 +250,7 @@ LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
 
 Future breakage diagnostic:
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:130:1
+  --> $DIR/unsupported.rs:141:1
    |
 LL | extern "cdecl" {}
    | ^^^^^^^^^^^^^^^^^
@@ -262,7 +262,7 @@ LL | extern "cdecl" {}
 
 Future breakage diagnostic:
 error: "cdecl-unwind" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:133:1
+  --> $DIR/unsupported.rs:144:1
    |
 LL | extern "cdecl-unwind" {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -274,7 +274,7 @@ LL | extern "cdecl-unwind" {}
 
 Future breakage diagnostic:
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:122:1
+  --> $DIR/unsupported.rs:133:1
    |
 LL | extern "cdecl" fn cdecl() {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^

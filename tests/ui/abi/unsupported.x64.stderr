@@ -163,7 +163,7 @@ LL | extern "cmse-nonsecure-entry" {}
    |        ^^^^^^^^^^^^^^^^^^^^^^
 
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:125:17
+  --> $DIR/unsupported.rs:136:17
    |
 LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
    |                 ^^^^^^^^^^^^^^^^^^^
@@ -174,7 +174,7 @@ LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
    = note: `#[deny(unsupported_calling_conventions)]` (part of `#[deny(future_incompatible)]`) on by default
 
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:130:1
+  --> $DIR/unsupported.rs:141:1
    |
 LL | extern "cdecl" {}
    | ^^^^^^^^^^^^^^^^^
@@ -184,7 +184,7 @@ LL | extern "cdecl" {}
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
 error: "cdecl-unwind" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:133:1
+  --> $DIR/unsupported.rs:144:1
    |
 LL | extern "cdecl-unwind" {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -194,7 +194,7 @@ LL | extern "cdecl-unwind" {}
    = note: for more information, see issue #137018 <https://github.com/rust-lang/rust/issues/137018>
 
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:122:1
+  --> $DIR/unsupported.rs:133:1
    |
 LL | extern "cdecl" fn cdecl() {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -208,7 +208,7 @@ error: aborting due to 30 previous errors
 For more information about this error, try `rustc --explain E0570`.
 Future incompatibility report: Future breakage diagnostic:
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:125:17
+  --> $DIR/unsupported.rs:136:17
    |
 LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
    |                 ^^^^^^^^^^^^^^^^^^^
@@ -220,7 +220,7 @@ LL | fn cdecl_ptr(f: extern "cdecl" fn()) {
 
 Future breakage diagnostic:
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:130:1
+  --> $DIR/unsupported.rs:141:1
    |
 LL | extern "cdecl" {}
    | ^^^^^^^^^^^^^^^^^
@@ -232,7 +232,7 @@ LL | extern "cdecl" {}
 
 Future breakage diagnostic:
 error: "cdecl-unwind" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:133:1
+  --> $DIR/unsupported.rs:144:1
    |
 LL | extern "cdecl-unwind" {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -244,7 +244,7 @@ LL | extern "cdecl-unwind" {}
 
 Future breakage diagnostic:
 error: "cdecl" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:122:1
+  --> $DIR/unsupported.rs:133:1
    |
 LL | extern "cdecl" fn cdecl() {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^
