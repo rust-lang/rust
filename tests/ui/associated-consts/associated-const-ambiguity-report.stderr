@@ -7,11 +7,13 @@ LL | const X: i32 = <i32>::ID;
 note: candidate #1 is defined in an impl of the trait `Bar` for the type `i32`
   --> $DIR/associated-const-ambiguity-report.rs:14:5
    |
+LL | impl Bar for i32 {
 LL |     const ID: i32 = 3;
    |     ^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl of the trait `Foo` for the type `i32`
   --> $DIR/associated-const-ambiguity-report.rs:10:5
    |
+LL | impl Foo for i32 {
 LL |     const ID: i32 = 1;
    |     ^^^^^^^^^^^^^
 help: use fully-qualified syntax to disambiguate

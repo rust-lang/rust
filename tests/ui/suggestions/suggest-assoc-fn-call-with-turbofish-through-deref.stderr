@@ -8,6 +8,7 @@ LL |     state.hello();
 note: the candidate is defined in an impl for the type `HasAssocMethod`
   --> $DIR/suggest-assoc-fn-call-with-turbofish-through-deref.rs:6:5
    |
+LL | impl HasAssocMethod {
 LL |     fn hello() {}
    |     ^^^^^^^^^^
 help: use associated function syntax instead
