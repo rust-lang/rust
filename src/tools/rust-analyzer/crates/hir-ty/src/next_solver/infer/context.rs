@@ -77,7 +77,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
     }
 
     fn universe_of_ty(&self, vid: TyVid) -> Option<UniverseIndex> {
-        self.probe_ty_var(vid).err()
+        self.try_resolve_ty_var(vid).err()
     }
 
     fn universe_of_lt(&self, lt: RegionVid) -> Option<UniverseIndex> {
@@ -85,7 +85,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
     }
 
     fn universe_of_ct(&self, ct: ConstVid) -> Option<UniverseIndex> {
-        self.probe_const_var(ct).err()
+        self.try_resolve_const_var(ct).err()
     }
 
     fn root_ty_var(&self, var: TyVid) -> TyVid {
@@ -97,7 +97,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
     }
 
     fn opportunistic_resolve_ty_var(&self, vid: TyVid) -> Ty<'db> {
-        match self.probe_ty_var(vid) {
+        match self.try_resolve_ty_var(vid) {
             Ok(ty) => ty,
             Err(_) => Ty::new_var(self.interner, self.root_var(vid)),
         }
@@ -112,7 +112,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
     }
 
     fn opportunistic_resolve_ct_var(&self, vid: ConstVid) -> Const<'db> {
-        match self.probe_const_var(vid) {
+        match self.try_resolve_const_var(vid) {
             Ok(ct) => ct,
             Err(_) => Const::new_var(self.interner, self.root_const_var(vid)),
         }
@@ -135,7 +135,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
                 if let TyKind::Infer(infer_ty) = ty.kind() {
                     match infer_ty {
                         InferTy::TyVar(vid) => {
-                            !self.probe_ty_var(vid).is_err_and(|_| self.root_var(vid) == vid)
+                            !self.try_resolve_ty_var(vid).is_err_and(|_| self.root_var(vid) == vid)
                         }
                         InferTy::IntVar(vid) => {
                             let mut inner = self.inner.borrow_mut();
@@ -165,7 +165,7 @@ impl<'db> rustc_type_ir::InferCtxtLike for InferCtxt<'db> {
                 if let ConstKind::Infer(infer_ct) = ct.kind() {
                     match infer_ct {
                         InferConst::Var(vid) => !self
-                            .probe_const_var(vid)
+                            .try_resolve_const_var(vid)
                             .is_err_and(|_| self.root_const_var(vid) == vid),
                         InferConst::Fresh(_) => true,
                     }
