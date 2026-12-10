@@ -1643,6 +1643,18 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
 
         let Some(ty) = local.ty else {
             err.span_context(local.pat.span);
+            if let Some(mut expr) = local.init {
+                while let hir::ExprKind::Path(hir::QPath::Resolved(
+                    None,
+                    hir::Path { res: hir::def::Res::Local(hir_id), .. },
+                )) = expr.kind
+                    && let hir::Node::LetStmt(stmt) = self.infcx.tcx.parent_hir_node(*hir_id)
+                    && let Some(init) = stmt.init
+                {
+                    err.span_context(stmt.span);
+                    expr = init;
+                }
+            }
             return;
         };
         err.span_suggestion_verbose(
