@@ -92,7 +92,7 @@ where
         };
         let r = nested.delegate.probe(|| {
             let r = f(&mut nested);
-            nested.inspect.probe_final_state(delegate, max_input_universe);
+            nested.inspect.probe_final_state(delegate);
             r
         });
 

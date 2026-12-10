@@ -51,18 +51,7 @@ enum CanonicalizeMode {
     /// In the long term we should eagerly deal with these constraints
     /// inside of the query and only propagate constraints which are
     /// actually nameable by the caller.
-    Response {
-        /// The highest universe nameable by the caller.
-        ///
-        /// All variables in a universe nameable by the caller get mapped
-        /// to the root universe in the response and then mapped back to
-        /// their correct universe when applying the query response in the
-        /// context of the caller.
-        ///
-        /// This doesn't work for universes created inside of the query so
-        /// we do remember their universe in the response.
-        max_input_universe: ty::UniverseIndex,
-    },
+    Response,
 }
 
 pub(super) struct Canonicalizer<'a, D: SolverDelegate<Interner = I>, I: Interner> {
@@ -81,7 +70,6 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
 
     pub(super) fn canonicalize_response<T: TypeFoldable<I>>(
         delegate: &'a D,
-        max_input_universe: ty::UniverseIndex,
         value: T,
     ) -> ty::Canonical<I, T> {
         if !value.has_type_flags(NEEDS_CANONICAL) {
@@ -89,8 +77,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
             return Canonical { max_universe: ty::UniverseIndex::ROOT, var_kinds, value };
         }
 
-        let mut canonicalizer =
-            Canonicalizer::new(delegate, CanonicalizeMode::Response { max_input_universe });
+        let mut canonicalizer = Canonicalizer::new(delegate, CanonicalizeMode::Response);
         let value = value.fold_with(&mut canonicalizer);
         debug_assert!(!value.has_infer(), "unexpected infer in {value:?}");
         debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
@@ -302,7 +289,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
                     let sub_root = self.get_or_insert_sub_root(vid);
                     let ui = match self.canonicalize_mode {
                         CanonicalizeMode::Input(_) => ty::UniverseIndex::ROOT,
-                        CanonicalizeMode::Response { .. } => self
+                        CanonicalizeMode::Response => self
                             .delegate
                             .universe_of_ty(vid)
                             .unwrap_or_else(|| panic!("ty var should have been resolved: {t:?}")),
@@ -331,11 +318,11 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
             },
             ty::Placeholder(placeholder) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_ty(),
-                CanonicalizeMode::Response { .. } => CanonicalVarKind::PlaceholderTy(placeholder),
+                CanonicalizeMode::Response => CanonicalVarKind::PlaceholderTy(placeholder),
             },
             ty::Param(_) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_ty(),
-                CanonicalizeMode::Response { .. } => panic!("param ty in response: {t:?}"),
+                CanonicalizeMode::Response => panic!("param ty in response: {t:?}"),
             },
             ty::Bool
             | ty::Char
@@ -421,7 +408,7 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
                     self.new_placeholder_region()
                 }
                 CanonicalizeMode::Input(CanonicalizeInputKind::ParamEnv)
-                | CanonicalizeMode::Response { .. } => return r,
+                | CanonicalizeMode::Response => return r,
             },
 
             // `ReErased` should only be encountered in the hidden
@@ -433,29 +420,19 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
             // obligations if we encounter a `ReErased` on one side, for example.
             ty::ReErased | ty::ReError(_) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_region(),
-                CanonicalizeMode::Response { .. } => return r,
+                CanonicalizeMode::Response => return r,
             },
 
             ty::ReEarlyParam(_) | ty::ReLateParam(_) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_region(),
-                CanonicalizeMode::Response { .. } => {
+                CanonicalizeMode::Response => {
                     panic!("unexpected region in response: {r:?}")
                 }
             },
 
             ty::RePlaceholder(placeholder) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_region(),
-                CanonicalizeMode::Response { max_input_universe } => {
-                    // If we have a placeholder region inside of a query, it must be from
-                    // a new universe, unless from the root universe, which is used for
-                    // canonicalization of any free region from the input.
-                    if placeholder.universe() != ty::UniverseIndex::ROOT
-                        && max_input_universe.can_name(placeholder.universe())
-                    {
-                        panic!("new placeholder in universe {max_input_universe:?}: {r:?}");
-                    }
-                    CanonicalVarKind::PlaceholderRegion(placeholder)
-                }
+                CanonicalizeMode::Response => CanonicalVarKind::PlaceholderRegion(placeholder),
             },
 
             ty::ReVar(vid) => {
@@ -466,7 +443,7 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
                 );
                 match self.canonicalize_mode {
                     CanonicalizeMode::Input(_) => self.new_placeholder_region(),
-                    CanonicalizeMode::Response { .. } => {
+                    CanonicalizeMode::Response => {
                         CanonicalVarKind::Region(self.delegate.universe_of_region(vid).unwrap())
                     }
                 }
@@ -509,7 +486,7 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
                         CanonicalizeMode::Input(_) => {
                             CanonicalVarKind::Const(ty::UniverseIndex::ROOT)
                         }
-                        CanonicalizeMode::Response { .. } => {
+                        CanonicalizeMode::Response => {
                             CanonicalVarKind::Const(self.delegate.universe_of_const(vid).unwrap())
                         }
                     }
@@ -518,13 +495,11 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
             },
             ty::ConstKind::Placeholder(placeholder) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_const(),
-                CanonicalizeMode::Response { .. } => {
-                    CanonicalVarKind::PlaceholderConst(placeholder)
-                }
+                CanonicalizeMode::Response => CanonicalVarKind::PlaceholderConst(placeholder),
             },
             ty::ConstKind::Param(_) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_const(),
-                CanonicalizeMode::Response { .. } => panic!("param ty in response: {c:?}"),
+                CanonicalizeMode::Response => panic!("param ty in response: {c:?}"),
             },
             // FIXME: See comment above -- we could fold the region separately or something.
             ty::ConstKind::Bound(_, _)
@@ -546,7 +521,7 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
     fn fold_clauses(&mut self, c: I::Clauses) -> I::Clauses {
         match self.canonicalize_mode {
             CanonicalizeMode::Input(CanonicalizeInputKind::ParamEnv)
-            | CanonicalizeMode::Response { max_input_universe: _ } => {}
+            | CanonicalizeMode::Response => {}
             CanonicalizeMode::Input(CanonicalizeInputKind::Predicate) => {
                 panic!("erasing 'static in env")
             }

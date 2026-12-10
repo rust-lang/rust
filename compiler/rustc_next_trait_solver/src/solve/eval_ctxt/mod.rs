@@ -544,7 +544,7 @@ where
         };
 
         let result = f(&mut ecx, input.goal);
-        ecx.inspect.probe_final_state(ecx.delegate, ecx.max_input_universe);
+        ecx.inspect.probe_final_state(ecx.delegate);
         proof_tree_builder.finish_evaluation_step(ecx.inspect);
 
         if canonical_input.typing_mode.0.is_erased_not_coherence() {
@@ -610,7 +610,6 @@ where
         } = &*external_constraints;
         let b_no_regions = canonicalize_response(
             delegate,
-            ty::UniverseIndex::ROOT,
             Response {
                 certainty,
                 var_values,
@@ -1138,7 +1137,7 @@ where
 
     /// Record impl args in the proof tree for later access by `InspectCandidate`.
     pub(crate) fn record_impl_args(&mut self, impl_args: I::GenericArgs) {
-        self.inspect.record_impl_args(self.delegate, self.max_input_universe, impl_args)
+        self.inspect.record_impl_args(self.delegate, impl_args)
     }
 
     pub(super) fn cx(&self) -> I {
@@ -1153,7 +1152,7 @@ where
     ) -> Result<(), NoSolutionOrRerunNonErased> {
         goal.predicate =
             self.normalize(goal.param_env, ty::Unnormalized::new_wip(goal.predicate))?;
-        self.inspect.add_goal(self.delegate, self.max_input_universe, source, goal);
+        self.inspect.add_goal(self.delegate, source, goal);
 
         if let Some(GoalEvaluation { goal, certainty, has_changed: _, stalled_on }) =
             compute_goal_fast_path(self.delegate, goal, self.origin_span)
@@ -1855,7 +1854,6 @@ where
 
         let mut canonical = canonicalize_response(
             self.delegate,
-            self.max_input_universe,
             Response {
                 certainty,
                 var_values,
@@ -1953,7 +1951,7 @@ where
             let pred = ty::ProjectionClause { projection_term: alias_term, term: infer_term };
             let goal = Goal::new(self.cx(), param_env, pred);
             let source = GoalSource::Normalization;
-            self.inspect.add_goal(self.delegate, self.max_input_universe, source, goal);
+            self.inspect.add_goal(self.delegate, source, goal);
             let GoalEvaluation { goal, certainty, has_changed: _, stalled_on } =
                 self.evaluate_goal(source, goal, None)?;
             let normalization_was_ambiguous = match certainty {
