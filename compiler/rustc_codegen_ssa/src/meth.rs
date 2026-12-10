@@ -154,8 +154,7 @@ pub fn get_vtable<'tcx, Cx: CodegenMethods<'tcx>>(
         return val;
     }
 
-    let vtable_alloc_id = tcx.materialize_vtable_allocation((self_ty, trait_ref));
-    let vtable_allocation = tcx.global_alloc(vtable_alloc_id).unwrap_memory();
+    let vtable_allocation = tcx.materialize_vtable_allocation((self_ty, trait_ref));
     let vtable = cx.static_addr_of(vtable_allocation, Some("vtable"));
 
     if let Some(trait_ref) = trait_ref

@@ -1620,7 +1620,7 @@ rustc_queries! {
             key.1, key.0 }
     }
 
-    query materialize_vtable_allocation(key: (Ty<'tcx>, Option<ty::ExistentialTraitRef<'tcx>>)) -> mir::interpret::AllocId {
+    query materialize_vtable_allocation(key: (Ty<'tcx>, Option<ty::ExistentialTraitRef<'tcx>>)) -> mir::interpret::ConstAllocation<'tcx> {
         desc { "materialize an abstract vtable into a concrete const allocation for <{} as {}>",
             key.0,
             key.1.map(|trait_ref| format!("{trait_ref}")).unwrap_or_else(|| "_".to_owned())

@@ -9,7 +9,9 @@ use rustc_attr_ir::Attribute;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_crate_store::ForeignModule;
 use rustc_hir::def::DefKind;
-use rustc_middle::mir::interpret::{AllocId, ConstAllocation, ErrorHandled, GlobalAlloc, Scalar};
+use rustc_middle::mir::interpret::{
+    AllocId, CTFE_ALLOC_SALT, ConstAllocation, ErrorHandled, GlobalAlloc, Scalar,
+};
 use rustc_middle::mir::{BinOp, Body, Const as MirConst, ConstValue, UnOp};
 use rustc_middle::ty::layout::{FnAbiOf, HasTypingEnv, LayoutOf};
 use rustc_middle::ty::print::{
@@ -739,11 +741,12 @@ impl<'tcx, B: Bridge> CompilerCtxt<'tcx, B> {
         ty: Ty<'tcx>,
         trait_ref: Option<Binder<'tcx, ExistentialTraitRef<'tcx>>>,
     ) -> AllocId {
-        let alloc_id = self.tcx.materialize_vtable_allocation((
+        let const_allocation = self.tcx.materialize_vtable_allocation((
             ty,
             trait_ref.map(|principal| self.tcx.instantiate_bound_regions_with_erased(principal)),
         ));
-        alloc_id
+
+        self.tcx.reserve_and_set_memory_dedup(const_allocation, CTFE_ALLOC_SALT)
     }
 
     /// Retrieve the instance name for diagnostic messages.
