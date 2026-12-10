@@ -27,7 +27,7 @@ pub(crate) fn target() -> Target {
             },
         },
         pointer_width: 64,
-        data_layout: "e-m:e-i64:64-n32:64".into(),
+        data_layout: "e-m:e-i64:64-i128:128-n32:64".into(),
         arch: Arch::Alpha,
         options: TargetOptions {
             endian: Endian::Little,
