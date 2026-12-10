@@ -731,15 +731,15 @@ impl<'db> InferCtxt<'db> {
     }
 
     pub fn next_ty_vid(&self, span: Span) -> TyVid {
-        self.next_ty_var_id_in_universe(self.universe(), span)
+        self.next_ty_vid_in_universe(self.universe(), span)
     }
 
-    pub fn next_ty_var_id_in_universe(&self, universe: UniverseIndex, span: Span) -> TyVid {
+    pub fn next_ty_vid_in_universe(&self, universe: UniverseIndex, span: Span) -> TyVid {
         self.inner.borrow_mut().type_variables().new_var(universe, span)
     }
 
     pub fn next_ty_var_in_universe(&self, universe: UniverseIndex, span: Span) -> Ty<'db> {
-        let vid = self.next_ty_var_id_in_universe(universe, span);
+        let vid = self.next_ty_vid_in_universe(universe, span);
         Ty::new_var(self.interner, vid)
     }
 
