@@ -59,25 +59,25 @@ LL | extern "riscv-interrupt-m" {}
    |        ^^^^^^^^^^^^^^^^^^^
 
 error[E0570]: "cmse-nonsecure-call" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:125:28
+  --> $DIR/unsupported.rs:148:28
    |
 LL | fn cmse_call_ptr(f: extern "cmse-nonsecure-call" fn()) {
    |                            ^^^^^^^^^^^^^^^^^^^^^
 
 error[E0570]: "cmse-nonsecure-entry" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:130:8
+  --> $DIR/unsupported.rs:153:8
    |
 LL | extern "cmse-nonsecure-entry" fn cmse_entry() {}
    |        ^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0570]: "cmse-nonsecure-entry" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:132:29
+  --> $DIR/unsupported.rs:155:29
    |
 LL | fn cmse_entry_ptr(f: extern "cmse-nonsecure-entry" fn()) {
    |                             ^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0570]: "cmse-nonsecure-entry" is not a supported ABI for the current target
-  --> $DIR/unsupported.rs:136:8
+  --> $DIR/unsupported.rs:159:8
    |
 LL | extern "cmse-nonsecure-entry" {}
    |        ^^^^^^^^^^^^^^^^^^^^^^
