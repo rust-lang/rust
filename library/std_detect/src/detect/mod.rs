@@ -94,7 +94,29 @@ fn check_for(x: Feature) -> bool {
 /// is `true` if the feature is supported by the host and `false` otherwise.
 #[unstable(feature = "stdarch_internal", issue = "none")]
 pub fn features() -> impl Iterator<Item = (&'static str, bool)> {
-    Feature::ALL.iter().copied().map(|feat| {
-        (feat.to_str(), check_for(feat))
-    })
+    Feature::ALL.iter().copied().map(|feat| (feat.to_str(), check_for(feat)))
+}
+
+pub fn detect_features() -> u128 {
+    os::detect_features().get()
+}
+pub use cache::fetch_cache;
+
+cfg_select! {
+    all(target_os = "linux", not(target_arch = "x86_64"), not(target_arch = "x86_64")) => {
+        pub fn auxv() -> Result<(usize, usize), ()> {
+            let auxv = os::auxvec::auxv()?;
+            cfg_select! {
+                any(
+                    target_arch = "aarch64",
+                    target_arch = "arm",
+                    target_arch = "powerpc",
+                    target_arch = "powerpc64",
+                    target_arch = "s390x",
+                ) => Ok((auxv.hwcap, auxv.hwcap2)),
+                _ => Ok((auxv.hwcap, 0)),
+            }
+        }
+    }
+    _ => {}
 }
