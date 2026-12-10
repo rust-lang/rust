@@ -228,6 +228,9 @@ impl<'tcx> InferCtxt<'tcx> {
         &self,
         outlives_env: &OutlivesEnvironment<'tcx>,
     ) {
+        assert!(self.tcx.assumptions_on_binders_any());
+        assert!(self.next_trait_solver());
+
         // `FreeRegionMap::relation` stores `'sub <= 'sup` edges while
         // `Assumptions::region_outlives` expects `'longer: 'shorter` ones, so the
         // edges have to be inverted here.
@@ -245,7 +248,8 @@ impl<'tcx> InferCtxt<'tcx> {
             region_outlives.freeze(),
             ty::UniverseIndex::ROOT,
         );
-        let constraint = self.get_solver_region_constraint();
+        let constraint =
+            self.inner.borrow_mut().unwrap_region_constraints().take_and_reset_solver_data();
         self.destructure_solver_region_constraints(
             constraint,
             assumptions,
@@ -752,8 +756,20 @@ impl<'cx, 'tcx> TypeOutlivesDelegate<'tcx> for &'cx InferCtxt<'tcx> {
         b: ty::Region<'tcx>,
         _constraint_category: ConstraintCategory<'tcx>,
     ) {
-        // We don't do leak check in lexical region resolution
-        self.sub_regions(origin, a, b, ty::VisibleForLeakCheck::Unreachable)
+        // FIXME(-Zassumptions-on-binders): this branching will be moved into
+        // `sub_regions` soon.
+        if self.tcx.assumptions_on_binders_any() {
+            self.register_solver_region_constraint(
+                SolverRegionConstraint::new_leaf(
+                    rustc_type_ir::region_constraint::LeafRegionConstraint::RegionOutlives(b, a),
+                    origin.span(),
+                ),
+                ty::VisibleForLeakCheck::Unreachable,
+            );
+        } else {
+            // We don't do leak check in lexical region resolution
+            self.sub_regions(origin, a, b, ty::VisibleForLeakCheck::Unreachable)
+        }
     }
 
     fn push_verify(

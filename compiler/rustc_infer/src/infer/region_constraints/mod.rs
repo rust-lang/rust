@@ -21,10 +21,14 @@ use crate::infer::unify_key::{RegionVariableValue, RegionVidKey};
 
 mod leak_check;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct RegionConstraintStorage<'tcx> {
     /// For each `RegionVid`, the corresponding `RegionVariableOrigin`.
     pub(super) var_infos: IndexVec<RegionVid, RegionVariableInfo<'tcx>>,
+
+    /// FIXME(-Zassumptions-on-binders): we don't need this once we merge the two
+    /// kinds of constraints.
+    pub(super) use_solver_constraints: bool,
 
     pub(super) legacy_data: RegionConstraintData<'tcx>,
     // FIXME(-Zassumptions-on-binders): We should merge `solver_data` and `legacy_data`
@@ -55,6 +59,25 @@ pub struct RegionConstraintStorage<'tcx> {
     /// a flag set to true when we perform any unifications; this is used
     /// to micro-optimize `take_and_reset_data`
     any_unifications: bool,
+}
+
+impl<'tcx> RegionConstraintStorage<'tcx> {
+    pub fn new(tcx: TyCtxt<'tcx>) -> Self {
+        RegionConstraintStorage {
+            var_infos: Default::default(),
+            use_solver_constraints: tcx.assumptions_on_binders_any(),
+            legacy_data: Default::default(),
+            solver_data: Default::default(),
+            lubs: Default::default(),
+            glbs: Default::default(),
+            unification_table: Default::default(),
+            any_unifications: Default::default(),
+        }
+    }
+
+    pub fn use_solver_constraints(&self) -> bool {
+        self.use_solver_constraints
+    }
 }
 
 pub struct RegionConstraintCollector<'a, 'tcx> {
@@ -128,6 +151,11 @@ pub struct SolverRegionConstraintData<'tcx> {
     // region constraint. That will clean all this up.
     // See project-assumptions-on-binders#60.
     leafs_not_deduplicated: Vec<(usize, ty::VisibleForLeakCheck, IsDuplicate)>,
+
+    // FIXME(-Zassumptions-on-binders): We have to store verifys from `AliasTyOutlives`
+    // somewhere as we want to avoid `Or` constraints under `min_coroutines`.
+    // I'm not sure if we want this in the long term.
+    pub(crate) verifys: Vec<Verify<'tcx>>,
 }
 
 impl<'tcx> Default for SolverRegionConstraintData<'tcx> {
@@ -138,7 +166,11 @@ impl<'tcx> Default for SolverRegionConstraintData<'tcx> {
 
 impl<'tcx> SolverRegionConstraintData<'tcx> {
     pub(crate) fn new() -> Self {
-        Self { constraint: SolverRegionConstraint::new_true(), leafs_not_deduplicated: Vec::new() }
+        Self {
+            constraint: SolverRegionConstraint::new_true(),
+            leafs_not_deduplicated: Vec::new(),
+            verifys: Vec::new(),
+        }
     }
 
     pub(crate) fn get_constraint(&self) -> SolverRegionConstraint<'tcx> {
@@ -527,6 +559,7 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
             legacy_data,
             // FIXME(-Zassumptions-on-binders): Handle solver_data
             solver_data: _,
+            use_solver_constraints: _,
             lubs,
             glbs,
             unification_table: _,
@@ -671,9 +704,15 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
             return;
         }
 
-        let index = self.storage.legacy_data.verifys.len();
-        self.storage.legacy_data.verifys.push(verify);
-        self.undo_log.push(AddVerify(index));
+        if self.storage.use_solver_constraints() {
+            let index = self.storage.solver_data.verifys.len();
+            self.storage.solver_data.verifys.push(verify);
+            self.undo_log.push(AddVerify(index));
+        } else {
+            let index = self.storage.legacy_data.verifys.len();
+            self.storage.legacy_data.verifys.push(verify);
+            self.undo_log.push(AddVerify(index));
+        }
     }
 
     pub(super) fn make_eqregion(
