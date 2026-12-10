@@ -910,7 +910,7 @@ pub enum Locality {
 }
 
 impl Locality {
-    /// Convert to the constant that LLVM associates with a locality.
+    /// Converts to the constant that LLVM associates with a locality.
     const fn to_llvm(self) -> i32 {
         match self {
             Self::L3 => 1,

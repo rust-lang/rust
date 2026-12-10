@@ -3,6 +3,12 @@ error: expected one of `!` or `::`, found `<eof>`
    |
 LL | parse_error
    | ^^^^^^^^^^^ expected one of `!` or `::`
+   |
+note: in this include macro
+  --> $DIR/issue-21146.rs:1:1
+   |
+LL | include!("auxiliary/issue-21146-inc.rs");
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: aborting due to 1 previous error
 

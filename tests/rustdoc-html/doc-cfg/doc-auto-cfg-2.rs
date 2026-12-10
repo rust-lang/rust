@@ -1,5 +1,6 @@
 // Basic tests covering RFC 3631 features.
 
+//@ compile-flags: --check-cfg 'cfg(feature, values(any()))'
 #![crate_name = "foo"]
 #![feature(doc_cfg)]
 #![doc(auto_cfg(hide(feature, values("hidden"))))]

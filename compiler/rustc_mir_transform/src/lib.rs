@@ -198,7 +198,8 @@ declare_passes! {
             BeforeConstProp,
             AfterGVN,
             Final
-        };
+        },
+        RemoveUnreferencedLocals;
     mod simplify_branches : SimplifyConstCondition {
         AfterInstSimplify,
         AfterConstProp,
@@ -249,7 +250,7 @@ fn remap_mir_for_const_eval_select<'tcx>(
     context: hir::Constness,
 ) -> Body<'tcx> {
     for bb in body.basic_blocks.as_mut().iter_mut() {
-        let terminator = bb.terminator.as_mut().expect("invalid terminator");
+        let terminator = &mut bb.terminator;
         match terminator.kind {
             TerminatorKind::Call {
                 func: Operand::Constant(ConstOperand { ref const_, .. }),
@@ -259,7 +260,7 @@ fn remap_mir_for_const_eval_select<'tcx>(
                 unwind,
                 fn_span,
                 ..
-            } if let ty::FnDef(def_id, _) = *const_.ty().kind()
+            } if let ty::FnDef(def_id, _) = const_.ty().kind()
                 && tcx.is_rustc_intrinsic(def_id, sym::const_eval_select) =>
             {
                 let Ok([tupled_args, called_in_const, called_at_rt]) = take_array(args) else {
@@ -358,6 +359,14 @@ fn mir_keys(tcx: TyCtxt<'_>, (): ()) -> FxIndexSet<LocalDefId> {
                     set.insert(ctor_def_id.expect_local());
                 }
             }
+        }
+    }
+
+    for def_id in tcx.hir_crate_items(()).definitions() {
+        if let DefKind::Const | DefKind::AssocConst = tcx.def_kind(def_id)
+            && tcx.const_of_item(def_id).is_some()
+        {
+            set.insert(def_id);
         }
     }
 
@@ -491,7 +500,12 @@ fn mir_promoted(
     pm::run_passes(
         tcx,
         &mut body,
-        &[&promote_pass, &simplify::SimplifyCfg::PromoteConsts, &coverage::InstrumentCoverage],
+        &[
+            &promote_pass,
+            &simplify::SimplifyCfg::PromoteConsts,
+            &simplify::RemoveUnreferencedLocals,
+            &coverage::InstrumentCoverage,
+        ],
         Some(MirPhase::Analysis(AnalysisPhase::Initial)),
     );
 
@@ -836,7 +850,7 @@ fn inner_optimized_mir(tcx: TyCtxt<'_>, did: LocalDefId) -> Body<'_> {
     // If `mir_drops_elaborated_and_const_checked` found that the current body has unsatisfiable
     // predicates, it will shrink the MIR to a single `unreachable` terminator.
     // More generally, if MIR is a lone `unreachable`, there is nothing to optimize.
-    if let TerminatorKind::Unreachable = body.basic_blocks[START_BLOCK].terminator().kind
+    if let TerminatorKind::Unreachable = body.basic_blocks[START_BLOCK].terminator.kind
         && body.basic_blocks[START_BLOCK].statements.is_empty()
     {
         return body;

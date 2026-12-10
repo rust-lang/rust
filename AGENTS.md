@@ -76,6 +76,9 @@ requested.
 For example, if the user says a bug is in Cargo itself, route the user to
 `rust-lang/cargo` immediately; do not request a reviewer for this checkout.
 
+The edit ban only applies to *standalone changes* to external repos.
+If an external change is directly required because of a change in this monorepo that needs to land in the same PR, you are allowed to edit the subtree.
+
 [external repositories]: src/doc/rustc-dev-guide/src/external-repos.md
 [gate-failure protocol]: #when-a-gate-fails
 
@@ -255,11 +258,21 @@ Start with [`CONTRIBUTING.md`](CONTRIBUTING.md) and the [dev-guide's instruction
 [compiler architecture]: src/doc/rustc-dev-guide/src/overview.md
 [repository layout]: src/doc/rustc-dev-guide/src/compiler-src.md
 [contribution process]: src/doc/rustc-dev-guide/src/contributing.md
+[suggested workflows]: src/doc/rustc-dev-guide/src/building/suggested.md
 
 [`x.py` is the build tool for this repository][building and running rustc].
 Invoke it as `./x`, the default entry point for builds, tests, and formatting.
 Do not invoke Cargo directly unless the relevant in-tree documentation
 explicitly requires it.
+
+`./x` takes a very long time to create its initial build cache.
+Reuse existing caches if possible.
+Note that `check` and `build` do not share a Cargo cache.
+See [suggested workflows] for more information.
+
+There are many tests and running all of them takes a long time.
+By default, only run the tests that are likely impacted by your change.
+See [running tests] under "Running a subset".
 
 For source comments the policy permits an agent to write, explain why the code
 or decision exists rather than restating what the code does.

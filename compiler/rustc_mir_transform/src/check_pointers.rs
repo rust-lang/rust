@@ -1,4 +1,5 @@
 use rustc_attr_ir::lang_items::LangItem;
+use rustc_data_structures::thin_vec::ThinVec;
 use rustc_index::IndexVec;
 use rustc_middle::mir::visit::{MutatingUseContext, NonMutatingUseContext, PlaceContext, Visitor};
 use rustc_middle::mir::*;
@@ -53,7 +54,7 @@ pub(crate) fn check_pointers<'tcx, F>(
         /* pointee_ty: */ Ty<'tcx>,
         /* context: */ PlaceContext,
         /* local_decls: */ &mut IndexVec<Local, LocalDecl<'tcx>>,
-        /* stmts: */ &mut Vec<Statement<'tcx>>,
+        /* stmts: */ &mut ThinVec<Statement<'tcx>>,
         /* source_info: */ SourceInfo,
     ) -> PointerCheck<'tcx>,
 {
@@ -120,7 +121,7 @@ pub(crate) fn check_pointers<'tcx, F>(
 
                     // Terminate the split block with the new terminator
                     // and return the original terminator
-                    std::mem::replace(block_data.terminator_mut(), new_terminator)
+                    std::mem::replace(&mut block_data.terminator, new_terminator)
                 };
 
                 basic_blocks.push_with(|new_block_idx, basic_blocks| {
@@ -209,7 +210,7 @@ impl<'a, 'tcx> Visitor<'tcx> for PointerFinder<'a, 'tcx> {
         let pointer_ty = pointer.ty(self.local_decls, self.tcx).ty;
 
         // We only want to check places based on raw pointers
-        let &ty::RawPtr(mut pointee_ty, _) = pointer_ty.kind() else {
+        let ty::RawPtr(mut pointee_ty, _) = pointer_ty.kind() else {
             trace!("Indirect, but not based on an raw ptr, not checking {:?}", place);
             return;
         };
@@ -235,7 +236,7 @@ impl<'a, 'tcx> Visitor<'tcx> for PointerFinder<'a, 'tcx> {
 
         // We don't need to look for slices, we already rejected unsized types above.
         let element_ty = match pointee_ty.kind() {
-            ty::Array(ty, _) => *ty,
+            ty::Array(ty, _) => ty,
             _ => pointee_ty,
         };
         // Check if we excluded this pointee type from the check.

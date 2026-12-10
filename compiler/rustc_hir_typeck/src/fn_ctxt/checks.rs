@@ -139,7 +139,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             // out into a separate constant (or a const block in the future), so we check that
             // to tell them that in the diagnostic. Does not affect typeck.
             let is_constable = match element.kind {
-                hir::ExprKind::Call(func, _args) => match *self.node_ty(func.hir_id).kind() {
+                hir::ExprKind::Call(func, _args) => match self.node_ty(func.hir_id).kind() {
                     ty::FnDef(def_id, _) if self.tcx.is_stable_const_fn(def_id) => {
                         traits::IsConstable::Fn
                     }
@@ -1065,7 +1065,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     ty::Char => Some(tcx.types.u8),
                     ty::RawPtr(..) => Some(tcx.types.usize),
                     ty::FnDef(..) | ty::FnPtr(..) => Some(tcx.types.usize),
-                    &ty::Pat(base, _) if base.is_integral() => {
+                    ty::Pat(base, _) if base.is_integral() => {
                         let layout = tcx
                             .layout_of(self.typing_env(self.param_env).as_query_input(ty))
                             .ok()?;
@@ -1144,7 +1144,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
             Ok((variant, ty.normalized))
         } else {
-            Err(match *ty.normalized.kind() {
+            Err(match ty.normalized.kind() {
                 ty::Error(guar) => {
                     // E0071 might be caused by a spelling error, which will have
                     // already caused an error message and probably a suggestion
@@ -1287,14 +1287,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             hir::StmtKind::Expr(expr) => {
                 // Check with expected type of `()`.
                 self.check_expr_has_type_or_error(expr, self.tcx.types.unit, |err| {
-                    if self.is_next_stmt_expr_continuation(stmt.hir_id)
+                    if let Some((an, op)) = self.is_next_stmt_expr_continuation(stmt.hir_id)
                         && let hir::ExprKind::Match(..) | hir::ExprKind::If(..) = expr.kind
                     {
                         // We have something like `match () { _ => true } && true`. Suggest
                         // wrapping in parentheses. We find the statement or expression
                         // following the `match` (`&& true`) and see if it is something that
                         // can reasonably be interpreted as a binop following an expression.
-                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(expr.span));
+                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(expr.span, an, op));
                     } else if expr.can_have_side_effects() {
                         self.suggest_semicolon_at_end(expr.span, err);
                     }
@@ -1702,7 +1702,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             && let Some(callee_ty) = callee_ty
         {
             let callee_ty = callee_ty.peel_refs();
-            match *callee_ty.kind() {
+            match callee_ty.kind() {
                 ty::Param(param) => {
                     let param = self.tcx.generics_of(self.body_def_id).type_param(param, self.tcx);
                     if param.kind.is_synthetic() {
@@ -2021,7 +2021,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     if rcvr.hir_id.owner == typeck.hir_owner
                         && let Some(rcvr_ty) = typeck.node_type_opt(rcvr.hir_id)
                         && let ty::Closure(call_def_id, _) = rcvr_ty.kind()
-                        && def_id == *call_def_id
+                        && def_id == call_def_id
                         && let Some(idx) = expected_idx
                         && let Some(arg) = args.get(idx)
                         && let Some(arg_ty) = typeck.node_type_opt(arg.hir_id)
@@ -3735,13 +3735,13 @@ fn only_keep_structural_changes<'tcx>(
 
             match (formal.kind(), expected.kind()) {
                 // If both are an infer var, keep the formal one.
-                (&ty::Infer(ty::InferTy::TyVar(_)), &ty::Infer(ty::InferTy::TyVar(_)))
-                | (&ty::Infer(ty::InferTy::FloatVar(_)), &ty::Infer(ty::InferTy::FloatVar(_)))
-                | (&ty::Infer(ty::InferTy::IntVar(_)), &ty::Infer(ty::InferTy::IntVar(_))) => {
+                (ty::Infer(ty::InferTy::TyVar(_)), ty::Infer(ty::InferTy::TyVar(_)))
+                | (ty::Infer(ty::InferTy::FloatVar(_)), ty::Infer(ty::InferTy::FloatVar(_)))
+                | (ty::Infer(ty::InferTy::IntVar(_)), ty::Infer(ty::InferTy::IntVar(_))) => {
                     Ok(formal)
                 }
-                (&ty::Infer(_), _) | (_, &ty::Infer(_)) => Ok(expected),
-                (&ty::Error(guar), _) | (_, &ty::Error(guar)) => Ok(Ty::new_error(self.cx(), guar)),
+                (ty::Infer(_), _) | (_, ty::Infer(_)) => Ok(expected),
+                (ty::Error(guar), _) | (_, ty::Error(guar)) => Ok(Ty::new_error(self.cx(), guar)),
                 _ => relate::structurally_relate_tys(self, formal, expected),
             }
         }

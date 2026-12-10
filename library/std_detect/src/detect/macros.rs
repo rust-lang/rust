@@ -230,5 +230,11 @@ macro_rules! features {
                 }
             )*
         }
+
+        $(
+            // Hack to make sure the stability attribute is recognized on all targets
+            #[$stability_attr]
+            const _: () = ();
+        )*
     };
 }

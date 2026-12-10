@@ -76,7 +76,7 @@ pub enum VarArgCompatible {
 
 /// Directly returns an `Allocation` containing an absolute path representation of the given type.
 pub(crate) fn alloc_type_name<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> (AllocId, u64) {
-    let path = crate::util::type_name(tcx, ty);
+    let path = crate::util::type_name_and_path(tcx, ty);
     let bytes = path.into_bytes();
     let len = bytes.len().try_into().unwrap();
     (tcx.allocate_bytes_dedup(bytes, CTFE_ALLOC_SALT), len)
@@ -275,7 +275,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                     // Pattern types have the same number of variants as their base type.
                     // Even if we restrict e.g. which variants are valid, the variants are essentially just uninhabited.
                     // And `Result<(), !>` still has two variants according to `variant_count`.
-                    ty::Pat(base, _) => *base,
+                    ty::Pat(base, _) => base,
                     _ => tp_ty,
                 };
                 let val = match ty.kind() {
@@ -446,7 +446,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 let (a_offset, b_offset, is_addr) = if M::Provenance::OFFSET_IS_ADDR {
                     (a.addr().bytes(), b.addr().bytes(), /*is_addr*/ true)
                 } else {
-                    match (self.ptr_try_get_alloc_id(a, 0), self.ptr_try_get_alloc_id(b, 0)) {
+                    match (self.ptr_try_get_alloc_id(a), self.ptr_try_get_alloc_id(b)) {
                         (Err(a), Err(b)) => {
                             // Neither pointer points to an allocation, so they are both absolute.
                             (a, b, /*is_addr*/ true)
@@ -518,8 +518,8 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                     .map_err_kind(|_| {
                         // This could mean they point to different allocations, or they point to the same allocation
                         // but not the entire range between the pointers is in-bounds.
-                        if let Ok((a_alloc_id, ..)) = self.ptr_try_get_alloc_id(a, 0)
-                            && let Ok((b_alloc_id, ..)) = self.ptr_try_get_alloc_id(b, 0)
+                        if let Ok((a_alloc_id, ..)) = self.ptr_try_get_alloc_id(a)
+                            && let Ok((b_alloc_id, ..)) = self.ptr_try_get_alloc_id(b)
                             && a_alloc_id == b_alloc_id
                         {
                             err_ub_format!(
@@ -839,7 +839,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // guaranteed by our `VaList::next_arg` docs, but it is needed for Miri itself when it
         // checks whether shims were called with the right arguments. We should eventually put this
         // into the docs as well.
-        if self.identical_c_types(caller_type, callee_type) {
+        if self.identical_c_types(caller_type, callee_type)? {
             return interp_ok(VarArgCompatible::Compatible);
         }
 
@@ -873,17 +873,15 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
 
                 // Accept the cast if one type is pointer to void, and the other is a pointer to
                 // a character type (`char`, `unsigned char` and `signed char`).
-                if caller_target_ty.is_c_void(self.tcx.tcx) && is_c_char(*callee_target_ty) {
+                if caller_target_ty.is_c_void(self.tcx.tcx) && is_c_char(callee_target_ty) {
                     return interp_ok(VarArgCompatible::Compatible);
                 }
-                if callee_target_ty.is_c_void(self.tcx.tcx) && is_c_char(*caller_target_ty) {
+                if callee_target_ty.is_c_void(self.tcx.tcx) && is_c_char(caller_target_ty) {
                     return interp_ok(VarArgCompatible::Compatible);
                 }
 
                 // Accept the cast if both types are pointers to compatible types.
-                match self
-                    .validate_c_variadic_compatible_ty(*caller_target_ty, *callee_target_ty)?
-                {
+                match self.validate_c_variadic_compatible_ty(caller_target_ty, callee_target_ty)? {
                     VarArgCompatible::Incompatible => interp_ok(VarArgCompatible::Incompatible),
                     VarArgCompatible::Compatible => interp_ok(VarArgCompatible::Compatible),
                     VarArgCompatible::CastIntTo { source_is_signed: _ } => {
@@ -1456,7 +1454,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         };
 
         for (i, field) in adt.non_enum_variant().fields.iter().enumerate() {
-            if field.ty(*self.tcx, *substs).skip_norm_wip().is_raw_ptr() {
+            if field.ty(*self.tcx, substs).skip_norm_wip().is_raw_ptr() {
                 return self.project_field(&va_list_inner, FieldIdx::from_usize(i));
             }
         }

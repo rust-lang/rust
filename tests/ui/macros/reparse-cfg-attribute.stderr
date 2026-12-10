@@ -1,0 +1,8 @@
+error: expected one of `(`, `)`, `,`, `::`, or `=`, found keyword `as`
+  --> $DIR/reparse-cfg-attribute.rs:8:14
+   |
+LL | mac!(any(sum as float));
+   |              ^^ expected one of `(`, `)`, `,`, `::`, or `=`
+
+error: aborting due to 1 previous error
+

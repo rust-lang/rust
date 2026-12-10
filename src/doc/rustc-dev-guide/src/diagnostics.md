@@ -610,7 +610,7 @@ declare_lint! {
     Warn,
 
     // This string is the lint description
-    "suggest using `loop { }` instead of `while true { }`"
+    "suggest using `loop { }` instead of `while true { }`",
 }
 
 // This declares a struct and a lint pass, providing a list of associated lints. The
@@ -675,7 +675,7 @@ declare_lint! {
     pub ANONYMOUS_PARAMETERS,
     Allow,
     "detects anonymous parameters",
-    Edition::Edition2018 => Warn,
+    @edition Edition2018 => Warn,
 }
 ```
 
@@ -694,7 +694,7 @@ declare_lint! {
     pub SOME_LINT_NAME,
     Warn,
     "a new and useful, but feature gated lint",
-    @feature_gate = sym::feature_name;
+    @feature_gate = feature_name,
 }
 ```
 
@@ -726,8 +726,8 @@ declare_lint! {
     Allow,
     "detects anonymous parameters",
     @future_incompatible = FutureIncompatibleInfo {
-        reason: fcw!(EditionError 2018 "slug-of-edition-guide-page")
-    };
+        reason: fcw!(EditionError 2018 "slug-of-edition-guide-page"),
+    },
 }
 ```
 

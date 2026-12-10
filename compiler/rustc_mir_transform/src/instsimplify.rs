@@ -3,6 +3,7 @@
 use rustc_abi::{ExternAbi, Integer};
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
+use rustc_data_structures::thin_vec::ThinVec;
 use rustc_index::IndexVec;
 use rustc_middle::mir::visit::MutVisitor;
 use rustc_middle::mir::*;
@@ -54,7 +55,7 @@ impl<'tcx> crate::MirPass<'tcx> for InstSimplify {
                 ctx.simplify_repeat_once(rvalue);
             }
 
-            let terminator = block.terminator.as_mut().unwrap();
+            let terminator = &mut block.terminator;
             ctx.simplify_primitive_clone(terminator, &mut block.statements);
             ctx.simplify_size_or_align_of_val(terminator, &mut block.statements);
             ctx.simplify_raw_eq(terminator, &mut block.statements);
@@ -216,7 +217,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
     fn simplify_primitive_clone(
         &self,
         terminator: &mut Terminator<'tcx>,
-        statements: &mut Vec<Statement<'tcx>>,
+        statements: &mut ThinVec<Statement<'tcx>>,
     ) {
         let TerminatorKind::Call {
             func, args, destination, target: Some(destination_block), ..
@@ -235,7 +236,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
         // doing DefId lookups to figure out what we're actually calling.
         let arg_ty = arg.node.ty(self.local_decls, self.tcx);
 
-        let ty::Ref(_region, inner_ty, Mutability::Not) = *arg_ty.kind() else { return };
+        let ty::Ref(_region, inner_ty, Mutability::Not) = arg_ty.kind() else { return };
 
         if !self.tcx.is_lang_item(fn_def_id, LangItem::CloneFn)
             || !inner_ty.is_trivially_pure_clone_copy()
@@ -272,7 +273,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
     fn simplify_size_or_align_of_val(
         &self,
         terminator: &mut Terminator<'tcx>,
-        statements: &mut Vec<Statement<'tcx>>,
+        statements: &mut ThinVec<Statement<'tcx>>,
     ) {
         let source_info = terminator.source_info;
         if let TerminatorKind::Call {
@@ -292,7 +293,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
             let ty = if generic_ty.is_sized(self.tcx, self.typing_env) {
                 generic_ty
             } else if let LangItem::AlignOf = lang_item
-                && let ty::Slice(elem_ty) = *generic_ty.kind()
+                && let ty::Slice(elem_ty) = generic_ty.kind()
             {
                 elem_ty
             } else {
@@ -323,7 +324,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
     fn simplify_raw_eq(
         &mut self,
         terminator: &mut Terminator<'tcx>,
-        statements: &mut Vec<Statement<'tcx>>,
+        statements: &mut ThinVec<Statement<'tcx>>,
     ) {
         let tcx = self.tcx;
         let source_info = terminator.source_info;
@@ -399,7 +400,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
     fn simplify_intrinsic_assert(
         &self,
         terminator: &mut Terminator<'tcx>,
-        statements: &mut Vec<Statement<'tcx>>,
+        statements: &mut ThinVec<Statement<'tcx>>,
     ) {
         let TerminatorKind::Call {
             ref func,
@@ -464,7 +465,7 @@ fn resolve_rust_intrinsic<'tcx>(
     tcx: TyCtxt<'tcx>,
     func_ty: Ty<'tcx>,
 ) -> Option<(Intrinsic, GenericArgs<'tcx>)> {
-    let ty::FnDef(def_id, args) = *func_ty.kind() else { return None };
+    let ty::FnDef(def_id, args) = func_ty.kind() else { return None };
     let intrinsic = tcx.intrinsic(def_id)?;
     Some((intrinsic.name, args.no_bound_vars().unwrap()))
 }

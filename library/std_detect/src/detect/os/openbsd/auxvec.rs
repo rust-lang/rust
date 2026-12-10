@@ -1,8 +1,6 @@
 //! Parses ELF auxiliary vectors.
-#![cfg_attr(
-    any(target_arch = "aarch64", target_arch = "powerpc64", target_arch = "riscv64"),
-    allow(dead_code)
-)]
+
+use core::ffi::{c_int, c_ulong, c_void};
 
 /// Cache HWCAP bitfields of the ELF Auxiliary Vector.
 ///
@@ -41,12 +39,11 @@ pub(crate) fn auxv() -> Result<AuxVec, ()> {
 }
 
 /// Tries to read the `key` from the auxiliary vector.
-fn archauxv(key: libc::c_int) -> usize {
-    const OUT_LEN: libc::c_int = core::mem::size_of::<libc::c_ulong>() as libc::c_int;
-    let mut out: libc::c_ulong = 0;
+fn archauxv(key: c_int) -> usize {
+    const OUT_LEN: c_int = size_of::<c_ulong>() as c_int;
+    let mut out: c_ulong = 0;
     unsafe {
-        let res =
-            libc::elf_aux_info(key, &mut out as *mut libc::c_ulong as *mut libc::c_void, OUT_LEN);
+        let res = libc::elf_aux_info(key, (&raw mut out).cast::<c_void>(), OUT_LEN);
         // If elf_aux_info fails, `out` will be left at zero (which is the proper default value).
         debug_assert!(res == 0 || out == 0);
     }

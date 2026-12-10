@@ -160,10 +160,16 @@ pub(crate) fn check_zero_tts(cx: &ExtCtxt<'_>, span: Span, tts: TokenStream, nam
 }
 
 /// Parse an expression. On error, emit it, advancing to `Eof`, and return `Err`.
-pub(crate) fn parse_expr(p: &mut parser::Parser<'_>) -> Result<Box<ast::Expr>, ErrorGuaranteed> {
+pub(crate) fn parse_expr(
+    p: &mut parser::Parser<'_>,
+    span: Span,
+) -> Result<Box<ast::Expr>, ErrorGuaranteed> {
     let guar = match p.parse_expr() {
         Ok(expr) => return Ok(expr),
-        Err(err) => err.emit_err(),
+        Err(mut err) => {
+            err.span_note(span, "in this macro");
+            err.emit_err()
+        }
     };
     while p.token != token::Eof {
         p.bump();
@@ -217,7 +223,7 @@ pub(crate) fn get_single_expr_from_tts(
         let guar = cx.dcx().emit_err(diagnostics::OnlyOneArgument { span, name });
         return ExpandResult::Ready(Err(guar));
     }
-    let ret = match parse_expr(&mut p) {
+    let ret = match parse_expr(&mut p, span) {
         Ok(ret) => ret,
         Err(guar) => return ExpandResult::Ready(Err(guar)),
     };
@@ -238,7 +244,7 @@ pub(crate) fn get_exprs_from_tts(
     let mut p = cx.new_parser_from_tts(tts);
     let mut es = Vec::new();
     while p.token != token::Eof {
-        let expr = match parse_expr(&mut p) {
+        let expr = match parse_expr(&mut p, cx.call_site()) {
             Ok(expr) => expr,
             Err(guar) => return ExpandResult::Ready(Err(guar)),
         };

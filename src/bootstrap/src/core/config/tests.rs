@@ -435,6 +435,10 @@ fn check_rustc_if_unchanged_paths() {
         .collect();
 
     for p in normalised_allowed_paths {
+        // Source tarballs omit the repository's triagebot configuration.
+        if config.rust_info.is_from_tarball() && p == "triagebot.toml" {
+            continue;
+        }
         assert!(config.src.join(p).exists(), "{p} doesn't exist.");
     }
 }

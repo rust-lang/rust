@@ -9,7 +9,8 @@ pub(crate) fn opts() -> TargetOptions {
         position_independent_executables: true,
         relro_level: RelroLevel::Full,
         has_thread_local: true,
+        default_uwtable: true,
         default_dwarf_version: 2,
-        ..Default::default()
+        ..
     }
 }

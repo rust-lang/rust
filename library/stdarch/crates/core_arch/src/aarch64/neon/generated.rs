@@ -1032,7 +1032,7 @@ pub fn vbcaxq_u64(a: uint64x2_t, b: uint64x2_t, c: uint64x2_t) -> uint64x2_t {
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fp16")]
 #[cfg_attr(not(target_arch = "arm"), target_feature(enable = "fcma"))]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcadd_rot270_f16(a: float16x4_t, b: float16x4_t) -> float16x4_t {
@@ -1051,7 +1051,7 @@ pub fn vcadd_rot270_f16(a: float16x4_t, b: float16x4_t) -> float16x4_t {
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fp16")]
 #[cfg_attr(not(target_arch = "arm"), target_feature(enable = "fcma"))]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcadd_rot270_f16(a: float16x4_t, b: float16x4_t) -> float16x4_t {
@@ -1075,7 +1075,7 @@ pub fn vcadd_rot270_f16(a: float16x4_t, b: float16x4_t) -> float16x4_t {
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fp16")]
 #[cfg_attr(not(target_arch = "arm"), target_feature(enable = "fcma"))]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot270_f16(a: float16x8_t, b: float16x8_t) -> float16x8_t {
@@ -1094,7 +1094,7 @@ pub fn vcaddq_rot270_f16(a: float16x8_t, b: float16x8_t) -> float16x8_t {
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fp16")]
 #[cfg_attr(not(target_arch = "arm"), target_feature(enable = "fcma"))]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot270_f16(a: float16x8_t, b: float16x8_t) -> float16x8_t {
@@ -1117,7 +1117,7 @@ pub fn vcaddq_rot270_f16(a: float16x8_t, b: float16x8_t) -> float16x8_t {
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcadd_rot270_f32(a: float32x2_t, b: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -1134,7 +1134,7 @@ pub fn vcadd_rot270_f32(a: float32x2_t, b: float32x2_t) -> float32x2_t {
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcadd_rot270_f32(a: float32x2_t, b: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -1156,7 +1156,7 @@ pub fn vcadd_rot270_f32(a: float32x2_t, b: float32x2_t) -> float32x2_t {
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot270_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -1173,7 +1173,7 @@ pub fn vcaddq_rot270_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot270_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -1195,7 +1195,7 @@ pub fn vcaddq_rot270_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot270_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -1212,7 +1212,7 @@ pub fn vcaddq_rot270_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot270_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -1235,7 +1235,7 @@ pub fn vcaddq_rot270_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fp16")]
 #[cfg_attr(not(target_arch = "arm"), target_feature(enable = "fcma"))]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcadd_rot90_f16(a: float16x4_t, b: float16x4_t) -> float16x4_t {
@@ -1254,7 +1254,7 @@ pub fn vcadd_rot90_f16(a: float16x4_t, b: float16x4_t) -> float16x4_t {
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fp16")]
 #[cfg_attr(not(target_arch = "arm"), target_feature(enable = "fcma"))]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcadd_rot90_f16(a: float16x4_t, b: float16x4_t) -> float16x4_t {
@@ -1278,7 +1278,7 @@ pub fn vcadd_rot90_f16(a: float16x4_t, b: float16x4_t) -> float16x4_t {
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fp16")]
 #[cfg_attr(not(target_arch = "arm"), target_feature(enable = "fcma"))]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot90_f16(a: float16x8_t, b: float16x8_t) -> float16x8_t {
@@ -1297,7 +1297,7 @@ pub fn vcaddq_rot90_f16(a: float16x8_t, b: float16x8_t) -> float16x8_t {
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fp16")]
 #[cfg_attr(not(target_arch = "arm"), target_feature(enable = "fcma"))]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot90_f16(a: float16x8_t, b: float16x8_t) -> float16x8_t {
@@ -1320,7 +1320,7 @@ pub fn vcaddq_rot90_f16(a: float16x8_t, b: float16x8_t) -> float16x8_t {
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcadd_rot90_f32(a: float32x2_t, b: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -1337,7 +1337,7 @@ pub fn vcadd_rot90_f32(a: float32x2_t, b: float32x2_t) -> float32x2_t {
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcadd_rot90_f32(a: float32x2_t, b: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -1359,7 +1359,7 @@ pub fn vcadd_rot90_f32(a: float32x2_t, b: float32x2_t) -> float32x2_t {
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot90_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -1376,7 +1376,7 @@ pub fn vcaddq_rot90_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot90_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -1398,7 +1398,7 @@ pub fn vcaddq_rot90_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot90_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -1415,7 +1415,7 @@ pub fn vcaddq_rot90_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcadd))]
 pub fn vcaddq_rot90_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -3146,7 +3146,7 @@ pub fn vcltzh_f16(a: f16) -> u16 {
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float16x4_t {
@@ -3165,7 +3165,7 @@ pub fn vcmla_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float16x4_t 
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float16x4_t {
@@ -3190,7 +3190,7 @@ pub fn vcmla_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float16x4_t 
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float16x8_t {
@@ -3209,7 +3209,7 @@ pub fn vcmlaq_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float16x8_t
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float16x8_t {
@@ -3233,7 +3233,7 @@ pub fn vcmlaq_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float16x8_t
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -3250,7 +3250,7 @@ pub fn vcmla_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float32x2_t 
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -3273,7 +3273,7 @@ pub fn vcmla_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float32x2_t 
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -3290,7 +3290,7 @@ pub fn vcmlaq_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -3313,7 +3313,7 @@ pub fn vcmlaq_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -3330,7 +3330,7 @@ pub fn vcmlaq_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -3355,7 +3355,7 @@ pub fn vcmlaq_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmla_lane_f16<const LANE: i32>(
     a: float16x4_t,
@@ -3375,7 +3375,7 @@ pub fn vcmla_lane_f16<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmlaq_lane_f16<const LANE: i32>(
     a: float16x8_t,
@@ -3394,7 +3394,7 @@ pub fn vcmlaq_lane_f16<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmla_lane_f32<const LANE: i32>(
     a: float32x2_t,
     b: float32x2_t,
@@ -3412,7 +3412,7 @@ pub fn vcmla_lane_f32<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmlaq_lane_f32<const LANE: i32>(
     a: float32x4_t,
     b: float32x4_t,
@@ -3431,7 +3431,7 @@ pub fn vcmlaq_lane_f32<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmla_laneq_f16<const LANE: i32>(
     a: float16x4_t,
@@ -3451,7 +3451,7 @@ pub fn vcmla_laneq_f16<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmlaq_laneq_f16<const LANE: i32>(
     a: float16x8_t,
@@ -3470,7 +3470,7 @@ pub fn vcmlaq_laneq_f16<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmla_laneq_f32<const LANE: i32>(
     a: float32x2_t,
     b: float32x2_t,
@@ -3488,7 +3488,7 @@ pub fn vcmla_laneq_f32<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmlaq_laneq_f32<const LANE: i32>(
     a: float32x4_t,
     b: float32x4_t,
@@ -3506,7 +3506,7 @@ pub fn vcmlaq_laneq_f32<const LANE: i32>(
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot180_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float16x4_t {
@@ -3525,7 +3525,7 @@ pub fn vcmla_rot180_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot180_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float16x4_t {
@@ -3550,7 +3550,7 @@ pub fn vcmla_rot180_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot180_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float16x8_t {
@@ -3569,7 +3569,7 @@ pub fn vcmlaq_rot180_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> floa
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot180_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float16x8_t {
@@ -3593,7 +3593,7 @@ pub fn vcmlaq_rot180_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> floa
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot180_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -3610,7 +3610,7 @@ pub fn vcmla_rot180_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot180_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -3633,7 +3633,7 @@ pub fn vcmla_rot180_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot180_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -3650,7 +3650,7 @@ pub fn vcmlaq_rot180_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> floa
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot180_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -3673,7 +3673,7 @@ pub fn vcmlaq_rot180_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> floa
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot180_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -3690,7 +3690,7 @@ pub fn vcmlaq_rot180_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> floa
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot180_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -3715,7 +3715,7 @@ pub fn vcmlaq_rot180_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> floa
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmla_rot180_lane_f16<const LANE: i32>(
     a: float16x4_t,
@@ -3735,7 +3735,7 @@ pub fn vcmla_rot180_lane_f16<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmlaq_rot180_lane_f16<const LANE: i32>(
     a: float16x8_t,
@@ -3754,7 +3754,7 @@ pub fn vcmlaq_rot180_lane_f16<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmla_rot180_lane_f32<const LANE: i32>(
     a: float32x2_t,
     b: float32x2_t,
@@ -3772,7 +3772,7 @@ pub fn vcmla_rot180_lane_f32<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmlaq_rot180_lane_f32<const LANE: i32>(
     a: float32x4_t,
     b: float32x4_t,
@@ -3791,7 +3791,7 @@ pub fn vcmlaq_rot180_lane_f32<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmla_rot180_laneq_f16<const LANE: i32>(
     a: float16x4_t,
@@ -3811,7 +3811,7 @@ pub fn vcmla_rot180_laneq_f16<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmlaq_rot180_laneq_f16<const LANE: i32>(
     a: float16x8_t,
@@ -3830,7 +3830,7 @@ pub fn vcmlaq_rot180_laneq_f16<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmla_rot180_laneq_f32<const LANE: i32>(
     a: float32x2_t,
     b: float32x2_t,
@@ -3848,7 +3848,7 @@ pub fn vcmla_rot180_laneq_f32<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmlaq_rot180_laneq_f32<const LANE: i32>(
     a: float32x4_t,
     b: float32x4_t,
@@ -3866,7 +3866,7 @@ pub fn vcmlaq_rot180_laneq_f32<const LANE: i32>(
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot270_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float16x4_t {
@@ -3885,7 +3885,7 @@ pub fn vcmla_rot270_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot270_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float16x4_t {
@@ -3910,7 +3910,7 @@ pub fn vcmla_rot270_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot270_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float16x8_t {
@@ -3929,7 +3929,7 @@ pub fn vcmlaq_rot270_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> floa
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot270_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float16x8_t {
@@ -3953,7 +3953,7 @@ pub fn vcmlaq_rot270_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> floa
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot270_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -3970,7 +3970,7 @@ pub fn vcmla_rot270_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot270_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -3993,7 +3993,7 @@ pub fn vcmla_rot270_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot270_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -4010,7 +4010,7 @@ pub fn vcmlaq_rot270_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> floa
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot270_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -4033,7 +4033,7 @@ pub fn vcmlaq_rot270_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> floa
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot270_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -4050,7 +4050,7 @@ pub fn vcmlaq_rot270_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> floa
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot270_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -4075,7 +4075,7 @@ pub fn vcmlaq_rot270_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> floa
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmla_rot270_lane_f16<const LANE: i32>(
     a: float16x4_t,
@@ -4095,7 +4095,7 @@ pub fn vcmla_rot270_lane_f16<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmlaq_rot270_lane_f16<const LANE: i32>(
     a: float16x8_t,
@@ -4114,7 +4114,7 @@ pub fn vcmlaq_rot270_lane_f16<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmla_rot270_lane_f32<const LANE: i32>(
     a: float32x2_t,
     b: float32x2_t,
@@ -4132,7 +4132,7 @@ pub fn vcmla_rot270_lane_f32<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmlaq_rot270_lane_f32<const LANE: i32>(
     a: float32x4_t,
     b: float32x4_t,
@@ -4151,7 +4151,7 @@ pub fn vcmlaq_rot270_lane_f32<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmla_rot270_laneq_f16<const LANE: i32>(
     a: float16x4_t,
@@ -4171,7 +4171,7 @@ pub fn vcmla_rot270_laneq_f16<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmlaq_rot270_laneq_f16<const LANE: i32>(
     a: float16x8_t,
@@ -4190,7 +4190,7 @@ pub fn vcmlaq_rot270_laneq_f16<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmla_rot270_laneq_f32<const LANE: i32>(
     a: float32x2_t,
     b: float32x2_t,
@@ -4208,7 +4208,7 @@ pub fn vcmla_rot270_laneq_f32<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmlaq_rot270_laneq_f32<const LANE: i32>(
     a: float32x4_t,
     b: float32x4_t,
@@ -4226,7 +4226,7 @@ pub fn vcmlaq_rot270_laneq_f32<const LANE: i32>(
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot90_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float16x4_t {
@@ -4245,7 +4245,7 @@ pub fn vcmla_rot90_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float1
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot90_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float16x4_t {
@@ -4270,7 +4270,7 @@ pub fn vcmla_rot90_f16(a: float16x4_t, b: float16x4_t, c: float16x4_t) -> float1
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot90_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float16x8_t {
@@ -4289,7 +4289,7 @@ pub fn vcmlaq_rot90_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot90_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float16x8_t {
@@ -4313,7 +4313,7 @@ pub fn vcmlaq_rot90_f16(a: float16x8_t, b: float16x8_t, c: float16x8_t) -> float
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot90_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -4330,7 +4330,7 @@ pub fn vcmla_rot90_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float3
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmla_rot90_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float32x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -4353,7 +4353,7 @@ pub fn vcmla_rot90_f32(a: float32x2_t, b: float32x2_t, c: float32x2_t) -> float3
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot90_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -4370,7 +4370,7 @@ pub fn vcmlaq_rot90_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot90_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t {
     unsafe extern "llvm-intrinsic" {
@@ -4393,7 +4393,7 @@ pub fn vcmlaq_rot90_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float
 #[inline]
 #[cfg(target_endian = "little")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot90_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -4410,7 +4410,7 @@ pub fn vcmlaq_rot90_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float
 #[inline]
 #[cfg(target_endian = "big")]
 #[target_feature(enable = "neon,fcma")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg_attr(test, assert_instr(fcmla))]
 pub fn vcmlaq_rot90_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
     unsafe extern "llvm-intrinsic" {
@@ -4435,7 +4435,7 @@ pub fn vcmlaq_rot90_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmla_rot90_lane_f16<const LANE: i32>(
     a: float16x4_t,
@@ -4455,7 +4455,7 @@ pub fn vcmla_rot90_lane_f16<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmlaq_rot90_lane_f16<const LANE: i32>(
     a: float16x8_t,
@@ -4474,7 +4474,7 @@ pub fn vcmlaq_rot90_lane_f16<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmla_rot90_lane_f32<const LANE: i32>(
     a: float32x2_t,
     b: float32x2_t,
@@ -4492,7 +4492,7 @@ pub fn vcmla_rot90_lane_f32<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmlaq_rot90_lane_f32<const LANE: i32>(
     a: float32x4_t,
     b: float32x4_t,
@@ -4511,7 +4511,7 @@ pub fn vcmlaq_rot90_lane_f32<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmla_rot90_laneq_f16<const LANE: i32>(
     a: float16x4_t,
@@ -4531,7 +4531,7 @@ pub fn vcmla_rot90_laneq_f16<const LANE: i32>(
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
 #[target_feature(enable = "neon,fp16")]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 #[cfg(not(target_arch = "arm64ec"))]
 pub fn vcmlaq_rot90_laneq_f16<const LANE: i32>(
     a: float16x8_t,
@@ -4550,7 +4550,7 @@ pub fn vcmlaq_rot90_laneq_f16<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmla_rot90_laneq_f32<const LANE: i32>(
     a: float32x2_t,
     b: float32x2_t,
@@ -4568,7 +4568,7 @@ pub fn vcmla_rot90_laneq_f32<const LANE: i32>(
 #[target_feature(enable = "neon,fcma")]
 #[cfg_attr(test, assert_instr(fcmla, LANE = 0))]
 #[rustc_legacy_const_generics(3)]
-#[unstable(feature = "stdarch_neon_fcma", issue = "117222")]
+#[stable(feature = "stdarch_neon_fcma", since = "CURRENT_RUSTC_VERSION")]
 pub fn vcmlaq_rot90_laneq_f32<const LANE: i32>(
     a: float32x4_t,
     b: float32x4_t,

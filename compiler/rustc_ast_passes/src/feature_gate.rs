@@ -470,7 +470,11 @@ pub fn check_crate(krate: &ast::Crate, sess: &Session, features: &Features) {
     gate_all!(internal_syntax, "this syntax is internal");
     gate_all!(more_qualified_paths, "usage of qualified paths in this context is experimental");
     gate_all!(move_expr, "`move(expr)` syntax is experimental");
-    gate_all!(mut_ref, "mutable by-reference bindings are experimental");
+    gate_all!(
+        mut_ref,
+        "mutable by-reference bindings are experimental",
+        "you might have meant to write `ref mut` instead"
+    );
     gate_all!(mut_restriction, "`mut` restrictions are experimental");
     gate_all!(pin_ergonomics, "pinned reference syntax is experimental");
     gate_all!(postfix_match, "postfix match is experimental");

@@ -62,17 +62,13 @@ impl<'tcx> MiriMachine<'tcx> {
             Os::Linux => {
                 Self::weak_fn_symbols(
                     ecx,
-                    &["copy_file_range", "getrandom", "gettid", "statx", "strlen"],
+                    &["copy_file_range", "getrandom", "gettid", "renameat2", "statx", "strlen"],
                 )?;
                 if ecx.is_dyn_sym("__futimens64") {
                     Self::weak_fn_symbols(ecx, &["__futimens64"])?;
                 }
                 if ecx.tcx.sess.target.env == Env::Gnu {
-                    // FIXME: enabling this with genmc causes test failures because of how
-                    // std then uses pthread keys and genmc does not know about their state.
-                    if ecx.machine.data_race.as_genmc_ref().is_none() {
-                        Self::weak_fn_symbols(ecx, &["__cxa_thread_atexit_impl"])?;
-                    }
+                    Self::weak_fn_symbols(ecx, &["__cxa_thread_atexit_impl"])?;
                     // The __dso_handle symbol just marks a unique global address.
                     let val = ImmTy::from_int(0, ecx.machine.layouts.u8);
                     let ptr = Self::alloc_extern_static(ecx, "__dso_handle", val)?;
@@ -83,7 +79,16 @@ impl<'tcx> MiriMachine<'tcx> {
             Os::Android => {
                 Self::weak_fn_symbols(
                     ecx,
-                    &["signal", "getrandom", "gettid", "futimens", "preadv", "pwritev"],
+                    &[
+                        "signal",
+                        "getrandom",
+                        "gettid",
+                        "futimens",
+                        "utimensat",
+                        "preadv",
+                        "pwritev",
+                        "renameat2",
+                    ],
                 )?;
             }
             Os::Windows => {

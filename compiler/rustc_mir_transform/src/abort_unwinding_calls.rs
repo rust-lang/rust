@@ -66,7 +66,7 @@ impl<'tcx> crate::MirPass<'tcx> for AbortUnwindingCalls {
         // This will filter to functions with `extern "C-unwind"` ABIs, for
         // example.
         for block in body.basic_blocks.as_mut() {
-            let Some(terminator) = &mut block.terminator else { continue };
+            let terminator = &mut block.terminator;
             let span = terminator.source_info.span;
 
             // If we see an `UnwindResume` terminator inside a function then:
@@ -93,7 +93,7 @@ impl<'tcx> crate::MirPass<'tcx> for AbortUnwindingCalls {
                     let abi = ty.fn_sig_abi(tcx);
                     let fn_def_id = match ty.kind() {
                         ty::FnPtr(..) => None,
-                        &ty::FnDef(def_id, _) => Some(def_id),
+                        ty::FnDef(def_id, _) => Some(def_id),
                         _ => span_bug!(span, "invalid callee of type {:?}", ty),
                     };
                     layout::fn_can_unwind(tcx, fn_def_id, abi)
@@ -119,7 +119,7 @@ impl<'tcx> crate::MirPass<'tcx> for AbortUnwindingCalls {
                 // support unwinding at all, then there's no need for it
                 // to have a landing pad. This means that we can remove any cleanup
                 // registered for it (and turn it into `UnwindAction::Unreachable`).
-                let cleanup = block.terminator_mut().unwind_mut().unwrap();
+                let cleanup = block.terminator.unwind_mut().unwrap();
                 *cleanup = UnwindAction::Unreachable;
             } else if !body_can_unwind
                 && matches!(terminator.unwind(), Some(UnwindAction::Continue))
@@ -130,7 +130,7 @@ impl<'tcx> crate::MirPass<'tcx> for AbortUnwindingCalls {
                 // is replaced with terminate. For those with `UnwindAction::Cleanup`,
                 // cleanup will still happen, and terminate will happen afterwards handled by
                 // the `UnwindResume` -> `UnwindTerminate` terminator replacement.
-                let cleanup = block.terminator_mut().unwind_mut().unwrap();
+                let cleanup = block.terminator.unwind_mut().unwrap();
                 *cleanup = UnwindAction::Terminate(UnwindTerminateReason::Abi);
             }
         }

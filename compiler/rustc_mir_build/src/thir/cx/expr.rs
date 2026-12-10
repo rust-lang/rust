@@ -354,14 +354,8 @@ impl<'tcx> ThirBuildCx<'tcx> {
                 .unwrap_or_else(|e| panic!("could not compute layout for {discr_ty:?}: {e:?}"))
                 .size;
 
-            let (lit, overflowing) = ScalarInt::truncate_from_uint(discr_offset as u128, size);
-            if overflowing {
-                // An erroneous enum with too many variants for its repr will emit E0081 and E0370
-                self.tcx.dcx().span_delayed_bug(
-                    source.span,
-                    "overflowing enum wasn't rejected by hir analysis",
-                );
-            }
+            let lit = ScalarInt::try_from_uint(discr_offset as u128, size)
+                .expect("overflowing enum wasn't rejected by hir analysis");
             let kind = ExprKind::NonHirLiteral { lit, user_ty: None };
             let offset = self.thir.exprs.push(Expr { temp_scope_id, ty: discr_ty, span, kind });
 
@@ -414,7 +408,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
 
                     // Arg position const args are already part of the callee's generic args,
                     // so we skip them when building runtime arguments.
-                    let generics = match *expr.ty.kind() {
+                    let generics = match expr.ty.kind() {
                         ty::FnDef(def_id, _) => Some(tcx.generics_of(def_id)),
                         _ => None,
                     };
@@ -542,7 +536,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
                         // Arg position const args are already part of the callee's generic args,
                         // so we skip them when building runtime arguments.
                         let fn_ty = self.typeck_results.node_type(fun.hir_id);
-                        let generics = match *fn_ty.kind() {
+                        let generics = match fn_ty.kind() {
                             ty::FnDef(def_id, _) => Some(tcx.generics_of(def_id)),
                             _ => None,
                         };
@@ -587,7 +581,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
             // Make `&pin mut $expr` and `&pin const $expr` into
             // `Pin { __pointer: &mut { $expr } }` and `Pin { __pointer: &$expr }`.
             hir::ExprKind::AddrOf(hir::BorrowKind::Pin, mutbl, arg_expr) => match expr_ty.kind() {
-                &ty::Adt(adt_def, args) if tcx.is_lang_item(adt_def.did(), LangItem::Pin) => {
+                ty::Adt(adt_def, args) if tcx.is_lang_item(adt_def.did(), LangItem::Pin) => {
                     let ty = args.type_at(0);
                     let arg_ty = self.typeck_results.expr_ty(arg_expr);
                     let mut arg = self.mirror_expr(arg_expr);
@@ -629,6 +623,8 @@ impl<'tcx> ThirBuildCx<'tcx> {
                 }
                 _ => span_bug!(expr.span, "unexpected type for pinned borrow: {:?}", expr_ty),
             },
+
+            hir::ExprKind::RawHandle(arg_pe) => self.mirror_raw_handle(expr, arg_pe),
 
             hir::ExprKind::Block(blk, _) => ExprKind::Block { block: self.mirror_block(blk) },
 
@@ -733,9 +729,9 @@ impl<'tcx> ThirBuildCx<'tcx> {
                         let user_ty = user_provided_types.get(expr.hir_id).copied().map(Box::new);
                         debug!("make_mirror_unadjusted: (struct/union) user_ty={:?}", user_ty);
                         ExprKind::Adt(Box::new(AdtExpr {
-                            adt_def: *adt,
+                            adt_def: adt,
                             variant_index: FIRST_VARIANT,
-                            args: *args,
+                            args,
                             user_ty,
                             fields: self.field_refs(fields),
                             base: match base {
@@ -776,9 +772,9 @@ impl<'tcx> ThirBuildCx<'tcx> {
                                     user_provided_types.get(expr.hir_id).copied().map(Box::new);
                                 debug!("make_mirror_unadjusted: (variant) user_ty={:?}", user_ty);
                                 ExprKind::Adt(Box::new(AdtExpr {
-                                    adt_def: *adt,
+                                    adt_def: adt,
                                     variant_index: index,
-                                    args: *args,
+                                    args,
                                     user_ty,
                                     fields: self.field_refs(fields),
                                     base: match base {
@@ -813,7 +809,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
 
             hir::ExprKind::Closure(hir::Closure { .. }) => {
                 let closure_ty = self.typeck_results.expr_ty(expr);
-                let (def_id, args, movability) = match *closure_ty.kind() {
+                let (def_id, args, movability) = match closure_ty.kind() {
                     ty::Closure(def_id, args) => (def_id, UpvarArgs::Closure(args), None),
                     ty::Coroutine(def_id, args) => {
                         (def_id, UpvarArgs::Coroutine(args), Some(tcx.coroutine_movability(def_id)))
@@ -1003,7 +999,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
                     span_bug!(expr.span, "unexpected repeat expr ty: {:?}", ty);
                 };
 
-                ExprKind::Repeat { value: self.mirror_expr(v), count: *count }
+                ExprKind::Repeat { value: self.mirror_expr(v), count }
             }
             hir::ExprKind::Ret(v) => ExprKind::Return { value: v.map(|v| self.mirror_expr(v)) },
             hir::ExprKind::Become(call) => ExprKind::Become { value: self.mirror_expr(call) },
@@ -1478,14 +1474,24 @@ impl<'tcx> ThirBuildCx<'tcx> {
     }
 
     fn convert_path_expr(&mut self, expr: &'tcx hir::Expr<'tcx>, res: Res) -> ExprKind<'tcx> {
-        let args = self.typeck_results.node_args(expr.hir_id);
+        self.convert_path(expr.hir_id, expr.hir_id.local_id, expr.span, res)
+    }
+
+    pub(super) fn convert_path(
+        &mut self,
+        hir_id: hir::HirId,
+        temp_scope_id: hir::ItemLocalId,
+        span: Span,
+        res: Res,
+    ) -> ExprKind<'tcx> {
+        let args = self.typeck_results.node_args(hir_id);
         match res {
             // A regular function, constructor function or a constant.
             Res::Def(DefKind::Fn, _)
             | Res::Def(DefKind::AssocFn, _)
             | Res::Def(DefKind::Ctor(_, CtorKind::Fn), _)
             | Res::SelfCtor(_) => {
-                let user_ty = self.user_args_applied_to_res(expr.hir_id, res);
+                let user_ty = self.user_args_applied_to_res(hir_id, res);
                 ExprKind::ZstLiteral { user_ty }
             }
 
@@ -1494,7 +1500,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
                 let generics = self.tcx.generics_of(hir_id.owner);
                 let Some(&index) = generics.param_def_id_to_index.get(&def_id) else {
                     span_bug!(
-                        expr.span,
+                        span,
                         "Should have already errored about late bound consts: {def_id:?}"
                     );
                 };
@@ -1505,22 +1511,22 @@ impl<'tcx> ThirBuildCx<'tcx> {
             }
 
             Res::Def(DefKind::Const, def_id) | Res::Def(DefKind::AssocConst, def_id) => {
-                let user_ty = self.user_args_applied_to_res(expr.hir_id, res);
+                let user_ty = self.user_args_applied_to_res(hir_id, res);
                 ExprKind::NamedConst { def_id, args, user_ty }
             }
 
             Res::Def(DefKind::Ctor(_, CtorKind::Const), def_id) => {
                 let user_provided_types = self.typeck_results.user_provided_types();
-                let user_ty = user_provided_types.get(expr.hir_id).copied().map(Box::new);
+                let user_ty = user_provided_types.get(hir_id).copied().map(Box::new);
                 debug!("convert_path_expr: user_ty={:?}", user_ty);
-                let ty = self.typeck_results.node_type(expr.hir_id);
+                let ty = self.typeck_results.node_type(hir_id);
                 match ty.kind() {
                     // A unit struct/variant which is used as a value.
                     // We return a completely different ExprKind here to account for this special case.
                     ty::Adt(adt_def, args) => ExprKind::Adt(Box::new(AdtExpr {
-                        adt_def: *adt_def,
+                        adt_def,
                         variant_index: adt_def.variant_index_with_ctor_id(def_id),
-                        args: *args,
+                        args,
                         user_ty,
                         fields: Box::new([]),
                         base: AdtExprBase::None,
@@ -1542,18 +1548,13 @@ impl<'tcx> ThirBuildCx<'tcx> {
                     ExprKind::StaticRef { alloc_id, ty, def_id: id }
                 };
                 ExprKind::Deref {
-                    arg: self.thir.exprs.push(Expr {
-                        ty,
-                        temp_scope_id: expr.hir_id.local_id,
-                        span: expr.span,
-                        kind,
-                    }),
+                    arg: self.thir.exprs.push(Expr { ty, temp_scope_id, span, kind }),
                 }
             }
 
             Res::Local(var_hir_id) => self.convert_var(var_hir_id),
 
-            _ => span_bug!(expr.span, "res `{:?}` not yet implemented", res),
+            _ => span_bug!(span, "res `{:?}` not yet implemented", res),
         }
     }
 
@@ -1608,7 +1609,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
         // Reconstruct the output assuming it's a reference with the
         // same region and mutability as the receiver. This holds for
         // `Deref(Mut)::deref(_mut)` and `Index(Mut)::index(_mut)`.
-        let ty::Ref(region, _, mutbl) = *self.thir[args[0]].ty.kind() else {
+        let ty::Ref(region, _, mutbl) = self.thir[args[0]].ty.kind() else {
             span_bug!(span, "overloaded_place: receiver is not a reference");
         };
         let ref_ty = Ty::new_ref(self.tcx, region, place_ty, mutbl);

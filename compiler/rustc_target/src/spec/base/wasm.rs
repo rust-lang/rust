@@ -138,7 +138,7 @@ pub(crate) fn options() -> TargetOptions {
         // Emscripten enables it explicitly.
         main_needs_argc_argv: false,
 
-        ..Default::default()
+        ..
     }
 }
 

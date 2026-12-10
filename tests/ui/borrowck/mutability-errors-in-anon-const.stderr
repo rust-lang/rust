@@ -1,0 +1,98 @@
+error[E0594]: cannot assign to data in an index of `HashMap<i32, i32>`
+  --> $DIR/mutability-errors-in-anon-const.rs:70:13
+   |
+LL |             m[&0] = 1;
+   |             ^^^^^^^^^ cannot assign
+   |
+   = help: trait `IndexMut` is required to modify indexed content, but it is not implemented for `HashMap<i32, i32>`
+help: use `.insert()` to insert a value into a `HashMap<i32, i32>`
+   |
+LL -             m[&0] = 1;
+LL +             m.insert(0, 1);
+   |
+help: use the entry API to modify a `HashMap<i32, i32>` for more flexibility
+   |
+LL -             m[&0] = 1;
+LL +             let val = m.entry(0).insert_entry(1);
+   |
+help: use `.get_mut()` to modify an existing key in a `HashMap<i32, i32>`
+   |
+LL -             m[&0] = 1;
+LL +             if let Some(val) = m.get_mut(&0) { *val = 1; };
+   |
+
+error[E0596]: cannot borrow `y` as mutable, as it is not declared as mutable
+  --> $DIR/mutability-errors-in-anon-const.rs:6:20
+   |
+LL |     let w = &mut **&mut y;
+   |                    ^^^^^^ cannot borrow as mutable
+   |
+note: the binding is already a mutable borrow
+  --> $DIR/mutability-errors-in-anon-const.rs:5:9
+   |
+LL |     let y = &mut x;
+   |         ^
+
+error[E0594]: cannot assign to data in an index of `HashMap<i32, i32>`
+  --> $DIR/mutability-errors-in-anon-const.rs:13:9
+   |
+LL |         m[&0] = 1;
+   |         ^^^^^^^^^ cannot assign
+   |
+   = help: trait `IndexMut` is required to modify indexed content, but it is not implemented for `HashMap<i32, i32>`
+help: use `.insert()` to insert a value into a `HashMap<i32, i32>`
+   |
+LL -         m[&0] = 1;
+LL +         m.insert(0, 1);
+   |
+help: use the entry API to modify a `HashMap<i32, i32>` for more flexibility
+   |
+LL -         m[&0] = 1;
+LL +         let val = m.entry(0).insert_entry(1);
+   |
+help: use `.get_mut()` to modify an existing key in a `HashMap<i32, i32>`
+   |
+LL -         m[&0] = 1;
+LL +         if let Some(val) = m.get_mut(&0) { *val = 1; };
+   |
+
+error[E0594]: cannot assign to `*x`, which is behind a `&` reference
+  --> $DIR/mutability-errors-in-anon-const.rs:32:13
+   |
+LL |         for x in s.iter() {
+   |                  -------- this iterator yields `&` references
+LL |             *x = 1;
+   |             ^^^^^^ `x` is a `&` reference, so it cannot be written to
+   |
+help: use mutable method
+   |
+LL |         for x in s.iter_mut() {
+   |                        ++++
+
+error[E0594]: cannot assign to `*x`, which is behind a `&` reference
+  --> $DIR/mutability-errors-in-anon-const.rs:41:34
+   |
+LL |         let _ = s.iter().map(|x| *x = 1);
+   |                                  ^^^^^^ `x` is a `&` reference, so it cannot be written to
+   |
+help: you may want to use `iter_mut` here
+   |
+LL |         let _ = s.iter_mut().map(|x| *x = 1);
+   |                       ++++
+
+error[E0594]: cannot assign to `*x`, which is behind a `&` reference
+  --> $DIR/mutability-errors-in-anon-const.rs:50:13
+   |
+LL |             *x = 1;
+   |             ^^^^^^ `x` is a `&` reference, so it cannot be written to
+
+error[E0594]: cannot assign to `*x`, which is behind a `&` reference
+  --> $DIR/mutability-errors-in-anon-const.rs:60:13
+   |
+LL |             *x = 1;
+   |             ^^^^^^ `x` is a `&` reference, so it cannot be written to
+
+error: aborting due to 7 previous errors
+
+Some errors have detailed explanations: E0594, E0596.
+For more information about an error, try `rustc --explain E0594`.

@@ -378,9 +378,9 @@ impl<'tcx> LateLintPass<'tcx> for UselessConversion {
                             && let ExprKind::MethodCall(_, _, _, _) = parent.kind
                             // These lang items are the 3 core::ops range types that implement Iterator.
                             // All other range types do not implement Iterator, so this lint does not apply to them.
-                            && (into_iter_ty.is_lang_item(cx, LangItem::Range)
-                                || into_iter_ty.is_lang_item(cx, LangItem::RangeFrom)
-                                || into_iter_ty.is_lang_item(cx, LangItem::RangeInclusiveStruct))
+                            && (into_iter_ty.is_lang_item(cx.tcx, LangItem::Range)
+                                || into_iter_ty.is_lang_item(cx.tcx, LangItem::RangeFrom)
+                                || into_iter_ty.is_lang_item(cx.tcx, LangItem::RangeInclusiveStruct))
                         {
                             return;
                         }

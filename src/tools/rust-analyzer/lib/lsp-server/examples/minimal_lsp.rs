@@ -65,7 +65,11 @@
 //! ```
 //!
 
-use std::{error::Error, io::Write};
+use std::{
+    error::Error,
+    io::Write,
+    process::{Command, Stdio},
+};
 
 use lsp_types::{
     CompletionItem, CompletionItemKind, CompletionOptions, CompletionRequest, CompletionResponse,
@@ -77,8 +81,6 @@ use lsp_types::{
     ServerCapabilities, TextDocumentSync, TextEdit, Uri,
 };
 use rustc_hash::FxHashMap; // fast hash map
-use std::process::Stdio;
-use toolchain::command; // clippy-approved wrapper
 
 #[allow(clippy::print_stderr, clippy::disallowed_types, clippy::disallowed_methods)]
 use anyhow::{Context, Result, anyhow, bail};
@@ -276,12 +278,15 @@ fn publish_dummy_diag(conn: &Connection, uri: &Uri) -> Result<()> {
 
 fn run_rustfmt(input: &str) -> Result<String> {
     let cwd = std::env::current_dir().expect("can't determine CWD");
-    let mut child = command("rustfmt", &cwd, &FxHashMap::default())
+    #[allow(clippy::disallowed_methods)]
+    let mut child = Command::new("rustfmt")
         .arg("--emit")
         .arg("stdout")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .current_dir(&cwd)
+        .env("RUSTUP_AUTO_INSTALL", "0")
         .spawn()
         .context("failed to spawn rustfmt – is it installed?")?;
 

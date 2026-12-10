@@ -79,6 +79,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         wbcx.visit_transmutes();
         wbcx.visit_offloads();
         wbcx.visit_offset_of_container_types();
+        wbcx.visit_raw_handle_data();
         wbcx.visit_potentially_region_dependent_goals();
 
         let used_trait_imports =
@@ -222,7 +223,7 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
         if let hir::ExprKind::Index(base, index, _) = e.kind {
             // All valid indexing looks like this; might encounter non-valid indexes at this point.
             let base_ty = self.typeck_results.expr_ty_adjusted(base);
-            if let ty::Ref(_, base_ty_inner, _) = *base_ty.kind() {
+            if let ty::Ref(_, base_ty_inner, _) = base_ty.kind() {
                 let index_ty = self.typeck_results.expr_ty_adjusted(index);
                 if self.is_builtin_index(e, base_ty_inner, index_ty) {
                     // Remove the method call record
@@ -584,7 +585,7 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
         for (opaque_type_key, hidden_type) in opaque_types {
             let hidden_type = self.resolve(hidden_type, &hidden_type.span);
             let opaque_type_key = self.resolve(opaque_type_key, &hidden_type.span);
-            if let &ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id }, args, .. }) =
+            if let ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id }, args, .. }) =
                 hidden_type.ty.kind()
                 && def_id == opaque_type_key.def_id.to_def_id()
                 && args == opaque_type_key.args
@@ -801,6 +802,33 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
                 .map(|&(ty, variant, field)| (self.resolve(ty, &hir_id), variant, field))
                 .collect();
             self.typeck_results.offset_of_data_mut().insert(hir_id, indices);
+        }
+    }
+
+    fn visit_raw_handle_data(&mut self) {
+        let fcx_typeck_results = self.fcx.typeck_results.borrow();
+        assert_eq!(fcx_typeck_results.hir_owner, self.typeck_results.hir_owner);
+        let common_hir_owner = fcx_typeck_results.hir_owner;
+
+        for (local_id, data) in fcx_typeck_results.raw_handle_data().items_in_stable_order() {
+            let hir_id = HirId { owner: common_hir_owner, local_id };
+            let fields = data
+                .fields
+                .iter()
+                .map(|&ty::RawHandleField { adjusted_base_ty, field_idx, autoderefs }| {
+                    ty::RawHandleField {
+                        adjusted_base_ty: self.resolve(adjusted_base_ty, &hir_id),
+                        field_idx,
+                        autoderefs,
+                    }
+                })
+                .collect();
+            let resolved = ty::RawHandleData {
+                root_ty: self.resolve(data.root_ty, &hir_id),
+                mutability: data.mutability,
+                fields,
+            };
+            self.typeck_results.raw_handle_data_mut().insert(hir_id, resolved);
         }
     }
 
@@ -1078,7 +1106,7 @@ impl<'tcx> TypeVisitor<TyCtxt<'tcx>> for HasRecursiveOpaque<'_, 'tcx> {
     type Result = ControlFlow<()>;
 
     fn visit_ty(&mut self, t: Ty<'tcx>) -> Self::Result {
-        if let ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id }, args, .. }) = *t.kind()
+        if let ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id }, args, .. }) = t.kind()
             && let Some(def_id) = def_id.as_local()
         {
             if self.def_id == def_id {

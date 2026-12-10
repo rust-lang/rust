@@ -68,7 +68,7 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for TransformTy<'tcx> {
 
             // Don't transform the type of the array length and keep it as `usize`.
             // This is required for `try_to_target_usize` to work correctly.
-            &ty::Array(inner, len) => {
+            ty::Array(inner, len) => {
                 let inner = self.fold_ty(inner);
                 Ty::new_array_with_const_len(self.tcx, inner, len)
             }
@@ -158,7 +158,7 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for TransformTy<'tcx> {
                     if let Some(field) = field {
                         let ty0 = self.tcx.normalize_erasing_regions(
                             ty::TypingEnv::fully_monomorphized(),
-                            field.ty(self.tcx, *args),
+                            field.ty(self.tcx, args),
                         );
                         // Generalize any repr(transparent) user-defined type that is either a
                         // pointer or reference, and either references itself or any other type that
@@ -662,13 +662,17 @@ pub(crate) fn transform_instance<'tcx>(
         // (i.e., type ids are encoded for them as is).
         ty::InstanceKind::Shim(ty::ShimKind::Clone(..)) => instance,
 
-        // FnAddrAsPtrShims and FnPtrFromPtrShims (i.e., compiler-generated `<T as FnPtr>::as_ptr`
-        // and `<T as FnPtr>::from_ptr` implementations): the FnPtr trait is not dyn compatible, so
-        // they can not be called through a vtable and are not transformed (i.e., type ids are
-        // encoded for them as is).
-        ty::InstanceKind::Shim(ty::ShimKind::FnAddrAsPtr(..) | ty::ShimKind::FnPtrFromPtr(..)) => {
-            instance
-        }
+        // FnAddrAsPtrShims, FnPtrFromPtrShims, FnStaticInstanceShims and FnStaticAsPtrShims
+        // (i.e., compiler-generated `<T as FnAddr>::as_ptr`, `<T as FnPtr>::from_ptr`,
+        // `<T as FnStatic>::INSTANCE` and `<T as FnStatic>::as_fn` implementations): the traits are
+        // not dyn compatible, so they can not be called through a vtable and are not transformed
+        // (i.e., type ids are encoded for them as is).
+        ty::InstanceKind::Shim(
+            ty::ShimKind::FnAddrAsPtr(..)
+            | ty::ShimKind::FnPtrFromPtr(..)
+            | ty::ShimKind::FnStaticInstance(..)
+            | ty::ShimKind::FnStaticAsPtr(..),
+        ) => instance,
 
         // AsyncDropGlueCtorShims (i.e., `core::future::async_drop::async_drop_in_place::<'_,
         // T>`, the constructors of the async drop glue coroutines): do not implement any trait

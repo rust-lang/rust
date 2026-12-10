@@ -105,12 +105,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                         ),
                 };
 
-                if ecx.ptr_is_null(mask)? {
-                    ecx.set_errno_and_return_neg1(LibcError("EFAULT"), dest)?;
-                }
                 // We only support CPU_LEVEL_WHICH and CPU_WHICH_PID for now.
                 // This is the bare minimum to make the tests pass.
-                else if level != level_which || which != which_pid {
+                if level != level_which || which != which_pid {
                     throw_unsup_format!(
                         "`cpuset_getaffinity` is only supported with `level` set to CPU_LEVEL_WHICH and `which` set to CPU_WHICH_PID."
                     );
@@ -165,7 +162,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(result, dest)?;
             }
 
-            // Incomplete shims that we "stub out" just to get pre-main initialization code to work.
+            // Incomplete shims that we "stub out" just to get std to work.
             // These shims are enabled only when the caller is in the standard library.
             "pthread_attr_get_np" if ecx.frame_in_std() => {
                 let [_thread, attr] = &ecx.check_shim_sig(

@@ -54,11 +54,10 @@ pub trait DerivedTypeCodegenMethods<'tcx>:
     BaseTypeCodegenMethods + MiscCodegenMethods<'tcx> + HasTyCtxt<'tcx> + HasTypingEnv<'tcx>
 {
     fn type_int(&self) -> Self::Type {
-        match &self.sess().target.c_int_width {
-            16 => self.type_i16(),
-            32 => self.type_i32(),
-            64 => self.type_i64(),
-            width => bug!("Unsupported c_int_width: {}", width),
+        match &self.sess().target.c_int {
+            Integer::I16 => self.type_i16(),
+            Integer::I32 => self.type_i32(),
+            int => bug!("Unsupported c_int: {:?}", int),
         }
     }
 

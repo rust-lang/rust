@@ -79,7 +79,7 @@ where
     /// Consider a clause specifically for a `dyn Trait` self type. This requires
     /// additionally checking all of the supertraits and object bounds to hold,
     /// since they're not implied by the well-formedness of the object type.
-    /// `NormalizesTo` overrides this to not check the supertraits for backwards
+    /// `SelectAssocCandidate` overrides this to not check the supertraits for backwards
     /// compatibility with the old solver. cc trait-system-refactor-initiative#245.
     fn probe_and_consider_object_bound_candidate(
         ecx: &mut EvalCtxt<'_, D>,
@@ -318,7 +318,13 @@ where
         goal: Goal<I, Self>,
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased>;
 
-    /// A type is a `FnStatic` if it is of `FnDef` type.
+    /// A type is a `FnAddr` if it is of `FnDef` or `FnPtr` type.
+    fn consider_builtin_fn_addr_trait_candidate(
+        ecx: &mut EvalCtxt<'_, D>,
+        goal: Goal<I, Self>,
+    ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased>;
+
+    /// A type is a `FnStatic` if it is of `FnDef` or non-capturing closure type.
     fn consider_builtin_fn_static_trait_candidate(
         ecx: &mut EvalCtxt<'_, D>,
         goal: Goal<I, Self>,
@@ -705,11 +711,10 @@ where
                     G::consider_builtin_fn_ptr_trait_candidate(self, goal)
                 }
                 Some(SolverTraitLangItem::FnAddrTrait) => {
-                    if matches!(goal.predicate.self_ty().kind(), ty::FnDef(..)) {
-                        G::consider_builtin_fn_static_trait_candidate(self, goal)
-                    } else {
-                        G::consider_builtin_fn_ptr_trait_candidate(self, goal)
-                    }
+                    G::consider_builtin_fn_addr_trait_candidate(self, goal)
+                }
+                Some(SolverTraitLangItem::FnStaticTrait) => {
+                    G::consider_builtin_fn_static_trait_candidate(self, goal)
                 }
                 Some(SolverTraitLangItem::AsyncFnKindHelper) => {
                     G::consider_builtin_async_fn_kind_helper_candidate(self, goal)
@@ -849,6 +854,7 @@ where
             | ty::CoroutineWitness(..)
             | ty::Never
             | ty::Tuple(_)
+            | ty::View(..)
             | ty::Param(_)
             | ty::Placeholder(..)
             | ty::Infer(ty::IntVar(_) | ty::FloatVar(_))
@@ -891,9 +897,6 @@ where
                 self.cx().delay_bug(format!("could not normalize {self_ty:?}, it is not WF"));
                 return Ok(());
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         };
 
         match consider_self_bounds {
@@ -996,6 +999,7 @@ where
             | ty::CoroutineWitness(..)
             | ty::Never
             | ty::Tuple(_)
+            | ty::View(..)
             | ty::Param(_)
             | ty::Placeholder(..)
             | ty::Infer(ty::IntVar(_) | ty::FloatVar(_))
@@ -1003,9 +1007,6 @@ where
             ty::Infer(ty::TyVar(_) | ty::FreshTy(_) | ty::FreshIntTy(_) | ty::FreshFloatTy(_))
             | ty::Bound(..) => panic!("unexpected self type for `{goal:?}`"),
             ty::Dynamic(bounds, ..) => bounds,
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         };
 
         // Do not consider built-in object impls for dyn-incompatible types.
@@ -1309,7 +1310,7 @@ where
     }
 
     /// Assemble and merge candidates for goals which are related to an underlying trait
-    /// goal. Right now, this is normalizes-to and host effect goals.
+    /// goal. Right now, this is select-assoc-candidate and host effect goals.
     ///
     /// We sadly can't simply take all possible candidates for normalization goals
     /// and check whether they result in the same constraints. We want to make sure

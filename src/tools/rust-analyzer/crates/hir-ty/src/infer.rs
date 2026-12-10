@@ -2343,7 +2343,6 @@ impl<'db> InferenceContext<'db> {
         }
 
         let mut path_ctx = ctx.at_path(path, node);
-        let interner = DbInterner::conjure();
         let (resolution, unresolved) = if value_ns {
             let Some(res) = path_ctx.resolve_path_in_value_ns(HygieneId::ROOT) else {
                 return (self.types.types.error, None);

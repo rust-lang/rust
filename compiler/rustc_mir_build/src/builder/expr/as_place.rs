@@ -111,6 +111,7 @@ fn convert_to_hir_projections_and_truncate_for_capture(
                 // We can stop here as arrays are captured completely.
                 break;
             }
+            ProjectionElem::Wrap(..) => bug!("`Wrap` projections should not occur before borrowck"),
         };
         variant = None;
         hir_projections.push(hir_projection);
@@ -439,7 +440,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                     unpack!(block = this.expr_as_place(block, lhs, mutability, fake_borrow_temps,));
                 if let ty::Adt(adt_def, _) = lhs_expr.ty.kind() {
                     if adt_def.is_enum() {
-                        place_builder = place_builder.downcast(*adt_def, variant_index);
+                        place_builder = place_builder.downcast(adt_def, variant_index);
                     }
                 }
                 block.and(place_builder.field(name, expr.ty))
@@ -682,7 +683,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 // though. FIXME: Do we really *need* to count this as a use?
                 // Could partial array tracking work off something else instead?
                 self.cfg.push_fake_read(block, source_info, FakeReadCause::ForIndex, place);
-                let const_ = Const::Ty(self.tcx.types.usize, *len_const);
+                let const_ = Const::Ty(self.tcx.types.usize, len_const);
                 Operand::Constant(Box::new(ConstOperand { span, user_ty: None, const_ }))
             }
             ty::Slice(_elem_ty) => {
@@ -808,7 +809,8 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                     | ProjectionElem::OpaqueCast(..)
                     | ProjectionElem::ConstantIndex { .. }
                     | ProjectionElem::Subslice { .. }
-                    | ProjectionElem::UnwrapUnsafeBinder(_) => (),
+                    | ProjectionElem::UnwrapUnsafeBinder(_)
+                    | ProjectionElem::Wrap(_) => (),
                 }
             }
         }

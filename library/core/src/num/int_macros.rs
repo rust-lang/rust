@@ -58,6 +58,8 @@ macro_rules! int_impl {
 
         /// Tests the value of a specific bit.
         ///
+        /// The bit indices are counted from least-significant to most-significant.
+        ///
         /// # Panics
         ///
         /// If overflow checks are enabled, this method will panic if the provided index is
@@ -92,6 +94,8 @@ macro_rules! int_impl {
         }
 
         /// Sets the value of a specific bit.
+        ///
+        /// The indices are counted from least-significant to most-significant.
         ///
         /// # Panics
         ///
@@ -239,8 +243,7 @@ macro_rules! int_impl {
             (self as $UnsignedT).trailing_ones()
         }
 
-        /// Returns `self` with only the most significant bit set, or `0` if
-        /// the input is `0`.
+        /// Returns `self` with only the most significant bit set, or `0` if the input is `0`.
         ///
         /// # Examples
         ///
@@ -259,8 +262,7 @@ macro_rules! int_impl {
             self & (((1 as $SelfT) << (<$SelfT>::BITS - 1)).wrapping_shr(self.leading_zeros()))
         }
 
-        /// Returns `self` with only the least significant bit set, or `0` if
-        /// the input is `0`.
+        /// Returns `self` with only the least significant bit set, or `0` if the input is `0`.
         ///
         /// # Examples
         ///
@@ -279,8 +281,7 @@ macro_rules! int_impl {
             self & self.wrapping_neg()
         }
 
-        /// Returns the index of the highest bit set to one in `self`, or `None`
-        /// if `self` is `0`.
+        /// Returns the index of the highest bit set to one in `self`, or `None` if `self` is `0`.
         ///
         /// Note that for non-negative numbers, this is equivalent to
         /// [`checked_ilog2`](Self::checked_ilog2).
@@ -302,8 +303,7 @@ macro_rules! int_impl {
             (self as $UnsignedT).highest_one()
         }
 
-        /// Returns the index of the lowest bit set to one in `self`, or `None`
-        /// if `self` is `0`.
+        /// Returns the index of the lowest bit set to one in `self`, or `None` if `self` is `0`.
         ///
         /// # Examples
         ///
@@ -459,8 +459,7 @@ macro_rules! int_impl {
         }
 
         /// Shifts the bits to the right by a specified amount, `n`,
-        /// wrapping the truncated bits to the beginning of the resulting
-        /// integer.
+        /// wrapping the truncated bits to the beginning of the resulting integer.
         ///
         /// `rotate_right(n)` is equivalent to applying `rotate_right(1)` a total of `n` times. In
         /// particular, a rotation by the number of bits in `self` returns the input value
@@ -497,6 +496,7 @@ macro_rules! int_impl {
         ///
         #[doc = concat!("assert_eq!(m, ", $swapped, ");")]
         /// ```
+        #[doc(alias = "reverse_bytes")]
         #[stable(feature = "rust1", since = "1.0.0")]
         #[rustc_const_stable(feature = "const_int_methods", since = "1.32.0")]
         #[must_use = "this returns the result of the operation, \
@@ -2511,8 +2511,8 @@ macro_rules! int_impl {
         /// does *not* give the same result as doing the shift in infinite precision
         /// then truncating as needed. Instead, the behaviour of this method matches what shift instructions
         /// do on many processors, and is what the `<<` operator does when overflow
-        /// checks are disabled, but numerically it's weird.  Consider, instead,
-        /// using [`Self::unbounded_shl`] which has nicer behaviour.
+        /// checks are disabled, but numerically it's weird.
+        /// Consider using [`Self::unbounded_shl`] instead, which has nicer behaviour.
         ///
         /// Note that this is *not* the same as a rotate-left; the RHS of a wrapping shift-left is restricted to
         /// the range of the type, rather than the bits shifted out of the LHS being returned to the other end.
@@ -2548,8 +2548,8 @@ macro_rules! int_impl {
         /// does *not* give the same result as doing the shift in infinite precision
         /// then truncating as needed. Instead, the behaviour of this method matches what shift instructions
         /// do on many processors, and is what the `>>` operator does when overflow
-        /// checks are disabled, but numerically it's weird.  Consider, instead,
-        /// using [`Self::unbounded_shr`] which has nicer behaviour.
+        /// checks are disabled, but numerically it's weird.
+        /// Consider using [`Self::unbounded_shr`] instead, which has nicer behaviour.
         ///
         /// Note that this is *not* the same as a rotate-right; the RHS of a wrapping shift-right is restricted
         /// to the range of the type, rather than the bits shifted out of the LHS being returned to the other
@@ -2606,8 +2606,7 @@ macro_rules! int_impl {
              }
         }
 
-        /// Computes the absolute value of `self` without any wrapping
-        /// or panicking.
+        /// Computes the absolute value of `self` without any wrapping or panicking.
         ///
         ///
         /// # Examples
@@ -2776,8 +2775,7 @@ macro_rules! int_impl {
             (a as Self, b)
         }
 
-        /// Calculates `self` &minus; `rhs` &minus; `borrow` and checks for
-        /// overflow.
+        /// Calculates `self` &minus; `rhs` &minus; `borrow` and checks for overflow.
         ///
         /// Performs "ternary subtraction" by subtracting both an integer
         /// operand and a borrow-in bit from `self`, and returns a tuple of the
@@ -2952,9 +2950,9 @@ macro_rules! int_impl {
             intrinsics::carrying_mul_add(self, rhs, carry, add)
         }
 
-        /// Calculates the divisor when `self` is divided by `rhs`.
+        /// Calculates the quotient when `self` is divided by `rhs`.
         ///
-        /// Returns a tuple of the divisor along with a boolean indicating whether an arithmetic overflow would
+        /// Returns a tuple of the quotient along with a boolean indicating whether an arithmetic overflow would
         /// occur. If an overflow would occur then self is returned.
         ///
         /// # Panics
@@ -2984,7 +2982,7 @@ macro_rules! int_impl {
 
         /// Calculates the quotient of Euclidean division `self.div_euclid(rhs)`.
         ///
-        /// Returns a tuple of the divisor along with a boolean indicating whether an arithmetic overflow would
+        /// Returns a tuple of the quotient along with a boolean indicating whether an arithmetic overflow would
         /// occur. If an overflow would occur then `self` is returned.
         ///
         /// # Panics
@@ -3327,8 +3325,7 @@ macro_rules! int_impl {
             q
         }
 
-        /// Calculates the least nonnegative remainder of `self` when
-        /// divided by `rhs`.
+        /// Calculates the least nonnegative remainder of `self` when divided by `rhs`.
         ///
         /// This is done as if by the Euclidean division algorithm -- given
         /// `r = self.rem_euclid(rhs)`, the result satisfies
@@ -3558,8 +3555,7 @@ macro_rules! int_impl {
             }
         }
 
-        /// Returns the logarithm of the number with respect to an arbitrary base,
-        /// rounded down.
+        /// Returns the logarithm of the number with respect to an arbitrary base, rounded down.
         ///
         /// This method might not be optimized owing to implementation details;
         /// [`ilog2`][Self::ilog2] can produce results more efficiently for base 2,
@@ -3640,8 +3636,7 @@ macro_rules! int_impl {
             }
         }
 
-        /// Returns the logarithm of the number with respect to an arbitrary base,
-        /// rounded down.
+        /// Returns the logarithm of the number with respect to an arbitrary base, rounded down.
         ///
         /// Returns `None` if the number is negative or zero, or if the base is not at least 2.
         ///
@@ -3819,8 +3814,7 @@ macro_rules! int_impl {
             crate::intrinsics::three_way_compare(self, 0) as Self
         }
 
-        /// Returns `true` if `self` is positive and `false` if the number is zero or
-        /// negative.
+        /// Returns `true` if `self` is positive and `false` if the number is zero or negative.
         ///
         /// # Examples
         ///
@@ -3849,8 +3843,7 @@ macro_rules! int_impl {
         #[inline(always)]
         pub const fn is_negative(self) -> bool { self < 0 }
 
-        /// Returns the memory representation of this integer as a byte array in
-        /// big-endian (network) byte order.
+        /// Returns the memory representation of this integer as a byte array in big-endian byte order.
         ///
         #[doc = $to_xe_bytes_doc]
         ///
@@ -3889,8 +3882,7 @@ macro_rules! int_impl {
             self.to_le().to_ne_bytes()
         }
 
-        /// Returns the memory representation of this integer as a byte array in
-        /// native byte order.
+        /// Returns the memory representation of this integer as a byte array in native byte order.
         ///
         /// As the target platform's native endianness is used, portable code
         /// should use [`to_be_bytes`] or [`to_le_bytes`], as appropriate,
@@ -3928,8 +3920,7 @@ macro_rules! int_impl {
             unsafe { mem::transmute(self) }
         }
 
-        /// Creates an integer value from its representation as a byte array in
-        /// big endian.
+        /// Creates an integer value from its representation as a byte array in big endian.
         ///
         #[doc = $from_xe_bytes_doc]
         ///
@@ -3957,8 +3948,7 @@ macro_rules! int_impl {
             Self::from_be(Self::from_ne_bytes(bytes))
         }
 
-        /// Creates an integer value from its representation as a byte array in
-        /// little endian.
+        /// Creates an integer value from its representation as a byte array in ittle endian.
         ///
         #[doc = $from_xe_bytes_doc]
         ///
@@ -4022,8 +4012,6 @@ macro_rules! int_impl {
         #[rustc_const_stable(feature = "const_int_conversion", since = "1.44.0")]
         #[allow(unnecessary_transmutes)]
         #[must_use]
-        // SAFETY: const sound because integers are plain old datatypes so we can always
-        // transmute to them
         #[inline]
         pub const fn from_ne_bytes(bytes: [u8; size_of::<Self>()]) -> Self {
             // SAFETY: integers are plain old datatypes so we can always transmute to them
@@ -4086,7 +4074,7 @@ macro_rules! int_impl {
             }
         }
 
-        /// Truncate an integer to an integer of the same size or smaller, preserving the least
+        /// Truncates an integer to an integer of the same size or smaller, preserving the least
         /// significant bits.
         ///
         /// # Examples
@@ -4107,7 +4095,7 @@ macro_rules! int_impl {
             traits::TruncateTarget::internal_truncate(self)
         }
 
-        /// Truncate an integer to an integer of the same size or smaller, saturating at numeric bounds
+        /// Truncates an integer to an integer of the same size or smaller, saturating at numeric bounds
         /// instead of truncating.
         ///
         /// # Examples
@@ -4129,7 +4117,7 @@ macro_rules! int_impl {
             traits::TruncateTarget::internal_saturating_truncate(self)
         }
 
-        /// Truncate an integer to an integer of the same size or smaller, returning `None` if the value
+        /// Truncates an integer to an integer of the same size or smaller, returning `None` if the value
         /// is outside the bounds of the smaller type.
         ///
         /// # Examples
@@ -4151,7 +4139,7 @@ macro_rules! int_impl {
             traits::TruncateTarget::internal_checked_truncate(self)
         }
 
-        /// Widen to an integer of the same size or larger, preserving its value.
+        /// Widens to an integer of the same size or larger, preserving its value.
         ///
         /// # Examples
         ///

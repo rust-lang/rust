@@ -1,5 +1,4 @@
 use clippy_utils::diagnostics::span_lint_and_then;
-use clippy_utils::res::MaybeDef as _;
 use clippy_utils::{is_integer_literal, sym};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::Applicability;
@@ -15,7 +14,8 @@ pub(super) fn check(cx: &LateContext<'_>, expr: &Expr<'_>, recv: &Expr<'_>, arg:
 
     let diag_name = ty.ty_adt_def().and_then(|def| cx.tcx.get_diagnostic_name(def.did()));
 
-    if (matches!(diag_name, Some(sym::Vec | sym::VecDeque | sym::OsString)) || ty.is_lang_item(cx, LangItem::String))
+    if (matches!(diag_name, Some(sym::Vec | sym::VecDeque | sym::OsString))
+        || ty.is_lang_item(cx.tcx, LangItem::String))
         && is_integer_literal(arg, 0)
     {
         span_lint_and_then(cx, MANUAL_CLEAR, expr.span, "truncating to zero length", |diag| {

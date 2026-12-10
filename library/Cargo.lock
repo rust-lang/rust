@@ -182,9 +182,9 @@ dependencies = [
 
 [[package]]
 name = "moto-rt"
-version = "0.17.4"
+version = "0.17.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f3c01b588c6d37e3f4f065712c4f33e12fad17ad4152a70e8346991e2bbe92e"
+checksum = "4d8ec4efe5d19efe27a3457f7fabf6a9a68f4ea51b8bc21f7ec494f27e74d1ec"
 dependencies = [
  "rustc-std-workspace-alloc",
  "rustc-std-workspace-core",

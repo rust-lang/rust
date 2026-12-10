@@ -1,3 +1,4 @@
+//@ compile-flags: --cfg 'feature="what"
 #![allow(unexpected_cfgs)] // since we want to recognize them as unexpected
 
 pub mod inner {
@@ -61,6 +62,26 @@ mod placeholder {
 #[cfg(i_dont_exist_and_you_can_do_nothing_about_it)] //~ NOTE the item is gated here
 pub fn vanished() {} //~ NOTE found an item that was configured out
 
+#[cfg(all(
+    feature = "what",
+    feature = "a", //~ NOTE the item is gated behind the `a` feature
+))]
+pub fn one_missing() {} //~ NOTE found an item that was configured out
+
+#[cfg(all( //~ NOTE the item is gated behind multiple features
+    feature = "what",
+    feature = "a", //~ NOTE the item is gated behind the `a` feature
+    feature = "cool", //~ NOTE the item is gated behind the `cool` feature
+    feature = "feature", //~ NOTE the item is gated behind the `feature` feature
+))]
+pub fn many_missing() {} //~ NOTE found an item that was configured out
+
+#[cfg(any( //~ NOTE the item is gated behind multiple features
+    feature = "a", //~ NOTE the item is gated behind the `a` feature
+    feature = "cool", //~ NOTE the item is gated behind the `cool` feature
+))]
+pub fn any_missing() {} //~ NOTE found an item that was configured out
+
 fn main() {
     // There is no uwu at this path - no diagnostic.
     uwu(); //~ ERROR cannot find function
@@ -85,5 +106,12 @@ fn main() {
     // Exists in the crate root - we show a diagnostic because we treat "no module DefId" as "crate
     // root DefId".
     vanished(); //~ ERROR cannot find function
+    //~^ NOTE not found in this scope
+
+    one_missing(); //~ ERROR cannot find function
+    //~^ NOTE not found in this scope
+    many_missing(); //~ ERROR cannot find function
+    //~^ NOTE not found in this scope
+    any_missing(); //~ ERROR cannot find function
     //~^ NOTE not found in this scope
 }

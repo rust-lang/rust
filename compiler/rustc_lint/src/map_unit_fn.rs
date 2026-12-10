@@ -33,7 +33,7 @@ declare_lint! {
     /// Mapping to `()` is almost always a mistake.
     pub MAP_UNIT_FN,
     Warn,
-    "`Iterator::map` call that discard the iterator's values"
+    "`Iterator::map` call that discard the iterator's values",
 }
 
 declare_lint_pass!(MapUnitFn => [MAP_UNIT_FN]);
@@ -58,7 +58,7 @@ impl<'tcx> LateLintPass<'tcx> for MapUnitFn {
         {
             return;
         }
-        let (id, sig) = match *cx.typeck_results().expr_ty(arg).kind() {
+        let (id, sig) = match cx.typeck_results().expr_ty(arg).kind() {
             ty::Closure(id, subs) => (id, subs.as_closure().sig()),
             ty::FnDef(id, _) => (id, cx.tcx.fn_sig(id).skip_binder()),
             _ => return,

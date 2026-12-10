@@ -76,35 +76,6 @@ impl<M> ModuleCodegen<M> {
     pub fn new_allocator(name: impl Into<String>, module: M) -> Self {
         Self { name: name.into(), module_llvm: module, kind: ModuleKind::Allocator }
     }
-
-    pub fn into_compiled_module(
-        self,
-        emit_obj: bool,
-        emit_dwarf_obj: bool,
-        emit_bc: bool,
-        emit_asm: bool,
-        emit_ir: bool,
-        outputs: &OutputFilenames,
-    ) -> CompiledModule {
-        let object = emit_obj.then(|| outputs.temp_path_for_cgu(OutputType::Object, &self.name));
-        let dwarf_object = emit_dwarf_obj.then(|| outputs.temp_path_dwo_for_cgu(&self.name));
-        let bytecode = emit_bc.then(|| outputs.temp_path_for_cgu(OutputType::Bitcode, &self.name));
-        let assembly =
-            emit_asm.then(|| outputs.temp_path_for_cgu(OutputType::Assembly, &self.name));
-        let llvm_ir =
-            emit_ir.then(|| outputs.temp_path_for_cgu(OutputType::LlvmAssembly, &self.name));
-
-        CompiledModule {
-            name: self.name,
-            kind: self.kind,
-            object,
-            global_asm_object: None,
-            dwarf_object,
-            bytecode,
-            assembly,
-            llvm_ir,
-        }
-    }
 }
 
 #[derive(Debug, Encodable, Decodable)]
@@ -137,7 +108,8 @@ impl CompiledModule {
     }
 }
 
-pub(crate) struct CachedModuleCodegen {
+#[derive(Clone)]
+pub struct CachedModuleCodegen {
     pub name: String,
     pub source: WorkProduct,
 }
@@ -162,7 +134,7 @@ bitflags::bitflags! {
     }
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub struct RetagInfo<V> {
     /// The size of the initial range within the allocation that is
     /// associated with the permission created by the retag.
@@ -266,7 +238,8 @@ pub struct EiiLinkageInfo {
 #[derive(Clone, Debug, Encodable, Decodable)]
 pub struct CrateInfo {
     pub target_cpu: String,
-    pub target_features: Vec<String>,
+    /// Used for the linker.
+    pub backend_target_features: Vec<String>,
     pub crate_types: Vec<CrateType>,
     pub exported_symbols: UnordMap<CrateType, Vec<SymbolExport>>,
     pub linked_symbols: FxIndexMap<CrateType, Vec<(String, SymbolExportKind)>>,
@@ -296,8 +269,9 @@ pub struct CrateInfo {
 ///
 /// RUSTC_SPECIFIC_FEATURES should be skipped here, those are handled outside codegen.
 pub struct TargetConfig {
-    /// Options to be set in `sess.internal_target_features`.
-    pub internal_target_features: UnordSet<Symbol>,
+    /// Options to be set in `sess.rust_target_features`. This is also used to populate
+    /// `cfg(target_feature)`.
+    pub rust_target_features: UnordSet<Symbol>,
     /// Option for `cfg(target_has_reliable_f16)`, true if `f16` basic arithmetic works.
     pub has_reliable_f16: bool,
     /// Option for `cfg(target_has_reliable_f16_math)`, true if `f16` math calls work.

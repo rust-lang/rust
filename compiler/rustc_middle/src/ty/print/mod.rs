@@ -305,7 +305,7 @@ fn characteristic_def_id_of_type_cached<'a>(
     ty: Ty<'a>,
     visited: &mut SsoHashSet<Ty<'a>>,
 ) -> Option<DefId> {
-    match *ty.kind() {
+    match ty.kind() {
         ty::Adt(adt_def, _) => Some(adt_def.did()),
 
         ty::Dynamic(data, ..) => data.principal_def_id(),
@@ -405,6 +405,8 @@ impl<'tcx, P: Printer<'tcx> + std::fmt::Write> Print<P> for ty::ShimKind<'tcx> {
             ty::ShimKind::Clone(_, ty) => cx.write_str(&format!("shim({ty})")),
             ty::ShimKind::FnAddrAsPtr(_, ty) => cx.write_str(&format!("shim({ty})")),
             ty::ShimKind::FnPtrFromPtr(_, ty) => cx.write_str(&format!("shim({ty})")),
+            ty::ShimKind::FnStaticInstance(_, ty) => cx.write_str(&format!("shim({ty})")),
+            ty::ShimKind::FnStaticAsPtr(_, ty) => cx.write_str(&format!("shim({ty})")),
             ty::ShimKind::FutureDropPoll(_, proxy_ty, impl_ty) => {
                 cx.write_str(&format!("dropshim({proxy_ty}-{impl_ty})"))
             }

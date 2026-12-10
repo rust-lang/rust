@@ -281,7 +281,7 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
             let mut signature = Vec::with_capacity(fn_abi.args.len() + 1);
 
             // Return type -- llvm::DIBuilder wants this at index 0
-            signature.push(if fn_abi.ret.is_ignore() {
+            signature.push(if fn_abi.ret.layout.ty.is_unit() {
                 None
             } else {
                 Some(spanned_type_di_node(cx, fn_abi.ret.layout.ty, span))
@@ -303,9 +303,9 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
                     let t = arg.layout.ty;
                     let t = match t.kind() {
                         ty::Array(ct, _)
-                            if (*ct == cx.tcx.types.u8) || cx.layout_of(*ct).is_zst() =>
+                            if (ct == cx.tcx.types.u8) || cx.layout_of(ct).is_zst() =>
                         {
-                            Ty::new_imm_ptr(cx.tcx, *ct)
+                            Ty::new_imm_ptr(cx.tcx, ct)
                         }
                         _ => t,
                     };

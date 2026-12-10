@@ -225,6 +225,21 @@ fn test_output_types_tracking_hash_different_paths() {
 }
 
 #[test]
+fn test_split_dwarf_out_dir_tracking_hash_different_paths() {
+    let mut v1 = Options::default();
+    let mut v2 = Options::default();
+    let mut v3 = Options::default();
+
+    v1.unstable_opts.split_dwarf_out_dir = Some(PathBuf::from("./dwo_dir_1"));
+    v2.unstable_opts.split_dwarf_out_dir = Some(PathBuf::from("./dwo_dir_2"));
+    v3.unstable_opts.split_dwarf_out_dir = None;
+
+    assert_non_crate_hash_different(&v1, &v2);
+    assert_non_crate_hash_different(&v1, &v3);
+    assert_non_crate_hash_different(&v2, &v3);
+}
+
+#[test]
 fn test_output_types_tracking_hash_different_construction_order() {
     let mut v1 = Options::default();
     let mut v2 = Options::default();
@@ -770,7 +785,6 @@ fn test_unstable_options_tracking_hash() {
     untracked!(trim_diagnostic_paths, false);
     untracked!(ui_testing, true);
     untracked!(unpretty, Some("expanded".to_string()));
-    untracked!(unstable_options, true);
     untracked!(validate_mir, true);
     untracked!(write_long_types_to_disk, false);
     // tidy-alphabetical-end
@@ -860,13 +874,7 @@ fn test_unstable_options_tracking_hash() {
     tracked!(mir_opt_level, Some(4));
     tracked!(mir_preserve_ub, true);
     tracked!(move_size_limit, Some(4096));
-
-    // tidy-alphabetical-end
-    // FIXME(#160895): We don't test this when the next-solver is enabled by default.
-    if option_env!("CFG_DEFAULT_NEXT_SOLVER_GLOBALLY").is_none() {
-        tracked!(next_solver, NextSolverConfig::Globally);
-    }
-    // tidy-alphabetical-start
+    tracked!(next_solver, NextSolverConfig::Coherence);
     tracked!(no_generate_arange_section, true);
     tracked!(no_link, true);
     tracked!(no_profiler_runtime, true);
@@ -935,6 +943,8 @@ fn test_unstable_options_tracking_hash() {
         };
     }
     tracked_no_crate_hash!(no_codegen, true);
+    tracked_no_crate_hash!(split_dwarf_out_dir, Some(PathBuf::from("./dwo_dir")));
+    tracked_no_crate_hash!(unstable_options, true);
     tracked_no_crate_hash!(verbose_internals, true);
 }
 

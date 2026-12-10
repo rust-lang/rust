@@ -25,7 +25,7 @@ use rustc_middle::middle::exported_symbols::{self, SymbolExportKind};
 use rustc_middle::middle::lang_items;
 use rustc_middle::mir::interpret::{CTFE_ALLOC_SALT, ErrorHandled, Scalar};
 use rustc_middle::mir::{BinOp, ConstValue};
-use rustc_middle::mono::{CodegenUnit, CodegenUnitNameBuilder, MonoItem, MonoItemPartitions};
+use rustc_middle::mono::{CodegenUnit, MonoItem, MonoItemPartitions};
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv, LayoutOf, TyAndLayout};
 use rustc_middle::ty::{self, Instance, PatternKind, Ty, TyCtxt, UintTy, Unnormalized};
 use rustc_session::config::{self, EntryFnType, JobsMode};
@@ -168,10 +168,10 @@ fn unsized_info<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     let (source, target) =
         cx.tcx().struct_lockstep_tails_for_codegen(source, target, bx.typing_env());
     match (source.kind(), target.kind()) {
-        (&ty::Array(_, len), &ty::Slice(_)) => cx.const_usize(
+        (ty::Array(_, len), ty::Slice(_)) => cx.const_usize(
             len.try_to_target_usize(cx.tcx()).expect("expected monomorphic const in codegen"),
         ),
-        (&ty::Dynamic(data_a, _), &ty::Dynamic(data_b, _)) => {
+        (ty::Dynamic(data_a, _), ty::Dynamic(data_b, _)) => {
             let old_info =
                 old_info.expect("unsized_info: missing old info for trait upcasting coercion");
             let b_principal_def_id = data_b.principal_def_id();
@@ -227,13 +227,13 @@ pub(crate) fn unsize_ptr<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
 ) -> (Bx::Value, Bx::Value) {
     debug!("unsize_ptr: {:?} => {:?}", src_ty, dst_ty);
     match (src_ty.kind(), dst_ty.kind()) {
-        (&ty::Pat(a, _), &ty::Pat(b, _)) => unsize_ptr(bx, src, a, b, old_info),
-        (&ty::Ref(_, a, _), &ty::Ref(_, b, _) | &ty::RawPtr(b, _))
-        | (&ty::RawPtr(a, _), &ty::RawPtr(b, _)) => {
+        (ty::Pat(a, _), ty::Pat(b, _)) => unsize_ptr(bx, src, a, b, old_info),
+        (ty::Ref(_, a, _), ty::Ref(_, b, _) | ty::RawPtr(b, _))
+        | (ty::RawPtr(a, _), ty::RawPtr(b, _)) => {
             assert_eq!(bx.cx().type_is_sized(a), old_info.is_none());
             (src, unsized_info(bx, a, b, old_info))
         }
-        (&ty::Adt(def_a, _), &ty::Adt(def_b, _)) => {
+        (ty::Adt(def_a, _), ty::Adt(def_b, _)) => {
             assert_eq!(def_a, def_b); // implies same number of fields
             let src_layout = bx.cx().layout_of(src_ty);
             let dst_layout = bx.cx().layout_of(dst_ty);
@@ -273,14 +273,14 @@ pub(crate) fn coerce_unsized_into<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     let src_ty = src.layout.ty;
     let dst_ty = dst.layout.ty;
     match (src_ty.kind(), dst_ty.kind()) {
-        (&ty::Pat(s, sp), &ty::Pat(d, dp))
+        (ty::Pat(s, sp), ty::Pat(d, dp))
             if let (PatternKind::NotNull, PatternKind::NotNull) = (*sp, *dp) =>
         {
             let src = src.project_type(bx, s);
             let dst = dst.project_type(bx, d);
             coerce_unsized_into(bx, src, dst)
         }
-        (&ty::Ref(..), &ty::Ref(..) | &ty::RawPtr(..)) | (&ty::RawPtr(..), &ty::RawPtr(..)) => {
+        (ty::Ref(..), ty::Ref(..) | ty::RawPtr(..)) | (ty::RawPtr(..), ty::RawPtr(..)) => {
             let (base, info) = match bx.load_operand(src).val {
                 OperandValue::Pair(base, info) => unsize_ptr(bx, base, src_ty, dst_ty, Some(info)),
                 OperandValue::Immediate(base) => unsize_ptr(bx, base, src_ty, dst_ty, None),
@@ -289,7 +289,7 @@ pub(crate) fn coerce_unsized_into<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
             OperandValue::Pair(base, info).store(bx, dst);
         }
 
-        (&ty::Adt(def_a, _), &ty::Adt(def_b, _)) => {
+        (ty::Adt(def_a, _), ty::Adt(def_b, _)) => {
             assert_eq!(def_a, def_b); // implies same number of fields
 
             for i in def_a.variant(FIRST_VARIANT).fields.indices() {
@@ -445,7 +445,7 @@ where
                 rustc_hir::InlineAsmOperand::SymFn { expr } => {
                     let ty = cx.tcx().typeck(item_id.owner_id).expr_ty(expr);
                     let instance = match ty.kind() {
-                        &ty::FnDef(def_id, args) => Instance::expect_resolve(
+                        ty::FnDef(def_id, args) => Instance::expect_resolve(
                             cx.tcx(),
                             cx.typing_env(),
                             def_id,
@@ -730,8 +730,6 @@ pub fn codegen_crate<
         tcx.dcx().emit_fatal(diagnostics::CpuUnsupported { target_cpu: target_cpu.clone() });
     }
 
-    let cgu_name_builder = &mut CodegenUnitNameBuilder::new(tcx);
-
     // Run the monomorphization collector and partition the collected items into
     // codegen units.
     let MonoItemPartitions { codegen_units, .. } = tcx.collect_and_partition_mono_items(());
@@ -749,8 +747,7 @@ pub fn codegen_crate<
 
     // Codegen an allocator shim, if necessary.
     let allocator_module = if let Some(kind) = allocator_kind_for_codegen(tcx) {
-        let llmod_id =
-            cgu_name_builder.build_cgu_name(LOCAL_CRATE, &["crate"], Some("allocator")).to_string();
+        let llmod_id = tcx.build_cgu_name(LOCAL_CRATE, &["crate"], Some("allocator")).to_string();
 
         tcx.sess.time("write_allocator_module", || {
             let module =
@@ -765,6 +762,7 @@ pub fn codegen_crate<
     let regular_module_config = ModuleConfig::new(ModuleKind::Regular, tcx, no_builtins);
     let bitcode_needed = regular_module_config.bitcode_needed();
     let allocator_module_config = ModuleConfig::new(ModuleKind::Allocator, tcx, no_builtins);
+    let output_filenames = tcx.output_filenames(());
 
     let ongoing_codegen = start_async_codegen(
         backend.clone(),
@@ -871,6 +869,7 @@ pub fn codegen_crate<
             CguReuse::PreLto => {
                 submit_pre_lto_module_to_llvm(
                     tcx.sess,
+                    output_filenames,
                     tcx.incr_comp_session.unwrap(),
                     &ongoing_codegen.coordinator,
                     CachedModuleCodegen {
@@ -1063,7 +1062,7 @@ impl CrateInfo {
         let n_crates = crates.len();
         let mut info = CrateInfo {
             target_cpu,
-            target_features: tcx.sess.global_backend_features.clone(),
+            backend_target_features: tcx.sess.backend_target_features.clone(),
             crate_types,
             exported_symbols,
             linked_symbols,

@@ -381,7 +381,7 @@ where
             // It is not nice to match on the type, but that seems to be the only way to
             // implement this.
             ty::Array(inner, _) => {
-                (MemPlaceMeta::None, Ty::new_array(self.tcx.tcx, *inner, inner_len))
+                (MemPlaceMeta::None, Ty::new_array(self.tcx.tcx, inner, inner_len))
             }
             ty::Slice(..) => {
                 let len = Scalar::from_target_usize(inner_len, self);
@@ -428,6 +428,9 @@ where
                 self.project_constant_index(base, offset, min_length, from_end)?
             }
             Subslice { from, to, from_end } => self.project_subslice(base, from, to, from_end)?,
+            Wrap(kind) => {
+                base.transmute(self.layout_of(kind.wrap_type(*self.tcx, base.layout().ty))?, self)?
+            }
         })
     }
 

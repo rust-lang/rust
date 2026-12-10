@@ -71,6 +71,7 @@ pub trait BuilderMethods<'a, 'tcx>:
             Type = Self::Type,
             FunctionSignature = Self::FunctionSignature,
             Funclet = Self::Funclet,
+            PhiBuilder = Self::PhiBuilder,
             DIScope = Self::DIScope,
             DILocation = Self::DILocation,
             DIVariable = Self::DIVariable,
@@ -96,6 +97,17 @@ pub trait BuilderMethods<'a, 'tcx>:
     fn br_with_attrs(&mut self, dest: Self::BasicBlock, _loop_hint_attrs: &[UnrollAttr]) {
         self.br(dest)
     }
+    /// Unconditional branch to `dest` with the given values for the `phi_builders`.
+    ///
+    /// Inputs are added to a `PhiBuilder` as part of the branch (instead of with a separate method)
+    /// as some backends (like `rustc_codegen_gcc`) need to insert statements before the basic block
+    /// terminator. Having a combined `br_with_phi` operation prevents incorrect usage of the API
+    /// even on backends that don't need to insert any statements, like rustc_codegen_llvm.
+    fn br_with_phi<const N: usize>(
+        &mut self,
+        dest: Self::BasicBlock,
+        phi_builders: [(&mut Self::PhiBuilder, Self::Value); N],
+    );
     fn cond_br(
         &mut self,
         cond: Self::Value,
@@ -307,13 +319,9 @@ pub trait BuilderMethods<'a, 'tcx>:
     ///
     /// You may want to check the optimization level before bothering calling this.
     fn assume_nonnull(&mut self, val: Self::Value) {
-        // Arguably in LLVM it'd be better to emit an assume operand bundle instead
-        // <https://llvm.org/docs/LangRef.html#assume-operand-bundles>
-        // but this works fine for all backends.
-
         let null = self.const_null(self.type_ptr());
-        let is_null = self.icmp(IntPredicate::IntNE, val, null);
-        self.assume(is_null);
+        let is_nonnull = self.icmp(IntPredicate::IntNE, val, null);
+        self.assume(is_nonnull);
     }
 
     fn range_metadata(&mut self, load: Self::Value, range: WrappingRange);
@@ -369,6 +377,7 @@ pub trait BuilderMethods<'a, 'tcx>:
     fn inbounds_ptradd(&mut self, ptr: Self::Value, offset: Self::Value) -> Self::Value {
         self.inbounds_gep(Size::from_bytes(1), ptr, offset)
     }
+    fn ptr_mask(&mut self, ptr: Self::Value, mask: Self::Value) -> Self::Value;
 
     fn trunc(&mut self, val: Self::Value, dest_ty: Self::Type) -> Self::Value;
     /// Produces the same value as [`Self::trunc`] (and defaults to that),
@@ -578,7 +587,6 @@ pub trait BuilderMethods<'a, 'tcx>:
         else_val: Self::Value,
     ) -> Self::Value;
 
-    fn va_arg(&mut self, list: Self::Value, ty: Self::Type) -> Self::Value;
     fn extract_element(&mut self, vec: Self::Value, idx: Self::Value) -> Self::Value;
     fn vector_splat(&mut self, num_elts: u64, elt: Self::Value) -> Self::Value;
     fn extract_value(&mut self, agg_val: Self::Value, idx: u64) -> Self::Value;
@@ -685,4 +693,12 @@ pub trait BuilderMethods<'a, 'tcx>:
     fn zext(&mut self, val: Self::Value, dest_ty: Self::Type) -> Self::Value;
 
     fn apply_attrs_to_cleanup_callsite(&mut self, llret: Self::Value);
+
+    /// Creates a new `PhiBuilder`, which allows a block to get a value from multiple direct
+    /// predecessors, with each predecessor supplying a value for this `PhiBuilder` via
+    /// [`BuilderMethods::br_with_phi`]. The destination block can then get the output with
+    /// [`BuilderMethods::phi_output`].
+    fn new_phi(&mut self) -> Self::PhiBuilder;
+    /// Gets the output of a phi. Must be called in the destination block.
+    fn phi_output(&mut self, phi: Self::PhiBuilder) -> Self::Value;
 }

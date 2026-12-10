@@ -202,17 +202,44 @@ pub fn futex_wake_all(futex: &Atomic<u32>) {
 
 #[cfg(target_os = "dragonfly")]
 pub fn futex_wait(futex: &Atomic<u32>, expected: u32, timeout: Option<Duration>) -> bool {
-    // A timeout of 0 means infinite.
-    // We round smaller timeouts up to 1 millisecond.
-    // Overflows are rounded up to an infinite timeout.
-    let timeout_ms =
-        timeout.and_then(|d| Some(i32::try_from(d.as_millis()).ok()?.max(1))).unwrap_or(0);
+    use crate::sync::atomic::Ordering::Relaxed;
+    use crate::time::Instant;
 
-    let r = unsafe {
-        libc::umtx_sleep(futex as *const Atomic<u32> as *const i32, expected as i32, timeout_ms)
-    };
+    // umtx_sleep(2) can return EWOULDBLOCK before the requested timeout,
+    // even for an infinite wait. Track the deadline independently.
+    let deadline = timeout.and_then(|d| Instant::now().checked_add(d));
 
-    r == 0 || crate::sys::io::errno() != libc::ETIMEDOUT
+    loop {
+        if futex.load(Relaxed) != expected {
+            return true;
+        }
+
+        let timeout_us = match deadline {
+            Some(deadline) => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return false;
+                }
+                // as_micros() truncates sub-microsecond waits to 0, which means
+                // an infinite wait to umtx_sleep. Round those waits up to 1 us.
+                // For waits longer than i32::MAX microseconds, wait in chunks
+                // and recompute the remaining time on each iteration.
+                i32::try_from(remaining.as_micros()).unwrap_or(i32::MAX).max(1)
+            }
+            None => 0,
+        };
+
+        let r = unsafe {
+            libc::umtx_sleep(futex as *const Atomic<u32> as *const i32, expected as i32, timeout_us)
+        };
+        if r == 0 {
+            return true;
+        }
+        match crate::sys::io::errno() {
+            libc::EWOULDBLOCK | libc::EINTR => continue,
+            _ => return true,
+        }
+    }
 }
 
 // DragonflyBSD doesn't tell us how many threads are woken up, so this always returns false.

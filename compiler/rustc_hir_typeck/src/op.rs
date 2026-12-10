@@ -13,7 +13,7 @@ use rustc_middle::ty::adjustment::{
 };
 use rustc_middle::ty::print::with_no_trimmed_paths;
 use rustc_middle::ty::{self, IsSuggestable, Ty, TyCtxt, TypeVisitableExt};
-use rustc_span::{Span, Spanned, Symbol, bug, sym};
+use rustc_span::{ParentlessSpan, Span, Spanned, Symbol, bug, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::traits::{FulfillmentError, Obligation, ObligationCtxt};
 use tracing::debug;
@@ -281,7 +281,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
                 if matches!(op, Op::AssignOp(_)) || by_ref_binop {
                     if let ty::Ref(_, _, mutbl) = method.sig.inputs()[0].kind() {
-                        let mutbl = AutoBorrowMutability::new(*mutbl, AllowTwoPhase::Yes);
+                        let mutbl = AutoBorrowMutability::new(mutbl, AllowTwoPhase::Yes);
                         let autoref = Adjustment {
                             kind: Adjust::Borrow(AutoBorrow::Ref(mutbl)),
                             target: method.sig.inputs()[0],
@@ -293,7 +293,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         if let ty::Ref(_, _, mutbl) = method.sig.inputs()[1].kind() {
                             // Allow two-phase borrows for binops in initial deployment
                             // since they desugar to methods
-                            let mutbl = AutoBorrowMutability::new(*mutbl, AllowTwoPhase::Yes);
+                            let mutbl = AutoBorrowMutability::new(mutbl, AllowTwoPhase::Yes);
                             let autoref = Adjustment {
                                 kind: Adjust::Borrow(AutoBorrow::Ref(mutbl)),
                                 target: method.sig.inputs()[1],
@@ -397,6 +397,15 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             Op::BinOp(bin_op) => {
                 use hir::BinOpKind;
                 let message = match bin_op.node {
+                    BinOpKind::Add if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot add `{rhs_ty_str}`")
+                    }
+                    BinOpKind::Sub if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot subtract `{rhs_ty_str}`")
+                    }
+                    BinOpKind::Mul if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot multiply `{lhs_ty_str}`")
+                    }
                     BinOpKind::Add => {
                         format!("cannot add `{rhs_ty_str}` to `{lhs_ty_str}`")
                     }
@@ -409,6 +418,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     BinOpKind::Div => {
                         format!("cannot divide `{lhs_ty_str}` by `{rhs_ty_str}`")
                     }
+                    BinOpKind::Eq | BinOpKind::Ne if lhs_ty_str == rhs_ty_str => {
+                        format!("cannot compare `{lhs_ty_str}`")
+                    }
+                    BinOpKind::Eq | BinOpKind::Ne => {
+                        format!("cannot compare `{lhs_ty_str}` to `{rhs_ty_str}`")
+                    }
                     BinOpKind::Rem => format!(
                         "cannot calculate the remainder of `{lhs_ty_str}` divided by `{rhs_ty_str}`"
                     ),
@@ -420,8 +435,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         "no implementation for `{lhs_ty_str} {} {rhs_ty_str}`",
                         bin_op.node.as_str()
                     ),
-                    _ => format!(
+                    _ if lhs_ty_str == rhs_ty_str => format!(
                         "binary operation `{}` cannot be applied to type `{lhs_ty_str}`",
+                        bin_op.node.as_str()
+                    ),
+                    _ => format!(
+                        "no implementation for `{lhs_ty_str} {} {rhs_ty_str}`",
                         bin_op.node.as_str()
                     ),
                 };
@@ -597,7 +616,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         } else if let ty::Ref(region, lhs_deref_ty, mutbl) = lhs_ty.kind()
             && matches!(op, Op::BinOp(_))
         {
-            if self.type_is_copy_modulo_regions(self.param_env, *lhs_deref_ty) {
+            if self.type_is_copy_modulo_regions(self.param_env, lhs_deref_ty) {
                 self.suggest_deref_binop(
                     lhs_expr,
                     rhs_expr,
@@ -605,11 +624,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     expected,
                     rhs_ty,
                     err,
-                    *lhs_deref_ty,
+                    lhs_deref_ty,
                 );
             } else {
                 let lhs_inv_mutbl = mutbl.invert();
-                let lhs_inv_mutbl_ty = Ty::new_ref(self.tcx, *region, *lhs_deref_ty, lhs_inv_mutbl);
+                let lhs_inv_mutbl_ty = Ty::new_ref(self.tcx, region, lhs_deref_ty, lhs_inv_mutbl);
 
                 self.suggest_different_borrow(
                     lhs_expr,
@@ -626,7 +645,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 if let ty::Ref(region, rhs_deref_ty, mutbl) = rhs_ty.kind() {
                     let rhs_inv_mutbl = mutbl.invert();
                     let rhs_inv_mutbl_ty =
-                        Ty::new_ref(self.tcx, *region, *rhs_deref_ty, rhs_inv_mutbl);
+                        Ty::new_ref(self.tcx, region, rhs_deref_ty, rhs_inv_mutbl);
 
                     self.suggest_different_borrow(
                         lhs_expr,
@@ -892,7 +911,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let string_type = self.tcx.lang_items().string();
         let is_std_string =
             |ty: Ty<'tcx>| ty.ty_adt_def().is_some_and(|def| Some(def.did()) == string_type);
-        let is_str_like = |ty: Ty<'tcx>| *ty.kind() == ty::Str || is_std_string(ty);
+        let is_str_like = |ty: Ty<'tcx>| ty.kind() == ty::Str || is_std_string(ty);
 
         // Returns (suggestion_span, Some(replacement)) or (span, None) if lhs is a borrow to remove.
         let lhs_owned_sugg = |lhs_expr: &Expr<'_>| {
@@ -903,7 +922,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             }
         };
 
-        let (&ty::Ref(_, l_ty, _), rhs_kind) = (lhs_ty.kind(), rhs_ty.kind()) else {
+        let (ty::Ref(_, l_ty, _), rhs_kind) = (lhs_ty.kind(), rhs_ty.kind()) else {
             return false;
         };
         if !is_str_like(l_ty) {
@@ -912,9 +931,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
         match rhs_kind {
             // &str or &String + &str, &String, or &&str
-            &ty::Ref(_, r_ty, _)
+            ty::Ref(_, r_ty, _)
                 if is_str_like(r_ty)
-                    || matches!(r_ty.kind(), ty::Ref(_, inner, _) if *inner.kind() == ty::Str) =>
+                    || matches!(r_ty.kind(), ty::Ref(_, inner, _) if inner.kind() == ty::Str) =>
             {
                 // Do not supply this message if `&str += &str`
                 if let Op::BinOp(_) = op {
@@ -1023,8 +1042,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         }
                     }
 
-                    let sp = self.tcx.sess.source_map().start_point(ex.span).with_parent(None);
-                    if let Some(sp) = self
+                    let sp = ParentlessSpan::new(self.tcx.sess.source_map().start_point(ex.span));
+                    if let Some((sp, op)) = self
                         .tcx
                         .sess
                         .psess
@@ -1035,7 +1054,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         // If the previous expression was a block expression, suggest parentheses
                         // (turning this into a binary subtraction operation instead.)
                         // for example, `{2} - 2` -> `({2}) - 2` (see src\test\ui\parser\expr-as-stmt.rs)
-                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp));
+                        err.subdiagnostic(ExprParenthesesNeeded::surrounding(
+                            *sp,
+                            op.article(),
+                            op.name(),
+                        ));
                     } else {
                         match actual.kind() {
                             ty::Uint(_) if op == hir::UnOp::Neg => {
@@ -1073,7 +1096,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                                 }
                             }
                             ty::Str | ty::Never | ty::Char | ty::Tuple(_) | ty::Array(_, _) => {}
-                            ty::Ref(_, lty, _) if *lty.kind() == ty::Str => {}
+                            ty::Ref(_, lty, _) if lty.kind() == ty::Str => {}
                             _ => {
                                 self.note_unmet_impls_on_type(&mut err, &errors, true);
                             }
@@ -1320,7 +1343,7 @@ impl Op {
 /// Dereferences a single level of immutable referencing.
 fn deref_ty_if_possible(ty: Ty<'_>) -> Ty<'_> {
     match ty.kind() {
-        ty::Ref(_, ty, hir::Mutability::Not) => *ty,
+        ty::Ref(_, ty, hir::Mutability::Not) => ty,
         _ => ty,
     }
 }

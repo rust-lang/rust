@@ -330,7 +330,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
     >(
         &self,
         value: T,
-    ) -> Result<T, ErrorHandled> {
+    ) -> InterpResult<'tcx, T> {
         self.instantiate_from_frame_and_normalize_erasing_regions(self.frame(), value)
     }
 
@@ -340,7 +340,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         &self,
         frame: &Frame<'tcx, M::Provenance, M::FrameExtra>,
         value: T,
-    ) -> Result<T, ErrorHandled> {
+    ) -> InterpResult<'tcx, T> {
         let _trace = enter_trace_span!(
             M,
             "instantiate_from_frame_and_normalize_erasing_regions",
@@ -353,7 +353,8 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 self.typing_env,
                 ty::EarlyBinder::bind(self.tcx.tcx, value),
             )
-            .map_err(|_| ErrorHandled::TooGeneric(self.cur_span()))
+            .map_err(|err| err_inval!(NormalizationFailure(err)))
+            .into()
     }
 
     /// The `args` are assumed to already be in our interpreter "universe".
@@ -403,7 +404,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // If this is a `Call` terminator, use the `fn_span` instead.
         let block = &frame.body.basic_blocks[loc.block];
         if loc.statement_index == block.statements.len()
-            && let mir::TerminatorKind::Call { fn_span, .. } = block.terminator().kind
+            && let mir::TerminatorKind::Call { fn_span, .. } = block.terminator.kind
         {
             source_info.span = fn_span;
         }

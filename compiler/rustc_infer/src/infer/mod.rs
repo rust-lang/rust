@@ -868,7 +868,7 @@ impl<'tcx> InferCtxt<'tcx> {
         let r_a = self.shallow_resolve(predicate.skip_binder().a);
         let r_b = self.shallow_resolve(predicate.skip_binder().b);
         match (r_a.kind(), r_b.kind()) {
-            (&ty::Infer(ty::TyVar(a_vid)), &ty::Infer(ty::TyVar(b_vid))) => {
+            (ty::Infer(ty::TyVar(a_vid)), ty::Infer(ty::TyVar(b_vid))) => {
                 self.sub_unify_ty_vids_raw(a_vid, b_vid);
                 return Err((a_vid, b_vid));
             }
@@ -1134,7 +1134,7 @@ impl<'tcx> InferCtxt<'tcx> {
         let inner = &mut *self.inner.borrow_mut();
         let mut type_variables = inner.type_variable_storage.with_log(&mut inner.undo_log);
         inner.opaque_type_storage.iter_opaque_types().any(|(_, hidden_ty)| {
-            if let ty::Infer(ty::TyVar(hidden_vid)) = *hidden_ty.ty.kind() {
+            if let ty::Infer(ty::TyVar(hidden_vid)) = hidden_ty.ty.kind() {
                 let opaque_sub_vid = type_variables.sub_unification_table_root_var(hidden_vid);
                 if opaque_sub_vid == ty_sub_vid {
                     return true;
@@ -1166,7 +1166,7 @@ impl<'tcx> InferCtxt<'tcx> {
             .opaque_type_storage
             .iter_opaque_types()
             .filter_map(|(key, hidden_ty)| {
-                if let ty::Infer(ty::TyVar(hidden_vid)) = *hidden_ty.ty.kind() {
+                if let ty::Infer(ty::TyVar(hidden_vid)) = hidden_ty.ty.kind() {
                     let opaque_sub_vid = type_variables.sub_unification_table_root_var(hidden_vid);
                     if opaque_sub_vid == ty_sub_vid {
                         return Some(ty::OpaqueAliasTy::new_opaque_from_args(
@@ -1261,68 +1261,66 @@ impl<'tcx> InferCtxt<'tcx> {
     /// type variables. e.g. The field types of a struct. `shallow_resolve` does not recurse into
     /// these nested variables. If that's what you want, use [`deeply_resolve_ignoring_regions`](Self::deeply_resolve_ignoring_regions),
     /// or better [`deeply_resolve_via_unification_table`](rustc_type_ir::InferCtxtLike::deeply_resolve_via_unification_table), if you can, which *does* resolve regions.
+    #[inline]
     pub fn shallow_resolve(&self, ty: Ty<'tcx>) -> Ty<'tcx> {
-        if let ty::Infer(v) = *ty.kind() {
-            match v {
-                ty::TyVar(v) => {
-                    // Not entirely obvious: if `typ` is a type variable,
-                    // it can be resolved to an int/float variable, which
-                    // can then be recursively resolved, hence the
-                    // recursion. Note though that we prevent type
-                    // variables from unifying to other type variables
-                    // directly (though they may be embedded
-                    // structurally), and we prevent cycles in any case,
-                    // so this recursion should always be of very limited
-                    // depth.
-                    //
-                    // Note: if these two lines are combined into one we get
-                    // dynamic borrow errors on `self.inner`.
-                    let (root_vid, value) =
-                        self.inner.borrow_mut().type_variables().probe_with_root_vid(v);
-                    value.known().map_or_else(
-                        || if root_vid == v { ty } else { Ty::new_var(self.tcx, root_vid) },
-                        |t| self.shallow_resolve(t),
-                    )
-                }
+        if let ty::Infer(v) = ty.kind() { self.shallow_resolve_infer(ty, v) } else { ty }
+    }
 
-                ty::IntVar(v) => {
-                    let (root, value) =
-                        self.inner.borrow_mut().int_unification_table().inlined_probe_key_value(v);
-                    match value {
-                        ty::IntVarValue::IntType(ty) => Ty::new_int(self.tcx, ty),
-                        ty::IntVarValue::UintType(ty) => Ty::new_uint(self.tcx, ty),
-                        ty::IntVarValue::Unknown => {
-                            if root == v {
-                                ty
-                            } else {
-                                Ty::new_int_var(self.tcx, root)
-                            }
-                        }
-                    }
-                }
-
-                ty::FloatVar(v) => {
-                    let (root, value) = self
-                        .inner
-                        .borrow_mut()
-                        .float_unification_table()
-                        .inlined_probe_key_value(v);
-                    match value {
-                        ty::FloatVarValue::Known(ty) => Ty::new_float(self.tcx, ty),
-                        ty::FloatVarValue::Unknown => {
-                            if root == v {
-                                ty
-                            } else {
-                                Ty::new_float_var(self.tcx, root)
-                            }
-                        }
-                    }
-                }
-
-                ty::FreshTy(_) | ty::FreshIntTy(_) | ty::FreshFloatTy(_) => ty,
+    fn shallow_resolve_infer(&self, ty: Ty<'tcx>, v: ty::InferTy) -> Ty<'tcx> {
+        match v {
+            ty::TyVar(v) => {
+                // Not entirely obvious: if `typ` is a type variable,
+                // it can be resolved to an int/float variable, which
+                // can then be recursively resolved, hence the
+                // recursion. Note though that we prevent type
+                // variables from unifying to other type variables
+                // directly (though they may be embedded
+                // structurally), and we prevent cycles in any case,
+                // so this recursion should always be of very limited
+                // depth.
+                //
+                // Note: if these two lines are combined into one we get
+                // dynamic borrow errors on `self.inner`.
+                let (root_vid, value) =
+                    self.inner.borrow_mut().type_variables().probe_with_root_vid(v);
+                value.known().map_or_else(
+                    || if root_vid == v { ty } else { Ty::new_var(self.tcx, root_vid) },
+                    |t| self.shallow_resolve(t),
+                )
             }
-        } else {
-            ty
+
+            ty::IntVar(v) => {
+                let (root, value) =
+                    self.inner.borrow_mut().int_unification_table().inlined_probe_key_value(v);
+                match value {
+                    ty::IntVarValue::IntType(ty) => Ty::new_int(self.tcx, ty),
+                    ty::IntVarValue::UintType(ty) => Ty::new_uint(self.tcx, ty),
+                    ty::IntVarValue::Unknown => {
+                        if root == v {
+                            ty
+                        } else {
+                            Ty::new_int_var(self.tcx, root)
+                        }
+                    }
+                }
+            }
+
+            ty::FloatVar(v) => {
+                let (root, value) =
+                    self.inner.borrow_mut().float_unification_table().inlined_probe_key_value(v);
+                match value {
+                    ty::FloatVarValue::Known(ty) => Ty::new_float(self.tcx, ty),
+                    ty::FloatVarValue::Unknown => {
+                        if root == v {
+                            ty
+                        } else {
+                            Ty::new_float_var(self.tcx, root)
+                        }
+                    }
+                }
+            }
+
+            ty::FreshTy(_) | ty::FreshIntTy(_) | ty::FreshFloatTy(_) => ty,
         }
     }
 
@@ -1633,7 +1631,7 @@ impl<'tcx> InferCtxt<'tcx> {
     /// closure in the current function, in which case its
     /// `ClosureKind` may not yet be known.
     pub fn closure_kind(&self, closure_ty: Ty<'tcx>) -> Option<ty::ClosureKind> {
-        let unresolved_kind_ty = match *closure_ty.kind() {
+        let unresolved_kind_ty = match closure_ty.kind() {
             ty::Closure(_, args) => args.as_closure().kind_ty(),
             ty::CoroutineClosure(_, args) => args.as_coroutine_closure().kind_ty(),
             _ => bug!("unexpected type {closure_ty}"),

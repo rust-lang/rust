@@ -43,7 +43,7 @@ use rustc_macros::{Decodable, Encodable, StableHash};
 use rustc_serialize::{ContextOrd, Decodable, Decoder, Encodable};
 use tracing::{debug, trace};
 
-use crate::def_id::{CRATE_DEF_ID, CrateNum, DefId, LOCAL_CRATE, ModId, StableCrateId};
+use crate::def_id::{CRATE_DEF_ID, CrateNum, DefId, LOCAL_CRATE, LocalDefId, ModId, StableCrateId};
 use crate::edition::Edition;
 use crate::source_map::SourceMap;
 use crate::symbol::{Symbol, kw, sym};
@@ -83,6 +83,7 @@ struct SyntaxContextData {
     opaque_and_semiopaque: SyntaxContext,
     /// Name of the crate to which `$crate` with this context would resolve.
     dollar_crate_name: Symbol,
+    hash: Option<Fingerprint>,
 }
 
 impl SyntaxContextData {
@@ -94,6 +95,7 @@ impl SyntaxContextData {
             opaque: SyntaxContext::root(),
             opaque_and_semiopaque: SyntaxContext::root(),
             dollar_crate_name: kw::DollarCrate,
+            hash: None,
         }
     }
 
@@ -382,7 +384,7 @@ impl<TKey: RemappableIdx + Into<u32>, TRemappedKey: RemappableIdx + From<u32>>
 /// that are allocated during metadata encoding, if we will have non-determinism there
 /// this remapping will not help as it is constructed before metadata encoding.
 pub trait HygieneRemapper<T> {
-    fn stable_hash(&self, t: T, hcx: &mut impl StableHashCtxt, hasher: &mut StableHasher);
+    fn stable_hash(&mut self, t: T, hcx: &mut impl StableHashCtxt, hasher: &mut StableHasher);
     fn len(&self) -> usize;
     fn first_non_det_index_mut(&mut self) -> &mut Option<T>;
     fn first_non_det_index(&self) -> u32;
@@ -398,7 +400,7 @@ pub trait HygieneRemapper<T> {
     }
 
     fn remapping_results<TRemappedKey>(
-        &self,
+        &mut self,
         hcx: &mut impl StableHashCtxt,
     ) -> HygieneRemappingResults<T, TRemappedKey>
     where
@@ -462,7 +464,7 @@ impl HygieneRemapper<SyntaxContext> for SyntaxContextRemapper<'_> {
 
     #[inline]
     fn stable_hash(
-        &self,
+        &mut self,
         ctxt: SyntaxContext,
         hcx: &mut impl StableHashCtxt,
         hasher: &mut StableHasher,
@@ -489,7 +491,7 @@ impl HygieneRemapper<LocalExpnId> for LocalExpnIdRemapper<'_> {
 
     #[inline]
     fn stable_hash(
-        &self,
+        &mut self,
         local_expn_id: LocalExpnId,
         hcx: &mut impl StableHashCtxt,
         hasher: &mut StableHasher,
@@ -777,6 +779,7 @@ impl HygieneData {
             opaque,
             opaque_and_semiopaque,
             dollar_crate_name: kw::DollarCrate,
+            hash: None,
         };
         ctxt
     }
@@ -1083,8 +1086,9 @@ impl SyntaxContext {
                 | DesugaringKind::OpaqueTy
                 | DesugaringKind::Async
                 | DesugaringKind::Await,
+                ..,
             ) => false,
-            ExpnKind::AstPass(_) | ExpnKind::Desugaring(_) => true, // well, it's "external"
+            ExpnKind::AstPass(_) | ExpnKind::Desugaring(..) => true, // well, it's "external"
             ExpnKind::Macro(MacroKind::Bang, _) => {
                 // Dummy span for the `def_site` means it's an external macro.
                 expn_data.def_site.is_dummy() || sm.is_imported(expn_data.def_site)
@@ -1101,12 +1105,13 @@ impl Span {
         self,
         allow_internal_unstable: Option<Arc<[Symbol]>>,
         reason: DesugaringKind,
+        def_id: LocalDefId, /* see doc for `ExpnKind::Desugaring` */
         edition: Edition,
         hcx: impl StableHashCtxt,
     ) -> Span {
         let expn_data = ExpnData {
             allow_internal_unstable,
-            ..ExpnData::default(ExpnKind::Desugaring(reason), self, edition, None, None)
+            ..ExpnData::default(ExpnKind::Desugaring(reason, def_id), self, edition, None, None)
         };
         let expn_id = LocalExpnId::fresh(expn_data, hcx);
         self.apply_mark(expn_id.to_expn_id(), Transparency::Transparent)
@@ -1272,7 +1277,14 @@ pub enum ExpnKind {
     /// Transform done by the compiler on the AST.
     AstPass(AstPass),
     /// Desugaring done by the compiler during AST lowering.
-    Desugaring(DesugaringKind),
+    /// When parallel AST -> HIR lowering is enabled, we may encounter
+    /// non-deterministic hashes due to using disambiguators for expansions
+    /// of the same kind across different owners. The def id of an owner
+    /// makes hashes different without disambiguators, and if we encounter
+    /// same desugarings in a single owner then disambiguators will be
+    /// deterministic as lowering of a single owner is deterministic at the
+    /// moment of writing.
+    Desugaring(DesugaringKind, LocalDefId),
 }
 
 impl ExpnKind {
@@ -1285,7 +1297,7 @@ impl ExpnKind {
                 MacroKind::Derive => format!("#[derive({name})]"),
             },
             ExpnKind::AstPass(kind) => kind.descr().to_string(),
-            ExpnKind::Desugaring(kind) => format!("desugaring of {}", kind.descr()),
+            ExpnKind::Desugaring(kind, ..) => format!("desugaring of {}", kind.descr()),
         }
     }
 }
@@ -1373,7 +1385,12 @@ pub enum DesugaringKind {
         ///
         /// If it wasn't written in the source then we have to be careful with suggestions about
         /// rewriting it.
-        source: bool,
+        ///
+        /// WARNING: This can depend on whether local source files are available.
+        /// Only use this for diagnostics, never for compiler semantics or
+        /// incremental compilation.
+        #[stable_hash(ignore)]
+        is_source_literal_for_diagnostics_only: bool,
     },
     RangeExpr,
 }
@@ -1393,8 +1410,10 @@ impl DesugaringKind {
             DesugaringKind::BoundModifier => "trait bound modifier",
             DesugaringKind::Contract => "contract check",
             DesugaringKind::PatTyRange => "pattern type",
-            DesugaringKind::FormatLiteral { source: true } => "format string literal",
-            DesugaringKind::FormatLiteral { source: false } => {
+            DesugaringKind::FormatLiteral { is_source_literal_for_diagnostics_only: true } => {
+                "format string literal"
+            }
+            DesugaringKind::FormatLiteral { is_source_literal_for_diagnostics_only: false } => {
                 "expression that expanded into a format string literal"
             }
             DesugaringKind::RangeExpr => "range expression",
@@ -1687,36 +1706,55 @@ fn update_disambiguator(expn_data: &mut ExpnData, mut hcx: impl StableHashCtxt) 
 }
 
 impl SyntaxContext {
+    #[inline]
     fn stable_hash_internal(
         self,
-        data: Option<&HygieneData>,
+        data: Option<&mut HygieneData>,
         hcx: &mut impl StableHashCtxt,
         hasher: &mut StableHasher,
     ) {
-        const TAG_EXPANSION: u8 = 0;
-        const TAG_NO_EXPANSION: u8 = 1;
-
         if self.is_root() {
+            const TAG_NO_EXPANSION: u8 = 1;
             TAG_NO_EXPANSION.stable_hash(hcx, hasher);
         } else {
-            TAG_EXPANSION.stable_hash(hcx, hasher);
-            // This duplicates `ExpnId::stable_hash`, but reads the outer mark and
-            // expansion hash in a single `HygieneData::with` call to avoid extra locking.
-            hcx.assert_default_stable_hash_controls("ExpnId");
-
-            let get_hashing_data = |data: &HygieneData| {
-                let (expn_id, transparency) = data.outer_mark(self);
-                (data.expn_hash(expn_id).0, transparency)
-            };
-
-            let (hash, transparency) = match data {
-                Some(data) => get_hashing_data(data),
-                None => HygieneData::with(|data| get_hashing_data(data)),
+            let hash = match data {
+                Some(data) => self.get_or_calculate_hash(data, hcx),
+                None => HygieneData::with(|data| self.get_or_calculate_hash(data, hcx)),
             };
 
             hash.stable_hash(hcx, hasher);
-            transparency.stable_hash(hcx, hasher);
         }
+    }
+
+    fn get_or_calculate_hash(
+        self,
+        data: &mut HygieneData,
+        hcx: &mut impl StableHashCtxt,
+    ) -> Fingerprint {
+        let hash = {
+            let self_data = &data.syntax_context_data[self];
+            if let Some(hash) = self_data.hash {
+                return hash;
+            }
+
+            let mut hasher = StableHasher::new();
+
+            hcx.assert_default_stable_hash_controls("SyntaxContext");
+
+            const TAG_EXPANSION: u8 = 0;
+            TAG_EXPANSION.stable_hash(hcx, &mut hasher);
+
+            self_data.parent.stable_hash_internal(Some(data), hcx, &mut hasher);
+            let (expn_id, transparency) = data.outer_mark(self);
+            data.expn_hash(expn_id).0.stable_hash(hcx, &mut hasher);
+            transparency.stable_hash(hcx, &mut hasher);
+
+            hasher.finish()
+        };
+
+        data.syntax_context_data[self].hash = Some(hash);
+
+        hash
     }
 }
 

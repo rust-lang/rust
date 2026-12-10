@@ -16,6 +16,11 @@ pub(super) fn layout_sanity_check<'tcx>(cx: &LayoutCx<'tcx>, layout: &TyAndLayou
     if layout.size.bytes() >= tcx.data_layout.obj_size_bound() {
         bug!("size is too large, in the following layout:\n{layout:#?}");
     }
+
+    if layout.has_trivial_abi() && !layout.is_1zst() {
+        bug!("non-1-ZST with trivial ABI:\n{layout:#?}")
+    }
+
     // FIXME(#124403): Once `repr_c_enums_larger_than_int` is a hard error, we could assert
     // here that a repr(c) enum discriminant is never larger than a c_int.
 
@@ -63,7 +68,7 @@ pub(super) fn layout_sanity_check<'tcx>(cx: &LayoutCx<'tcx>, layout: &TyAndLayou
     }
 
     fn skip_newtypes<'tcx>(cx: &LayoutCx<'tcx>, layout: &TyAndLayout<'tcx>) -> TyAndLayout<'tcx> {
-        match *layout.ty.kind() {
+        match layout.ty.kind() {
             ty::UnsafeBinder(bound_ty) => {
                 let ty = cx.tcx().instantiate_bound_regions_with_erased(bound_ty.into());
                 return skip_newtypes(cx, &TyAndLayout { ty, ..*layout });

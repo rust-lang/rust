@@ -1,0 +1,82 @@
+error[E0308]: mismatched types
+  --> $DIR/const-arg-type-mismatch-print-ty.rs:24:31
+   |
+LL |     let _: S<gca!([1_u16])> = S::<gca!([1_i32])>;
+   |            ----------------   ^^^^^^^^^^^^^^^^^^ expected `[1_u16]`, found `[1_i32]`
+   |            |
+   |            expected due to this
+   |
+   = note: expected struct `S<[1_u16]>`
+              found struct `S<[1_i32]>`
+
+error[E0308]: mismatched types
+  --> $DIR/const-arg-type-mismatch-print-ty.rs:33:36
+   |
+LL |     let _: T<gca!((1i32, 1i32))> = T::<gca!((1u16, 1u16))>;
+   |            ---------------------   ^^^^^^^^^^^^^^^^^^^^^^^ expected `(1_i32, 1_i32)`, found `(1_u16, 1_u16)`
+   |            |
+   |            expected due to this
+   |
+   = note: expected struct `T<(1_i32, 1_i32)>`
+              found struct `T<(1_u16, 1_u16)>`
+
+error: the constant `1` is not of type `u16`
+  --> $DIR/const-arg-type-mismatch-print-ty.rs:24:40
+   |
+LL |     let _: S<gca!([1_u16])> = S::<gca!([1_i32])>;
+   |                                        ^^^^^^^ expected `u16`, found `i32`
+
+error: the constant `1` is not of type `i32`
+  --> $DIR/const-arg-type-mismatch-print-ty.rs:33:45
+   |
+LL |     let _: T<gca!((1i32, 1i32))> = T::<gca!((1u16, 1u16))>;
+   |                                             ^^^^^^^^^^^^ expected `i32`, found `u16`
+
+error[E0308]: mismatched types
+  --> $DIR/const-arg-type-mismatch-print-ty.rs:44:35
+   |
+LL |     let _: R<gca!(Wrap(1_u16))> = R::<gca!(Wrap(1_i32))>;
+   |            --------------------   ^^^^^^^^^^^^^^^^^^^^^^ expected `Wrap(1_u16)`, found `Wrap(1_i32)`
+   |            |
+   |            expected due to this
+   |
+   = note: expected struct `R<Wrap(1_u16)>`
+              found struct `R<Wrap(1_i32)>`
+
+error: the constant `1` is not of type `u16`
+  --> $DIR/const-arg-type-mismatch-print-ty.rs:44:44
+   |
+LL |     let _: R<gca!(Wrap(1_u16))> = R::<gca!(Wrap(1_i32))>;
+   |                                            ^^^^^^^^^^^ expected `u16`, found `i32`
+
+error[E0308]: mismatched types
+  --> $DIR/const-arg-type-mismatch-print-ty.rs:55:42
+   |
+LL |     let _: U<gca!(Named { x: 1_u16 })> = U::<gca!(Named { x: 1_i32 })>;
+   |            ---------------------------   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Named { x: 1_u16 }`, found `Named { x: 1_i32 }`
+   |            |
+   |            expected due to this
+   |
+   = note: expected struct `U<Named { x: 1_u16 }>`
+              found struct `U<Named { x: 1_i32 }>`
+
+error: the constant `1` is not of type `u16`
+  --> $DIR/const-arg-type-mismatch-print-ty.rs:55:51
+   |
+LL |     let _: U<gca!(Named { x: 1_u16 })> = U::<gca!(Named { x: 1_i32 })>;
+   |                                                   ^^^^^^^^^^^^^^^^^^ expected `u16`, found `i32`
+
+error[E0308]: mismatched types
+  --> $DIR/const-arg-type-mismatch-print-ty.rs:66:31
+   |
+LL |     let _: S<gca!([1_u16])> = S::<gca!([2_u16])>;
+   |            ----------------   ^^^^^^^^^^^^^^^^^^ expected `[1]`, found `[2]`
+   |            |
+   |            expected due to this
+   |
+   = note: expected struct `S<[1]>`
+              found struct `S<[2]>`
+
+error: aborting due to 9 previous errors
+
+For more information about this error, try `rustc --explain E0308`.

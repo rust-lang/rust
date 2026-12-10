@@ -1,8 +1,12 @@
 //@only-target: linux android illumos
 //@revisions: edge_triggered level_triggered
+// Make sure we don't rely on scheduler intervention
+// (see e.g. https://github.com/rust-lang/miri/issues/5669)
+//@compile-flags: -Zmiri-fixed-schedule
 //@run-native
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
 use libc_utils::epoll::*;
 use libc_utils::*;
@@ -36,6 +40,7 @@ fn main() {
     test_issue_3858();
     test_issue_4374();
     test_issue_4374_reads();
+    test_issue_5669_close_rdhup();
 }
 
 fn test_epoll_socketpair() {
@@ -469,10 +474,7 @@ fn test_epoll_wait_maxevent_zero() {
     // It is ok to use a dangling pointer here because it will error out before the
     // pointer actually gets accessed.
     let array_ptr = std::ptr::without_provenance_mut::<libc::epoll_event>(0x100);
-    let res = unsafe { libc::epoll_wait(epfd, array_ptr, 0, 0) };
-    let e = std::io::Error::last_os_error();
-    assert_eq!(e.raw_os_error(), Some(libc::EINVAL));
-    assert_eq!(res, -1);
+    errno_check_err!(unsafe { libc::epoll_wait(epfd, array_ptr, 0, 0) }, libc::EINVAL);
 }
 
 fn test_socketpair_epollerr() {
@@ -562,10 +564,10 @@ fn test_epoll_ctl_epfd_equal_fd() {
     let epfd = errno_result(unsafe { libc::epoll_create1(0) }).unwrap();
 
     let array_ptr = std::ptr::without_provenance_mut::<libc::epoll_event>(0x100);
-    let res = unsafe { libc::epoll_ctl(epfd, EPOLL_CTL_ADD, epfd, array_ptr) };
-    let e = std::io::Error::last_os_error();
-    assert_eq!(e.raw_os_error(), Some(libc::EFAULT));
-    assert_eq!(res, -1);
+    errno_check_err!(
+        unsafe { libc::epoll_ctl(epfd, EPOLL_CTL_ADD, epfd, array_ptr) },
+        libc::EFAULT
+    );
 }
 
 // We previously used check_and_update_readiness the moment a file description is registered in an
@@ -740,4 +742,19 @@ fn test_issue_4374_reads() {
 
     // We should now still see a notification, but only about it being writable.
     check_epoll_wait_noblock(epfd0, &[Ev { events: EPOLLOUT, data: fds[0] }]);
+}
+
+fn test_issue_5669_close_rdhup() {
+    unsafe {
+        let epfd = errno_result(libc::epoll_create1(0)).unwrap();
+        let mut fds = [-1, -1];
+        errno_check(libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr()));
+        epoll_ctl_add(epfd, fds[1], EPOLLIN | EPOLLRDHUP).unwrap();
+        // Closing one end makes the other end readable (EOF) and hung-up.
+        assert_eq!(libc::close(fds[0]), 0);
+        check_epoll_wait_noblock(
+            epfd,
+            &[Ev { events: EPOLLIN | EPOLLHUP | EPOLLRDHUP, data: fds[1] }],
+        );
+    }
 }

@@ -17,7 +17,10 @@ use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::{AmbigArg, ItemKind};
 use rustc_infer::infer::outlives::env::OutlivesEnvironment;
-use rustc_infer::infer::{BoundRegionConversionTime, SolverRegionConstraint, TyCtxtInferExt};
+use rustc_infer::infer::{
+    BoundRegionConversionTime, InferCtxt, RegionVariableOrigin, SolverRegionConstraint,
+    TyCtxtInferExt,
+};
 use rustc_infer::traits::{PredicateObligations, TraitErrors};
 use rustc_lint_defs::builtin::{
     REDUNDANT_LIFETIMES, SHADOWING_SUPERTRAIT_ITEMS, UNEVALUATED_DEFAULT_FIELD_VALUE,
@@ -34,7 +37,7 @@ use rustc_middle::ty::{
     Upcast,
 };
 use rustc_session::diagnostics::feature_err;
-use rustc_span::{DUMMY_SP, Span, bug, span_bug, sym};
+use rustc_span::{Span, bug, span_bug, sym};
 use rustc_trait_selection::error_reporting::InferCtxtErrorExt;
 use rustc_trait_selection::regions::{
     OutlivesEnvironmentBuildExt, region_known_to_outlive, ty_known_to_outlive,
@@ -728,7 +731,7 @@ impl<'tcx> GATArgsCollector<'tcx> {
 impl<'tcx> TypeVisitor<TyCtxt<'tcx>> for GATArgsCollector<'tcx> {
     fn visit_ty(&mut self, t: Ty<'tcx>) {
         match t.kind() {
-            &ty::Alias(_, ty::AliasTy { kind: ty::Projection { def_id }, args, .. })
+            ty::Alias(_, ty::AliasTy { kind: ty::Projection { def_id }, args, .. })
                 if def_id == self.gat =>
             {
                 for (idx, arg) in args.iter().enumerate() {
@@ -882,10 +885,10 @@ fn check_param_wf(tcx: TyCtxt<'_>, param: &ty::GenericParamDef) -> Result<(), Er
                             match ty.kind() {
                                 ty::Adt(adt_def, ..) => adt_def.did().is_local(),
                                 // Arrays and slices use the inner type's `ConstParamTy`.
-                                ty::Array(ty, ..) | ty::Slice(ty) => ty_is_local(*ty),
+                                ty::Array(ty, ..) | ty::Slice(ty) => ty_is_local(ty),
                                 // `&` references use the inner type's `ConstParamTy`.
                                 // `&mut` are not supported.
-                                ty::Ref(_, ty, ast::Mutability::Not) => ty_is_local(*ty),
+                                ty::Ref(_, ty, ast::Mutability::Not) => ty_is_local(ty),
                                 // Say that a tuple is local if any of its components are local.
                                 // This is not strictly correct, but it's likely that the user can fix the local component.
                                 ty::Tuple(tys) => tys.iter().any(|ty| ty_is_local(ty)),
@@ -918,9 +921,13 @@ pub(crate) fn check_associated_item(
     tcx: TyCtxt<'_>,
     def_id: LocalDefId,
 ) -> Result<(), ErrorGuaranteed> {
-    let loc = WellFormedLoc::Ty(def_id);
     enter_wf_checking_ctxt(tcx, def_id, |wfcx| {
         let item = tcx.associated_item(def_id);
+        let loc = if item.is_impl_trait_in_trait() {
+            WellFormedLoc::None
+        } else {
+            WellFormedLoc::Ty(def_id)
+        };
 
         // Avoid bogus "type annotations needed `Foo: Bar`" errors on `impl Bar for Foo` in case
         // other `Foo` impls are incoherent.
@@ -938,7 +945,7 @@ pub(crate) fn check_associated_item(
         match item.kind {
             ty::AssocKind::Const { .. } => {
                 let ty = tcx.type_of(def_id).instantiate_identity();
-                let ty = wfcx.deeply_normalize(span, WellFormedLoc::Ty(def_id), ty);
+                let ty = wfcx.deeply_normalize(span, loc, ty);
                 wfcx.register_wf_obligation(span, loc, ty.into());
 
                 if item.defaultness(tcx).has_value() {
@@ -966,7 +973,7 @@ pub(crate) fn check_associated_item(
                 }
                 if item.defaultness(tcx).has_value() {
                     let ty = tcx.type_of(def_id).instantiate_identity();
-                    let ty = wfcx.deeply_normalize(span, WellFormedLoc::Ty(def_id), ty);
+                    let ty = wfcx.deeply_normalize(span, loc, ty);
                     wfcx.register_wf_obligation(span, loc, ty.into());
                 }
                 Ok(())
@@ -1447,7 +1454,7 @@ pub(super) fn check_where_clauses<'tcx>(wfcx: &WfCheckingCtxt<'_, 'tcx>, def_id:
     let infcx = wfcx.infcx;
     let tcx = wfcx.tcx();
 
-    let gen_clauses = tcx.clauses_of(def_id.to_def_id());
+    let gen_clauses: ty::GenericClauses<'_> = tcx.clauses_of(def_id.to_def_id());
     let generics = tcx.generics_of(def_id);
 
     // Check that concrete defaults are well-formed. See test `type-check-defaults.rs`.
@@ -1536,55 +1543,73 @@ pub(super) fn check_where_clauses<'tcx>(wfcx: &WfCheckingCtxt<'_, 'tcx>, def_id:
         tcx.mk_param_from_def(param)
     });
 
+    // Warning, don't iterate over this one since its order is random.
+    let gen_clauses_set: FxHashSet<_> =
+        gen_clauses.clauses.iter().map(|(clause, _)| clause).collect();
     // Now we build the instantiated clauses.
     let default_obligations = gen_clauses
         .clauses
         .iter()
         .flat_map(|&(clause, sp)| {
-            #[derive(Default)]
-            struct CountParams {
-                params: FxHashSet<u32>,
-            }
-            impl<'tcx> ty::TypeVisitor<TyCtxt<'tcx>> for CountParams {
-                type Result = ControlFlow<()>;
-                fn visit_ty(&mut self, t: Ty<'tcx>) -> Self::Result {
-                    if let ty::Param(param) = t.kind() {
-                        self.params.insert(param.index);
-                    }
-                    t.super_visit_with(self)
-                }
+            // Checks here go from cheap to expensive
 
-                fn visit_region(&mut self, _: ty::Region<'tcx>) -> Self::Result {
-                    ControlFlow::Break(())
-                }
-
-                fn visit_const(&mut self, c: ty::Const<'tcx>) -> Self::Result {
-                    if let ty::ConstKind::Param(param) = c.kind() {
-                        self.params.insert(param.index);
-                    }
-                    c.super_visit_with(self)
-                }
+            // Don't check clauses with regions
+            if clause.has_regions() {
+                return None;
             }
-            let mut param_count = CountParams::default();
-            let has_region = clause.visit_with(&mut param_count).is_break();
+
+            fn count_params(clause: ty::Clause<'_>) -> usize {
+                #[derive(Default)]
+                struct CountParams {
+                    params: FxHashSet<u32>,
+                }
+                impl<'tcx> ty::TypeVisitor<TyCtxt<'tcx>> for CountParams {
+                    fn visit_ty(&mut self, t: Ty<'tcx>) -> Self::Result {
+                        if !t.has_param() {
+                            return;
+                        }
+                        if let ty::Param(param) = t.kind() {
+                            self.params.insert(param.index);
+                        }
+                        t.super_visit_with(self)
+                    }
+
+                    fn visit_const(&mut self, c: ty::Const<'tcx>) -> Self::Result {
+                        if !c.has_param() {
+                            return;
+                        }
+                        if let ty::ConstKind::Param(param) = c.kind() {
+                            self.params.insert(param.index);
+                        }
+                        c.super_visit_with(self)
+                    }
+                }
+                let mut param_count = CountParams::default();
+                clause.visit_with(&mut param_count);
+                param_count.params.len()
+            }
+
+            // If we can cheaply determine it has no params,
+            // without doing a visit, hell yea!
+            let num_params = if !clause.has_param() { 0 } else { count_params(clause) };
+
+            // Dont check clauses with multiple params
+            if num_params > 1 {
+                return None;
+            }
+
             let instantiated_clause = ty::EarlyBinder::bind(tcx, clause).instantiate(tcx, args);
             // Don't check non-defaulted params, dependent defaults (including lifetimes)
-            // or clauses with multiple params.
-            if instantiated_clause.skip_normalization().has_non_region_param()
-                || param_count.params.len() > 1
-                || has_region
-            {
-                None
-            } else if gen_clauses
-                .clauses
-                .iter()
-                .any(|&(p, _)| Unnormalized::new_wip(p) == instantiated_clause)
-            {
-                // Avoid duplication of clauses that contain no parameters, for example.
-                None
-            } else {
-                Some((instantiated_clause, sp))
+            if instantiated_clause.skip_normalization().has_non_region_param() {
+                return None;
             }
+
+            // Avoid duplication of clauses that contain no parameters, for example.
+            if gen_clauses_set.contains(&instantiated_clause.skip_norm_wip()) {
+                return None;
+            }
+
+            Some((instantiated_clause, sp))
         })
         .map(|(clause, sp)| {
             // Convert each of those into an obligation. So if you have
@@ -1766,14 +1791,13 @@ fn check_method_receiver<'tcx>(
 
     let sig = tcx.fn_sig(method.def_id).instantiate_identity().skip_norm_wip();
     let sig = tcx.liberate_late_bound_regions(method.def_id, sig);
-    let sig = wfcx.normalize(DUMMY_SP, loc, Unnormalized::new_wip(sig));
 
     debug!("check_method_receiver: sig={:?}", sig);
 
-    let self_ty = wfcx.normalize(DUMMY_SP, loc, Unnormalized::new_wip(self_ty));
+    let self_ty = wfcx.normalize(span, loc, Unnormalized::new_wip(self_ty));
 
     let receiver_ty = sig.inputs()[0];
-    let receiver_ty = wfcx.normalize(DUMMY_SP, loc, Unnormalized::new_wip(receiver_ty));
+    let receiver_ty = wfcx.normalize(span, loc, Unnormalized::new_wip(receiver_ty));
 
     // If the receiver already has errors reported, consider it valid to avoid
     // unnecessary errors (#58712).
@@ -2022,7 +2046,7 @@ fn receiver_is_valid<'tcx>(
 
 fn ignore_view<'tcx>(wfcx: &WfCheckingCtxt<'_, 'tcx>, ty: Ty<'tcx>) -> Ty<'tcx> {
     match ty.kind() {
-        ty::View(def, args, _) => Ty::new_adt(wfcx.tcx(), *def, *args),
+        ty::View(def, args, _) => Ty::new_adt(wfcx.tcx(), def, args),
 
         ty::Bool
         | ty::Char
@@ -2180,7 +2204,7 @@ impl<'tcx> TypeVisitor<TyCtxt<'tcx>> for HasErrorDeep<'tcx> {
     type Result = ControlFlow<ErrorGuaranteed>;
 
     fn visit_ty(&mut self, ty: Ty<'tcx>) -> Self::Result {
-        match *ty.kind() {
+        match ty.kind() {
             ty::Adt(def, _) => {
                 if self.seen.insert(def.did()) {
                     for field in def.all_fields() {
@@ -2423,8 +2447,138 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
         }
     }
 
+    // The binder here is not a normal binder. Consider the following:
+    //
+    // core::test_binder_constraints! {
+    //     impl {
+    //         forall<'a> { exists<'b> { 'b: 'a } },
+    //         forall<'c> { },
+    //         'a: 'b,
+    //     }
+    // }
+    //
+    // To allow testing uses of leaked variables, this is lowered to something like the following:
+    //
+    // core::test_binder_constraints! {
+    //     impl {
+    //         for<'a, 'b, 'c> {
+    //             forall { exists { 'b: 'a } },
+    //             forall { },
+    //             'a: 'b,
+    //         }
+    //     }
+    // }
+    //
+    // but we remember where 'a, 'b, and 'c came from. This outer binder is then instantiated with a
+    // bit of a cursed set of arguments, with potentially different universes used for each arg:
+    //
+    // 'a => placeholder in universe 1
+    // 'b => existential in universe 1
+    // 'c => placeholder in universe 2
     #[instrument(level = "debug", skip(self))]
-    pub(super) fn check_test_binder_body(&self, body: TestBinderBody<'tcx>) {
+    pub(super) fn check_test_binder_constraints(
+        &self,
+        mut body: ty::Binder<'tcx, TestBinderBody<'tcx>>,
+    ) {
+        // Create a new universe for each forall. This corresponds to the universes that
+        // `infcx.enter_forall` would create for each forall. Also, figure out which kind of arg we
+        // should use for each binder parameter.
+        fn create_universes<'tcx>(
+            infcx: &InferCtxt<'tcx>,
+            args: &mut Vec<Arg<'tcx>>,
+            body: &mut TestBinderBody<'tcx>,
+        ) {
+            for item in &mut body.items {
+                match item {
+                    TestBinderItem::Forall(item) => {
+                        let u = infcx.create_next_universe();
+                        item.universe = Some(u);
+                        args.extend(item.params.iter().map(|_| Arg::Universal(u)));
+                        create_universes(infcx, args, &mut item.body);
+                    }
+                    TestBinderItem::Exists(item) => {
+                        let u = infcx.universe();
+                        args.extend(item.params.iter().map(|sp| Arg::Existential(u, *sp, None)));
+                        create_universes(infcx, args, &mut item.body);
+                    }
+                    TestBinderItem::RegionEquality(..)
+                    | TestBinderItem::Constraint(..)
+                    | TestBinderItem::Predicate { .. } => (),
+                }
+            }
+        }
+        let mut args = vec![];
+        create_universes(self.infcx, &mut args, body.as_mut().skip_binder());
+        debug_assert_eq!(args.len(), body.bound_vars().len());
+
+        enum Arg<'tcx> {
+            // Instantiate as if `infcx.instantiate_binder_with_fresh_vars` was used
+            Existential(ty::UniverseIndex, Span, Option<ty::GenericArg<'tcx>>),
+            // Instantiate as if `infcx.enter_forall` was used
+            Universal(ty::UniverseIndex),
+        }
+        struct TestBinderDelegate<'a, 'tcx> {
+            infcx: &'a InferCtxt<'tcx>,
+            args: Vec<Arg<'tcx>>,
+        }
+
+        impl<'a, 'tcx> ty::BoundVarReplacerDelegate<TyCtxt<'tcx>> for TestBinderDelegate<'a, 'tcx> {
+            fn replace_region(&mut self, br: ty::BoundRegion<'tcx>) -> ty::Region<'tcx> {
+                // We could eagerly create the existential variables beforehand, but that requires
+                // knowing the kind up front, so just lazily create them when requested.
+                match &mut self.args[br.var.index()] {
+                    Arg::Existential(u, span, e) => e
+                        .get_or_insert_with(|| {
+                            self.infcx
+                                .next_region_var_in_universe(
+                                    RegionVariableOrigin::BoundRegion(
+                                        *span,
+                                        br.kind,
+                                        BoundRegionConversionTime::HigherRankedType,
+                                    ),
+                                    *u,
+                                )
+                                .into()
+                        })
+                        .expect_region(),
+                    Arg::Universal(u) => ty::Region::new_placeholder(
+                        self.infcx.tcx,
+                        ty::PlaceholderRegion::new(*u, br),
+                    ),
+                }
+            }
+            fn replace_ty(&mut self, bt: ty::BoundTy<'tcx>) -> Ty<'tcx> {
+                match &mut self.args[bt.var.index()] {
+                    Arg::Existential(u, span, e) => e
+                        .get_or_insert_with(|| self.infcx.next_ty_var_in_universe(*span, *u).into())
+                        .expect_ty(),
+                    Arg::Universal(u) => {
+                        Ty::new_placeholder(self.infcx.tcx, ty::PlaceholderType::new(*u, bt))
+                    }
+                }
+            }
+            fn replace_const(&mut self, bc: ty::BoundConst<'tcx>) -> ty::Const<'tcx> {
+                match &mut self.args[bc.var.index()] {
+                    Arg::Existential(u, span, e) => e
+                        .get_or_insert_with(|| {
+                            self.infcx.next_const_var_in_universe(*span, *u).into()
+                        })
+                        .expect_const(),
+                    Arg::Universal(u) => ty::Const::new_placeholder(
+                        self.infcx.tcx,
+                        ty::PlaceholderConst::new(*u, bc),
+                    ),
+                }
+            }
+        }
+
+        let delegate = TestBinderDelegate { infcx: self.infcx, args };
+        let body = self.tcx().replace_bound_vars_uncached(body, delegate);
+        self.check_test_binder_body(body);
+    }
+
+    #[instrument(level = "debug", skip(self))]
+    fn check_test_binder_body(&self, body: TestBinderBody<'tcx>) {
         let TestBinderBody { span, items } = body;
         for item in items {
             match item {
@@ -2435,16 +2589,12 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
                     self.check_test_binder_exists(exist);
                 }
                 TestBinderItem::Constraint(constraint) => {
-                    let constraint = match validate(self.tcx(), &constraint) {
-                        Ok(()) => constraint,
-                        Err(_guar) => ty::region_constraint::RegionConstraint::new_true(),
-                    };
-                    if constraint.is_false() {
-                        self.tcx()
-                            .dcx()
-                            .span_err(span, "top level false constraints are not supported");
-                    } else {
-                        self.infcx.register_solver_region_constraint(constraint);
+                    match validate(self.tcx(), &constraint, span) {
+                        Ok(()) => self.infcx.register_solver_region_constraint(
+                            constraint,
+                            ty::VisibleForLeakCheck::Unreachable,
+                        ),
+                        Err(_guar) => (),
                     }
                 }
                 TestBinderItem::Predicate { clause, span } => {
@@ -2473,84 +2623,77 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
         fn validate<'tcx>(
             tcx: TyCtxt<'tcx>,
             constraint: &SolverRegionConstraint<'tcx>,
+            span: Span,
         ) -> Result<(), ErrorGuaranteed> {
-            let mut r = Ok(());
-
-            let mut validate_and = |and: &And<TyCtxt<'_>, _>| {
-                for (c, span) in and.iter() {
-                    match c {
-                        LeafRegionConstraint::Ambiguity
-                        | LeafRegionConstraint::RegionOutlives(..)
-                        | LeafRegionConstraint::AliasTyOutlivesViaEnv(..) => (), // OK
-                        LeafRegionConstraint::PlaceholderTyOutlives(ty, _) => {
-                            // we can't check this during lowering, because the ty is a ty::Bound that gets
-                            // instantiated with a placeholder when entering the containing forall.
-                            if let ty::Placeholder(_) | ty::Param(_) = ty.kind() {
-                                // all OK
-                            } else {
-                                let mut err = tcx.dcx().struct_span_err(
-                                    *span,
-                                    "the lhs of a ty outlives must be a placeholder",
-                                );
-                                err.note(format!("it is a {ty}"));
-                                err.note(format!("and here it is `Debug`ged :3 {ty:?}"));
-                                r = Err(err.emit_err());
-                            }
-                        }
+            if constraint.is_false() {
+                let guar =
+                    tcx.dcx().span_err(span, "top level false constraints are not supported");
+                Err(guar)
+            } else {
+                constraint
+                    .and_constraint
+                    .iter()
+                    .chain(constraint.or_constraint.iter().flatten())
+                    .map(|(c, span)| validate_constraint(tcx, c, *span))
+                    .collect()
+            }
+        }
+        fn validate_constraint<'tcx>(
+            tcx: TyCtxt<'tcx>,
+            constraint: &LeafRegionConstraint<TyCtxt<'tcx>>,
+            span: Span,
+        ) -> Result<(), ErrorGuaranteed> {
+            match constraint {
+                LeafRegionConstraint::Ambiguity
+                | LeafRegionConstraint::RegionOutlives(..)
+                | LeafRegionConstraint::AliasTyOutlivesViaEnv(..) => Ok(()),
+                LeafRegionConstraint::PlaceholderTyOutlives(ty, _) => {
+                    // we can't check this during lowering, because the ty is a ty::Bound that gets
+                    // instantiated with a placeholder when entering the containing forall.
+                    if let ty::Placeholder(_) | ty::Param(_) = ty.kind() {
+                        Ok(())
+                    } else {
+                        let mut err = tcx.dcx().struct_span_err(
+                            span,
+                            "the lhs of a ty outlives must be a placeholder",
+                        );
+                        err.note(format!("it is a {ty}"));
+                        err.note(format!("and here it is `Debug`ged :3 {ty:?}"));
+                        Err(err.emit_err())
                     }
                 }
-            };
-
-            validate_and(&constraint.and_constraint);
-            for and in constraint.or_constraint.iter() {
-                validate_and(and);
             }
-
-            r
         }
     }
 
     #[instrument(level = "debug", skip(self))]
     fn check_test_binder_forall(&self, forall: TestBinderForall<'tcx>) {
-        let prev_u = self.infcx.universe();
-        self.infcx.enter_forall(forall.binder, |body| {
-            let u = if prev_u == self.infcx.universe() {
-                // `enter_forall` has some special cases to avoid creating universes
-                // in some cases for perf reasons. Not creating the universe unconditionally
-                // breaks calling `eagerly_handle_placeholders` later on in this function.
-                //
-                // See `test_infra_empty_forall.rs`.
-                self.infcx.create_next_universe()
-            } else {
-                self.infcx.universe()
-            };
-
-            let assumptions = self.build_test_binder_assumptions(
-                forall.span,
-                body.type_outlives,
-                body.region_outlives,
+        let u = forall.universe.unwrap();
+        let assumptions = self.build_test_binder_assumptions(
+            forall.span,
+            forall.type_outlives,
+            forall.region_outlives,
+        );
+        self.infcx.insert_placeholder_assumptions(u, assumptions);
+        self.check_test_binder_body(forall.body);
+        let solver_region_constraint = self.infcx.get_solver_region_constraint();
+        let constraint = ty::region_constraint::eagerly_handle_placeholders_in_universe(
+            self.infcx,
+            solver_region_constraint.without_spans(),
+            u,
+        )
+        .with_spans(forall.span);
+        if constraint.is_false() {
+            self.tcx().dcx().span_err(forall.span, "forall evaluated to false");
+            self.infcx.overwrite_solver_region_constraint(
+                ty::region_constraint::RegionConstraint::new_true(),
             );
-            self.infcx.insert_placeholder_assumptions(u, assumptions);
-            self.check_test_binder_body(body.value);
-            let solver_region_constraint = self.infcx.get_solver_region_constraint();
-            let constraint = ty::region_constraint::eagerly_handle_placeholders_in_universe(
-                self.infcx,
-                solver_region_constraint.without_spans(),
-                u,
-            )
-            .with_spans(forall.span);
-            if constraint.is_false() {
-                self.tcx().dcx().span_err(forall.span, "forall evaluated to false");
-                self.infcx.overwrite_solver_region_constraint(
-                    ty::region_constraint::RegionConstraint::new_true(),
-                );
-                return;
-            }
-            if let Some(assert_on_exit) = &forall.assert_on_exit {
-                self.check_test_binder_region_constraints(forall.span, assert_on_exit, &constraint);
-            }
-            self.infcx.overwrite_solver_region_constraint(constraint);
-        });
+            return;
+        }
+        if let Some(assert_on_exit) = &forall.assert_on_exit {
+            self.check_test_binder_region_constraints(forall.span, assert_on_exit, &constraint);
+        }
+        self.infcx.overwrite_solver_region_constraint(constraint);
     }
 
     fn build_test_binder_assumptions(
@@ -2681,12 +2824,7 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
 
     #[instrument(level = "debug", skip(self))]
     fn check_test_binder_exists(&self, exists: TestBinderExists<'tcx>) {
-        let body = self.infcx.instantiate_binder_with_fresh_vars(
-            exists.span,
-            BoundRegionConversionTime::HigherRankedType,
-            exists.binder,
-        );
-        self.check_test_binder_body(body);
+        self.check_test_binder_body(exists.body);
     }
 }
 
@@ -2880,22 +3018,24 @@ pub(crate) enum TestBinderItem<'tcx> {
 #[derive(Clone, Debug, TypeFoldable, TypeVisitable)]
 pub(crate) struct TestBinderForall<'tcx> {
     pub span: Span,
-    pub binder: ty::Binder<'tcx, WithWhereClauses<'tcx, TestBinderBody<'tcx>>>,
+
+    // HACK(khyperia): This universe index is specific to a particular infcx, and becomes invalid
+    // after that infcx is done. However, this struct is dropped before the infcx that fills in this
+    // field is finished, so the universe index is never observed by anyone else.
+    pub universe: Option<ty::UniverseIndex>,
+    pub params: Vec<Span>,
+
+    pub type_outlives: Vec<ty::PolyTypeOutlivesClause<'tcx>>,
+    pub region_outlives: Vec<ty::RegionOutlivesClause<'tcx>>,
+
+    pub body: TestBinderBody<'tcx>,
+
     pub assert_on_exit: Option<SolverRegionConstraint<'tcx>>,
 }
 
 #[derive(Clone, Debug, TypeFoldable, TypeVisitable)]
 pub(crate) struct TestBinderExists<'tcx> {
     pub span: Span,
-    pub binder: ty::Binder<'tcx, TestBinderBody<'tcx>>,
-}
-
-#[derive(Clone, Debug, TypeFoldable, TypeVisitable)]
-pub(crate) struct WithWhereClauses<'tcx, T> {
-    pub value: T,
-
-    // The where clauses on the forall. These eventually will probably get stored inside
-    // `ty::Binder` but they're here for now.
-    pub type_outlives: Vec<ty::PolyTypeOutlivesClause<'tcx>>,
-    pub region_outlives: Vec<ty::RegionOutlivesClause<'tcx>>,
+    pub params: Vec<Span>,
+    pub body: TestBinderBody<'tcx>,
 }
