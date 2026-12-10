@@ -1,6 +1,7 @@
 pub mod foreign_items;
 
 mod env;
+mod eventfd;
 mod fd;
 mod fs;
 mod mem;
@@ -23,6 +24,7 @@ mod solarish;
 
 // All the Unix-specific extension traits, and some types needed elsewhere
 pub use self::env::{EvalContextExt as _, UnixEnvVars};
+pub use self::eventfd::EvalContextExt as _;
 pub use self::fd::{EvalContextExt as _, UnixFileDescription};
 pub use self::fs::{DirTable, EvalContextExt as _};
 pub use self::mem::EvalContextExt as _;

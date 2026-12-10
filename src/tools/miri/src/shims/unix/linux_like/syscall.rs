@@ -4,8 +4,8 @@ use rustc_target::callconv::FnAbi;
 use rustc_target::spec::Arch;
 
 use crate::shims::unix::env::EvalContextExt as _;
+use crate::shims::unix::eventfd::EvalContextExt as _;
 use crate::shims::unix::fs::EvalContextExt as _;
-use crate::shims::unix::linux_like::eventfd::EvalContextExt as _;
 use crate::shims::unix::linux_like::sync::futex;
 use crate::shims::unix::socket::EvalContextExt as _;
 use crate::*;
@@ -68,14 +68,13 @@ pub fn syscall<'tcx>(
             futex(ecx, varargs, dest)?;
         }
         num if num == sys_eventfd2 => {
-            let ([initval, flags], _) = ecx.check_varargs(
+            let ([initval, flags], _) = &ecx.check_varargs(
                 shim_varargs![u32, i32, ...],
                 varargs,
                 "syscall(SYS_evetfd2, ...)",
             )?;
 
-            let result = ecx.eventfd(&initval, &flags)?;
-            ecx.write_int(result.to_i32()?, dest)?;
+            ecx.eventfd([initval, flags], dest)?;
         }
         num if num == sys_gettid => {
             let result = ecx.unix_gettid("SYS_gettid")?;
