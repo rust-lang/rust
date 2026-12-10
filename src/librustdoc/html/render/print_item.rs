@@ -251,7 +251,7 @@ pub(super) fn print_item(
             ItemKind::Struct(s) => {
                 write!(buf, "{}", item_struct(cx, item, s, &sidebar_links))
             }
-            ItemKind::Union(s) => write!(buf, "{}", item_union(cx, item, s)),
+            ItemKind::Union(s) => write!(buf, "{}", item_union(cx, item, s, &sidebar_links)),
             ItemKind::Enum(e) => write!(buf, "{}", item_enum(cx, item, e)),
             ItemKind::TypeAlias(t) => {
                 write!(buf, "{}", item_type_alias(cx, item, t, Rc::clone(&sidebar_links)))
@@ -1439,6 +1439,7 @@ fn item_type_alias(
                         generics: &t.generics,
                         is_type_alias: true,
                         def_id: adt_def_id,
+                        fields_links: FieldsLinks::new(Rc::clone(&sidebar_links)),
                     }
                     .render_into(w)?;
                 }
@@ -1568,6 +1569,34 @@ fn item_type_alias(
     })
 }
 
+struct FieldsLinks {
+    sidebar_links: Rc<RefCell<Vec<LinkBlock>>>,
+    fields: RefCell<Vec<Link>>,
+}
+
+impl FieldsLinks {
+    fn new(sidebar_links: Rc<RefCell<Vec<LinkBlock>>>) -> Self {
+        Self { sidebar_links, fields: RefCell::default() }
+    }
+
+    fn push(&self, link: Link) {
+        self.fields.borrow_mut().push(link);
+    }
+}
+
+impl Drop for FieldsLinks {
+    fn drop(&mut self) {
+        let fields = self.fields.take();
+        if !fields.is_empty() {
+            self.sidebar_links.borrow_mut().push(LinkBlock::new(
+                Link::new("fields", "Fields"),
+                "structfield",
+                fields,
+            ));
+        }
+    }
+}
+
 #[derive(Template)]
 #[template(path = "item_union.html")]
 struct ItemUnion<'a, 'cx> {
@@ -1577,6 +1606,7 @@ struct ItemUnion<'a, 'cx> {
     generics: &'a clean::Generics,
     is_type_alias: bool,
     def_id: DefId,
+    fields_links: FieldsLinks,
 }
 
 impl<'a, 'cx: 'a> ItemUnion<'a, 'cx> {
@@ -1641,15 +1671,27 @@ impl<'a, 'cx: 'a> ItemUnion<'a, 'cx> {
     // `iter::Peekable<impl Iterator<Item = (&'a clean::Item, &'a clean::StructField)>>`
     //
     // And update `item_union.html`.
-    fn fields_iter(&self) -> impl Iterator<Item = (&'a clean::Item, &'a clean::StructField)> {
+    fn fields_iter(
+        &self,
+    ) -> impl Iterator<Item = (&'a clean::Item, &'a clean::StructField, Symbol)> {
         self.fields.iter().filter_map(|f| match f.kind {
-            ItemKind::StructField(ref sf) => Some((f, sf)),
+            ItemKind::StructField(ref sf) => {
+                let field_name = f.name.expect("union field name");
+                self.fields_links
+                    .push(Link::new(format!("structfield.{field_name}"), field_name.as_str()));
+                Some((f, sf, field_name))
+            }
             _ => None,
         })
     }
 }
 
-fn item_union(cx: &Context<'_>, it: &clean::Item, s: &clean::Union) -> impl fmt::Display {
+fn item_union(
+    cx: &Context<'_>,
+    it: &clean::Item,
+    s: &clean::Union,
+    sidebar_links: &Rc<RefCell<Vec<LinkBlock>>>,
+) -> impl fmt::Display {
     fmt::from_fn(|w| {
         ItemUnion {
             cx,
@@ -1658,6 +1700,7 @@ fn item_union(cx: &Context<'_>, it: &clean::Item, s: &clean::Union) -> impl fmt:
             generics: &s.generics,
             is_type_alias: false,
             def_id: it.def_id().unwrap(),
+            fields_links: FieldsLinks::new(Rc::clone(sidebar_links)),
         }
         .render_into(w)?;
         Ok(())
