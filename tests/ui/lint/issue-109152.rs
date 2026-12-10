@@ -3,5 +3,5 @@
 #![crate_type = "lib"]
 fn _y() {
     vec![42].iter().map(drop);
-    //~^ ERROR `Iterator::map` call that discard the iterator's values
+    //~^ ERROR `Iterator::map` call that discards the iterator's values
 }
