@@ -34,7 +34,8 @@ impl EarlyLintPass for FormatArgsCollector {
                 return;
             }
 
-            self.format_args.insert(ParentlessSpan::new(expr.span), (**args).clone());
+            self.format_args
+                .insert(ParentlessSpan::new(expr.span), (**args).clone());
         }
     }
 
