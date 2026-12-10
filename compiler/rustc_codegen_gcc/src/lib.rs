@@ -344,7 +344,7 @@ impl CodegenBackend for GccCodegenBackend {
         pending_lto
             .downcast::<PendingLto<GccCodegenBackend>>()
             .expect("Expected GccCodegenBackend's PendingLto, found Box<Any>")
-            .perform_lto(sess, incr_comp_session, crate_info, output_filenames)
+            .perform_lto(self.clone(), sess, incr_comp_session, crate_info, output_filenames)
     }
 }
 

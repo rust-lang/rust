@@ -263,6 +263,7 @@ impl CodegenBackend for CraneliftCodegenBackend {
         output_filenames: &OutputFilenames,
     ) -> CompiledModules {
         pending_lto.downcast::<PendingLto<AotDriver>>().unwrap().perform_lto(
+            AotDriver,
             sess,
             incr_comp_session,
             crate_info,
