@@ -7,7 +7,7 @@ mod shape;
 
 pub use reg::{Reg, RegKind};
 #[cfg(feature = "nightly")]
-pub use shape::AbiShape;
+pub use shape::{AbiFloat, AbiPrimitive, AbiShape};
 
 /// Return value from the `homogeneous_aggregate` test function.
 #[derive(Copy, Clone, Debug)]
