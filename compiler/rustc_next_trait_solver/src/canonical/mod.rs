@@ -620,6 +620,9 @@ fn register_region_constraints<D, I>(
                 ty::GenericArgKind::Type(lhs) => delegate.register_ty_outlives(lhs, rhs, span),
                 ty::GenericArgKind::Const(_) => panic!("const outlives: {lhs:?}: {rhs:?}"),
             },
+            ty::RegionConstraint::DeferredRegionOutlives(ty::OutlivesClause(sup, sub)) => {
+                delegate.register_deferred_region_outlives(sup, sub, span);
+            }
             ty::RegionConstraint::Eq(ty::RegionEqPredicate(lhs, rhs)) => {
                 delegate.equate_regions(lhs, rhs, vis, span)
             }

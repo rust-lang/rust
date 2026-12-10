@@ -33,7 +33,7 @@ use thin_vec::{ThinVec, thin_vec};
 
 use super::inspect::InferCtxtProofTreeExt;
 use crate::solve::inspect::{self, InspectConfig, ProofTreeVisitor};
-use crate::traits::{EvaluateConstErr, ObligationCause, implicit_fast_path, specialization_graph};
+use crate::traits::{EvaluateConstErr, implicit_fast_path, specialization_graph};
 
 #[repr(transparent)]
 pub struct SolverDelegate<'tcx>(InferCtxt<'tcx>);
@@ -270,11 +270,7 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
                     );
                 }
 
-                self.0.register_type_outlives_constraint(
-                    outlives.0,
-                    outlives.1,
-                    &ObligationCause::dummy_with_span(span),
-                );
+                self.0.register_solver_type_outlives(outlives.0, outlives.1, span);
 
                 Outcome::TriviallyHolds
             }

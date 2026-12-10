@@ -11,7 +11,7 @@ where
     T::Assoc: Clone; // any predicate using `T::Assoc` works here
 
 fn func1(foo: Foo<(&str,)>) {
-    //~^ ERROR `&str` does not fulfill the required lifetime
+    //~^ ERROR lifetime
     //~| ERROR lifetime may not live long enough
     let _: &'static str = foo.0.0;
 }

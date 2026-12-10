@@ -2,7 +2,8 @@ use std::iter;
 
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_errors::{
-    Applicability, Diag, E0309, E0310, E0311, E0803, Subdiagnostic, msg, struct_span_code_err,
+    Applicability, Diag, E0309, E0310, E0311, E0478, E0803, Subdiagnostic, msg,
+    struct_span_code_err,
 };
 use rustc_hir::def::{DefKind, Namespace};
 use rustc_hir::def_id::{DefId, LocalDefId};
@@ -300,6 +301,20 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 RegionOriginNote::Plain { span, msg: msg!("...so that the where clause holds") }
                     .add_to_diag(err);
             }
+            SubregionOrigin::DecomposedTypeOutlives(span, bound_span) => {
+                RegionOriginNote::Plain {
+                    span,
+                    msg: msg!("...so that the type's lifetime requirements are satisfied"),
+                }
+                .add_to_diag(err);
+                if let Some(span) = bound_span {
+                    RegionOriginNote::Plain {
+                        span,
+                        msg: msg!("...that is required by this bound"),
+                    }
+                    .add_to_diag(err);
+                }
+            }
             SubregionOrigin::SolverRegionConstraint(span) => {
                 RegionOriginNote::Plain {
                     span,
@@ -574,6 +589,30 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     span,
                     notes: instantiated.into_iter().chain(must_outlive).collect(),
                 })
+            }
+            SubregionOrigin::DecomposedTypeOutlives(span, bound_span) => {
+                let mut err =
+                    struct_span_code_err!(self.dcx(), span, E0478, "lifetime bound not satisfied");
+
+                for (prefix, region) in [("", sup), ("must outlive ", sub)] {
+                    if !matches!(region.kind(), ty::ReErased | ty::ReBound(..)) {
+                        note_and_explain_region(
+                            self.tcx,
+                            &mut err,
+                            generic_param_scope,
+                            prefix,
+                            region,
+                            "",
+                            None,
+                        );
+                    }
+                }
+
+                if let Some(span) = bound_span {
+                    err.span_note(span, "the lifetime requirement is introduced here");
+                }
+
+                err
             }
             SubregionOrigin::SolverRegionConstraint(span) => self
                 .dcx()
