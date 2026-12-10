@@ -805,33 +805,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         }
     }
 
-    fn check_doc_fake_variadic(&self, span: Span, hir_id: HirId) {
-        let item_kind = match self.tcx.hir_node(hir_id) {
-            hir::Node::Item(item) => Some(&item.kind),
-            _ => None,
-        };
-        match item_kind {
-            Some(ItemKind::Impl(i)) => {
-                let is_valid = doc_fake_variadic_is_allowed_self_ty(i.self_ty)
-                    || if let Some(&[hir::GenericArg::Type(ty)]) = i
-                        .of_trait
-                        .and_then(|of_trait| of_trait.trait_ref.path.segments.last())
-                        .map(|last_segment| last_segment.args().args)
-                    {
-                        matches!(&ty.kind, hir::TyKind::Tup([_]))
-                    } else {
-                        false
-                    };
-                if !is_valid {
-                    self.dcx().emit_err(diagnostics::DocFakeVariadicNotValid { span });
-                }
-            }
-            _ => {
-                self.dcx().emit_err(diagnostics::DocKeywordOnlyImpl { span });
-            }
-        }
-    }
-
     fn check_doc_search_unbox(&self, span: Span, hir_id: HirId) {
         let hir::Node::Item(item) = self.tcx.hir_node(hir_id) else {
             self.dcx().emit_err(diagnostics::DocSearchUnboxInvalid { span });
@@ -895,7 +868,8 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             auto_cfg: _,
             // already checked in attr_parsing
             auto_cfg_change: _,
-            fake_variadic,
+            // already checked in attr_parsing
+            fake_variadic: _,
             // already checked in attr_parsing
             keyword: _,
             masked,
@@ -926,10 +900,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
 
         for (alias, span) in aliases {
             self.check_doc_alias_value(*span, hir_id, target, *alias);
-        }
-
-        if let Some(span) = fake_variadic {
-            self.check_doc_fake_variadic(*span, hir_id);
         }
 
         if let Some(span) = search_unbox {
@@ -1504,21 +1474,4 @@ fn check_mod_attrs(tcx: TyCtxt<'_>, module_def_id: LocalModId) {
 
 pub(crate) fn provide(providers: &mut Providers) {
     *providers = Providers { check_mod_attrs, ..*providers };
-}
-
-fn doc_fake_variadic_is_allowed_self_ty(self_ty: &hir::Ty<'_>) -> bool {
-    matches!(&self_ty.kind, hir::TyKind::Tup([_]))
-        || if let hir::TyKind::FnPtr(fn_ptr_ty) = &self_ty.kind {
-            fn_ptr_ty.decl.inputs.len() == 1
-        } else {
-            false
-        }
-        || (if let hir::TyKind::Path(hir::QPath::Resolved(_, path)) = &self_ty.kind
-            && let Some(&[hir::GenericArg::Type(ty)]) =
-                path.segments.last().map(|last| last.args().args)
-        {
-            doc_fake_variadic_is_allowed_self_ty(ty.as_unambig_ty())
-        } else {
-            false
-        })
 }
