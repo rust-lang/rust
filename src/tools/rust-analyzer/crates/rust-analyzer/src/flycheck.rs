@@ -122,12 +122,13 @@ impl CargoOptions {
 pub(crate) struct FlycheckConfigJson {
     /// The template with [project_json::RunnableKind::Flycheck]
     pub single_template: Option<project_json::Runnable>,
+    /// The template with [project_json::RunnableKind::FlycheckWorkspace]
+    pub workspace_template: Option<project_json::Runnable>,
 }
 
 impl FlycheckConfigJson {
     pub(crate) fn any_configured(&self) -> bool {
-        // self.workspace_template.is_some() ||
-        self.single_template.is_some()
+        self.workspace_template.is_some() || self.single_template.is_some()
     }
 }
 
@@ -406,7 +407,8 @@ enum FlycheckCommandOrigin {
     Cargo,
     /// Configured via check_overrideCommand
     CheckOverrideCommand,
-    /// From a runnable with [project_json::RunnableKind::Flycheck]
+    /// From a runnable with [project_json::RunnableKind::Flycheck] or
+    /// [project_json::RunnableKind::FlycheckWorkspace]
     ProjectJsonRunnable,
 }
 
@@ -860,10 +862,11 @@ impl FlycheckActor {
         saved_file: Option<&AbsPath>,
     ) -> Option<Command> {
         let label = match scope {
-            // We could add a runnable like "RunnableKind::FlycheckWorkspace". But generally
-            // if you're not running cargo, it's because your workspace is too big to check
-            // all at once. You can always use `check_overrideCommand` with no {label}.
-            FlycheckScope::Workspace => return None,
+            FlycheckScope::Workspace => {
+                let template = self.config_json.workspace_template.as_ref()?;
+                let subs = Substitutions { label: None, saved_file: None };
+                return subs.substitute(template, &FxHashMap::default());
+            }
             FlycheckScope::Package { package: PackageSpecifier::BuildInfo { label }, .. } => {
                 label.as_str()
             }
