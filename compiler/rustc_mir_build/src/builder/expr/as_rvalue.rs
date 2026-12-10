@@ -94,7 +94,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                         this.as_operand(block, scope, arg, LocalInfo::Boring, NeedsTemporary::No)
                 );
                 // Check for -MIN on signed integers
-                if this.check_overflow && op == UnOp::Neg && expr.ty.is_signed() {
+                if this.check_overflow && op == UnOp::Neg && expr.ty.signedness().is_signed() {
                     let bool_ty = this.tcx.types.bool;
 
                     let minval = this.minval_literal(expr_span, expr.ty);
@@ -475,10 +475,10 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 // A negative value will be *at least* 128 after the cast (that's i8::MIN),
                 // and 128 is an overflowing shift amount for all our currently existing types,
                 // so this cast can never make us miss an overflow.
-                let (lhs_size, _) = ty.int_size_and_signed(self.tcx);
+                let (lhs_size, _) = ty.int_size_and_signedness(self.tcx);
                 assert!(lhs_size.bits() <= 128);
                 let rhs_ty = rhs.ty(&self.local_decls, self.tcx);
-                let (rhs_size, _) = rhs_ty.int_size_and_signed(self.tcx);
+                let (rhs_size, _) = rhs_ty.int_size_and_signedness(self.tcx);
 
                 let (unsigned_rhs, unsigned_ty) = match rhs_ty.kind() {
                     ty::Uint(_) => (rhs.to_copy(), rhs_ty),
@@ -542,7 +542,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
 
                 // We only need to check for the overflow in one case:
                 // MIN / -1, and only for signed values.
-                if ty.is_signed() {
+                if ty.signedness().is_signed() {
                     let neg_1 = self.neg_1_literal(span, ty);
                     let min = self.minval_literal(span, ty);
 
@@ -735,7 +735,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
 
     // Helper to get the minimum value of the appropriate type
     fn minval_literal(&mut self, span: Span, ty: Ty<'tcx>) -> Operand<'tcx> {
-        assert!(ty.is_signed());
+        assert!(ty.signedness().is_signed());
         let typing_env = self.typing_env();
         let bits = self.tcx.layout_of(typing_env.as_query_input(ty)).unwrap().size.bits();
         let n = 1 << (bits - 1);

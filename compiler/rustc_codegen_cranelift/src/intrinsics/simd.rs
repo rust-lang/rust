@@ -39,10 +39,10 @@ pub(super) fn codegen_simd_intrinsic_call<'tcx>(
             simd_for_each_lane(fx, a, ret, &|fx, lane_ty, ret_lane_ty, lane| {
                 let ret_lane_clif_ty = fx.clif_type(ret_lane_ty).unwrap();
 
-                let from_signed = type_sign(lane_ty);
-                let to_signed = type_sign(ret_lane_ty);
+                let from_signedness = type_signedness(lane_ty);
+                let to_signedness = type_signedness(ret_lane_ty);
 
-                clif_int_or_float_cast(fx, lane, from_signed, ret_lane_clif_ty, to_signed)
+                clif_int_or_float_cast(fx, lane, from_signedness, ret_lane_clif_ty, to_signedness)
             });
         }
 
@@ -943,7 +943,7 @@ pub(super) fn codegen_simd_intrinsic_call<'tcx>(
                     fx.bcx.ins().ushr_imm_u(a_lane, i64::from(lane_clif_ty.bits() - 1));
 
                 // shift sign bit into result
-                let a_lane_sign = clif_intcast(fx, a_lane_sign, res_type, false);
+                let a_lane_sign = clif_intcast(fx, a_lane_sign, res_type, Signedness::Unsigned);
                 res = fx.bcx.ins().ishl_imm_u(res, 1);
                 res = fx.bcx.ins().bor(res, a_lane_sign);
             }

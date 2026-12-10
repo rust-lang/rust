@@ -4,7 +4,7 @@ use gccjit::{Struct, Type};
 use rustc_abi as abi;
 use rustc_abi::Primitive::*;
 use rustc_abi::{
-    BackendRepr, FieldsShape, Integer, PointeeInfo, Reg, Size, TyAbiInterface, Variants,
+    BackendRepr, FieldsShape, Integer, PointeeInfo, Reg, Signedness, Size, TyAbiInterface, Variants,
 };
 use rustc_codegen_ssa::traits::{
     BaseTypeCodegenMethods, DerivedTypeCodegenMethods, LayoutTypeCodegenMethods,
@@ -268,8 +268,8 @@ impl<'tcx> LayoutGccExt<'tcx> for TyAndLayout<'tcx> {
     ) -> Type<'gcc> {
         match scalar.primitive() {
             Bool => cx.type_u8(),
-            Int(i, true) => cx.type_from_integer(i),
-            Int(i, false) => cx.type_from_unsigned_integer(i),
+            Int(i, Signedness::Signed) => cx.type_from_integer(i),
+            Int(i, Signedness::Unsigned) => cx.type_from_unsigned_integer(i),
             Float(f) => cx.type_from_float(f),
             Pointer(address_space) => {
                 // If we know the alignment, pick something better than i8.
