@@ -85,12 +85,13 @@ pub(super) fn simplify_cfg<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
     if body.basic_blocks.len() == 1 {
         body.basic_blocks.as_mut_preserves_cfg()[START_BLOCK].strip_nops();
     } else {
-        if CfgSimplifier::new(tcx, body).simplify() {
+        let (changed, reachable) = CfgSimplifier::new(tcx, body).simplify();
+        if changed {
             // `simplify` returns that it changed something. We must invalidate the CFG caches as they
             // are not consistent with the modified CFG any more.
             body.basic_blocks.invalidate_cfg_cache();
         }
-        remove_dead_blocks(body);
+        remove_dead_blocks_with_reachable(body, reachable);
     }
 
     // FIXME: Should probably be moved into some kind of pass manager
@@ -143,8 +144,11 @@ impl<'a, 'tcx> CfgSimplifier<'a, 'tcx> {
 
     /// Returns whether we actually simplified anything. In that case, the caller *must* invalidate
     /// the CFG caches of the MIR body.
+    ///
+    /// Also returns the set of reachable blocks in the simplified CFG, avoiding a redundant
+    /// traversal by the caller.
     #[must_use]
-    fn simplify(mut self) -> bool {
+    fn simplify(mut self) -> (bool, DenseBitSet<BasicBlock>) {
         self.strip_nops();
 
         // Vec of the blocks that should be merged. We store the indices here, instead of the
@@ -208,7 +212,22 @@ impl<'a, 'tcx> CfgSimplifier<'a, 'tcx> {
             outer_changed = true;
         }
 
-        outer_changed
+        (outer_changed, self.reachable_blocks())
+    }
+
+    /// Computes the set of reachable blocks from `pred_count`.
+    ///
+    /// Unlike a raw predecessor count, `pred_count` only counts edges from reachable blocks
+    /// and each step of the pass maintains this invariant. A block is therefore
+    /// reachable iff `pred_count[bb] > 0`.
+    fn reachable_blocks(&self) -> DenseBitSet<BasicBlock> {
+        let mut reachable = DenseBitSet::new_empty(self.pred_count.len());
+        for (bb, &count) in self.pred_count.iter_enumerated() {
+            if count > 0 {
+                reachable.insert(bb);
+            }
+        }
+        reachable
     }
 
     /// Replaces the terminator of a basic block with a dummy value.
@@ -369,13 +388,18 @@ pub(super) fn simplify_duplicate_switch_targets(terminator: &mut Terminator<'_>)
 }
 
 pub(super) fn remove_dead_blocks(body: &mut Body<'_>) {
+    remove_dead_blocks_with_reachable(body, traversal::reachable_as_bitset(body));
+}
+
+/// Like [`remove_dead_blocks`], reusing a precomputed `reachable` block set.
+fn remove_dead_blocks_with_reachable(body: &mut Body<'_>, reachable: DenseBitSet<BasicBlock>) {
+    debug_assert_eq!(reachable, traversal::reachable_as_bitset(body));
     let should_deduplicate_unreachable = |bbdata: &BasicBlockData<'_>| {
         // We need to prevent confusing cleanup and non-cleanup blocks. In practice, we
         // don't emit empty unreachable cleanup blocks, so this simple check suffices.
         bbdata.is_empty_unreachable() && !bbdata.is_cleanup
     };
 
-    let reachable = traversal::reachable_as_bitset(body);
     let empty_unreachable_blocks = body
         .basic_blocks
         .iter_enumerated()
