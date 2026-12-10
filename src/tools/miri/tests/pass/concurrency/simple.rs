@@ -28,6 +28,7 @@ fn create_nested_and_detach() {
 fn create_nested_and_join() {
     let handle = thread::spawn(|| thread::spawn(|| ()));
     let handle_nested = handle.join().unwrap();
+    handle_nested.is_finished(); // just a smoke test
     handle_nested.join().unwrap();
 }
 
