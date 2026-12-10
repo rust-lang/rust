@@ -30,7 +30,7 @@ unsafe extern "llvm-intrinsic" {
     fn dpbf16ps_512(a: f32x16, b: i16x32, c: i16x32) -> f32x16;
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in two 128-bit vectors
+/// Converts packed single-precision (32-bit) floating-point elements in two 128-bit vectors
 /// a and b to packed BF16 (16-bit) floating-point elements, and store the results in a
 /// 128-bit wide vector.
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651&avx512techs=AVX512_BF16&text=_mm_cvtne2ps_pbh)
@@ -42,7 +42,7 @@ pub fn _mm_cvtne2ps_pbh(a: __m128, b: __m128) -> __m128bh {
     unsafe { transmute(cvtne2ps2bf16(a.as_f32x4(), b.as_f32x4())) }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in two vectors
+/// Converts packed single-precision (32-bit) floating-point elements in two vectors
 /// a and b to packed BF16 (16-bit) floating-point elements, and store the results
 /// in single vector dst using writemask k (elements are copied from src when the
 /// corresponding mask bit is not set).
@@ -58,7 +58,7 @@ pub fn _mm_mask_cvtne2ps_pbh(src: __m128bh, k: __mmask8, a: __m128, b: __m128) -
     }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in two vectors
+/// Converts packed single-precision (32-bit) floating-point elements in two vectors
 /// a and b to packed BF16 (16-bit) floating-point elements, and store the results
 /// in single vector dst using zeromask k (elements are zeroed out when the corresponding
 /// mask bit is not set).
@@ -74,7 +74,7 @@ pub fn _mm_maskz_cvtne2ps_pbh(k: __mmask8, a: __m128, b: __m128) -> __m128bh {
     }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in two 256-bit vectors
+/// Converts packed single-precision (32-bit) floating-point elements in two 256-bit vectors
 /// a and b to packed BF16 (16-bit) floating-point elements, and store the results in a
 /// 256-bit wide vector.
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654&avx512techs=AVX512_BF16&text=_mm256_cvtne2ps_pbh)
@@ -86,7 +86,7 @@ pub fn _mm256_cvtne2ps_pbh(a: __m256, b: __m256) -> __m256bh {
     unsafe { transmute(cvtne2ps2bf16_256(a.as_f32x8(), b.as_f32x8())) }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in two vectors a and b
+/// Converts packed single-precision (32-bit) floating-point elements in two vectors a and b
 /// to packed BF16 (16-bit) floating-point elements and store the results in single vector
 /// dst using writemask k (elements are copied from src when the corresponding mask bit is not set).
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654&avx512techs=AVX512_BF16&text=_mm256_mask_cvtne2ps_pbh)
@@ -101,7 +101,7 @@ pub fn _mm256_mask_cvtne2ps_pbh(src: __m256bh, k: __mmask16, a: __m256, b: __m25
     }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in two vectors a and b
+/// Converts packed single-precision (32-bit) floating-point elements in two vectors a and b
 /// to packed BF16 (16-bit) floating-point elements, and store the results in single vector
 /// dst using zeromask k (elements are zeroed out when the corresponding mask bit is not set).
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654&avx512techs=AVX512_BF16&text=_mm256_maskz_cvtne2ps_pbh)
@@ -116,7 +116,7 @@ pub fn _mm256_maskz_cvtne2ps_pbh(k: __mmask16, a: __m256, b: __m256) -> __m256bh
     }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in two 512-bit vectors
+/// Converts packed single-precision (32-bit) floating-point elements in two 512-bit vectors
 /// a and b to packed BF16 (16-bit) floating-point elements, and store the results in a
 /// 512-bit wide vector.
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654,1657&avx512techs=AVX512_BF16&text=_mm512_cvtne2ps_pbh)
@@ -128,7 +128,7 @@ pub fn _mm512_cvtne2ps_pbh(a: __m512, b: __m512) -> __m512bh {
     unsafe { transmute(cvtne2ps2bf16_512(a.as_f32x16(), b.as_f32x16())) }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in two vectors
+/// Converts packed single-precision (32-bit) floating-point elements in two vectors
 /// a and b to packed BF16 (16-bit) floating-point elements, and store the results
 /// in single vector dst using writemask k (elements are copied from src when the
 /// corresponding mask bit is not set).
@@ -144,7 +144,7 @@ pub fn _mm512_mask_cvtne2ps_pbh(src: __m512bh, k: __mmask32, a: __m512, b: __m51
     }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in two vectors
+/// Converts packed single-precision (32-bit) floating-point elements in two vectors
 /// a and b to packed BF16 (16-bit) floating-point elements, and store the results
 /// in single vector dst using zeromask k (elements are zeroed out when the corresponding
 /// mask bit is not set).
@@ -160,7 +160,7 @@ pub fn _mm512_maskz_cvtne2ps_pbh(k: __mmask32, a: __m512, b: __m512) -> __m512bh
     }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
+/// Converts packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
 /// floating-point elements, and store the results in dst.
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654,1657,1660&avx512techs=AVX512_BF16&text=_mm256_cvtneps_pbh)
 #[inline]
@@ -171,7 +171,7 @@ pub fn _mm256_cvtneps_pbh(a: __m256) -> __m128bh {
     unsafe { transmute(cvtneps2bf16_256(a.as_f32x8())) }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
+/// Converts packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
 /// floating-point elements, and store the results in dst using writemask k
 /// (elements are copied from src when the corresponding mask bit is not set).
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654,1657,1660&avx512techs=AVX512_BF16&text=_mm256_mask_cvtneps_pbh)
@@ -186,7 +186,7 @@ pub fn _mm256_mask_cvtneps_pbh(src: __m128bh, k: __mmask8, a: __m256) -> __m128b
     }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
+/// Converts packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
 /// floating-point elements, and store the results in dst using zeromask k
 /// (elements are zeroed out when the corresponding mask bit is not set).
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654,1657,1660&avx512techs=AVX512_BF16&text=_mm256_maskz_cvtneps_pbh)
@@ -201,7 +201,7 @@ pub fn _mm256_maskz_cvtneps_pbh(k: __mmask8, a: __m256) -> __m128bh {
     }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
+/// Converts packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
 /// floating-point elements, and store the results in dst.
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654,1657,1660&avx512techs=AVX512_BF16&text=_mm512_cvtneps_pbh)
 #[inline]
@@ -212,7 +212,7 @@ pub fn _mm512_cvtneps_pbh(a: __m512) -> __m256bh {
     unsafe { transmute(cvtneps2bf16_512(a.as_f32x16())) }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
+/// Converts packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
 /// floating-point elements, and store the results in dst using writemask k
 /// (elements are copied from src when the corresponding mask bit is not set).
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654,1657,1660&avx512techs=AVX512_BF16&text=_mm512_mask_cvtneps_pbh)
@@ -227,7 +227,7 @@ pub fn _mm512_mask_cvtneps_pbh(src: __m256bh, k: __mmask16, a: __m512) -> __m256
     }
 }
 
-/// Convert packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
+/// Converts packed single-precision (32-bit) floating-point elements in a to packed BF16 (16-bit)
 /// floating-point elements, and store the results in dst using zeromask k
 /// (elements are zeroed out when the corresponding mask bit is not set).
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654,1657,1660&avx512techs=AVX512_BF16&text=_mm512_maskz_cvtneps_pbh)
@@ -242,7 +242,7 @@ pub fn _mm512_maskz_cvtneps_pbh(k: __mmask16, a: __m512) -> __m256bh {
     }
 }
 
-/// Compute dot-product of BF16 (16-bit) floating-point pairs in a and b,
+/// Computes the dot-product of BF16 (16-bit) floating-point pairs in a and b,
 /// accumulating the intermediate single-precision (32-bit) floating-point elements
 /// with elements in src, and store the results in dst.
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654,1657,1660&avx512techs=AVX512_BF16&text=_mm_dpbf16_ps)
@@ -254,7 +254,7 @@ pub fn _mm_dpbf16_ps(src: __m128, a: __m128bh, b: __m128bh) -> __m128 {
     unsafe { transmute(dpbf16ps(src.as_f32x4(), a.as_i16x8(), b.as_i16x8())) }
 }
 
-/// Compute dot-product of BF16 (16-bit) floating-point pairs in a and b,
+/// Computes the dot-product of BF16 (16-bit) floating-point pairs in a and b,
 /// accumulating the intermediate single-precision (32-bit) floating-point elements
 /// with elements in src, and store the results in dst using writemask k
 /// (elements are copied from src when the corresponding mask bit is not set).
@@ -270,7 +270,7 @@ pub fn _mm_mask_dpbf16_ps(src: __m128, k: __mmask8, a: __m128bh, b: __m128bh) ->
     }
 }
 
-/// Compute dot-product of BF16 (16-bit) floating-point pairs in a and b,
+/// Computes the dot-product of BF16 (16-bit) floating-point pairs in a and b,
 /// accumulating the intermediate single-precision (32-bit) floating-point elements
 /// with elements in src, and store the results in dst using zeromask k
 /// (elements are zeroed out when the corresponding mask bit is not set).
@@ -287,7 +287,7 @@ pub fn _mm_maskz_dpbf16_ps(k: __mmask8, src: __m128, a: __m128bh, b: __m128bh) -
     }
 }
 
-/// Compute dot-product of BF16 (16-bit) floating-point pairs in a and b,
+/// Computes the dot-product of BF16 (16-bit) floating-point pairs in a and b,
 /// accumulating the intermediate single-precision (32-bit) floating-point elements
 /// with elements in src, and store the results in dst.
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654,1657,1660&avx512techs=AVX512_BF16&text=_mm256_dpbf16_ps)
@@ -299,7 +299,7 @@ pub fn _mm256_dpbf16_ps(src: __m256, a: __m256bh, b: __m256bh) -> __m256 {
     unsafe { transmute(dpbf16ps_256(src.as_f32x8(), a.as_i16x16(), b.as_i16x16())) }
 }
 
-/// Compute dot-product of BF16 (16-bit) floating-point pairs in a and b,
+/// Computes the dot-product of BF16 (16-bit) floating-point pairs in a and b,
 /// accumulating the intermediate single-precision (32-bit) floating-point elements
 /// with elements in src, and store the results in dst using writemask k
 /// (elements are copied from src when the corresponding mask bit is not set).
@@ -315,7 +315,7 @@ pub fn _mm256_mask_dpbf16_ps(src: __m256, k: __mmask8, a: __m256bh, b: __m256bh)
     }
 }
 
-/// Compute dot-product of BF16 (16-bit) floating-point pairs in a and b,
+/// Computes the dot-product of BF16 (16-bit) floating-point pairs in a and b,
 /// accumulating the intermediate single-precision (32-bit) floating-point elements
 /// with elements in src, and store the results in dst using zeromask k
 /// (elements are zeroed out when the corresponding mask bit is not set).
@@ -331,9 +331,9 @@ pub fn _mm256_maskz_dpbf16_ps(k: __mmask8, src: __m256, a: __m256bh, b: __m256bh
     }
 }
 
-/// Compute dot-product of BF16 (16-bit) floating-point pairs in a and b,
+/// Computes the dot-product of BF16 (16-bit) floating-point pairs in a and b,
 /// accumulating the intermediate single-precision (32-bit) floating-point elements
-/// with elements in src, and store the results in dst.Compute dot-product of BF16 (16-bit)
+/// with elements in src, and store the results in dst. Computes dot-product of BF16 (16-bit)
 /// floating-point pairs in a and b, accumulating the intermediate single-precision (32-bit)
 /// floating-point elements with elements in src, and store the results in dst.
 /// [Intel's documentation](https://software.intel.com/sites/landingpage/IntrinsicsGuide/#expand=1769,1651,1654,1657,1660&avx512techs=AVX512_BF16&text=_mm512_dpbf16_ps)
@@ -345,7 +345,7 @@ pub fn _mm512_dpbf16_ps(src: __m512, a: __m512bh, b: __m512bh) -> __m512 {
     unsafe { transmute(dpbf16ps_512(src.as_f32x16(), a.as_i16x32(), b.as_i16x32())) }
 }
 
-/// Compute dot-product of BF16 (16-bit) floating-point pairs in a and b,
+/// Computes the dot-product of BF16 (16-bit) floating-point pairs in a and b,
 /// accumulating the intermediate single-precision (32-bit) floating-point elements
 /// with elements in src, and store the results in dst using writemask k
 /// (elements are copied from src when the corresponding mask bit is not set).
@@ -361,7 +361,7 @@ pub fn _mm512_mask_dpbf16_ps(src: __m512, k: __mmask16, a: __m512bh, b: __m512bh
     }
 }
 
-/// Compute dot-product of BF16 (16-bit) floating-point pairs in a and b,
+/// Computes the dot-product of BF16 (16-bit) floating-point pairs in a and b,
 /// accumulating the intermediate single-precision (32-bit) floating-point elements
 /// with elements in src, and store the results in dst using zeromask k
 /// (elements are zeroed out when the corresponding mask bit is not set).
