@@ -3,6 +3,7 @@
 use std::any::{Any, TypeId};
 use std::mem::offset_of;
 use std::mem::type_info::{Const, Generic, GenericType, TypeKind};
+use std::ops::FnAddr;
 
 #[test]
 fn test_arrays() {
@@ -558,6 +559,7 @@ fn test_dynamic_traits() {
 }
 
 #[test]
+#[allow(unpredictable_function_pointer_comparisons)]
 fn test_impl_fn() {
     const fn type_id_of_val<T: 'static>(_: &T) -> TypeId {
         TypeId::of::<T>()
@@ -596,6 +598,7 @@ fn test_impl_fn() {
     // Non-function TypeId returns None
     const {
         assert!(TypeId::of::<i32>().fn_def_to_fn_ptr::<fn()>().is_none());
+        assert!(TypeId::of::<i32>().fn_def_to_code().is_none());
     }
 
     const {
@@ -607,36 +610,50 @@ fn test_impl_fn() {
         assert!(TYPE_ID_A.get_impl_fn_ty("g").unwrap() == type_id_of_val(&A::g));
     }
 
-    let a = const {
+    let (a_code, a_ptr) = const {
         let a_ty = type_id_of_val(&A::a);
         assert!(a_ty.fn_def_to_fn_ptr::<fn(i32, ())>().is_none());
         assert!(a_ty.fn_def_to_fn_ptr::<extern "Rust" fn(i32, ()) -> i64>().is_some());
         assert!(a_ty.fn_def_to_fn_ptr::<extern "C" fn(i32, ()) -> i64>().is_none());
         assert!(a_ty.fn_def_to_fn_ptr::<unsafe fn(i32, ()) -> i64>().is_none());
-        a_ty.fn_def_to_fn_ptr::<fn(i32, ()) -> i64>().unwrap()
-    };
-    assert!(a(1, ()) == 0);
+        let a_code = a_ty.fn_def_to_code().unwrap();
+        let a_ptr = a_ty.fn_def_to_fn_ptr::<fn(i32, ()) -> i64>().unwrap();
 
-    let b = const {
+        (a_code, a_ptr)
+    };
+    assert!(a_ptr.as_ptr() == a_code);
+    assert!(a_ptr(1, ()) == 0);
+
+    let (b_code, b_ptr) = const {
         let b_ty = type_id_of_val(&A::b);
         assert!(b_ty.fn_def_to_fn_ptr::<fn(AA) -> Vec<()>>().is_none());
-        b_ty.fn_def_to_fn_ptr::<fn(A) -> Vec<()>>().unwrap()
+        let b_code = b_ty.fn_def_to_code().unwrap();
+        let b_ptr = b_ty.fn_def_to_fn_ptr::<fn(A) -> Vec<()>>().unwrap();
+        (b_code, b_ptr)
     };
-    assert!(b(A) == vec![]);
+    assert!(b_ptr.as_ptr() == b_code);
+    assert!(b_ptr(A) == vec![]);
 
-    let c = const {
+    let (c_code, c_ptr) = const {
         let c_ty = type_id_of_val(&A::c);
         assert!(c_ty.fn_def_to_fn_ptr::<fn()>().is_none());
-        c_ty.fn_def_to_fn_ptr::<unsafe fn()>().unwrap()
+        let c_ptr = c_ty.fn_def_to_fn_ptr::<unsafe fn()>().unwrap();
+        let c_code = c_ty.fn_def_to_code().unwrap();
+        (c_code, c_ptr)
     };
-    unsafe { c() };
+    assert!(c_ptr.as_ptr() == c_code);
+    unsafe { c_ptr() };
 
-    let e = const {
+    let (e_code, e_ptr) = const {
         let e_ty = type_id_of_val(&A::e);
         assert!(e_ty.fn_def_to_fn_ptr::<extern "system" fn() -> ()>().is_none());
-        e_ty.fn_def_to_fn_ptr::<extern "C" fn()>().unwrap()
+        let e_ptr = e_ty.fn_def_to_fn_ptr::<extern "C" fn()>().unwrap();
+        let e_code = e_ty.fn_def_to_code().unwrap();
+
+        (e_code, e_ptr)
     };
-    e();
+    assert!(e_ptr.as_ptr() == e_code);
+    e_ptr();
 
     // functions with early bound lifetimes in the signature aren't queryable
     const {
@@ -646,15 +663,19 @@ fn test_impl_fn() {
     }
 
     // expected ty and actual ty regions are correctly compared
-    let g = const {
+    let (g_code, g_ptr) = const {
         let g_ty = type_id_of_val(&A::g);
         assert!(g_ty.fn_def_to_fn_ptr::<for<'a, 'b> fn(&'a str, &'b str) -> &'a str>().is_some());
         assert!(g_ty.fn_def_to_fn_ptr::<for<'b, 'a> fn(&'a str, &'b str) -> &'a str>().is_some());
         assert!(g_ty.fn_def_to_fn_ptr::<for<'b, 'c> fn(&'b str, &'c str) -> &'c str>().is_none());
 
-        g_ty.fn_def_to_fn_ptr::<for<'b> fn(&'b str, &'b str) -> &'b str>().unwrap()
+        let g_ptr = g_ty.fn_def_to_fn_ptr::<for<'b> fn(&'b str, &'b str) -> &'b str>().unwrap();
+        let g_code = g_ty.fn_def_to_code().unwrap();
+
+        (g_code, g_ptr)
     };
-    assert!(g("a", "b") == "");
+    assert!(g_ptr.as_ptr() == g_code);
+    assert!(g_ptr("a", "b") == "");
 
     // trait functions and non-existent functions aren't queryable
     const {

@@ -2243,6 +2243,7 @@ symbols! {
         type_id_field_representing_field_offset,
         type_id_field_representing_outer_type_id,
         type_id_fields,
+        type_id_fn_def_to_code,
         type_id_fn_def_to_fn_ptr,
         type_id_function_ptr,
         type_id_generics,
