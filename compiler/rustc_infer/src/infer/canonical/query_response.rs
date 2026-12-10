@@ -24,8 +24,8 @@ use crate::infer::canonical::{
 };
 use crate::infer::region_constraints::{ConstraintKind, LegacyRegionConstraintData};
 use crate::infer::{
-    DefineOpaqueTypes, InferCtxt, InferOk, InferResult, OpaqueTypeStorageEntries, SubregionOrigin,
-    TypeOutlivesConstraint,
+    DefineOpaqueTypes, InferCtxt, InferOk, InferResult, OpaqueTypeStorageEntries,
+    RegionConstraintData, SubregionOrigin, TypeOutlivesConstraint,
 };
 use crate::traits::query::NoSolution;
 use crate::traits::{
@@ -143,6 +143,10 @@ impl<'tcx> InferCtxt<'tcx> {
             TraitErrors::NoErrors => Certainty::Proven,
         };
 
+        // FIXME(-Zassumptions-on-binders): this is only relevant for legacy data.
+        // But we can't put them in the closure since infcx is already borrowed there.
+        // Ideally we have (type_outlives, region_assumptions, legacy_region_constraints)
+        // xor abby_constraint?
         let type_outlives_constraints = self.take_registered_type_outlives_constraints();
         let region_assumptions = self.take_registered_region_assumptions();
         debug!(?type_outlives_constraints);
