@@ -225,8 +225,8 @@ impl<'tcx> TransformVisitor<'tcx> {
             }
             // `async gen` continues to return `Poll::Ready(None)`
             CoroutineKind::Desugared(CoroutineDesugaring::AsyncGen, _) => {
-                let ty::Adt(_poll_adt, args) = *self.old_yield_ty.kind() else { bug!() };
-                let ty::Adt(_option_adt, args) = *args.type_at(0).kind() else { bug!() };
+                let ty::Adt(_poll_adt, args) = self.old_yield_ty.kind() else { bug!() };
+                let ty::Adt(_option_adt, args) = args.type_at(0).kind() else { bug!() };
                 let yield_ty = args.type_at(0);
                 Rvalue::Use(
                     Operand::Constant(Box::new(ConstOperand {
@@ -297,8 +297,8 @@ impl<'tcx> TransformVisitor<'tcx> {
             }
             CoroutineKind::Desugared(CoroutineDesugaring::AsyncGen, _) => {
                 if is_return {
-                    let ty::Adt(_poll_adt, args) = *self.old_yield_ty.kind() else { bug!() };
-                    let ty::Adt(_option_adt, args) = *args.type_at(0).kind() else { bug!() };
+                    let ty::Adt(_poll_adt, args) = self.old_yield_ty.kind() else { bug!() };
+                    let ty::Adt(_option_adt, args) = args.type_at(0).kind() else { bug!() };
                     let yield_ty = args.type_at(0);
                     Rvalue::Use(
                         Operand::Constant(Box::new(ConstOperand {
@@ -457,8 +457,10 @@ impl<'tcx> MutVisitor<'tcx> for TransformVisitor<'tcx> {
 
     #[tracing::instrument(level = "trace", skip(self, stmt), ret)]
     fn visit_statement(&mut self, stmt: &mut Statement<'tcx>, location: Location) {
-        // Remove StorageLive and StorageDead statements for remapped locals
-        if let StatementKind::StorageLive(l) | StatementKind::StorageDead(l) = stmt.kind
+        // Remove storage statements for remapped locals
+        if let StatementKind::StorageLive(l)
+        | StatementKind::StorageDead(l)
+        | StatementKind::StorageAlloc(l) = stmt.kind
             && self.remap.contains(l)
         {
             stmt.make_nop(true);
@@ -677,7 +679,7 @@ fn eliminate_get_context_calls<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
         let terminator = &mut bb_data.terminator;
         if let TerminatorKind::Call { func, args, destination, target, .. } = &terminator.kind
             && let func_ty = func.ty(&body.local_decls, tcx)
-            && let ty::FnDef(def_id, _) = *func_ty.kind()
+            && let ty::FnDef(def_id, _) = func_ty.kind()
             && def_id == get_context_def_id
             && let [arg] = &**args
             && let Some(place) = arg.node.place()
@@ -1334,6 +1336,7 @@ impl<'tcx> Visitor<'tcx> for EnsureCoroutineFieldAssignmentsNeverAlias<'_> {
 
             StatementKind::FakeRead(..)
             | StatementKind::SetDiscriminant { .. }
+            | StatementKind::StorageAlloc(_)
             | StatementKind::StorageLive(_)
             | StatementKind::StorageDead(_)
             | StatementKind::AscribeUserType(..)

@@ -34,6 +34,7 @@
           StorageDead(_3);
           StorageLive(_5);
 -         _5 = panic() -> unwind continue;
++         StorageAlloc(_5);
 +         StorageLive(_6);
 +         _6 = std::rt::begin_panic::<&str>(const "explicit panic") -> unwind continue;
       }

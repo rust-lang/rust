@@ -221,7 +221,7 @@ impl<'tcx> AutoTraitFinder<'tcx> {
         // This keeps rustdoc from ICE-ing while `-Znext-solver=globally` is
         // used for testing, even if the generated synthetic impls are less
         // precise.
-        match *ty.kind() {
+        match ty.kind() {
             // Uninteresting or shouldn't be encountered types.
             // Perhaps we'd like to assert on the later, but since this is
             // a makeshift hack so let's not break things.
@@ -287,7 +287,7 @@ impl<'tcx> AutoTraitFinder<'tcx> {
             ty.fold_with(&mut ty::BottomUpFolder {
                 tcx,
                 ty_op: |ty| {
-                    let ty::Param(_) = *ty.kind() else {
+                    let ty::Param(_) = ty.kind() else {
                         return ty;
                     };
                     *tys.entry(ty).or_insert_with(|| infcx.next_ty_var(DUMMY_SP))
@@ -349,7 +349,7 @@ impl<'tcx> AutoTraitFinder<'tcx> {
                 return;
             }
 
-            match *ty.kind() {
+            match ty.kind() {
                 ty::Param(_) => {
                     constituents.push(ty);
                 }
@@ -885,7 +885,7 @@ impl<'tcx> AutoTraitFinder<'tcx> {
 
     fn is_self_referential_projection(&self, p: ty::PolyProjectionClause<'tcx>) -> bool {
         if let Some(ty) = p.term().skip_binder().as_type() {
-            matches!(ty.kind(), ty::Alias(_, proj @ ty::AliasTy { kind: ty::Projection { .. }, .. }) if proj == &p.skip_binder().projection_term.expect_ty())
+            matches!(ty.kind(), ty::Alias(_, proj @ ty::AliasTy { kind: ty::Projection { .. }, .. }) if proj == p.skip_binder().projection_term.expect_ty())
         } else {
             false
         }

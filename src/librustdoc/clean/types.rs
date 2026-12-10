@@ -904,7 +904,7 @@ pub(crate) enum ItemKind {
     /// `doc_cfg` as trait impls are added to `clean::Crate` after we went through the whole tree.
     PlaceholderImpl,
     AssocFunction(Box<AssocFunction>),
-    StructField(Type),
+    StructField(StructField),
     Variant(Variant),
     /// `fn`s from an extern block
     ForeignFunction(Box<Function>, hir::Safety),
@@ -1764,9 +1764,9 @@ impl PrimitiveType {
             ty::Bool => Some(Self::Bool),
             ty::Char => Some(Self::Char),
             ty::FnDef(..) | ty::FnPtr(..) => Some(Self::Fn),
-            ty::Int(int) => Some(Self::from(*int)),
-            ty::Uint(uint) => Some(Self::from(*uint)),
-            ty::Float(float) => Some(Self::from(*float)),
+            ty::Int(int) => Some(Self::from(int)),
+            ty::Uint(uint) => Some(Self::from(uint)),
+            ty::Float(float) => Some(Self::from(float)),
             ty::Never => Some(Self::Never),
             ty::Pat(..) => Some(Self::Pat),
             ty::RawPtr(..) => Some(Self::RawPointer),
@@ -2319,6 +2319,13 @@ pub(crate) struct BareFunctionDecl {
 pub(crate) struct UnsafeBinderTy {
     pub(crate) generic_params: Vec<GenericParamDef>,
     pub(crate) type_: Type,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct StructField {
+    pub(crate) type_: Type,
+    /// Is this field `unsafe`? See `feature(unsafe_fields)`.
+    pub(crate) safety: hir::Safety,
 }
 
 #[derive(Clone, Debug)]

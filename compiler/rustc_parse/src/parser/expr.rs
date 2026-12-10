@@ -23,7 +23,9 @@ use rustc_lint_defs::builtin::BREAK_WITH_LABEL_AND_LOOP;
 use rustc_literal_escaper::unescape_char;
 use rustc_session::diagnostics::report_lit_error;
 use rustc_span::edition::Edition;
-use rustc_span::{BytePos, ErrorGuaranteed, Ident, Pos, Span, Spanned, Symbol, kw, respan, sym};
+use rustc_span::{
+    BytePos, ErrorGuaranteed, Ident, ParentlessSpan, Pos, Span, Spanned, Symbol, kw, respan, sym,
+};
 use thin_vec::{ThinVec, thin_vec};
 use tracing::instrument;
 
@@ -1188,8 +1190,11 @@ impl<'a> Parser<'a> {
                 this.parse_expr_closure().map_err(|mut err| {
                     // If the input is something like `if a { 1 } else { 2 } | if a { 3 } else { 4 }`
                     // then suggest parens around the lhs.
-                    if let Some((sp, op)) =
-                        this.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&lo)
+                    if let Some((sp, op)) = this
+                        .psess
+                        .complete_stmt_exprs_before_bin_op_lookalike
+                        .borrow()
+                        .get(&ParentlessSpan::new(lo))
                     {
                         err.subdiagnostic(crate::diagnostics::ExprParenthesesNeeded::surrounding(
                             *sp,
