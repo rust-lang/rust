@@ -389,14 +389,18 @@ fn thin_lto(
             .iter()
             .filter_map(|module| {
                 if let ThinLtoInput::Green { name, .. } = module {
+                    // It is possible for the work product to be missing even in the case
+                    // of a green dep node in case compilation got interrupted after the
+                    // main incr comp session got finalized, but before the LTO incr comp
+                    // session got finalized. In this case just don't attempt to reuse the
+                    // optimized module.
+                    let work_product = prev_work_products
+                        .as_ref()
+                        .unwrap()
+                        .get(&WorkProductId::from_cgu_name(name))?;
                     Some((
                         name.clone(),
-                        CachedModuleCodegen {
-                            name: name.clone(),
-                            source: prev_work_products.as_ref().unwrap()
-                                [&WorkProductId::from_cgu_name(name)]
-                                .clone(),
-                        },
+                        CachedModuleCodegen { name: name.clone(), source: work_product.clone() },
                     ))
                 } else {
                     None
