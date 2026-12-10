@@ -3,6 +3,8 @@ use std::iter::FromIterator;
 use gccjit::{BinaryOp, RValue, ToRValue, Type};
 #[cfg(feature = "master")]
 use gccjit::{ComparisonOp, UnaryOp};
+#[cfg(feature = "master")]
+use rustc_abi::Signedness;
 use rustc_abi::{Align, Size};
 use rustc_codegen_ssa::base::compare_simd_types;
 use rustc_codegen_ssa::common::IntPredicate;
@@ -705,16 +707,11 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
             return Ok(args[0].immediate());
         }
 
-        #[derive(Copy, Clone)]
-        enum Sign {
-            Unsigned,
-            Signed,
-        }
-        use Sign::*;
+        use Signedness::*;
 
         enum Style {
             Float,
-            Int(Sign),
+            Int(Signedness),
             Unsupported,
         }
 
@@ -745,7 +742,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
                     }
                 );
             }
-            (Style::Float, Style::Int(sign)) if name == sym::simd_as => {
+            (Style::Float, Style::Int(signedness)) if name == sym::simd_as => {
                 let vector = args[0].immediate();
                 let elem_type =
                     llret_ty.dyncast_vector().expect("vector return type").get_element_type();
@@ -753,7 +750,7 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
                     .map(|i| {
                         let index = bx.context.new_rvalue_from_long(bx.usize_type, i as _);
                         let value = bx.extract_element(vector, index);
-                        bx.cast_float_to_int(matches!(sign, Sign::Signed), value, elem_type)
+                        bx.cast_float_to_int(signedness, value, elem_type)
                     })
                     .collect();
                 return Ok(bx.context.new_rvalue_from_vector(bx.location, llret_ty, &values));

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::{debug_assert_matches, mem};
 
 use itertools::Itertools;
-use rustc_abi::{FIRST_VARIANT, FieldIdx, VariantIdx};
+use rustc_abi::{FIRST_VARIANT, FieldIdx, Signedness, VariantIdx};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_hir::{BindingMode, ByRef, LetStmt, LocalSource, Node};
@@ -2949,10 +2949,9 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             Constructor::IntRange(int_range) => {
                 let size = pat.ty().primitive_size(self.tcx);
                 let actual_int = valtree.to_leaf().to_bits(size);
-                let actual_int = if pat.ty().is_signed() {
-                    MaybeInfiniteInt::new_finite_int(actual_int, size.bits())
-                } else {
-                    MaybeInfiniteInt::new_finite_uint(actual_int)
+                let actual_int = match pat.ty().signedness() {
+                    Signedness::Signed => MaybeInfiniteInt::new_finite_int(actual_int, size.bits()),
+                    Signedness::Unsigned => MaybeInfiniteInt::new_finite_uint(actual_int),
                 };
                 IntRange::from_singleton(actual_int).is_subrange(int_range)
             }

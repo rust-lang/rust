@@ -1,7 +1,7 @@
 use arrayvec::ArrayVec;
 use rustc_abi::{
     BackendRepr, CanonAbi, FieldsShape, Float, HasDataLayout, Integer, Numeric, Primitive, Reg,
-    RegKind, Size, TyAbiInterface, TyAndLayout,
+    RegKind, Signedness, Size, TyAbiInterface, TyAndLayout,
 };
 
 use crate::callconv::{
@@ -16,12 +16,10 @@ enum NonTrivialPair<'a, Ty> {
 fn extend_integer_width_mips<Ty>(arg: &mut ArgAbi<'_, Ty>, bits: u64) {
     // Always sign extend u32 values on 64-bit mips
     if let BackendRepr::Scalar(scalar) = arg.layout.backend_repr
-        && let Primitive::Int(i, signed) = scalar.primitive()
-        && !signed
-        && i.size().bits() == 32
+        && let Primitive::Int(Integer::I32, Signedness::Unsigned) = scalar.primitive()
         && let PassMode::Direct(ref mut attrs) = arg.mode
     {
-        attrs.ext(ArgExtension { is_signed: true, with_assumption: true });
+        attrs.ext(ArgExtension { signedness: Signedness::Signed, with_assumption: true });
         return;
     }
 

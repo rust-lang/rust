@@ -8,15 +8,15 @@ use tracing::trace;
 use super::{LayoutCalculator, LayoutCalculatorError, LayoutCalculatorResult, absent};
 use crate::{
     Align, BackendRepr, FieldsShape, HasDataLayout, IndexSlice, IndexVec, Integer, LayoutData,
-    Niche, Primitive, ReprOptions, Scalar, Size, StructKind, TagEncoding, TargetDataLayout,
-    VariantLayout, Variants, WrappingRange,
+    Niche, Primitive, ReprOptions, Scalar, Signedness, Size, StructKind, TagEncoding,
+    TargetDataLayout, VariantLayout, Variants, WrappingRange,
 };
 
 pub(super) fn layout_of_enum<'a, Cx: HasDataLayout, FieldIdx, VariantIdx, F>(
     calculator: &LayoutCalculator<Cx>,
     repr: &ReprOptions,
     variants: &IndexSlice<VariantIdx, IndexVec<FieldIdx, F>>,
-    discr_range_of_repr: impl Fn(RangeFrom<i128>, RangeToInclusive<u128>) -> (Integer, bool),
+    discr_range_of_repr: impl Fn(RangeFrom<i128>, RangeToInclusive<u128>) -> (Integer, Signedness),
     discriminants: impl Iterator<Item = (VariantIdx, u128)>,
 ) -> LayoutCalculatorResult<FieldIdx, VariantIdx, F>
 where
@@ -238,11 +238,11 @@ fn calculate_tagged_min_ity(
     repr: &ReprOptions,
     necessary_discriminants: &[u128],
     discr_size: Size,
-    discr_range_of_repr: impl Fn(RangeFrom<i128>, RangeToInclusive<u128>) -> (Integer, bool),
-) -> (Integer, bool) {
+    discr_range_of_repr: impl Fn(RangeFrom<i128>, RangeToInclusive<u128>) -> (Integer, Signedness),
+) -> (Integer, Signedness) {
     // When picking the integer to use, we respect how the discriminants were written
     // in the original rust code, rather than looking only at the bit pattern.
-    let (min_negative, max_positive): (i128, u128) = if repr.discr_type().is_signed() {
+    let (min_negative, max_positive): (i128, u128) = if repr.discr_type().signedness().is_signed() {
         necessary_discriminants.iter().copied().map(|val| discr_size.sign_extend(val)).fold(
             (0_i128, 0_u128),
             |(min, max), val| {
@@ -268,7 +268,7 @@ fn finalize_tag_and_patch_variants<FieldIdx, VariantIdx>(
     repr: &ReprOptions,
     min_ity: Integer,
     start_align: Align,
-    signed: bool,
+    signedness: Signedness,
     necessary_discriminants: Vec<u128>,
     layout_variants: &mut IndexSlice<VariantIdx, VariantLayout<FieldIdx>>,
 ) -> Scalar
@@ -338,7 +338,7 @@ where
     {
         Scalar::Initialized { value: Primitive::Bool, valid_range: tag_valid_range }
     } else {
-        Scalar::Initialized { value: Primitive::Int(ity, signed), valid_range: tag_valid_range }
+        Scalar::Initialized { value: Primitive::Int(ity, signedness), valid_range: tag_valid_range }
     }
 }
 
@@ -355,7 +355,7 @@ fn calculate_tagged_layout<'a, Cx: HasDataLayout, FieldIdx, VariantIdx, F>(
     calculator: &LayoutCalculator<Cx>,
     repr: &ReprOptions,
     variants: &IndexSlice<VariantIdx, IndexVec<FieldIdx, F>>,
-    discr_range_of_repr: impl Fn(RangeFrom<i128>, RangeToInclusive<u128>) -> (Integer, bool),
+    discr_range_of_repr: impl Fn(RangeFrom<i128>, RangeToInclusive<u128>) -> (Integer, Signedness),
     discriminants: impl Iterator<Item = (VariantIdx, u128)>,
 ) -> LayoutCalculatorResult<FieldIdx, VariantIdx, F>
 where
@@ -371,7 +371,7 @@ where
         .map(|(_, val)| val)
         .collect();
 
-    let (min_ity, signed) =
+    let (min_ity, signedness) =
         calculate_tagged_min_ity(repr, &necessary_discriminants, discr_size, discr_range_of_repr);
 
     let mut align = Align::ONE;
@@ -439,7 +439,7 @@ where
         repr,
         min_ity,
         start_align,
-        signed,
+        signedness,
         necessary_discriminants,
         &mut layout_variants,
     );

@@ -1,9 +1,9 @@
 use std::fmt;
 
 use itertools::Either;
-use rustc_abi as abi;
 use rustc_abi::{
-    Align, BackendRepr, FIRST_VARIANT, FieldIdx, Primitive, Size, TagEncoding, VariantIdx, Variants,
+    self as abi, Align, BackendRepr, FIRST_VARIANT, FieldIdx, Primitive, Signedness, Size,
+    TagEncoding, VariantIdx, Variants,
 };
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_middle::mir::interpret::{Pointer, Scalar, alloc_range};
@@ -509,7 +509,7 @@ impl<'a, 'tcx, V: CodegenObject> OperandRef<'tcx, V> {
         // Decode the discriminant (specifically if it's niche-encoded).
         match *tag_encoding {
             TagEncoding::Direct => {
-                let signed = matches!(tag_scalar.primitive(), Primitive::Int(_, true));
+                let signedness = tag_scalar.signedness();
                 if bx.cx().sess().opts.optimize != OptLevel::No {
                     let vals: Vec<u128> = variants
                         .iter_enumerated()
@@ -528,7 +528,7 @@ impl<'a, 'tcx, V: CodegenObject> OperandRef<'tcx, V> {
                         bx.assume(is_one);
                     }
                 }
-                bx.intcast(tag_imm, cast_to, signed)
+                bx.intcast(tag_imm, cast_to, signedness)
             }
             TagEncoding::Niche { untagged_variant, ref niche_variants, niche_start } => {
                 // Cast to an integer so we don't have to treat a pointer as a
@@ -660,7 +660,7 @@ impl<'a, 'tcx, V: CodegenObject> OperandRef<'tcx, V> {
                     let niche_end = tag_size.truncate(niche_end);
 
                     let relative_discr = bx.sub(tag, niche_start_const);
-                    let cast_tag = bx.intcast(relative_discr, cast_to, false);
+                    let cast_tag = bx.intcast(relative_discr, cast_to, Signedness::Unsigned);
                     let is_niche = if tag_range.no_unsigned_wraparound(tag_size) == Ok(true) {
                         if niche_start == tag_range.start {
                             let niche_end_const = bx.cx().const_uint_big(tag_llty, niche_end);
