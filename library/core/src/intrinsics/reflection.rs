@@ -262,6 +262,14 @@ pub fn type_id_docs(_type_id: crate::any::TypeId) -> &'static [&'static str];
 #[rustc_comptime]
 pub fn type_id_fn_def_to_fn_ptr<P>(_type_id: crate::any::TypeId) -> Option<P>;
 
+/// Returns a `NonNull<Code>` to the function type `TypeId` represents. Returns `None` if `TypeId` is not a function item.
+#[rustc_intrinsic]
+#[unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_comptime]
+pub fn type_id_fn_def_to_code(
+    _type_id: crate::any::TypeId,
+) -> Option<crate::ptr::NonNull<crate::ops::Code>>;
+
 /// Returns the `TypeId` of a non generic function item type of an inherently associated function named `name` on the struct, enum or union that
 /// `TypeId` represents. Returns `None` if no such inherent function exists, or if `self` does not represent a struct, enum or union.
 ///

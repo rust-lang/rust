@@ -472,6 +472,24 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 self.write_option(res, dest, |s, dest, ptr| s.write_pointer(ptr, &dest))?;
             }
 
+            sym::type_id_fn_def_to_code => {
+                let ty = self.read_type_id(&args[0])?;
+
+                let res = if let ty::FnDef(def_id, _args) = ty.kind()
+                    && let Some(inst) = ty::Instance::resolve_for_fn_ptr(
+                        self.tcx(),
+                        self.typing_env(),
+                        def_id,
+                        GenericArgs::empty(),
+                    ) {
+                    Some(self.fn_ptr(FnVal::Instance(inst)))
+                } else {
+                    None
+                };
+
+                self.write_option(res, dest, |s, dest, ptr| s.write_pointer(ptr, &dest))?;
+            }
+
             sym::type_id_get_impl_fn_ty => {
                 let tcx = self.tcx();
 
