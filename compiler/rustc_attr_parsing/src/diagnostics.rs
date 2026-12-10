@@ -2309,6 +2309,22 @@ pub(crate) struct DocKeywordAttributeNotAnonConst {
 }
 
 #[derive(Diagnostic)]
+#[diag(
+    "`#[doc(fake_variadic)]` must be used on the first of a set of tuple or fn pointer trait impls with varying arity"
+)]
+pub(crate) struct DocFakeVariadicNotValid {
+    #[primary_span]
+    pub span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag("`#[doc(fake_variadic)]` should be used on impl blocks")]
+pub(crate) struct DocFakeVariadicOnlyImpl {
+    #[primary_span]
+    pub span: Span,
+}
+
+#[derive(Diagnostic)]
 #[diag("the `lint::{$unknown}` attribute is not recognized")]
 pub(crate) struct UnknownLintHelper {
     #[primary_span]
