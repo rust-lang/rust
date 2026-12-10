@@ -1461,6 +1461,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                                     self.infcx.tcx.parent_hir_node(*hir_id)
                                 && let Some(init) = stmt.init
                             {
+                                err.span_context(stmt.span);
                                 expr = init;
                             }
                             self.is_clone_call(err, expr);

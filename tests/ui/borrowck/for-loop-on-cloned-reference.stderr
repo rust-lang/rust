@@ -3,7 +3,8 @@ error[E0596]: cannot borrow `*crab` as mutable, as it is behind a `&` reference
    |
 LL |     let mut a = data.clone();
    |                      ------- `Vec<Ferris>` doesn't implement `Clone` because trait bound `Ferris: Clone` wasn't met, so this call clones the reference `&Vec<Ferris>`
-...
+LL |
+LL |     let mut crabs = a;
 LL |     for crab in crabs {
    |                 ----- this iterator yields `&` references
 LL |         crab.greet();
