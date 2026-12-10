@@ -7,11 +7,13 @@ LL |     a.foo()
 note: candidate #1 is defined in the trait `A`
   --> $DIR/issue-37767.rs:2:5
    |
+LL | trait A {
 LL |     fn foo(&mut self) {}
    |     ^^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in the trait `B`
   --> $DIR/issue-37767.rs:6:5
    |
+LL | trait B : A {
 LL |     fn foo(&mut self) {}
    |     ^^^^^^^^^^^^^^^^^
 help: disambiguate the method for candidate #1
@@ -34,11 +36,13 @@ LL |     a.foo()
 note: candidate #1 is defined in the trait `C`
   --> $DIR/issue-37767.rs:14:5
    |
+LL | trait C {
 LL |     fn foo(&self) {}
    |     ^^^^^^^^^^^^^
 note: candidate #2 is defined in the trait `D`
   --> $DIR/issue-37767.rs:18:5
    |
+LL | trait D : C {
 LL |     fn foo(&self) {}
    |     ^^^^^^^^^^^^^
 help: disambiguate the method for candidate #1
@@ -61,11 +65,13 @@ LL |     a.foo()
 note: candidate #1 is defined in the trait `E`
   --> $DIR/issue-37767.rs:26:5
    |
+LL | trait E : Sized {
 LL |     fn foo(self) {}
    |     ^^^^^^^^^^^^
 note: candidate #2 is defined in the trait `F`
   --> $DIR/issue-37767.rs:30:5
    |
+LL | trait F : E {
 LL |     fn foo(self) {}
    |     ^^^^^^^^^^^^
 help: disambiguate the method for candidate #1

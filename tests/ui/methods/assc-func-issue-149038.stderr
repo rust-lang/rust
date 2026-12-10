@@ -8,6 +8,7 @@ LL |         self.foo();
 note: the candidate is defined in an impl for the type `S`
   --> $DIR/assc-func-issue-149038.rs:3:5
    |
+LL | impl S {
 LL |     fn foo() {}
    |     ^^^^^^^^
 help: use associated function syntax instead

@@ -20,6 +20,7 @@ LL |         Foo { baz: 0 }.bar();
 note: the candidate is defined in an impl for the type `Foo`
   --> $DIR/duplicate-method-call-on-self.rs:9:5
    |
+LL | impl Foo {
 LL |     fn bar() {
    |     ^^^^^^^^
 help: use associated function syntax instead
