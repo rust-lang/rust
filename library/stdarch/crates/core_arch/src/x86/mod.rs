@@ -7,7 +7,11 @@ mod macros;
 
 /// The x87 80-bit extended-precision floating-point type.
 ///
-/// FIXME: extend the documentation.
+/// This type is very similar to [`prim@f32`] and [`prim@f64`], but has increased precision at the
+/// cost of a larger size. Please see [the documentation for `f32`](prim@f32) or
+/// [Wikipedia on the x86 extended-precision format][wikipedia] for more information.
+///
+/// [wikipedia]: https://en.wikipedia.org/wiki/Extended_precision#x86_extended-precision_format
 #[doc(alias = "long double")]
 #[doc(alias = "x86_fp80")]
 #[doc(alias = "__float80")]
@@ -44,6 +48,19 @@ const _: () = assert!(
         }
 );
 
+macro_rules! x87_f80_doctest_prelude {
+    () => {
+        concat!(
+            "#![feature(x87_f80)]\n",
+            cfg_select! {
+                target_arch = "x86" => "# use core::arch::x86::x87_f80;\n",
+                target_arch = "x86_64" => "# use core::arch::x86_64::x87_f80;\n",
+                _ => "", // just for docs
+            },
+        )
+    };
+}
+
 #[unstable(feature = "x87_f80", issue = "163982")]
 impl crate::fmt::Debug for x87_f80 {
     #[inline]
@@ -54,14 +71,94 @@ impl crate::fmt::Debug for x87_f80 {
     }
 }
 
+#[unstable(feature = "x87_f80", issue = "163982")]
+impl Default for x87_f80 {
+    #[inline]
+    fn default() -> Self {
+        Self::from_ne_bytes([0; 10])
+    }
+}
+
 impl x87_f80 {
     /// Returns the memory representation of this floating point number as a byte array in
     /// native byte order.
+    ///
+    /// As the target platform's native endianness is used, portable code
+    /// should use [`to_be_bytes`] or [`to_le_bytes`], as appropriate, instead.
+    ///
+    /// [`to_be_bytes`]: x87_f80::to_be_bytes
+    /// [`to_le_bytes`]: x87_f80::to_le_bytes
+    ///
+    /// # Examples
+    ///
+    /// ```
+    #[doc = x87_f80_doctest_prelude!()]
+    ///
+    /// let bytes = x87_f80::INFINITY.to_ne_bytes();
+    /// assert_eq!(
+    ///     bytes,
+    ///     if cfg!(target_endian = "little") {
+    ///         [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xff, 0x7f]
+    ///     } else {
+    ///         [0x7f, 0xff, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+    ///     },
+    /// );
+    /// ```
     #[unstable(feature = "x87_f80", issue = "163982")]
     #[inline]
     pub const fn to_ne_bytes(self) -> [u8; 10] {
         // SAFETY: the first 10 bytes are initialized.
         unsafe { (&raw const self).cast::<[u8; 10]>().read() }
+    }
+
+    /// Returns the memory representation of this floating point number as a byte array in
+    /// little-endian byte order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    #[doc = x87_f80_doctest_prelude!()]
+    ///
+    /// let bytes = x87_f80::INFINITY.to_le_bytes();
+    /// assert_eq!(
+    ///     bytes,
+    ///     [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xff, 0x7f],
+    /// );
+    /// ```
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn to_le_bytes(self) -> [u8; 10] {
+        let mut bytes = self.to_ne_bytes();
+        if cfg!(target_endian = "big") {
+            bytes.reverse();
+        }
+        bytes
+    }
+
+    /// Returns the memory representation of this floating point number as a byte array in
+    /// big-endian (network) byte order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    #[doc = x87_f80_doctest_prelude!()]
+    ///
+    /// let bytes = x87_f80::INFINITY.to_be_bytes();
+    /// assert_eq!(
+    ///     bytes,
+    ///     [0x7f, 0xff, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+    /// );
+    /// ```
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn to_be_bytes(self) -> [u8; 10] {
+        let mut bytes = self.to_ne_bytes();
+        if cfg!(target_endian = "little") {
+            bytes.reverse();
+        }
+        bytes
     }
 
     /// Creates a floating point value from its representation as a byte array in native endian.
@@ -75,6 +172,30 @@ impl x87_f80 {
             this.as_mut_ptr().cast::<[u8; 10]>().write(bytes);
             this.assume_init()
         }
+    }
+
+    /// Creates a floating point value from its representation as a byte array in
+    /// little-endian byte order.
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn from_le_bytes(mut bytes: [u8; 10]) -> Self {
+        if cfg!(target_endian = "big") {
+            bytes.reverse();
+        }
+        Self::from_ne_bytes(bytes)
+    }
+
+    /// Creates a floating point value from its representation as a byte array in
+    /// big-endian byte order.
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn from_be_bytes(mut bytes: [u8; 10]) -> Self {
+        if cfg!(target_endian = "little") {
+            bytes.reverse();
+        }
+        Self::from_ne_bytes(bytes)
     }
 }
 
