@@ -739,7 +739,7 @@ impl<'tcx, B: Bridge> CompilerCtxt<'tcx, B> {
         ty: Ty<'tcx>,
         trait_ref: Option<Binder<'tcx, ExistentialTraitRef<'tcx>>>,
     ) -> AllocId {
-        let alloc_id = self.tcx.vtable_allocation((
+        let alloc_id = self.tcx.materialize_vtable_allocation((
             ty,
             trait_ref.map(|principal| self.tcx.instantiate_bound_regions_with_erased(principal)),
         ));

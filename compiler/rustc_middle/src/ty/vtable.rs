@@ -81,7 +81,7 @@ pub(crate) fn vtable_min_entries<'tcx>(
 /// The interpreter should use `AllocId` that refer to a `GlobalAlloc::VTable` instead.
 /// (This is similar to statics, which also have a similar "internal" `AllocId` storing their
 /// initial contents.)
-pub(super) fn vtable_allocation_provider<'tcx>(
+pub(super) fn materialize_vtable_allocation_provider<'tcx>(
     tcx: TyCtxt<'tcx>,
     key: (Ty<'tcx>, Option<ty::ExistentialTraitRef<'tcx>>),
 ) -> AllocId {

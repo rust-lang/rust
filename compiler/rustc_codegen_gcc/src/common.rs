@@ -90,7 +90,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
 
             GlobalAlloc::VTable(ty, dyn_ty) => {
                 self.tcx
-                    .global_alloc(self.tcx.vtable_allocation((
+                    .global_alloc(self.tcx.materialize_vtable_allocation((
                         ty,
                         dyn_ty.principal().map(|principal| {
                             self.tcx.instantiate_bound_regions_with_erased(principal)

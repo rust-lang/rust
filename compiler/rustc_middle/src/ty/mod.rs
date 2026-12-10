@@ -2591,7 +2591,7 @@ pub fn provide(providers: &mut Providers) {
         incoherent_impls: trait_def::incoherent_impls_provider,
         trait_impls_in_crate: trait_def::trait_impls_in_crate_provider,
         traits: trait_def::traits_provider,
-        vtable_allocation: vtable::vtable_allocation_provider,
+        materialize_vtable_allocation: vtable::materialize_vtable_allocation_provider,
         ..*providers
     };
 }

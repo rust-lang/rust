@@ -1318,7 +1318,7 @@ fn collect_alloc<'tcx>(tcx: TyCtxt<'tcx>, alloc_id: AllocId, output: &mut MonoIt
             }
         }
         GlobalAlloc::VTable(ty, dyn_ty) => {
-            let alloc_id = tcx.vtable_allocation((
+            let alloc_id = tcx.materialize_vtable_allocation((
                 ty,
                 dyn_ty
                     .principal()
