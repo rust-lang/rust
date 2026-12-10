@@ -70,7 +70,7 @@ mod tests;
 mod wrapping_range;
 
 #[cfg(feature = "nightly")]
-pub use callconv::AbiShape;
+pub use callconv::{AbiFloat, AbiPrimitive, AbiShape};
 pub use callconv::{Heterogeneous, HomogeneousAggregate, Reg, RegKind};
 pub use canon_abi::{ArmCall, CanonAbi, InterruptKind, X86Call};
 #[cfg(feature = "nightly")]

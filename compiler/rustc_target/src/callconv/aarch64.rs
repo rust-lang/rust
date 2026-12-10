@@ -1,6 +1,6 @@
 use std::iter;
 
-use rustc_abi::{AbiShape, CanonAbi, HasDataLayout, Primitive, Size, TyAbiInterface};
+use rustc_abi::{AbiPrimitive, AbiShape, CanonAbi, HasDataLayout, Size, TyAbiInterface};
 
 use crate::callconv::{
     ArgAbi, ArgExtension, ComputeCallConv, FnAbi, PassMode, Reg, RegKind, Uniform,
@@ -43,15 +43,15 @@ fn homogeneous_aggregate(
     valid_unit.then_some(Uniform::consecutive(unit, size))
 }
 
-fn cast_softfloat_scalar<Ty>(arg: &mut ArgAbi<'_, Ty>, primitive: Option<Primitive>) {
+fn cast_softfloat_scalar<Ty>(arg: &mut ArgAbi<'_, Ty>, primitive: Option<AbiPrimitive>) {
     // Do *not* use the float registers for passing arguments, as that would make LLVM pick the ABI
     // and its choice depends on whether `neon` instructions are enabled. Instead, we follow the
     // AAPCS "softfloat" ABI, which specifies that floats should be passed as equivalently-sized
     // integers. Nominally this only exists for "R" profile chips, but sometimes people don't want
     // to use hardfloats even if the hardware supports them, so we do this for all softfloat
     // targets.
-    if let Some(Primitive::Float(float)) = primitive {
-        arg.cast_to(Reg { kind: RegKind::Integer, size: float.size() });
+    if let Some(AbiPrimitive::Float(_, size, _)) = primitive {
+        arg.cast_to(Reg { kind: RegKind::Integer, size });
     }
 }
 
@@ -110,10 +110,10 @@ where
             // Darwin extends narrow integer arguments and returns to 32 bits.
             // See also: <https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-Arguments-to-Functions-Correctly>
             match primitive {
-                Some(Primitive::Int(int, is_signed)) if int.size().bits() < 32 => {
+                Some(AbiPrimitive::Int(is_signed, size, _)) if size.bits() < 32 => {
                     attrs.ext(ArgExtension { is_signed, with_assumption: true });
                 }
-                Some(Primitive::Bool) => {
+                Some(AbiPrimitive::Bool) => {
                     attrs.ext(ArgExtension { is_signed: false, with_assumption: true });
                 }
                 _ => {}

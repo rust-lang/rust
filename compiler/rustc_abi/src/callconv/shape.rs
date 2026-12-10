@@ -1,7 +1,9 @@
+use rustc_span::bug;
+
 use super::{Heterogeneous, HomogeneousAggregate, Reg, RegKind};
 use crate::{
-    Align, BackendLaneCount, FieldsShape, NumScalableVectors, Primitive, Size, TyAbiInterface,
-    TyAndLayout, Variants,
+    AddressSpace, Align, BackendLaneCount, FieldsShape, Float, Integer, NumScalableVectors,
+    Primitive, Size, TyAbiInterface, TyAndLayout, Variants,
 };
 
 /// The layout information used to classify function arguments and return values
@@ -13,26 +15,18 @@ pub enum AbiShape {
     Zst {
         align: Align,
     },
-    Scalar {
-        primitive: Primitive,
-        size: Size,
-        align: Align,
-    },
+    Scalar(AbiPrimitive),
     /// A complex number: a real then an imaginary part, both of type `element`.
     /// A separate variant because C ABIs give `_Complex` its own passing rules.
-    Complex {
-        element: Primitive,
-        size: Size,
-        align: Align,
-    },
+    Complex(AbiPrimitive),
     Vector {
-        element: Primitive,
+        element: AbiPrimitive,
         len: BackendLaneCount,
         size: Size,
         align: Align,
     },
     ScalableVector {
-        element: Primitive,
+        element: AbiPrimitive,
         min_len: BackendLaneCount,
         number_of_vectors: NumScalableVectors,
         min_size: Size,
@@ -54,7 +48,9 @@ pub enum AbiShape {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AbiFields {
     Primitive,
-    Record {
+    Struct {
+        // TODO: (Jamesbarford) - Store the fields in memory order. This does
+        // however change the ABI if we do so.
         fields: Box<[AbiField]>,
         /// Field indices in memory order, if it differs from declaration.
         memory_order: Option<Box<[usize]>>,
@@ -87,9 +83,64 @@ pub struct AbiVariant {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AbiFloat {
+    F16,
+    F16B,
+    F32,
+    F64,
+    X87F80,
+    F128,
+    PpcF128,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AbiPrimitive {
+    Bool,
+    Int(bool, Size, Align),
+    Float(AbiFloat, Size, Align),
+    Pointer(AddressSpace, Size, Align),
+}
+
+impl AbiPrimitive {
+    fn size(self) -> Size {
+        match self {
+            AbiPrimitive::Bool => Size::from_bytes(1),
+            AbiPrimitive::Int(_, size, _)
+            | AbiPrimitive::Float(_, size, _)
+            | AbiPrimitive::Pointer(_, size, _) => size,
+        }
+    }
+
+    // TODO: Remove this
+    fn to_primitive(self) -> Primitive {
+        match self {
+            AbiPrimitive::Bool => Primitive::Bool,
+            AbiPrimitive::Int(signed, size, _) => match size.bits() {
+                8 => Primitive::Int(Integer::I8, signed),
+                16 => Primitive::Int(Integer::I16, signed),
+                32 => Primitive::Int(Integer::I32, signed),
+                64 => Primitive::Int(Integer::I64, signed),
+                128 => Primitive::Int(Integer::I128, signed),
+                _ => bug!("Invalid integer bit size: {}", size.bits()),
+            },
+            AbiPrimitive::Float(abi_float, _, _) => match abi_float {
+                AbiFloat::F16 => Primitive::Float(Float::F16),
+                AbiFloat::F16B => Primitive::Float(Float::F16B),
+                AbiFloat::F32 => Primitive::Float(Float::F32),
+                AbiFloat::F64 => Primitive::Float(Float::F64),
+                AbiFloat::X87F80 => Primitive::Float(Float::X87F80),
+                AbiFloat::F128 => Primitive::Float(Float::F128),
+                AbiFloat::PpcF128 => Primitive::Float(Float::PpcF128),
+            },
+            AbiPrimitive::Pointer(address_space, _, _) => Primitive::Pointer(address_space),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AbiLeaf {
-    Scalar(Primitive),
-    Vector(Primitive),
+    Scalar(AbiPrimitive),
+    Vector(AbiPrimitive),
     ScalableVector,
 }
 
@@ -106,6 +157,7 @@ impl AbiShape {
         let align = layout.align;
         let transparent_field =
             if layout.is_transparent() { layout.non_1zst_field(cx) } else { None };
+
         if let Some((index, field)) = transparent_field
             && layout.fields.offset(index.as_usize()) == Size::ZERO
             && size == field.size
@@ -121,7 +173,7 @@ impl AbiShape {
                 .map(|index| {
                     let variant = layout.for_variant(cx, index);
                     let leaf = match variant.non_aggregate_shape(cx) {
-                        Some(Self::Scalar { primitive, .. }) => Some(AbiLeaf::Scalar(primitive)),
+                        Some(Self::Scalar(primitive)) => Some(AbiLeaf::Scalar(primitive)),
                         Some(Self::Vector { element, .. }) => Some(AbiLeaf::Vector(element)),
                         Some(Self::ScalableVector { .. }) => Some(AbiLeaf::ScalableVector),
                         _ => None,
@@ -137,6 +189,7 @@ impl AbiShape {
                 .collect(),
             Variants::Single { .. } | Variants::Empty => Box::default(),
         };
+
         Self::Aggregate {
             size,
             align,
@@ -155,12 +208,16 @@ impl AbiShape {
 
         match *self {
             Self::Zst { .. } => Ok(NoData),
-            Self::Scalar { primitive, size, .. } => {
-                Ok(Homogeneous(Reg { kind: RegKind::from_primitive(primitive), size }))
-            }
-            Self::Vector { element, size, .. } => {
-                Ok(Homogeneous(Reg { kind: RegKind::Vector { hint_vector_elem: element }, size }))
-            }
+            Self::Scalar(primitive) => Ok(Homogeneous(Reg {
+                kind: RegKind::from_primitive(primitive.to_primitive()),
+                size: primitive.size(),
+            })),
+            Self::Vector { element, size, .. } => Ok(Homogeneous(Reg {
+                // (Jamesbarford) TODO: Change `RegKind.Vector` to use an
+                // `AbiPrimitive`
+                kind: RegKind::Vector { hint_vector_elem: element.to_primitive() },
+                size,
+            })),
             Self::ScalableVector { .. } => {
                 unreachable!("homogeneous aggregates cannot contain scalable vectors");
             }
@@ -183,10 +240,10 @@ impl AbiShape {
     }
 
     /// Finds the scalar that occupies the whole shape, including through wrappers.
-    pub fn scalar_primitive(&self) -> Option<Primitive> {
+    pub fn scalar_primitive(&self) -> Option<AbiPrimitive> {
         match self {
-            Self::Scalar { primitive, .. } => Some(*primitive),
-            Self::Aggregate { size, fields: AbiFields::Record { fields, .. }, .. } => fields
+            Self::Scalar(primitive) => Some(*primitive),
+            Self::Aggregate { size, fields: AbiFields::Struct { fields, .. }, .. } => fields
                 .iter()
                 .find(|field| {
                     field.offset == Size::ZERO && field.shape.fixed_size() == Some(*size)
@@ -211,8 +268,8 @@ impl AbiShape {
 
     pub fn contains_float_scalar(&self) -> bool {
         match self {
-            Self::Scalar { primitive, .. } | Self::Complex { element: primitive, .. } => {
-                matches!(primitive, Primitive::Float(_))
+            Self::Scalar(primitive) | Self::Complex(primitive) => {
+                matches!(primitive, AbiPrimitive::Float(_, _, _))
             }
             Self::Aggregate { fields, variants, .. } => {
                 fields.contains_float_scalar()
@@ -228,10 +285,9 @@ impl AbiShape {
     pub fn fixed_size(&self) -> Option<Size> {
         match *self {
             Self::Zst { .. } => Some(Size::ZERO),
-            Self::Scalar { size, .. }
-            | Self::Complex { size, .. }
-            | Self::Vector { size, .. }
-            | Self::Aggregate { size, .. } => Some(size),
+            Self::Complex(primitive) | Self::Scalar(primitive) => Some(primitive.size()),
+
+            Self::Vector { size, .. } | Self::Aggregate { size, .. } => Some(size),
             Self::Opaque { size, .. } => size,
             // ScalableVectors are not handled by this code
             Self::ScalableVector { .. } => None,
@@ -247,7 +303,7 @@ impl AbiFields {
     fn contains_float_scalar(&self) -> bool {
         match self {
             Self::Primitive => false,
-            Self::Record { fields, .. } => {
+            Self::Struct { fields, .. } => {
                 fields.iter().any(|field| field.shape.contains_float_scalar())
             }
             Self::Union { members, .. } => members.iter().any(AbiShape::contains_float_scalar),
@@ -284,7 +340,8 @@ impl AbiFields {
                     .enumerate()
                     .any(|(i, index)| i != index)
                     .then(|| layout.fields.index_by_increasing_offset().collect());
-                Self::Record { fields, memory_order }
+
+                Self::Struct { fields, memory_order }
             }
         }
     }
@@ -296,7 +353,7 @@ impl AbiFields {
         let mut extent = start;
         match self {
             Self::Primitive => unreachable!("aggregates cannot have primitive fields"),
-            Self::Record { fields, .. } => {
+            Self::Struct { fields, .. } => {
                 for field in fields {
                     if field.shape.is_1zst() {
                         continue;
