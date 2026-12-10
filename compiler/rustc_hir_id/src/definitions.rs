@@ -17,7 +17,6 @@ pub use rustc_span::def_id::DefPathHash;
 use rustc_span::def_id::{
     CRATE_DEF_INDEX, CrateNum, DefIndex, LOCAL_CRATE, LocalDefId, LocalDefIdMap, StableCrateId,
 };
-use rustc_span::hygiene::{HygieneRemapper, LocalExpnIdRemapper, SyntaxContextRemapper};
 use rustc_span::{SpanEncoder, Symbol, kw, sym};
 use tracing::{debug, instrument};
 
@@ -279,13 +278,6 @@ pub enum DefPathData {
 }
 
 impl Definitions {
-    /// This function indicates that the def id allocations
-    /// may be non-deterministic after it was called.
-    pub fn commit_end_of_determinism(&mut self) {
-        SyntaxContextRemapper::with(|mut r| r.commit_end_of_determinism());
-        LocalExpnIdRemapper::with(|mut r| r.commit_end_of_determinism());
-    }
-
     #[inline(always)]
     pub fn def_key(&self, id: LocalDefId) -> DefKey {
         self.def_id_to_key[id]

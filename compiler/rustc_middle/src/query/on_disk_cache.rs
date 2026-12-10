@@ -15,8 +15,8 @@ use rustc_serialize::opaque::{FileEncodeResult, FileEncoder, IntEncodedWithFixed
 use rustc_serialize::{ContextOrd, Decodable, Decoder, Encodable, Encoder};
 use rustc_session::Session;
 use rustc_span::hygiene::{
-    ExpnId, HygieneDecodeContext, HygieneEncodeContext, HygieneEncoder, SyntaxContext,
-    SyntaxContextKey,
+    ExpnId, HygieneDecodeContext, HygieneEncodeContext, HygieneEncoder, RemappedExpnId,
+    RemappedSyntaxContext, SyntaxContext, SyntaxContextKey,
 };
 use rustc_span::{
     BlobDecoder, BytePos, ByteSymbol, CachingSourceMapView, ExpnData, ExpnHash, RelativeBytePos,
@@ -78,7 +78,7 @@ pub struct OnDiskCache {
     // to represent the fact that we are storing *encoded* ids. When we decode
     // a `SyntaxContext`, a new id will be allocated from the global `HygieneData`,
     // which will almost certainly be different than the serialized id.
-    syntax_contexts: FxHashMap<u32, AbsoluteBytePos>,
+    syntax_contexts: FxHashMap<RemappedSyntaxContext, AbsoluteBytePos>,
     // A map from the `DefPathHash` of an `ExpnId` to the position
     // of their associated `ExpnData`. Ideally, we would store a `DefId`,
     // but we need to decode this before we've constructed a `TyCtxt` (which
@@ -109,7 +109,7 @@ struct Footer {
     // without measurable overhead. This permits larger const allocations without ICEing.
     interpret_alloc_index: Vec<u64>,
     // See `OnDiskCache.syntax_contexts`
-    syntax_contexts: FxHashMap<u32, AbsoluteBytePos>,
+    syntax_contexts: FxHashMap<RemappedSyntaxContext, AbsoluteBytePos>,
     // See `OnDiskCache.expn_data`
     expn_data: UnhashMap<ExpnHash, AbsoluteBytePos>,
     foreign_expn_data: UnhashMap<ExpnHash, u32>,
@@ -291,14 +291,15 @@ impl OnDiskCache {
                 |encoder, ctxt, ctxt_data| {
                     let pos = AbsoluteBytePos::new(encoder.position());
                     encoder.encode_tagged(TAG_SYNTAX_CONTEXT, ctxt_data);
-                    syntax_contexts.insert(ctxt.as_u32(), pos);
+                    syntax_contexts.insert(ctxt, pos);
                 },
-                |encoder, expn_id, data, hash| {
-                    if expn_id.krate == LOCAL_CRATE {
+                |encoder, expn_id, data, hash| match expn_id {
+                    RemappedExpnId::Local(_) => {
                         let pos = AbsoluteBytePos::new(encoder.position());
                         encoder.encode_tagged(TAG_EXPN_DATA, data.expect("local expn"));
                         expn_data.insert(hash, pos);
-                    } else {
+                    }
+                    RemappedExpnId::Foreign(expn_id) => {
                         foreign_expn_data.insert(hash, expn_id.local_id.as_u32());
                     }
                 },
@@ -407,7 +408,7 @@ pub struct CacheDecoder<'a, 'tcx> {
     file_index_to_file: &'a Lock<FxHashMap<SourceFileIndex, Arc<SourceFile>>>,
     file_index_to_stable_id: &'a FxHashMap<SourceFileIndex, EncodedSourceFileId>,
     alloc_decoding_session: AllocDecodingSession<'a>,
-    syntax_contexts: &'a FxHashMap<u32, AbsoluteBytePos>,
+    syntax_contexts: &'a FxHashMap<RemappedSyntaxContext, AbsoluteBytePos>,
     expn_data: &'a UnhashMap<ExpnHash, AbsoluteBytePos>,
     foreign_expn_data: &'a UnhashMap<ExpnHash, u32>,
     hygiene_context: &'a HygieneDecodeContext,
@@ -560,7 +561,7 @@ impl<'a, 'tcx> SpanDecoder for CacheDecoder<'a, 'tcx> {
             |this, external_ctxt| {
                 // This closure is invoked if we haven't already decoded the data for the `SyntaxContext` we are deserializing.
                 // We look up the position of the associated `SyntaxData` and decode it.
-                let pos = syntax_contexts.get(&external_ctxt.as_u32()).unwrap();
+                let pos = syntax_contexts.get(&external_ctxt.as_u32().into()).unwrap();
                 this.with_position(pos.to_usize(), |decoder| {
                     let data: SyntaxContextKey = decode_tagged(decoder, TAG_SYNTAX_CONTEXT);
                     data
@@ -866,12 +867,12 @@ impl<'tcx> CacheEncoder<'tcx> {
 
 impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
     fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
-        self.hygiene_context.enqueue_syntax_context_for_encoding(syntax_context);
-        self.emit_u32(syntax_context.as_u32());
+        let remapped = self.hygiene_context.enqueue_syntax_context_for_encoding(syntax_context);
+        remapped.encode(self);
     }
 
     fn encode_expn_id(&mut self, expn_id: ExpnId) {
-        self.hygiene_context.schedule_expn_data_for_encoding(expn_id);
+        let _ = self.hygiene_context.schedule_expn_data_for_encoding(expn_id);
         expn_id.expn_hash().encode(self);
     }
 
