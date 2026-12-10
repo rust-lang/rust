@@ -1,4 +1,5 @@
 use rustc_abi::{FieldIdx, VariantIdx};
+use rustc_attr_ir::InlineAttr;
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::traits::{Obligation, ObligationCause};
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv};
@@ -113,6 +114,24 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
         self.write_discriminant(variant_idx, &place)?;
         interp_ok(())
+    }
+
+    // Copy of FnCtxt::sig_for_fn_def_coercion without safety checks
+    pub(crate) fn fn_def_to_fn_ptr_coercible(&self, fndef: Ty<'tcx>) -> bool {
+        let tcx = self.tcx();
+
+        let ty::FnDef(def_id, _) = fndef.kind() else {
+            unreachable!("`fn_def_to_fn_ptr_coercible` called with non-fndef {:?}", fndef);
+        };
+
+        // Intrinsics are not coercible to function pointers
+        if tcx.intrinsic(def_id).is_some() {
+            return false;
+        }
+
+        // functions with #[rustc_force_inline] are not codegened and cannot have an FnPtr
+        let fn_attrs = tcx.codegen_fn_attrs(def_id);
+        !matches!(fn_attrs.inline, InlineAttr::Force { .. })
     }
 
     pub(crate) fn get_vis_impl_item(
