@@ -356,8 +356,8 @@ pub unsafe trait FnPtr: FnAddr {
     /// # Safety
     ///
     /// The function pointer must have been obtained
-    /// from an [`FnAddr::as_ptr`] call from a function
-    /// pointer type that is ABI compatible.
+    /// from an [`FnAddr::as_ptr`] or [`crate::any::TypeId::fn_def_to_code`]
+    /// call from a function pointer type that is ABI compatible.
     #[unstable(feature = "fn_static", issue = "148768")]
     #[lang = "fn_ptr_from_ptr"]
     unsafe fn from_ptr(ptr: NonNull<Code>) -> Self;
