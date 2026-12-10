@@ -81,13 +81,13 @@ use std::io::{self, Read};
 use std::ops::{Add, Range, Sub};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::{cmp, fmt, iter};
 
 pub use macros::{bug, span_bug};
 use md5::{Digest, Md5};
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
-use rustc_data_structures::sync::{FreezeLock, FreezeWriteGuard, Lock};
+use rustc_data_structures::sync::{FreezeLock, FreezeWriteGuard, Lock, RwLock};
 use rustc_data_structures::unord::UnordMap;
 use rustc_hashes::{Hash64, Hash128};
 use rustc_unicode::unicode_width;
