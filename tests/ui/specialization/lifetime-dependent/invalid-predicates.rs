@@ -39,4 +39,9 @@ impl Wrapper<u8> {
     //~^ ERROR `#[rustc_may_spec]` is only supported on free functions
 }
 
+unsafe extern "C" {
+    fn foreign() where #[rustc_may_spec] u8: Copy;
+    //~^ ERROR `#[rustc_may_spec]` is only supported on free functions
+}
+
 fn main() {}

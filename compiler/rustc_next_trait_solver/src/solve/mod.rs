@@ -25,7 +25,10 @@ use rustc_type_ir::inherent::*;
 use rustc_type_ir::lang_items::SolverTraitLangItem;
 pub use rustc_type_ir::solve::*;
 use rustc_type_ir::transmute::Condition;
-use rustc_type_ir::{self as ty, Const, Interner, Region, TraitClause, TypeVisitableExt, Upcast};
+use rustc_type_ir::{
+    self as ty, CallerBoundsIterator, Const, Interner, Region, TraitClause, TypeVisitableExt,
+    Upcast,
+};
 use thin_vec::{ThinVec, thin_vec};
 use tracing::instrument;
 
@@ -33,7 +36,7 @@ pub use self::eval_ctxt::{
     EvalCtxt, SolverDelegateEvalExt, evaluate_root_goal_for_proof_tree_raw_provider, fast_path,
 };
 use crate::delegate::SolverDelegate;
-use crate::solve::assembly::Candidate;
+use crate::solve::assembly::{Candidate, GoalKind};
 
 /// How many fixpoint iterations we should attempt inside of the solver before bailing
 /// with overflow.
@@ -202,6 +205,150 @@ where
             }
             None => self.evaluate_added_goals_and_make_canonical_response(Certainty::AMBIGUOUS),
         }
+    }
+
+    #[tracing::instrument(skip(self), ret)]
+    fn compute_may_spec_goal(
+        &mut self,
+        param_env: I::ParamEnv,
+        trait_ref: ty::TraitRef<I>,
+    ) -> QueryResultOrRerunNonErased<I> {
+        if self.typing_mode().is_coherence() {
+            // FIXME: Do we need to special-case coherence here? `nested-may-spec-witness.rs`
+            // also passes with ordinary `MaySpec` evaluation.
+            return self.evaluate_added_goals_and_make_canonical_response(Certainty::AMBIGUOUS);
+        }
+        let cx = self.cx();
+        let goal = Goal::new(cx, param_env, trait_ref);
+
+        // First, is the inner TraitRef known to hold?
+        let holds = self
+            .probe(|result: &QueryResult<I>| inspect::ProbeKind::TraitCandidate {
+                source: CandidateSource::BuiltinImpl(BuiltinImplSource::Misc),
+                result: *result,
+            })
+            .enter(|ecx| ecx.compute_trait_goal(goal).map(|(response, _)| response))
+            .map_err_to_rerun()?;
+
+        tracing::debug!(?holds);
+
+        let mut ambiguity = match holds {
+            // If we know the goal holds without region constraints, then it is decided
+            Ok(
+                response @ ty::Canonical {
+                    value: Response { certainty: Certainty::Yes, .. }, ..
+                },
+            ) if has_no_inference_or_external_constraints(response) => {
+                return Ok(response);
+            }
+            Err(NoSolution) => match self.may_hold_for_some_instantiation(goal.with(cx, trait_ref))
+            {
+                // Similarly, if we know the goal *will never* hold for any
+                // instantiation, then it is also decided.
+                Err(NoSolution) => {
+                    return self.evaluate_added_goals_and_make_canonical_response(Certainty::Yes);
+                }
+                // Otherwise, we have no information to use yet
+                Ok(Certainty::Yes) => None,
+                Ok(Certainty::Maybe(info)) => Some(info),
+            },
+
+            // If this goal is known to hold *with* constraints or may hold for
+            // *some* instantiation, then we should use other information to
+            // check if it is decidable.
+            Ok(ty::Canonical { value: Response { certainty: Certainty::Yes, .. }, .. }) => None,
+
+            // If the goal is ambiguous, then further information could help us
+            // know if this is decidable.
+            Ok(ty::Canonical {
+                value: Response { certainty: Certainty::Maybe(info), .. }, ..
+            }) => Some(info),
+        };
+
+        // If the TraitRef was not outright decidable, then let's see if a
+        // `MaySpec` bound in the environment can help us decide.
+        // Importantly, we can't add these bounds to the environment, because
+        // they can't be used to provide arbitrary knowledge about nested goals.
+        let mut candidates = vec![];
+        for clause in param_env.caller_bounds().non_trait_clauses().iter() {
+            let bound = clause.kind();
+            if let ty::ClauseKind::MaySpec(decision) = bound.skip_binder()
+                && decision.def_id == trait_ref.def_id
+                && let Ok(candidate) = TraitClause::probe_and_consider_param_env_candidate(
+                    self,
+                    goal,
+                    bound.rebind(ty::ClauseKind::Trait(decision.upcast(cx))),
+                )?
+            {
+                // If this bound worked with no constraints, then the TraitRef
+                // is decidable.
+                let response = candidate.result;
+                if response.value.certainty == Certainty::Yes
+                    && has_no_inference_or_external_constraints(response)
+                {
+                    return Ok(response);
+                }
+                // Otherwise, we need to merge any candidates (possibly with
+                // constraints) from the param_env.
+                candidates.push(candidate);
+            }
+        }
+        tracing::debug!(?candidates);
+
+        // If we still have type or const inference variables, we shouldn't claim
+        // that we can't decide.
+        let has_non_region_infer = trait_ref.has_non_region_infer();
+
+        // At this point, we may have some candidates from the param_env; if any
+        // of them are certain with only region constraints, then we want to try
+        // to merge them into a single response. If any are ambiguous and we
+        // later didn't even have that, then we can upgrade "NoSolution" to
+        // "Maybe" with the ambiguity info.
+
+        // FIXME: At this point, it would be nice to see if we can find the
+        // "weakest" response between all possible solutions and share that.
+        // However, we don't have the code to do that. (`try_merge_candidates`
+        // only checks if all candidates are equal - which doesn't *really* help
+        // because we also still have the non-param_env result - or if there is
+        // any candidate with no region constraints that is otherwise equal to
+        // the rest - which we would have already returned).
+
+        candidates.retain(|candidate| match candidate.result.value.certainty {
+            Certainty::Yes => has_only_region_constraints(candidate.result),
+            Certainty::Maybe(info) => {
+                ambiguity = Some(ambiguity.map_or(info, |prev| prev.or(info)));
+                false
+            }
+        });
+        if let Some(response) = self.try_merge_candidates(&candidates) {
+            return Ok(response);
+        }
+
+        // We haven't yet been able to merge all the possible answers into a
+        // single best response. We're not in a great position right now. No
+        // matter what we do here, we are going to end up not accepting some
+        // things that we might want to.
+
+        // We had *some* response from normal solving. We use this now under the
+        // following conditions:
+        // - there are no type or const inference variables in the trait_ref
+        //   - otherwise, we may get more information later by inferring more,
+        //     which may allow us to decide *without* region constraints
+        // - the response from normal solving is certain and has only region constraints
+        if !has_non_region_infer
+            && let Ok(response) = holds
+            && response.value.certainty == Certainty::Yes
+            && has_only_region_constraints(response)
+        {
+            return Ok(response);
+        }
+
+        // If there's no way to decide this goal, then we should return no solution.
+        if candidates.is_empty() && ambiguity.is_none() && !has_non_region_infer {
+            return Err(NoSolution.into());
+        }
+        // Otherwise, we have some ambiguity, so we should return that.
+        Ok(self.make_ambiguous_response_no_constraints(ambiguity.unwrap_or(MaybeInfo::AMBIGUOUS)))
     }
 
     fn compute_unstable_feature_goal(

@@ -1,5 +1,5 @@
 error: the constant `N` is not of type `bool`
-  --> $DIR/collect-clause.rs:30:23
+  --> $DIR/collect-clause.rs:31:23
    |
 LL | fn wrong_const<T, const N: usize>()
    |                   -------------- `N` defined here
@@ -8,19 +8,19 @@ LL |     #[rustc_may_spec] T: WithConst<N>,
    |                       ^^^^^^^^^^^^^^^ expected `bool`, found `usize`
    |
 note: required by a const generic parameter in `WithConst`
-  --> $DIR/collect-clause.rs:26:17
+  --> $DIR/collect-clause.rs:27:17
    |
 LL | trait WithConst<const B: bool> {}
    |                 ^^^^^^^^^^^^^ required by this const generic parameter in `WithConst`
 
 error: binders are not allowed in lifetime-dependent specialization bounds
-  --> $DIR/collect-clause.rs:40:23
+  --> $DIR/collect-clause.rs:41:23
    |
 LL |     #[rustc_may_spec] T::get(..): Copy,
    |                       ^^^^^^^^^^
 
 error[E0599]: no method named `keep` found for type parameter `T` in the current scope
-  --> $DIR/collect-clause.rs:20:7
+  --> $DIR/collect-clause.rs:21:7
    |
 LL | fn example<'a, T, U: Clone>(x: T, y: U)
    |                - method `keep` not found for this type parameter
@@ -35,7 +35,7 @@ LL | fn example<'a, T: Keep</* 'a, U */>, U: Clone>(x: T, y: U)
    |                 +++++++++++++++++++
 
 error[E0599]: no method named `inherited` found for type parameter `T` in the current scope
-  --> $DIR/collect-clause.rs:22:7
+  --> $DIR/collect-clause.rs:23:7
    |
 LL | fn example<'a, T, U: Clone>(x: T, y: U)
    |                - method `inherited` not found for this type parameter
@@ -50,7 +50,7 @@ LL | fn example<'a, T: Super, U: Clone>(x: T, y: U)
    |                 +++++++
 
 error: rustc_dump_clauses
-  --> $DIR/collect-clause.rs:14:1
+  --> $DIR/collect-clause.rs:15:1
    |
 LL | / fn example<'a, T, U: Clone>(x: T, y: U)
 LL | |

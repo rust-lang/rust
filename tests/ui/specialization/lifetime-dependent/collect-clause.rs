@@ -1,5 +1,6 @@
 //@ compile-flags: -Znext-solver=globally
-#![feature(lifetime_dependent_specialization, return_type_notation, rustc_attrs, where_clause_attrs)]
+#![feature(lifetime_dependent_specialization, where_clause_attrs)]
+#![feature(return_type_notation, rustc_attrs)]
 #![allow(incomplete_features, internal_features)]
 
 trait Super {

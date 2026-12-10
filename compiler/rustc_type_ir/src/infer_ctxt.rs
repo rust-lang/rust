@@ -98,6 +98,10 @@ pub enum TypingMode<I: Interner, S: TypingModeErasedStatus = MayBeErased> {
     ///
     /// We also have to be careful when generalizing aliases inside of higher-ranked
     /// types to not unnecessarily constrain any inference variables.
+    ///
+    /// FIXME: with the addition of `ConsiderNewUpstreamImpls` (for use in
+    /// lifetime-dependent specialization), it may be that `Coherence` is not
+    /// entirely the right name for this mode anymore.
     Coherence(ConsiderNewUpstreamImpls),
     /// Typeck is the typing mode mainly used in `rustc_hir_typeck` and related crate.
     /// It includes type inference, checking that items are well-formed, and

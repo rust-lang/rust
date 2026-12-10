@@ -70,5 +70,11 @@ error: `#[rustc_may_spec]` is only supported on free functions
 LL |     fn method<T>() where #[rustc_may_spec] T: Copy {}
    |                                            ^^^^^^^
 
-error: aborting due to 12 previous errors
+error: `#[rustc_may_spec]` is only supported on free functions
+  --> $DIR/invalid-predicates.rs:43:42
+   |
+LL |     fn foreign() where #[rustc_may_spec] u8: Copy;
+   |                                          ^^^^^^^^
+
+error: aborting due to 13 previous errors
 

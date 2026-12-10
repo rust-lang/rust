@@ -259,6 +259,60 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         (variables, mk_canonical_input(var_kinds, goal, predefined_opaques_in_body))
     }
 
+    /// Canonicalizes a query input such that all placeholder args are replaced
+    /// with existential variables. `'static` regions are kept as-is.
+    pub(crate) fn canonicalize_goal_existentially(
+        delegate: &D,
+        goal: Goal<I, I::Predicate>,
+    ) -> I::CanonicalInput {
+        let predefined_opaques_in_body = delegate.cx().mk_predefined_opaques_in_body(&[]);
+
+        let mk_canonical_input = |var_kinds, goal, predefined_opaques_in_body| {
+            let value = QueryInput { goal, predefined_opaques_in_body };
+            debug_assert!(!value.has_infer(), "unexpected infer in {value:?}");
+            debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
+            delegate.cx().mk_canonical_input(ty::CanonicalQueryInput {
+                canonical: Canonical { max_universe: ty::UniverseIndex::ROOT, var_kinds, value },
+                typing_mode: TypingModeEqWrapper(ty::TypingMode::Coherence(
+                    ty::ConsiderNewUpstreamImpls::No,
+                )),
+            })
+        };
+
+        // Keep literal `'static` in the predicate just as we do in the caller bounds.
+        let mut canonicalizer =
+            Canonicalizer::new(delegate, CanonicalizeMode::Input(CanonicalizeInputKind::ParamEnv));
+
+        let goal = goal.fold_with(&mut canonicalizer);
+        for (index, kind) in canonicalizer.state.var_kinds.iter_mut().enumerate() {
+            let ui = kind.universe();
+            *kind = match *kind {
+                CanonicalVarKind::PlaceholderTy(_) => {
+                    CanonicalVarKind::Ty { ui, sub_root: index.into() }
+                }
+                CanonicalVarKind::PlaceholderRegion(_) => CanonicalVarKind::Region(ui),
+                CanonicalVarKind::PlaceholderConst(_) => CanonicalVarKind::Const(ui),
+                kind => kind,
+            };
+        }
+
+        debug_assert!(
+            canonicalizer
+                .state
+                .var_kinds
+                .iter()
+                .all(|var| var.universe() == ty::UniverseIndex::ROOT),
+            "expected all vars to be canonicalized in root universe: {:#?}",
+            canonicalizer.state.var_kinds,
+        );
+        let var_kinds =
+            canonicalizer.delegate.cx().mk_canonical_var_kinds(&canonicalizer.state.var_kinds);
+
+        canonicalizer.delegate.release_canonicalizer_state(canonicalizer.state);
+
+        mk_canonical_input(var_kinds, goal, predefined_opaques_in_body)
+    }
+
     fn get_or_insert_bound_var(
         &mut self,
         arg: impl Into<I::GenericArg>,

@@ -1060,8 +1060,8 @@ where
                 ty::PredicateKind::Clause(ty::ClauseKind::ConstArgHasType(ct, ty)) => {
                     ecx.compute_const_arg_has_type_goal(Goal { param_env, predicate: (ct, ty) })?
                 }
-                ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(_)) => {
-                    unimplemented!("deciding a lifetime-dependent specialization bound")
+                ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(trait_ref)) => {
+                    ecx.compute_may_spec_goal(param_env, trait_ref)?
                 }
                 ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(symbol)) => {
                     ecx.compute_unstable_feature_goal(param_env, symbol)?
@@ -1531,6 +1531,21 @@ where
         term: I::Term,
     ) -> Option<Vec<Goal<I, I::Predicate>>> {
         self.delegate.well_formed_goals(param_env, term)
+    }
+
+    /// Is there *any* instantiation of the inference variables in `goal` that
+    /// would make it hold?
+    #[tracing::instrument(skip(self), ret)]
+    pub(super) fn may_hold_for_some_instantiation(
+        &mut self,
+        goal: Goal<I, I::Predicate>,
+    ) -> Result<Certainty, NoSolution> {
+        let goal = self.delegate.deeply_resolve_via_unification_table(goal);
+        let goal = ty::set_aliases_to_non_rigid(self.cx(), goal).skip_normalization();
+        let input = Canonicalizer::canonicalize_goal_existentially(self.delegate, goal);
+        let (result, _) = self.evaluate_in_search_graph(input, PathKind::ForcedAmbiguity);
+        tracing::debug!(?input, ?result);
+        result.map(|response| response.value.certainty)
     }
 
     pub(super) fn trait_ref_is_knowable(
