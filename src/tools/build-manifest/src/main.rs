@@ -3,6 +3,7 @@
 mod checksum;
 mod manifest;
 mod versions;
+mod xz_stream;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
