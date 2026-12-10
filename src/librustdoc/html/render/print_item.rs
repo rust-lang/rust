@@ -528,7 +528,11 @@ fn print_extra_info_tags(
         let stability = import_def_id
             .map_or_else(|| item.stability(tcx), |import_did| tcx.lookup_stability(import_did));
         if crate::clean::utils::stability_is_unstable(stability) {
-            write!(f, "{}", tag_html("unstable", "", "Experimental"))?;
+            if stability.is_some_and(|s| s.is_internal()) {
+                write!(f, "{}", tag_html("internal", "", "Internal"))?;
+            } else {
+                write!(f, "{}", tag_html("unstable", "", "Experimental"))?;
+            }
         }
 
         debug!(name = ?item.name, cfg = ?item.cfg, parent_cfg = ?parent.cfg, "Portability");

@@ -398,6 +398,7 @@ pub(crate) fn parse_unstability(
     let mut issue_num = None;
     let mut implied_by = None;
     let mut old_name = None;
+    let mut internal = false;
 
     let list = cx.expect_list(args, cx.attr_span)?;
 
@@ -443,10 +444,25 @@ pub(crate) fn parse_unstability(
             Some(sym::old_name) => {
                 insert_value_into_option_or_error(cx, param, &mut old_name, word.unwrap())?
             }
+            Some(sym::internal) => {
+                if internal {
+                    cx.adcx().duplicate_key(param.span(), sym::internal);
+                    return None;
+                }
+                cx.expect_no_args(param.args())?;
+                internal = true;
+            }
             _ => {
                 cx.adcx().expected_specific_argument(
                     param.span(),
-                    &[sym::feature, sym::reason, sym::issue, sym::implied_by, sym::old_name],
+                    &[
+                        sym::feature,
+                        sym::reason,
+                        sym::issue,
+                        sym::implied_by,
+                        sym::old_name,
+                        sym::internal,
+                    ],
                 );
                 return None;
             }
@@ -478,6 +494,7 @@ pub(crate) fn parse_unstability(
                 issue: issue_num,
                 implied_by,
                 old_name,
+                internal,
             };
             Some((feature, level))
         }
