@@ -792,9 +792,9 @@ fn codegen_stmt<'tcx>(fx: &mut FunctionCx<'_, '_, 'tcx>, cur_block: Block, stmt:
                         let res = clif_int_or_float_cast(
                             fx,
                             from,
-                            type_sign(from_ty),
+                            type_signedness(from_ty),
                             to_clif_ty,
-                            type_sign(to_ty),
+                            type_signedness(to_ty),
                         );
                         lval.write_cvalue(fx, CValue::by_val(res, dest_layout));
                     }

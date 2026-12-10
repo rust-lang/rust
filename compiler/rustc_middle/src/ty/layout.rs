@@ -1,10 +1,9 @@
 use std::{cmp, fmt};
 
-use rustc_abi as abi;
 use rustc_abi::{
-    AddressSpace, Align, ExternAbi, FieldIdx, FieldsShape, HasDataLayout, LayoutData, PointeeInfo,
-    PointerKind, Primitive, ReprFlags, ReprOptions, Scalar, Size, TagEncoding, TargetDataLayout,
-    TyAbiInterface, VariantIdx, Variants,
+    self as abi, AddressSpace, Align, ExternAbi, FieldIdx, FieldsShape, HasDataLayout, LayoutData,
+    PointeeInfo, PointerKind, Primitive, ReprFlags, ReprOptions, Scalar, Signedness, Size,
+    TagEncoding, TargetDataLayout, TyAbiInterface, VariantIdx, Variants,
 };
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::{Diag, DiagArgValue, DiagCtxtHandle, Diagnostic, IntoDiagArg, Level};
@@ -28,19 +27,19 @@ use crate::ty::{self, CoroutineArgsExt, Ty, TyCtxt, TypeVisitableExt, Unnormaliz
 #[extension(pub trait IntegerExt)]
 impl abi::Integer {
     #[inline]
-    fn to_ty<'tcx>(&self, tcx: TyCtxt<'tcx>, signed: bool) -> Ty<'tcx> {
+    fn to_ty<'tcx>(&self, tcx: TyCtxt<'tcx>, signedness: Signedness) -> Ty<'tcx> {
         use abi::Integer::{I8, I16, I32, I64, I128};
-        match (*self, signed) {
-            (I8, false) => tcx.types.u8,
-            (I16, false) => tcx.types.u16,
-            (I32, false) => tcx.types.u32,
-            (I64, false) => tcx.types.u64,
-            (I128, false) => tcx.types.u128,
-            (I8, true) => tcx.types.i8,
-            (I16, true) => tcx.types.i16,
-            (I32, true) => tcx.types.i32,
-            (I64, true) => tcx.types.i64,
-            (I128, true) => tcx.types.i128,
+        match (*self, signedness) {
+            (I8, Signedness::Unsigned) => tcx.types.u8,
+            (I16, Signedness::Unsigned) => tcx.types.u16,
+            (I32, Signedness::Unsigned) => tcx.types.u32,
+            (I64, Signedness::Unsigned) => tcx.types.u64,
+            (I128, Signedness::Unsigned) => tcx.types.u128,
+            (I8, Signedness::Signed) => tcx.types.i8,
+            (I16, Signedness::Signed) => tcx.types.i16,
+            (I32, Signedness::Signed) => tcx.types.i32,
+            (I64, Signedness::Signed) => tcx.types.i64,
+            (I128, Signedness::Signed) => tcx.types.i128,
         }
     }
 
@@ -82,7 +81,7 @@ impl abi::Integer {
         repr: &ReprOptions,
         min_negative: i128,
         max_positive: u128,
-    ) -> (abi::Integer, bool) {
+    ) -> (abi::Integer, Signedness) {
         assert!(
             min_negative >= 0 || max_positive <= i128::MAX.cast_unsigned(),
             "No type can represent the full range of {min_negative}..={max_positive}",
@@ -101,7 +100,10 @@ impl abi::Integer {
 
         if let Some(ity) = repr.int {
             let discr = abi::Integer::from_attr(&tcx, ity);
-            let fit = if ity.is_signed() { signed_fit } else { unsigned_fit };
+            let fit = match ity.signedness() {
+                Signedness::Signed => signed_fit,
+                Signedness::Unsigned => unsigned_fit,
+            };
             if discr < fit {
                 bug!(
                     "Integer::discr_range_of_repr: `#[repr]` hint too small for \
@@ -109,7 +111,7 @@ impl abi::Integer {
                     ty
                 )
             }
-            return (discr, ity.is_signed());
+            return (discr, ity.signedness());
         }
 
         let at_least = if repr.c() {
@@ -124,9 +126,9 @@ impl abi::Integer {
         // Pick the smallest fit. Prefer unsigned; that matches clang in cases where this makes a
         // difference (https://godbolt.org/z/h4xEasW1d) so it is crucial for repr(C).
         if unsigned_fit <= signed_fit {
-            (cmp::max(unsigned_fit, at_least), false)
+            (cmp::max(unsigned_fit, at_least), Signedness::Unsigned)
         } else {
-            (cmp::max(signed_fit, at_least), true)
+            (cmp::max(signed_fit, at_least), Signedness::Signed)
         }
     }
 }
@@ -176,7 +178,7 @@ impl Primitive {
     fn to_ty<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Ty<'tcx> {
         match *self {
             Primitive::Bool => tcx.types.u8,
-            Primitive::Int(i, signed) => i.to_ty(tcx, signed),
+            Primitive::Int(i, signedness) => i.to_ty(tcx, signedness),
             Primitive::Float(f) => f.to_ty(tcx),
             // FIXME(erikdesjardins): handle non-default addrspace ptr sizes
             Primitive::Pointer(_) => Ty::new_mut_ptr(tcx, tcx.types.unit),
@@ -189,11 +191,10 @@ impl Primitive {
     fn to_int_ty<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Ty<'tcx> {
         match *self {
             Primitive::Bool => tcx.types.u8,
-            Primitive::Int(i, signed) => i.to_ty(tcx, signed),
+            Primitive::Int(i, signedness) => i.to_ty(tcx, signedness),
             // FIXME(erikdesjardins): handle non-default addrspace ptr sizes
             Primitive::Pointer(_) => {
-                let signed = false;
-                tcx.data_layout().ptr_sized_integer().to_ty(tcx, signed)
+                tcx.data_layout().ptr_sized_integer().to_ty(tcx, Signedness::Unsigned)
             }
             Primitive::Float(_) => bug!("floats do not have an int type"),
         }

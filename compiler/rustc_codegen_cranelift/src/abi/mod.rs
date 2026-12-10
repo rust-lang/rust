@@ -957,27 +957,24 @@ pub(crate) fn codegen_call_with_unwind_action(
     }
 }
 
-pub(crate) fn lib_call_arg_param(tcx: TyCtxt<'_>, ty: Type, is_signed: bool) -> AbiParam {
+pub(crate) fn lib_call_arg_param(tcx: TyCtxt<'_>, ty: Type, signedness: Signedness) -> AbiParam {
     let param = AbiParam::new(ty);
     if ty.is_int() && u64::from(ty.bits()) < tcx.data_layout.pointer_size().bits() {
         match (&tcx.sess.target.arch, tcx.sess.target.is_like_darwin) {
-            (Arch::X86_64, _) | (Arch::AArch64, true) => match (ty, is_signed) {
-                (types::I8 | types::I16, true) => param.sext(),
-                (types::I8 | types::I16, false) => param.uext(),
+            (Arch::X86_64, _) | (Arch::AArch64, true) => match (ty, signedness) {
+                (types::I8 | types::I16, Signedness::Signed) => param.sext(),
+                (types::I8 | types::I16, Signedness::Unsigned) => param.uext(),
                 _ => param,
             },
             (Arch::AArch64, _) => param,
-            (Arch::RiscV64, _) => match (ty, is_signed) {
-                (types::I32, _) | (_, true) => param.sext(),
+            (Arch::RiscV64, _) => match (ty, signedness) {
+                (types::I32, _) | (_, Signedness::Signed) => param.sext(),
                 _ => param.uext(),
             },
-            (Arch::S390x, _) => {
-                if is_signed {
-                    param.sext()
-                } else {
-                    param.uext()
-                }
-            }
+            (Arch::S390x, _) => match signedness {
+                Signedness::Signed => param.sext(),
+                Signedness::Unsigned => param.uext(),
+            },
             (arch, _) => unimplemented!("{arch:?}"),
         }
     } else {

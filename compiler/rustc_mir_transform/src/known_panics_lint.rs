@@ -361,7 +361,7 @@ impl<'mir, 'tcx> ConstPropagator<'mir, 'tcx> {
                     // Invent a dummy value, the diagnostic ignores it anyway
                     ConstInt::new(
                         ScalarInt::try_from_uint(1_u8, left_size).unwrap(),
-                        left_ty.is_signed(),
+                        left_ty.signedness(),
                         left_ty.is_ptr_sized_integral(),
                     ),
                     r.to_const_int(),
