@@ -70,6 +70,18 @@ impl LanguageItems {
     pub fn trim_missing(&mut self) {
         self.missing.retain(|&item| self.items[item as usize].is_none());
     }
+
+    // If `def_id` matches any of the lang items in `pairs`, returns the corresponding value.
+    // Otherwise returns `None`.
+    #[inline]
+    pub fn try_map_lang_item<T: Copy>(&self, def_id: DefId, pairs: &[(LangItem, T)]) -> Option<T> {
+        for &(lang_item, value) in pairs {
+            if self.get(lang_item) == Some(def_id) {
+                return Some(value);
+            }
+        }
+        None
+    }
 }
 
 // The actual lang items defined come at the end of this file in one handy table.
