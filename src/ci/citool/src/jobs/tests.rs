@@ -1,9 +1,6 @@
 use std::collections::BTreeMap;
-use std::path::Path;
 
-use super::Job;
 use crate::jobs::{JobDatabase, load_job_db};
-use crate::{DOCKER_DIRECTORY, JOBS_YML_PATH, utils};
 
 #[test]
 fn lookup_job_pattern() {
