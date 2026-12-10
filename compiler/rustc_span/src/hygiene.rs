@@ -554,12 +554,14 @@ impl HygieneData {
 
     #[inline]
     fn with<R>(f: impl FnOnce(&HygieneData) -> R) -> R {
-        with_session_globals(|session_globals| f(&session_globals.hygiene_data.read()))
+        with_session_globals(|session_globals| f(&session_globals.hygiene_data.read().unwrap()))
     }
 
     #[inline]
     fn with_mut<R>(f: impl FnOnce(&mut HygieneData) -> R) -> R {
-        with_session_globals(|session_globals| f(&mut session_globals.hygiene_data.write()))
+        with_session_globals(|session_globals| {
+            f(&mut session_globals.hygiene_data.write().unwrap())
+        })
     }
 
     #[inline]
