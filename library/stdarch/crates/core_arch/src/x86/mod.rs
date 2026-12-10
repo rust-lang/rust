@@ -1,6 +1,8 @@
 //! `x86` and `x86_64` intrinsics.
 
+use crate::cmp::Ordering;
 use crate::mem::transmute;
+use crate::num::FpCategory;
 
 #[macro_use]
 mod macros;
@@ -118,6 +120,11 @@ impl x87_f80 {
     pub const NEG_INFINITY: Self =
         Self::from_le_bytes([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xff, 0xff]);
 
+    /// Smallest positive normal `x87_f80` value.
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    pub const MIN_POSITIVE: Self =
+        Self::from_le_bytes([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x01, 0x00]);
+
     /// Returns the memory representation of this floating point number as a byte array in
     /// native byte order.
     ///
@@ -234,6 +241,131 @@ impl x87_f80 {
             bytes.reverse();
         }
         Self::from_ne_bytes(bytes)
+    }
+
+    /// The sign bit, raw exponent, and the significand. Unlike the other IEEE 754 binary
+    /// formats, an `x87_f80` stores the integer bit of the significand explicitly.
+    #[inline]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    const fn components(self) -> (bool, u16, u64) {
+        let [a, b, c, d, e, f, g, h, i, j] = self.to_le_bytes();
+        let sign_and_exponent = u16::from_le_bytes([i, j]);
+        let sign_mask = 0b1000_0000_0000_0000;
+        (
+            sign_and_exponent & sign_mask != 0,
+            sign_and_exponent & !sign_mask,
+            u64::from_le_bytes([a, b, c, d, e, f, g, h]),
+        )
+    }
+
+    /// Returns the floating point category of the number. If only one property is going to be
+    /// tested, it is generally faster to use the specific predicate instead.
+    #[must_use]
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn classify(self) -> FpCategory {
+        // Based on the Intel Software Developer’s Manual.
+        //
+        // - Table 4-3. Floating-Point Number and NaN Encodings
+        // - Table 8-3. Unsupported Double Extended Precision Floating-Point Encodings
+        //   and Pseudo-Denormals
+        let (_sign_bit, exponent, significand) = self.components();
+
+        let integer_bit_mask = 1 << 63;
+        let integer_bit = significand & integer_bit_mask != 0;
+        let fraction = significand & !integer_bit_mask;
+
+        match exponent {
+            0b0111_1111_1111_1111 => {
+                // The all-ones exponent value encodes infinity and NaN.
+                if integer_bit && fraction == 0 {
+                    FpCategory::Infinite
+                } else {
+                    FpCategory::Nan
+                }
+            }
+            0 => {
+                if significand == 0 {
+                    FpCategory::Zero
+                } else if integer_bit {
+                    // We categorize pseudo-denormals as normal.
+                    FpCategory::Normal
+                } else {
+                    FpCategory::Subnormal
+                }
+            }
+            _ => {
+                if integer_bit {
+                    FpCategory::Normal
+                } else {
+                    FpCategory::Nan
+                }
+            }
+        }
+    }
+
+    /// Returns `true` if this value is NaN.
+    ///
+    /// ```
+    #[doc = x87_f80_doctest_prelude!()]
+    ///
+    /// let nan = x87_f80::NAN;
+    /// let f = x87_f80::default();
+    ///
+    /// assert!(nan.is_nan());
+    /// assert!(!f.is_nan());
+    /// ```
+    #[must_use]
+    #[unstable(feature = "x87_f80", issue = "163982")]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    #[inline]
+    pub const fn is_nan(self) -> bool {
+        matches!(self.classify(), FpCategory::Nan)
+    }
+
+    #[inline]
+    #[rustc_const_unstable(feature = "x87_f80", issue = "163982")]
+    const fn is_zero(self) -> bool {
+        matches!(self.classify(), FpCategory::Zero)
+    }
+}
+
+#[unstable(feature = "x87_f80", issue = "163982")]
+impl PartialEq for x87_f80 {
+    #[inline]
+    fn eq(&self, other: &x87_f80) -> bool {
+        matches!(self.partial_cmp(other), Some(Ordering::Equal))
+    }
+}
+
+#[unstable(feature = "x87_f80", issue = "163982")]
+impl PartialOrd for x87_f80 {
+    #[inline]
+    fn partial_cmp(&self, other: &x87_f80) -> Option<Ordering> {
+        if self.is_nan() || other.is_nan() {
+            return None;
+        }
+
+        if self.is_zero() && other.is_zero() {
+            return Some(Ordering::Equal);
+        }
+
+        let (sign, exponent, significand) = self.components();
+        let (other_sign, other_exponent, other_significand) = other.components();
+
+        // Pseudo-Denormals are considered to have a biased exponent of one, even
+        // though the exponent bits represent 0. The Ord::max makes pseudo-denormals
+        // compare correctly.
+        let magnitude = (Ord::max(exponent, 1), significand);
+        let other_magnitude = (Ord::max(other_exponent, 1), other_significand);
+
+        match (sign, other_sign) {
+            (false, false) => Some(magnitude.cmp(&other_magnitude)),
+            (true, true) => Some(other_magnitude.cmp(&magnitude)),
+            (false, true) => Some(Ordering::Greater),
+            (true, false) => Some(Ordering::Less),
+        }
     }
 }
 
