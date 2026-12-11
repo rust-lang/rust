@@ -843,12 +843,18 @@ impl<'tcx, C> TyAbiInterface<'tcx, C> for Ty<'tcx>
 where
     C: HasTyCtxt<'tcx> + HasTypingEnv<'tcx>,
 {
+    /// For the type '!'
+    fn abi_never_ty_shape(this: TyAndLayout<'tcx>) -> Option<AbiShape> {
+        if matches!(this.ty.kind(), ty::Never) { Some(AbiShape::create_zst(this)) } else { None }
+    }
+
     fn abi_non_aggregate_shape(this: TyAndLayout<'tcx>, cx: &C) -> Option<AbiShape> {
         let tcx = cx.tcx();
         let dl = tcx.data_layout();
         let size = this.size;
         let align = this.align;
-        let primitive: AbiPrimitive = match this.ty.kind() {
+
+        let primitive = match this.ty.kind() {
             ty::Bool => AbiPrimitive::Bool,
             ty::Char => AbiPrimitive::Int(false, size, align),
             ty::Int(_) => AbiPrimitive::Int(true, size, align),
@@ -915,7 +921,6 @@ where
             _ if !this.ty.is_sized(tcx, cx.typing_env()) => {
                 return Some(AbiShape::Opaque { size: None, align });
             }
-            _ if size == Size::ZERO => return Some(AbiShape::Zst { align }),
             _ => return None,
         };
         Some(AbiShape::Scalar(primitive))
