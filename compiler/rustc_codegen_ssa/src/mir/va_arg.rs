@@ -620,8 +620,7 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
             )
         }
         BackendRepr::Memory { .. } => {
-            let mem_addr = x86_64_sysv64_va_arg_from_memory(bx, va_list_addr, layout);
-            return PlaceValue::new_sized(mem_addr, layout.align);
+            return x86_64_sysv64_va_arg_from_memory(bx, va_list_addr, layout);
         }
     };
 
@@ -775,7 +774,7 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
 
     bx.switch_to_block(in_mem);
     let mem_addr = x86_64_sysv64_va_arg_from_memory(bx, va_list_addr, layout);
-    bx.br_with_phi(end, [(&mut phi, mem_addr)]);
+    bx.br_with_phi(end, [(&mut phi, mem_addr.llval)]);
 
     bx.switch_to_block(end);
 
@@ -787,7 +786,7 @@ fn x86_64_sysv64_va_arg_from_memory<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     bx: &mut Bx,
     va_list_addr: Bx::Value,
     layout: TyAndLayout<'tcx>,
-) -> Bx::Value {
+) -> PlaceValue<Bx::Value> {
     let dl = bx.data_layout();
     let ptr_align_abi = dl.data_layout().pointer_align();
 
@@ -801,8 +800,8 @@ fn x86_64_sysv64_va_arg_from_memory<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     // The AMD64 psABI leaves unspecified what to do for alignments above 16, but
     // this behavior for 32+ alignment matches clang.
     // It currently (2026 July) can only occur for 16-byte-aligned types.
-    let overflow_arg_area_v = if layout.layout.align.bytes() > 8 {
-        round_pointer_up_to_alignment(bx, overflow_arg_area_v, layout.layout.align)
+    let overflow_arg_area_v = if layout.align.bytes() > 8 {
+        round_pointer_up_to_alignment(bx, overflow_arg_area_v, layout.align)
     } else {
         overflow_arg_area_v
     };
@@ -814,12 +813,12 @@ fn x86_64_sysv64_va_arg_from_memory<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     // l->overflow_arg_area + sizeof(type).
     // AMD64-ABI 3.5.7p5: Step 10. Align l->overflow_arg_area upwards to
     // an 8 byte boundary.
-    let size_in_bytes = layout.layout.size().bytes();
+    let size_in_bytes = layout.size.bytes();
     let offset = bx.const_i32(size_in_bytes.next_multiple_of(8) as i32);
     let overflow_arg_area = bx.inbounds_ptradd(overflow_arg_area_v, offset);
     bx.store(overflow_arg_area, overflow_arg_area_ptr, ptr_align_abi);
 
-    mem_addr
+    PlaceValue::new_sized(mem_addr, layout.align)
 }
 
 fn emit_hexagon_va_arg_musl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
