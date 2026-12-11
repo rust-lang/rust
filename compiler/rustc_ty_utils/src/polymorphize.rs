@@ -6,7 +6,6 @@ use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LocalDefId};
-use rustc_index::IndexVec;
 use rustc_middle::mir;
 use rustc_middle::mir::visit::Visitor;
 use rustc_middle::queries::Providers;
@@ -106,9 +105,19 @@ fn make_param_layout<'tcx>(
 
 struct PolyTaintBodyVisitor<'tcx> {
     tcx: TyCtxt<'tcx>,
-    local_decls: &'tcx IndexVec<mir::Local, mir::LocalDecl<'tcx>>,
+    body: &'tcx mir::Body<'tcx>,
     has_tainting_op: bool,
     mentions: FxIndexSet<LocalDefId>,
+}
+
+impl<'tcx> PolyTaintBodyVisitor<'tcx> {
+    fn handle_mention(&mut self, def_id: DefId) {
+        if let Some(d) = def_id.as_local() {
+            self.mentions.insert(d);
+        } else {
+            self.has_tainting_op = self.has_tainting_op || !self.tcx.is_fn_polymorphizable(def_id);
+        }
+    }
 }
 
 impl<'tcx> Visitor<'tcx> for PolyTaintBodyVisitor<'tcx> {
@@ -129,7 +138,7 @@ impl<'tcx> Visitor<'tcx> for PolyTaintBodyVisitor<'tcx> {
                 }
             }
             mir::Rvalue::Discriminant(place) => {
-                if place.ty(self.local_decls, self.tcx).has_param() {
+                if matches!(place.ty(&self.body.local_decls, self.tcx).ty.kind(), ty::Param(..)) {
                     // FIXME: this is overly conservative since we taint the whole function
                     // rather than just the parameter. however, the goal is to not taint at all
                     // and rather pass the discriminant value at runtime to support this read
@@ -142,13 +151,25 @@ impl<'tcx> Visitor<'tcx> for PolyTaintBodyVisitor<'tcx> {
     }
 
     fn visit_ty(&mut self, ty: Ty<'tcx>, _: mir::visit::TyContext) {
+        let tcx = self.tcx;
+        let typing_env = self.body.typing_env(self.tcx);
         match ty.kind() {
-            &ty::FnDef(def_id, _) => {
-                if let Some(d) = def_id.as_local() {
-                    self.mentions.insert(d);
+            &ty::FnDef(raw_def_id, args) if args.has_param() => {
+                if tcx.trait_of_assoc(raw_def_id).is_some() {
+                    if let Ok(args) = tcx
+                        .try_normalize_erasing_regions(typing_env, ty::Unnormalized::new_wip(args))
+                        && let args = args.no_bound_vars().unwrap()
+                        && let Ok(Some(instance)) =
+                            Instance::try_resolve(self.tcx, typing_env, raw_def_id, args)
+                        && let InstanceKind::Item(def_id) = instance.def
+                    {
+                        self.handle_mention(def_id)
+                    } else {
+                        debug!("tainting due to inability to resolve instance for {ty:?}");
+                        self.has_tainting_op = true;
+                    }
                 } else {
-                    self.has_tainting_op =
-                        self.has_tainting_op || !self.tcx.is_fn_polymorphizable(def_id);
+                    self.handle_mention(raw_def_id)
                 }
             }
             // FIXME: what if it just mentions a generic FnPtr but didn't do the actual cast?
@@ -215,7 +236,7 @@ fn compute_polymorphizable_fns<'tcx>(tcx: TyCtxt<'tcx>, _: LocalCrate) -> FxInde
         let body = tcx.instance_mir(ty::InstanceKind::Item(def_id.into()));
         let mut visitor = PolyTaintBodyVisitor {
             tcx,
-            local_decls: &body.local_decls,
+            body,
             has_tainting_op: false,
             mentions: FxIndexSet::default(),
         };
