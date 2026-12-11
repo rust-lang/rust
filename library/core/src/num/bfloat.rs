@@ -152,24 +152,6 @@ impl f16b {
     #[unstable(feature = "f16b", issue = "160630")]
     pub const MANTISSA_MASK: u16 = 0x007f;
 
-    /// Maximum integer that can be represented exactly in an [`f16b`] value,
-    /// with no other integer converting to the same floating point value.
-    #[unstable(feature = "f16b", issue = "160630")]
-    pub const MAX_EXACT_INTEGER: i16 = (1 << Self::MANTISSA_DIGITS) - 1;
-
-    /// Minimum integer that can be represented exactly in an [`f16b`] value,
-    /// with no other integer converting to the same floating point value.
-    #[unstable(feature = "f16b", issue = "160630")]
-    pub const MIN_EXACT_INTEGER: i16 = -Self::MAX_EXACT_INTEGER;
-
-    /// Minimum representable positive value (min subnormal)
-    #[unstable(feature = "f16b", issue = "160630")]
-    const TINY_BITS: u16 = 0x1;
-
-    /// Minimum representable negative value (min negative subnormal)
-    #[unstable(feature = "f16b", issue = "160630")]
-    const NEG_TINY_BITS: u16 = Self::TINY_BITS | Self::SIGN_MASK;
-
     /// Raw transmutation from `u16`.
     ///
     /// This is currently identical to `transmute::<u16, f16b>(v)` on all platforms.
