@@ -86,6 +86,12 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         self.context.new_vector_type(ty, len)
     }
 
+    /// Call only for a floating-point operand or SIMD lane. Without native f16,
+    /// `type_f16` stores its bits in a u16, which also represents Rust integers.
+    pub(crate) fn is_emulated_f16(&self, ty: Type<'gcc>) -> bool {
+        self.type_f16().is_compatible_with(self.u16_type) && ty.is_compatible_with(self.u16_type)
+    }
+
     pub fn type_float_from_ty(&self, t: ty::FloatTy) -> Type<'gcc> {
         match t {
             ty::FloatTy::F16 => self.type_f16(),

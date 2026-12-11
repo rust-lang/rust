@@ -954,9 +954,22 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     }
 
     fn fneg(&mut self, a: RValue<'gcc>) -> RValue<'gcc> {
+        let ty = a.get_type();
+        if let Some(vector) = ty.fully_unqualified().dyncast_vector() {
+            let lane_type = vector.get_element_type();
+            if self.cx.is_emulated_f16(lane_type) {
+                let sign_bit = self.context.new_rvalue_from_int(lane_type, 0x8000);
+                let lanes = vec![sign_bit; vector.get_num_units()];
+                let mask = self.context.new_rvalue_from_vector(self.location, ty, &lanes);
+                return self.xor(a, mask);
+            }
+        } else if self.cx.is_emulated_f16(ty) {
+            let sign_bit = self.context.new_rvalue_from_int(ty, 0x8000);
+            return self.xor(a, sign_bit);
+        }
         set_rvalue_location(
             self,
-            self.cx.context.new_unary_op(self.location, UnaryOp::Minus, a.get_type(), a),
+            self.cx.context.new_unary_op(self.location, UnaryOp::Minus, ty, a),
         )
     }
 
