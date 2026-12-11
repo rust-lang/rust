@@ -28,7 +28,7 @@ pub(super) enum RerunStalled {
 #[inline(never)]
 pub(super) fn rerunning_stalled_goal_may_make_progress<D, I>(
     delegate: &D,
-    stalled_on: Option<&GoalStalledOn>,
+    stalled_on: Option<&GoalStalledOn<I>>,
 ) -> RerunStalled
 where
     D: SolverDelegate<Interner = I>,
@@ -41,7 +41,7 @@ where
 #[inline(always)]
 pub(super) fn inlined_rerunning_stalled_goal_may_make_progress<D, I>(
     delegate: &D,
-    stalled_on: Option<&GoalStalledOn>,
+    stalled_on: Option<&GoalStalledOn<I>>,
 ) -> RerunStalled
 where
     D: SolverDelegate<Interner = I>,
@@ -102,12 +102,12 @@ where
         }
         // If we're propagating up, we should never retry the goal.
         GoalStalledOnOpaques::PropagateToParentInErased => {}
-        GoalStalledOnOpaques::Yes { num_opaques_in_storage } => {
+        GoalStalledOnOpaques::Yes { canonical_goal } => {
             // If any opaques changed in the opaque type storage,
             // rerunning might make progress so we should rerun.
             if delegate
                 .opaque_types_storage_num_entries()
-                .needs_reevaluation(num_opaques_in_storage)
+                .needs_reevaluation(canonical_goal.canonical.value.predefined_opaques_in_body.len())
             {
                 return MayMakeProgress;
             }
