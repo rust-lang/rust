@@ -15,3 +15,5 @@ fn main() {
         (None | Some(0 | 1),) => {}
     }
 }
+
+//@ reference: patterns.constraints.exhaustiveness-or-pattern

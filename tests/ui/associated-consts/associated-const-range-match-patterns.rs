@@ -39,3 +39,7 @@ fn main() {
         _ => false,
     });
 }
+
+//@ reference: patterns.range.constraint-bound-path
+//@ reference: patterns.range.edition2021
+//@ reference: patterns.range.path-value

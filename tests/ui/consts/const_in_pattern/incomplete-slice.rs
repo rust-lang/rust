@@ -11,3 +11,5 @@ fn main() {
         E_SL => {}
     }
 }
+
+//@ reference: patterns.const.translation

@@ -65,3 +65,5 @@ fn main() {
         foo::Baz { field1, field2, field3 } => {} //~ ERROR pattern requires `..` due to inaccessible fields
     }
 }
+
+//@ reference: patterns.struct.constraint-struct

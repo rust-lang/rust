@@ -8,3 +8,5 @@ fn main() {
          */
     };
 }
+
+//@ reference: patterns.slice.restriction

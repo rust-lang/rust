@@ -17,3 +17,5 @@ fn foo<T>(a: usize) {
 }
 
 fn main() {}
+
+//@ reference: patterns.const.generic

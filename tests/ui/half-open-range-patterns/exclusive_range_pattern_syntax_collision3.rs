@@ -7,3 +7,6 @@ fn main() {
         _ => {},
     }
 }
+
+//@ reference: patterns.range.type
+//@ reference: patterns.slice.restriction

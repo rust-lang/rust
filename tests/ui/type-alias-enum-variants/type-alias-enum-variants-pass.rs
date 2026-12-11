@@ -67,3 +67,6 @@ fn main() {
     assert_eq!(some, OptionAlias::Some(4));
     check_pat!(some, OptionAlias::Some(4));
 }
+
+//@ reference: patterns.struct.namespace
+//@ reference: patterns.tuple-struct.namespace

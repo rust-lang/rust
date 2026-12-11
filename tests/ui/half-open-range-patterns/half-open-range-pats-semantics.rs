@@ -223,3 +223,7 @@ fn main() {
     range_to();
     range_from();
 }
+
+//@ reference: patterns.range.from
+//@ reference: patterns.range.to-exclusive
+//@ reference: patterns.range.to-inclusive

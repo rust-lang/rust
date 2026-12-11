@@ -76,3 +76,5 @@ fn rest_patterns() {
         .. //~ ERROR `..` can only be used once per slice pattern
     ]: &[u8];
 }
+
+//@ reference: patterns.rest.allowed-patterns

@@ -5,3 +5,5 @@ pub fn main() {
     let ref y = x;
     assert_eq!(x, *y);
 }
+
+//@ reference: patterns.ident.ref

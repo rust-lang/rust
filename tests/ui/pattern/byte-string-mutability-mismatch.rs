@@ -19,3 +19,5 @@ fn main() {
          _ => {},
     }
 }
+
+//@ reference: patterns.literal.intro

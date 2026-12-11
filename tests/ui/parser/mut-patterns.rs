@@ -50,3 +50,5 @@ pub fn main() {
     }
     foo!(x);
 }
+
+//@ reference: patterns.ident.syntax

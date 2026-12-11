@@ -69,3 +69,6 @@ fn don() {
 }
 
 fn main(){}
+
+//@ reference: patterns.constraints.match-type-check
+//@ reference: patterns.constraints.pattern

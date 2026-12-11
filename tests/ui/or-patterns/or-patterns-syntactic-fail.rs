@@ -31,3 +31,6 @@ fn no_top_level_or_patterns_2() {
 
     let (A | B): E = A; // ok -- wrapped in parens
 }
+
+//@ reference: patterns.or
+//@ reference: patterns.syntax

@@ -73,3 +73,6 @@ fn main() {
         _ => {}
     };
 }
+
+//@ reference: patterns.range.exclusive
+//@ reference: patterns.range.inclusive

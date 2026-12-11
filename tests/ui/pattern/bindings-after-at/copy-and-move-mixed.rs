@@ -12,3 +12,5 @@ fn main() {
     let a @ NC(b, c @ NC(d, e)) = NC(C, NC(C, C));
     //~^ ERROR use of partially moved value
 }
+
+//@ reference: patterns.ident.move

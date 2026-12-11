@@ -37,3 +37,5 @@ fn main() {
         )),
     ): (_, Result<_, _>) = (1, Ok((Ok(V3((1, Ok::<_, (i32, i32)>((1, 1))))), 1)));
 }
+
+//@ reference: patterns.constraints.pattern
