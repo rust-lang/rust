@@ -2,9 +2,43 @@
 //! runtime or const-eval processable way.
 
 use crate::any::TypeId;
-use crate::marker::PointeeSized;
+use crate::marker::{DiscriminantKind, PointeeSized};
+use crate::mem::Discriminant;
 use crate::ptr::DynMetadata;
 use crate::{fmt, intrinsics};
+
+/// This function is not called directly instead a pointer to a monomorphized
+/// instance of it is returned by [`TypeId::variant_getter`].
+///
+/// # Errors
+/// It's an ICE to call this with anything not an enum. This is guarded for
+/// by [`TypeId::variant_getter`].
+///
+/// # Safety
+///
+/// See [`TypeId::variant_getter`] on how to safely use this function.
+#[lang = "variant_getter"]
+unsafe fn variant_getter<T>(val: *const ()) -> VariantId
+where
+    <T as DiscriminantKind>::Discriminant: 'static,
+{
+    // SAFETY: up to the caller to uphold, documented in `TypeId::variant_getter`.
+    let v: &T = unsafe { &*val.cast::<T>() };
+    let discriminant = core::mem::discriminant(v);
+    let lookup_table: &'static [<T as DiscriminantKind>::Discriminant] =
+        const { intrinsics::reflection::type_id_variant_lookup_table::<T>() };
+
+    if lookup_table.is_empty() {
+        // for types other then enums the table will be empty
+        return VariantId { base: const { of::<T>() }, variant: 0 };
+    }
+
+    let variant = lookup_table
+        .iter()
+        .position(|d| Discriminant(*d) == discriminant)
+        .expect("table contains all possible discriminants");
+    VariantId { base: const { of::<T>() }, variant }
+}
 
 /// Compile-time type information.
 #[derive(Debug)]
@@ -843,12 +877,82 @@ impl TypeId {
     pub fn get_impl_const(self, name: &'static str) -> Option<(Self, *const ())> {
         intrinsics::reflection::type_id_get_impl_const(self, name)
     }
+
+    /// When called on a `TypeId` representing some enum `T` this returns a function pointer
+    /// which can be used to get the `VariantId` of an instance of `T` at runtime.
+    ///
+    /// When given a `TypeId` for something which does not represent an enum the returned
+    /// function can still be called. It will then return the same as
+    /// [`TypeId::variant(0)`](TypeId::variant).
+    ///
+    /// We recommend checking the [`VariantId`] you get from the returned function corresponds to
+    /// the type you expect by checking its `TypeId`.
+    ///
+    /// # Safety
+    ///
+    /// While calling this function is completely safe the returned function pointer
+    /// must only be provided a pointer which may be converted to a reference to `T`.
+    /// See [pointer-to-reference-conversion](https://doc.rust-lang.org/stable/std/ptr/index.html#pointer-to-reference-conversion) for the requirements.
+    ///
+    /// Providing the returned function with anything else is undefined behavior.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #![feature(const_trait_impl)]
+    /// # #![feature(const_heap)]
+    /// # #![feature(type_info)]
+    /// use std::any::TypeId;
+    /// enum Kitty {
+    ///     Sleepy,
+    ///     Playful,
+    ///     Cuddly,
+    /// }
+
+    /// let names = const {
+    ///     let type_id = TypeId::of::<Kitty>();
+    ///     let mut names = Vec::new();
+
+    ///     while names.len() < type_id.variants() {
+    ///         let variant_id = type_id.variant(names.len());
+    ///         names.push((variant_id, variant_id.name()));
+    ///     }
+    ///     names.const_make_global()
+    /// };
+    /// let variant_getter = const { TypeId::of::<Kitty>().variant_getter() };
+
+    /// let kitty = Kitty::Playful;
+    /// // Normally when using the getter you are manually offsetting pointers and you have no type.
+    /// // We'll pretend here for brevity.
+    /// let kitty_ptr = &kitty as *const Kitty;
+    /// let kitty_ptr = kitty_ptr.cast::<()>();
+
+    /// let variant_id = unsafe { variant_getter(kitty_ptr) };
+    /// debug_assert_eq!(variant_id.type_id(), const { TypeId::of::<Kitty>() });
+    ///
+    /// let kitty_is_feeling = names
+    ///     .iter()
+    ///     .find(|(id, _)| *id == variant_id)
+    ///     .map(|(_, variant_name)| *variant_name)
+    ///     .expect("We have a list of steps for each VariantId")
+    ///     .to_lowercase();
+
+    /// assert_eq!(kitty_is_feeling, "playful");
+    /// ```
+    ///
+    #[unstable(feature = "type_info", issue = "146922")]
+    #[rustc_const_unstable(feature = "type_info", issue = "146922")]
+    #[rustc_comptime]
+    pub fn variant_getter(self) -> unsafe fn(*const ()) -> VariantId {
+        intrinsics::reflection::type_id_variant_getter(self)
+    }
 }
 
 /// Variant representing type ID. Representing a variant of an enum.
 #[derive(Copy, PartialOrd, Ord, Hash)]
 #[derive_const(Clone, PartialEq, Eq)]
 #[unstable(feature = "type_info", issue = "146922")]
+#[lang = "VariantId"]
 pub struct VariantId {
     base: TypeId,
     variant: usize,
@@ -939,6 +1043,30 @@ impl VariantId {
     #[rustc_comptime]
     pub fn reflected_attrs(self) -> &'static [&'static str] {
         intrinsics::reflection::type_id_variant_reflected_attrs(self.base, self.variant)
+    }
+
+    /// Returns the [`TypeId`] of the type this `VariantId` is a variant of.
+    ///
+    /// # Example
+    /// ```
+    /// #![feature(type_info)]
+    /// use std::any::TypeId;
+    ///
+    /// enum Enum {
+    ///     Unit,
+    ///     Tuple(bool),
+    ///     Struct { a: bool },
+    /// }
+    /// let variant = const { TypeId::of::<Enum>().variant(1) };
+    /// assert_eq!(
+    ///     variant.type_id(),
+    ///     const { TypeId::of::<Enum>() }
+    /// );
+    /// ```
+    #[unstable(feature = "type_info", issue = "146922")]
+    #[rustc_const_unstable(feature = "type_info", issue = "146922")]
+    pub const fn type_id(&self) -> TypeId {
+        self.base
     }
 }
 
