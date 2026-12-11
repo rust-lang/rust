@@ -129,16 +129,6 @@ where
     current_goal_kind: CurrentGoalKind,
     pub(super) var_values: I::GenericArgs,
 
-    /// The highest universe index nameable by the caller.
-    ///
-    /// When we enter a new binder inside of the query we create new universes
-    /// which the caller cannot name. We have to be careful with variables from
-    /// these new universes when creating the query response.
-    ///
-    /// Both because these new universes can prevent us from reaching a fixpoint
-    /// if we have a coinductive cycle and because that's the only way we can return
-    /// new placeholders to the caller.
-    pub(super) max_input_universe: ty::UniverseIndex,
     /// The opaque types from the canonical input. We only need to return opaque types
     /// which have been added to the storage while evaluating this goal.
     pub(super) initial_opaque_types_storage_num_entries:
@@ -467,7 +457,6 @@ where
 
             // Only relevant when canonicalizing the response,
             // which we don't do within this evaluation context.
-            max_input_universe: ty::UniverseIndex::ROOT,
             initial_opaque_types_storage_num_entries: Default::default(),
             var_kinds: Default::default(),
             var_values: Default::default(),
@@ -533,7 +522,6 @@ where
             var_kinds: canonical_input.canonical.var_kinds,
             var_values,
             current_goal_kind: CurrentGoalKind::from_query_input(cx, input),
-            max_input_universe: canonical_input.canonical.max_universe,
             initial_opaque_types_storage_num_entries,
             search_graph,
             nested_goals: Default::default(),
@@ -1778,7 +1766,7 @@ where
             false => {
                 // We only check for leaks from universes which were entered inside
                 // of the query.
-                self.delegate.leak_check(self.max_input_universe).map_err(|NoSolution| {
+                self.delegate.leak_check().map_err(|NoSolution| {
                     trace!("failed the leak check");
                     NoSolution
                 })?;
@@ -1874,12 +1862,7 @@ where
         &self,
         maybe: MaybeInfo,
     ) -> CanonicalResponse<I> {
-        response_no_constraints_raw(
-            self.cx(),
-            self.max_input_universe,
-            self.var_kinds,
-            Certainty::Maybe(maybe),
-        )
+        response_no_constraints_raw(self.cx(), self.var_kinds, Certainty::Maybe(maybe))
     }
 
     /// Computes the region constraints and *new* opaque types registered when

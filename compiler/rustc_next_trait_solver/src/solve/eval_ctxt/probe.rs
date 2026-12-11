@@ -74,13 +74,11 @@ where
         outer.opaque_accesses.should_bail()?;
 
         let delegate = outer.delegate;
-        let max_input_universe = outer.max_input_universe;
         let mut nested = EvalCtxt {
             delegate,
             var_kinds: outer.var_kinds,
             var_values: outer.var_values,
             current_goal_kind: outer.current_goal_kind,
-            max_input_universe,
             initial_opaque_types_storage_num_entries: outer
                 .initial_opaque_types_storage_num_entries,
             search_graph: outer.search_graph,

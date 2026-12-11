@@ -54,7 +54,7 @@ pub trait SolverDelegate: Deref<Target = Self::Infcx> + Sized {
     ) -> <Self::Interner as Interner>::GenericArg;
 
     // FIXME: Uplift the leak check into this crate.
-    fn leak_check(&self, max_input_universe: ty::UniverseIndex) -> Result<(), NoSolution>;
+    fn leak_check(&self) -> Result<(), NoSolution>;
 
     /// FIXME: Only used in `evaluate_const` on `EvalCtxt` to delegate evaluation of GCE consts and
     /// should be removed once GCE is gone.
