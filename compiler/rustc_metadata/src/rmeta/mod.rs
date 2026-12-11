@@ -19,7 +19,6 @@ use rustc_crate_store::{CrateDepKind, ForeignModule, LinkagePreference, NativeLi
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::svh::Svh;
-use rustc_data_structures::thin_vec::ThinVec;
 use rustc_hir as hir;
 use rustc_hir::PreciseCapturingArgKind;
 use rustc_hir::def::{CtorKind, DefKind, MacroKinds};
@@ -427,15 +426,26 @@ impl LocalDefsRemapping {
         let defs = tcx.definitions();
         let num_defs = defs.num_definitions();
 
-        let mut children = vec![ThinVec::default(); num_defs];
+        // To avoid allocations we do a pass to count how many children each node has. Then store
+        // all children as subslices of single vec
+        let mut children_ranges = vec![ChildrenRange::default(); num_defs];
 
-        for idx in 1..defs.num_definitions() {
+        for idx in 1..num_defs {
             let def_id = LocalDefId { local_def_index: idx.into() };
             let parent = defs.def_key(def_id).parent.unwrap().as_usize();
-            if children[parent].is_empty() {
-                children[parent].reserve(16);
-            }
-            children[parent].push(def_id);
+            children_ranges[parent].len += 1;
+        }
+        let mut children_start = 1u32;
+        for range in children_ranges.iter_mut() {
+            range.end = children_start;
+            children_start += range.len;
+        }
+        let mut children = vec![CRATE_DEF_ID; num_defs];
+        for idx in 1..num_defs {
+            let def_id = LocalDefId { local_def_index: idx.into() };
+            let parent = defs.def_key(def_id).parent.unwrap().as_usize();
+            children[children_ranges[parent].end()] = def_id;
+            children_ranges[parent].end += 1;
         }
 
         // Instead of sorting the full list of definitions, we do a bfs on the sorted children.
@@ -443,14 +453,13 @@ impl LocalDefsRemapping {
         // sort. It also preserves the invariant that index(parent) < index(child)
         let mut sorted_ids: Rc<[LocalDefId]> = Rc::from(vec![CRATE_DEF_ID; num_defs]);
         let sorted_non_det_ids = Rc::get_mut(&mut sorted_ids).unwrap();
-        let mut i = 0;
         let mut len = 1;
-        while i != num_defs {
+        for i in 0..num_defs {
             let ind = sorted_non_det_ids[i].local_def_index.as_usize();
-            children[ind].sort_by_key(|i| defs.def_path_hash(*i));
-            sorted_non_det_ids[len..len + children[ind].len()].copy_from_slice(&mut children[ind]);
-            len += children[ind].len();
-            i += 1;
+            children[children_ranges[ind].range()].sort_by_key(|i| defs.def_path_hash(*i));
+            sorted_non_det_ids[len..len + children_ranges[ind].len()]
+                .copy_from_slice(&children[children_ranges[ind].range()]);
+            len += children_ranges[ind].len() as usize;
         }
 
         let mut remapping = vec![CRATE_DEF_INDEX; num_defs];
@@ -459,6 +468,29 @@ impl LocalDefsRemapping {
         }
 
         LocalDefsRemapping { remapping, sorted_ids }
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+struct ChildrenRange {
+    end: u32,
+    len: u32,
+}
+
+impl ChildrenRange {
+    #[inline]
+    fn range(&self) -> std::ops::Range<usize> {
+        (self.end - self.len) as usize..self.end as usize
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        self.len as usize
+    }
+
+    #[inline]
+    fn end(&self) -> usize {
+        self.end as usize
     }
 }
 
