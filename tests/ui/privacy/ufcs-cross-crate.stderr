@@ -4,10 +4,12 @@ error[E0624]: method `foo` is private
 LL |         Foo::foo(&f);
    |              ^^^ private method
    |
-  ::: $DIR/auxiliary/ufcs-cross-crate.rs:4:12
+note: private method defined here
+  --> $DIR/auxiliary/ufcs-cross-crate.rs:4:12
    |
+LL |     impl Foo {
 LL |         fn foo(&self) { }
-   |            --- private method defined here
+   |            ^^^
 
 error: aborting due to 1 previous error
 

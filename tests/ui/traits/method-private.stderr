@@ -1,12 +1,15 @@
 error[E0624]: method `method` is private
   --> $DIR/method-private.rs:20:9
    |
-LL |         fn method(&self) {}
-   |         ---------------- private method defined here
-...
 LL |     foo.method();
    |         ^^^^^^ private method
    |
+note: private method defined here
+  --> $DIR/method-private.rs:10:12
+   |
+LL |     impl Foo {
+LL |         fn method(&self) {}
+   |            ^^^^^^
    = help: items from traits can only be used if the trait is in scope
 help: trait `Bar` which provides `method` is implemented but not in scope; perhaps you want to import it
    |

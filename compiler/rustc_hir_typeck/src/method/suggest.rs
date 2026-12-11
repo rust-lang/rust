@@ -377,11 +377,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     item_name
                 );
                 err.span_label(item_name.span, format!("private {kind}"));
-                let sp = self
-                    .tcx
-                    .hir_span_if_local(def_id)
-                    .unwrap_or_else(|| self.tcx.item_span(def_id));
-                err.span_label(sp, format!("private {kind} defined here"));
+                let mut sp: MultiSpan = self.tcx.item_span(def_id).into();
+                if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(self.tcx.parent(def_id)) {
+                    sp.push_span_context(self.tcx.def_span(self.tcx.parent(def_id)));
+                }
+                err.span_note(sp, format!("private {kind} defined here"));
                 if let Some(within_macro_span) = within_macro_span {
                     err.span_label(within_macro_span, "due to this macro variable");
                 }

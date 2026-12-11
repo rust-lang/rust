@@ -1,11 +1,15 @@
 error[E0624]: method `nap` is private
   --> $DIR/private-method.rs:22:8
    |
-LL |         fn nap(&self) {}
-   |         ------------- private method defined here
-...
 LL |   nyan.nap();
    |        ^^^ private method
+   |
+note: private method defined here
+  --> $DIR/private-method.rs:9:12
+   |
+LL |     impl Cat {
+LL |         fn nap(&self) {}
+   |            ^^^
 
 error: aborting due to 1 previous error
 
