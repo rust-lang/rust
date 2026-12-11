@@ -1,5 +1,7 @@
+//@ revisions: next abby
 //@ build-pass
-//@ compile-flags: -Znext-solver
+//@[next] compile-flags: -Znext-solver=globally
+//@[abby] compile-flags: -Znext-solver=globally -Zassumptions-on-binders
 
 // Tests that the specializing impl `<() as Foo>` holds during codegen.
 
