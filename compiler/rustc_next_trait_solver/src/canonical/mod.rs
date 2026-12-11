@@ -678,7 +678,6 @@ where
 
 pub fn response_no_constraints_raw<I: Interner>(
     cx: I,
-    max_universe: ty::UniverseIndex,
     var_kinds: I::CanonicalVarKinds,
     certainty: Certainty,
 ) -> CanonicalResponse<I> {
@@ -703,7 +702,7 @@ pub fn response_no_constraints_raw<I: Interner>(
         }));
 
     ty::Canonical {
-        max_universe,
+        max_universe: ty::UniverseIndex::ROOT,
         var_kinds,
         value: Response {
             certainty,
