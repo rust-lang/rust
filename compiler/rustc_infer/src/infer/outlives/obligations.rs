@@ -247,6 +247,7 @@ impl<'tcx> InferCtxt<'tcx> {
         );
         let constraint = self.get_solver_region_constraint();
         self.destructure_solver_region_constraints(
+            constraint,
             assumptions,
             TypeOutlives::new(
                 self,
@@ -258,35 +259,8 @@ impl<'tcx> InferCtxt<'tcx> {
         );
     }
 
-    pub fn destructure_solver_region_constraints_for_borrowck(
-        &self,
-        // this is always ConstraintConversion but lol
-        conversion: impl TypeOutlivesDelegate<'tcx>,
-        known_type_outlives: &[PolyTypeOutlivesClause<'tcx>],
-        region_bound_pairs: &RegionBoundPairs<'tcx>,
-        region_outlives: TransitiveRelation<RegionVid>,
-        implicit_region_bound: Region<'tcx>,
-    ) {
-        let assumptions = region_constraint::Assumptions::new(
-            self,
-            assumed_type_outlives(self.tcx, known_type_outlives, region_bound_pairs),
-            region_outlives.maybe_map(|r| Some(Region::new_var(self.tcx, r))).unwrap(),
-            ty::UniverseIndex::ROOT,
-        );
-        self.destructure_solver_region_constraints(
-            assumptions,
-            TypeOutlives::new(
-                conversion,
-                self.tcx,
-                region_bound_pairs,
-                Some(implicit_region_bound),
-                known_type_outlives,
-            ),
-        );
-    }
-
     #[instrument(level = "debug", skip(self, outlives))]
-    fn destructure_solver_region_constraints(
+    pub fn destructure_solver_region_constraints(
         &self,
         constraint: SolverRegionConstraint<'tcx>,
         assumptions: rustc_type_ir::region_constraint::Assumptions<TyCtxt<'tcx>>,

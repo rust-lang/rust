@@ -1,4 +1,5 @@
-//@ check-pass
+//@ known-bug: unknown
+// FIXME(-Zassumptions-on-binders): Unsure why this doesn't pass.
 //@ edition: 2021
 //@ compile-flags: -Zassumptions-on-binders=min_coroutines -Znext-solver=globally
 

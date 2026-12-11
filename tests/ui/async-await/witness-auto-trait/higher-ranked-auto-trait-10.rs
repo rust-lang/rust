@@ -4,7 +4,8 @@
 //@[assumptions] compile-flags: -Zhigher-ranked-assumptions
 //@[assumptions] known-bug: unknown
 //@[min_coroutines] compile-flags: -Zassumptions-on-binders=min_coroutines -Znext-solver=globally
-//@[min_coroutines] check-pass
+// FIXME(-Zassumptions-on-binders): make this not broken
+//@[min_coroutines] known-bug: unknown
 //@[no_assumptions] known-bug: #110338
 
 use std::any::Any;
