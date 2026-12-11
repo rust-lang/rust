@@ -17,9 +17,8 @@ use rustc_type_ir::solve::{
 use rustc_type_ir::transmute::Answer;
 use rustc_type_ir::{
     self as ty, CanonicalQueryInput, ClauseKind, Const, InferCtxtLike, Interner, MayBeErased,
-    OpaqueTypeKey, PredicateKind, PredicateProxy, Region, RegionVid, TypeFoldable,
-    TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, TypingMode,
-    TypingModeEqWrapper, max_universe,
+    PredicateKind, PredicateProxy, Region, RegionVid, TypeFoldable, TypeSuperVisitable,
+    TypeVisitable, TypeVisitableExt, TypeVisitor, TypingMode, TypingModeEqWrapper, max_universe,
 };
 use thin_vec::ThinVec;
 use tracing::{Level, debug, instrument, trace, warn};
@@ -873,7 +872,7 @@ where
                 let should_rerun = should_rerun_after_erased_canonicalization(
                     accessed_opaques,
                     self.typing_mode(),
-                    &opaque_types,
+                    self.delegate.any_opaque_has_infer_as_hidden(),
                 );
                 match should_rerun {
                     RerunDecision::Yes => debug!("rerunning in original typing mode"),
@@ -2063,14 +2062,11 @@ enum RerunDecision {
 fn should_rerun_after_erased_canonicalization<I: Interner>(
     AccessedOpaques { reason: _, rerun }: AccessedOpaques,
     original_typing_mode: TypingMode<I>,
-    parent_opaque_types: &[(OpaqueTypeKey<I>, I::Ty)],
+    any_opaque_has_infer_as_hidden: ty::AnyOpaqueHasInferAsHidden,
 ) -> RerunDecision {
-    let any_opaque_has_infer_as_hidden = || {
-        if parent_opaque_types.iter().any(|(_, ty)| ty.is_ty_var()) {
-            RerunDecision::Yes
-        } else {
-            RerunDecision::No
-        }
+    let rerun_if_any_opaque_has_infer_as_hidden = match any_opaque_has_infer_as_hidden {
+        ty::AnyOpaqueHasInferAsHidden::Yes => RerunDecision::Yes,
+        ty::AnyOpaqueHasInferAsHidden::No => RerunDecision::No,
     };
 
     match (rerun, original_typing_mode) {
@@ -2097,7 +2093,7 @@ fn should_rerun_after_erased_canonicalization<I: Interner>(
         ) => RerunDecision::No,
         // =============================
         (RerunCondition::AnyOpaqueHasInferAsHidden, TypingMode::Typeck { .. }) => {
-            any_opaque_has_infer_as_hidden()
+            rerun_if_any_opaque_has_infer_as_hidden
         }
         (
             RerunCondition::AnyOpaqueHasInferAsHidden,
@@ -2113,7 +2109,7 @@ fn should_rerun_after_erased_canonicalization<I: Interner>(
             TypingMode::PostAnalysis | TypingMode::Codegen | TypingMode::Reflection,
         ) => RerunDecision::Yes,
         (RerunCondition::InPostAnalysisOrAnyOpaqueHasInferAsHidden, TypingMode::Typeck { .. }) => {
-            any_opaque_has_infer_as_hidden()
+            rerun_if_any_opaque_has_infer_as_hidden
         }
         (
             RerunCondition::InPostAnalysisOrAnyOpaqueHasInferAsHidden,

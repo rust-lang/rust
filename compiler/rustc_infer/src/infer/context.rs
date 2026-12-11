@@ -393,6 +393,10 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
             .add_duplicate(opaque_type_key, ty::ProvisionalHiddenType { span, ty: hidden_ty })
     }
 
+    fn any_opaque_has_infer_as_hidden(&self) -> ty::AnyOpaqueHasInferAsHidden {
+        self.inner.borrow_mut().opaque_types().any_opaque_has_infer_as_hidden()
+    }
+
     fn reset_opaque_types(&self) {
         let _ = self.take_opaque_types();
     }
