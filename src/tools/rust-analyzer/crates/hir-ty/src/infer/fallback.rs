@@ -1,6 +1,6 @@
 //! Fallback of infer vars to `!` and `i32`/`f64`.
 
-use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
+use rustc_hash::{FxBuildHasher, FxHashSet};
 use rustc_type_ir::{
     TyVid,
     inherent::{IntoKind, Ty as _},
@@ -70,7 +70,7 @@ impl<'db> InferenceContext<'db> {
     fn fallback_if_possible(
         &mut self,
         ty: Ty<'db>,
-        diverging_fallback: &FxHashMap<Ty<'db>, Ty<'db>>,
+        diverging_fallback: &FxHashSet<Ty<'db>>,
     ) -> bool {
         // Careful: we do NOT shallow-resolve `ty`. We know that `ty`
         // is an unsolved variable, and we determine its fallback
@@ -93,10 +93,8 @@ impl<'db> InferenceContext<'db> {
         let fallback = match ty.kind() {
             TyKind::Infer(rustc_type_ir::IntVar(_)) => self.types.types.i32,
             TyKind::Infer(rustc_type_ir::FloatVar(_)) => self.types.types.f64,
-            _ => match diverging_fallback.get(&ty) {
-                Some(&fallback_ty) => fallback_ty,
-                None => return false,
-            },
+            _ if diverging_fallback.contains(&ty) => self.types.types.never,
+            _ => return false,
         };
         debug!("fallback_if_possible(ty={:?}): defaulting to `{:?}`", ty, fallback);
 
@@ -104,10 +102,7 @@ impl<'db> InferenceContext<'db> {
         true
     }
 
-    fn calculate_diverging_fallback(
-        &self,
-        unresolved_variables: &[Ty<'db>],
-    ) -> FxHashMap<Ty<'db>, Ty<'db>> {
+    fn calculate_diverging_fallback(&self, unresolved_variables: &[Ty<'db>]) -> FxHashSet<Ty<'db>> {
         debug!("calculate_diverging_fallback({:?})", unresolved_variables);
 
         // Extract the unsolved type inference variable vids; note that some
@@ -150,11 +145,11 @@ impl<'db> InferenceContext<'db> {
         }
 
         let mut diverging_fallback =
-            FxHashMap::with_capacity_and_hasher(diverging_vids.len(), FxBuildHasher);
+            FxHashSet::with_capacity_and_hasher(diverging_vids.len(), FxBuildHasher);
 
         for &diverging_vid in &diverging_vids {
             let diverging_ty = Ty::new_var(self.interner(), diverging_vid);
-            diverging_fallback.insert(diverging_ty, self.types.types.never);
+            diverging_fallback.insert(diverging_ty);
         }
 
         diverging_fallback
