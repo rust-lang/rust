@@ -917,25 +917,25 @@ impl SizedTraitKind {
     }
 }
 
-#[derive(Clone, Debug)]
-pub enum SucceededInErased {
-    /// This goal previously succeeded in erased mode, which based on `accessed_opaques`
-    /// might make us take a fast path slightly more often.
-    Yes {
-        accessed_opaques: AccessedOpaques,
-    },
-    No,
-}
-
-#[derive(Clone, Debug)]
+#[derive(Copy, Clone, Debug)]
 pub enum GoalStalledOnOpaques {
     /// This goal got stalled in `compute_goal_fast_path`. Usually this means
     /// the goal is stalled on not that much, only one or two variables, and
     /// definitely nothing to do with opaque types. So we don't store that information.
-    No,
+    NoInFastPath,
+    /// This goal got stalled in `compute_goal_fast_path`, but having non-empty
+    /// opaque types in storage might progress the goal.
+    YesInFastPath,
+    /// This goal got stalled in [`TypingMode::ErasedNotCoherence`].
+    YesInErased {
+        accessed_opaques: AccessedOpaques,
+    },
+    /// This goal got evaluated in nested [`TypingMode::ErasedNotCoherence`] and
+    /// we are eagerly propagating `AccessedOpaques` to parent. We don't revaluate
+    /// this.
+    PropagateToParentInErased,
     Yes {
         num_opaques_in_storage: usize,
-        previously_succeeded_in_erased: SucceededInErased,
     },
 }
 
