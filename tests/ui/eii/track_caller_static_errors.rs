@@ -1,4 +1,3 @@
-//@ ignore-apple
 // `#[track_caller]` is only valid on functions, not on EII (foreign) statics.
 #![feature(extern_item_impls)]
 #![feature(extern_item_default_impls)]
