@@ -7,10 +7,11 @@ use rustc_target::spec::{Arch, Env, LlvmAbi, RustcAbi, Target};
 
 use crate::common::IntPredicate;
 use crate::mir::IntrinsicResult;
-use crate::mir::operand::OperandRef;
-use crate::mir::place::PlaceValue;
+use crate::mir::operand::{OperandRef, OperandValue};
+use crate::mir::place::{PlaceRef, PlaceValue};
 use crate::traits::{
-    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, MiscCodegenMethods,
+    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, LayoutTypeCodegenMethods,
+    MiscCodegenMethods,
 };
 
 fn round_up_to_alignment<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
@@ -79,6 +80,10 @@ fn get_param_type_alignment<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     layout: TyAndLayout<'tcx>,
 ) -> Align {
     if layout.is_x87_f80(bx) {
+        return layout.align;
+    }
+
+    if layout.complex_float(bx).is_some() {
         return layout.align;
     }
 
@@ -606,8 +611,23 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
             registers_for_primitive(scalar.primitive());
         }
         BackendRepr::ScalarPair { a: scalar1, b: scalar2, b_offset: _ } => {
-            registers_for_primitive(scalar1.primitive());
-            registers_for_primitive(scalar2.primitive());
+            if let Some(float) = layout.complex_float(bx.cx()) {
+                match float {
+                    Float::F16 | Float::F32 => {
+                        num_fp_registers += 1;
+                    }
+                    Float::F64 => {
+                        num_fp_registers += 2;
+                    }
+                    Float::F128 | Float::X87F80 => {
+                        return x86_64_sysv64_va_arg_from_memory(bx, va_list_addr, layout);
+                    }
+                    Float::F16B | Float::PpcF128 => bug!("invalid complex type on x86_64"),
+                }
+            } else {
+                registers_for_primitive(scalar1.primitive());
+                registers_for_primitive(scalar2.primitive());
+            }
         }
         BackendRepr::SimdVector { .. } | BackendRepr::SimdScalableVector { .. } => {
             // Because no instance of VaArgSafe uses a non-scalar `BackendRepr`.
@@ -677,8 +697,40 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     let fp_place =
         PlaceValue::new_sized(bx.inbounds_ptradd(reg_save_area_v, fp_offset_v), layout.align);
 
-    let reg_addr = if let Some(_float) = layout.complex_float(bx.cx()) {
-        todo!()
+    let reg_addr = if let Some(float) = layout.complex_float(bx.cx()) {
+        match float {
+            Float::F16B | Float::PpcF128 => bug!("invalid complex type on x86_64"),
+            Float::F16 | Float::F32 => {
+                // Complex<{f16, f32}> are packed into a single XMM register.
+                fp_place
+            }
+            Float::F64 => {
+                // SSE registers are spaced 16 bytes apart in the register save
+                // area, we need to collect the two eightbytes together.
+                // The ABI isn't explicit about this, but it seems reasonable
+                // to assume that the slots are 16-byte aligned, since the stack is
+                // naturally 16-byte aligned and the prologue is expected to store
+                // all the SSE registers to the RSA.
+                let reg_lo_addr = fp_place.llval;
+                let reg_hi_addr = bx.inbounds_ptradd(reg_lo_addr, bx.const_i32(16));
+
+                let ty_lo = bx.scalar_pair_element_backend_type(layout, 0, false);
+                let ty_hi = bx.scalar_pair_element_backend_type(layout, 1, false);
+
+                let float_align = float.align(bx);
+
+                let reg_lo = bx.load(ty_lo, reg_lo_addr, float_align);
+                let reg_hi = bx.load(ty_hi, reg_hi_addr, float_align);
+
+                let tmp = PlaceRef::alloca(bx, layout);
+                OperandValue::Pair(reg_lo, reg_hi).store(bx, tmp);
+
+                tmp.val
+            }
+            Float::F128 | Float::X87F80 => {
+                bug!("{} is passed via memory", float.ty_str());
+            }
+        }
     } else if let BackendRepr::Scalar(scalar) = layout.backend_repr {
         match scalar.primitive() {
             Primitive::Int(_, _) | Primitive::Pointer(_) => gp_place,
@@ -1009,7 +1061,9 @@ fn next_va_arg_place_value<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
             // Note that i64 and f64 have an alignment of only 4 on this architecture.
             // We need to be careful when adding future types with an alignment bigger
             // than 4 (e.g. i128), clang has a bunch of custom logic for them.
-            let allow_higher_align = if layout.ty == bx.tcx().types.f128 {
+            let allow_higher_align = if layout.ty == bx.tcx().types.f128
+                || matches!(layout.complex_float(bx), Some(Float::F128))
+            {
                 AllowHigherAlign::Yes
             } else {
                 AllowHigherAlign::No
