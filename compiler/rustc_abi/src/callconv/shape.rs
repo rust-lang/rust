@@ -10,11 +10,6 @@ use crate::{
 /// according to a calling convention.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AbiShape {
-    /// Zero-sized. Never trivial as an argument (trivial ZSTs are skipped);
-    /// as a field, its alignment can affect the containing struct.
-    Zst {
-        align: Align,
-    },
     Scalar(AbiPrimitive),
     /// A complex number: a real then an imaginary part, both of type `element`.
     /// A separate variant because C ABIs give `_Complex` its own passing rules.
@@ -110,6 +105,15 @@ impl AbiPrimitive {
         }
     }
 
+    fn align(self) -> Align {
+        match self {
+            AbiPrimitive::Bool => Align::ONE,
+            AbiPrimitive::Int(_, _, align)
+            | AbiPrimitive::Float(_, _, align)
+            | AbiPrimitive::Pointer(_, _, align) => align,
+        }
+    }
+
     // TODO: Remove this
     fn to_primitive(self) -> Primitive {
         match self {
@@ -150,8 +154,18 @@ impl AbiShape {
     ) -> Self {
         if let Some(shape) = layout.non_aggregate_shape(cx) {
             return shape;
+        } else if let Some(never_shape) = layout.never_ty_shape() {
+            // We cannot access `TyKind` and it is the enum that denotes `Never`
+            never_shape
+        } else {
+            Self::create_aggreate(cx, layout)
         }
+    }
 
+    fn create_aggreate<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
+        cx: &C,
+        layout: TyAndLayout<'a, Ty>,
+    ) -> Self {
         let size = layout.size;
         let align = layout.align;
         let transparent_field =
@@ -202,11 +216,21 @@ impl AbiShape {
         }
     }
 
+    pub fn create_zst<'a, Ty>(layout: TyAndLayout<'a, Ty>) -> Self {
+        debug_assert!(layout.size == Size::ZERO);
+        Self::Aggregate {
+            size: layout.size,
+            align: layout.align,
+            unadjusted_align: layout.unadjusted_abi_align,
+            fields: AbiFields::Struct { fields: Box::default(), memory_order: None },
+            variants: Box::default(),
+        }
+    }
+
     pub fn homogeneous_aggregate(&self) -> Result<HomogeneousAggregate, Heterogeneous> {
-        use HomogeneousAggregate::{Homogeneous, NoData};
+        use HomogeneousAggregate::Homogeneous;
 
         match *self {
-            Self::Zst { .. } => Ok(NoData),
             Self::Scalar(primitive) => Ok(Homogeneous(Reg {
                 kind: RegKind::from_primitive(primitive.to_primitive()),
                 size: primitive.size(),
@@ -283,18 +307,28 @@ impl AbiShape {
     /// Returns the fixed size in bytes if known.
     pub fn fixed_size(&self) -> Option<Size> {
         match *self {
-            Self::Zst { .. } => Some(Size::ZERO),
             Self::Complex(primitive) | Self::Scalar(primitive) => Some(primitive.size()),
-
             Self::Vector { size, .. } | Self::Aggregate { size, .. } => Some(size),
             Self::Opaque { size, .. } => size,
-            // ScalableVectors are not handled by this code
+            // ScalableVectors are not handled by this code as min_size is
+            // not the size
             Self::ScalableVector { .. } => None,
         }
     }
 
+    /// Returns the alignment in bytes if known.
+    pub fn align(&self) -> Align {
+        match *self {
+            Self::Complex(primitive) | Self::Scalar(primitive) => primitive.align(),
+            Self::Aggregate { align, .. }
+            | Self::Vector { align, .. }
+            | Self::Opaque { align, .. }
+            | Self::ScalableVector { align, .. } => align,
+        }
+    }
+
     fn is_1zst(&self) -> bool {
-        matches!(self, Self::Zst { align } if *align == Align::ONE)
+        self.fixed_size() == Some(Size::ZERO) && self.align() == Align::ONE
     }
 }
 
@@ -315,6 +349,7 @@ impl AbiFields {
         transparent_member: Option<usize>,
     ) -> Self {
         match layout.fields {
+            // We've handled Scalar primitives and the never type elsewhere
             FieldsShape::Primitive => unreachable!(),
             FieldsShape::Union(count) => Self::Union {
                 members: (0..count.get()).map(|i| AbiShape::new(cx, layout.field(cx, i))).collect(),

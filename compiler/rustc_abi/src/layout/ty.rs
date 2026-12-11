@@ -106,6 +106,7 @@ impl<'a, Ty> AsRef<LayoutData<FieldIdx, VariantIdx>> for TyAndLayout<'a, Ty> {
 /// (e.g. `rustc_middle::ty::Ty`), to provide `rustc_target::abi` functionality.
 pub trait TyAbiInterface<'a, C>: Sized + std::fmt::Debug + std::fmt::Display {
     fn abi_non_aggregate_shape(this: TyAndLayout<'a, Self>, cx: &C) -> Option<crate::AbiShape>;
+    fn abi_never_ty_shape(this: TyAndLayout<'a, Self>) -> Option<AbiShape>;
     fn ty_and_layout_for_variant(
         this: TyAndLayout<'a, Self>,
         cx: &C,
@@ -542,5 +543,12 @@ impl<'a, Ty> TyAndLayout<'a, Ty> {
         Ty: TyAbiInterface<'a, C>,
     {
         Ty::abi_non_aggregate_shape(self, cx)
+    }
+
+    pub fn never_ty_shape<C>(self) -> Option<AbiShape>
+    where
+        Ty: TyAbiInterface<'a, C>,
+    {
+        Ty::abi_never_ty_shape(self)
     }
 }

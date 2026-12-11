@@ -204,3 +204,55 @@ pub struct V([f32; 4]);
 // CHECK-LABEL: define{{.*}} void @take(ptr{{[^,]*}}align 16
 #[unsafe(no_mangle)]
 pub extern "C" fn take(_: V) {}
+
+#[repr(C)]
+#[repr(align(32))]
+struct ZstAlign32 {}
+
+#[repr(C)]
+struct Foo {
+    foo: i32,
+    a: ZstAlign32,
+}
+
+// Ensure that `Foo` is passed by pointer aligned to 32 bytes
+// CHECK-LABEL: define{{.*}} i32 @take_foo(ptr{{[^,]*}}align 32
+#[unsafe(no_mangle)]
+pub extern "C" fn take_foo(b: Foo) -> i32 {
+    b.foo
+}
+
+#[repr(C)]
+struct ZstNoSize {}
+
+#[repr(C)]
+struct Bar {
+    foo: i32,
+    a: ZstNoSize,
+}
+
+// CHECK-LABEL: define{{.*}} i32 @take_bar(i64 %
+#[unsafe(no_mangle)]
+pub extern "C" fn take_bar(b: Bar) -> i32 {
+    b.foo
+}
+
+pub struct Zst1 {
+    marker: (),
+    x: f32,
+    y: f32,
+}
+
+// CHECK-LABEL: define{{.*}} @hfa_zst1([2 x float] %
+#[unsafe(no_mangle)]
+pub extern "C" fn hfa_zst1(_: Zst1) {}
+
+#[repr(C)]
+pub struct NeverType {
+    x: u64,
+    marker: !,
+}
+
+// CHECK-LABEL: define{{.*}} @with_never(i64 %
+#[unsafe(no_mangle)]
+pub extern "C" fn with_never(_: NeverType) {}
