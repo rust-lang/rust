@@ -63,6 +63,27 @@ impl<'tcx> RegionConstraintData<'tcx> {
             }
         }
     }
+
+    /// Ideally we can have a region outlives iterator. But the opaque
+    /// can't have different hidden types.
+    pub fn involves_placeholder(&self) -> bool {
+        match self {
+            Self::Legacy(legacy) => legacy.constraints.iter().any(|c| c.0.involves_placeholders()),
+            Self::Solver(solver) => solver.iter().any(|(c, _)| {
+                (&c.and_constraint).into_iter().any(|(leaf, _)| {
+                    if let rustc_type_ir::region_constraint::LeafRegionConstraint::RegionOutlives(
+                        r1,
+                        r2,
+                    ) = leaf
+                    {
+                        r1.is_placeholder() || r2.is_placeholder()
+                    } else {
+                        false
+                    }
+                })
+            }),
+        }
+    }
 }
 
 #[derive(Clone)]
