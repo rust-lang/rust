@@ -3,7 +3,7 @@ use rustc_span::bug;
 use super::{Heterogeneous, HomogeneousAggregate, Reg, RegKind};
 use crate::{
     AddressSpace, Align, BackendLaneCount, FieldsShape, Float, Integer, NumScalableVectors,
-    Primitive, Size, TyAbiInterface, TyAndLayout, Variants,
+    Primitive, Signedness, Size, TyAbiInterface, TyAndLayout, Variants,
 };
 
 /// The layout information used to classify function arguments and return values
@@ -118,14 +118,17 @@ impl AbiPrimitive {
     fn to_primitive(self) -> Primitive {
         match self {
             AbiPrimitive::Bool => Primitive::Bool,
-            AbiPrimitive::Int(signed, size, _) => match size.bits() {
-                8 => Primitive::Int(Integer::I8, signed),
-                16 => Primitive::Int(Integer::I16, signed),
-                32 => Primitive::Int(Integer::I32, signed),
-                64 => Primitive::Int(Integer::I64, signed),
-                128 => Primitive::Int(Integer::I128, signed),
-                _ => bug!("Invalid integer bit size: {}", size.bits()),
-            },
+            AbiPrimitive::Int(signed, size, _) => {
+                let signedness = if signed { Signedness::Signed } else { Signedness::Unsigned };
+                match size.bits() {
+                    8 => Primitive::Int(Integer::I8, signedness),
+                    16 => Primitive::Int(Integer::I16, signedness),
+                    32 => Primitive::Int(Integer::I32, signedness),
+                    64 => Primitive::Int(Integer::I64, signedness),
+                    128 => Primitive::Int(Integer::I128, signedness),
+                    _ => bug!("Invalid integer bit size: {}", size.bits()),
+                }
+            }
             AbiPrimitive::Float(abi_float, _, _) => match abi_float {
                 AbiFloat::F16 => Primitive::Float(Float::F16),
                 AbiFloat::F16B => Primitive::Float(Float::F16B),

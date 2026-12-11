@@ -1,6 +1,8 @@
 use std::iter;
 
-use rustc_abi::{AbiPrimitive, AbiShape, CanonAbi, HasDataLayout, Size, TyAbiInterface};
+use rustc_abi::{
+    AbiPrimitive, AbiShape, CanonAbi, HasDataLayout, Signedness, Size, TyAbiInterface,
+};
 
 use crate::callconv::{
     ArgAbi, ArgExtension, ComputeCallConv, FnAbi, PassMode, Reg, RegKind, Uniform,
@@ -111,10 +113,20 @@ where
             // See also: <https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-Arguments-to-Functions-Correctly>
             match primitive {
                 Some(AbiPrimitive::Int(is_signed, size, _)) if size.bits() < 32 => {
-                    attrs.ext(ArgExtension { is_signed, with_assumption: true });
+                    attrs.ext(ArgExtension {
+                        signedness: if is_signed {
+                            Signedness::Signed
+                        } else {
+                            Signedness::Unsigned
+                        },
+                        with_assumption: true,
+                    });
                 }
                 Some(AbiPrimitive::Bool) => {
-                    attrs.ext(ArgExtension { is_signed: false, with_assumption: true });
+                    attrs.ext(ArgExtension {
+                        signedness: Signedness::Signed,
+                        with_assumption: true,
+                    });
                 }
                 _ => {}
             }
