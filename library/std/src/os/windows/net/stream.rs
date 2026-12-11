@@ -3,7 +3,7 @@
 use crate::macros::rustdoc_skip_body;
 use crate::net::Shutdown;
 use crate::os::windows::io::{
-    AsRawSocket, AsSocket, BorrowedSocket, FromRawSocket, IntoRawSocket, RawSocket,
+    AsRawSocket, AsSocket, BorrowedSocket, FromRawSocket, IntoRawSocket, OwnedSocket, RawSocket,
 };
 use crate::os::windows::net::SocketAddr;
 use crate::path::Path;
@@ -14,7 +14,7 @@ use crate::sys::c::{
 use crate::sys::net::Socket;
 #[cfg(not(doc))]
 use crate::sys::winsock::startup;
-use crate::sys::{AsInner, cvt_nz};
+use crate::sys::{AsInner, FromInner, IntoInner, cvt_nz};
 use crate::time::Duration;
 use crate::{fmt, io};
 /// A Unix stream socket.
@@ -453,5 +453,23 @@ impl IntoRawSocket for UnixStream {
     #[rustdoc_skip_body]
     fn into_raw_socket(self) -> RawSocket {
         self.0.into_raw_socket()
+    }
+}
+
+#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+impl From<UnixStream> for OwnedSocket {
+    #[inline]
+    #[rustdoc_skip_body]
+    fn from(socket: UnixStream) -> Self {
+        socket.0.into_inner()
+    }
+}
+
+#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+impl From<OwnedSocket> for UnixStream {
+    #[inline]
+    #[rustdoc_skip_body]
+    fn from(socket: OwnedSocket) -> Self {
+        UnixStream(Socket::from_inner(socket))
     }
 }
