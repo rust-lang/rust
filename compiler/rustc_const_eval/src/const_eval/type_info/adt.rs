@@ -104,6 +104,10 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
             return None;
         };
 
+        if name == sym::empty {
+            return None;
+        }
+
         tcx.inherent_impls(def.did()).iter().find_map(move |&impl_id| {
             let item = tcx.associated_items(impl_id).find_by_ident_and_kind(
                 tcx,
