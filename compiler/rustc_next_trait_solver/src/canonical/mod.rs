@@ -701,6 +701,7 @@ pub fn response_no_constraints_raw<I: Interner>(
             }
         }));
 
+    debug_assert!(var_kinds.iter().all(|var| var.universe() == ty::UniverseIndex::ROOT));
     ty::Canonical {
         max_universe: ty::UniverseIndex::ROOT,
         var_kinds,
