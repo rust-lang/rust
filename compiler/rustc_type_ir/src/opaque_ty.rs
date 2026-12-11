@@ -48,3 +48,9 @@ impl<I: Interner> OpaqueTypeKey<I> {
         Self { def_id, args }
     }
 }
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum AnyOpaqueHasInferAsHidden {
+    Yes,
+    No,
+}
