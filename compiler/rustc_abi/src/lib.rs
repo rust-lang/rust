@@ -1696,7 +1696,12 @@ impl Scalar {
 
     #[inline]
     pub fn to_union(&self) -> Self {
-        Self::Union { value: self.primitive() }
+        let value = match self.primitive() {
+            // Once validity is discarded, a bool occupies an unrestricted byte.
+            Primitive::Bool => Primitive::Int(Integer::I8, false),
+            primitive => primitive,
+        };
+        Self::Union { value }
     }
 
     #[inline]
