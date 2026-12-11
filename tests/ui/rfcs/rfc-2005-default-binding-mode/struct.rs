@@ -20,3 +20,5 @@ pub fn main() {
     let Foo{x: n} = &foo;
     assert_eq!(*n, 2);
 }
+
+//@ reference: patterns.ident.binding.auto-deref

@@ -1,0 +1,37 @@
+error: missing `return` statement
+  --> tests/ui-toml/implicit_return/ignore_single_line_closures.rs:21:9
+   |
+LL |         x * 2, 
+   |         ^^^^^
+   |
+   = note: `-D clippy::implicit-return` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::implicit_return)]`
+help: add `return` as shown
+   |
+LL |         return x * 2, 
+   |         ++++++
+
+error: missing `return` statement
+  --> tests/ui-toml/implicit_return/ignore_single_line_closures.rs:28:21
+   |
+LL |     let _ = async { 42 };
+   |                     ^^
+   |
+help: add `return` as shown
+   |
+LL |     let _ = async { return 42 };
+   |                     ++++++
+
+error: missing `return` statement
+  --> tests/ui-toml/implicit_return/ignore_single_line_closures.rs:41:9
+   |
+LL |         a
+   |         ^
+   |
+help: add `return` as shown
+   |
+LL |         return a
+   |         ++++++
+
+error: aborting due to 3 previous errors
+

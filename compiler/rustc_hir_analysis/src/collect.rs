@@ -17,7 +17,7 @@
 use std::cell::Cell;
 use std::{assert_matches, debug_assert_matches, iter};
 
-use rustc_abi::{ExternAbi, Integer, IntegerType};
+use rustc_abi::{ExternAbi, Integer, IntegerType, Signedness};
 use rustc_ast::Recovered;
 use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::{FxHashSet, FxIndexMap};
@@ -893,7 +893,7 @@ pub(super) fn check_enum_variant_types(tcx: TyCtxt<'_>, def_id: LocalDefId) {
             let c_int = tcx.sess.target.c_int.size();
             let c_uint_max = i128::try_from(c_int.unsigned_int_max()).unwrap();
             // c_int is a signed type, so get a proper signed version of the discriminant
-            let discr_size = cur_discr.ty.int_size_and_signed(tcx).0;
+            let discr_size = cur_discr.ty.int_size_and_signedness(tcx).0;
             let discr_val = discr_size.sign_extend(cur_discr.val);
             min_discr = min_discr.min(discr_val);
             max_discr = max_discr.max(discr_val);
@@ -1149,7 +1149,7 @@ fn adt_def(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::AdtDef<'_> {
                     // so the rest of the compiler can usually just keep going.
                     // (Ideally we'd taint this ADT so we didn't have to pick a type here and
                     // we'd 100% avoid invalid follow-up errors, but that would be a rather big refactor.)
-                    repr.int = Some(IntegerType::Fixed(Integer::I128, true));
+                    repr.int = Some(IntegerType::Fixed(Integer::I128, Signedness::Signed));
                 }
             }
 

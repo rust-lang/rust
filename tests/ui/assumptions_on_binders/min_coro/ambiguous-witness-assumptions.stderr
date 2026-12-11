@@ -1,0 +1,30 @@
+error: unable to satisfy constraints because it cannot be proven
+  --> $DIR/ambiguous-witness-assumptions.rs:13:16
+   |
+LL |         let x: Option<MyStruct<'_, T>> = None;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: unable to satisfy constraints because it cannot be proven
+  --> $DIR/ambiguous-witness-assumptions.rs:13:16
+   |
+LL |         let x: Option<MyStruct<'_, T>> = None;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: unable to satisfy constraints because it cannot be proven
+  --> $DIR/ambiguous-witness-assumptions.rs:15:9
+   |
+LL |         drop(x);
+   |         ^^^^^^^
+
+error: unable to satisfy constraints because it cannot be proven
+  --> $DIR/ambiguous-witness-assumptions.rs:15:9
+   |
+LL |         drop(x);
+   |         ^^^^^^^
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: aborting due to 4 previous errors
+

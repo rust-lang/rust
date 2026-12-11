@@ -1,0 +1,19 @@
+error: higher-ranked lifetime error
+  --> $DIR/higher-ranked-auto-trait-10.rs:35:5
+   |
+LL |     Box::new(async move { get_foo(x).await })
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: could not prove `Box<{async block@$DIR/higher-ranked-auto-trait-10.rs:35:14: 35:24}>: CoerceUnsized<Box<dyn Future<Output = Result<&str, ()>> + Send>>`
+
+error: higher-ranked lifetime error
+  --> $DIR/higher-ranked-auto-trait-10.rs:35:5
+   |
+LL |     Box::new(async move { get_foo(x).await })
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: could not prove `Box<{async block@$DIR/higher-ranked-auto-trait-10.rs:35:14: 35:24}>: CoerceUnsized<Box<dyn Future<Output = Result<&str, ()>> + Send>>`
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: aborting due to 2 previous errors
+

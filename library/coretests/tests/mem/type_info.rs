@@ -4,6 +4,8 @@ use std::any::{Any, TypeId};
 use std::mem::offset_of;
 use std::mem::type_info::{Const, Generic, GenericType, TypeKind};
 
+mod runtime;
+
 #[test]
 fn test_arrays() {
     // Normal array.
@@ -605,6 +607,11 @@ fn test_impl_fn() {
         assert!(TYPE_ID_A.get_impl_fn_ty("e").unwrap() == type_id_of_val(&A::e));
         assert!(TYPE_ID_A.get_impl_fn_ty("f").unwrap() == type_id_of_val(&A::f));
         assert!(TYPE_ID_A.get_impl_fn_ty("g").unwrap() == type_id_of_val(&A::g));
+
+        assert!(TYPE_ID_A.get_impl_fn_ty("z").is_none());
+        assert!(TYPE_ID_A.get_impl_fn_ty("").is_none()); // Tests for #167373
+        assert!(TYPE_ID_A.get_impl_fn_ty("let").is_none());
+        assert!(TYPE_ID_A.get_impl_fn_ty("🦀").is_none());
     }
 
     let a = const {
@@ -741,6 +748,7 @@ fn test_impl_const() {
         assert!(unsafe { *(ptr as *const &'static str) } == "hello");
 
         assert!(type_id.get_impl_const("FOUR").is_none());
+        assert!(type_id.get_impl_const("").is_none());
         assert!(type_id.get_impl_const("DOES_NOT_EXIST").is_none());
     }
 

@@ -7,7 +7,9 @@ use std::debug_assert_matches;
 use std::ops::{ControlFlow, Range};
 
 use hir::def::{CtorKind, DefKind};
-use rustc_abi::{ExternAbi, FIRST_VARIANT, FieldIdx, NumScalableVectors, ScalableElt, VariantIdx};
+use rustc_abi::{
+    ExternAbi, FIRST_VARIANT, FieldIdx, NumScalableVectors, ScalableElt, Signedness, VariantIdx,
+};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::{ErrorGuaranteed, MultiSpan};
 use rustc_hir as hir;
@@ -1518,9 +1520,13 @@ impl<'tcx> Ty<'tcx> {
         self.is_integral() || self.is_floating_point()
     }
 
+    /// Returns [`Signedness::Signed`] if this is an [`Int`], [`Signedness::Unsigned`] otherwise.
     #[inline]
-    pub fn is_signed(self) -> bool {
-        matches!(self.kind(), Int(_))
+    pub fn signedness(self) -> Signedness {
+        match self.kind() {
+            Int(_) => Signedness::Signed,
+            _ => Signedness::Unsigned,
+        }
     }
 
     #[inline]

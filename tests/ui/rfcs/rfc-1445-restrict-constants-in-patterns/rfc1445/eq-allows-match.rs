@@ -15,3 +15,5 @@ fn main() {
         _ => { }
     }
 }
+
+//@ reference: patterns.const.aggregate

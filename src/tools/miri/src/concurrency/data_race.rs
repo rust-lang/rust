@@ -857,7 +857,7 @@ pub trait EvalContextExt<'tcx>: MiriInterpCxExt<'tcx> {
                 place.ptr().addr(),
                 place.layout.size,
                 atomic_op,
-                place.layout.backend_repr.is_signed(),
+                place.layout.backend_repr.signedness(),
                 ord,
                 rhs.to_scalar(),
                 old.to_scalar(),

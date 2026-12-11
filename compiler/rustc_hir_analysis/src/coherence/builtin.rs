@@ -303,7 +303,7 @@ fn visit_implementation_of_dispatch_from_dyn(checker: &Checker<'_>) -> Result<()
     // Check `CoercePointee` impl is WF -- if not, then there's no reason to report
     // redundant errors for `DispatchFromDyn`. This is best effort, though.
     let mut res = Ok(());
-    tcx.for_each_relevant_impl(
+    tcx.for_each_impl_reject_via_simplified_self_ty(
         tcx.require_lang_item(LangItem::CoerceUnsized, span),
         source,
         |impl_def_id| {

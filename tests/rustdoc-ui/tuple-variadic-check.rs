@@ -12,4 +12,17 @@ trait Mine2 {}
 #[doc(fake_variadic)] //~ ERROR
 impl<T, U> Mine for (T,U) {}
 
+// These aren't either
+#[doc(fake_variadic)] //~ ERROR
+impl<T, U> Mine2 for fn(T, U) {}
+
+struct Wrapper<T>(T);
+
+#[doc(fake_variadic)] //~ ERROR
+impl<T, U> Mine2 for Wrapper<(T, U)> {}
+
+// This one is not an impl
+#[doc(fake_variadic)] //~ ERROR
+struct NotAnImpl;
+
 fn main() {}

@@ -326,11 +326,11 @@ impl<'tcx> Printer<'tcx> for LegacySymbolMangler<'tcx> {
                 // The `pretty_print_const` formatting depends on -Zverbose-internals
                 // flag, so we cannot reuse it here.
                 let scalar = cv.to_leaf();
-                let signed = matches!(cv.ty.kind(), ty::Int(_));
+                let signedness = cv.ty.signedness();
                 write!(
                     self,
                     "{:#?}",
-                    ty::ConstInt::new(scalar, signed, cv.ty.is_ptr_sized_integral())
+                    ty::ConstInt::new(scalar, signedness, cv.ty.is_ptr_sized_integral())
                 )?;
             }
             _ => self.write_str("_")?,

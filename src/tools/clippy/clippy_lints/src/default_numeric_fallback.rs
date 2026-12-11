@@ -1,6 +1,7 @@
 use clippy_utils::diagnostics::span_lint_hir_and_then;
 use clippy_utils::numeric_literal;
 use clippy_utils::source::snippet_opt;
+use clippy_utils::ty::adt_and_variant_of_res;
 use rustc_ast::ast::{LitFloatType, LitIntType, LitKind};
 use rustc_errors::Applicability;
 use rustc_hir::intravisit::{Visitor, walk_expr, walk_pat, walk_stmt};
@@ -185,35 +186,43 @@ impl<'tcx> Visitor<'tcx> for NumericFallbackVisitor<'_, 'tcx> {
                 }
             },
 
-            ExprKind::Struct(_, fields, base) => {
+            ExprKind::Struct(qpath, fields, base) => {
                 let ty = self.cx.typeck_results().expr_ty(expr);
-                if let Some(adt_def) = ty.ty_adt_def()
-                    && adt_def.is_struct()
-                    && let Some(variant) = adt_def.variants().iter().next()
-                {
-                    let fields_def = &variant.fields;
+                if let Some(adt_def) = ty.ty_adt_def() {
+                    let variant = if adt_def.is_struct() {
+                        Some(adt_def.non_enum_variant())
+                    } else if adt_def.is_enum() {
+                        let res = self.cx.typeck_results().qpath_res(qpath, expr.hir_id);
+                        adt_and_variant_of_res(self.cx, res).map(|(_, variant)| variant)
+                    } else {
+                        None
+                    };
 
-                    // Push field type then visit each field expr.
-                    for field in *fields {
-                        let bound = fields_def.iter().find_map(|f_def| {
-                            if f_def.ident(self.cx.tcx) == field.ident {
-                                Some(self.cx.tcx.type_of(f_def.did).instantiate_identity().skip_norm_wip())
-                            } else {
-                                None
-                            }
-                        });
-                        self.ty_bounds.push(bound.into());
-                        self.visit_expr(field.expr);
-                        self.ty_bounds.pop();
-                    }
+                    if let Some(variant) = variant {
+                        let fields_def = &variant.fields;
 
-                    // Visit base with no bound.
-                    if let StructTailExpr::Base(base) = base {
-                        self.ty_bounds.push(ExplicitTyBound(false));
-                        self.visit_expr(base);
-                        self.ty_bounds.pop();
+                        // Push field type then visit each field expr.
+                        for field in *fields {
+                            let bound = fields_def.iter().find_map(|f_def| {
+                                if f_def.ident(self.cx.tcx) == field.ident {
+                                    Some(self.cx.tcx.type_of(f_def.did).instantiate_identity().skip_norm_wip())
+                                } else {
+                                    None
+                                }
+                            });
+                            self.ty_bounds.push(bound.into());
+                            self.visit_expr(field.expr);
+                            self.ty_bounds.pop();
+                        }
+
+                        // Visit base with no bound.
+                        if let StructTailExpr::Base(base) = base {
+                            self.ty_bounds.push(ExplicitTyBound(false));
+                            self.visit_expr(base);
+                            self.ty_bounds.pop();
+                        }
+                        return;
                     }
-                    return;
                 }
             },
 

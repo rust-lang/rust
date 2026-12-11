@@ -123,22 +123,40 @@ impl std::fmt::Debug for ReprFlags {
     }
 }
 
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+#[cfg_attr(feature = "nightly", derive(Encodable_NoContext, Decodable_NoContext, StableHash))]
+pub enum Signedness {
+    Unsigned,
+    Signed,
+}
+
+impl Signedness {
+    pub fn is_signed(self) -> bool {
+        match self {
+            Self::Signed => true,
+            Self::Unsigned => false,
+        }
+    }
+
+    pub fn is_unsigned(self) -> bool {
+        !self.is_signed()
+    }
+}
+
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "nightly", derive(Encodable_NoContext, Decodable_NoContext, StableHash))]
 pub enum IntegerType {
-    /// Pointer-sized integer type, i.e. `isize` and `usize`. The field shows signedness, e.g.
-    /// `Pointer(true)` means `isize`.
-    Pointer(bool),
-    /// Fixed-sized integer type, e.g. `i8`, `u32`, `i128`. The bool field shows signedness, e.g.
-    /// `Fixed(I8, false)` means `u8`.
-    Fixed(Integer, bool),
+    /// Pointer-sized integer type, i.e. `isize` and `usize`.
+    Pointer(Signedness),
+    /// Fixed-sized integer type, e.g. `i8`, `u32`, `i128`.
+    Fixed(Integer, Signedness),
 }
 
 impl IntegerType {
-    pub fn is_signed(&self) -> bool {
+    pub fn signedness(self) -> Signedness {
         match self {
-            IntegerType::Pointer(b) => *b,
-            IntegerType::Fixed(_, b) => *b,
+            IntegerType::Pointer(b) => b,
+            IntegerType::Fixed(_, b) => b,
         }
     }
 }
@@ -220,7 +238,7 @@ impl ReprOptions {
     /// smaller type for the tag that stores the discriminant at runtime and that will work just
     /// fine, it just induces casts when getting/setting the discriminant.
     pub fn discr_type(&self) -> IntegerType {
-        self.int.unwrap_or(IntegerType::Pointer(true))
+        self.int.unwrap_or(IntegerType::Pointer(Signedness::Signed))
     }
 
     /// Returns `true` if this `#[repr()]` should inhabit "smart enum
@@ -1522,8 +1540,7 @@ impl Float {
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "nightly", derive(StableHash))]
 pub enum Numeric {
-    /// The `bool` is the signedness of the `Integer` type.
-    Int(Integer, bool),
+    Int(Integer, Signedness),
     Float(Float),
 }
 
@@ -1551,14 +1568,12 @@ impl Numeric {
 #[cfg_attr(feature = "nightly", derive(StableHash))]
 pub enum Primitive {
     Bool,
-    /// The `bool` is the signedness of the `Integer` type.
-    ///
-    /// One would think we would not care about such details this low down,
+    /// One would think we would not care about signedness this low down,
     /// but some ABIs are described in terms of C types and ISAs where the
     /// integer arithmetic is done on {sign,zero}-extended registers, e.g.
     /// a negative integer passed by zero-extension will appear positive in
     /// the callee, and most operations on it will produce the wrong values.
-    Int(Integer, bool),
+    Int(Integer, Signedness),
     Float(Float),
     Pointer(AddressSpace),
 }
@@ -1567,13 +1582,8 @@ impl fmt::Debug for Primitive {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = match *self {
             Primitive::Bool => "bool",
-            Primitive::Int(integer, is_signed) => {
-                if is_signed {
-                    integer.int_ty_str()
-                } else {
-                    integer.uint_ty_str()
-                }
-            }
+            Primitive::Int(integer, Signedness::Signed) => integer.int_ty_str(),
+            Primitive::Int(integer, Signedness::Unsigned) => integer.uint_ty_str(),
             Primitive::Float(float) => float.ty_str(),
             Primitive::Pointer(addr_space) => {
                 if addr_space == AddressSpace::ZERO {
@@ -1643,13 +1653,13 @@ impl fmt::Debug for Scalar {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Scalar::Initialized { value, valid_range } => {
-                let (size, is_signed) = match *value {
-                    Primitive::Bool => (Size::from_bytes(1), false),
-                    Primitive::Int(integer, is_signed) => (integer.size(), is_signed),
-                    Primitive::Float(float) => (float.size(), false),
-                    Primitive::Pointer(_) => (Size::from_bits(128), false),
+                let (size, signedness) = match *value {
+                    Primitive::Bool => (Size::from_bytes(1), Signedness::Unsigned),
+                    Primitive::Int(integer, signedness) => (integer.size(), signedness),
+                    Primitive::Float(float) => (float.size(), Signedness::Unsigned),
+                    Primitive::Pointer(_) => (Size::from_bits(128), Signedness::Unsigned),
                 };
-                write!(f, "{value:?} is {:?}", valid_range.debug_as(size, is_signed))
+                write!(f, "{value:?} is {:?}", valid_range.debug_as(size, signedness))
             }
             Scalar::Union { value } => {
                 write!(f, "union {value:?}")
@@ -1726,12 +1736,12 @@ impl Scalar {
         }
     }
 
-    /// Returns `true` if this is a signed integer scalar
+    /// Returns the signedness of an integer scalar, [`Signedness::Unsigned`] otherwise.
     #[inline]
-    pub fn is_signed(&self) -> bool {
+    pub fn signedness(self) -> Signedness {
         match self.primitive() {
-            Primitive::Int(_, signed) => signed,
-            _ => false,
+            Primitive::Int(_, signedness) => signedness,
+            _ => Signedness::Unsigned,
         }
     }
 }
@@ -1945,13 +1955,13 @@ impl BackendRepr {
         !self.is_unsized()
     }
 
-    /// Returns `true` if this is a single signed integer scalar.
+    /// Returns the signedness of an integer scalar, [`Signedness::Unsigned`] otherwise.
     /// Sanity check: panics if this is not a scalar type (see PR #70189).
     #[inline]
-    pub fn is_signed(&self) -> bool {
+    pub fn signedness(self) -> Signedness {
         match self {
-            BackendRepr::Scalar(scal) => scal.is_signed(),
-            _ => panic!("`is_signed` on non-scalar ABI {self:?}"),
+            BackendRepr::Scalar(scal) => scal.signedness(),
+            _ => panic!("`signedness` on non-scalar ABI {self:?}"),
         }
     }
 
@@ -2216,7 +2226,7 @@ impl Niche {
             if let Primitive::Bool = value
                 && valid_range.end.wrapping_sub(valid_range.start) >= 2
             {
-                value = Primitive::Int(Integer::I8, false);
+                value = Primitive::Int(Integer::I8, Signedness::Unsigned);
             }
             Some((start, Scalar::Initialized { value, valid_range }))
         };
@@ -2228,7 +2238,7 @@ impl Niche {
             if let Primitive::Bool = value
                 && valid_range.end.wrapping_sub(valid_range.start) >= 2
             {
-                value = Primitive::Int(Integer::I8, false);
+                value = Primitive::Int(Integer::I8, Signedness::Unsigned);
             }
             Some((start, Scalar::Initialized { value, valid_range }))
         };

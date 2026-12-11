@@ -15,3 +15,5 @@ fn main() {
         FOO => { }
     }
 }
+
+//@ reference: patterns.const.builtin-aggregate
