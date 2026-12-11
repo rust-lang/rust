@@ -271,7 +271,8 @@ impl<'tcx> Context<'tcx> {
                 &page,
                 // fmt::from_fn(|f| print_sidebar(self, it, f)),
                 fmt::from_fn(|buffer| {
-                    let blocks = sidebar_links.borrow();
+                    let mut blocks = sidebar_links.borrow_mut();
+                    blocks.sort();
                     // The sidebar is designed to display sibling functions, modules and
                     // other miscellaneous information. since there are lots of sibling
                     // items (and that causes quadratic growth in large modules),

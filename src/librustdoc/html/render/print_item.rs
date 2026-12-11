@@ -76,27 +76,103 @@ struct ItemVars<'a> {
     src_href: Option<&'a str>,
 }
 
+#[derive(Debug, PartialEq, Eq, Ord)]
+#[repr(usize)]
+#[allow(dead_code)] // FIXME
+pub(crate) enum SidebarHeading {
+    Sections,
+    Fields,
+    TupleFields,
+    Variants,
+    RequiredAssociatedConstants,
+    ProvidedAssociatedConstants,
+    RequiredAssociatedTypes,
+    ProvidedAssociatedTypes,
+    RequiredMethods,
+    ProvidedMethods,
+    AssociatedConstants,
+    AssociatedTypes,
+    AssociatedFunctions,
+    Methods,
+    Deref(String),
+    TraitImplementations,
+    AutoTraitImplementations,
+    BlanketImplementations,
+    DynCompatibility,
+    Implementors,
+}
+
+impl SidebarHeading {
+    pub(crate) fn as_usize(&self) -> usize {
+        // SAFETY: `#[repr(usize)]` guarantees that it works.
+        unsafe { *(self as *const Self).cast::<usize>() }
+    }
+
+    pub(crate) fn as_str(&self) -> String {
+        match self {
+            Self::Sections => "Sections".to_string(),
+            Self::Fields => "Fields".to_string(),
+            Self::TupleFields => "Tuple Fields".to_string(),
+            Self::Variants => "Variants".to_string(),
+            Self::RequiredAssociatedConstants => "Required Associated Constants".to_string(),
+            Self::ProvidedAssociatedConstants => "Provided Associated Constants".to_string(),
+            Self::RequiredAssociatedTypes => "Required Associated Types".to_string(),
+            Self::ProvidedAssociatedTypes => "Provided Associated Types".to_string(),
+            Self::RequiredMethods => "Required Methods".to_string(),
+            Self::ProvidedMethods => "Provided Methods".to_string(),
+            Self::AssociatedConstants => "Associated Constants".to_string(),
+            Self::AssociatedTypes => "Associated Types".to_string(),
+            Self::AssociatedFunctions => "Associated Functions".to_string(),
+            Self::Methods => "Methods".to_string(),
+            Self::Deref(into) => format!("Methods from {into}"),
+            Self::TraitImplementations => "Trait Implementations".to_string(),
+            Self::AutoTraitImplementations => "Auto Trait Implementations".to_string(),
+            Self::BlanketImplementations => "Blanket Implementations".to_string(),
+            Self::DynCompatibility => "Dyn Compatibility".to_string(),
+            Self::Implementors => "Implementors".to_string(),
+        }
+    }
+}
+
+impl PartialOrd for SidebarHeading {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.as_usize().cmp(&other.as_usize()))
+    }
+}
+
 #[allow(dead_code)]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, Ord)]
 pub(crate) struct LinkBlock {
     /// The name of this section, e.g. 'Methods'
     /// as well as the link to it, e.g. `#implementations`.
     /// Will be rendered inside an `<h3>` tag
-    pub heading: Link,
+    pub heading_kind: SidebarHeading,
+    pub heading_id: String,
     pub class: &'static str,
     pub links: Vec<Link>,
     /// Render the heading even if there are no links
     pub force_render: bool,
 }
 
+impl PartialOrd for LinkBlock {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        self.heading_kind.partial_cmp(&other.heading_kind)
+    }
+}
+
 #[allow(dead_code)]
 impl LinkBlock {
-    pub fn new(heading: Link, class: &'static str, links: Vec<Link>) -> Self {
-        Self { heading, links, class, force_render: false }
+    pub fn new(
+        heading_kind: SidebarHeading,
+        heading_id: String,
+        class: &'static str,
+        links: Vec<Link>,
+    ) -> Self {
+        Self { heading_kind, heading_id, links, class, force_render: false }
     }
 
-    pub fn forced(heading: Link, class: &'static str) -> Self {
-        Self { heading, links: vec![], class, force_render: true }
+    pub fn forced(heading_kind: SidebarHeading, heading_id: String, class: &'static str) -> Self {
+        Self { heading_kind, heading_id, links: vec![], class, force_render: true }
     }
 
     pub fn should_render(&self) -> bool {
@@ -1589,7 +1665,8 @@ impl Drop for FieldsLinks {
         let fields = self.fields.take();
         if !fields.is_empty() {
             self.sidebar_links.borrow_mut().push(LinkBlock::new(
-                Link::new("fields", "Fields"),
+                SidebarHeading::Fields,
+                "fields".into(),
                 "structfield",
                 fields,
             ));
@@ -1627,7 +1704,7 @@ impl<'a, 'cx: 'a> ItemUnion<'a, 'cx> {
             def_id,
             AssocItemRender::All,
             if self.is_type_alias { Some(self.def_id) } else { None },
-            Rc::new(RefCell::new(Default::default())), // FIXME
+            Rc::new(RefCell::new(ImplsLinks::new(Rc::clone(&self.fields_links.sidebar_links)))),
         )
     }
 
@@ -2319,15 +2396,16 @@ fn item_fields(
                 _ => None,
             })
             .peekable();
-        let sidebar_entry_name = match ctor_kind {
-            Some(CtorKind::Fn) => Some("Tuple Fields"),
-            None => Some("Fields"),
+        let sidebar_entry = match ctor_kind {
+            Some(CtorKind::Fn) => Some(SidebarHeading::TupleFields),
+            None => Some(SidebarHeading::Fields),
             _ => None,
         };
-        if let Some(sidebar_entry_name) = sidebar_entry_name
+        if let Some(sidebar_entry) = sidebar_entry
             && fields.peek().is_some()
         {
-            let title = format_args!("{sidebar_entry_name}{}", document_non_exhaustive_header(it));
+            let title =
+                format_args!("{}{}", sidebar_entry.as_str(), document_non_exhaustive_header(it));
             write!(
                 w,
                 "{}",
@@ -2357,7 +2435,8 @@ fn item_fields(
                 )?;
             }
             sidebar_links.borrow_mut().push(LinkBlock::new(
-                Link::new("fields".to_string(), sidebar_entry_name.to_string()),
+                sidebar_entry,
+                "fields".into(),
                 "structfield",
                 links,
             ));

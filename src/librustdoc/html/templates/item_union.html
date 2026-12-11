@@ -4,11 +4,12 @@
 {% if !self.is_type_alias %}
     {{ self.document()|safe }}
 {% endif %}
-{% if self.fields_iter().next().is_some() %}
+{% let mut fields_iter = self.fields_iter().peekable() %}
+{% if fields_iter.peek().is_some() %}
     <h2 id="fields" class="fields section-header"> {# #}
         Fields<a href="#fields" class="anchor">§</a> {# #}
     </h2>
-    {% for (field, sf, name) in self.fields_iter() %}
+    {% for (field, sf, name) in fields_iter %}
         <span id="structfield.{{ name }}" class="{{ ItemType::StructField +}} section-header"> {# #}
             <a href="#structfield.{{ name }}" class="anchor field">§</a> {# #}
             <code>{{ self.print_field_attrs(field)|safe }}{{ self.print_field_safety(sf)|safe }}{{ name }}: {{+ self.print_field_type(sf)|safe }}</code> {# #}

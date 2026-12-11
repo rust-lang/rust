@@ -69,7 +69,7 @@ use rustc_span::symbol::{Symbol, sym};
 use tracing::{debug, info};
 
 pub(crate) use self::context::*;
-use self::print_item::{Link, LinkBlock};
+use self::print_item::{Link, LinkBlock, SidebarHeading};
 pub(crate) use self::write_shared::*;
 use crate::clean::{self, Defaultness, Item, ItemId, ItemKind, RenderedLink};
 use crate::display::{Joined as _, MaybeDisplay as _};
@@ -1557,7 +1557,7 @@ fn render_assoc_items_inner(
                     cx.deref_id_map.borrow_mut().insert(def_id, id.clone());
                 }
                 deref_block_title = Some(format!(
-                    "Methods from {:#}<Target={:#}>",
+                    "{:#}<Target={:#}>",
                     print_path(trait_, cx),
                     print_type(type_, cx),
                 ));
@@ -2007,39 +2007,39 @@ impl Drop for ImplsLinks {
             trait_impls,
         } = self;
         if !associated_consts.is_empty() {
-            let mut associated_consts = take(associated_consts);
             associated_consts.sort();
             sidebar_links.borrow_mut().push(LinkBlock::new(
-                Link::new("implementations", "Associated Constants"),
+                SidebarHeading::AssociatedConstants,
+                "implementations".into(),
                 "associatedconstant",
-                associated_consts,
+                take(associated_consts),
             ));
         }
         if !associated_types.is_empty() {
-            let mut associated_types = take(associated_types);
             associated_types.sort();
             sidebar_links.borrow_mut().push(LinkBlock::new(
-                Link::new("implementations", "Associated Types"),
+                SidebarHeading::AssociatedTypes,
+                "implementations".into(),
                 "associatedtype",
-                associated_types,
+                take(associated_types),
             ));
         }
         if !associated_fns.is_empty() {
-            let mut associated_fns = take(associated_fns);
             associated_fns.sort();
             sidebar_links.borrow_mut().push(LinkBlock::new(
-                Link::new("implementations", "Associated Functions"),
+                SidebarHeading::AssociatedFunctions,
+                "implementations".into(),
                 "method",
-                associated_fns,
+                take(associated_fns),
             ));
         }
         if !methods.is_empty() {
-            let mut methods = take(methods);
             methods.sort();
             sidebar_links.borrow_mut().push(LinkBlock::new(
-                Link::new("implementations", "Methods"),
+                SidebarHeading::Methods,
+                "implementations".into(),
                 "method",
-                methods,
+                take(methods),
             ));
         }
 
@@ -2050,27 +2050,27 @@ impl Drop for ImplsLinks {
         sidebar_links.borrow_mut().append(&mut derefs);
 
         if !trait_impls.is_empty() {
-            let trait_impls = take(trait_impls);
             sidebar_links.borrow_mut().push(LinkBlock::new(
-                Link::new("trait-implementations", "Trait Implementations"),
+                SidebarHeading::TraitImplementations,
+                "trait-implementations".into(),
                 "trait-implementation",
-                trait_impls,
+                take(trait_impls),
             ));
         }
         if !auto_trait_impls.is_empty() {
-            let auto_trait_impls = take(auto_trait_impls);
             sidebar_links.borrow_mut().push(LinkBlock::new(
-                Link::new("synthetic-implementations", "Auto Trait Implementations"),
+                SidebarHeading::AutoTraitImplementations,
+                "synthetic-implementations".into(),
                 "synthetic-implementation",
-                auto_trait_impls,
+                take(auto_trait_impls),
             ));
         }
         if !blanket_trait_impls.is_empty() {
-            let blanket_trait_impls = take(blanket_trait_impls);
             sidebar_links.borrow_mut().push(LinkBlock::new(
-                Link::new("blanket-implementations", "Blanket Implementations"),
+                SidebarHeading::BlanketImplementations,
+                "blanket-implementations".into(),
                 "blanket-implementation",
-                blanket_trait_impls,
+                take(blanket_trait_impls),
             ));
         }
     }
@@ -2087,7 +2087,8 @@ impl ImplLinks {
     }
     fn new_deref_impl(impls: Rc<RefCell<ImplsLinks>>, id: String, title: String) -> Self {
         impls.borrow_mut().derefs.push(LinkBlock::new(
-            Link::new(id, title),
+            SidebarHeading::Deref(title),
+            id,
             "deref-methods",
             Vec::new(),
         ));
