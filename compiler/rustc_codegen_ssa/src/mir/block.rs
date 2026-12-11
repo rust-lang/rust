@@ -227,8 +227,7 @@ impl<'a, 'tcx> TerminatorCodegenHelper<'tcx> {
         // not unwind.
         if matches!(unwind, mir::UnwindAction::Terminate(_) | mir::UnwindAction::Cleanup(_))
             && let Some(instance) = instance
-            && let ty::InstanceKind::Item(def_id) | ty::InstanceKind::Intrinsic(def_id) =
-                instance.def
+            && let ty::InstanceKind::Item(def_id) = instance.def
             && tcx.codegen_fn_attrs(def_id).body_determines_unwinding()
             && tcx.body_is_nounwind(def_id)
         {

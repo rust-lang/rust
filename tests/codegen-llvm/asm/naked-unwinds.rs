@@ -1,7 +1,7 @@
 // Test that codegen treats calls to a naked function as if they might unwind, even if the body of
 // the naked function definitely does not unwind.
 
-//@ add-minicore
+//@ needs-unwind
 //@ needs-asm-support
 //@ compile-flags: -O -Cno-prepopulate-passes -Cpanic=unwind
 

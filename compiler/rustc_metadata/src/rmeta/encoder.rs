@@ -1963,8 +1963,8 @@ impl<'tcx> EncodeContext<'tcx> {
                     .cross_crate_inlinable(def_id, tcx.cross_crate_inlinable(def_id));
 
                 // Normally we'd encode tcx.body_is_nounwind(def_id), but since the implementation
-                // of that query is so simple we can repeat its implementation here to generate less
-                // dep graph edges.
+                // of that query is so simple we can repeat its implementation here to generate
+                // fewer dep graph edges.
                 self.table_writer().body_is_nounwind(def_id, !mir.can_unwind());
 
                 self.table_writer().closure_saved_names_of_captured_variables(

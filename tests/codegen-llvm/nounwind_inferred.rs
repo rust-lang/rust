@@ -1,11 +1,11 @@
 // Since we have a local that needs to be dropped, we would normally lower the call as an LLVM
-// invoke. This test checks that (when optimizations are enabled) we realize that the body of the
-// callee cannot actually unwind, and emit an LLVM call instead of an invoke.
+// invoke. This test checks that we realize that the body of the callee cannot actually unwind,
+// and emit an LLVM call instead of an invoke.
 //
-// This test also checks that the optimization does *not* apply when the callee has weak linkage or
-// when the callee is an EII.
+// This test also checks that the optimization does *not* apply when the callee has weak linkage,
+// the callee is an EII, or the callee contains a tail call.
 
-//@ compile-flags: -O -C no-prepopulate-passes
+//@ compile-flags: -Copt-level=0
 //@ needs-unwind
 
 #![crate_type = "lib"]
@@ -24,8 +24,8 @@ impl Drop for Pow {
 #[no_mangle]
 pub fn outer_inferrable(a: u8) -> u8 {
     // CHECK-LABEL: @outer_inferrable(
-    // CHECK: call noundef i8 @{{.*}}inferrable(
-    // CHECK-NOT: invoke noundef i8 @{{.*}}inferrable(
+    // CHECK: call i8 @{{.*}}inferrable(
+    // CHECK-NOT: invoke i8 @{{.*}}inferrable(
     let p = Pow;
     let r = inferrable(a);
     core::mem::forget(p);
@@ -40,8 +40,8 @@ fn inferrable(a: u8) -> u8 {
 #[no_mangle]
 pub fn outer_weak_linkage(a: u8) -> u8 {
     // CHECK-LABEL: @outer_weak_linkage(
-    // CHECK: invoke noundef i8 @{{.*}}weak(
-    // CHECK-NOT: call noundef i8 @{{.*}}weak(
+    // CHECK: invoke i8 @{{.*}}weak(
+    // CHECK-NOT: call i8 @{{.*}}weak(
     let p = Pow;
     let r = weak(a);
     core::mem::forget(p);
@@ -59,8 +59,8 @@ pub fn outer_eii(a: u8) -> u8 {
     // We need a more precise check here to dodge the shim function
     // that the EII implementation adds.
     // CHECK-LABEL: @outer_eii(
-    // CHECK: invoke noundef i8 @{{.*}}nounwind_inferred10eii_helper(
-    // CHECK-NOT: call noundef i8 @{{.*}}nounwind_inferred10eii_helper(
+    // CHECK: invoke i8 @{{.*}}nounwind_inferred10eii_helper(
+    // CHECK-NOT: call i8 @{{.*}}nounwind_inferred10eii_helper(
     let p = Pow;
     let r = eii_helper(a);
     core::mem::forget(p);
@@ -75,8 +75,8 @@ fn eii_helper(a: u8) -> u8 {
 #[no_mangle]
 pub fn tail_calls(a: u8) -> u8 {
     // CHECK-LABEL: @tail_calls(
-    // CHECK: invoke noundef i8 @{{.*}}tail_caller(
-    // CHECK-NOT: call noundef i8 @{{.*}}tail_caller(
+    // CHECK: invoke i8 @{{.*}}tail_caller(
+    // CHECK-NOT: call i8 @{{.*}}tail_caller(
     let p = Pow;
     let r = tail_caller(a);
     core::mem::forget(p);

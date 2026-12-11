@@ -293,7 +293,7 @@ impl CodegenFnAttrs {
             return false;
         }
 
-        // FIXME: The body of naked functions is always an inline asm terminator, which may unwind
+        // The body of a naked function is always an inline asm terminator, which may unwind
         // even if the unwind field says UnwindAction::Unreachable.
         if self.flags.contains(CodegenFnAttrFlags::NAKED) {
             return false;
