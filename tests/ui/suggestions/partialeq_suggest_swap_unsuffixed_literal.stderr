@@ -1,5 +1,5 @@
 error[E0277]: can't compare `[{integer}; 3]` with `Vec<{integer}>`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:24:15
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:40:15
    |
 LL |     let _ = a == v;
    |               ^^ no implementation for `[{integer}; 3] == Vec<{integer}>`
@@ -17,7 +17,7 @@ LL +     let _ = v == a;
    |
 
 error[E0277]: can't compare `[{integer}; 3]` with `Vec<{integer}>`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:25:15
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:41:15
    |
 LL |     let _ = a != v;
    |               ^^ no implementation for `[{integer}; 3] == Vec<{integer}>`
@@ -35,7 +35,7 @@ LL +     let _ = v != a;
    |
 
 error[E0277]: can't compare `[{integer}; 3]` with `Vec<{integer}>`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:26:5
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:42:5
    |
 LL |     assert_eq!(a, v);
    |     ^^^^^^^^^^^^^^^^ no implementation for `[{integer}; 3] == Vec<{integer}>`
@@ -54,7 +54,7 @@ LL |     assert_eq!(a, v);
    = note: `Vec<{integer}>` implements `PartialEq<[{integer}; 3]>`
 
 error[E0277]: can't compare `{integer}` with `T`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:27:15
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:43:15
    |
 LL |     let _ = 4 == T(4);
    |               ^^ no implementation for `{integer} == T`
@@ -78,7 +78,7 @@ LL +     let _ = T(4) == 4;
    |
 
 error[E0308]: mismatched types
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:28:24
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:44:24
    |
 LL |     let _ = Some(1) == W(1);
    |             -------    ^^^^ expected `Option<{integer}>`, found `W<{integer}>`
@@ -94,8 +94,56 @@ LL -     let _ = Some(1) == W(1);
 LL +     let _ = W(1) == Some(1);
    |
 
+error[E0277]: can't compare `{integer}` with `U`
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:47:15
+   |
+LL |     let _ = 4 == U(4);
+   |               ^^ no implementation for `{integer} == U`
+   |
+   = help: the trait `PartialEq<U>` is not implemented for `{integer}`
+   = help: the following other types implement trait `PartialEq<Rhs>`:
+             f128
+             f16
+             f32
+             f64
+             i128
+             i16
+             i32
+             i64
+           and 8 others
+   = note: `U` implements `PartialEq<{integer}>`
+help: consider swapping the equality
+   |
+LL -     let _ = 4 == U(4);
+LL +     let _ = U(4) == 4;
+   |
+
+error[E0277]: can't compare `{float}` with `Fl`
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:48:17
+   |
+LL |     let _ = 1.5 == Fl(1.5);
+   |                 ^^ no implementation for `{float} == Fl`
+   |
+   = help: the trait `PartialEq<Fl>` is not implemented for `{float}`
+   = help: the following other types implement trait `PartialEq<Rhs>`:
+             f128
+             f16
+             f32
+             f64
+             i128
+             i16
+             i32
+             i64
+           and 8 others
+   = note: `Fl` implements `PartialEq<{float}>`
+help: consider swapping the equality
+   |
+LL -     let _ = 1.5 == Fl(1.5);
+LL +     let _ = Fl(1.5) == 1.5;
+   |
+
 error[E0277]: can't compare `{float}` with `T`
-  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:30:17
+  --> $DIR/partialeq_suggest_swap_unsuffixed_literal.rs:50:17
    |
 LL |     let _ = 1.5 == T(4);
    |                 ^^ no implementation for `{float} == T`
@@ -112,7 +160,7 @@ LL |     let _ = 1.5 == T(4);
              i64
            and 8 others
 
-error: aborting due to 6 previous errors
+error: aborting due to 8 previous errors
 
 Some errors have detailed explanations: E0277, E0308.
 For more information about an error, try `rustc --explain E0277`.
