@@ -104,6 +104,7 @@ const UNIX_IO_ERROR_TABLE: &[(&str, std::io::ErrorKind)] = {
         ("ENOSYS", Unsupported),
         ("EOPNOTSUPP", Unsupported),
         ("ENOTSUP", Unsupported),
+        ("ENOPROTOOPT", Unsupported),
         ("EMFILE", TooManyOpenFiles),
         ("ENFILE", TooManyOpenFiles),
     ]
@@ -260,6 +261,7 @@ const WINDOWS_IO_ERROR_TABLE: &[(&str, std::io::ErrorKind)] = {
         ("ERROR_RUNLEVEL_SWITCH_AGENT_TIMEOUT", TimedOut),
         ("ERROR_TOO_MANY_LINKS", TooManyLinks),
         ("ERROR_CALL_NOT_IMPLEMENTED", Unsupported),
+        ("WSAENOPROTOOPT", Unsupported),
         ("WSAEWOULDBLOCK", WouldBlock),
         ("ERROR_TOO_MANY_OPEN_FILES", TooManyOpenFiles),
         ("ERROR_IO_DEVICE", InputOutputError),
