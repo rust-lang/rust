@@ -3071,6 +3071,11 @@ impl<'tcx> rustc_errors::IntoDiagArg for TraitRefPrintOnlyTraitPath<'tcx> {
             rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(trait_ref))
         })
     }
+
+    fn full_string(self) -> rustc_errors::DiagArgValue {
+        let trait_ref = self.to_string();
+        rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(trait_ref))
+    }
 }
 
 impl<'tcx> fmt::Debug for TraitRefPrintOnlyTraitPath<'tcx> {
@@ -3090,6 +3095,10 @@ impl<'tcx> rustc_errors::IntoDiagArg for TraitRefPrintSugared<'tcx> {
             let trait_ref = tcx.short_string(tcx.lift(self), path);
             rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(trait_ref))
         })
+    }
+    fn full_string(self) -> rustc_errors::DiagArgValue {
+        let trait_ref = self.to_string();
+        rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(trait_ref))
     }
 }
 
