@@ -36,7 +36,7 @@ impl f16b {
     #[unstable(feature = "f16b", issue = "160630")]
     pub const BITS: u32 = 16;
 
-    /// The radix or base of the internal representation of `f64`.
+    /// The radix or base of the internal representation of `f16b`.
     #[unstable(feature = "f16b", issue = "160630")]
     pub const RADIX: u32 = 2;
 
@@ -64,7 +64,7 @@ impl f16b {
     ///
     /// Equal to ceil(log<sub>10</sub>&nbsp;[`MIN_POSITIVE`]).
     ///
-    /// [`MIN_POSITIVE`]: f32::MIN_POSITIVE
+    /// [`MIN_POSITIVE`]: f16b::MIN_POSITIVE
     #[unstable(feature = "f16b", issue = "160630")]
     pub const MIN_10_EXP: i32 = -37;
 
@@ -72,7 +72,7 @@ impl f16b {
     ///
     /// Equal to floor(log<sub>10</sub>&nbsp;[`MAX`]).
     ///
-    /// [`MAX`]: f32::MAX
+    /// [`MAX`]: f16b::MAX
     #[unstable(feature = "f16b", issue = "160630")]
     pub const MAX_10_EXP: i32 = 38;
 
@@ -81,7 +81,7 @@ impl f16b {
     /// Note that the size of the mantissa in the bitwise representation is one
     /// smaller than this since the leading 1 is not stored explicitly.
     #[unstable(feature = "f16b", issue = "160630")]
-    pub const MANTISSA_DIGITS: i32 = 7;
+    pub const MANTISSA_DIGITS: i32 = 8;
 
     /// Smallest finite `f16b` value.
     ///
@@ -89,7 +89,11 @@ impl f16b {
     ///
     /// [`MAX`]: f16b::MAX
     #[unstable(feature = "f16b", issue = "160630")]
-    pub const MIN: f16b = f16b::from_bits(0x0080);
+    pub const MIN: f16b = f16b::from_bits(0xff7f);
+
+    /// Smallest positive normal `f16b` value.
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const MIN_POSITIVE: f16b = f16b::from_bits(0x0080);
 
     /// Largest finite `f16b` value.
     ///
@@ -110,7 +114,7 @@ impl f16b {
     /// [Machine epsilon]: https://en.wikipedia.org/wiki/Machine_epsilon
     /// [`MANTISSA_DIGITS`]: f16b::MANTISSA_DIGITS
     #[unstable(feature = "f16b", issue = "160630")]
-    pub const EPSILON: u16 = 0x3c00;
+    pub const EPSILON: f16b = f16b::from_bits(0x3c00);
 
     /// Infinity (∞).
     #[unstable(feature = "f16b", issue = "160630")]
