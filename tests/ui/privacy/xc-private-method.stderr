@@ -4,10 +4,12 @@ error[E0624]: associated function `static_meth_struct` is private
 LL |     let _ = xc_private_method_lib::Struct::static_meth_struct();
    |                                            ^^^^^^^^^^^^^^^^^^ private associated function
    |
-  ::: $DIR/auxiliary/xc-private-method-lib.rs:8:8
+note: private associated function defined here
+  --> $DIR/auxiliary/xc-private-method-lib.rs:8:8
    |
+LL | impl Struct {
 LL |     fn static_meth_struct() -> Struct {
-   |        ------------------ private associated function defined here
+   |        ^^^^^^^^^^^^^^^^^^
 
 error[E0624]: associated function `static_meth_enum` is private
   --> $DIR/xc-private-method.rs:9:42
@@ -15,10 +17,12 @@ error[E0624]: associated function `static_meth_enum` is private
 LL |     let _ = xc_private_method_lib::Enum::static_meth_enum();
    |                                          ^^^^^^^^^^^^^^^^ private associated function
    |
-  ::: $DIR/auxiliary/xc-private-method-lib.rs:23:8
+note: private associated function defined here
+  --> $DIR/auxiliary/xc-private-method-lib.rs:23:8
    |
+LL | impl Enum {
 LL |     fn static_meth_enum() -> Enum {
-   |        ---------------- private associated function defined here
+   |        ^^^^^^^^^^^^^^^^
 
 error: aborting due to 2 previous errors
 

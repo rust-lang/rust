@@ -51,11 +51,15 @@ LL +     S.c();
 error[E0624]: method `a` is private
   --> $DIR/item-privacy.rs:73:7
    |
-LL |         fn a(&self) { }
-   |         ----------- private method defined here
-...
 LL |     c.a();
    |       ^ private method
+   |
+note: private method defined here
+  --> $DIR/item-privacy.rs:8:12
+   |
+LL |     trait A {
+LL |         fn a(&self) { }
+   |            ^
 
 error[E0599]: no associated function or constant named `a` found for struct `S` in the current scope
   --> $DIR/item-privacy.rs:79:8
@@ -103,11 +107,15 @@ LL + use crate::method::B;
 error[E0624]: method `a` is private
   --> $DIR/item-privacy.rs:85:14
    |
-LL |         fn a(&self) { }
-   |         ----------- private method defined here
-...
 LL |     <dyn C>::a(&S);
    |              ^ private method
+   |
+note: private method defined here
+  --> $DIR/item-privacy.rs:8:12
+   |
+LL |     trait A {
+LL |         fn a(&self) { }
+   |            ^
 
 error[E0599]: no associated function or constant named `A` found for struct `S` in the current scope
   --> $DIR/item-privacy.rs:98:8
