@@ -401,7 +401,6 @@ impl<'tcx> MiniGraph<'tcx> {
             {
                 match undo_entry {
                     &AddConstraint(i) => {
-                        // FIXME(-Zassumptions-on-binders): Handle solver_data here and elsewhere in this fn
                         region_constraints.legacy_data().constraints[i].0.iter_outlives().for_each(
                             |Constraint { kind: _, sub, sup, visible_for_leak_check }| {
                                 match visible_for_leak_check {

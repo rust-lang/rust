@@ -189,7 +189,6 @@ impl<'tcx> InferCtxt<'tcx> {
         op: impl FnOnce(&RegionConstraintData<'tcx>) -> R,
     ) -> R {
         let mut inner = self.inner.borrow_mut();
-        // FIXME(-Zassumptions-on-binders): Handle solver_data
         op(inner.unwrap_region_constraints().data())
     }
 }
