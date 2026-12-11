@@ -1,7 +1,9 @@
 #![stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
 
 use crate::macros::rustdoc_skip_body;
-use crate::os::windows::io::{AsRawSocket, FromRawSocket, IntoRawSocket, RawSocket};
+use crate::os::windows::io::{
+    AsRawSocket, AsSocket, BorrowedSocket, FromRawSocket, IntoRawSocket, RawSocket,
+};
 use crate::os::windows::net::{SocketAddr, UnixStream};
 use crate::path::Path;
 #[cfg(not(doc))]
@@ -325,6 +327,15 @@ impl<'a> Iterator for Incoming<'a> {
 
     fn size_hint(&self) -> (usize, Option<usize>) {
         (usize::MAX, None)
+    }
+}
+
+#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+impl AsSocket for UnixListener {
+    #[inline]
+    #[rustdoc_skip_body]
+    fn as_socket(&self) -> BorrowedSocket<'_> {
+        self.0.as_socket()
     }
 }
 
