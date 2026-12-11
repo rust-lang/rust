@@ -24,14 +24,12 @@
 // because getting it wrong can lead to nested `HygieneData::with` calls that
 // trigger runtime aborts. (Fortunately these are obvious and easy to fix.)
 
-use std::cell::RefCell;
 use std::hash::Hash;
-use std::marker::PhantomData;
 use std::sync::Arc;
 use std::{fmt, iter, mem};
 
 use rustc_data_structures::fingerprint::Fingerprint;
-use rustc_data_structures::fx::{FxHashMap, FxHashSet};
+use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::stable_hash::{
     StableHash, StableHashCtxt, StableHasher, ToStableHashKey,
 };
@@ -299,6 +297,11 @@ impl ExpnId {
     }
 
     #[inline]
+    pub fn is_local(self) -> bool {
+        self.krate == LOCAL_CRATE
+    }
+
+    #[inline]
     #[track_caller]
     pub fn expect_local(self) -> LocalExpnId {
         self.as_local().unwrap()
@@ -352,99 +355,6 @@ impl ExpnId {
             last_macro = Some(expn_data.call_site);
         }
         last_macro
-    }
-}
-
-#[derive(Default)]
-pub struct HygieneRemappingResults<TKey, TRemappedKey> {
-    remapping: Vec<u32>,
-    data: PhantomData<(TKey, TRemappedKey)>,
-}
-
-pub trait RemappableIdx = Hash + Eq + Copy;
-impl<TKey: RemappableIdx + Into<u32>, TRemappedKey: RemappableIdx + From<u32>>
-    HygieneRemappingResults<TKey, TRemappedKey>
-{
-    #[inline]
-    pub fn map_id(&self, idx: TKey) -> TRemappedKey {
-        let raw_idx: u32 = idx.into();
-        TRemappedKey::from(self.remapping.get(raw_idx as usize).copied().unwrap_or(raw_idx))
-    }
-}
-
-/// Includes common logic for remapping both expansion ids and syntax contexts.
-/// FIXME: this solution does not take into account syntax contexts and expansion ids
-/// that are allocated during metadata encoding, if we will have non-determinism there
-/// this remapping will not help as it is constructed before metadata encoding.
-pub trait HygieneRemapper<T> {
-    fn stable_hash(&mut self, t: T, hcx: &mut impl StableHashCtxt) -> Fingerprint;
-    fn len(&self) -> usize;
-
-    fn remapping_results<TRemappedKey>(
-        &mut self,
-        hcx: &mut impl StableHashCtxt,
-    ) -> HygieneRemappingResults<T, TRemappedKey>
-    where
-        T: RemappableIdx + From<u32>,
-    {
-        let range = 0..self.len() as u32;
-
-        let mut indices_to_remap = range.collect::<Vec<_>>();
-        indices_to_remap[1..].sort_by_key(|&key| self.stable_hash(T::from(key), hcx));
-
-        let mut remapping = vec![0; self.len()];
-
-        for (idx, key) in indices_to_remap.into_iter().enumerate() {
-            let from = key;
-            let to = idx as u32;
-            remapping[from as usize] = to;
-        }
-
-        HygieneRemappingResults { remapping, data: PhantomData }
-    }
-}
-
-pub struct SyntaxContextRemapper<'a>(&'a mut HygieneData);
-impl SyntaxContextRemapper<'_> {
-    pub fn with<T>(f: impl FnOnce(SyntaxContextRemapper<'_>) -> T) -> T {
-        HygieneData::with(|data| f(SyntaxContextRemapper(data)))
-    }
-}
-
-pub struct LocalExpnIdRemapper<'a>(&'a mut HygieneData);
-impl LocalExpnIdRemapper<'_> {
-    pub fn with<T>(f: impl FnOnce(LocalExpnIdRemapper<'_>) -> T) -> T {
-        HygieneData::with(|data| f(LocalExpnIdRemapper(data)))
-    }
-}
-
-impl HygieneRemapper<SyntaxContext> for SyntaxContextRemapper<'_> {
-    #[inline]
-    fn len(&self) -> usize {
-        self.0.syntax_context_data.len()
-    }
-
-    #[inline]
-    fn stable_hash(&mut self, ctxt: SyntaxContext, hcx: &mut impl StableHashCtxt) -> Fingerprint {
-        // we don't remap root
-        assert!(!ctxt.is_root());
-        ctxt.get_or_calculate_hash(self.0, hcx)
-    }
-}
-
-impl HygieneRemapper<LocalExpnId> for LocalExpnIdRemapper<'_> {
-    #[inline]
-    fn len(&self) -> usize {
-        self.0.local_expn_data.len()
-    }
-
-    #[inline]
-    fn stable_hash(
-        &mut self,
-        local_expn_id: LocalExpnId,
-        _hcx: &mut impl StableHashCtxt,
-    ) -> Fingerprint {
-        self.0.local_expn_hashes[local_expn_id].0
     }
 }
 
@@ -1387,67 +1297,96 @@ impl DesugaringKind {
 
 pub struct HygieneEncodeContext {
     /// All `SyntaxContexts` for which we have written `SyntaxContextData` into crate metadata.
-    serialized_ctxts: FxHashSet<SyntaxContext>,
-    latest_ctxts: Vec<SyntaxContext>,
+    serialized_ctxts: Vec<Option<RemappedSyntaxContext>>,
+    next_remapped_ctxt: u32,
+    latest_ctxts: Vec<(SyntaxContext, RemappedSyntaxContext)>,
 
-    serialized_expns: FxHashSet<ExpnId>,
-    latest_expns: Vec<ExpnId>,
+    serialized_expns: FxHashMap<ExpnId, Option<RemappedLocalExpnIndex>>,
+    next_remapped_local_exnp: u32,
+    latest_expns: Vec<(ExpnId, RemappedExpnId)>,
 }
 
 impl Default for HygieneEncodeContext {
     fn default() -> HygieneEncodeContext {
         HygieneEncodeContext {
-            serialized_ctxts: Default::default(),
-            latest_ctxts: Default::default(),
+            serialized_ctxts: {
+                Vec::with_capacity(HygieneData::with(|data| data.syntax_context_data.len()))
+            },
+            next_remapped_ctxt: 1,
+            latest_ctxts: vec![(SyntaxContext::root(), RemappedSyntaxContext::ZERO)],
             serialized_expns: Default::default(),
-            latest_expns: Default::default(),
+            next_remapped_local_exnp: 1,
+            latest_expns: vec![(
+                ExpnId::root(),
+                RemappedExpnId::Local(RemappedLocalExpnIndex::ZERO),
+            )],
         }
     }
+}
+
+pub trait HygieneEncoder {
+    fn hygiene_ctxt(&self) -> &HygieneEncodeContext;
+    fn hygiene_ctxt_mut(&mut self) -> &mut HygieneEncodeContext;
 }
 
 impl HygieneEncodeContext {
     /// Record the fact that we need to serialize the corresponding `ExpnData`.
     #[inline]
-    pub fn schedule_expn_data_for_encoding(&mut self, expn: ExpnId) {
-        if self.serialized_expns.insert(expn) {
-            self.latest_expns.push(expn);
+    #[must_use]
+    pub fn schedule_expn_data_for_encoding(
+        &mut self,
+        expn: ExpnId,
+    ) -> Option<RemappedLocalExpnIndex> {
+        if expn.as_local() == Some(LocalExpnId::ROOT) {
+            return Some(RemappedLocalExpnIndex::ZERO);
+        }
+        match self.serialized_expns.entry(expn) {
+            std::collections::hash_map::Entry::Vacant(v) => {
+                let remapped = if expn.is_local() {
+                    let remapped = self.next_remapped_local_exnp.into();
+                    self.next_remapped_local_exnp += 1;
+                    self.latest_expns.push((expn, RemappedExpnId::Local(remapped)));
+                    Some(remapped)
+                } else {
+                    self.latest_expns.push((expn, RemappedExpnId::Foreign(expn)));
+                    None
+                };
+                *v.insert(remapped)
+            }
+            std::collections::hash_map::Entry::Occupied(o) => *o.get(),
         }
     }
 
-    pub fn encode<T>(
-        h_ctxt: &RefCell<HygieneEncodeContext>,
+    pub fn encode<T: HygieneEncoder>(
         encoder: &mut T,
-        mut encode_ctxt: impl FnMut(&mut T, SyntaxContext, &SyntaxContextKey),
-        mut encode_expn: impl FnMut(&mut T, ExpnId, Option<&ExpnData>, ExpnHash),
+        mut encode_ctxt: impl FnMut(&mut T, RemappedSyntaxContext, &SyntaxContextKey),
+        mut encode_expn: impl FnMut(&mut T, RemappedExpnId, Option<&ExpnData>, ExpnHash),
     ) {
         // When we serialize a `SyntaxContextData`, we may end up serializing
         // a `SyntaxContext` that we haven't seen before
         while {
-            let h_ctxt = h_ctxt.borrow();
+            let h_ctxt = encoder.hygiene_ctxt();
             !h_ctxt.latest_ctxts.is_empty() || !h_ctxt.latest_expns.is_empty()
         } {
             debug!(
                 "encode_hygiene: Serializing a round of {:?} SyntaxContextData: {:?}",
-                h_ctxt.borrow().latest_ctxts.len(),
-                h_ctxt.borrow().latest_ctxts
+                encoder.hygiene_ctxt().latest_ctxts.len(),
+                encoder.hygiene_ctxt().latest_ctxts
             );
 
-            // Consume the current round of syntax contexts.
-            // It's fine to iterate over a HashSet, because the serialization of the table
-            // that we insert data into doesn't depend on insertion order.
-            #[allow(rustc::potential_query_instability)]
-            let latest_contexts = { mem::take(&mut h_ctxt.borrow_mut().latest_ctxts) }.into_iter();
+            let latest_contexts =
+                { mem::take(&mut encoder.hygiene_ctxt_mut().latest_ctxts) }.into_iter();
 
-            for ctxt in latest_contexts {
+            for (ctxt, remapped) in latest_contexts {
                 let key = HygieneData::with(|data| data.syntax_context_data[ctxt].key());
-                encode_ctxt(encoder, ctxt, &key);
+                encode_ctxt(encoder, remapped, &key);
             }
 
             // Same as above, but for expansions instead of syntax contexts.
-            #[allow(rustc::potential_query_instability)]
-            let latest_expns = { mem::take(&mut h_ctxt.borrow_mut().latest_expns) }.into_iter();
+            let latest_expns =
+                { mem::take(&mut encoder.hygiene_ctxt_mut().latest_expns) }.into_iter();
 
-            for expn in latest_expns {
+            for (expn, remapped) in latest_expns {
                 let (data, hash) = HygieneData::with(|data| {
                     // We need `data` only for local expansions, so don't clone `data` for non-local
                     // expansions.
@@ -1456,7 +1395,7 @@ impl HygieneEncodeContext {
                     (expn_data, data.expn_hash(expn))
                 });
 
-                encode_expn(encoder, expn, data.as_ref(), hash);
+                encode_expn(encoder, remapped, data.as_ref(), hash);
             }
         }
 
@@ -1464,9 +1403,31 @@ impl HygieneEncodeContext {
     }
 
     #[inline]
-    pub fn enqueue_syntax_context_for_encoding(&mut self, ctxt: SyntaxContext) {
-        if self.serialized_ctxts.insert(ctxt) {
-            self.latest_ctxts.push(ctxt);
+    #[must_use]
+    pub fn enqueue_syntax_context_for_encoding(
+        &mut self,
+        ctxt: SyntaxContext,
+    ) -> RemappedSyntaxContext {
+        if ctxt.is_root() {
+            return RemappedSyntaxContext::ZERO;
+        }
+        match self.serialized_ctxts.get_mut(ctxt.as_usize()) {
+            Some(Some(remapped)) => *remapped,
+            Some(none) => {
+                let id = self.next_remapped_ctxt.into();
+                self.latest_ctxts.push((ctxt, id));
+                self.next_remapped_ctxt += 1;
+                *none = Some(id);
+                id
+            }
+            None => {
+                let id = self.next_remapped_ctxt.into();
+                self.latest_ctxts.push((ctxt, id));
+                self.next_remapped_ctxt += 1;
+                self.serialized_ctxts.resize(ctxt.as_usize() + 1, None);
+                self.serialized_ctxts[ctxt.as_usize()] = Some(id);
+                id
+            }
         }
     }
 }
@@ -1745,4 +1706,25 @@ impl StableHash for LocalExpnId {
     fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
         self.to_expn_id().stable_hash_internal(None, hcx, hasher);
     }
+}
+
+rustc_index::newtype_index! {
+    #[max = 0x1FFF_FFFF] // `u32::MAX` >> 3, as `SyntaxContext` should be fit in 29 bits (see `span_encoding`).
+    #[default]
+    #[encodable]
+    pub struct RemappedSyntaxContext {}
+}
+
+impl<T> ContextOrd<T> for RemappedSyntaxContext {}
+
+rustc_index::newtype_index! {
+    #[default]
+    #[encodable]
+    pub struct RemappedLocalExpnIndex {}
+}
+
+#[derive(Copy, Clone)]
+pub enum RemappedExpnId {
+    Local(RemappedLocalExpnIndex),
+    Foreign(ExpnId),
 }
