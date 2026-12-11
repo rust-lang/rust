@@ -260,7 +260,16 @@ impl DiagInner {
 
     pub(crate) fn arg(&mut self, name: impl Into<DiagArgName>, arg: impl IntoDiagArg) {
         let name = name.into();
-        let value = arg.into_diag_arg(&mut self.long_ty_path);
+        let value = if let Level::Warning(Some(
+            crate::EmissionOverride::Expected { .. } | crate::EmissionOverride::Allowed,
+        )) = self.level()
+        {
+            // Do not shorten types and save them to disk on lints that will
+            // likely not be shown to the user.
+            arg.full_string()
+        } else {
+            arg.into_diag_arg(&mut self.long_ty_path)
+        };
         // This assertion is to avoid subdiagnostics overwriting an existing diagnostic arg.
         debug_assert!(
             !self.args.contains_key(&name) || self.args.get(&name) == Some(&value),
