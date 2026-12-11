@@ -56,6 +56,7 @@ pub(crate) enum MethodError<'tcx> {
         candidates: Vec<DefId>,
         needs_mut: bool,
         bound_span: Span,
+        def_id: DefId,
         self_expr: &'tcx hir::Expr<'tcx>,
     },
 
@@ -206,7 +207,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             self.confirm_method(span, self_expr, call_expr, self_ty, &pick, segment, Some(args));
         debug!("result = {:?}", result);
 
-        if let Some(span) = result.illegal_sized_bound {
+        if let Some((span, def_id)) = result.illegal_sized_bound {
             let mut needs_mut = false;
             if let ty::Ref(region, t_type, mutability) = self_ty.kind() {
                 let trait_type = Ty::new_ref(self.tcx, region, t_type, mutability.invert());
@@ -250,7 +251,13 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 _ => Vec::new(),
             };
 
-            return Err(IllegalSizedBound { candidates, needs_mut, bound_span: span, self_expr });
+            return Err(IllegalSizedBound {
+                candidates,
+                needs_mut,
+                bound_span: span,
+                def_id,
+                self_expr,
+            });
         }
 
         Ok(result.callee)

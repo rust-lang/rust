@@ -1,20 +1,32 @@
 error: the `function` method cannot be invoked on a trait object
   --> $DIR/regular.rs:28:41
    |
-LL |         Self: Sized;
-   |               ----- this has a `Sized` requirement
-...
 LL |     (&mut MutType as &mut dyn MutTrait).function();
    |                                         ^^^^^^^^
+   |
+note: this has a `Sized` requirement
+  --> $DIR/regular.rs:6:15
+   |
+LL | pub trait MutTrait {
+LL |     fn function(&mut self)
+LL |     where
+LL |         Self: Sized;
+   |               ^^^^^
 
 error: the `function` method cannot be invoked on a trait object
   --> $DIR/regular.rs:30:27
    |
-LL |         Self: Sized;
-   |               ----- this has a `Sized` requirement
-...
 LL |     (&Type as &dyn Trait).function();
    |                           ^^^^^^^^
+   |
+note: this has a `Sized` requirement
+  --> $DIR/regular.rs:19:15
+   |
+LL | pub trait Trait {
+LL |     fn function(&self)
+LL |     where
+LL |         Self: Sized;
+   |               ^^^^^
 
 error: aborting due to 2 previous errors
 
