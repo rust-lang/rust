@@ -1765,8 +1765,9 @@ where
             }
             false => {
                 // We only check for leaks from universes which were entered inside
-                // of the query.
-                self.delegate.leak_check().map_err(|NoSolution| {
+                // of the query. Query inputs are always canonicalized in the root
+                // universe, so these are all universes above the root.
+                self.delegate.leak_check(ty::UniverseIndex::ROOT).map_err(|NoSolution| {
                     trace!("failed the leak check");
                     NoSolution
                 })?;
