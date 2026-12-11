@@ -32,8 +32,8 @@ macro_rules! check_cfg_feature {
 }
 
 /// Create the `is_*_feature_detected` macro for an architecture.
-// Make sure any additions to this macro are tested in
-// `tests/ui/std/is_arch_feature_detected.AARCH64.stderr`.
+// Make sure any changes to this macro's diagnostic output are tested in
+// `tests/ui/std/is_arch_feature_detected.rs`.
 #[allow(unused)]
 macro_rules! features {
     (
@@ -43,26 +43,69 @@ macro_rules! features {
         @CFG: $cfg:meta;
         // Name like `is_*_feature_detected`
         @MACRO_NAME: $macro_name:ident;
-        // Docs and stability attributes
-        @MACRO_ATTRS: $(#[$macro_attrs:meta])*
+        // Stability attribute
+        @MACRO_STABILITY: #[$($macro_stability:tt)+]
+        // Docs to be added between the default prelude and the feature table
+        @PRE_TABLE_DOCS: $(#[doc = $pre_table_docs:literal])*
+        // Docs to be added after the feature table
+        @POST_TABLE_DOCS: $(#[doc = $post_table_docs:literal])*
+        // What CPU feature to use in the code example, plus its gate if needed.
+        @EXAMPLE_FEATURE: $example_feature:literal;
+        // If true, add an extra column to the table with Linux support
+        @SHOW_LINUX_COLUMN: $show_linux_column:tt;
         // Synonyms, with possible deprecation
         $(@BIND_FEATURE_NAME: $bind_feature:tt; $feature_impl:tt; $(#[$deprecate_attr:meta];)?)*
         // Features that exist but can't be detected at runtime, so emit an error.
         $(@NO_RUNTIME_DETECTION: $nort_feature:tt; )*
         // List of features
-        $(@FEATURE: #[$stability_attr:meta] $feature:ident: $feature_lit:tt;
+        $(@FEATURE: #[$($feature_stability:tt)+] $feature:ident: $feature_lit:tt;
             // Skip verifying that the feature is known by `cfg!`, which also skips emitting `true`
             // if the feature is enabled at compile time.
             $(without cfg check: $feature_cfg_check:tt;)?
             // If this feature is always enabled by some other feature, we can avoid the cost of
             // checking them separately by instead only checking the root features.
             $(implied by target_features: [$($target_feature_lit:tt),*];)?
+            // Data to put in the Linux column. Must also set `SHOW_LINUX_COLUMN`.
+            $(linux: $linux_col:literal;)?
             // Doc comment for the feature.
-            $(#[$feature_comment:meta])*)*
+            $(#[doc = $feature_comment:literal])+)*
     ) => {
-        // The current arch's version actually does the feature detection.
+        // Checks for correct invocation
+        const _: () = {
+            // Ensure we're actually showing the column if something provides data for it.
+            #[allow(unreachable_code)] // all except the first come after a panic.
+            if !$show_linux_column {
+                $($(
+                    let _ = $linux_col; // hack for the macro repetitions
+                    panic!(concat!(
+                        $feature_lit,
+                        ": if `linux:` is used, `show_linux_column` must be true",
+                    ));
+                )?)*
+            }
+        };
+
+        // The current arch's version actually does the feature detection. Note that many of these
+        // attributes need to be kept in sync with the below `cfg(not())` version.
         #[macro_export]
-        $(#[$macro_attrs])*
+        #[doc = feature_table! {
+            macro_name: $macro_name,
+            macro_stability: #[$($macro_stability)+],
+            cfg: $cfg,
+            pre_table_docs: [$($pre_table_docs),*],
+            post_table_docs: [$($post_table_docs),*],
+            example_feature: $example_feature,
+            show_linux_col: $show_linux_column,
+            features: [$(
+                {
+                    lit: $feature_lit,
+                    doc: [$($feature_comment),+],
+                    stability: [$($feature_stability)+],
+                    linux_col: $($linux_col)?,
+                },
+            )+],
+        }]
+        #[$($macro_stability)+]
         #[allow_internal_unstable(stdarch_internal)]
         #[cfg($cfg)]
         #[doc(cfg($cfg))]
@@ -113,8 +156,27 @@ macro_rules! features {
             };
         }
 
-        // All other arches still validate the features, but also
-        $(#[$macro_attrs])*
+        // All other arches still validate the features, but also emit an error if used on the wrong
+        // platform. Note that many of these attributes need to be kept in sync with the above
+        // version.
+        #[doc = feature_table! {
+            macro_name: $macro_name,
+            macro_stability: #[$($macro_stability)+],
+            cfg: $cfg,
+            pre_table_docs: [$($pre_table_docs),*],
+            post_table_docs: [$($post_table_docs),*],
+            example_feature: $example_feature,
+            show_linux_col: $show_linux_column,
+            features: [$(
+                {
+                    lit: $feature_lit,
+                    doc: [$($feature_comment),+],
+                    stability: [$($feature_stability)+],
+                    linux_col: $($linux_col)?,
+                },
+            )+],
+        }]
+        #[$($macro_stability)+]
         #[macro_export]
         #[cfg(not($cfg))]
         #[doc(cfg($cfg))]
@@ -183,7 +245,7 @@ macro_rules! features {
         #[cfg($cfg)]
         pub(crate) enum Feature {
             $(
-                $(#[$feature_comment])*
+                $(#[doc = $feature_comment])*
                 $feature,
             )*
         }
@@ -224,7 +286,7 @@ macro_rules! features {
                 /// subject to change.
                 #[inline]
                 #[doc(hidden)]
-                #[$stability_attr]
+                #[$($feature_stability)*]
                 pub fn $feature() -> bool {
                     $crate::detect::check_for($crate::detect::Feature::$feature)
                 }
@@ -233,8 +295,138 @@ macro_rules! features {
 
         $(
             // Hack to make sure the stability attribute is recognized on all targets
-            #[$stability_attr]
+            #[$($feature_stability)*]
             const _: () = ();
         )*
+    };
+}
+
+macro_rules! feature_table {
+    {
+        macro_name: $macro_name:ident,
+        macro_stability: #[$($macro_stability:tt)+],
+        cfg: $cfg:meta,
+        pre_table_docs: [$($pre_table_docs:literal),*],
+        post_table_docs: [$($post_table_docs:literal),*],
+        example_feature: $example_feature:literal,
+        show_linux_col: $show_linux_col:tt,
+        features: [
+            $(
+                {
+                    lit: $feature_lit:literal,
+                    doc: [$($feature_comment:literal),+],
+                    stability: [$($feature_stability:tt)*],
+                    linux_col: $($linux_col:literal)?,
+                },
+            )+
+        ],
+    } => {
+        // N.b. this needs to be unindented so markdown doesn't think it's a code block.
+        concat!(
+"Check for the presence of a CPU feature at runtime.
+
+This macro takes one argument which is a string literal of the feature being tested for. When the
+feature is known to be enabled at compile time (e.g. via  `-Ctarget-feature`), the macro expands
+to `true`. Otherwise, it checks with the operating system to figure out whether the feature is
+available. Results are cached so repeated use of this macro is not overly costly.
+
+",
+            $($pre_table_docs, "\n",)*
+"
+
+# Examples
+
+```
+# #[cfg(", stringify!($cfg), ")] {
+", feature_attrs!($($macro_stability)*),
+"use std::arch::", stringify!($macro_name), ";
+
+if ", stringify!($macro_name), "!(\"", $example_feature, "\") {
+    // feature-dependent code
+}
+# }
+```
+
+# Supported Features
+
+This macro supports many of the same names that `#[target_feature]` supports. Unlike
+`#[target_feature]`, however, this macro does not support names separated with a comma. Instead,
+testing for multiple features must be done through separate macro invocations for now.
+
+| Feature | Description |", if_!($show_linux_col, "Linux |", ""), " Stable |
+| ------- | ----------- |", if_!($show_linux_col, "----- |", ""), " :----: |
+",
+            $(
+                feature_table! {
+                    @row
+                    lit: $feature_lit,
+                    doc: [$($feature_comment),+],
+                    stability: [$($feature_stability)*],
+                    show_linux_col: $show_linux_col,
+                    linux_col: $($linux_col)?,
+                },
+                "\n",
+            )+
+            "\n",
+            $($post_table_docs, "\n",)*
+        )
+    };
+    {
+        @row
+        lit: $feature_lit:literal,
+        doc: [$($feature_comment:literal),+],
+        stability: [$($feature_stability:tt)*],
+        show_linux_col: $show_linux_col:tt,
+        linux_col: $($linux_col:literal)?,
+    } => {
+        concat!(
+            "| `", stringify!($feature_lit) , "` ",
+            "| ", $($feature_comment),+, " ",
+            concat!(if_!($show_linux_col, "| ", "") $(, $linux_col)?),
+            "| ", stability_col!($($feature_stability)*)
+        )
+    };
+}
+
+/// If the feature is unstable, add a mini version of rustdoc's unstable feature banner.
+#[rustfmt::skip] // It picks some suboptimal indentation for the `<span>` concat bits
+macro_rules! stability_col {
+    (stable($($_tt:tt)*)) => {
+        "✓"
+    };
+    (unstable(feature = $feature:literal, issue = $issue:literal)) => {
+        // `stab` is the class used by rustdoc for unstable features. To keep things small,
+        // the feature name is in a tooltip.
+        // N.b. newlines must be escaped so this turns into a single-line docstring. Line
+        // breaks confuse the markdown table.
+        concat!(
+            "<span \
+                class=\"stab\" \
+                title=\"This is a nightly-only experimental API. (", $feature, ")\" \
+            >\
+                🔬&nbsp;\
+                <a href=\"https://github.com/rust-lang/rust/issues/", $issue, "\">Unstable</a>\
+            </span>"
+        )
+    };
+}
+
+/// `#![feature(<feature name>)]` if unstable.
+macro_rules! feature_attrs {
+    (stable($($_tt:tt)*)) => {
+        ""
+    };
+    (unstable(feature = $feature:literal, issue = $issue:literal)) => {
+        concat!("#![feature(", $feature, ")]\n\n")
+    };
+}
+
+/// Use a `true` or `false` keyword to select between two token trees.
+macro_rules! if_ {
+    (true, $tval:tt, $fval:tt) => {
+        $tval
+    };
+    (false, $tval:tt, $fval:tt) => {
+        $fval
     };
 }
