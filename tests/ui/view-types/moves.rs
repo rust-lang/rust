@@ -1,10 +1,5 @@
 //@ revisions: good bad
-//@[good] known-bug: rust-lang/rust#155938
-//@[good] failure-status: 101
-//@[good] dont-check-compiler-stderr
-//@[bad] known-bug: rust-lang/rust#155938
-//@[bad] failure-status: 101
-//@[bad] dont-check-compiler-stderr
+//@[good] check-pass
 
 #![feature(view_types)]
 
@@ -39,6 +34,7 @@ fn illegal() {
     let mut s: S = WAGU_WAGU;
     let wagu = &mut view_projection!(s.{ a });
     let meow = s.a;
+    //[bad]~^ ERROR cannot move out of `s.a` because it is borrowed
     let _ = wagu;
 }
 
