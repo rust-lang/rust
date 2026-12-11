@@ -265,6 +265,17 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                         let variant_dest = dest.project_downcast(bx, variant_index);
                         (variant_index, variant_dest, active_field_index)
                     }
+                    mir::AggregateKind::Coroutine(..) => {
+                        if let abi::Variants::Multiple { tag_field, .. } = dest.layout.variants {
+                            assert!(
+                                operands.len() <= tag_field.as_usize(),
+                                "cannot initialize {} coroutine upvars into outer layout with \
+                                 tag_field {tag_field:?} (missing downcast to UNRESUMED)",
+                                operands.len(),
+                            );
+                        }
+                        (FIRST_VARIANT, dest, None)
+                    }
                     _ => (FIRST_VARIANT, dest, None),
                 };
                 if active_field_index.is_some() {
