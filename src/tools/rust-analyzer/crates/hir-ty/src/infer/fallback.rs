@@ -1,15 +1,12 @@
 //! Fallback of infer vars to `!` and `i32`/`f64`.
 
 use rustc_hash::{FxBuildHasher, FxHashSet};
-use rustc_type_ir::{
-    TyVid,
-    inherent::{IntoKind, Ty as _},
-};
+use rustc_type_ir::{TyVid, inherent::Ty as _};
 use tracing::debug;
 
 use crate::{
     infer::InferenceContext,
-    next_solver::{Ty, TyKind},
+    next_solver::{DbInterner, Ty},
 };
 
 impl<'db> InferenceContext<'db> {
@@ -35,79 +32,71 @@ impl<'db> InferenceContext<'db> {
         }
     }
 
+    /// Tries to apply a fallback to all unresolved variables.
+    ///
+    /// - Unconstrained ints are replaced with `i32`.
+    ///
+    /// - Unconstrained floats are replaced with `f64`
+    ///
+    /// - Non-numerics are replaced with `!`, if they are diverging.
+    ///
+    /// Fallback becomes very dubious if we have encountered type-checking errors.
+    /// In that case, all variables fallback to Error.
+    /// FIXME: ^^^ not implemented.
+    ///
+    /// Returns `true` if *any* kind of fallback has occurred during this call.
     fn fallback_types(&mut self) -> bool {
         // Check if we have any unresolved variables. If not, no need for fallback.
-        let unresolved_variables = self.table.infer_ctxt.unresolved_variables();
+        let (unresolved_tys, unresolved_ints, unresolved_floats) =
+            self.table.infer_ctxt.unresolved_variables();
 
-        if unresolved_variables.is_empty() {
+        if unresolved_tys.is_empty() && unresolved_ints.is_empty() && unresolved_floats.is_empty() {
             return false;
         }
 
-        let diverging_fallback = self.calculate_diverging_fallback(&unresolved_variables);
+        let diverging_fallback = self.calculate_diverging_fallback(&unresolved_tys);
 
         // We do fallback in two passes, to try to generate
         // better error messages.
         // The first time, we do *not* replace opaque types.
         let mut fallback_occurred = false;
-        for ty in unresolved_variables {
-            debug!("unsolved_variable = {:?}", ty);
-            fallback_occurred |= self.fallback_if_possible(ty, &diverging_fallback);
+
+        for vid in unresolved_tys {
+            if diverging_fallback.contains(&vid) {
+                fallback_occurred = true;
+                self.fallback(vid, self.types.types.never, Ty::new_var);
+            }
+        }
+
+        for ty in unresolved_ints {
+            fallback_occurred = true;
+            self.fallback(ty, self.types.types.i32, Ty::new_int_var);
+        }
+
+        for ty in unresolved_floats {
+            // FIXME: rustc sometimes fallbacks to f32
+            fallback_occurred = true;
+            self.fallback(ty, self.types.types.f64, Ty::new_float_var);
         }
 
         fallback_occurred
     }
 
-    /// Tries to apply a fallback to `ty` if it is an unsolved variable.
-    ///
-    /// - Unconstrained ints are replaced with `i32`.
-    ///
-    /// - Unconstrained floats are replaced with `f64`.
-    ///
-    /// - Non-numerics are replaced with `!` if they are diverging.
-    ///
-    /// Fallback becomes very dubious if we have encountered
-    /// type-checking errors. In that case, fallback to Error.
-    fn fallback_if_possible(
+    /// Applies fallback to `fallback` for `vid`.
+    fn fallback<V>(
         &mut self,
-        ty: Ty<'db>,
-        diverging_fallback: &FxHashSet<Ty<'db>>,
-    ) -> bool {
-        // Careful: we do NOT shallow-resolve `ty`. We know that `ty`
-        // is an unsolved variable, and we determine its fallback
-        // based solely on how it was created, not what other type
-        // variables it may have been unified with since then.
-        //
-        // The reason this matters is that other attempts at fallback
-        // may (in principle) conflict with this fallback, and we wish
-        // to generate a type error in that case. (However, this
-        // actually isn't true right now, because we're only using the
-        // builtin fallback rules. This would be true if we were using
-        // user-supplied fallbacks. But it's still useful to write the
-        // code to detect bugs.)
-        //
-        // (Note though that if we have a general type variable `?T`
-        // that is then unified with an integer type variable `?I`
-        // that ultimately never gets resolved to a special integral
-        // type, `?T` is not considered unsolved, but `?I` is. The
-        // same is true for float variables.)
-        let fallback = match ty.kind() {
-            TyKind::Infer(rustc_type_ir::IntVar(_)) => self.types.types.i32,
-            TyKind::Infer(rustc_type_ir::FloatVar(_)) => self.types.types.f64,
-            _ if diverging_fallback.contains(&ty) => self.types.types.never,
-            _ => return false,
-        };
-        debug!("fallback_if_possible(ty={:?}): defaulting to `{:?}`", ty, fallback);
-
+        vid: V,
+        fallback: Ty<'db>,
+        vid_to_ty: impl FnOnce(DbInterner<'db>, V) -> Ty<'db>,
+    ) {
+        let ty = vid_to_ty(self.interner(), vid);
         _ = self.demand_eqtype_fixme_no_diag(ty, fallback);
-        true
     }
 
-    fn calculate_diverging_fallback(&self, unresolved_variables: &[Ty<'db>]) -> FxHashSet<Ty<'db>> {
+    fn calculate_diverging_fallback(&self, unresolved_variables: &[TyVid]) -> FxHashSet<TyVid> {
         debug!("calculate_diverging_fallback({:?})", unresolved_variables);
 
-        // Extract the unsolved type inference variable vids; note that some
-        // unsolved variables are integer/float variables and are excluded.
-        let unsolved_vids = unresolved_variables.iter().filter_map(|ty| ty.ty_vid());
+        let unsolved_vids = unresolved_variables.iter();
 
         // Compute the diverging root vids D -- that is, the root vid of
         // those type variables that (a) are the target of a coercion from
@@ -130,7 +119,7 @@ impl<'db> InferenceContext<'db> {
         debug!("calculate_diverging_fallback: diverging_roots={:?}", diverging_roots);
 
         let mut diverging_vids = vec![];
-        for unsolved_vid in unsolved_vids {
+        for &unsolved_vid in unsolved_vids {
             let root_vid = self.table.infer_ctxt.root_var(unsolved_vid);
             debug!(
                 "calculate_diverging_fallback: unsolved_vid={:?} root_vid={:?} diverges={:?}",
@@ -148,8 +137,7 @@ impl<'db> InferenceContext<'db> {
             FxHashSet::with_capacity_and_hasher(diverging_vids.len(), FxBuildHasher);
 
         for &diverging_vid in &diverging_vids {
-            let diverging_ty = Ty::new_var(self.interner(), diverging_vid);
-            diverging_fallback.insert(diverging_ty);
+            diverging_fallback.insert(diverging_vid);
         }
 
         diverging_fallback

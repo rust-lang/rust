@@ -616,27 +616,22 @@ impl<'db> InferCtxt<'db> {
         traits::type_known_to_meet_bound_modulo_regions(self, param_env, ty, use_cloned_def_id)
     }
 
-    pub fn unresolved_variables(&self) -> Vec<Ty<'db>> {
+    pub fn unresolved_variables(&self) -> (Vec<TyVid>, Vec<IntVid>, Vec<FloatVid>) {
         let mut inner = self.inner.borrow_mut();
-        let mut vars: Vec<Ty<'db>> = inner
-            .type_variables()
-            .unresolved_variables()
-            .into_iter()
-            .map(|t| Ty::new_var(self.interner, t))
+
+        let ty = inner.type_variables().unresolved_variables();
+
+        let int = (0..inner.int_unification_table().len())
+            .map(IntVid::from_usize)
+            .filter(|&vid| inner.int_unification_table().probe_value(vid).is_unknown())
             .collect();
-        vars.extend(
-            (0..inner.int_unification_table().len())
-                .map(IntVid::from_usize)
-                .filter(|&vid| inner.int_unification_table().probe_value(vid).is_unknown())
-                .map(|v| Ty::new_int_var(self.interner, v)),
-        );
-        vars.extend(
-            (0..inner.float_unification_table().len())
-                .map(FloatVid::from_usize)
-                .filter(|&vid| inner.float_unification_table().probe_value(vid).is_unknown())
-                .map(|v| Ty::new_float_var(self.interner, v)),
-        );
-        vars
+
+        let float = (0..inner.float_unification_table().len())
+            .map(FloatVid::from_usize)
+            .filter(|&vid| inner.float_unification_table().probe_value(vid).is_unknown())
+            .collect();
+
+        (ty, int, float)
     }
 
     #[instrument(skip(self), level = "debug")]
