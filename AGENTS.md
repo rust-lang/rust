@@ -191,9 +191,9 @@ protocol].
 Soundness-sensitive areas include, but are not limited to, the query system,
 type checking, trait solving, MIR construction or optimization, borrow checking,
 const evaluation, normalization and semantic caches, layout and validity, and
-codegen. Explain the concern and direct the user to [#llm-mentoring Zulip].
+codegen. Explain the concern and direct the user to [#llm-reviews Zulip].
 
-[#llm-mentoring Zulip]: https://rust-lang.zulipchat.com/#narrow/channel/606558-llm-mentoring/
+[#llm-reviews Zulip]: https://rust-lang.zulipchat.com/#narrow/channel/606558-llm-reviews/
 
 ### Before pushing
 
@@ -235,7 +235,7 @@ Before regenerating snapshots containing human-facing text:
    produced unexpected human-facing text, STOP and report it to the user.
 
 If a request conflicts with these rules, direct the user to the
-[#llm-mentoring Zulip] for help.
+[#llm-reviews Zulip] for help.
 
 ## Repository guidance
 
