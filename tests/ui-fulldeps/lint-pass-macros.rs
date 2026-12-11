@@ -5,6 +5,7 @@
 #![feature(default_field_values)]
 
 extern crate rustc_lint;
+extern crate rustc_span;
 
 use rustc_lint::{LintPass, LintVec, declare_lint, declare_lint_pass, impl_lint_pass};
 

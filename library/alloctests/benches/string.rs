@@ -84,6 +84,12 @@ fn from_utf8_lossy_100_invalid(b: &mut Bencher) {
 }
 
 #[bench]
+fn from_utf16_lossy_100_ascii(b: &mut Bencher) {
+    let s = repeat(0x0061_u16).take(100).collect::<Vec<_>>();
+    b.iter(|| String::from_utf16_lossy(black_box(&s)));
+}
+
+#[bench]
 fn bench_exact_size_shrink_to_fit(b: &mut Bencher) {
     let s = "Hello there, the quick brown fox jumped over the lazy dog! \
              Lorem ipsum dolor sit amet, consectetur. ";

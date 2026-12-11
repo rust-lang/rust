@@ -191,11 +191,14 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
         value: ty::Binder<'tcx, T>,
         f: impl FnOnce(T) -> U,
     ) -> U {
+        let prev_u = self.universe();
         self.enter_forall(value, |value| {
             let u = self.universe();
-            self.placeholder_assumptions_for_next_solver
-                .borrow_mut()
-                .insert(u, rustc_type_ir::region_constraint::Assumptions::empty());
+            if u != prev_u && self.tcx.assumptions_on_binders_any() {
+                self.placeholder_assumptions_for_next_solver
+                    .borrow_mut()
+                    .insert(u, rustc_type_ir::region_constraint::Assumptions::empty());
+            }
             f(value)
         })
     }

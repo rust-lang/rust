@@ -605,7 +605,7 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
     ) {
         let drcx = DeepRejectCtxt::relate_rigid_infer(self.tcx());
         let obligation_args = obligation.predicate.skip_binder().trait_ref.args;
-        self.tcx().for_each_relevant_impl(
+        self.tcx().for_each_impl_reject_via_simplified_and_ground_self_ty(
             obligation.predicate.def_id(),
             obligation.predicate.skip_binder().trait_ref.self_ty(),
             |impl_def_id| {
@@ -761,7 +761,8 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
             // which may define impls for that type is either the crate defining the type
             // or the trait. This should be guaranteed by the orphan check.
             let mut has_impl = false;
-            self.tcx().for_each_relevant_impl(def_id, self_ty, |_| has_impl = true);
+            self.tcx()
+                .for_each_impl_reject_via_simplified_self_ty(def_id, self_ty, |_| has_impl = true);
             if !has_impl {
                 candidates.vec.push(AutoImplCandidate)
             }

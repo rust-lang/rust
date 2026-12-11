@@ -10,3 +10,5 @@ pub fn main() {
         _ => (),
     }
 }
+
+//@ reference: patterns.range.path-value

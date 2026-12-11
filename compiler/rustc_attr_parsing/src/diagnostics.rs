@@ -478,6 +478,14 @@ pub(crate) struct MissingOptionsForDiagnosticAttribute {
 )]
 pub(crate) struct NonMetaItemDiagnosticAttribute;
 
+#[derive(Diagnostic)]
+#[diag(
+    "`#[diagnostic::on_type_error]` only supports exactly one ADT generic parameter, but found `{$count}`"
+)]
+pub(crate) struct OnTypeErrorNotExactlyOneGeneric {
+    pub count: usize,
+}
+
 #[derive(Diagnostic, Clone, Copy)]
 pub(crate) enum FormatWarning {
     #[diag("positional arguments are not permitted in diagnostic attributes")]
@@ -507,6 +515,16 @@ pub(crate) enum FormatWarning {
         attr: &'static str,
         allowed: &'static str,
     },
+
+    #[diag("unknown parameter `{$name}`")]
+    #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
+    UnknownOnMoveParam { name: Symbol },
+
+    #[diag("unknown parameter `{$name}`")]
+    #[help(
+        r#"expect either a generic argument name, {"`{this}`"}, {"`{expected}`"} or {"`{found}`"} as format argument"#
+    )]
+    UnknownOnTypeErrorParam { name: Symbol },
 }
 
 #[derive(Subdiagnostic)]
@@ -2302,6 +2320,22 @@ pub(crate) struct DocKeywordAttributeNotAnonConst {
     #[primary_span]
     pub span: Span,
     pub attr_name: Symbol,
+}
+
+#[derive(Diagnostic)]
+#[diag(
+    "`#[doc(fake_variadic)]` must be used on the first of a set of tuple or fn pointer trait impls with varying arity"
+)]
+pub(crate) struct DocFakeVariadicNotValid {
+    #[primary_span]
+    pub span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag("`#[doc(fake_variadic)]` should be used on impl blocks")]
+pub(crate) struct DocFakeVariadicOnlyImpl {
+    #[primary_span]
+    pub span: Span,
 }
 
 #[derive(Diagnostic)]

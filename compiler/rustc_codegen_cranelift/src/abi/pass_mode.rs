@@ -39,8 +39,12 @@ fn apply_attrs_to_abi_param(param: AbiParam, arg_attrs: ArgAttributes) -> AbiPar
     // FIXME: Respect with_assumption: false.
     match arg_attrs.arg_ext {
         None => param,
-        Some(RustcArgExtension { is_signed: false, with_assumption: _ }) => param.uext(),
-        Some(RustcArgExtension { is_signed: true, with_assumption: _ }) => param.sext(),
+        Some(RustcArgExtension { signedness: Signedness::Unsigned, with_assumption: _ }) => {
+            param.uext()
+        }
+        Some(RustcArgExtension { signedness: Signedness::Signed, with_assumption: _ }) => {
+            param.sext()
+        }
     }
 }
 

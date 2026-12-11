@@ -359,7 +359,7 @@ impl AttributeParser for LintParser {
             Warn(Target::MacroCall),
         ])
     };
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if self.lints.is_empty() { None } else { Some(AttributeKind::LintCheck(self.lints)) }
     }
 }

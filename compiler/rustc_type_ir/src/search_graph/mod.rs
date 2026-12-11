@@ -141,6 +141,7 @@ impl PathKind {
     /// the extension of `self` with `rest` is coinductive.
     ///
     /// This operation represents an ordering and is equivalent to `max(self, rest)`.
+    #[inline]
     fn extend(self, rest: PathKind) -> PathKind {
         std::cmp::max(self, rest)
     }

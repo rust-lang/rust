@@ -498,7 +498,7 @@ impl<'mir, 'tcx> Checker<'mir, 'tcx> {
                         def_id,
                         feature,
                         feature_enabled,
-                        safe_to_expose_on_stable: callee_safe_to_expose_on_stable,
+                        callee_safe_to_expose_on_stable,
                         is_function_call: self.tcx.def_kind(def_id) != DefKind::Trait,
                     });
                 }
@@ -845,7 +845,7 @@ impl<'tcx> Visitor<'tcx> for Checker<'_, 'tcx> {
                     // a fallback body, or the special `#[rustc_intrinsic_const_stable_indirect]`.
                     let usable_fallback_body = !intrinsic.must_be_overridden
                         && !find_attr!(self.tcx, callee, RustcDoNotConstCheck);
-                    let const_stable_indirect =
+                    let callee_safe_to_expose_on_stable =
                         is_fn_or_trait_safe_to_expose_on_stable(tcx, callee)
                             && (usable_fallback_body || intrinsic.const_stable_indirect);
                     match tcx.lookup_const_stability(callee) {
@@ -853,7 +853,9 @@ impl<'tcx> Visitor<'tcx> for Checker<'_, 'tcx> {
                             // This doesn't need a separate const-stability check -- const-stability equals
                             // regular stability, and regular stability is checked separately.
                             // However, we *do* have to worry about *recursive* const stability.
-                            if !const_stable_indirect && self.enforce_recursive_const_stability() {
+                            if !callee_safe_to_expose_on_stable
+                                && self.enforce_recursive_const_stability()
+                            {
                                 self.dcx().emit_err(diagnostics::UnmarkedIntrinsicExposed {
                                     span: self.span,
                                     def_path: self.tcx.def_path_str(callee),
@@ -870,15 +872,27 @@ impl<'tcx> Visitor<'tcx> for Checker<'_, 'tcx> {
                             // This is not ideal since it means the user sees an error, not the macro
                             // author, but that's also the case if one forgets to set
                             // `#[allow_internal_unstable]` in the first place.
-                            if self.span.allows_unstable(feature) && const_stable_indirect {
+                            if self.span.allows_unstable(feature) && callee_safe_to_expose_on_stable
+                            {
                                 return;
                             }
 
-                            self.check_op(ops::IntrinsicUnstable {
-                                name: intrinsic.name,
-                                feature,
-                                const_stable_indirect,
-                            });
+                            // We can't use `check_op` to check whether the feature is enabled
+                            // because the logic is a bit different than elsewhere: intrinsics
+                            // defined in the current crate don't need the feature gate.
+                            let feature_enabled =
+                                callee.is_local() || self.tcx.features().enabled(feature);
+
+                            // Even if the feature is enabled, we still need check_op to double-check
+                            // this if the callee is not safe to expose on stable.
+                            if !feature_enabled || !callee_safe_to_expose_on_stable {
+                                self.check_op(ops::IntrinsicUnstable {
+                                    name: intrinsic.name,
+                                    feature,
+                                    feature_enabled,
+                                    callee_safe_to_expose_on_stable,
+                                });
+                            }
                         }
                         Some(ConstStability { level: StabilityLevel::Stable { .. }, .. }) => {
                             // All good. Note that a `#[rustc_const_stable]` intrinsic (meaning it

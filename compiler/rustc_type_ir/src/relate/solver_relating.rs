@@ -203,7 +203,7 @@ where
 
     #[instrument(skip(self), level = "trace")]
     fn regions(&mut self, a: Region<I>, b: Region<I>) -> RelateResult<I, Region<I>> {
-        if self.cx().assumptions_on_binders() {
+        if self.cx().assumptions_on_binders_any() {
             let region_outlives = |a, b| {
                 RegionConstraint::new_leaf(LeafRegionConstraint::RegionOutlives(a, b), NoSpan)
             };

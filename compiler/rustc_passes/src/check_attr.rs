@@ -28,8 +28,8 @@ use rustc_hir::{
     ItemKind, Mod, Node, ParamName, TraitItem,
 };
 use rustc_lint_defs::builtin::{
-    INVALID_DOC_ATTRIBUTES, MALFORMED_DIAGNOSTIC_ATTRIBUTES, MALFORMED_DIAGNOSTIC_FORMAT_LITERALS,
-    MISPLACED_DIAGNOSTIC_ATTRIBUTES, REPEATED_REPRS, UNUSED_ATTRIBUTES,
+    INVALID_DOC_ATTRIBUTES, MALFORMED_DIAGNOSTIC_FORMAT_LITERALS, MISPLACED_DIAGNOSTIC_ATTRIBUTES,
+    REPEATED_REPRS, UNUSED_ATTRIBUTES,
 };
 use rustc_macros::Diagnostic;
 use rustc_middle::hir::nested_filter;
@@ -205,12 +205,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::OnConst { span, directive } => {
                 self.check_diagnostic_on_const(*span, hir_id, target, item, directive.as_deref())
             }
-            AttributeKind::OnMove { directive } => {
-                self.check_diagnostic_on_move(hir_id, directive.as_deref())
-            }
-            AttributeKind::OnTypeError { directive, .. } => {
-                self.check_diagnostic_on_type_error(hir_id, directive.as_deref())
-            }
             AttributeKind::RustcAssertVariance { span: attr_span, kind } => {
                 self.check_rustc_assert_variance(span, *attr_span, hir_id, target, *kind);
             }
@@ -282,6 +276,8 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::NoMangle(..) => (),
             AttributeKind::NoStd { .. } => (),
             AttributeKind::NonExhaustive(_) => (),
+            AttributeKind::OnMove { .. } => (),
+            AttributeKind::OnTypeError { .. } => (),
             AttributeKind::OnUnknown { .. } => (),
             AttributeKind::OnUnmatchedArgs { .. } => (),
             AttributeKind::Opaque => (),
@@ -683,93 +679,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         }
     }
 
-    /// Checks use of generic formatting parameters in `#[diagnostic::on_move]`
-    fn check_diagnostic_on_move(&self, hir_id: HirId, directive: Option<&Directive>) {
-        if let Some(directive) = directive {
-            if let Node::Item(Item {
-                kind:
-                    ItemKind::Struct(_, generics, _)
-                    | ItemKind::Enum(_, generics, _)
-                    | ItemKind::Union(_, generics, _),
-                ..
-            }) = self.tcx.hir_node(hir_id)
-            {
-                directive.visit_params(&mut |argument_name, span| {
-                    let has_generic = generics.params.iter().any(|p| {
-                        if !matches!(p.kind, GenericParamKind::Lifetime { .. })
-                            && let ParamName::Plain(name) = p.name
-                            && name.name == argument_name
-                        {
-                            true
-                        } else {
-                            false
-                        }
-                    });
-                    if !has_generic {
-                        self.tcx.emit_node_span_lint(
-                            MALFORMED_DIAGNOSTIC_FORMAT_LITERALS,
-                            hir_id,
-                            span,
-                            diagnostics::OnMoveMalformedFormatLiterals { name: argument_name },
-                        )
-                    }
-                });
-            }
-        }
-    }
-
-    fn check_diagnostic_on_type_error(&self, hir_id: HirId, directive: Option<&Directive>) {
-        if let Some(directive) = directive {
-            if let Node::Item(Item {
-                kind:
-                    ItemKind::Struct(_, generics, _)
-                    | ItemKind::Enum(_, generics, _)
-                    | ItemKind::Union(_, generics, _),
-                ..
-            }) = self.tcx.hir_node(hir_id)
-            {
-                let generic_count = generics
-                    .params
-                    .iter()
-                    .filter(|p| !matches!(p.kind, GenericParamKind::Lifetime { .. }))
-                    .count();
-
-                // Enforce: at most one generic
-                if generic_count != 1 {
-                    self.tcx.emit_node_span_lint(
-                        MALFORMED_DIAGNOSTIC_ATTRIBUTES,
-                        hir_id,
-                        generics.span,
-                        diagnostics::OnTypeErrorNotExactlyOneGeneric { count: generic_count },
-                    );
-                }
-
-                directive.visit_params(&mut |argument_name, span| {
-                    let has_generic = generics.params.iter().any(|p| {
-                        if !matches!(p.kind, GenericParamKind::Lifetime { .. })
-                            && let ParamName::Plain(name) = p.name
-                            && name.name == argument_name
-                        {
-                            true
-                        } else {
-                            false
-                        }
-                    });
-
-                    let is_allowed = argument_name == sym::expected || argument_name == sym::found;
-                    if !(has_generic | is_allowed) {
-                        self.tcx.emit_node_span_lint(
-                            MALFORMED_DIAGNOSTIC_FORMAT_LITERALS,
-                            hir_id,
-                            span,
-                            diagnostics::OnTypeErrorMalformedFormatLiterals { name: argument_name },
-                        )
-                    }
-                });
-            }
-        }
-    }
-
     fn check_doc_alias_value(&self, span: Span, hir_id: HirId, target: Target, alias: Symbol) {
         if let Some(location) = match target {
             Target::AssocTy(_) => {
@@ -842,33 +751,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         }
     }
 
-    fn check_doc_fake_variadic(&self, span: Span, hir_id: HirId) {
-        let item_kind = match self.tcx.hir_node(hir_id) {
-            hir::Node::Item(item) => Some(&item.kind),
-            _ => None,
-        };
-        match item_kind {
-            Some(ItemKind::Impl(i)) => {
-                let is_valid = doc_fake_variadic_is_allowed_self_ty(i.self_ty)
-                    || if let Some(&[hir::GenericArg::Type(ty)]) = i
-                        .of_trait
-                        .and_then(|of_trait| of_trait.trait_ref.path.segments.last())
-                        .map(|last_segment| last_segment.args().args)
-                    {
-                        matches!(&ty.kind, hir::TyKind::Tup([_]))
-                    } else {
-                        false
-                    };
-                if !is_valid {
-                    self.dcx().emit_err(diagnostics::DocFakeVariadicNotValid { span });
-                }
-            }
-            _ => {
-                self.dcx().emit_err(diagnostics::DocKeywordOnlyImpl { span });
-            }
-        }
-    }
-
     fn check_doc_search_unbox(&self, span: Span, hir_id: HirId) {
         let hir::Node::Item(item) = self.tcx.hir_node(hir_id) else {
             self.dcx().emit_err(diagnostics::DocSearchUnboxInvalid { span });
@@ -932,7 +814,8 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             auto_cfg: _,
             // already checked in attr_parsing
             auto_cfg_change: _,
-            fake_variadic,
+            // already checked in attr_parsing
+            fake_variadic: _,
             // already checked in attr_parsing
             keyword: _,
             masked,
@@ -963,10 +846,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
 
         for (alias, span) in aliases {
             self.check_doc_alias_value(*span, hir_id, target, *alias);
-        }
-
-        if let Some(span) = fake_variadic {
-            self.check_doc_fake_variadic(*span, hir_id);
         }
 
         if let Some(span) = search_unbox {
@@ -1541,21 +1420,4 @@ fn check_mod_attrs(tcx: TyCtxt<'_>, module_def_id: LocalModId) {
 
 pub(crate) fn provide(providers: &mut Providers) {
     *providers = Providers { check_mod_attrs, ..*providers };
-}
-
-fn doc_fake_variadic_is_allowed_self_ty(self_ty: &hir::Ty<'_>) -> bool {
-    matches!(&self_ty.kind, hir::TyKind::Tup([_]))
-        || if let hir::TyKind::FnPtr(fn_ptr_ty) = &self_ty.kind {
-            fn_ptr_ty.decl.inputs.len() == 1
-        } else {
-            false
-        }
-        || (if let hir::TyKind::Path(hir::QPath::Resolved(_, path)) = &self_ty.kind
-            && let Some(&[hir::GenericArg::Type(ty)]) =
-                path.segments.last().map(|last| last.args().args)
-        {
-            doc_fake_variadic_is_allowed_self_ty(ty.as_unambig_ty())
-        } else {
-            false
-        })
 }

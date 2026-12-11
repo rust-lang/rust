@@ -592,7 +592,7 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     let mut num_fp_registers = 0;
 
     let mut registers_for_primitive = |p| match p {
-        Primitive::Int(integer, _is_signed) => {
+        Primitive::Int(integer, _signedness) => {
             num_gp_registers += integer.size().bytes().div_ceil(8) as u32;
         }
         Primitive::Float(float) => {

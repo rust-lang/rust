@@ -1,6 +1,6 @@
 use std::ops::Deref;
 
-use rustc_abi::{Align, Scalar, Size, WrappingRange};
+use rustc_abi::{Align, Scalar, Signedness, Size, WrappingRange};
 use rustc_ast::expand::typetree::{FncTree, TypeTree};
 use rustc_attr_ir::UnrollAttr;
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrs;
@@ -403,12 +403,17 @@ pub trait BuilderMethods<'a, 'tcx>:
     fn ptrtoint(&mut self, val: Self::Value, dest_ty: Self::Type) -> Self::Value;
     fn inttoptr(&mut self, val: Self::Value, dest_ty: Self::Type) -> Self::Value;
     fn bitcast(&mut self, val: Self::Value, dest_ty: Self::Type) -> Self::Value;
-    fn intcast(&mut self, val: Self::Value, dest_ty: Self::Type, is_signed: bool) -> Self::Value;
+    fn intcast(
+        &mut self,
+        val: Self::Value,
+        dest_ty: Self::Type,
+        signedness: Signedness,
+    ) -> Self::Value;
     fn pointercast(&mut self, val: Self::Value, dest_ty: Self::Type) -> Self::Value;
 
     fn cast_float_to_int(
         &mut self,
-        signed: bool,
+        signedness: Signedness,
         x: Self::Value,
         dest_ty: Self::Type,
     ) -> Self::Value {
@@ -423,7 +428,10 @@ pub trait BuilderMethods<'a, 'tcx>:
         assert!(self.cx().float_type(float_ty).is_some_and(|f| f.is_ieee()));
         assert!(self.cx().int_width(int_ty).is_some());
 
-        if signed { self.fptosi_sat(x, dest_ty) } else { self.fptoui_sat(x, dest_ty) }
+        match signedness {
+            Signedness::Signed => self.fptosi_sat(x, dest_ty),
+            Signedness::Unsigned => self.fptoui_sat(x, dest_ty),
+        }
     }
 
     fn icmp(&mut self, op: IntPredicate, lhs: Self::Value, rhs: Self::Value) -> Self::Value;
@@ -441,7 +449,7 @@ pub trait BuilderMethods<'a, 'tcx>:
         // reevaluated with respect to the remaining backends like cg_gcc, whether they might use
         // specialized implementations as well, or continue to use a generic implementation here.
         use std::cmp::Ordering;
-        let pred = |op| crate::base::bin_op_to_icmp_predicate(op, ty.is_signed());
+        let pred = |op| crate::base::bin_op_to_icmp_predicate(op, ty.signedness());
         if self.cx().sess().opts.optimize == OptLevel::No {
             // This actually generates tighter assembly, and is a classic trick:
             // <https://graphics.stanford.edu/~seander/bithacks.html#CopyIntegerSign>.

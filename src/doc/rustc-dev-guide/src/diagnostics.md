@@ -725,15 +725,12 @@ declare_lint! {
     pub ANONYMOUS_PARAMETERS,
     Allow,
     "detects anonymous parameters",
-    @future_incompatible = FutureIncompatibleInfo {
-        reason: fcw!(EditionError 2018 "slug-of-edition-guide-page"),
-    },
+    @future_incompatible = edition_error(Edition2018, "slug-of-edition-guide-page"),
 }
 ```
 
-Notice the `reason` field which describes why the future incompatible change is happening.
-This will change the diagnostic message the user receives as well as determine which
-lint groups the lint is added to.
+Notice the use of `edition_error` helper which sets the the `reason` field of `FutureIncompatibleInfo`, which describes why the future incompatible change is happening.
+This will change the diagnostic message the user receives as well as determine which lint groups the lint is added to.
 In the example above, the lint is an "edition lint" (since its "reason" is `EditionError`),
 signifying to the user that the use of anonymous
 parameters will no longer compile in Rust 2018 and beyond.

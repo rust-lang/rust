@@ -390,7 +390,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
     /// Gets the matching libffi type for a given Ty.
     fn ty_to_ffitype(&self, layout: TyAndLayout<'tcx>) -> Result<FfiType, Ty<'tcx>> {
-        use rustc_abi::{AddressSpace, BackendRepr, Float, Integer, Primitive};
+        use rustc_abi::{AddressSpace, BackendRepr, Float, Integer, Primitive, Signedness};
 
         // `BackendRepr::Scalar` is also a signal to pass this type as a scalar in the ABI. This
         // matches what codegen does. This does mean that we support some types whose ABI is not
@@ -401,14 +401,14 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
             assert!(!layout.ty.ty_adt_def().is_some_and(|adt| !adt.is_enum() && adt.repr().c()));
             return Ok(match s.primitive() {
                 Primitive::Bool => FfiType::u8(),
-                Primitive::Int(Integer::I8, /* signed */ true) => FfiType::i8(),
-                Primitive::Int(Integer::I16, /* signed */ true) => FfiType::i16(),
-                Primitive::Int(Integer::I32, /* signed */ true) => FfiType::i32(),
-                Primitive::Int(Integer::I64, /* signed */ true) => FfiType::i64(),
-                Primitive::Int(Integer::I8, /* signed */ false) => FfiType::u8(),
-                Primitive::Int(Integer::I16, /* signed */ false) => FfiType::u16(),
-                Primitive::Int(Integer::I32, /* signed */ false) => FfiType::u32(),
-                Primitive::Int(Integer::I64, /* signed */ false) => FfiType::u64(),
+                Primitive::Int(Integer::I8, Signedness::Signed) => FfiType::i8(),
+                Primitive::Int(Integer::I16, Signedness::Signed) => FfiType::i16(),
+                Primitive::Int(Integer::I32, Signedness::Signed) => FfiType::i32(),
+                Primitive::Int(Integer::I64, Signedness::Signed) => FfiType::i64(),
+                Primitive::Int(Integer::I8, Signedness::Unsigned) => FfiType::u8(),
+                Primitive::Int(Integer::I16, Signedness::Unsigned) => FfiType::u16(),
+                Primitive::Int(Integer::I32, Signedness::Unsigned) => FfiType::u32(),
+                Primitive::Int(Integer::I64, Signedness::Unsigned) => FfiType::u64(),
                 Primitive::Float(Float::F32) => FfiType::f32(),
                 Primitive::Float(Float::F64) => FfiType::f64(),
                 Primitive::Pointer(AddressSpace::ZERO) => FfiType::pointer(),

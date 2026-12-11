@@ -9,3 +9,5 @@ fn main() {
     //~^ ERROR refutable pattern in local binding
     //~| NOTE `(i32::MIN..=0_i32, _)` and `(2_i32..=i32::MAX, _)` not covered
 }
+
+//@ reference: patterns.refutable

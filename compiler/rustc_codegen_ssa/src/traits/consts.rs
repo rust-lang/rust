@@ -49,5 +49,5 @@ pub trait ConstCodegenMethods: BackendTypes {
         schema: Option<&PointerAuthSchema>,
     ) -> Self::Value;
 
-    fn const_ptr_byte_offset(&self, val: Self::Value, offset: abi::Size) -> Self::Value;
+    fn const_ptr_byte_offset_inbounds(&self, val: Self::Value, offset: abi::Size) -> Self::Value;
 }

@@ -8,12 +8,14 @@
 // ```
 #![allow(unused)]
 use super::*;
+#[cfg(target_has_reliable_f16b)]
 use core::num::f16b as bfloat16_t;
 use std::boxed::Box;
 use std::convert::{TryFrom, TryInto};
 use std::sync::LazyLock;
 use std::vec::Vec;
 use stdarch_test::simd_test;
+#[cfg(target_has_reliable_f16b)]
 static BFLOAT16_T_DATA: LazyLock<[bfloat16_t; 128 * 5]> = LazyLock::new(|| {
     (0..128 * 5)
         .map(|i| bfloat16_t::from_bits(i as u16))
@@ -21,6 +23,7 @@ static BFLOAT16_T_DATA: LazyLock<[bfloat16_t; 128 * 5]> = LazyLock::new(|| {
         .try_into()
         .expect("BF16 data incorrectly initialised")
 });
+#[cfg(target_has_reliable_f16b)]
 #[target_feature(enable = "sve,bf16")]
 fn assert_vector_matches_bfloat16_t(
     vector: svbfloat16_t,
@@ -2734,6 +2737,7 @@ unsafe fn test_svldnt1uw_gather_u64base_index_u64_with_svstnt1w_scatter_u64base_
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld1q_gather_u64base_bf16() {
@@ -2779,6 +2783,7 @@ unsafe fn test_svld1q_gather_u64base_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld1q_gather_u64base_index_bf16() {
@@ -2824,6 +2829,7 @@ unsafe fn test_svld1q_gather_u64base_index_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld1q_gather_u64base_offset_bf16() {
     let len = svcnth() as usize;
@@ -2869,6 +2875,7 @@ unsafe fn test_svld1q_gather_u64base_offset_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld1q_gather_u64index_bf16() {
     let len = svcnth() as usize;
@@ -2913,6 +2920,7 @@ unsafe fn test_svld1q_gather_u64index_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld1q_gather_u64offset_bf16() {
     let len = svcnth() as usize;
@@ -2957,6 +2965,7 @@ unsafe fn test_svld1q_gather_u64offset_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld2q_bf16() {
     let len = svcnth() as usize;
@@ -3024,6 +3033,7 @@ unsafe fn test_svld2q_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld2q_vnum_bf16() {
@@ -3092,6 +3102,7 @@ unsafe fn test_svld2q_vnum_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld3q_bf16() {
     let len = svcnth() as usize;
@@ -3184,6 +3195,7 @@ unsafe fn test_svld3q_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld3q_vnum_bf16() {
@@ -3277,6 +3289,7 @@ unsafe fn test_svld3q_vnum_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld4q_bf16() {
     let len = svcnth() as usize;
@@ -3394,6 +3407,7 @@ unsafe fn test_svld4q_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svld4q_vnum_bf16() {
@@ -3512,6 +3526,7 @@ unsafe fn test_svld4q_vnum_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst1q_scatter_s64index_bf16() {
     let len = svcnth() as usize;
@@ -3556,6 +3571,7 @@ unsafe fn test_svst1q_scatter_s64index_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst1q_scatter_u64index_bf16() {
     let len = svcnth() as usize;
@@ -3600,6 +3616,7 @@ unsafe fn test_svst1q_scatter_u64index_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst1q_scatter_s64offset_bf16() {
     let len = svcnth() as usize;
@@ -3644,6 +3661,7 @@ unsafe fn test_svst1q_scatter_s64offset_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst1q_scatter_u64offset_bf16() {
     let len = svcnth() as usize;
@@ -3688,6 +3706,7 @@ unsafe fn test_svst1q_scatter_u64offset_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst1q_scatter_u64base_bf16() {
     let len = svcnth() as usize;
@@ -3732,6 +3751,7 @@ unsafe fn test_svst1q_scatter_u64base_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst1q_scatter_u64base_index_bf16() {
@@ -3777,6 +3797,7 @@ unsafe fn test_svst1q_scatter_u64base_index_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst1q_scatter_u64base_offset_bf16() {
     let len = svcnth() as usize;
@@ -3821,6 +3842,7 @@ unsafe fn test_svst1q_scatter_u64base_offset_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst2q_bf16() {
     let len = svcnth() as usize;
@@ -3862,6 +3884,7 @@ unsafe fn test_svst2q_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst2q_vnum_bf16() {
@@ -3904,6 +3927,7 @@ unsafe fn test_svst2q_vnum_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst3q_bf16() {
     let len = svcnth() as usize;
@@ -3946,6 +3970,7 @@ unsafe fn test_svst3q_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst3q_vnum_bf16() {
@@ -3989,6 +4014,7 @@ unsafe fn test_svst3q_vnum_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst4q_bf16() {
     let len = svcnth() as usize;
@@ -4032,6 +4058,7 @@ unsafe fn test_svst4q_bf16() {
         }
     }
 }
+#[cfg(target_has_reliable_f16b)]
 #[cfg(not(target_env = "msvc"))]
 #[simd_test(enable = "sve,sve2,sve2p1,bf16")]
 unsafe fn test_svst4q_vnum_bf16() {

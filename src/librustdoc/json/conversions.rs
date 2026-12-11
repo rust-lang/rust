@@ -1264,19 +1264,20 @@ fn repr_attr(tcx: TyCtxt<'_>, def_id: DefId) -> Attribute {
 fn format_integer_type(it: rustc_abi::IntegerType) -> String {
     use rustc_abi::Integer::*;
     use rustc_abi::IntegerType::*;
+    use rustc_abi::Signedness::*;
     match it {
-        Pointer(true) => "isize",
-        Pointer(false) => "usize",
-        Fixed(I8, true) => "i8",
-        Fixed(I8, false) => "u8",
-        Fixed(I16, true) => "i16",
-        Fixed(I16, false) => "u16",
-        Fixed(I32, true) => "i32",
-        Fixed(I32, false) => "u32",
-        Fixed(I64, true) => "i64",
-        Fixed(I64, false) => "u64",
-        Fixed(I128, true) => "i128",
-        Fixed(I128, false) => "u128",
+        Pointer(Signed) => "isize",
+        Pointer(Unsigned) => "usize",
+        Fixed(I8, Signed) => "i8",
+        Fixed(I8, Unsigned) => "u8",
+        Fixed(I16, Signed) => "i16",
+        Fixed(I16, Unsigned) => "u16",
+        Fixed(I32, Signed) => "i32",
+        Fixed(I32, Unsigned) => "u32",
+        Fixed(I64, Signed) => "i64",
+        Fixed(I64, Unsigned) => "u64",
+        Fixed(I128, Signed) => "i128",
+        Fixed(I128, Unsigned) => "u128",
     }
     .to_owned()
 }

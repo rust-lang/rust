@@ -22,3 +22,5 @@ fn syntax() {
         //~| ERROR range-to patterns with `...` are not allowed
     }
 }
+
+//@ reference: patterns.ref.syntax

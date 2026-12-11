@@ -12,3 +12,5 @@ fn main() {
     let y = foo(&x);
     assert_eq!(x, y);
 }
+
+//@ reference: patterns.slice.refutable-slice

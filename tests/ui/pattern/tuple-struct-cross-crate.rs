@@ -11,3 +11,5 @@ fn main() {
     let Closed01(val) = random::<Closed01<f32>>();
     println!("{}", val);
 }
+
+//@ reference: patterns.tuple-struct.intro
