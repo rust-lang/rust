@@ -10,8 +10,7 @@ use crate::mir::IntrinsicResult;
 use crate::mir::operand::OperandRef;
 use crate::mir::place::PlaceValue;
 use crate::traits::{
-    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, LayoutTypeCodegenMethods,
-    MiscCodegenMethods,
+    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, MiscCodegenMethods,
 };
 
 fn round_up_to_alignment<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
@@ -673,79 +672,21 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     // General-purpose registers are saved in 8-byte slots, so e.g. an `i128` may be under-aligned.
     let gp_align = Align::EIGHT;
 
-    let (reg_addr, reg_align) = match layout.layout.backend_repr() {
-        BackendRepr::Scalar(scalar) => match scalar.primitive() {
-            Primitive::Int(_, _) | Primitive::Pointer(_) => {
-                (bx.inbounds_ptradd(reg_save_area_v, gp_offset_v), gp_align)
-            }
-            Primitive::Float(_) => (bx.inbounds_ptradd(reg_save_area_v, fp_offset_v), layout.align),
+    let gp_place =
+        PlaceValue::new_sized(bx.inbounds_ptradd(reg_save_area_v, gp_offset_v), gp_align);
+    let fp_place =
+        PlaceValue::new_sized(bx.inbounds_ptradd(reg_save_area_v, fp_offset_v), layout.align);
+
+    let reg_addr = if let Some(_float) = layout.complex_float(bx.cx()) {
+        todo!()
+    } else if let BackendRepr::Scalar(scalar) = layout.backend_repr {
+        match scalar.primitive() {
+            Primitive::Int(_, _) | Primitive::Pointer(_) => gp_place,
+            Primitive::Float(_) => fp_place,
             Primitive::Bool => bug!("bool should not be allowed in va_arg"),
-        },
-        BackendRepr::ScalarPair { a: scalar1, b: scalar2, b_offset: offset } => {
-            let ty_lo = bx.scalar_pair_element_backend_type(layout, 0, false);
-            let ty_hi = bx.scalar_pair_element_backend_type(layout, 1, false);
-
-            let align_lo = layout.field(bx, 0).layout.align();
-            let align_hi = layout.field(bx, 1).layout.align();
-
-            match (scalar1.primitive(), scalar2.primitive()) {
-                (Primitive::Float(_), Primitive::Float(_)) => {
-                    // SSE registers are spaced 16 bytes apart in the register save
-                    // area, we need to collect the two eightbytes together.
-                    // The ABI isn't explicit about this, but it seems reasonable
-                    // to assume that the slots are 16-byte aligned, since the stack is
-                    // naturally 16-byte aligned and the prologue is expected to store
-                    // all the SSE registers to the RSA.
-                    let reg_lo_addr = bx.inbounds_ptradd(reg_save_area_v, fp_offset_v);
-                    let reg_hi_addr = bx.inbounds_ptradd(reg_lo_addr, bx.const_i32(16));
-
-                    let align = layout.layout.align();
-                    let tmp = bx.alloca(layout.size, layout.align);
-
-                    let reg_lo = bx.load(ty_lo, reg_lo_addr, align_lo);
-                    let reg_hi = bx.load(ty_hi, reg_hi_addr, align_hi);
-
-                    let field0 = tmp;
-                    let field1 = bx.inbounds_ptradd(tmp, bx.const_u32(offset.bytes() as u32));
-
-                    bx.store(reg_lo, field0, align);
-                    bx.store(reg_hi, field1, align);
-
-                    (tmp, layout.align)
-                }
-                (Primitive::Float(_), _) | (_, Primitive::Float(_)) => {
-                    let gp_addr = bx.inbounds_ptradd(reg_save_area_v, gp_offset_v);
-                    let fp_addr = bx.inbounds_ptradd(reg_save_area_v, fp_offset_v);
-
-                    let (reg_lo_addr, reg_hi_addr) = match scalar1.primitive() {
-                        Primitive::Float(_) => (fp_addr, gp_addr),
-                        Primitive::Int(_, _) | Primitive::Pointer(_) => (gp_addr, fp_addr),
-                        Primitive::Bool => bug!("bool should not be allowed in va_arg"),
-                    };
-
-                    let tmp = bx.alloca(layout.size, layout.align);
-
-                    let reg_lo = bx.load(ty_lo, reg_lo_addr, align_lo);
-                    let reg_hi = bx.load(ty_hi, reg_hi_addr, align_hi);
-
-                    let field0 = tmp;
-                    let field1 = bx.inbounds_ptradd(tmp, bx.const_u32(offset.bytes() as u32));
-
-                    bx.store(reg_lo, field0, align_lo);
-                    bx.store(reg_hi, field1, align_hi);
-
-                    (tmp, layout.align)
-                }
-                (_, _) => {
-                    // Two integer/pointer values are just contiguous in memory.
-                    (bx.inbounds_ptradd(reg_save_area_v, gp_offset_v), gp_align)
-                }
-            }
         }
-        // The Previous match on `BackendRepr` means control flow already escaped.
-        BackendRepr::SimdVector { .. }
-        | BackendRepr::SimdScalableVector { .. }
-        | BackendRepr::Memory { .. } => unreachable!(),
+    } else {
+        unreachable!()
     };
 
     // AMD64-ABI 3.5.7p5: Step 5. Set:
@@ -765,7 +706,7 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     }
 
     let mut phi = bx.new_phi();
-    bx.br_with_phi(end, [(&mut phi, reg_addr)]);
+    bx.br_with_phi(end, [(&mut phi, reg_addr.llval)]);
 
     bx.switch_to_block(in_mem);
     let mem_addr = x86_64_sysv64_va_arg_from_memory(bx, va_list_addr, layout);
@@ -774,7 +715,7 @@ fn emit_x86_64_sysv64_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     bx.switch_to_block(end);
 
     let val_addr = bx.phi_output(phi);
-    PlaceValue::new_sized(val_addr, reg_align.min(mem_addr.align))
+    PlaceValue::new_sized(val_addr, reg_addr.align.min(mem_addr.align))
 }
 
 fn x86_64_sysv64_va_arg_from_memory<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
