@@ -246,6 +246,7 @@ macro_rules! declare_shim {
     // The `sig` token trees are passed to the `shim_sig!` macro.
 
     (@emit $name:ident $variadic:tt [$($sig:tt)*] [[$ecx:ident $($args:tt)*] [$tcx:ident $available_on:expr]] ; ) => {
+        #[allow(non_snake_case)]
         fn ${concat(register_, $name)}<'a>(
             #[allow(unused)] tcx: ::rustc_middle::ty::TyCtxt<'a>,
             shims: &mut $crate::shims::ShimTable<'a>

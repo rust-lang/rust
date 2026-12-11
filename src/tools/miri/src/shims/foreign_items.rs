@@ -269,7 +269,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 <MiriInterpCx<'tcx> as shims::unix::foreign_items::EvalContextExt>::register_shims(
                     tcx, shims,
                 ),
-            Os::Windows => {}
+            Os::Windows =>
+                <MiriInterpCx<'tcx> as shims::windows::foreign_items::EvalContextExt>::register_shims(
+                    tcx, shims,
+                ),
             _ => {}
         }
     }
