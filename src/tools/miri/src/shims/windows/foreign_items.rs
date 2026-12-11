@@ -151,7 +151,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         match link_name.as_str() {
             // Environment related shims
             "GetEnvironmentVariableW" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [name, buf, size] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(*_, *_, u32) -> u32),
                     (link_name, abi, args),
@@ -160,7 +159,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(result, dest)?;
             }
             "SetEnvironmentVariableW" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [name, value] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(*_, *_) -> winapi::BOOL),
                     (link_name, abi, args),

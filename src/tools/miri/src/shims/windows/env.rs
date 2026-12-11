@@ -55,6 +55,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let name = ecx.read_os_str_from_wide_str(name_ptr)?;
         interp_ok(match ecx.machine.env_vars.windows().map.get(&name).cloned() {
             Some(val) => {
+                // Windows docs say that the buffer contents are undefined if the data does not fit.
+                // We just leave them unchanged. Native Windows apparently puts a 0 at index 0.
                 Scalar::from_u32(windows_check_buffer_size(ecx.write_os_str_to_wide_str(
                     &val,
                     buf_ptr,
