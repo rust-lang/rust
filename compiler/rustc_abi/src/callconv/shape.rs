@@ -47,7 +47,6 @@ pub enum AbiShape {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AbiFields {
-    Primitive,
     Struct {
         // TODO: (Jamesbarford) - Store the fields in memory order. This does
         // however change the ABI if we do so.
@@ -302,7 +301,6 @@ impl AbiShape {
 impl AbiFields {
     fn contains_float_scalar(&self) -> bool {
         match self {
-            Self::Primitive => false,
             Self::Struct { fields, .. } => {
                 fields.iter().any(|field| field.shape.contains_float_scalar())
             }
@@ -317,7 +315,7 @@ impl AbiFields {
         transparent_member: Option<usize>,
     ) -> Self {
         match layout.fields {
-            FieldsShape::Primitive => Self::Primitive,
+            FieldsShape::Primitive => unreachable!(),
             FieldsShape::Union(count) => Self::Union {
                 members: (0..count.get()).map(|i| AbiShape::new(cx, layout.field(cx, i))).collect(),
                 transparent_member,
@@ -352,7 +350,6 @@ impl AbiFields {
         let mut unit = NoData;
         let mut extent = start;
         match self {
-            Self::Primitive => unreachable!("aggregates cannot have primitive fields"),
             Self::Struct { fields, .. } => {
                 for field in fields {
                     if field.shape.is_1zst() {
