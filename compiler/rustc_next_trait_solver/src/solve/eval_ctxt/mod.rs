@@ -517,6 +517,7 @@ where
             assert!(delegate.clone_opaque_types_lookup_table().is_empty());
         }
 
+        debug_assert_eq!(canonical_input.canonical.max_universe, ty::UniverseIndex::ROOT);
         let mut ecx = EvalCtxt {
             delegate,
             var_kinds: canonical_input.canonical.var_kinds,
