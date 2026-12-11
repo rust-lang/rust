@@ -343,8 +343,8 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
         }
     }
 
-    fn leak_check(&self) -> Result<(), NoSolution> {
-        self.0.leak_check(ty::UniverseIndex::ROOT, None).map_err(|_| NoSolution)
+    fn leak_check(&self, max_input_universe: ty::UniverseIndex) -> Result<(), NoSolution> {
+        self.0.leak_check(max_input_universe, None).map_err(|_| NoSolution)
     }
 
     fn evaluate_const<E: Debug>(
