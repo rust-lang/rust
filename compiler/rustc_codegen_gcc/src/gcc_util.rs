@@ -229,6 +229,13 @@ fn handle_native(name: &str) -> Cow<'_, str> {
     unimplemented!();
 }
 
+// Alpha GCC rejects `-march=ev56` and uses `-mcpu=ev56` to select the instruction set
+// and scheduling model for that processor.
+pub(crate) fn target_cpu_option(arch: &Arch, cpu: &str) -> String {
+    let option = if arch.desc() == "alpha" { "-mcpu" } else { "-march" };
+    format!("{option}={cpu}")
+}
+
 pub fn target_cpu(sess: &EarlySession) -> Cow<'_, str> {
     match sess.opts.cg.target_cpu {
         Some(ref name) => handle_native(name),
@@ -339,12 +346,13 @@ pub fn new_context<'gcc>(sess: &Session) -> Context<'gcc> {
 
     let target_cpu = target_cpu(sess);
     if target_cpu != "generic" {
-        context.add_command_line_option(format!("-march={}", target_cpu));
+        let option = target_cpu_option(&sess.target.arch, &target_cpu);
+        context.add_command_line_option(&option);
         // NOTE: we use both add_command_line_option and add_driver_option because the former
         // only reaches the compiler, while the driver is what runs the assembler: without
-        // -march there, it assembles for the CPU GCC was configured for (e.g. 68020 for
+        // the CPU option there, it assembles for the CPU GCC was configured for (e.g. 68020 for
         // m68k-linux) and can emit instructions the target CPU lacks (e.g. bra.l on a 68000).
-        context.add_driver_option(format!("-march={}", target_cpu));
+        context.add_driver_option(&option);
     }
 
     if sess.opts.unstable_opts.function_sections.unwrap_or(sess.target.function_sections) {
