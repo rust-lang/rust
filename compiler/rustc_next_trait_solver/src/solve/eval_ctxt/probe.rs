@@ -68,7 +68,7 @@ where
     pub(in crate::solve) fn enter_inner(
         self,
         f: impl FnOnce(&mut EvalCtxt<'_, D>) -> Result<T, NoSolutionOrRerunNonErased>,
-        propagated_nested_goals: Vec<(GoalSource, Goal<I, Predicate<I>>, Option<GoalStalledOn>)>,
+        propagated_nested_goals: Vec<(GoalSource, Goal<I, Predicate<I>>, Option<GoalStalledOn<I>>)>,
     ) -> Result<T, NoSolutionOrRerunNonErased> {
         let ProbeCtxt { ecx: outer, probe_kind, _result } = self;
 
