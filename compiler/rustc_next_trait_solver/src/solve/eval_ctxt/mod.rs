@@ -43,7 +43,7 @@ use crate::solve::{
     CanonicalResponse, Certainty, ExternalConstraintsData, FIXPOINT_STEP_LIMIT, Goal,
     GoalEvaluation, GoalSource, GoalStalledOn, GoalStalledOnOpaques, HasChanged, IsIdentity,
     MaybeCause, NestedNormalizationGoals, NoSolution, QueryInput, QueryResult, Response,
-    SucceededInErased, VisibleForLeakCheck, inspect,
+    VisibleForLeakCheck, inspect,
 };
 
 pub mod fast_path;
@@ -819,7 +819,7 @@ where
         )
         .entered();
 
-        let (result, orig_values, canonical_goal, succeeded_in_erased) = 'retry_canonicalize: {
+        let (result, orig_values, canonical_goal, maybe_stalled_on_opaques) = 'retry_canonicalize: {
             let skip_erased_attempt = match typing_mode {
                 TypingMode::Reflection | TypingMode::Coherence => true,
                 TypingMode::Typeck { .. }
@@ -881,7 +881,7 @@ where
                             canonical_result,
                             orig_values,
                             canonical_goal,
-                            SucceededInErased::Yes { accessed_opaques },
+                            GoalStalledOnOpaques::YesInErased { accessed_opaques },
                         );
                     }
                     RerunDecision::EagerlyPropagateToParent => {
@@ -890,9 +890,7 @@ where
                             canonical_result,
                             orig_values,
                             canonical_goal,
-                            // If we're propagating up, we should never retry the goal.
-                            // That means `No` is fine to return, it doesn't really matter.
-                            SucceededInErased::No,
+                            GoalStalledOnOpaques::PropagateToParentInErased,
                         );
                     }
                 }
@@ -908,8 +906,34 @@ where
                 "we run without TypingMode::ErasedNotCoherence, so opaques are available, and we don't retry if the outer typing mode is ErasedNotCoherence: {accessed_opaques:?} after {goal:?}"
             );
 
-            (canonical_result, orig_values, canonical_goal, SucceededInErased::No)
+            (
+                canonical_result,
+                orig_values,
+                canonical_goal,
+                GoalStalledOnOpaques::Yes {
+                    num_opaques_in_storage: canonical_goal
+                        .canonical
+                        .value
+                        .predefined_opaques_in_body
+                        .len(),
+                },
+            )
         };
+
+        #[cfg(debug_assertions)]
+        match maybe_stalled_on_opaques {
+            GoalStalledOnOpaques::NoInFastPath | GoalStalledOnOpaques::YesInFastPath => {
+                unreachable!("we are not in a fast-path")
+            }
+            GoalStalledOnOpaques::YesInErased { .. }
+            | GoalStalledOnOpaques::PropagateToParentInErased => {
+                assert!(
+                    canonical_goal.canonical.value.predefined_opaques_in_body.is_empty(),
+                    "the goal in `TypingMode::ErasedNotCoherence` shouldn't have any opaque"
+                );
+            }
+            GoalStalledOnOpaques::Yes { .. } => {}
+        }
 
         debug!(?result);
         let response = match result {
@@ -954,12 +978,9 @@ where
                 // that is not resolved. Only when *these* have changed is it meaningful
                 // to recompute this goal.
                 HasChanged::Yes => None,
-                HasChanged::No => Some(self.build_stalled_on(
-                    canonical_goal,
-                    maybe_info,
-                    orig_values,
-                    succeeded_in_erased,
-                )),
+                HasChanged::No => {
+                    Some(self.build_stalled_on(maybe_info, orig_values, maybe_stalled_on_opaques))
+                }
             },
         };
 
@@ -971,10 +992,9 @@ where
 
     fn build_stalled_on(
         &self,
-        canonical_goal: I::CanonicalInput,
         maybe_info: MaybeInfo,
         stalled_vars: Vec<I::GenericArg>,
-        previously_succeeded_in_erased: SucceededInErased,
+        stalled_on_opaques: GoalStalledOnOpaques,
     ) -> GoalStalledOn {
         // Remove the canonicalized universal vars, since we only care about stalled existentials.
         let mut sub_roots = ThinVec::new();
@@ -1007,14 +1027,7 @@ where
             stalled_vars,
             sub_roots,
             stalled_maybe_info: maybe_info,
-            opaques: GoalStalledOnOpaques::Yes {
-                num_opaques_in_storage: canonical_goal
-                    .canonical
-                    .value
-                    .predefined_opaques_in_body
-                    .len(),
-                previously_succeeded_in_erased,
-            },
+            opaques: stalled_on_opaques,
         }
     }
 
