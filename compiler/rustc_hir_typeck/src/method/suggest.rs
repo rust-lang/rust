@@ -378,8 +378,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 );
                 err.span_label(item_name.span, format!("private {kind}"));
                 let mut sp: MultiSpan = self.tcx.item_span(def_id).into();
-                if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(self.tcx.parent(def_id)) {
-                    sp.push_span_context(self.tcx.def_span(self.tcx.parent(def_id)));
+                sp.push_span_context(self.tcx.def_span(def_id));
+                let parent = self.tcx.parent(def_id);
+                if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(parent) {
+                    sp.push_span_context(self.tcx.def_span(parent));
                 }
                 err.span_note(sp, format!("private {kind} defined here"));
                 if let Some(within_macro_span) = within_macro_span {
@@ -390,7 +392,13 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 err.emit_err()
             }
 
-            MethodError::IllegalSizedBound { candidates, needs_mut, bound_span, self_expr } => {
+            MethodError::IllegalSizedBound {
+                candidates,
+                needs_mut,
+                bound_span,
+                def_id,
+                self_expr,
+            } => {
                 let msg = if needs_mut {
                     with_forced_trimmed_paths!(format!(
                         "the `{item_name}` method cannot be invoked on `{rcvr_ty}`"
@@ -400,7 +408,13 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 };
                 let mut err = self.dcx().struct_span_err(span, msg);
                 if !needs_mut {
-                    err.span_label(bound_span, "this has a `Sized` requirement");
+                    let mut span: MultiSpan = bound_span.into();
+                    span.push_span_context(self.tcx.def_span(def_id));
+                    let parent = self.tcx.parent(def_id);
+                    if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(parent) {
+                        span.push_span_context(self.tcx.def_span(parent));
+                    }
+                    err.span_note(span, "this has a `Sized` requirement");
                 }
                 if let Some(within_macro_span) = within_macro_span {
                     err.span_label(within_macro_span, "due to this macro variable");

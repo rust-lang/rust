@@ -53,7 +53,7 @@ impl<'a, 'tcx> Deref for ConfirmContext<'a, 'tcx> {
 #[derive(Debug)]
 pub(crate) struct ConfirmResult<'tcx> {
     pub callee: MethodCallee<'tcx>,
-    pub illegal_sized_bound: Option<Span>,
+    pub illegal_sized_bound: Option<(Span, DefId)>,
 }
 
 impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
@@ -137,9 +137,8 @@ impl<'a, 'tcx> ConfirmContext<'a, 'tcx> {
         // appropriate hint suggesting to import the trait.
         let filler_args = rcvr_args
             .extend_to(self.tcx, pick.item.def_id, |def, _| self.tcx.mk_param_from_def(def));
-        let illegal_sized_bound = self.clauses_require_illegal_sized_bound(
-            self.tcx.clauses_of(pick.item.def_id).instantiate(self.tcx, filler_args),
-        );
+        let illegal_sized_bound =
+            self.clauses_require_illegal_sized_bound(pick.item.def_id, filler_args);
 
         // Unify the (adjusted) self type with what the method expects.
         //
@@ -702,8 +701,10 @@ impl<'a, 'tcx> ConfirmContext<'a, 'tcx> {
 
     fn clauses_require_illegal_sized_bound(
         &self,
-        inst_clauses: ty::InstantiatedClauses<'tcx>,
-    ) -> Option<Span> {
+        def_id: DefId,
+        filler_args: ty::GenericArgs<'tcx>,
+    ) -> Option<(Span, DefId)> {
+        let inst_clauses = self.tcx.clauses_of(def_id).instantiate(self.tcx, filler_args);
         let sized_def_id = self.tcx.lang_items().sized_trait()?;
 
         traits::elaborate(
@@ -724,7 +725,7 @@ impl<'a, 'tcx> ConfirmContext<'a, 'tcx> {
             _ => None,
         })
         .find_map(|(trait_pred, span)| match trait_pred.self_ty().kind() {
-            ty::Dynamic(..) => Some(span),
+            ty::Dynamic(..) => Some((span, def_id)),
             _ => None,
         })
     }
