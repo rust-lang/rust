@@ -1,9 +1,5 @@
 //! Fallback of infer vars to `!` and `i32`/`f64`.
 
-use petgraph::{
-    Graph,
-    visit::{Dfs, Walker},
-};
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 use rustc_type_ir::{
     TyVid,
@@ -13,21 +9,8 @@ use tracing::debug;
 
 use crate::{
     infer::InferenceContext,
-    next_solver::{CoercePredicate, PredicateKind, SubtypePredicate, Ty, TyKind},
+    next_solver::{Ty, TyKind},
 };
-
-#[derive(Copy, Clone)]
-pub(crate) enum DivergingFallbackBehavior {
-    /// Always fallback to `()` (aka "always spontaneous decay")
-    #[allow(unused)]
-    ToUnit,
-    /// Sometimes fallback to `!`, but mainly fallback to `()` so that most of the crates are not broken.
-    #[allow(unused)]
-    ContextDependent,
-    /// Always fallback to `!` (which should be equivalent to never falling back + not making
-    /// never-to-any coercions unless necessary)
-    ToNever,
-}
 
 impl<'db> InferenceContext<'db> {
     pub(super) fn type_inference_fallback(&mut self) {
@@ -76,10 +59,6 @@ impl<'db> InferenceContext<'db> {
         self.table.select_obligations_where_possible();
     }
 
-    fn diverging_fallback_behavior(&self) -> DivergingFallbackBehavior {
-        DivergingFallbackBehavior::ToNever
-    }
-
     fn fallback_types(&mut self) -> bool {
         // Check if we have any unresolved variables. If not, no need for fallback.
         let unresolved_variables = self.table.infer_ctxt.unresolved_variables();
@@ -88,10 +67,7 @@ impl<'db> InferenceContext<'db> {
             return false;
         }
 
-        let diverging_fallback_behavior = self.diverging_fallback_behavior();
-
-        let diverging_fallback =
-            self.calculate_diverging_fallback(&unresolved_variables, diverging_fallback_behavior);
+        let diverging_fallback = self.calculate_diverging_fallback(&unresolved_variables);
 
         // We do fallback in two passes, to try to generate
         // better error messages.
@@ -227,13 +203,8 @@ impl<'db> InferenceContext<'db> {
     fn calculate_diverging_fallback(
         &self,
         unresolved_variables: &[Ty<'db>],
-        behavior: DivergingFallbackBehavior,
     ) -> FxHashMap<Ty<'db>, Ty<'db>> {
         debug!("calculate_diverging_fallback({:?})", unresolved_variables);
-
-        // Construct a coercion graph where an edge `A -> B` indicates
-        // a type variable is that is coerced
-        let coercion_graph = self.create_coercion_graph();
 
         // Extract the unsolved type inference variable vids; note that some
         // unsolved variables are integer/float variables and are excluded.
@@ -259,13 +230,7 @@ impl<'db> InferenceContext<'db> {
         );
         debug!("calculate_diverging_fallback: diverging_roots={:?}", diverging_roots);
 
-        // Find all type variables that are reachable from a diverging
-        // type variable. These will typically default to `!`, unless
-        // we find later that they are *also* reachable from some
-        // other type variable outside this set.
-        let mut roots_reachable_from_diverging = Dfs::empty(&coercion_graph);
         let mut diverging_vids = vec![];
-        let mut non_diverging_vids = vec![];
         for unsolved_vid in unsolved_vids {
             let root_vid = self.table.infer_ctxt.root_var(unsolved_vid);
             debug!(
@@ -274,159 +239,20 @@ impl<'db> InferenceContext<'db> {
                 root_vid,
                 diverging_roots.contains(&root_vid),
             );
+
             if diverging_roots.contains(&root_vid) {
                 diverging_vids.push(unsolved_vid);
-                roots_reachable_from_diverging.move_to(root_vid.as_u32().into());
-
-                // drain the iterator to visit all nodes reachable from this node
-                while roots_reachable_from_diverging.next(&coercion_graph).is_some() {}
-            } else {
-                non_diverging_vids.push(unsolved_vid);
             }
         }
 
-        debug!(
-            "calculate_diverging_fallback: roots_reachable_from_diverging={:?}",
-            roots_reachable_from_diverging,
-        );
-
-        // Find all type variables N0 that are not reachable from a
-        // diverging variable, and then compute the set reachable from
-        // N0, which we call N. These are the *non-diverging* type
-        // variables. (Note that this set consists of "root variables".)
-        let mut roots_reachable_from_non_diverging = Dfs::empty(&coercion_graph);
-        for &non_diverging_vid in &non_diverging_vids {
-            let root_vid = self.table.infer_ctxt.root_var(non_diverging_vid);
-            if roots_reachable_from_diverging.discovered.contains(root_vid.as_usize()) {
-                continue;
-            }
-            roots_reachable_from_non_diverging.move_to(root_vid.as_u32().into());
-            while roots_reachable_from_non_diverging.next(&coercion_graph).is_some() {}
-        }
-        debug!(
-            "calculate_diverging_fallback: roots_reachable_from_non_diverging={:?}",
-            roots_reachable_from_non_diverging,
-        );
-
-        debug!("obligations: {:#?}", self.table.fulfillment_cx.pending_obligations());
-
-        // For each diverging variable, figure out whether it can
-        // reach a member of N. If so, it falls back to `()`. Else
-        // `!`.
         let mut diverging_fallback =
             FxHashMap::with_capacity_and_hasher(diverging_vids.len(), FxBuildHasher);
 
         for &diverging_vid in &diverging_vids {
             let diverging_ty = Ty::new_var(self.interner(), diverging_vid);
-            let root_vid = self.table.infer_ctxt.root_var(diverging_vid);
-            let can_reach_non_diverging = Dfs::new(&coercion_graph, root_vid.as_u32().into())
-                .iter(&coercion_graph)
-                .any(|n| roots_reachable_from_non_diverging.discovered.contains(n.index()));
-
-            let mut fallback_to = |ty| {
-                diverging_fallback.insert(diverging_ty, ty);
-            };
-
-            match behavior {
-                DivergingFallbackBehavior::ToUnit => {
-                    debug!("fallback to () - legacy: {:?}", diverging_vid);
-                    fallback_to(self.types.types.unit);
-                }
-                DivergingFallbackBehavior::ContextDependent => {
-                    // FIXME: rustc does the following, but given this is only relevant when the unstable
-                    // `never_type_fallback` feature is active, I chose to not port this.
-                    // if found_infer_var_info.self_in_trait && found_infer_var_info.output {
-                    //     // This case falls back to () to ensure that the code pattern in
-                    //     // tests/ui/never_type/fallback-closure-ret.rs continues to
-                    //     // compile when never_type_fallback is enabled.
-                    //     //
-                    //     // This rule is not readily explainable from first principles,
-                    //     // but is rather intended as a patchwork fix to ensure code
-                    //     // which compiles before the stabilization of never type
-                    //     // fallback continues to work.
-                    //     //
-                    //     // Typically this pattern is encountered in a function taking a
-                    //     // closure as a parameter, where the return type of that closure
-                    //     // (checked by `relationship.output`) is expected to implement
-                    //     // some trait (checked by `relationship.self_in_trait`). This
-                    //     // can come up in non-closure cases too, so we do not limit this
-                    //     // rule to specifically `FnOnce`.
-                    //     //
-                    //     // When the closure's body is something like `panic!()`, the
-                    //     // return type would normally be inferred to `!`. However, it
-                    //     // needs to fall back to `()` in order to still compile, as the
-                    //     // trait is specifically implemented for `()` but not `!`.
-                    //     //
-                    //     // For details on the requirements for these relationships to be
-                    //     // set, see the relationship finding module in
-                    //     // compiler/rustc_trait_selection/src/traits/relationships.rs.
-                    //     debug!("fallback to () - found trait and projection: {:?}", diverging_vid);
-                    //     fallback_to(self.types.types.unit);
-                    // }
-                    if can_reach_non_diverging {
-                        debug!("fallback to () - reached non-diverging: {:?}", diverging_vid);
-                        fallback_to(self.types.types.unit);
-                    } else {
-                        debug!("fallback to ! - all diverging: {:?}", diverging_vid);
-                        fallback_to(self.types.types.never);
-                    }
-                }
-                DivergingFallbackBehavior::ToNever => {
-                    debug!(
-                        "fallback to ! - `rustc_never_type_mode = \"fallback_to_never\")`: {:?}",
-                        diverging_vid
-                    );
-                    fallback_to(self.types.types.never);
-                }
-            }
+            diverging_fallback.insert(diverging_ty, self.types.types.never);
         }
 
         diverging_fallback
-    }
-
-    /// Returns a graph whose nodes are (unresolved) inference variables and where
-    /// an edge `?A -> ?B` indicates that the variable `?A` is coerced to `?B`.
-    fn create_coercion_graph(&self) -> Graph<(), ()> {
-        let pending_obligations = self.table.fulfillment_cx.pending_obligations();
-        let pending_obligations_len = pending_obligations.len();
-        debug!("create_coercion_graph: pending_obligations={:?}", pending_obligations);
-        let coercion_edges = pending_obligations
-            .into_iter()
-            .filter_map(|obligation| {
-                // The predicates we are looking for look like `Coerce(?A -> ?B)`.
-                // They will have no bound variables.
-                obligation.predicate.kind().no_bound_vars()
-            })
-            .filter_map(|atom| {
-                // We consider both subtyping and coercion to imply 'flow' from
-                // some position in the code `a` to a different position `b`.
-                // This is then used to determine which variables interact with
-                // live code, and as such must fall back to `()` to preserve
-                // soundness.
-                //
-                // In practice currently the two ways that this happens is
-                // coercion and subtyping.
-                let (a, b) = match atom {
-                    PredicateKind::Coerce(CoercePredicate { a, b }) => (a, b),
-                    PredicateKind::Subtype(SubtypePredicate { a_is_expected: _, a, b }) => (a, b),
-                    _ => return None,
-                };
-
-                let a_vid = self.root_vid(a)?;
-                let b_vid = self.root_vid(b)?;
-                Some((a_vid.as_u32(), b_vid.as_u32()))
-            });
-        let num_ty_vars = self.table.infer_ctxt.num_ty_vars();
-        let mut graph = Graph::with_capacity(num_ty_vars, pending_obligations_len);
-        for _ in 0..num_ty_vars {
-            graph.add_node(());
-        }
-        graph.extend_with_edges(coercion_edges);
-        graph
-    }
-
-    /// If `ty` is an unresolved type variable, returns its root vid.
-    fn root_vid(&self, ty: Ty<'db>) -> Option<TyVid> {
-        Some(self.table.infer_ctxt.root_var(self.shallow_resolve(ty).ty_vid()?))
     }
 }
