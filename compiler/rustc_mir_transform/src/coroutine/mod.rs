@@ -463,7 +463,7 @@ impl<'tcx> MutVisitor<'tcx> for TransformVisitor<'tcx> {
         | StatementKind::StorageAlloc(l) = stmt.kind
             && self.remap.contains(l)
         {
-            stmt.make_nop(true);
+            stmt.make_nop();
         }
         self.super_statement(stmt, location);
     }

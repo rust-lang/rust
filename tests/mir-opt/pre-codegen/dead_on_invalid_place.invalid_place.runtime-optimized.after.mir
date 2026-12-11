@@ -6,7 +6,7 @@ fn invalid_place(_1: bool) -> bool {
     let mut _2: &bool;
 
     bb0: {
-        // DBG: _2 = &?;
+        // DBG: _2 = ?;
         _0 = copy _1;
         return;
     }

@@ -1,6 +1,6 @@
 use rustc_index::bit_set::DenseBitSet;
 use rustc_middle::mir::visit::{MutatingUseContext, NonMutatingUseContext, PlaceContext, Visitor};
-use rustc_middle::mir::{self, CallReturnPlaces, Local, Location, Place, StatementKind};
+use rustc_middle::mir::{self, CallReturnPlaces, Local, Location, Place, Rvalue, StatementKind};
 
 use crate::{Analysis, Backward, GenKill};
 
@@ -233,8 +233,7 @@ impl<'a> MaybeTransitiveLiveLocals<'a> {
             StatementKind::Assign((place, rvalue)) => (rvalue.is_safe_to_remove()
                 // FIXME: We are not sure how we should represent this debugging information for some statements,
                 // keep it for now.
-                && (!debuginfo_locals.contains(place.local)
-                    || (place.as_local().is_some() && stmt_kind.as_debuginfo().is_some())))
+                && (!debuginfo_locals.contains(place.local) || matches!(rvalue, Rvalue::Ref(..))))
             .then_some(*place),
             StatementKind::SetDiscriminant { place, .. } => {
                 (!debuginfo_locals.contains(place.local)).then_some(**place)

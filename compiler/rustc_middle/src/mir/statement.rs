@@ -29,17 +29,15 @@ pub struct Statement<'tcx> {
 impl<'tcx> Statement<'tcx> {
     /// Changes a statement to a nop. This is both faster than deleting instructions and avoids
     /// invalidating statement indices in `Location`s.
-    pub fn make_nop(&mut self, drop_debuginfo: bool) {
-        if self.kind == StatementKind::Nop {
-            return;
-        }
+    pub fn make_nop(&mut self) {
+        self.kind = StatementKind::Nop;
+    }
+
+    pub fn dead_assign(&mut self) {
         let replaced_stmt = std::mem::replace(&mut self.kind, StatementKind::Nop);
-        if !drop_debuginfo {
-            let Some(debuginfo) = replaced_stmt.as_debuginfo() else {
-                bug!("debuginfo is not yet supported.")
-            };
+        if let Some(debuginfo) = replaced_stmt.as_debuginfo() {
             self.debuginfos.push(debuginfo);
-        }
+        };
     }
 
     pub fn new(source_info: SourceInfo, kind: StatementKind<'tcx>) -> Self {
@@ -83,11 +81,13 @@ impl<'tcx> StatementKind<'tcx> {
 
     pub fn as_debuginfo(&self) -> Option<StmtDebugInfo<'tcx>> {
         match self {
-            StatementKind::Assign((place, Rvalue::Ref(_, _, ref_place)))
-                if let Some(local) = place.as_local() =>
-            {
-                Some(StmtDebugInfo::AssignRef(local, *ref_place))
+            StatementKind::Assign((dest, Rvalue::Ref(_, _, ref_place))) => {
+                if dest.projection.iter().any(|p| !p.can_use_in_debuginfo()) {
+                    return None;
+                }
+                Some(StmtDebugInfo::DeadAssign(Box::new((*dest, DeadRvalue::Ref(*ref_place)))))
             }
+            // FIXME: We should support more debuginfo representations when possible.
             _ => None,
         }
     }
@@ -445,6 +445,11 @@ impl<'tcx> Place<'tcx> {
         self,
     ) -> impl Iterator<Item = (PlaceRef<'tcx>, PlaceElem<'tcx>)> + DoubleEndedIterator {
         self.as_ref().iter_projections()
+    }
+
+    /// Return the place accessed locals that include the base local.
+    pub fn accessed_locals(self) -> impl Iterator<Item = Local> {
+        self.as_ref().accessed_locals()
     }
 
     /// Generates a new place by appending `more_projections` to the existing ones
@@ -1142,8 +1147,8 @@ impl<'tcx> StmtDebugInfos<'tcx> {
             None => (),
             Some(items) => outline(move || {
                 items.retain(|debuginfo| match debuginfo {
-                    StmtDebugInfo::AssignRef(local, _) | StmtDebugInfo::InvalidAssign(local) => {
-                        locals.contains(*local)
+                    StmtDebugInfo::DeadAssign((place, _)) => {
+                        place.accessed_locals().all(|local| locals.contains(local))
                     }
                 })
             }),
@@ -1169,6 +1174,11 @@ impl<'tcx> ops::DerefMut for StmtDebugInfos<'tcx> {
 
 #[derive(Clone, TyEncodable, TyDecodable, StableHash, TypeFoldable, TypeVisitable)]
 pub enum StmtDebugInfo<'tcx> {
-    AssignRef(Local, Place<'tcx>),
-    InvalidAssign(Local),
+    DeadAssign(Box<(Place<'tcx>, DeadRvalue<'tcx>)>),
+}
+
+#[derive(Clone, TyEncodable, TyDecodable, StableHash, TypeFoldable, TypeVisitable)]
+pub enum DeadRvalue<'tcx> {
+    Ref(Place<'tcx>),
+    Unknown,
 }

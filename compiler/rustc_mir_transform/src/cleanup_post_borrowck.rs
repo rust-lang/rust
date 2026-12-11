@@ -33,11 +33,9 @@ impl<'tcx> crate::MirPass<'tcx> for CleanupPostBorrowck {
                     StatementKind::AscribeUserType(..)
                     | StatementKind::Assign((_, Rvalue::Ref(_, BorrowKind::Fake(_), _)))
                     | StatementKind::FakeRead(..)
-                    | StatementKind::BackwardIncompatibleDropHint { .. } => {
-                        statement.make_nop(true)
-                    }
+                    | StatementKind::BackwardIncompatibleDropHint { .. } => statement.make_nop(),
                     StatementKind::Coverage(ref kind) if kind.is_removed_after_analysis() => {
-                        statement.make_nop(true)
+                        statement.make_nop()
                     }
                     StatementKind::Assign((
                         _,

@@ -10,7 +10,7 @@ pub fn invalid_place(c: bool) -> bool {
     // CHECK: debug c1_ref => [[c1_ref:_[0-9]+]];
     // CHECK: bb0: {
     // We cannot read the reference, since `c1` is dead.
-    // CHECK-NEXT: DBG: [[c1_ref]] = &?
+    // CHECK-NEXT: DBG: [[c1_ref]] = ?
     // CHECK-NEXT: _0 = copy _1;
     // CHECK-NEXT: return;
     mir! {
