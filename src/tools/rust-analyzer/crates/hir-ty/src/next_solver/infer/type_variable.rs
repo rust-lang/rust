@@ -139,7 +139,7 @@ impl<'db> TypeVariableTable<'_, 'db> {
         self.sub_unification_table().probe_value(vid).span
     }
 
-    /// Records that `a == b`, depending on `dir`.
+    /// Records that `a == b`.
     ///
     /// Precondition: neither `a` nor `b` are known.
     pub(crate) fn equate(&mut self, a: TyVid, b: TyVid) {
@@ -174,6 +174,7 @@ impl<'db> TypeVariableTable<'_, 'db> {
         self.eq_relations().union_value(vid, TypeVariableValue::Known { value: ty });
     }
 
+    /// Creates a new type variable.
     pub(crate) fn new_var(&mut self, universe: UniverseIndex, span: Span) -> TyVid {
         let eq_key = self.eq_relations().new_key(TypeVariableValue::Unknown { universe });
 
