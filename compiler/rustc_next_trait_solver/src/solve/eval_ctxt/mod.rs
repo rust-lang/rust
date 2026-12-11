@@ -145,7 +145,7 @@ where
 
     pub(super) search_graph: &'a mut SearchGraph<D>,
 
-    nested_goals: Vec<(GoalSource, Goal<I, I::Predicate>, Option<GoalStalledOn>)>,
+    nested_goals: Vec<(GoalSource, Goal<I, I::Predicate>, Option<GoalStalledOn<I>>)>,
 
     pub(super) origin_span: I::Span,
 
@@ -172,12 +172,12 @@ pub trait SolverDelegateEvalExt: SolverDelegate {
         &self,
         goal: Goal<Self::Interner, <Self::Interner as Interner>::Predicate>,
         span: <Self::Interner as Interner>::Span,
-        stalled_on: Option<GoalStalledOn>,
+        stalled_on: Option<GoalStalledOn<Self::Interner>>,
     ) -> Result<GoalEvaluation<Self::Interner>, NoSolution>;
 
     /// Checks whether a stalled goal would remain stalled if re-evaluated, without consuming
     /// `stalled_on`.
-    fn goal_remains_stalled(&self, stalled_on: &GoalStalledOn) -> bool;
+    fn goal_remains_stalled(&self, stalled_on: &GoalStalledOn<Self::Interner>) -> bool;
 
     /// Checks whether evaluating `goal` may hold while treating not-yet-defined
     /// opaque types as being kind of rigid.
@@ -223,12 +223,28 @@ where
         &self,
         goal: Goal<I, I::Predicate>,
         span: I::Span,
-        stalled_on: Option<GoalStalledOn>,
+        stalled_on: Option<GoalStalledOn<Self::Interner>>,
     ) -> Result<GoalEvaluation<I>, NoSolution> {
         // Run fast paths *before* building an `EvalCtxt`, saving a little bit of time.
         if let RerunStalled::WontMakeProgress(stalled_maybe_info) =
             rerunning_stalled_goal_may_make_progress(self, stalled_on.as_ref())
         {
+            #[cfg(debug_assertions)]
+            match stalled_on.as_ref().unwrap().opaques {
+                GoalStalledOnOpaques::NoInFastPath
+                | GoalStalledOnOpaques::YesInFastPath
+                | GoalStalledOnOpaques::YesInErased { .. }
+                | GoalStalledOnOpaques::PropagateToParentInErased => {}
+
+                GoalStalledOnOpaques::Yes { canonical_goal } => {
+                    let canonicalized = canonicalize_goal_with_opaques_in_storage(self, goal);
+                    assert_eq!(
+                        canonical_goal, canonicalized,
+                        "canonicalized goals shouldn't be changed when we have `RerunStalled::WontMakeProgress`"
+                    );
+                }
+            }
+
             return Ok(GoalEvaluation {
                 goal,
                 certainty: Certainty::Maybe(stalled_maybe_info),
@@ -262,7 +278,7 @@ where
 
     // This function is very hot and has a single call site.
     #[inline(always)]
-    fn goal_remains_stalled(&self, stalled_on: &GoalStalledOn) -> bool {
+    fn goal_remains_stalled(&self, stalled_on: &GoalStalledOn<Self::Interner>) -> bool {
         match inlined_rerunning_stalled_goal_may_make_progress(self, Some(stalled_on)) {
             RerunStalled::WontMakeProgress(_) => true,
             RerunStalled::MayMakeProgress => false,
@@ -638,11 +654,28 @@ where
         &mut self,
         source: GoalSource,
         goal: Goal<I, I::Predicate>,
-        stalled_on: Option<GoalStalledOn>,
+        stalled_on: Option<GoalStalledOn<I>>,
     ) -> Result<GoalEvaluation<I>, NoSolutionOrRerunNonErased> {
         if let RerunStalled::WontMakeProgress(stalled_maybe_info) =
             rerunning_stalled_goal_may_make_progress(self.delegate, stalled_on.as_ref())
         {
+            #[cfg(debug_assertions)]
+            match stalled_on.as_ref().unwrap().opaques {
+                GoalStalledOnOpaques::NoInFastPath
+                | GoalStalledOnOpaques::YesInFastPath
+                | GoalStalledOnOpaques::YesInErased { .. }
+                | GoalStalledOnOpaques::PropagateToParentInErased => {}
+
+                GoalStalledOnOpaques::Yes { canonical_goal } => {
+                    let canonicalized =
+                        canonicalize_goal_with_opaques_in_storage(self.delegate, goal);
+                    assert_eq!(
+                        canonical_goal, canonicalized,
+                        "canonicalized goals shouldn't be changed when we have `RerunStalled::WontMakeProgress`"
+                    );
+                }
+            }
+
             return Ok(GoalEvaluation {
                 goal,
                 certainty: Certainty::Maybe(stalled_maybe_info),
@@ -910,13 +943,7 @@ where
                 canonical_result,
                 orig_values,
                 canonical_goal,
-                GoalStalledOnOpaques::Yes {
-                    num_opaques_in_storage: canonical_goal
-                        .canonical
-                        .value
-                        .predefined_opaques_in_body
-                        .len(),
-                },
+                GoalStalledOnOpaques::Yes { canonical_goal },
             )
         };
 
@@ -994,8 +1021,8 @@ where
         &self,
         maybe_info: MaybeInfo,
         stalled_vars: Vec<I::GenericArg>,
-        stalled_on_opaques: GoalStalledOnOpaques,
-    ) -> GoalStalledOn {
+        stalled_on_opaques: GoalStalledOnOpaques<I>,
+    ) -> GoalStalledOn<I> {
         // Remove the canonicalized universal vars, since we only care about stalled existentials.
         let mut sub_roots = ThinVec::new();
         let stalled_vars = stalled_vars
@@ -1980,6 +2007,22 @@ where
         });
         value.try_fold_with(&mut folder)
     }
+}
+
+#[cfg(debug_assertions)]
+fn canonicalize_goal_with_opaques_in_storage<D, I>(
+    delegate: &D,
+    goal: Goal<I, I::Predicate>,
+) -> I::CanonicalInput
+where
+    D: SolverDelegate<Interner = I>,
+    I: Interner,
+{
+    let opaque_types = delegate.clone_opaque_types_lookup_table();
+
+    let (goal, opaque_types) = delegate.deeply_resolve_via_unification_table((goal, opaque_types));
+    let typing_mode = delegate.typing_mode_raw();
+    canonicalize_goal(delegate, goal, &opaque_types, typing_mode).1
 }
 
 fn filter_irrelevant_region_constraints<D, I>(

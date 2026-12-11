@@ -17,6 +17,10 @@ pub type FetchEligibleAssocItemResponse<'tcx> =
     ir::solve::FetchEligibleAssocItemResponse<TyCtxt<'tcx>>;
 pub type PredefinedOpaques<'tcx> = &'tcx ty::List<(ty::OpaqueTypeKey<'tcx>, Ty<'tcx>)>;
 
+pub type ComputeGoalFastPathOutcome<'tcx> = ir::solve::ComputeGoalFastPathOutcome<TyCtxt<'tcx>>;
+pub type GoalStalledOn<'tcx> = ir::solve::GoalStalledOn<TyCtxt<'tcx>>;
+pub type GoalStalledOnOpaques<'tcx> = ir::solve::GoalStalledOnOpaques<TyCtxt<'tcx>>;
+
 // Interning CanonicalInput drastically reduces max memory usage when compiling a crate that has
 // trait solver recursion depth overflows with next-solver deduplicating individual inputs.
 // This mostly fixes #161748 where it reduced the memory usage for compiling bevy_render from
@@ -116,6 +120,6 @@ mod size_asserts {
 
     use super::*;
     // tidy-alphabetical-start
-    static_assert_size!(GoalStalledOn, 40);
+    static_assert_size!(GoalStalledOn<'_>, 40);
     // tidy-alphabetical-end
 }
