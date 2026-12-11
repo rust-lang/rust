@@ -1,5 +1,5 @@
 use genmc_sys::{GenmcHandlerResult, MemOrdering, RMWBinOp};
-use rustc_abi::Size;
+use rustc_abi::{Signedness, Size};
 use rustc_const_eval::interpret::{InterpResult, interp_ok};
 use rustc_middle::mir::interpret;
 use rustc_middle::{mir, throw_ub_format};
