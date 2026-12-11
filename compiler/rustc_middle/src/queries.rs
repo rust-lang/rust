@@ -2818,6 +2818,13 @@ rustc_queries! {
         separate_provide_extern
     }
 
+    /// Check whether the MIR body for the given DefId is known to not unwind.
+    /// Knowing that a call won't unwind lets us omit some unwind handling in codegen.
+    query body_is_nounwind(def_id: DefId) -> bool {
+        desc { "checking the item's body for unwinding" }
+        separate_provide_extern
+    }
+
     /// Perform monomorphization-time checking on this item.
     /// This is used for lints/errors that can only be checked once the instance is fully
     /// monomorphized.
