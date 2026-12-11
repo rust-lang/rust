@@ -57,3 +57,5 @@ pub fn main() {
         _ => { println!("Gbye"); }
     }
 }
+
+//@ reference: patterns.const.aggregate

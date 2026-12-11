@@ -27,3 +27,5 @@ fn main() {
     //~^ ERROR identifier `a` is bound more than once in the same pattern
     //~| ERROR identifier `a` is bound more than once in the same pattern
 }
+
+//@ reference: patterns.ident.unique

@@ -21,3 +21,5 @@ fn main() {
     tuple();
     tuple_struct();
 }
+
+//@ reference: patterns.tuple.rest-syntax

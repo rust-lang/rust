@@ -81,3 +81,5 @@ fn check_misc_nesting() {
         : (Vars3<E<Result<u8, u8>>, E<E<u8>>, u8>,)
         = (V3(0),);
 }
+
+//@ reference: patterns.constraints.pattern

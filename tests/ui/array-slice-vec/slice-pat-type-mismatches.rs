@@ -35,3 +35,5 @@ fn another_fn_to_avoid_suppression() {
         //~^ ERROR type annotations needed
     };
 }
+
+//@ reference: patterns.slice.intro

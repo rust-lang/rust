@@ -73,3 +73,6 @@ fn or_patterns() {
     let (ref x @ 0 | 1);
     let (ref mut x @ 0 | 1);
 }
+
+//@ reference: patterns.or
+//@ reference: patterns.syntax

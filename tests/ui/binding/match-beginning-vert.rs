@@ -19,3 +19,5 @@ fn main() {
         }
     }
 }
+
+//@ reference: patterns.syntax

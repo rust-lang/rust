@@ -16,3 +16,5 @@ pub fn main() {
     destructure(&mut v);
     assert_eq!(v.f, 23);
 }
+
+//@ reference: patterns.ident.ref

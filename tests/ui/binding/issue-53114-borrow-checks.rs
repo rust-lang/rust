@@ -77,3 +77,5 @@ fn if_let_borrowed_expr_to_wild() {
 }
 
 fn main() { }
+
+//@ reference: patterns.wildcard.no-binding

@@ -47,3 +47,5 @@ fn closure() {
     };
     drop(c1);
 }
+
+//@ reference: patterns.ident.binding.mixed

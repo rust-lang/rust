@@ -164,3 +164,7 @@ mod signed {
         m!(0, ..VAL_1 | VAL_2..); //~ ERROR non-exhaustive patterns
     }
 }
+
+//@ reference: patterns.range.refutable
+//@ reference: patterns.range.refutable-char
+//@ reference: patterns.range.refutable-integer

@@ -21,3 +21,5 @@ fn main() {
     assert_eq!(two_bindings(&((true, false), 3)), 20);
     assert_eq!(two_bindings(&((true, true), 3)), 20);
 }
+
+//@ reference: patterns.behavior.nested-or-patterns

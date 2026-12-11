@@ -78,3 +78,8 @@ fn main() {
     const METHOD_CALL: Option<NoDerive> = NoDerive::none();
     match None { Some(_) => panic!("whoops"), METHOD_CALL => dbg!(METHOD_CALL), };
 }
+
+//@ reference: patterns.const.builtin-aggregate
+//@ reference: patterns.const.primitive
+//@ reference: patterns.const.ref
+//@ reference: patterns.const.structural-equality

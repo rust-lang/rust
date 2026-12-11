@@ -67,3 +67,5 @@ fn main() {
     unreachable_2();
     unreachable_3();
 }
+
+//@ reference: patterns.const.translation

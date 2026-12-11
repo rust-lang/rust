@@ -29,3 +29,5 @@ fn main() {
     assert!(test(Some(Test::Qux)));
     assert!(!test(None))
 }
+
+//@ reference: patterns.behavior.nested-or-patterns

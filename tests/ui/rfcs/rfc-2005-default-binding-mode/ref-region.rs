@@ -14,3 +14,5 @@ pub fn main() {
     let x = Some(5);
     foo(&&x);
 }
+
+//@ reference: patterns.ident.binding.ref

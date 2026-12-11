@@ -15,3 +15,5 @@ pub fn main() {
         _ => panic!("should match range with inferred end type")
     }
 }
+
+//@ reference: patterns.range.type

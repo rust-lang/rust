@@ -34,3 +34,7 @@ fn main() {
         _ => {},
     };
 }
+
+//@ reference: patterns.const.exhaustive
+//@ reference: patterns.const.float
+//@ reference: patterns.range.float-restriction

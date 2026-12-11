@@ -6,3 +6,5 @@ fn main() {
         F => panic!(), //~ ERROR: `dyn PartialEq<u32>` cannot be used in patterns
     }
 }
+
+//@ reference: patterns.const.exhaustive

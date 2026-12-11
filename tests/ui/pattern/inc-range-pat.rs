@@ -11,3 +11,6 @@ fn main() {
     assert!(match 'x' { 'a' ... 'z' => true, _ => false });
     assert!(match 'x' { 'a' ..= 'z' => true, _ => false });
 }
+
+//@ reference: patterns.range.edition2021
+//@ reference: patterns.range.inclusive

@@ -11,3 +11,5 @@ use E::*;
 
 #[cfg(false)]
 fn fun1(A | B: E) {} //~ ERROR function parameters require top-level or-patterns in parentheses
+
+//@ reference: patterns.or

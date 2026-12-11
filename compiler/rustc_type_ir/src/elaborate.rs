@@ -98,11 +98,13 @@ impl<I: Interner, O: Elaboratable<I>> Elaborator<I, O> {
             // Don't anonymize if we know upfront we don't have to. Somewhere down in
             // `anonymize_bound_vars` we check for the same the same condition. By doing
             // it early we save a few cycles, saving up to 0.5% instructions on some benchmarks.
-            let anonymized_predicate = if predicate.skip_binder().has_escaping_bound_vars() {
-                self.cx.anonymize_bound_vars(predicate)
-            } else {
-                predicate
-            };
+            let anonymized_predicate =
+                if predicate.bound_vars().is_empty() && !predicate.has_bound_vars() {
+                    debug_assert_eq!(predicate, self.cx.anonymize_bound_vars(predicate));
+                    predicate
+                } else {
+                    self.cx.anonymize_bound_vars(predicate)
+                };
             self.visited.insert(anonymized_predicate)
         }));
     }
