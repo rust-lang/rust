@@ -229,6 +229,8 @@ fn handle_native(name: &str) -> Cow<'_, str> {
     unimplemented!();
 }
 
+// Alpha GCC rejects `-march=ev56` and uses `-mcpu=ev56` to select the instruction set
+// and scheduling model for that processor.
 pub(crate) fn target_cpu_option(arch: &Arch, cpu: &str) -> String {
     let option = if arch.desc() == "alpha" { "-mcpu" } else { "-march" };
     format!("{option}={cpu}")
