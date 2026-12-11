@@ -10,6 +10,7 @@
       bb0: {
           StorageLive(_1);
 -         _1 = sleep() -> unwind unreachable;
++         StorageAlloc(_1);
 +         goto -> bb1;
 +     }
 + 

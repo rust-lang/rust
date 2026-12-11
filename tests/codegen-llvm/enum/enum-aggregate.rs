@@ -1,10 +1,6 @@
 //@ compile-flags: -Copt-level=0 -Cno-prepopulate-passes
 //@ only-64bit
 
-//@ revisions: is-windows not-windows
-//@[is-windows] only-windows
-//@[not-windows] ignore-windows
-
 #![crate_type = "lib"]
 #![feature(pattern_types)]
 
@@ -101,9 +97,7 @@ fn make_none_ref<'a>() -> Option<&'a u16> {
 fn make_err_generic<E>(e: E) -> Result<u32, E> {
     // CHECK-LABEL: define{{.+}}make_err_generic
     // CHECK-NEXT: start:
-    // not-windows-NEXT: call void @llvm.trap()
-    // is-windows-NEXT: ; call core::os::windows::crash_impl
-    // is-windows-NEXT: call {{.*}}crash_impl()
+    // CHECK-NEXT: call void @llvm.trap()
     // CHECK-NEXT: ret i32 poison
     Err(e)
 }
@@ -122,15 +116,9 @@ fn make_fully_uninhabited_result(v: u32, n: Never) -> Result<(u32, Never), (Neve
 
     // CHECK-LABEL: { i32, i32 } @make_fully_uninhabited_result(i32{{( signext)?}} %v)
     // CHECK-NEXT: start:
-    // not-windows-NEXT: call void @llvm.trap()
-    // is-windows-NEXT: ; call core::os::windows::crash_impl
-    // is-windows-NEXT: call {{.*}}crash_impl()
-    // not-windows-NEXT: call void @llvm.trap()
-    // is-windows-NEXT: ; call core::os::windows::crash_impl
-    // is-windows-NEXT: call {{.*}}crash_impl()
-    // not-windows-NEXT: call void @llvm.trap()
-    // is-windows-NEXT: ; call core::os::windows::crash_impl
-    // is-windows-NEXT: call {{.*}}crash_impl()
+    // CHECK-NEXT: call void @llvm.trap()
+    // CHECK-NEXT: call void @llvm.trap()
+    // CHECK-NEXT: call void @llvm.trap()
     // CHECK-NEXT: unreachable
     Ok((v, n))
 }

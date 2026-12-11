@@ -2020,10 +2020,10 @@ pub(crate) fn get_function_type_for_search(
         }
         ItemKind::Constant(ref c) => make_nullary_fn(&c.type_),
         ItemKind::Static(ref s) => make_nullary_fn(&s.type_),
-        ItemKind::StructField(ref t) if let Some(parent) = parent => {
+        ItemKind::StructField(ref sf) if let Some(parent) = parent => {
             let mut rgen: FxIndexMap<SimplifiedParam, (isize, Vec<RenderType>)> =
                 Default::default();
-            let output = get_index_type(t, vec![], &mut rgen);
+            let output = get_index_type(&sf.type_, vec![], &mut rgen);
             let input = RenderType {
                 id: Some(RenderTypeId::DefId(parent)),
                 generics: None,

@@ -225,6 +225,21 @@ fn test_output_types_tracking_hash_different_paths() {
 }
 
 #[test]
+fn test_split_dwarf_out_dir_tracking_hash_different_paths() {
+    let mut v1 = Options::default();
+    let mut v2 = Options::default();
+    let mut v3 = Options::default();
+
+    v1.unstable_opts.split_dwarf_out_dir = Some(PathBuf::from("./dwo_dir_1"));
+    v2.unstable_opts.split_dwarf_out_dir = Some(PathBuf::from("./dwo_dir_2"));
+    v3.unstable_opts.split_dwarf_out_dir = None;
+
+    assert_non_crate_hash_different(&v1, &v2);
+    assert_non_crate_hash_different(&v1, &v3);
+    assert_non_crate_hash_different(&v2, &v3);
+}
+
+#[test]
 fn test_output_types_tracking_hash_different_construction_order() {
     let mut v1 = Options::default();
     let mut v2 = Options::default();
@@ -928,6 +943,7 @@ fn test_unstable_options_tracking_hash() {
         };
     }
     tracked_no_crate_hash!(no_codegen, true);
+    tracked_no_crate_hash!(split_dwarf_out_dir, Some(PathBuf::from("./dwo_dir")));
     tracked_no_crate_hash!(unstable_options, true);
     tracked_no_crate_hash!(verbose_internals, true);
 }

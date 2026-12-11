@@ -1,0 +1,58 @@
+error[E0308]: `if` and `else` have incompatible types
+  --> $DIR/suggest-box-rpit-incompatible-branches.rs:14:9
+   |
+LL | /     if true {
+LL | |         [1, 2, 3].into_iter().filter(|&x| x < 2)
+   | |         ----------------------------------------
+   | |         |                            |
+   | |         |                            the expected closure
+   | |         expected because of this
+LL | |     } else {
+LL | |         [1, 2, 3].into_iter().filter(|&x| x > 2)
+   | |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected closure, found a different closure
+LL | |
+LL | |     }
+   | |_____- `if` and `else` have incompatible types
+   |
+   = note: expected struct `Filter<IntoIter<{integer}, _>, {closure@$DIR/suggest-box-rpit-incompatible-branches.rs:12:38: 12:42}>`
+              found struct `Filter<IntoIter<{integer}, _>, {closure@$DIR/suggest-box-rpit-incompatible-branches.rs:14:38: 14:42}>`
+   = note: no two closures, even if identical, have the same type
+   = help: consider boxing your closure and/or using it as a trait object
+help: you could change the return type to be a boxed trait object
+   |
+LL - fn if_else() -> impl Iterator<Item = i32> {
+LL + fn if_else() -> Box<dyn Iterator<Item = i32>> {
+   |
+help: if you change the return type to expect trait objects, box the returned expressions
+   |
+LL ~         Box::new([1, 2, 3].into_iter().filter(|&x| x < 2))
+LL |     } else {
+LL ~         Box::new([1, 2, 3].into_iter().filter(|&x| x > 2))
+   |
+
+error[E0308]: `match` arms have incompatible types
+  --> $DIR/suggest-box-rpit-incompatible-branches.rs:22:18
+   |
+LL | /     match b {
+LL | |         true => 1u32,
+   | |                 ---- this is found to be of type `u32`
+LL | |         false => "a",
+   | |                  ^^^ expected `u32`, found `&str`
+LL | |
+LL | |     }
+   | |_____- `match` arms have incompatible types
+   |
+help: you could change the return type to be a boxed trait object
+   |
+LL - fn match_arms(b: bool) -> impl std::fmt::Display {
+LL + fn match_arms(b: bool) -> Box<dyn std::fmt::Display> {
+   |
+help: if you change the return type to expect trait objects, box the returned expressions
+   |
+LL ~         true => Box::new(1u32),
+LL ~         false => Box::new("a"),
+   |
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0308`.

@@ -1520,19 +1520,23 @@ impl<'a, 'cx: 'a> ItemUnion<'a, 'cx> {
         field.stability_class(self.cx.tcx)
     }
 
-    fn print_ty(&self, ty: &'a clean::Type) -> impl Display {
-        print_type(ty, self.cx)
+    fn print_field_type(&self, sf: &'a clean::StructField) -> impl Display {
+        print_type(&sf.type_, self.cx)
+    }
+
+    fn print_field_safety(&self, sf: &'a clean::StructField) -> impl Display {
+        print_field_safety(sf.safety)
     }
 
     // FIXME (GuillaumeGomez): When <https://github.com/askama-rs/askama/issues/452> is implemented,
     // we can replace the returned value with:
     //
-    // `iter::Peekable<impl Iterator<Item = (&'a clean::Item, &'a clean::Type)>>`
+    // `iter::Peekable<impl Iterator<Item = (&'a clean::Item, &'a clean::StructField)>>`
     //
     // And update `item_union.html`.
-    fn fields_iter(&self) -> impl Iterator<Item = (&'a clean::Item, &'a clean::Type)> {
+    fn fields_iter(&self) -> impl Iterator<Item = (&'a clean::Item, &'a clean::StructField)> {
         self.fields.iter().filter_map(|f| match f.kind {
-            ItemKind::StructField(ref ty) => Some((f, ty)),
+            ItemKind::StructField(ref sf) => Some((f, sf)),
             _ => None,
         })
     }
@@ -1553,6 +1557,13 @@ fn item_union(cx: &Context<'_>, it: &clean::Item, s: &clean::Union) -> impl fmt:
     })
 }
 
+fn print_field_safety(safety: hir::Safety) -> impl Display {
+    match safety {
+        hir::Safety::Unsafe => "<b>unsafe</b> ",
+        hir::Safety::Safe => "",
+    }
+}
+
 fn print_tuple_struct_fields(cx: &Context<'_>, s: &[clean::Item]) -> impl Display {
     fmt::from_fn(|f| {
         if !s.is_empty()
@@ -1566,7 +1577,7 @@ fn print_tuple_struct_fields(cx: &Context<'_>, s: &[clean::Item]) -> impl Displa
             .map(|ty| {
                 fmt::from_fn(|f| match ty.kind {
                     ItemKind::Stripped(ItemKind::StructField(_)) => f.write_str("_"),
-                    ItemKind::StructField(ref ty) => write!(f, "{}", print_type(ty, cx)),
+                    ItemKind::StructField(ref sf) => write!(f, "{}", print_type(&sf.type_, cx)),
                     _ => unreachable!(),
                 })
             })
@@ -1887,7 +1898,7 @@ fn item_variants(
                 for field in fields {
                     match field.kind {
                         ItemKind::Stripped(ItemKind::StructField(_)) => {}
-                        ItemKind::StructField(ref ty) => {
+                        ItemKind::StructField(ref sf) => {
                             let id = cx.derive_id(format!(
                                 "variant.{}.field.{}",
                                 variant.name.unwrap(),
@@ -1903,12 +1914,13 @@ fn item_variants(
                             render_attributes_in_code(w, field, "", cx)?;
                             write!(
                                 w,
-                                "{f}: {t}</code>\
+                                "{safety}{name}: {ty}</code>\
                                     </span>\
                                     {doc}\
                                 </div>",
-                                f = field.name.unwrap(),
-                                t = print_type(ty, cx),
+                                safety = print_field_safety(sf.safety),
+                                name = field.name.unwrap(),
+                                ty = print_type(&sf.type_, cx),
                                 doc = document(cx, field, Some(variant), HeadingOffset::H5),
                             )?;
                         }
@@ -2126,7 +2138,7 @@ fn item_fields(
         let mut fields = fields
             .iter()
             .filter_map(|f| match f.kind {
-                ItemKind::StructField(ref ty) => Some((f, ty)),
+                ItemKind::StructField(ref sf) => Some((f, sf)),
                 _ => None,
             })
             .peekable();
@@ -2143,7 +2155,7 @@ fn item_fields(
                 "{}",
                 write_section_heading(title, "fields", Some("fields"), document_non_exhaustive(it))
             )?;
-            for (index, (field, ty)) in fields.enumerate() {
+            for (index, (field, struct_field)) in fields.enumerate() {
                 let field_name =
                     field.name.map_or_else(|| index.to_string(), |sym| sym.as_str().to_string());
                 let id = cx.derive_id(format!("{typ}.{field_name}", typ = ItemType::StructField));
@@ -2157,10 +2169,11 @@ fn item_fields(
                 render_attributes_in_code(w, field, "", cx)?;
                 write!(
                     w,
-                    "{field_name}: {ty}</code>\
+                    "{safety}{field_name}: {ty}</code>\
                     </span>\
                     {doc}",
-                    ty = print_type(ty, cx),
+                    safety = print_field_safety(struct_field.safety),
+                    ty = print_type(&struct_field.type_, cx),
                     doc = document(cx, field, Some(it), HeadingOffset::H3),
                 )?;
             }
@@ -2479,14 +2492,15 @@ fn render_union(
         }
 
         for field in fields {
-            if let ItemKind::StructField(ref ty) = field.kind {
+            if let ItemKind::StructField(ref sf) = field.kind {
                 render_attributes_in_code(&mut f, field, "    ", cx)?;
                 writeln!(
                     f,
-                    "    {}{}: {},",
-                    visibility_print_with_space(field, cx),
-                    field.name.unwrap(),
-                    print_type(ty, cx)
+                    "    {vis}{safety}{name}: {ty},",
+                    vis = visibility_print_with_space(field, cx),
+                    safety = sf.safety.print_with_space(),
+                    name = field.name.unwrap(),
+                    ty = print_type(&sf.type_, cx)
                 )?;
             }
         }
@@ -2576,14 +2590,15 @@ fn render_struct_fields(
                     writeln!(w)?;
                 }
                 for field in fields {
-                    if let ItemKind::StructField(ref ty) = field.kind {
+                    if let ItemKind::StructField(ref sf) = field.kind {
                         render_attributes_in_code(w, field, format_args!("{tab}    "), cx)?;
                         writeln!(
                             w,
-                            "{tab}    {vis}{name}: {ty},",
+                            "{tab}    {vis}{safety}{name}: {ty},",
                             vis = visibility_print_with_space(field, cx),
+                            safety = sf.safety.print_with_space(),
                             name = field.name.unwrap(),
-                            ty = print_type(ty, cx)
+                            ty = print_type(&sf.type_, cx)
                         )?;
                     }
                 }
@@ -2621,12 +2636,13 @@ fn render_struct_fields(
                             ItemKind::Stripped(ItemKind::StructField(..)) => {
                                 write!(w, "_")?;
                             }
-                            ItemKind::StructField(ref ty) => {
+                            ItemKind::StructField(ref sf) => {
                                 write!(
                                     w,
-                                    "{}{}",
-                                    visibility_print_with_space(field, cx),
-                                    print_type(ty, cx),
+                                    "{vis}{safety}{ty}",
+                                    vis = visibility_print_with_space(field, cx),
+                                    safety = sf.safety.print_with_space(),
+                                    ty = print_type(&sf.type_, cx),
                                 )?;
                             }
                             _ => unreachable!(),

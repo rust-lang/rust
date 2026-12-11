@@ -117,7 +117,11 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'_, 'tcx> {
         let new_local = self.copy_classes[*local];
         match ctxt {
             // Do not modify the local in storage statements.
-            PlaceContext::NonUse(NonUseContext::StorageLive | NonUseContext::StorageDead) => {}
+            PlaceContext::NonUse(
+                NonUseContext::StorageLive
+                | NonUseContext::StorageDead
+                | NonUseContext::StorageAlloc,
+            ) => {}
             // We access the value.
             _ => *local = new_local,
         }
