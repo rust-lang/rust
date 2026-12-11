@@ -26,7 +26,8 @@ pub use generic_args::{GenericArgKind, TermKind, *};
 pub use generics::*;
 pub use intrinsic::{Intrinsic, IntrinsicDef};
 use rustc_abi::{
-    Align, FieldIdx, Integer, IntegerType, ReprFlags, ReprOptions, ScalableElt, Size, VariantIdx,
+    Align, FieldIdx, Integer, IntegerType, ReprFlags, ReprOptions, ScalableElt, Signedness, Size,
+    VariantIdx,
 };
 use rustc_ast::{self as ast};
 pub use rustc_ast_ir::{Movability, Mutability, try_visit};
@@ -1814,20 +1815,40 @@ impl<'tcx> TyCtxt<'tcx> {
                     attr::ReprInt(i) => {
                         size = Some(match i {
                             attr::IntType::SignedInt(x) => match x {
-                                ast::IntTy::Isize => IntegerType::Pointer(true),
-                                ast::IntTy::I8 => IntegerType::Fixed(Integer::I8, true),
-                                ast::IntTy::I16 => IntegerType::Fixed(Integer::I16, true),
-                                ast::IntTy::I32 => IntegerType::Fixed(Integer::I32, true),
-                                ast::IntTy::I64 => IntegerType::Fixed(Integer::I64, true),
-                                ast::IntTy::I128 => IntegerType::Fixed(Integer::I128, true),
+                                ast::IntTy::Isize => IntegerType::Pointer(Signedness::Signed),
+                                ast::IntTy::I8 => {
+                                    IntegerType::Fixed(Integer::I8, Signedness::Signed)
+                                }
+                                ast::IntTy::I16 => {
+                                    IntegerType::Fixed(Integer::I16, Signedness::Signed)
+                                }
+                                ast::IntTy::I32 => {
+                                    IntegerType::Fixed(Integer::I32, Signedness::Signed)
+                                }
+                                ast::IntTy::I64 => {
+                                    IntegerType::Fixed(Integer::I64, Signedness::Signed)
+                                }
+                                ast::IntTy::I128 => {
+                                    IntegerType::Fixed(Integer::I128, Signedness::Signed)
+                                }
                             },
                             attr::IntType::UnsignedInt(x) => match x {
-                                ast::UintTy::Usize => IntegerType::Pointer(false),
-                                ast::UintTy::U8 => IntegerType::Fixed(Integer::I8, false),
-                                ast::UintTy::U16 => IntegerType::Fixed(Integer::I16, false),
-                                ast::UintTy::U32 => IntegerType::Fixed(Integer::I32, false),
-                                ast::UintTy::U64 => IntegerType::Fixed(Integer::I64, false),
-                                ast::UintTy::U128 => IntegerType::Fixed(Integer::I128, false),
+                                ast::UintTy::Usize => IntegerType::Pointer(Signedness::Unsigned),
+                                ast::UintTy::U8 => {
+                                    IntegerType::Fixed(Integer::I8, Signedness::Unsigned)
+                                }
+                                ast::UintTy::U16 => {
+                                    IntegerType::Fixed(Integer::I16, Signedness::Unsigned)
+                                }
+                                ast::UintTy::U32 => {
+                                    IntegerType::Fixed(Integer::I32, Signedness::Unsigned)
+                                }
+                                ast::UintTy::U64 => {
+                                    IntegerType::Fixed(Integer::I64, Signedness::Unsigned)
+                                }
+                                ast::UintTy::U128 => {
+                                    IntegerType::Fixed(Integer::I128, Signedness::Unsigned)
+                                }
                             },
                         });
                         ReprFlags::empty()

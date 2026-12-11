@@ -2,8 +2,8 @@ use std::cmp;
 use std::ops::Range;
 
 use rustc_abi::{
-    Align, ArmCall, BackendRepr, CanonAbi, ExternAbi, FieldsShape, HasDataLayout, Size, VariantIdx,
-    Variants,
+    Align, ArmCall, BackendRepr, CanonAbi, ExternAbi, FieldsShape, HasDataLayout, Signedness, Size,
+    VariantIdx, Variants,
 };
 use rustc_ast as ast;
 use rustc_ast::{InlineAsmOptions, InlineAsmTemplatePiece};
@@ -727,8 +727,11 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             let is_not_null = bx.append_sibling_block("is_not_null");
             let llty = bx.fn_ptr_backend_type(fn_abi);
             let null = bx.const_null(llty);
-            let non_null =
-                bx.icmp(base::bin_op_to_icmp_predicate(mir::BinOp::Ne, false), drop_fn, null);
+            let non_null = bx.icmp(
+                base::bin_op_to_icmp_predicate(mir::BinOp::Ne, Signedness::Unsigned),
+                drop_fn,
+                null,
+            );
             bx.cond_br(non_null, is_not_null, helper.llbb_with_cleanup(self, target));
             bx.switch_to_block(is_not_null);
             self.set_debug_loc(bx, *source_info);

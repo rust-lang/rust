@@ -4,8 +4,8 @@ use rustc_hashes::Hash64;
 use rustc_index::{Idx, IndexVec};
 
 use crate::{
-    Align, BackendRepr, FieldsShape, HasDataLayout, LayoutData, Niche, Primitive, Scalar, Size,
-    Variants,
+    Align, BackendRepr, FieldsShape, HasDataLayout, LayoutData, Niche, Primitive, Scalar,
+    Signedness, Size, Variants,
 };
 
 /// "Simple" layout constructors that cannot fail.
@@ -63,8 +63,8 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
             .bytes()
             .wrapping_add(
                 match scalar.primitive() {
-                    Primitive::Int(_, true) => 1,
-                    Primitive::Int(_, false) => 2,
+                    Primitive::Int(_, Signedness::Signed) => 1,
+                    Primitive::Int(_, Signedness::Unsigned) => 2,
                     Primitive::Float(_) => 3,
                     Primitive::Pointer(_) => 4,
                     Primitive::Bool => 5,

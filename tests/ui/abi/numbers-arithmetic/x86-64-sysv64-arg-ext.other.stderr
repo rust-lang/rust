@@ -26,7 +26,7 @@ error: fn_abi_of(i8) = FnAbi {
                            regular: NoUndef,
                            arg_ext: Some(
                                ArgExtension {
-                                   is_signed: true,
+                                   signedness: Signed,
                                    with_assumption: false,
                                },
                            ),
@@ -106,7 +106,7 @@ error: fn_abi_of(u8) = FnAbi {
                            regular: NoUndef,
                            arg_ext: Some(
                                ArgExtension {
-                                   is_signed: false,
+                                   signedness: Unsigned,
                                    with_assumption: false,
                                },
                            ),
@@ -186,7 +186,7 @@ error: fn_abi_of(i16) = FnAbi {
                            regular: NoUndef,
                            arg_ext: Some(
                                ArgExtension {
-                                   is_signed: true,
+                                   signedness: Signed,
                                    with_assumption: false,
                                },
                            ),
@@ -266,7 +266,7 @@ error: fn_abi_of(u16) = FnAbi {
                            regular: NoUndef,
                            arg_ext: Some(
                                ArgExtension {
-                                   is_signed: false,
+                                   signedness: Unsigned,
                                    with_assumption: false,
                                },
                            ),

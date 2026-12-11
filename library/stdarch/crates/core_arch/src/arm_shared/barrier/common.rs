@@ -1,7 +1,7 @@
 //! Access types available on all architectures
 
 /// Full system is the required shareability domain, reads and writes are the
-/// required access types
+/// required access types.
 #[unstable(feature = "stdarch_arm_barrier", issue = "117219")]
 pub struct SY;
 

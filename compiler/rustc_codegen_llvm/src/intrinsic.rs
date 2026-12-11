@@ -2,7 +2,9 @@ use std::cmp::Ordering;
 use std::ffi::c_uint;
 use std::{assert_matches, iter, ptr};
 
-use rustc_abi::{AddressSpace, Align, BackendRepr, HasDataLayout, NumScalableVectors, Size};
+use rustc_abi::{
+    AddressSpace, Align, BackendRepr, HasDataLayout, NumScalableVectors, Signedness, Size,
+};
 use rustc_attr_ir::find_attr;
 use rustc_codegen_ssa::RetagInfo;
 use rustc_codegen_ssa::base::{compare_simd_types, wants_msvc_seh, wants_wasm_eh};
@@ -253,13 +255,13 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                 return IntrinsicResult::Operand(OperandValue::ZeroSized);
             }
             sym::carrying_mul_add => {
-                let (size, signed) = fn_args.type_at(0).int_size_and_signed(self.tcx);
+                let (size, signedness) = fn_args.type_at(0).int_size_and_signedness(self.tcx);
 
                 let wide_llty = self.type_ix(size.bits() * 2);
                 let args = args.as_array().unwrap();
-                let [a, b, c, d] = args.map(|a| self.intcast(a.immediate(), wide_llty, signed));
+                let [a, b, c, d] = args.map(|a| self.intcast(a.immediate(), wide_llty, signedness));
 
-                let wide = if signed {
+                let wide = if signedness.is_signed() {
                     let prod = self.unchecked_smul(a, b);
                     let acc = self.unchecked_sadd(prod, c);
                     self.unchecked_sadd(acc, d)
@@ -307,7 +309,7 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                     });
                     return IntrinsicResult::Err(err);
                 }
-                let (size, signed) = ty.int_size_and_signed(self.tcx);
+                let (size, signedness) = ty.int_size_and_signedness(self.tcx);
                 let width = size.bits();
                 let llty = self.type_ix(width);
                 match name {
@@ -321,7 +323,7 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                         };
                         let ret =
                             self.call_intrinsic(llvm_name, &[llty], &[args[0].immediate(), y]);
-                        self.intcast(ret, result_layout.llvm_type(self), false)
+                        self.intcast(ret, result_layout.llvm_type(self), Signedness::Unsigned)
                     }
                     sym::ctpop => self.ctpop(args[0].immediate()),
                     sym::bswap => {
@@ -342,11 +344,11 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                     sym::integer_min | sym::integer_max => {
                         let lhs = args[0].immediate();
                         let rhs = args[1].immediate();
-                        let llvm_name = match (name, signed) {
-                            (sym::integer_max, false) => "llvm.umax",
-                            (sym::integer_max, true) => "llvm.smax",
-                            (sym::integer_min, false) => "llvm.umin",
-                            (sym::integer_min, true) => "llvm.smin",
+                        let llvm_name = match (name, signedness) {
+                            (sym::integer_max, Signedness::Unsigned) => "llvm.umax",
+                            (sym::integer_max, Signedness::Signed) => "llvm.smax",
+                            (sym::integer_min, Signedness::Unsigned) => "llvm.umin",
+                            (sym::integer_min, Signedness::Signed) => "llvm.smin",
                             _ => bug!(),
                         };
                         self.call_intrinsic(llvm_name, &[llty], &[lhs, rhs])
@@ -360,7 +362,8 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
 
                         // llvm expects shift to be the same type as the values, but rust
                         // always uses `u32`.
-                        let raw_shift = self.intcast(raw_shift, self.val_ty(lhs), false);
+                        let raw_shift =
+                            self.intcast(raw_shift, self.val_ty(lhs), Signedness::Unsigned);
 
                         self.call_intrinsic(llvm_name, &[llty], &[lhs, rhs, raw_shift])
                     }
@@ -370,7 +373,10 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                         let rhs = args[1].immediate();
                         let llvm_name = format!(
                             "llvm.{}{}.sat",
-                            if signed { 's' } else { 'u' },
+                            match signedness {
+                                Signedness::Signed => 's',
+                                Signedness::Unsigned => 'u',
+                            },
                             if is_add { "add" } else { "sub" },
                         );
                         self.call_intrinsic(llvm_name, &[llty], &[lhs, rhs])
@@ -1032,7 +1038,7 @@ impl<'ll, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
 
     fn ctpop(&mut self, val: Self::Value) -> Self::Value {
         let ret = self.call_intrinsic("llvm.ctpop", &[self.val_ty(val)], &[val]);
-        self.intcast(ret, self.type_i32(), false)
+        self.intcast(ret, self.type_i32(), Signedness::Unsigned)
     }
 
     fn type_checked_load(
@@ -2947,8 +2953,9 @@ fn generic_simd_intrinsic<'ll, 'tcx>(
                     InvalidMonomorphization::ReturnType { span, name, in_elem, in_ty, ret_ty }
                 );
                 return match in_elem.kind() {
-                    ty::Int(_i) => Ok(bx.$int_red(args[0].immediate(), true)),
-                    ty::Uint(_u) => Ok(bx.$int_red(args[0].immediate(), false)),
+                    ty::Int(_) | ty::Uint(_) => {
+                        Ok(bx.$int_red(args[0].immediate(), in_elem.signedness()))
+                    }
                     _ => return_error!(InvalidMonomorphization::UnsupportedSymbol {
                         span,
                         name,
@@ -3151,16 +3158,11 @@ fn generic_simd_intrinsic<'ll, 'tcx>(
             return Ok(args[0].immediate());
         }
 
-        #[derive(Copy, Clone)]
-        enum Sign {
-            Unsigned,
-            Signed,
-        }
-        use Sign::*;
+        use Signedness::*;
 
         enum Style {
             Float,
-            Int(Sign),
+            Int(Signedness),
             Unsupported,
         }
 
@@ -3192,31 +3194,27 @@ fn generic_simd_intrinsic<'ll, 'tcx>(
         };
 
         match (in_style, out_style) {
-            (Style::Int(sign), Style::Int(_)) => {
+            (Style::Int(signedness), Style::Int(_)) => {
                 return Ok(match in_width.cmp(&out_width) {
                     Ordering::Greater => bx.trunc(args[0].immediate(), llret_ty),
                     Ordering::Equal => args[0].immediate(),
-                    Ordering::Less => match sign {
-                        Sign::Signed => bx.sext(args[0].immediate(), llret_ty),
-                        Sign::Unsigned => bx.zext(args[0].immediate(), llret_ty),
+                    Ordering::Less => match signedness {
+                        Signedness::Signed => bx.sext(args[0].immediate(), llret_ty),
+                        Signedness::Unsigned => bx.zext(args[0].immediate(), llret_ty),
                     },
                 });
             }
-            (Style::Int(Sign::Signed), Style::Float) => {
+            (Style::Int(Signedness::Signed), Style::Float) => {
                 return Ok(bx.sitofp(args[0].immediate(), llret_ty));
             }
-            (Style::Int(Sign::Unsigned), Style::Float) => {
+            (Style::Int(Signedness::Unsigned), Style::Float) => {
                 return Ok(bx.uitofp(args[0].immediate(), llret_ty));
             }
-            (Style::Float, Style::Int(sign)) => {
-                return Ok(match (sign, name == sym::simd_as) {
-                    (Sign::Unsigned, false) => bx.fptoui(args[0].immediate(), llret_ty),
-                    (Sign::Signed, false) => bx.fptosi(args[0].immediate(), llret_ty),
-                    (_, true) => bx.cast_float_to_int(
-                        matches!(sign, Sign::Signed),
-                        args[0].immediate(),
-                        llret_ty,
-                    ),
+            (Style::Float, Style::Int(signedness)) => {
+                return Ok(match (signedness, name == sym::simd_as) {
+                    (Signedness::Unsigned, false) => bx.fptoui(args[0].immediate(), llret_ty),
+                    (Signedness::Signed, false) => bx.fptosi(args[0].immediate(), llret_ty),
+                    (_, true) => bx.cast_float_to_int(signedness, args[0].immediate(), llret_ty),
                 });
             }
             (Style::Float, Style::Float) => {
@@ -3321,7 +3319,7 @@ fn generic_simd_intrinsic<'ll, 'tcx>(
             sym::simd_carryless_mul => "llvm.clmul",
             _ => unreachable!(),
         };
-        let int_size = in_elem.int_size_and_signed(bx.tcx()).0.bits();
+        let int_size = in_elem.int_size_and_signedness(bx.tcx()).0.bits();
 
         return match name {
             // byte swap is no-op for i8/u8

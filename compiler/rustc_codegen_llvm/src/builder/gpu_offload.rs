@@ -2,7 +2,7 @@ use std::ffi::CString;
 
 use bitflags::Flags;
 use llvm::Linkage::*;
-use rustc_abi::{Align, HasDataLayout, Integer, Primitive, Size};
+use rustc_abi::{Align, HasDataLayout, Integer, Primitive, Signedness, Size};
 use rustc_codegen_ssa::MemFlags;
 use rustc_codegen_ssa::mir::operand::{OperandRef, OperandValue};
 use rustc_codegen_ssa::mir::place::PlaceValue;
@@ -256,9 +256,9 @@ impl KernelArgsTy {
     const TRIPCOUNT: u64 = 0;
 
     fn new_decl<'ll>(cx: &CodegenCx<'ll, '_>) -> Self {
-        let uint32_t = Primitive::Int(Integer::I32, false);
+        let uint32_t = Primitive::Int(Integer::I32, Signedness::Unsigned);
         let ptr = Primitive::Pointer(cx.data_layout().default_address_space);
-        let uint64_t = Primitive::Int(Integer::I64, false);
+        let uint64_t = Primitive::Int(Integer::I64, Signedness::Unsigned);
         let mut current_offset = Size::ZERO;
         let mut max_align = Align::ONE;
         let field_offsets = [
@@ -548,7 +548,7 @@ fn get_runtime_size<'ll, 'tcx>(
         OffloadSize::Slice { element_size } => {
             let length_idx = index + 1;
             let length = args[length_idx];
-            let length_i64 = builder.intcast(length, builder.cx.type_i64(), false);
+            let length_i64 = builder.intcast(length, builder.cx.type_i64(), Signedness::Unsigned);
             builder.mul(length_i64, builder.cx.get_const_i64(element_size))
         }
         _ => bug!("unexpected offload size {:?}", meta.payload_size),

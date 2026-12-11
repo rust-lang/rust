@@ -11,11 +11,13 @@ LL |     Qux.foo();
 note: candidate #1 is defined in the trait `Foo`
   --> $DIR/method-ambiguity-no-rcvr.rs:4:5
    |
+LL | trait Foo {
 LL |     fn foo();
    |     ^^^^^^^^^
 note: candidate #2 is defined in the trait `FooBar`
   --> $DIR/method-ambiguity-no-rcvr.rs:8:5
    |
+LL | trait FooBar {
 LL |     fn foo() {}
    |     ^^^^^^^^
 help: disambiguate the associated function for candidate #1

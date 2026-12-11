@@ -63,8 +63,11 @@ impl<'tcx> crate::MirPass<'tcx> for CopyProp {
             let borrowed_locals = ssa.borrowed_locals();
 
             for (local, &head) in ssa.copy_classes().iter_enumerated() {
-                if local != head && borrowed_locals.contains(local) {
-                    storage_to_remove.insert(head);
+                if local != head {
+                    storage_to_remove.insert(local);
+                    if borrowed_locals.contains(local) {
+                        storage_to_remove.insert(head);
+                    }
                 }
             }
 
@@ -91,7 +94,7 @@ impl<'tcx> crate::MirPass<'tcx> for CopyProp {
         let storage_to_remove = storage_to_remove.as_ref().unwrap_or(&unified);
         debug!(?storage_to_remove);
 
-        Replacer { tcx, copy_classes: ssa.copy_classes(), unified: &unified, storage_to_remove }
+        Replacer { tcx, ssa: &ssa, unified: &unified, storage_to_remove }
             .visit_body_preserves_cfg(body);
 
         crate::simplify::remove_unused_definitions(body);
@@ -102,9 +105,9 @@ impl<'tcx> crate::MirPass<'tcx> for CopyProp {
 /// all occurrences of the key get replaced by the value.
 struct Replacer<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
+    ssa: &'a SsaLocals,
     unified: &'a DenseBitSet<Local>,
     storage_to_remove: &'a DenseBitSet<Local>,
-    copy_classes: &'a IndexSlice<Local, Local>,
 }
 
 impl<'tcx> MutVisitor<'tcx> for Replacer<'_, 'tcx> {
@@ -114,17 +117,7 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'_, 'tcx> {
 
     #[tracing::instrument(level = "trace", skip(self))]
     fn visit_local(&mut self, local: &mut Local, ctxt: PlaceContext, _: Location) {
-        let new_local = self.copy_classes[*local];
-        match ctxt {
-            // Do not modify the local in storage statements.
-            PlaceContext::NonUse(
-                NonUseContext::StorageLive
-                | NonUseContext::StorageDead
-                | NonUseContext::StorageAlloc,
-            ) => {}
-            // We access the value.
-            _ => *local = new_local,
-        }
+        *local = self.ssa.copy_classes()[*local];
     }
 
     #[tracing::instrument(level = "trace", skip(self))]
@@ -142,11 +135,24 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'_, 'tcx> {
 
     #[tracing::instrument(level = "trace", skip(self))]
     fn visit_statement(&mut self, stmt: &mut Statement<'tcx>, loc: Location) {
-        // When removing storage statements, we need to remove both (#107511).
-        if let StatementKind::StorageLive(l) | StatementKind::StorageDead(l) = stmt.kind
-            && self.storage_to_remove.contains(l)
-        {
-            stmt.make_nop(true);
+        match stmt.kind {
+            StatementKind::StorageLive(local) | StatementKind::StorageDead(local) => {
+                if self.storage_to_remove.contains(local) {
+                    stmt.make_nop(true);
+                }
+            }
+            StatementKind::StorageAlloc(local) => {
+                if self.unified.contains(local) {
+                    // For a borrowed local, its live range might be significant.
+                    // Preserve StorageAlloc to avoid shrinking the live range.
+                    if !self.ssa.borrowed_locals().contains(local) {
+                        // For a local that is never borrowed, and with moves replaced by copies,
+                        // StorageAlloc is redundant, since the definition dominates all uses.
+                        stmt.make_nop(true);
+                    }
+                }
+            }
+            _ => {}
         }
 
         self.super_statement(stmt, loc);

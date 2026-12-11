@@ -5,7 +5,7 @@ use std::assert_matches;
 use std::borrow::Cow;
 
 use either::{Left, Right};
-use rustc_abi::{self as abi, ExternAbi, FieldIdx, Integer, VariantIdx};
+use rustc_abi::{self as abi, ExternAbi, FieldIdx, Integer, Signedness, VariantIdx};
 use rustc_attr_ir::find_attr;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mir;
@@ -336,9 +336,9 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // `char` counts as `u32.`
         let int_ty = |ty: Ty<'tcx>| {
             Some(match ty.kind() {
-                ty::Int(ity) => (Integer::from_int_ty(&self.tcx, ity), /* signed */ true),
-                ty::Uint(uty) => (Integer::from_uint_ty(&self.tcx, uty), /* signed */ false),
-                ty::Char => (Integer::I32, /* signed */ false),
+                ty::Int(ity) => (Integer::from_int_ty(&self.tcx, ity), Signedness::Signed),
+                ty::Uint(uty) => (Integer::from_uint_ty(&self.tcx, uty), Signedness::Unsigned),
+                ty::Char => (Integer::I32, Signedness::Unsigned),
                 _ => return None,
             })
         };

@@ -17,7 +17,7 @@ unsafe extern "llvm-intrinsic" {
     fn subp_(ptr_a: *const (), ptr_b: *const ()) -> i64;
 }
 
-/// Return a pointer containing a randomly generated logical address tag.
+/// Returns a pointer containing a randomly generated logical address tag.
 ///
 /// `src`: A pointer containing an address.
 /// `mask`: A mask where each of the lower 16 bits specifies logical
@@ -38,7 +38,7 @@ pub unsafe fn __arm_mte_create_random_tag<T>(src: *const T, mask: u64) -> *const
     irg_(src as *const (), mask as i64) as *const T
 }
 
-/// Return a pointer with the logical address tag offset by a value.
+/// Returns a pointer with the logical address tag offset by a value.
 ///
 /// `src`: A pointer containing an address and a logical tag.
 /// `OFFSET`: A compile-time constant value in the range [0, 15].
@@ -54,7 +54,7 @@ pub unsafe fn __arm_mte_increment_tag<const OFFSET: i64, T>(src: *const T) -> *c
     addg_(src as *const (), OFFSET) as *const T
 }
 
-/// Add a logical tag to the set of excluded logical tags.
+/// Adds a logical tag to the set of excluded logical tags.
 ///
 /// `src`: A pointer containing an address and a logical tag.
 /// `excluded`: A mask where the lower 16 bits each specify currently-excluded
@@ -69,7 +69,7 @@ pub unsafe fn __arm_mte_exclude_tag<T>(src: *const T, excluded: u64) -> u64 {
     gmi_(src as *const (), excluded as i64) as u64
 }
 
-/// Store an allocation tag for the 16-byte granule of memory.
+/// Stores an allocation tag for the 16-byte granule of memory.
 ///
 /// `tag_address`: A pointer containing an address and a logical tag, which
 ///                must be 16-byte aligned.
@@ -83,7 +83,7 @@ pub unsafe fn __arm_mte_set_tag<T>(tag_address: *const T) {
     stg_(tag_address as *const (), tag_address as *const ());
 }
 
-/// Load an allocation tag from memory, returning a new pointer with the
+/// Loads an allocation tag from memory, returning a new pointer with the
 /// corresponding logical tag.
 ///
 /// `address`: A pointer containing an address from which allocation tag memory
@@ -95,7 +95,7 @@ pub unsafe fn __arm_mte_get_tag<T>(address: *const T) -> *const T {
     ldg_(address as *const (), address as *const ()) as *const T
 }
 
-/// Calculate the difference between the address parts of two pointers, ignoring
+/// Calculates the difference between the address parts of two pointers, ignoring
 /// the tags, and sign-extending the result.
 #[inline]
 #[target_feature(enable = "mte")]
