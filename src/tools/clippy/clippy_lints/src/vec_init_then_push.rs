@@ -122,13 +122,12 @@ impl VecPushSearcher {
             return;
         }
 
-        let mut s = if self.lhs_is_let {
-            String::from("let ")
-        } else {
-            String::new()
-        };
-        if needs_mut {
-            s.push_str("mut ");
+        let mut s = String::new();
+        if self.lhs_is_let {
+            s.push_str("let ");
+            if needs_mut {
+                s.push_str("mut ");
+            }
         }
         s.push_str(self.name.as_str());
         if let Some(span) = self.let_ty_span {
