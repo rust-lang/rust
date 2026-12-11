@@ -347,7 +347,7 @@ fn issue_158875_make_mut_dont_leak_allocator() {
 }
 
 #[test]
-fn into_inner_dont_leak_allocator() {
+fn issue_167233_into_inner_dont_leak_allocator() {
     use std::alloc::Global;
 
     let alloc = Rc::new(Global);
