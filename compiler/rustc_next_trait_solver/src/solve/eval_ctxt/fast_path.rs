@@ -97,7 +97,7 @@ where
                     match should_rerun_after_erased_canonicalization(
                         accessed_opaques,
                         delegate.typing_mode_raw(),
-                        &delegate.clone_opaque_types_lookup_table(),
+                        delegate.any_opaque_has_infer_as_hidden(),
                     ) {
                         RerunDecision::Yes => {}
                         RerunDecision::EagerlyPropagateToParent => {
