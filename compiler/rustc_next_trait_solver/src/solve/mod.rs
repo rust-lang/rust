@@ -108,7 +108,8 @@ where
             if self.cx().assumptions_on_binders() {
                 use rustc_type_ir::region_constraint::RegionConstraint;
 
-                let constraint = self.destructure_type_outlives(ty, lt);
+                let constraint =
+                    rustc_type_ir::region_constraint::destructure_type_outlives(self.cx(), ty, lt);
                 self.register_solver_region_constraint(
                     RegionConstraint::new_from_or(constraint),
                     VisibleForLeakCheck::No,

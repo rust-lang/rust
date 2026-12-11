@@ -2,7 +2,7 @@ use std::fmt;
 
 use rustc_errors::ErrorGuaranteed;
 use rustc_hir::def_id::LocalDefId;
-use rustc_infer::infer::region_constraints::RegionConstraintData;
+use rustc_infer::infer::region_constraints::LegacyRegionConstraintData;
 use rustc_infer::traits::{FromSolverError, ScrubbedTraitError, TraitErrors};
 use rustc_middle::traits::query::NoSolution;
 use rustc_middle::ty::{TyCtxt, TypeFoldable};
@@ -125,7 +125,7 @@ pub fn scrape_region_constraints<'tcx, Op, R, E>(
     name: &'static str,
     span: Span,
     op: impl FnOnce(&ObligationCtxt<'_, 'tcx, E>) -> Result<R, NoSolution>,
-) -> Result<(TypeOpOutput<'tcx, Op>, RegionConstraintData<'tcx>), ErrorGuaranteed>
+) -> Result<(TypeOpOutput<'tcx, Op>, LegacyRegionConstraintData<'tcx>), ErrorGuaranteed>
 where
     R: TypeFoldable<TyCtxt<'tcx>>,
     Op: super::TypeOp<'tcx, Output = R>,

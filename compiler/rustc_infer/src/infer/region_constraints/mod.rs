@@ -21,16 +21,75 @@ use crate::infer::unify_key::{RegionVariableValue, RegionVidKey};
 
 mod leak_check;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
+pub enum RegionConstraintData<'tcx> {
+    Legacy(LegacyRegionConstraintData<'tcx>),
+    Solver(SolverRegionConstraintData<'tcx>),
+}
+
+impl<'tcx> RegionConstraintData<'tcx> {
+    pub fn unwrap_legacy(&self) -> &LegacyRegionConstraintData<'tcx> {
+        match self {
+            Self::Legacy(legacy) => legacy,
+            Self::Solver(_solver) => {
+                bug!("Tried to access legacy constraints when abby is enabled")
+            }
+        }
+    }
+
+    pub fn unwrap_legacy_mut(&mut self) -> &mut LegacyRegionConstraintData<'tcx> {
+        match self {
+            Self::Legacy(legacy) => legacy,
+            Self::Solver(_solver) => {
+                bug!("Tried to access legacy constraints when abby is enabled")
+            }
+        }
+    }
+
+    pub fn unwrap_solver(&self) -> &SolverRegionConstraintData<'tcx> {
+        match self {
+            Self::Solver(solver) => solver,
+            Self::Legacy(_legacy) => {
+                bug!("Tried to access abby constraints when abby is not enabled")
+            }
+        }
+    }
+
+    pub fn unwrap_solver_mut(&mut self) -> &mut SolverRegionConstraintData<'tcx> {
+        match self {
+            Self::Solver(solver) => solver,
+            Self::Legacy(_legacy) => {
+                bug!("Tried to access abby constraints when abby is not enabled")
+            }
+        }
+    }
+
+    /// Ideally we can have a region outlives iterator. But the opaque
+    /// can't have different hidden types.
+    pub fn involves_placeholder(&self) -> bool {
+        match self {
+            Self::Legacy(legacy) => legacy.constraints.iter().any(|c| c.0.involves_placeholders()),
+            Self::Solver(solver) => solver.iter_leafs().any(|c| {
+                if let rustc_type_ir::region_constraint::LeafRegionConstraint::RegionOutlives(
+                    r1,
+                    r2,
+                ) = c.leaf
+                {
+                    r1.is_placeholder() || r2.is_placeholder()
+                } else {
+                    false
+                }
+            }),
+        }
+    }
+}
+
+#[derive(Clone)]
 pub struct RegionConstraintStorage<'tcx> {
     /// For each `RegionVid`, the corresponding `RegionVariableOrigin`.
     pub(super) var_infos: IndexVec<RegionVid, RegionVariableInfo<'tcx>>,
 
-    pub(super) legacy_data: RegionConstraintData<'tcx>,
-    // FIXME(-Zassumptions-on-binders): We should merge `solver_data` and `legacy_data`
-    // into just one field and have the representation of region constraints be
-    // the same regardless of whether abby is enabled or not
-    pub(super) solver_data: SolverRegionConstraintData<'tcx>,
+    pub(super) data: RegionConstraintData<'tcx>,
 
     /// For a given pair of regions (R1, R2), maps to a region R3 that
     /// is designated as their LUB (edges R1 <= R3 and R2 <= R3
@@ -57,6 +116,25 @@ pub struct RegionConstraintStorage<'tcx> {
     any_unifications: bool,
 }
 
+impl<'tcx> RegionConstraintStorage<'tcx> {
+    pub fn new(tcx: TyCtxt<'tcx>) -> Self {
+        let data = if tcx.assumptions_on_binders() {
+            RegionConstraintData::Solver(Default::default())
+        } else {
+            RegionConstraintData::Legacy(Default::default())
+        };
+
+        RegionConstraintStorage {
+            var_infos: Default::default(),
+            data,
+            lubs: Default::default(),
+            glbs: Default::default(),
+            unification_table: Default::default(),
+            any_unifications: Default::default(),
+        }
+    }
+}
+
 pub struct RegionConstraintCollector<'a, 'tcx> {
     storage: &'a mut RegionConstraintStorage<'tcx>,
     undo_log: &'a mut InferCtxtUndoLogs<'tcx>,
@@ -69,7 +147,7 @@ pub type VarInfos<'tcx> = IndexVec<RegionVid, RegionVariableInfo<'tcx>>;
 /// regions, as well as other conditions that must be verified, or
 /// assumptions that can be made.
 #[derive(Debug, Default, Clone)]
-pub struct RegionConstraintData<'tcx> {
+pub struct LegacyRegionConstraintData<'tcx> {
     /// Constraints of the form `A <= B`, where either `A` or `B` can
     /// be a region variable (or neither, as it happens).
     pub constraints: Vec<(Constraint<'tcx>, SubregionOrigin<'tcx>)>,
@@ -516,7 +594,7 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
     /// some other point Q, in NLL.
     ///
     /// Not legal during a snapshot.
-    pub fn take_and_reset_data(&mut self) -> RegionConstraintData<'tcx> {
+    pub fn take_and_reset_data(&mut self) -> LegacyRegionConstraintData<'tcx> {
         assert!(!UndoLogs::<UndoLog<'_>>::in_snapshot(&self.undo_log));
 
         // If you add a new field to `RegionConstraintCollector`, you
@@ -524,14 +602,20 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
         // or updated in some way.
         let RegionConstraintStorage {
             var_infos: _,
-            legacy_data,
-            // FIXME(-Zassumptions-on-binders): Handle solver_data
-            solver_data: _,
+            data,
             lubs,
             glbs,
             unification_table: _,
             any_unifications,
         } = self.storage;
+
+        let legacy_data = match data {
+            RegionConstraintData::Legacy(legacy) => mem::take(legacy),
+            RegionConstraintData::Solver(_solver) => {
+                // FIXME(-Zassumptions-on-binders): Handle solver_data
+                LegacyRegionConstraintData::default()
+            }
+        };
 
         // Clear the tables of (lubs, glbs), so that we will create
         // fresh regions if we do a LUB operation. As it happens,
@@ -540,12 +624,10 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
         lubs.clear();
         glbs.clear();
 
-        let data = mem::take(legacy_data);
-
         // Clear all unifications and recreate the variables a "now
         // un-unified" state. Note that when we unify `a` and `b`, we
         // also insert `a <= b` and a `b <= a` edges, so the
-        // `RegionConstraintData` contains the relationship here.
+        // `LegacyRegionConstraintData` contains the relationship here.
         if *any_unifications {
             *any_unifications = false;
             // Manually inlined `self.unification_table_mut()` as `self` is used in the closure.
@@ -555,21 +637,25 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
                 });
         }
 
-        data
+        legacy_data
     }
 
-    pub fn legacy_data(&self) -> &RegionConstraintData<'tcx> {
-        &self.storage.legacy_data
+    pub fn data(&self) -> &RegionConstraintData<'tcx> {
+        &self.storage.data
+    }
+
+    pub fn legacy_data(&self) -> &LegacyRegionConstraintData<'tcx> {
+        &self.data().unwrap_legacy()
     }
 
     pub fn solver_data(&self) -> &SolverRegionConstraintData<'tcx> {
-        &self.storage.solver_data
+        &self.data().unwrap_solver()
     }
 
     pub fn take_and_reset_solver_data(&mut self) -> SolverRegionConstraint<'tcx> {
         assert!(!UndoLogs::<UndoLog<'_>>::in_snapshot(&self.undo_log));
-        self.storage.solver_data.leafs_not_deduplicated.clear();
-        mem::take(&mut self.storage.solver_data).constraint
+        self.storage.data.unwrap_solver_mut().leafs_not_deduplicated.clear();
+        mem::take(self.storage.data.unwrap_solver_mut()).constraint
     }
 
     pub fn overwrite_solver_constraint(&mut self, constraint: SolverRegionConstraint<'tcx>) {
@@ -578,8 +664,8 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
             "solver region constraint has escaping bound vars, which is indicative of a bug in how constraints are handled: {constraint:?}",
         );
 
-        let old_constraint = self.storage.solver_data.get_constraint();
-        self.storage.solver_data.overwrite(constraint);
+        let old_constraint = self.solver_data().get_constraint();
+        self.storage.data.unwrap_solver_mut().overwrite(constraint);
         self.undo_log
             .push(OverwriteSolverRegionConstraint { old_constraint: Box::new(old_constraint) });
     }
@@ -600,14 +686,16 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
                     "RegionConstraintCollector: add_solver_leaf_region_constraint({:?}, {:?})",
                     leaf, vis
                 );
-                if let Some(index) = self.storage.solver_data.add_leaf_constraint(leaf, vis, span) {
+                if let Some(index) =
+                    self.storage.data.unwrap_solver_mut().add_leaf_constraint(leaf, vis, span)
+                {
                     self.undo_log.push(AddSolverLeafRegionConstraint(index));
                 }
             }
         } else {
             // FIXME(-Zassumptions-on-binders): We should assert that the overwrite log is not used
             // under `min_coroutine`.
-            let old_constraint = self.storage.solver_data.get_constraint();
+            let old_constraint = self.solver_data().get_constraint();
             let new_constraint = rustc_type_ir::region_constraint::RegionConstraint::build_and(
                 old_constraint.clone(),
                 constraint,
@@ -618,7 +706,7 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
             // and store the old version.
             self.undo_log
                 .push(OverwriteSolverRegionConstraint { old_constraint: Box::new(old_constraint) });
-            self.storage.solver_data.overwrite(new_constraint);
+            self.storage.data.unwrap_solver_mut().overwrite(new_constraint);
         }
     }
 
@@ -655,8 +743,8 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
         // cannot add constraints once regions are resolved
         debug!("RegionConstraintCollector: add_constraint({:?})", constraint);
 
-        let index = self.storage.legacy_data.constraints.len();
-        self.storage.legacy_data.constraints.push((constraint, origin));
+        let index = self.legacy_data().constraints.len();
+        self.storage.data.unwrap_legacy_mut().constraints.push((constraint, origin));
         self.undo_log.push(AddConstraint(index));
     }
 
@@ -671,12 +759,29 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
             return;
         }
 
-        let index = self.storage.legacy_data.verifys.len();
-        self.storage.legacy_data.verifys.push(verify);
+        let index = self.legacy_data().verifys.len();
+        self.storage.data.unwrap_legacy_mut().verifys.push(verify);
         self.undo_log.push(AddVerify(index));
     }
 
     pub(super) fn make_eqregion(
+        &mut self,
+        origin: SubregionOrigin<'tcx>,
+        a: Region<'tcx>,
+        b: Region<'tcx>,
+        visible_for_leak_check: ty::VisibleForLeakCheck,
+    ) {
+        match self.storage.data {
+            RegionConstraintData::Legacy(_) => {
+                self.make_eqregion_legacy(origin, a, b, visible_for_leak_check)
+            }
+            RegionConstraintData::Solver(_) => {
+                self.make_eqregion_solver(origin, a, b, visible_for_leak_check)
+            }
+        }
+    }
+
+    fn make_eqregion_legacy(
         &mut self,
         origin: SubregionOrigin<'tcx>,
         a: Region<'tcx>,
@@ -764,8 +869,72 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
         }
     }
 
+    pub(super) fn make_eqregion_solver(
+        &mut self,
+        origin: SubregionOrigin<'tcx>,
+        a: Region<'tcx>,
+        b: Region<'tcx>,
+        visible_for_leak_check: ty::VisibleForLeakCheck,
+    ) {
+        debug!("unify_eqregion: unifying {:?} with {:?}", a, b);
+        if a != b {
+            self.register_solver_constraint(
+                SolverRegionConstraint::new_leaf(
+                    rustc_type_ir::region_constraint::LeafRegionConstraint::RegionOutlives(a, b),
+                    origin.span(),
+                ),
+                visible_for_leak_check,
+            );
+            self.register_solver_constraint(
+                SolverRegionConstraint::new_leaf(
+                    rustc_type_ir::region_constraint::LeafRegionConstraint::RegionOutlives(b, a),
+                    origin.span(),
+                ),
+                visible_for_leak_check,
+            );
+
+            match (a.kind(), b.kind(), a, b) {
+                (ReBound(..), _, _, _) | (_, ReBound(..), _, _) => {
+                    span_bug!(origin.span(), "cannot relate bound region: {:?} == {:?}", a, b);
+                }
+                (ReVar(a_vid), ReVar(b_vid), _, _) => {
+                    if self.unification_table_mut().unify_var_var(a_vid, b_vid).is_ok() {
+                        self.storage.any_unifications = true;
+                    }
+                }
+                (ReVar(vid), _, _var, reg) | (_, ReVar(vid), reg, _var) => {
+                    if self
+                        .unification_table_mut()
+                        .unify_var_value(vid, RegionVariableValue::Known { value: reg })
+                        .is_ok()
+                    {
+                        self.storage.any_unifications = true;
+                    };
+                }
+                _ => {}
+            }
+        }
+    }
+
     #[instrument(skip(self, origin), level = "debug")]
     pub(super) fn make_subregion(
+        &mut self,
+        origin: SubregionOrigin<'tcx>,
+        sub: Region<'tcx>,
+        sup: Region<'tcx>,
+        visible_for_leak_check: ty::VisibleForLeakCheck,
+    ) {
+        match self.storage.data {
+            RegionConstraintData::Legacy(_) => {
+                self.make_subregion_legacy(origin, sub, sup, visible_for_leak_check)
+            }
+            RegionConstraintData::Solver(_) => {
+                self.make_subregion_solver(origin, sub, sup, visible_for_leak_check)
+            }
+        }
+    }
+
+    fn make_subregion_legacy(
         &mut self,
         origin: SubregionOrigin<'tcx>,
         sub: Region<'tcx>,
@@ -817,6 +986,22 @@ impl<'tcx> RegionConstraintCollector<'_, 'tcx> {
                 }
             }
         }
+    }
+
+    fn make_subregion_solver(
+        &mut self,
+        origin: SubregionOrigin<'tcx>,
+        sub: Region<'tcx>,
+        sup: Region<'tcx>,
+        visible_for_leak_check: ty::VisibleForLeakCheck,
+    ) {
+        self.register_solver_constraint(
+            SolverRegionConstraint::new_leaf(
+                rustc_type_ir::region_constraint::LeafRegionConstraint::RegionOutlives(sup, sub),
+                origin.span(),
+            ),
+            visible_for_leak_check,
+        );
     }
 
     pub(super) fn verify_generic_bound(
@@ -1041,11 +1226,11 @@ impl<'tcx> VerifyBound<'tcx> {
     }
 }
 
-impl<'tcx> RegionConstraintData<'tcx> {
+impl<'tcx> LegacyRegionConstraintData<'tcx> {
     /// Returns `true` if this region constraint data contains no constraints, and `false`
     /// otherwise.
     pub fn is_empty(&self) -> bool {
-        let RegionConstraintData { constraints, verifys } = self;
+        let LegacyRegionConstraintData { constraints, verifys } = self;
         constraints.is_empty() && verifys.is_empty()
     }
 }
@@ -1058,12 +1243,12 @@ impl<'tcx> Rollback<UndoLog<'tcx>> for RegionConstraintStorage<'tcx> {
                 assert_eq!(self.var_infos.len(), vid.index());
             }
             AddConstraint(index) => {
-                self.legacy_data.constraints.pop().unwrap();
-                assert_eq!(self.legacy_data.constraints.len(), index);
+                self.data.unwrap_legacy_mut().constraints.pop().unwrap();
+                assert_eq!(self.data.unwrap_legacy().constraints.len(), index);
             }
             AddVerify(index) => {
-                self.legacy_data.verifys.pop();
-                assert_eq!(self.legacy_data.verifys.len(), index);
+                self.data.unwrap_legacy_mut().verifys.pop();
+                assert_eq!(self.data.unwrap_legacy().verifys.len(), index);
             }
             AddCombination(Glb, ref regions) => {
                 self.glbs.remove(regions);
@@ -1072,11 +1257,11 @@ impl<'tcx> Rollback<UndoLog<'tcx>> for RegionConstraintStorage<'tcx> {
                 self.lubs.remove(regions);
             }
             OverwriteSolverRegionConstraint { old_constraint } => {
-                self.solver_data.overwrite(*old_constraint);
+                self.data.unwrap_solver_mut().overwrite(*old_constraint);
             }
             AddSolverLeafRegionConstraint(index) => {
-                self.solver_data.pop_leaf_constraint();
-                assert_eq!(self.solver_data.leafs_len(), index);
+                self.data.unwrap_solver_mut().pop_leaf_constraint();
+                assert_eq!(self.data.unwrap_solver().leafs_len(), index);
             }
         }
     }

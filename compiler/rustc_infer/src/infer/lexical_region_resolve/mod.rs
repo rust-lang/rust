@@ -16,7 +16,7 @@ use tracing::{debug, instrument};
 use super::outlives::test_type_match;
 use crate::infer::lexical_region_resolve::indexed_edges::{EdgeDirection, IndexedConstraintEdges};
 use crate::infer::region_constraints::{
-    ConstraintKind, GenericKind, RegionConstraintData, VarInfos, VerifyBound,
+    ConstraintKind, GenericKind, LegacyRegionConstraintData, VarInfos, VerifyBound,
 };
 use crate::infer::{RegionRelations, RegionVariableOrigin, SubregionOrigin};
 
@@ -31,7 +31,7 @@ mod indexed_edges;
 pub(crate) fn resolve<'tcx>(
     region_rels: &RegionRelations<'_, 'tcx>,
     var_infos: VarInfos<'tcx>,
-    data: RegionConstraintData<'tcx>,
+    data: LegacyRegionConstraintData<'tcx>,
 ) -> (LexicalRegionResolutions<'tcx>, Vec<RegionResolutionError<'tcx>>) {
     assert!(
         data.constraints.iter().all(|(c, _)| match c.kind {
@@ -132,7 +132,7 @@ struct RegionAndOrigin<'tcx> {
 struct LexicalResolver<'cx, 'tcx> {
     region_rels: &'cx RegionRelations<'cx, 'tcx>,
     var_infos: VarInfos<'tcx>,
-    data: RegionConstraintData<'tcx>,
+    data: LegacyRegionConstraintData<'tcx>,
 }
 
 impl<'cx, 'tcx> LexicalResolver<'cx, 'tcx> {

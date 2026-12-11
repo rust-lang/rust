@@ -10,6 +10,7 @@ use rustc_macros::StableHash_NoContext;
 use rustc_type_ir_macros::{GenericTypeVisitable, TypeFoldable_Generic, TypeVisitable_Generic};
 use tracing::{debug, instrument};
 
+use crate::outlives::{Component, push_outlives_components};
 use crate::region_constraint::LeafRegionConstraint::AliasTyOutlivesViaEnv;
 use crate::{BoundTyKind, Const};
 
@@ -1425,4 +1426,63 @@ impl<'a, Infcx: InferCtxtLike<Interner = I>, I: Interner> TypeRelation<I>
 
         Ok(a)
     }
+}
+
+/// Convert a type outlives constraint into a set of region outlives constraints and
+/// type outlives constraints between the "components" of the type. E.g. `Foo<T, 'a>: 'b`
+/// will be turned into `T: 'b, 'a: 'b`
+#[instrument(level = "debug", skip(cx), ret)]
+pub fn destructure_type_outlives<I: Interner>(cx: I, ty: I::Ty, r: Region<I>) -> Or<I> {
+    let mut components = Default::default();
+    push_outlives_components(cx, ty, &mut components);
+    destructure_components(cx, &components, r)
+}
+
+fn destructure_components<I: Interner>(cx: I, components: &[Component<I>], r: Region<I>) -> Or<I> {
+    components
+        .into_iter()
+        .fold(Or::new_true(), |acc, c| Or::build_and(acc, destructure_component(cx, c, r)))
+}
+
+fn destructure_component<I: Interner>(cx: I, c: &Component<I>, r: Region<I>) -> Or<I> {
+    use LeafRegionConstraint::*;
+    use rustc_type_ir::outlives::Component::*;
+    match c {
+        Region(c_r) => Or::new_leaf(RegionOutlives(*c_r, r), NoSpan),
+        Placeholder(p) => {
+            Or::new_leaf(PlaceholderTyOutlives(Ty::new_placeholder(cx, *p), r), NoSpan)
+        }
+        Alias(_, alias) => destructure_alias_outlives(cx, *alias, r),
+        UnresolvedInferenceVariable(_) => {
+            panic!("Shouldn't destructure type outlives when ty vars exist")
+        }
+        Param(p) => Or::new_leaf(PlaceholderTyOutlives(Ty::new_param(cx, *p), r), NoSpan),
+        EscapingAlias(components) => destructure_components(cx, components, r),
+    }
+}
+
+/// Convert an alias outlives constraint into an OR constraint of any number of three
+/// separate classes of candidates:
+/// 1. component outlives. we turn `Alias<T, 'a>: 'b` into `T: 'b, 'a: 'b`.
+/// 2. item bounds. we turn `Alias<T, 'a>: 'b` into `'c: 'b` if `Alias` is
+///     defined as `type Alias<T, 'a>: 'c`
+/// 3. env assumptions. we defer handling `Alias<T, 'a>: 'b` via where clauses until
+///     when exiting the current binder. See [`LeafRegionConstraint::AliasTyOutlivesViaEnv`].
+#[instrument(level = "debug", skip(cx), ret)]
+fn destructure_alias_outlives<I: Interner>(cx: I, alias: AliasTy<I>, r: Region<I>) -> Or<I> {
+    use LeafRegionConstraint::*;
+
+    let item_bounds = rustc_type_ir::outlives::declared_bounds_from_definition(cx, alias)
+        .map(|bound| And::new([(RegionOutlives(bound, r), NoSpan)]));
+    let item_bound_outlives = Or::new(item_bounds);
+
+    let where_clause_outlives =
+        Or::new_leaf(AliasTyOutlivesViaEnv(Binder::dummy((alias, r))), NoSpan);
+
+    let mut components = Default::default();
+    rustc_type_ir::outlives::compute_alias_components_recursive(cx, alias, &mut components);
+    let components_outlives = destructure_components(cx, &components, r);
+
+    let assumption_outlives = Or::build_or(item_bound_outlives, where_clause_outlives);
+    Or::build_or(assumption_outlives, components_outlives)
 }
