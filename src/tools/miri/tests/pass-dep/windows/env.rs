@@ -122,6 +122,8 @@ fn test_get_setenvironmentvariablew() {
     // including the null terminator.
     // The buffer contents are undefined, so the test does not check the buffer.
     assert_eq!(getenvironmentvariablew(&mut small_buf), (value_2.len() + 1) as u32);
+    // Windows says the buffer contents are "undefined" when there was not enough space,
+    // so we do not check them.
 
     // If the length is set to 0, the return value is the required size, including `\0`.
     assert_eq!(getenvironmentvariablew(&mut small_buf[..0]), (value_2.len() + 1) as u32);
