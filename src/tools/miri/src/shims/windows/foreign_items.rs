@@ -11,6 +11,7 @@ use rustc_target::spec::Env;
 
 use self::shims::windows::handle::{Handle, PseudoHandle};
 use crate::eval::{ExitType, ProgramExitHandler};
+use crate::shims::ShimTable;
 use crate::shims::os_str::bytes_to_os_str;
 use crate::shims::tls::TlsKey;
 use crate::shims::windows::*;
@@ -149,86 +150,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // BOOL = i32
         // BOOLEAN = u8
         match link_name.as_str() {
-            // Environment related shims
-            "GetEnvironmentVariableW" => {
-                let [name, buf, size] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(*_, *_, u32) -> u32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.GetEnvironmentVariableW(name, buf, size)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "SetEnvironmentVariableW" => {
-                let [name, value] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(*_, *_) -> winapi::BOOL),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.SetEnvironmentVariableW(name, value)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "GetEnvironmentStringsW" => {
-                // FIXME: This does not have a direct test (#3179).
-                let [] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn() -> *_),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.GetEnvironmentStringsW()?;
-                ecx.write_pointer(result, dest)?;
-            }
-            "FreeEnvironmentStringsW" => {
-                // FIXME: This does not have a direct test (#3179).
-                let [env_block] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(*_) -> winapi::BOOL),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.FreeEnvironmentStringsW(env_block)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "GetCurrentDirectoryW" => {
-                // FIXME: This does not have a direct test (#3179).
-                let [size, buf] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(u32, *_) -> u32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.GetCurrentDirectoryW(size, buf)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "SetCurrentDirectoryW" => {
-                // FIXME: This does not have a direct test (#3179).
-                let [path] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(*_) -> winapi::BOOL),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.SetCurrentDirectoryW(path)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "GetUserProfileDirectoryW" => {
-                // FIXME: This does not have a direct test (#3179).
-                let [token, buf, size] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(winapi::HANDLE, *_, *u32) -> winapi::BOOL),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.GetUserProfileDirectoryW(token, buf, size)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "GetCurrentProcessId" => {
-                let [] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn() -> u32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.GetCurrentProcessId()?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "GetTempPathW" => {
-                // FIXME: This does not have a direct test (#3179).
-                let [bufferlength, buffer] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(u32, *_) -> u32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.GetTempPathW(bufferlength, buffer)?;
-                ecx.write_scalar(result, dest)?;
-            }
-
             // File related shims
             "NtWriteFile" => {
                 let [
@@ -1271,5 +1192,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         interp_ok(EmulateItemResult::NeedsReturn)
+    }
+
+    fn register_shims(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
+        MiriInterpCx::register_GetEnvironmentVariableW(tcx, shims);
+        MiriInterpCx::register_SetEnvironmentVariableW(tcx, shims);
+        MiriInterpCx::register_GetEnvironmentStringsW(tcx, shims);
+        MiriInterpCx::register_FreeEnvironmentStringsW(tcx, shims);
+        MiriInterpCx::register_GetCurrentDirectoryW(tcx, shims);
+        MiriInterpCx::register_SetCurrentDirectoryW(tcx, shims);
+        MiriInterpCx::register_GetCurrentProcessId(tcx, shims);
+        MiriInterpCx::register_GetUserProfileDirectoryW(tcx, shims);
+        MiriInterpCx::register_GetTempPathW(tcx, shims);
     }
 }

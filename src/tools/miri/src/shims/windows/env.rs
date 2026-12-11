@@ -34,17 +34,20 @@ impl WindowsEnvVars {
     }
 }
 
-impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
-pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
+impl<'tcx> EvalContextExt<'tcx> for MiriInterpCx<'tcx> {}
+pub trait EvalContextExt<'tcx>: MiriInterpCxExt<'tcx> {
+    declare_shim! {
+        name: GetEnvironmentVariableW,
+        sig: extern "system" fn(*_, *_, u32) -> u32
+    }
     #[allow(non_snake_case)]
     fn GetEnvironmentVariableW(
         &mut self,
-        name_op: &OpTy<'tcx>, // LPCWSTR
-        buf_op: &OpTy<'tcx>,  // LPWSTR
-        size_op: &OpTy<'tcx>, // DWORD
-    ) -> InterpResult<'tcx, Scalar> {
-        // ^ Returns DWORD (u32 on Windows)
-
+        // LPCWSTR, LPWSTR, DWORD
+        [name_op, buf_op, size_op]: [&OpTy<'tcx>; 3],
+        // Returns DWORD (u32 on Windows)
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
         ecx.assert_target_os(Os::Windows, "GetEnvironmentVariableW");
 
@@ -53,34 +56,45 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let buf_size = ecx.read_scalar(size_op)?.to_u32()?; // in characters
 
         let name = ecx.read_os_str_from_wide_str(name_ptr)?;
-        interp_ok(match ecx.machine.env_vars.windows().map.get(&name).cloned() {
+        let result = match ecx.machine.env_vars.windows().map.get(&name).cloned() {
             Some(val) => {
                 // Windows docs say that the buffer contents are undefined if the data does not fit.
                 // We just leave them unchanged. Native Windows apparently puts a 0 at index 0.
-                Scalar::from_u32(windows_check_buffer_size(ecx.write_os_str_to_wide_str(
+                windows_check_buffer_size(ecx.write_os_str_to_wide_str(
                     &val,
                     buf_ptr,
                     buf_size.into(),
-                )?))
+                )?)
                 // This can in fact return 0. It is up to the caller to set last_error to 0
                 // beforehand and check it afterwards to exclude that case.
             }
             None => {
                 let envvar_not_found = ecx.eval_windows("c", "ERROR_ENVVAR_NOT_FOUND");
                 ecx.set_last_error(envvar_not_found)?;
-                Scalar::from_u32(0) // return zero upon failure
+                // return zero upon failure
+                0
             }
-        })
+        };
+        ecx.write_int(result, dest)
     }
 
+    // FIXME: This does not have a direct test (#3179).
+    declare_shim! {
+        name: GetEnvironmentStringsW,
+        sig: extern "system" fn() -> *_,
+    }
     #[allow(non_snake_case)]
-    fn GetEnvironmentStringsW(&mut self) -> InterpResult<'tcx, Pointer> {
+    fn GetEnvironmentStringsW(
+        &mut self,
+        []: [&OpTy<'tcx>; 0],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
         ecx.assert_target_os(Os::Windows, "GetEnvironmentStringsW");
 
         // Info on layout of environment blocks in Windows:
         // https://docs.microsoft.com/en-us/windows/win32/procthread/environment-variables
-        let mut env_vars = std::ffi::OsString::new();
+        let mut env_vars = OsString::new();
         for (name, value) in ecx.machine.env_vars.windows().map.iter() {
             env_vars.push(name);
             env_vars.push("=");
@@ -92,26 +106,40 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let envblock_ptr =
             ecx.alloc_os_str_as_wide_str(&env_vars, MiriMemoryKind::Runtime.into())?;
         // If the function succeeds, the return value is a pointer to the environment block of the current process.
-        interp_ok(envblock_ptr)
+        ecx.write_pointer(envblock_ptr, dest)
     }
 
+    // FIXME: This does not have a direct test (#3179).
+    declare_shim! {
+        name: FreeEnvironmentStringsW,
+        sig: extern "system" fn(*_) -> winapi::BOOL,
+    }
     #[allow(non_snake_case)]
-    fn FreeEnvironmentStringsW(&mut self, env_block_op: &OpTy<'tcx>) -> InterpResult<'tcx, Scalar> {
+    fn FreeEnvironmentStringsW(
+        &mut self,
+        [env_block_op]: [&OpTy<'tcx>; 1],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
         ecx.assert_target_os(Os::Windows, "FreeEnvironmentStringsW");
 
         let env_block_ptr = ecx.read_pointer(env_block_op)?;
         ecx.deallocate_ptr(env_block_ptr, None, MiriMemoryKind::Runtime.into())?;
         // If the function succeeds, the return value is nonzero.
-        interp_ok(Scalar::from_i32(1))
+        ecx.write_int(1, dest)
     }
 
+    declare_shim! {
+        name: SetEnvironmentVariableW,
+        sig: extern "system" fn(*_, *_) -> winapi::BOOL,
+    }
     #[allow(non_snake_case)]
     fn SetEnvironmentVariableW(
         &mut self,
-        name_op: &OpTy<'tcx>,  // LPCWSTR
-        value_op: &OpTy<'tcx>, // LPCWSTR
-    ) -> InterpResult<'tcx, Scalar> {
+        // LPCWSTR, LPCWSTR
+        [name_op, value_op]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
         ecx.assert_target_os(Os::Windows, "SetEnvironmentVariableW");
 
@@ -124,27 +152,34 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         let name = ecx.read_os_str_from_wide_str(name_ptr)?;
-        if name.is_empty() {
-            throw_unsup_format!("environment variable name is an empty string");
+        let result = if name.is_empty() {
+            throw_unsup_format!("environment variable name is an empty string")
         } else if name.to_string_lossy().contains('=') {
-            throw_unsup_format!("environment variable name contains '='");
+            throw_unsup_format!("environment variable name contains '='")
         } else if ecx.ptr_is_null(value_ptr)? {
             // Delete environment variable `{name}` if it exists.
             ecx.machine.env_vars.windows_mut().map.remove(&name);
-            interp_ok(ecx.eval_windows("c", "TRUE"))
+            ecx.eval_windows("c", "TRUE")
         } else {
             let value = ecx.read_os_str_from_wide_str(value_ptr)?;
             ecx.machine.env_vars.windows_mut().map.insert(name, value);
-            interp_ok(ecx.eval_windows("c", "TRUE"))
-        }
+            ecx.eval_windows("c", "TRUE")
+        };
+        ecx.write_scalar(result, dest)
     }
 
+    // FIXME: This does not have a direct test (#3179).
+    declare_shim! {
+        name: GetCurrentDirectoryW,
+        sig: extern "system" fn(u32, *_) -> u32,
+    }
     #[allow(non_snake_case)]
     fn GetCurrentDirectoryW(
         &mut self,
-        size_op: &OpTy<'tcx>, // DWORD
-        buf_op: &OpTy<'tcx>,  // LPTSTR
-    ) -> InterpResult<'tcx, Scalar> {
+        // DWORD, LPTSTR
+        [size_op, buf_op]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
         ecx.assert_target_os(Os::Windows, "GetCurrentDirectoryW");
 
@@ -154,7 +189,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
             ecx.reject_in_isolation("`GetCurrentDirectoryW`", reject_with)?;
             ecx.set_last_error(ErrorKind::PermissionDenied)?;
-            return interp_ok(Scalar::from_u32(0));
+            return ecx.write_int(0, dest);
         }
 
         // If we cannot get the current directory, we return 0
@@ -162,22 +197,28 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             Ok(cwd) => {
                 // This can in fact return 0. It is up to the caller to set last_error to 0
                 // beforehand and check it afterwards to exclude that case.
-                return interp_ok(Scalar::from_u32(windows_check_buffer_size(
-                    ecx.write_path_to_wide_str(&cwd, buf, size)?,
-                )));
+                let result =
+                    windows_check_buffer_size(ecx.write_path_to_wide_str(&cwd, buf, size)?);
+                return ecx.write_int(result, dest);
             }
             Err(e) => ecx.set_last_error(e)?,
         }
-        interp_ok(Scalar::from_u32(0))
+        ecx.write_int(0, dest)
     }
 
+    // FIXME: This does not have a direct test (#3179).
+    declare_shim! {
+        name: SetCurrentDirectoryW,
+        sig: extern "system" fn(*_) -> winapi::BOOL,
+    }
     #[allow(non_snake_case)]
     fn SetCurrentDirectoryW(
         &mut self,
-        path_op: &OpTy<'tcx>, // LPCTSTR
-    ) -> InterpResult<'tcx, Scalar> {
-        // ^ Returns BOOL (i32 on Windows)
-
+        // LPCTSTR
+        [path_op]: [&OpTy<'tcx>; 1],
+        // Returns BOOL (i32 on Windows)
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
         ecx.assert_target_os(Os::Windows, "SetCurrentDirectoryW");
 
@@ -187,34 +228,48 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             ecx.reject_in_isolation("`SetCurrentDirectoryW`", reject_with)?;
             ecx.set_last_error(ErrorKind::PermissionDenied)?;
 
-            return interp_ok(ecx.eval_windows("c", "FALSE"));
+            return ecx.write_scalar(ecx.eval_windows("c", "FALSE"), dest);
         }
 
-        match env::set_current_dir(path) {
-            Ok(()) => interp_ok(ecx.eval_windows("c", "TRUE")),
+        let result = match env::set_current_dir(path) {
+            Ok(()) => ecx.eval_windows("c", "TRUE"),
             Err(e) => {
                 ecx.set_last_error(e)?;
-                interp_ok(ecx.eval_windows("c", "FALSE"))
+                ecx.eval_windows("c", "FALSE")
             }
-        }
+        };
+        ecx.write_scalar(result, dest)
     }
 
+    declare_shim! {
+        name: GetCurrentProcessId,
+        sig: extern "system" fn() -> u32,
+    }
     #[allow(non_snake_case)]
-    fn GetCurrentProcessId(&self) -> InterpResult<'tcx, Scalar> {
-        let ecx = self.eval_context_ref();
+    fn GetCurrentProcessId(
+        &mut self,
+        []: [&OpTy<'tcx>; 0],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
         ecx.assert_target_os(Os::Windows, "GetCurrentProcessId");
 
-        interp_ok(Scalar::from_u32(ecx.get_pid()))
+        ecx.write_int(ecx.get_pid(), dest)
     }
 
+    // FIXME: This does not have a direct test (#3179).
+    declare_shim! {
+        name: GetUserProfileDirectoryW,
+        sig: extern "system" fn(winapi::HANDLE, *_, *u32) -> winapi::BOOL,
+    }
     #[allow(non_snake_case)]
     fn GetUserProfileDirectoryW(
         &mut self,
-        token: &OpTy<'tcx>, // HANDLE
-        buf: &OpTy<'tcx>,   // LPWSTR
-        size: &OpTy<'tcx>,  // LPDWORD
-    ) -> InterpResult<'tcx, Scalar> // returns BOOL
-    {
+        // HANDLE, LPWSTR, LPDWORD
+        [token, buf, size]: [&OpTy<'tcx>; 3],
+        // returns BOOL
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
         ecx.assert_target_os(Os::Windows, "GetUserProfileDirectoryW");
         ecx.check_no_isolation("`GetUserProfileDirectoryW`")?;
@@ -230,7 +285,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         // See <https://learn.microsoft.com/en-us/windows/win32/api/userenv/nf-userenv-getuserprofiledirectoryw> for docs.
-        interp_ok(match directories::UserDirs::new() {
+        let result = match directories::UserDirs::new() {
             Some(dirs) => {
                 let home = dirs.home_dir();
                 let size_avail = if ecx.ptr_is_null(buf)? {
@@ -243,29 +298,35 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let (success, len) = ecx.write_path_to_wide_str(home, buf, size_avail.into())?;
                 // As per <https://github.com/MicrosoftDocs/sdk-api/pull/1810>, the size is always
                 // written, not just on failure.
-                ecx.write_scalar(Scalar::from_u32(len.try_into().unwrap()), &size)?;
+                ecx.write_int(len, &size)?;
                 if success {
-                    Scalar::from_i32(1) // return TRUE
+                    ecx.eval_windows("c", "TRUE")
                 } else {
                     ecx.set_last_error(ecx.eval_windows("c", "ERROR_INSUFFICIENT_BUFFER"))?;
-                    Scalar::from_i32(0) // return FALSE
+                    ecx.eval_windows("c", "FALSE")
                 }
             }
             None => {
                 // We have to pick some error code.
                 ecx.set_last_error(ecx.eval_windows("c", "ERROR_BAD_USER_PROFILE"))?;
-                Scalar::from_i32(0) // return FALSE
+                ecx.eval_windows("c", "FALSE")
             }
-        })
+        };
+        ecx.write_scalar(result, dest)
     }
 
+    // FIXME: This does not have a direct test (#3179).
+    declare_shim! {
+        name: GetTempPathW,
+        sig: extern "system" fn(u32, *_) -> u32,
+    }
     #[allow(non_snake_case)]
     fn GetTempPathW(
         &mut self,
-        buflen: &OpTy<'tcx>, // DWORD
-        buf: &OpTy<'tcx>,    // LPWSTR
-    ) -> InterpResult<'tcx, Scalar> // returns DWORD
-    {
+        // DWORD, LPWSTR
+        [buflen, buf]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
         ecx.assert_target_os(Os::Windows, "GetTempPathW");
         ecx.check_no_isolation("`GetTempPathW`")?;
@@ -275,8 +336,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         let temp_dir = env::temp_dir();
 
-        return interp_ok(Scalar::from_u32(windows_check_buffer_size(
-            ecx.write_path_to_wide_str(&temp_dir, buf, buflen.into())?,
-        )));
+        let result =
+            windows_check_buffer_size(ecx.write_path_to_wide_str(&temp_dir, buf, buflen.into())?);
+        ecx.write_int(result, dest)
     }
 }
