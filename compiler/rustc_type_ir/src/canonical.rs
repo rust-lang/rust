@@ -169,32 +169,6 @@ impl<I: Interner> CanonicalVarKind<I> {
         }
     }
 
-    /// Replaces the universe of this canonical variable with `ui`.
-    ///
-    /// In case this is a float or int variable, this causes an ICE if
-    /// the updated universe is not the root.
-    pub fn with_updated_universe(self, ui: UniverseIndex) -> CanonicalVarKind<I> {
-        match self {
-            CanonicalVarKind::Ty { ui: _, sub_root } => CanonicalVarKind::Ty { ui, sub_root },
-            CanonicalVarKind::Region(_) => CanonicalVarKind::Region(ui),
-            CanonicalVarKind::Const(_) => CanonicalVarKind::Const(ui),
-
-            CanonicalVarKind::PlaceholderTy(placeholder) => {
-                CanonicalVarKind::PlaceholderTy(placeholder.with_updated_universe(ui))
-            }
-            CanonicalVarKind::PlaceholderRegion(placeholder) => {
-                CanonicalVarKind::PlaceholderRegion(placeholder.with_updated_universe(ui))
-            }
-            CanonicalVarKind::PlaceholderConst(placeholder) => {
-                CanonicalVarKind::PlaceholderConst(placeholder.with_updated_universe(ui))
-            }
-            CanonicalVarKind::Int | CanonicalVarKind::Float => {
-                assert_eq!(ui, UniverseIndex::ROOT);
-                self
-            }
-        }
-    }
-
     pub fn is_existential(self) -> bool {
         match self {
             CanonicalVarKind::Ty { .. }

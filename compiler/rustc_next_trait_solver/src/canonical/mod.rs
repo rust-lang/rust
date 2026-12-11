@@ -78,17 +78,13 @@ where
     (orig_values, query_input)
 }
 
-pub(super) fn canonicalize_response<D, I, T>(
-    delegate: &D,
-    max_input_universe: ty::UniverseIndex,
-    value: T,
-) -> ty::Canonical<I, T>
+pub(super) fn canonicalize_response<D, I, T>(delegate: &D, value: T) -> ty::Canonical<I, T>
 where
     D: SolverDelegate<Interner = I>,
     I: Interner,
     T: TypeFoldable<I>,
 {
-    Canonicalizer::canonicalize_response(delegate, max_input_universe, value)
+    Canonicalizer::canonicalize_response(delegate, value)
 }
 
 /// After calling a canonical query, we apply the constraints returned
@@ -651,7 +647,6 @@ fn register_new_opaque_types<D, I>(
 pub fn make_canonical_state<D, I, T>(
     delegate: &D,
     var_values: &[I::GenericArg],
-    max_input_universe: ty::UniverseIndex,
     data: T,
 ) -> inspect::CanonicalState<I, T>
 where
@@ -662,7 +657,7 @@ where
     let var_values = delegate.cx().mk_args(var_values);
     let state = inspect::State { var_values, data };
     let state = delegate.deeply_resolve_via_unification_table(state);
-    Canonicalizer::canonicalize_response(delegate, max_input_universe, state)
+    Canonicalizer::canonicalize_response(delegate, state)
 }
 
 // FIXME: needs to be pub to be accessed by downstream
@@ -715,7 +710,6 @@ where
 
 pub fn response_no_constraints_raw<I: Interner>(
     cx: I,
-    max_universe: ty::UniverseIndex,
     var_kinds: I::CanonicalVarKinds,
     certainty: Certainty,
 ) -> CanonicalResponse<I> {
@@ -739,8 +733,9 @@ pub fn response_no_constraints_raw<I: Interner>(
             }
         }));
 
+    debug_assert!(var_kinds.iter().all(|var| var.universe() == ty::UniverseIndex::ROOT));
     ty::Canonical {
-        max_universe,
+        max_universe: ty::UniverseIndex::ROOT,
         var_kinds,
         value: Response {
             certainty,
