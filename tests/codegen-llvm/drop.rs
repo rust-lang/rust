@@ -11,7 +11,13 @@ impl Drop for SomeUniqueName {
 }
 
 #[inline(never)]
-pub fn possibly_unwinding() {}
+pub fn possibly_unwinding() {
+    if std::hint::black_box(false) {
+        // We want this function lowered as if it might panic, so make sure it's not possible for
+        // codegen to figure out it does or doesn't.
+        panic!();
+    }
+}
 
 // CHECK-LABEL: @droppy
 #[no_mangle]

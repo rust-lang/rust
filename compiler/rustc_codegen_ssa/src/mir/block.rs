@@ -222,6 +222,18 @@ impl<'a, 'tcx> TerminatorCodegenHelper<'tcx> {
             unwind = mir::UnwindAction::Unreachable;
         }
 
+        // If the function ABI says it might unwind, but the InstanceKind is for a specific body
+        // (for example, not a virtual call or drop glue), check if the body in question is known to
+        // not unwind.
+        if matches!(unwind, mir::UnwindAction::Terminate(_) | mir::UnwindAction::Cleanup(_))
+            && let Some(instance) = instance
+            && let ty::InstanceKind::Item(def_id) = instance.def
+            && tcx.codegen_fn_attrs(def_id).body_determines_unwinding()
+            && tcx.body_is_nounwind(def_id)
+        {
+            unwind = mir::UnwindAction::Unreachable;
+        }
+
         let unwind_block = match unwind {
             mir::UnwindAction::Cleanup(cleanup) => {
                 if !fx.nop_landing_pads.contains(cleanup) {
