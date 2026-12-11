@@ -1565,7 +1565,10 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
             self.print_def_path(def_id, ty::GenericArgs::empty())?;
         }
 
-        if !has_move_bound && let Some(move_trait) = self.tcx().lang_items().move_trait() {
+        if self.tcx().features().move_trait()
+            && !has_move_bound
+            && let Some(move_trait) = self.tcx().lang_items().move_trait()
+        {
             sep.print_separator(self)?;
             write!(self, "?")?;
 
