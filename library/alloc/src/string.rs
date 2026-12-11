@@ -733,7 +733,7 @@ impl String {
     /// code units, which is used to preallocate the output buffer.
     // This isn't done via `collect::<Result<_, _>>()` for performance reasons.
     // The iterator's `size_hint` counts characters, but the String capacity is
-    // measured in bytes, so it would allocate less bytes than needed, causing
+    // measured in bytes, so it would allocate fewer bytes than needed, causing
     // it to need to reallocate.
     #[cfg(not(no_global_oom_handling))]
     #[inline]
@@ -787,7 +787,7 @@ impl String {
     /// preallocate the output buffer.
     // This isn't done via `collect::<String>()` for performance reasons.
     // The iterator's `size_hint` counts characters, but the String capacity is
-    // measured in bytes, so it would allocate less bytes than needed, causing
+    // measured in bytes, so it would allocate fewer bytes than needed, causing
     // it to need to reallocate.
     #[cfg(not(no_global_oom_handling))]
     #[inline]
