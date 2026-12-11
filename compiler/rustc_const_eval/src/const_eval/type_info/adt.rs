@@ -1,10 +1,10 @@
-use rustc_abi::FieldIdx;
+use rustc_abi::{FieldIdx, VariantIdx};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::traits::{Obligation, ObligationCause};
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv};
 use rustc_middle::ty::{
-    self, AssocItem, AssocTag, Const, ConstKind, GenericArgKind, GenericArgs, Region, Ty,
-    TypeVisitableExt,
+    self, AssocItem, AssocTag, Const, ConstKind, GenericArgKind, GenericArgs, Region, ScalarInt,
+    Ty, TypeVisitableExt,
 };
 use rustc_span::{DUMMY_SP, Ident, Symbol, bug, span_bug, sym};
 use rustc_trait_selection::traits::ObligationCtxt;
@@ -15,6 +15,32 @@ use crate::interpret::{
 };
 
 impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
+    pub(crate) fn write_slice_of_discriminant(
+        &mut self,
+        place: &impl Writeable<'tcx, CtfeProvenance>,
+        ty: Ty<'tcx>,
+    ) -> InterpResult<'tcx, ()> {
+        let cast_to = ty.discriminant_ty(*self.tcx);
+        let discriminant_size = cast_to.primitive_size(*self.tcx);
+
+        let num_variants = if let ty::Adt(def, _) = ty.kind()
+            && def.is_enum()
+        {
+            def.variants().len() as u64
+        } else {
+            0
+        };
+        self.allocate_fill_and_write_slice_ptr(place, num_variants, |this, i, place| {
+            let discriminant = ty
+                .discriminant_for_variant(*this.tcx, VariantIdx::from_usize(i as usize))
+                .expect("i is in range")
+                .val;
+            let discriminant = ScalarInt::try_from_uint(discriminant, discriminant_size)
+                .expect("discriminant ty fits the current value");
+            this.write_scalar(discriminant, &place)
+        })
+    }
+
     pub(super) fn write_generics(
         &mut self,
         place: &impl Writeable<'tcx, CtfeProvenance>,
@@ -103,6 +129,10 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
         let ty::Adt(def, _) = ty.kind() else {
             return None;
         };
+
+        if name == sym::empty {
+            return None;
+        }
 
         tcx.inherent_impls(def.did()).iter().find_map(move |&impl_id| {
             let item = tcx.associated_items(impl_id).find_by_ident_and_kind(
