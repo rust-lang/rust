@@ -2091,6 +2091,10 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
     /// Returns the redirects to encode for `decl`.
     fn edition_redirects_for_decl(&self, decl: Decl<'ra>) -> Box<[MetadataEditionRedirect]> {
+        if self.local_edition_redirects.is_empty() {
+            return Box::default();
+        }
+
         let mut redirects = self
             .local_edition_redirects
             .iter()
