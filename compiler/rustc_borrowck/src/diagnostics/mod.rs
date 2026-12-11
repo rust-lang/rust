@@ -423,7 +423,32 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
                 | ProjectionElem::Wrap(_) => (),
 
                 // FIXME(scrabsha):
-                ProjectionElem::View(_) => unimplemented!(),
+                ProjectionElem::View(fields) => {
+                    buf.push_str(".{");
+                    if !fields.is_empty() {
+                        buf.push(' ');
+                    }
+                    let mut first = true;
+                    let extract_field_name = |field| {
+                        self.describe_field(
+                            PlaceRef { local, projection: place.projection.split_at(index).0 },
+                            field,
+                            IncludingTupleField(opt.including_tuple_field),
+                        )
+                    };
+                    for field in fields.iter().filter_map(extract_field_name) {
+                        if first {
+                            first = false;
+                        } else {
+                            buf.push_str(", ");
+                        }
+                        buf.push_str(&field);
+                    }
+                    if !fields.is_empty() {
+                        buf.push(' ');
+                    }
+                    buf.push('}');
+                }
             }
         }
         ok.ok().map(|_| buf)
@@ -498,7 +523,7 @@ impl<'tcx> MirBorrowckCtxt<'_, '_, 'tcx> {
             self.describe_field_from_ty(boxed_ty, field, variant_index, including_tuple_field)
         } else {
             match ty.kind() {
-                ty::Adt(def, _) => {
+                ty::Adt(def, _) | ty::View(def, _, _) => {
                     let variant = if let Some(idx) = variant_index {
                         assert!(def.is_enum());
                         def.variant(idx)

@@ -1,0 +1,26 @@
+error[E0499]: cannot borrow `s.{ a, b, c }` as mutable more than once at a time
+  --> $DIR/borrows.rs:63:17
+   |
+LL |     let a = &mut view_projection!(s.{ a });
+   |             ------------------------------ first mutable borrow occurs here
+LL |     let a_b_c = &mut view_projection!(s.{ a, b, c });
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ second mutable borrow occurs here
+...
+LL |     drop(a);
+   |          - first borrow later used here
+
+error[E0499]: cannot borrow `s.{ c }` as mutable more than once at a time
+  --> $DIR/borrows.rs:65:13
+   |
+LL |     let a_b_c = &mut view_projection!(s.{ a, b, c });
+   |                 ------------------------------------ first mutable borrow occurs here
+LL |
+LL |     let c = &mut view_projection!(s.{ c });
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ second mutable borrow occurs here
+...
+LL |     drop(a_b_c);
+   |          ----- first borrow later used here
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0499`.

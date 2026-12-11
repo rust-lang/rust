@@ -2690,7 +2690,8 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                     | ProjectionElem::Subslice { .. }
                     | ProjectionElem::OpaqueCast { .. }
                     | ProjectionElem::Downcast(..)
-                    | ProjectionElem::UnwrapUnsafeBinder(_) => {
+                    | ProjectionElem::UnwrapUnsafeBinder(_)
+                    | ProjectionElem::View(..) => {
                         let upvar_field_projection = self.is_upvar_field_projection(place);
                         if let Some(field) = upvar_field_projection {
                             let upvar = &self.upvars[field.index()];
@@ -2740,9 +2741,6 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                     }
                     // This projection is never mutable
                     ProjectionElem::Wrap(_) => Err(place),
-
-                    // FIXME(scrabsha):
-                    ProjectionElem::View(_) => unimplemented!(),
                 }
             }
         }

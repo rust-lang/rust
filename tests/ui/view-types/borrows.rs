@@ -1,13 +1,5 @@
 //@ revisions: legal illegal_ref illegal_view
-//@[legal] known-bug: rust-lang/rust#155938
-//@[legal] failure-status: 101
-//@[legal] dont-check-compiler-stderr
-//@[illegal_ref] known-bug: rust-lang/rust#155938
-//@[illegal_ref] failure-status: 101
-//@[illegal_ref] dont-check-compiler-stderr
-//@[illegal_view] known-bug: rust-lang/rust#155938
-//@[illegal_view] failure-status: 101
-//@[illegal_view] dont-check-compiler-stderr
+//@[legal] check-pass
 
 #![feature(view_types)]
 #![allow(warnings)]
@@ -54,7 +46,9 @@ fn overlap_local_ref() {
 
     let a = &mut s.a;
     let a_b_c = &mut view_projection!(s.{ a, b, c });
+    //[illegal_ref]~^ ERROR cannot borrow `s.{ a, b, c }` as mutable more than once at a time
     let c = &mut s.c;
+    //[illegal_ref]~^ ERROR cannot borrow `s.c` as mutable more than once at a time
 
     drop(a);
     drop(a_b_c);
@@ -67,7 +61,9 @@ fn overlap_local_view() {
 
     let a = &mut view_projection!(s.{ a });
     let a_b_c = &mut view_projection!(s.{ a, b, c });
+    //[illegal_view]~^ ERROR cannot borrow `s.{ a, b, c }` as mutable more than once at a time
     let c = &mut view_projection!(s.{ c });
+    //[illegal_view]~^ ERROR cannot borrow `s.{ c }` as mutable more than once at a time
 
     drop(a);
     drop(a_b_c);
