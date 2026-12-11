@@ -55,8 +55,9 @@ use smallvec::SmallVec;
 use crate::data_structures::IndexMap;
 use crate::fold::TypeSuperFoldable;
 use crate::inherent::*;
+use crate::outlives::{Component, push_outlives_components};
 use crate::relate::{Relate, RelateResult, TypeRelation, VarianceDiagInfo};
-use crate::visit::TypeVisitableExt;
+use crate::visit::{TypeVisitable, TypeVisitableExt, TypeVisitor};
 use crate::{
     AliasTy, Binder, BoundRegion, BoundRegionKind, BoundVar, BoundVariableKind, ClauseKind,
     DebruijnIndex, InferCtxtLike, Interner, IsRigid, OutlivesClause, Region, RegionKind, TyKind,
@@ -194,6 +195,9 @@ impl ConstraintSpan for rustc_span::Span {}
 pub enum LeafRegionConstraint<I: Interner> {
     Ambiguity,
     RegionOutlives(Region<I>, Region<I>),
+    /// An alias-outlives constraint deferred to root region checking in minimal coroutine mode.
+    /// It is never discharged or rewritten while eagerly handling placeholders.
+    AliasOutlives(AliasTy<I>, Region<I>),
     /// Requirement that a (potentially higher ranked) alias outlives some (potentially higher ranked)
     /// region due to an assumption in the environment. This cannot be satisfied via component outlives
     /// or item bounds.
@@ -224,6 +228,11 @@ impl<I: Interner> std::fmt::Debug for LeafRegionConstraint<I> {
                 r1.fmt(f)?;
                 f.write_str(": ")?;
                 r2.fmt(f)
+            }
+            Self::AliasOutlives(alias, r) => {
+                alias.fmt(f)?;
+                f.write_str(": ")?;
+                r.fmt(f)
             }
             Self::AliasTyOutlivesViaEnv(bound_outlives) => {
                 f.write_str("for<")?;
@@ -687,7 +696,7 @@ impl<I: Interner> LeafRegionConstraint<I> {
 }
 
 /// Takes any constraints involving placeholders from the current universe and eagerly checks them.
-/// This can be done a few ways:
+/// Full assumptions-on-binders mode can do this a few ways:
 /// - There's an assumption on the binder introducing the placeholder which means the constraint is satisfied (true)
 /// - There's assumptions on the binder introducing the placeholder which allow us to rewrite the constraint in
 ///    terms of lower universe variables. For example given `for<'a> where('b: 'a) { prove(T: '!a_u1) }` we can
@@ -699,6 +708,10 @@ impl<I: Interner> LeafRegionConstraint<I> {
 /// propagating true/false/ambiguity as close to the root of the constraint as we can. The returned constraint should
 /// be checked for whether it is true/false/ambiguous as that should affect the result of whatever operation required
 /// entering the binder corresponding to `u`.
+///
+/// Minimal coroutine mode reuses the same pipeline, except it only discharges constraints directly
+/// implied by `u`'s assumptions (without rewriting them into lower universes) and leaves any
+/// unsatisfied constraints intact so they propagate to the root inference context.
 #[instrument(level = "debug", skip(infcx), ret)]
 pub fn eagerly_handle_placeholders_in_universe<Infcx: InferCtxtLike<Interner = I>, I: Interner>(
     infcx: &Infcx,
@@ -713,7 +726,10 @@ pub fn eagerly_handle_placeholders_in_universe<Infcx: InferCtxtLike<Interner = I
     // 1. rewrite type outlives constraints involving things from `u` into either region constraints
     //     involving things from `u` or type outlives constraints not involving things from `u`
     //
-    //    IOW, we only want to encounter things from `u` as part of region out lives constraints.
+    //    IOW, in full mode we only want to encounter things from `u` as part of region outlives
+    //    constraints. In minimal coroutine mode, we only discharge placeholder type-outlives
+    //    constraints directly implied by `assumptions` and leave all other type-outlives
+    //    constraints intact for root checking.
     let constraint = rewrite_type_outlives_constraints_in_universe_for_eager_placeholder_handling(
         infcx,
         constraint,
@@ -738,9 +754,12 @@ pub fn eagerly_handle_placeholders_in_universe<Infcx: InferCtxtLike<Interner = I
 /// `'!a_u1: '?x_u1: '!b_u1` should result in us requiring `'!a_u1: '!b_u1` rather than dropping the two
 /// constraints entirely.
 ///
-/// The only constraints involving things from `u` should be region outlives constraints at this point. Type
-/// outlives constraints should have been handled already either by destructuring into region outlives or by
-/// being rewritten in terms of smaller universe variables.
+/// In full mode, the only constraints involving things from `u` should be region outlives constraints
+/// at this point. Type outlives constraints should have been handled already either by destructuring
+/// into region outlives or by being rewritten in terms of smaller universe variables.
+/// In minimal coroutine mode, unsatisfied type-outlives and deferred `AliasOutlives` constraints may
+/// still mention `u` (or an inner universe); any region variables referenced by those retained
+/// constraints are preserved so their region bounds are not dropped.
 #[instrument(level = "debug", skip(infcx), ret)]
 fn compute_new_region_constraints<Infcx: InferCtxtLike<Interner = I>, I: Interner>(
     infcx: &Infcx,
@@ -749,58 +768,123 @@ fn compute_new_region_constraints<Infcx: InferCtxtLike<Interner = I>, I: Interne
 ) -> RegionConstraint<I> {
     use LeafRegionConstraint::*;
 
-    let extend_from_and = |builder: &mut TransitiveRelationBuilder<_>,
-                           regions: &mut IndexSet<_>,
-                           constraints: &mut Vec<_>,
+    struct CollectRegionVars<I: Interner>(IndexSet<Region<I>>);
+    impl<I: Interner> TypeVisitor<I> for CollectRegionVars<I> {
+        type Result = ();
+
+        fn visit_region(&mut self, r: Region<I>) {
+            if matches!(r.kind(), RegionKind::ReVar(..)) {
+                self.0.insert(r);
+            }
+        }
+    }
+
+    let extend_from_and = |edges: &mut Vec<(Region<I>, Region<I>)>,
+                           constraints: &mut Vec<(LeafRegionConstraint<I>, NoSpan)>,
                            and: &And<I>| {
         for (c, NoSpan) in &and.0 {
             match c {
-                Ambiguity | PlaceholderTyOutlives(..) | AliasTyOutlivesViaEnv(..) => {
-                    constraints.push((c.clone(), NoSpan))
-                }
-                RegionOutlives(r1, r2) => {
-                    regions.insert(*r1);
-                    regions.insert(*r2);
-                    builder.add(*r2, *r1);
-                }
+                Ambiguity
+                | AliasOutlives(..)
+                | PlaceholderTyOutlives(..)
+                | AliasTyOutlivesViaEnv(..) => constraints.push((c.clone(), NoSpan)),
+                RegionOutlives(r1, r2) => edges.push((*r1, *r2)),
             }
         }
     };
 
-    let mut base_region_flows_builder = TransitiveRelationBuilder::default();
-    let mut base_regions = IndexSet::new();
+    let mut base_edges = Vec::new();
     let mut base_constraints = Vec::new();
-    extend_from_and(
-        &mut base_region_flows_builder,
-        &mut base_regions,
-        &mut base_constraints,
-        &constraint.and_constraint,
-    );
+    extend_from_and(&mut base_edges, &mut base_constraints, &constraint.and_constraint);
 
     let mut new_ands = Vec::new();
     for and in &constraint.or_constraint.0 {
-        let mut region_flows_builder = base_region_flows_builder.clone();
-        let mut regions = base_regions.clone();
+        let mut edges = base_edges.clone();
         let mut constraints = base_constraints.clone();
-        extend_from_and(&mut region_flows_builder, &mut regions, &mut constraints, and);
+        extend_from_and(&mut edges, &mut constraints, and);
 
-        let region_flow = region_flows_builder.freeze();
-        for r in regions.into_iter() {
-            for ub in region_flow.reachable_from(r) {
-                // we want to retain any region constraints between two "placeholder-likes" where for our
-                // purposes a placeholder-like is either a placeholder or variable in a lower universe
-                let is_placeholder_like = |r: Region<I>| match r.kind() {
-                    RegionKind::ReLateParam(..)
-                    | RegionKind::ReEarlyParam(..)
-                    | RegionKind::RePlaceholder(..)
-                    | RegionKind::ReStatic => true,
-                    RegionKind::ReVar(..) => max_universe(infcx, r) < u,
-                    RegionKind::ReError(..) => false,
-                    RegionKind::ReErased | RegionKind::ReBound(..) => unreachable!(),
-                };
+        // Any region variable still referenced by a retained non-`RegionOutlives` leaf
+        // (possible in minimal coroutine mode) cannot be eliminated without dropping its bounds.
+        let mut leaked_region_vars = CollectRegionVars(IndexSet::new());
+        if infcx.cx().assumptions_on_binders_min_coroutines() {
+            for (c, NoSpan) in &constraints {
+                use LeafRegionConstraint::*;
+                match c {
+                    AliasOutlives(..) | AliasTyOutlivesViaEnv(..) | PlaceholderTyOutlives(..) => {
+                        c.visit_with(&mut leaked_region_vars)
+                    }
+                    RegionOutlives(..) | Ambiguity => (),
+                }
+            }
+        }
 
-                if is_placeholder_like(r) && is_placeholder_like(ub) {
-                    constraints.push((RegionOutlives(ub, r), NoSpan));
+        // We want to retain any region constraints between two "placeholder-likes", where a
+        // placeholder-like is a placeholder/param/'static, a variable in a lower universe, or a
+        // variable still referenced by a retained non-`RegionOutlives` constraint.
+        let is_placeholder_like = |r: Region<I>| match r.kind() {
+            RegionKind::ReLateParam(..)
+            | RegionKind::ReEarlyParam(..)
+            | RegionKind::RePlaceholder(..)
+            | RegionKind::ReStatic => true,
+            RegionKind::ReVar(..) => {
+                max_universe(infcx, r) < u || leaked_region_vars.0.contains(&r)
+            }
+            RegionKind::ReError(..) => false,
+            RegionKind::ReErased | RegionKind::ReBound(..) => unreachable!(),
+        };
+
+        // Eliminate only non-placeholder-like region variables by replacing paths
+        // `p_ub: ?v_1: ...: ?v_k: p_lb` with `p_ub: p_lb`, without adding transitive edges
+        // across placeholder-like regions (which would invent new constraints involving `u`
+        // that cannot be discharged after dropping a satisfied assumption edge). E.g.
+        // ```
+        // core::test_binder_constraints! {
+        //    impl<'a: 'b, 'b> {
+        //         forall<'w> where 'b: 'w {
+        //             'b: 'w,
+        //             'a: 'b,
+        //         } expect {
+        //             'a: 'b,
+        //             'a: 'w
+        //         }
+        //     }
+        // }
+        //```
+        // Here `'a: 'b` is perfectly satisfiable, but `'a: 'w` is unable to be known
+        // to be satisfied without full assumptions on binders
+        let mut var_flows_builder = TransitiveRelationBuilder::default();
+        let mut placeholder_flows_var: IndexMap<Region<I>, Vec<Region<I>>> = IndexMap::default();
+        let mut var_flows_placeholder: IndexMap<Region<I>, Vec<Region<I>>> = IndexMap::default();
+
+        for (ub, lb) in edges {
+            if matches!(ub.kind(), RegionKind::ReError(..))
+                || matches!(lb.kind(), RegionKind::ReError(..))
+            {
+                continue;
+            }
+            match (is_placeholder_like(ub), is_placeholder_like(lb)) {
+                (true, true) => constraints.push((RegionOutlives(ub, lb), NoSpan)),
+                (false, false) => var_flows_builder.add(lb, ub),
+                (false, true) => placeholder_flows_var.entry(lb).or_default().push(ub),
+                (true, false) => var_flows_placeholder.entry(lb).or_default().push(ub),
+            }
+        }
+
+        // Fast path: if there are no edges from placeholders to vars, or no edges from vars
+        // to placeholders, there can't be any path between placeholders going through a var.
+        if !placeholder_flows_var.is_empty() && !var_flows_placeholder.is_empty() {
+            let var_flow = var_flows_builder.freeze();
+            for (lb, first_vars) in placeholder_flows_var {
+                for first_var in first_vars {
+                    for last_var in
+                        var_flow.reachable_from(first_var).into_iter().chain([first_var])
+                    {
+                        if let Some(ubs) = var_flows_placeholder.get(&last_var) {
+                            for &ub in ubs {
+                                constraints.push((RegionOutlives(ub, lb), NoSpan));
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -844,8 +928,6 @@ fn pull_region_outlives_constraints_out_of_universe<
     u: UniverseIndex,
     assumptions: &Assumptions<I>,
 ) -> RegionConstraint<I> {
-    assert!(max_universe(infcx, constraint.clone()) <= u);
-
     // FIXME(-Zassumptions-on-binders): we don't lower universes of region variables when exiting `u`
     // this seems dubious/potentially wrong? we can't just blindly do this though as if we had something
     // like `!T_u -> ?x_u -> !U_u` then lowering `?x` to `u-1` when exiting `u` would be wrong.
@@ -859,15 +941,21 @@ fn pull_region_outlives_constraints_out_of_universe<
         let mut pulled_constraints = Vec::new();
         for (c, span) in and.0 {
             match c {
+                AliasOutlives(..) => pulled_constraints.push(Or::new_leaf(c, span)),
                 Ambiguity | PlaceholderTyOutlives(..) | AliasTyOutlivesViaEnv(..) => {
-                    assert!(max_universe(infcx, c.clone()) < u);
+                    if !infcx.cx().assumptions_on_binders_min_coroutines() {
+                        assert!(max_universe(infcx, c.clone()) < u);
+                    }
                     pulled_constraints.push(Or::new_leaf(c, span));
                 }
                 RegionOutlives(region_1, region_2) => {
+                    if !infcx.cx().assumptions_on_binders_min_coroutines() {
+                        assert!(max_universe(infcx, c.clone()) <= u);
+                    }
                     let region_1_u = max_universe(infcx, region_1);
                     let region_2_u = max_universe(infcx, region_2);
 
-                    if region_1_u != u && region_2_u != u {
+                    if region_1_u.max(region_2_u) != u {
                         pulled_constraints.push(Or::new_leaf(c, span));
                         continue;
                     }
@@ -877,6 +965,14 @@ fn pull_region_outlives_constraints_out_of_universe<
                     // a smaller universe in that case, and looking for lower universe candidates would
                     // wrongly result in `Or([])` whenever the placeholders have no lower universe bounds.
                     if regions_outlived_by(region_1, assumptions).any(|r| r == region_2) {
+                        continue;
+                    }
+
+                    // Minimal coroutine mode does not rewrite region constraints into lower
+                    // universes or reject unsatisfied constraints eagerly; propagate them to the
+                    // root instead.
+                    if infcx.cx().assumptions_on_binders_min_coroutines() {
+                        pulled_constraints.push(Or::new_leaf(c, span));
                         continue;
                     }
 
@@ -921,10 +1017,79 @@ pub struct RootDestructuredConstraints<I: Interner, S: Clone + std::fmt::Debug> 
     pub failing_leafs: Vec<(LeafRegionConstraint<I>, S)>,
 }
 
-/// Converts type outlives constraints into region outlives constraints. This assumes the *complete* set of
-/// assumptions are known. This should not be called until the end of type checking.
-///
-/// The returned region constraint will not have *any* PlaceholderTyOutlives or AliasTyOutlivesViaEnv constraints.
+/// Converts a type-outlives constraint into constraints for the components of the type.
+#[instrument(level = "debug", skip(cx), ret)]
+pub fn destructure_type_outlives<I: Interner, S: ConstraintSpan>(
+    cx: I,
+    ty: I::Ty,
+    r: Region<I>,
+    span: S,
+) -> Or<I, S> {
+    let mut components = Default::default();
+    push_outlives_components(cx, ty, &mut components);
+    destructure_type_outlives_components(cx, &components, r, span)
+}
+
+fn destructure_type_outlives_components<I: Interner, S: ConstraintSpan>(
+    cx: I,
+    components: &[Component<I>],
+    r: Region<I>,
+    span: S,
+) -> Or<I, S> {
+    components.into_iter().fold(Or::new_true(), |acc, component| {
+        Or::build_and(acc, destructure_type_outlives_component(cx, component, r, span.clone()))
+    })
+}
+
+fn destructure_type_outlives_component<I: Interner, S: ConstraintSpan>(
+    cx: I,
+    component: &Component<I>,
+    r: Region<I>,
+    span: S,
+) -> Or<I, S> {
+    use LeafRegionConstraint::*;
+
+    match component {
+        Component::Region(component_r) => Or::new_leaf(RegionOutlives(*component_r, r), span),
+        Component::Param(param) => {
+            Or::new_leaf(PlaceholderTyOutlives(Ty::new_param(cx, *param), r), span)
+        }
+        Component::Placeholder(placeholder) => {
+            Or::new_leaf(PlaceholderTyOutlives(Ty::new_placeholder(cx, *placeholder), r), span)
+        }
+        Component::Alias(_, alias) if cx.assumptions_on_binders_min_coroutines() => {
+            Or::new_leaf(AliasOutlives(*alias, r), span)
+        }
+        Component::Alias(_, alias) => {
+            let item_bound_outlives = Or::new(
+                crate::outlives::declared_bounds_from_definition(cx, *alias)
+                    .map(|bound| And::new([(RegionOutlives(bound, r), span.clone())])),
+            );
+            let where_clause_outlives =
+                Or::new_leaf(AliasTyOutlivesViaEnv(Binder::dummy((*alias, r))), span.clone());
+
+            let mut components = Default::default();
+            crate::outlives::compute_alias_components_recursive(cx, *alias, &mut components);
+            let components_outlives =
+                destructure_type_outlives_components(cx, &components, r, span);
+
+            Or::build_or(
+                Or::build_or(item_bound_outlives, where_clause_outlives),
+                components_outlives,
+            )
+        }
+        Component::UnresolvedInferenceVariable(_) => {
+            panic!("Shouldn't destructure type outlives when ty vars exist")
+        }
+        Component::EscapingAlias(components) => {
+            destructure_type_outlives_components(cx, components, r, span)
+        }
+    }
+}
+
+/// Converts placeholder and environment-only alias constraints at the end of type checking,
+/// once the complete set of assumptions is known. `AliasOutlives` leaves are retained for
+/// lowering with the stable alias-outlives machinery.
 #[instrument(level = "debug", skip(infcx), ret)]
 pub fn destructure_type_outlives_constraints_in_root<
     Infcx: InferCtxtLike<Interner = I>,
@@ -943,7 +1108,7 @@ pub fn destructure_type_outlives_constraints_in_root<
         let mut destructured_constraints = Vec::new();
         for (c, span) in &and.0 {
             match c {
-                Ambiguity | RegionOutlives(..) => {
+                Ambiguity | RegionOutlives(..) | AliasOutlives(..) => {
                     destructured_constraints.push(Or::new_leaf(c.clone(), span.clone()))
                 }
                 PlaceholderTyOutlives(ty, r) => {
@@ -994,7 +1159,8 @@ pub fn destructure_type_outlives_constraints_in_root<
 }
 
 /// Converts type outlives constraints into either region outlives constraints, or type outlives
-/// constraints which do not contain anything from `u`.
+/// constraints which do not contain anything from `u`. Deferred `AliasOutlives` leaves are
+/// passed through unchanged.
 ///
 /// This only works off assumptions associated with the binder corresponding to `u` both for
 /// perf reasons and because the full set of region assumptions is not known during type checking
@@ -1015,18 +1181,19 @@ fn rewrite_type_outlives_constraints_in_universe_for_eager_placeholder_handling<
 ) -> RegionConstraint<I> {
     use LeafRegionConstraint::*;
 
-    assert!(
-        max_universe(infcx, constraint.clone()) <= u,
-        "constraint {:?} contains terms from a larger universe than {:?}",
-        constraint.clone(),
-        u
-    );
-
     let rewrite_and = |and: And<I>| {
         let mut rewritten_constraints = Vec::new();
         for (c, NoSpan) in and.0 {
+            if !infcx.cx().assumptions_on_binders_min_coroutines() {
+                assert!(
+                    max_universe(infcx, c.clone()) <= u,
+                    "constraint {:?} contains terms from a larger universe than {:?}",
+                    c,
+                    u
+                );
+            }
             match c {
-                Ambiguity | RegionOutlives(..) => {
+                Ambiguity | RegionOutlives(..) | AliasOutlives(..) => {
                     rewritten_constraints.push(Or::new_leaf(c, NoSpan))
                 }
                 PlaceholderTyOutlives(ty, region) => {
@@ -1066,8 +1233,22 @@ fn rewrite_placeholder_ty_outlives_constraints_in_universe_for_eager_placeholder
     let ty_u = max_universe(infcx, ty);
     let region_u = max_universe(infcx, region);
 
-    if region_u != u && ty_u != u {
+    if ty_u.max(region_u) != u {
         return Or::new_leaf(PlaceholderTyOutlives(ty, region), NoSpan);
+    }
+
+    if infcx.cx().assumptions_on_binders_min_coroutines() {
+        let is_satisfied = assumptions.type_outlives.iter().any(|assumption| {
+            let Some(OutlivesClause(assumed_ty, assumed_r)) = assumption.no_bound_vars() else {
+                return false;
+            };
+            assumed_ty == ty && regions_outlived_by(assumed_r, assumptions).any(|r| r == region)
+        });
+        return if is_satisfied {
+            Or::new_true()
+        } else {
+            Or::new_leaf(PlaceholderTyOutlives(ty, region), NoSpan)
+        };
     }
 
     let mut candidates = vec![];
@@ -1105,7 +1286,9 @@ fn rewrite_alias_ty_outlives_constraints_in_universe_for_eager_placeholder_handl
 ) -> Or<I> {
     use LeafRegionConstraint::*;
 
-    if max_universe(infcx, bound_outlives) != u {
+    if infcx.cx().assumptions_on_binders_min_coroutines()
+        || max_universe(infcx, bound_outlives) != u
+    {
         return Or::new_leaf(AliasTyOutlivesViaEnv(bound_outlives), NoSpan);
     }
 
