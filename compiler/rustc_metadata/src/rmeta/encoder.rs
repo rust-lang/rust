@@ -18,6 +18,7 @@ use rustc_data_structures::sync::{par_for_each_in, par_join};
 use rustc_data_structures::temp_dir::MaybeTempDir;
 use rustc_data_structures::thousands::usize_with_underscores;
 use rustc_hir as hir;
+use rustc_hir::def::Namespace;
 use rustc_hir::def_id::{CRATE_DEF_ID, LOCAL_CRATE, LocalDefId, LocalDefIdSet};
 use rustc_hir::definitions::DefPathData;
 use rustc_hir_pretty::id_to_string;
@@ -39,7 +40,7 @@ use rustc_session::output::OutputType;
 use rustc_span::def_id::CRATE_MOD_ID;
 use rustc_span::hygiene::{
     HygieneEncodeContext, HygieneRemapper, HygieneRemappingResults, LocalExpnIdRemapper,
-    SyntaxContextRemapper,
+    SyntaxContextRemapper, Transparency,
 };
 use rustc_span::{
     ByteSymbol, ExternalSource, FileName, LocalExpnId, SourceFile, SpanData, SpanEncoder,
@@ -1078,6 +1079,92 @@ fn should_encode_expn_that_defined(def_kind: DefKind) -> bool {
     }
 }
 
+/// Controls which `module_children_reexports` and `ambig_module_children` entries are
+/// retained in crate metadata.
+///
+/// Non-public re-exports are unnecessary cross-crate unless they can be resolved through
+/// def-site hygiene when expanding an opaque macro (`decl_macro` /
+/// `#[rustc_macro_transparency = "opaque"]`), or imported via `#[macro_use] extern crate`
+/// under the `PRIVATE_MACRO_USE` future-incompatibility lint (#120192). Semi-opaque
+/// (`macro_rules!`) and transparent macros resolve paths with call-site privacy cross-crate
+/// and cannot expose private imports.
+///
+/// Note: the opaque-macro tracking here can be cleaned up if declarative macros ever require
+/// explicit opt-in to access private def-site items
+/// (see <https://github.com/rust-lang/rust/issues/39412#issuecomment-7629084004>).
+#[derive(Default)]
+struct ReexportFilter {
+    /// Defining modules and all ancestor modules up to the crate root of every
+    /// opaque macro in the crate (including non-exported ones that may be called
+    /// transitively by an exported opaque macro).
+    opaque_macro_modules: LocalDefIdSet,
+}
+
+impl ReexportFilter {
+    /// Collects modules whose non-public re-exports may be referenced by opaque macros.
+    fn new(tcx: TyCtxt<'_>) -> Self {
+        let mut opaque_macro_modules = LocalDefIdSet::default();
+
+        for id in tcx.hir_free_items() {
+            let local_def_id = id.owner_id.def_id;
+            if !matches!(tcx.def_kind(local_def_id), DefKind::Macro(_)) {
+                continue;
+            }
+
+            let (_, macro_def, _) = tcx.hir_item(id).expect_macro();
+            let transparency = find_attr!(tcx, local_def_id, RustcMacroTransparency(x) => *x)
+                .unwrap_or(Transparency::fallback(macro_def.macro_rules));
+            // Only opaque macros can reference def-site `use`d items
+            if transparency != Transparency::Opaque {
+                continue;
+            }
+
+            let mut mod_def_id = tcx.parent_module_from_def_id(local_def_id).to_local_def_id();
+            // insert module and all ancestors into the set
+            loop {
+                if !opaque_macro_modules.insert(mod_def_id) || mod_def_id == CRATE_DEF_ID {
+                    break;
+                }
+                mod_def_id = tcx.parent_module_from_def_id(mod_def_id).to_local_def_id();
+            }
+        }
+
+        Self { opaque_macro_modules }
+    }
+
+    /// Returns whether a re-export `child` in `module` should be encoded in crate metadata.
+    fn keep_reexport(&self, module: LocalDefId, child: &ModChild) -> bool {
+        match child.vis {
+            ty::Visibility::Public => true,
+            ty::Visibility::Restricted(vis_mod) => {
+                // Keep private macro re-exports at the crate root so `#[macro_use] extern crate`
+                // can continue reporting the `PRIVATE_MACRO_USE` future-incompat lint (#120192).
+                (module == CRATE_DEF_ID && child.res.ns() == Some(Namespace::MacroNS))
+                    || vis_mod.as_local().is_some_and(|vis_mod| {
+                        self.opaque_macro_modules.contains(&vis_mod.to_local_def_id())
+                    })
+            }
+        }
+    }
+
+    /// Returns whether an `ambig_module_children` entry should be encoded for `module`.
+    fn keep_ambig_child(&self, module: LocalDefId, child: &AmbigModChild) -> bool {
+        // Mirror `module_children_non_reexports`: never prune if the primary binding is a
+        // proper item rather than a re-export.
+        if child.main.reexport_chain.is_empty() {
+            return true;
+        }
+        // Keep if the primary binding can be resolved cross-crate (directly, via an opaque
+        // macro, or via `PRIVATE_MACRO_USE`).
+        if self.keep_reexport(module, &child.main) {
+            return true;
+        }
+        // Keep if the colliding binding can be resolved cross-crate (e.g. a private glob
+        // colliding with a `pub` glob in the same module).
+        self.keep_reexport(module, &child.second)
+    }
+}
+
 fn should_encode_visibility(def_kind: DefKind) -> bool {
     match def_kind {
         DefKind::Mod
@@ -1488,13 +1575,17 @@ impl<'tcx> EncodeContext<'tcx> {
     }
 
     fn encode_def_ids(&mut self) {
-        self.encode_info_for_mod(CRATE_DEF_ID);
-
         // Proc-macro crates only export proc-macro items, which are looked
         // up using `proc_macro_data`
         if self.is_proc_macro {
+            // `encode_info_for_mod` skips module children for proc-macro crates,
+            // so the filter is unused.
+            self.encode_info_for_mod(CRATE_DEF_ID, &ReexportFilter::default());
             return;
         }
+
+        let reexport_filter = ReexportFilter::new(self.tcx);
+        self.encode_info_for_mod(CRATE_DEF_ID, &reexport_filter);
 
         let tcx = self.tcx;
         for local_id in self.local_defs_remapping.iter_sorted_local_ids() {
@@ -1683,7 +1774,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 self.encode_info_for_adt(local_id);
             }
             if let DefKind::Mod = def_kind {
-                self.encode_info_for_mod(local_id);
+                self.encode_info_for_mod(local_id, &reexport_filter);
             }
             if let DefKind::Macro(_) = def_kind {
                 self.encode_info_for_macro(local_id);
@@ -1841,8 +1932,8 @@ impl<'tcx> EncodeContext<'tcx> {
         }
     }
 
-    #[instrument(level = "debug", skip(self))]
-    fn encode_info_for_mod(&mut self, local_def_id: LocalDefId) {
+    #[instrument(level = "debug", skip(self, reexport_filter))]
+    fn encode_info_for_mod(&mut self, local_def_id: LocalDefId, reexport_filter: &ReexportFilter) {
         let tcx = self.tcx;
 
         // If we are encoding a proc-macro crates, `encode_info_for_mod` will
@@ -1867,7 +1958,10 @@ impl<'tcx> EncodeContext<'tcx> {
 
             self.table_writer().module_children_reexports(
                 local_def_id,
-                module_children.iter().filter(|child| !child.reexport_chain.is_empty()),
+                module_children.iter().filter(|child| {
+                    !child.reexport_chain.is_empty()
+                        && reexport_filter.keep_reexport(local_def_id, child)
+                }),
             );
 
             let ambig_module_children = tcx
@@ -1875,7 +1969,12 @@ impl<'tcx> EncodeContext<'tcx> {
                 .ambig_module_children
                 .get(&local_def_id)
                 .map_or_default(|v| &v[..]);
-            self.table_writer().ambig_module_children(local_def_id, ambig_module_children);
+            self.table_writer().ambig_module_children(
+                local_def_id,
+                ambig_module_children
+                    .iter()
+                    .filter(|child| reexport_filter.keep_ambig_child(local_def_id, child)),
+            );
         }
     }
 
