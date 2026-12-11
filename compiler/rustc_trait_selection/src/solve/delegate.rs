@@ -14,7 +14,7 @@ use rustc_infer::infer::canonical::{
 };
 use rustc_infer::infer::{InferCtxt, RegionVariableOrigin, SubregionOrigin, TyCtxtInferExt};
 use rustc_infer::traits::solve::{
-    ComputeGoalFastPathOutcome, FetchEligibleAssocItemResponse, Goal, SucceededInErased,
+    ComputeGoalFastPathOutcome, FetchEligibleAssocItemResponse, Goal,
 };
 use rustc_lint_defs::builtin::RECURSION_DEPTH_EXCEEDING_LIMIT;
 use rustc_middle::traits::query::NoSolution;
@@ -70,7 +70,7 @@ fn goal_stalled_on_args(stalled_vars: ThinVec<TyOrConstInferVar>) -> ComputeGoal
             stalled_vars,
             sub_roots: ThinVec::new(),
             stalled_maybe_info: MaybeInfo::AMBIGUOUS,
-            opaques: GoalStalledOnOpaques::No,
+            opaques: GoalStalledOnOpaques::NoInFastPath,
         },
     }
 }
@@ -86,13 +86,7 @@ fn goal_stalled_on_args_or_nonempty_opaques(
             stalled_vars,
             sub_roots: ThinVec::new(),
             stalled_maybe_info: MaybeInfo::AMBIGUOUS,
-            opaques: GoalStalledOnOpaques::Yes {
-                num_opaques_in_storage: 0,
-                // This function should only be called when not in erased mode,
-                // otherwise this is wrong. The `compute_goal_fast_path` does this
-                // through `known_no_opaque_types_in_storage`
-                previously_succeeded_in_erased: SucceededInErased::No,
-            },
+            opaques: GoalStalledOnOpaques::YesInFastPath,
         },
     }
 }
