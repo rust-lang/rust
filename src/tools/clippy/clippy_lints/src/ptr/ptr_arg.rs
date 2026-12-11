@@ -15,7 +15,9 @@ use rustc_infer::infer::TyCtxtInferExt as _;
 use rustc_infer::traits::{Obligation, ObligationCause};
 use rustc_lint::LateContext;
 use rustc_middle::hir::nested_filter;
-use rustc_middle::ty::{self, Binder, ClauseKind, ExistentialPredicate, GenericArgs, PredicateKind, Ty};
+use rustc_middle::ty::{
+    self, Binder, ClauseKind, ExistentialPredicate, GenericArgs, PredicateKind, Ty, TypeVisitableExt as _,
+};
 use rustc_span::Span;
 use rustc_span::symbol::Symbol;
 use rustc_trait_selection::infer::InferCtxtExt as _;
@@ -458,6 +460,10 @@ fn matches_preds<'tcx>(
     ty: Ty<'tcx>,
     preds: &'tcx [ty::PolyExistentialPredicate<'tcx>],
 ) -> bool {
+    if ty.has_escaping_bound_vars() {
+        return false;
+    }
+
     let infcx = cx.tcx.infer_ctxt().build(cx.typing_mode());
     preds
         .iter()
