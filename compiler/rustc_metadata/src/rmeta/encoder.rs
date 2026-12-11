@@ -1132,10 +1132,23 @@ impl ReexportFilter {
         Self { opaque_macro_modules }
     }
 
-    /// Returns whether a re-export `child` in `module` should be encoded in crate metadata.
-    fn keep_reexport(&self, module: LocalDefId, child: &ModChild) -> bool {
+    /// Returns whether `pub use` re-exports inside `module` should be retained.
+    ///
+    /// In crates without opaque macros, `finalize_resolutions_in` already flattens
+    /// publicly re-exported items into their public ancestors, so `pub use` entries inside
+    /// unreachable private modules can be pruned. Crates with opaque macros keep
+    /// `Visibility::Public` re-exports conservatively because `EffectiveVisibilities::is_reachable`
+    /// is bounded by nominal visibility (e.g. `pub(crate) mod p { pub use ...; }` traversed by
+    /// an exported `pub macro` still has `is_reachable(p) == false`).
+    fn keep_public_reexports(&self, tcx: TyCtxt<'_>, module: LocalDefId) -> bool {
+        !self.opaque_macro_modules.is_empty() || tcx.effective_visibilities(()).is_reachable(module)
+    }
+
+    /// Returns whether a re-export `child` in `module` should be encoded in crate metadata,
+    /// given whether `pub use` re-exports in `module` are kept (`keep_public`).
+    fn keep_reexport(&self, module: LocalDefId, keep_public: bool, child: &ModChild) -> bool {
         match child.vis {
-            ty::Visibility::Public => true,
+            ty::Visibility::Public => keep_public,
             ty::Visibility::Restricted(vis_mod) => {
                 // Keep private macro re-exports at the crate root so `#[macro_use] extern crate`
                 // can continue reporting the `PRIVATE_MACRO_USE` future-incompat lint (#120192).
@@ -1148,7 +1161,12 @@ impl ReexportFilter {
     }
 
     /// Returns whether an `ambig_module_children` entry should be encoded for `module`.
-    fn keep_ambig_child(&self, module: LocalDefId, child: &AmbigModChild) -> bool {
+    fn keep_ambig_child(
+        &self,
+        module: LocalDefId,
+        keep_public: bool,
+        child: &AmbigModChild,
+    ) -> bool {
         // Mirror `module_children_non_reexports`: never prune if the primary binding is a
         // proper item rather than a re-export.
         if child.main.reexport_chain.is_empty() {
@@ -1156,12 +1174,12 @@ impl ReexportFilter {
         }
         // Keep if the primary binding can be resolved cross-crate (directly, via an opaque
         // macro, or via `PRIVATE_MACRO_USE`).
-        if self.keep_reexport(module, &child.main) {
+        if self.keep_reexport(module, keep_public, &child.main) {
             return true;
         }
         // Keep if the colliding binding can be resolved cross-crate (e.g. a private glob
-        // colliding with a `pub` glob in the same module).
-        self.keep_reexport(module, &child.second)
+        // colliding with a `pub` glob in the same reachable module).
+        self.keep_reexport(module, keep_public, &child.second)
     }
 }
 
@@ -1956,11 +1974,13 @@ impl<'tcx> EncodeContext<'tcx> {
                     .map(|child| child.res.def_id().expect_local()),
             );
 
+            let keep_public = reexport_filter.keep_public_reexports(tcx, local_def_id);
+
             self.table_writer().module_children_reexports(
                 local_def_id,
                 module_children.iter().filter(|child| {
                     !child.reexport_chain.is_empty()
-                        && reexport_filter.keep_reexport(local_def_id, child)
+                        && reexport_filter.keep_reexport(local_def_id, keep_public, child)
                 }),
             );
 
@@ -1971,9 +1991,9 @@ impl<'tcx> EncodeContext<'tcx> {
                 .map_or_default(|v| &v[..]);
             self.table_writer().ambig_module_children(
                 local_def_id,
-                ambig_module_children
-                    .iter()
-                    .filter(|child| reexport_filter.keep_ambig_child(local_def_id, child)),
+                ambig_module_children.iter().filter(|child| {
+                    reexport_filter.keep_ambig_child(local_def_id, keep_public, child)
+                }),
             );
         }
     }
