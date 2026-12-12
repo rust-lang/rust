@@ -431,6 +431,9 @@ where
             Wrap(kind) => {
                 base.transmute(self.layout_of(kind.wrap_type(*self.tcx, base.layout().ty))?, self)?
             }
+
+            // FIXME(scrabsha):
+            View(_) => unimplemented!(),
         })
     }
 
