@@ -2,9 +2,7 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::env;
 
-use gccjit::Context;
-#[cfg(feature = "master")]
-use gccjit::Version;
+use gccjit::{Context, Version};
 use rustc_codegen_ssa::target_features;
 use rustc_data_structures::smallvec::{SmallVec, smallvec};
 use rustc_session::config::NATIVE_CPU;
@@ -297,6 +295,10 @@ pub fn new_context<'gcc>(sess: &Session) -> Context<'gcc> {
     context.add_command_line_option("-fno-strict-aliasing");
     // NOTE: Rust relies on LLVM doing wrapping on overflow.
     context.add_command_line_option("-fwrapv");
+    // NOTE: match C/C++'s flag_complex_method, which GCC 16's LTO inliner requires to be equal.
+    if Version::get().major >= 16 {
+        context.add_command_line_option("-fcx-method=stdc");
+    }
     // NOTE: This is needed to hide a warning caused by the alignment fix on byval arguments.
     context.add_command_line_option("-Wno-psabi");
 
