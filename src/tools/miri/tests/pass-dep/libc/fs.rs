@@ -2190,12 +2190,12 @@ fn test_getfl() {
         flag_with_str!(libc::O_RDONLY | libc::O_NOFOLLOW),
     ];
     #[allow(unused_parens)]
-    let relevant_bits = if cfg!(all(not(miri), any(target_os = "linux", target_vendor = "apple"))) {
+    let relevant_bits = if cfg!(any(target_os = "linux", target_vendor = "apple")) {
         // On Linux and macOS, the flags returned by GETFL contain "junk" that std/the kernel adds:
-        // - On Linux x86_32, std uses `open64` which sets O_LARGEFILE so we always see that.
-        // - On Linux x86_64, we see an 0x8000. Apparently that's the kernel value for O_LARGEFILE,
-        //   even though glibc says O_LARGEFILE is 0 as it is enabled by default.
-        // - On macOS aarch64, we see an 0x10000. No idea what that is.
+        // - On Linux x86_32, Miri always uses largefile mode, so we see that flag.
+        // - On native Linux x86_64, we see an 0x8000. Apparently that's the kernel value for
+        //   O_LARGEFILE, even though glibc says O_LARGEFILE is 0 as it is enabled by default.
+        // - On native macOS aarch64, we see an 0x10000. No idea what that is.
         // So we do not check the full flag, just the bits that correspond to the named options used
         // above. For that purpose, compute a bitwise `|` of all flags in the list.
         test_flags
@@ -2238,6 +2238,16 @@ fn test_getfl() {
             flag & !non_preserved_flags,
         );
         errno_check(unsafe { libc::close(fd) });
+    }
+
+    // We can only test explicit O_LARGEFILE handling on 32bit Linux (because the constant is 0
+    // on 64bit Linux but a flag is added anyway).
+    #[cfg(all(target_arch = "x86", target_os = "linux"))]
+    {
+        let flag = libc::O_RDWR | libc::O_LARGEFILE;
+        let fd = errno_result(unsafe { libc::open(cpath.as_ptr(), flag) }).unwrap();
+        let got_flags = errno_result(unsafe { libc::fcntl(fd, libc::F_GETFL) }).unwrap();
+        assert_eq!(flag, got_flags);
     }
 }
 

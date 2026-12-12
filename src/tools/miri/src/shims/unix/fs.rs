@@ -174,6 +174,10 @@ impl UnixFileDescription for FileHandle {
         if self.append {
             mode |= ecx.eval_libc_i32("O_APPEND");
         }
+        if ecx.tcx.sess.target.os == Os::Linux {
+            // We always open files in largefile mode.
+            mode |= ecx.eval_libc_i32("O_LARGEFILE");
+        }
         interp_ok(Scalar::from_i32(mode))
     }
 }
@@ -685,6 +689,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         };
 
         if ecx.tcx.sess.target.os == Os::Linux {
+            // We always open files in LARGEFILE mode, so we ignore that flag.
             flags.take(ecx.eval_libc_i32("O_LARGEFILE"));
             // Note that O_TMPFILE overaps with O_DIRECTORY! So we have to check O_TMPFILE first.
             if flags.take(ecx.eval_libc_i32("O_TMPFILE")) {
