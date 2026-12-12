@@ -332,7 +332,7 @@ impl<'a> Parser<'a> {
         if let Some(item) = self.eat_metavar_seq_with_matcher(
             |mv_kind| matches!(mv_kind, MetaVarKind::Meta { .. }),
             |this| this.parse_attr_item(force_collect),
-        ) {
+        )? {
             return Ok(item);
         }
 
@@ -444,8 +444,8 @@ impl<'a> Parser<'a> {
                 let attr_item = self
                     .eat_metavar_seq(MetaVarKind::Meta { has_meta_form: true }, |this| {
                         this.parse_attr_item(ForceCollect::No)
-                    })
-                    .unwrap()
+                    })?
+                    .unwrap() // infallible since we just checked `self.token`
                     .node;
                 Ok(attr_item.meta(attr_item.span).unwrap())
             } else {

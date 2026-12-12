@@ -509,41 +509,23 @@ impl<'a, 'sess> MetaItemListParserContext<'a, 'sess> {
     }
 
     fn parse_meta_item(&mut self) -> PResult<'sess, MetaItemParser> {
-        if let Some(metavar) = self.parser.token.is_metavar_seq() {
-            match (metavar, self.allow_expr_metavar) {
-                (kind @ MetaVarKind::Expr { .. }, AllowExprMetavar::Yes) => {
-                    return self
+        if let Some(mv_kind) = self.parser.token.is_metavar_seq() {
+            match (mv_kind, self.allow_expr_metavar) {
+                (MetaVarKind::Meta { has_meta_form: true }, _)
+                | (MetaVarKind::Expr { .. }, AllowExprMetavar::Yes) => {
+                    return Ok(self
                         .parser
-                        .eat_metavar_seq(kind, |this| {
+                        .eat_metavar_seq(mv_kind, |this| {
                             MetaItemListParserContext {
                                 parser: this,
                                 should_emit: self.should_emit,
-                                allow_expr_metavar: AllowExprMetavar::Yes,
+                                allow_expr_metavar: self.allow_expr_metavar,
                             }
                             .parse_meta_item()
-                        })
-                        .ok_or_else(|| {
-                            self.parser.unexpected_any::<core::convert::Infallible>().unwrap_err()
-                        });
+                        })?
+                        .unwrap() /* infallible since we just checked `parser.token` */);
                 }
-                (MetaVarKind::Meta { has_meta_form }, _) => {
-                    return if has_meta_form {
-                        let attr_item = self
-                            .parser
-                            .eat_metavar_seq(MetaVarKind::Meta { has_meta_form: true }, |this| {
-                                MetaItemListParserContext {
-                                    parser: this,
-                                    should_emit: self.should_emit,
-                                    allow_expr_metavar: self.allow_expr_metavar,
-                                }
-                                .parse_meta_item()
-                            })
-                            .unwrap();
-                        Ok(attr_item)
-                    } else {
-                        self.parser.unexpected_any()
-                    };
-                }
+
                 _ => {}
             }
         }

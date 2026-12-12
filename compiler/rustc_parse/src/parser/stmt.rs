@@ -63,7 +63,7 @@ impl<'a> Parser<'a> {
 
         if let Some(mut stmt) = self.eat_metavar_seq(MetaVarKind::Stmt, |this| {
             this.parse_stmt_without_recovery(false, ForceCollect::Yes, false)
-        }) {
+        })? {
             stmt.visit_attrs(|stmt_attrs| {
                 attrs.prepend_to_nt_inner(stmt_attrs);
             });
@@ -723,7 +723,7 @@ impl<'a> Parser<'a> {
         blk_mode: BlockCheckMode,
         loop_header: Option<Span>,
     ) -> PResult<'a, (AttrVec, Box<Block>)> {
-        if let Some(block) = self.eat_metavar_seq(MetaVarKind::Block, |this| this.parse_block()) {
+        if let Some(block) = self.eat_metavar_seq(MetaVarKind::Block, |this| this.parse_block())? {
             return Ok((AttrVec::new(), block));
         }
 
@@ -989,7 +989,7 @@ impl<'a> Parser<'a> {
             // these parentheses. So we lift the `STMT_EXPR` restriction to ensure the statement
             // will reparse successfully.
             this.parse_stmt_without_recovery(false, ForceCollect::No, true)
-        }) {
+        })? {
             return Ok(stmt);
         }
 

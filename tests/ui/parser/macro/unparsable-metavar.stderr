@@ -1,0 +1,30 @@
+error: expected identifier, found reserved identifier `_`
+  --> $DIR/unparsable-metavar.rs:11:9
+   |
+LL | #[cfg(f(_))]
+   |         ^ expected identifier, found reserved identifier
+
+error[E0539]: malformed `cfg` attribute input
+  --> $DIR/unparsable-metavar.rs:11:3
+   |
+LL | #[cfg(f(_))]
+   |   ^^^^----^
+   |       |
+   |       valid arguments are `any`, `all`, `not` or `target`
+   |
+   = note: for more information, visit <https://doc.rust-lang.org/reference/conditional-compilation.html#the-cfg-attribute>
+help: must be of the form
+   |
+LL - #[cfg(f(_))]
+LL + #[cfg(predicate)]
+   |
+
+error: expected a literal (`1u8`, `1.0f32`, `"string"`, etc.) here, found expression
+  --> $DIR/unparsable-metavar.rs:17:14
+   |
+LL |     makro!(f(_));
+   |              ^ expressions are not allowed here
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0539`.

@@ -303,7 +303,7 @@ impl<'a> Parser<'a> {
         if let Some(ty) = self.eat_metavar_seq_with_matcher(
             |mv_kind| matches!(mv_kind, MetaVarKind::Ty { .. }),
             |this| this.parse_ty_no_question_mark_recover(),
-        ) {
+        )? {
             return Ok(ty);
         }
 

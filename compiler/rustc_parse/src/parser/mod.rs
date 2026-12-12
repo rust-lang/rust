@@ -172,8 +172,8 @@ macro_rules! maybe_recover_from_interpolated_ty_qpath {
         {
             // Reparse the type, then move to recovery.
             let ty = $self
-                .eat_metavar_seq(mv_kind, |this| this.parse_ty_no_question_mark_recover())
-                .expect("metavar seq ty");
+                .eat_metavar_seq(mv_kind, |this| this.parse_ty_no_question_mark_recover())?
+                .unwrap(); // infallible since we just checked `self.token`
 
             return $self.maybe_recover_from_bad_qpath_stage_2($self.prev_token.span, ty);
         }
@@ -644,7 +644,7 @@ impl<'a> Parser<'a> {
         &mut self,
         mv_kind: MetaVarKind,
         f: impl FnMut(&mut Parser<'a>) -> PResult<'a, T>,
-    ) -> Option<T> {
+    ) -> PResult<'a, Option<T>> {
         self.eat_metavar_seq_with_matcher(|mvk| mvk == mv_kind, f)
     }
 
@@ -655,7 +655,7 @@ impl<'a> Parser<'a> {
         &mut self,
         match_mv_kind: impl Fn(MetaVarKind) -> bool,
         mut f: impl FnMut(&mut Parser<'a>) -> PResult<'a, T>,
-    ) -> Option<T> {
+    ) -> PResult<'a, Option<T>> {
         if let token::OpenInvisible(InvisibleOrigin::MetaVar(mv_kind)) = self.token.kind
             && match_mv_kind(mv_kind)
         {
@@ -670,8 +670,7 @@ impl<'a> Parser<'a> {
                 Ok(res) => res,
                 Err(err) => {
                     // This can occur in unusual error cases, e.g. #139445 and #166849.
-                    err.emit();
-                    return None;
+                    return Err(err);
                 }
             };
 
@@ -679,17 +678,20 @@ impl<'a> Parser<'a> {
                 && match_mv_kind(mv_kind)
             {
                 self.bump();
-                Some(res)
+                Ok(Some(res))
             } else {
                 // This can occur when invalid syntax is passed to a decl macro. E.g. see #139248,
                 // where the reparse attempt of an invalid expr consumed the trailing invisible
                 // delimiter.
-                self.dcx()
-                    .span_delayed_bug(self.token.span, "no close delim with reparsing {mv_kind:?}");
-                None
+                let mut err = self.dcx().struct_span_err(
+                    self.token.span,
+                    format!("was expecting a close delim after reparsing {mv_kind:?}"),
+                );
+                err.downgrade_to_delayed_bug();
+                Err(err)
             }
         } else {
-            None
+            Ok(None)
         }
     }
 
@@ -1493,7 +1495,7 @@ impl<'a> Parser<'a> {
     // Public for rustfmt usage.
     pub fn parse_visibility(&mut self, fbt: FollowedByType) -> PResult<'a, Visibility> {
         if let Some(vis) = self
-            .eat_metavar_seq(MetaVarKind::Vis, |this| this.parse_visibility(FollowedByType::Yes))
+            .eat_metavar_seq(MetaVarKind::Vis, |this| this.parse_visibility(FollowedByType::Yes))?
         {
             return Ok(vis);
         }

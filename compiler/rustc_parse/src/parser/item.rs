@@ -165,8 +165,8 @@ impl<'a> Parser<'a> {
         allow_const_block_items: AllowConstBlockItems,
     ) -> PResult<'a, Option<Item>> {
         if let Some(item) = self.eat_metavar_seq(MetaVarKind::Item, |this| {
-            this.parse_item(ForceCollect::Yes, allow_const_block_items)
-        }) {
+            this.parse_item(ForceCollect::Yes, AllowConstBlockItems::Yes)
+        })? {
             let mut item = item.expect("an actual item");
             attrs.prepend_to_nt_inner(&mut item.attrs);
             return Ok(Some(*item));

@@ -1148,18 +1148,18 @@ impl<'a> Parser<'a> {
                 }
                 expr
             },
-        ) {
+        )? {
             return Ok(expr);
         } else if let Some(lit) =
-            self.eat_metavar_seq(MetaVarKind::Literal, |this| this.parse_literal_maybe_minus())
+            self.eat_metavar_seq(MetaVarKind::Literal, |this| this.parse_literal_maybe_minus())?
         {
             return Ok(lit);
         } else if let Some(block) =
-            self.eat_metavar_seq(MetaVarKind::Block, |this| this.parse_block())
+            self.eat_metavar_seq(MetaVarKind::Block, |this| this.parse_block())?
         {
             return Ok(self.mk_expr(span, ExprKind::Block(block, None)));
         } else if let Some(path) =
-            self.eat_metavar_seq(MetaVarKind::Path, |this| this.parse_path(PathStyle::Type))
+            self.eat_metavar_seq(MetaVarKind::Path, |this| this.parse_path(PathStyle::Type))?
         {
             return Ok(self.mk_expr(span, ExprKind::Path(None, path)));
         }
@@ -1776,8 +1776,8 @@ impl<'a> Parser<'a> {
     }
 
     /// Returns a string literal if the next token is a string literal.
-    /// In case of error returns `Some(lit)` if the next token is a literal with a wrong kind,
-    /// and returns `None` if the next token is not literal at all.
+    /// Otherwise, returns `Err(Some(lit))` if the next token is a literal with a wrong kind,
+    /// and returns `Err(None)` if the next token is not literal at all.
     pub fn parse_str_lit(&mut self) -> Result<ast::StrLit, Option<MetaItemLit>> {
         match self.parse_opt_meta_item_lit() {
             Some(lit) => match lit.kind {
@@ -1878,7 +1878,17 @@ impl<'a> Parser<'a> {
     /// Keep this in sync with `Token::can_begin_literal_maybe_minus` and
     /// `Lit::from_token` (excluding unary negation).
     pub fn eat_token_lit(&mut self) -> Option<token::Lit> {
-        let check_expr = |expr: Box<Expr>| {
+        let check_expr = |expr: PResult<'a, Box<Expr>>| {
+            let expr = match expr {
+                Ok(expr) => expr,
+                Err(err) => {
+                    return Some(token::Lit::new(
+                        token::LitKind::Err(err.emit_err()),
+                        sym::empty,
+                        None,
+                    ));
+                }
+            };
             if let ast::ExprKind::Lit(token_lit) = expr.kind {
                 Some(token_lit)
             } else if let ast::ExprKind::Unary(UnOp::Neg, inner) = &expr.kind
@@ -1903,15 +1913,15 @@ impl<'a> Parser<'a> {
             token::OpenInvisible(InvisibleOrigin::MetaVar(MetaVarKind::Literal)) => {
                 let lit = self
                     .eat_metavar_seq(MetaVarKind::Literal, |this| this.parse_literal_maybe_minus())
-                    .expect("metavar seq literal");
+                    .transpose()
+                    .unwrap(); // infallible since we just checked `self.token`
                 check_expr(lit)
             }
             token::OpenInvisible(InvisibleOrigin::MetaVar(
                 mv_kind @ MetaVarKind::Expr { can_begin_literal_maybe_minus: true, .. },
             )) => {
-                let expr = self
-                    .eat_metavar_seq(mv_kind, |this| this.parse_expr())
-                    .expect("metavar seq expr");
+                let expr =
+                    self.eat_metavar_seq(mv_kind, |this| this.parse_expr()).transpose().unwrap(); // infallible since we just checked `self.token`
                 check_expr(expr)
             }
             _ => None,
@@ -1966,10 +1976,10 @@ impl<'a> Parser<'a> {
                 // being less strict here than we should be.
                 this.parse_expr()
             },
-        ) {
+        )? {
             return Ok(expr);
         } else if let Some(lit) =
-            self.eat_metavar_seq(MetaVarKind::Literal, |this| this.parse_literal_maybe_minus())
+            self.eat_metavar_seq(MetaVarKind::Literal, |this| this.parse_literal_maybe_minus())?
         {
             return Ok(lit);
         }
@@ -3151,14 +3161,14 @@ impl<'a> Parser<'a> {
         })
     }
 
-    pub(crate) fn eat_metavar_guard(&mut self) -> Option<Box<Guard>> {
+    pub(crate) fn eat_metavar_guard(&mut self) -> PResult<'a, Option<Box<Guard>>> {
         self.eat_metavar_seq(MetaVarKind::Guard, |this| {
             this.expect_match_arm_guard(ForceCollect::Yes)
         })
     }
 
     fn parse_match_arm_guard(&mut self) -> PResult<'a, Option<Box<Guard>>> {
-        if let Some(guard) = self.eat_metavar_guard() {
+        if let Some(guard) = self.eat_metavar_guard()? {
             return Ok(Some(guard));
         }
 
@@ -3173,7 +3183,7 @@ impl<'a> Parser<'a> {
         &mut self,
         force_collect: ForceCollect,
     ) -> PResult<'a, Box<Guard>> {
-        if let Some(guard) = self.eat_metavar_guard() {
+        if let Some(guard) = self.eat_metavar_guard()? {
             return Ok(guard);
         }
 

@@ -1,7 +1,7 @@
 macro_rules! mac {
     ($e : expr) => {
         #[cfg($e)]
-        fn func();
+        fn func(); //~ ERROR: free function without a body
     };
 }
 
