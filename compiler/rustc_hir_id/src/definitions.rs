@@ -17,7 +17,6 @@ pub use rustc_span::def_id::DefPathHash;
 use rustc_span::def_id::{
     CRATE_DEF_INDEX, CrateNum, DefIndex, LOCAL_CRATE, LocalDefId, LocalDefIdMap, StableCrateId,
 };
-use rustc_span::hygiene::{HygieneRemapper, LocalExpnIdRemapper, SyntaxContextRemapper};
 use rustc_span::{SpanEncoder, Symbol, kw, sym};
 use tracing::{debug, instrument};
 
@@ -50,27 +49,13 @@ impl LocalDefIdMap<PerParentDisambiguatorState> {
 
 #[derive(Debug, Default)]
 pub struct DefPathToIndexMap {
-    /// Stores mapping from local hash to def indices which are allocated when the order
-    /// of their allocation is deterministic (see where `commit_end_of_determinism` is called,
-    /// at the moment of writing it is after prefetch of `hir_crate_items` in `run_required_analysis`).
-    pub before_parallel_alloc: DefPathHashMap,
-
-    /// Stores the same mapping as previous map but is used after the allocation order of def indices
-    /// is not deterministic, so when serializing metadata we have a ready to use sorted by stable local
-    /// hash (which does not change between compiler invocations) mapping. We use it for relatively small number
-    /// of definitions, so the majority of them would be stored in `DefPathHashMap`, which makes insertion
-    /// and serialization costs of `SortedMap` acceptable.
-    pub after_parallel_alloc: Option<FxHashMap<Hash64, LocalDefId>>,
+    pub map: DefPathHashMap,
 }
 
 impl DefPathToIndexMap {
     #[inline]
     pub fn get(&self, hash: Hash64) -> Option<DefIndex> {
-        self.before_parallel_alloc.get(&hash).or_else(|| {
-            self.after_parallel_alloc
-                .as_ref()
-                .and_then(|map| map.get(&hash).map(|id| id.local_def_index))
-        })
+        self.map.get(&hash).copied()
     }
 
     /// This insert function does not behave like regular `insert` of a `HashMap`,
@@ -79,16 +64,7 @@ impl DefPathToIndexMap {
     /// def index into `det_part` when we are in non-deterministic mode.
     #[inline]
     pub fn insert(&mut self, hash: Hash64, index: DefIndex) -> Option<DefIndex> {
-        match self.after_parallel_alloc.as_mut() {
-            None => self.before_parallel_alloc.insert(&hash, &index),
-            Some(map) => {
-                if let Some(existing) = self.before_parallel_alloc.get(&hash) {
-                    return Some(existing);
-                }
-
-                map.insert(hash, LocalDefId { local_def_index: index }).map(|id| id.local_def_index)
-            }
-        }
+        self.map.insert(hash, index)
     }
 }
 
@@ -98,9 +74,6 @@ pub struct Definitions {
     def_id_to_key: IndexVec<LocalDefId, DefKey>,
     // We do only store the local hash, as all the definitions are from the current crate.
     def_path_hashes: IndexVec<LocalDefId, Hash64>,
-    // The first non deterministic def index, may correspond to non-allocated
-    // def id, in this case `first_non_det_index.as_usize() == num_definitions`.
-    first_non_det_index: Option<DefIndex>,
     def_path_hash_to_index: DefPathToIndexMap,
 }
 
@@ -305,23 +278,6 @@ pub enum DefPathData {
 }
 
 impl Definitions {
-    /// This function indicates that the def id allocations
-    /// may be non-deterministic after it was called.
-    pub fn commit_end_of_determinism(&mut self) {
-        let prev = self.def_path_hash_to_index.after_parallel_alloc.replace(Default::default());
-        assert!(prev.is_none(), "this function should be called only once");
-
-        let def_index = DefIndex::from_usize(self.def_id_to_key.len());
-        self.first_non_det_index.replace(def_index);
-
-        SyntaxContextRemapper::with(|mut r| r.commit_end_of_determinism());
-        LocalExpnIdRemapper::with(|mut r| r.commit_end_of_determinism());
-    }
-
-    pub fn first_non_det_index(&self) -> DefIndex {
-        self.first_non_det_index.expect("must contain index")
-    }
-
     #[inline(always)]
     pub fn def_key(&self, id: LocalDefId) -> DefKey {
         self.def_id_to_key[id]
@@ -373,7 +329,6 @@ impl Definitions {
             def_path_hashes: Default::default(),
             def_id_to_key: Default::default(),
             def_path_hash_to_index: Default::default(),
-            first_non_det_index: Default::default(),
         };
 
         // Create the root definition.
