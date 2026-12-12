@@ -301,6 +301,24 @@ fn fmt_printer<'a, 'tcx>(infcx: &'a InferCtxt<'tcx>, ns: Namespace) -> FmtPrinte
     p
 }
 
+fn format_fully_qualified_def_path<'tcx>(
+    infcx: &InferCtxt<'tcx>,
+    def_id: DefId,
+    args: GenericArgs<'tcx>,
+    name_infer_vars: bool,
+) -> Option<String> {
+    let placeholder = Some(infcx.next_ty_var(DUMMY_SP));
+    let args = args.make_suggestable(infcx.tcx, true, placeholder)?;
+
+    let mut p = if name_infer_vars {
+        fmt_printer(infcx, Namespace::ValueNS)
+    } else {
+        FmtPrinter::new(infcx.tcx, Namespace::ValueNS)
+    };
+    p.print_def_path(def_id, args).unwrap();
+    Some(p.into_buffer())
+}
+
 fn ty_to_string<'tcx>(
     infcx: &InferCtxt<'tcx>,
     ty: Ty<'tcx>,
@@ -659,6 +677,11 @@ enum InferSourceKind<'tcx> {
         args: GenericArgs<'tcx>,
         def_id: DefId,
     },
+    FullyQualifiedPath {
+        replace_span: Span,
+        args: GenericArgs<'tcx>,
+        def_id: DefId,
+    },
     ClosureReturn {
         ty: Ty<'tcx>,
         data: &'tcx FnRetTy<'tcx>,
@@ -674,6 +697,9 @@ impl<'tcx> InferSource<'tcx> {
             | InferSourceKind::GenericArg { insert_span, .. } => insert_span.from_expansion(),
             InferSourceKind::FullyQualifiedMethodCall { receiver, .. } => {
                 receiver.span.from_expansion()
+            }
+            InferSourceKind::FullyQualifiedPath { replace_span, .. } => {
+                replace_span.from_expansion()
             }
             InferSourceKind::ClosureReturn { data, should_wrap_expr, .. } => {
                 data.span().from_expansion() || should_wrap_expr.is_some_and(Span::from_expansion)
@@ -710,9 +736,8 @@ impl<'tcx> InferSourceKind<'tcx> {
             }
             // FIXME: We should be able to add some additional info here.
             InferSourceKind::GenericArg { .. }
-            | InferSourceKind::FullyQualifiedMethodCall { .. } => {
-                ("other", String::new(), long_ty_path)
-            }
+            | InferSourceKind::FullyQualifiedMethodCall { .. }
+            | InferSourceKind::FullyQualifiedPath { .. } => ("other", String::new(), long_ty_path),
         }
     }
 
@@ -858,12 +883,7 @@ impl<'tcx> InferSourceKind<'tcx> {
                 }
             }
             InferSourceKind::FullyQualifiedMethodCall { receiver, successor, args, def_id } => {
-                let placeholder = Some(infcx.next_ty_var(DUMMY_SP));
-                let args = args.make_suggestable(tcx, true, placeholder)?;
-
-                let mut p = fmt_printer(infcx, Namespace::ValueNS);
-                p.print_def_path(def_id, args).unwrap();
-                let def_path = p.into_buffer();
+                let def_path = format_fully_qualified_def_path(infcx, def_id, args, true)?;
 
                 // We only care about whether we have to add `&` or `&mut ` for now.
                 // This is the case if the last adjustment is a borrow and the
@@ -886,6 +906,10 @@ impl<'tcx> InferSourceKind<'tcx> {
                     adjustment,
                     successor,
                 )
+            }
+            InferSourceKind::FullyQualifiedPath { replace_span, args, def_id } => {
+                let def_path = format_fully_qualified_def_path(infcx, def_id, args, false)?;
+                SourceKindSubdiag::new_fully_qualified_path(replace_span, def_path)
             }
             InferSourceKind::ClosureReturn { ty, data, should_wrap_expr } => {
                 let placeholder = Some(infcx.next_ty_var(DUMMY_SP));
@@ -1002,7 +1026,8 @@ impl<'a, 'tcx> FindInferSourceVisitor<'a, 'tcx> {
                 };
                 variant_cost + generic_args.iter().map(|arg| ctx.arg_cost(arg)).sum::<usize>()
             }
-            InferSourceKind::FullyQualifiedMethodCall { args, .. } => {
+            InferSourceKind::FullyQualifiedMethodCall { args, .. }
+            | InferSourceKind::FullyQualifiedPath { args, .. } => {
                 20 + args.iter().map(|arg| ctx.arg_cost(arg)).sum::<usize>()
             }
             InferSourceKind::ClosureReturn { ty, should_wrap_expr, .. } => {
@@ -1530,6 +1555,29 @@ impl<'a, 'tcx> Visitor<'tcx> for FindInferSourceVisitor<'a, 'tcx> {
                     receiver,
                     successor,
                     args,
+                    def_id,
+                },
+            })
+        } else if let ExprKind::Path(hir::QPath::Resolved(None, path)) = expr.kind
+            && let Res::Def(DefKind::AssocFn, def_id) = path.res
+            && let [rest @ .., last_segment] = path.segments
+            && !matches!(rest, [.., hir::PathSegment { res: Res::Def(DefKind::Trait, _), .. }])
+            && !last_segment.ident.span.from_expansion()
+            && last_segment.ident.span.ctxt() == path.span.ctxt()
+            && tcx.trait_of_assoc(def_id).is_some()
+            && let Some(args) = self.node_args_opt(expr.hir_id)
+            && let parent_count = tcx.generics_of(def_id).parent_count
+            && args.len() >= parent_count
+            && let parent_args = &args.as_slice()[..parent_count]
+            && parent_args.iter().any(|&arg| self.generic_arg_contains_target(arg))
+            && !has_impl_trait(def_id)
+            && tcx.hir_opt_delegation_sig_id(expr.hir_id.owner.def_id).is_none()
+        {
+            self.update_infer_source(InferSource {
+                span: path.span,
+                kind: InferSourceKind::FullyQualifiedPath {
+                    replace_span: path.span.shrink_to_lo().to(last_segment.ident.span),
+                    args: tcx.mk_args(parent_args),
                     def_id,
                 },
             })
