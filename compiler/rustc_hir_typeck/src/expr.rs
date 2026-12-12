@@ -408,6 +408,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 self.check_expr_unsafe_binder_cast(expr.span, kind, inner_expr, ty, expected)
             }
             ExprKind::RawHandle(inner_expr) => self.check_expr_raw_handle(expr, inner_expr),
+            ExprKind::Rescope(_, _, oprnd) => self.check_expr_with_expectation(oprnd, expected),
             ExprKind::Err(guar) => Ty::new_error(tcx, guar),
         }
     }
