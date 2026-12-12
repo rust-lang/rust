@@ -1,0 +1,1130 @@
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:105:1
+   |
+LL | extern "C" fn p1_a(_: *const i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:105:1
+   |
+LL | extern "C" fn p1_a(_: *const i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:109:1
+   |
+LL | extern "C" fn p1_b(_: *mut i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:109:1
+   |
+LL | extern "C" fn p1_b(_: *mut i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:113:1
+   |
+LL | extern "C" fn p1_c(_: &i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:113:1
+   |
+LL | extern "C" fn p1_c(_: &i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:117:1
+   |
+LL | extern "C" fn p1_d(_: &mut i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:117:1
+   |
+LL | extern "C" fn p1_d(_: &mut i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:121:1
+   |
+LL | extern "C" fn p1_e(_: Box<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:121:1
+   |
+LL | extern "C" fn p1_e(_: Box<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:125:1
+   |
+LL | extern "C" fn p1_f(_: NonNull<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:125:1
+   |
+LL | extern "C" fn p1_f(_: NonNull<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:129:1
+   |
+LL | extern "C" fn p1_g(_: *const SomeStruct) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:129:1
+   |
+LL | extern "C" fn p1_g(_: *const SomeStruct) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:135:1
+   |
+LL | extern "C" fn p2_a(_: *const [i32]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:135:1
+   |
+LL | extern "C" fn p2_a(_: *const [i32]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:139:1
+   |
+LL | extern "C" fn p2_b(_: &[u8]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:139:1
+   |
+LL | extern "C" fn p2_b(_: &[u8]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:143:1
+   |
+LL | extern "C" fn p2_c(_: *const str) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:143:1
+   |
+LL | extern "C" fn p2_c(_: *const str) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:147:1
+   |
+LL | extern "C" fn p2_d(_: Box<[u16]>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:147:1
+   |
+LL | extern "C" fn p2_d(_: Box<[u16]>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:155:1
+   |
+LL | extern "C" fn i1_a(_: usize) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:155:1
+   |
+LL | extern "C" fn i1_a(_: usize) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:159:1
+   |
+LL | extern "C" fn i1_b(_: u64) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:159:1
+   |
+LL | extern "C" fn i1_b(_: u64) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:163:1
+   |
+LL | extern "C" fn i1_c(_: isize) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:163:1
+   |
+LL | extern "C" fn i1_c(_: isize) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:167:1
+   |
+LL | extern "C" fn i1_d(_: i64) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:167:1
+   |
+LL | extern "C" fn i1_d(_: i64) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:171:1
+   |
+LL | extern "C" fn i1_e(_: char) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:171:1
+   |
+LL | extern "C" fn i1_e(_: char) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:175:1
+   |
+LL | extern "C" fn i1_f(_: u32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:175:1
+   |
+LL | extern "C" fn i1_f(_: u32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvvE"
+  --> $DIR/discriminator-abi-compat.rs:181:1
+   |
+LL | extern "C" fn z1_a(_: ()) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 61000 (0xee48)
+  --> $DIR/discriminator-abi-compat.rs:181:1
+   |
+LL | extern "C" fn z1_a(_: ()) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvvE"
+  --> $DIR/discriminator-abi-compat.rs:185:1
+   |
+LL | extern "C" fn z1_b(_: Unit) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 61000 (0xee48)
+  --> $DIR/discriminator-abi-compat.rs:185:1
+   |
+LL | extern "C" fn z1_b(_: Unit) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvvE"
+  --> $DIR/discriminator-abi-compat.rs:189:1
+   |
+LL | extern "C" fn z1_c(_: PhantomData<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 61000 (0xee48)
+  --> $DIR/discriminator-abi-compat.rs:189:1
+   |
+LL | extern "C" fn z1_c(_: PhantomData<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvvE"
+  --> $DIR/discriminator-abi-compat.rs:193:1
+   |
+LL | extern "C" fn z1_d(_: [u8; 0]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 61000 (0xee48)
+  --> $DIR/discriminator-abi-compat.rs:193:1
+   |
+LL | extern "C" fn z1_d(_: [u8; 0]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvvE"
+  --> $DIR/discriminator-abi-compat.rs:197:1
+   |
+LL | extern "C" fn z1_e(_: OneVariant) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 61000 (0xee48)
+  --> $DIR/discriminator-abi-compat.rs:197:1
+   |
+LL | extern "C" fn z1_e(_: OneVariant) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvvE"
+  --> $DIR/discriminator-abi-compat.rs:201:1
+   |
+LL | extern "C" fn z1_f(_: ((), PhantomData<u8>)) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 61000 (0xee48)
+  --> $DIR/discriminator-abi-compat.rs:201:1
+   |
+LL | extern "C" fn z1_f(_: ((), PhantomData<u8>)) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvvE"
+  --> $DIR/discriminator-abi-compat.rs:205:1
+   |
+LL | extern "C" fn z1_g(_: [(); 3]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 61000 (0xee48)
+  --> $DIR/discriminator-abi-compat.rs:205:1
+   |
+LL | extern "C" fn z1_g(_: [(); 3]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvvE"
+  --> $DIR/discriminator-abi-compat.rs:209:1
+   |
+LL | extern "C" fn z1_h(_: TrivialWrapper) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 61000 (0xee48)
+  --> $DIR/discriminator-abi-compat.rs:209:1
+   |
+LL | extern "C" fn z1_h(_: TrivialWrapper) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvvE"
+  --> $DIR/discriminator-abi-compat.rs:213:1
+   |
+LL | extern "C" fn z1_i(_: !) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 61000 (0xee48)
+  --> $DIR/discriminator-abi-compat.rs:213:1
+   |
+LL | extern "C" fn z1_i(_: !) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:220:1
+   |
+LL | extern "C" fn w1_a(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:220:1
+   |
+LL | extern "C" fn w1_a(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:224:1
+   |
+LL | extern "C" fn w1_b(_: Wrapper) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:224:1
+   |
+LL | extern "C" fn w1_b(_: Wrapper) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:228:1
+   |
+LL | extern "C" fn w1_c(_: WrapperWithZst) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:228:1
+   |
+LL | extern "C" fn w1_c(_: WrapperWithZst) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:232:1
+   |
+LL | extern "C" fn w1_d(_: NonZero<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:232:1
+   |
+LL | extern "C" fn w1_d(_: NonZero<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:239:1
+   |
+LL | extern "C" fn o1_a(_: Option<&i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:239:1
+   |
+LL | extern "C" fn o1_a(_: Option<&i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:243:1
+   |
+LL | extern "C" fn o1_b(_: Option<NonNull<i32>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:243:1
+   |
+LL | extern "C" fn o1_b(_: Option<NonNull<i32>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:247:1
+   |
+LL | extern "C" fn o1_c(_: MyOption<NonNull<i32>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:247:1
+   |
+LL | extern "C" fn o1_c(_: MyOption<NonNull<i32>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:251:1
+   |
+LL | extern "C" fn o1_d(_: Option<Box<i32>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:251:1
+   |
+LL | extern "C" fn o1_d(_: Option<Box<i32>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:255:1
+   |
+LL | extern "C" fn o1_e(_: Option<fn()>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:255:1
+   |
+LL | extern "C" fn o1_e(_: Option<fn()>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:261:1
+   |
+LL | extern "C" fn o2_a(_: NonZero<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:261:1
+   |
+LL | extern "C" fn o2_a(_: NonZero<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:265:1
+   |
+LL | extern "C" fn o2_b(_: Option<NonZero<i32>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:265:1
+   |
+LL | extern "C" fn o2_b(_: Option<NonZero<i32>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:272:1
+   |
+LL | extern "C" fn o3_a(_: Result<&i32, Infallible>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:272:1
+   |
+LL | extern "C" fn o3_a(_: Result<&i32, Infallible>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:276:1
+   |
+LL | extern "C" fn o3_b(_: Result<NonNull<i32>, !>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:276:1
+   |
+LL | extern "C" fn o3_b(_: Result<NonNull<i32>, !>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:280:1
+   |
+LL | extern "C" fn o3_c(_: Result<NonZero<i32>, Infallible>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:280:1
+   |
+LL | extern "C" fn o3_c(_: Result<NonZero<i32>, Infallible>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FPE"
+  --> $DIR/discriminator-abi-compat.rs:284:1
+   |
+LL | extern "C" fn o3_d() -> Result<&'static i32, Infallible> { loop {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 34128 (0x8550)
+  --> $DIR/discriminator-abi-compat.rs:284:1
+   |
+LL | extern "C" fn o3_d() -> Result<&'static i32, Infallible> { loop {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:290:1
+   |
+LL | extern "C" fn o3_e(_: Result<(), NonNull<i32>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:290:1
+   |
+LL | extern "C" fn o3_e(_: Result<(), NonNull<i32>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:294:1
+   |
+LL | extern "C" fn o3_f(_: Result<NonZero<i32>, ()>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:294:1
+   |
+LL | extern "C" fn o3_f(_: Result<NonZero<i32>, ()>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:302:1
+   |
+LL | extern "C" fn f1_a(_: fn()) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:302:1
+   |
+LL | extern "C" fn f1_a(_: fn()) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:306:1
+   |
+LL | extern "C" fn f1_b(_: fn(i32) -> i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:306:1
+   |
+LL | extern "C" fn f1_b(_: fn(i32) -> i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:310:1
+   |
+LL | extern "C" fn f1_c(_: extern "C" fn()) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:310:1
+   |
+LL | extern "C" fn f1_c(_: extern "C" fn()) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:314:1
+   |
+LL | extern "C" fn f1_d(_: extern "C-unwind" fn(i32)) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:314:1
+   |
+LL | extern "C" fn f1_d(_: extern "C-unwind" fn(i32)) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvE"
+  --> $DIR/discriminator-abi-compat.rs:320:1
+   |
+LL | extern "C" fn r1_a() {}
+   | ^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 18983 (0x4a27)
+  --> $DIR/discriminator-abi-compat.rs:320:1
+   |
+LL | extern "C" fn r1_a() {}
+   | ^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvE"
+  --> $DIR/discriminator-abi-compat.rs:324:1
+   |
+LL | extern "C" fn r1_b() -> () {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 18983 (0x4a27)
+  --> $DIR/discriminator-abi-compat.rs:324:1
+   |
+LL | extern "C" fn r1_b() -> () {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvE"
+  --> $DIR/discriminator-abi-compat.rs:328:1
+   |
+LL | extern "C" fn r1_c() -> ! { loop {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 18983 (0x4a27)
+  --> $DIR/discriminator-abi-compat.rs:328:1
+   |
+LL | extern "C" fn r1_c() -> ! { loop {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvE"
+  --> $DIR/discriminator-abi-compat.rs:332:1
+   |
+LL | extern "C" fn r1_d() -> Unit { Unit }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 18983 (0x4a27)
+  --> $DIR/discriminator-abi-compat.rs:332:1
+   |
+LL | extern "C" fn r1_d() -> Unit { Unit }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvE"
+  --> $DIR/discriminator-abi-compat.rs:336:1
+   |
+LL | extern "C" fn r1_e() -> PhantomData<u8> { PhantomData }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 18983 (0x4a27)
+  --> $DIR/discriminator-abi-compat.rs:336:1
+   |
+LL | extern "C" fn r1_e() -> PhantomData<u8> { PhantomData }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FPE"
+  --> $DIR/discriminator-abi-compat.rs:342:1
+   |
+LL | extern "C" fn r2_a() -> *const i32 { std::ptr::null() }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 34128 (0x8550)
+  --> $DIR/discriminator-abi-compat.rs:342:1
+   |
+LL | extern "C" fn r2_a() -> *const i32 { std::ptr::null() }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FPE"
+  --> $DIR/discriminator-abi-compat.rs:346:1
+   |
+LL | extern "C" fn r2_b() -> Option<&'static i32> { None }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 34128 (0x8550)
+  --> $DIR/discriminator-abi-compat.rs:346:1
+   |
+LL | extern "C" fn r2_b() -> Option<&'static i32> { None }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FPE"
+  --> $DIR/discriminator-abi-compat.rs:350:1
+   |
+LL | extern "C" fn r2_c() -> Option<NonNull<i32>> { None }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 34128 (0x8550)
+  --> $DIR/discriminator-abi-compat.rs:350:1
+   |
+LL | extern "C" fn r2_c() -> Option<NonNull<i32>> { None }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FPE"
+  --> $DIR/discriminator-abi-compat.rs:354:1
+   |
+LL | extern "C" fn r2_d() -> Option<Box<i32>> { None }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 34128 (0x8550)
+  --> $DIR/discriminator-abi-compat.rs:354:1
+   |
+LL | extern "C" fn r2_d() -> Option<Box<i32>> { None }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FiE"
+  --> $DIR/discriminator-abi-compat.rs:360:1
+   |
+LL | extern "C" fn r3_a() -> u32 { 0 }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 42271 (0xa51f)
+  --> $DIR/discriminator-abi-compat.rs:360:1
+   |
+LL | extern "C" fn r3_a() -> u32 { 0 }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FiE"
+  --> $DIR/discriminator-abi-compat.rs:364:1
+   |
+LL | extern "C" fn r3_b() -> char { 'a' }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 42271 (0xa51f)
+  --> $DIR/discriminator-abi-compat.rs:364:1
+   |
+LL | extern "C" fn r3_b() -> char { 'a' }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FiE"
+  --> $DIR/discriminator-abi-compat.rs:368:1
+   |
+LL | extern "C" fn r3_c() -> NonZero<u32> { NonZero::new(1).unwrap() }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 42271 (0xa51f)
+  --> $DIR/discriminator-abi-compat.rs:368:1
+   |
+LL | extern "C" fn r3_c() -> NonZero<u32> { NonZero::new(1).unwrap() }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:374:1
+   |
+LL | extern "C" fn a1_a(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:374:1
+   |
+LL | extern "C" fn a1_a(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:378:1
+   |
+LL | extern "C-unwind" fn a1_b(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:378:1
+   |
+LL | extern "C-unwind" fn a1_b(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:382:1
+   |
+LL | extern "system" fn a1_c(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:382:1
+   |
+LL | extern "system" fn a1_c(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:386:1
+   |
+LL | extern "system-unwind" fn a1_d(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:386:1
+   |
+LL | extern "system-unwind" fn a1_d(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:392:1
+   |
+LL | extern "C" fn s1_a(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:392:1
+   |
+LL | extern "C" fn s1_a(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:396:1
+   |
+LL | unsafe extern "C" fn s1_b(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:396:1
+   |
+LL | unsafe extern "C" fn s1_b(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:404:1
+   |
+LL | extern "C" fn c1_a(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:404:1
+   |
+LL | extern "C" fn c1_a(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:408:1
+   |
+LL | extern "C" fn c1_b(_: bool) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:408:1
+   |
+LL | extern "C" fn c1_b(_: bool) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:412:1
+   |
+LL | extern "C" fn c1_c(_: u8) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:412:1
+   |
+LL | extern "C" fn c1_c(_: u8) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:416:1
+   |
+LL | extern "C" fn c1_d(_: i16) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:416:1
+   |
+LL | extern "C" fn c1_d(_: i16) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:420:1
+   |
+LL | extern "C" fn c1_e(_: NonZero<i16>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:420:1
+   |
+LL | extern "C" fn c1_e(_: NonZero<i16>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:426:1
+   |
+LL | extern "C" fn c2_a(_: *const i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:426:1
+   |
+LL | extern "C" fn c2_a(_: *const i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:430:1
+   |
+LL | extern "C" fn c2_b(_: *const [i32]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:430:1
+   |
+LL | extern "C" fn c2_b(_: *const [i32]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvAiE"
+  --> $DIR/discriminator-abi-compat.rs:436:1
+   |
+LL | extern "C" fn c3_a(_: [i32; 4]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 35183 (0x896f)
+  --> $DIR/discriminator-abi-compat.rs:436:1
+   |
+LL | extern "C" fn c3_a(_: [i32; 4]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvAiE"
+  --> $DIR/discriminator-abi-compat.rs:440:1
+   |
+LL | extern "C" fn c3_b(_: [i32; 8]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 35183 (0x896f)
+  --> $DIR/discriminator-abi-compat.rs:440:1
+   |
+LL | extern "C" fn c3_b(_: [i32; 8]) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "Fv1SE"
+  --> $DIR/discriminator-abi-compat.rs:446:1
+   |
+LL | extern "C" fn c4_a(_: m1::S) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 61901 (0xf1cd)
+  --> $DIR/discriminator-abi-compat.rs:446:1
+   |
+LL | extern "C" fn c4_a(_: m1::S) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "Fv1SE"
+  --> $DIR/discriminator-abi-compat.rs:450:1
+   |
+LL | extern "C" fn c4_b(_: m2::S) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 61901 (0xf1cd)
+  --> $DIR/discriminator-abi-compat.rs:450:1
+   |
+LL | extern "C" fn c4_b(_: m2::S) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:457:1
+   |
+LL | extern "C" fn c5_a(_: Result<i32, Infallible>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:457:1
+   |
+LL | extern "C" fn c5_a(_: Result<i32, Infallible>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:461:1
+   |
+LL | extern "C" fn c5_b(_: Option<bool>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:461:1
+   |
+LL | extern "C" fn c5_b(_: Option<bool>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvE"
+  --> $DIR/discriminator-abi-compat.rs:469:1
+   |
+LL | extern "C" fn d1_a() {}
+   | ^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 18983 (0x4a27)
+  --> $DIR/discriminator-abi-compat.rs:469:1
+   |
+LL | extern "C" fn d1_a() {}
+   | ^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FviE"
+  --> $DIR/discriminator-abi-compat.rs:473:1
+   |
+LL | extern "C" fn d1_b(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 2712 (0xa98)
+  --> $DIR/discriminator-abi-compat.rs:473:1
+   |
+LL | extern "C" fn d1_b(_: i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FiE"
+  --> $DIR/discriminator-abi-compat.rs:477:1
+   |
+LL | extern "C" fn d1_c() -> i32 { 0 }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 42271 (0xa51f)
+  --> $DIR/discriminator-abi-compat.rs:477:1
+   |
+LL | extern "C" fn d1_c() -> i32 { 0 }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:481:1
+   |
+LL | extern "C" fn d1_d(_: *const i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:481:1
+   |
+LL | extern "C" fn d1_d(_: *const i32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvfE"
+  --> $DIR/discriminator-abi-compat.rs:485:1
+   |
+LL | extern "C" fn d1_e(_: f32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 21613 (0x546d)
+  --> $DIR/discriminator-abi-compat.rs:485:1
+   |
+LL | extern "C" fn d1_e(_: f32) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvdE"
+  --> $DIR/discriminator-abi-compat.rs:489:1
+   |
+LL | extern "C" fn d1_f(_: f64) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 7718 (0x1e26)
+  --> $DIR/discriminator-abi-compat.rs:489:1
+   |
+LL | extern "C" fn d1_f(_: f64) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "Fv3BoxE"
+  --> $DIR/discriminator-abi-compat.rs:503:1
+   |
+LL | extern "C" fn n1_a(_: Box<i32, MyAlloc>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 3916 (0xf4c)
+  --> $DIR/discriminator-abi-compat.rs:503:1
+   |
+LL | extern "C" fn n1_a(_: Box<i32, MyAlloc>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "Fv13AlignedMarkerE"
+  --> $DIR/discriminator-abi-compat.rs:507:1
+   |
+LL | extern "C" fn n1_b(_: AlignedMarker) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 49590 (0xc1b6)
+  --> $DIR/discriminator-abi-compat.rs:507:1
+   |
+LL | extern "C" fn n1_b(_: AlignedMarker) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "Fv14NotTransparentE"
+  --> $DIR/discriminator-abi-compat.rs:511:1
+   |
+LL | extern "C" fn n1_c(_: NotTransparent) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 37756 (0x937c)
+  --> $DIR/discriminator-abi-compat.rs:511:1
+   |
+LL | extern "C" fn n1_c(_: NotTransparent) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "Fv6OptionE"
+  --> $DIR/discriminator-abi-compat.rs:515:1
+   |
+LL | extern "C" fn n1_d(_: Option<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 20395 (0x4fab)
+  --> $DIR/discriminator-abi-compat.rs:515:1
+   |
+LL | extern "C" fn n1_d(_: Option<i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "Fv6OptionE"
+  --> $DIR/discriminator-abi-compat.rs:519:1
+   |
+LL | extern "C" fn n1_e(_: Option<*mut i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 20395 (0x4fab)
+  --> $DIR/discriminator-abi-compat.rs:519:1
+   |
+LL | extern "C" fn n1_e(_: Option<*mut i32>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "Fv14WithExtraFieldE"
+  --> $DIR/discriminator-abi-compat.rs:523:1
+   |
+LL | extern "C" fn n1_f(_: WithExtraField) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 34575 (0x870f)
+  --> $DIR/discriminator-abi-compat.rs:523:1
+   |
+LL | extern "C" fn n1_f(_: WithExtraField) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "Fv13ThreeVariantsE"
+  --> $DIR/discriminator-abi-compat.rs:527:1
+   |
+LL | extern "C" fn n1_g(_: ThreeVariants) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 9871 (0x268f)
+  --> $DIR/discriminator-abi-compat.rs:527:1
+   |
+LL | extern "C" fn n1_g(_: ThreeVariants) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "Fv19AbsentWithTwoFieldsE"
+  --> $DIR/discriminator-abi-compat.rs:531:1
+   |
+LL | extern "C" fn n1_h(_: AbsentWithTwoFields) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 37089 (0x90e1)
+  --> $DIR/discriminator-abi-compat.rs:531:1
+   |
+LL | extern "C" fn n1_h(_: AbsentWithTwoFields) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "FvPE"
+  --> $DIR/discriminator-abi-compat.rs:537:1
+   |
+LL | extern "C" fn q1_a(_: Option<extern "C" fn()>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 10942 (0x2abe)
+  --> $DIR/discriminator-abi-compat.rs:537:1
+   |
+LL | extern "C" fn q1_a(_: Option<extern "C" fn()>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator encoding: "Fv6OptionE"
+  --> $DIR/discriminator-abi-compat.rs:541:1
+   |
+LL | extern "C" fn q1_b(_: Option<Option<extern "C" fn()>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: ptrauth discriminator hash: 20395 (0x4fab)
+  --> $DIR/discriminator-abi-compat.rs:541:1
+   |
+LL | extern "C" fn q1_b(_: Option<Option<extern "C" fn()>>) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 188 previous errors
+
