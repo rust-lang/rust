@@ -89,6 +89,11 @@ error[E0015]: cannot call non-const method `<b::Foo as std::ops::Neg>::neg` in c
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
    |
+note: impl defined here, but it is not `const`
+  --> $DIR/const-method-nightly.rs:33:5
+   |
+LL |     impl Neg for Foo {
+   |     ^^^^^^^^^^^^^^^^
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
 
 error[E0015]: cannot call non-const operator in constants
@@ -110,6 +115,11 @@ error[E0015]: cannot call non-const method `<c::Foo as c::Neg>::neg` in constant
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
    |
+note: impl defined here, but it is not `const`
+  --> $DIR/const-method-nightly.rs:56:5
+   |
+LL |     impl Neg for Foo {
+   |     ^^^^^^^^^^^^^^^^
 note: method `neg` is not const because trait `Neg` is not const
   --> $DIR/const-method-nightly.rs:49:5
    |
@@ -131,6 +141,11 @@ error[E0015]: cannot call non-const method `<d::Foo as d::Neg>::neg` in constant
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
    |
+note: impl defined here, but it is not `const`
+  --> $DIR/const-method-nightly.rs:76:5
+   |
+LL |     impl Neg for Foo {
+   |     ^^^^^^^^^^^^^^^^
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
 
 error[E0015]: cannot call non-const method `<e::Foo as e::Neg>::neg` in constants

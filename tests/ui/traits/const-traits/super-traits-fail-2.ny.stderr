@@ -71,6 +71,10 @@ LL | #[cfg(any(ny, nn))] trait Foo { fn a(&self); }
    |                     |
    |                     this trait is not const
    = note: calls in constant functions are limited to constant functions, tuple structs and tuple variants
+help: consider further restricting type parameter `T` with trait `Foo`
+   |
+LL | const fn foo<T: Bar + [const] Foo>(x: &T) {
+   |                     +++++++++++++
 help: consider making trait `Foo` const
    |
 LL | #[cfg(any(ny, nn))] const trait Foo { fn a(&self); }

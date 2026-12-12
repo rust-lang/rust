@@ -157,10 +157,8 @@ impl<'tcx> NonConstOp<'tcx> for FnCallNonConst<'tcx> {
             self.span,
             self.call_source,
             "non",
-            |err, self_ty, trait_id| {
+            |err, self_ty, trait_ref| {
                 // FIXME(const_trait_impl): Do we need any of this on the non-const codepath?
-
-                let trait_ref = TraitRef::from_assoc(tcx, trait_id, self.args);
 
                 match self_ty.kind() {
                     Param(param_ty) => {
@@ -222,7 +220,7 @@ fn build_error_for_const_call<'tcx>(
     span: Span,
     call_source: CallSource,
     non_or_conditionally: &'static str,
-    note_trait_if_possible: impl FnOnce(&mut Diag<'tcx>, Ty<'tcx>, DefId),
+    note_trait_if_possible: impl FnOnce(&mut Diag<'tcx>, Ty<'tcx>, TraitRef<'tcx>),
 ) -> Diag<'tcx> {
     let tcx = ccx.tcx;
 
@@ -289,7 +287,8 @@ fn build_error_for_const_call<'tcx>(
                 non_or_conditionally,
             });
 
-            note_trait_if_possible(&mut err, self_ty, fn_trait_id);
+            let trait_ref = TraitRef::from_assoc(tcx, fn_trait_id, args);
+            note_trait_if_possible(&mut err, self_ty, trait_ref);
             err
         }
         CallKind::Operator { trait_id, self_ty, .. } => {
@@ -343,7 +342,8 @@ fn build_error_for_const_call<'tcx>(
                 })
             };
 
-            note_trait_if_possible(&mut err, self_ty, trait_id);
+            let trait_ref = TraitRef::from_assoc(tcx, trait_id, args);
+            note_trait_if_possible(&mut err, self_ty, trait_ref);
             err
         }
         CallKind::DerefCoercion { deref_target_span, deref_target_ty, self_ty } => {
@@ -365,7 +365,9 @@ fn build_error_for_const_call<'tcx>(
                 non_or_conditionally,
             });
 
-            note_trait_if_possible(&mut err, self_ty, tcx.require_lang_item(LangItem::Deref, span));
+            let trait_ref =
+                TraitRef::from_assoc(tcx, tcx.require_lang_item(LangItem::Deref, span), args);
+            note_trait_if_possible(&mut err, self_ty, trait_ref);
             err
         }
         _ if tcx.opt_parent(callee) == tcx.get_diagnostic_item(sym::FmtArgumentsNew) => {
@@ -385,44 +387,49 @@ fn build_error_for_const_call<'tcx>(
                 non_or_conditionally,
             });
             if let Some(item) = ccx.tcx.opt_associated_item(callee) {
-                if let AssocContainer::Trait = item.container
-                    && let parent = item.container_id(ccx.tcx)
-                    && !ccx.tcx.is_const_trait(parent)
-                {
-                    let assoc_span = ccx.tcx.def_span(callee);
-                    let assoc_name = ccx.tcx.item_name(callee);
-                    let mut span: MultiSpan = ccx.tcx.def_span(parent).into();
-                    span.push_span_label(assoc_span, format!("this {def_descr} is not const"));
-                    let trait_descr = ccx.tcx.def_descr(parent);
-                    let trait_span = ccx.tcx.def_span(parent);
-                    let trait_name = ccx.tcx.item_name(parent);
-                    span.push_span_label(trait_span, format!("this {trait_descr} is not const"));
-                    err.span_note(
-                        span,
-                        format!(
-                            "{def_descr} `{assoc_name}` is not const because {trait_descr} \
-                            `{trait_name}` is not const",
-                        ),
-                    );
-                    if let Some(parent) = parent.as_local()
-                        && ccx.tcx.sess.is_nightly_build()
-                    {
-                        if !ccx.tcx.features().const_trait_impl() {
-                            err.help(
+                if let AssocContainer::Trait = item.container {
+                    let parent = item.container_id(ccx.tcx);
+                    let trait_ref = TraitRef::from_assoc(ccx.tcx, ccx.tcx.parent(callee), args);
+                    note_trait_if_possible(&mut err, trait_ref.self_ty(), trait_ref);
+                    if !ccx.tcx.is_const_trait(parent) {
+                        let assoc_span = ccx.tcx.def_span(callee);
+                        let assoc_name = ccx.tcx.item_name(callee);
+                        let mut span: MultiSpan = ccx.tcx.def_span(parent).into();
+                        span.push_span_label(assoc_span, format!("this {def_descr} is not const"));
+                        let trait_descr = ccx.tcx.def_descr(parent);
+                        let trait_span = ccx.tcx.def_span(parent);
+                        let trait_name = ccx.tcx.item_name(parent);
+                        span.push_span_label(
+                            trait_span,
+                            format!("this {trait_descr} is not const"),
+                        );
+                        err.span_note(
+                            span,
+                            format!(
+                                "{def_descr} `{assoc_name}` is not const because {trait_descr} \
+                                 `{trait_name}` is not const",
+                            ),
+                        );
+                        if let Some(parent) = parent.as_local()
+                            && ccx.tcx.sess.is_nightly_build()
+                        {
+                            if !ccx.tcx.features().const_trait_impl() {
+                                err.help(
                                 "add `#![feature(const_trait_impl)]` to the crate attributes to \
                                  enable const traits",
                             );
+                            }
+                            let span = ccx.tcx.hir_expect_item(parent).vis_span;
+                            let span = ccx.tcx.sess.source_map().span_extend_while_whitespace(span);
+                            err.span_suggestion_verbose(
+                                span.shrink_to_hi(),
+                                format!("consider making trait `{trait_name}` const"),
+                                "const ".to_owned(),
+                                Applicability::MaybeIncorrect,
+                            );
+                        } else if !ccx.tcx.sess.is_nightly_build() {
+                            err.help("const traits are not yet supported on stable Rust");
                         }
-                        let span = ccx.tcx.hir_expect_item(parent).vis_span;
-                        let span = ccx.tcx.sess.source_map().span_extend_while_whitespace(span);
-                        err.span_suggestion_verbose(
-                            span.shrink_to_hi(),
-                            format!("consider making trait `{trait_name}` const"),
-                            "const ".to_owned(),
-                            Applicability::MaybeIncorrect,
-                        );
-                    } else if !ccx.tcx.sess.is_nightly_build() {
-                        err.help("const traits are not yet supported on stable Rust");
                     }
                 }
             } else if !matches!(ccx.tcx.constness(callee), hir::Constness::Const { always: false })

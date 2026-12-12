@@ -4,6 +4,11 @@ error[E0015]: cannot call non-const method `<cross_crate::NonConst as cross_crat
 LL |     NonConst.func();
    |              ^^^^^^
    |
+note: impl defined here, but it is not `const`
+  --> $DIR/auxiliary/cross-crate.rs:11:1
+   |
+LL | impl MyTrait for NonConst {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: calls in constant functions are limited to constant functions, tuple structs and tuple variants
 
 error[E0658]: cannot call conditionally-const method `<cross_crate::Const as cross_crate::MyTrait>::func` in constant functions

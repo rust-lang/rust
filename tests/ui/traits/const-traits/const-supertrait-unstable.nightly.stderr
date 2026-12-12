@@ -103,6 +103,10 @@ LL |     fn a(&self);
    |     ------------ this method is not const
    = help: add `#![feature(const_trait_impl)]` to the crate attributes to enable const traits
    = note: calls in constant functions are limited to constant functions, tuple structs and tuple variants
+help: consider further restricting type parameter `T` with trait `Foo`
+   |
+LL | const fn foo<T: [const] Bar + [const] Foo>(x: &T) {
+   |                             +++++++++++++
 help: consider making trait `Foo` const
    |
 LL | const trait Foo {
