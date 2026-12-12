@@ -17,7 +17,8 @@ use rustc_lint_defs::builtin::{
     PUB_USE_OF_PRIVATE_EXTERN_CRATE, REDUNDANT_IMPORTS, UNUSED_IMPORTS,
 };
 use rustc_middle::middle::resolve::{
-    AmbigModChild, EditionRedirect as MetadataEditionRedirect, ModChild, PartialRes, Reexport,
+    AmbigModChild, EditionRedirect as MetadataEditionRedirect, ModChild, ModuleEditionRedirects,
+    PartialRes, Reexport,
 };
 use rustc_middle::ty::Visibility;
 use rustc_session::diagnostics::feature_err;
@@ -937,7 +938,6 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                                         key: BindingKey::new(ident, ns),
                                         range: redirect.range,
                                         import_decl,
-                                        default_decl: None,
                                         span: redirect.span,
                                     });
                                     this.record_use(*source, import_decl, Used::Other);
@@ -2030,10 +2030,10 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
         for ((module, key), mut indices) in groups {
             // Resolve the default decl that redirects are attached to.
-            let Some(default_decl) = self
+            let resolution = self
                 .resolution(module.to_module(), key)
-                .and_then(|resolution| resolution.best_decl())
-            else {
+                .map(|resolution| (resolution.best_decl(), resolution.orig_ident_span));
+            let Some((Some(default_decl), orig_ident_span)) = resolution else {
                 let redirect = &self.local_edition_redirects[indices[0]];
                 if diagnosed_missing_default.insert(redirect.span) {
                     self.dcx().span_err(
@@ -2046,11 +2046,6 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 }
                 continue;
             };
-
-            // Point each redirect to the default decl for later passes.
-            for &index in &indices {
-                self.local_edition_redirects[index].default_decl = Some(default_decl);
-            }
 
             // Check that the edition ranges in the group do not overlap.
             indices.sort_by_key(|&index| self.local_edition_redirects[index].range.start);
@@ -2072,7 +2067,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
             // Check that redirects have the same visibility as the default
             // item.
-            for index in indices {
+            for &index in &indices {
                 let redirect = &self.local_edition_redirects[index];
                 if redirect.import_decl.vis() != default_decl.vis()
                     && diagnosed_visibility.insert(redirect.span)
@@ -2086,29 +2081,31 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     );
                 }
             }
-        }
-    }
 
-    /// Returns the redirects to encode for `decl`.
-    fn edition_redirects_for_decl(&self, decl: Decl<'ra>) -> Box<[MetadataEditionRedirect]> {
-        if self.local_edition_redirects.is_empty() {
-            return Box::default();
+            // Record this binding's redirects for downstream crates. Redirects
+            // for modules without a DefId (`ModuleKind::Block`) are ignored
+            // since those are not visible to downstream crates.
+            if let Some(def_id) = module.opt_def_id() {
+                let redirects = indices
+                    .into_iter()
+                    .map(|index| {
+                        let redirect = &self.local_edition_redirects[index];
+                        MetadataEditionRedirect {
+                            range: redirect.range,
+                            target: redirect.import_decl.res().expect_non_local(),
+                            reexport_chain: redirect.import_decl.reexport_chain(),
+                        }
+                    })
+                    .collect();
+                self.module_edition_redirects.entry(def_id.expect_local()).or_default().push(
+                    ModuleEditionRedirects {
+                        ident: key.ident.orig(orig_ident_span),
+                        ns: key.ns,
+                        redirects,
+                    },
+                );
+            }
         }
-
-        let mut redirects = self
-            .local_edition_redirects
-            .iter()
-            .filter(|redirect| redirect.default_decl == Some(decl))
-            .collect::<SmallVec<[_; 1]>>();
-        redirects.sort_by_key(|redirect| redirect.range.start);
-        redirects
-            .into_iter()
-            .map(|redirect| MetadataEditionRedirect {
-                range: redirect.range,
-                target: redirect.import_decl.res().expect_non_local(),
-                reexport_chain: redirect.import_decl.reexport_chain(),
-            })
-            .collect()
     }
 
     // Miscellaneous post-processing, including recording re-exports,
@@ -2136,30 +2133,18 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     decl.vis()
                 };
                 let ident = ident.orig(orig_ident_span);
+                let child = |reexport_chain| ModChild { ident, res, vis, reexport_chain };
                 if let Some((ambig_binding1, ambig_binding2)) = decl.descent_to_ambiguity() {
-                    let main = ModChild {
-                        ident,
-                        res,
-                        vis,
-                        reexport_chain: ambig_binding1.reexport_chain(),
-                        edition_redirects: Default::default(),
-                    };
+                    let main = child(ambig_binding1.reexport_chain());
                     let second = ModChild {
                         ident,
                         res: ambig_binding2.res().expect_non_local(),
                         vis: ambig_binding2.vis(),
                         reexport_chain: ambig_binding2.reexport_chain(),
-                        edition_redirects: Default::default(),
                     };
                     ambig_children.push(AmbigModChild { main, second })
                 } else {
-                    children.push(ModChild {
-                        ident,
-                        res,
-                        vis,
-                        reexport_chain: decl.reexport_chain(),
-                        edition_redirects: this.edition_redirects_for_decl(decl),
-                    });
+                    children.push(child(decl.reexport_chain()));
                 }
             }
         });

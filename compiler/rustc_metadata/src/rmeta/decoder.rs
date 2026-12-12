@@ -1358,14 +1358,7 @@ impl CrateMetadata {
         let res = Res::Def(self.def_kind(id), self.local_def_id(id));
         let vis = self.get_visibility(tcx, id);
 
-        ModChild {
-            ident,
-            res,
-            vis,
-            reexport_chain: Default::default(),
-            // Children with redirects are encoded as full `ModChild`s.
-            edition_redirects: Default::default(),
-        }
+        ModChild { ident, res, vis, reexport_chain: Default::default() }
     }
 
     /// Iterates over all named children of the given module,
@@ -1418,6 +1411,14 @@ impl CrateMetadata {
                 }
             }
         }
+    }
+
+    fn get_module_edition_redirects(
+        &self,
+        tcx: TyCtxt<'_>,
+        id: DefIndex,
+    ) -> impl Iterator<Item = ModuleEditionRedirects> {
+        self.root.tables.module_edition_redirects.get(self, id).decode((self, tcx))
     }
 
     fn is_item_mir_available(&self, id: DefIndex) -> bool {

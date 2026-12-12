@@ -37,7 +37,9 @@ use rustc_middle::middle::debugger_visualizer::DebuggerVisualizerFile;
 use rustc_middle::middle::deduced_param_attrs::DeducedParamAttrs;
 use rustc_middle::middle::exported_symbols::{ExportedSymbol, SymbolExportInfo};
 use rustc_middle::middle::lib_features::FeatureStability;
-use rustc_middle::middle::resolve::{AmbigModChild, DocLinkResMap, ModChild};
+use rustc_middle::middle::resolve::{
+    AmbigModChild, DocLinkResMap, ModChild, ModuleEditionRedirects,
+};
 use rustc_middle::middle::resolve_bound_vars::ObjectLifetimeDefault;
 use rustc_middle::mir;
 use rustc_middle::mir::ConstValue;
@@ -642,10 +644,12 @@ define_tables! {
     explicit_implied_const_bounds: Table<LazyArray<(ty::PolyTraitRef<'static>, Span)>>,
     inherent_impls: Table<LazyArray<LocalDefId>>,
     opt_item_name: Table<Option<LazyValue<Symbol>>>,
-    // Names requiring data beyond the item's own `DefId` are encoded as full `ModChild`s.
-    // This includes reexports, where a glob can introduce many names with the same `DefId`, and
-    // proper items carrying edition redirects.
+    // Reexported names are not associated with individual `DefId`s,
+    // e.g. a glob import can introduce a lot of names, all with the same `DefId`.
+    // That's why the encoded list needs to contain `ModChild` structures describing all the names
+    // individually instead of `DefId`s.
     module_children_reexports: Table<LazyArray<ModChild>>,
+    module_edition_redirects: Table<LazyArray<ModuleEditionRedirects>>,
     ambig_module_children: Table<LazyArray<AmbigModChild>>,
     cross_crate_inlinable: Table<bool>,
     asyncness: Table<ty::Asyncness>,

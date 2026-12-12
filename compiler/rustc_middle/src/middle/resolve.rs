@@ -145,6 +145,15 @@ pub struct EditionRedirect {
     pub reexport_chain: SmallVec<[Reexport; 2]>,
 }
 
+/// Edition redirects attached to a name in one namespace of a module.
+#[derive(Debug, TyEncodable, TyDecodable, StableHash)]
+pub struct ModuleEditionRedirects {
+    pub ident: Ident,
+    pub ns: Namespace,
+    /// Edition-dependent alternatives, sorted by their range.
+    pub redirects: Box<[EditionRedirect]>,
+}
+
 /// This structure is supposed to keep enough data to re-create `Decl`s for other crates
 /// during name resolution. Right now the bindings are not recreated entirely precisely so we may
 /// need to add more data in the future to correctly support macros 2.0, for example.
@@ -162,8 +171,6 @@ pub struct ModChild {
     /// Reexport chain linking this module child to its original reexported item.
     /// Empty if the module child is a proper item.
     pub reexport_chain: SmallVec<[Reexport; 2]>,
-    /// Edition-dependent alternatives, sorted by their range.
-    pub edition_redirects: Box<[EditionRedirect]>,
 }
 
 /// Same as `ModChild`, however, it includes ambiguity error.
@@ -188,6 +195,7 @@ pub struct ResolverGlobalCtxt {
     pub extern_crate_map: UnordMap<LocalDefId, CrateNum>,
     pub maybe_unused_trait_imports: FxIndexSet<LocalDefId>,
     pub module_children: LocalDefIdMap<Vec<ModChild>>,
+    pub module_edition_redirects: LocalDefIdMap<Vec<ModuleEditionRedirects>>,
     pub ambig_module_children: LocalDefIdMap<Vec<AmbigModChild>>,
     pub glob_map: FxIndexMap<LocalDefId, FxIndexSet<Symbol>>,
     pub main_def: Option<MainDefinition>,

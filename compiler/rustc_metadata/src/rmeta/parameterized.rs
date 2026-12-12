@@ -119,6 +119,7 @@ trivially_parameterized_over_tcx! {
     rustc_middle::middle::resolve::AmbigModChild,
     rustc_middle::middle::resolve::DocLinkResMap,
     rustc_middle::middle::resolve::ModChild,
+    rustc_middle::middle::resolve::ModuleEditionRedirects,
     rustc_middle::middle::resolve_bound_vars::ObjectLifetimeDefault,
     rustc_middle::mir::ConstQualifs,
     rustc_middle::mir::ConstValue,

@@ -10,7 +10,7 @@ use rustc_hir::def_id::{CrateNum, DefId, DefIdMap, LOCAL_CRATE};
 use rustc_hir::definitions::{DefKey, DefPath, DefPathHash};
 use rustc_middle::arena::ArenaAllocatable;
 use rustc_middle::middle::exported_symbols::ExportedSymbol;
-use rustc_middle::middle::resolve::{AmbigModChild, ModChild};
+use rustc_middle::middle::resolve::{AmbigModChild, ModChild, ModuleEditionRedirects};
 use rustc_middle::middle::stability::DeprecationEntry;
 use rustc_middle::queries::ExternProviders;
 use rustc_middle::query::LocalCrate;
@@ -663,6 +663,14 @@ impl CStore {
 
     pub fn expn_that_defined_untracked(&self, tcx: TyCtxt<'_>, def_id: DefId) -> ExpnId {
         self.get_crate_data(def_id.krate).get_expn_that_defined(tcx, def_id.index)
+    }
+
+    pub fn module_edition_redirects_untracked(
+        &self,
+        tcx: TyCtxt<'_>,
+        def_id: DefId,
+    ) -> impl Iterator<Item = ModuleEditionRedirects> {
+        self.get_crate_data(def_id.krate).get_module_edition_redirects(tcx, def_id.index)
     }
 
     pub fn ambig_module_children_untracked(

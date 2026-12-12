@@ -65,7 +65,8 @@ use rustc_metadata::creader::CStore;
 use rustc_middle::middle::privacy::EffectiveVisibilities;
 use rustc_middle::middle::resolve::{
     AmbigModChild, DelegationInfo, DelegationInherentFnKind, DocLinkResMap, MainDefinition,
-    ModChild, PartialRes, PerOwnerResolverData, Reexport, ResolverAstLowering, ResolverGlobalCtxt,
+    ModChild, ModuleEditionRedirects, PartialRes, PerOwnerResolverData, Reexport,
+    ResolverAstLowering, ResolverGlobalCtxt,
 };
 use rustc_middle::query::Providers;
 use rustc_middle::ty::{self, RegisteredTools, TyCtxt, TyCtxtFeed, Visibility};
@@ -1106,7 +1107,6 @@ struct LocalEditionRedirect<'ra> {
     key: BindingKey,
     range: RangeInclusive<Edition>,
     import_decl: Decl<'ra>,
-    default_decl: Option<Decl<'ra>>,
     span: Span,
 }
 
@@ -1475,6 +1475,7 @@ pub struct Resolver<'ra, 'tcx> {
     /// `CrateNum` resolutions of `extern crate` items.
     extern_crate_map: UnordMap<LocalDefId, CrateNum> = Default::default(),
     module_children: LocalDefIdMap<Vec<ModChild>> = Default::default(),
+    module_edition_redirects: LocalDefIdMap<Vec<ModuleEditionRedirects>> = Default::default(),
     ambig_module_children: LocalDefIdMap<Vec<AmbigModChild>> = Default::default(),
     /// Resolved redirect imports waiting to be combined with their default module children.
     local_edition_redirects: Vec<LocalEditionRedirect<'ra>> = Vec::new(),
@@ -2079,6 +2080,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             macro_reachable_adts: self.macro_reachable_adts,
             extern_crate_map,
             module_children: self.module_children,
+            module_edition_redirects: self.module_edition_redirects,
             ambig_module_children: self.ambig_module_children,
             glob_map,
             maybe_unused_trait_imports,

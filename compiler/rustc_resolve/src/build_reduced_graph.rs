@@ -360,6 +360,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 &mut resolutions,
             )
         }
+        self.attach_external_edition_redirects(module, &mut resolutions);
         resolutions
     }
 
@@ -380,15 +381,13 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     .unwrap_or_else(|| res.def_id()),
             )
         };
-        let ModChild { ident: orig_ident, res, vis, ref reexport_chain, ref edition_redirects } =
-            *child;
+        let ModChild { ident: orig_ident, res, vis, ref reexport_chain } = *child;
         let ident = IdentKey::new(orig_ident);
         let span = child_span(self, reexport_chain, res);
         let res = res.expect_non_local();
         let expansion = LocalExpnId::ROOT;
         let ambig = ambig_child.map(|ambig_child| {
-            let ModChild { ident: _, res, vis, ref reexport_chain, edition_redirects: _ } =
-                *ambig_child;
+            let ModChild { ident: _, res, vis, ref reexport_chain } = *ambig_child;
             let span = child_span(self, reexport_chain, res);
             let res = res.expect_non_local();
             // External ambiguities always report the `AMBIGUOUS_GLOB_IMPORTS` lint at the moment.
@@ -403,29 +402,6 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             } else {
                 &[]
             };
-            let edition_redirects = edition_redirects
-                .iter()
-                .map(|redirect| {
-                    EditionRedirectDecl {
-                        range: redirect.range,
-                        // The redirect supplies the resolution and reexport chain, while the
-                        // original child supplies its visibility, span, and parent module.
-                        target: self.arenas.alloc_decl(DeclData {
-                            kind: DeclKind::Def(
-                                redirect.target.expect_non_local(),
-                                self.arenas.dropless.alloc_slice(&redirect.reexport_chain),
-                            ),
-                            ambiguity: CmCell::new(None),
-                            initial_vis: vis,
-                            ambiguity_vis_max: CmCell::new(None),
-                            ambiguity_vis_min: CmCell::new(None),
-                            span,
-                            expansion,
-                            parent_module: Some(parent.to_module()),
-                        }),
-                    }
-                })
-                .collect::<Box<[_]>>();
             let decl = self.arenas.alloc_decl(DeclData {
                 kind: DeclKind::Def(res, reexport_chain),
                 ambiguity: CmCell::new(ambig),
@@ -438,7 +414,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             });
             let resolution = self.arenas.alloc_name_resolution(NameResolution::new(
                 Some(decl),
-                edition_redirects,
+                Box::default(),
                 orig_ident_span,
             ));
 
@@ -497,6 +473,47 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             | Res::SelfCtor(..)
             | Res::OpenMod(..)
             | Res::Err => bug!("unexpected resolution: {:?}", res),
+        }
+    }
+
+    fn attach_external_edition_redirects(
+        &self,
+        module: ExternModule<'ra>,
+        resolutions: &mut ResolutionTable<'ra>,
+    ) {
+        for binding in self.cstore().module_edition_redirects_untracked(self.tcx, module.def_id()) {
+            let key = BindingKey::new(IdentKey::new(binding.ident), binding.ns);
+            let resolution = resolutions.get_mut(&key).unwrap();
+            let decl = resolution.borrow_checked(self).non_glob_decl().unwrap();
+            let edition_redirects = binding
+                .redirects
+                .iter()
+                .map(|redirect| {
+                    EditionRedirectDecl {
+                        range: redirect.range,
+                        // The redirect supplies the resolution and reexport chain, while the
+                        // original child supplies its visibility, span, and parent module.
+                        target: self.arenas.alloc_decl(DeclData {
+                            kind: DeclKind::Def(
+                                redirect.target.expect_non_local(),
+                                self.arenas.dropless.alloc_slice(&redirect.reexport_chain),
+                            ),
+                            ambiguity: CmCell::new(None),
+                            initial_vis: decl.vis(),
+                            ambiguity_vis_max: CmCell::new(None),
+                            ambiguity_vis_min: CmCell::new(None),
+                            span: decl.span,
+                            expansion: LocalExpnId::ROOT,
+                            parent_module: Some(module.to_module()),
+                        }),
+                    }
+                })
+                .collect::<Box<[_]>>();
+            *resolution = self.arenas.alloc_name_resolution(NameResolution::new(
+                Some(decl),
+                edition_redirects,
+                binding.ident.span,
+            ));
         }
     }
 }
