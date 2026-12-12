@@ -3739,8 +3739,9 @@ pub const trait Iterator {
         Product::product(self)
     }
 
-    /// [Lexicographically](Ord#lexicographical-comparison) compares the elements of this [`Iterator`] with those
-    /// of another.
+    /// [Lexicographically] compares the elements of this [`Iterator`] with those of another.
+    ///
+    /// [Lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
     ///
     /// # Examples
     ///
@@ -3762,8 +3763,10 @@ pub const trait Iterator {
         self.cmp_by(other, |x, y| x.cmp(&y))
     }
 
-    /// [Lexicographically](Ord#lexicographical-comparison) compares the elements of this [`Iterator`] with those
-    /// of another with respect to the specified comparison function.
+    /// [Lexicographically] compares the elements of this [`Iterator`] with those of another
+    /// with respect to the specified comparison function.
+    ///
+    /// [Lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
     ///
     /// # Examples
     ///
@@ -3804,10 +3807,13 @@ pub const trait Iterator {
         }
     }
 
-    /// [Lexicographically](Ord#lexicographical-comparison) compares the [`PartialOrd`] elements of
-    /// this [`Iterator`] with those of another. The comparison works like short-circuit
-    /// evaluation, returning a result without comparing the remaining elements.
-    /// As soon as an order can be determined, the evaluation stops and a result is returned.
+    /// [Lexicographically] compares the elements of this [`Iterator`] with those of another.
+    ///
+    /// The comparison works like short-circuit evaluation, returning a result without comparing
+    /// the remaining elements. As soon as an order can be determined, the evaluation stops and a
+    /// result is returned.
+    ///
+    /// [Lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
     ///
     /// # Examples
     ///
@@ -3847,8 +3853,14 @@ pub const trait Iterator {
         self.partial_cmp_by(other, |x, y| x.partial_cmp(&y))
     }
 
-    /// [Lexicographically](Ord#lexicographical-comparison) compares the elements of this [`Iterator`] with those
-    /// of another with respect to the specified comparison function.
+    /// [Lexicographically] compares the elements of this [`Iterator`] with those of another
+    /// with respect to the specified comparison function.
+    ///
+    /// The comparison works like short-circuit evaluation, returning a result without comparing
+    /// the remaining elements. As soon as an order can be determined, the evaluation stops and a
+    /// result is returned.
+    ///
+    /// [Lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
     ///
     /// # Examples
     ///
@@ -3972,8 +3984,10 @@ pub const trait Iterator {
         !self.eq(other)
     }
 
-    /// Determines if the elements of this [`Iterator`] are [lexicographically](Ord#lexicographical-comparison)
+    /// Determines if the elements of this [`Iterator`] are [lexicographically]
     /// less than those of another.
+    ///
+    /// [lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
     ///
     /// # Examples
     ///
@@ -3994,8 +4008,10 @@ pub const trait Iterator {
         self.partial_cmp(other) == Some(Ordering::Less)
     }
 
-    /// Determines if the elements of this [`Iterator`] are [lexicographically](Ord#lexicographical-comparison)
+    /// Determines if the elements of this [`Iterator`] are [lexicographically]
     /// less or equal to those of another.
+    ///
+    /// [lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
     ///
     /// # Examples
     ///
@@ -4016,8 +4032,10 @@ pub const trait Iterator {
         matches!(self.partial_cmp(other), Some(Ordering::Less | Ordering::Equal))
     }
 
-    /// Determines if the elements of this [`Iterator`] are [lexicographically](Ord#lexicographical-comparison)
+    /// Determines if the elements of this [`Iterator`] are [lexicographically]
     /// greater than those of another.
+    ///
+    /// [lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
     ///
     /// # Examples
     ///
@@ -4038,8 +4056,10 @@ pub const trait Iterator {
         self.partial_cmp(other) == Some(Ordering::Greater)
     }
 
-    /// Determines if the elements of this [`Iterator`] are [lexicographically](Ord#lexicographical-comparison)
+    /// Determines if the elements of this [`Iterator`] are [lexicographically]
     /// greater than or equal to those of another.
+    ///
+    /// [lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
     ///
     /// # Examples
     ///

@@ -36,6 +36,14 @@
 /// borrowed and owned values: `x.borrow() == y.borrow()` should give the
 /// same result as `x == y`.
 ///
+/// Additionally, if `PartialEq` and `PartialOrd` allow comparisons between
+/// types and their borrowed versions, those comparisons must allow the user
+/// to satisfy all the relevant transitive requirements of these traits, e.g
+/// `x.borrow() == y` and `y == z.borrow()` should imply `x == z` as well if the
+/// relevant impls exist. You can see the relevant docs for
+/// [`PartialEq`][PartialEq#between-borrows] and [`PartialOrd`][PartialOrd#between-borrows]
+/// which go into the specifics of this guarantee.
+///
 /// If generic code merely needs to work for all types that can
 /// provide a reference to related type `T`, it is often better to use
 /// [`AsRef<T>`] as more types can safely implement it.
@@ -45,6 +53,78 @@
 /// [`Rc<T>`]: ../../std/rc/struct.Rc.html
 /// [`String`]: ../../std/string/struct.String.html
 /// [`borrow`]: Borrow::borrow
+///
+/// # Compatibility hazards
+///
+/// Since a `Borrow` relation adds a guarantee that types compare identically
+/// with `Eq`, `Ord`, and `Hash`, it can potentially be a breaking change to
+/// add a `Borrow` impl to an existing type. For example, imagine the below
+/// two types existing in separate crates:
+///
+/// ```
+/// // invariant: always valid user@domain.tld
+/// #[derive(Debug, PartialEq, Eq)]
+/// struct Email(String);
+///
+/// impl PartialEq<str> for Email {
+///     fn eq(&self, other: &str) -> bool {
+///         *self.0 == *other
+///     }
+/// }
+///
+/// // invariant: always valid domain.tld
+/// #[derive(Debug, PartialEq, Eq)]
+/// struct Domain(String);
+///
+/// impl PartialEq<str> for Domain {
+///     fn eq(&self, other: &str) -> bool {
+///         *self.0 == *other
+///     }
+/// }
+///
+/// // only compares the domain part of the email
+/// impl PartialEq<Domain> for Email {
+///     fn eq(&self, other: &Domain) -> bool {
+///         *self.0.split_once('@').unwrap().1 == *other.0
+///     }
+/// }
+/// ```
+///
+/// Note that in this case, adding `Borrow<str>` for `Email` is a breaking change
+/// because it makes transitivity fail:
+///
+/// ```should_panic
+/// # #[derive(Debug, PartialEq, Eq)]
+/// # struct Email(String);
+/// # impl PartialEq<str> for Email {
+/// #     fn eq(&self, other: &str) -> bool {
+/// #         *self.0 == *other
+/// #     }
+/// # }
+/// # #[derive(Debug, PartialEq, Eq)]
+/// # struct Domain(String);
+/// # impl PartialEq<str> for Domain {
+/// #     fn eq(&self, other: &str) -> bool {
+/// #         *self.0 == *other
+/// #     }
+/// # }
+/// # impl PartialEq<Domain> for Email {
+/// #     fn eq(&self, other: &Domain) -> bool {
+/// #         *self.0.split_once('@').unwrap().1 == *other.0
+/// #     }
+/// # }
+/// use std::borrow::Borrow;
+/// impl Borrow<str> for Email {
+///     fn borrow(&self) -> &str {
+///         &*self.0
+///     }
+/// }
+/// let email = Email("user@domain.tld".to_string());
+/// let domain = Domain("domain.tld".to_string());
+/// assert_eq!(email, domain);
+/// assert_eq!(domain, *"domain.tld");
+/// assert_eq!(email, *"domain.tld"); // panics: not transitive!
+/// ```
 ///
 /// # Examples
 ///

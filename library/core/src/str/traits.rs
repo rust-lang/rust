@@ -9,11 +9,13 @@ use crate::{ops, range};
 
 /// Implements ordering of strings.
 ///
-/// Strings are ordered  [lexicographically](Ord#lexicographical-comparison) by their byte values. This orders Unicode code
+/// Strings are ordered  [lexicographically] by their byte values. This orders Unicode code
 /// points based on their positions in the code charts. This is not necessarily the same as
 /// "alphabetical" order, which varies by language and locale. Sorting strings according to
 /// culturally-accepted standards requires locale-specific data that is outside the scope of
 /// the `str` type.
+///
+/// [Lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
 #[stable(feature = "rust1", since = "1.0.0")]
 #[rustc_const_unstable(feature = "const_cmp", issue = "143800")]
 const impl Ord for str {
@@ -38,11 +40,13 @@ const impl Eq for str {}
 
 /// Implements comparison operations on strings.
 ///
-/// Strings are compared [lexicographically](Ord#lexicographical-comparison) by their byte values. This compares Unicode code
+/// Strings are compared [lexicographically] by their byte values. This compares Unicode code
 /// points based on their positions in the code charts. This is not necessarily the same as
 /// "alphabetical" order, which varies by language and locale. Comparing strings according to
 /// culturally-accepted standards requires locale-specific data that is outside the scope of
 /// the `str` type.
+///
+/// [Lexicographically]: https://en.wikipedia.org/wiki/Lexicographic_order
 #[stable(feature = "rust1", since = "1.0.0")]
 #[rustc_const_unstable(feature = "const_cmp", issue = "143800")]
 const impl PartialOrd for str {
