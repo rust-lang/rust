@@ -7,7 +7,7 @@ use rustc_codegen_ssa::MemFlags;
 use rustc_codegen_ssa::mir::operand::{OperandRef, OperandValue};
 use rustc_codegen_ssa::mir::place::PlaceValue;
 use rustc_codegen_ssa::traits::{
-    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, ReturnSlot,
+    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, ReturnSlot, UsedCodegenMethods,
 };
 use rustc_middle::ty::offload_meta::{MappingFlags, OffloadMetadata, OffloadSize};
 use rustc_span::bug;

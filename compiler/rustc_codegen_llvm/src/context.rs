@@ -123,7 +123,7 @@ pub(crate) struct FullCx<'ll, 'tcx> {
 
     /// Statics that will be placed in the llvm.used variable
     /// See <https://llvm.org/docs/LangRef.html#the-llvm-used-global-variable> for details
-    pub used_statics: Vec<Value<'ll>>,
+    pub used_statics: RefCell<Vec<Value<'ll>>>,
 
     /// Statics that will be placed in the llvm.compiler.used variable
     /// See <https://llvm.org/docs/LangRef.html#the-llvm-compiler-used-global-variable> for details
@@ -732,7 +732,7 @@ impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
                 const_globals: Default::default(),
                 global_asm_symbols: Default::default(),
                 statics_to_rauw: RefCell::new(Vec::new()),
-                used_statics: Vec::new(),
+                used_statics: Default::default(),
                 compiler_used_statics: Default::default(),
                 type_lowering: Default::default(),
                 scalar_lltypes: Default::default(),

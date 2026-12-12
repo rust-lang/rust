@@ -2,11 +2,11 @@ use std::ops::Range;
 
 #[cfg(feature = "master")]
 use gccjit::{FnAttribute, VarAttribute, Visibility};
-use gccjit::{Function, GlobalKind, LValue, RValue, ToRValue, Type};
+use gccjit::{GlobalKind, LValue, RValue, ToRValue, Type};
 use rustc_abi::{self as abi, Align, HasDataLayout, Primitive, Size, WrappingRange};
 use rustc_attr_ir::Linkage;
 use rustc_codegen_ssa::traits::{
-    BaseTypeCodegenMethods, ConstCodegenMethods, StaticCodegenMethods,
+    BaseTypeCodegenMethods, ConstCodegenMethods, StaticCodegenMethods, UsedCodegenMethods,
 };
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::LOCAL_CRATE;
@@ -199,31 +199,28 @@ impl<'gcc, 'tcx> StaticCodegenMethods for CodegenCx<'gcc, 'tcx> {
     }
 }
 
-impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
-    /// Ensure this global is not elided by the linker even if it appears unused.
-    ///
-    /// This corresponds to `#[used(linker)]`.
-    pub fn mark_linker_used_global(&self, global: LValue<'gcc>) {
+impl<'gcc, 'tcx> UsedCodegenMethods for CodegenCx<'gcc, 'tcx> {
+    type Global = LValue<'gcc>;
+
+    fn mark_linker_used_global(&self, global: Self::Global) {
         // We need to add the `used` C attribute in any case.
         self.mark_compiler_used_global(global);
         #[cfg(feature = "master")]
         global.add_attribute(VarAttribute::Retain);
     }
 
-    /// Ensure this global is not elided by the compiler even if it appears unused.
-    ///
-    /// This corresponds to `#[used(compiler)]`.
-    pub fn mark_compiler_used_global(&self, _global: LValue<'gcc>) {
+    fn mark_compiler_used_global(&self, _global: Self::Global) {
         #[cfg(feature = "master")]
         _global.add_attribute(VarAttribute::Used);
     }
 
-    /// Ensure this function is not elided by the compiler even if it appears unused.
-    pub fn mark_compiler_used_function(&self, _function: Function<'gcc>) {
+    fn mark_compiler_used_function(&self, _function: Self::Function) {
         #[cfg(feature = "master")]
         _function.add_attribute(FnAttribute::Used);
     }
+}
 
+impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     pub fn static_addr_of_mut(
         &self,
         cv: RValue<'gcc>,

@@ -676,24 +676,6 @@ impl<'ll> CodegenCx<'ll, '_> {
         }
     }
 
-    /// Ensure this global value is not elided by the linker even if it appears unused.
-    ///
-    /// This corresponds to `#[used(linker)]`.
-    ///
-    /// The global will be added to the `llvm.used` array.
-    pub(crate) fn mark_linker_used_global(&mut self, global: Value<'ll>) {
-        self.used_statics.push(global);
-    }
-
-    /// Ensure this global value is not elided by the compiler even if it appears unused.
-    ///
-    /// This corresponds to `#[used(compiler)]`.
-    ///
-    /// The global will be added to the `llvm.compiler.used` array.
-    pub(crate) fn mark_compiler_used_global(&self, global: Value<'ll>) {
-        self.compiler_used_statics.borrow_mut().push(global);
-    }
-
     // We do our best here to match what Clang does when compiling Objective-C natively.
     // See Clang's `CGObjCCommonMac::CreateCStringLiteral`:
     // https://github.com/llvm/llvm-project/blob/llvmorg-20.1.8/clang/lib/CodeGen/CGObjCMac.cpp#L4134
@@ -926,5 +908,23 @@ impl<'ll> StaticCodegenMethods for CodegenCx<'ll, '_> {
 
     fn codegen_static(&mut self, def_id: DefId) {
         self.codegen_static_item(def_id)
+    }
+}
+
+impl<'ll> UsedCodegenMethods for CodegenCx<'ll, '_> {
+    type Global = Value<'ll>;
+
+    fn mark_linker_used_global(&self, global: Self::Global) {
+        // The global will be added to the `llvm.used` array.
+        self.used_statics.borrow_mut().push(global);
+    }
+
+    fn mark_compiler_used_global(&self, global: Self::Global) {
+        // The global will be added to the `llvm.compiler.used` array.
+        self.compiler_used_statics.borrow_mut().push(global);
+    }
+
+    fn mark_compiler_used_function(&self, function: Self::Function) {
+        self.mark_compiler_used_global(function)
     }
 }
