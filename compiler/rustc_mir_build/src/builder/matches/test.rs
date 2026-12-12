@@ -5,8 +5,6 @@
 // identify what tests are needed, perform the tests, and then filter
 // the candidates based on the result.
 
-use std::sync::Arc;
-
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_hir::RangeEnd;
@@ -55,7 +53,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 TestKind::ScalarEq { value }
             }
 
-            TestableCase::Range(ref range) => TestKind::Range(Arc::clone(range)),
+            TestableCase::Range { range } => TestKind::Range { range },
 
             TestableCase::Slice { len, op } => TestKind::SliceLen { len, op },
 
@@ -283,7 +281,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 );
             }
 
-            TestKind::Range(ref range) => {
+            TestKind::Range { range } => {
                 let success = target_block(TestBranch::Success);
                 let fail = target_block(TestBranch::Failure);
                 // Test `val` by computing `lo <= val && val <= hi`, using primitive comparisons.

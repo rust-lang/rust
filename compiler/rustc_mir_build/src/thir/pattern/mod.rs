@@ -6,7 +6,6 @@ mod migration;
 
 use std::assert_matches;
 use std::cmp::Ordering;
-use std::sync::Arc;
 
 use rustc_abi::{FieldIdx, Integer};
 use rustc_ast::LitKind;
@@ -266,7 +265,7 @@ impl<'tcx, 'ptcx> PatCtxt<'tcx, 'ptcx> {
             .unwrap_or(PatRangeBoundaryHi::PosInfinity);
 
         let cmp = lo.as_boundary().compare_with(hi.as_boundary(), ty, self.tcx);
-        let mut kind = PatKind::Range(Arc::new(PatRange { lo, hi, end, ty }));
+        let mut kind = PatKind::Range { range: PatRange { lo, hi, end, ty } };
         match (end, cmp) {
             // `x..y` where `x < y`.
             (RangeEnd::Excluded, Some(Ordering::Less)) => {}

@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use rustc_abi::FieldIdx;
 use rustc_middle::mir::{Pinnedness, Place, PlaceElem, ProjectionElem};
 use rustc_middle::thir::{Ascription, DerefPatBorrowMode, FieldPat, Pat, PatKind};
@@ -332,14 +330,14 @@ impl<'tcx> InterPat<'tcx> {
                 InterPatKind::Or { or_subpats }
             }
 
-            PatKind::Range(ref range) => {
+            PatKind::Range { range } => {
                 assert_eq!(pattern.ty, range.ty);
                 if range.is_full_range(cx.tcx) == Some(true) {
                     InterPatKind::Irrefutable { subpats: vec![], binding: None }
                 } else {
                     InterPatKind::Refutable {
                         place: unwrap_place(),
-                        testable_case: TestableCase::Range(Arc::clone(range)),
+                        testable_case: TestableCase::Range { range },
                         subpats: vec![],
                     }
                 }

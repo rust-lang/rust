@@ -271,7 +271,7 @@ pub(crate) fn for_each_immediate_subpat<'a, 'tcx>(
         | PatKind::Wild
         | PatKind::Binding { subpattern: None, .. }
         | PatKind::Constant { value: _ }
-        | PatKind::Range(_)
+        | PatKind::Range { .. }
         | PatKind::Never
         | PatKind::Error(_) => {}
 

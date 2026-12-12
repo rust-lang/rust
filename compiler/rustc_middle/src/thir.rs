@@ -11,7 +11,6 @@
 use std::cmp::Ordering;
 use std::fmt;
 use std::ops::Index;
-use std::sync::Arc;
 
 use rustc_abi::{FieldIdx, Integer, Size, VariantIdx};
 use rustc_ast::{AsmMacro, InlineAsmOptions, InlineAsmTemplatePiece, Mutability};
@@ -850,7 +849,9 @@ pub enum PatKind<'tcx> {
         value: ty::Value<'tcx>,
     },
 
-    Range(Arc<PatRange<'tcx>>),
+    Range {
+        range: PatRange<'tcx>,
+    },
 
     /// Matches against a slice, checking the length and extracting elements.
     /// irrefutable when there is a slice pattern and both `prefix` and `suffix` are empty.
@@ -897,7 +898,7 @@ pub enum DerefPatBorrowMode {
 
 /// A range pattern.
 /// The boundaries must be of the same type and that type must be numeric.
-#[derive(Clone, Debug, PartialEq, StableHash, TypeVisitable)]
+#[derive(Clone, Copy, Debug, PartialEq, StableHash, TypeVisitable)]
 pub struct PatRange<'tcx> {
     pub lo: PatRangeBoundaryLo<'tcx>,
     pub hi: PatRangeBoundaryHi<'tcx>,

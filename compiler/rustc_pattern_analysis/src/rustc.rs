@@ -588,8 +588,8 @@ impl<'p, 'tcx: 'p> RustcPatCtxt<'p, 'tcx> {
                     }
                 }
             }
-            PatKind::Range(patrange) => {
-                let &PatRange { lo, hi, end, .. } = patrange.as_ref();
+            PatKind::Range { range } => {
+                let &PatRange { lo, hi, end, .. } = range;
                 let end = match end {
                     rustc_hir::RangeEnd::Included => RangeEnd::Included,
                     rustc_hir::RangeEnd::Excluded => RangeEnd::Excluded,
@@ -970,7 +970,7 @@ impl<'p, 'tcx: 'p> PatCx for RustcPatCtxt<'p, 'tcx> {
         gapped_with: &[&crate::pat::DeconstructedPat<Self>],
     ) {
         let &thir_pat = pat.data();
-        let thir::PatKind::Range(range) = &thir_pat.kind else { return };
+        let thir::PatKind::Range { range } = thir_pat.kind else { return };
         // Only lint when the left range is an exclusive range.
         if range.end != rustc_hir::RangeEnd::Excluded {
             return;
@@ -979,7 +979,7 @@ impl<'p, 'tcx: 'p> PatCx for RustcPatCtxt<'p, 'tcx> {
         // `gap+1`.
         let suggested_range: String = {
             // Suggest `lo..=gap` instead.
-            let mut suggested_range = PatRange::clone(range);
+            let mut suggested_range = range;
             suggested_range.end = rustc_hir::RangeEnd::Included;
             suggested_range.to_string()
         };
