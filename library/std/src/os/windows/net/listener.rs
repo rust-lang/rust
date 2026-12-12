@@ -1,7 +1,9 @@
 #![stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
 
 use crate::macros::rustdoc_skip_body;
-use crate::os::windows::io::{AsRawSocket, FromRawSocket, IntoRawSocket, RawSocket};
+use crate::os::windows::io::{
+    AsRawSocket, AsSocket, BorrowedSocket, FromRawSocket, IntoRawSocket, OwnedSocket, RawSocket,
+};
 use crate::os::windows::net::{SocketAddr, UnixStream};
 use crate::path::Path;
 #[cfg(not(doc))]
@@ -9,7 +11,7 @@ use crate::sys::c::{AF_UNIX, SOCK_STREAM, SOCKADDR_UN, bind, getsockname, listen
 use crate::sys::net::Socket;
 #[cfg(not(doc))]
 use crate::sys::winsock::startup;
-use crate::sys::{AsInner, cvt_nz};
+use crate::sys::{AsInner, FromInner, IntoInner, cvt_nz};
 use crate::{fmt, io};
 
 /// A structure representing a Unix domain socket server.
@@ -329,6 +331,15 @@ impl<'a> Iterator for Incoming<'a> {
 }
 
 #[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+impl AsSocket for UnixListener {
+    #[inline]
+    #[rustdoc_skip_body]
+    fn as_socket(&self) -> BorrowedSocket<'_> {
+        self.0.as_socket()
+    }
+}
+
+#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
 impl AsRawSocket for UnixListener {
     #[inline]
     #[rustdoc_skip_body]
@@ -362,5 +373,23 @@ impl<'a> IntoIterator for &'a UnixListener {
 
     fn into_iter(self) -> Incoming<'a> {
         self.incoming()
+    }
+}
+
+#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+impl From<UnixListener> for OwnedSocket {
+    #[inline]
+    #[rustdoc_skip_body]
+    fn from(socket: UnixListener) -> Self {
+        socket.0.into_inner()
+    }
+}
+
+#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+impl From<OwnedSocket> for UnixListener {
+    #[inline]
+    #[rustdoc_skip_body]
+    fn from(socket: OwnedSocket) -> Self {
+        UnixListener(Socket::from_inner(socket))
     }
 }
