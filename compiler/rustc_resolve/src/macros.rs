@@ -1097,8 +1097,28 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         }
 
         let builtin_attrs = mem::take(&mut self.builtin_attrs);
+        let mut resolved_clean = rustc_data_structures::fx::FxHashSet::default();
         for (ident, parent_scope) in builtin_attrs {
-            let _ = self.cm_mut().resolve_ident_in_scope_set(
+            let key = if parent_scope.derives.is_empty() {
+                Some((
+                    ident.name,
+                    ident.span.ctxt(),
+                    parent_scope.module,
+                    parent_scope.expansion,
+                    parent_scope.macro_rules as *const _ as usize,
+                ))
+            } else {
+                None
+            };
+            if let Some(key) = key
+                && resolved_clean.contains(&key)
+            {
+                continue;
+            }
+            let prev_ambig = self.ambiguity_errors.len();
+            let prev_priv = self.privacy_errors.len();
+            let prev_lints = self.lint_buffer.map.get(&ast::CRATE_NODE_ID).map_or(0, Vec::len);
+            let res = self.cm_mut().resolve_ident_in_scope_set(
                 ident,
                 ScopeSet::Macro(MacroKind::Attr),
                 &parent_scope,
@@ -1106,6 +1126,15 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 None,
                 None,
             );
+            if let Some(key) = key
+                && let Ok(decl) = res
+                && matches!(decl.res(), Res::NonMacroAttr(NonMacroAttrKind::Builtin(..)))
+                && self.ambiguity_errors.len() == prev_ambig
+                && self.privacy_errors.len() == prev_priv
+                && self.lint_buffer.map.get(&ast::CRATE_NODE_ID).map_or(0, Vec::len) == prev_lints
+            {
+                resolved_clean.insert(key);
+            }
         }
     }
 
