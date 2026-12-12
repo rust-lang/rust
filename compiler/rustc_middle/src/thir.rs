@@ -899,10 +899,8 @@ pub enum DerefPatBorrowMode {
 /// The boundaries must be of the same type and that type must be numeric.
 #[derive(Clone, Debug, PartialEq, StableHash, TypeVisitable)]
 pub struct PatRange<'tcx> {
-    /// Must not be `PosInfinity`.
-    pub lo: PatRangeBoundary<'tcx>,
-    /// Must not be `NegInfinity`.
-    pub hi: PatRangeBoundary<'tcx>,
+    pub lo: PatRangeBoundaryLo<'tcx>,
+    pub hi: PatRangeBoundaryHi<'tcx>,
     #[type_visitable(ignore)]
     pub end: RangeEnd,
     pub ty: Ty<'tcx>,
@@ -936,21 +934,19 @@ impl<'tcx> PatRange<'tcx> {
         //
         // Also, for performance, it's important to only do the second `try_to_bits` if necessary.
         let lo_is_min = match self.lo {
-            PatRangeBoundary::NegInfinity => true,
-            PatRangeBoundary::Finite(value) => {
-                let lo = value.to_leaf().to_bits(size) ^ bias;
+            PatRangeBoundaryLo::NegInfinity => true,
+            PatRangeBoundaryLo::Finite { valtree } => {
+                let lo = valtree.to_leaf().to_bits(size) ^ bias;
                 lo <= min
             }
-            PatRangeBoundary::PosInfinity => false,
         };
         if lo_is_min {
             let hi_is_max = match self.hi {
-                PatRangeBoundary::NegInfinity => false,
-                PatRangeBoundary::Finite(value) => {
-                    let hi = value.to_leaf().to_bits(size) ^ bias;
+                PatRangeBoundaryHi::Finite { valtree } => {
+                    let hi = valtree.to_leaf().to_bits(size) ^ bias;
                     hi > max || hi == max && self.end == RangeEnd::Included
                 }
-                PatRangeBoundary::PosInfinity => true,
+                PatRangeBoundaryHi::PosInfinity => true,
             };
             if hi_is_max {
                 return Some(true);
@@ -967,10 +963,10 @@ impl<'tcx> PatRange<'tcx> {
         let value = PatRangeBoundary::Finite(value.valtree);
         // For performance, it's important to only do the second comparison if necessary.
         Some(
-            match self.lo.compare_with(value, ty, tcx)? {
+            match self.lo.as_boundary().compare_with(value, ty, tcx)? {
                 Less | Equal => true,
                 Greater => false,
-            } && match value.compare_with(self.hi, ty, tcx)? {
+            } && match value.compare_with(self.hi.as_boundary(), ty, tcx)? {
                 Less => true,
                 Equal => self.end == RangeEnd::Included,
                 Greater => false,
@@ -984,11 +980,11 @@ impl<'tcx> PatRange<'tcx> {
         debug_assert_eq!(self.ty, other.ty);
         // For performance, it's important to only do the second comparison if necessary.
         Some(
-            match other.lo.compare_with(self.hi, self.ty, tcx)? {
+            match other.lo.as_boundary().compare_with(self.hi.as_boundary(), self.ty, tcx)? {
                 Less => true,
                 Equal => self.end == RangeEnd::Included,
                 Greater => false,
-            } && match self.lo.compare_with(other.hi, self.ty, tcx)? {
+            } && match self.lo.as_boundary().compare_with(other.hi.as_boundary(), self.ty, tcx)? {
                 Less => true,
                 Equal => other.end == RangeEnd::Included,
                 Greater => false,
@@ -999,11 +995,11 @@ impl<'tcx> PatRange<'tcx> {
 
 impl<'tcx> fmt::Display for PatRange<'tcx> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let &PatRangeBoundary::Finite(valtree) = &self.lo {
+        if let &PatRangeBoundaryLo::Finite { valtree } = &self.lo {
             let value = ty::Value { ty: self.ty, valtree };
             write!(f, "{value}")?;
         }
-        if let &PatRangeBoundary::Finite(valtree) = &self.hi {
+        if let &PatRangeBoundaryHi::Finite { valtree } = &self.hi {
             write!(f, "{}", self.end)?;
             let value = ty::Value { ty: self.ty, valtree };
             write!(f, "{value}")?;
@@ -1012,6 +1008,56 @@ impl<'tcx> fmt::Display for PatRange<'tcx> {
             write!(f, "..")?;
         }
         Ok(())
+    }
+}
+
+/// Compact form of [`PatRangeBoundary`] that cannot be positive-infinity.
+#[derive(Copy, Clone, Debug, PartialEq, StableHash, TypeVisitable)]
+pub enum PatRangeBoundaryLo<'tcx> {
+    NegInfinity,
+    Finite { valtree: ty::ValTree<'tcx> },
+}
+
+impl<'tcx> PatRangeBoundaryLo<'tcx> {
+    #[inline]
+    pub fn finite_valtree(self) -> Option<ty::ValTree<'tcx>> {
+        match self {
+            PatRangeBoundaryLo::NegInfinity => None,
+            PatRangeBoundaryLo::Finite { valtree } => Some(valtree),
+        }
+    }
+
+    #[inline]
+    pub fn as_boundary(self) -> PatRangeBoundary<'tcx> {
+        match self {
+            PatRangeBoundaryLo::NegInfinity => PatRangeBoundary::NegInfinity,
+            PatRangeBoundaryLo::Finite { valtree } => PatRangeBoundary::Finite(valtree),
+        }
+    }
+}
+
+/// Compact form of [`PatRangeBoundary`] that cannot be negative-infinity.
+#[derive(Copy, Clone, Debug, PartialEq, StableHash, TypeVisitable)]
+pub enum PatRangeBoundaryHi<'tcx> {
+    Finite { valtree: ty::ValTree<'tcx> },
+    PosInfinity,
+}
+
+impl<'tcx> PatRangeBoundaryHi<'tcx> {
+    #[inline]
+    pub fn finite_valtree(self) -> Option<ty::ValTree<'tcx>> {
+        match self {
+            PatRangeBoundaryHi::Finite { valtree } => Some(valtree),
+            PatRangeBoundaryHi::PosInfinity => None,
+        }
+    }
+
+    #[inline]
+    pub fn as_boundary(self) -> PatRangeBoundary<'tcx> {
+        match self {
+            PatRangeBoundaryHi::Finite { valtree } => PatRangeBoundary::Finite(valtree),
+            PatRangeBoundaryHi::PosInfinity => PatRangeBoundary::PosInfinity,
+        }
     }
 }
 
@@ -1030,6 +1076,7 @@ impl<'tcx> PatRangeBoundary<'tcx> {
     pub fn is_finite(self) -> bool {
         matches!(self, Self::Finite(..))
     }
+
     #[inline]
     pub fn as_finite(self) -> Option<ty::ValTree<'tcx>> {
         match self {
@@ -1037,6 +1084,25 @@ impl<'tcx> PatRangeBoundary<'tcx> {
             Self::NegInfinity | Self::PosInfinity => None,
         }
     }
+
+    #[inline]
+    pub fn as_lo(self) -> Option<PatRangeBoundaryLo<'tcx>> {
+        match self {
+            PatRangeBoundary::NegInfinity => Some(PatRangeBoundaryLo::NegInfinity),
+            PatRangeBoundary::Finite(valtree) => Some(PatRangeBoundaryLo::Finite { valtree }),
+            PatRangeBoundary::PosInfinity => None,
+        }
+    }
+
+    #[inline]
+    pub fn as_hi(self) -> Option<PatRangeBoundaryHi<'tcx>> {
+        match self {
+            PatRangeBoundary::NegInfinity => None,
+            PatRangeBoundary::Finite(valtree) => Some(PatRangeBoundaryHi::Finite { valtree }),
+            PatRangeBoundary::PosInfinity => Some(PatRangeBoundaryHi::PosInfinity),
+        }
+    }
+
     pub fn to_bits(self, ty: Ty<'tcx>, tcx: TyCtxt<'tcx>) -> u128 {
         match self {
             Self::Finite(value) => value.to_leaf().to_bits_unchecked(),

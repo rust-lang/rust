@@ -12,6 +12,7 @@ use rustc_data_structures::fx::FxIndexMap;
 use rustc_hir::RangeEnd;
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::mir::*;
+use rustc_middle::thir::{PatRangeBoundaryHi, PatRangeBoundaryLo};
 use rustc_middle::ty::util::IntTypeExt;
 use rustc_middle::ty::{self, GenericArg, Ty, TyCtxt};
 use rustc_span::def_id::DefId;
@@ -288,16 +289,14 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 // Test `val` by computing `lo <= val && val <= hi`, using primitive comparisons.
                 let val = Operand::Copy(place);
 
-                let intermediate_block = if !range.lo.is_finite() {
-                    block
-                } else if !range.hi.is_finite() {
-                    success
-                } else {
-                    self.cfg.start_new_block()
+                let intermediate_block = match (range.lo, range.hi) {
+                    (PatRangeBoundaryLo::NegInfinity, _) => block,
+                    (_, PatRangeBoundaryHi::PosInfinity) => success,
+                    _ => self.cfg.start_new_block(),
                 };
 
-                if let Some(lo) = range.lo.as_finite() {
-                    let lo = ty::Value { ty: range.ty, valtree: lo };
+                if let PatRangeBoundaryLo::Finite { valtree: v_lo } = range.lo {
+                    let lo = ty::Value { ty: range.ty, valtree: v_lo };
                     let lo = self.literal_operand(test.span, Const::from_ty_value(self.tcx, lo));
                     self.compare(
                         block,
@@ -308,10 +307,10 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                         lo,
                         val.clone(),
                     );
-                };
+                }
 
-                if let Some(hi) = range.hi.as_finite() {
-                    let hi = ty::Value { ty: range.ty, valtree: hi };
+                if let PatRangeBoundaryHi::Finite { valtree: v_hi } = range.hi {
+                    let hi = ty::Value { ty: range.ty, valtree: v_hi };
                     let hi = self.literal_operand(test.span, Const::from_ty_value(self.tcx, hi));
                     let op = match range.end {
                         RangeEnd::Included => BinOp::Le,

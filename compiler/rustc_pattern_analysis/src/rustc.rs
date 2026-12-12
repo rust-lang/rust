@@ -8,7 +8,9 @@ use rustc_hir::HirId;
 use rustc_index::{Idx, IndexVec};
 use rustc_lint_defs::builtin::{NON_CONTIGUOUS_RANGE_ENDPOINTS, OVERLAPPING_RANGE_ENDPOINTS};
 use rustc_middle::middle::stability::EvalResult;
-use rustc_middle::thir::{self, Pat, PatKind, PatRange, PatRangeBoundary};
+use rustc_middle::thir::{
+    self, Pat, PatKind, PatRange, PatRangeBoundary, PatRangeBoundaryHi, PatRangeBoundaryLo,
+};
 use rustc_middle::ty::layout::IntegerExt;
 use rustc_middle::ty::{
     self, FieldDef, OpaqueTypeKey, ScalarInt, Ty, TyCtxt, TypeVisitableExt, VariantDef,
@@ -438,27 +440,6 @@ impl<'p, 'tcx: 'p> RustcPatCtxt<'p, 'tcx> {
         })
     }
 
-    pub(crate) fn lower_pat_range_bdy(
-        &self,
-        bdy: PatRangeBoundary<'tcx>,
-        ty: RevealedTy<'tcx>,
-    ) -> MaybeInfiniteInt {
-        match bdy {
-            PatRangeBoundary::NegInfinity => MaybeInfiniteInt::NegInfinity,
-            PatRangeBoundary::Finite(value) => {
-                let bits = value.to_leaf().to_bits_unchecked();
-                match ty.kind() {
-                    ty::Int(ity) => {
-                        let size = Integer::from_int_ty(&self.tcx, ity).size().bits();
-                        MaybeInfiniteInt::new_finite_int(bits, size)
-                    }
-                    _ => MaybeInfiniteInt::new_finite_uint(bits),
-                }
-            }
-            PatRangeBoundary::PosInfinity => MaybeInfiniteInt::PosInfinity,
-        }
-    }
-
     /// Note: the input patterns must have been lowered through
     /// `rustc_mir_build::thir::pattern::check_match::MatchVisitor::lower_pattern`.
     pub fn lower_pat(&self, pat: &'p Pat<'tcx>) -> DeconstructedPat<'p, 'tcx> {
@@ -608,21 +589,37 @@ impl<'p, 'tcx: 'p> RustcPatCtxt<'p, 'tcx> {
                 }
             }
             PatKind::Range(patrange) => {
-                let PatRange { lo, hi, end, .. } = patrange.as_ref();
+                let &PatRange { lo, hi, end, .. } = patrange.as_ref();
                 let end = match end {
                     rustc_hir::RangeEnd::Included => RangeEnd::Included,
                     rustc_hir::RangeEnd::Excluded => RangeEnd::Excluded,
                 };
                 ctor = match ty.kind() {
                     ty::Char | ty::Int(_) | ty::Uint(_) => {
-                        let lo = cx.lower_pat_range_bdy(*lo, ty);
-                        let hi = cx.lower_pat_range_bdy(*hi, ty);
+                        let lower_finite = |valtree: ty::ValTree<'tcx>| {
+                            let bits = valtree.to_leaf().to_bits_unchecked();
+                            match ty.kind() {
+                                ty::Int(ity) => {
+                                    let size = Integer::from_int_ty(&self.tcx, ity).size().bits();
+                                    MaybeInfiniteInt::new_finite_int(bits, size)
+                                }
+                                _ => MaybeInfiniteInt::new_finite_uint(bits),
+                            }
+                        };
+                        let lo = match lo {
+                            PatRangeBoundaryLo::NegInfinity => MaybeInfiniteInt::NegInfinity,
+                            PatRangeBoundaryLo::Finite { valtree } => lower_finite(valtree),
+                        };
+                        let hi = match hi {
+                            PatRangeBoundaryHi::Finite { valtree } => lower_finite(valtree),
+                            PatRangeBoundaryHi::PosInfinity => MaybeInfiniteInt::PosInfinity,
+                        };
                         IntRange(IntRange::from_range(lo, hi, end))
                     }
                     ty::Float(fty) => {
                         use rustc_apfloat::Float;
-                        let lo = lo.as_finite().map(|c| c.to_leaf().to_bits_unchecked());
-                        let hi = hi.as_finite().map(|c| c.to_leaf().to_bits_unchecked());
+                        let lo = lo.finite_valtree().map(|v| v.to_leaf().to_bits_unchecked());
+                        let hi = hi.finite_valtree().map(|v| v.to_leaf().to_bits_unchecked());
                         match fty {
                             ty::FloatTy::F16 => {
                                 use rustc_apfloat::ieee::Half;
@@ -756,8 +753,7 @@ impl<'p, 'tcx: 'p> RustcPatCtxt<'p, 'tcx> {
         } else {
             // We convert to an inclusive range for diagnostics.
             let mut end = rustc_hir::RangeEnd::Included;
-            let mut lo = cx.hoist_pat_range_bdy(range.lo, ty);
-            if matches!(lo, PatRangeBoundary::PosInfinity) {
+            let lo = cx.hoist_pat_range_bdy(range.lo, ty).as_lo().unwrap_or_else(|| {
                 // The only reason to get `PosInfinity` here is the special case where
                 // `hoist_pat_range_bdy` found `{u,i}size::MAX+1`. So the range denotes the
                 // fictitious values after `{u,i}size::MAX` (see [`IntRange::split`] for why we do
@@ -765,8 +761,9 @@ impl<'p, 'tcx: 'p> RustcPatCtxt<'p, 'tcx> {
                 // probably clear enough.
                 let max = ty.numeric_max_val(cx.tcx).unwrap();
                 let max = ty::ValTree::from_scalar_int(cx.tcx, max.try_to_scalar_int().unwrap());
-                lo = PatRangeBoundary::Finite(max);
-            }
+                PatRangeBoundaryLo::Finite { valtree: max }
+            });
+
             let hi = if let Some(hi) = range.hi.minus_one() {
                 hi
             } else {
@@ -774,7 +771,10 @@ impl<'p, 'tcx: 'p> RustcPatCtxt<'p, 'tcx> {
                 end = rustc_hir::RangeEnd::Excluded;
                 range.hi
             };
-            let hi = cx.hoist_pat_range_bdy(hi, ty);
+            let hi = cx
+                .hoist_pat_range_bdy(hi, ty)
+                .as_hi()
+                .expect("hoisting `hi` can't produce negative-infinity");
             PatRange { lo, hi, end, ty: ty.inner() }.to_string()
         }
     }

@@ -16,7 +16,8 @@ use rustc_hir::pat_util::EnumerateAndAdjustIterator;
 use rustc_hir::{self as hir, RangeEnd};
 use rustc_index::Idx;
 use rustc_middle::thir::{
-    Ascription, FieldPat, LocalVarId, Pat, PatKind, PatRange, PatRangeBoundary,
+    Ascription, FieldPat, LocalVarId, Pat, PatKind, PatRange, PatRangeBoundaryHi,
+    PatRangeBoundaryLo,
 };
 use rustc_middle::ty::adjustment::{PatAdjust, PatAdjustment};
 use rustc_middle::ty::layout::IntegerExt;
@@ -166,7 +167,7 @@ impl<'tcx, 'ptcx> PatCtxt<'tcx, 'ptcx> {
         expr: Option<&'tcx hir::PatExpr<'tcx>>,
         // Out-parameter collecting extra data to be reapplied by the caller
         ascriptions: &mut Vec<Ascription<'tcx>>,
-    ) -> Result<Option<PatRangeBoundary<'tcx>>, ErrorGuaranteed> {
+    ) -> Result<Option<ty::ValTree<'tcx>>, ErrorGuaranteed> {
         assert_matches!(pat.kind, hir::PatKind::Range(..));
 
         // For partly-bounded ranges like `X..` or `..X`, an endpoint will be absent.
@@ -189,7 +190,7 @@ impl<'tcx, 'ptcx> PatCtxt<'tcx, 'ptcx> {
                 format!("found bad range pattern endpoint `{expr:?}` outside of error recovery");
             return Err(self.tcx.dcx().span_delayed_bug(expr.span, msg));
         };
-        Ok(Some(PatRangeBoundary::Finite(value.valtree)))
+        Ok(Some(value.valtree))
     }
 
     /// Overflowing literals are linted against in a late pass. This is mostly fine, except when we
@@ -254,13 +255,17 @@ impl<'tcx, 'ptcx> PatCtxt<'tcx, 'ptcx> {
 
         // Collect extra data while lowering the endpoints, to be reapplied later.
         let mut ascriptions = vec![];
-        let mut lower_endpoint =
-            |expr| self.lower_pattern_range_endpoint(pat, expr, &mut ascriptions);
 
-        let lo = lower_endpoint(lo_expr)?.unwrap_or(PatRangeBoundary::NegInfinity);
-        let hi = lower_endpoint(hi_expr)?.unwrap_or(PatRangeBoundary::PosInfinity);
+        let lo = self
+            .lower_pattern_range_endpoint(pat, lo_expr, &mut ascriptions)?
+            .map(|valtree| PatRangeBoundaryLo::Finite { valtree })
+            .unwrap_or(PatRangeBoundaryLo::NegInfinity);
+        let hi = self
+            .lower_pattern_range_endpoint(pat, hi_expr, &mut ascriptions)?
+            .map(|valtree| PatRangeBoundaryHi::Finite { valtree })
+            .unwrap_or(PatRangeBoundaryHi::PosInfinity);
 
-        let cmp = lo.compare_with(hi, ty, self.tcx);
+        let cmp = lo.as_boundary().compare_with(hi.as_boundary(), ty, self.tcx);
         let mut kind = PatKind::Range(Arc::new(PatRange { lo, hi, end, ty }));
         match (end, cmp) {
             // `x..y` where `x < y`.
@@ -268,15 +273,19 @@ impl<'tcx, 'ptcx> PatCtxt<'tcx, 'ptcx> {
             // `x..=y` where `x < y`.
             (RangeEnd::Included, Some(Ordering::Less)) => {}
             // `x..=y` where `x == y` and `x` and `y` are finite.
-            (RangeEnd::Included, Some(Ordering::Equal)) if lo.is_finite() && hi.is_finite() => {
-                let value = ty::Value { ty, valtree: lo.as_finite().unwrap() };
-                kind = PatKind::Constant { value };
+            (RangeEnd::Included, Some(Ordering::Equal))
+                if let PatRangeBoundaryLo::Finite { valtree } = lo
+                    && let PatRangeBoundaryHi::Finite { .. } = hi =>
+            {
+                kind = PatKind::Constant { value: ty::Value { ty, valtree } };
             }
             // `..=x` where `x == ty::MIN`.
-            (RangeEnd::Included, Some(Ordering::Equal)) if !lo.is_finite() => {}
+            (RangeEnd::Included, Some(Ordering::Equal))
+                if let PatRangeBoundaryLo::NegInfinity = lo => {}
             // `x..` where `x == ty::MAX` (yes, `x..` gives `RangeEnd::Included` since it is meant
             // to include `ty::MAX`).
-            (RangeEnd::Included, Some(Ordering::Equal)) if !hi.is_finite() => {}
+            (RangeEnd::Included, Some(Ordering::Equal))
+                if let PatRangeBoundaryHi::PosInfinity = hi => {}
             // `x..y` where `x >= y`, or `x..=y` where `x > y`. The range is empty => error.
             _ => {
                 // Emit a more appropriate message if there was overflow.
