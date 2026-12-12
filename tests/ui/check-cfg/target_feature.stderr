@@ -85,7 +85,6 @@ LL |     cfg!(target_feature = "_UNEXPECTED_VALUE");
 `dsp`
 `dsp1e2`
 `dspe60`
-`e`
 `e1`
 `e2`
 `ecv`
@@ -162,6 +161,7 @@ LL |     cfg!(target_feature = "_UNEXPECTED_VALUE");
 `hvxv75`
 `hvxv79`
 `hwdiv`
+`i`
 `i8mm`
 `ijmpcall`
 `interrupt`

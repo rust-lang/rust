@@ -216,30 +216,78 @@ impl<'a> TargetFeatureFoldStrength<'a> {
     }
 }
 
+#[derive(Copy, Clone, Debug)]
+pub(crate) enum LlvmFeatureName<'a> {
+    Regular(&'a str),
+    Inverted(&'a str),
+}
+
+impl<'a> LlvmFeatureName<'a> {
+    pub(crate) fn name(self) -> &'a str {
+        match self {
+            Self::Regular(name) => name,
+            Self::Inverted(name) => name,
+        }
+    }
+
+    pub(crate) fn enabled(self) -> String {
+        format!("{}{}", self.enable_symbol(), self.name())
+    }
+
+    pub(crate) fn disabled(self) -> String {
+        format!("{}{}", self.disable_symbol(), self.name())
+    }
+
+    pub(crate) fn enable_symbol(self) -> &'static str {
+        match self {
+            Self::Regular(_) => "+",
+            Self::Inverted(_) => "-",
+        }
+    }
+
+    pub(crate) fn disable_symbol(self) -> &'static str {
+        match self {
+            Self::Regular(_) => "-",
+            Self::Inverted(_) => "+",
+        }
+    }
+}
+
 pub(crate) struct LLVMFeature<'a> {
-    llvm_feature_name: &'a str,
+    llvm_feature_name: LlvmFeatureName<'a>,
     dependencies: SmallVec<[TargetFeatureFoldStrength<'a>; 1]>,
 }
 
 impl<'a> LLVMFeature<'a> {
     fn new(llvm_feature_name: &'a str) -> Self {
-        Self { llvm_feature_name, dependencies: SmallVec::new() }
+        Self {
+            llvm_feature_name: LlvmFeatureName::Regular(llvm_feature_name),
+            dependencies: SmallVec::new(),
+        }
     }
 
     fn with_dependencies(
         llvm_feature_name: &'a str,
         dependencies: SmallVec<[TargetFeatureFoldStrength<'a>; 1]>,
     ) -> Self {
-        Self { llvm_feature_name, dependencies }
+        Self { llvm_feature_name: LlvmFeatureName::Regular(llvm_feature_name), dependencies }
+    }
+
+    fn inverted(llvm_feature_name: &'a str) -> Self {
+        Self {
+            llvm_feature_name: LlvmFeatureName::Inverted(llvm_feature_name),
+            dependencies: SmallVec::new(),
+        }
     }
 }
 
 impl<'a> IntoIterator for LLVMFeature<'a> {
-    type Item = &'a str;
-    type IntoIter = impl Iterator<Item = &'a str>;
+    type Item = LlvmFeatureName<'a>;
+    type IntoIter = impl Iterator<Item = LlvmFeatureName<'a>>;
 
     fn into_iter(self) -> Self::IntoIter {
-        let dependencies = self.dependencies.into_iter().map(|feat| feat.as_str());
+        let dependencies =
+            self.dependencies.into_iter().map(|feat| LlvmFeatureName::Regular(feat.as_str()));
         std::iter::once(self.llvm_feature_name).chain(dependencies)
     }
 }
@@ -309,6 +357,7 @@ pub(crate) fn to_llvm_features<'a>(target: &Target, s: &'a str) -> Option<LLVMFe
         Arch::RiscV32 | Arch::RiscV64 => match s {
             // Filter out Rust-specific *virtual* target feature
             "zkne_or_zknd" => None,
+            "i" => Some(LLVMFeature::inverted("e")),
             s => Some(LLVMFeature::new(s)),
         },
         Arch::Sparc | Arch::Sparc64 => match s {
@@ -352,7 +401,6 @@ pub(crate) fn extend_with_llvm_features_for_rust_feature(
     llvm_features: &mut Vec<String>,
 ) -> impl FnMut(/* rust_feature */ &str, /* enable */ bool) {
     |rust_feature, enable| {
-        let enable_disable = if enable { '+' } else { '-' };
         // We run through `to_llvm_features` when
         // passing requests down to LLVM. This means that all in-language
         // features also work on the command line instead of having two
@@ -360,8 +408,13 @@ pub(crate) fn extend_with_llvm_features_for_rust_feature(
         let Some(llvm_feature) = to_llvm_features(&sess.target, rust_feature) else { return };
 
         // Add the feature itself.
-        llvm_features.push(format!("{}{}", enable_disable, llvm_feature.llvm_feature_name));
+        llvm_features.push(if enable {
+            llvm_feature.llvm_feature_name.enabled()
+        } else {
+            llvm_feature.llvm_feature_name.disabled()
+        });
         // Add its dependencies.
+        let enable_disable = if enable { '+' } else { '-' };
         llvm_features.extend(llvm_feature.dependencies.into_iter().filter_map(move |feat| match (
             enable, feat,
         ) {
@@ -391,7 +444,12 @@ pub(crate) fn target_config(sess: &EarlySession, global_llvm_features: &[String]
         sess,
         |feature| {
             to_llvm_features(&sess.target, feature)
-                .map(SmallVec::<[&str; 2]>::from_iter)
+                .map(|f| {
+                    SmallVec::<[(&str, bool); 2]>::from_iter(
+                        f.into_iter()
+                            .map(|f| (f.name(), matches!(f, LlvmFeatureName::Inverted(_)))),
+                    )
+                })
                 .unwrap_or_default()
         },
         |feature| {
@@ -642,14 +700,21 @@ fn print_target_features(sess: &Session, tm: &llvm::TargetMachine, out: &mut Str
             // LLVM asserts that these are sorted. LLVM and Rust both use byte comparison for these
             // strings.
             let llvm_feature = to_llvm_features(&sess.target, feature)?.llvm_feature_name;
-            let desc =
-                match llvm_target_features.binary_search_by_key(&llvm_feature, |(f, _d)| f).ok() {
-                    Some(index) => {
-                        known_llvm_target_features.insert(llvm_feature);
+            let desc = match llvm_target_features
+                .binary_search_by_key(&llvm_feature.name(), |(f, _d)| f)
+                .ok()
+            {
+                Some(index) => {
+                    known_llvm_target_features.insert(llvm_feature.name());
+                    if let LlvmFeatureName::Regular(_) = llvm_feature {
                         llvm_target_features[index].1
+                    } else {
+                        // Don't use the LLVM description for inverted target features.
+                        ""
                     }
-                    None => "",
-                };
+                }
+                None => "",
+            };
 
             Some((*feature, desc))
         })

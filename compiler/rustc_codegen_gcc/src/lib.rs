@@ -89,6 +89,7 @@ use rustc_codegen_ssa::{
     CachedModuleCodegen, CompiledModule, CompiledModules, CrateInfo, ModuleCodegen, TargetConfig,
 };
 use rustc_data_structures::profiling::SelfProfilerRef;
+use rustc_data_structures::smallvec::SmallVec;
 use rustc_data_structures::sync::IntoDynSyncSend;
 use rustc_errors::DiagCtxt;
 use rustc_middle::dep_graph::IncrCompSession;
@@ -520,7 +521,12 @@ fn target_config(sess: &EarlySession, target_info: &SharedTargetInfo) -> TargetC
     // Compute Rust features from backend features. This also adds `-Ctarget-feature`.
     let rust_target_features = rust_target_features(
         sess,
-        |feature| to_gcc_features(&sess.target, feature),
+        |feature| {
+            to_gcc_features(&sess.target, feature)
+                .into_iter()
+                .map(|feature| (feature, /* inverted */ false))
+                .collect::<SmallVec<[_; 2]>>()
+        },
         |feature| {
             let gccjit_feature_name = to_gcc_target_info_feature(sess, feature);
             target_info.cpu_supports(gccjit_feature_name)

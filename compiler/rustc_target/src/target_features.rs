@@ -772,7 +772,6 @@ static RISCV_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
     ("b", Stable, &["zba", "zbb", "zbs"]),
     ("c", Stable, &["zca"]),
     ("d", Stable, &["f"]),
-    ("e", Unstable(sym::riscv_target_feature), &[]), // negative feature! needs special care.
     ("f", Stable, &["zicsr"]),
     (
         "forced-atomics",
@@ -783,6 +782,7 @@ static RISCV_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
         },
         &[],
     ),
+    ("i", Unstable(sym::riscv_target_feature), &[]),
     // According to the RISC-V spec, the M ISA extension (integer multiplication/division) is supported only when the M bit
     // of the misa register is 1, while Zmmul means integer multiplication is always supported.
     //
@@ -1491,16 +1491,16 @@ impl Target {
                 // about what the intended ABI is.
                 match &self.llvm_abiname {
                     LlvmAbi::Ilp32d | LlvmAbi::Lp64d => {
-                        // Requires d (which implies f), incompatible with e and zfinx.
-                        FeatureConstraints { required: &["d"], incompatible: &["e", "zfinx"] }
+                        // Requires i and d (which implies f), incompatible with zfinx.
+                        FeatureConstraints { required: &["i", "d"], incompatible: &["zfinx"] }
                     }
                     LlvmAbi::Ilp32f | LlvmAbi::Lp64f => {
-                        // Requires f, incompatible with e and zfinx.
-                        FeatureConstraints { required: &["f"], incompatible: &["e", "zfinx"] }
+                        // Requires i and f, incompatible with zfinx.
+                        FeatureConstraints { required: &["i", "f"], incompatible: &["zfinx"] }
                     }
                     LlvmAbi::Ilp32 | LlvmAbi::Lp64 => {
-                        // Requires nothing, incompatible with e.
-                        FeatureConstraints { required: &[], incompatible: &["e"] }
+                        // Requires i.
+                        FeatureConstraints { required: &["i"], incompatible: &[] }
                     }
                     LlvmAbi::Ilp32e => {
                         // ilp32e is documented to be incompatible with features that need aligned
@@ -1508,13 +1508,13 @@ impl Target {
                         // complicated code to align the stack when needed, but the RISCV
                         // architecture manual just explicitly rules out this combination so we
                         // might as well.)
-                        // Note that the `e` feature is not required: the ABI treats the extra
+                        // Note that the `i` feature is not incompatible: the ABI treats the extra
                         // registers as caller-save, so it is safe to use them only in some parts of
                         // a program while the rest doesn't know they even exist.
                         FeatureConstraints { required: &[], incompatible: &["d"] }
                     }
                     LlvmAbi::Lp64e => {
-                        // As above, `e` is not required.
+                        // As above, `i` is not incompatible.
                         NOTHING
                     }
                     _ => unreachable!(),
