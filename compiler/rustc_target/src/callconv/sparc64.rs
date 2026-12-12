@@ -110,6 +110,7 @@ fn classify_arg<'a, Ty, C>(
     arg: &mut ArgAbi<'a, Ty>,
     in_registers_max: Size,
     total_double_word_count: &mut usize,
+    is_vararg: bool,
 ) where
     Ty: TyAbiInterface<'a, C> + Copy,
     C: HasDataLayout,
@@ -150,6 +151,12 @@ fn classify_arg<'a, Ty, C>(
 
     // Compatible with GCC and Clang 24.
     if let Some(Numeric::Int(Integer::I8 | Integer::I16, _)) = arg.layout.complex_number(cx) {
+        arg.cast_to(Reg { kind: RegKind::Integer, size: total });
+        return;
+    }
+
+    // A c-variadic `Complex<f32>` is passed in a single integer register.
+    if is_vararg && let Some(Float::F32) = arg.layout.complex_float(cx) {
         arg.cast_to(Reg { kind: RegKind::Integer, size: total });
         return;
     }
@@ -228,11 +235,11 @@ where
     fn compute_ret_abi(&mut self, cx: &C, ret: &mut ArgAbi<'a, Ty>) {
         if !ret.is_ignore() && ret.layout.is_sized() {
             // A return value of 32 bytes or smaller is passed via registers.
-            classify_arg(cx, ret, Size::from_bytes(32), &mut 0);
+            classify_arg(cx, ret, Size::from_bytes(32), &mut 0, false);
         }
     }
 
-    fn compute_arg_abi(&mut self, cx: &C, arg: &mut ArgAbi<'a, Ty>, _is_vararg: bool) {
+    fn compute_arg_abi(&mut self, cx: &C, arg: &mut ArgAbi<'a, Ty>, is_vararg: bool) {
         if !arg.layout.is_sized() {
             return;
         }
@@ -242,6 +249,6 @@ where
             return;
         }
         // An argument of 16 bytes or smaller is passed via registers.
-        classify_arg(cx, arg, Size::from_bytes(16), &mut self.double_word_count);
+        classify_arg(cx, arg, Size::from_bytes(16), &mut self.double_word_count, is_vararg);
     }
 }

@@ -3,16 +3,17 @@
 //
 //@ revisions: SPARC_LLVM23 SPARC_LLVM24 SPARC64
 //@ [SPARC_LLVM23] max-llvm-major-version: 23
-//@ [SPARC_LLVM23] compile-flags: -Copt-level=3 --target sparc-unknown-linux-gnu
+//@ [SPARC_LLVM23] compile-flags: --target sparc-unknown-linux-gnu
 //@ [SPARC_LLVM23] needs-llvm-components: sparc
 //@ [SPARC_LLVM23] filecheck-flags: --check-prefix SPARC
 //@ [SPARC_LLVM24] min-llvm-version: 24
-//@ [SPARC_LLVM24] compile-flags: -Copt-level=3 --target sparc-unknown-linux-gnu
+//@ [SPARC_LLVM24] compile-flags: --target sparc-unknown-linux-gnu
 //@ [SPARC_LLVM24] needs-llvm-components: sparc
 //@ [SPARC_LLVM24] filecheck-flags: --check-prefix SPARC
-//@ [SPARC64] compile-flags: -Copt-level=3 --target sparc64-unknown-linux-gnu
+//@ [SPARC64] compile-flags: --target sparc64-unknown-linux-gnu
 //@ [SPARC64] needs-llvm-components: sparc
-#![feature(no_core, lang_items, intrinsics, rustc_attrs, asm_experimental_arch)]
+//@ compile-flags: -Copt-level=3 -Crelocation-model=static -Cforce-unwind-tables=no
+#![feature(no_core, lang_items, intrinsics, rustc_attrs, asm_experimental_arch, f128)]
 #![cfg_attr(target_arch = "sparc", feature(c_variadic_experimental_arch))]
 #![no_core]
 #![crate_type = "lib"]
@@ -21,7 +22,105 @@
 
 extern crate minicore;
 use minicore::ffi::VaList;
+use minicore::num::Complex;
 use minicore::*;
+
+unsafe extern "C" {
+    safe fn sink(_: i32, _: ...);
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn pass_complex_f32(c: &Complex<f32>) {
+    // CHECK-LABEL: pass_complex_f32
+    //
+    // SPARC: save %sp, -104, %sp
+    // SPARC-NEXT: ld [%i0], %f0
+    // SPARC-NEXT: ld [%i0+4], %f1
+    // SPARC-NEXT: st %f0, [%fp+-8]
+    // SPARC-NEXT: st %f1, [%fp+-4]
+    // SPARC-NEXT: mov 42, %o1
+    // SPARC-NEXT: add %fp, -8, %o2
+    // SPARC-NEXT: call sink
+    // SPARC-NEXT: mov %g0, %o0
+    // SPARC-NEXT: ret
+    // SPARC-NEXT: restore
+    //
+    // SPARC64: ld [%o0], %o1
+    // SPARC64-NEXT: ld [%o0+4], %o0
+    // SPARC64-NEXT: sllx %o1, 32, %o1
+    // SPARC64-NEXT: or %o1, %o0, %o2
+    // SPARC64-NEXT: mov 42, %o1
+    // SPARC64-NEXT: mov %g0, %o0
+    // SPARC64-NEXT: mov %o7, %g1
+    // SPARC64-NEXT: call sink
+    // SPARC64-NEXT: mov %g1, %o7
+    sink(0, 42i32, *c)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn pass_complex_f64(c: &Complex<f64>) {
+    // CHECK-LABEL: pass_complex_f64
+    //
+    // SPARC: save %sp, -112, %sp
+    // SPARC-NEXT: ldd [%i0], %f0
+    // SPARC-NEXT: ldd [%i0+8], %f2
+    // SPARC-NEXT: std %f0, [%fp+-16]
+    // SPARC-NEXT: std %f2, [%fp+-8]
+    // SPARC-NEXT: mov 42, %o1
+    // SPARC-NEXT: add %fp, -16, %o2
+    // SPARC-NEXT: call sink
+    // SPARC-NEXT: mov %g0, %o0
+    // SPARC-NEXT: ret
+    // SPARC-NEXT: restore
+    //
+    // SPARC64: ldx [%o0+8], %o3
+    // SPARC64-NEXT: ldx [%o0], %o2
+    // SPARC64-NEXT: mov 42, %o1
+    // SPARC64-NEXT: mov %g0, %o0
+    // SPARC64-NEXT: mov %o7, %g1
+    // SPARC64-NEXT: call sink
+    // SPARC64-NEXT: mov %g1, %o7
+    sink(0, 42i32, *c)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn pass_complex_f128(c: &Complex<f128>) {
+    // CHECK-LABEL: pass_complex_f128
+    //
+    // SPARC: save %sp, -128, %sp
+    // SPARC-NEXT: ldd [%i0+8], %f0
+    // SPARC-NEXT: ldd [%i0], %f4
+    // SPARC-NEXT: ldd [%i0+24], %f2
+    // SPARC-NEXT: ldd [%i0+16], %f8
+    // SPARC-NEXT: std %f0, [%fp+-24]
+    // SPARC-NEXT: std %f4, [%fp+-32]
+    // SPARC-NEXT: std %f2, [%fp+-8]
+    // SPARC-NEXT: std %f8, [%fp+-16]
+    // SPARC-NEXT: mov 42, %o1
+    // SPARC-NEXT: add %fp, -32, %o2
+    // SPARC-NEXT: call sink
+    // SPARC-NEXT: mov %g0, %o0
+    // SPARC-NEXT: ret
+    // SPARC-NEXT: restore
+    //
+    // SPARC64: save %sp, -208, %sp
+    // SPARC64-NEXT: ldd [%i0], %f0
+    // SPARC64-NEXT: ldd [%i0+8], %f4
+    // SPARC64-NEXT: ldd [%i0+16], %f8
+    // SPARC64-NEXT: ldd [%i0+24], %f6
+    // SPARC64-NEXT: add %fp, 2015, %o2
+    // SPARC64-NEXT: or %o2, 8, %i0
+    // SPARC64-NEXT: std %f4, [%i0]
+    // SPARC64-NEXT: std %f0, [%fp+2015]
+    // SPARC64-NEXT: std %f6, [%fp+2039]
+    // SPARC64-NEXT: std %f8, [%fp+2031]
+    // SPARC64-NEXT: mov 42, %o1
+    // SPARC64-NEXT: call sink
+    // SPARC64-NEXT: mov %g0, %o0
+    // SPARC64-NEXT: ret
+    // SPARC64-NEXT: restore
+    sink(0, 42i32, *c)
+}
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn read_f64(ap: &mut VaList<'_>) -> f64 {
@@ -45,6 +144,33 @@ unsafe extern "C" fn read_f64(ap: &mut VaList<'_>) -> f64 {
     // SPARC64-NEXT: stx %o2, [%o0]
     // SPARC64-NEXT: retl
     // SPARC64-NEXT: ldd [%o1], %f0
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn read_f128(ap: &mut VaList<'_>) -> f128 {
+    // CHECK-LABEL: read_f128
+    //
+    // SPARC: ld [%o0], %o1
+    // SPARC-NEXT: add %o1, 4, %o2
+    // SPARC-NEXT: st %o2, [%o0]
+    // SPARC-NEXT: ld [%o1], %o1
+    // SPARC-NEXT: ld [%sp+64], %o0
+    // SPARC-NEXT: ldd [%o1+8], %o2
+    // SPARC-NEXT: std %o2, [%o0+8]
+    // SPARC-NEXT: ldd [%o1], %o2
+    // SPARC-NEXT: jmp %o7+12
+    // SPARC-NEXT: std %o2, [%o0]
+    //
+    // SPARC64: ldx [%o0], %o1
+    // SPARC64-NEXT: add %o1, 15, %o1
+    // SPARC64-NEXT: and %o1, -16, %o1
+    // SPARC64-NEXT: add %o1, 16, %o2
+    // SPARC64-NEXT: stx %o2, [%o0]
+    // SPARC64-NEXT: ldd [%o1], %f0
+    // SPARC64-NEXT: or %o1, 8, %o0
+    // SPARC64-NEXT: retl
+    // SPARC64-NEXT: ldd [%o0], %f2
     ap.next_arg()
 }
 
