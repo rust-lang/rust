@@ -181,6 +181,14 @@ pub fn from_utf8_with_indirections() {
         break;
     }
     std::str::from_utf8_mut(&mut a);
+    let bytes = &mut [0xff];
+    bytes[0] = b'a';
+    assert_eq!(std::str::from_utf8(bytes).unwrap(), "a");
+
+    let bytes: &mut [u8] = &mut [0xff];
+    bytes[0] = b'a';
+    let alias = bytes;
+    assert_eq!(std::str::from_utf8(&alias).unwrap(), "a");
 }
 
 fn main() {}
