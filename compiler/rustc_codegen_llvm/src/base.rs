@@ -20,18 +20,18 @@ use rustc_codegen_ssa::mono_item::MonoItemExt;
 use rustc_codegen_ssa::traits::*;
 use rustc_data_structures::small_c_str::SmallCStr;
 use rustc_middle::dep_graph;
-use rustc_middle::middle::codegen_fn_attrs::{CodegenFnAttrs, SanitizerFnAttrs};
+use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrs;
 use rustc_middle::mono::Visibility;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::{DebugInfo, Offload};
 use rustc_span::Symbol;
 use rustc_target::spec::SanitizerSet;
 
+use crate::ModuleLlvm;
 use crate::builder::Builder;
 use crate::builder::gpu_offload::OffloadGlobals;
 use crate::context::CodegenCx;
 use crate::llvm::{self, Value};
-use crate::{ModuleLlvm, attributes};
 
 pub(crate) struct ValueIter<'ll> {
     cur: Option<Value<'ll>>,
@@ -125,25 +125,7 @@ pub(crate) fn compile_codegen_unit(
 
             // If this codegen unit contains the main function, also create the
             // wrapper here
-            if let Some(entry) =
-                maybe_create_entry_wrapper::<Builder<'_, '_, '_>>(&cx, cx.codegen_unit)
-            {
-                let mut attrs =
-                    attributes::sanitize_attrs(&cx, tcx, SanitizerFnAttrs::default(), None, None);
-                // When pointer authentication is enabled, ensure that the ptrauth-* attributes are
-                // also attached to the entry wrapper.
-                //
-                // FIXME(jchlanda) If it ever becomes necessary to ensure that all compiler
-                // generated functions receive the ptrauth-* attributes, `declare_fn` or
-                // `declare_raw_fn` could be used to provide those.
-                if cx.sess().pointer_authentication() {
-                    let cfg = cx.sess().pointer_auth_config.as_ref().unwrap();
-                    for ptrauth_attr in cfg.fn_attrs() {
-                        attrs.push(llvm::CreateAttrString(cx.llcx, ptrauth_attr));
-                    }
-                }
-                attributes::apply_to_llfn(entry, llvm::AttributePlace::Function, &attrs);
-            }
+            maybe_create_entry_wrapper::<Builder<'_, '_, '_>>(&cx, cx.codegen_unit);
 
             // Define Objective-C module info and module flags. Note, the module info will
             // also be added to the `llvm.compiler.used` variable, created later.

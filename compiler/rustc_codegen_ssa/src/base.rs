@@ -496,8 +496,11 @@ where
 pub fn maybe_create_entry_wrapper<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     cx: &'a Bx::CodegenCx,
     cgu: &CodegenUnit<'tcx>,
-) -> Option<Bx::Function> {
-    let (main_def_id, entry_type) = cx.tcx().entry_fn(())?;
+) {
+    let Some((main_def_id, entry_type)) = cx.tcx().entry_fn(()) else {
+        // No main function needed
+        return;
+    };
     let main_is_local = main_def_id.is_local();
     let instance = Instance::mono(cx.tcx(), main_def_id);
 
@@ -505,24 +508,23 @@ pub fn maybe_create_entry_wrapper<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         // We want to create the wrapper in the same codegen unit as Rust's main
         // function.
         if !cgu.contains_item(&MonoItem::Fn(instance)) {
-            return None;
+            return;
         }
     } else if !cgu.is_primary() {
         // We want to create the wrapper only when the codegen unit is the primary one
-        return None;
+        return;
     }
 
     let main_llfn = cx.get_fn_addr(instance, cx.sess().pointer_authentication_functions());
 
-    let entry_fn = create_entry_fn::<Bx>(cx, main_llfn, main_def_id, entry_type);
-    return Some(entry_fn);
+    create_entry_fn::<Bx>(cx, main_llfn, main_def_id, entry_type);
 
     fn create_entry_fn<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         cx: &'a Bx::CodegenCx,
         rust_main: Bx::Value,
         rust_main_def_id: DefId,
         entry_type: EntryFnType,
-    ) -> Bx::Function {
+    ) {
         // The entry function is either `int main(void)` or `int main(int argc, char **argv)`, or
         // `usize efi_main(void *handle, void *system_table)` depending on the target.
         let llfty = if cx.sess().target.os == Os::Uefi {
@@ -553,8 +555,6 @@ pub fn maybe_create_entry_wrapper<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         // `main` should respect same config for frame pointer elimination as rest of code
         cx.set_frame_pointer_type(llfn);
         cx.apply_target_cpu_attr(llfn);
-        // The shim has no item behind it, so it does not go through the per-item attribute path.
-        cx.apply_default_optimisation_attrs(llfn);
 
         let llbb = Bx::append_block(cx, llfn, "top");
         let mut bx = Bx::build(cx, llbb);
@@ -598,8 +598,6 @@ pub fn maybe_create_entry_wrapper<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
             let cast = bx.intcast(result, cx.type_int(), Signedness::Signed);
             bx.ret(cast);
         }
-
-        llfn
     }
 }
 
