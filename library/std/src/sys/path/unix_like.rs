@@ -14,7 +14,13 @@ cfg_select! {
             f(path.as_os_str().as_str())
         }
     }
-    any(target_family = "unix", target_os = "vexos", target_os = "hermit", target_os = "wasi") => {
+    any(
+        target_family = "unix",
+        target_os = "vexos",
+        target_os = "hermit",
+        target_os = "qurt",
+        target_os = "wasi"
+    ) => {
         pub use crate::sys::helpers::run_path_with_cstr as with_native_path;
     }
     _ => {
