@@ -27,8 +27,10 @@ use rustc_hir::{
     self as hir, CRATE_HIR_ID, Constness, ForeignItem, GenericParam, GenericParamKind, HirId, Item,
     ItemKind, Mod, Node, ParamName, TraitItem,
 };
+use rustc_lint_defs::LintId;
 use rustc_lint_defs::builtin::{
-    INVALID_DOC_ATTRIBUTES, MALFORMED_DIAGNOSTIC_ATTRIBUTES, MALFORMED_DIAGNOSTIC_FORMAT_LITERALS,
+    DEAD_CODE_PUB_IN_BINARY, INVALID_DOC_ATTRIBUTES, LINKER_INFO, LINKER_MESSAGES,
+    MALFORMED_DIAGNOSTIC_ATTRIBUTES, MALFORMED_DIAGNOSTIC_FORMAT_LITERALS,
     MISPLACED_DIAGNOSTIC_ATTRIBUTES, REPEATED_REPRS, UNUSED_ATTRIBUTES,
 };
 use rustc_macros::Diagnostic;
@@ -1290,8 +1292,8 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
     }
 
     fn check_lint_check(&self, hir_id: HirId, lints: &[LintCheck]) {
-        for LintCheck { lint_name_normalized, lint_span, .. } in lints {
-            if lint_name_normalized.is(sym::dead_code_pub_in_binary) {
+        for LintCheck { lint_ids, lint_span, .. } in lints {
+            if lint_ids.contains(&LintId::of(DEAD_CODE_PUB_IN_BINARY)) {
                 if !self.tcx.crate_types().contains(&CrateType::Executable) {
                     self.tcx.emit_node_span_lint(
                         UNUSED_ATTRIBUTES,
@@ -1305,8 +1307,8 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
                 }
             }
 
-            if lint_name_normalized.is(sym::linker_messages)
-                | lint_name_normalized.is(sym::linker_info)
+            if lint_ids.contains(&LintId::of(LINKER_MESSAGES))
+                | lint_ids.contains(&LintId::of(LINKER_INFO))
             {
                 if hir_id == CRATE_HIR_ID
                     && self

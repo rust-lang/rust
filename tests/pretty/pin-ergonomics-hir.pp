@@ -1,8 +1,8 @@
 #![attr = Feature([pin_ergonomics#0])]
 #![attr = LintCheck([LintCheck {lint_name_normalized: LintName { tool: None, name: "dead_code" },
-kind: Allow},
+lint_ids: [DEAD_CODE], kind: Allow},
 LintCheck {lint_name_normalized: LintName { tool: None, name: "incomplete_features" },
-kind: Allow}])]
+lint_ids: [INCOMPLETE_FEATURES], kind: Allow}])]
 extern crate std;
 #[attr = PreludeImport]
 use ::std::prelude::rust_2015::*;
