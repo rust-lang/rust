@@ -837,17 +837,17 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
     unsafe fn sift_down_range(&mut self, pos: usize, end: usize) -> usize {
         // SAFETY: The caller guarantees that pos < end <= self.len().
         let mut hole = unsafe { Hole::new(&mut self.data, pos) };
-        let mut child = 2 * hole.pos() + 1;
+        let mut child = hole.pos().saturating_mul(2).saturating_add(1);
 
-        // Loop invariant: child == 2 * hole.pos() + 1.
+        // Loop invariant: child == (2 * hole.pos() + 1).min(usize::MAX).
         while child <= end.saturating_sub(2) {
             // compare with the greater of the two children
             // SAFETY: child < end - 1 < self.len() and
             //  child + 1 < end <= self.len(), so they're valid indexes.
+            //  Because child <= end.saturating_sub(2) <= usize::MAX - 2,
+            //  child did not saturate, so,
             //  child == 2 * hole.pos() + 1 != hole.pos() and
             //  child + 1 == 2 * hole.pos() + 2 != hole.pos().
-            // FIXME: 2 * hole.pos() + 1 or 2 * hole.pos() + 2 could overflow
-            //  if T is a ZST
             child += unsafe { hole.get(child) <= hole.get(child + 1) } as usize;
 
             // if we are already in order, stop.
@@ -859,7 +859,7 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
 
             // SAFETY: same as above.
             unsafe { hole.move_to(child) };
-            child = 2 * hole.pos() + 1;
+            child = hole.pos().saturating_mul(2).saturating_add(1);
         }
 
         // SAFETY: && short circuit, which means that in the
@@ -898,21 +898,21 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
 
         // SAFETY: The caller guarantees that pos < self.len().
         let mut hole = unsafe { Hole::new(&mut self.data, pos) };
-        let mut child = 2 * hole.pos() + 1;
+        let mut child = hole.pos().saturating_mul(2).saturating_add(1);
 
-        // Loop invariant: child == 2 * hole.pos() + 1.
+        // Loop invariant: child == (2 * hole.pos() + 1).min(usize::MAX).
         while child <= end.saturating_sub(2) {
             // SAFETY: child < end - 1 < self.len() and
             //  child + 1 < end <= self.len(), so they're valid indexes.
+            //  Because child <= end.saturating_sub(2) <= usize::MAX - 2,
+            //  child did not saturate, so,
             //  child == 2 * hole.pos() + 1 != hole.pos() and
             //  child + 1 == 2 * hole.pos() + 2 != hole.pos().
-            // FIXME: 2 * hole.pos() + 1 or 2 * hole.pos() + 2 could overflow
-            //  if T is a ZST
             child += unsafe { hole.get(child) <= hole.get(child + 1) } as usize;
 
             // SAFETY: Same as above
             unsafe { hole.move_to(child) };
-            child = 2 * hole.pos() + 1;
+            child = hole.pos().saturating_mul(2).saturating_add(1);
         }
 
         if child == end - 1 {
@@ -2085,3 +2085,6 @@ impl<'a, T: 'a + Ord + Copy, A: Allocator> Extend<&'a T> for BinaryHeap<T, A> {
         self.reserve(additional);
     }
 }
+
+#[cfg(test)]
+mod tests;
