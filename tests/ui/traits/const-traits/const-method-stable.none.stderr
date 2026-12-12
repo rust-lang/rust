@@ -96,6 +96,9 @@ note: impl defined here, but it is not `const`
    |
 LL |     impl Neg for Foo {
    |     ^^^^^^^^^^^^^^^^
+  --> $SRC_DIR/core/src/ops/arith.rs:LL:COL
+   |
+   = note: trait `Neg` is only const if nightly feature #[feature(const_ops)]` is enabled
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
 
 error[E0015]: cannot call non-const operator in constants
@@ -109,6 +112,9 @@ note: impl defined here, but it is not `const`
    |
 LL |     impl Neg for Foo {
    |     ^^^^^^^^^^^^^^^^
+  --> $SRC_DIR/core/src/ops/arith.rs:LL:COL
+   |
+   = note: trait `Neg` is only const if nightly feature #[feature(const_ops)]` is enabled
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
 
 error[E0015]: cannot call non-const method `<c::Foo as c::Neg>::neg` in constants

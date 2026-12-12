@@ -1,6 +1,7 @@
 //! Concrete error types for all operations which may be invalid in a certain const context.
 
 use hir::ConstContext;
+use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_errors::codes::*;
 use rustc_errors::{Applicability, Diag, MultiSpan, msg};
@@ -168,6 +169,9 @@ impl<'tcx> NonConstOp<'tcx> for FnCallNonConst<'tcx> {
                 let trait_name = ccx.tcx.item_name(trait_ref.def_id);
                 let mut span: MultiSpan = trait_span.into();
 
+                let rustc_const_stability =
+                    find_attr!(tcx, trait_ref.def_id, RustcConstStability { span, .. } => *span);
+
                 if !ccx.tcx.is_const_trait(trait_ref.def_id) {
                     span.push_span_label(assoc_span, format!("this {def_descr} is not const"));
                     span.push_span_label(trait_span, format!("this {trait_descr} is not const"));
@@ -231,9 +235,26 @@ impl<'tcx> NonConstOp<'tcx> for FnCallNonConst<'tcx> {
                             let implsrc = selcx.select(&obligation);
                             if let Ok(Some(ImplSource::UserDefined(data))) = implsrc {
                                 // FIXME(const_trait_impl) revisit this
+                                let impl_span = tcx.def_span(data.impl_def_id);
                                 if !tcx.is_const_trait_impl(data.impl_def_id) {
-                                    let span = tcx.def_span(data.impl_def_id);
-                                    err.subdiagnostic(diagnostics::NonConstImplNote { span });
+                                    let mut span: MultiSpan = impl_span.into();
+                                    if let Some(trait_stab) =
+                                        tcx.lookup_const_stability(trait_ref.def_id)
+                                        && trait_stab.is_const_unstable()
+                                        && !tcx.features().enabled(trait_stab.feature)
+                                        && let Some(sp) = rustc_const_stability
+                                    {
+                                        span.push_span_label(
+                                            sp,
+                                            format!(
+                                                "trait `{trait_name}` is only const if nightly \
+                                                 feature #[feature({})]` is enabled",
+                                                trait_stab.feature,
+                                            ),
+                                        );
+                                        span.push_span_context(trait_span);
+                                    }
+                                    err.span_note(span, "impl defined here, but it is not `const`");
                                 }
                             }
                         }
