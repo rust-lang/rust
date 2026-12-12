@@ -646,34 +646,7 @@ impl<'ll> CodegenCx<'ll, '_> {
             }
         }
 
-        if attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER) {
-            // `USED_COMPILER` and `USED_LINKER` can't be used together.
-            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER));
-
-            // The semantics of #[used] in Rust only require the symbol to make it into the
-            // object file. It is explicitly allowed for the linker to strip the symbol if it
-            // is dead, which means we are allowed to use `llvm.compiler.used` instead of
-            // `llvm.used` here.
-            //
-            // Additionally, https://reviews.llvm.org/D97448 in LLVM 13 started emitting unique
-            // sections with SHF_GNU_RETAIN flag for llvm.used symbols, which may trigger bugs
-            // in the handling of `.init_array` (the static constructor list) in versions of
-            // the gold linker (prior to the one released with binutils 2.36).
-            //
-            // That said, we only ever emit these when `#[used(compiler)]` is explicitly
-            // requested. This is to avoid similar breakage on other targets, in particular
-            // MachO targets have *their* static constructor lists broken if `llvm.compiler.used`
-            // is emitted rather than `llvm.used`. However, that check happens when assigning
-            // the `CodegenFnAttrFlags` in the `codegen_fn_attrs` query, so we don't need to
-            // take care of it here.
-            self.mark_compiler_used_global(g);
-        }
-        if attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER) {
-            // `USED_COMPILER` and `USED_LINKER` can't be used together.
-            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER));
-
-            self.mark_linker_used_global(g);
-        }
+        self.apply_used_attribute(g, attrs);
     }
 
     // We do our best here to match what Clang does when compiling Objective-C natively.

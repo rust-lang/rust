@@ -1,4 +1,5 @@
 use rustc_hir::def_id::DefId;
+use rustc_middle::middle::codegen_fn_attrs::{CodegenFnAttrFlags, CodegenFnAttrs};
 use rustc_middle::mir::interpret::ConstAllocation;
 
 use super::BackendTypes;
@@ -13,7 +14,7 @@ pub trait StaticBuilderMethods: BackendTypes {
 }
 
 pub trait UsedCodegenMethods: BackendTypes {
-    type Global;
+    type Global: Copy;
 
     /// Ensure this global is not elided by the linker even if it appears unused.
     ///
@@ -27,4 +28,21 @@ pub trait UsedCodegenMethods: BackendTypes {
 
     /// Ensure this function is not elided by the compiler even if it appears unused.
     fn mark_compiler_used_function(&self, function: Self::Function);
+
+    /// Apply the `#[used(...)]` attribute from the codegen attributes to the global.
+    fn apply_used_attribute(&self, global: Self::Global, attrs: &CodegenFnAttrs) {
+        if attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER) {
+            // `USED_COMPILER` and `USED_LINKER` can't be used together.
+            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER));
+
+            self.mark_linker_used_global(global);
+        }
+
+        if attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER) {
+            // `USED_COMPILER` and `USED_LINKER` can't be used together.
+            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER));
+
+            self.mark_compiler_used_global(global);
+        }
+    }
 }

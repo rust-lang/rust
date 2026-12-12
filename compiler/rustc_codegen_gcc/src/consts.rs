@@ -186,16 +186,7 @@ impl<'gcc, 'tcx> StaticCodegenMethods for CodegenCx<'gcc, 'tcx> {
             global.add_attribute(VarAttribute::Section(_section.as_str()));
         }
 
-        if attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER) {
-            // To copy the conditions from the LLVM backend...
-            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER));
-            self.mark_compiler_used_global(global);
-        }
-        if attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER) {
-            // To copy the conditions from the LLVM backend...
-            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER));
-            self.mark_linker_used_global(global);
-        }
+        self.apply_used_attribute(global, attrs);
     }
 }
 
