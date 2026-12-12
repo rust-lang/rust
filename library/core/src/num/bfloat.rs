@@ -32,6 +32,130 @@ pub struct f16b(u16);
     allow(internal_features, unused_features)
 )))]
 impl f16b {
+    /// The size of this float type in bits.
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const BITS: u32 = 16;
+
+    /// The radix or base of the internal representation of `f16b`.
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const RADIX: u32 = 2;
+
+    /// One greater than the maximum possible power of 2 exponent
+    /// for a significand bounded by 1 ≤ x < 2 (i.e. the IEEE definition).
+    ///
+    /// This corresponds to the exact maximum possible power of 2 exponent
+    /// for a significand bounded by 0.5 ≤ x < 1 (i.e. the C definition).
+    /// In other words, all numbers representable by this type are
+    /// strictly less than 2<sup><i>MAX_EXP</i></sup>.
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const MAX_EXP: i32 = 128;
+
+    /// One greater than the minimum possible *normal* power of 2 exponent
+    /// for a significand bounded by 1 ≤ x < 2 (i.e. the IEEE definition).
+    ///
+    /// This corresponds to the exact minimum possible *normal* power of 2 exponent
+    /// for a significand bounded by 0.5 ≤ x < 1 (i.e. the C definition).
+    /// In other words, all normal numbers representable by this type are
+    /// greater than or equal to 0.5&nbsp;×&nbsp;2<sup><i>MIN_EXP</i></sup>.
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const MIN_EXP: i32 = -125;
+
+    /// Minimum <i>x</i> for which 10<sup><i>x</i></sup> is normal.
+    ///
+    /// Equal to ceil(log<sub>10</sub>&nbsp;[`MIN_POSITIVE`]).
+    ///
+    /// [`MIN_POSITIVE`]: f16b::MIN_POSITIVE
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const MIN_10_EXP: i32 = -37;
+
+    /// Maximum <i>x</i> for which 10<sup><i>x</i></sup> is normal.
+    ///
+    /// Equal to floor(log<sub>10</sub>&nbsp;[`MAX`]).
+    ///
+    /// [`MAX`]: f16b::MAX
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const MAX_10_EXP: i32 = 38;
+
+    /// Number of significant digits in base 2.
+    ///
+    /// Note that the size of the mantissa in the bitwise representation is one
+    /// smaller than this since the leading 1 is not stored explicitly.
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const MANTISSA_DIGITS: i32 = 8;
+
+    /// Smallest finite `f16b` value.
+    ///
+    /// Equal to &minus;[`MAX`].
+    ///
+    /// [`MAX`]: f16b::MAX
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const MIN: f16b = f16b::from_bits(0xff7f);
+
+    /// Smallest positive normal `f16b` value.
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const MIN_POSITIVE: f16b = f16b::from_bits(0x0080);
+
+    /// Largest finite `f16b` value.
+    ///
+    /// Equal to
+    /// (1&nbsp;&minus;&nbsp;2<sup>&minus;[`MANTISSA_DIGITS`]</sup>)&nbsp;2<sup>[`MAX_EXP`]</sup>.
+    ///
+    /// [`MANTISSA_DIGITS`]: f16b::MANTISSA_DIGITS
+    /// [`MAX_EXP`]: f16b::MAX_EXP
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const MAX: f16b = f16b::from_bits(0x7f7f);
+
+    /// [Machine epsilon] value for `f16b`.
+    ///
+    /// This is the difference between `1.0` and the next larger representable number.
+    ///
+    /// Equal to 2<sup>1&nbsp;&minus;&nbsp;[`MANTISSA_DIGITS`]</sup>.
+    ///
+    /// [Machine epsilon]: https://en.wikipedia.org/wiki/Machine_epsilon
+    /// [`MANTISSA_DIGITS`]: f16b::MANTISSA_DIGITS
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const EPSILON: f16b = f16b::from_bits(0x3c00);
+
+    /// Infinity (∞).
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const INFINITY: f16b = f16b::from_bits(0x7f80);
+
+    /// Negative Infinity (-∞).
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const NEG_INFINITY: f16b = f16b::from_bits(0xff80);
+
+    /// Not a Number (NaN).
+    ///
+    /// Note that IEEE 754 doesn't define just a single NaN value; a plethora of bit patterns are
+    /// considered to be NaN. Furthermore, the standard makes a difference between a "signaling" and
+    /// a "quiet" NaN, and allows inspecting its "payload" (the unspecified bits in the bit pattern)
+    /// and its sign. See the [specification of NaN bit patterns](f32#nan-bit-patterns) for more
+    /// info.
+    ///
+    /// This constant is guaranteed to be a quiet NaN (on targets that follow the Rust assumptions
+    /// that the quiet/signaling bit being set to 1 indicates a quiet NaN). Beyond that, nothing is
+    /// guaranteed about the specific bit pattern chosen here: both payload and sign are arbitrary.
+    /// The concrete bit pattern may change across Rust versions and target platforms.
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const NAN: f16b = f16b::from_bits(0x7fc0);
+
+    /// The mask of the bit used to encode the sign of an [`f16b`].
+    ///
+    /// This bit is set when the sign is negative and unset when the sign is
+    /// positive.
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const SIGN_MASK: u16 = 0x8000;
+
+    /// The mask of the bits used to encode the exponent of an [`f16b`].
+    ///
+    /// Note that the exponent is stored as a biased value, with a bias of 127 for `f16b`.
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const EXPONENT_MASK: u16 = 0x7f80;
+
+    /// The mask of the bits used to encode the mantissa of an [`f16b`].
+    #[unstable(feature = "f16b", issue = "160630")]
+    pub const MANTISSA_MASK: u16 = 0x007f;
+
     /// Raw transmutation from `u16`.
     ///
     /// This is currently identical to `transmute::<u16, f16b>(v)` on all platforms.
