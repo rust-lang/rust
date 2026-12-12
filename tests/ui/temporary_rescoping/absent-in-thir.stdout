@@ -1,0 +1,194 @@
+DefId(0:6 ~ absent_in_thir[2493]::main):
+params: [
+]
+body:
+    Expr {
+        ty: ()
+        temp_scope_id: 18
+        span: $DIR/absent-in-thir.rs:10:11: 15:2 (#0)
+        kind: 
+            Scope {
+                region_scope: Node(18)
+                hir_id: HirId(DefId(0:6 ~ absent_in_thir[2493]::main).18)
+                value:
+                    Expr {
+                        ty: ()
+                        temp_scope_id: 18
+                        span: $DIR/absent-in-thir.rs:10:11: 15:2 (#0)
+                        kind: 
+                            Block {
+                                targeted_by_break: false
+                                span: $DIR/absent-in-thir.rs:10:11: 15:2 (#0)
+                                region_scope: Node(1)
+                                safety_mode: Safe
+                                stmts: [
+                                    Stmt {
+                                        kind: Let {
+                                            remainder_scope: Remainder { block: 1, first_statement_index: 0}
+                                            init_scope: Node(2)
+                                            pattern: 
+                                                Pat {
+                                                    ty: ()
+                                                    span: $DIR/absent-in-thir.rs:11:9: 11:10 (#0)
+                                                    kind: PatKind {
+                                                        Wild
+                                                    }
+                                                }
+                                            ,
+                                            initializer: Some(
+                                                Expr {
+                                                    ty: ()
+                                                    temp_scope_id: 3
+                                                    span: $DIR/absent-in-thir.rs:11:13: 14:6 (#0)
+                                                    kind: 
+                                                        Scope {
+                                                            region_scope: Node(3)
+                                                            hir_id: HirId(DefId(0:6 ~ absent_in_thir[2493]::main).3)
+                                                            value:
+                                                                Expr {
+                                                                    ty: ()
+                                                                    temp_scope_id: 3
+                                                                    span: $DIR/absent-in-thir.rs:11:13: 14:6 (#0)
+                                                                    kind: 
+                                                                        Block {
+                                                                            targeted_by_break: true
+                                                                            span: $DIR/absent-in-thir.rs:11:13: 14:6 (#0)
+                                                                            region_scope: Node(4)
+                                                                            safety_mode: Safe
+                                                                            stmts: [
+                                                                                Stmt {
+                                                                                    kind: Let {
+                                                                                        remainder_scope: Remainder { block: 4, first_statement_index: 0}
+                                                                                        init_scope: Node(5)
+                                                                                        pattern: 
+                                                                                            Pat {
+                                                                                                ty: &'{erased} ()
+                                                                                                span: $DIR/absent-in-thir.rs:13:13: 13:14 (#0)
+                                                                                                extra: PatExtra {
+                                                                                                    expanded_const: None
+                                                                                                    expanded_const_value: None
+                                                                                                    ascriptions: [
+                                                                                                        Ascription { annotation: CanonicalUserTypeAnnotation { user_ty: Canonical { value: UserType { kind: Ty(&'^c_0 ()), bounds: [] }, max_universe: U0, var_kinds: [Region(U0)] }, span: $DIR/absent-in-thir.rs:13:16: 13:19 (#0), inferred_ty: &'{erased} () }, variance: + }
+                                                                                                    ]
+                                                                                                }
+                                                                                                kind: PatKind {
+                                                                                                    Wild
+                                                                                                }
+                                                                                            }
+                                                                                        ,
+                                                                                        initializer: Some(
+                                                                                            Expr {
+                                                                                                ty: &'{erased} ()
+                                                                                                temp_scope_id: 11
+                                                                                                span: $DIR/absent-in-thir.rs:13:49: 13:53 (#0)
+                                                                                                kind: 
+                                                                                                    Scope {
+                                                                                                        region_scope: Node(11)
+                                                                                                        hir_id: HirId(DefId(0:6 ~ absent_in_thir[2493]::main).11)
+                                                                                                        value:
+                                                                                                            Expr {
+                                                                                                                ty: &'{erased} ()
+                                                                                                                temp_scope_id: 11
+                                                                                                                span: $DIR/absent-in-thir.rs:13:49: 13:53 (#0)
+                                                                                                                kind: 
+                                                                                                                    Borrow (
+                                                                                                                        borrow_kind: Shared
+                                                                                                                        arg:
+                                                                                                                            Expr {
+                                                                                                                                ty: ()
+                                                                                                                                temp_scope_id: 11
+                                                                                                                                span: $DIR/absent-in-thir.rs:13:49: 13:53 (#0)
+                                                                                                                                kind: 
+                                                                                                                                    Deref {
+                                                                                                                                        Expr {
+                                                                                                                                            ty: &'{erased} ()
+                                                                                                                                            temp_scope_id: 11
+                                                                                                                                            span: $DIR/absent-in-thir.rs:13:49: 13:53 (#0)
+                                                                                                                                            kind: 
+                                                                                                                                                Deref {
+                                                                                                                                                    Expr {
+                                                                                                                                                        ty: &'{erased} &'{erased} ()
+                                                                                                                                                        temp_scope_id: 11
+                                                                                                                                                        span: $DIR/absent-in-thir.rs:13:49: 13:53 (#0)
+                                                                                                                                                        kind: 
+                                                                                                                                                            Borrow (
+                                                                                                                                                                borrow_kind: Shared
+                                                                                                                                                                arg:
+                                                                                                                                                                    Expr {
+                                                                                                                                                                        ty: &'{erased} ()
+                                                                                                                                                                        temp_scope_id: 12
+                                                                                                                                                                        span: $DIR/absent-in-thir.rs:13:50: 13:53 (#0)
+                                                                                                                                                                        kind: 
+                                                                                                                                                                            Scope {
+                                                                                                                                                                                region_scope: Node(12)
+                                                                                                                                                                                hir_id: HirId(DefId(0:6 ~ absent_in_thir[2493]::main).12)
+                                                                                                                                                                                value:
+                                                                                                                                                                                    Expr {
+                                                                                                                                                                                        ty: &'{erased} ()
+                                                                                                                                                                                        temp_scope_id: 12
+                                                                                                                                                                                        span: $DIR/absent-in-thir.rs:13:50: 13:53 (#0)
+                                                                                                                                                                                        kind: 
+                                                                                                                                                                                            Borrow (
+                                                                                                                                                                                                borrow_kind: Shared
+                                                                                                                                                                                                arg:
+                                                                                                                                                                                                    Expr {
+                                                                                                                                                                                                        ty: ()
+                                                                                                                                                                                                        temp_scope_id: 13
+                                                                                                                                                                                                        span: $DIR/absent-in-thir.rs:13:51: 13:53 (#0)
+                                                                                                                                                                                                        kind: 
+                                                                                                                                                                                                            Scope {
+                                                                                                                                                                                                                region_scope: Node(13)
+                                                                                                                                                                                                                hir_id: HirId(DefId(0:6 ~ absent_in_thir[2493]::main).13)
+                                                                                                                                                                                                                value:
+                                                                                                                                                                                                                    Expr {
+                                                                                                                                                                                                                        ty: ()
+                                                                                                                                                                                                                        temp_scope_id: 13
+                                                                                                                                                                                                                        span: $DIR/absent-in-thir.rs:13:51: 13:53 (#0)
+                                                                                                                                                                                                                        kind: 
+                                                                                                                                                                                                                            Tuple {
+                                                                                                                                                                                                                                fields: [
+                                                                                                                                                                                                                                ]
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                    }
+                                                                                                                                                                                            )
+                                                                                                                                                                                    }
+                                                                                                                                                                            }
+                                                                                                                                                                    }
+                                                                                                                                                            )
+                                                                                                                                                    }
+                                                                                                                                                }
+                                                                                                                                        }
+                                                                                                                                    }
+                                                                                                                            }
+                                                                                                                    )
+                                                                                                            }
+                                                                                                    }
+                                                                                            }
+                                                                                        )
+                                                                                        else_block: None
+                                                                                        hir_id: HirId(DefId(0:6 ~ absent_in_thir[2493]::main).14)
+                                                                                        span: $DIR/absent-in-thir.rs:13:9: 13:55 (#0)
+                                                                                    }
+                                                                                }
+                                                                            ]
+                                                                            expr: []
+                                                                        }
+                                                                }
+                                                        }
+                                                }
+                                            )
+                                            else_block: None
+                                            hir_id: HirId(DefId(0:6 ~ absent_in_thir[2493]::main).16)
+                                            span: $DIR/absent-in-thir.rs:11:5: 14:6 (#0)
+                                        }
+                                    }
+                                ]
+                                expr: []
+                            }
+                    }
+            }
+    }
+
+
