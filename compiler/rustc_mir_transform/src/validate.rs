@@ -1679,18 +1679,29 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
     }
 
     fn visit_local_decl(&mut self, local: Local, local_decl: &LocalDecl<'tcx>) {
-        if let ClearCrossCrate::Set(LocalInfo::DerefTemp) = local_decl.local_info {
-            if self.body.phase >= MirPhase::Runtime(RuntimePhase::Initial) {
-                self.fail(
-                    START_BLOCK.start_location(),
-                    "`DerefTemp` should have been removed in runtime MIR",
-                );
-            } else if local_decl.ty.builtin_deref(true).is_none() {
-                self.fail(
-                    START_BLOCK.start_location(),
-                    "`DerefTemp` should only be used for dereferenceable types",
-                )
+        match local_decl.local_info {
+            ClearCrossCrate::Set(LocalInfo::DerefTemp) => {
+                if self.body.phase >= MirPhase::Runtime(RuntimePhase::Initial) {
+                    self.fail(
+                        START_BLOCK.start_location(),
+                        "`DerefTemp` should have been removed in runtime MIR",
+                    );
+                } else if local_decl.ty.builtin_deref(true).is_none() {
+                    self.fail(
+                        START_BLOCK.start_location(),
+                        "`DerefTemp` should only be used for dereferenceable types",
+                    )
+                }
             }
+            ClearCrossCrate::Set(LocalInfo::User(_)) => {
+                if self.body.phase >= MirPhase::Analysis(AnalysisPhase::PostCleanup) {
+                    self.fail(
+                        START_BLOCK.start_location(),
+                        "`LocalInfo::User` should have been removed after borrowck",
+                    );
+                }
+            }
+            _ => {}
         }
 
         self.super_local_decl(local, local_decl);

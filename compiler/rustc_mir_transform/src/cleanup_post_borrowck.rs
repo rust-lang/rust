@@ -80,6 +80,11 @@ impl<'tcx> crate::MirPass<'tcx> for CleanupPostBorrowck {
 
         for decl in &mut body.local_decls {
             decl.user_ty = None;
+            if let ClearCrossCrate::Set(info) = &mut decl.local_info
+                && matches!(**info, LocalInfo::User(_))
+            {
+                **info = LocalInfo::Boring;
+            }
         }
     }
 
