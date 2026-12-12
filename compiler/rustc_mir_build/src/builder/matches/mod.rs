@@ -6,7 +6,6 @@
 //! function parameters.
 
 use std::borrow::Borrow;
-use std::sync::Arc;
 use std::{debug_assert_matches, mem};
 
 use itertools::Itertools;
@@ -1198,7 +1197,7 @@ struct Ascription<'tcx> {
 enum TestableCase<'tcx> {
     Variant { adt_def: ty::AdtDef<'tcx>, variant_index: VariantIdx },
     Constant { value: ty::Value<'tcx>, kind: PatConstKind },
-    Range(Arc<PatRange<'tcx>>),
+    Range { range: PatRange<'tcx> },
     Slice { len: u64, op: SliceLenOp },
     Deref { temp: Place<'tcx>, mutability: Mutability },
     Never,
@@ -1206,7 +1205,7 @@ enum TestableCase<'tcx> {
 
 impl<'tcx> TestableCase<'tcx> {
     fn as_range(&self) -> Option<&PatRange<'tcx>> {
-        if let Self::Range(v) = self { Some(v.as_ref()) } else { None }
+        if let Self::Range { range } = self { Some(range) } else { None }
     }
 }
 
@@ -1321,7 +1320,7 @@ enum TestKind<'tcx> {
     AggregateEq { value: ty::Value<'tcx> },
 
     /// Test whether the value falls within an inclusive or exclusive range.
-    Range(Arc<PatRange<'tcx>>),
+    Range { range: PatRange<'tcx> },
 
     /// Test that the length of the slice is `== len` or `>= len`.
     SliceLen { len: u64, op: SliceLenOp },

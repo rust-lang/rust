@@ -196,7 +196,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                     Some(TestBranch::Constant(value))
                 }
             }
-            (TestKind::SwitchInt, TestableCase::Range(range)) => {
+            (TestKind::SwitchInt, TestableCase::Range { range }) => {
                 // When performing a `SwitchInt` test, a range pattern can be
                 // sorted into the failure arm if it doesn't contain _any_ of
                 // the values being tested. (This restricts what values can be
@@ -293,7 +293,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 }
             }
 
-            (TestKind::Range(test), TestableCase::Range(pat)) => {
+            (TestKind::Range { range: test }, TestableCase::Range { range: pat }) => {
                 if test == pat {
                     fully_matched = true;
                     Some(TestBranch::Success)
@@ -305,7 +305,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 }
             }
             (
-                TestKind::Range(range),
+                TestKind::Range { range },
                 &TestableCase::Constant {
                     value,
                     kind: PatConstKind::Bool | PatConstKind::IntOrChar | PatConstKind::Float,
