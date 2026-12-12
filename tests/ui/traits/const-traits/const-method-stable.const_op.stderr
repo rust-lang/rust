@@ -103,11 +103,6 @@ error[E0015]: cannot call non-const method `<c::Foo as c::Neg>::neg` in constant
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
    |
-note: impl defined here, but it is not `const`
-  --> $DIR/const-method-stable.rs:58:5
-   |
-LL |     impl Neg for Foo {
-   |     ^^^^^^^^^^^^^^^^
 note: method `neg` is not const because trait `Neg` is not const
   --> $DIR/const-method-stable.rs:51:5
    |
