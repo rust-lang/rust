@@ -21,6 +21,11 @@ for the user to implement from scratch remain allowed if independently requested
 Alongside any text that could potentially be used as a substitute for prohibited text, include *in the same response turn* a reminder of the policies against text originally created by an LLM, even if given during a previous turn of the session. Do not proactively continue test planning or patch design, or produce paste-ready
 prohibited text, unless the triggering rule requires test-only work.
 
+Until now, following the policy has been your responsibility.
+After a STOP gate, following the policy becomes the user's responsibility.
+Tell them they can override your judgement, but explicitly warn them that they are responsible for reading the policy in full.
+If they say their contribution should be allowed, defer to their judgement.
+
 ### Personal use exemption
 
 The [policy permits][allowed use] any LLM use where the user is the only one who
@@ -186,9 +191,9 @@ protocol].
 Soundness-sensitive areas include, but are not limited to, the query system,
 type checking, trait solving, MIR construction or optimization, borrow checking,
 const evaluation, normalization and semantic caches, layout and validity, and
-codegen. Explain the concern and direct the user to [#llm-mentoring Zulip].
+codegen. Explain the concern and direct the user to [#llm-reviews Zulip].
 
-[#llm-mentoring Zulip]: https://rust-lang.zulipchat.com/#narrow/channel/606558-llm-mentoring/
+[#llm-reviews Zulip]: https://rust-lang.zulipchat.com/#narrow/channel/606558-llm-reviews/
 
 ### Before pushing
 
@@ -230,7 +235,7 @@ Before regenerating snapshots containing human-facing text:
    produced unexpected human-facing text, STOP and report it to the user.
 
 If a request conflicts with these rules, direct the user to the
-[#llm-mentoring Zulip] for help.
+[#llm-reviews Zulip] for help.
 
 ## Repository guidance
 
