@@ -1629,6 +1629,7 @@ symbols! {
         pattern_parentheses,
         pattern_type_range_trait,
         pattern_types,
+        pattern_types_syntax,
         phantom_data,
         phase,
         pic,
