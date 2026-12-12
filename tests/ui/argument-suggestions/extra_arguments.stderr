@@ -243,9 +243,7 @@ LL | fn two_arg_same(_a: i32, _b: i32) {}
    |    ^^^^^^^^^^^^
 help: remove the extra argument
    |
-LL -     1,
 LL -     ""
-LL +     1
    |
 
 error[E0061]: this function takes 2 arguments but 3 arguments were supplied
