@@ -2495,6 +2495,12 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     };
                 }
                 LocalRef::Operand(_) => {
+                    if fn_ret.layout.is_zst() && fn_ret.is_indirect() {
+                        // Zero sized operands are pre-defined, but might be returned indirectly.
+                        let tmp = PlaceRef::alloca(bx, fn_ret.layout);
+                        tmp.storage_live(bx);
+                        return (ReturnDest::IndirectOperand(tmp, index), Some(tmp.val));
+                    }
                     bug!("place local already assigned to");
                 }
             }
