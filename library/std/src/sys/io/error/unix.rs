@@ -4,15 +4,11 @@ use crate::ffi::{CStr, c_char};
 use crate::{fmt, io};
 
 unsafe extern "C" {
-    #[cfg(not(any(
-        target_os = "dragonfly",
-        target_os = "vxworks",
-        target_os = "rtems",
-        target_os = "wasi"
-    )))]
+    #[cfg(not(any(target_os = "vxworks", target_os = "rtems", target_os = "wasi")))]
     #[cfg_attr(
         any(
             target_os = "linux",
+            target_os = "dragonfly",
             target_os = "emscripten",
             target_os = "fuchsia",
             target_os = "l4re",

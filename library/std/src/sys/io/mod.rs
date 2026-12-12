@@ -32,10 +32,7 @@ mod kernel_copy;
 #[allow(unused_imports, reason = "only used by certain target configurations")]
 pub use alloc_crate::io::DEFAULT_BUF_SIZE;
 #[cfg_attr(not(target_os = "linux"), allow(unused_imports))]
-#[cfg(all(
-    target_family = "unix",
-    not(any(target_os = "dragonfly", target_os = "vxworks", target_os = "rtems"))
-))]
+#[cfg(all(target_family = "unix", not(any(target_os = "vxworks", target_os = "rtems"))))]
 pub use error::errno_location;
 #[cfg(any(
     all(
