@@ -1,0 +1,9 @@
+error[E0275]: overflow evaluating the requirement `<{closure@$DIR/recursive-closure-tait-no-hang-108361.rs:12:5: 12:7} as FnOnce<()>>::Output == Recur`
+  --> $DIR/recursive-closure-tait-no-hang-108361.rs:10:19
+   |
+LL | fn recur_def() -> Recur {
+   |                   ^^^^^
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0275`.
