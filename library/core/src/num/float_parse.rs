@@ -58,15 +58,64 @@ macro_rules! from_str_float_impl {
             /// representable floating-point number to the number represented
             /// by `src` (following the same rules for rounding as for the
             /// results of primitive operations).
-            // We add the `#[inline(never)]` attribute, since its content will
-            // be filled with that of `dec2flt`, which has #[inline(always)].
-            // Since `dec2flt` is generic, a normal inline attribute on this function
-            // with `dec2flt` having no attributes results in heavily repeated
-            // generation of `dec2flt`, despite the fact only a maximum of 2
-            // possible instances can ever exist. Adding #[inline(never)] avoids this.
-            #[inline(never)]
+            #[inline(always)]
             fn from_str(src: &str) -> Result<Self, ParseFloatError> {
-                dec2flt::dec2flt(src)
+                dec2flt::dec2flt(src.as_bytes())
+            }
+        }
+
+        impl $t {
+            /// Parses a string from an ASCII-byte slice in base 10 to a float.
+            /// Accepts an optional decimal exponent.
+            ///
+            /// This function accepts strings such as
+            ///
+            /// * '3.14'
+            /// * '-3.14'
+            /// * '2.5E10', or equivalently, '2.5e10'
+            /// * '2.5E-10'
+            /// * '5.'
+            /// * '.5', or, equivalently, '0.5'
+            /// * '7'
+            /// * '007'
+            /// * 'inf', '-inf', '+infinity', 'NaN'
+            ///
+            /// Note that alphabetical characters are not case-sensitive.
+            ///
+            /// Leading and trailing whitespace represent an error.
+            ///
+            /// # Grammar
+            ///
+            /// All strings that adhere to the following [EBNF] grammar when
+            /// lowercased will result in an [`Ok`] being returned:
+            ///
+            /// ```txt
+            /// Float  ::= Sign? ( 'inf' | 'infinity' | 'nan' | Number )
+            /// Number ::= ( Digit+ |
+            ///              Digit+ '.' Digit* |
+            ///              Digit* '.' Digit+ ) Exp?
+            /// Exp    ::= 'e' Sign? Digit+
+            /// Sign   ::= [+-]
+            /// Digit  ::= [0-9]
+            /// ```
+            ///
+            /// [EBNF]: https://www.w3.org/TR/REC-xml/#sec-notation
+            ///
+            /// # Arguments
+            ///
+            /// * src - A slice of bytes to be interpreted as ASCII
+            ///
+            /// # Return value
+            ///
+            /// `Err(ParseFloatError)` if the slice did not represent a valid
+            /// number. Otherwise, `Ok(n)` where `n` is the closest
+            /// representable floating-point number to the number represented
+            /// by `src` (following the same rules for rounding as for the
+            /// results of primitive operations).
+            #[unstable(feature = "float_from_ascii", issue = "166739")]
+            #[inline(always)]
+            pub fn from_ascii_bytes<T: AsRef<[u8]>>(src: T) -> Result<Self, ParseFloatError> {
+                dec2flt::dec2flt(src.as_ref())
             }
         }
     };
