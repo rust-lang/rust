@@ -6,7 +6,7 @@ Checks *do not* stop after the first encountered error. Some redundant informati
 (e.g. checking pretty printed type name if the synthetic isn't properly attached to the type).
 """
 
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 import lldb
 
@@ -55,16 +55,31 @@ class LldbValue(DbgValue):
 
     def error_hint(self, for_mismatch: str) -> str:
         summary_prov = (self.val.GetTypeSummary().GetData() or "").strip()
+        if summary_prov == "":
+            if self.val.GetSummary() is not None:
+                pretty_print = "SBValue.GetSummary()"
+            else:
+                pretty_print = "SBValue.GetValue()"
+        else:
+            pretty_print = f"{summary_prov}({self.name()}, {{}})"
+
         synth_prov = (self.val.GetTypeSynthetic().GetData() or "").strip()
+
+        if synth_prov == "":
+            value = "SBValue.GetValue()"
+            pretty_type_name = "SBValue.GetDisplayTypeName()"
+        else:
+            value = f"{synth_prov}.get_value()"
+            pretty_type_name = f"{synth_prov}.get_type_name()"
 
         return {
             "type": "SBValue.GetTypeName()",
             "summary": "SBValue.GetTypeSummary()",
-            "pretty_print": f"{summary_prov}({self.name()}, {{}})",
-            "value": f"{synth_prov}.get_value()",
+            "pretty_print": pretty_print,
+            "value": value,
             "format": "SBValue.GetTypeFormat()",
             "synthetic": "SBValue.GetTypeSynthetic()",
-            "pretty_type_name": f"{synth_prov}.get_type_name()",
+            "pretty_type_name": pretty_type_name,
         }[for_mismatch]
 
     def invoke_summary_provider(self, import_path: str):
@@ -116,13 +131,13 @@ class LldbType(DbgType):
             for generic in get_generics(self.ty, self.target)
         ]
 
-    def basic_type(self, raw: int | None) -> str:
+    def basic_type(self, raw: Optional[int]) -> str:
         if raw is None:
             return "<None>"
 
         return BasicType(raw).name
 
-    def type_class(self, raw: int | None) -> str:
+    def type_class(self, raw: Optional[int]) -> str:
         if raw is None:
             return "<None>"
 

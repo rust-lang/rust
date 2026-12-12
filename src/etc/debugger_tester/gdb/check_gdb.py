@@ -1,5 +1,7 @@
 import gdb
 
+from typing import Optional
+
 from ..check import var_matches
 from ..common import (
     BLESS,
@@ -80,15 +82,24 @@ class GdbType(DbgType):
         return type_from_gdb(self.ty)
 
     def field_types(self) -> list[DbgType]:
-        return [GdbType(f.type) for f in self.ty.fields()]
+        # gdb.Type.fields() throws an exception if the type isn't one that can have fields
+        if self.ty.code in (
+            gdb.TYPE_CODE_STRUCT,
+            gdb.TYPE_CODE_UNION,
+            gdb.TYPE_CODE_ENUM,
+            gdb.TYPE_CODE_FUNC,
+        ):
+            return [GdbType(f.type) for f in self.ty.fields()]
+        else:
+            return []
 
     def generics(self) -> list[DbgType]:
         return [GdbType(t) for t in get_template_args(self.ty)]
 
-    def basic_type(self, raw: int | None) -> str:
+    def basic_type(self, raw: Optional[int]) -> str:
         return str(raw)
 
-    def type_class(self, raw: int | None) -> str:
+    def type_class(self, raw: Optional[int]) -> str:
         if raw is None:
             return "<None>"
         return TypeCode(self.ty.code).name

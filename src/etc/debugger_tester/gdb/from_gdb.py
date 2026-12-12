@@ -17,7 +17,6 @@ from ..common import (
 try:
     from gdb.printing import make_visualizer
 except:  # noqa: E722
-    pass
     # (Walnut356): The below was true for older versions of gdb I think? In newer versions, this
     # workaround results in an error during import:
     #    "pretty-printer already registered: builtin"
@@ -27,7 +26,7 @@ except:  # noqa: E722
     # top level module to the search path, but that doesn't let us import the unexported parts
     # inside the `gdb` package. To sidestep that, we can manually invoke Python's import pipeline on
     # the desired file.
-    def import_from_path(module_name, file_path) -> ModuleType:
+    def import_from_path(module_name: str, file_path: str) -> ModuleType:
         spec = importlib.util.spec_from_file_location(module_name, file_path)
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
@@ -107,17 +106,19 @@ def get_type_name(ty: gdb.Type) -> str:
 
 def type_from_gdb(ty: gdb.Type) -> Type:
     return Type(
-        ty.sizeof,
+        size=ty.sizeof,
         # maybe set basic type == is_scalar instead?
-        0,
-        ty.code,
-        [field_from_gdb(f) for f in get_fields(ty)],
-        [arg.name for arg in get_template_args(ty)],
+        type_class=0,
+        basic_type=ty.code,
+        fields=[field_from_gdb(f) for f in get_fields(ty)],
+        generic_params=[arg.name for arg in get_template_args(ty)],
     )
 
 
 def field_from_gdb(field: gdb.Field) -> Field:
-    return Field(field.name, get_type_name(field.type), field.bitpos // 8)
+    return Field(
+        name=field.name, type=get_type_name(field.type), offset=field.bitpos // 8
+    )
 
 
 def variable_from_gdb(var: gdb.Value) -> Variable:
@@ -173,14 +174,14 @@ def variable_from_gdb(var: gdb.Value) -> Variable:
     children = [child_from_gdb(i, c) for i, c in get_children(visualizer)]
 
     return Variable(
-        ty_name,
-        pretty_type_name,
-        pretty_print,
-        value,
-        synthetic,
-        summary,
-        format,
-        children,
+        type=ty_name,
+        pretty_type_name=pretty_type_name,
+        pretty_print=pretty_print,
+        value=value,
+        synthetic=synthetic,
+        summary=summary,
+        format=format,
+        children=children,
     )
 
 

@@ -59,7 +59,7 @@ def var_matches(var: Variable, expected: Variable, dbg_val: DbgValue) -> Result:
         # similar to type matching, we don't actually care if there's a mismatch if the
         # providers aren't affected. We still want to report it though just in case.
         if var.has_visualizer() or expected.has_visualizer():
-            child_types_ok &= type_matches(dbg_val.type(), all_providers_ok)
+            child_types_ok &= type_matches(obj.type(), all_providers_ok)
             if child_types_ok == Result.Mismatch and all_providers_ok:
                 child_types_ok = Result.Ok
         else:
@@ -259,7 +259,6 @@ with the `--bless` option",
     return result
 
 
-@staticmethod
 def children_match(
     children: list[Child],
     expected: list[Child],
