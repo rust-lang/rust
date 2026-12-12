@@ -826,6 +826,27 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             }
                         }
                     }
+                    hir::ExprKind::Field(expr, ident)
+                        if let ty::Adt(def, args) =
+                            self.node_ty(expr.hir_id).peel_refs().kind()
+                            && let Some(field) = def
+                                .non_enum_variant()
+                                .fields
+                                .iter()
+                                .filter(|field| field.name == ident.name)
+                                .next() =>
+                    {
+                        let expected_ty = self.tcx.short_string(
+                            field.ty(self.tcx, *args).skip_norm_wip(),
+                            err.long_ty_path(),
+                        );
+                        let mut span: MultiSpan = self.tcx.def_span(field.did).into();
+                        span.push_span_context(self.tcx.def_span(def.did()));
+                        err.span_note(
+                            span,
+                            format!("expected `{expected_ty}` because of this field"),
+                        );
+                    }
                     _ => {}
                 }
 
