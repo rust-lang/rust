@@ -264,7 +264,7 @@ impl Bootstrap {
     }
 
     pub fn with_llvm_bolt_ldflags(mut self) -> Self {
-        self.cmd = self.cmd.arg("--set").arg("llvm.ldflags=-Wl,-q");
+        self.cmd = self.cmd.arg("--set").arg("llvm.bolt-ldflags=-Wl,-q");
         self
     }
 
