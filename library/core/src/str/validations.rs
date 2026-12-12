@@ -1,6 +1,8 @@
 //! Operations related to UTF-8 validation.
 
-use super::Utf8Error;
+use super::dfa::Utf8Dfa;
+use super::{Utf8Error, from_utf8_unchecked};
+use crate::hint::{cold_path, select_unpredictable};
 use crate::intrinsics::const_eval_select;
 use crate::num::niche_types::NonAsciiCodePoint;
 
@@ -118,143 +120,202 @@ where
     Some(unsafe { NonAsciiCodePoint::new_unchecked(ch) }.as_inner())
 }
 
-const NONASCII_MASK: usize = usize::repeat_u8(0x80);
-
-/// Returns `true` if any byte in the word `x` is nonascii (>= 128).
-#[inline]
-const fn contains_nonascii(x: usize) -> bool {
-    (x & NONASCII_MASK) != 0
-}
-
-/// Walks through `v` checking that it's a valid UTF-8 sequence,
-/// returning `Ok(())` in that case, or, if it is invalid, `Err(err)`.
+/// Returns true iff all bytes of `block` are ASCII.
 #[inline(always)]
-#[rustc_allow_const_fn_unstable(const_eval_select)] // fallback impl has same behavior
-pub(super) const fn run_utf8_validation(v: &[u8]) -> Result<(), Utf8Error> {
-    let mut index = 0;
-    let len = v.len();
+fn is_ascii_block<const N: usize>(block: &[u8; N]) -> bool {
+    cfg_select! {
+        any(
+            all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"),
+            all(target_arch = "loongarch64", target_feature = "lsx"),
+            all(target_arch = "aarch64", target_feature = "neon"),
+        ) => {
+            use crate::simd::Simd;
+            use crate::simd::cmp::SimdPartialOrd;
 
-    const USIZE_BYTES: usize = size_of::<usize>();
-
-    let ascii_block_size = 2 * USIZE_BYTES;
-    let blocks_end = if len >= ascii_block_size { len - ascii_block_size + 1 } else { 0 };
-    // Below, we safely fall back to a slower codepath if the offset is `usize::MAX`,
-    // so the end-to-end behavior is the same at compiletime and runtime.
-    let align = const_eval_select!(
-        @capture { v: &[u8] } -> usize:
-        if const {
-            usize::MAX
-        } else {
-            v.as_ptr().align_offset(USIZE_BYTES)
-        }
-    );
-
-    while index < len {
-        let old_offset = index;
-        macro_rules! err {
-            ($error_len: expr) => {
-                return Err(Utf8Error { valid_up_to: old_offset, error_len: $error_len })
-            };
-        }
-
-        macro_rules! next {
-            () => {{
-                index += 1;
-                // we needed data, but there was none: error!
-                if index >= len {
-                    err!(None)
-                }
-                v[index]
-            }};
-        }
-
-        let first = v[index];
-        if first >= 128 {
-            let w = utf8_char_width(first);
-            // 2-byte encoding is for codepoints  \u{0080} to  \u{07ff}
-            //        first  C2 80        last DF BF
-            // 3-byte encoding is for codepoints  \u{0800} to  \u{ffff}
-            //        first  E0 A0 80     last EF BF BF
-            //   excluding surrogates codepoints  \u{d800} to  \u{dfff}
-            //               ED A0 80 to       ED BF BF
-            // 4-byte encoding is for codepoints \u{10000} to \u{10ffff}
-            //        first  F0 90 80 80  last F4 8F BF BF
-            //
-            // Use the UTF-8 syntax from the RFC
-            //
-            // https://tools.ietf.org/html/rfc3629
-            // UTF8-1      = %x00-7F
-            // UTF8-2      = %xC2-DF UTF8-tail
-            // UTF8-3      = %xE0 %xA0-BF UTF8-tail / %xE1-EC 2( UTF8-tail ) /
-            //               %xED %x80-9F UTF8-tail / %xEE-EF 2( UTF8-tail )
-            // UTF8-4      = %xF0 %x90-BF 2( UTF8-tail ) / %xF1-F3 3( UTF8-tail ) /
-            //               %xF4 %x80-8F 2( UTF8-tail )
-            match w {
-                2 => {
-                    if next!() as i8 >= -64 {
-                        err!(Some(1))
-                    }
-                }
-                3 => {
-                    match (first, next!()) {
-                        (0xE0, 0xA0..=0xBF)
-                        | (0xE1..=0xEC, 0x80..=0xBF)
-                        | (0xED, 0x80..=0x9F)
-                        | (0xEE..=0xEF, 0x80..=0xBF) => {}
-                        _ => err!(Some(1)),
-                    }
-                    if next!() as i8 >= -64 {
-                        err!(Some(2))
-                    }
-                }
-                4 => {
-                    match (first, next!()) {
-                        (0xF0, 0x90..=0xBF) | (0xF1..=0xF3, 0x80..=0xBF) | (0xF4, 0x80..=0x8F) => {}
-                        _ => err!(Some(1)),
-                    }
-                    if next!() as i8 >= -64 {
-                        err!(Some(2))
-                    }
-                    if next!() as i8 >= -64 {
-                        err!(Some(3))
-                    }
-                }
-                _ => err!(Some(1)),
+            const { assert!(N % 16 == 0) };
+            let mut or = Simd::<u8, 16>::splat(0);
+            for chunk in block.as_chunks::<16>().0 {
+                or |= Simd::from_array(*chunk);
             }
-            index += 1;
-        } else {
-            // Ascii case, try to skip forward quickly.
-            // When the pointer is aligned, read 2 words of data per iteration
-            // until we find a word containing a non-ascii byte.
-            if align != usize::MAX && align.wrapping_sub(index).is_multiple_of(USIZE_BYTES) {
-                let ptr = v.as_ptr();
-                while index < blocks_end {
-                    // SAFETY: since `align - index` and `ascii_block_size` are
-                    // multiples of `USIZE_BYTES`, `block = ptr.add(index)` is
-                    // always aligned with a `usize` so it's safe to dereference
-                    // both `block` and `block.add(1)`.
-                    unsafe {
-                        let block = ptr.add(index) as *const usize;
-                        // break if there is a nonascii byte
-                        let zu = contains_nonascii(*block);
-                        let zv = contains_nonascii(*block.add(1));
-                        if zu || zv {
-                            break;
-                        }
-                    }
-                    index += ascii_block_size;
-                }
-                // step from the point where the wordwise loop stopped
-                while index < len && v[index] < 128 {
-                    index += 1;
-                }
-            } else {
-                index += 1;
+            or.simd_lt(Simd::splat(0x80)).all()
+        }
+        _ => {
+            const { assert!(N % size_of::<usize>() == 0) };
+            let mut or = 0;
+            for chunk in block.as_chunks::<{ size_of::<usize>() }>().0 {
+                or |= usize::from_ne_bytes(*chunk);
             }
+            or & (usize::MAX / 255 * 0x80) == 0
         }
     }
+}
 
-    Ok(())
+/// Returns `bytes` as a `&str` if it is valid UTF-8. Returning the `&str`
+/// rather than `()` lets the calls to `validate_utf8_long` and
+/// `validate_utf8_tail` be tail calls.
+#[inline(always)]
+#[rustc_allow_const_fn_unstable(const_eval_select)] // fallback impl has same behavior
+pub(super) const fn run_utf8_validation(bytes: &[u8]) -> Result<&str, Utf8Error> {
+    const_eval_select!(
+        @capture { bytes: &[u8] } -> Result<&str, Utf8Error>:
+        if const {
+            // SAFETY: `start` is 0 and `dfa` is the start state.
+            unsafe { validate_utf8_tail(bytes, 0, Utf8Dfa::new()) }
+        } else {
+            validate_utf8(bytes)
+        }
+    )
+}
+
+/// The runtime implementation of [`run_utf8_validation`].
+#[inline(always)]
+fn validate_utf8(bytes: &[u8]) -> Result<&str, Utf8Error> {
+    let len = bytes.len();
+    if len == 0 {
+        // SAFETY: an empty slice is valid UTF-8.
+        return Ok(unsafe { from_utf8_unchecked(bytes) });
+    }
+
+    // Accept short ASCII inputs with minimal branching on their exact length.
+    let is_short_ascii = if len < 16 {
+        /// We read from this instead of going out-of-bounds. Aligned so it sits
+        /// within one cache line.
+        #[repr(align(8))]
+        struct Zeros([u8; 8]);
+        static ZEROS: Zeros = Zeros([0; 8]);
+
+        // Split len up in 8 + 4 + 2 + 1 byte components. We read a component if
+        // its corresponding bit in the length is set, offset by the previously
+        // read components. It's fastest to just always read the last byte since
+        // we already checked len != 0.
+        let s8 = select_unpredictable(len & 8 != 0, bytes, &ZEROS.0);
+        let s4 = select_unpredictable(len & 4 != 0, &bytes[len & 8..], &ZEROS.0);
+        let s2 = select_unpredictable(len & 2 != 0, &bytes[len & 12..], &ZEROS.0);
+        let p8 = u64::from_ne_bytes(*s8.first_chunk().unwrap());
+        let p4 = u32::from_ne_bytes(*s4.first_chunk().unwrap());
+        let p2 = u16::from_ne_bytes(*s2.first_chunk().unwrap());
+        (p8 | p4 as u64 | p2 as u64 | bytes[len - 1] as u64) & 0x8080808080808080 == 0
+    } else if len <= 32 {
+        is_ascii_block(bytes.first_chunk::<16>().unwrap())
+            & is_ascii_block(bytes.last_chunk::<16>().unwrap())
+    } else {
+        return validate_utf8_long(bytes);
+    };
+
+    if is_short_ascii {
+        // SAFETY: `bytes` is ASCII.
+        Ok(unsafe { from_utf8_unchecked(bytes) })
+    } else {
+        // SAFETY: `start` is 0 and `dfa` is the start state.
+        unsafe { validate_utf8_tail(bytes, 0, Utf8Dfa::new()) }
+    }
+}
+
+/// Validates `bytes`, which is longer than 32 bytes, in 32-byte blocks, then
+/// passes the rest to `validate_utf8_tail`.
+#[inline(never)]
+fn validate_utf8_long(bytes: &[u8]) -> Result<&str, Utf8Error> {
+    let len = bytes.len();
+
+    // The bytes before `unvalidated` are valid and `dfa` is the state after
+    // them (or the sync state, right after stepping back).
+    let mut unvalidated = bytes;
+    let mut dfa = Utf8Dfa::new();
+    loop {
+        let rest = unvalidated.len();
+        if rest < 32 {
+            if rest == 0 {
+                break;
+            }
+
+            // Enlarge our tail so that we can handle most if not all of our
+            // tail in the 32-byte bulk loop rather than in validate_utf8_tail.
+            // Since we're backtracking we have to make sure our DFA re-syncs
+            // properly, so we always backtrack at least 4 bytes into what
+            // we've already validated.
+            let from_end = (4 + rest).max(32);
+            unvalidated = &bytes[len - from_end..];
+            dfa = Utf8Dfa::new_sync();
+        }
+        let block = unvalidated.first_chunk::<32>().unwrap();
+
+        if is_ascii_block(block) {
+            // Simulate the entire ASCII block by just stepping once.
+            let mut next = dfa;
+            next.step(0);
+            if !next.is_accepting() {
+                break;
+            }
+            dfa = next;
+            unvalidated = &unvalidated[32..];
+
+            // Skip further ASCII blocks. The first step aligns to 32 bytes
+            // so the loads after it don't cross cache lines.
+            let mut step = 32 - unvalidated.as_ptr().addr() % 32;
+            while let Some(block) = unvalidated.first_chunk::<32>()
+                && is_ascii_block(block)
+            {
+                unvalidated = &unvalidated[step..];
+                step = 32;
+            }
+            continue;
+        }
+
+        // Use instruction-level parallelism to process 32 bytes. Bytes 14..18
+        // are validated by dfa1, and used to sync dfa2. If they are invalid
+        // dfa2 might be nonsense, but the error check on dfa1 catches that.
+        let mut dfa1 = dfa;
+        let mut dfa2 = Utf8Dfa::new_sync();
+        let mut i = 0;
+        while i < 18 {
+            dfa1.step(block[i]);
+            dfa2.step(block[14 + i]);
+            i += 1;
+        }
+        if dfa1.is_error() | dfa2.is_error() {
+            // The byte loop finds the error.
+            break;
+        }
+        dfa = dfa2;
+        unvalidated = &unvalidated[32..];
+    }
+
+    // SAFETY: we've maintained dfa appropriately to process unvalidated.
+    unsafe { validate_utf8_tail(bytes, len - unvalidated.len(), dfa) }
+}
+
+/// Validates `bytes[start..]` byte by byte, finding the exact position of an
+/// error.
+///
+/// # Safety
+///
+/// Stepping `dfa` through `bytes[start..]` must give the same result as
+/// stepping `Utf8Dfa::new()` through all of `bytes`.
+#[inline(never)]
+const unsafe fn validate_utf8_tail(
+    bytes: &[u8],
+    start: usize,
+    mut dfa: Utf8Dfa,
+) -> Result<&str, Utf8Error> {
+    let len = bytes.len();
+    let unvalidated = dfa.step_until_error(bytes.split_at(start).1);
+
+    if unvalidated.is_empty() && dfa.is_accepting() {
+        // SAFETY: the DFA accepted `bytes[start..]`, so by the contract it
+        // accepts all of `bytes`.
+        Ok(unsafe { from_utf8_unchecked(bytes) })
+    } else {
+        cold_path();
+        let incomplete_len = dfa.incomplete_codepoint_prefix_len();
+        let error_len = if unvalidated.is_empty() {
+            None
+        } else if incomplete_len == 0 {
+            Some(1)
+        } else {
+            Some(incomplete_len as u8)
+        };
+        Err(Utf8Error { valid_up_to: len - unvalidated.len() - incomplete_len, error_len })
+    }
 }
 
 // https://tools.ietf.org/html/rfc3629
