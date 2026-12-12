@@ -304,5 +304,5 @@ pub(crate) fn emit_covfun_record<'tcx>(
         llvm::set_comdat(cx.llmod, covfun_global, &covfun_var_name);
     }
 
-    cx.add_used_global(covfun_global);
+    cx.mark_linker_used_global(covfun_global);
 }
