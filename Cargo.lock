@@ -3494,7 +3494,7 @@ name = "rustc_abi"
 version = "0.0.0"
 dependencies = [
  "bitflags",
- "rand 0.9.5",
+ "rand 0.10.1",
  "rand_xoshiro",
  "rustc_data_structures",
  "rustc_error_messages",
@@ -4127,7 +4127,7 @@ dependencies = [
 name = "rustc_incremental"
 version = "0.0.0"
 dependencies = [
- "rand 0.9.5",
+ "rand 0.10.1",
  "rustc_attr_ir",
  "rustc_data_structures",
  "rustc_errors",
@@ -4183,7 +4183,7 @@ dependencies = [
 name = "rustc_interface"
 version = "0.0.0"
 dependencies = [
- "rand 0.9.5",
+ "rand 0.10.1",
  "rustc_abi",
  "rustc_ast",
  "rustc_ast_lowering",
