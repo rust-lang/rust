@@ -118,6 +118,16 @@ cfg_select! {
             set_name_wide, sleep, yield_now,
         };
     }
+    target_os = "ps3" => {
+        mod ps3;
+        pub use ps3::{
+            DEFAULT_MIN_STACK_SIZE, Thread, available_parallelism, set_name, sleep, yield_now,
+        };
+
+        #[expect(dead_code)]
+        mod unsupported;
+        pub use unsupported::current_os_id;
+    }
     target_os = "xous" => {
         mod xous;
         pub use xous::{DEFAULT_MIN_STACK_SIZE, Thread, available_parallelism, sleep, yield_now};
