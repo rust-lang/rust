@@ -61,20 +61,29 @@ LL |     S::default().x;
 error[E0624]: method `f` is private
   --> $DIR/test.rs:33:18
    |
-LL |             pub(super) fn f(&self) {}
-   |             ---------------------- private method defined here
-...
 LL |     S::default().f();
    |                  ^ private method
+   |
+note: private method defined here
+  --> $DIR/test.rs:15:27
+   |
+LL |         impl S {
+LL |             pub(super) fn f(&self) {}
+   |                           ^
 
 error[E0624]: associated function `g` is private
   --> $DIR/test.rs:34:8
    |
-LL |             pub(super) fn g() {}
-   |             ----------------- private associated function defined here
-...
 LL |     S::g();
    |        ^ private associated function
+   |
+note: private associated function defined here
+  --> $DIR/test.rs:16:27
+   |
+LL |         impl S {
+LL |             pub(super) fn f(&self) {}
+LL |             pub(super) fn g() {}
+   |                           ^
 
 error[E0616]: field `y` of struct `Universe` is private
   --> $DIR/test.rs:43:15
@@ -94,10 +103,13 @@ error[E0624]: method `g` is private
 LL |     u.g();
    |       ^ private method
    |
-  ::: $DIR/auxiliary/pub_restricted.rs:12:5
+note: private method defined here
+  --> $DIR/auxiliary/pub_restricted.rs:12:19
    |
+LL | impl Universe {
+LL |     pub fn f(&self) {}
 LL |     pub(crate) fn g(&self) {}
-   |     ---------------------- private method defined here
+   |                   ^
 
 error[E0624]: method `h` is private
   --> $DIR/test.rs:47:7
@@ -105,10 +117,13 @@ error[E0624]: method `h` is private
 LL |     u.h();
    |       ^ private method
    |
-  ::: $DIR/auxiliary/pub_restricted.rs:13:5
+note: private method defined here
+  --> $DIR/auxiliary/pub_restricted.rs:13:19
    |
+LL | impl Universe {
+...
 LL |     pub(crate) fn h(&self) {}
-   |     ---------------------- private method defined here
+   |                   ^
 
 error: aborting due to 12 previous errors
 

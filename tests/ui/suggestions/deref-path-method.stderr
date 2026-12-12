@@ -4,13 +4,20 @@ error[E0599]: no associated function or constant named `contains` found for stru
 LL |     Vec::contains(&vec, &0);
    |          ^^^^^^^^ associated function or constant not found in `Vec<_, _>`
    |
-note: if you're trying to build a new `Vec<_, _>` consider using one of the following associated functions:
-      Vec::<T>::new
-      Vec::<T>::with_capacity
-      Vec::<T>::try_with_capacity
-      Vec::<T>::from_raw_parts
-      and 9 others
+note: if you're trying to build a new `Vec<_, _>` consider using one of the following associated functions
   --> $SRC_DIR/alloc/src/vec/mod.rs:LL:COL
+   |
+   = note: Vec::<T>::new
+  ::: $SRC_DIR/alloc/src/vec/mod.rs:LL:COL
+   |
+   = note: Vec::<T>::with_capacity
+  ::: $SRC_DIR/alloc/src/vec/mod.rs:LL:COL
+   |
+   = note: Vec::<T>::try_with_capacity
+  ::: $SRC_DIR/alloc/src/vec/mod.rs:LL:COL
+   |
+   = note: Vec::<T>::from_raw_parts
+   = note: and 9 others
 help: the function `contains` is implemented on `[_]`
    |
 LL -     Vec::contains(&vec, &0);

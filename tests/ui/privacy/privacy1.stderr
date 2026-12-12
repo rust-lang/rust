@@ -194,47 +194,72 @@ LL |     trait B {
 error[E0624]: associated function `bar` is private
   --> $DIR/privacy1.rs:84:23
    |
-LL |             fn bar() {}
-   |             -------- private associated function defined here
-...
 LL |         self::baz::A::bar();
    |                       ^^^ private associated function
+   |
+note: private associated function defined here
+  --> $DIR/privacy1.rs:61:16
+   |
+LL |         impl A {
+LL |             pub fn foo() {}
+LL |             fn bar() {}
+   |                ^^^
 
 error[E0624]: associated function `bar` is private
   --> $DIR/privacy1.rs:102:13
    |
-LL |         fn bar() {}
-   |         -------- private associated function defined here
-...
 LL |     bar::A::bar();
    |             ^^^ private associated function
+   |
+note: private associated function defined here
+  --> $DIR/privacy1.rs:41:12
+   |
+LL |     impl A {
+LL |         pub fn foo() {}
+LL |         fn bar() {}
+   |            ^^^
 
 error[E0624]: associated function `bar` is private
   --> $DIR/privacy1.rs:109:24
    |
-LL |         fn bar() {}
-   |         -------- private associated function defined here
-...
 LL |         crate::bar::A::bar();
    |                        ^^^ private associated function
+   |
+note: private associated function defined here
+  --> $DIR/privacy1.rs:41:12
+   |
+LL |     impl A {
+LL |         pub fn foo() {}
+LL |         fn bar() {}
+   |            ^^^
 
 error[E0624]: associated function `bar` is private
   --> $DIR/privacy1.rs:112:29
    |
-LL |             fn bar() {}
-   |             -------- private associated function defined here
-...
 LL |         crate::bar::baz::A::bar();
    |                             ^^^ private associated function
+   |
+note: private associated function defined here
+  --> $DIR/privacy1.rs:61:16
+   |
+LL |         impl A {
+LL |             pub fn foo() {}
+LL |             fn bar() {}
+   |                ^^^
 
 error[E0624]: method `bar2` is private
   --> $DIR/privacy1.rs:115:28
    |
-LL |             fn bar2(&self) {}
-   |             -------------- private method defined here
-...
 LL |         crate::bar::baz::A.bar2();
    |                            ^^^^ private method
+   |
+note: private method defined here
+  --> $DIR/privacy1.rs:64:16
+   |
+LL |         impl A {
+...
+LL |             fn bar2(&self) {}
+   |                ^^^^
 
 error: aborting due to 18 previous errors
 
