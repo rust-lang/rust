@@ -1,10 +1,10 @@
 //! Definitions of `Saturating<T>`.
 
-use crate::fmt;
 use crate::ops::{
     Add, AddAssign, BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Div, DivAssign,
     Mul, MulAssign, Neg, Not, Rem, RemAssign, Sub, SubAssign,
 };
+use crate::{fmt, hint};
 
 /// Provides intentionally-saturating arithmetic on `T`.
 ///
@@ -390,6 +390,9 @@ macro_rules! saturating_impl {
 
             #[inline]
             fn rem(self, other: Saturating<$t>) -> Saturating<$t> {
+                if hint::unlikely((<$t>::MIN != 0) & (self.0 == <$t>::MIN) & (other.0 == !0)) {
+                    return Saturating(0);
+                }
                 Saturating(self.0.rem(other.0))
             }
         }
