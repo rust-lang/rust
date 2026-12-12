@@ -24,6 +24,7 @@ LL |     Pin::new(S).x();
 note: method is available for `Pin<&mut S>`
   --> $DIR/arbitrary_self_types_pin_needing_borrow.rs:5:8
    |
+LL | impl S {
 LL |     fn x(self: Pin<&mut Self>) {
    |        ^
 

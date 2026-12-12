@@ -1050,10 +1050,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         tcx.parent_hir_node(rcvr_expr.hir_id).expect_expr(),
                         rcvr_expr,
                     ) {
-                        err.span_note(
-                            tcx.item_span(method.def_id),
-                            format!("{item_kind} is available for `{rcvr_ty}`"),
-                        );
+                        let mut span: MultiSpan = tcx.item_span(method.def_id).into();
+                        let parent = tcx.parent(method.def_id);
+                        if let DefKind::Trait | DefKind::Impl { .. } = tcx.def_kind(parent) {
+                            span.push_span_context(tcx.def_span(parent));
+                        }
+                        err.span_note(span, format!("{item_kind} is available for `{rcvr_ty}`"));
                     }
                 }
             }
@@ -4438,8 +4440,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         // want to treat `Box<Self>` as a receiver if it only works because of
                         // an autoderef to `&self`
                         if pick.autoderefs == 0 && !skip {
+                            let span = self.tcx.item_span(pick.item.def_id);
+                            let parent = self.tcx.parent(pick.item.def_id);
+                            if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(parent)
+                            {
+                                err.span_context(self.tcx.def_span(parent));
+                            }
                             err.span_label(
-                                pick.item.ident(self.tcx).span,
+                                span,
                                 format!("the method is available for `{new_rcvr_t}` here"),
                             );
                             err.multipart_suggestion(
