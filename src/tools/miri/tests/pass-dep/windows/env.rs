@@ -6,7 +6,8 @@ use windows_sys::Win32::Foundation::{
     ERROR_ENVVAR_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, GetLastError, MAX_PATH, SetLastError, TRUE,
 };
 use windows_sys::Win32::System::Environment::{
-    GetCommandLineW, GetEnvironmentVariableW, SetEnvironmentVariableW,
+    FreeEnvironmentStringsW, GetCommandLineW, GetEnvironmentStringsW, GetEnvironmentVariableW,
+    SetEnvironmentVariableW,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleFileNameW;
 
@@ -14,6 +15,7 @@ fn main() {
     test_getcommandlinew();
     test_getmodulefilenamew();
     test_get_setenvironmentvariablew();
+    test_get_free_environment_stringsw();
 }
 
 fn test_getcommandlinew() {
@@ -136,4 +138,40 @@ fn test_get_setenvironmentvariablew() {
     unsafe { SetLastError(0) };
     assert_eq!(getenvironmentvariablew(&mut buf), 0);
     assert_eq!(unsafe { GetLastError() }, ERROR_ENVVAR_NOT_FOUND);
+}
+
+fn test_get_free_environment_stringsw() {
+    let name_1_nul = "MIRI_ENV_VAR_TEST_1".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+    let name_2_nul = "MIRI_ENV_VAR_TEST_2".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+    let value_1_nul = "test_value_1".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+    let value_2_nul = "test_value_2".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+
+    assert_eq!(unsafe { SetEnvironmentVariableW(name_1_nul.as_ptr(), value_1_nul.as_ptr()) }, TRUE);
+    assert_eq!(unsafe { SetEnvironmentVariableW(name_2_nul.as_ptr(), value_2_nul.as_ptr()) }, TRUE);
+
+    // `GetEnvironmentStringsW` returns a pointer to a block of memory
+    // containing the environment variables as null-terminated strings,
+    // with an additional null terminator at the end of the block.
+    // Var1=Value1\0Var2=Value2\0...VarN=ValueN\0\0
+    let ptr = unsafe { GetEnvironmentStringsW() };
+    assert!(!ptr.is_null());
+
+    let mut current = ptr;
+    let mut env_vars = Vec::new();
+    unsafe {
+        while *current != 0 {
+            let mut len = 0;
+            env_vars.push(String::from_utf16_lossy({
+                while *current.add(len) != 0 {
+                    len += 1;
+                }
+                core::slice::from_raw_parts(current, len)
+            }));
+            current = current.add(len + 1);
+        }
+    };
+
+    assert!(env_vars.contains(&"MIRI_ENV_VAR_TEST_1=test_value_1".to_string()));
+    assert!(env_vars.contains(&"MIRI_ENV_VAR_TEST_2=test_value_2".to_string()));
+    assert!(unsafe { FreeEnvironmentStringsW(ptr) } != 0);
 }
