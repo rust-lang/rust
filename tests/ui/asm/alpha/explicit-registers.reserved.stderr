@@ -1,0 +1,32 @@
+error: invalid register `fp`: the frame pointer cannot be used as an operand for inline asm
+  --> $DIR/explicit-registers.rs:17:22
+   |
+LL |             asm!("", lateout("fp") _);
+   |                      ^^^^^^^^^^^^^^^
+
+error: invalid register `$15`: the frame pointer cannot be used as an operand for inline asm
+  --> $DIR/explicit-registers.rs:19:22
+   |
+LL |             asm!("", lateout("$15") _);
+   |                      ^^^^^^^^^^^^^^^^
+
+error: invalid register `s6`: the frame pointer cannot be used as an operand for inline asm
+  --> $DIR/explicit-registers.rs:21:22
+   |
+LL |             asm!("", lateout("s6") _);
+   |                      ^^^^^^^^^^^^^^^
+
+error: invalid register `$f31`: the floating-point zero register cannot be used as an operand for inline asm
+  --> $DIR/explicit-registers.rs:23:22
+   |
+LL |             asm!("", lateout("$f31") _);
+   |                      ^^^^^^^^^^^^^^^^^
+
+error: invalid register `f31`: the floating-point zero register cannot be used as an operand for inline asm
+  --> $DIR/explicit-registers.rs:25:22
+   |
+LL |             asm!("", lateout("f31") _);
+   |                      ^^^^^^^^^^^^^^^^
+
+error: aborting due to 5 previous errors
+

@@ -1311,6 +1311,7 @@ fn next_va_arg_place_value<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
             ForceRightAdjust::Yes,
         ),
 
+        Arch::Alpha => bug!("Alpha C-variadic definitions require an Alpha va_list layout in core"),
         Arch::Bpf => bug!("bpf does not support c-variadic functions"),
         Arch::SpirV => bug!("spirv does not support c-variadic functions"),
 
