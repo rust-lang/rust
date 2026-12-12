@@ -418,6 +418,9 @@
 //@ revisions: msp430_none_elf
 //@ [msp430_none_elf] compile-flags: --target msp430-none-elf
 //@ [msp430_none_elf] needs-llvm-components: msp430
+//@ revisions: powerpc_oe_linux_gnu
+//@ [powerpc_oe_linux_gnu] compile-flags: --target powerpc-oe-linux-gnu
+//@ [powerpc_oe_linux_gnu] needs-llvm-components: powerpc
 //@ revisions: powerpc64_oe_linux_gnu
 //@ [powerpc64_oe_linux_gnu] compile-flags: --target powerpc64-oe-linux-gnu
 //@ [powerpc64_oe_linux_gnu] needs-llvm-components: powerpc
