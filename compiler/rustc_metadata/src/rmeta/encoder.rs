@@ -1870,6 +1870,11 @@ impl<'tcx> EncodeContext<'tcx> {
                 module_children.iter().filter(|child| !child.reexport_chain.is_empty()),
             );
 
+            if let Some(redirects) = tcx.resolutions(()).module_edition_redirects.get(&local_def_id)
+            {
+                self.table_writer().module_edition_redirects(local_def_id, redirects);
+            }
+
             let ambig_module_children = tcx
                 .resolutions(())
                 .ambig_module_children
