@@ -368,31 +368,6 @@ fn codegen_regular_intrinsic_call<'tcx>(
             // FIXME emit_small_memmove
             fx.bcx.call_memmove(fx.target_config, dst, src, byte_amount);
         }
-        sym::volatile_copy_memory | sym::volatile_copy_nonoverlapping_memory => {
-            // NOTE: the volatile variants have src and dst swapped
-            intrinsic_args!(fx, args => (dst, src, count); intrinsic);
-            let dst = dst.load_scalar(fx);
-            let src = src.load_scalar(fx);
-            let count = count.load_scalar(fx);
-
-            let elem_ty = generic_args.type_at(0);
-            let elem_size: u64 = fx.layout_of(elem_ty).size.bytes();
-            assert_eq!(args.len(), 3);
-            let byte_amount = if elem_size != 1 {
-                fx.bcx.ins().imul_imm_u(count, elem_size as i64)
-            } else {
-                count
-            };
-
-            // FIXME make the copy actually volatile when using emit_small_mem{cpy,move}
-            if intrinsic == sym::volatile_copy_nonoverlapping_memory {
-                // FIXME emit_small_memcpy
-                fx.bcx.call_memcpy(fx.target_config, dst, src, byte_amount);
-            } else {
-                // FIXME emit_small_memmove
-                fx.bcx.call_memmove(fx.target_config, dst, src, byte_amount);
-            }
-        }
         sym::size_of_val => {
             intrinsic_args!(fx, args => (ptr); intrinsic);
 

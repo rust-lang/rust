@@ -477,12 +477,6 @@ pub(crate) fn check_intrinsic_type(
             vec![Ty::new_imm_ptr(tcx, param(0)), Ty::new_mut_ptr(tcx, param(0)), tcx.types.usize],
             tcx.types.unit,
         ),
-        sym::volatile_copy_memory | sym::volatile_copy_nonoverlapping_memory => (
-            1,
-            0,
-            vec![Ty::new_mut_ptr(tcx, param(0)), Ty::new_imm_ptr(tcx, param(0)), tcx.types.usize],
-            tcx.types.unit,
-        ),
         sym::compare_bytes => {
             let byte_ptr = Ty::new_imm_ptr(tcx, tcx.types.u8);
             (0, 0, vec![byte_ptr, byte_ptr, tcx.types.usize], tcx.types.i32)
