@@ -1499,7 +1499,18 @@ pub(crate) struct SuggAddMissingLetStmt {
     #[primary_span]
     pub span: Span,
 }
-
+#[derive(Subdiagnostic)]
+#[suggestion(
+    "remove type annotation if you want to update variable `{$name}`",
+    style = "verbose",
+    applicability = "maybe-incorrect",
+    code = " "
+)]
+pub(crate) struct SuggRemoveTypeAnnotation {
+    #[primary_span]
+    pub type_span: Span,
+    pub name: Symbol,
+}
 #[derive(Subdiagnostic)]
 pub(crate) enum ExpectedIdentifierFound {
     #[label("expected identifier, found reserved identifier")]
