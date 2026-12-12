@@ -13,8 +13,7 @@
 //@ [SPARC64] compile-flags: --target sparc64-unknown-linux-gnu
 //@ [SPARC64] needs-llvm-components: sparc
 //@ compile-flags: -Copt-level=3 -Crelocation-model=static -Cforce-unwind-tables=no
-#![feature(no_core, lang_items, intrinsics, rustc_attrs, asm_experimental_arch, f128)]
-#![cfg_attr(target_arch = "sparc", feature(c_variadic_experimental_arch))]
+#![feature(no_core, lang_items, intrinsics, rustc_attrs, f128)]
 #![no_core]
 #![crate_type = "lib"]
 

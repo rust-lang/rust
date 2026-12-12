@@ -1,13 +1,10 @@
 //@ add-minicore
 //@ ignore-backends: gcc
 //
-//@ revisions: riscv32e sparc avr m68k msp430
+//@ revisions: riscv32e avr m68k msp430
 //
 //@[riscv32e] compile-flags: --target riscv32e-unknown-none-elf
 //@[riscv32e] needs-llvm-components: riscv
-//
-//@[sparc] compile-flags: --target sparc-unknown-none-elf
-//@[sparc] needs-llvm-components: sparc
 //
 //@[avr] compile-flags: --target avr-none -Ctarget-cpu=atmega328p
 //@[avr] needs-llvm-components: avr
