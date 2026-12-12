@@ -2,7 +2,7 @@ use std::ops::Deref;
 
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::undo_log::UndoLogs;
-use rustc_middle::ty::{OpaqueTypeKey, ProvisionalHiddenType, Ty};
+use rustc_middle::ty::{AnyOpaqueHasInferAsHidden, OpaqueTypeKey, ProvisionalHiddenType, Ty};
 use rustc_span::bug;
 use tracing::instrument;
 
@@ -110,6 +110,14 @@ impl<'tcx> OpaqueTypeStorage<'tcx> {
     ) -> impl Iterator<Item = (OpaqueTypeKey<'tcx>, ProvisionalHiddenType<'tcx>)> {
         let OpaqueTypeStorage { opaque_types, duplicate_entries } = self;
         opaque_types.iter().map(|(k, v)| (*k, *v)).chain(duplicate_entries.iter().copied())
+    }
+
+    pub fn any_opaque_has_infer_as_hidden(&self) -> AnyOpaqueHasInferAsHidden {
+        if self.opaque_types.values().any(|hidden| hidden.ty.is_ty_var()) {
+            AnyOpaqueHasInferAsHidden::Yes
+        } else {
+            AnyOpaqueHasInferAsHidden::No
+        }
     }
 
     #[inline]

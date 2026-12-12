@@ -14,7 +14,7 @@ use rustc_infer::infer::canonical::{
 };
 use rustc_infer::infer::{InferCtxt, RegionVariableOrigin, SubregionOrigin, TyCtxtInferExt};
 use rustc_infer::traits::solve::{
-    ComputeGoalFastPathOutcome, FetchEligibleAssocItemResponse, Goal, SucceededInErased,
+    ComputeGoalFastPathOutcome, FetchEligibleAssocItemResponse, Goal,
 };
 use rustc_lint_defs::builtin::RECURSION_DEPTH_EXCEEDING_LIMIT;
 use rustc_middle::traits::query::NoSolution;
@@ -64,13 +64,15 @@ impl<'tcx> SolverDelegate<'tcx> {
 
 /// Create a [`ComputeGoalFastPathOutcome`] signalling the goal is stalled
 /// on a list of [`ty::GenericArg`]
-fn goal_stalled_on_args(stalled_vars: ThinVec<TyOrConstInferVar>) -> ComputeGoalFastPathOutcome {
+fn goal_stalled_on_args<'tcx>(
+    stalled_vars: ThinVec<TyOrConstInferVar>,
+) -> ComputeGoalFastPathOutcome<'tcx> {
     ComputeGoalFastPathOutcome::TriviallyStalled {
         stalled_on: GoalStalledOn {
             stalled_vars,
             sub_roots: ThinVec::new(),
             stalled_maybe_info: MaybeInfo::AMBIGUOUS,
-            opaques: GoalStalledOnOpaques::No,
+            opaques: GoalStalledOnOpaques::NoInFastPath,
         },
     }
 }
@@ -78,21 +80,15 @@ fn goal_stalled_on_args(stalled_vars: ThinVec<TyOrConstInferVar>) -> ComputeGoal
 /// Create a [`ComputeGoalFastPathOutcome`] signalling the  goal is stalled
 /// on a list of [`ty::GenericArg`] *or* the opaque type storage being nonempty.
 ///
-fn goal_stalled_on_args_or_nonempty_opaques(
+fn goal_stalled_on_args_or_nonempty_opaques<'tcx>(
     stalled_vars: ThinVec<TyOrConstInferVar>,
-) -> ComputeGoalFastPathOutcome {
+) -> ComputeGoalFastPathOutcome<'tcx> {
     ComputeGoalFastPathOutcome::TriviallyStalled {
         stalled_on: GoalStalledOn {
             stalled_vars,
             sub_roots: ThinVec::new(),
             stalled_maybe_info: MaybeInfo::AMBIGUOUS,
-            opaques: GoalStalledOnOpaques::Yes {
-                num_opaques_in_storage: 0,
-                // This function should only be called when not in erased mode,
-                // otherwise this is wrong. The `compute_goal_fast_path` does this
-                // through `known_no_opaque_types_in_storage`
-                previously_succeeded_in_erased: SucceededInErased::No,
-            },
+            opaques: GoalStalledOnOpaques::YesInFastPath,
         },
     }
 }
@@ -150,7 +146,7 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
         &self,
         goal: Goal<'tcx, ty::Predicate<'tcx>>,
         span: Span,
-    ) -> ComputeGoalFastPathOutcome {
+    ) -> ComputeGoalFastPathOutcome<'tcx> {
         use ComputeGoalFastPathOutcome as Outcome;
 
         // FIXME(-Zassumptions-on-binders): actually handle fast path

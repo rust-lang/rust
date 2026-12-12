@@ -17,9 +17,8 @@ use rustc_type_ir::solve::{
 use rustc_type_ir::transmute::Answer;
 use rustc_type_ir::{
     self as ty, CanonicalQueryInput, ClauseKind, Const, InferCtxtLike, Interner, MayBeErased,
-    OpaqueTypeKey, PredicateKind, PredicateProxy, Region, RegionVid, TypeFoldable,
-    TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, TypingMode,
-    TypingModeEqWrapper, max_universe,
+    PredicateKind, PredicateProxy, Region, RegionVid, TypeFoldable, TypeSuperVisitable,
+    TypeVisitable, TypeVisitableExt, TypeVisitor, TypingMode, TypingModeEqWrapper, max_universe,
 };
 use thin_vec::ThinVec;
 use tracing::{Level, debug, instrument, trace, warn};
@@ -44,7 +43,7 @@ use crate::solve::{
     CanonicalResponse, Certainty, ExternalConstraintsData, FIXPOINT_STEP_LIMIT, Goal,
     GoalEvaluation, GoalSource, GoalStalledOn, GoalStalledOnOpaques, HasChanged, IsIdentity,
     MaybeCause, NestedNormalizationGoals, NoSolution, QueryInput, QueryResult, Response,
-    SucceededInErased, VisibleForLeakCheck, inspect,
+    VisibleForLeakCheck, inspect,
 };
 
 pub mod fast_path;
@@ -162,7 +161,7 @@ where
 
     pub(super) search_graph: &'a mut SearchGraph<D>,
 
-    nested_goals: Vec<(GoalSource, Goal<I, I::Predicate>, Option<GoalStalledOn>)>,
+    nested_goals: Vec<(GoalSource, Goal<I, I::Predicate>, Option<GoalStalledOn<I>>)>,
 
     pub(super) origin_span: I::Span,
 
@@ -189,12 +188,12 @@ pub trait SolverDelegateEvalExt: SolverDelegate {
         &self,
         goal: Goal<Self::Interner, <Self::Interner as Interner>::Predicate>,
         span: <Self::Interner as Interner>::Span,
-        stalled_on: Option<GoalStalledOn>,
+        stalled_on: Option<GoalStalledOn<Self::Interner>>,
     ) -> Result<GoalEvaluation<Self::Interner>, NoSolution>;
 
     /// Checks whether a stalled goal would remain stalled if re-evaluated, without consuming
     /// `stalled_on`.
-    fn goal_remains_stalled(&self, stalled_on: &GoalStalledOn) -> bool;
+    fn goal_remains_stalled(&self, stalled_on: &GoalStalledOn<Self::Interner>) -> bool;
 
     /// Checks whether evaluating `goal` may hold while treating not-yet-defined
     /// opaque types as being kind of rigid.
@@ -240,12 +239,28 @@ where
         &self,
         goal: Goal<I, I::Predicate>,
         span: I::Span,
-        stalled_on: Option<GoalStalledOn>,
+        stalled_on: Option<GoalStalledOn<Self::Interner>>,
     ) -> Result<GoalEvaluation<I>, NoSolution> {
         // Run fast paths *before* building an `EvalCtxt`, saving a little bit of time.
         if let RerunStalled::WontMakeProgress(stalled_maybe_info) =
             rerunning_stalled_goal_may_make_progress(self, stalled_on.as_ref())
         {
+            #[cfg(debug_assertions)]
+            match stalled_on.as_ref().unwrap().opaques {
+                GoalStalledOnOpaques::NoInFastPath
+                | GoalStalledOnOpaques::YesInFastPath
+                | GoalStalledOnOpaques::YesInErased { .. }
+                | GoalStalledOnOpaques::PropagateToParentInErased => {}
+
+                GoalStalledOnOpaques::Yes { canonical_goal } => {
+                    let canonicalized = canonicalize_goal_with_opaques_in_storage(self, goal);
+                    assert_eq!(
+                        canonical_goal, canonicalized,
+                        "canonicalized goals shouldn't be changed when we have `RerunStalled::WontMakeProgress`"
+                    );
+                }
+            }
+
             return Ok(GoalEvaluation {
                 goal,
                 certainty: Certainty::Maybe(stalled_maybe_info),
@@ -279,7 +294,7 @@ where
 
     // This function is very hot and has a single call site.
     #[inline(always)]
-    fn goal_remains_stalled(&self, stalled_on: &GoalStalledOn) -> bool {
+    fn goal_remains_stalled(&self, stalled_on: &GoalStalledOn<Self::Interner>) -> bool {
         match inlined_rerunning_stalled_goal_may_make_progress(self, Some(stalled_on)) {
             RerunStalled::WontMakeProgress(_) => true,
             RerunStalled::MayMakeProgress => false,
@@ -655,11 +670,28 @@ where
         &mut self,
         source: GoalSource,
         goal: Goal<I, I::Predicate>,
-        stalled_on: Option<GoalStalledOn>,
+        stalled_on: Option<GoalStalledOn<I>>,
     ) -> Result<GoalEvaluation<I>, NoSolutionOrRerunNonErased> {
         if let RerunStalled::WontMakeProgress(stalled_maybe_info) =
             rerunning_stalled_goal_may_make_progress(self.delegate, stalled_on.as_ref())
         {
+            #[cfg(debug_assertions)]
+            match stalled_on.as_ref().unwrap().opaques {
+                GoalStalledOnOpaques::NoInFastPath
+                | GoalStalledOnOpaques::YesInFastPath
+                | GoalStalledOnOpaques::YesInErased { .. }
+                | GoalStalledOnOpaques::PropagateToParentInErased => {}
+
+                GoalStalledOnOpaques::Yes { canonical_goal } => {
+                    let canonicalized =
+                        canonicalize_goal_with_opaques_in_storage(self.delegate, goal);
+                    assert_eq!(
+                        canonical_goal, canonicalized,
+                        "canonicalized goals shouldn't be changed when we have `RerunStalled::WontMakeProgress`"
+                    );
+                }
+            }
+
             return Ok(GoalEvaluation {
                 goal,
                 certainty: Certainty::Maybe(stalled_maybe_info),
@@ -836,7 +868,7 @@ where
         )
         .entered();
 
-        let (result, orig_values, canonical_goal, succeeded_in_erased) = 'retry_canonicalize: {
+        let (result, orig_values, canonical_goal, maybe_stalled_on_opaques) = 'retry_canonicalize: {
             let skip_erased_attempt = match typing_mode {
                 TypingMode::Reflection | TypingMode::Coherence => true,
                 TypingMode::Typeck { .. }
@@ -889,7 +921,7 @@ where
                 let should_rerun = should_rerun_after_erased_canonicalization(
                     accessed_opaques,
                     self.typing_mode(),
-                    &opaque_types,
+                    self.delegate.any_opaque_has_infer_as_hidden(),
                 );
                 match should_rerun {
                     RerunDecision::Yes => debug!("rerunning in original typing mode"),
@@ -898,7 +930,7 @@ where
                             canonical_result,
                             orig_values,
                             canonical_goal,
-                            SucceededInErased::Yes { accessed_opaques },
+                            GoalStalledOnOpaques::YesInErased { accessed_opaques },
                         );
                     }
                     RerunDecision::EagerlyPropagateToParent => {
@@ -907,9 +939,7 @@ where
                             canonical_result,
                             orig_values,
                             canonical_goal,
-                            // If we're propagating up, we should never retry the goal.
-                            // That means `No` is fine to return, it doesn't really matter.
-                            SucceededInErased::No,
+                            GoalStalledOnOpaques::PropagateToParentInErased,
                         );
                     }
                 }
@@ -925,8 +955,28 @@ where
                 "we run without TypingMode::ErasedNotCoherence, so opaques are available, and we don't retry if the outer typing mode is ErasedNotCoherence: {accessed_opaques:?} after {goal:?}"
             );
 
-            (canonical_result, orig_values, canonical_goal, SucceededInErased::No)
+            (
+                canonical_result,
+                orig_values,
+                canonical_goal,
+                GoalStalledOnOpaques::Yes { canonical_goal },
+            )
         };
+
+        #[cfg(debug_assertions)]
+        match maybe_stalled_on_opaques {
+            GoalStalledOnOpaques::NoInFastPath | GoalStalledOnOpaques::YesInFastPath => {
+                unreachable!("we are not in a fast-path")
+            }
+            GoalStalledOnOpaques::YesInErased { .. }
+            | GoalStalledOnOpaques::PropagateToParentInErased => {
+                assert!(
+                    canonical_goal.canonical.value.predefined_opaques_in_body.is_empty(),
+                    "the goal in `TypingMode::ErasedNotCoherence` shouldn't have any opaque"
+                );
+            }
+            GoalStalledOnOpaques::Yes { .. } => {}
+        }
 
         debug!(?result);
         let response = match result {
@@ -971,12 +1021,9 @@ where
                 // that is not resolved. Only when *these* have changed is it meaningful
                 // to recompute this goal.
                 HasChanged::Yes => None,
-                HasChanged::No => Some(self.build_stalled_on(
-                    canonical_goal,
-                    maybe_info,
-                    orig_values,
-                    succeeded_in_erased,
-                )),
+                HasChanged::No => {
+                    Some(self.build_stalled_on(maybe_info, orig_values, maybe_stalled_on_opaques))
+                }
             },
         };
 
@@ -988,11 +1035,10 @@ where
 
     fn build_stalled_on(
         &self,
-        canonical_goal: I::CanonicalInput,
         maybe_info: MaybeInfo,
         stalled_vars: Vec<I::GenericArg>,
-        previously_succeeded_in_erased: SucceededInErased,
-    ) -> GoalStalledOn {
+        stalled_on_opaques: GoalStalledOnOpaques<I>,
+    ) -> GoalStalledOn<I> {
         // Remove the canonicalized universal vars, since we only care about stalled existentials.
         let mut sub_roots = ThinVec::new();
         let stalled_vars = stalled_vars
@@ -1024,14 +1070,7 @@ where
             stalled_vars,
             sub_roots,
             stalled_maybe_info: maybe_info,
-            opaques: GoalStalledOnOpaques::Yes {
-                num_opaques_in_storage: canonical_goal
-                    .canonical
-                    .value
-                    .predefined_opaques_in_body
-                    .len(),
-                previously_succeeded_in_erased,
-            },
+            opaques: stalled_on_opaques,
         }
     }
 
@@ -1998,6 +2037,22 @@ where
     }
 }
 
+#[cfg(debug_assertions)]
+fn canonicalize_goal_with_opaques_in_storage<D, I>(
+    delegate: &D,
+    goal: Goal<I, I::Predicate>,
+) -> I::CanonicalInput
+where
+    D: SolverDelegate<Interner = I>,
+    I: Interner,
+{
+    let opaque_types = delegate.clone_opaque_types_lookup_table();
+
+    let (goal, opaque_types) = delegate.deeply_resolve_via_unification_table((goal, opaque_types));
+    let typing_mode = delegate.typing_mode_raw();
+    canonicalize_goal(delegate, goal, &opaque_types, typing_mode).1
+}
+
 fn filter_irrelevant_region_constraints<D, I>(
     delegate: &D,
     var_values: I::GenericArgs,
@@ -2091,14 +2146,11 @@ enum RerunDecision {
 fn should_rerun_after_erased_canonicalization<I: Interner>(
     AccessedOpaques { reason: _, rerun }: AccessedOpaques,
     original_typing_mode: TypingMode<I>,
-    parent_opaque_types: &[(OpaqueTypeKey<I>, I::Ty)],
+    any_opaque_has_infer_as_hidden: ty::AnyOpaqueHasInferAsHidden,
 ) -> RerunDecision {
-    let any_opaque_has_infer_as_hidden = || {
-        if parent_opaque_types.iter().any(|(_, ty)| ty.is_ty_var()) {
-            RerunDecision::Yes
-        } else {
-            RerunDecision::No
-        }
+    let rerun_if_any_opaque_has_infer_as_hidden = match any_opaque_has_infer_as_hidden {
+        ty::AnyOpaqueHasInferAsHidden::Yes => RerunDecision::Yes,
+        ty::AnyOpaqueHasInferAsHidden::No => RerunDecision::No,
     };
 
     match (rerun, original_typing_mode) {
@@ -2125,7 +2177,7 @@ fn should_rerun_after_erased_canonicalization<I: Interner>(
         ) => RerunDecision::No,
         // =============================
         (RerunCondition::AnyOpaqueHasInferAsHidden, TypingMode::Typeck { .. }) => {
-            any_opaque_has_infer_as_hidden()
+            rerun_if_any_opaque_has_infer_as_hidden
         }
         (
             RerunCondition::AnyOpaqueHasInferAsHidden,
@@ -2141,7 +2193,7 @@ fn should_rerun_after_erased_canonicalization<I: Interner>(
             TypingMode::PostAnalysis | TypingMode::Codegen | TypingMode::Reflection,
         ) => RerunDecision::Yes,
         (RerunCondition::InPostAnalysisOrAnyOpaqueHasInferAsHidden, TypingMode::Typeck { .. }) => {
-            any_opaque_has_infer_as_hidden()
+            rerun_if_any_opaque_has_infer_as_hidden
         }
         (
             RerunCondition::InPostAnalysisOrAnyOpaqueHasInferAsHidden,

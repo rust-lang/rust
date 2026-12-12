@@ -579,6 +579,8 @@ pub trait InferCtxtLike: Sized {
         span: <Self::Interner as Interner>::Span,
     );
 
+    fn any_opaque_has_infer_as_hidden(&self) -> ty::AnyOpaqueHasInferAsHidden;
+
     fn reset_opaque_types(&self);
 
     /// Where possible, replaces type/const/region variables in `value` with their final value.

@@ -917,31 +917,31 @@ impl SizedTraitKind {
     }
 }
 
-#[derive(Clone, Debug)]
-pub enum SucceededInErased {
-    /// This goal previously succeeded in erased mode, which based on `accessed_opaques`
-    /// might make us take a fast path slightly more often.
-    Yes {
-        accessed_opaques: AccessedOpaques,
-    },
-    No,
-}
-
-#[derive(Clone, Debug)]
-pub enum GoalStalledOnOpaques {
+#[derive_where(Copy, Clone, Debug; I: Interner)]
+pub enum GoalStalledOnOpaques<I: Interner> {
     /// This goal got stalled in `compute_goal_fast_path`. Usually this means
     /// the goal is stalled on not that much, only one or two variables, and
     /// definitely nothing to do with opaque types. So we don't store that information.
-    No,
+    NoInFastPath,
+    /// This goal got stalled in `compute_goal_fast_path`, but having non-empty
+    /// opaque types in storage might progress the goal.
+    YesInFastPath,
+    /// This goal got stalled in [`TypingMode::ErasedNotCoherence`].
+    YesInErased {
+        accessed_opaques: AccessedOpaques,
+    },
+    /// This goal got evaluated in nested [`TypingMode::ErasedNotCoherence`] and
+    /// we are eagerly propagating `AccessedOpaques` to parent. We don't revaluate
+    /// this.
+    PropagateToParentInErased,
     Yes {
-        num_opaques_in_storage: usize,
-        previously_succeeded_in_erased: SucceededInErased,
+        canonical_goal: I::CanonicalInput,
     },
 }
 
 /// The conditions that must change for a goal to warrant
-#[derive(Clone, Debug)]
-pub struct GoalStalledOn {
+#[derive_where(Clone, Debug; I: Interner)]
+pub struct GoalStalledOn<I: Interner> {
     // `ThinVec` is important for performance. See #160005.
     pub stalled_vars: ThinVec<TyOrConstInferVar>,
     // `ThinVec` is important for performance. See #160005.
@@ -949,20 +949,20 @@ pub struct GoalStalledOn {
     /// The `MaybeInfo` that will be returned on subsequent evaluations if this
     /// goal remains stalled.
     pub stalled_maybe_info: MaybeInfo,
-    pub opaques: GoalStalledOnOpaques,
+    pub opaques: GoalStalledOnOpaques<I>,
 }
 
 /// For some goals we can trivially answer some questions without going through
 /// canonicalization. There are three options:
-#[derive(Clone, Debug)]
-pub enum ComputeGoalFastPathOutcome {
+#[derive_where(Clone, Debug; I: Interner)]
+pub enum ComputeGoalFastPathOutcome<I: Interner> {
     /// Do not attempt the fast path. Compute as normal.
     NoFastPath,
     /// The goal trivially holds, immediately produce a result with [`Certainty::Yes`]
     TriviallyHolds,
     /// The goal is trivially stalled: we know for sure that it makes no sense to compute it right
     /// now, but can return information about what its stalled on and when it can be computed for real.
-    TriviallyStalled { stalled_on: GoalStalledOn },
+    TriviallyStalled { stalled_on: GoalStalledOn<I> },
 }
 
 /// Helper for `InferCtxt::ty_or_const_infer_var_changed` (see comment on that), used
