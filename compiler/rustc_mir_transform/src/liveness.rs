@@ -16,7 +16,7 @@ use rustc_mir_dataflow::fmt::DebugWithContext;
 use rustc_mir_dataflow::{Analysis, Backward, ResultsCursor};
 use rustc_span::edit_distance::find_best_match_for_name;
 use rustc_span::symbol::{Symbol, kw, sym};
-use rustc_span::{Span, bug};
+use rustc_span::{DUMMY_SP, Span, bug};
 
 use crate::diagnostics;
 
@@ -135,11 +135,17 @@ pub(crate) fn check_liveness<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> Den
     checked_places.record_debuginfo(&body.var_debug_info);
 
     let self_assignment = find_self_assignments(&checked_places, body);
+    let fru_bases = find_fru_bases(tcx, def_id, &checked_places);
 
-    let mut live =
-        MaybeLivePlaces { tcx, capture_kind, checked_places: &checked_places, self_assignment }
-            .iterate_to_fixpoint(tcx, body, None)
-            .into_results_cursor(body);
+    let mut live = MaybeLivePlaces {
+        tcx,
+        capture_kind,
+        checked_places: &checked_places,
+        self_assignment,
+        fru_bases,
+    }
+    .iterate_to_fixpoint(tcx, body, None)
+    .into_results_cursor(body);
 
     // FIXME: We could use the rigid alias invalidating variant here, since
     // we reset rigidness later, but doing so caused a perf regression.
@@ -156,6 +162,55 @@ pub(crate) fn check_liveness<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> Den
     assignments.report_unused_assignments();
 
     dead_captures
+}
+
+/// Find the checked places used as the base of a struct update, e.g. `S { a, ..base }`, along with
+/// the span of the struct expression. MIR does not read `base` when every field is given.
+fn find_fru_bases<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    def_id: LocalDefId,
+    checked_places: &PlaceSet<'tcx>,
+) -> Vec<(Span, PlaceIndex)> {
+    use rustc_hir as hir;
+    use rustc_hir::def::Res;
+    use rustc_hir::intravisit::{self, Visitor};
+
+    struct LocalFinder<'a, 'tcx> {
+        tcx: TyCtxt<'tcx>,
+        checked_places: &'a PlaceSet<'tcx>,
+        struct_span: Span,
+        found: Vec<(Span, PlaceIndex)>,
+    }
+
+    impl<'tcx> Visitor<'tcx> for LocalFinder<'_, 'tcx> {
+        fn visit_path(&mut self, path: &hir::Path<'tcx>, _: hir::HirId) {
+            if let Res::Local(hir_id) = path.res {
+                let name = Some((self.tcx.hir_name(hir_id), self.tcx.hir_span(hir_id)));
+                if let Some(index) = self
+                    .checked_places
+                    .names
+                    .iter_enumerated()
+                    .find_map(|(index, &place_name)| (place_name == name).then_some(index))
+                {
+                    self.found.push((self.struct_span, index));
+                }
+            }
+            intravisit::walk_path(self, path);
+        }
+    }
+
+    let typeck_results = tcx.typeck(def_id);
+    let mut finder = LocalFinder { tcx, checked_places, struct_span: DUMMY_SP, found: Vec::new() };
+    for (local_id, _) in typeck_results.fru_field_types().items_in_stable_order() {
+        let hir_id = hir::HirId { owner: typeck_results.hir_owner, local_id };
+        if let hir::ExprKind::Struct(_, _, hir::StructTailExpr::Base(base)) =
+            tcx.hir_expect_expr(hir_id).kind
+        {
+            finder.struct_span = tcx.hir_span(hir_id);
+            finder.visit_expr(base);
+        }
+    }
+    finder.found
 }
 
 /// Small helper to make semantics easier to read.
@@ -1305,6 +1360,7 @@ pub struct MaybeLivePlaces<'a, 'tcx> {
     checked_places: &'a PlaceSet<'tcx>,
     capture_kind: CaptureKind,
     self_assignment: FxHashSet<Location>,
+    fru_bases: Vec<(Span, PlaceIndex)>,
 }
 
 impl<'tcx> MaybeLivePlaces<'_, 'tcx> {
@@ -1318,6 +1374,7 @@ impl<'tcx> MaybeLivePlaces<'_, 'tcx> {
             capture_kind: self.capture_kind,
             trans,
             self_assignment: &self.self_assignment,
+            fru_bases: &self.fru_bases,
         }
     }
 }
@@ -1371,6 +1428,7 @@ struct TransferFunction<'a, 'tcx> {
     trans: &'a mut DenseBitSet<PlaceIndex>,
     capture_kind: CaptureKind,
     self_assignment: &'a FxHashSet<Location>,
+    fru_bases: &'a [(Span, PlaceIndex)],
 }
 
 impl<'tcx> Visitor<'tcx> for TransferFunction<'_, 'tcx> {
@@ -1411,6 +1469,29 @@ impl<'tcx> Visitor<'tcx> for TransferFunction<'_, 'tcx> {
                     // We do not consider the write to the destination as a `def`.
                     // `self_assignment` must be false if the assignment is indirect.
                     self.visit_rvalue(rvalue, location);
+                }
+            }
+            // A struct update base is used even when every field is given, and a closure
+            // using it as a base doesn't capture it.
+            StatementKind::Assign((_, Rvalue::Aggregate(ref kind, _)))
+                if matches!(
+                    **kind,
+                    AggregateKind::Adt(..)
+                        | AggregateKind::Closure(..)
+                        | AggregateKind::Coroutine(..)
+                        | AggregateKind::CoroutineClosure(..)
+                ) =>
+            {
+                self.super_statement(statement, location);
+                let stmt_span = statement.source_info.span;
+                for &(span, index) in self.fru_bases {
+                    let used_here = match **kind {
+                        AggregateKind::Adt(..) => span == stmt_span,
+                        _ => span.find_ancestor_inside(stmt_span).is_some(),
+                    };
+                    if used_here {
+                        self.trans.insert(index);
+                    }
                 }
             }
             _ => self.super_statement(statement, location),
