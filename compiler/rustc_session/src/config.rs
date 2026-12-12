@@ -897,6 +897,7 @@ impl Input {
                 FileName::CliCrateAttr(..) => None,
                 FileName::Custom(_) => None,
                 FileName::DocTest(path, _) => path.local_path(),
+                FileName::IntraDocLink(_) => None,
                 FileName::InlineAsm(_) => None,
             },
         }
