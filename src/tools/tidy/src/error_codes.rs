@@ -92,7 +92,7 @@ fn extract_error_codes(root_path: &Path, check: &mut RunningCheck) -> Vec<String
 
         if line.starts_with(|c: char| c.is_ascii_digit()) {
             let mut chars = line.chars();
-            let err_code = chars.by_ref().take(4).collect::<String>();
+            let err_code = format!("E{}", chars.by_ref().take(4).collect::<String>());
             if chars.next() != Some(',') {
                 check.error(format!(
                     "{path}:{line_index}: Expected a line with the format `abcd,` \
@@ -115,7 +115,7 @@ fn extract_error_codes(root_path: &Path, check: &mut RunningCheck) -> Vec<String
                 continue;
             }
 
-            error_codes.push(format!("E{err_code}"));
+            error_codes.push(err_code);
         }
     }
 
