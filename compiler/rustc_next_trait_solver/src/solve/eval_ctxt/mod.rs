@@ -2059,6 +2059,9 @@ fn filter_irrelevant_region_constraints<D, I>(
                 ty::RegionConstraint::Outlives(ty::OutlivesClause(sup, _)) => {
                     sup.visit_with(&mut vis)
                 }
+                ty::RegionConstraint::DeferredRegionOutlives(ty::OutlivesClause(sup, _)) => {
+                    sup.visit_with(&mut vis)
+                }
                 ty::RegionConstraint::Eq(eq) => eq.visit_with(&mut vis),
             }
         }

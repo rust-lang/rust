@@ -1,0 +1,16 @@
+error: lifetime may not live long enough
+  --> $DIR/eager-type-outlives-mixed-region-negative.rs:38:5
+   |
+LL | pub fn run<'env>() {
+   |            ---- lifetime `'env` defined here
+LL |     check::<Deep<'env>>();
+   |     ^^^^^^^^^^^^^^^^^^^ requires that `'env` must outlive `'static`
+   |
+note: due to a current limitation of the type system, this implies a `'static` lifetime
+  --> $DIR/eager-type-outlives-mixed-region-negative.rs:26:5
+   |
+LL |     for<'a> <T as Store<'a>>::Item: Check<'a>,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+

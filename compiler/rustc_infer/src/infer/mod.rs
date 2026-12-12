@@ -462,6 +462,9 @@ pub enum SubregionOrigin<'tcx> {
     // FIXME(-Zassumptions-on-binders): this is a temporary hack until we support
     // proper diagnostics for solver region constraints.
     SolverRegionConstraint(Span),
+
+    /// A region requirement from a decomposed type-outlives bound.
+    DecomposedTypeOutlives(Span, Option<Span>),
 }
 
 // `SubregionOrigin` is used a lot. Make sure it doesn't unintentionally get bigger.
@@ -577,7 +580,8 @@ impl fmt::Display for FixupError {
 #[derive(Clone, Debug)]
 pub struct TypeOutlivesConstraint<'tcx> {
     pub sub_region: ty::Region<'tcx>,
-    pub sup_type: Ty<'tcx>,
+    /// A type obligation or an eagerly decomposed deferred region.
+    pub sup: ty::GenericArg<'tcx>,
     pub origin: SubregionOrigin<'tcx>,
 }
 
@@ -1831,7 +1835,8 @@ impl<'tcx> SubregionOrigin<'tcx> {
             SubregionOrigin::CompareImplItemObligation { span, .. } => span,
             SubregionOrigin::AscribeUserTypeProvePredicate(span, _) => span,
             SubregionOrigin::CheckAssociatedTypeBounds { ref parent, .. } => parent.span(),
-            SubregionOrigin::SolverRegionConstraint(a) => a,
+            SubregionOrigin::SolverRegionConstraint(a)
+            | SubregionOrigin::DecomposedTypeOutlives(a, _) => a,
         }
     }
 
