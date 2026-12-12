@@ -32,6 +32,8 @@ Box<dyn Any>
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 note: we would appreciate a bug report: https://github.com/rust-lang/rust/issues/new?labels=C-bug%2C+I-ICE%2C+T-compiler&template=ice.md
+ |
+ = note: we do not currently allow LLM-created issues; see our LLM policy: https://forge.rust-lang.org/policies/llm-usage.html#-banned
 
 note: please make sure that you have updated to the latest nightly
 
