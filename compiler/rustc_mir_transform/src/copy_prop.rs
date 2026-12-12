@@ -52,6 +52,8 @@ impl<'tcx> crate::MirPass<'tcx> for CopyProp {
             return;
         }
 
+        let fully_moved = fully_moved_locals(tcx, &ssa, body);
+
         // When emitting storage statements, we want to retain the head locals' storage statements,
         // as this enables better optimizations. For each local use location, we mark the head for storage removal
         // only if the head might be uninitialized at that point, or if the local is borrowed
@@ -94,11 +96,50 @@ impl<'tcx> crate::MirPass<'tcx> for CopyProp {
         let storage_to_remove = storage_to_remove.as_ref().unwrap_or(&unified);
         debug!(?storage_to_remove);
 
-        Replacer { tcx, ssa: &ssa, unified: &unified, storage_to_remove }
+        Replacer { tcx, ssa: &ssa, unified: &unified, fully_moved, storage_to_remove }
             .visit_body_preserves_cfg(body);
 
         crate::simplify::remove_unused_definitions(body);
     }
+}
+
+/// `SsaLocals` computed equivalence classes between locals considering copy/move assignments.
+///
+/// This function also returns whether all the `move?` in the pattern are `move` and not copies.
+/// A local which is in the bitset can be replaced by `move _a`. Otherwise, it must be
+/// replaced by `copy _a`, as we cannot move multiple times from `_a`.
+///
+/// If an operand copies `_c`, it must happen before the assignment `_d = _c`, otherwise it is UB.
+/// This means that replacing it by a copy of `_a` if ok, since this copy happens before `_c` is
+/// moved, and therefore that `_d` is moved.
+fn fully_moved_locals<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    ssa: &SsaLocals,
+    body: &Body<'_>,
+) -> Option<DenseBitSet<Local>> {
+    // Move propagation requires MIR move elimination semantics.
+    if !tcx.sess.opts.unstable_opts.mir_move_elimination {
+        return None;
+    }
+    let mut fully_moved = DenseBitSet::new_filled(body.local_decls.len());
+    for (lhs, rvalue, _) in ssa.assignments(body) {
+        let Rvalue::Use(Operand::Copy(place), _) = rvalue else {
+            continue;
+        };
+        let Some(rhs) = place.as_local() else { continue };
+        if ssa.copy_classes()[lhs] == ssa.copy_classes()[rhs] {
+            fully_moved.remove(rhs);
+        }
+    }
+    for block in body.basic_blocks.iter() {
+        for stmt in block.statements.iter() {
+            if let StatementKind::StorageAlloc(local) = stmt.kind {
+                fully_moved.remove(local);
+            }
+        }
+    }
+    ssa.meet_copy_equivalence(&mut fully_moved);
+    Some(fully_moved)
 }
 
 /// Utility to help performing substitution: for all key-value pairs in `copy_classes`,
@@ -107,6 +148,7 @@ struct Replacer<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
     ssa: &'a SsaLocals,
     unified: &'a DenseBitSet<Local>,
+    fully_moved: Option<DenseBitSet<Local>>,
     storage_to_remove: &'a DenseBitSet<Local>,
 }
 
@@ -128,7 +170,13 @@ impl<'tcx> MutVisitor<'tcx> for Replacer<'_, 'tcx> {
             && !place.is_indirect_first_projection()
             && self.unified.contains(place.local)
         {
-            *operand = Operand::Copy(place);
+            if let Some(fully_moved) = &self.fully_moved
+                && fully_moved.contains(place.local)
+            {
+                // Preserve move as is.
+            } else {
+                *operand = Operand::Copy(place);
+            }
         }
         self.super_operand(operand, loc);
     }
