@@ -1,0 +1,12 @@
+error[E0046]: not all trait items implemented, missing: `foo`
+  --> tests/fail/dyn-upcast-erroneous-impl.rs:LL:CC
+   |
+LL |     fn foo(&self);
+   |     -------------- `foo` from trait
+...
+LL | impl Trait for () {}
+   | ^^^^^^^^^^^^^^^^^ missing `foo` in implementation
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0046`.

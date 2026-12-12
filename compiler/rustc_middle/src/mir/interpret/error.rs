@@ -667,6 +667,9 @@ pub enum InvalidProgramInfo<'tcx> {
     AlreadyReported(ReportedErrorInfo),
     /// An error occurred during layout computation.
     Layout(layout::LayoutError<'tcx>),
+    /// A vtable could not be computed due to an erroneous impl.
+    /// Separate from `AlreadyReported` because that one can occur in Miri, this one cannot.
+    ErroneousVtable(ErrorGuaranteed),
 }
 
 impl<'tcx> fmt::Display for InvalidProgramInfo<'tcx> {
@@ -688,6 +691,7 @@ impl<'tcx> fmt::Display for InvalidProgramInfo<'tcx> {
                 )
             }
             Layout(e) => write!(f, "{e}"),
+            ErroneousVtable(_) => write!(f, "encountered an erroneous vtable"),
         }
     }
 }
