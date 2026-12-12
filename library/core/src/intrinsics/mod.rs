@@ -2778,6 +2778,48 @@ pub const fn overflow_checks() -> bool {
     cfg!(overflow_checks)
 }
 
+/// Creates a custom global allocation from the given region of memory.
+/// The returned pointer has the same address as `ptr`, but its provenance
+/// belongs to a fresh allocation. The new allocation is uninitialized,
+/// except if `zeroed` is set in which case it will be filled with zeros.
+///  The equivalent region of memory in the old allocation may not be accessed
+/// for as long as the custom allocation exists.
+///
+/// # Safety
+/// The caller must ensure that:
+///
+/// - The `ptr` argument has to be a pointer to some live allocation.
+/// - It must be dereferenceable for `size` bytes and aligned to `align`.
+/// - The `size` argument has to be non-zero.
+/// - The `align` argument must be a power of two.
+/// - If `zeroed` is true, the memory `ptr` points to must be zeroed.
+#[rustc_intrinsic]
+pub const unsafe fn global_allocator_alloc(
+    ptr: *mut u8,
+    size: usize,
+    align: usize,
+    zeroed: bool,
+) -> *mut u8 {
+    // Miri overrides this function. Runtime code just returns the `ptr` argument.
+    ptr
+}
+/// Destroys a custom global allocation. The returned pointer has the same
+/// address as `ptr`, but its provenance is that of the original underlying allocation
+/// that the custom allocation was created from. This makes the underlying
+/// memory in the original allocation accessible again. The bytes that used
+/// to be covered by the custom allocation are now all uninitialized.
+///
+/// # Safety
+/// The caller must ensure that:
+///
+/// - The `ptr` argument is a pointer to some live allocation, created by `custom_global_alloc`.
+/// - The `size` and `align` match those passed to `custom_global_alloc`.
+#[rustc_intrinsic]
+pub const unsafe fn global_allocator_dealloc(ptr: *mut u8, size: usize, align: usize) -> *mut u8 {
+    // Miri overrides this function. Runtime code just returns the `ptr` argument.
+    ptr
+}
+
 /// Allocates a block of memory at compile time.
 /// At runtime, just returns a null pointer.
 ///
