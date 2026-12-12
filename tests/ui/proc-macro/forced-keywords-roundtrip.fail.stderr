@@ -1,0 +1,10 @@
+error: expected identifier, found `k#unknown_keyword`
+  --> $DIR/forced-keywords-roundtrip.rs:27:1
+   |
+LL | forced_keywords_roundtrip::expand_to_unknown_syntax!();
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected identifier
+   |
+   = note: this error originates in the macro `forced_keywords_roundtrip::expand_to_unknown_syntax` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: aborting due to 1 previous error
+
