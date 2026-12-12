@@ -2,8 +2,6 @@
 //@ aux-build: impl2.rs
 //@ aux-build: impl3.rs
 //@ aux-build: impl4.rs
-// FIXME(#125418): linking on Windows GNU targets is not yet supported.
-//@ ignore-windows-gnu
 // Tests the error message when there are multiple implementations of an EII in many crates.
 #![feature(extern_item_impls)]
 
