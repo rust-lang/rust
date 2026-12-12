@@ -1,0 +1,39 @@
+error[E0596]: cannot borrow `*crab` as mutable, as it is behind a `&` reference
+  --> $DIR/for-loop-on-cloned-reference.rs:56:9
+   |
+LL |     let mut a = data.clone();
+   |                      ------- `Vec<Ferris>` doesn't implement `Clone` because trait bound `Ferris: Clone` wasn't met, so this call clones the reference `&Vec<Ferris>`
+LL |
+LL |     let mut crabs = a;
+LL |     for crab in crabs {
+   |                 ----- this iterator yields `&` references
+LL |         crab.greet();
+   |         ^^^^ `crab` is a `&` reference, so it cannot be borrowed as mutable
+   |
+help: consider annotating `Ferris` with `#[derive(Clone)]`
+   |
+LL + #[derive(Clone)]
+LL | struct Ferris {
+   |
+
+error[E0596]: cannot borrow `*crab` as mutable, as it is behind a `&` reference
+  --> $DIR/for-loop-on-cloned-reference.rs:65:9
+   |
+LL |     for crab in data.clone() {
+   |                 ------------
+   |                 |    |
+   |                 |    `Vec<Ferris>` doesn't implement `Clone` because trait bound `Ferris: Clone` wasn't met, so this call clones the reference `&Vec<Ferris>`
+   |                 this iterator yields `&` references
+LL |
+LL |         crab.greet();
+   |         ^^^^ `crab` is a `&` reference, so it cannot be borrowed as mutable
+   |
+help: consider annotating `Ferris` with `#[derive(Clone)]`
+   |
+LL + #[derive(Clone)]
+LL | struct Ferris {
+   |
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0596`.

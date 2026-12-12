@@ -12,6 +12,8 @@ LL |     let foo = &mut 16;
 error[E0594]: cannot assign to `*bar`, which is behind a `&` reference
   --> $DIR/assignment-to-immutable-ref.rs:11:5
    |
+LL |     let foo = &16;
+...
 LL |     let bar = foo;
 LL |     *bar = 64;
    |     ^^^^^^^^^ `bar` is a `&` reference, so it cannot be written to
