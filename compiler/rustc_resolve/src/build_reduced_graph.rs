@@ -11,7 +11,7 @@ use rustc_ast::visit::{self, AssocCtxt, Visitor, WalkItemKind};
 use rustc_ast::{
     self as ast, AssocItem, AssocItemKind, Block, ConstItem, DUMMY_NODE_ID, Delegation,
     DelegationSource, Fn, ForeignItem, ForeignItemKind, Inline, Item, ItemKind, NodeId, StaticItem,
-    StmtKind, TraitAlias, TyAlias, attr,
+    StmtKind, TraitAlias, TyAlias,
 };
 use rustc_attr_ir::{Attribute, AttributeKind, MacroUseArgs};
 use rustc_attr_parsing::AttributeParser;
@@ -774,7 +774,6 @@ impl<'a, 'ra, 'tcx> DefCollector<'a, 'ra, 'tcx> {
                 }
 
                 let edition_redirect = if !nested
-                    && attr::contains_name(&item.attrs, sym::rustc_edition_redirect)
                     && let Some(Attribute::Parsed(AttributeKind::RustcEditionRedirect(redirect))) =
                         AttributeParser::parse_limited_sym(
                             self.r.tcx.sess,
