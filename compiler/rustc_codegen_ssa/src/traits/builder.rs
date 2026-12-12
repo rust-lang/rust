@@ -709,4 +709,17 @@ pub trait BuilderMethods<'a, 'tcx>:
     fn new_phi(&mut self) -> Self::PhiBuilder;
     /// Gets the output of a phi. Must be called in the destination block.
     fn phi_output(&mut self, phi: Self::PhiBuilder) -> Self::Value;
+
+    fn ptrauth_resign(
+        &mut self,
+        value: Self::Value,
+        old_key: u32,
+        old_discriminator: u64,
+        new_key: u32,
+        new_discriminator: u64,
+    ) -> Self::Value;
+
+    /// Removes the pointer authentication signature from `value` (a pointer-sized integer signed
+    /// with `key`) and returns the bare address as an integer of the same type.
+    fn ptrauth_strip(&mut self, value: Self::Value, key: u32) -> Self::Value;
 }
