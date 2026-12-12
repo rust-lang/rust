@@ -183,8 +183,11 @@ pub(crate) fn compile_codegen_unit(
             }
 
             // Create the llvm.used variable.
-            if !cx.used_statics.is_empty() {
-                cx.create_used_variable_impl(c"llvm.used", &cx.used_statics);
+            {
+                let used_statics = cx.used_statics.borrow();
+                if !used_statics.is_empty() {
+                    cx.create_used_variable_impl(c"llvm.used", &used_statics);
+                }
             }
 
             // Create the llvm.compiler.used variable.

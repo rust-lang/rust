@@ -8,7 +8,7 @@ use rustc_codegen_ssa::mir::operand::OperandValue;
 use rustc_codegen_ssa::mir::place::PlaceRef;
 use rustc_codegen_ssa::traits::{
     AsmBuilderMethods, AsmCodegenMethods, BaseTypeCodegenMethods, BuilderMethods,
-    GlobalAsmOperandRef, InlineAsmOperandRef,
+    GlobalAsmOperandRef, InlineAsmOperandRef, UsedCodegenMethods,
 };
 use rustc_data_structures::fx::FxHashMap;
 use rustc_middle::mir::interpret::{GlobalAlloc, PointerArithmetic, Scalar};
@@ -997,7 +997,7 @@ impl<'gcc, 'tcx> AsmCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
                                     let symbol_name = match global_alloc {
                                         GlobalAlloc::Function { instance } => {
                                             let function = get_fn(self, instance);
-                                            self.add_used_function(function);
+                                            self.mark_compiler_used_function(function);
                                             // FIXME(@Amanieu): Additional mangling is needed on
                                             // some targets to add a leading underscore (Mach-O)
                                             // or byte count suffixes (x86 Windows).

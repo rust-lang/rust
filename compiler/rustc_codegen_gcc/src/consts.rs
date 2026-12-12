@@ -2,11 +2,11 @@ use std::ops::Range;
 
 #[cfg(feature = "master")]
 use gccjit::{FnAttribute, VarAttribute, Visibility};
-use gccjit::{Function, GlobalKind, LValue, RValue, ToRValue, Type};
+use gccjit::{GlobalKind, LValue, RValue, ToRValue, Type};
 use rustc_abi::{self as abi, Align, HasDataLayout, Primitive, Size, WrappingRange};
 use rustc_attr_ir::Linkage;
 use rustc_codegen_ssa::traits::{
-    BaseTypeCodegenMethods, ConstCodegenMethods, StaticCodegenMethods,
+    BaseTypeCodegenMethods, ConstCodegenMethods, StaticCodegenMethods, UsedCodegenMethods,
 };
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::LOCAL_CRATE;
@@ -186,42 +186,32 @@ impl<'gcc, 'tcx> StaticCodegenMethods for CodegenCx<'gcc, 'tcx> {
             global.add_attribute(VarAttribute::Section(_section.as_str()));
         }
 
-        if attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER) {
-            // To copy the conditions from the LLVM backend...
-            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER));
-            self.add_used_global(global);
-        }
-        if attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER) {
-            // To copy the conditions from the LLVM backend...
-            assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER));
-            self.add_retained_global(global);
-        }
+        self.apply_used_attribute(global, attrs);
     }
 }
 
-impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
-    /// Need to have the `SHF_GNU_RETAIN` flag, so needs to use the `retain` attribute instead of
-    /// `used`. This is used by `#[used(linker)]`.
-    pub fn add_retained_global(&mut self, global: LValue<'gcc>) {
+impl<'gcc, 'tcx> UsedCodegenMethods for CodegenCx<'gcc, 'tcx> {
+    type Global = LValue<'gcc>;
+
+    fn mark_linker_used_global(&self, global: Self::Global) {
         // We need to add the `used` C attribute in any case.
-        self.add_used_global(global);
+        self.mark_compiler_used_global(global);
         #[cfg(feature = "master")]
         global.add_attribute(VarAttribute::Retain);
     }
 
-    /// This is used by `#[used(compiler)]` and `#[used]`.
-    pub fn add_used_global(&mut self, _global: LValue<'gcc>) {
+    fn mark_compiler_used_global(&self, _global: Self::Global) {
         #[cfg(feature = "master")]
         _global.add_attribute(VarAttribute::Used);
     }
 
-    // No need to have the `SHF_GNU_RETAIN` flag, so `used` attribute is ok.
-    #[cfg_attr(not(feature = "master"), expect(unused_variables))]
-    pub fn add_used_function(&self, function: Function<'gcc>) {
+    fn mark_compiler_used_function(&self, _function: Self::Function) {
         #[cfg(feature = "master")]
-        function.add_attribute(FnAttribute::Used);
+        _function.add_attribute(FnAttribute::Used);
     }
+}
 
+impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     pub fn static_addr_of_mut(
         &self,
         cv: RValue<'gcc>,

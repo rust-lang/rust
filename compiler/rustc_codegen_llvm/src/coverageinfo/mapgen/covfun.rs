@@ -9,7 +9,9 @@ use std::iter;
 use std::sync::Arc;
 
 use rustc_abi::Align;
-use rustc_codegen_ssa::traits::{BaseTypeCodegenMethods as _, ConstCodegenMethods};
+use rustc_codegen_ssa::traits::{
+    BaseTypeCodegenMethods as _, ConstCodegenMethods, UsedCodegenMethods,
+};
 use rustc_index::IndexVec;
 use rustc_middle::mir::coverage::{
     BasicCoverageBlock, CounterId, CovTerm, CoverageCodegenInfo, Expression, ExpressionId, Mapping,
@@ -304,5 +306,5 @@ pub(crate) fn emit_covfun_record<'tcx>(
         llvm::set_comdat(cx.llmod, covfun_global, &covfun_var_name);
     }
 
-    cx.add_used_global(covfun_global);
+    cx.mark_linker_used_global(covfun_global);
 }

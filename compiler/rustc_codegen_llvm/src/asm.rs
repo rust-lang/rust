@@ -487,7 +487,7 @@ impl<'tcx> AsmCodegenMethods<'tcx> for CodegenCx<'_, 'tcx> {
                                         llvm::set_linkage(llval, llvm::Linkage::InternalLinkage);
                                     }
 
-                                    self.add_compiler_used_global(llval);
+                                    self.mark_compiler_used_global(llval);
 
                                     let symbol = get_mangled_name(llval);
                                     template_str
@@ -508,7 +508,7 @@ impl<'tcx> AsmCodegenMethods<'tcx> for CodegenCx<'_, 'tcx> {
                                 .get(&def_id)
                                 .copied()
                                 .unwrap_or_else(|| self.get_static(def_id));
-                            self.add_compiler_used_global(llval);
+                            self.mark_compiler_used_global(llval);
                             let symbol = get_mangled_name(llval);
                             template_str.push_str(&escape_symbol_name(self.tcx, &symbol, span));
                         }

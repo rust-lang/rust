@@ -2,7 +2,7 @@ use std::assert_matches;
 
 use itertools::Itertools;
 use rustc_abi::Align;
-use rustc_codegen_ssa::traits::{BaseTypeCodegenMethods, ConstCodegenMethods};
+use rustc_codegen_ssa::traits::{BaseTypeCodegenMethods, ConstCodegenMethods, UsedCodegenMethods};
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_middle::ty::TyCtxt;
 use rustc_span::{FileName, RemapPathScopeComponents, SourceFile, StableSourceFileId};
@@ -220,5 +220,5 @@ fn emit_covmap_record<'ll>(
     // <https://llvm.org/docs/CoverageMappingFormat.html>
     llvm::set_alignment(covmap_global, Align::EIGHT);
 
-    cx.add_used_global(covmap_global);
+    cx.mark_linker_used_global(covmap_global);
 }
