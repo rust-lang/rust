@@ -34,6 +34,7 @@ const JOBS_YML_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../github-acti
 struct TryJobMetadata {
     job_patterns: Vec<String>,
     nolimit: bool,
+    fail_fast: bool,
 }
 
 struct GitHubContext {
@@ -47,16 +48,13 @@ impl GitHubContext {
         match (self.event_name.as_str(), self.branch_ref.as_str()) {
             ("pull_request", _) => Some(RunType::PullRequest),
             ("push", "refs/heads/automation/bors/try-perf") => {
-                Some(RunType::TryJob { job_patterns: None, nolimit: false })
+                Some(RunType::TryJob { job_patterns: None, nolimit: false, fail_fast: true })
             }
             ("push", "refs/heads/automation/bors/try") => {
-                let metadata = self.get_try_job_metadata();
-                let patterns = if !metadata.job_patterns.is_empty() {
-                    Some(metadata.job_patterns)
-                } else {
-                    None
-                };
-                Some(RunType::TryJob { job_patterns: patterns, nolimit: metadata.nolimit })
+                let TryJobMetadata { job_patterns, nolimit, fail_fast } =
+                    self.get_try_job_metadata();
+                let patterns = if !job_patterns.is_empty() { Some(job_patterns) } else { None };
+                Some(RunType::TryJob { job_patterns: patterns, nolimit, fail_fast })
             }
             ("push", "refs/heads/automation/bors/auto") => Some(RunType::AutoJob),
             ("push", "refs/heads/main") => Some(RunType::MainJob),
@@ -90,12 +88,17 @@ impl GitHubContext {
         };
 
         let mut nolimit = false;
+        let mut fail_fast = false;
         let mut job_patterns = vec![];
 
         for line in commit_msg.lines() {
             let line = line.trim();
             if line.starts_with("try-nolimit") {
                 nolimit = true;
+                continue;
+            }
+            if line.starts_with("try-fail-fast") {
+                fail_fast = true;
                 continue;
             }
             let Some(pattern) =
@@ -107,7 +110,7 @@ impl GitHubContext {
             let pattern = pattern.trim_matches('`');
             job_patterns.push(pattern.trim().to_string());
         }
-        TryJobMetadata { job_patterns, nolimit }
+        TryJobMetadata { job_patterns, nolimit, fail_fast }
     }
 }
 
