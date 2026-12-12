@@ -331,8 +331,10 @@ impl<'scope, T> ScopedJoinHandle<'scope, T> {
     ///
     /// This might return `true` for a brief moment after the thread's main
     /// function has returned, but before the thread itself has stopped running.
-    /// However, once this returns `true`, [`join`][Self::join] can be expected
-    /// to return quickly, without blocking for any significant amount of time.
+    /// In particular, this may return `true` while the destructors for thread-local storage in
+    /// the thread are still running. However, since destructors are not expected to perform
+    /// blocking operations, [`join`][Self::join] should generally return quickly once this returns
+    /// `true`, without blocking for any significant amount of time.
     #[stable(feature = "scoped_threads", since = "1.63.0")]
     pub fn is_finished(&self) -> bool {
         self.0.is_finished()
