@@ -4,11 +4,16 @@ error[E0599]: no associated function or constant named `forced_capture` found fo
 LL |     println!("Custom backtrace: {}", std::backtrace::Backtrace::forced_capture());
    |                                                                 ^^^^^^^^^^^^^^ associated function or constant not found in `Backtrace`
    |
-note: if you're trying to build a new `Backtrace` consider using one of the following associated functions:
-      Backtrace::capture
-      Backtrace::force_capture
-      Backtrace::disabled
+note: if you're trying to build a new `Backtrace` consider using one of the following associated functions
   --> $SRC_DIR/std/src/backtrace.rs:LL:COL
+   |
+   = note: Backtrace::capture
+  ::: $SRC_DIR/std/src/backtrace.rs:LL:COL
+   |
+   = note: Backtrace::force_capture
+  ::: $SRC_DIR/std/src/backtrace.rs:LL:COL
+   |
+   = note: Backtrace::disabled
 help: there is an associated function `force_capture` with a similar name
    |
 LL -     println!("Custom backtrace: {}", std::backtrace::Backtrace::forced_capture());
