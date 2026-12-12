@@ -6,26 +6,20 @@
       let mut _0: ();
       let _2: <T as std::marker::DiscriminantKind>::Discriminant;
       let mut _3: &T;
-      let _4: &T;
-      let _5: u8;
-      let mut _6: &i32;
-      let _7: &i32;
-      let _8: u8;
-      let mut _9: &();
-      let _10: &();
-      let _11: isize;
-      let mut _12: &E;
-      let _13: &E;
-      let mut _14: &E;
-      let mut _15: &();
-      let mut _16: &i32;
+      let _4: u8;
+      let mut _5: &i32;
+      let _6: u8;
+      let mut _7: &();
+      let _8: isize;
+      let mut _9: &E;
+      let mut _10: &E;
+      let mut _11: &();
+      let mut _12: &i32;
   
       bb0: {
           StorageLive(_2);
           StorageLive(_3);
-          StorageLive(_4);
-          _4 = &_1;
-          _3 = &(*_4);
+          _3 = &_1;
 -         _2 = discriminant_value::<T>(move _3) -> [return: bb1, unwind unreachable];
 +         _2 = discriminant((*_3));
 +         goto -> bb1;
@@ -33,53 +27,43 @@
   
       bb1: {
           StorageDead(_3);
-          StorageDead(_4);
           StorageDead(_2);
+          StorageLive(_4);
           StorageLive(_5);
-          StorageLive(_6);
-          StorageLive(_7);
-          _16 = const discriminant::<T>::promoted[2];
-          _7 = &(*_16);
-          _6 = &(*_7);
--         _5 = discriminant_value::<i32>(move _6) -> [return: bb2, unwind unreachable];
-+         _5 = discriminant((*_6));
+          _12 = const discriminant::<T>::promoted[2];
+          _5 = &(*_12);
+-         _4 = discriminant_value::<i32>(move _5) -> [return: bb2, unwind unreachable];
++         _4 = discriminant((*_5));
 +         goto -> bb2;
       }
   
       bb2: {
-          StorageDead(_6);
-          StorageDead(_7);
           StorageDead(_5);
-          StorageLive(_8);
-          StorageLive(_9);
-          StorageLive(_10);
-          _15 = const discriminant::<T>::promoted[1];
-          _10 = &(*_15);
-          _9 = &(*_10);
--         _8 = discriminant_value::<()>(move _9) -> [return: bb3, unwind unreachable];
-+         _8 = discriminant((*_9));
+          StorageDead(_4);
+          StorageLive(_6);
+          StorageLive(_7);
+          _11 = const discriminant::<T>::promoted[1];
+          _7 = &(*_11);
+-         _6 = discriminant_value::<()>(move _7) -> [return: bb3, unwind unreachable];
++         _6 = discriminant((*_7));
 +         goto -> bb3;
       }
   
       bb3: {
-          StorageDead(_9);
-          StorageDead(_10);
-          StorageDead(_8);
-          StorageLive(_11);
-          StorageLive(_12);
-          StorageLive(_13);
-          _14 = const discriminant::<T>::promoted[0];
-          _13 = &(*_14);
-          _12 = &(*_13);
--         _11 = discriminant_value::<E>(move _12) -> [return: bb4, unwind unreachable];
-+         _11 = discriminant((*_12));
+          StorageDead(_7);
+          StorageDead(_6);
+          StorageLive(_8);
+          StorageLive(_9);
+          _10 = const discriminant::<T>::promoted[0];
+          _9 = &(*_10);
+-         _8 = discriminant_value::<E>(move _9) -> [return: bb4, unwind unreachable];
++         _8 = discriminant((*_9));
 +         goto -> bb4;
       }
   
       bb4: {
-          StorageDead(_12);
-          StorageDead(_13);
-          StorageDead(_11);
+          StorageDead(_9);
+          StorageDead(_8);
           _0 = const ();
           drop(_1) -> [return: bb5, unwind unreachable];
       }
