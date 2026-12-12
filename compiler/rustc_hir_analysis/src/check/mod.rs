@@ -75,10 +75,11 @@ use std::borrow::Cow;
 use std::num::NonZero;
 
 pub use check::check_abi;
-use rustc_abi::VariantIdx;
+use rustc_abi::{FieldIdx, VariantIdx};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::{FxHashSet, FxIndexMap};
 use rustc_errors::{ErrorGuaranteed, pluralize, struct_span_code_err};
+use rustc_hir::HirId;
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::intravisit::Visitor;
 use rustc_index::bit_set::DenseBitSet;
@@ -88,7 +89,9 @@ use rustc_middle::middle::stability::EvalResult;
 use rustc_middle::query::Providers;
 use rustc_middle::ty::error::{ExpectedFound, TypeError};
 use rustc_middle::ty::print::with_types_for_signature;
-use rustc_middle::ty::{self, GenericArgs, OutlivesClause, Region, Ty, TyCtxt, TypingMode};
+use rustc_middle::ty::{
+    self, AdtDef, GenericArgs, List, OutlivesClause, Region, Ty, TyCtxt, TypingMode,
+};
 use rustc_session::diagnostics::feature_err;
 use rustc_span::def_id::CRATE_DEF_ID;
 use rustc_span::{BytePos, DUMMY_SP, Ident, Span, Symbol, bug, kw, span_bug};
@@ -728,4 +731,148 @@ pub fn check_function_signature<'tcx>(
     }
 
     Ok(())
+}
+
+/// Checks whether a specific type can be turned into a view over a specific set
+/// of fields.
+///
+/// Use the [`OnMalformedView`] enum to control whether this function emits an
+/// error or returns when the type cannot be turned into a view. This function
+/// returns the `ErrorGuaranteed` generated when it emits an error.
+pub fn check_viewed_fields<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    hir_id: HirId,
+    base: Ty<'tcx>,
+    fields: &[Ident],
+    on_malformed_view: OnMalformedView,
+    span: Span,
+) -> Result<(AdtDef<'tcx>, GenericArgs<'tcx>, &'tcx List<FieldIdx>), Option<ErrorGuaranteed>> {
+    let mut viewed_fields = Vec::<Ident>::with_capacity(fields.len());
+
+    for f in fields {
+        let f = f.normalize_to_macros_2_0();
+
+        // PERF: this is quadratic, but ~fine since the amount of fields is very low.
+        if let Some(previous_field_span) =
+            viewed_fields.iter().find_map(|f_| (*f_ == f).then_some(f_.span))
+        {
+            if matches!(on_malformed_view, OnMalformedView::EmitError) {
+                tcx.dcx().emit_err(diagnostics::ViewedFieldIsAlreadyPartOfTheView {
+                    name: f.name,
+                    span: f.span,
+                    previous_field_span,
+                });
+            }
+            continue;
+        }
+        viewed_fields.push(f);
+    }
+
+    let (def, args, already_viewed_fields) = match base.kind() {
+        ty::Adt(def, args) if def.is_struct() => (def, args, None),
+        ty::Adt(def, _) if matches!(on_malformed_view, OnMalformedView::EmitError) => {
+            return Err(Some(tcx.dcx().emit_err(diagnostics::OnlyStructsCanBeViewedAdt {
+                span,
+                ty: base,
+                article: def.article(),
+                kind: def.descr(),
+            })));
+        }
+        ty::Adt(_, _) => {
+            return Err(None);
+        }
+
+        ty::View(def, args, fields) => {
+            if fields.is_ty_or_numeric_infer() {
+                if matches!(on_malformed_view, OnMalformedView::EmitError) {
+                    return Err(Some(
+                        tcx.dcx().emit_err(diagnostics::InferredViewedFieldSet { span }),
+                    ));
+                } else {
+                    return Err(None);
+                }
+            }
+
+            let fields =
+                tcx.mk_fields_from_iter(fields.encoded_field_set(tcx).map(|field| field.field_idx));
+
+            (def, args, Some(fields))
+        }
+
+        _ if matches!(on_malformed_view, OnMalformedView::EmitError) => {
+            return Err(Some(
+                tcx.dcx().emit_err(diagnostics::OnlyStructsCanBeViewedNonAdt { span, ty: base }),
+            ));
+        }
+
+        _ => return Err(None),
+    };
+
+    let variant = def.non_enum_variant();
+
+    // we don't care to report errors for a struct if the struct itself is tainted
+    if let Err(guar) = variant.has_errors() {
+        return Err(Some(guar));
+    }
+
+    let mut field_idxs = Vec::with_capacity(fields.len());
+
+    let mut error = None;
+    // PERF: this is quadratic, but ~fine since the amount of fields is very low.
+    for field in fields {
+        let field = field.normalize_to_macros_2_0();
+        if let Some((field_idx, _)) = variant
+            .fields
+            .iter_enumerated()
+            .find(|(_, field_def)| field_def.ident(tcx).normalize_to_macros_2_0() == field)
+        {
+            field_idxs.push(field_idx);
+        } else if matches!(on_malformed_view, OnMalformedView::EmitError) {
+            let err = tcx.dcx().emit_err(diagnostics::NoFieldOnType {
+                span: field.span,
+                field,
+                ty: base,
+            });
+            error = Some(err);
+        } else {
+            return Err(None);
+        }
+    }
+    if let Some(guar) = error {
+        return Err(Some(guar));
+    }
+
+    for field in &field_idxs {
+        tcx.check_stability(variant.fields[*field].did, Some(hir_id), span, None);
+    }
+
+    field_idxs.sort();
+
+    if let Some(inner_fields) = already_viewed_fields {
+        // We are checking `MyStruct.{ <inner_fields> }.{ <outer_fields> }` and
+        // need to check that `<outer_fields>` is a subset of `<inner_fields>`.
+        for outer_field in &field_idxs {
+            // PERF: this is quadratic, but ~fine since the amount of fields is
+            // very low. It's probably possible to make this linear since both fields
+            // lists are sorted though.
+            if !inner_fields.contains(outer_field) {
+                if matches!(on_malformed_view, OnMalformedView::EmitError) {
+                    let guar = tcx.dcx().emit_err(diagnostics::InnerViewDoesNotContainField {
+                        span,
+                        field: variant.fields[*outer_field].name,
+                    });
+                    return Err(Some(guar));
+                } else {
+                    return Err(None);
+                }
+            }
+        }
+    }
+
+    Ok((def, args, tcx.mk_fields(&field_idxs)))
+}
+
+pub enum OnMalformedView {
+    EmitError,
+    Return,
 }

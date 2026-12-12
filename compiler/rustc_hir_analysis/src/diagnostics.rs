@@ -2163,3 +2163,18 @@ pub(crate) struct UnevaluatedDefaultFieldValue {
     pub(crate) struct_start: Span,
     pub(crate) padding: String,
 }
+
+#[derive(Diagnostic)]
+#[diag("inferred viewed field set must be resolved at this point")]
+pub(crate) struct InferredViewedFieldSet {
+    #[primary_span]
+    pub(crate) span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag("inner view does not contain `{$field}`")]
+pub(crate) struct InnerViewDoesNotContainField {
+    #[primary_span]
+    pub(crate) span: Span,
+    pub(crate) field: Symbol,
+}

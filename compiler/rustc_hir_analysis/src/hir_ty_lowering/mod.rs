@@ -54,7 +54,7 @@ use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::traits::{self, FulfillmentError};
 use tracing::{debug, instrument};
 
-use crate::check::check_abi;
+use crate::check::{OnMalformedView, check_abi, check_viewed_fields};
 use crate::check_c_variadic_abi;
 use crate::diagnostics::{self, BadReturnTypeNotation, NoFieldOnType, NoVariantNamed};
 use crate::hir_ty_lowering::errors::{
@@ -3480,7 +3480,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                 *field,
             ),
             hir::TyKind::View(ty, fields) => {
-                self.lower_view(self.lower_ty(ty), fields, hir_ty.span)
+                self.lower_view(hir_ty.hir_id, self.lower_ty(ty), fields, hir_ty.span)
             }
 
             hir::TyKind::Err(guar) => Ty::new_error(tcx, *guar),
@@ -3894,68 +3894,26 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         ty::Const::new_value(tcx, valtree, adt_ty)
     }
 
-    fn lower_view(&self, inner_ty: Ty<'tcx>, fields: &[Ident], ty_span: Span) -> Ty<'tcx> {
-        // Step 1: check that every field is unique, and keep a list of field that we know are
-        // unique.
-        let mut viewed_fields = Vec::<Ident>::with_capacity(fields.len());
-
-        for f in fields {
-            let f = f.normalize_to_macros_2_0();
-            // PERF: this is quadratic, but ~fine since the amount of fields is very low.
-            if let Some(previous_field_span) =
-                viewed_fields.iter().find_map(|f_| (*f_ == f).then_some(f_.span))
-            {
-                self.dcx().emit_err(diagnostics::ViewedFieldIsAlreadyPartOfTheView {
-                    name: f.name,
-                    span: f.span,
-                    previous_field_span,
-                });
-                continue;
-            }
-            viewed_fields.push(f);
-        }
-
-        // Step 2: check that the viewed type is a struct.
-        let (ty::Adt(def, args) | ty::View(def, args, _)) = inner_ty.kind() else {
-            let guar = self.dcx().emit_err(diagnostics::OnlyStructsCanBeViewedNonAdt {
-                ty: inner_ty,
-                span: ty_span,
-            });
-            return Ty::new_error(self.tcx(), guar);
+    fn lower_view(
+        &self,
+        hir_id: HirId,
+        inner_ty: Ty<'tcx>,
+        fields: &[Ident],
+        ty_span: Span,
+    ) -> Ty<'tcx> {
+        let (def, args, fields) = match check_viewed_fields(
+            self.tcx(),
+            hir_id,
+            inner_ty,
+            fields,
+            OnMalformedView::EmitError,
+            ty_span,
+        ) {
+            Ok(fields) => fields,
+            Err(Some(guar)) => return Ty::new_error(self.tcx(), guar),
+            Err(None) => unreachable!(),
         };
 
-        if !def.is_struct() {
-            let guar = self.dcx().emit_err(diagnostics::OnlyStructsCanBeViewedAdt {
-                ty: inner_ty,
-                span: ty_span,
-                article: def.article(),
-                kind: def.descr(),
-            });
-            return Ty::new_error(self.tcx(), guar);
-        }
-
-        // Step 3: check that every viewed field exists.
-        let mut viewed_indices = Vec::with_capacity(viewed_fields.len());
-        let mut error = None;
-        for field in viewed_fields {
-            let Some((field_idx, _)) = def
-                .non_enum_variant()
-                .fields
-                .iter_enumerated()
-                .find(|(_, f)| f.ident(self.tcx()).normalize_to_macros_2_0() == field)
-            else {
-                let err =
-                    self.dcx().emit_err(NoFieldOnType { span: field.span, field, ty: inner_ty });
-                error = Some(err);
-                continue;
-            };
-
-            viewed_indices.push(field_idx);
-        }
-        if let Some(guar) = error {
-            return Ty::new_error(self.tcx(), guar);
-        }
-
-        Ty::new_view(self.tcx(), def, args, &viewed_indices)
+        Ty::new_view(self.tcx(), def, args, fields)
     }
 }
