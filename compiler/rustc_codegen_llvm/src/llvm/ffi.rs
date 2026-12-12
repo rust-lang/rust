@@ -1938,7 +1938,7 @@ unsafe extern "C" {
     pub(crate) fn LLVMDIBuilderCreateQualifiedType<'ll>(
         Builder: &DIBuilder<'ll>,
         Tag: c_uint, // (DWARF tag, e.g. `DW_TAG_const_type`)
-        Type: &'ll Metadata,
+        Type: Option<&'ll Metadata>,
     ) -> &'ll Metadata;
 
     pub(crate) fn LLVMDIBuilderCreateTypedef<'ll>(
