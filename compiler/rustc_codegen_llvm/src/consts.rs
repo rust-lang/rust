@@ -571,16 +571,29 @@ impl<'ll> CodegenCx<'ll, '_> {
         base::set_link_section(g, attrs);
         base::set_variable_sanitizer_attrs(g, attrs);
 
-        if let Some(ignorelist) = &self.sanitizer_ignorelist {
+        let sanitizers = self.tcx.sess.sanitizers();
+        if let Some(ignorelist) = &self.sanitizer_ignorelist
+            && sanitizers.intersects(
+                // Skip this block if there is no sanitizer that sets global attributes.
+                rustc_target::spec::SanitizerSet::ADDRESS
+                    | rustc_target::spec::SanitizerSet::KERNELADDRESS
+                    | rustc_target::spec::SanitizerSet::HWADDRESS
+                    | rustc_target::spec::SanitizerSet::KERNELHWADDRESS,
+            )
+        {
             let instance = ty::Instance::mono(self.tcx, def_id);
             let sym_name = self.tcx.symbol_name(instance).name;
             let span = self.tcx.def_span(def_id);
             let source_map = self.tcx.sess.source_map();
             let filename =
                 source_map.span_to_filename(span).prefer_local_unconditionally().to_string();
-            let ty_name = rustc_middle::ty::print::with_no_trimmed_paths!(
-                self.tcx.type_of(def_id).skip_binder().to_string()
-            );
+            let is_nested =
+                matches!(self.tcx.def_kind(def_id), DefKind::Static { nested: true, .. });
+            let ty_name = (!is_nested).then(|| {
+                rustc_middle::ty::print::with_no_trimmed_paths!(
+                    self.tcx.type_of(def_id).skip_binder().to_string()
+                )
+            });
             let mainfile = self
                 .tcx
                 .sess
@@ -608,11 +621,12 @@ impl<'ll> CodegenCx<'ll, '_> {
                 if !mainfile.is_empty() {
                     update(c"mainfile", &mainfile);
                 }
-                update(c"type", &ty_name);
+                if let Some(ref ty_name) = ty_name {
+                    update(c"type", ty_name);
+                }
                 (no_san, san)
             };
 
-            let sanitizers = self.tcx.sess.sanitizers();
             let (address_nosan, address_san) = global_blame(c"address");
             let (kaddress_nosan, kaddress_san) = global_blame(c"kernel-address");
             let (hwaddress_nosan, hwaddress_san) = global_blame(c"hwaddress");
