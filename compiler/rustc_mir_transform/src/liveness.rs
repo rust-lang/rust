@@ -134,6 +134,35 @@ pub(crate) fn check_liveness<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> Den
     // Get the remaining variables' names from debuginfo.
     checked_places.record_debuginfo(&body.var_debug_info);
 
+    let has_tracked_places =
+        !checked_places.captures.is_empty() || checked_places.locals.iter().any(Option::is_some);
+
+    // With no tracked places, no lint can fire and no capture can be dead. Skip the dataflow
+    // analysis unless `-Zdump-mir-dataflow` is set, since it dumps the analysis results.
+    if !tcx.sess.opts.unstable_opts.dump_mir_dataflow && !has_tracked_places {
+        // Skipping the analysis must not skip one of its side effects. When
+        // `TransferFunction::visit_rvalue` sees a closure or coroutine aggregate, it calls
+        // `check_liveness` on the nested body, and that call emits the nested body's lints.
+        // Nested bodies would still be checked later by `mir_drops_elaborated_and_const_checked`,
+        // so this loop only keeps their lints in the same order. It visits the same aggregates
+        // in the order the backward analysis first reaches them (blocks in postorder, statements
+        // in reverse). Keep it in sync with `TransferFunction::visit_rvalue`.
+        for (_, bb_data) in traversal::postorder(body) {
+            for statement in bb_data.statements.iter().rev() {
+                if let StatementKind::Assign(assign) = &statement.kind
+                    && let Rvalue::Aggregate(
+                        AggregateKind::Closure(nested, _) | AggregateKind::Coroutine(nested, _),
+                        _,
+                    ) = &assign.1
+                    && let Some(nested) = nested.as_local()
+                {
+                    tcx.ensure_done().check_liveness(nested);
+                }
+            }
+        }
+        return DenseBitSet::new_empty(num_captures);
+    }
+
     let self_assignment = find_self_assignments(&checked_places, body);
 
     let mut live =
