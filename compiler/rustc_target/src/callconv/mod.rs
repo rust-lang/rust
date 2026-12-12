@@ -12,6 +12,7 @@ pub use crate::spec::AbiMap;
 use crate::spec::{Arch, HasTargetSpec, HasX86AbiOpt, RustcAbi};
 
 mod aarch64;
+mod alpha;
 mod amdgpu;
 mod arm;
 mod avr;
@@ -788,6 +789,7 @@ impl<'a, Ty> FnAbi<'a, Ty> {
             Arch::AArch64 | Arch::Arm64EC => {
                 compute_abi::<aarch64::AArch64CallConv, _, _>(cx, self)
             }
+            Arch::Alpha => compute_abi::<alpha::AlphaCallConv, _, _>(cx, self),
             Arch::AmdGpu => compute_abi::<amdgpu::AmdGpuCallConv, _, _>(cx, self),
             Arch::Arm => compute_abi::<arm::ArmCallConv, _, _>(cx, self),
             Arch::Avr => compute_abi::<avr::AvrCallConv, _, _>(cx, self),

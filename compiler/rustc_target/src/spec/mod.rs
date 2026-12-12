@@ -1306,6 +1306,7 @@ supported_targets! {
     ("i586-unknown-linux-gnu", i586_unknown_linux_gnu),
     ("loongarch64-unknown-linux-gnu", loongarch64_unknown_linux_gnu),
     ("loongarch64-unknown-linux-musl", loongarch64_unknown_linux_musl),
+    ("alpha-unknown-linux-gnu", alpha_unknown_linux_gnu),
     ("m68k-unknown-linux-gnu", m68k_unknown_linux_gnu),
     ("m68k-unknown-none-elf", m68k_unknown_none_elf),
     ("csky-unknown-linux-gnuabiv2", csky_unknown_linux_gnuabiv2),
@@ -1769,6 +1770,7 @@ enum TargetKind {
 crate::target_spec_enum! {
     pub enum Arch {
         AArch64 = "aarch64",
+        Alpha = "alpha",
         AmdGpu = "amdgpu",
         Arm = "arm",
         Arm64EC = "arm64ec",
@@ -1806,6 +1808,7 @@ impl Arch {
     pub fn desc_symbol(&self) -> Symbol {
         match self {
             Self::AArch64 => sym::aarch64,
+            Self::Alpha => sym::alpha,
             Self::AmdGpu => sym::amdgpu,
             Self::Arm => sym::arm,
             Self::Arm64EC => sym::arm64ec,
@@ -1848,7 +1851,7 @@ impl Arch {
             AmdGpu | Arm | Arm64EC | Avr | Bpf | CSky | Hexagon | LoongArch32 | LoongArch64
             | M68k | Mips | Mips32r6 | Mips64 | Mips64r6 | Msp430 | Nvptx64 | PowerPC
             | PowerPC64 | S390x | Sparc | Sparc64 | SpirV | Wasm32 | Wasm64 | X86 | X86_64
-            | Xtensa | Other(_) => false,
+            | Xtensa | Alpha | Other(_) => false,
         }
     }
 }
@@ -2148,6 +2151,9 @@ impl Target {
         use Arch::*;
 
         match self.arch {
+            // Alpha GNU/Linux needs its own va_list layout in core.
+            Alpha => CVariadicStatus::NotSupported,
+
             // These targets just inherently do not support c-variadic definitions.
             Bpf | SpirV => CVariadicStatus::NotSupported,
 
@@ -2969,6 +2975,7 @@ impl Target {
     ) -> Option<(object::Architecture, Option<object::SubArchitecture>)> {
         use object::Architecture;
         Some(match self.arch {
+            Arch::Alpha => (Architecture::Alpha, None),
             Arch::Arm => (Architecture::Arm, None),
             Arch::AArch64 => (
                 if self.pointer_width == 32 {
@@ -3080,6 +3087,7 @@ impl Target {
                 }
             }
             Arch::AmdGpu
+            | Arch::Alpha
             | Arch::Arm64EC
             | Arch::Avr
             | Arch::Bpf
