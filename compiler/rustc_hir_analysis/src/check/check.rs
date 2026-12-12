@@ -2,7 +2,7 @@ use std::cell::LazyCell;
 use std::ops::ControlFlow;
 
 use rustc_abi::{ExternAbi, FieldIdx, MAX_SIMD_LANES, ScalableElt};
-use rustc_attr_ir::ReprAttr::ReprPacked;
+use rustc_attr_ir::ReprAttr::{self, ReprPacked};
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::unord::{UnordMap, UnordSet};
@@ -1942,16 +1942,33 @@ fn check_enum(tcx: TyCtxt<'_>, def_id: LocalDefId) {
     def.destructor(tcx); // force the destructor to be evaluated
 
     if def.variants().is_empty() {
-        find_attr!(tcx, def_id, Repr { reprs, first_span } => {
-            struct_span_code_err!(
-                tcx.dcx(),
-                reprs.first().map(|repr| repr.1).unwrap_or(*first_span),
-                E0084,
-                "unsupported representation for zero-variant enum"
+        let repr = def.repr();
+
+        let bad_repr = if repr.c() {
+            Some((ReprAttr::ReprC, "do not support `repr(C)`"))
+        } else if repr.int.is_some()
+            && let Some(align) = repr.align
+        {
+            Some((
+                ReprAttr::ReprAlign(align),
+                "with a primitive `repr` do not support `repr(align(…))`",
+            ))
+        } else {
+            None
+        };
+
+        if let Some((attr, string)) = bad_repr {
+            let span = find_attr!(
+                tcx,
+                def_id,
+                Repr { reprs, .. } => reprs.iter().find(|r| r.0 == attr).unwrap().1
             )
-            .with_span_label(tcx.def_span(def_id), "zero-variant enum")
-            .emit();
-        });
+            .unwrap();
+
+            struct_span_code_err!(tcx.dcx(), span, E0084, "zero-variant enums {string}")
+                .with_span_label(tcx.def_span(def_id), "zero-variant enum")
+                .emit();
+        }
     }
 
     for v in def.variants() {

@@ -374,12 +374,11 @@ where
     let (min_ity, signedness) =
         calculate_tagged_min_ity(repr, &necessary_discriminants, discr_size, discr_range_of_repr);
 
-    let mut align = Align::ONE;
-    let mut max_repr_align = repr.align;
+    let mut size = min_ity.size();
+    let mut align = min_ity.align(&calculator.cx);
     let mut unadjusted_abi_align = align;
+    let mut max_repr_align = repr.align;
     let mut combined_seed = repr.field_shuffle_seed;
-
-    let mut size = Size::ZERO;
 
     // We're interested in the smallest alignment, so start large.
     let mut start_align = Align::from_bytes(256).unwrap();
