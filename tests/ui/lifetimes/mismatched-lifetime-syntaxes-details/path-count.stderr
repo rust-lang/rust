@@ -6,7 +6,7 @@ LL | fn missing(_: &str) -> Foo {
    |               |
    |               the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 note: the lint level is defined here
   --> $DIR/path-count.rs:3:9
    |
@@ -26,7 +26,7 @@ LL | fn missing_double(_: &str) -> (Foo, Foo) {
    |                      |         the same lifetimes are hidden here
    |                      the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL | fn missing_double(_: &str) -> (Foo<'_, '_>, Foo<'_, '_>) {
@@ -40,7 +40,7 @@ LL | fn empty(_: &str) -> Foo<> {
    |             |
    |             the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL | fn empty(_: &str) -> Foo<'_, '_> {
@@ -54,7 +54,7 @@ LL | fn wrapper_missing(_: &str) -> Wrapper<Foo> {
    |                       |
    |                       the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL | fn wrapper_missing(_: &str) -> Wrapper<Foo<'_, '_>> {
@@ -68,7 +68,7 @@ LL | fn missing_generic(_: &str) -> Bar<u8> {
    |                       |
    |                       the lifetime is elided here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: use `'_` for type paths
    |
 LL | fn missing_generic(_: &str) -> Bar<'_, '_, u8> {
@@ -82,7 +82,7 @@ LL | fn named_missing<'a>(_: &'a u8) -> Foo {
    |                          |
    |                          the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL | fn named_missing<'a>(_: &'a u8) -> Foo<'a, 'a> {
@@ -96,7 +96,7 @@ LL | fn named_empty<'a>(_: &'a u8) -> Foo<> {
    |                        |
    |                        the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL | fn named_empty<'a>(_: &'a u8) -> Foo<'a, 'a> {
@@ -110,7 +110,7 @@ LL | fn static_missing(_: &'static u8) -> Foo {
    |                       |
    |                       the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'static`
    |
 LL | fn static_missing(_: &'static u8) -> Foo<'static, 'static> {
@@ -124,7 +124,7 @@ LL | fn static_empty(_: &'static u8) -> Foo<> {
    |                     |
    |                     the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'static`
    |
 LL | fn static_empty(_: &'static u8) -> Foo<'static, 'static> {
@@ -138,7 +138,7 @@ LL | fn static_missing_generic(_: &'static str) -> Bar<u8> {
    |                               |
    |                               the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'static`
    |
 LL | fn static_missing_generic(_: &'static str) -> Bar<'static, 'static, u8> {

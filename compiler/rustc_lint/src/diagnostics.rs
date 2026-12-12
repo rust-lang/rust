@@ -2951,7 +2951,7 @@ impl<'a> Diagnostic<'a> for MismatchedLifetimeSyntaxes {
         }
 
         diag.help(msg!(
-            "the same lifetime is referred to in inconsistent ways, making the signature confusing"
+            "the same lifetime is explicit in one place and elided in another, making the link unclear"
         ));
 
         let mut suggestions = self.suggestions.into_iter();

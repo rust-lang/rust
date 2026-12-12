@@ -6,7 +6,7 @@ LL | fn ampersand<'a>(x: &'a u8) -> &u8 {
    |                      |
    |                      the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 note: the lint level is defined here
   --> $DIR/missing-lifetime-kind.rs:1:9
    |
@@ -25,7 +25,7 @@ LL | fn brackets<'a>(x: &'a u8) -> Brackets {
    |                     |
    |                     the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL | fn brackets<'a>(x: &'a u8) -> Brackets<'a> {
@@ -39,7 +39,7 @@ LL | fn comma<'a>(x: &'a u8) -> Comma<u8> {
    |                  |
    |                  the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL | fn comma<'a>(x: &'a u8) -> Comma<'a, u8> {
@@ -53,7 +53,7 @@ LL | fn underscore<'a>(x: &'a u8) -> &'_ u8 {
    |                       |
    |                       the lifetime is named here
    |
-   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = help: the same lifetime is explicit in one place and elided in another, making the link unclear
 help: consistently use `'a`
    |
 LL - fn underscore<'a>(x: &'a u8) -> &'_ u8 {
