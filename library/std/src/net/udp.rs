@@ -50,8 +50,8 @@ use crate::time::Duration;
 ///     {
 ///         let socket = UdpSocket::bind("127.0.0.1:34254")?;
 ///
-///         // Receives a single datagram message on the socket. If `buf` is too small to hold
-///         // the message, it will be cut off.
+///         // Receives a single datagram message on the socket. If `buf` is too small,
+///         // the message will be truncated (or fail with an error on platforms like Windows).
 ///         let mut buf = [0; 10];
 ///         let (amt, src) = socket.recv_from(&mut buf)?;
 ///
@@ -130,9 +130,10 @@ impl UdpSocket {
     /// hold the message bytes. If a message is too long to fit in the supplied buffer,
     /// excess bytes may be discarded.
     ///
-    /// Refer to the platform-specific documentation on this function; it is considered
-    /// correct for its behavior to differ from [`UdpSocket::recv`] if the underlying system
-    /// call does so.
+    /// What happens when `buf` is too small depends on the platform. On Unix,
+    /// the extra bytes are dropped and this returns `Ok` with the number of
+    /// bytes written and the source address. On Windows, the extra bytes are
+    /// also discarded, but the call fails with `WSAEMSGSIZE`.
     ///
     /// # Examples
     ///
@@ -802,9 +803,10 @@ impl UdpSocket {
     /// [`UdpSocket::connect`] will connect this socket to a remote address. This
     /// method will fail if the socket is not connected.
     ///
-    /// Refer to the platform-specific documentation on this function; it is considered
-    /// correct for its behavior to differ from [`UdpSocket::recv_from`] if the underlying
-    /// system call does so.
+    /// Behavior when `buf` is too small varies by platform. On Unix, the extra
+    /// bytes are dropped and `Ok` is returned with the number of bytes written.
+    /// On Windows, the extra bytes are also discarded, but the call fails with
+    /// `WSAEMSGSIZE`.
     ///
     /// # Examples
     ///
