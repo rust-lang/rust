@@ -288,7 +288,13 @@ fn sigstack_size() -> usize {
     // If getauxval couldn't find the entry, it returns 0,
     // so take the higher of the "constant" and auxval.
     // This transparently supports older kernels which don't provide AT_MINSIGSTKSZ
-    libc::SIGSTKSZ.max(dynamic_sigstksz as _)
+    // FIXME: On CPUs with the amx_tile feature, musl requires the minimum stack size
+    // to be larger than AT_MINSIGSTKSZ or the sigaltstack() call just fails, this
+    // seems to be rooted in a misunderstanding between libc and the kernel, and we
+    // should be using sysconf(_SC_MINSIGSTKSZ) but we don't have that constant yet,
+    // for now adding 1024 seems to work:
+    // https://www.openwall.com/lists/musl/2024/08/29/10
+    usize::max(libc::SIGSTKSZ, (dynamic_sigstksz as usize).saturating_add(1024))
 }
 
 /// Not all OS support hardware where this is needed.
