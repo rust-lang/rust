@@ -37,7 +37,9 @@ use rustc_middle::middle::debugger_visualizer::DebuggerVisualizerFile;
 use rustc_middle::middle::deduced_param_attrs::DeducedParamAttrs;
 use rustc_middle::middle::exported_symbols::{ExportedSymbol, SymbolExportInfo};
 use rustc_middle::middle::lib_features::FeatureStability;
-use rustc_middle::middle::resolve::{AmbigModChild, DocLinkResMap, ModChild};
+use rustc_middle::middle::resolve::{
+    AmbigModChild, DocLinkResMap, ModChild, ModuleEditionRedirects,
+};
 use rustc_middle::middle::resolve_bound_vars::ObjectLifetimeDefault;
 use rustc_middle::mir;
 use rustc_middle::mir::ConstValue;
@@ -647,6 +649,7 @@ define_tables! {
     // That's why the encoded list needs to contain `ModChild` structures describing all the names
     // individually instead of `DefId`s.
     module_children_reexports: Table<LazyArray<ModChild>>,
+    module_edition_redirects: Table<LazyArray<ModuleEditionRedirects>>,
     ambig_module_children: Table<LazyArray<AmbigModChild>>,
     cross_crate_inlinable: Table<bool>,
     body_is_nounwind: Table<bool>,
