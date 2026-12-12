@@ -5036,12 +5036,6 @@ async function addTab(results, query, display, finishedCallback, isTypeSearch) {
             `<span class="typename">${typeName}</span>`);
         link.appendChild(resultName);
 
-        let alias = " ";
-        if (obj.alias !== undefined) {
-            alias = ` <div class="alias">\
-<b>${obj.alias}</b><i class="grey">&nbsp;- see&nbsp;</i>\
-</div>`;
-        }
         if (obj.item.deprecated) {
             resultName.insertAdjacentHTML(
                 "beforeend",
@@ -5052,11 +5046,28 @@ async function addTab(results, query, display, finishedCallback, isTypeSearch) {
                 "beforeend",
                 "<span class=emoji title=\"this item is unstable\">🔬</span>");
         }
-        resultName.insertAdjacentHTML(
+        const path = document.createElement("div");
+        path.className = "path";
+        path.appendChild(document.createTextNode(" "));
+        if (obj.alias !== undefined) {
+            const alias = document.createElement("div");
+            alias.className = "alias";
+
+            const aliasName = document.createElement("b");
+            aliasName.textContent = obj.alias;
+            alias.appendChild(aliasName);
+
+            const see = document.createElement("i");
+            see.className = "grey";
+            see.textContent = "\u00a0- see\u00a0";
+            alias.appendChild(see);
+
+            path.appendChild(alias);
+        }
+        path.insertAdjacentHTML(
             "beforeend",
-            `<div class="path">${alias}\
-${obj.displayPath}<span class="${type}">${name}</span>\
-</div>`);
+            `${obj.displayPath}<span class="${type}">${name}</span>`);
+        resultName.appendChild(path);
 
         const description = document.createElement("div");
         description.className = "desc";
