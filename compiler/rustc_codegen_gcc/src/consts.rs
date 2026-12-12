@@ -189,37 +189,39 @@ impl<'gcc, 'tcx> StaticCodegenMethods for CodegenCx<'gcc, 'tcx> {
         if attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER) {
             // To copy the conditions from the LLVM backend...
             assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER));
-            self.add_used_global(global);
+            self.mark_compiler_used_global(global);
         }
         if attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER) {
             // To copy the conditions from the LLVM backend...
             assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER));
-            self.add_retained_global(global);
+            self.mark_linker_used_global(global);
         }
     }
 }
 
 impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
-    /// Need to have the `SHF_GNU_RETAIN` flag, so needs to use the `retain` attribute instead of
-    /// `used`. This is used by `#[used(linker)]`.
-    pub fn add_retained_global(&mut self, global: LValue<'gcc>) {
+    /// Ensure this global is not elided by the linker even if it appears unused.
+    ///
+    /// This corresponds to `#[used(linker)]`.
+    pub fn mark_linker_used_global(&self, global: LValue<'gcc>) {
         // We need to add the `used` C attribute in any case.
-        self.add_used_global(global);
+        self.mark_compiler_used_global(global);
         #[cfg(feature = "master")]
         global.add_attribute(VarAttribute::Retain);
     }
 
-    /// This is used by `#[used(compiler)]` and `#[used]`.
-    pub fn add_used_global(&mut self, _global: LValue<'gcc>) {
+    /// Ensure this global is not elided by the compiler even if it appears unused.
+    ///
+    /// This corresponds to `#[used(compiler)]`.
+    pub fn mark_compiler_used_global(&self, _global: LValue<'gcc>) {
         #[cfg(feature = "master")]
         _global.add_attribute(VarAttribute::Used);
     }
 
-    // No need to have the `SHF_GNU_RETAIN` flag, so `used` attribute is ok.
-    #[cfg_attr(not(feature = "master"), expect(unused_variables))]
-    pub fn add_used_function(&self, function: Function<'gcc>) {
+    /// Ensure this function is not elided by the compiler even if it appears unused.
+    pub fn mark_compiler_used_function(&self, _function: Function<'gcc>) {
         #[cfg(feature = "master")]
-        function.add_attribute(FnAttribute::Used);
+        _function.add_attribute(FnAttribute::Used);
     }
 
     pub fn static_addr_of_mut(

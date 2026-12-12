@@ -220,5 +220,5 @@ fn emit_covmap_record<'ll>(
     // <https://llvm.org/docs/CoverageMappingFormat.html>
     llvm::set_alignment(covmap_global, Align::EIGHT);
 
-    cx.add_used_global(covmap_global);
+    cx.mark_linker_used_global(covmap_global);
 }
