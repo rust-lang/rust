@@ -8,6 +8,7 @@ LL |     STRUCT.method();
 note: the method `method` exists on the type `Struct<u32>`
   --> $DIR/inner_type2.rs:6:12
    |
+LL | impl<T> Struct<T> {
 LL |     pub fn method(&self) {}
    |            ^^^^^^
 
@@ -21,6 +22,7 @@ LL |     item.method();
 note: the method `method` exists on the type `Struct<u32>`
   --> $DIR/inner_type2.rs:6:12
    |
+LL | impl<T> Struct<T> {
 LL |     pub fn method(&self) {}
    |            ^^^^^^
 

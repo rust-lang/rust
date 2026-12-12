@@ -7,6 +7,7 @@ LL |     res.get();
 note: the method `get` exists on the type `Foo`
   --> $DIR/enum-method-probe.rs:9:8
    |
+LL | impl Foo {
 LL |     fn get(&self) -> u8 {
    |        ^^^
 help: use the `?` operator to extract the `Foo` value, propagating a `Result::Err` value to the caller
@@ -23,6 +24,7 @@ LL |     res.get();
 note: the method `get` exists on the type `Foo`
   --> $DIR/enum-method-probe.rs:9:8
    |
+LL | impl Foo {
 LL |     fn get(&self) -> u8 {
    |        ^^^
 help: consider using `Result::expect` to unwrap the `Foo` value, panicking if the value is a `Result::Err`
@@ -39,6 +41,7 @@ LL |     res.get();
 note: the method `get` exists on the type `Foo`
   --> $DIR/enum-method-probe.rs:9:8
    |
+LL | impl Foo {
 LL |     fn get(&self) -> u8 {
    |        ^^^
 help: use the `?` operator to extract the `Foo` value, propagating a `Result::Err` value to the caller
@@ -55,6 +58,7 @@ LL |     res.get();
 note: the method `get` exists on the type `Foo`
   --> $DIR/enum-method-probe.rs:9:8
    |
+LL | impl Foo {
 LL |     fn get(&self) -> u8 {
    |        ^^^
 help: consider using `Result::expect` to unwrap the `Foo` value, panicking if the value is a `Result::Err`
@@ -71,6 +75,7 @@ LL |     res.get();
 note: the method `get` exists on the type `Foo`
   --> $DIR/enum-method-probe.rs:9:8
    |
+LL | impl Foo {
 LL |     fn get(&self) -> u8 {
    |        ^^^
 help: use the `?` operator to extract the `Foo` value, propagating an `Option::None` value to the caller
@@ -87,6 +92,7 @@ LL |     res.get();
 note: the method `get` exists on the type `Foo`
   --> $DIR/enum-method-probe.rs:9:8
    |
+LL | impl Foo {
 LL |     fn get(&self) -> u8 {
    |        ^^^
 help: consider using `Option::expect` to unwrap the `Foo` value, panicking if the value is an `Option::None`

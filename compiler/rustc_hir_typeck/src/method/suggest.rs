@@ -3407,8 +3407,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 match &matching_variants[..] {
                     [(_, field, pick)] => {
                         let self_ty = field.ty(tcx, args).skip_norm_wip();
+                        let mut span: MultiSpan = tcx.item_span(pick.item.def_id).into();
+                        span.push_span_context(tcx.def_span(tcx.parent(pick.item.def_id)));
                         err.span_note(
-                            tcx.item_span(pick.item.def_id),
+                            span,
                             format!("the method `{item_name}` exists on the type `{self_ty}`"),
                         );
                         let (article, kind, variant, question) = if tcx.is_diagnostic_item(sym::Result, kind.did())
@@ -3529,10 +3531,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     return;
                 };
 
-                err.span_note(
-                    tcx.item_span(pick.item.def_id),
-                    format!("the method `{item_name}` exists on the type `{ty}`"),
-                );
+                let mut span: MultiSpan = tcx.item_span(pick.item.def_id).into();
+                span.push_span_context(tcx.def_span(tcx.parent(pick.item.def_id)));
+                err.span_note(span, format!("the method `{item_name}` exists on the type `{ty}`"));
             }
         }
     }
@@ -4043,8 +4044,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 }
                 Mutability::Mut => ("as_mut", "as_mut"),
             };
+            let mut span: MultiSpan = tcx.item_span(pick.item.def_id).into();
+            span.push_span_context(tcx.def_span(tcx.parent(pick.item.def_id)));
             err.span_note(
-                tcx.item_span(pick.item.def_id),
+                span,
                 format!("the method `{item_ident}` exists on the type `{ty}`", ty = pick.self_ty),
             );
             let mut_str = ptr_mutbl.ptr_str();

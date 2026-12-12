@@ -7,6 +7,7 @@ LL |     other_item.method();
 note: the method `method` exists on the type `Struct<u32>`
   --> $DIR/inner_type.rs:9:12
    |
+LL | impl<T> Struct<T> {
 LL |     pub fn method(&self) {}
    |            ^^^^^^
 help: use `.borrow()` to borrow the `Struct<u32>`, panicking if a mutable borrow exists
@@ -23,6 +24,8 @@ LL |     other_item.some_mutable_method();
 note: the method `some_mutable_method` exists on the type `Struct<u32>`
   --> $DIR/inner_type.rs:11:12
    |
+LL | impl<T> Struct<T> {
+...
 LL |     pub fn some_mutable_method(&mut self) {}
    |            ^^^^^^^^^^^^^^^^^^^
 help: use `.borrow_mut()` to mutably borrow the `Struct<u32>`, panicking if any borrows exist
@@ -39,6 +42,7 @@ LL |     another_item.method();
 note: the method `method` exists on the type `Struct<u32>`
   --> $DIR/inner_type.rs:9:12
    |
+LL | impl<T> Struct<T> {
 LL |     pub fn method(&self) {}
    |            ^^^^^^
 help: use `.lock().unwrap()` to borrow the `Struct<u32>`, blocking the current thread until it can be acquired
@@ -55,6 +59,7 @@ LL |     another_item.method();
 note: the method `method` exists on the type `Struct<u32>`
   --> $DIR/inner_type.rs:9:12
    |
+LL | impl<T> Struct<T> {
 LL |     pub fn method(&self) {}
    |            ^^^^^^
 help: use `.read().unwrap()` to borrow the `Struct<u32>`, blocking the current thread until it can be acquired
@@ -71,6 +76,8 @@ LL |     another_item.some_mutable_method();
 note: the method `some_mutable_method` exists on the type `Struct<u32>`
   --> $DIR/inner_type.rs:11:12
    |
+LL | impl<T> Struct<T> {
+...
 LL |     pub fn some_mutable_method(&mut self) {}
    |            ^^^^^^^^^^^^^^^^^^^
 help: use `.write().unwrap()` to mutably borrow the `Struct<u32>`, blocking the current thread until it can be acquired
