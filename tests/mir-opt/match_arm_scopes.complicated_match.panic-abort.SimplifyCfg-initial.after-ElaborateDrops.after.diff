@@ -165,6 +165,8 @@
           StorageDead(_9);
           StorageDead(_8);
           StorageDead(_6);
+-         FakeRead(ForMatchGuard, _3);
+-         FakeRead(ForMatchGuard, _4);
 -         falseEdge -> [real: bb3, imaginary: bb3];
 +         goto -> bb2;
       }
@@ -211,6 +213,8 @@
 +         StorageDead(_11);
           StorageDead(_8);
           StorageDead(_6);
+-         FakeRead(ForMatchGuard, _3);
+-         FakeRead(ForMatchGuard, _4);
 -         falseEdge -> [real: bb1, imaginary: bb1];
 +         goto -> bb1;
       }
