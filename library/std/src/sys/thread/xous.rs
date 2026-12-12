@@ -116,6 +116,10 @@ impl Thread {
         Ok(Thread { tid })
     }
 
+    pub fn is_finished(&self) -> Option<bool> {
+        None
+    }
+
     pub fn join(self) {
         join_thread(self.tid).unwrap();
     }

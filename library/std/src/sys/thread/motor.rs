@@ -35,6 +35,10 @@ impl Thread {
         Ok(Self { sys_thread })
     }
 
+    pub fn is_finished(&self) -> Option<bool> {
+        None
+    }
+
     pub fn join(self) {
         assert!(moto_rt::thread::join(self.sys_thread).is_ok())
     }

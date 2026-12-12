@@ -111,6 +111,10 @@ impl Thread {
         task.run()
     }
 
+    pub fn is_finished(&self) -> Option<bool> {
+        None
+    }
+
     pub fn join(self) {
         self.0.wait();
     }
