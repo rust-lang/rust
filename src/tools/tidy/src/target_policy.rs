@@ -6,10 +6,9 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use crate::diagnostics::TidyCtx;
-use crate::walk::{filter_not_rust, walk};
+use crate::walk::{filter_not_rust, walk_many};
 
 const TARGET_DEFINITIONS_PATH: &str = "compiler/rustc_target/src/spec/targets/";
-const ASSEMBLY_LLVM_TEST_PATH: &str = "tests/assembly-llvm/targets/";
 const REVISION_LINE_START: &str = "//@ revisions: ";
 const EXCEPTIONS: &[&str] = &[
     // FIXME: disabled since it fails on CI saying the csky component is missing
@@ -46,7 +45,9 @@ pub fn check(root_path: &Path, tidy_ctx: TidyCtx) {
         let _ = targets_to_find.insert(target_name);
     }
 
-    walk(&root_path.join(ASSEMBLY_LLVM_TEST_PATH), |_, _| false, &mut |_, contents| {
+    let llvm = root_path.join("tests/assembly-llvm/targets");
+    let gcc = root_path.join("tests/assembly-gcc/targets");
+    walk_many(&[&llvm, &gcc], |_, _| false, &mut |_, contents| {
         for line in contents.lines() {
             let Some(_) = line.find(REVISION_LINE_START) else {
                 continue;
@@ -58,7 +59,7 @@ pub fn check(root_path: &Path, tidy_ctx: TidyCtx) {
 
     for target in targets_to_find {
         if !EXCEPTIONS.contains(&target.as_str()) {
-            check.error(format!("{ASSEMBLY_LLVM_TEST_PATH}: missing assembly test for {target}"));
+            check.error(format!("missing assembly test (LLVM or GCC) for {target}"));
         }
     }
 }
