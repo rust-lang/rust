@@ -1250,6 +1250,10 @@ fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
 pub fn full_analysis(tcx: TyCtxt<'_>) {
     tcx.ensure_ok().required_analysis(());
 
+    if !tcx.sess.opts.output_types.needs_full_analysis() {
+        return;
+    }
+
     let sess = tcx.sess;
 
     // Avoid overwhelming user with errors if borrow checking failed.

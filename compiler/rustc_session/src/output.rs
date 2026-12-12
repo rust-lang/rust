@@ -93,7 +93,8 @@ pub fn validate_crate_name(sess: &Session, crate_name: Symbol, span: Option<Span
 }
 
 pub fn filename_for_metadata(sess: &Session, outputs: &OutputFilenames) -> OutFileName {
-    let out_filename = outputs.path(OutputType::Metadata);
+    let output_type = sess.opts.output_types.metadata_output_type();
+    let out_filename = outputs.path(output_type);
     if let OutFileName::Real(ref path) = out_filename {
         check_file_is_writeable(path, sess);
     }
@@ -181,6 +182,8 @@ macro_rules! define_output_types {
             }
         ),* $(,)?
     ) => {
+        /// **WARNING: Do not use this struct's `Ord` trait**, it's only there for compatibilities with [`BTreeMap`].
+        /// But relying in an output type order for any behaviour that is not for hashing or making trees is very unwise.
         #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord, StableHash)]
         #[derive(Encodable, Decodable)]
         pub enum OutputType {
@@ -279,11 +282,60 @@ macro_rules! define_output_types {
 }
 
 define_output_types! {
-    Assembly => {
-        shorthand: "asm",
-        extension: "s",
-        description: "Generates a file with the crate's assembly code",
-        default_filename: "CRATE_NAME.s",
+    DepInfo => {
+        shorthand: "dep-info",
+        extension: "d",
+        description: "Generates a file with Makefile syntax that indicates all the source files that were loaded to generate the crate",
+        default_filename: "CRATE_NAME.d",
+        is_text: true,
+        compatible_with_cgus_and_single_output: true
+    },
+    Validation => {
+        shorthand: "validation",
+        extension: "validation.rmeta",
+        description: "Generates metadata and exits after doing only validation and required analysis",
+        default_filename: "CRATE_NAME.validation.rmeta",
+        is_text: false,
+        compatible_with_cgus_and_single_output: true
+    },
+    FullAnalysis => {
+        shorthand: "full-analysis",
+        extension: "full-analysis.rmeta",
+        description: "Generates metadata and exits after doing all analysis",
+        default_filename: "CRATE_NAME.full-analysis.rmeta",
+        is_text: false,
+        compatible_with_cgus_and_single_output: true
+    },
+    Mir => {
+        shorthand: "mir",
+        extension: "mir",
+        description: "Generates a file containing rustc's mid-level intermediate representation",
+        default_filename: "CRATE_NAME.mir",
+        is_text: true,
+        compatible_with_cgus_and_single_output: false
+    },
+    Metadata => {
+        shorthand: "metadata",
+        extension: "rmeta",
+        description: "Generates a file containing metadata about the crate",
+        default_filename: "libCRATE_NAME.rmeta",
+        is_text: false,
+        compatible_with_cgus_and_single_output: true
+    },
+    #[doc = "This is the summary or index data part of the ThinLTO bitcode."]
+    ThinLinkBitcode => {
+        shorthand: "thin-link-bitcode",
+        extension: "indexing.o",
+        description: "Generates the ThinLTO summary as bitcode",
+        default_filename: "CRATE_NAME.indexing.o",
+        is_text: false,
+        compatible_with_cgus_and_single_output: false
+    },
+    LlvmAssembly => {
+        shorthand: "llvm-ir",
+        extension: "ll",
+        description: "Generates a file containing LLVM IR",
+        default_filename: "CRATE_NAME.ll",
         is_text: true,
         compatible_with_cgus_and_single_output: false
     },
@@ -297,43 +349,11 @@ define_output_types! {
         is_text: false,
         compatible_with_cgus_and_single_output: false
     },
-    DepInfo => {
-        shorthand: "dep-info",
-        extension: "d",
-        description: "Generates a file with Makefile syntax that indicates all the source files that were loaded to generate the crate",
-        default_filename: "CRATE_NAME.d",
-        is_text: true,
-        compatible_with_cgus_and_single_output: true
-    },
-    Exe => {
-        shorthand: "link",
-        extension: "",
-        description: "Generates the crates specified by --crate-type. This is the default if --emit is not specified",
-        default_filename: "(platform and crate-type dependent)",
-        is_text: false,
-        compatible_with_cgus_and_single_output: true
-    },
-    LlvmAssembly => {
-        shorthand: "llvm-ir",
-        extension: "ll",
-        description: "Generates a file containing LLVM IR",
-        default_filename: "CRATE_NAME.ll",
-        is_text: true,
-        compatible_with_cgus_and_single_output: false
-    },
-    Metadata => {
-        shorthand: "metadata",
-        extension: "rmeta",
-        description: "Generates a file containing metadata about the crate",
-        default_filename: "libCRATE_NAME.rmeta",
-        is_text: false,
-        compatible_with_cgus_and_single_output: true
-    },
-    Mir => {
-        shorthand: "mir",
-        extension: "mir",
-        description: "Generates a file containing rustc's mid-level intermediate representation",
-        default_filename: "CRATE_NAME.mir",
+    Assembly => {
+        shorthand: "asm",
+        extension: "s",
+        description: "Generates a file with the crate's assembly code",
+        default_filename: "CRATE_NAME.s",
         is_text: true,
         compatible_with_cgus_and_single_output: false
     },
@@ -345,14 +365,13 @@ define_output_types! {
         is_text: false,
         compatible_with_cgus_and_single_output: false
     },
-    #[doc = "This is the summary or index data part of the ThinLTO bitcode."]
-    ThinLinkBitcode => {
-        shorthand: "thin-link-bitcode",
-        extension: "indexing.o",
-        description: "Generates the ThinLTO summary as bitcode",
-        default_filename: "CRATE_NAME.indexing.o",
+    Exe => {
+        shorthand: "link",
+        extension: "",
+        description: "Generates the crates specified by --crate-type. This is the default if --emit is not specified",
+        default_filename: "(platform and crate-type dependent)",
         is_text: false,
-        compatible_with_cgus_and_single_output: false
+        compatible_with_cgus_and_single_output: true
     },
 }
 
@@ -439,7 +458,10 @@ impl OutputTypes {
             | OutputType::Mir
             | OutputType::Object
             | OutputType::Exe => true,
-            OutputType::Metadata | OutputType::DepInfo => false,
+            OutputType::Metadata
+            | OutputType::DepInfo
+            | OutputType::Validation
+            | OutputType::FullAnalysis => false,
         })
     }
 
@@ -453,8 +475,101 @@ impl OutputTypes {
             | OutputType::Mir
             | OutputType::Metadata
             | OutputType::Object
+            | OutputType::Validation
+            | OutputType::FullAnalysis
             | OutputType::DepInfo => false,
             OutputType::Exe => true,
         })
+    }
+
+    pub fn needs_full_analysis(&self) -> bool {
+        if self.0.keys().any(|k| *k == OutputType::Validation) {
+            return false;
+        }
+        self.0.keys().any(|k| match *k {
+            OutputType::Validation | OutputType::DepInfo => false,
+            OutputType::Exe
+            | OutputType::Bitcode
+            | OutputType::Object
+            | OutputType::Mir
+            | OutputType::Assembly
+            | OutputType::ThinLinkBitcode
+            | OutputType::LlvmAssembly
+            // FIXME: Metadata does not technically need it,
+            // this is just to keep behaviour
+            | OutputType::Metadata
+            | OutputType::FullAnalysis => true,
+        })
+    }
+
+    pub fn needs_codegen(&self) -> bool {
+        if self.keys().any(|k| matches!(*k, OutputType::Validation | OutputType::FullAnalysis)) {
+            return false;
+        }
+
+        self.0.keys().any(|k| match *k {
+            OutputType::Validation | OutputType::DepInfo | OutputType::FullAnalysis => false,
+            OutputType::Exe
+            | OutputType::Bitcode
+            | OutputType::Metadata
+            | OutputType::Object
+            | OutputType::Assembly
+            | OutputType::ThinLinkBitcode
+            | OutputType::LlvmAssembly
+            | OutputType::Mir => true,
+        })
+    }
+
+    pub fn needs_required_analysis(&self) -> bool {
+        self.0.keys().any(|k| match *k {
+            OutputType::DepInfo => false,
+            OutputType::Exe
+            | OutputType::Bitcode
+            | OutputType::Object
+            | OutputType::Assembly
+            | OutputType::ThinLinkBitcode
+            | OutputType::LlvmAssembly
+            | OutputType::Mir
+            | OutputType::FullAnalysis
+            | OutputType::Validation
+            // FIXME: Metadata does not technically need it,
+            // this is just to keep behaviour
+            | OutputType::Metadata => true,
+        })
+    }
+
+    pub fn metadata_output_type(&self) -> OutputType {
+        if self.iter().any(|(k, _s)| matches!(k, OutputType::FullAnalysis)) {
+            OutputType::FullAnalysis
+        } else if self.iter().any(|(k, _s)| matches!(k, OutputType::Validation)) {
+            OutputType::Validation
+        } else {
+            OutputType::Metadata
+        }
+
+        // self.iter()
+        //     .fold(None, |acc, (&out, _)| match (acc, out) {
+        //         (Some(OutputType::Validation), OutputType::Metadata | OutputType::FullAnalysis) => {
+        //             Some(out)
+        //         }
+        //         (Some(OutputType::Validation), _) => acc,
+        //         (Some(OutputType::FullAnalysis), OutputType::Metadata) => Some(out),
+        //         (Some(OutputType::FullAnalysis), _) => acc,
+        //         (Some(OutputType::Metadata), _) => Some(OutputType::Metadata),
+        //         _ => Some(out),
+        //     })
+        //     .unwrap_or(OutputType::Metadata)
+    }
+
+    pub fn needs_metadata(&self) -> bool {
+        self.iter().any(|(k, _)| matches!(*k, OutputType::Metadata))
+    }
+
+    pub fn needs_mir(&self) -> bool {
+        self.0.keys().any(|k| k == &OutputType::Mir)
+    }
+
+    pub fn all<F: Fn(&OutputType) -> bool>(&self, f: F) -> bool {
+        self.iter().map(|e| e.0).all(f)
     }
 }

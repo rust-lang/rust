@@ -1,6 +1,8 @@
 //! Contains infrastructure for configuring the compiler, including parsing
 //! command-line options.
 
+// ignore-tidy-file-filelength
+
 use std::collections::btree_map::Iter as BTreeMapIter;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
@@ -57,6 +59,9 @@ pub const DEFAULT_STACK_SIZE: usize = 17 * 1024 * 1024;
 
 /// Special CPU name requesting the CPU of the current host.
 pub const NATIVE_CPU: &str = "native";
+
+const NIGHTLY_ONLY_OUTTYPES: [OutputType; 3] =
+    [OutputType::ThinLinkBitcode, OutputType::FullAnalysis, OutputType::Validation];
 
 /// The different settings that the `-C strip` flag can have.
 #[derive(Clone, Copy, PartialEq, Hash, Debug)]
@@ -1072,7 +1077,7 @@ impl OutputFilenames {
     fn output_path(&self, flavor: OutputType) -> PathBuf {
         let extension = flavor.extension();
         match flavor {
-            OutputType::Metadata => {
+            OutputType::Metadata | OutputType::Validation | OutputType::FullAnalysis => {
                 debug!("using crate_name={} for {extension}", self.crate_stem);
                 self.out_directory.join(format!("lib{}.{}", self.crate_stem, extension))
             }
@@ -2292,10 +2297,10 @@ fn parse_output_types(
                         display = OutputType::shorthands_display(),
                     ))
                 });
-                if output_type == OutputType::ThinLinkBitcode && !unstable_opts.unstable_options {
+                if NIGHTLY_ONLY_OUTTYPES.contains(&output_type) && !unstable_opts.unstable_options {
                     early_dcx.early_fatal(format!(
                         "{} requested but -Zunstable-options not specified",
-                        OutputType::ThinLinkBitcode.shorthand()
+                        output_type.shorthand()
                     ));
                 }
                 output_types.insert(output_type, path);
@@ -2305,6 +2310,17 @@ fn parse_output_types(
     if output_types.is_empty() {
         output_types.insert(OutputType::Exe, None);
     }
+
+    if output_types
+        .iter()
+        .any(|(out, _)| matches!(*out, OutputType::Validation | OutputType::FullAnalysis))
+        && output_types.iter().any(|(out, _)| *out == OutputType::Exe)
+    {
+        early_dcx.early_warn(format!(
+            "'validation' or 'full-analysis' output type requested, this will negate the specified 'link' argument"
+        ))
+    }
+
     OutputTypes(output_types)
 }
 

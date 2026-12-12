@@ -3890,6 +3890,7 @@ dependencies = [
  "rustc_hir",
  "rustc_hir_analysis",
  "rustc_hir_pretty",
+ "rustc_incremental",
  "rustc_index",
  "rustc_interface",
  "rustc_lexer",
