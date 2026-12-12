@@ -269,7 +269,18 @@ impl<'tcx> NonConstOp<'tcx> for FnCallNonConst<'tcx> {
                                         );
                                         span.push_span_context(trait_span);
                                     }
-                                    err.span_note(span, "impl defined here, but it is not `const`");
+                                    let post = if !tcx.features().const_trait_impl()
+                                        || !ccx.tcx.sess.is_nightly_build()
+                                    {
+                                        " which can only be done if nightly feature \
+                                         `#[feature(const_trait_impl)` is enabled"
+                                    } else {
+                                        ""
+                                    };
+                                    err.span_note(
+                                        span,
+                                        format!("impl defined here, but it is not `const`{post}"),
+                                    );
                                 }
                             }
                         }

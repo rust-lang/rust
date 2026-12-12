@@ -10,7 +10,7 @@ note: deref defined here
    |
 LL |     type Target = B;
    |     ^^^^^^^^^^^
-note: impl defined here, but it is not `const`
+note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
   --> $DIR/static-ref-deref-non-const-trait.rs:11:1
    |
 LL | impl Deref for A {

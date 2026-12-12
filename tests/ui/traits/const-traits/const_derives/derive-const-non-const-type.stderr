@@ -6,7 +6,7 @@ LL | #[derive_const(Default)]
 LL | pub struct S(A);
    |              ^
    |
-note: impl defined here, but it is not `const`
+note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
   --> $DIR/derive-const-non-const-type.rs:5:1
    |
 LL | impl Default for A {
