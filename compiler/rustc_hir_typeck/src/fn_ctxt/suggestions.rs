@@ -3942,11 +3942,38 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         rhs_expr: &'tcx hir::Expr<'tcx>,
         lhs_expr: &'tcx hir::Expr<'tcx>,
     ) {
+        // An unsuffixed literal leaves an inference variable behind (`{integer}`/`{float}`). Check
+        // the swapped impl with the inference variable left intact first, so an impl for a
+        // non-default numeric type (e.g. `PartialEq<u8>`) is still found. Only when that is
+        // inconclusive do we fall back to the type the literal defaults to (`i32`/`f64`), which is
+        // needed for operands that stay ambiguous with raw inference variables (e.g. comparing
+        // `[{integer}; 3]` with `Vec<{integer}>`).
+        let (swapped_self_ty, swapped_rhs_ty) =
+            self.deeply_resolve_ignoring_regions((rhs_ty, lhs_ty));
         if let Some(partial_eq_def_id) = self.infcx.tcx.lang_items().partial_eq_trait()
-            && self
+            // An error type satisfies every bound, which says nothing about a swap.
+            && !(swapped_self_ty, swapped_rhs_ty).references_error()
+            && (self
                 .infcx
-                .type_implements_trait(partial_eq_def_id, [rhs_ty, lhs_ty], self.param_env)
+                .type_implements_trait(
+                    partial_eq_def_id,
+                    [swapped_self_ty, swapped_rhs_ty],
+                    self.param_env,
+                )
                 .must_apply_modulo_regions()
+                || {
+                    let (default_self_ty, default_rhs_ty) = self
+                        .resolve_numeric_literals_with_default((swapped_self_ty, swapped_rhs_ty));
+                    !(default_self_ty, default_rhs_ty).references_error()
+                        && self
+                            .infcx
+                            .type_implements_trait(
+                                partial_eq_def_id,
+                                [default_self_ty, default_rhs_ty],
+                                self.param_env,
+                            )
+                            .must_apply_modulo_regions()
+                })
         {
             let sm = self.tcx.sess.source_map();
             // If the span of rhs_expr or lhs_expr is in an external macro,
