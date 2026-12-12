@@ -13,6 +13,11 @@ macro_rules! unused_macro {
     ( $name ) => {}; //~ ERROR missing fragment
 }
 
+// Regression test for <https://github.com/rust-lang/rust/issues/166848>
+macro_rules! nothing_after_colon {
+    ( $name: ) => {}; //~ ERROR missing fragment
+}
+
 macro_rules! accidental_dollar_prefix {
     ( $test:$tt ) => {}; //~ ERROR missing fragment
 }
