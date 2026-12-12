@@ -720,10 +720,11 @@ impl<T> MaybeUninit<T> {
     #[rustc_diagnostic_item = "assume_init"]
     #[track_caller]
     pub const unsafe fn assume_init(self) -> T {
+        intrinsics::assert_inhabited::<T>();
+
         // SAFETY: the caller must guarantee that `self` is initialized.
         // This also means that `self` must be a `value` variant.
         unsafe {
-            intrinsics::assert_inhabited::<T>();
             // We do this via a transmute instead of `ManuallyDrop::into_inner` so that there's
             // no trace of `ManuallyDrop` in Miri's error messages here.
             transmute_neo(self)
@@ -792,12 +793,11 @@ impl<T> MaybeUninit<T> {
     #[inline(always)]
     #[track_caller]
     pub const unsafe fn assume_init_read(&self) -> T {
+        intrinsics::assert_inhabited::<T>();
+
         // SAFETY: the caller must guarantee that `self` is initialized.
         // Reading from `self.as_ptr()` is safe since `self` should be initialized.
-        unsafe {
-            intrinsics::assert_inhabited::<T>();
-            self.as_ptr().read()
-        }
+        unsafe { self.as_ptr().read() }
     }
 
     /// Drops the contained value in place.
@@ -892,12 +892,11 @@ impl<T> MaybeUninit<T> {
     #[rustc_const_stable(feature = "const_maybe_uninit_assume_init_ref", since = "1.59.0")]
     #[inline(always)]
     pub const unsafe fn assume_init_ref(&self) -> &T {
+        intrinsics::assert_inhabited::<T>();
+
         // SAFETY: the caller must guarantee that `self` is initialized.
         // This also means that `self` must be a `value` variant.
-        unsafe {
-            intrinsics::assert_inhabited::<T>();
-            &*self.as_ptr()
-        }
+        unsafe { &*self.as_ptr() }
     }
 
     /// Gets a mutable (unique) reference to the contained value.
@@ -1009,12 +1008,11 @@ impl<T> MaybeUninit<T> {
     #[rustc_const_stable(feature = "const_maybe_uninit_assume_init", since = "1.84.0")]
     #[inline(always)]
     pub const unsafe fn assume_init_mut(&mut self) -> &mut T {
+        intrinsics::assert_inhabited::<T>();
+
         // SAFETY: the caller must guarantee that `self` is initialized.
         // This also means that `self` must be a `value` variant.
-        unsafe {
-            intrinsics::assert_inhabited::<T>();
-            &mut *self.as_mut_ptr()
-        }
+        unsafe { &mut *self.as_mut_ptr() }
     }
 
     /// Extracts the values from an array of `MaybeUninit` containers.
@@ -1046,15 +1044,14 @@ impl<T> MaybeUninit<T> {
     #[inline(always)]
     #[track_caller]
     pub const unsafe fn array_assume_init<const N: usize>(array: [Self; N]) -> [T; N] {
+        intrinsics::assert_inhabited::<[T; N]>();
+
         // SAFETY:
         // * The caller guarantees that all elements of the array are initialized
         // * `MaybeUninit<T>` and T are guaranteed to have the same layout
         // * `MaybeUninit` does not drop, so there are no double-frees
         // And thus the conversion is safe
-        unsafe {
-            intrinsics::assert_inhabited::<[T; N]>();
-            intrinsics::transmute_unchecked(array)
-        }
+        unsafe { intrinsics::transmute_unchecked(array) }
     }
 
     /// Returns the contents of this `MaybeUninit` as a slice of potentially uninitialized bytes.
@@ -1082,10 +1079,11 @@ impl<T> MaybeUninit<T> {
     where
         T: Freeze,
     {
+        let ptr: *const MaybeUninit<u8> = self.as_ptr().cast();
+        let len: usize = super::size_of::<T>();
+
         // SAFETY: MaybeUninit<u8> is always valid, even for padding bytes
-        unsafe {
-            slice::from_raw_parts(self.as_ptr().cast::<MaybeUninit<u8>>(), super::size_of::<T>())
-        }
+        unsafe { slice::from_raw_parts(ptr, len) }
     }
 
     /// Returns the contents of this `MaybeUninit` as a mutable slice of potentially uninitialized
@@ -1113,13 +1111,11 @@ impl<T> MaybeUninit<T> {
     /// ```
     #[unstable(feature = "maybe_uninit_as_bytes", issue = "93092")]
     pub const fn as_bytes_mut(&mut self) -> &mut [MaybeUninit<u8>] {
+        let ptr: *mut MaybeUninit<u8> = self.as_mut_ptr().cast();
+        let len: usize = super::size_of::<T>();
+
         // SAFETY: MaybeUninit<u8> is always valid, even for padding bytes
-        unsafe {
-            slice::from_raw_parts_mut(
-                self.as_mut_ptr().cast::<MaybeUninit<u8>>(),
-                super::size_of::<T>(),
-            )
-        }
+        unsafe { slice::from_raw_parts_mut(ptr, len) }
     }
 
     /// Converts `&T` to `&MaybeUninit<T>`.
@@ -1571,13 +1567,11 @@ impl<T> [MaybeUninit<T>] {
     /// ```
     #[unstable(feature = "maybe_uninit_as_bytes", issue = "93092")]
     pub const fn as_bytes_mut(&mut self) -> &mut [MaybeUninit<u8>] {
+        let ptr: *mut MaybeUninit<u8> = self.as_mut_ptr().cast();
+        let len: usize = super::size_of_val(self);
+
         // SAFETY: MaybeUninit<u8> is always valid, even for padding bytes
-        unsafe {
-            slice::from_raw_parts_mut(
-                self.as_mut_ptr() as *mut MaybeUninit<u8>,
-                super::size_of_val(self),
-            )
-        }
+        unsafe { slice::from_raw_parts_mut(ptr, len) }
     }
 
     /// Drops the contained values in place.

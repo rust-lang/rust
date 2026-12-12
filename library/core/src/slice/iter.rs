@@ -94,13 +94,13 @@ impl<'a, T> Iter<'a, T> {
     pub(super) const fn new(slice: &'a [T]) -> Self {
         let len = slice.len();
         let ptr: NonNull<T> = NonNull::from_ref(slice).cast();
-        // SAFETY: Similar to `IterMut::new`.
-        unsafe {
-            let end_or_len =
-                if T::IS_ZST { without_provenance(len) } else { ptr.as_ptr().add(len) };
-
-            Self { ptr, end_or_len, _marker: PhantomData }
-        }
+        let end_or_len = if T::IS_ZST {
+            without_provenance(len)
+        } else {
+            // SAFETY: Similar to `IterMut::new`.
+            unsafe { ptr.as_ptr().add(len) }
+        };
+        Self { ptr, end_or_len, _marker: PhantomData }
     }
 
     /// Views the underlying data as a subslice of the original data.
@@ -223,7 +223,7 @@ impl<'a, T> IterMut<'a, T> {
         //
         // `ptr` has been obtained by `slice.as_ptr()` where `slice` is a valid
         // reference thus it is non-NUL and safe to use and pass to
-        // `NonNull::new_unchecked` .
+        // `NonNull::new_unchecked`.
         //
         // Adding `slice.len()` to the starting pointer gives a pointer
         // at the end of `slice`. `end` will never be dereferenced, only checked
@@ -235,12 +235,14 @@ impl<'a, T> IterMut<'a, T> {
         //
         // See the `next_unchecked!` and `is_empty!` macros as well as the
         // `post_inc_start` method for more information.
-        unsafe {
-            let end_or_len =
-                if T::IS_ZST { without_provenance_mut(len) } else { ptr.as_ptr().add(len) };
+        let end_or_len = if T::IS_ZST {
+            without_provenance_mut(len)
+        } else {
+            // SAFETY: pointer and length obtained from a slice, which is known to be valid.
+            unsafe { ptr.as_ptr().add(len) }
+        };
 
-            Self { ptr, end_or_len, _marker: PhantomData }
-        }
+        Self { ptr, end_or_len, _marker: PhantomData }
     }
 
     /// Views the underlying data as a subslice of the original data.

@@ -332,10 +332,8 @@ impl<T: ?Sized> RwLock<T> {
     #[inline]
     #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
     pub fn read(&self) -> RwLockReadGuard<'_, T> {
-        unsafe {
-            self.inner.read();
-            RwLockReadGuard::new(self)
-        }
+        self.inner.read();
+        unsafe { RwLockReadGuard::new(self) }
     }
 
     /// Attempts to acquire this `RwLock` with shared read access.
@@ -371,8 +369,10 @@ impl<T: ?Sized> RwLock<T> {
     #[inline]
     #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
     pub fn try_read(&self) -> TryLockResult<RwLockReadGuard<'_, T>> {
-        unsafe {
-            if self.inner.try_read() { Ok(RwLockReadGuard::new(self)) } else { Err(WouldBlock) }
+        if self.inner.try_read() {
+            Ok(unsafe { RwLockReadGuard::new(self) })
+        } else {
+            Err(WouldBlock)
         }
     }
 
@@ -406,10 +406,8 @@ impl<T: ?Sized> RwLock<T> {
     #[inline]
     #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
     pub fn write(&self) -> RwLockWriteGuard<'_, T> {
-        unsafe {
-            self.inner.write();
-            RwLockWriteGuard::new(self)
-        }
+        self.inner.write();
+        unsafe { RwLockWriteGuard::new(self) }
     }
 
     /// Attempts to lock this `RwLock` with exclusive write access.
@@ -447,8 +445,10 @@ impl<T: ?Sized> RwLock<T> {
     #[inline]
     #[unstable(feature = "nonpoison_rwlock", issue = "134645")]
     pub fn try_write(&self) -> TryLockResult<RwLockWriteGuard<'_, T>> {
-        unsafe {
-            if self.inner.try_write() { Ok(RwLockWriteGuard::new(self)) } else { Err(WouldBlock) }
+        if self.inner.try_write() {
+            Ok(unsafe { RwLockWriteGuard::new(self) })
+        } else {
+            Err(WouldBlock)
         }
     }
 

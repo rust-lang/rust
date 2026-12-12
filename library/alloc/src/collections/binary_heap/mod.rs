@@ -773,12 +773,12 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
         let mut end = self.len();
         while end > 1 {
             end -= 1;
+            let ptr = self.data.as_mut_ptr();
             // SAFETY: `end` goes from `self.len() - 1` to 1 (both included),
             //  so it's always a valid index to access.
             //  It is safe to access index 0 (i.e. `ptr`), because
             //  1 <= end < self.len(), which means self.len() >= 2.
             unsafe {
-                let ptr = self.data.as_mut_ptr();
                 ptr::swap(ptr, ptr.add(end));
             }
             // SAFETY: `end` goes from `self.len() - 1` to 1 (both included) so:
@@ -1575,7 +1575,7 @@ impl<'a, T> Hole<'a, T> {
         unsafe { self.data.get_unchecked(index) }
     }
 
-    /// Move hole to new location
+    /// Moves hole to new location.
     ///
     /// # Safety
     ///
@@ -1585,7 +1585,8 @@ impl<'a, T> Hole<'a, T> {
         debug_assert!(index != self.pos);
         debug_assert!(index < self.data.len());
         let ptr = self.data.as_mut_ptr();
-        // ignore-tidy-undocumented-unsafe
+        // SAFETY: `ptr.add(index)` safety upheld by caller.
+        //         `hole_ptr` comes from `&mut self` and is valid for writes.
         unsafe {
             let index_ptr: *const _ = ptr.add(index);
             let hole_ptr = ptr.add(self.pos);

@@ -329,12 +329,12 @@ impl Global {
     fn alloc_impl_runtime(layout: Layout, zeroed: bool) -> Result<NonNull<[u8]>, AllocError> {
         match layout.size() {
             0 => Ok(layout.dangling_ptr().cast_slice(0)),
-            // SAFETY: `layout` is non-zero in size,
-            size => unsafe {
-                let raw_ptr = if zeroed { alloc_zeroed(layout) } else { alloc(layout) };
+            size => {
+                // SAFETY: `layout` is non-zero in size.
+                let raw_ptr = unsafe { if zeroed { alloc_zeroed(layout) } else { alloc(layout) } };
                 let ptr = NonNull::new(raw_ptr).ok_or(AllocError)?;
                 Ok(ptr.cast_slice(size))
-            },
+            }
         }
     }
 
@@ -557,7 +557,7 @@ impl Global {
                 cmp::min(old_layout.size(), new_layout.size()),
             );
         }
-        // SAFETY: Caller ensures the ptr & layout are correct.
+        // SAFETY: Caller ensures that `ptr` and `layout` are correct.
         unsafe {
             self.deallocate_impl(ptr, old_layout);
         }
