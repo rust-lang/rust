@@ -725,7 +725,7 @@ impl NoArgsAttributeParser for RustcNonConstTraitMethodParser {
         rustc_attrs,
         "the `rustc_non_const_trait_method` attribute should only be used by the standard library to mark trait methods as non-const to allow large traits an easier transition to const"
     );
-    const CREATE: fn(Span) -> AttributeKind = |_| AttributeKind::RustcNonConstTraitMethod;
+    const CREATE: fn(Span) -> AttributeKind = |span| AttributeKind::RustcNonConstTraitMethod(span);
 }
 
 pub(crate) struct RustcCleanParser;

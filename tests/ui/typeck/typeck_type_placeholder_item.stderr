@@ -688,7 +688,7 @@ note: impl defined here, but it is not `const`
   --> $SRC_DIR/core/src/iter/range.rs:LL:COL
   --> $SRC_DIR/core/src/iter/traits/iterator.rs:LL:COL
    |
-   = note: trait `Iterator` is only const if nightly feature #[feature(const_iter)]` is enabled
+   = note: trait `Iterator` is only const if nightly feature `#[feature(const_iter)]` is enabled
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
 
 error[E0015]: cannot call non-const method `<Filter<std::ops::Range<i32>, {closure@$DIR/typeck_type_placeholder_item.rs:240:29: 240:32}> as Iterator>::map::<i32, {closure@$DIR/typeck_type_placeholder_item.rs:240:49: 240:52}>` in constants
@@ -701,7 +701,7 @@ note: impl defined here, but it is not `const`
   --> $SRC_DIR/core/src/iter/adapters/filter.rs:LL:COL
   --> $SRC_DIR/core/src/iter/traits/iterator.rs:LL:COL
    |
-   = note: trait `Iterator` is only const if nightly feature #[feature(const_iter)]` is enabled
+   = note: trait `Iterator` is only const if nightly feature `#[feature(const_iter)]` is enabled
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
 
 error: aborting due to 83 previous errors

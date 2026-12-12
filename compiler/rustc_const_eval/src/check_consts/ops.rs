@@ -203,6 +203,21 @@ impl<'tcx> NonConstOp<'tcx> for FnCallNonConst<'tcx> {
                         err.help("const traits are not yet supported on stable Rust");
                     }
                 } else {
+                    if let Some(sp) =
+                        find_attr!(tcx, self.callee, RustcNonConstTraitMethod(span) => *span)
+                    {
+                        let mut span: MultiSpan = sp.into();
+                        span.push_span_label(
+                            sp,
+                            format!("`{assoc_name}` is explicitly marked as non-const"),
+                        );
+                        span.push_span_context(assoc_span);
+                        span.push_span_context(trait_span);
+                        err.span_note(
+                            span,
+                            format!("trait `{trait_name}` is const, but `{assoc_name}` isn't"),
+                        );
+                    }
                     match self_ty.kind() {
                         Param(param_ty) => {
                             debug!(?param_ty);
@@ -248,7 +263,7 @@ impl<'tcx> NonConstOp<'tcx> for FnCallNonConst<'tcx> {
                                             sp,
                                             format!(
                                                 "trait `{trait_name}` is only const if nightly \
-                                                 feature #[feature({})]` is enabled",
+                                                 feature `#[feature({})]` is enabled",
                                                 trait_stab.feature,
                                             ),
                                         );

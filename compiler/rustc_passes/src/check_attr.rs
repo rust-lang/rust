@@ -361,7 +361,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::RustcNoImplicitBounds => (),
             AttributeKind::RustcNoMirInline => (),
             AttributeKind::RustcNoWritable => (),
-            AttributeKind::RustcNonConstTraitMethod => (),
+            AttributeKind::RustcNonConstTraitMethod(_) => (),
             AttributeKind::RustcNonnullOptimizationGuaranteed => (),
             AttributeKind::RustcNounwind => (),
             AttributeKind::RustcObjcClass { .. } => (),

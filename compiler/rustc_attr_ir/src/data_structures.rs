@@ -1451,7 +1451,7 @@ pub enum AttributeKind {
     RustcNoWritable,
 
     /// Represents `#[rustc_non_const_trait_method]`.
-    RustcNonConstTraitMethod,
+    RustcNonConstTraitMethod(Span),
 
     /// Represents `#[rustc_nonnull_optimization_guaranteed]`.
     RustcNonnullOptimizationGuaranteed,
