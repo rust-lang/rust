@@ -1,0 +1,35 @@
+error[E0308]: mismatched types
+  --> $DIR/return-type-note-constrained-generic-issue-163443.rs:4:13
+   |
+LL |     x.write(1i32);
+   |       ----- ^^^^ expected `u32`, found `i32`
+   |       |
+   |       arguments to this method are incorrect
+   |
+note: method defined here
+  --> $SRC_DIR/core/src/mem/maybe_uninit.rs:LL:COL
+help: change the type of the numeric literal from `i32` to `u32`
+   |
+LL -     x.write(1i32);
+LL +     x.write(1u32);
+   |
+
+error[E0308]: mismatched types
+  --> $DIR/return-type-note-constrained-generic-issue-163443.rs:8:31
+   |
+LL |     println!("{}", roles.join(','));
+   |                          ---- ^^^ expected `&str`, found `char`
+   |                          |
+   |                          arguments to this method are incorrect
+   |
+note: method defined here
+  --> $SRC_DIR/alloc/src/slice.rs:LL:COL
+help: if you meant to write a string literal, use double quotes
+   |
+LL -     println!("{}", roles.join(','));
+LL +     println!("{}", roles.join(","));
+   |
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0308`.
