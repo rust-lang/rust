@@ -1126,13 +1126,31 @@ fn debug_dump<'a, 'tcx: 'a>(tcx: TyCtxt<'tcx>, label: &str, cgus: &[CodegenUnit<
     debug!("{}", dump());
 }
 
+fn emit_symbol_already_defined_err<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    mono_item1: &MonoItem<'tcx>,
+    mono_item2: &MonoItem<'tcx>,
+    sym: ty::SymbolName<'tcx>,
+) {
+    let span1 = mono_item1.local_span(tcx);
+    let span2 = mono_item2.local_span(tcx);
+
+    // Deterministically select one of the spans for error reporting
+    let span = match (span1, span2) {
+        (Some(span1), Some(span2)) => Some(if span1.lo().0 > span2.lo().0 { span1 } else { span2 }),
+        (span1, span2) => span1.or(span2),
+    };
+
+    tcx.dcx().emit_fatal(SymbolAlreadyDefined { span, symbol: sym.to_string() });
+}
+
 #[inline(never)] // give this a place in the profiler
-fn assert_symbols_are_distinct<'a, 'tcx, I>(tcx: TyCtxt<'tcx>, mono_items: I)
+fn assert_symbols_are_distinct_full<'a, 'tcx, I>(tcx: TyCtxt<'tcx>, mono_items: I)
 where
     I: Iterator<Item = &'a MonoItem<'tcx>>,
     'tcx: 'a,
 {
-    let _prof_timer = tcx.prof.generic_activity("assert_symbols_are_distinct");
+    let _prof_timer = tcx.prof.generic_activity("assert_symbols_are_distinct_full");
 
     let mut symbols: Vec<_> =
         mono_items.map(|mono_item| (mono_item, mono_item.symbol_name(tcx))).collect();
@@ -1141,19 +1159,49 @@ where
 
     for &[(mono_item1, ref sym1), (mono_item2, ref sym2)] in symbols.array_windows() {
         if sym1 == sym2 {
-            let span1 = mono_item1.local_span(tcx);
-            let span2 = mono_item2.local_span(tcx);
-
-            // Deterministically select one of the spans for error reporting
-            let span = match (span1, span2) {
-                (Some(span1), Some(span2)) => {
-                    Some(if span1.lo().0 > span2.lo().0 { span1 } else { span2 })
-                }
-                (span1, span2) => span1.or(span2),
-            };
-
-            tcx.dcx().emit_fatal(SymbolAlreadyDefined { span, symbol: sym1.to_string() });
+            emit_symbol_already_defined_err(tcx, mono_item1, mono_item2, *sym1);
         }
+    }
+}
+
+#[inline(never)] // give this a place in the profiler
+fn assert_symbols_are_distinct_without_loading<'a, 'tcx, I>(tcx: TyCtxt<'tcx>, mono_items: I)
+where
+    I: Iterator<Item = &'a MonoItem<'tcx>>,
+    'tcx: 'a,
+{
+    let _prof_timer = tcx.prof.generic_activity("check_symbol_hashes_are_distinct");
+
+    let mut symbols: Vec<_> =
+        mono_items.map(|mono_item| (mono_item, mono_item.symbol_name_hash(tcx))).collect();
+
+    symbols.sort_unstable_by_key(|(_, hash)| *hash);
+
+    for &[(mono1, sym1), (mono2, sym2)] in symbols.array_windows() {
+        if sym1 == sym2 {
+            let sym1 = mono1.symbol_name(tcx);
+            if sym1 == mono2.symbol_name(tcx) {
+                emit_symbol_already_defined_err(tcx, mono1, mono2, sym1);
+            }
+        }
+    }
+}
+
+#[inline(never)] // give this a place in the profiler
+fn assert_symbols_are_distinct<'a, 'tcx, I>(tcx: TyCtxt<'tcx>, mono_items: I)
+where
+    I: Iterator<Item = &'a MonoItem<'tcx>> + Clone,
+    'tcx: 'a,
+{
+    if let Some(data) = tcx.dep_graph.data()
+        // we need to get all of the full `TyCtxt::symbol_name`-s for the first run, so this would just run
+        // extra hashing, won't allow us to skip creating the symbol name values
+        && data.session_count() != 0
+    {
+        assert_symbols_are_distinct_without_loading(tcx, mono_items.clone());
+    } else {
+        // non-incremental: keep the existing name-based check
+        assert_symbols_are_distinct_full(tcx, mono_items);
     }
 }
 
