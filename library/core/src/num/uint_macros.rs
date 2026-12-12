@@ -1648,7 +1648,7 @@ macro_rules! uint_impl {
         ///
         /// # Panics
         ///
-        /// This function will panic  if `rhs == 0`.
+        /// This function will panic if `rhs` is zero.
         ///
         /// # Examples
         ///
@@ -1665,7 +1665,6 @@ macro_rules! uint_impl {
         #[must_use = "this returns the result of the operation, \
                       without modifying the original"]
         #[inline]
-        #[rustc_inherit_overflow_checks]
         pub const fn div_exact(self, rhs: Self) -> Option<Self> {
             if self % rhs != 0 {
                 None
