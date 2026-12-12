@@ -3,7 +3,6 @@
 //! so that the debugger prints them when printing the current source location,
 //! and we can match on them for testing purposes.
 
-//@ ignore-android
 // LLDB 1800+ tests were not tested in CI, broke, and now are disabled
 //@ ignore-lldb
 //@ min-gdb-version: 13.0
