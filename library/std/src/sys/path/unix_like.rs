@@ -1,6 +1,7 @@
-use crate::ffi::OsStr;
+use crate::ffi::{OsStr, OsString};
 #[cfg(target_os = "motor")]
 use crate::os::motor::ffi::OsStrExt;
+use crate::os::unix::ffi::OsStringExt;
 use crate::path::{Path, PathBuf, Prefix};
 use crate::{env, io};
 
@@ -44,41 +45,46 @@ pub const HAS_PREFIXES: bool = false;
 
 /// Make a POSIX path absolute without changing its semantics.
 pub(crate) fn absolute(path: &Path) -> io::Result<PathBuf> {
-    // This is mostly a wrapper around collecting `Path::components`, with
-    // exceptions made where this conflicts with the POSIX specification.
     // See 4.16 Pathname Resolution, IEEE Std 1003.1-2024
     // https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap04.html#tag_04_16
 
-    // Get the components, skipping the redundant leading "." component if it exists.
-    let mut components = path.strip_prefix(".").unwrap_or(path).components();
-    let path_os = path.as_os_str().as_encoded_bytes();
+    // Retain only one intermediate slash between components (e.g. "/foo///bar" should just be "/foo/bar")
+    // However, this does not remove double leading slashes from the root component (e.g. "//foo" should
+    // still be "//foo"). This is due to the following POSIX specification that states:
+    // "If a pathname begins with two successive <slash> characters, the first component following the
+    // leading <slash> characters may be interpreted in an implementation-defined manner, although more
+    // than two leading <slash> characters shall be treated as a single <slash> character."
+    let mut saw_slash = false;
+    let path_bytes = path.as_u8_slice();
+    let mut check_leading_slash = path_bytes.starts_with(b"//") && !path_bytes.starts_with(b"///");
+    let mut path_vec = path.to_path_buf().into_os_string().into_vec();
 
-    let mut normalized = if path.is_absolute() {
-        // "If a pathname begins with two successive <slash> characters, the
-        // first component following the leading <slash> characters may be
-        // interpreted in an implementation-defined manner, although more than
-        // two leading <slash> characters shall be treated as a single <slash>
-        // character."
-        if path_os.starts_with(b"//") && !path_os.starts_with(b"///") {
-            components.next();
-            PathBuf::from("//")
+    path_vec.retain(|&b| {
+        if is_sep_byte(b) {
+            if saw_slash {
+                false
+            } else {
+                if check_leading_slash {
+                    check_leading_slash = false;
+                } else {
+                    saw_slash = true;
+                }
+                true
+            }
         } else {
-            PathBuf::new()
+            saw_slash = false;
+            true
         }
-    } else {
-        env::current_dir()?
-    };
-    normalized.extend(components);
+    });
 
-    // "Interfaces using pathname resolution may specify additional constraints
-    // when a pathname that does not name an existing directory contains at
-    // least one non- <slash> character and contains one or more trailing
-    // <slash> characters".
-    // A trailing <slash> is also meaningful if "a symbolic link is
-    // encountered during pathname resolution".
-    if path_os.ends_with(b"/") {
-        normalized.push("");
-    }
+    let normalized_path = PathBuf::from(OsString::from_vec(path_vec));
+    let normalized = if normalized_path.is_absolute() {
+        normalized_path
+    } else {
+        let mut cwd = env::current_dir()?;
+        cwd.push(normalized_path);
+        cwd
+    };
 
     Ok(normalized)
 }
