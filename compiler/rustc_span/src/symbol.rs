@@ -3,13 +3,15 @@
 //! type, and vice versa.
 
 use std::hash::{BuildHasher, Hash, Hasher};
+use std::ops::DerefMut;
+use std::sync::RwLock;
 use std::{fmt, str};
 
 use rustc_arena::DroplessArena;
 use rustc_data_structures::fx::FxBuildHasher;
 use rustc_data_structures::hash_table::{Entry, HashTable};
 use rustc_data_structures::stable_hash::{StableCompare, StableHash, StableHashCtxt, StableHasher};
-use rustc_data_structures::sync::Lock;
+use rustc_data_structures::sync::DynSync;
 use rustc_macros::{Decodable, Encodable, StableHash, symbols};
 use rustc_serialize::ContextOrd;
 
@@ -2910,7 +2912,8 @@ impl StableHash for ByteSymbol {
 // string with identical contents (e.g. "foo" and b"foo") are both interned,
 // only one copy will be stored and the resulting `Symbol` and `ByteSymbol`
 // will have the same index.
-pub(crate) struct Interner(Lock<InternerInner>);
+pub(crate) struct Interner(RwLock<InternerInner>);
+unsafe impl DynSync for Interner {}
 
 // The `&'static [u8]`s in this type actually point into the arena.
 //
@@ -2963,7 +2966,7 @@ impl Interner {
             )
         }
 
-        Interner(Lock::new(InternerInner { arena: Default::default(), indices, byte_strs }))
+        Interner(RwLock::new(InternerInner { arena: Default::default(), indices, byte_strs }))
     }
 
     fn intern_str(&self, str: &str) -> Symbol {
@@ -2979,7 +2982,13 @@ impl Interner {
         let hasher = FxBuildHasher::default();
         let hash_of_byte_str = hasher.hash_one(byte_str);
 
-        self.0.with_lock(|inner| {
+        if let Some(value) =
+            self.0.read().unwrap().indices.find(hash_of_byte_str, |&(s, _)| s == byte_str)
+        {
+            value.1
+        } else {
+            let mut inner = self.0.write().unwrap();
+            let inner = inner.deref_mut();
             match inner.indices.entry(
                 hash_of_byte_str,
                 |&(s, _)| s == byte_str,
@@ -2998,12 +3007,13 @@ impl Interner {
                     idx
                 }
             }
-        })
+        }
     }
 
     /// Get the symbol as a string.
     ///
     /// [`Symbol::as_str()`] should be used in preference to this function.
+    #[inline]
     fn get_str(&self, symbol: Symbol) -> &str {
         let byte_str = self.get_inner(symbol.0.as_usize());
         // SAFETY: known to be a UTF8 string because it's a `Symbol`.
@@ -3013,12 +3023,14 @@ impl Interner {
     /// Get the symbol as a string.
     ///
     /// [`ByteSymbol::as_byte_str()`] should be used in preference to this function.
+    #[inline]
     fn get_byte_str(&self, symbol: ByteSymbol) -> &[u8] {
         self.get_inner(symbol.0.as_usize())
     }
 
+    #[inline]
     fn get_inner(&self, index: usize) -> &[u8] {
-        self.0.with_lock(|inner| inner.byte_strs[index])
+        self.0.read().unwrap().byte_strs[index]
     }
 }
 
