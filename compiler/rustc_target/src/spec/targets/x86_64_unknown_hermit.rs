@@ -1,5 +1,7 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base,
+    Arch, CTypes, StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base,
 };
 
 pub(crate) fn target() -> Target {
@@ -18,6 +20,7 @@ pub(crate) fn target() -> Target {
             "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128".into(),
         options: TargetOptions {
             cpu: "x86-64".into(),
+            c_types: CTypes::lp64(Signedness::Signed),
             features: "+rdrand,+rdseed".into(),
             plt_by_default: false,
             max_atomic_width: Some(64),

@@ -1,6 +1,8 @@
 //QTEE target for aarch64
 
-use crate::spec::{StaticCow, StdSupport, Target, TargetOptions, base, targets};
+use rustc_abi::Signedness;
+
+use crate::spec::{CTypes, StaticCow, StdSupport, Target, TargetOptions, base, targets};
 
 const LINKER_SCRIPT: &str = include_str!("./aarch64_unknown_qtee_linker_script.ld");
 
@@ -15,7 +17,11 @@ pub(crate) fn target() -> Target {
             std: None,
             standard_library_support: StdSupport::empty(),
         },
-        options: TargetOptions { link_script: Some(LINKER_SCRIPT.into()), ..base::qtee::opts() },
+        options: TargetOptions {
+            c_types: CTypes::lp64(Signedness::Unsigned),
+            link_script: Some(LINKER_SCRIPT.into()),
+            ..base::qtee::opts()
+        },
         ..targets::aarch64_unknown_none::target()
     }
 }

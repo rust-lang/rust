@@ -13,24 +13,110 @@ macro_rules! type_alias {
     }
 }
 
-type_alias! { "c_char.md", c_char = c_char_definition::c_char }
+type_alias! { "c_char.md", c_char = definitions::c_char }
 
-type_alias! { "c_schar.md", c_schar = i8 }
-type_alias! { "c_uchar.md", c_uchar = u8 }
-type_alias! { "c_short.md", c_short = i16 }
-type_alias! { "c_ushort.md", c_ushort = u16 }
+type_alias! { "c_schar.md", c_schar = definitions::c_schar }
+type_alias! { "c_uchar.md", c_uchar = definitions::c_uchar }
+type_alias! { "c_short.md", c_short = definitions::c_short }
+type_alias! { "c_ushort.md", c_ushort = definitions::c_ushort }
 
 type_alias! { "c_int.md", c_int = definitions::c_int }
 type_alias! { "c_uint.md", c_uint = definitions::c_uint }
 
-type_alias! { "c_long.md", c_long = c_long_definition::c_long }
-type_alias! { "c_ulong.md", c_ulong = c_long_definition::c_ulong }
+type_alias! { "c_long.md", c_long = definitions::c_long }
+type_alias! { "c_ulong.md", c_ulong = definitions::c_ulong }
 
-type_alias! { "c_longlong.md", c_longlong = i64 }
-type_alias! { "c_ulonglong.md", c_ulonglong = u64 }
+type_alias! { "c_longlong.md", c_longlong = definitions::c_longlong }
+type_alias! { "c_ulonglong.md", c_ulonglong = definitions::c_ulonglong }
 
-type_alias! { "c_float.md", c_float = f32 }
-type_alias! { "c_double.md", c_double = c_double_definition::c_double }
+type_alias! { "c_float.md", c_float = definitions::c_float }
+type_alias! { "c_double.md", c_double = definitions::c_double }
+
+mod definitions {
+    pub(super) type c_char = crate::cfg_select! {
+        target_c_char = "i8" => i8,
+        target_c_char = "u8" => u8,
+    };
+
+    pub(super) type c_schar = crate::cfg_select! {
+        any(target_c_char = "i8", target_c_char = "u8") => i8,
+    };
+
+    pub(super) type c_uchar = crate::cfg_select! {
+        any(target_c_char = "i8", target_c_char = "u8") => u8,
+    };
+
+    pub(super) type c_short = crate::cfg_select! {
+        target_c_short = "i16" => i16,
+    };
+
+    pub(super) type c_ushort = crate::cfg_select! {
+        target_c_short = "i16" => u16,
+    };
+
+    pub(super) type c_int = crate::cfg_select! {
+        target_c_int = "i16" => i16,
+        target_c_int = "i32" => i32,
+    };
+
+    pub(super) type c_uint = crate::cfg_select! {
+        target_c_int = "i16" => u16,
+        target_c_int = "i32" => u32,
+    };
+
+    pub(super) type c_long = crate::cfg_select! {
+        target_c_long = "i32" => i32,
+        target_c_long = "i64" => i64,
+    };
+
+    pub(super) type c_ulong = crate::cfg_select! {
+        target_c_long = "i32" => u32,
+        target_c_long = "i64" => u64,
+    };
+
+    pub(super) type c_longlong = crate::cfg_select! {
+        target_c_longlong = "i64" => i64,
+    };
+
+    pub(super) type c_ulonglong = crate::cfg_select! {
+        target_c_longlong = "i64" => u64,
+    };
+
+    pub(super) type c_float = crate::cfg_select! {
+        target_c_float = "f32" => f32,
+    };
+
+    pub(super) type c_double = crate::cfg_select! {
+        target_c_double = "f32" => f32,
+        target_c_double = "f64" => f64,
+    };
+}
+
+macro_rules! assert_eq_ty {
+    ($a:ty, $b:ty) => {
+        const _: fn(_: $a) -> $b = |x| x;
+    };
+}
+
+assert_eq_ty!(c_char, c_char_definition::c_char);
+assert_eq_ty!(c_schar, i8);
+assert_eq_ty!(c_uchar, u8);
+
+assert_eq_ty!(c_short, i16);
+assert_eq_ty!(c_ushort, u16);
+
+assert_eq_ty!(c_long, c_long_definition::c_long);
+assert_eq_ty!(c_ulong, c_long_definition::c_ulong);
+
+assert_eq_ty!(c_longlong, i64);
+assert_eq_ty!(c_ulonglong, u64);
+
+assert_eq_ty!(c_float, f32);
+assert_eq_ty!(c_double, c_double_definition::c_double);
+
+assert_eq_ty!(c_size_t, usize);
+assert_eq_ty!(c_ptrdiff_t, isize);
+assert_eq_ty!(c_ssize_t, isize);
 
 mod c_char_definition {
     crate::cfg_select! {
@@ -94,6 +180,8 @@ mod c_char_definition {
         //   are promoted to int as if from type signed char by default, unless the /J compilation
         //   option is used."
         //   https://learn.microsoft.com/en-us/cpp/cpp/fundamental-types-cpp?view=msvc-170#character-types
+        // UEFI:
+        //   Matches the corresponding Windows target.
         // Vita:
         //   Chars are signed by default on the Vita, and VITASDK follows that convention.
         //   https://github.com/vitasdk/buildscripts/blob/09c533b771591ecde88864b6acad28ffb688dbd4/patches/gcc/0001-gcc-10.patch#L33-L34
@@ -105,6 +193,7 @@ mod c_char_definition {
         //   https://github.com/rust-lang/rust/pull/132975#issuecomment-2484645240
         all(
             not(windows),
+            not(target_os = "uefi"),
             not(target_vendor = "apple"),
             not(target_os = "vita"),
             any(
@@ -133,7 +222,7 @@ mod c_char_definition {
 mod c_long_definition {
     crate::cfg_select! {
         any(
-            all(target_pointer_width = "64", not(windows)),
+            all(target_pointer_width = "64", not(windows), not(target_os = "uefi")),
             // wasm32 Linux ABI uses 64-bit long
             all(target_arch = "wasm32", target_os = "linux")
         ) => {
@@ -168,18 +257,6 @@ pub type c_ptrdiff_t = isize;
 /// platforms where this is not the case.
 #[unstable(feature = "c_size_t", issue = "88345")]
 pub type c_ssize_t = isize;
-
-mod definitions {
-    pub(super) type c_int = crate::cfg_select! {
-        target_c_int = "i16" => i16,
-        target_c_int = "i32" => i32,
-    };
-
-    pub(super) type c_uint = crate::cfg_select! {
-        target_c_int = "i16" => u16,
-        target_c_int = "i32" => u32,
-    };
-}
 
 mod c_double_definition {
     crate::cfg_select! {

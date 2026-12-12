@@ -1,3 +1,5 @@
+use rustc_abi::Signedness;
+
 // Generic AArch64 target for NuttX OS
 //
 // Can be used in conjunction with the `target-feature` and
@@ -5,14 +7,14 @@
 // features.
 //
 // For example, `-C target-cpu=cortex-a53`.
-
 use crate::spec::{
-    Arch, Cc, LinkerFlavor, Lld, Os, PanicStrategy, RelocModel, SanitizerSet, StackProbeType,
-    StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, cvs,
+    Arch, CTypes, Cc, LinkerFlavor, Lld, Os, PanicStrategy, RelocModel, SanitizerSet,
+    StackProbeType, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, cvs,
 };
 
 pub(crate) fn target() -> Target {
     let opts = TargetOptions {
+        c_types: CTypes::lp64(Signedness::Unsigned),
         linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::Yes),
         linker: Some("rust-lld".into()),
         // Enable the Cortex-A53 errata 843419 mitigation by default

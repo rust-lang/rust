@@ -14,6 +14,8 @@ const SKIPPED_TARGETS: &[&str] = &[
     // Clang doesn't support the AArch64 ILP32 ABI on Linux
     "aarch64-unknown-linux-gnu_ilp32",
     "aarch64_be-unknown-linux-gnu_ilp32",
+    // Clang uses unsigned char, GCC and rustc use signed char
+    "thumbv7a-sony-vita-eabihf",
 ];
 
 // These targets are mapped because clang doesn't recognize the left-side variants
@@ -59,16 +61,54 @@ impl Integer {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct CTypes {
-    // c_char: u8,
-    // c_short: u8,
-    c_int: Integer,
-    // c_long: u8,
-    // c_longlong: u8,
+enum Signedness {
+    #[default]
+    Signed,
+    Unsigned,
+}
 
-    // c_float: u8,
-    // c_double: u8,
-    // c_longdouble: u8,
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Float {
+    #[default]
+    F16,
+    F32,
+    F64,
+    F128,
+}
+
+impl Float {
+    fn from_bytes(n: u8) -> Option<Self> {
+        match n {
+            2 => Some(Self::F16),
+            4 => Some(Self::F32),
+            8 => Some(Self::F64),
+            16 => Some(Self::F128),
+            _ => None,
+        }
+    }
+
+    fn from_str(t: &str) -> Option<Self> {
+        match t {
+            "f16" => Some(Self::F16),
+            "f32" => Some(Self::F32),
+            "f64" => Some(Self::F64),
+            "f128" => Some(Self::F128),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct CTypes {
+    c_char: Signedness,
+    c_short: Integer,
+    c_int: Integer,
+    c_long: Integer,
+    c_longlong: Integer,
+
+    c_float: Float,
+    c_double: Float,
+    // c_longdouble: Float,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -149,8 +189,22 @@ fn get_sizes_rustc(target: &str) -> CTypes {
             continue;
         };
 
+        let value = value.trim_matches('"');
+
         match key {
-            "target_c_int" => c_types.c_int = Integer::from_str(value.trim_matches('\"')).unwrap(),
+            "target_c_char" => {
+                c_types.c_char = match value {
+                    "i8" => Signedness::Signed,
+                    "u8" => Signedness::Unsigned,
+                    _ => panic!("invalid value for `target_c_char`: {value}"),
+                }
+            }
+            "target_c_short" => c_types.c_short = Integer::from_str(value).unwrap(),
+            "target_c_int" => c_types.c_int = Integer::from_str(value).unwrap(),
+            "target_c_long" => c_types.c_long = Integer::from_str(value).unwrap(),
+            "target_c_longlong" => c_types.c_longlong = Integer::from_str(value).unwrap(),
+            "target_c_float" => c_types.c_float = Float::from_str(value).unwrap(),
+            "target_c_double" => c_types.c_double = Float::from_str(value).unwrap(),
             _ => continue,
         }
     }
@@ -187,18 +241,14 @@ fn get_sizes_clang(rust_target: &str, llvm_target: &str) -> CTypes {
         };
 
         match name {
-            // "__SIZEOF_DOUBLE__" => c_types.double = value,
-            // "__SIZEOF_FLOAT__" => c_types.float = value,
-            // "__SIZEOF_INT128__" => c_types.int128 = value,
+            "__CHAR_UNSIGNED__" => c_types.c_char = Signedness::Unsigned,
+            "__SIZEOF_SHORT__" => c_types.c_short = Integer::from_bytes(value).unwrap(),
             "__SIZEOF_INT__" => c_types.c_int = Integer::from_bytes(value).unwrap(),
+            "__SIZEOF_LONG__" => c_types.c_long = Integer::from_bytes(value).unwrap(),
+            "__SIZEOF_LONG_LONG__" => c_types.c_longlong = Integer::from_bytes(value).unwrap(),
+            "__SIZEOF_FLOAT__" => c_types.c_float = Float::from_bytes(value).unwrap(),
+            "__SIZEOF_DOUBLE__" => c_types.c_double = Float::from_bytes(value).unwrap(),
             // "__SIZEOF_LONG_DOUBLE__" => c_types.long_double = value,
-            // "__SIZEOF_LONG_LONG__" => c_types.long_long = value,
-            // "__SIZEOF_LONG__" => c_types.long = value,
-            // "__SIZEOF_POINTER__" => c_types.pointer = value,
-            // "__SIZEOF_PTRDIFF_T__" => c_types.ptrdiff_t = value,
-            // "__SIZEOF_SHORT__" => c_types.short = value,
-            // "__SIZEOF_SIZE_T__" => c_types.size_t = value,
-            // "__CHAR_UNSIGNED__" => c_types.char_is_signed = false,
             _ => continue,
         }
     }

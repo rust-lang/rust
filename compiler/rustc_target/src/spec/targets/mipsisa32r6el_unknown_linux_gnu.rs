@@ -1,5 +1,7 @@
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    Arch, LlvmAbi, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base, cvs,
+    Arch, CTypes, LlvmAbi, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base, cvs,
 };
 
 pub(crate) fn target() -> Target {
@@ -18,6 +20,7 @@ pub(crate) fn target() -> Target {
 
         options: TargetOptions {
             cpu: "mips32r6".into(),
+            c_types: CTypes::ilp32(Signedness::Signed),
             features: "+mips32r6".into(),
             llvm_abiname: LlvmAbi::O32,
             llvm_args: cvs!["-mno-check-zero-division"],

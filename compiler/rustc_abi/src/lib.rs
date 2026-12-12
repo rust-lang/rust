@@ -1451,6 +1451,21 @@ impl Integer {
     }
 }
 
+impl FromStr for Integer {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        use Integer::*;
+        Ok(match s {
+            "i8" => I8,
+            "i16" => I16,
+            "i32" => I32,
+            "i64" => I64,
+            "i128" => I128,
+            _ => return Err(format!(r#"unknown integer: "{s}""#)),
+        })
+    }
+}
+
 /// Floating-point types.
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[cfg_attr(feature = "nightly", derive(StableHash))]
@@ -1526,6 +1541,21 @@ impl Float {
         }
     }
 
+    #[cfg(feature = "nightly")]
+    pub fn ty_sym(self) -> Symbol {
+        use Float::*;
+
+        match self {
+            F16 => sym::f16,
+            F16B => sym::f16b,
+            F32 => sym::f32,
+            F64 => sym::f64,
+            X87F80 => sym::x87_f80,
+            F128 => sym::f128,
+            PpcF128 => sym::ppcf128,
+        }
+    }
+
     pub fn is_ieee(self) -> bool {
         use Float::*;
 
@@ -1533,6 +1563,23 @@ impl Float {
             F16 | F32 | F64 | F128 => true,
             F16B | X87F80 | PpcF128 => false,
         }
+    }
+}
+
+impl FromStr for Float {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        use Float::*;
+        Ok(match s {
+            "f16" => F16,
+            "f16b" => F16B,
+            "f32" => F32,
+            "f64" => F64,
+            "x87_f80" => X87F80,
+            "f128" => F128,
+            "ppcf128" => PpcF128,
+            _ => return Err(format!(r#"unknown float: "{s}""#)),
+        })
     }
 }
 

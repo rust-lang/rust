@@ -1,4 +1,8 @@
-use crate::spec::{Arch, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base};
+use rustc_abi::Signedness;
+
+use crate::spec::{
+    Arch, CTypes, StdCrate, StdSupport, Target, TargetMetadata, TargetOptions, base,
+};
 
 pub(crate) fn target() -> Target {
     Target {
@@ -15,6 +19,7 @@ pub(crate) fn target() -> Target {
             .into(),
         arch: Arch::Wasm64,
         options: TargetOptions {
+            c_types: CTypes::lp64(Signedness::Signed),
             features: base::wasm::default_wasm64_features(),
             ..base::wasm::emscripten_options()
         },

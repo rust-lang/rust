@@ -1,11 +1,12 @@
-use rustc_abi::Endian;
+use rustc_abi::{Endian, Signedness};
 
-use crate::spec::{Arch, StdCrate, StdSupport, Target, TargetMetadata, base};
+use crate::spec::{Arch, CTypes, StdCrate, StdSupport, Target, TargetMetadata, base};
 
 pub(crate) fn target() -> Target {
     let mut base = base::linux_gnu::opts();
     base.endian = Endian::Big;
     base.cpu = "v9".into();
+    base.c_types = CTypes::lp64(Signedness::Signed);
     base.max_atomic_width = Some(64);
 
     Target {
