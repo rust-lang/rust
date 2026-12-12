@@ -980,6 +980,12 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
     }
 
     fn insert_upvar_arg(&mut self) {
+        // The first argument of a non-closure body may also have a closure type, e.g. a TAIT
+        // whose hidden type is a closure, so we can't rely on its type alone.
+        if !self.tcx.is_closure_like(self.def_id.to_def_id()) {
+            return;
+        }
+
         let Some(closure_arg) = self.local_decls.get(ty::CAPTURE_STRUCT_LOCAL) else { return };
 
         let mut closure_ty = closure_arg.ty;
