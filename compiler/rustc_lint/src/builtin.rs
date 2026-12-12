@@ -1131,6 +1131,25 @@ declare_lint_pass!(
 );
 
 impl UnreachablePub {
+    fn check_use_tree(
+        &self,
+        cx: &LateContext<'_>,
+        tree: &hir::UseTree<'_>,
+        def_id: LocalDefId,
+        vis_span: Span,
+    ) {
+        match tree.kind {
+            hir::UseKind::Single(_) | hir::UseKind::Glob => {
+                self.perform_lint(cx, "item", def_id, vis_span, true);
+            }
+            hir::UseKind::Nested { items } => {
+                for (tree, _hir_id, def_id) in items {
+                    self.check_use_tree(cx, tree, *def_id, vis_span);
+                }
+            }
+        }
+    }
+
     fn perform_lint(
         &self,
         cx: &LateContext<'_>,
@@ -1180,7 +1199,11 @@ impl UnreachablePub {
 
 impl<'tcx> LateLintPass<'tcx> for UnreachablePub {
     fn check_item(&mut self, cx: &LateContext<'_>, item: &hir::Item<'_>) {
-        self.perform_lint(cx, "item", item.owner_id.def_id, item.vis_span, true);
+        if let hir::ItemKind::Use(tree) = &item.kind {
+            self.check_use_tree(cx, tree, item.owner_id.def_id, item.vis_span);
+        } else {
+            self.perform_lint(cx, "item", item.owner_id.def_id, item.vis_span, true);
+        }
     }
 
     fn check_foreign_item(&mut self, cx: &LateContext<'_>, foreign_item: &hir::ForeignItem<'tcx>) {
