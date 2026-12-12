@@ -2877,7 +2877,7 @@ impl<T, A: Allocator> VecDeque<T, A> {
     {
         let (buf, head, cap) = (self.ptr(), self.head.as_index(), self.capacity());
         let front_len = cmp::min(cap - head, self.len());
-        // SAFETY: Initialized elements are splitted into two regions,
+        // SAFETY: Initialized elements are split into two regions,
         // `head..head + front_len` and `0..self.len - front_len`.
         // Specify `SINGLE_REGION` false because `front_len` might not equal `self.len`.
         unsafe { retain_raw::<false, _, _>(buf.add(head), front_len, buf, &mut self.len, f) }

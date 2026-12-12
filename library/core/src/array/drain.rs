@@ -115,7 +115,7 @@ const impl<T: [const] Destruct, F> Drop for Drain<'_, '_, T, F> {
                 },
             )
         } else {
-            // SAFETY: we cant read more than N elements
+            // SAFETY: we can't read more than N elements
             unsafe {
                 from_raw_parts_mut::<[T]>(
                     self.ptr.as_ptr(),
