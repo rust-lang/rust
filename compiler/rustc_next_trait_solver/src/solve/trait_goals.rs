@@ -1476,21 +1476,38 @@ where
             )
             | ty::Placeholder(..) => Some(Err(NoSolution.into())),
 
-            // Coroutines have one special built-in candidate, `Unpin`, which
-            // takes precedence over the structural auto trait candidate being
-            // assembled.
+            // Coroutines have special built-in candidates for `Unpin`, `UnsafeUnpin`, and `Freeze`,
+            // which takes precedence over the structural auto trait candidate being assembled.
             ty::Coroutine(def_id, _)
                 if self
                     .cx()
-                    .is_trait_lang_item(goal.predicate.def_id(), SolverTraitLangItem::Unpin) =>
+                    .is_trait_lang_item(goal.predicate.def_id(), SolverTraitLangItem::Unpin)
+                    || self.cx().is_trait_lang_item(
+                        goal.predicate.def_id(),
+                        SolverTraitLangItem::UnsafeUnpin,
+                    )
+                    || self.cx().is_trait_lang_item(
+                        goal.predicate.def_id(),
+                        SolverTraitLangItem::Freeze,
+                    ) =>
             {
                 match self.cx().coroutine_movability(def_id) {
                     Movability::Static => Some(Err(NoSolution.into())),
-                    Movability::Movable => Some(
-                        self.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
-                            ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
-                        }),
-                    ),
+                    // Movable coroutines are unconditionally `Unpin`, but the other traits still
+                    // behave structurally.
+                    Movability::Movable
+                        if self.cx().is_trait_lang_item(
+                            goal.predicate.def_id(),
+                            SolverTraitLangItem::Unpin,
+                        ) =>
+                    {
+                        Some(self.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(
+                            |ecx| {
+                                ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
+                            },
+                        ))
+                    }
+                    Movability::Movable => None,
                 }
             }
 

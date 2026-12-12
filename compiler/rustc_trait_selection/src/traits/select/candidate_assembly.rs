@@ -817,16 +817,23 @@ impl<'cx, 'tcx> SelectionContext<'cx, 'tcx> {
                     candidates.ambiguous = true;
                 }
                 ty::Coroutine(coroutine_def_id, _) => {
-                    if self.tcx().is_lang_item(def_id, LangItem::Unpin) {
+                    if self.tcx().is_lang_item(def_id, LangItem::Unpin)
+                        || self.tcx().is_lang_item(def_id, LangItem::UnsafeUnpin)
+                        || self.tcx().is_lang_item(def_id, LangItem::Freeze)
+                    {
                         match self.tcx().coroutine_movability(coroutine_def_id) {
-                            hir::Movability::Static => {
-                                // Immovable coroutines are never `Unpin`, so
-                                // suppress the normal auto-impl candidate for it.
+                            // Immovable coroutines are never `Unpin`/`UnsafeUnpin`/`Freeze`, so
+                            // suppress the normal auto-impl candidate for it.
+                            hir::Movability::Static => {}
+                            // Movable coroutines are unconditionally `Unpin`, but the other traits still
+                            // behave structurally.
+                            hir::Movability::Movable
+                                if self.tcx().is_lang_item(def_id, LangItem::Unpin) =>
+                            {
+                                candidates.vec.push(BuiltinCandidate);
                             }
                             hir::Movability::Movable => {
-                                // Movable coroutines are always `Unpin`, so add an
-                                // unconditional builtin candidate with no sub-obligations.
-                                candidates.vec.push(BuiltinCandidate);
+                                candidates.vec.push(AutoImplCandidate);
                             }
                         }
                     } else {

@@ -448,11 +448,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> PerByteTracking<'a, 'tcx, Bx> for U
     }
 
     fn contains(bx: &mut Bx, ty: Ty<'tcx>) -> bool {
-        let tcx = bx.tcx();
-        match ty.kind() {
-            ty::Adt(adt, _) => Some(adt.did()) == tcx.lang_items().unsafe_cell_type(),
-            _ => false,
-        }
+        ty.is_like_unsafe_cell(bx.tcx())
     }
 }
 

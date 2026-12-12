@@ -2,7 +2,6 @@
 
 //@ edition:2018
 //@ revisions: with_feature without_feature
-//@[with_feature] check-pass
 
 #![cfg_attr(with_feature, feature(const_async_blocks))]
 
@@ -14,5 +13,6 @@ const _: i32 = { core::mem::ManuallyDrop::new(async { 0 }); 4 };
 
 static _FUT: &(dyn Future<Output = ()> + Sync) = &async {};
 //[without_feature]~^ ERROR `async` block
+//[with_feature]~^^ ERROR interior mutable
 
 fn main() {}
