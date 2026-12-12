@@ -1,14 +1,16 @@
+// Ensure that we permit leading where clauses on associated types in traits
+// (for backward compatibility) and lint on them.
+
 //@ check-pass
 //@ run-rustfix
 
-#![allow(dead_code)]
 #![feature(associated_type_defaults)]
+#![allow(dead_code)]
 
 trait Trait {
-    // Not fine, suggests moving.
-    type Assoc where u32: Copy = ();
+    type Assoc1 where u32: Copy = ();
     //~^ WARNING where clause not allowed here
-    // Not fine, suggests moving `u32: Copy`
+
     type Assoc2 where u32: Copy = () where i32: Copy;
     //~^ WARNING where clause not allowed here
 }
