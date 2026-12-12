@@ -310,7 +310,7 @@ impl<'tcx> InstanceKind<'tcx> {
         match *self {
             InstanceKind::Item(def_id) => matches!(
                 tcx.def_key(def_id).disambiguated_data.data,
-                DefPathData::Ctor | DefPathData::Closure
+                DefPathData::Ctor
             ),
             InstanceKind::Shim(shim) => shim.requires_inline(),
             InstanceKind::Virtual(..)

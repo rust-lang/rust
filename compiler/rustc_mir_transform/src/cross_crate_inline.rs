@@ -23,10 +23,11 @@ fn cross_crate_inlinable(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
         return false;
     }
 
+    let is_closure = tcx.is_closure_like(def_id.to_def_id());
     // This just reproduces the logic from Instance::requires_inline.
     match tcx.def_kind(def_id) {
-        DefKind::Ctor(..) | DefKind::Closure | DefKind::SyntheticCoroutineBody => return true,
-        DefKind::Fn | DefKind::AssocFn => {}
+        DefKind::Ctor(..) | DefKind::SyntheticCoroutineBody => return true,
+        DefKind::Fn | DefKind::AssocFn | DefKind::Closure => {}
         _ => return false,
     }
 
@@ -66,7 +67,7 @@ fn cross_crate_inlinable(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
 
     let reliable_f16 = tcx.sess.config.contains(&(sym::target_has_reliable_f16, None));
     let reliable_f128 = tcx.sess.config.contains(&(sym::target_has_reliable_f128, None));
-    if !reliable_f16 || !reliable_f128 {
+    if (!reliable_f16 || !reliable_f128) && !is_closure {
         let sig = tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip();
         for ty in
             sig.inputs().skip_binder().iter().chain(std::iter::once(&sig.output().skip_binder()))
@@ -110,6 +111,18 @@ fn cross_crate_inlinable(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
     let mut checker =
         CostChecker { tcx, callee_body: mir, calls: 0, statements: 0, landing_pads: 0, resumes: 0 };
     checker.visit_body(mir);
+
+    // We used to inline all closures, which caused some CGUs to be unreasonably large. By excluding
+    // overly large closures from inlining we shrink a lot of binaries and also save compile times
+    // by having more similar CGU sizes.
+    if is_closure {
+        // 200 (2x the default threshold) empirically gave the best tradeoff at the time of writing.
+        // Using the leaf check below and/or a lower threshold like 100 instead of 200 resulted in
+        // 1-4% larger binary sizes, while only further improving compile times one benchmark. So
+        // maybe we can find a better heuristic in the future?
+        return checker.statements <= 2 * threshold;
+    }
+
     checker.calls == 0
         && checker.resumes == 0
         && checker.landing_pads == 0
