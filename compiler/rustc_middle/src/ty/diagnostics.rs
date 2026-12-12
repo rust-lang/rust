@@ -25,6 +25,10 @@ impl IntoDiagArg for Ty<'_> {
             DiagArgValue::Str(std::borrow::Cow::Owned(ty))
         })
     }
+    fn full_string(self) -> rustc_errors::DiagArgValue {
+        let trait_ref = self.to_string();
+        rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(trait_ref))
+    }
 }
 
 impl IntoDiagArg for Instance<'_> {
@@ -33,6 +37,10 @@ impl IntoDiagArg for Instance<'_> {
             let instance = tcx.short_string_namespace(tcx.lift(self), path, Namespace::ValueNS);
             DiagArgValue::Str(std::borrow::Cow::Owned(instance))
         })
+    }
+    fn full_string(self) -> rustc_errors::DiagArgValue {
+        let trait_ref = self.to_string();
+        rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(trait_ref))
     }
 }
 
