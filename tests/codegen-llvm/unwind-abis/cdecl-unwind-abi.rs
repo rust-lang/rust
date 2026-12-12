@@ -6,6 +6,7 @@
 // disable optimizations above to prevent LLVM from inferring the attribute.
 
 #![crate_type = "lib"]
+#![allow(unsupported_calling_conventions)]
 
 // CHECK: @rust_item_that_cannot_unwind() unnamed_addr #0
 #[no_mangle]

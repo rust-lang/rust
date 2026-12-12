@@ -24,6 +24,7 @@
 #![crate_type = "lib"]
 #![feature(no_core, lang_items, rustc_attrs, cfg_target_object_format)]
 #![no_core]
+#![allow(unsupported_calling_conventions)]
 
 extern crate minicore;
 use minicore::*;
