@@ -1992,6 +1992,21 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
     fn phi_output(&mut self, phi: PhiBuilder<'gcc>) -> RValue<'gcc> {
         self.assign_to_var(phi.var.expect("empty phi builder").0.to_rvalue())
     }
+
+    fn ptrauth_resign(
+        &mut self,
+        _value: Self::Value,
+        _old_key: u32,
+        _old_discriminator: u64,
+        _new_key: u32,
+        _new_discriminator: u64,
+    ) -> Self::Value {
+        bug!("Resigning of pointers not implemented");
+    }
+
+    fn ptrauth_strip(&mut self, _value: Self::Value, _key: u32) -> Self::Value {
+        bug!("Stripping of pointer signatures not implemented");
+    }
 }
 
 impl<'a, 'gcc, 'tcx> Builder<'a, 'gcc, 'tcx> {
