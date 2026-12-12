@@ -989,15 +989,23 @@ pub(crate) fn build_compile_unit_di_node<'ll, 'tcx>(
             tcx.sess.opts.unstable_opts.split_dwarf_kind,
             codegen_unit_name,
         ) {
-        // We get a path relative to the working directory from split_dwarf_path
-        Some(tcx.sess.source_map().path_mapping().to_real_filename(work_dir, f))
+        // Only remap absolute split-DWARF paths; keep relative paths intact so debuggers can
+        // locate `.dwo` files relative to the build root when `--remap-path-prefix` strips a
+        // relative build-directory prefix.
+        if f.is_absolute() {
+            tcx.sess
+                .source_map()
+                .path_mapping()
+                .to_real_filename(work_dir, f)
+                .path(RemapPathScopeComponents::DEBUGINFO)
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            f.to_string_lossy().into_owned()
+        }
     } else {
-        None
+        String::new()
     };
-    let split_name = split_name
-        .as_ref()
-        .map(|f| f.path(RemapPathScopeComponents::DEBUGINFO).to_string_lossy())
-        .unwrap_or_default();
     let work_dir = work_dir.path(RemapPathScopeComponents::DEBUGINFO).to_string_lossy();
     let kind = DebugEmissionKind::from_generic(tcx.sess.opts.debuginfo);
 

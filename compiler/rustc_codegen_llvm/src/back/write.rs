@@ -260,7 +260,15 @@ pub(crate) fn target_machine_factory(
             CString::new(path).unwrap()
         };
 
-        let split_dwarf_file = path_to_cstring_helper(config.split_dwarf_file);
+        // Only remap absolute split-DWARF paths (e.g. from an absolute `--out-dir`) so relative
+        // paths stay resolvable from the build root even when `--remap-path-prefix` strips a
+        // relative build-directory prefix (matching Clang's `-fdebug-prefix-map` /
+        // `-ffile-prefix-map` behavior with `-gsplit-dwarf`).
+        let split_dwarf_file = match config.split_dwarf_file {
+            Some(path) if path.is_absolute() => path_to_cstring_helper(Some(path)),
+            Some(path) => CString::new(path.to_string_lossy().into_owned()).unwrap(),
+            None => CString::default(),
+        };
         let output_obj_file = path_to_cstring_helper(config.output_obj_file);
 
         OwnedTargetMachine::new(
