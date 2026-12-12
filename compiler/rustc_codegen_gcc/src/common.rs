@@ -110,6 +110,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             let global = self.declare_global_with_linkage(&name, typ, GlobalKind::Internal);
 
             global.global_set_initializer_rvalue(init);
+            self.add_used_global(global);
             return Ok((global.get_address(None), Some(SymbolName::new(self.tcx, &name).name)));
         }
 
