@@ -4461,6 +4461,18 @@ pub(crate) struct MisspelledKw {
     pub is_incorrect_case: bool,
 }
 
+#[derive(Debug, rustc_macros::Subdiagnostic)]
+#[suggestion(
+    "write `else if` to add another condition",
+    applicability = "machine-applicable",
+    code = "else if",
+    style = "verbose"
+)]
+pub(crate) struct ElseIfTypo {
+    #[primary_span]
+    pub span: Span,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TokenDescription {
     ReservedIdentifier,
