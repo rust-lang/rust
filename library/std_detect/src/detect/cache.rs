@@ -57,6 +57,10 @@ impl Initializer {
         let v = self.0;
         self.0 = unset_bit(v, bit);
     }
+
+    pub(crate) fn get(&self) -> u128 {
+        self.0
+    }
 }
 
 /// This global variable is a cache of the features supported by the CPU.
@@ -214,4 +218,13 @@ pub(crate) fn test(bit: u32) -> bool {
         (bit - 2 * Cache::CAPACITY, 2)
     };
     CACHE[idx].test(relative_bit).unwrap_or_else(|| detect_and_initialize().test(bit))
+}
+
+#[unstable(feature = "stdarch_internal", issue = "none")]
+pub fn fetch_cache() -> [usize; 3] {
+    [
+        CACHE[0].0.load(Ordering::Relaxed),
+        CACHE[1].0.load(Ordering::Relaxed),
+        CACHE[2].0.load(Ordering::Relaxed),
+    ]
 }
