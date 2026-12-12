@@ -5,7 +5,7 @@ use rustc_attr_ir::target::AstTarget;
 use rustc_attr_ir::*;
 use rustc_errors::msg;
 use rustc_feature::{AttributeStability, Features};
-use rustc_lint_defs::builtin::{ILL_FORMED_ATTRIBUTE_INPUT, UNUSED_ATTRIBUTES};
+use rustc_lint_defs::builtin::ILL_FORMED_ATTRIBUTE_INPUT;
 use rustc_session::Session;
 use rustc_session::diagnostics::feature_err;
 use rustc_span::edition::Edition::Edition2024;
@@ -29,59 +29,8 @@ pub(crate) struct LinkNameParser;
 
 impl SingleAttributeParser for LinkNameParser {
     const PATH: &[Symbol] = &[sym::link_name];
-    const ON_DUPLICATE: OnDuplicate = OnDuplicate::WarnButFutureError;
-    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
-        // tidy-alphabetical-start
-        Allow(Target::ForeignFn),
-        Allow(Target::ForeignStatic),
-        // tidy-alphabetical-end
-
-        // tidy-alphabetical-start
-        Warn(Target::Arm),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocConst(AssocCtxt::Trait)),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocTy(AssocCtxt::Trait)),
-        Warn(Target::Break),
-        Warn(Target::Closure),
-        Warn(Target::Const),
-        Warn(Target::ConstParam),
-        Warn(Target::Crate),
-        Warn(Target::Enum),
-        Warn(Target::ExprField),
-        Warn(Target::Expression),
-        Warn(Target::ExternCrate),
-        Warn(Target::Field),
-        Warn(Target::Fn),
-        Warn(Target::ForLoop),
-        Warn(Target::ForeignMod),
-        Warn(Target::GlobalAsm),
-        Warn(Target::Impl { of_trait: false }),
-        Warn(Target::Impl { of_trait: true }),
-        Warn(Target::LifetimeParam),
-        Warn(Target::Loop),
-        Warn(Target::MacroCall),
-        Warn(Target::MacroDef),
-        Warn(Target::Method(MethodKind::Inherent)),
-        Warn(Target::Method(MethodKind::Trait { body: false })),
-        Warn(Target::Method(MethodKind::Trait { body: true })),
-        Warn(Target::Method(MethodKind::TraitImpl)),
-        Warn(Target::Mod),
-        Warn(Target::PatField),
-        Warn(Target::Statement),
-        Warn(Target::Static),
-        Warn(Target::Struct),
-        Warn(Target::Trait),
-        Warn(Target::TyAlias),
-        Warn(Target::TypeParam),
-        Warn(Target::Union),
-        Warn(Target::Use),
-        Warn(Target::Variant),
-        Warn(Target::While),
-        // tidy-alphabetical-end
-    ]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> =
+        AllowedTargets::AllowList(&[Allow(Target::ForeignFn), Allow(Target::ForeignStatic)]);
     const TEMPLATE: AttributeTemplate = template!(
         NameValueStr: "name",
         "https://doc.rust-lang.org/reference/items/external-blocks.html#the-link_name-attribute"
@@ -122,55 +71,8 @@ impl CombineAttributeParser for LinkParser {
             r#"name = "...", import_name_type = "decorated|noprefix|undecorated""#,
             r#"name = "...", kind = "dylib|static|...", wasm_import_module = "...", import_name_type = "decorated|noprefix|undecorated""#,
         ], "https://doc.rust-lang.org/reference/items/external-blocks.html#the-link-attribute");
-    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
-        // tidy-alphabetical-start
-        Allow(Target::ForeignMod),
-        Warn(Target::Arm),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocConst(AssocCtxt::Trait)),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocTy(AssocCtxt::Trait)),
-        Warn(Target::Break),
-        Warn(Target::Closure),
-        Warn(Target::Const),
-        Warn(Target::ConstParam),
-        Warn(Target::Crate),
-        Warn(Target::Enum),
-        Warn(Target::ExprField),
-        Warn(Target::Expression),
-        Warn(Target::ExternCrate),
-        Warn(Target::Field),
-        Warn(Target::Fn),
-        Warn(Target::ForLoop),
-        Warn(Target::ForeignFn),
-        Warn(Target::ForeignStatic),
-        Warn(Target::GlobalAsm),
-        Warn(Target::Impl { of_trait: false }),
-        Warn(Target::Impl { of_trait: true }),
-        Warn(Target::LifetimeParam),
-        Warn(Target::Loop),
-        Warn(Target::MacroCall),
-        Warn(Target::MacroDef),
-        Warn(Target::Method(MethodKind::Inherent)),
-        Warn(Target::Method(MethodKind::Trait { body: false })),
-        Warn(Target::Method(MethodKind::Trait { body: true })),
-        Warn(Target::Method(MethodKind::TraitImpl)),
-        Warn(Target::Mod),
-        Warn(Target::PatField),
-        Warn(Target::Statement),
-        Warn(Target::Static),
-        Warn(Target::Struct),
-        Warn(Target::Trait),
-        Warn(Target::TyAlias),
-        Warn(Target::TypeParam),
-        Warn(Target::Union),
-        Warn(Target::Use),
-        Warn(Target::Variant),
-        Warn(Target::While),
-        // tidy-alphabetical-end
-    ]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> =
+        AllowedTargets::AllowList(&[Allow(Target::ForeignMod)]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
 
     fn extend(
@@ -372,7 +274,7 @@ impl CombineAttributeParser for LinkParser {
             })
         });
         if matches!(abi, ExternAbi::Rust) {
-            cx.emit_lint(UNUSED_ATTRIBUTES, Link, attr_span);
+            cx.emit_err(Link { span: attr_span });
         }
     }
 }
@@ -611,7 +513,6 @@ fn check_link_section_macho(name: Symbol) -> Result<(), InvalidMachoSectionReaso
 
 impl SingleAttributeParser for LinkSectionParser {
     const PATH: &[Symbol] = &[sym::link_section];
-    const ON_DUPLICATE: OnDuplicate = OnDuplicate::WarnButFutureError;
     const SAFETY: AttributeSafety = AttributeSafety::Unsafe {
         note: "the program's behavior with overridden link sections on items is unpredictable and Rust cannot provide guarantees when you manually override them",
         unsafe_since: Some(Edition2024),
@@ -624,46 +525,6 @@ impl SingleAttributeParser for LinkSectionParser {
         Allow(Target::Method(MethodKind::Trait { body: true })),
         Allow(Target::Method(MethodKind::TraitImpl)),
         Allow(Target::Static),
-        Warn(Target::Arm),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocConst(AssocCtxt::Trait)),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocTy(AssocCtxt::Trait)),
-        Warn(Target::Break),
-        Warn(Target::Closure),
-        Warn(Target::Const),
-        Warn(Target::ConstParam),
-        Warn(Target::Crate),
-        Warn(Target::Enum),
-        Warn(Target::ExprField),
-        Warn(Target::Expression),
-        Warn(Target::ExternCrate),
-        Warn(Target::Field),
-        Warn(Target::ForLoop),
-        Warn(Target::ForeignFn),
-        Warn(Target::ForeignMod),
-        Warn(Target::ForeignStatic),
-        Warn(Target::GlobalAsm),
-        Warn(Target::Impl { of_trait: false }),
-        Warn(Target::Impl { of_trait: true }),
-        Warn(Target::LifetimeParam),
-        Warn(Target::Loop),
-        Warn(Target::MacroCall),
-        Warn(Target::MacroDef),
-        Warn(Target::Method(MethodKind::Trait { body: false })),
-        Warn(Target::Mod),
-        Warn(Target::PatField),
-        Warn(Target::Statement),
-        Warn(Target::Struct),
-        Warn(Target::Trait),
-        Warn(Target::TyAlias),
-        Warn(Target::TypeParam),
-        Warn(Target::Union),
-        Warn(Target::Use),
-        Warn(Target::Variant),
-        Warn(Target::While),
         // tidy-alphabetical-end
     ]);
     const TEMPLATE: AttributeTemplate = template!(
@@ -768,11 +629,8 @@ pub(crate) struct LinkOrdinalParser;
 
 impl SingleAttributeParser for LinkOrdinalParser {
     const PATH: &[Symbol] = &[sym::link_ordinal];
-    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
-        Allow(Target::ForeignFn),
-        Allow(Target::ForeignStatic),
-        Warn(Target::MacroCall),
-    ]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> =
+        AllowedTargets::AllowList(&[Allow(Target::ForeignFn), Allow(Target::ForeignStatic)]);
     const TEMPLATE: AttributeTemplate = template!(
         List: &["ordinal"],
         "https://doc.rust-lang.org/reference/items/external-blocks.html#the-link_ordinal-attribute"

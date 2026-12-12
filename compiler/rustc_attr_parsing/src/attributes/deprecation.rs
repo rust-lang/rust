@@ -1,7 +1,6 @@
 use rustc_ast::LitKind;
 use rustc_attr_ir::{DeprecatedSince, Deprecation, RustcVersion, VERSION_PLACEHOLDER};
 use rustc_feature::AttributeStability;
-use rustc_lint_defs::builtin::UNUSED_ATTRIBUTES;
 
 use super::prelude::*;
 use super::util::parse_version;
@@ -64,26 +63,8 @@ impl SingleAttributeParser for DeprecatedParser {
         Allow(Target::Variant),
         AllowSilent(Target::AssocConst(AssocCtxt::Impl { of_trait: true })), // linted below
         AllowSilent(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),    // linted below
-        Warn(Target::Arm),
-        Warn(Target::Break),
-        Warn(Target::Closure),
-        Warn(Target::ConstParam),
-        Warn(Target::ExprField),
-        Warn(Target::Expression),
-        Warn(Target::ExternCrate),
-        Warn(Target::ForLoop),
-        Warn(Target::ForeignMod),
-        Warn(Target::GlobalAsm),
-        Warn(Target::Impl { of_trait: true }),
-        Warn(Target::LifetimeParam),
-        Warn(Target::Loop),
         Warn(Target::MacroCall), // #158816: ~100 regressions from `raw-cpuid`, `gtk`, `trust-dns-resolver`
-        Warn(Target::Method(MethodKind::TraitImpl)),
-        Warn(Target::PatField),
-        Warn(Target::Statement),
-        Warn(Target::TypeParam),
-        Warn(Target::While),
-        // tidy-alphabetical-end
+                                 // tidy-alphabetical-end
     ]);
     const TEMPLATE: AttributeTemplate = template!(
         Word,
@@ -221,11 +202,7 @@ impl SingleAttributeParser for DeprecatedParser {
                 | Target::AssocTy(AssocCtxt::Impl { of_trait: true })
         ) {
             let attr_span = cx.attr_span;
-            cx.emit_lint(
-                UNUSED_ATTRIBUTES,
-                DeprecatedAnnotationHasNoEffect { span: attr_span },
-                attr_span,
-            );
+            cx.emit_err(DeprecatedAnnotationHasNoEffect { span: attr_span });
         }
 
         Some(AttributeKind::Deprecated {

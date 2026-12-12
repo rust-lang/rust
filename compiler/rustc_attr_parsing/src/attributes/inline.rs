@@ -1,6 +1,5 @@
 use rustc_attr_ir::{Attribute, AttributeKind, InlineAttr, find_attr};
 use rustc_feature::AttributeStability;
-use rustc_lint_defs::builtin::{ILL_FORMED_ATTRIBUTE_INPUT, UNUSED_ATTRIBUTES};
 
 use super::prelude::*;
 use crate::diagnostics::{DuplicateAttribute, InlineForceInlineConflict, InlineIgnoredForExported};
@@ -29,16 +28,9 @@ impl AttributeParser for InlineParser {
                         Allow(Target::Method(MethodKind::Inherent)),
                         Allow(Target::Method(MethodKind::Trait { body: true })),
                         Allow(Target::Method(MethodKind::TraitImpl)),
-                        Warn(Target::Arm),
-                        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-                        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-                        Warn(Target::AssocConst(AssocCtxt::Trait)),
-                        Warn(Target::Field),
-                        Warn(Target::ForeignFn),
                         Warn(Target::MacroCall), // #158816: ~13k regressions from many old versions of `itertools`, `hashbrown`, `cgmath`, `ndarray`, `rkyv` etc
-                        Warn(Target::MacroDef),
                         Warn(Target::Method(MethodKind::Trait { body: false })), // #165441 `subtle`
-                                                                                 // tidy-alphabetical-end
+                                                 // tidy-alphabetical-end
                     ]),
                 );
 
@@ -61,7 +53,8 @@ impl AttributeParser for InlineParser {
                         }
                     }
                     ArgParser::NameValue(_) => {
-                        cx.adcx().warn_ill_formed_attribute_input(ILL_FORMED_ATTRIBUTE_INPUT);
+                        cx.adcx()
+                            .expected_specific_argument(inline_span, &[sym::always, sym::never]);
                         return;
                     }
                 };
@@ -72,6 +65,7 @@ impl AttributeParser for InlineParser {
                         cx.emit_err(InlineForceInlineConflict { inline_span, force_inline_span });
                     }
                     Some((_, first_inline_span)) => {
+                        // Regressions in almost all versions of `tinyvec`.
                         cx.warn_unused_duplicate(first_inline_span, inline_span, sym::inline, true);
                     }
                 }
@@ -152,7 +146,7 @@ impl AttributeParser for InlineParser {
                 ) && !find_attr!(cx.parsed_attrs, Inline(InlineAttr::Never, _))
                     && exported
                 {
-                    cx.emit_lint(UNUSED_ATTRIBUTES, InlineIgnoredForExported, span);
+                    cx.emit_err(InlineIgnoredForExported { span });
                 }
             },
             self.0?.1,

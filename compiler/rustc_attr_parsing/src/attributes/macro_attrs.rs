@@ -1,20 +1,10 @@
 use rustc_attr_ir::target::AstTarget;
 use rustc_attr_ir::{MacroUseArgs, find_attr};
 use rustc_feature::AttributeStability;
-use rustc_lint_defs::builtin::INVALID_MACRO_EXPORT_ARGUMENTS;
 use rustc_structures::CollapseMacroDebuginfo;
 
 use super::prelude::*;
 use crate::diagnostics::{MacroExportOnDeclMacro, MacroOnlyAttribute};
-
-pub(crate) struct MacroEscapeParser;
-impl NoArgsAttributeParser for MacroEscapeParser {
-    const PATH: &[Symbol] = &[sym::macro_escape];
-    const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
-    const ALLOWED_TARGETS: AllowedTargets<'_> = MACRO_USE_ALLOWED_TARGETS;
-    const STABILITY: AttributeStability = AttributeStability::Stable;
-    const CREATE: fn(Span) -> AttributeKind = |_| AttributeKind::MacroEscape;
-}
 
 /// `#[macro_use]` attributes can either:
 /// - Use all macros from a crate, if provided without arguments
@@ -35,55 +25,8 @@ const MACRO_USE_TEMPLATE: AttributeTemplate = template!(
     Word, List: &["name1, name2, ..."],
     "https://doc.rust-lang.org/reference/macros-by-example.html#the-macro_use-attribute"
 );
-const MACRO_USE_ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
-    // tidy-alphabetical-start
-    Allow(Target::ExternCrate),
-    Allow(Target::Mod),
-    Warn(Target::Arm),
-    Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-    Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-    Warn(Target::AssocConst(AssocCtxt::Trait)),
-    Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
-    Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
-    Warn(Target::AssocTy(AssocCtxt::Trait)),
-    Warn(Target::Break),
-    Warn(Target::Closure),
-    Warn(Target::Const),
-    Warn(Target::ConstParam),
-    Warn(Target::Crate),
-    Warn(Target::Enum),
-    Warn(Target::ExprField),
-    Warn(Target::Expression),
-    Warn(Target::Field),
-    Warn(Target::Fn),
-    Warn(Target::ForLoop),
-    Warn(Target::ForeignFn),
-    Warn(Target::ForeignMod),
-    Warn(Target::ForeignStatic),
-    Warn(Target::GlobalAsm),
-    Warn(Target::Impl { of_trait: false }),
-    Warn(Target::Impl { of_trait: true }),
-    Warn(Target::LifetimeParam),
-    Warn(Target::Loop),
-    Warn(Target::MacroCall),
-    Warn(Target::MacroDef),
-    Warn(Target::Method(MethodKind::Inherent)),
-    Warn(Target::Method(MethodKind::Trait { body: false })),
-    Warn(Target::Method(MethodKind::Trait { body: true })),
-    Warn(Target::Method(MethodKind::TraitImpl)),
-    Warn(Target::PatField),
-    Warn(Target::Statement),
-    Warn(Target::Static),
-    Warn(Target::Struct),
-    Warn(Target::Trait),
-    Warn(Target::TyAlias),
-    Warn(Target::TypeParam),
-    Warn(Target::Union),
-    Warn(Target::Use),
-    Warn(Target::Variant),
-    Warn(Target::While),
-    // tidy-alphabetical-end
-]);
+const MACRO_USE_ALLOWED_TARGETS: AllowedTargets<'_> =
+    AllowedTargets::AllowList(&[Allow(Target::Mod), Allow(Target::ExternCrate)]);
 
 impl AttributeParser for MacroUseParser {
     const ATTRIBUTES: AcceptMapping<Self> = &[(
@@ -101,21 +44,21 @@ impl AttributeParser for MacroUseParser {
                                 "State is UseAll is some so this is not the first attribute",
                             );
                             // Since there is a `#[macro_use]` import already, give a warning
-                            cx.warn_unused_duplicate(first_span, span, sym::macro_use, false);
+                            cx.err_unused_duplicate(first_span, span, sym::macro_use, false);
                         }
                         MacroUseArgs::UseSpecific(_) => {
                             group.state = MacroUseArgs::UseAll;
                             group.first_span = Some(span);
                             // If there is a `#[macro_use]` attribute, warn on all `#[macro_use(...)]` attributes since everything is already imported
                             for specific_use in group.uses_attr_spans.drain(..) {
-                                cx.warn_unused_duplicate(span, specific_use, sym::macro_use, false);
+                                cx.err_unused_duplicate(span, specific_use, sym::macro_use, false);
                             }
                         }
                     }
                 }
                 ArgParser::List(list) => {
                     if list.is_empty() {
-                        cx.adcx().warn_empty_attribute(list.span);
+                        cx.adcx().empty_attribute(list.span);
                         return;
                     }
 
@@ -124,7 +67,7 @@ impl AttributeParser for MacroUseParser {
                             let first_span = group.first_span.expect(
                                 "State is UseAll is some so this is not the first attribute",
                             );
-                            cx.warn_unused_duplicate(first_span, span, sym::macro_use, false);
+                            cx.err_unused_duplicate(first_span, span, sym::macro_use, false);
                         }
                         MacroUseArgs::UseSpecific(arguments) => {
                             // Store here so if we encounter a `UseAll` later we can still lint this attribute
@@ -189,71 +132,21 @@ pub(crate) struct MacroExportParser;
 
 impl SingleAttributeParser for MacroExportParser {
     const PATH: &[Symbol] = &[sym::macro_export];
-    const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
     const TEMPLATE: AttributeTemplate = template!(Word, List: &["local_inner_macros"]);
-    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
-        // tidy-alphabetical-start
-        Allow(Target::MacroDef),
-        Warn(Target::Arm),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocConst(AssocCtxt::Trait)),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: false })),
-        Warn(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
-        Warn(Target::AssocTy(AssocCtxt::Trait)),
-        Warn(Target::Break),
-        Warn(Target::Closure),
-        Warn(Target::Const),
-        Warn(Target::ConstParam),
-        Warn(Target::Enum),
-        Warn(Target::ExprField),
-        Warn(Target::Expression),
-        Warn(Target::ExternCrate),
-        Warn(Target::Field),
-        Warn(Target::Fn),
-        Warn(Target::ForLoop),
-        Warn(Target::ForeignFn),
-        Warn(Target::ForeignMod),
-        Warn(Target::ForeignStatic),
-        Warn(Target::GlobalAsm),
-        Warn(Target::Impl { of_trait: false }),
-        Warn(Target::Impl { of_trait: true }),
-        Warn(Target::LifetimeParam),
-        Warn(Target::Loop),
-        Warn(Target::MacroCall),
-        Warn(Target::Method(MethodKind::Inherent)),
-        Warn(Target::Method(MethodKind::Trait { body: false })),
-        Warn(Target::Method(MethodKind::Trait { body: true })),
-        Warn(Target::Method(MethodKind::TraitImpl)),
-        Warn(Target::Mod),
-        Warn(Target::PatField),
-        Warn(Target::Statement),
-        Warn(Target::Static),
-        Warn(Target::Struct),
-        Warn(Target::Trait),
-        Warn(Target::TyAlias),
-        Warn(Target::TypeParam),
-        Warn(Target::Union),
-        Warn(Target::Use),
-        Warn(Target::Variant),
-        Warn(Target::While),
-        // tidy-alphabetical-end
-    ]);
+    const ALLOWED_TARGETS: AllowedTargets<'_> =
+        AllowedTargets::AllowList(&[Allow(Target::MacroDef)]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
 
     fn convert(cx: &mut AcceptContext<'_, '_>, args: &ArgParser) -> Option<AttributeKind> {
         let local_inner_macros = match args {
             ArgParser::NoArgs => false,
             ArgParser::List(list) => {
-                let Some(l) = list.as_single() else {
-                    cx.adcx().warn_ill_formed_attribute_input(INVALID_MACRO_EXPORT_ARGUMENTS);
-                    return None;
-                };
+                let l = cx.expect_single_element_list(args, list.span)?;
                 if l.meta_item_no_args().is_some_and(|m| m.path().word_is(sym::local_inner_macros))
                 {
                     true
                 } else {
-                    cx.adcx().warn_ill_formed_attribute_input(INVALID_MACRO_EXPORT_ARGUMENTS);
+                    cx.adcx().expected_specific_argument(l.span(), &[sym::local_inner_macros]);
                     return None;
                 }
             }
