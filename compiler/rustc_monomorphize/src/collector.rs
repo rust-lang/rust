@@ -1304,11 +1304,8 @@ fn collect_alloc<'tcx>(tcx: TyCtxt<'tcx>, alloc_id: AllocId, output: &mut MonoIt
         }
         GlobalAlloc::Memory(alloc) => {
             trace!("collecting {:?} with {:#?}", alloc_id, alloc);
-            let ptrs = alloc.inner().provenance().ptrs();
-            if !ptrs.is_empty() {
-                for &prov in ptrs.values() {
-                    collect_alloc(tcx, prov.alloc_id(), output);
-                }
+            for &prov in alloc.inner().provenance().ptrs().values() {
+                collect_alloc(tcx, prov.alloc_id(), output);
             }
         }
         GlobalAlloc::Function { instance, .. } => {
@@ -1318,13 +1315,16 @@ fn collect_alloc<'tcx>(tcx: TyCtxt<'tcx>, alloc_id: AllocId, output: &mut MonoIt
             }
         }
         GlobalAlloc::VTable(ty, dyn_ty) => {
-            let alloc_id = tcx.vtable_allocation((
+            let alloc = tcx.materialize_vtable_allocation((
                 ty,
                 dyn_ty
                     .principal()
                     .map(|principal| tcx.instantiate_bound_regions_with_erased(principal)),
             ));
-            collect_alloc(tcx, alloc_id, output)
+            trace!("collecting vtable for {:?} with {:#?}", ty, alloc);
+            for &prov in alloc.inner().provenance().ptrs().values() {
+                collect_alloc(tcx, prov.alloc_id(), output);
+            }
         }
         GlobalAlloc::TypeId { .. } => {}
     }

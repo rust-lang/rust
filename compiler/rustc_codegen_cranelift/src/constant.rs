@@ -261,7 +261,8 @@ pub(crate) fn data_id_for_vtable<'tcx>(
     ty: Ty<'tcx>,
     trait_ref: Option<ExistentialTraitRef<'tcx>>,
 ) -> DataId {
-    let alloc_id = tcx.vtable_allocation((ty, trait_ref));
+    let const_allocation = tcx.materialize_vtable_allocation((ty, trait_ref));
+    let alloc_id = tcx.reserve_and_set_memory_dedup(const_allocation, CTFE_ALLOC_SALT);
     data_id_for_alloc_id(cx, module, alloc_id, Mutability::Not)
 }
 

@@ -239,6 +239,7 @@ impl_erasable_for_types_with_no_type_params! {
     rustc_middle::mir::ConstQualifs,
     rustc_middle::mir::ConstValue,
     rustc_middle::mir::interpret::AllocId,
+    rustc_middle::mir::interpret::ConstAllocation<'_>,
     rustc_middle::mir::interpret::EvalStaticInitializerRawResult<'_>,
     rustc_middle::mir::interpret::EvalToValTreeResult<'_>,
     rustc_middle::mono::MonoItemPartitions<'_>,
