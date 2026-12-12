@@ -2722,15 +2722,20 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let post = if items.len() > 5 {
             let items_len = items.len();
             items.truncate(4);
-            format!("\nand {} others", items_len - 4)
+            Some(format!("and {} others", items_len - 4))
         } else {
-            String::new()
+            None
         };
         match items[..] {
             [] => {}
             [(def_id, ret_ty)] => {
+                let mut span: MultiSpan = self.tcx.item_span(def_id).into();
+                let parent = self.tcx.parent(def_id);
+                if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(parent) {
+                    span.push_span_context(self.tcx.def_span(parent));
+                }
                 err.span_note(
-                    self.tcx.item_span(def_id),
+                    span,
                     format!(
                         "if you're trying to build a new `{rcvr_ty}`, consider using `{}` which \
                          returns `{ret_ty}`",
@@ -2739,23 +2744,28 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 );
             }
             _ => {
-                let span: MultiSpan = items
+                let mut span: MultiSpan = items
                     .iter()
                     .map(|&(def_id, _)| self.tcx.item_span(def_id))
                     .collect::<Vec<Span>>()
                     .into();
+                for (def_id, _) in items {
+                    span.push_span_label(self.tcx.item_span(def_id), self.tcx.def_path_str(def_id));
+                    let parent = self.tcx.parent(def_id);
+                    if let DefKind::Trait | DefKind::Impl { .. } = self.tcx.def_kind(parent) {
+                        span.push_span_context(self.tcx.def_span(parent));
+                    }
+                }
                 err.span_note(
                     span,
                     format!(
                         "if you're trying to build a new `{rcvr_ty}` consider using one of the \
-                         following associated functions:\n{}{post}",
-                        items
-                            .iter()
-                            .map(|&(def_id, _ret_ty)| self.tcx.def_path_str(def_id))
-                            .collect::<Vec<String>>()
-                            .join("\n")
+                         following associated functions",
                     ),
                 );
+                if let Some(post) = post {
+                    err.note(post);
+                }
             }
         }
     }

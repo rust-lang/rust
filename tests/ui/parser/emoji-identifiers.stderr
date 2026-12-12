@@ -77,6 +77,7 @@ LL |     👀::full_of✨()
 note: if you're trying to build a new `👀`, consider using `👀::full_of_✨` which returns `👀`
   --> $DIR/emoji-identifiers.rs:4:8
    |
+LL | impl 👀 {
 LL |     fn full_of_✨() -> 👀 {
    |        ^^^^^^^^^^
 help: there is an associated function `full_of_✨` with a similar name

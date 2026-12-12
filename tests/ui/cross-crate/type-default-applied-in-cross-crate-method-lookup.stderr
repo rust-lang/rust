@@ -7,6 +7,7 @@ LL |     let ug = Graph::<i32, i32>::new_undirected();
 note: if you're trying to build a new `type_default_applied_in_cross_crate_method_lookup::Graph<i32, i32>`, consider using `type_default_applied_in_cross_crate_method_lookup::Graph::<N, E>::new` which returns `type_default_applied_in_cross_crate_method_lookup::Graph<_, _>`
   --> $DIR/auxiliary/type-default-applied-in-cross-crate-method-lookup.rs:15:12
    |
+LL | impl<N, E> Graph<N, E, Directed> {
 LL |     pub fn new() -> Self {
    |            ^^^
    = note: the associated function or constant was found for `type_default_applied_in_cross_crate_method_lookup::Graph<N, E, Undirected>`

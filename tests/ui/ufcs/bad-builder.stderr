@@ -4,13 +4,20 @@ error[E0599]: no associated function or constant named `mew` found for struct `V
 LL |     Vec::<Q>::mew()
    |               ^^^ associated function or constant not found in `Vec<Q>`
    |
-note: if you're trying to build a new `Vec<Q>` consider using one of the following associated functions:
-      Vec::<T>::new
-      Vec::<T>::with_capacity
-      Vec::<T>::try_with_capacity
-      Vec::<T>::from_raw_parts
-      and 7 others
+note: if you're trying to build a new `Vec<Q>` consider using one of the following associated functions
   --> $SRC_DIR/alloc/src/vec/mod.rs:LL:COL
+   |
+   = note: Vec::<T>::new
+  ::: $SRC_DIR/alloc/src/vec/mod.rs:LL:COL
+   |
+   = note: Vec::<T>::with_capacity
+  ::: $SRC_DIR/alloc/src/vec/mod.rs:LL:COL
+   |
+   = note: Vec::<T>::try_with_capacity
+  ::: $SRC_DIR/alloc/src/vec/mod.rs:LL:COL
+   |
+   = note: Vec::<T>::from_raw_parts
+   = note: and 7 others
 help: there is an associated function `new` with a similar name
    |
 LL -     Vec::<Q>::mew()
