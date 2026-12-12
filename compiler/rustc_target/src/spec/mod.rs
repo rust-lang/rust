@@ -2183,13 +2183,13 @@ impl Target {
             // - Check that calling c-variadic functions defined in Rust can be called from C.
             // For most targets `tests/run-make/c-link-to-rust-va-list-fn` can be used here.
             // For no_std targets a manual setup may be needed.
-            Sparc | Avr | M68k | Msp430 => {
+            Avr | M68k | Msp430 => {
                 CVariadicStatus::Unstable { feature: sym::c_variadic_experimental_arch }
             }
 
             AArch64 | AmdGpu | Arm | Arm64EC | CSky | Hexagon | LoongArch32 | LoongArch64
             | Mips | Mips32r6 | Mips64 | Mips64r6 | Nvptx64 | PowerPC | PowerPC64 | RiscV32
-            | RiscV64 | S390x | Sparc64 | Wasm32 | Wasm64 | X86 | X86_64 | Xtensa => {
+            | RiscV64 | S390x | Sparc | Sparc64 | Wasm32 | Wasm64 | X86 | X86_64 | Xtensa => {
                 CVariadicStatus::Stable
             }
         }
