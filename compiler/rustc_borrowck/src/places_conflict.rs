@@ -273,6 +273,9 @@ fn place_components_conflict<'tcx>(
                     // there's a deref later on, e.g., a borrow
                     // of `*x.y` while accessing `x`.
                 }
+
+                // FIXME(scrabsha):
+                (ProjectionElem::View(_), _, _) => {}
             }
         }
     }
@@ -530,6 +533,25 @@ fn place_projection_conflict<'tcx>(
             debug!("place_element_conflict: DISJOINT-OR-EQ-SLICE-SUBSLICES");
             Overlap::EqualOrDisjoint
         }
+        (ProjectionElem::View(fa), ProjectionElem::View(fb)) => {
+            if fa.iter().any(|f| fb.contains(&f)) {
+                debug!("place_element_conflict: DISJOINT-OR-EQ-VIEW-VIEW");
+                Overlap::EqualOrDisjoint
+            } else {
+                debug!("place_element_conflict: DISJOINT-VIEW-VIEW");
+                Overlap::Disjoint
+            }
+        }
+        (ProjectionElem::View(fs), ProjectionElem::Field(f, _))
+        | (ProjectionElem::Field(f, _), ProjectionElem::View(fs)) => {
+            if fs.contains(&f) {
+                debug!("place_element_conflict: DISJOINT-OR-EQ-VIEW-FIELD");
+                Overlap::EqualOrDisjoint
+            } else {
+                debug!("place_element_conflict: DISJOINT-VIEW-FIELD");
+                Overlap::Disjoint
+            }
+        }
         (
             ProjectionElem::Deref
             | ProjectionElem::PhantomDeref
@@ -539,7 +561,8 @@ fn place_projection_conflict<'tcx>(
             | ProjectionElem::OpaqueCast { .. }
             | ProjectionElem::Subslice { .. }
             | ProjectionElem::Downcast(..)
-            | ProjectionElem::Wrap(_),
+            | ProjectionElem::Wrap(_)
+            | ProjectionElem::View(..),
             _,
         ) => bug!(
             "mismatched projections in place_element_conflict: {:?} and {:?}",
