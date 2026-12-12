@@ -913,7 +913,7 @@ impl<'ll> SimpleCx<'ll> {
 }
 
 impl<'ll, CX: Borrow<SCx<'ll>>> GenericCx<'ll, CX> {
-    pub(crate) fn get_metadata_value(&self, metadata: &'ll Metadata) -> Value<'ll> {
+    pub(crate) fn get_metadata_value(&self, metadata: Metadata<'ll>) -> Value<'ll> {
         llvm::LLVMMetadataAsValue(self.llcx(), metadata)
     }
 
@@ -941,7 +941,7 @@ impl<'ll, CX: Borrow<SCx<'ll>>> GenericCx<'ll, CX> {
         unsafe { llvm::LLVMGetMDKindIDInContext(self.llcx(), name.as_ptr(), name.len() as c_uint) }
     }
 
-    pub(crate) fn create_metadata(&self, name: &[u8]) -> &'ll Metadata {
+    pub(crate) fn create_metadata(&self, name: &[u8]) -> Metadata<'ll> {
         unsafe { llvm::LLVMMDStringInContext2(self.llcx(), name.as_ptr(), name.len()) }
     }
 
@@ -1217,12 +1217,12 @@ impl CodegenCx<'_, '_> {
 
 impl<'ll, CX: Borrow<SCx<'ll>>> GenericCx<'ll, CX> {
     /// Wrapper for `LLVMMDNodeInContext2`, i.e. `llvm::MDNode::get`.
-    pub(crate) fn md_node_in_context(&self, md_list: &[&'ll Metadata]) -> &'ll Metadata {
+    pub(crate) fn md_node_in_context(&self, md_list: &[Metadata<'ll>]) -> Metadata<'ll> {
         unsafe { llvm::LLVMMDNodeInContext2(self.llcx(), md_list.as_ptr(), md_list.len()) }
     }
 
     /// A wrapper for [`llvm::LLVMSetMetadata`], but it takes `Metadata` as a parameter instead of `Value`.
-    pub(crate) fn set_metadata(&self, val: Value<'ll>, kind_id: MetadataKindId, md: &'ll Metadata) {
+    pub(crate) fn set_metadata(&self, val: Value<'ll>, kind_id: MetadataKindId, md: Metadata<'ll>) {
         let node = self.get_metadata_value(md);
         llvm::LLVMSetMetadata(val, kind_id, node);
     }
@@ -1235,8 +1235,8 @@ impl<'ll, CX: Borrow<SCx<'ll>>> GenericCx<'ll, CX> {
         &self,
         instruction: Value<'ll>,
         kind_id: MetadataKindId,
-        md_list: &[&'ll Metadata],
-    ) -> &'ll Metadata {
+        md_list: &[Metadata<'ll>],
+    ) -> Metadata<'ll> {
         let md = self.md_node_in_context(md_list);
         self.set_metadata(instruction, kind_id, md);
         md
@@ -1250,7 +1250,7 @@ impl<'ll, CX: Borrow<SCx<'ll>>> GenericCx<'ll, CX> {
         &self,
         module: Module<'ll>,
         kind_name: &CStr,
-        md_list: &[&'ll Metadata],
+        md_list: &[Metadata<'ll>],
     ) {
         let md = self.md_node_in_context(md_list);
         let md_as_val = self.get_metadata_value(md);
@@ -1264,7 +1264,7 @@ impl<'ll, CX: Borrow<SCx<'ll>>> GenericCx<'ll, CX> {
         &self,
         global: Value<'ll>,
         kind_id: MetadataKindId,
-        md_list: &[&'ll Metadata],
+        md_list: &[Metadata<'ll>],
     ) {
         let md = self.md_node_in_context(md_list);
         unsafe { llvm::LLVMGlobalAddMetadata(global, kind_id, md) };
@@ -1277,7 +1277,7 @@ impl<'ll, CX: Borrow<SCx<'ll>>> GenericCx<'ll, CX> {
         &self,
         global: Value<'ll>,
         kind_id: MetadataKindId,
-        md_list: &[&'ll Metadata],
+        md_list: &[Metadata<'ll>],
     ) {
         let md = self.md_node_in_context(md_list);
         unsafe { llvm::LLVMGlobalSetMetadata(global, kind_id, md) };

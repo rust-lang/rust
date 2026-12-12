@@ -130,3 +130,18 @@ unsafe extern "C" {
     /// Pointee type of the raw pointer wrapped by [`Attribute`].
     type AttributeRaw;
 }
+
+/// Corresponds to `LLVMMetadataRef`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(transparent)]
+#[cfg_attr(bootstrap, rustc_pass_by_value)]
+#[cfg_attr(not(bootstrap), lint::pass_by_value)]
+pub(crate) struct Metadata<'ll> {
+    llmeta_raw: ptr::NonNull<MetadataRaw>,
+    _invariant_ll: PhantomInvariantLifetime<'ll>,
+}
+
+unsafe extern "C" {
+    /// Pointee type of the raw pointer wrapped by [`Metadata`].
+    type MetadataRaw;
+}

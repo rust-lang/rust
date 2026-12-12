@@ -454,9 +454,9 @@ impl<'a, 'll, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'll, 'tcx> {
         let cold_weight = llvm::LLVMValueAsMetadata(self.cx.const_u32(1));
         let hot_weight = llvm::LLVMValueAsMetadata(self.cx.const_u32(2000));
         let weight =
-            |is_cold: bool| -> &Metadata { if is_cold { cold_weight } else { hot_weight } };
+            |is_cold: bool| -> Metadata<'ll> { if is_cold { cold_weight } else { hot_weight } };
 
-        let mut md: SmallVec<[&Metadata; 16]> = SmallVec::with_capacity(cases.len() + 2);
+        let mut md: SmallVec<[Metadata<'ll>; 16]> = SmallVec::with_capacity(cases.len() + 2);
         md.push(id);
         md.push(weight(else_is_cold));
 

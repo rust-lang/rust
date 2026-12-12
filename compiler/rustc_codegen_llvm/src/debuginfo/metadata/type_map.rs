@@ -12,8 +12,8 @@ use rustc_span::bug;
 use super::{DefinitionLocation, SmallVec, UNKNOWN_LINE_NUMBER, unknown_file_metadata};
 use crate::common::CodegenCx;
 use crate::debuginfo::utils::{DIB, create_DIArray, debug_context};
-use crate::llvm;
-use crate::llvm::debuginfo::{DIFlags, DIScope, DIType};
+use crate::llvm::debuginfo::DIFlags;
+use crate::llvm::{self, Metadata};
 
 mod private {
     use rustc_macros::StableHash;
@@ -111,13 +111,13 @@ impl<'tcx> UniqueTypeId<'tcx> {
 /// created so far. The debuginfo nodes are identified by `UniqueTypeId`.
 #[derive(Default)]
 pub(crate) struct TypeMap<'ll, 'tcx> {
-    pub(super) unique_id_to_di_node: RefCell<FxHashMap<UniqueTypeId<'tcx>, &'ll DIType>>,
+    pub(super) unique_id_to_di_node: RefCell<FxHashMap<UniqueTypeId<'tcx>, Metadata<'ll>>>,
 }
 
 impl<'ll, 'tcx> TypeMap<'ll, 'tcx> {
     /// Adds a `UniqueTypeId` to metadata mapping to the `TypeMap`. The method will
     /// fail if the mapping already exists.
-    pub(super) fn insert(&self, unique_type_id: UniqueTypeId<'tcx>, metadata: &'ll DIType) {
+    pub(super) fn insert(&self, unique_type_id: UniqueTypeId<'tcx>, metadata: Metadata<'ll>) {
         if self.unique_id_to_di_node.borrow_mut().insert(unique_type_id, metadata).is_some() {
             bug!("type metadata for unique ID '{:?}' is already in the `TypeMap`!", unique_type_id);
         }
@@ -126,18 +126,18 @@ impl<'ll, 'tcx> TypeMap<'ll, 'tcx> {
     pub(super) fn di_node_for_unique_id(
         &self,
         unique_type_id: UniqueTypeId<'tcx>,
-    ) -> Option<&'ll DIType> {
+    ) -> Option<Metadata<'ll>> {
         self.unique_id_to_di_node.borrow().get(&unique_type_id).cloned()
     }
 }
 
 pub(crate) struct DINodeCreationResult<'ll> {
-    pub di_node: &'ll DIType,
+    pub di_node: Metadata<'ll>,
     pub already_stored_in_typemap: bool,
 }
 
 impl<'ll> DINodeCreationResult<'ll> {
-    pub(crate) fn new(di_node: &'ll DIType, already_stored_in_typemap: bool) -> Self {
+    pub(crate) fn new(di_node: Metadata<'ll>, already_stored_in_typemap: bool) -> Self {
         DINodeCreationResult { di_node, already_stored_in_typemap }
     }
 }
@@ -146,11 +146,11 @@ impl<'ll> DINodeCreationResult<'ll> {
 pub(crate) enum Stub<'ll> {
     Struct,
     Union,
-    VTableTy { vtable_holder: &'ll DIType },
+    VTableTy { vtable_holder: Metadata<'ll> },
 }
 
 pub(crate) struct StubInfo<'ll, 'tcx> {
-    metadata: &'ll DIType,
+    metadata: Metadata<'ll>,
     unique_type_id: UniqueTypeId<'tcx>,
 }
 
@@ -158,7 +158,7 @@ impl<'ll, 'tcx> StubInfo<'ll, 'tcx> {
     pub(super) fn new(
         cx: &CodegenCx<'ll, 'tcx>,
         unique_type_id: UniqueTypeId<'tcx>,
-        build: impl FnOnce(&CodegenCx<'ll, 'tcx>, /* unique_type_id_str: */ &str) -> &'ll DIType,
+        build: impl FnOnce(&CodegenCx<'ll, 'tcx>, /* unique_type_id_str: */ &str) -> Metadata<'ll>,
     ) -> StubInfo<'ll, 'tcx> {
         let unique_type_id_str = unique_type_id.generate_unique_id_string(cx.tcx);
         let di_node = build(cx, &unique_type_id_str);
@@ -174,10 +174,10 @@ pub(super) fn stub<'ll, 'tcx>(
     name: &str,
     def_location: Option<DefinitionLocation<'ll>>,
     (size, align): (Size, Align),
-    containing_scope: Option<&'ll DIScope>,
+    containing_scope: Option<Metadata<'ll>>,
     flags: DIFlags,
 ) -> StubInfo<'ll, 'tcx> {
-    let no_elements: &[Option<&llvm::Metadata>] = &[];
+    let no_elements: &[Option<Metadata<'ll>>] = &[];
     let unique_type_id_str = unique_type_id.generate_unique_id_string(cx.tcx);
 
     let (file_metadata, line_number) = if let Some(def_location) = def_location {
@@ -254,8 +254,8 @@ impl<'ll, 'tcx, 'a> Drop for AdtStackPopGuard<'ll, 'tcx, 'a> {
 pub(super) fn build_type_with_children<'ll, 'tcx>(
     cx: &CodegenCx<'ll, 'tcx>,
     stub_info: StubInfo<'ll, 'tcx>,
-    members: impl FnOnce(&CodegenCx<'ll, 'tcx>, &'ll DIType) -> SmallVec<&'ll DIType>,
-    generics: impl FnOnce(&CodegenCx<'ll, 'tcx>) -> SmallVec<Option<&'ll DIType>>,
+    members: impl FnOnce(&CodegenCx<'ll, 'tcx>, Metadata<'ll>) -> SmallVec<Metadata<'ll>>,
+    generics: impl FnOnce(&CodegenCx<'ll, 'tcx>) -> SmallVec<Option<Metadata<'ll>>>,
 ) -> DINodeCreationResult<'ll> {
     assert_eq!(debug_context(cx).type_map.di_node_for_unique_id(stub_info.unique_type_id), None);
 

@@ -6,8 +6,7 @@ use rustc_middle::ty::{self, Instance};
 
 use super::utils::{DIB, debug_context};
 use crate::common::CodegenCx;
-use crate::llvm;
-use crate::llvm::debuginfo::DIScope;
+use crate::llvm::{self, Metadata};
 
 pub(crate) fn mangled_name_of_instance<'a, 'tcx>(
     cx: &CodegenCx<'a, 'tcx>,
@@ -16,7 +15,7 @@ pub(crate) fn mangled_name_of_instance<'a, 'tcx>(
     cx.tcx.symbol_name(instance)
 }
 
-pub(crate) fn item_namespace<'ll>(cx: &CodegenCx<'ll, '_>, def_id: DefId) -> &'ll DIScope {
+pub(crate) fn item_namespace<'ll>(cx: &CodegenCx<'ll, '_>, def_id: DefId) -> Metadata<'ll> {
     if let Some(&scope) = debug_context(cx).namespace_map.borrow().get(&def_id) {
         return scope;
     }
