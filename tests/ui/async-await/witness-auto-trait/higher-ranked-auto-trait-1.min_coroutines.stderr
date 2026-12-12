@@ -1,0 +1,32 @@
+error: higher-ranked subtype error
+  --> $DIR/higher-ranked-auto-trait-1.rs:47:1
+   |
+LL | pub fn get_foo() -> impl Future + Send {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: higher-ranked subtype error
+  --> $DIR/higher-ranked-auto-trait-1.rs:47:1
+   |
+LL | pub fn get_foo() -> impl Future + Send {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: higher-ranked subtype error
+  --> $DIR/higher-ranked-auto-trait-1.rs:47:1
+   |
+LL | pub fn get_foo() -> impl Future + Send {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: higher-ranked subtype error
+  --> $DIR/higher-ranked-auto-trait-1.rs:47:1
+   |
+LL | pub fn get_foo() -> impl Future + Send {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: aborting due to 4 previous errors
+

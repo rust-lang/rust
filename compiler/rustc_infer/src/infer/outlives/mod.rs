@@ -128,7 +128,7 @@ impl<'tcx> InferCtxt<'tcx> {
         &self,
     ) -> Option<Box<rustc_type_ir::region_constraint::RegionConstraint<TyCtxt<'tcx>>>> {
         assert!(!self.in_snapshot(), "cannot take solver region constraints in a snapshot");
-        if !self.tcx.assumptions_on_binders() {
+        if !self.tcx.assumptions_on_binders_any() {
             return None;
         }
         let constraint =
