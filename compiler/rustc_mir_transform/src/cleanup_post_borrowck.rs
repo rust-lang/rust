@@ -15,6 +15,7 @@
 //! [`Coverage`]: rustc_middle::mir::StatementKind::Coverage
 //! [`InstrumentCoverage`]: crate::coverage::InstrumentCoverage
 
+use rustc_middle::mir::visit::*;
 use rustc_middle::mir::*;
 use rustc_middle::ty::TyCtxt;
 use rustc_middle::ty::adjustment::PointerCoercion;
@@ -24,7 +25,7 @@ use crate::PassPolicy;
 pub(super) struct CleanupPostBorrowck;
 
 impl<'tcx> crate::MirPass<'tcx> for CleanupPostBorrowck {
-    fn run_pass(&self, _tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
+    fn run_pass(&self, tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
         // Manually invalidate CFG caches if we actually change a terminator's edges.
         let mut invalidate_cfg = false;
         for basic_block in body.basic_blocks.as_mut_preserves_cfg().iter_mut() {
@@ -76,6 +77,9 @@ impl<'tcx> crate::MirPass<'tcx> for CleanupPostBorrowck {
             body.basic_blocks.invalidate_cfg_cache();
         }
 
+        // delete the indices into the annotations table before deleting the table itself:
+        let mut deleter = TypeAnnotationDeleter { tcx };
+        deleter.visit_body_preserves_cfg(body);
         body.user_type_annotations.raw.clear();
 
         for decl in &mut body.local_decls {
@@ -86,5 +90,30 @@ impl<'tcx> crate::MirPass<'tcx> for CleanupPostBorrowck {
     fn policy(&self, _ctx: &crate::PassCtx<'_>) -> PassPolicy {
         // Removes administrative MIR instructions that later passes must never see.
         PassPolicy::Required
+    }
+}
+
+struct TypeAnnotationDeleter<'tcx> {
+    tcx: TyCtxt<'tcx>,
+}
+
+impl<'tcx> MutVisitor<'tcx> for TypeAnnotationDeleter<'tcx> {
+    #[inline]
+    fn tcx(&self) -> TyCtxt<'tcx> {
+        self.tcx
+    }
+
+    #[inline]
+    fn visit_const_operand(&mut self, constant: &mut ConstOperand<'tcx>, location: Location) {
+        constant.user_ty = None;
+        self.super_const_operand(constant, location);
+    }
+
+    #[inline]
+    fn visit_rvalue(&mut self, rvalue: &mut Rvalue<'tcx>, location: Location) {
+        if let Rvalue::Aggregate(AggregateKind::Adt(_, _, _, user_ty, _), _) = rvalue {
+            *user_ty = None;
+        }
+        self.super_rvalue(rvalue, location);
     }
 }
