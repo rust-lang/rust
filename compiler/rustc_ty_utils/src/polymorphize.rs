@@ -131,7 +131,8 @@ impl<'tcx> Visitor<'tcx> for PolyTaintBodyVisitor<'tcx> {
                 operand,
                 _,
             ) => {
-                if operand.has_param() {
+                let operand_ty = operand.ty(&self.body.local_decls, self.tcx);
+                if operand_ty.has_param() {
                     // taint when a function that is generic or mentions a generic
                     // is coerced to a fnptr
                     self.has_tainting_op = true;
