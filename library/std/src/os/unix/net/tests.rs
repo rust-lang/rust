@@ -870,3 +870,18 @@ fn test_send_vectored_with_ancillary_unix_datagram() {
         unreachable!("must be ScmRights");
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn test_ancillary_overflow() {
+    // Test for <https://github.com/rust-lang/rust/issues/167351>, where internal length casts
+    //to `u32` could cause overflow and out of bounds writes.
+    #[repr(C, align(8))]
+    struct Buf([u8; 64]);
+
+    // Test that we don't try to copy from an empty fds buffer.
+    let mut buf = Buf([0; 64]);
+    let mut ancillary = SocketAncillary::new(&mut buf.0);
+    let fds: Vec<i32> = Vec::new();
+    assert_eq!(ancillary.add_fds(&fds), false);
+}
