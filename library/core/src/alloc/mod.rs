@@ -223,8 +223,49 @@ impl fmt::Display for AllocError {
 /// the old pointer was not invalidated, and de/reallocating calls must accept layouts
 /// in the ranges defined by their documentation.
 ///
+/// ## Unsound interior allocators
+///
+/// Generally, an allocator with a field of type `UnsafeCell<[MaybeUninit<u8>; N]>` which is
+/// returning pointers into this field can not be soundly implemented. The allocator itself might be
+/// moved while currently allocated memory blocks exist. After such a move, however, any use of
+/// remaining pointers into the allocator are language UB even though these blocks have never been
+/// *invalidated* accordingly to this traits requirements.
+///
+/// ```no_run
+/// pub struct SimpleBump<const N: usize> {
+///     memory: UnsafeCell<[MaybeUninit<u8>; N]>,
+///     used: usize,
+/// }
+///
+/// // UNSOUND:
+/// unsafe impl<const N: usize> Allocator for SimpleBump<N> {}
+///
+/// // Possible:
+/// unsafe impl<const N: usize> Allocator for &'_ SimpleBump<N> {}
+/// ```
+///
+/// Conflicts also arise when implementing `Allocator` on mutable references, `&mut SimpleBump<N>`,
+/// and for `Box<SimpleBump<N>>`. The language property of these two types enforces unique ownership
+/// over the pointee, which includes the field `memory`, when its values are moved or used. Any
+/// pointers into currently allocated memory are invalid after such uses despite the allocations
+/// never having been [*invalidated*]. This contradicts the contract of `Allocator`. See
+/// [`UnsafePinned`] for a discussion on opting out of these aliasing rules.
+///
+/// ## Unsound use with pinning
+///
+/// Storing an allocator inside a `Pin` does *not* address aliasing and pinning is, in many cases,
+/// the wrong tool to address the previous unsoundness concerns. The only assurance provided by the
+/// `Pin` type itself is that the memory region of the allocator value is not reused before its
+/// `Drop` implementation is ran. This allows the reasoning that all allocated memory blocks are
+/// [*invalidated*] before the arena's memory is reused. This helps but is not sufficient for all
+/// requirements that an allocator must uphold.
+///
+/// Especially, types such as `Pin<Box<SimpleBump<N>>>` still violate the aliasing requirements
+/// laid out in the previous section.
+///
 /// [*currently allocated*]: #currently-allocated-memory
 /// [*invalidated*]: #invalidating-memory-blocks
+/// [`UnsafePinned`]: core::pin::UnsafePinned
 // NOTE: the above bound on allocating methods not unwinding, alongside the similar
 // bound on `AllocatorClone`, are currently load-bearing in std! see the below issues
 // and make sure they cannot be triggered before relaxing this:
