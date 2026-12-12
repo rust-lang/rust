@@ -661,7 +661,7 @@ impl<'ll> CodegenCx<'ll, '_> {
         }
 
         if attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER) {
-            // `USED` and `USED_LINKER` can't be used together.
+            // `USED_COMPILER` and `USED_LINKER` can't be used together.
             assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER));
 
             // The semantics of #[used] in Rust only require the symbol to make it into the
@@ -680,13 +680,13 @@ impl<'ll> CodegenCx<'ll, '_> {
             // is emitted rather than `llvm.used`. However, that check happens when assigning
             // the `CodegenFnAttrFlags` in the `codegen_fn_attrs` query, so we don't need to
             // take care of it here.
-            self.add_compiler_used_global(g);
+            self.mark_compiler_used_global(g);
         }
         if attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER) {
-            // `USED` and `USED_LINKER` can't be used together.
+            // `USED_COMPILER` and `USED_LINKER` can't be used together.
             assert!(!attrs.flags.contains(CodegenFnAttrFlags::USED_COMPILER));
 
-            self.add_used_global(g);
+            self.mark_linker_used_global(g);
         }
     }
 
@@ -714,14 +714,21 @@ impl<'ll> CodegenCx<'ll, '_> {
         }
     }
 
-    /// Add a global value to a list to be stored in the `llvm.used` variable, an array of ptr.
-    pub(crate) fn add_used_global(&mut self, global: Value<'ll>) {
+    /// Ensure this global value is not elided by the linker even if it appears unused.
+    ///
+    /// This corresponds to `#[used(linker)]`.
+    ///
+    /// The global will be added to the `llvm.used` array.
+    pub(crate) fn mark_linker_used_global(&mut self, global: Value<'ll>) {
         self.used_statics.push(global);
     }
 
-    /// Add a global value to a list to be stored in the `llvm.compiler.used` variable,
-    /// an array of ptr.
-    pub(crate) fn add_compiler_used_global(&self, global: Value<'ll>) {
+    /// Ensure this global value is not elided by the compiler even if it appears unused.
+    ///
+    /// This corresponds to `#[used(compiler)]`.
+    ///
+    /// The global will be added to the `llvm.compiler.used` array.
+    pub(crate) fn mark_compiler_used_global(&self, global: Value<'ll>) {
         self.compiler_used_statics.borrow_mut().push(global);
     }
 
@@ -743,7 +750,7 @@ impl<'ll> CodegenCx<'ll, '_> {
         llvm::set_section(g, c"__TEXT,__cstring,cstring_literals");
         llvm::LLVMSetGlobalConstant(g, llvm::TRUE);
         llvm::LLVMSetUnnamedAddress(g, llvm::UnnamedAddr::Global);
-        self.add_compiler_used_global(g);
+        self.mark_compiler_used_global(g);
 
         g
     }
@@ -796,7 +803,7 @@ impl<'ll> CodegenCx<'ll, '_> {
                 llvm::set_initializer(g, llval);
                 llvm::set_linkage(g, llvm::Linkage::PrivateLinkage);
                 llvm::set_section(g, c"__OBJC,__cls_refs,literal_pointers,no_dead_strip");
-                self.add_compiler_used_global(g);
+                self.mark_compiler_used_global(g);
                 g
             }
             2 => {
@@ -816,7 +823,7 @@ impl<'ll> CodegenCx<'ll, '_> {
                 llvm::set_initializer(g, llval);
                 llvm::set_linkage(g, llvm::Linkage::InternalLinkage);
                 llvm::set_section(g, c"__DATA,__objc_classrefs,regular,no_dead_strip");
-                self.add_compiler_used_global(g);
+                self.mark_compiler_used_global(g);
                 g
             }
             _ => unreachable!(),
@@ -863,7 +870,7 @@ impl<'ll> CodegenCx<'ll, '_> {
         );
         llvm::LLVMSetGlobalConstant(methname_g, llvm::TRUE);
         llvm::LLVMSetUnnamedAddress(methname_g, llvm::UnnamedAddr::Global);
-        self.add_compiler_used_global(methname_g);
+        self.mark_compiler_used_global(methname_g);
 
         // See Clang's `CGObjCMac::EmitSelectorAddr`:
         // https://github.com/llvm/llvm-project/blob/llvmorg-20.1.8/clang/lib/CodeGen/CGObjCMac.cpp#L5243
@@ -894,7 +901,7 @@ impl<'ll> CodegenCx<'ll, '_> {
                 _ => unreachable!(),
             },
         );
-        self.add_compiler_used_global(selref_g);
+        self.mark_compiler_used_global(selref_g);
 
         selrefs.insert(methname, selref_g);
         selref_g
@@ -935,7 +942,7 @@ impl<'ll> CodegenCx<'ll, '_> {
         llvm::set_linkage(g, llvm::Linkage::PrivateLinkage);
         llvm::set_section(g, c"__OBJC,__module_info,regular,no_dead_strip");
 
-        self.add_compiler_used_global(g);
+        self.mark_compiler_used_global(g);
     }
 }
 
