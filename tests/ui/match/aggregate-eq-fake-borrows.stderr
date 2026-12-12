@@ -1,0 +1,15 @@
+error[E0502]: cannot borrow `x[..]` as mutable because it is also borrowed as immutable
+  --> $DIR/aggregate-eq-fake-borrows.rs:12:18
+   |
+LL |     match x {
+   |           - immutable borrow occurs here
+LL |         A if {
+LL |             let [ref mut first, ..] = x;
+   |                  ^^^^^^^^^^^^^ mutable borrow occurs here
+...
+LL |         } => 1,
+   |         - immutable borrow later used here
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0502`.
