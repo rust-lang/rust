@@ -1,5 +1,5 @@
 use rustc_data_structures::fx::FxHashMap;
-use rustc_errors::{Applicability, Diag, DiagCtxtHandle, Diagnostic, Level};
+use rustc_errors::{Applicability, Diag, DiagCtxtHandle, Diagnostic, Level, MultiSpan};
 use rustc_hir as hir;
 use rustc_lint_defs::{declare_lint, declare_lint_pass};
 use rustc_middle::ty;
@@ -176,15 +176,29 @@ impl<'a, 'b, 'tcx> Diagnostic<'a> for WrongDefaultImpl<'b, 'tcx> {
         //     field's default value (FIXME: not done).
         //   - else, we wouldn't touch this field, it would remain in the manual impl
         let mut removed_all_fields = true;
+        let mut def_fields = MultiSpan::new();
+
         for field in fields {
-            if orig_fields.get(&field.ident.name).and_then(|f| f.default).is_some() {
+            if let Some((f, true)) =
+                orig_fields.get(&field.ident.name).map(|f| (f, f.default.is_some()))
+            {
                 diag.span_label(field.expr.span, "this field has a default value");
+                let Some(default) = f.default else {
+                    continue;
+                };
+                def_fields.push_primary_span(default.span);
+                def_fields.push_span_context(f.span);
             } else {
                 removed_all_fields = false;
             }
         }
 
         if removed_all_fields {
+            def_fields.push_span_context(tcx.def_span(type_def_id));
+            diag.span_note(
+                def_fields,
+                "all fields in the struct have a defined default field value",
+            );
             diag.multipart_suggestion(
                 "to avoid divergence in behavior between `Struct { .. }` and \
                  `<Struct as Default>::default()`, derive the `Default`",
@@ -195,9 +209,11 @@ impl<'a, 'b, 'tcx> Diagnostic<'a> for WrongDefaultImpl<'b, 'tcx> {
                 Applicability::MachineApplicable,
             );
         } else {
-            diag.help(
+            def_fields.push_span_context(tcx.def_span(type_def_id));
+            diag.span_help(
+                def_fields,
                 "use the default values in the `impl` with `Struct { mandatory_field, .. }` to \
-                       avoid them diverging over time",
+                 avoid them diverging over time",
             );
         }
         diag
