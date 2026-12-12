@@ -13,9 +13,15 @@ pub(super) fn inferred_outlives_of(
     item_def_id: LocalDefId,
 ) -> &[(ty::Clause<'_>, Span)] {
     match tcx.def_kind(item_def_id) {
-        DefKind::Struct | DefKind::Enum | DefKind::Union => {
+        DefKind::Struct | DefKind::Enum | DefKind::Union | DefKind::OpaqueTy => {
             let crate_map = tcx.inferred_outlives_crate(());
             crate_map.clauses.get(&item_def_id.to_def_id()).copied().unwrap_or(&[])
+        }
+        DefKind::AssocTy
+            if let Some(ty::ImplTraitInTraitData::Trait { opaque_def_id, .. }) =
+                tcx.opt_rpitit_info(item_def_id.to_def_id()) =>
+        {
+            tcx.inferred_outlives_of(opaque_def_id)
         }
         DefKind::TyAlias if tcx.type_alias_is_checked(item_def_id) => {
             let crate_map = tcx.inferred_outlives_crate(());

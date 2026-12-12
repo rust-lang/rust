@@ -154,6 +154,9 @@ fn is_free_region(region: Region<'_>) -> bool {
         // We care about these, so fall through.
         ty::ReEarlyParam(_) => true,
 
+        // These occur when computing implied outlives for RPITs/RPITITs.
+        ty::ReLateParam(..) => true,
+
         // These correspond to `T: 'static` relationships which can be
         // rather surprising.
         //
@@ -175,7 +178,7 @@ fn is_free_region(region: Region<'_>) -> bool {
         ty::ReError(_) => false,
 
         // These regions don't appear in types from type declarations:
-        ty::ReErased | ty::ReVar(..) | ty::RePlaceholder(..) | ty::ReLateParam(..) => {
+        ty::ReErased | ty::ReVar(..) | ty::RePlaceholder(..) => {
             bug!("unexpected region in outlives inference: {:?}", region);
         }
     }
