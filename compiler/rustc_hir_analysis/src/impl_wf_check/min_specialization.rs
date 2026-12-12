@@ -305,14 +305,7 @@ fn check_static_lifetimes<'tcx>(
 
 /// Check whether predicates on the specializing impl (`impl1`) are allowed.
 ///
-/// Each predicate `P` must be one of:
-///
-/// * Global (not reference any parameters).
-/// * A `T: Tr` predicate where `Tr` is an always-applicable trait.
-/// * Present on the base impl `impl2`.
-///     * This check is done using the `trait_predicates_eq` function below.
-/// * A well-formed predicate of a type argument of the trait being implemented,
-///   including the `Self`-type.
+/// See [`invalid_min_spec_clauses`] for the rules.
 #[instrument(level = "debug", skip(tcx))]
 fn check_predicates<'tcx>(
     tcx: TyCtxt<'tcx>,
@@ -322,29 +315,55 @@ fn check_predicates<'tcx>(
     impl2_args: GenericArgs<'tcx>,
     span: Span,
 ) -> Result<(), ErrorGuaranteed> {
-    let impl1_clauses: Vec<(ty::Clause<'_>, _)> = traits::elaborate(
-        tcx,
-        tcx.clauses_of(impl1_def_id)
-            .instantiate(tcx, impl1_args)
-            .into_iter()
-            .map(|(c, s)| (c.skip_norm_wip(), s)),
-    )
-    .collect();
-
-    let mut impl2_clauses: Vec<ty::Clause<'_>> = if impl2_node.is_from_trait() {
-        // Always applicable traits have to be always applicable without any
-        // assumptions.
-        Vec::new()
+    let impl1_clauses = tcx.clauses_of(impl1_def_id).instantiate(tcx, impl1_args);
+    let impl2_clauses = if impl2_node.is_from_trait() {
+        // Always applicable traits have to be always applicable without any assumptions.
+        ty::InstantiatedClauses::empty()
     } else {
-        traits::elaborate(
-            tcx,
-            tcx.clauses_of(impl2_node.def_id())
-                .instantiate(tcx, impl2_args)
-                .into_iter()
-                .map(|(c, _s)| c.skip_norm_wip()),
-        )
-        .collect()
+        tcx.clauses_of(impl2_node.def_id()).instantiate(tcx, impl2_args)
     };
+    // We want to report all errors
+    let mut res = Ok(());
+    for (clause, span) in
+        invalid_min_spec_clauses(tcx, impl1_def_id, impl1_clauses, impl2_clauses, span)
+    {
+        let message = match clause.kind().skip_binder() {
+            ty::ClauseKind::Trait(trait_clause) => {
+                format!("cannot specialize on trait `{}`", tcx.def_path_str(trait_clause.def_id()))
+            }
+            ty::ClauseKind::Projection(ty::ProjectionClause { projection_term, term }) => {
+                format!("cannot specialize on associated type `{projection_term} == {term}`")
+            }
+            _ => format!("cannot specialize on predicate `{clause}`"),
+        };
+        res = res.and(Err(tcx.dcx().span_err(span, message)));
+    }
+    res
+}
+
+/// Returns the predicates on the specializing impl (`impl1`) that minimal specialization rejects.
+///
+/// Each predicate `P` must be one of:
+///
+/// * Global (not reference any parameters).
+/// * A `T: Tr` predicate where `Tr` is an always-applicable trait.
+/// * Present on the base impl `impl2`.
+/// * A well-formed predicate of a type argument of the trait being implemented,
+///   including the `Self`-type.
+#[instrument(level = "debug", skip(tcx))]
+pub(super) fn invalid_min_spec_clauses<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    impl1_def_id: LocalDefId,
+    impl1_clauses: ty::InstantiatedClauses<'tcx>,
+    impl2_clauses: ty::InstantiatedClauses<'tcx>,
+    span: Span,
+) -> impl Iterator<Item = (ty::Clause<'tcx>, Span)> {
+    let impl1_clauses: Vec<(ty::Clause<'_>, _)> =
+        traits::elaborate(tcx, impl1_clauses.into_iter().map(|(c, s)| (c.skip_norm_wip(), s)))
+            .collect();
+
+    let mut impl2_clauses: Vec<ty::Clause<'_>> =
+        traits::elaborate(tcx, impl2_clauses.into_iter().map(|(c, _)| c.skip_norm_wip())).collect();
     debug!(?impl1_clauses, ?impl2_clauses);
 
     // Since impls of always applicable traits don't get to assume anything, we
@@ -391,53 +410,25 @@ fn check_predicates<'tcx>(
     }
     impl2_clauses.extend(traits::elaborate(tcx, always_applicable_traits));
 
-    let mut res = Ok(());
-    for (clause1, span) in impl1_clauses {
-        if !impl2_clauses.iter().any(|&clause2| clause1 == clause2) {
-            res = res.and(check_specialization_on(tcx, clause1, span))
-        }
-    }
-    res
+    impl1_clauses.into_iter().filter(move |&(clause, _)| {
+        !impl2_clauses.contains(&clause) && !can_specialize_on(tcx, clause)
+    })
 }
 
 #[instrument(level = "debug", skip(tcx))]
-fn check_specialization_on<'tcx>(
-    tcx: TyCtxt<'tcx>,
-    clause: ty::Clause<'tcx>,
-    span: Span,
-) -> Result<(), ErrorGuaranteed> {
+fn can_specialize_on<'tcx>(tcx: TyCtxt<'tcx>, clause: ty::Clause<'tcx>) -> bool {
     match clause.kind().skip_binder() {
         // Global predicates are either always true or always false, so we
         // are fine to specialize on.
-        _ if clause.is_global() => Ok(()),
+        _ if clause.is_global() => true,
         // We allow specializing on explicitly marked traits with no associated
         // items.
-        ty::ClauseKind::Trait(ty::TraitClause { trait_ref, polarity: _ }) => {
-            if matches!(
-                trait_specialization_kind(tcx, clause),
-                Some(TraitSpecializationKind::Marker)
-            ) {
-                Ok(())
-            } else {
-                Err(tcx
-                    .dcx()
-                    .struct_span_err(
-                        span,
-                        format!(
-                            "cannot specialize on trait `{}`",
-                            tcx.def_path_str(trait_ref.def_id),
-                        ),
-                    )
-                    .emit_err())
-            }
-        }
-        ty::ClauseKind::Projection(ty::ProjectionClause { projection_term, term }) => Err(tcx
-            .dcx()
-            .struct_span_err(
-                span,
-                format!("cannot specialize on associated type `{projection_term} == {term}`",),
+        ty::ClauseKind::Trait(trait_clause) => {
+            matches!(
+                tcx.trait_def(trait_clause.def_id()).specialization_kind,
+                TraitSpecializationKind::Marker,
             )
-            .emit_err()),
+        }
         ty::ClauseKind::ConstArgHasType(..) => {
             // FIXME(min_specialization), FIXME(const_generics):
             // It probably isn't right to allow _every_ `ConstArgHasType` but I am somewhat unsure
@@ -447,12 +438,9 @@ fn check_specialization_on<'tcx>(
             // While we do not support constructs like `<T, const N: T>` there is probably no risk of
             // soundness bugs, but when we support generic const parameter types this will need to be
             // revisited.
-            Ok(())
+            true
         }
-        _ => Err(tcx
-            .dcx()
-            .struct_span_err(span, format!("cannot specialize on predicate `{clause}`"))
-            .emit_err()),
+        _ => false,
     }
 }
 
