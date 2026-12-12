@@ -17,3 +17,5 @@ impl Struct {
 fn main() {
     Struct::new();
 }
+
+//@ reference: cfg.cfg_attr.behavior

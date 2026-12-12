@@ -38,3 +38,6 @@ fn main() {
     f_lt::<'static>();
     f_ty::<u8>();
 }
+
+//@ reference: cfg.attr.allowed-positions
+//@ reference: cfg.cfg_attr.allowed-positions
