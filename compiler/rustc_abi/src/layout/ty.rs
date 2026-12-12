@@ -7,8 +7,8 @@ use rustc_macros::StableHash;
 
 use crate::layout::{FieldIdx, VariantIdx};
 use crate::{
-    Align, BackendRepr, FieldsShape, Float, HasDataLayout, Integer, LayoutData, Niche, Numeric,
-    PointeeInfo, Primitive, Signedness, Size, Variants,
+    AbiShape, Align, BackendRepr, FieldsShape, Float, HasDataLayout, Integer, LayoutData, Niche,
+    Numeric, PointeeInfo, Primitive, Signedness, Size, Variants,
 };
 
 // Explicitly import `Float` to avoid ambiguity with `Primitive::Float`.
@@ -105,6 +105,8 @@ impl<'a, Ty> AsRef<LayoutData<FieldIdx, VariantIdx>> for TyAndLayout<'a, Ty> {
 /// Trait that needs to be implemented by the higher-level type representation
 /// (e.g. `rustc_middle::ty::Ty`), to provide `rustc_target::abi` functionality.
 pub trait TyAbiInterface<'a, C>: Sized + std::fmt::Debug + std::fmt::Display {
+    fn abi_non_aggregate_shape(this: TyAndLayout<'a, Self>, cx: &C) -> Option<crate::AbiShape>;
+    fn abi_never_ty_shape(this: TyAndLayout<'a, Self>) -> Option<AbiShape>;
     fn ty_and_layout_for_variant(
         this: TyAndLayout<'a, Self>,
         cx: &C,
@@ -534,5 +536,19 @@ impl<'a, Ty> TyAndLayout<'a, Ty> {
                 }
             }
         }
+    }
+
+    pub fn non_aggregate_shape<C>(self, cx: &C) -> Option<AbiShape>
+    where
+        Ty: TyAbiInterface<'a, C>,
+    {
+        Ty::abi_non_aggregate_shape(self, cx)
+    }
+
+    pub fn never_ty_shape<C>(self) -> Option<AbiShape>
+    where
+        Ty: TyAbiInterface<'a, C>,
+    {
+        Ty::abi_never_ty_shape(self)
     }
 }
