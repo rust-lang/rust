@@ -108,31 +108,11 @@ fn win_uds_existing_bind() {
 
 /// Returns true if we are currently running on Windows 10 v1803 (RS4) or greater.
 fn is_windows_10_v1803_or_greater() -> bool {
-    is_windows_version_greater_or_equal(NTDDI_WIN10_RS4)
-}
-
-/// Returns true if we are currently running on the given version of Windows
-/// 10 (or newer).
-fn is_windows_version_greater_or_equal(min_version: u32) -> bool {
-    is_windows_version_or_greater(HIBYTE(OSVER(min_version)), LOBYTE(OSVER(min_version)), 0, 0)
+    is_windows_version_greater_or_equal(WINDOWS_10_1803)
 }
 
 /// Checks if we are running a version of Windows newer than the specified one.
-fn is_windows_version_or_greater(
-    major: u8,
-    minor: u8,
-    service_pack: u8,
-    build_number: u32,
-) -> bool {
-    let mut osvi = OSVERSIONINFOEXW {
-        dwOSVersionInfoSize: mem::size_of::<OSVERSIONINFOEXW>() as _,
-        dwMajorVersion: u32::from(major),
-        dwMinorVersion: u32::from(minor),
-        wServicePackMajor: u16::from(service_pack),
-        dwBuildNumber: build_number,
-        ..OSVERSIONINFOEXW::default()
-    };
-
+fn is_windows_version_greater_or_equal(osvi: &OSVERSIONINFOEXW) -> bool {
     // SAFETY: this function is always safe to call.
     let condmask = unsafe {
         VerSetConditionMask(
@@ -154,27 +134,17 @@ fn is_windows_version_or_greater(
     // dwOSVersionInfoSize bytes, which is the case here.
     (unsafe {
         RtlVerifyVersionInfo(
-            &raw mut osvi,
-            VER_MAJORVERSION | VER_MINORVERSION | VER_SERVICEPACKMAJOR,
+            osvi,
+            VER_MAJORVERSION | VER_MINORVERSION | VER_SERVICEPACKMAJOR | VER_BUILDNUMBER,
             condmask,
         )
     }) == STATUS_SUCCESS
 }
 
-#[expect(non_snake_case)]
-const fn HIBYTE(x: u16) -> u8 {
-    ((x >> 8) & 0xFF) as u8
-}
-
-#[expect(non_snake_case)]
-const fn LOBYTE(x: u16) -> u8 {
-    (x & 0xFF) as u8
-}
-
-#[expect(non_snake_case)]
-const fn OSVER(x: u32) -> u16 {
-    ((x & OSVERSION_MASK) >> 16) as u16
-}
+// The version struct uses build numbers rather than release names so we need to translate.
+// Unfortunately the Windows headers do not contain build numbers but
+// there's a nice table on wikipedia: https://en.wikipedia.org/wiki/Windows_10_version_history
+const WINDOWS_10_1803: &OSVERSIONINFOEXW = &OSVERSIONINFOEXW::new(10, 0, 17134);
 
 // Inlined bindings because outside of `std` here.
 
@@ -188,9 +158,6 @@ const VER_GREATER_EQUAL: VER_FLAGS = 3u32;
 const VER_MAJORVERSION: VER_FLAGS = 2u32;
 const VER_MINORVERSION: VER_FLAGS = 1u32;
 const VER_SERVICEPACKMAJOR: VER_FLAGS = 32u32;
-
-const OSVERSION_MASK: u32 = 4294901760u32;
-const NTDDI_WIN10_RS4: u32 = 167772165u32;
 
 #[expect(non_snake_case)]
 #[repr(C)]
@@ -209,9 +176,16 @@ struct OSVERSIONINFOEXW {
     pub wReserved: u8,
 }
 
-impl Default for OSVERSIONINFOEXW {
-    fn default() -> Self {
-        unsafe { core::mem::zeroed() }
+impl OSVERSIONINFOEXW {
+    const fn new(major: u32, minor: u32, build: u32) -> Self {
+        Self {
+            dwOSVersionInfoSize: mem::size_of::<OSVERSIONINFOEXW>() as _,
+            dwMajorVersion: major,
+            dwMinorVersion: minor,
+            dwBuildNumber: build,
+            // SAFETY: this is a plain old C struct
+            ..unsafe { mem::zeroed() }
+        }
     }
 }
 
