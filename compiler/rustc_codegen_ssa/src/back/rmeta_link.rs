@@ -2,7 +2,6 @@
 //! and potentially other data collected and used when building or linking a rlib.
 //! See <https://github.com/rust-lang/rust/issues/138243>.
 
-use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use object::read::archive::ArchiveFile;
@@ -119,11 +118,7 @@ fn crate_may_have_bundled_libs(libs: &[NativeLib]) -> bool {
 
 // FIXME: this is mostly a copy-paste of `DefaultMetadataLoader::get_rlib_metadata`.
 fn read_from_path(path: &Path, is_like_aix: bool) -> Option<RmetaLink> {
-    let Ok(file) = File::open(path) else {
-        debug!("failed to open rlib for rmeta-link: {}", path.display());
-        return None;
-    };
-    let Ok(mmap) = (unsafe { Mmap::map(file) }) else {
+    let Ok(mmap) = Mmap::map(path) else {
         debug!("failed to mmap rlib for rmeta-link: {}", path.display());
         return None;
     };
