@@ -26,15 +26,17 @@ pub mod wf;
 use std::fmt::Debug;
 use std::ops::ControlFlow;
 
+use rustc_data_structures::fx::FxHashSet;
 use rustc_errors::ErrorGuaranteed;
+use rustc_hir::def_id::LocalDefId;
 pub use rustc_infer::traits::*;
 use rustc_macros::TypeVisitable;
 use rustc_middle::query::Providers;
 use rustc_middle::ty::error::{ExpectedFound, TypeError};
 use rustc_middle::ty::{
-    self, BottomUpFolder, CallerBoundsIterator, Clause, GenericArgs, Ty, TyCtxt, TypeFoldable,
-    TypeFolder, TypeSuperFoldable, TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypingMode,
-    Unnormalized, Upcast,
+    self, BottomUpFolder, CallerBoundsIterator, Clause, ClauseKind, GenericArgs, Ty, TyCtxt,
+    TypeFoldable, TypeFolder, TypeSuperFoldable, TypeSuperVisitable, TypeVisitable,
+    TypeVisitableExt, TypingMode, Unnormalized, Upcast,
 };
 use rustc_span::Span;
 use rustc_span::def_id::DefId;
@@ -70,6 +72,7 @@ pub use self::util::{
     implicit_fast_path, supertrait_def_ids, supertraits, transitive_bounds_that_define_assoc_item,
     upcast_choices, with_replaced_escaping_bound_vars,
 };
+use crate::diagnostics::ClauseInDefineScope;
 use crate::error_reporting::InferCtxtErrorExt;
 use crate::infer::outlives::env::OutlivesEnvironment;
 use crate::infer::{InferCtxt, TyCtxtInferExt};
@@ -339,6 +342,7 @@ fn do_normalize_clauses<'tcx>(
     elaborated_env: ty::ParamEnv<'tcx>,
     elaborated_env_clauses: Vec<ty::Clause<'tcx>>,
     clauses: Vec<ty::Clause<'tcx>>,
+    defining: Option<&'tcx ty::List<LocalDefId>>,
 ) -> Vec<ty::Clause<'tcx>> {
     // sanity check: it's a perf optimization to ask for a `ParamEnv` *and*
     // an equivalent list of clauses here to avoid a decompression. In debug
@@ -378,10 +382,34 @@ fn do_normalize_clauses<'tcx>(
     let clauses = if tcx.next_trait_solver_globally() {
         if !tcx.disable_param_env_normalization_hack() {
             let clauses: Vec<_> = set_projection_term_to_non_rigid(tcx, clauses).collect();
-            // FIXME(type_alias_impl_trait): opaque types in param env might be
-            // in defining scope but we're using non body analysis here.
-            // So the rigidness marker is wrong.
-            ty::set_opaques_to_non_rigid(tcx, clauses).skip_norm_wip()
+            // This env cache is for the owner's body
+            // and the body must be able to define these opaques, so restore them to IsRigid::No.
+            // We only flip those in the defining set,
+            // because other items' opaques are never definable from the owner's perspective and must stay rigid
+            // (the TypeOutlives assertion in regionck relies on this).
+            let clauses = clauses
+                .into_iter()
+                .map(|clause| {
+                    clause.fold_with(&mut BottomUpFolder {
+                        tcx,
+                        ty_op: |ty| match *ty.kind() {
+                            ty::Alias(
+                                _,
+                                alias_ty @ ty::AliasTy { kind: ty::Opaque { def_id }, .. },
+                            ) if def_id.as_local().is_some_and(|d| {
+                                defining.is_some_and(|defs| defs.contains(&d))
+                            }) =>
+                            {
+                                Ty::new_alias(tcx, ty::IsRigid::No, alias_ty)
+                            }
+                            _ => ty,
+                        },
+                        lt_op: |lt| lt,
+                        ct_op: |ct| ct,
+                    })
+                })
+                .collect::<Vec<_>>();
+            clauses
         } else {
             // Param env is used in different typing modes but itself
             // is normalized in `non_body_analysis`.
@@ -452,6 +480,7 @@ pub fn normalize_param_env_or_error<'tcx>(
     tcx: TyCtxt<'tcx>,
     unnormalized_env: Vec<ty::Clause<'tcx>>,
     cause: ObligationCause<'tcx>,
+    mode: TypingMode<'tcx>,
 ) -> ty::ParamEnv<'tcx> {
     // I'm not wild about reporting errors here; I'd prefer to
     // have the errors get reported at a defined place (e.g.,
@@ -547,6 +576,57 @@ pub fn normalize_param_env_or_error<'tcx>(
     if !elaborated_env.has_aliases() {
         return elaborated_env;
     }
+    // Convert the incoming mode into a defining set for do_normalize_clauses.
+    // Only two of the eight TypingMode variants carry a defining set,
+    // and this is also where the new errors are emitted.
+    // Drop the errored clauses at the end; otherwise the OutlivesEnvironment assertion will cause an ICE.
+    let defining = match mode {
+        TypingMode::Typeck { defining_opaque_types_and_generators: defining }
+        | TypingMode::PostTypeckThroughBorrowck { defining_opaque_types: defining } => {
+            Some(defining)
+        }
+        TypingMode::Codegen
+        | TypingMode::Coherence
+        | TypingMode::PostAnalysis
+        | TypingMode::ErasedNotCoherence(_)
+        | TypingMode::Reflection
+        | TypingMode::PostBorrowck { .. } => None,
+    };
+    if let Some(defining) = defining {
+        let mut kept = Vec::with_capacity(clauses.len());
+        for clause in clauses {
+            let bad = 'a: {
+                let subject = match clause.kind().skip_binder() {
+                    ClauseKind::Trait(p) => p.self_ty(),
+                    ClauseKind::TypeOutlives(ty::OutlivesClause(ty, _)) => ty,
+                    _ => break 'a false,
+                };
+
+                let mut seen = FxHashSet::default();
+                let mut ty = subject;
+                loop {
+                    match *ty.kind() {
+                        ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id }, .. }) => {
+                            break 'a def_id.as_local().is_some_and(|d| defining.contains(&d));
+                        }
+                        ty::Alias(_, ty::AliasTy { kind: ty::Free { def_id }, args, .. }) => {
+                            if !seen.insert(def_id) {
+                                break 'a false;
+                            }
+                            ty = tcx.type_of(def_id).instantiate(tcx, args).skip_norm_wip();
+                        }
+                        _ => break 'a false,
+                    }
+                }
+            };
+            if bad {
+                tcx.dcx().emit_err(ClauseInDefineScope { span: cause.span });
+            } else {
+                kept.push(clause);
+            }
+        }
+        clauses = kept;
+    }
 
     // HACK: we are trying to normalize the param-env inside *itself*. The problem is that
     // normalization expects its param-env to be already normalized, which means we have
@@ -576,8 +656,14 @@ pub fn normalize_param_env_or_error<'tcx>(
         "normalize_param_env_or_error: clauses=(non-outlives={:?}, outlives={:?})",
         clauses, outlives_clauses
     );
-    let non_outlives_clauses =
-        do_normalize_clauses(tcx, cause.clone(), elaborated_env, elaborated_env_clauses, clauses);
+    let non_outlives_clauses = do_normalize_clauses(
+        tcx,
+        cause.clone(),
+        elaborated_env,
+        elaborated_env_clauses,
+        clauses,
+        defining,
+    );
 
     debug!("normalize_param_env_or_error: non-outlives clauses={:?}", non_outlives_clauses);
 
@@ -589,8 +675,14 @@ pub fn normalize_param_env_or_error<'tcx>(
     // so we don't have to decompress again.
     let outlives_env_clauses = outlives_env.collect::<Vec<_>>();
     let outlives_env = ty::ParamEnv::new(tcx, outlives_env_clauses.iter().copied());
-    let outlives_clauses =
-        do_normalize_clauses(tcx, cause, outlives_env, outlives_env_clauses, outlives_clauses);
+    let outlives_clauses = do_normalize_clauses(
+        tcx,
+        cause,
+        outlives_env,
+        outlives_env_clauses,
+        outlives_clauses,
+        defining,
+    );
     debug!("normalize_param_env_or_error: outlives clauses={:?}", outlives_clauses);
 
     let mut clauses = non_outlives_clauses;
