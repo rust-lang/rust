@@ -1,0 +1,4 @@
+warning: `-Clinker-plugin-lto=no` is not supported for target amdgcn-amd-amdhsa and will be ignored
+
+warning: 1 warning emitted
+
