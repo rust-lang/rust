@@ -296,7 +296,7 @@ impl<T: ?Sized> !Send for MutexGuard<'_, T> {}
 #[stable(feature = "mutexguard", since = "1.19.0")]
 unsafe impl<T: ?Sized + Sync> Sync for MutexGuard<'_, T> {}
 
-/// An RAII mutex guard returned by the `map` and `filter_map` methods of `MutexGuard`, which can point to a
+/// An RAII mutex guard returned by the [`map`] and [`filter_map`] methods of [`MutexGuard`], which can point to a
 /// subfield of the protected data. When this structure is dropped (falls out
 /// of scope), the lock will be unlocked.
 ///
