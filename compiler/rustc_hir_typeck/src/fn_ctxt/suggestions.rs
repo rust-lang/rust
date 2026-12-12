@@ -37,8 +37,7 @@ use tracing::{debug, instrument};
 use super::FnCtxt;
 use crate::diagnostics::{self, ExprParenthesesNeeded, SuggestBoxingForReturnImplTrait};
 use crate::fn_ctxt::rustc_span::BytePos;
-use crate::method::probe;
-use crate::method::probe::{IsSuggestion, Mode, ProbeScope};
+use crate::method::probe::{self, IsSuggestion, Mode, ProbeInferCtxtExt, ProbeScope};
 
 impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
     pub(crate) fn fn_sig(&self) -> Option<ty::FnSig<'tcx>> {
@@ -1985,6 +1984,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         self_ty,
                         expr.hir_id,
                         ProbeScope::TraitsInScope,
+                        self.param_env,
+                        self.body_def_id,
+                        self.mod_id,
+                        Some(self),
                     ) =>
             {
                 (pick.item, segment)

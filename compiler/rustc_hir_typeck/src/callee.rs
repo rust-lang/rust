@@ -31,7 +31,7 @@ use super::{Expectation, FnCtxt, TupleArgumentsFlag};
 use crate::diagnostics;
 use crate::method::TreatNotYetDefinedOpaques;
 use crate::method::confirm::ConfirmContext;
-use crate::method::probe::{IsSuggestion, Mode};
+use crate::method::probe::{IsSuggestion, Mode, ProbeInferCtxtExt};
 
 /// Side-table info for lowering splatted function arguments.
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
@@ -727,6 +727,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 arg_type,
                 call_expr.hir_id,
                 scope,
+                self.param_env,
+                self.body_def_id,
+                self.mod_id,
+                Some(self),
             );
 
             let Ok(ref pick) = pick else { return do_check() };

@@ -44,7 +44,7 @@ use crate::{CoroutineTypes, Diverges, EnclosingBreakables, TypeckRootCtxt};
 /// See `ItemCtxt`'s docs for more.
 ///
 /// [`InferCtxt`]: infer::InferCtxt
-pub(crate) struct FnCtxt<'a, 'tcx> {
+pub struct FnCtxt<'a, 'tcx> {
     pub(super) body_def_id: LocalDefId,
 
     /// The parameter environment used for proving trait obligations

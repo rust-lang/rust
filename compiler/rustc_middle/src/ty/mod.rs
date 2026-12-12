@@ -2386,13 +2386,13 @@ impl<'tcx> TyCtxt<'tcx> {
         self,
         mut ident: Ident,
         scope: DefId,
-        mod_id: LocalModId,
+        mod_id: impl Into<ModId>,
     ) -> (Ident, ModId) {
         let scope = ident
             .span
             .normalize_to_macros_2_0_and_adjust(self.expn_that_defined(scope))
             .and_then(|actual_expansion| actual_expansion.expn_data().parent_module)
-            .unwrap_or(mod_id.to_mod_id());
+            .unwrap_or(mod_id.into());
         (ident, scope)
     }
 

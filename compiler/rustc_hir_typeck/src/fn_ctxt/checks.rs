@@ -43,7 +43,7 @@ use crate::fn_ctxt::arg_matrix::{ArgMatrix, Compatibility, Error, ExpectedIdx, P
 use crate::gather_locals::Declaration;
 use crate::inline_asm::InlineAsmCtxt;
 use crate::method::probe::ProbeScope::TraitsInScope;
-use crate::method::probe::{IsSuggestion, Mode};
+use crate::method::probe::{IsSuggestion, Mode, ProbeInferCtxtExt};
 use crate::{
     BreakableCtxt, Diverges, Expectation, FnCtxt, GatherLocalsVisitor, LoweredTy, Needs,
     TupleArgumentsFlag, diagnostics, struct_span_code_err,
@@ -3456,7 +3456,7 @@ impl<'a, 'tcx> ArgsCtxt<'a, 'tcx> {
     // Obtain another method on `Self` that have similar name.
     fn similar_assoc(&self, call_name: Ident) -> Option<(ty::AssocItem, ty::FnSig<'tcx>)> {
         if let Some(callee_ty) = self.call_ctxt.callee_ty
-            && let Ok(Some(assoc)) = self.call_ctxt.fn_ctxt.probe_op(
+            && let Ok(Some(assoc)) = self.call_ctxt.fn_ctxt.infcx.probe_op(
                 call_name.span,
                 Mode::MethodCall,
                 Some(call_name),
@@ -3466,6 +3466,10 @@ impl<'a, 'tcx> ArgsCtxt<'a, 'tcx> {
                 self.call_ctxt.callee_expr.unwrap().hir_id,
                 TraitsInScope,
                 |mut ctxt| ctxt.probe_for_similar_candidate(&[]),
+                self.param_env,
+                self.body_def_id,
+                self.mod_id,
+                Some(self),
             )
             && assoc.is_method()
         {
