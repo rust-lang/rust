@@ -812,7 +812,7 @@ pub const DEFAULT_LINTS: &[Lint] = &[
     },
     Lint {
         label: "map_unit_fn",
-        description: r##"`Iterator::map` call that discard the iterator's values"##,
+        description: r##"`Iterator::map` call that discards the iterator's values"##,
         default_severity: Severity::Warning,
         warn_since: None,
         deny_since: None,
@@ -2660,22 +2660,6 @@ The tracking issue for this feature is: [#154601]
 The tracking issue for this feature is: [#130338]
 
 [#130338]: https://github.com/rust-lang/rust/issues/130338
-
-------------------------
-"##,
-        default_severity: Severity::Allow,
-        warn_since: None,
-        deny_since: None,
-    },
-    Lint {
-        label: "acceptfilter",
-        description: r##"# `acceptfilter`
-
-
-
-The tracking issue for this feature is: [#121891]
-
-[#121891]: https://github.com/rust-lang/rust/issues/121891
 
 ------------------------
 "##,
@@ -18675,22 +18659,6 @@ The tracking issue for this feature is: [#141010]
         description: r##"# `windows_stdio`
 
 This feature is internal to the Rust compiler and is not intended for general use.
-
-------------------------
-"##,
-        default_severity: Severity::Allow,
-        warn_since: None,
-        deny_since: None,
-    },
-    Lint {
-        label: "windows_unix_domain_sockets",
-        description: r##"# `windows_unix_domain_sockets`
-
-
-
-The tracking issue for this feature is: [#150487]
-
-[#150487]: https://github.com/rust-lang/rust/issues/150487
 
 ------------------------
 "##,
