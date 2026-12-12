@@ -1,0 +1,42 @@
+error: higher-ranked lifetime bound could not be satisfied
+  --> $DIR/retains-unsatisfied-constraints.rs:9:9
+   |
+LL |         forall<'w> where 'b: 'w {
+   |         ^^^^^^
+
+error: higher-ranked lifetime bound could not be satisfied
+  --> $DIR/retains-unsatisfied-constraints.rs:23:9
+   |
+LL |         forall<'w> where 'b: 'w {
+   |         ^^^^^^
+
+error[E0803]: cannot infer an appropriate lifetime for lifetime parameter `'x` in generic type due to conflicting requirements
+  --> $DIR/retains-unsatisfied-constraints.rs:35:20
+   |
+LL |             exists<'x> {
+   |                    ^^
+   |
+note: first, the lifetime cannot outlive the lifetime `'b` as defined here...
+  --> $DIR/retains-unsatisfied-constraints.rs:33:14
+   |
+LL |     impl<'a, 'b, T: 'b> {
+   |              ^^
+note: ...so that a higher-ranked lifetime bound can be satisfied
+  --> $DIR/retains-unsatisfied-constraints.rs:34:9
+   |
+LL |         forall<'w> {
+   |         ^^^^^^
+note: but, the lifetime must be valid for the lifetime `'a` as defined here...
+  --> $DIR/retains-unsatisfied-constraints.rs:33:10
+   |
+LL |     impl<'a, 'b, T: 'b> {
+   |          ^^
+note: ...so that a higher-ranked lifetime bound can be satisfied
+  --> $DIR/retains-unsatisfied-constraints.rs:34:9
+   |
+LL |         forall<'w> {
+   |         ^^^^^^
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0803`.

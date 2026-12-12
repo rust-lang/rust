@@ -2646,6 +2646,7 @@ impl<'tcx> WfCheckingCtxt<'_, 'tcx> {
             match constraint {
                 LeafRegionConstraint::Ambiguity
                 | LeafRegionConstraint::RegionOutlives(..)
+                | LeafRegionConstraint::AliasOutlives(..)
                 | LeafRegionConstraint::AliasTyOutlivesViaEnv(..) => Ok(()),
                 LeafRegionConstraint::PlaceholderTyOutlives(ty, _) => {
                     // we can't check this during lowering, because the ty is a ty::Bound that gets

@@ -1174,6 +1174,8 @@ impl<T, A: Allocator> Arc<T, A> {
 
         // Following the implementation of `drop` and `drop_slow`
         if this.inner().strong.fetch_sub(1, Release) != 1 {
+            // SAFETY: `this` is not used after this, so the allocator is dropped only once.
+            unsafe { ptr::drop_in_place(&mut this.alloc) };
             return None;
         }
 

@@ -21,6 +21,11 @@ pub(super) fn sockaddr_un(path: &Path) -> io::Result<(SOCKADDR_UN, usize)> {
         .as_bytes();
     if bytes.len() >= addr.sun_path.len() {
         return Err(io::const_error!(io::ErrorKind::InvalidInput, "path too long"));
+    } else if bytes.contains(&0) {
+        return Err(io::const_error!(
+            io::ErrorKind::InvalidInput,
+            "paths must not contain interior null bytes"
+        ));
     }
     // SAFETY: `bytes` and `addr.sun_path` are not overlapping and
     // both point to valid memory.
@@ -108,8 +113,8 @@ impl SocketAddr {
     ///
     /// # Examples
     ///
-    #[cfg_attr(windows, doc = "```no_run")]
     #[cfg_attr(not(windows), doc = "```ignore (needs windows)")]
+    #[cfg_attr(windows, doc = "```")]
     /// use std::os::windows::net::SocketAddr;
     /// use std::path::Path;
     ///
@@ -122,8 +127,8 @@ impl SocketAddr {
     ///
     /// Creating a `SocketAddr` with a NULL byte results in an error.
     ///
-    #[cfg_attr(windows, doc = "```no_run")]
     #[cfg_attr(not(windows), doc = "```ignore (needs windows)")]
+    #[cfg_attr(windows, doc = "```")]
     /// use std::os::windows::net::SocketAddr;
     ///
     /// assert!(SocketAddr::from_pathname("/path/with/\0/bytes").is_err());
