@@ -6700,36 +6700,17 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 // that is inconclusive do we fall back to the type the literal defaults to
                 // (`i32`/`f64`), which is needed for operands that stay ambiguous with raw inference
                 // variables (e.g. comparing `[{integer}; 3]` with `Vec<{integer}>`).
-                let (swapped_self_ty, swapped_rhs_ty) =
-                    self.infcx.deeply_resolve_ignoring_regions((rhs_ty, lhs_ty));
+                let swapped = self.infcx.deeply_resolve_ignoring_regions((rhs_ty, lhs_ty));
                 if let Some(pred) = predicate.as_trait_clause()
                     && tcx.is_lang_item(pred.def_id(), LangItem::PartialEq)
                     // An error type satisfies every bound, which says nothing about a swap.
-                    && !(swapped_self_ty, swapped_rhs_ty).references_error()
-                    && (self
-                        .infcx
-                        .type_implements_trait(
-                            pred.def_id(),
-                            [swapped_self_ty, swapped_rhs_ty],
-                            param_env,
-                        )
-                        .must_apply_modulo_regions()
-                        || {
-                            let (default_self_ty, default_rhs_ty) = self
-                                .infcx
-                                .resolve_numeric_literals_with_default((
-                                    swapped_self_ty,
-                                    swapped_rhs_ty,
-                                ));
-                            !(default_self_ty, default_rhs_ty).references_error()
-                                && self
-                                    .infcx
-                                    .type_implements_trait(
-                                        pred.def_id(),
-                                        [default_self_ty, default_rhs_ty],
-                                        param_env,
-                                    )
-                                    .must_apply_modulo_regions()
+                    && !swapped.references_error()
+                    && [swapped, self.infcx.resolve_numeric_literals_with_default(swapped)]
+                        .into_iter()
+                        .any(|(self_ty, rhs_ty)| {
+                            self.infcx
+                                .type_implements_trait(pred.def_id(), [self_ty, rhs_ty], param_env)
+                                .must_apply_modulo_regions()
                         })
                 {
                     let lhs_span = tcx.hir_span(lhs_hir_id);
