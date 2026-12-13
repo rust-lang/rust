@@ -22,6 +22,7 @@ All contributors are expected to follow the [Rust Code of Conduct].
   - [How Clippy works](#how-clippy-works)
   - [Issue and PR triage](#issue-and-pr-triage)
   - [Contributions](#contributions)
+  - [LLM policy](#llm-policy)
   - [License](#license)
 
 [Zulip]: https://rust-lang.zulipchat.com/#narrow/stream/t-clippy
