@@ -363,7 +363,31 @@ impl Socket {
     }
 
     pub fn write_vectored(&self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
-        self.0.write_vectored(bufs)
+        cfg_select! {
+            any(
+                target_os = "linux",
+                target_os = "android",
+                target_os = "hurd",
+                target_os = "dragonfly",
+                target_os = "freebsd",
+                target_os = "openbsd",
+                target_os = "netbsd",
+                target_os = "solaris",
+                target_os = "illumos",
+                target_os = "haiku",
+                target_os = "nto",
+                target_os = "qnx",
+                target_os = "cygwin",
+            ) => {
+                let mut msg: libc::msghdr = unsafe { mem::zeroed() };
+                msg.msg_iov = bufs.as_ptr() as *mut libc::iovec;
+                msg.msg_iovlen = cmp::min(bufs.len(), crate::sys::fd::max_iov()) as _;
+                let ret =
+                    cvt(unsafe { libc::sendmsg(self.as_raw_fd(), &msg, libc::MSG_NOSIGNAL) })?;
+                Ok(ret as usize)
+            }
+            _ => self.0.write_vectored(bufs),
+        }
     }
 
     #[inline]
@@ -373,7 +397,7 @@ impl Socket {
 
     #[cfg(any(target_os = "android", target_os = "linux", target_os = "cygwin"))]
     pub fn send_msg(&self, msg: &mut libc::msghdr) -> io::Result<usize> {
-        let n = cvt(unsafe { libc::sendmsg(self.as_raw_fd(), msg, 0) })?;
+        let n = cvt(unsafe { libc::sendmsg(self.as_raw_fd(), msg, libc::MSG_NOSIGNAL) })?;
         Ok(n as usize)
     }
 
