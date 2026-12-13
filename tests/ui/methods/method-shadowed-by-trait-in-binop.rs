@@ -1,4 +1,5 @@
 // Regression test for #66630.
+//@ compile-flags: -Znext-solver=globally
 use std::sync::Mutex;
 use std::cell::RefCell;
 use std::borrow::Borrow;
