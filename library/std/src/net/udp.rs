@@ -134,7 +134,9 @@ impl UdpSocket {
     /// What happens when `buf` is too small depends on the platform. On Unix,
     /// the extra bytes are dropped and this returns `Ok` with the number of
     /// bytes written and the source address. On Windows, the extra bytes are
-    /// also discarded, but the call fails with `WSAEMSGSIZE`.
+    /// also discarded, but the call fails with `WSAEMSGSIZE` (raw OS error
+    /// `10040`), which does not currently map to a specific stable
+    /// [`io::ErrorKind`] and can be checked via [`io::Error::raw_os_error`].
     ///
     /// # Examples
     ///
@@ -807,7 +809,9 @@ impl UdpSocket {
     /// Behavior when `buf` is too small varies by platform. On Unix, the extra
     /// bytes are dropped and `Ok` is returned with the number of bytes written.
     /// On Windows, the extra bytes are also discarded, but the call fails with
-    /// `WSAEMSGSIZE`.
+    /// `WSAEMSGSIZE` (raw OS error `10040`), which does not currently map to a
+    /// specific stable [`io::ErrorKind`] and can be checked via
+    /// [`io::Error::raw_os_error`].
     ///
     /// # Examples
     ///
