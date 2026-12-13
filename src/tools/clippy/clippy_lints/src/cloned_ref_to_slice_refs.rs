@@ -1,5 +1,3 @@
-use std::ops::ControlFlow;
-
 use clippy_config::Conf;
 use clippy_utils::diagnostics::span_lint_and_sugg;
 use clippy_utils::msrvs::{self, Msrv};
@@ -168,27 +166,31 @@ fn is_needless_clone_or_equivalent<'tcx>(
         return None;
     };
 
-    // Find the number of adjustments required until `method_recv_ty_source` becomes `adjust_target_ty`
-    let method_recv_ty_source = cx.typeck_results().expr_ty(method_recv);
-    let adjust_count = method_recv_adjustments
-        .iter()
-        .enumerate()
-        .try_fold(method_recv_ty_source, |ty, (i, a)| {
-            if ty == adjust_target_ty {
-                ControlFlow::Break(i)
-            } else {
-                ControlFlow::Continue(a.target)
-            }
-        })
-        .break_value()?;
+    // Find the number of derefs required until `method_recv_ty_source` becomes `adjust_target_ty`
+    let mut adj_target = cx.typeck_results().expr_ty(method_recv);
+    let mut deref_count = 0;
 
-    let (needs_borrow, deref_count) = if adjust_count == 0 || !method_recv_ty_source.is_ref() {
-        (true, adjust_count)
-    } else {
-        (false, adjust_count - 1)
+    let mut adjs = method_recv_adjustments.iter();
+    let needs_ref = loop {
+        if adj_target.is_ref() && adj_target.builtin_deref(false).unwrap() == adjust_target_ty {
+            break false;
+        } else if adj_target == adjust_target_ty {
+            break true;
+        }
+
+        if let Some(a) = adjs.next() {
+            adj_target = a.target;
+            match a.kind {
+                Adjust::Deref(_) => deref_count += 1,
+                _ => {},
+            }
+        } else {
+            adj_target = adj_target.builtin_deref(false)?;
+            deref_count += 1;
+        }
     };
 
-    Some(if needs_borrow {
+    Some(if needs_ref {
         format!("&{}", "*".repeat(deref_count))
     } else {
         "*".repeat(deref_count)

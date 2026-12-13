@@ -22,31 +22,27 @@
       let _21: !;
       let mut _22: core::panicking::AssertKind;
       let mut _23: &*const u8;
-      let _24: &*const u8;
-      let mut _25: &*const u8;
-      let _26: &*const u8;
-      let mut _27: std::option::Option<std::fmt::Arguments<'_>>;
-      let mut _29: &str;
+      let mut _24: &*const u8;
+      let mut _25: std::option::Option<std::fmt::Arguments<'_>>;
+      let mut _27: &str;
+      let _28: ();
+      let mut _29: &[u8];
       let _30: ();
-      let mut _31: &[u8];
-      let _32: ();
-      let mut _33: (&*const u8, &*const u8);
-      let mut _34: &*const u8;
-      let _35: *const u8;
-      let mut _36: &str;
-      let mut _37: &*const u8;
-      let _38: *const u8;
-      let mut _39: &[u8];
-      let mut _42: bool;
-      let mut _43: *const u8;
-      let mut _44: *const u8;
-      let _46: !;
-      let mut _47: core::panicking::AssertKind;
-      let mut _48: &*const u8;
-      let _49: &*const u8;
-      let mut _50: &*const u8;
-      let _51: &*const u8;
-      let mut _52: std::option::Option<std::fmt::Arguments<'_>>;
+      let mut _31: (&*const u8, &*const u8);
+      let mut _32: &*const u8;
+      let _33: *const u8;
+      let mut _34: &str;
+      let mut _35: &*const u8;
+      let _36: *const u8;
+      let mut _37: &[u8];
+      let mut _40: bool;
+      let mut _41: *const u8;
+      let mut _42: *const u8;
+      let _44: !;
+      let mut _45: core::panicking::AssertKind;
+      let mut _46: &*const u8;
+      let mut _47: &*const u8;
+      let mut _48: std::option::Option<std::fmt::Arguments<'_>>;
       scope 1 {
           debug s => _1;
           let _4: &str;
@@ -54,7 +50,7 @@
               debug t => _4;
               let _15: &*const u8;
               let _16: &*const u8;
-              let _28: &[u8];
+              let _26: &[u8];
               scope 3 {
                   debug left_val => _15;
                   debug right_val => _16;
@@ -64,15 +60,15 @@
                   }
               }
               scope 5 {
-                  debug u => _28;
-                  let _40: &*const u8;
-                  let _41: &*const u8;
+                  debug u => _26;
+                  let _38: &*const u8;
+                  let _39: &*const u8;
                   scope 6 {
-                      debug left_val => _40;
-                      debug right_val => _41;
-                      let _45: core::panicking::AssertKind;
+                      debug left_val => _38;
+                      debug right_val => _39;
+                      let _43: core::panicking::AssertKind;
                       scope 7 {
-                          debug kind => _45;
+                          debug kind => _43;
                       }
                   }
               }
@@ -113,8 +109,10 @@
 +         nop;
           StorageLive(_10);
           StorageLive(_11);
-          _11 = &(*_1);
-          _10 = core::str::<impl str>::as_ptr(move _11) -> [return: bb3, unwind continue];
+-         _11 = copy _1;
+-         _10 = core::str::<impl str>::as_ptr(move _11) -> [return: bb3, unwind continue];
++         _11 = const "my favourite slice";
++         _10 = core::str::<impl str>::as_ptr(const "my favourite slice") -> [return: bb3, unwind continue];
       }
   
       bb3: {
@@ -124,9 +122,10 @@
 +         nop;
           StorageLive(_13);
           StorageLive(_14);
--         _14 = &(*_4);
-+         _14 = &(*_1);
-          _13 = core::str::<impl str>::as_ptr(move _14) -> [return: bb4, unwind continue];
+-         _14 = copy _4;
+-         _13 = core::str::<impl str>::as_ptr(move _14) -> [return: bb4, unwind continue];
++         _14 = const "my favourite slice";
++         _13 = core::str::<impl str>::as_ptr(const "my favourite slice") -> [return: bb4, unwind continue];
       }
   
       bb4: {
@@ -167,16 +166,18 @@
           StorageDead(_10);
           StorageDead(_8);
           StorageDead(_7);
+          StorageLive(_26);
+          StorageLive(_27);
+-         _27 = copy _1;
+-         _26 = move _27 as &[u8] (Transmute);
++         _27 = const "my favourite slice";
++         _26 = const "my favourite slice" as &[u8] (Transmute);
+          StorageDead(_27);
           StorageLive(_28);
           StorageLive(_29);
-          _29 = &(*_1);
-          _28 = move _29 as &[u8] (Transmute);
-          StorageDead(_29);
-          StorageLive(_30);
-          StorageLive(_31);
-          _31 = copy _28;
--         _30 = opaque::<&[u8]>(move _31) -> [return: bb7, unwind continue];
-+         _30 = opaque::<&[u8]>(copy _28) -> [return: bb7, unwind continue];
+          _29 = copy _26;
+-         _28 = opaque::<&[u8]>(move _29) -> [return: bb7, unwind continue];
++         _28 = opaque::<&[u8]>(copy _26) -> [return: bb7, unwind continue];
       }
   
       bb6: {
@@ -190,116 +191,111 @@
 -         _22 = move _20;
 +         _22 = const core::panicking::AssertKind::Eq;
           StorageLive(_23);
+-         _23 = &(*_15);
++         _23 = &(*_9);
           StorageLive(_24);
--         _24 = &(*_15);
-+         _24 = &(*_9);
-          _23 = &(*_24);
+-         _24 = &(*_16);
++         _24 = &(*_12);
           StorageLive(_25);
-          StorageLive(_26);
--         _26 = &(*_16);
-+         _26 = &(*_12);
-          _25 = &(*_26);
-          StorageLive(_27);
--         _27 = Option::<Arguments<'_>>::None;
--         _21 = core::panicking::assert_failed::<*const u8, *const u8>(move _22, move _23, move _25, move _27) -> unwind continue;
-+         _27 = const Option::<Arguments<'_>>::None;
-+         _21 = core::panicking::assert_failed::<*const u8, *const u8>(const core::panicking::AssertKind::Eq, move _23, move _25, const Option::<Arguments<'_>>::None) -> unwind continue;
+-         _25 = Option::<Arguments<'_>>::None;
+-         _21 = core::panicking::assert_failed::<*const u8, *const u8>(move _22, move _23, move _24, move _25) -> unwind continue;
++         _25 = const Option::<Arguments<'_>>::None;
++         _21 = core::panicking::assert_failed::<*const u8, *const u8>(const core::panicking::AssertKind::Eq, move _23, move _24, const Option::<Arguments<'_>>::None) -> unwind continue;
       }
   
       bb7: {
-          StorageDead(_31);
-          StorageDead(_30);
-          StorageLive(_32);
-          StorageLive(_33);
--         StorageLive(_34);
+          StorageDead(_29);
+          StorageDead(_28);
+          StorageLive(_30);
+          StorageLive(_31);
+-         StorageLive(_32);
 +         nop;
-          StorageLive(_35);
-          StorageLive(_36);
-          _36 = &(*_1);
-          _35 = core::str::<impl str>::as_ptr(move _36) -> [return: bb8, unwind continue];
+          StorageLive(_33);
+          StorageLive(_34);
+-         _34 = copy _1;
+-         _33 = core::str::<impl str>::as_ptr(move _34) -> [return: bb8, unwind continue];
++         _34 = const "my favourite slice";
++         _33 = core::str::<impl str>::as_ptr(const "my favourite slice") -> [return: bb8, unwind continue];
       }
   
       bb8: {
-          StorageDead(_36);
-          _34 = &_35;
--         StorageLive(_37);
+          StorageDead(_34);
+          _32 = &_33;
+-         StorageLive(_35);
 +         nop;
-          StorageLive(_38);
-          StorageLive(_39);
-          _39 = &(*_28);
-          _38 = core::slice::<impl [u8]>::as_ptr(move _39) -> [return: bb9, unwind continue];
+          StorageLive(_36);
+          StorageLive(_37);
+          _37 = copy _26;
+-         _36 = core::slice::<impl [u8]>::as_ptr(move _37) -> [return: bb9, unwind continue];
++         _36 = core::slice::<impl [u8]>::as_ptr(copy _26) -> [return: bb9, unwind continue];
       }
   
       bb9: {
-          StorageDead(_39);
-          _37 = &_38;
--         _33 = (move _34, move _37);
--         StorageDead(_37);
--         StorageDead(_34);
-+         _33 = (copy _34, copy _37);
+          StorageDead(_37);
+          _35 = &_36;
+-         _31 = (move _32, move _35);
+-         StorageDead(_35);
+-         StorageDead(_32);
++         _31 = (copy _32, copy _35);
 +         nop;
 +         nop;
+          StorageLive(_38);
+-         _38 = copy (_31.0: &*const u8);
++         _38 = copy _32;
+          StorageLive(_39);
+-         _39 = copy (_31.1: &*const u8);
++         _39 = copy _35;
           StorageLive(_40);
--         _40 = copy (_33.0: &*const u8);
-+         _40 = copy _34;
           StorageLive(_41);
--         _41 = copy (_33.1: &*const u8);
-+         _41 = copy _37;
+-         _41 = copy (*_38);
++         _41 = copy _33;
           StorageLive(_42);
-          StorageLive(_43);
--         _43 = copy (*_40);
-+         _43 = copy _35;
-          StorageLive(_44);
--         _44 = copy (*_41);
--         _42 = Eq(move _43, move _44);
-+         _44 = copy _38;
-+         _42 = Eq(copy _35, copy _38);
-          switchInt(move _42) -> [0: bb11, otherwise: bb10];
+-         _42 = copy (*_39);
+-         _40 = Eq(move _41, move _42);
++         _42 = copy _36;
++         _40 = Eq(copy _33, copy _36);
+          switchInt(move _40) -> [0: bb11, otherwise: bb10];
       }
   
       bb10: {
-          StorageDead(_44);
-          StorageDead(_43);
-          _32 = const ();
           StorageDead(_42);
           StorageDead(_41);
+          _30 = const ();
           StorageDead(_40);
+          StorageDead(_39);
           StorageDead(_38);
-          StorageDead(_35);
+          StorageDead(_36);
           StorageDead(_33);
-          StorageDead(_32);
+          StorageDead(_31);
+          StorageDead(_30);
           _0 = const ();
-          StorageDead(_28);
+          StorageDead(_26);
           StorageDead(_4);
           StorageDead(_1);
           return;
       }
   
       bb11: {
-          StorageDead(_44);
-          StorageDead(_43);
+          StorageDead(_42);
+          StorageDead(_41);
+          StorageLive(_43);
+-         _43 = core::panicking::AssertKind::Eq;
++         _43 = const core::panicking::AssertKind::Eq;
+          StorageLive(_44);
           StorageLive(_45);
--         _45 = core::panicking::AssertKind::Eq;
+-         _45 = move _43;
 +         _45 = const core::panicking::AssertKind::Eq;
           StorageLive(_46);
+-         _46 = &(*_38);
++         _46 = &(*_32);
           StorageLive(_47);
--         _47 = move _45;
-+         _47 = const core::panicking::AssertKind::Eq;
+-         _47 = &(*_39);
++         _47 = &(*_35);
           StorageLive(_48);
-          StorageLive(_49);
--         _49 = &(*_40);
-+         _49 = &(*_34);
-          _48 = &(*_49);
-          StorageLive(_50);
-          StorageLive(_51);
--         _51 = &(*_41);
-+         _51 = &(*_37);
-          _50 = &(*_51);
-          StorageLive(_52);
--         _52 = Option::<Arguments<'_>>::None;
--         _46 = core::panicking::assert_failed::<*const u8, *const u8>(move _47, move _48, move _50, move _52) -> unwind continue;
-+         _52 = const Option::<Arguments<'_>>::None;
-+         _46 = core::panicking::assert_failed::<*const u8, *const u8>(const core::panicking::AssertKind::Eq, move _48, move _50, const Option::<Arguments<'_>>::None) -> unwind continue;
+-         _48 = Option::<Arguments<'_>>::None;
+-         _44 = core::panicking::assert_failed::<*const u8, *const u8>(move _45, move _46, move _47, move _48) -> unwind continue;
++         _48 = const Option::<Arguments<'_>>::None;
++         _44 = core::panicking::assert_failed::<*const u8, *const u8>(const core::panicking::AssertKind::Eq, move _46, move _47, const Option::<Arguments<'_>>::None) -> unwind continue;
       }
   }
   

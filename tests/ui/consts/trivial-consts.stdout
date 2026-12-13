@@ -271,17 +271,9 @@ ALLOC$ID (size: 4, align: 1) {
 
 const G1: &[u8] = {
     let mut _0: &[u8];
-    let mut _1: &[u8; 3];
-    let _2: &[u8; 3];
 
     bb0: {
-        StorageLive(_1);
-        StorageLive(_2);
-        _2 = const b"foo";
-        _1 = &(*_2);
-        _0 = move _1 as &[u8] (PointerCoercion(Unsize, Implicit));
-        StorageDead(_2);
-        StorageDead(_1);
+        _0 = const b"foo" as &[u8] (PointerCoercion(Unsize, Implicit));
         return;
     }
 }
@@ -292,20 +284,12 @@ ALLOC$ID (size: 3, align: 1) {
 
 const G2: &[u8] = {
     let mut _0: &[u8];
-    let _1: &[u8];
-    let mut _2: &[u8; 3];
-    let _3: &[u8; 3];
+    let mut _1: &[u8];
 
     bb0: {
         StorageLive(_1);
-        StorageLive(_2);
-        StorageLive(_3);
-        _3 = const b"bar";
-        _2 = &(*_3);
-        _1 = move _2 as &[u8] (PointerCoercion(Unsize, AsCast));
-        StorageDead(_2);
-        _0 = &(*_1);
-        StorageDead(_3);
+        _1 = const b"bar" as &[u8] (PointerCoercion(Unsize, AsCast));
+        _0 = copy _1;
         StorageDead(_1);
         return;
     }
@@ -317,16 +301,12 @@ ALLOC$ID (size: 3, align: 1) {
 
 const G3: &str = {
     let mut _0: &str;
-    let _1: &str;
-    let _2: &str;
+    let mut _1: &str;
 
     bb0: {
         StorageLive(_1);
-        StorageLive(_2);
-        _2 = const "foo";
-        _1 = &(*_2);
-        _0 = &(*_1);
-        StorageDead(_2);
+        _1 = const "foo";
+        _0 = copy _1;
         StorageDead(_1);
         return;
     }

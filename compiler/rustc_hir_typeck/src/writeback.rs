@@ -8,6 +8,7 @@
 //! of the replacement happens at the end in [`FnCtxt::resolve_type_vars_in_body`],
 //! which creates a new `TypeckResults` which doesn't contain any inference variables.
 
+use std::collections::hash_map::Entry;
 use std::mem;
 use std::ops::ControlFlow;
 
@@ -20,7 +21,7 @@ use rustc_hir::intravisit::{self, InferKind, Visitor};
 use rustc_hir::{self as hir, AmbigArg, HirId};
 use rustc_infer::traits::solve::Goal;
 use rustc_middle::traits::ObligationCause;
-use rustc_middle::ty::adjustment::{Adjust, Adjustment, PointerCoercion};
+use rustc_middle::ty::adjustment::{Adjust, Adjustment, DerefAdjustKind, PointerCoercion};
 use rustc_middle::ty::{
     self, DefiningScopeKind, DefinitionSiteHiddenType, Flags, PredicateProxy, Ty, TyCtxt,
     TypeFoldable, TypeFolder, TypeSuperFoldable, TypeSuperVisitable, TypeVisitable,
@@ -146,6 +147,45 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
         self.typeck_results.node_types_mut().insert(hir_id, ty);
     }
 
+    /// If this expr's adjustments list ends with an autoref adjustment,
+    /// remove it; otherwise, add a builtin deref adjustment.
+    #[instrument(skip(self, expr), level = "debug")]
+    pub(crate) fn deref_adjust(&mut self, expr: &hir::Expr<'_>) {
+        let expr_ty = self.typeck_results.expr_ty_adjusted(expr);
+
+        let derefed_expr_ty = if let Some(ty) = expr_ty.builtin_deref(false) {
+            ty
+        } else {
+            self.tcx().dcx().span_delayed_bug(expr.span, "op requires derefable type");
+            expr_ty
+        };
+
+        match self.typeck_results.adjustments_mut().entry(expr.hir_id) {
+            Entry::Occupied(mut entry) => {
+                let adj = entry.get_mut();
+
+                if let Some(Adjustment { kind: Adjust::Borrow(_), .. }) = adj.last() {
+                    adj.pop();
+
+                    if adj.is_empty() {
+                        entry.remove();
+                    }
+                } else {
+                    adj.push(Adjustment {
+                        kind: Adjust::Deref(DerefAdjustKind::Builtin),
+                        target: derefed_expr_ty,
+                    });
+                }
+            }
+            Entry::Vacant(entry) => {
+                entry.insert(vec![Adjustment {
+                    kind: Adjust::Deref(DerefAdjustKind::Builtin),
+                    target: derefed_expr_ty,
+                }]);
+            }
+        }
+    }
+
     // Hacky hack: During type-checking, we treat *all* operators
     // as potentially overloaded. But then, during writeback, if
     // we observe that something like `a+b` is (known to be)
@@ -169,13 +209,8 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
                     self.typeck_results.node_args_mut().remove(e.hir_id);
 
                     if !op.node.is_by_value() {
-                        let mut adjustments = self.typeck_results.adjustments_mut();
-                        if let Some(a) = adjustments.get_mut(lhs.hir_id) {
-                            a.pop();
-                        }
-                        if let Some(a) = adjustments.get_mut(rhs.hir_id) {
-                            a.pop();
-                        }
+                        self.deref_adjust(lhs);
+                        self.deref_adjust(rhs);
                     }
                 }
             }
@@ -187,9 +222,7 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
                     self.typeck_results.type_dependent_defs_mut().remove(e.hir_id);
                     self.typeck_results.node_args_mut().remove(e.hir_id);
 
-                    if let Some(a) = self.typeck_results.adjustments_mut().get_mut(lhs.hir_id) {
-                        a.pop();
-                    }
+                    self.deref_adjust(lhs);
                 }
             }
             _ => {}
@@ -231,7 +264,6 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
                     self.typeck_results.node_args_mut().remove(e.hir_id);
 
                     if let Some(a) = self.typeck_results.adjustments_mut().get_mut(base.hir_id)
-                        // Discard the need for a mutable borrow
                         // Extra adjustment made when indexing causes a drop
                         // of size information - we need to get rid of it
                         // Since this is "after" the other adjustment to be
@@ -239,11 +271,13 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
                         && let Some(Adjustment {
                             kind: Adjust::Pointer(PointerCoercion::Unsize),
                             ..
-                        }) = a.pop()
+                        }) = a.last()
                     {
-                        // So the borrow discard actually happens here
                         a.pop();
                     }
+
+                    // Discard the need for a mutable borrow
+                    self.deref_adjust(base);
                 }
             }
         }
