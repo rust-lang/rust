@@ -23,6 +23,7 @@ impl A {
         //~| NOTE: this returns `std::sync::MutexGuard<'_, RefCell<i32>>`
         //~| NOTE: you might have meant to call `std::cell::RefCell::<T>::borrow` instead
         //~| NOTE: {integer}
+        // Regression check for #167483.
         let _ = *opt_target > (loop {}); //~ ERROR: no implementation for `std::sync::MutexGuard<'_
         //~^ NOTE: _
         //~| NOTE: _
@@ -32,4 +33,25 @@ impl A {
     }
 }
 
-fn main() {}
+struct Thing; //~ NOTE: an implementation of `Mul<_>` might be missing
+//~^ NOTE: must implement `Mul<_>`
+
+impl Thing {
+    fn foo(self) -> Thing { self }
+}
+
+trait Trait {
+    fn foo(self);
+}
+
+impl Trait for Thing {
+    fn foo(self) {}
+}
+
+fn main() {
+    // Regression check for #167499.
+    let _ = Thing.foo() * 1u32.into(); //~ ERROR: cannot multiply `Thing` by `_`
+    //~^ NOTE: Thing
+    //~| NOTE: the trait `Mul` must be implemented
+    //~| NOTE: _
+}
