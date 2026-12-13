@@ -225,6 +225,10 @@ the corresponding PR.
 Multiple try builds can execute concurrently across different PRs,
 but there can be at most a single try build running on a single PR at any given time.
 
+#### Fail fast mode
+
+By default, try builds will wait until all jobs finish, even if some of them fail. You can add a `try-fail-fast` line to your PR description, which will cause the try build to fail as soon as a single job fails.
+
 [rustc-perf]: https://github.com/rust-lang/rustc-perf
 [try]: https://github.com/rust-lang/rust/tree/automation/bors/try
 
