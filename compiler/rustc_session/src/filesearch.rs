@@ -333,12 +333,13 @@ pub(crate) fn default_sysroot() -> PathBuf {
         }
 
         // Pop off `bin/rustc`, obtaining the suspected sysroot.
-        p.pop();
-        p.pop();
+        if !p.pop() || !p.pop() {
+            return None;
+        }
         // Look for the target rustlib directory in the suspected sysroot.
         let mut rustlib_path = rustc_target::relative_target_rustlib_path(&p, "dummy");
         rustlib_path.pop(); // pop off the dummy target.
-        rustlib_path.exists().then_some(p)
+        p.join(rustlib_path).exists().then_some(p)
     }
 
     from_env_args_next()
