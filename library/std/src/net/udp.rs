@@ -134,9 +134,8 @@ impl UdpSocket {
     /// What happens when `buf` is too small depends on the platform. On Unix,
     /// the extra bytes are dropped and this returns `Ok` with the number of
     /// bytes written and the source address. On Windows, the extra bytes are
-    /// also discarded, but the call fails with `WSAEMSGSIZE` (raw OS error
-    /// `10040`), which does not currently map to a specific stable
-    /// [`io::ErrorKind`] and can be checked via [`io::Error::raw_os_error`].
+    /// also discarded, but the call fails with an error whose kind is
+    /// [`io::ErrorKind::InvalidInput`] (raw OS error `WSAEMSGSIZE`, `10040`).
     ///
     /// # Examples
     ///
@@ -191,9 +190,10 @@ impl UdpSocket {
     }
 
     /// Sends data on the socket to the given address. On success, returns the
-    /// number of bytes written. Note that the operating system may refuse
-    /// buffers larger than 65507. However, partial writes are not possible
-    /// until buffer sizes above `i32::MAX`.
+    /// number of bytes written. The operating system may refuse buffers larger
+    /// than 65507. On Windows, sending a datagram larger than this fails with
+    /// [`io::ErrorKind::InvalidInput`] (raw OS error `WSAEMSGSIZE`, `10040`).
+    /// Partial writes are not possible until buffer sizes above `i32::MAX`.
     ///
     /// Address type can be any implementor of [`ToSocketAddrs`] trait. See its
     /// documentation for concrete examples.
@@ -775,9 +775,11 @@ impl UdpSocket {
     }
 
     /// Sends data on the socket to the remote address to which it is connected.
-    /// On success, returns the number of bytes written. Note that the operating
-    /// system may refuse buffers larger than 65507. However, partial writes are
-    /// not possible until buffer sizes above `i32::MAX`.
+    /// On success, returns the number of bytes written. The operating system may
+    /// refuse buffers larger than 65507. On Windows, sending a datagram larger
+    /// than this fails with [`io::ErrorKind::InvalidInput`] (raw OS error
+    /// `WSAEMSGSIZE`, `10040`). Partial writes are not possible until buffer
+    /// sizes above `i32::MAX`.
     ///
     /// [`UdpSocket::connect`] will connect this socket to a remote address. This
     /// method will fail if the socket is not connected.
@@ -809,9 +811,8 @@ impl UdpSocket {
     /// Behavior when `buf` is too small varies by platform. On Unix, the extra
     /// bytes are dropped and `Ok` is returned with the number of bytes written.
     /// On Windows, the extra bytes are also discarded, but the call fails with
-    /// `WSAEMSGSIZE` (raw OS error `10040`), which does not currently map to a
-    /// specific stable [`io::ErrorKind`] and can be checked via
-    /// [`io::Error::raw_os_error`].
+    /// an error whose kind is [`io::ErrorKind::InvalidInput`] (raw OS error
+    /// `WSAEMSGSIZE`, `10040`).
     ///
     /// # Examples
     ///

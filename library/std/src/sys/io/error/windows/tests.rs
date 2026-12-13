@@ -1,4 +1,4 @@
-use crate::io::Error;
+use crate::io::{Error, ErrorKind};
 use crate::sys::pal::c;
 
 // tests `format_error`
@@ -10,4 +10,11 @@ fn ntstatus_error() {
             .to_string()
             .contains("FormatMessageW() returned error")
     );
+}
+
+#[test]
+fn wsae_msg_size_is_invalid_input() {
+    let err = Error::from_raw_os_error(c::WSAEMSGSIZE);
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+    assert_eq!(err.raw_os_error(), Some(c::WSAEMSGSIZE));
 }

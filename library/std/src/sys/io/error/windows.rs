@@ -76,7 +76,7 @@ pub fn decode_error_kind(errno: i32) -> io::ErrorKind {
         c::WSAECONNABORTED => ConnectionAborted,
         c::WSAECONNREFUSED => ConnectionRefused,
         c::WSAECONNRESET => ConnectionReset,
-        c::WSAEINVAL => InvalidInput,
+        c::WSAEINVAL | c::WSAEMSGSIZE => InvalidInput,
         c::WSAENOTCONN => NotConnected,
         c::WSAEWOULDBLOCK => WouldBlock,
         c::WSAETIMEDOUT => TimedOut,

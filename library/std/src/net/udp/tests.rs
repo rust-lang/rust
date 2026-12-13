@@ -302,6 +302,75 @@ fn connect_send_recv() {
 }
 
 #[test]
+#[cfg(windows)]
+fn recv_with_short_buffer() {
+    use crate::sys::c::WSAEMSGSIZE;
+
+    let sender = t!(UdpSocket::bind(LOCALHOST_IP4));
+    let receiver = t!(UdpSocket::bind(LOCALHOST_IP4));
+    let sender_addr = t!(sender.local_addr());
+    let receiver_addr = t!(receiver.local_addr());
+    t!(receiver.set_read_timeout(Some(Duration::from_secs(5))));
+
+    t!(sender.send_to(b"hi", receiver_addr));
+    let mut buf = [0; 1];
+    let err = receiver.peek_from(&mut buf).unwrap_err();
+    assert_eq!(err.raw_os_error(), Some(WSAEMSGSIZE));
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+
+    let mut full_buf = [0; 2];
+    let (len, addr) = t!(receiver.recv_from(&mut full_buf));
+    assert_eq!(&full_buf[..len], b"hi");
+    assert_eq!(addr, sender_addr);
+
+    t!(sender.send_to(b"hi", receiver_addr));
+    let err = receiver.recv_from(&mut buf).unwrap_err();
+    assert_eq!(err.raw_os_error(), Some(WSAEMSGSIZE));
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+
+    let connected = t!(UdpSocket::bind(LOCALHOST_IP4));
+    t!(connected.set_read_timeout(Some(Duration::from_secs(5))));
+    t!(connected.connect(sender_addr));
+    let connected_addr = t!(connected.local_addr());
+
+    t!(sender.send_to(b"hi", connected_addr));
+    let err = connected.peek(&mut buf).unwrap_err();
+    assert_eq!(err.raw_os_error(), Some(WSAEMSGSIZE));
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+
+    let mut full_buf = [0; 2];
+    assert_eq!(t!(connected.recv(&mut full_buf)), 2);
+    assert_eq!(&full_buf, b"hi");
+
+    t!(sender.send_to(b"hi", connected_addr));
+    let err = connected.recv(&mut buf).unwrap_err();
+    assert_eq!(err.raw_os_error(), Some(WSAEMSGSIZE));
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+}
+
+#[test]
+#[cfg(windows)]
+fn send_oversized_datagram() {
+    use crate::sys::c::WSAEMSGSIZE;
+
+    // The maximum IPv4 UDP payload is 65507 bytes; one more byte is too large.
+    let data = vec![0u8; 65_508];
+
+    let receiver = t!(UdpSocket::bind(LOCALHOST_IP4));
+    let receiver_addr = t!(receiver.local_addr());
+    let sender = t!(UdpSocket::bind(LOCALHOST_IP4));
+
+    let err = sender.send_to(&data, receiver_addr).unwrap_err();
+    assert_eq!(err.raw_os_error(), Some(WSAEMSGSIZE));
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+
+    t!(sender.connect(receiver_addr));
+    let err = sender.send(&data).unwrap_err();
+    assert_eq!(err.raw_os_error(), Some(WSAEMSGSIZE));
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+}
+
+#[test]
 #[cfg_attr(target_os = "wasi", ignore)] // peek not supported
 fn connect_send_peek_recv() {
     each_ip(&mut |socket, _| {
