@@ -22,3 +22,9 @@ pub fn main() {
     if ! cfg!(not(FALSE)) { panic!() }
     if ! cfg!(all(not(FALSE), foo, qux="foo")) { panic!() }
 }
+
+//@ reference: cfg.macro
+//@ reference: cfg.options.other
+//@ reference: cfg.predicate-all
+//@ reference: cfg.predicate-not
+//@ reference: cfg.predicate-option

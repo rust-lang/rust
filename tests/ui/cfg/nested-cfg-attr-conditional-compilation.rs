@@ -17,3 +17,5 @@ fn main() {
     f() //~ ERROR cannot find function `f` in this scope
     //~^ NOTE not found in this scope
 }
+
+//@ reference: cfg.cfg_attr.behavior
