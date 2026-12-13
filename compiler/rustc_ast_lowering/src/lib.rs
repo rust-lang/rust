@@ -2009,6 +2009,16 @@ impl<'hir> LoweringContext<'_, 'hir> {
             decl.inputs.len()
         };
 
+        if splatted.is_some()
+            && let Some(const_param) = decl.inputs.iter().find(|param| param.is_const_param())
+        {
+            self.dcx().span_delayed_bug(
+                const_param.span,
+                "`#[rustc_splat]` with a const param should have been rejected",
+            );
+            splatted = None;
+        }
+
         let inputs = decl.inputs.iter().enumerate().take(input_count);
         // Function argument const params are moved from `inputs` into the function's
         // generics. Their position is taken from the original `decl.inputs` (before
