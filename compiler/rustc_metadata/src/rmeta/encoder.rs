@@ -1194,6 +1194,7 @@ fn should_encode_mir(
                 return (false, false);
             }
             let opt = tcx.sess.opts.unstable_opts.always_encode_mir
+                || tcx.sess.opts.unstable_opts.whole_program_collection
                 || (reachable_set.is_some_and(|reachable_set| reachable_set.contains(&def_id))
                     && (tcx.generics_of(def_id).requires_monomorphization(tcx)
                         || tcx.cross_crate_inlinable(def_id)));

@@ -224,3 +224,7 @@ pub(crate) struct StaticInitializerCyclic<'a> {
     pub head: &'a str,
     pub target: &'a str,
 }
+
+#[derive(Diagnostic)]
+#[diag("`-Zwhole-program-collection` can only be used when building an executable or an rlib")]
+pub(crate) struct WholeProgramCrateType;

@@ -217,6 +217,8 @@ use rustc_hir as hir;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, DefIdMap, LocalDefId};
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
+use rustc_middle::middle::dependency_format::Linkage;
+use rustc_middle::middle::exported_symbols::SymbolExportLevel;
 use rustc_middle::mir::interpret::{AllocId, ErrorHandled, GlobalAlloc, Scalar};
 use rustc_middle::mir::visit::Visitor as MirVisitor;
 use rustc_middle::mir::{self, Body, Location, MentionedItem, traversal};
@@ -231,7 +233,7 @@ use rustc_middle::ty::{
 use rustc_middle::util::Providers;
 use rustc_session::config::{DebugInfo, EntryFnType, Offload};
 use rustc_span::{DUMMY_SP, Span, Spanned, Symbol, bug, dummy_spanned, respan, span_bug};
-use rustc_structures::Limit;
+use rustc_structures::{CrateType, Limit};
 use tracing::{debug, instrument, trace};
 
 use crate::diagnostics::{
@@ -239,10 +241,11 @@ use crate::diagnostics::{
     NoOptimizedMir, RecursionLimit,
 };
 
-#[derive(PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) enum MonoItemCollectionStrategy {
     Eager,
     Lazy,
+    WholeProgram,
 }
 
 /// The state that is shared across the concurrent threads that are doing collection.
@@ -266,7 +269,7 @@ pub(crate) struct UsageMap<'tcx> {
 }
 
 impl<'tcx> UsageMap<'tcx> {
-    fn new() -> UsageMap<'tcx> {
+    pub(crate) fn new() -> UsageMap<'tcx> {
         UsageMap { used_map: Default::default(), user_map: Default::default() }
     }
 
@@ -1105,6 +1108,24 @@ fn should_codegen_locally<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> 
         return true;
     }
 
+    if tcx.sess.opts.unstable_opts.whole_program_collection
+        && tcx.crate_types() == [CrateType::Executable]
+        && !tcx.is_compiler_builtins(def_id.krate)
+    {
+        if !tcx.is_static(def_id)
+            && !tcx.is_mir_available(def_id)
+            && !matches!(tcx.def_kind(def_id), DefKind::Ctor(..))
+        {
+            tcx.dcx().emit_fatal(NoOptimizedMir {
+                span: tcx.def_span(def_id),
+                crate_name: tcx.crate_name(def_id.krate),
+                instance: instance.to_string(),
+            });
+        }
+
+        return true;
+    }
+
     if tcx.is_reachable_non_generic(def_id) || instance.upstream_monomorphization(tcx).is_some() {
         // We can link to the item in question, no instance needed in this crate.
         return false;
@@ -1546,6 +1567,10 @@ fn collect_roots(tcx: TyCtxt<'_>, mode: MonoItemCollectionStrategy) -> Vec<MonoI
         collector.push_extra_entry_roots();
     }
 
+    if mode == MonoItemCollectionStrategy::WholeProgram {
+        collect_upstream_roots(tcx, &mut roots);
+    }
+
     let is_host_metadata = tcx
         .sess
         .opts
@@ -1599,6 +1624,57 @@ fn collect_roots(tcx: TyCtxt<'_>, mode: MonoItemCollectionStrategy) -> Vec<MonoI
             mono_item.is_instantiable(tcx).then_some(mono_item)
         })
         .collect()
+}
+
+fn collect_upstream_roots<'tcx>(tcx: TyCtxt<'tcx>, roots: &mut MonoItems<'tcx>) {
+    assert!(tcx.sess.opts.unstable_opts.whole_program_collection);
+
+    // We need to skip crates that are #[no_link] or are an injected-but-unused runtime
+    let linkage = tcx
+        .dependency_formats(())
+        .get(&CrateType::Executable)
+        .expect("should have a dependency type for CrateType::Executable");
+
+    for &cnum in tcx.crates(()) {
+        // Whole-program collection does not work with dynamic linking.
+        if linkage[cnum] != Linkage::Static {
+            continue;
+        }
+
+        // compiler-builtins still needs to be linked, because LLVM adds calls to symbols in it.
+        if tcx.is_compiler_builtins(cnum) {
+            continue;
+        }
+
+        let items = tcx.with_stable_hashing_context(|mut hcx| {
+            tcx.reachable_non_generics(cnum).to_sorted(&mut hcx, true)
+        });
+
+        for (&def_id, info) in items {
+            let referenced_by_name =
+                info.level == SymbolExportLevel::C || info.rustc_std_internal_symbol || info.used;
+            if !referenced_by_name || tcx.is_foreign_item(def_id) {
+                continue;
+            }
+            let item = if tcx.is_static(def_id) {
+                MonoItem::Static(def_id)
+            } else {
+                MonoItem::Fn(Instance::mono(tcx, def_id))
+            };
+            roots.push(dummy_spanned(item));
+        }
+    }
+
+    // Similar to compiler-builtins, codegen will emit calls to the personality function, so we need
+    // to add it as a root instead of finding it via MIR.
+    if let Some(def_id) = tcx.lang_items().eh_personality()
+        && !def_id.is_local()
+    {
+        let instance = Instance::mono(tcx, def_id);
+        if tcx.should_codegen_locally(instance) {
+            roots.push(dummy_spanned(MonoItem::Fn(instance)));
+        }
+    }
 }
 
 struct RootCollector<'a, 'tcx> {
@@ -1769,7 +1845,7 @@ impl<'v> RootCollector<'_, 'v> {
                     // up in `is_reachable_non_generic`.
                     && !self.tcx.is_intrinsic_that_must_be_overridden(def_id)
                 }
-                MonoItemCollectionStrategy::Lazy => {
+                MonoItemCollectionStrategy::Lazy | MonoItemCollectionStrategy::WholeProgram => {
                     self.entry_fn.and_then(|(id, _)| id.as_local()) == Some(def_id)
                         || self.tcx.is_reachable_non_generic(def_id)
                         || {

@@ -3139,6 +3139,8 @@ written to standard error output)"),
         "use spec-compliant C ABI for `wasm32-unknown-unknown` (deprecated, always enabled)"),
     wasm_proc_macros: bool = (false, parse_bool, [TRACKED],
         "enable support for compiling and loading wasm proc macros"),
+    whole_program_collection: bool = (false, parse_bool, [TRACKED] { TARGET_MODIFIER: WholeProgramCollection },
+        "do not monomorphize anything until we get to a binary crate, then collect the entire program"),
     write_long_types_to_disk: bool = (true, parse_bool, [UNTRACKED],
         "whether long type names should be written to files instead of being printed in errors"),
     // tidy-alphabetical-end

@@ -119,11 +119,12 @@ use rustc_middle::util::Providers;
 use rustc_session::CodegenUnits;
 use rustc_session::config::{DumpMonoStatsFormat, SwitchWithOptPath};
 use rustc_span::{Symbol, bug};
+use rustc_structures::CrateType;
 use rustc_target::spec::SymbolVisibility;
 use tracing::debug;
 
 use crate::collector::{self, MonoItemCollectionStrategy, UsageMap};
-use crate::diagnostics::{CouldntDumpMonoStats, SymbolAlreadyDefined};
+use crate::diagnostics::{CouldntDumpMonoStats, SymbolAlreadyDefined, WholeProgramCrateType};
 use crate::graph_checks::target_specific_checks;
 
 struct PartitioningCx<'a, 'tcx> {
@@ -867,6 +868,25 @@ fn mono_item_visibility<'tcx>(
 
     // Upstream `DefId` instances get different handling than local ones.
     let Some(def_id) = def_id.as_local() else {
+        // Normally, items with an extern indicator are instantiated in the defining crate, but with
+        // WPC they are instantiated in the executable. So we need to remember to check for extern
+        // indicators and not internalize such items here.
+        if tcx.sess.opts.unstable_opts.whole_program_collection {
+            let attrs = tcx.codegen_fn_attrs(def_id);
+            if attrs.contains_extern_indicator() {
+                *can_be_internalized = false;
+                // This is required to get the right symbol exports and visibility for
+                // -Zexport-executable-symbols
+                if !is_generic
+                    && tcx
+                        .reachable_non_generics(def_id.krate)
+                        .get(&def_id)
+                        .is_some_and(|info| info.level == SymbolExportLevel::C)
+                {
+                    return default_visibility(tcx, def_id, false);
+                }
+            }
+        }
         return if is_generic
             && (always_export_generics
                 || (can_export_generics
@@ -1158,13 +1178,30 @@ where
 }
 
 fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitions<'_> {
-    let collection_strategy = if tcx.sess.link_dead_code() {
-        MonoItemCollectionStrategy::Eager
+    let (items, usage_map) = if tcx.sess.opts.unstable_opts.whole_program_collection
+        && !tcx.is_compiler_builtins(LOCAL_CRATE)
+    {
+        match tcx.crate_types() {
+            [CrateType::Executable] => {
+                collector::collect_crate_mono_items(tcx, MonoItemCollectionStrategy::WholeProgram)
+            }
+            [CrateType::Rlib] => {
+                // FIXME: We need to do something about global_asm.
+                // Ideally I think we could export it in the MIR, then collect it as part of our
+                // collection of upstream roots that we do for Strategy::WholeProgram?
+                (Vec::new(), UsageMap::new())
+            }
+            _ => tcx.dcx().emit_fatal(WholeProgramCrateType),
+        }
     } else {
-        MonoItemCollectionStrategy::Lazy
+        let collection_strategy = if tcx.sess.link_dead_code() {
+            MonoItemCollectionStrategy::Eager
+        } else {
+            MonoItemCollectionStrategy::Lazy
+        };
+        collector::collect_crate_mono_items(tcx, collection_strategy)
     };
 
-    let (items, usage_map) = collector::collect_crate_mono_items(tcx, collection_strategy);
     // Perform checks that need to operate on the entire mono item graph
     target_specific_checks(tcx, &items, &usage_map);
 
