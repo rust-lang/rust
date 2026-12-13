@@ -1,0 +1,55 @@
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/placeholder-outlives-root-fail.rs:9:23
+   |
+LL |     impl<'a, T> {
+   |          -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
+LL |         predicates T: 'a
+   |                       ^^ ...so that a higher-ranked lifetime bound can be satisfied
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL |     impl<'a, T: 'a> {
+   |               ++++
+
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/placeholder-outlives-root-fail.rs:17:23
+   |
+LL |     impl<'a, 'b, 'c, T: 'a + 'b> {
+   |                  -- the parameter type `T` must be valid for the lifetime `'c` as defined here...
+LL |         predicates T: 'c
+   |                       ^^ ...so that a higher-ranked lifetime bound can be satisfied
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL |     impl<'a, 'b, 'c, T: 'a + 'b + 'c> {
+   |                                 ++++
+
+error[E0309]: the placeholder type `T` may not live long enough
+  --> $DIR/placeholder-outlives-root-fail.rs:25:9
+   |
+LL |     impl<'a> {
+   |          -- the placeholder type `T` must be valid for the lifetime `'a` as defined here...
+LL |         forall<T> {
+   |         ^^^^^^ ...so that a higher-ranked lifetime bound can be satisfied
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL |     impl<'a> where T: 'a {
+   |              +++++++++++
+
+error[E0309]: the parameter type `T` may not live long enough
+  --> $DIR/placeholder-outlives-root-fail.rs:36:5
+   |
+LL | fn borrowck_missing_bound<'a, T>() {
+   |                           -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
+LL |     require_outlives::<'a, T>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ ...so that the type `T` will meet its required lifetime bounds
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL | fn borrowck_missing_bound<'a, T: 'a>() {
+   |                                ++++
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0309`.
