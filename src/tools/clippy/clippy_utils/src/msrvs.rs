@@ -24,6 +24,7 @@ macro_rules! msrv_aliases {
 
 // names may refer to stabilized feature flags or library items
 msrv_aliases! {
+    1,100,0 { NEVER_TYPE }
     1,99,0 { BOX_INTO_NON_NULL }
     1,98,0 { MAP_OR_DEFAULT, NONZERO_FROM_STR_RADIX }
     1,97,0 { ISOLATE_LOWEST_ONE, BIT_WIDTH }
