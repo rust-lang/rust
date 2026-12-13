@@ -627,7 +627,7 @@ rustc_lint::late_lint_methods!(
         Derive: derive::Derive = derive::Derive,
         DerivableImpls: derivable_impls::DerivableImpls = derivable_impls::DerivableImpls::new(conf),
         DropForgetRef: drop_forget_ref::DropForgetRef = drop_forget_ref::DropForgetRef,
-        EmptyEnums: empty_enums::EmptyEnums = empty_enums::EmptyEnums,
+        EmptyEnums: empty_enums::EmptyEnums = empty_enums::EmptyEnums::new(conf),
         Regex: regex::Regex = <regex::Regex>::default(),
         CopyAndPaste: ifs::CopyAndPaste<'tcx> = ifs::CopyAndPaste::new(tcx, conf),
         CopyIterator: copy_iterator::CopyIterator = copy_iterator::CopyIterator,
