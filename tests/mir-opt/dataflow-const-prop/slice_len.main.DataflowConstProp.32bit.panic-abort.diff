@@ -6,20 +6,19 @@
       let _1: u32;
       let mut _2: &[u32];
       let mut _3: &[u32; 3];
-      let _4: &[u32; 3];
-      let _5: usize;
-      let mut _6: usize;
-      let mut _7: bool;
-      let mut _9: &[u32];
-      let _10: usize;
-      let mut _11: usize;
-      let mut _12: bool;
-      let mut _13: &[u32; 3];
+      let _4: usize;
+      let mut _5: usize;
+      let mut _6: bool;
+      let mut _8: &[u32];
+      let _9: usize;
+      let mut _10: usize;
+      let mut _11: bool;
+      let mut _12: &[u32; 3];
       scope 1 {
           debug local => _1;
-          let _8: u32;
+          let _7: u32;
           scope 2 {
-              debug constant => _8;
+              debug constant => _7;
           }
       }
   
@@ -27,48 +26,45 @@
           StorageLive(_1);
           StorageLive(_2);
           StorageLive(_3);
-          StorageLive(_4);
-          _13 = const main::promoted[0];
-          _4 = copy _13;
-          _3 = copy _4;
+          _12 = const main::promoted[0];
+          _3 = copy _12;
           _2 = move _3 as &[u32] (PointerCoercion(Unsize, AsCast));
           StorageDead(_3);
-          StorageLive(_5);
-          _5 = const 1_usize;
--         _6 = PtrMetadata(copy _2);
--         _7 = Lt(copy _5, copy _6);
--         assert(move _7, "index out of bounds: the length is {} but the index is {}", move _6, copy _5) -> [success: bb1, unwind unreachable];
-+         _6 = const 3_usize;
-+         _7 = const true;
+          StorageLive(_4);
+          _4 = const 1_usize;
+-         _5 = PtrMetadata(copy _2);
+-         _6 = Lt(copy _4, copy _5);
+-         assert(move _6, "index out of bounds: the length is {} but the index is {}", move _5, copy _4) -> [success: bb1, unwind unreachable];
++         _5 = const 3_usize;
++         _6 = const true;
 +         assert(const true, "index out of bounds: the length is {} but the index is {}", const 3_usize, const 1_usize) -> [success: bb1, unwind unreachable];
       }
   
       bb1: {
--         _1 = copy (*_2)[_5];
+-         _1 = copy (*_2)[_4];
 +         _1 = copy (*_2)[1 of 2];
-          StorageDead(_5);
           StorageDead(_4);
           StorageDead(_2);
+          StorageLive(_7);
           StorageLive(_8);
+          _8 = const main::SLICE;
           StorageLive(_9);
-          _9 = const main::SLICE;
-          StorageLive(_10);
-          _10 = const 1_usize;
--         _11 = PtrMetadata(copy _9);
--         _12 = Lt(copy _10, copy _11);
--         assert(move _12, "index out of bounds: the length is {} but the index is {}", move _11, copy _10) -> [success: bb2, unwind unreachable];
-+         _11 = const 3_usize;
-+         _12 = const true;
+          _9 = const 1_usize;
+-         _10 = PtrMetadata(copy _8);
+-         _11 = Lt(copy _9, copy _10);
+-         assert(move _11, "index out of bounds: the length is {} but the index is {}", move _10, copy _9) -> [success: bb2, unwind unreachable];
++         _10 = const 3_usize;
++         _11 = const true;
 +         assert(const true, "index out of bounds: the length is {} but the index is {}", const 3_usize, const 1_usize) -> [success: bb2, unwind unreachable];
       }
   
       bb2: {
--         _8 = copy (*_9)[_10];
-+         _8 = copy (*_9)[1 of 2];
-          StorageDead(_10);
+-         _7 = copy (*_8)[_9];
++         _7 = copy (*_8)[1 of 2];
           StorageDead(_9);
-          _0 = const ();
           StorageDead(_8);
+          _0 = const ();
+          StorageDead(_7);
           StorageDead(_1);
           return;
       }

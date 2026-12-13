@@ -403,9 +403,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         // Convert the autoref in the base expr to mutable with the correct
         // region and mutability.
         let base_expr_ty = self.node_ty(base_expr.hir_id);
-        if let Some(adjustments) =
-            self.typeck_results.borrow_mut().adjustments_mut().get_mut(base_expr.hir_id)
-        {
+        let mut typeck_results = self.typeck_results.borrow_mut();
+        if let Some(adjustments) = typeck_results.adjustments_mut().get_mut(base_expr.hir_id) {
             let mut source = base_expr_ty;
             for adjustment in &mut adjustments[..] {
                 if let Adjust::Borrow(AutoBorrow::Ref(..)) = adjustment.kind {
@@ -432,6 +431,28 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             {
                 *target = method.sig.inputs()[0];
             }
+        }
+
+        // For better diagnostics, if this place op is being applied to a shared reference,
+        // make it into a mutable one.
+        // Results in better borrowcheck errors, and also allows more dead code to compile
+        // (borrowcheck isn't run on dead code following a diverging expression).
+        if let ty::Ref(_, inner_ty, ty::Mutability::Not) =
+            typeck_results.expr_ty_adjusted(base_expr).kind()
+        {
+            typeck_results
+                .adjustments_mut()
+                .entry(base_expr.hir_id)
+                .or_default()
+                .extend_from_slice(&[
+                    Adjustment { kind: Adjust::Deref(DerefAdjustKind::Builtin), target: inner_ty },
+                    Adjustment {
+                        kind: Adjust::Borrow(AutoBorrow::Ref(AutoBorrowMutability::Mut {
+                            allow_two_phase_borrow: AllowTwoPhase::No,
+                        })),
+                        target: Ty::new_mut_ref(self.tcx, self.tcx.lifetimes.re_erased, inner_ty),
+                    },
+                ]);
         }
     }
 }

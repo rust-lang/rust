@@ -558,11 +558,16 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             // This is maybe too permissive, since it allows
             // `let u = &raw const Box::new((1,)).0`, which creates an
             // immediately dangling raw pointer.
-            self.typeck_results
-                .borrow()
-                .adjustments()
-                .get(base.hir_id)
-                .is_some_and(|x| x.iter().any(|adj| matches!(adj.kind, Adjust::Deref(_))))
+            let typeck_results = self.typeck_results.borrow();
+
+            // Builtin indexing of a reference will implicitly dereference it,
+            // but the `Deref` adjustment is not added until writeback (`fix_index_builtin_expr`)
+            // so we need to account for it separately here
+            typeck_results.expr_ty(base).is_ref()
+                || typeck_results
+                    .adjustments()
+                    .get(base.hir_id)
+                    .is_some_and(|x| x.iter().any(|adj| matches!(adj.kind, Adjust::Deref(_))))
         });
         if !is_named {
             Err(self.dcx().emit_err(AddressOfTemporaryTaken { span: oprnd.span }))
