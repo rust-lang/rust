@@ -1,10 +1,11 @@
 //@ revisions: const_op const_trait_impl both none
 //@ act-as-stable
+//@ normalize-stderr: "dev release channel" -> "nightly release channel"
 // Issue #106089.
 #![cfg_attr(any(const_op, both), feature(const_ops))]
-//[const_op,both]~^ ERROR: `#![feature]` may not be used on the dev release channel
+//[const_op,both]~^ ERROR: `#![feature]` may not be used
 #![cfg_attr(any(const_trait_impl, both), feature(const_trait_impl))]
-//[const_trait_impl]~^ ERROR: `#![feature]` may not be used on the dev release channel
+//[const_trait_impl]~^ ERROR: `#![feature]` may not be used
 
 mod a {
     // const method & const impl

@@ -1,5 +1,5 @@
 error[E0658]: const trait impls are experimental
-  --> $DIR/const-method-stable.rs:14:5
+  --> $DIR/const-method-stable.rs:15:5
    |
 LL |     const impl Neg for Foo {
    |     ^^^^^
@@ -7,7 +7,7 @@ LL |     const impl Neg for Foo {
    = note: see issue #143874 <https://github.com/rust-lang/rust/issues/143874> for more information
 
 error[E0658]: const trait impls are experimental
-  --> $DIR/const-method-stable.rs:70:5
+  --> $DIR/const-method-stable.rs:71:5
    |
 LL |     const trait Neg {
    |     ^^^^^
@@ -15,7 +15,7 @@ LL |     const trait Neg {
    = note: see issue #143874 <https://github.com/rust-lang/rust/issues/143874> for more information
 
 error[E0658]: const trait impls are experimental
-  --> $DIR/const-method-stable.rs:98:5
+  --> $DIR/const-method-stable.rs:99:5
    |
 LL |     const impl Neg for Foo {
    |     ^^^^^
@@ -23,7 +23,7 @@ LL |     const impl Neg for Foo {
    = note: see issue #143874 <https://github.com/rust-lang/rust/issues/143874> for more information
 
 error[E0658]: const trait impls are experimental
-  --> $DIR/const-method-stable.rs:112:5
+  --> $DIR/const-method-stable.rs:113:5
    |
 LL |     const trait Neg {
    |     ^^^^^
@@ -31,7 +31,7 @@ LL |     const trait Neg {
    = note: see issue #143874 <https://github.com/rust-lang/rust/issues/143874> for more information
 
 error[E0658]: const trait impls are experimental
-  --> $DIR/const-method-stable.rs:120:5
+  --> $DIR/const-method-stable.rs:121:5
    |
 LL |     const impl Neg for Foo {
    |     ^^^^^
@@ -39,7 +39,7 @@ LL |     const impl Neg for Foo {
    = note: see issue #143874 <https://github.com/rust-lang/rust/issues/143874> for more information
 
 error[E0658]: use of unstable const library feature `const_ops`
-  --> $DIR/const-method-stable.rs:14:16
+  --> $DIR/const-method-stable.rs:15:16
    |
 LL |     const impl Neg for Foo {
    |                ^^^ trait is not stable as const yet
@@ -47,7 +47,7 @@ LL |     const impl Neg for Foo {
    = note: see issue #143802 <https://github.com/rust-lang/rust/issues/143802> for more information
 
 error: const `impl` for trait `Neg` which is not `const`
-  --> $DIR/const-method-stable.rs:98:16
+  --> $DIR/const-method-stable.rs:99:16
    |
 LL |     const impl Neg for Foo {
    |                ^^^ this trait is not `const`
@@ -56,7 +56,7 @@ LL |     const impl Neg for Foo {
    = note: adding a non-const method body in the future would be a breaking change
 
 error[E0658]: cannot call conditionally-const method `<a::Foo as std::ops::Neg>::neg` in constants
-  --> $DIR/const-method-stable.rs:23:24
+  --> $DIR/const-method-stable.rs:24:24
    |
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
@@ -65,13 +65,13 @@ LL |     pub const A: Foo = Neg::neg(Foo(1));
    = note: see issue #143874 <https://github.com/rust-lang/rust/issues/143874> for more information
 
 error: `std::ops::Neg` is not yet stable as a const trait
-  --> $DIR/const-method-stable.rs:23:24
+  --> $DIR/const-method-stable.rs:24:24
    |
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
 
 error[E0658]: cannot call conditionally-const operator in constants
-  --> $DIR/const-method-stable.rs:26:24
+  --> $DIR/const-method-stable.rs:27:24
    |
 LL |     pub const B: Foo = -Foo(1);
    |                        ^^^^^^^
@@ -80,19 +80,19 @@ LL |     pub const B: Foo = -Foo(1);
    = note: see issue #143874 <https://github.com/rust-lang/rust/issues/143874> for more information
 
 error: `std::ops::Neg` is not yet stable as a const trait
-  --> $DIR/const-method-stable.rs:26:24
+  --> $DIR/const-method-stable.rs:27:24
    |
 LL |     pub const B: Foo = -Foo(1);
    |                        ^^^^^^^
 
 error[E0015]: cannot call non-const method `<b::Foo as std::ops::Neg>::neg` in constants
-  --> $DIR/const-method-stable.rs:42:24
+  --> $DIR/const-method-stable.rs:43:24
    |
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
    |
 note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
-  --> $DIR/const-method-stable.rs:35:5
+  --> $DIR/const-method-stable.rs:36:5
    |
 LL |     impl Neg for Foo {
    |     ^^^^^^^^^^^^^^^^
@@ -102,13 +102,13 @@ LL |     impl Neg for Foo {
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
 
 error[E0015]: cannot call non-const operator in constants
-  --> $DIR/const-method-stable.rs:45:24
+  --> $DIR/const-method-stable.rs:46:24
    |
 LL |     pub const B: Foo = -Foo(1);
    |                        ^^^^^^^
    |
 note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
-  --> $DIR/const-method-stable.rs:35:5
+  --> $DIR/const-method-stable.rs:36:5
    |
 LL |     impl Neg for Foo {
    |     ^^^^^^^^^^^^^^^^
@@ -118,13 +118,13 @@ LL |     impl Neg for Foo {
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
 
 error[E0015]: cannot call non-const method `<c::Foo as c::Neg>::neg` in constants
-  --> $DIR/const-method-stable.rs:65:24
+  --> $DIR/const-method-stable.rs:66:24
    |
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
    |
 note: method `neg` is not const because trait `Neg` is not const
-  --> $DIR/const-method-stable.rs:51:5
+  --> $DIR/const-method-stable.rs:52:5
    |
 LL |     trait Neg {
    |     ^^^^^^^^^ this trait is not const
@@ -135,26 +135,26 @@ LL |         fn neg(self) -> Self::Output;
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
 
 error[E0015]: cannot call non-const method `<d::Foo as d::Neg>::neg` in constants
-  --> $DIR/const-method-stable.rs:85:24
+  --> $DIR/const-method-stable.rs:86:24
    |
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
    |
 note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
-  --> $DIR/const-method-stable.rs:78:5
+  --> $DIR/const-method-stable.rs:79:5
    |
 LL |     impl Neg for Foo {
    |     ^^^^^^^^^^^^^^^^
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
 
 error[E0015]: cannot call non-const method `<e::Foo as e::Neg>::neg` in constants
-  --> $DIR/const-method-stable.rs:107:24
+  --> $DIR/const-method-stable.rs:108:24
    |
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
    |
 note: method `neg` is not const because trait `Neg` is not const
-  --> $DIR/const-method-stable.rs:91:5
+  --> $DIR/const-method-stable.rs:92:5
    |
 LL |     trait Neg {
    |     ^^^^^^^^^ this trait is not const
@@ -165,7 +165,7 @@ LL |         fn neg(self) -> Self::Output;
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
 
 error[E0658]: cannot call conditionally-const method `<f::Foo as f::Neg>::neg` in constants
-  --> $DIR/const-method-stable.rs:128:24
+  --> $DIR/const-method-stable.rs:129:24
    |
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
