@@ -695,6 +695,20 @@ impl<'a> Parser<'a> {
         let constness = self.parse_constness(Case::Sensitive);
         let safety = self.parse_safety(Case::Sensitive);
         self.expect_keyword(exp!(Impl))?;
+
+        const ALL_QUALS: &[Symbol] = &[kw::Const, kw::Unsafe];
+        if let Some(qual) = self.look_ahead(DIST, |t| ALL_QUALS.iter().copied().find(|&q| t.is_keyword(q))) {
+            return Err(self.dcx().create_err(diagnostics::ExpectedTraitInTraitImplFoundType {
+                span: ty_first.span,
+                // kw: kw.name.as_str(),
+                sugg: Some(diagnostics::TranposeImplModifier {
+                    removal_span: self.look_ahead(1, |t| t.span),
+                    insertion_span: lo.shrink_to_lo(),
+                    modifier: qual.as_str(),
+                }),
+            }));
+        }
+
         let mut generics_snapshot = None;
         // First, parse generic parameters if necessary.
         let mut generics = if self.choose_generics_over_qpath(0) {
@@ -801,9 +815,10 @@ impl<'a> Parser<'a> {
                             poly_trait_ref.trait_ref.path.clone()
                         } else {
                             return Err(self.dcx().create_err(
-                                diagnostics::ExpectedTraitInTraitImplFoundType {
-                                    span: ty_first.span,
-                                },
+                                    diagnostics::ExpectedTraitInTraitImplFoundType {
+                                        span: ty_first.span,
+                                        sugg: None
+                                    },
                             ));
                         }
                     }
