@@ -2309,6 +2309,37 @@ fn realpath_works_tricky() {
 }
 
 #[test]
+#[cfg(any(unix, target_os = "wasi"))]
+fn unix_absolute_on_symlink() {
+    let tmpdir = tmpdir();
+
+    let tmpdir = fs::canonicalize(tmpdir.path()).unwrap();
+    let file = tmpdir.join("test");
+    let link = tmpdir.join("link");
+
+    File::create(&file).unwrap();
+    symlink_file(&file, &link).unwrap();
+
+    assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
+    assert_eq!(
+        crate::path::absolute(tmpdir.join("link/."))
+            .unwrap()
+            .symlink_metadata()
+            .unwrap_err()
+            .kind(),
+        ErrorKind::NotADirectory
+    );
+    assert_eq!(
+        crate::path::absolute(tmpdir.join("link/./"))
+            .unwrap()
+            .symlink_metadata()
+            .unwrap_err()
+            .kind(),
+        ErrorKind::NotADirectory
+    );
+}
+
+#[test]
 fn dir_entry_methods() {
     let tmpdir = tmpdir();
 

@@ -49,9 +49,50 @@ pub(crate) fn absolute(path: &Path) -> io::Result<PathBuf> {
     // See 4.16 Pathname Resolution, IEEE Std 1003.1-2024
     // https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap04.html#tag_04_16
 
-    // Get the components, skipping the redundant leading "." component if it exists.
-    let mut components = path.strip_prefix(".").unwrap_or(path).components();
+    // If the given path is a current directory component only (be it "." or "./././."),
+    // return the current working directory directly.
+    let mut components = path.components();
+    let components_path = components.as_path();
+    if components_path.as_os_str().as_encoded_bytes() == b"." {
+        return Ok(env::current_dir()?);
+    }
+
+    // Skip the redundant leading "." component if it exists.
+    if let Ok(stripped_path) = path.strip_prefix(".") {
+        components = stripped_path.components();
+    }
+
     let path_os = path.as_os_str().as_encoded_bytes();
+
+    // Detect whether we have trailing slashes and current directory components.
+    // If we have a trailing current directory component, we hold the index of
+    // where the trailing current directory component is at.
+    let mut trailing_cur_dir = false;
+    let mut trailing_slash = false;
+    match path_os.iter().rposition(|&b| {
+        if !is_sep_byte(b) {
+            if b == b'.' && !trailing_cur_dir {
+                trailing_cur_dir = true;
+                false
+            } else {
+                // Falls here when we see e.g. "/a", "/a.", "/.."
+                trailing_cur_dir = false;
+                true
+            }
+        } else {
+            // If we processed a cur dir component and then observe a slash,
+            // stop iterating. Otherwise, remove redundant slashes and mark
+            // that we have trailing slash.
+            if trailing_cur_dir {
+                true
+            } else {
+                trailing_slash = true;
+                false
+            }
+        }
+    }) {
+        _ => {}
+    };
 
     let mut normalized = if path.is_absolute() {
         // "If a pathname begins with two successive <slash> characters, the
@@ -70,13 +111,19 @@ pub(crate) fn absolute(path: &Path) -> io::Result<PathBuf> {
     };
     normalized.extend(components);
 
-    // "Interfaces using pathname resolution may specify additional constraints
-    // when a pathname that does not name an existing directory contains at
-    // least one non- <slash> character and contains one or more trailing
-    // <slash> characters".
-    // A trailing <slash> is also meaningful if "a symbolic link is
-    // encountered during pathname resolution".
-    if path_os.ends_with(b"/") {
+    // If the last component is a current directory and it has a trailing slash,
+    // we can normalize the current directory component anyways and add the trailing
+    // slash to the last non-current directory component (e.g. "/foo/bar/./" can
+    // turn into "/foo/bar/")
+    if trailing_cur_dir && !trailing_slash {
+        normalized.push(Path::new("."));
+    } else if trailing_slash {
+        // "Interfaces using pathname resolution may specify additional constraints
+        // when a pathname that does not name an existing directory contains at
+        // least one non- <slash> character and contains one or more trailing
+        // <slash> characters".
+        // A trailing <slash> is also meaningful if "a symbolic link is
+        // encountered during pathname resolution".
         normalized.push("");
     }
 
