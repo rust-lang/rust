@@ -191,7 +191,8 @@ impl UdpSocket {
 
     /// Sends data on the socket to the given address. On success, returns the
     /// number of bytes written. The operating system may refuse buffers larger
-    /// than 65507. On Windows, sending a datagram larger than this fails with
+    /// than 65507 (the maximum IPv4 UDP payload size). On Windows, sending a
+    /// datagram that exceeds the maximum supported size fails with
     /// [`io::ErrorKind::InvalidInput`] (raw OS error `WSAEMSGSIZE`, `10040`).
     /// Partial writes are not possible until buffer sizes above `i32::MAX`.
     ///
@@ -776,10 +777,11 @@ impl UdpSocket {
 
     /// Sends data on the socket to the remote address to which it is connected.
     /// On success, returns the number of bytes written. The operating system may
-    /// refuse buffers larger than 65507. On Windows, sending a datagram larger
-    /// than this fails with [`io::ErrorKind::InvalidInput`] (raw OS error
-    /// `WSAEMSGSIZE`, `10040`). Partial writes are not possible until buffer
-    /// sizes above `i32::MAX`.
+    /// refuse buffers larger than 65507 (the maximum IPv4 UDP payload size). On
+    /// Windows, sending a datagram that exceeds the maximum supported size fails
+    /// with [`io::ErrorKind::InvalidInput`] (raw OS error `WSAEMSGSIZE`,
+    /// `10040`). Partial writes are not possible until buffer sizes above
+    /// `i32::MAX`.
     ///
     /// [`UdpSocket::connect`] will connect this socket to a remote address. This
     /// method will fail if the socket is not connected.
