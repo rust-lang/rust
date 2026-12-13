@@ -495,6 +495,20 @@ impl<'a> AstValidator<'a> {
                 self.dcx().emit_err(diagnostics::CVarArgsAndSplat { spans: splatted_spans });
             }
 
+            let const_param_spans = fn_decl
+                .inputs
+                .iter()
+                .filter(|param| param.is_const_param())
+                .map(|param| param.span);
+            let mut const_param_and_splat_spans: Vec<Span> = splatted_spans();
+            let splat_span_count = const_param_and_splat_spans.len();
+            const_param_and_splat_spans.extend(const_param_spans);
+            if const_param_and_splat_spans.len() > splat_span_count {
+                self.dcx().emit_err(diagnostics::ConstParamAndSplat {
+                    spans: const_param_and_splat_spans,
+                });
+            }
+
             // Splatting is not allowed on closures, or some function ABIs.
             match splat_semantic {
                 SplatSemantic::NoClosures(closure_span) => {
