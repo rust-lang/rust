@@ -51,7 +51,8 @@ use crate::time::Duration;
 ///         let socket = UdpSocket::bind("127.0.0.1:34254")?;
 ///
 ///         // Receives a single datagram message on the socket. If `buf` is too small,
-///         // the message will be truncated (or fail with an error on platforms like Windows).
+///         // either the message will be truncated or this will fail with an error
+///         // depending on the platform.
 ///         let mut buf = [0; 10];
 ///         let (amt, src) = socket.recv_from(&mut buf)?;
 ///
