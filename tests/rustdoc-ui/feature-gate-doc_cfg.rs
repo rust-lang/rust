@@ -1,3 +1,5 @@
+#![warn(invalid_doc_attributes)]
+
 #![doc(auto_cfg)] //~ ERROR
 #![doc(auto_cfg(false))]
 //~^ ERROR

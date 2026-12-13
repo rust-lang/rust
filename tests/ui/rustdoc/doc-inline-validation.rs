@@ -1,4 +1,5 @@
 //@ compile-flags: --crate-type lib
+#![warn(invalid_doc_attributes)]
 
 // Valid use and extern crate targets
 #[doc(inline)]
