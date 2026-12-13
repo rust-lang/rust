@@ -1,0 +1,72 @@
+warning: unknown parameter `Bad`
+  --> $DIR/malformed_generics_and_format_args.rs:3:46
+   |
+LL | #[diagnostic::on_type_error(note = "unknown {Bad} and disallowed {Self}")]
+   |                                              ^^^
+   |
+   = help: expect either a generic argument name, `{this}`, `{expected}` or `{found}` as format argument
+   = note: `#[warn(malformed_diagnostic_format_literals)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
+
+warning: unknown parameter `Self`
+  --> $DIR/malformed_generics_and_format_args.rs:3:67
+   |
+LL | #[diagnostic::on_type_error(note = "unknown {Bad} and disallowed {Self}")]
+   |                                                                   ^^^^
+   |
+   = help: expect either a generic argument name, `{this}`, `{expected}` or `{found}` as format argument
+
+warning: `#[diagnostic::on_type_error]` only supports exactly one ADT generic parameter, but found `0`
+  --> $DIR/malformed_generics_and_format_args.rs:9:18
+   |
+LL | struct NoGenerics;
+   |                  ^
+   |
+   = note: `#[warn(malformed_diagnostic_attributes)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
+
+warning: `#[diagnostic::on_type_error]` only supports exactly one ADT generic parameter, but found `0`
+  --> $DIR/malformed_generics_and_format_args.rs:13:20
+   |
+LL | struct LifetimeOnly<'a>(&'a ());
+   |                    ^^^^
+
+warning: unknown parameter `Bad1`
+  --> $DIR/malformed_generics_and_format_args.rs:16:44
+   |
+LL | #[diagnostic::on_type_error(note = "first {Bad1}")]
+   |                                            ^^^^
+   |
+   = help: expect either a generic argument name, `{this}`, `{expected}` or `{found}` as format argument
+
+warning: `#[diagnostic::on_type_error]` only supports exactly one ADT generic parameter, but found `2`
+  --> $DIR/malformed_generics_and_format_args.rs:20:28
+   |
+LL | struct DuplicateTwoGenerics<T, U>(T, U);
+   |                            ^^^^^^
+
+warning: unknown parameter `Bad2`
+  --> $DIR/malformed_generics_and_format_args.rs:18:45
+   |
+LL | #[diagnostic::on_type_error(note = "second {Bad2}")]
+   |                                             ^^^^
+   |
+   = help: expect either a generic argument name, `{this}`, `{expected}` or `{found}` as format argument
+
+error[E0308]: mismatched types
+  --> $DIR/malformed_generics_and_format_args.rs:24:32
+   |
+LL |     let _: UnknownParam<i32> = 1i32;
+   |            -----------------   ^^^^ expected `UnknownParam<i32>`, found `i32`
+   |            |
+   |            expected due to this
+   |
+   = note: unknown {Bad} and disallowed {Self}
+   = note: expected struct `UnknownParam<i32>`
+                found type `i32`
+help: try wrapping the expression in `UnknownParam`
+   |
+LL |     let _: UnknownParam<i32> = UnknownParam(1i32);
+   |                                +++++++++++++    +
+
+error: aborting due to 1 previous error; 7 warnings emitted
+
+For more information about this error, try `rustc --explain E0308`.

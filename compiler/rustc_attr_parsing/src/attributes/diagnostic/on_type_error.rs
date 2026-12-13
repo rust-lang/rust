@@ -4,6 +4,7 @@ use rustc_span::sym;
 use crate::attributes::AttributeStability;
 use crate::attributes::diagnostic::*;
 use crate::attributes::prelude::*;
+use crate::diagnostics::OnTypeErrorNotExactlyOneGeneric;
 use crate::target_checking::AllowedTargets;
 use crate::template;
 
@@ -27,6 +28,9 @@ impl AttributeParser for OnTypeErrorParser {
             let Some(items) = parse_list(cx, args, mode) else { return };
 
             if let Some(directive) = parse_directive_items(cx, mode, items.mixed(), true) {
+                if this.directive.is_none() {
+                    check_generic_count(cx);
+                }
                 merge_directives(cx, &mut this.directive, (span, directive));
             }
         },
@@ -46,6 +50,27 @@ impl AttributeParser for OnTypeErrorParser {
             })
         } else {
             None
+        }
+    }
+}
+
+fn check_generic_count(cx: &mut AcceptContext<'_, '_>) {
+    if let AstTarget::Struct(_, generics, _)
+    | AstTarget::Enum(_, generics, _)
+    | AstTarget::Union(_, generics, _) = cx.ast_target
+    {
+        let generic_count = generics
+            .params
+            .iter()
+            .filter(|param| !matches!(param.kind, GenericParamKind::Lifetime))
+            .count();
+
+        if generic_count != 1 {
+            cx.emit_lint(
+                MALFORMED_DIAGNOSTIC_ATTRIBUTES,
+                OnTypeErrorNotExactlyOneGeneric { count: generic_count },
+                generics.span,
+            );
         }
     }
 }
