@@ -23,6 +23,10 @@ impl A {
         //~| NOTE: this returns `std::sync::MutexGuard<'_, RefCell<i32>>`
         //~| NOTE: you might have meant to call `std::cell::RefCell::<T>::borrow` instead
         //~| NOTE: {integer}
+        let _ = *opt_target > (loop {}); //~ ERROR: no implementation for `std::sync::MutexGuard<'_
+        //~^ NOTE: _
+        //~| NOTE: _
+        //~| NOTE: std::sync::MutexGuard<'_, RefCell<i32>>
         1 < *opt_target //~ ERROR: E0277
         //~^ NOTE: no implementation for `{integer} < std::sync::MutexGuard<'_, RefCell<i32>>`
     }
