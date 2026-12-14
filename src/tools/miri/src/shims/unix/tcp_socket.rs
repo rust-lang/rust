@@ -91,13 +91,13 @@ impl SocketState {
 /// by [`socket2::TcpKeepalive`]. Since it's not possible to query the values
 /// of a [`socket2::TcpKeepalive`] we need this helper.
 #[derive(Debug, Clone, Default)]
-pub struct TcpKeepaliveOptions {
+struct TcpKeepaliveOptions {
     /// The maximum number of TCP keepalive probes that will be sent before dropping a connection.
-    pub(super) retries: Option<u32>,
+    retries: Option<u32>,
     /// The time interval between TCP keepalive probes.
-    pub(super) interval: Option<Duration>,
+    interval: Option<Duration>,
     /// The amount of time after which TCP keepalive probes will be sent on idle connections.
-    pub(super) time: Option<Duration>,
+    time: Option<Duration>,
 }
 
 impl From<&TcpKeepaliveOptions> for socket2::TcpKeepalive {
@@ -1537,6 +1537,178 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             };
             *state = SocketState::ConnectionFailed(stream);
         }
+    }
+
+    /// Set the `option` socket option on level IPPROTO_TCP for `socket`.
+    /// `value_ptr` points to the new value of the socket option, and `value_len`
+    /// contains the amount of bytes the value uses at `value_ptr`.
+    /// `socket` is a [`socket2::SockRef`] to the underlying host socket of
+    /// the shimmed socket.
+    /// `keepalive` contains the keepalive options of the TCP socket.
+    fn set_tcp_socket_option(
+        &self,
+        option: i32,
+        value_ptr: Pointer,
+        value_len: u64,
+        socket: socket2::SockRef<'_>,
+        keepalive: &RefCell<TcpKeepaliveOptions>,
+    ) -> InterpResult<'tcx, Result<(), IoError>> {
+        let ecx = self.eval_context_ref();
+
+        let opt_tcp_nodelay = ecx.eval_libc_i32("TCP_NODELAY");
+        let opt_tcp_keepidle = if matches!(ecx.tcx.sess.target.os, Os::MacOs) {
+            // On macOS, the socket option is called TCP_KEEPALIVE instead of TCP_KEEPIDLE.
+            ecx.eval_libc_i32("TCP_KEEPALIVE")
+        } else {
+            ecx.eval_libc_i32("TCP_KEEPIDLE")
+        };
+        let opt_tcp_keepintvl = ecx.eval_libc_i32("TCP_KEEPINTVL");
+        let opt_tcp_keepcnt = ecx.eval_libc_i32("TCP_KEEPCNT");
+
+        if matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android) {
+            let opt_so_quickack = ecx.eval_libc_i32("TCP_QUICKACK");
+
+            if option == opt_so_quickack {
+                cfg_select! {
+                    target_os = "linux" => {{
+                        if value_len != 4 {
+                            // Option value should be C-int which is usually 4 bytes.
+                            return interp_ok(Err(LibcError("EINVAL")));
+                        }
+                        let option_value = ecx.ptr_to_mplace(value_ptr, ecx.machine.layouts.i32);
+                        let quickack = ecx.read_scalar(&option_value)?.to_i32()? != 0;
+
+                        return interp_ok(
+                            socket.set_tcp_quickack(quickack).map_err(IoError::HostError),
+                        );
+                    }},
+                    _ => {
+                        throw_unsup_format!(
+                            "setsockopt: option TCP_QUICKACK is only supported on Linux hosts"
+                        )
+                    }
+                }
+            }
+        }
+
+        if option == opt_tcp_nodelay {
+            if value_len != 4 {
+                // Option value should be C-int which is usually 4 bytes.
+                return interp_ok(Err(LibcError("EINVAL")));
+            }
+            let option_value = ecx.ptr_to_mplace(value_ptr, ecx.machine.layouts.i32);
+            let nodelay = ecx.read_scalar(&option_value)?.to_i32()? != 0;
+
+            return interp_ok(socket.set_tcp_nodelay(nodelay).map_err(IoError::HostError));
+        } else if option == opt_tcp_keepidle
+            || option == opt_tcp_keepintvl
+            || option == opt_tcp_keepcnt
+        {
+            let option_value = ecx.ptr_to_mplace(value_ptr, ecx.machine.layouts.i32);
+            let value = ecx.read_scalar(&option_value)?.to_u32()?;
+            let mut keepalive = keepalive.borrow_mut();
+
+            if option == opt_tcp_keepidle {
+                keepalive.time.replace(Duration::from_secs(u64::from(value)));
+            } else if option == opt_tcp_keepintvl {
+                keepalive.interval.replace(Duration::from_secs(u64::from(value)));
+            } else if option == opt_tcp_keepcnt {
+                keepalive.retries.replace(value);
+            };
+
+            return interp_ok(
+                socket
+                    .set_tcp_keepalive(&socket2::TcpKeepalive::from(&*keepalive))
+                    .map_err(IoError::HostError),
+            );
+        }
+
+        throw_unsup_format!("setsockopt: option {option:#x} is unsupported for level IPPROTO_TCP");
+    }
+
+    /// Get the `option` socket option on level IPPROTO_TCP for `socket`.
+    /// `socket` is a [`socket2::SockRef`] to the underlying host socket of
+    /// the shimmed socket.
+    /// `keepalive` contains the keepalive options of the TCP socket.
+    fn get_tcp_socket_option(
+        &mut self,
+        option: i32,
+        socket: socket2::SockRef<'_>,
+        keepalive: &RefCell<TcpKeepaliveOptions>,
+    ) -> InterpResult<'tcx, Result<MPlaceTy<'tcx>, IoError>> {
+        let ecx = self.eval_context_mut();
+
+        let opt_tcp_nodelay = ecx.eval_libc_i32("TCP_NODELAY");
+        let opt_tcp_keepidle = if matches!(ecx.tcx.sess.target.os, Os::MacOs) {
+            // On macOS, the socket option is called TCP_KEEPALIVE instead of TCP_KEEPIDLE.
+            ecx.eval_libc_i32("TCP_KEEPALIVE")
+        } else {
+            ecx.eval_libc_i32("TCP_KEEPIDLE")
+        };
+        let opt_tcp_keepintvl = ecx.eval_libc_i32("TCP_KEEPINTVL");
+        let opt_tcp_keepcnt = ecx.eval_libc_i32("TCP_KEEPCNT");
+
+        if matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android) {
+            let opt_so_quickack = ecx.eval_libc_i32("TCP_QUICKACK");
+
+            if option == opt_so_quickack {
+                cfg_select! {
+                    target_os = "linux" => {{
+                        let quickack = match socket.tcp_quickack() {
+                            Ok(quickack) => quickack,
+                            Err(e) => return interp_ok(Err(IoError::HostError(e))),
+                        };
+
+                        // Allocate new buffer on the stack with the `i32` layout.
+                        let value_buffer =
+                            ecx.allocate(ecx.machine.layouts.i32, MemoryKind::Stack)?;
+                        ecx.write_int(i32::from(quickack), &value_buffer)?;
+                        return interp_ok(Ok(value_buffer));
+                    }},
+                    _ => {
+                        throw_unsup_format!(
+                            "getsockopt: option TCP_QUICKACK is only supported on Linux hosts"
+                        )
+                    }
+                };
+            }
+        }
+
+        if option == opt_tcp_nodelay {
+            let nodelay = match socket.tcp_nodelay() {
+                Ok(nodelay) => nodelay,
+                Err(e) => return interp_ok(Err(IoError::HostError(e))),
+            };
+
+            // Allocate new buffer on the stack with the `i32` layout.
+            let value_buffer = ecx.allocate(ecx.machine.layouts.i32, MemoryKind::Stack)?;
+            ecx.write_int(i32::from(nodelay), &value_buffer)?;
+            return interp_ok(Ok(value_buffer));
+        } else if option == opt_tcp_keepidle || option == opt_tcp_keepintvl {
+            let keepalive = keepalive.borrow();
+            let duration = if option == opt_tcp_keepidle {
+                keepalive.time.unwrap_or(Duration::ZERO)
+            } else {
+                keepalive.interval.unwrap_or(Duration::ZERO)
+            };
+
+            // Allocate new buffer on the stack with the `u32` layout.
+            let value_buffer = ecx.allocate(ecx.machine.layouts.u32, MemoryKind::Stack)?;
+            ecx.write_int(u32::try_from(duration.as_secs()).unwrap(), &value_buffer)?;
+            return interp_ok(Ok(value_buffer));
+        } else if option == opt_tcp_keepcnt {
+            let keepcnt = match socket.tcp_keepalive_retries() {
+                Ok(keepcnt) => keepcnt,
+                Err(e) => return interp_ok(Err(IoError::HostError(e))),
+            };
+
+            // Allocate new buffer on the stack with the `u32` layout.
+            let value_buffer = ecx.allocate(ecx.machine.layouts.u32, MemoryKind::Stack)?;
+            ecx.write_int(keepcnt, &value_buffer)?;
+            return interp_ok(Ok(value_buffer));
+        }
+
+        throw_unsup_format!("getsockopt: option {option:#x} is unsupported for level IPPROTO_TCP");
     }
 }
 
