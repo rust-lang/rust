@@ -160,7 +160,9 @@ fn fill_byte_sized(b: &mut Bencher) {
 
     b.iter(|| {
         let slice = &mut ary[..];
-        black_box(slice.fill(black_box(NewType(42))));
+        slice.fill(black_box(NewType(42)));
+        // Prevent dead store elimination.
+        black_box(&*slice);
     });
 }
 
