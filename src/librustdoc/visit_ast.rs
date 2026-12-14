@@ -298,6 +298,13 @@ impl<'a, 'tcx> RustdocVisitor<'a, 'tcx> {
         let is_hidden = !document_hidden && tcx.is_doc_hidden(ori_res_did);
         debug!(?is_hidden, ?is_glob);
         let Some(res_did) = ori_res_did.as_local() else {
+            // if we're `pub use`ing an extern crate root, don't inline it unless we
+            // were specifically asked for it
+            if ori_res_did.is_crate_root() && !please_inline {
+                debug!("extern crate root");
+                return false;
+            }
+
             // For cross-crate impl inlining we need to know whether items are
             // reachable in documentation -- a previously unreachable item can be
             // made reachable by cross-crate inlining which we're checking here.
