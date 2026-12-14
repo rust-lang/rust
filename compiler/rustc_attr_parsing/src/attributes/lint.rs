@@ -10,9 +10,9 @@ use thin_vec::ThinVec;
 use crate::attributes::{AcceptMapping, AttributeParser, AttributeStability};
 use crate::context::{AcceptContext, ExpectStringLiteral, FinalizeContext};
 use crate::diagnostics::{
-    DeprecatedLintName, MalformedLintAttributeInput, MalformedLintAttributeInputHelp, RemovedLint,
-    RenamedLint, RenamedLintSuggestion, UnknownLint, UnknownLintSuggestion,
-    UnknownToolInScopedLint,
+    DeprecatedLintName, IgnoredUnlessCrateSpecified, MalformedLintAttributeInput,
+    MalformedLintAttributeInputHelp, RemovedLint, RenamedLint, RenamedLintSuggestion, UnknownLint,
+    UnknownLintSuggestion, UnknownToolInScopedLint,
 };
 use crate::parser::{ArgParser, MetaItemOrLitParser};
 use crate::target_checking::AllowedTargets;
@@ -80,18 +80,32 @@ impl LintParser {
                                 let lint_name =
                                     LintName { tool: tool.map(|tool| tool.name), name: lint_name };
 
-                                let lint_name_normalized = if let Some((_lint_ids, new_lint_name)) =
+                                let (lint_ids, lint_name_normalized) = if let Some(res) =
                                     LintParser::check_lint_name(
                                         lint_name,
                                         tool.map(|tool| tool.span),
                                         p.span(),
                                         cx,
                                     ) {
-                                    new_lint_name
+                                    res
                                 } else {
                                     // Discard lint attributes with unknown lints in them
                                     continue;
                                 };
+
+                                for lint in lint_ids {
+                                    if lint.lint.crate_level_only && cx.target != Target::Crate {
+                                        cx.emit_lint(
+                                            UNUSED_ATTRIBUTES,
+                                            IgnoredUnlessCrateSpecified {
+                                                level: kind.sym(),
+                                                lint_name: lint_name_normalized,
+                                            },
+                                            item.span(),
+                                        );
+                                        break;
+                                    }
+                                }
 
                                 self.lints.push(LintCheck {
                                     lint_name_normalized,

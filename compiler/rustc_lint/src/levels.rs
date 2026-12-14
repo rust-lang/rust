@@ -39,8 +39,8 @@ use tracing::{debug, instrument};
 use crate::builtin::MISSING_DOCS;
 use crate::context::LintStore;
 use crate::diagnostics::{
-    CheckNameUnknownTool, DeprecatedLintNameFromCommandLine, IgnoredUnlessCrateSpecified,
-    OverruledAttribute, OverruledAttributeLint, OverruledAttributeSub, RemovedLintFromCommandLine,
+    CheckNameUnknownTool, DeprecatedLintNameFromCommandLine, OverruledAttribute,
+    OverruledAttributeLint, OverruledAttributeSub, RemovedLintFromCommandLine,
     RenamedLintFromCommandLine, RequestedLevel, UnknownLintFromCommandLine, UnsupportedGroup,
 };
 use crate::late::unerased_lint_store;
@@ -767,31 +767,6 @@ where
                         lint_name_normalized.tool,
                     ),
                 );
-            }
-        }
-
-        if self.lint_added_lints && !is_crate_node {
-            for (id, level_spec) in self.provider.current_specs().iter() {
-                if !id.lint.crate_level_only {
-                    continue;
-                }
-
-                let LintLevelSource::Node { name: lint_attr_name, span: lint_attr_span, .. } =
-                    level_spec.src
-                else {
-                    continue;
-                };
-
-                self.emit_span_lint(
-                    UNUSED_ATTRIBUTES,
-                    lint_attr_span.into(),
-                    IgnoredUnlessCrateSpecified {
-                        level: level_spec.level().as_str(),
-                        lint_name: lint_attr_name,
-                    },
-                );
-                // don't set a separate error for every lint in the group
-                break;
             }
         }
     }

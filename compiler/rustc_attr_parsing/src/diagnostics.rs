@@ -2433,3 +2433,10 @@ pub(crate) struct RemovedLint {
     pub name: LintName,
     pub reason: String,
 }
+
+#[derive(Diagnostic)]
+#[diag("{$level}({$lint_name}) is ignored unless specified at crate level")]
+pub(crate) struct IgnoredUnlessCrateSpecified {
+    pub level: Symbol,
+    pub lint_name: LintName,
+}

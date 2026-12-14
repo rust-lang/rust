@@ -1448,13 +1448,6 @@ pub(crate) struct UnknownLintFromCommandLine {
     pub requested_level: RequestedLevel,
 }
 
-#[derive(Diagnostic)]
-#[diag("{$level}({$lint_name}) is ignored unless specified at crate level")]
-pub(crate) struct IgnoredUnlessCrateSpecified<'a> {
-    pub level: &'a str,
-    pub lint_name: LintName,
-}
-
 // dangling.rs
 #[derive(Diagnostic)]
 #[diag("this creates a dangling pointer because temporary `{$ty}` is dropped at end of statement")]
