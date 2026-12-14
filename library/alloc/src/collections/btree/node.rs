@@ -267,7 +267,7 @@ impl<K, V> NodeRef<marker::Owned, K, V, marker::Internal> {
         // SAFETY: the first edge is always initialized.
         self.node = unsafe { internal_node.edges[0].assume_init_read() };
         self.height -= 1;
-        self.as_forgotten_mut().clear_parent_link();
+        self.forget_type_mut().clear_parent_link();
 
         // ignore-tidy-undocumented-unsafe
         unsafe {
@@ -773,7 +773,16 @@ impl<BorrowType, K, V> NodeRef<BorrowType, K, V, marker::Internal> {
         NodeRef { height: self.height, node: self.node, _marker: PhantomData }
     }
 
-    pub(super) fn as_forgotten_mut(
+    // Only used by test code currently.
+    #[cfg(test)]
+    fn forget_type_ref(&self) -> &NodeRef<BorrowType, K, V, marker::LeafOrInternal> {
+        let ptr = NonNull::from_ref(self).cast();
+        // SAFETY: marker is a ZST. The types have the same internal representation.
+        // Furthermore, `marker::LeafOrInternal` is weaker than `marker::Internal`.
+        unsafe { ptr.as_ref() }
+    }
+
+    pub(super) fn forget_type_mut(
         &mut self,
     ) -> &mut NodeRef<BorrowType, K, V, marker::LeafOrInternal> {
         let mut ptr = NonNull::from_mut(self).cast();
