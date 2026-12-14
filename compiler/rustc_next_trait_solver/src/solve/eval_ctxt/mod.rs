@@ -25,10 +25,8 @@ use thin_vec::ThinVec;
 use tracing::{Level, debug, instrument, trace, warn};
 
 use super::has_only_region_constraints;
-use crate::canonical::{
-    canonicalize_goal, canonicalize_response, instantiate_and_apply_query_response,
-    response_no_constraints_raw,
-};
+use crate::canonical::canonicalizer::Canonicalizer;
+use crate::canonical::{instantiate_and_apply_query_response, response_no_constraints_raw};
 use crate::coherence;
 use crate::delegate::SolverDelegate;
 use crate::normalize::{NormalizationFolder, NormalizationWasAmbiguous};
@@ -624,7 +622,7 @@ where
             opaque_types,
             normalization_nested_goals,
         } = &*external_constraints;
-        let b_no_regions = canonicalize_response(
+        let b_no_regions = Canonicalizer::canonicalize_response(
             delegate,
             ty::UniverseIndex::ROOT,
             Response {
@@ -876,7 +874,7 @@ where
             } else {
                 debug!("trying without opaques: {goal:?}");
 
-                let (orig_values, canonical_goal) = canonicalize_goal(
+                let (orig_values, canonical_goal) = Canonicalizer::canonicalize_goal(
                     self.delegate,
                     goal,
                     &[],
@@ -916,7 +914,7 @@ where
             }
 
             let (orig_values, canonical_goal) =
-                canonicalize_goal(self.delegate, goal, &opaque_types, typing_mode);
+                Canonicalizer::canonicalize_goal(self.delegate, goal, &opaque_types, typing_mode);
 
             let (canonical_result, accessed_opaques) =
                 self.evaluate_in_search_graph(canonical_goal, step_kind);
@@ -1881,7 +1879,7 @@ where
 
         filter_irrelevant_region_constraints(self.delegate, var_values, &mut external_constraints);
 
-        let mut canonical = canonicalize_response(
+        let mut canonical = Canonicalizer::canonicalize_response(
             self.delegate,
             self.max_input_universe,
             Response {
@@ -2188,7 +2186,7 @@ pub(super) fn evaluate_root_goal_for_proof_tree<D: SolverDelegate<Interner = I>,
     let typing_mode = delegate.typing_mode_raw().assert_not_erased();
 
     let (orig_values, canonical_goal) =
-        canonicalize_goal(delegate, goal, &opaque_types, typing_mode.into());
+        Canonicalizer::canonicalize_goal(delegate, goal, &opaque_types, typing_mode.into());
 
     let (canonical_result, final_revision, required_depth) =
         delegate.cx().evaluate_root_goal_for_proof_tree_raw(canonical_goal, root_depth);
