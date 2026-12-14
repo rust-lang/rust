@@ -2,8 +2,8 @@
 
 #![deny(unused_imports)]
 
+// No unused_imports because due to the nameres error, we don’t know this isn’t intended to be used.
 use std::ops::ControlFlow::{self, Continue, Break};
-//~^ ERROR: unused import: `Continue`
 use std::cmp::Ordering::*;
 
 fn chain_less(a: &u32, other: &u32) -> ControlFlow<bool> {

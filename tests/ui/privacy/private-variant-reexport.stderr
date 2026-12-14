@@ -5,7 +5,7 @@ LL |     pub use ::E::V;
    |             ^^^^^^
    |
 note: consider marking `V` as `pub` in the imported enum
-  --> $DIR/private-variant-reexport.rs:21:10
+  --> $DIR/private-variant-reexport.rs:20:10
    |
 LL | enum E { V }
    |          ^
@@ -17,7 +17,7 @@ LL |     pub use ::E::{V};
    |                   ^
    |
 note: consider marking `V` as `pub` in the imported enum
-  --> $DIR/private-variant-reexport.rs:21:10
+  --> $DIR/private-variant-reexport.rs:20:10
    |
 LL | enum E { V }
    |          ^
@@ -46,13 +46,7 @@ note: the lint level is defined here
 LL | #[deny(unused_imports)]
    |        ^^^^^^^^^^^^^^
 
-error: unused import: `::E::*`
-  --> $DIR/private-variant-reexport.rs:16:13
-   |
-LL |     pub use ::E::*;
-   |             ^^^^^^
-
-error: aborting due to 5 previous errors
+error: aborting due to 4 previous errors
 
 Some errors have detailed explanations: E0364, E0432.
 For more information about an error, try `rustc --explain E0364`.
