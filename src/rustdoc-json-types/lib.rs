@@ -114,8 +114,8 @@ pub type FxHashMap<K, V> = HashMap<K, V>; // re-export for use in src/librustdoc
 // will instead cause conflicts. See #94591 for more. (This paragraph and the "Latest feature" line
 // are deliberately not in a doc comment, because they need not be in public docs.)
 //
-// Latest feature: Make `Stability` work with non-self-describing formats
-pub const FORMAT_VERSION: u32 = 61;
+// Latest feature: Add `extern_abi` on `Static` and `ExternType`.
+pub const FORMAT_VERSION: u32 = 62;
 
 /// The root of the emitted JSON blob.
 ///
@@ -862,7 +862,10 @@ pub enum ItemEnum {
     /// `type`s from an `extern` block.
     ///
     /// See [the tracking issue](https://github.com/rust-lang/rust/issues/43467)
-    ExternType,
+    ExternType {
+        /// The ABI of the extern type's enclosing `extern` block.
+        extern_abi: Abi,
+    },
 
     /// A macro_rules! declarative macro. Contains a single string with the source
     /// representation of the macro with the patterns stripped.
@@ -955,7 +958,7 @@ impl ItemEnum {
             ItemEnum::TypeAlias(_) => ItemKind::TypeAlias,
             ItemEnum::Constant { .. } => ItemKind::Constant,
             ItemEnum::Static(_) => ItemKind::Static,
-            ItemEnum::ExternType => ItemKind::ExternType,
+            ItemEnum::ExternType { .. } => ItemKind::ExternType,
             ItemEnum::Macro(_) => ItemKind::Macro,
             ItemEnum::ProcMacro(pm) => match pm.kind {
                 MacroKind::Bang => ItemKind::Macro,
@@ -1167,7 +1170,7 @@ pub struct FunctionHeader {
     pub abi: Abi,
 }
 
-/// The ABI (Application Binary Interface) used by a function.
+/// The ABI (Application Binary Interface) used by a function or the contents of an `extern` block.
 ///
 /// If a variant has an `unwind` field, this means the ABI that it represents can be specified in 2
 /// ways: `extern "_"` and `extern "_-unwind"`, and a value of `true` for that field signifies the
@@ -1827,10 +1830,13 @@ pub struct Static {
     pub type_: Type,
     /// This is `true` for mutable statics, declared as `static mut X: T = f();`
     pub is_mutable: bool,
-    /// The stringified expression for the initial value.
+
+    /// The stringified expression for the initial value, if any.
     ///
-    /// It's not guaranteed that it'll match the actual source code for the initial value.
-    pub expr: String,
+    /// If the `static` is declared inside an `extern` block, this field is `None`.
+    ///
+    /// It's not guaranteed that the contents match the actual source code for the initial value.
+    pub expr: Option<String>,
 
     /// Is the static `unsafe`?
     ///
@@ -1847,6 +1853,17 @@ pub struct Static {
     /// static mut D: i32 = 0; // safe
     /// ```
     pub is_unsafe: bool,
+
+    /// If within an `extern` block, the extern's ABI that applies to the static.
+    ///
+    /// ```rust
+    /// unsafe extern "C" {
+    ///     safe static FOREIGN: u64; // `extern_abi` is `Some(Abi::C { unwind: false })`
+    /// }
+    ///
+    /// static LOCAL: u64 = 0;        // `extern_abi` is `None`
+    /// ```
+    pub extern_abi: Option<Abi>,
 }
 
 /// A primitive type declaration. Declarations of this kind can only come from the core library.

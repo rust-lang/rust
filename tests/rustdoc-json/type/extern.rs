@@ -1,9 +1,15 @@
 #![feature(extern_types)]
 
 extern "C" {
-    /// No inner information
+    /// c_abi
     pub type Foo;
 }
 
-//@ is "$.index[?(@.docs=='No inner information')].name" '"Foo"'
-//@ is "$.index[?(@.docs=='No inner information')].inner" \"extern_type\"
+//@ is "$.index[?(@.docs=='c_abi')].name" '"Foo"'
+//@ is "$.index[?(@.name=='Foo')].inner.extern_type.extern_abi" '{"C": {"unwind": false}}'
+
+extern "Rust" {
+    pub type Bar;
+}
+
+//@ is "$.index[?(@.name=='Bar')].inner.extern_type.extern_abi" '"Rust"'

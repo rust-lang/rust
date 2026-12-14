@@ -389,13 +389,21 @@ fn from_clean_item(item: &clean::Item, renderer: &JsonRenderer<'_>) -> ItemEnum 
             }),
         }),
         ItemKind::Impl(i) => ItemEnum::Impl(i.into_json(renderer)),
-        ItemKind::Static(s) => {
-            ItemEnum::Static(from_clean_static(s, rustc_hir::Safety::Safe, renderer))
-        }
+        ItemKind::Static(s) => ItemEnum::Static(from_clean_static(s, Safety::Safe, None, renderer)),
         ItemKind::ForeignStatic(s, safety) => {
-            ItemEnum::Static(from_clean_static(s, *safety, renderer))
+            let tcx = renderer.tcx;
+            let def_id = item.item_id.expect_def_id().expect_local();
+            let extern_abi =
+                tcx.hir_get_foreign_abi(tcx.local_def_id_to_hir_id(def_id)).into_json(renderer);
+            ItemEnum::Static(from_clean_static(s, *safety, Some(extern_abi), renderer))
         }
-        ItemKind::ForeignType => ItemEnum::ExternType,
+        ItemKind::ForeignType => {
+            let tcx = renderer.tcx;
+            let def_id = item.item_id.expect_def_id().expect_local();
+            let extern_abi =
+                tcx.hir_get_foreign_abi(tcx.local_def_id_to_hir_id(def_id)).into_json(renderer);
+            ItemEnum::ExternType { extern_abi }
+        }
         ItemKind::TypeAlias(t) => ItemEnum::TypeAlias(t.into_json(renderer)),
         // FIXME(generic_const_items): Add support for generic free consts
         ItemKind::Constant(ci) => ItemEnum::Constant {
@@ -931,7 +939,8 @@ impl FromClean<clean::TypeAlias> for TypeAlias {
 
 fn from_clean_static(
     stat: &clean::Static,
-    safety: rustc_hir::Safety,
+    safety: Safety,
+    extern_abi: Option<Abi>,
     renderer: &JsonRenderer<'_>,
 ) -> Static {
     let tcx = renderer.tcx;
@@ -939,10 +948,8 @@ fn from_clean_static(
         type_: stat.type_.as_ref().into_json(renderer),
         is_mutable: stat.mutability == ast::Mutability::Mut,
         is_unsafe: safety.is_unsafe(),
-        expr: stat
-            .expr
-            .map(|e| rendered_const(tcx, tcx.hir_body(e), tcx.hir_body_owner_def_id(e)))
-            .unwrap_or_default(),
+        extern_abi,
+        expr: stat.expr.map(|e| rendered_const(tcx, tcx.hir_body(e), tcx.hir_body_owner_def_id(e))),
     }
 }
 
