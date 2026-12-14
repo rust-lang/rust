@@ -1558,10 +1558,6 @@ Tests for gating and diagnostics when unstable features are used.
 
 Exercises the `unused_crate_dependencies` lint.
 
-## `tests/ui/unwind-abis/`
-
-**FIXME**: Contains a single test, should likely be rehomed to `tests/ui/abi/`.
-
 ## `tests/ui/use/`
 
 **FIXME**: merge with `ui/imports`.
