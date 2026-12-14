@@ -2476,6 +2476,7 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
     }
 
     /// Returns `true` if the type is sized and a 1-ZST (meaning it has size 0 and alignment 1).
+    /// Do *not* use this if you are making ABI decisions; check `trivial_abi` instead.
     pub fn is_1zst(&self) -> bool {
         self.is_sized() && self.size.bytes() == 0 && self.align.bytes() == 1
     }
@@ -2496,7 +2497,8 @@ impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {
     /// Returns `true` if the type is a ZST and not unsized.
     ///
     /// Note that this does *not* imply that the type is irrelevant for layout! It can still have
-    /// non-trivial alignment constraints. You probably want to use `is_1zst` instead.
+    /// non-trivial alignment constraints. You probably want to use `is_1zst` or `trivial_abi`
+    /// instead depending on whether you are dealing with layout or ABI.
     pub fn is_zst(&self) -> bool {
         match self.backend_repr {
             BackendRepr::Scalar(_)
