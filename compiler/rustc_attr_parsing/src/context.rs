@@ -69,10 +69,7 @@ use crate::attributes::traits::*;
 use crate::attributes::transparency::*;
 use crate::attributes::unroll::*;
 use crate::attributes::{AttributeParser as _, AttributeSafety, Combine, Single, WithoutArgs};
-use crate::diagnostics::{
-    AttributeParseError, AttributeParseErrorReason, AttributeParseErrorSuggestions,
-    ParsedDescription,
-};
+use crate::diagnostics::{AttributeParseError, AttributeParseErrorReason, AttributeParseErrorSuggestions, EmptyAttributeListNote, ParsedDescription};
 use crate::parser::{
     ArgParser, MetaItemListParser, MetaItemOrLitParser, MetaItemParser, NameValueParser,
     RefPathParser,
@@ -1179,8 +1176,12 @@ impl<'a, 'f, 'sess: 'f> AttributeDiagnosticContext<'a, 'f, 'sess> {
             UNUSED_ATTRIBUTES,
             crate::diagnostics::EmptyAttributeList {
                 attr_span: span,
-                attr_path,
+                attr_path: attr_path.clone(),
                 valid_without_list,
+                note: EmptyAttributeListNote::Default {
+                    attr_path,
+                    valid_without_list,
+                }
             },
             span,
         );
