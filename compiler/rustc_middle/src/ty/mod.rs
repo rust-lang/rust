@@ -1100,7 +1100,7 @@ impl<'tcx> ParamenvBuilder<'tcx> {
 /// environment. `ParamEnv` is the type that represents this information. See the
 /// [dev guide chapter][param_env_guide] for more information.
 ///
-/// [param_env_guide]: https://rustc-dev-guide.rust-lang.org/typing_parameter_envs.html
+/// [param_env_guide]: https://rustc-dev-guide.rust-lang.org/typing-parameter-envs.html
 #[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
 #[derive(StableHash, TypeVisitable, TypeFoldable)]
 pub struct ParamEnv<'tcx> {
@@ -1132,7 +1132,7 @@ impl<'tcx> ParamEnv<'tcx> {
     /// to use an empty environment. See the [dev guide section][param_env_guide]
     /// for information on what a `ParamEnv` is and how to acquire one.
     ///
-    /// [param_env_guide]: https://rustc-dev-guide.rust-lang.org/typing_parameter_envs.html
+    /// [param_env_guide]: https://rustc-dev-guide.rust-lang.org/typing-parameter-envs.html
     #[inline]
     pub fn empty() -> Self {
         Self { caller_bounds: ListWithCachedTypeInfo::empty() }

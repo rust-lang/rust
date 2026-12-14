@@ -298,7 +298,7 @@ where
             // Note: this is a subtle algorithm. For a full explanation, please see
             // the [rustc dev guide][rd]
             //
-            // [rd]: https://rustc-dev-guide.rust-lang.org/borrow_check/region_inference/placeholders_and_universes.html
+            // [rd]: https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/placeholders-and-universes.html
             ty::Covariant => {
                 self.infcx.enter_forall_with_empty_assumptions(b, |b| {
                     let a = self.infcx.instantiate_binder_with_infer(a);
