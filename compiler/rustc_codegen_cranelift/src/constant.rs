@@ -286,9 +286,9 @@ fn data_id_for_static(
         assert!(!definition);
         assert!(!tcx.is_mutable_static(def_id));
 
-        let ty = instance.ty(tcx, ty::TypingEnv::fully_monomorphized());
+        let ty = instance.ty(tcx, ty::TypingEnv::fully_monomorphized_no_rigid_aliases());
         let align = tcx
-            .layout_of(ty::TypingEnv::fully_monomorphized().as_query_input(ty))
+            .layout_of(ty::TypingEnv::fully_monomorphized_no_rigid_aliases().as_query_input(ty))
             .unwrap()
             .align
             .bytes();

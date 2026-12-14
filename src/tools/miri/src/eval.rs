@@ -376,7 +376,7 @@ pub fn create_ecx<'tcx>(
     config: &MiriConfig,
     genmc_ctx: Option<Rc<GenmcCtx>>,
 ) -> InterpResult<'tcx, InterpCx<'tcx, MiriMachine<'tcx>>> {
-    let typing_env = ty::TypingEnv::fully_monomorphized();
+    let typing_env = ty::TypingEnv::fully_monomorphized_no_rigid_aliases();
     let layout_cx = LayoutCx::new(tcx, typing_env);
     let mut ecx = InterpCx::new(
         tcx,
