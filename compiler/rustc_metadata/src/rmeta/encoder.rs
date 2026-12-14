@@ -1094,6 +1094,9 @@ fn should_encode_expn_that_defined(def_kind: DefKind) -> bool {
 /// (see <https://github.com/rust-lang/rust/issues/39412#issuecomment-7629084004>).
 #[derive(Default)]
 struct ReexportFilter {
+    /// Whether to skip pruning altogether (set under `-Zalways-encode-mir` for tools
+    /// like Miri that resolve internal items cross-crate via `tcx.module_children`).
+    keep_all: bool,
     /// Defining modules and all ancestor modules up to the crate root of every
     /// opaque macro in the crate (including non-exported ones that may be called
     /// transitively by an exported opaque macro).
@@ -1103,6 +1106,10 @@ struct ReexportFilter {
 impl ReexportFilter {
     /// Collects modules whose non-public re-exports may be referenced by opaque macros.
     fn new(tcx: TyCtxt<'_>) -> Self {
+        if tcx.sess.opts.unstable_opts.always_encode_mir {
+            return Self { keep_all: true, opaque_macro_modules: LocalDefIdSet::default() };
+        }
+
         let mut opaque_macro_modules = LocalDefIdSet::default();
 
         for id in tcx.hir_free_items() {
@@ -1129,7 +1136,7 @@ impl ReexportFilter {
             }
         }
 
-        Self { opaque_macro_modules }
+        Self { keep_all: false, opaque_macro_modules }
     }
 
     /// Returns whether `pub use` re-exports inside `module` should be retained.
@@ -1141,12 +1148,17 @@ impl ReexportFilter {
     /// is bounded by nominal visibility (e.g. `pub(crate) mod p { pub use ...; }` traversed by
     /// an exported `pub macro` still has `is_reachable(p) == false`).
     fn keep_public_reexports(&self, tcx: TyCtxt<'_>, module: LocalDefId) -> bool {
-        !self.opaque_macro_modules.is_empty() || tcx.effective_visibilities(()).is_reachable(module)
+        self.keep_all
+            || !self.opaque_macro_modules.is_empty()
+            || tcx.effective_visibilities(()).is_reachable(module)
     }
 
     /// Returns whether a re-export `child` in `module` should be encoded in crate metadata,
     /// given whether `pub use` re-exports in `module` are kept (`keep_public`).
     fn keep_reexport(&self, module: LocalDefId, keep_public: bool, child: &ModChild) -> bool {
+        if self.keep_all {
+            return true;
+        }
         match child.vis {
             ty::Visibility::Public => keep_public,
             ty::Visibility::Restricted(vis_mod) => {
