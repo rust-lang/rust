@@ -1919,15 +1919,3 @@ pub(crate) struct IncorrectTarget<'a> {
     pub actual_num: usize,
     pub at_least: bool,
 }
-
-#[derive(Diagnostic)]
-#[diag("lang item required, but not found: `{$name}`")]
-#[note(
-    "this can occur when a binary crate with `#![no_std]` is compiled for a target where `{$name}` is defined in the standard library"
-)]
-#[help(
-    "you may be able to compile for a target that doesn't need `{$name}`, specify a target with `--target` or in `.cargo/config`"
-)]
-pub(crate) struct MissingLangItem {
-    pub name: Symbol,
-}

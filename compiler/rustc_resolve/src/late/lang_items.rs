@@ -48,8 +48,9 @@ impl<'tcx> LateResolutionVisitor<'_, '_, '_, 'tcx> {
                 return;
             }
 
-            // Weak lang items are handled separately
-            if lang_item.is_weak() && actual_target == Target::ForeignFn {
+            // eh_personality is handled separately
+            if lang_item == LangItem::EhPersonality && actual_target == Target::ForeignFn {
+                // FIXME specialize missing lang items handling?
                 self.r.lang_items.missing.push(lang_item);
             } else {
                 // Weak only lang items are always handled here

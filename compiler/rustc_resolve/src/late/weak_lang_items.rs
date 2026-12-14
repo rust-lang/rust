@@ -1,13 +1,12 @@
 //! Validity checking for weak lang items
 
 use rustc_attr_ir::lang_items::{self, LangItem};
-use rustc_attr_ir::weak_lang_items::WEAK_LANG_ITEMS;
 use rustc_data_structures::fx::FxHashSet;
 use rustc_middle::middle::lang_items::required;
 use rustc_middle::ty::TyCtxt;
 use rustc_structures::CrateType;
 
-use crate::diagnostics::{MissingLangItem, PanicUnwindWithoutStd};
+use crate::diagnostics::PanicUnwindWithoutStd;
 
 /// Checks the crate for usage of weak lang items. Erroring on all the
 /// lang items required by this crate, but not defined yet.
@@ -47,13 +46,8 @@ fn verify(tcx: TyCtxt<'_>, items: &lang_items::LanguageItems) {
         }
     }
 
-    for &item in WEAK_LANG_ITEMS.iter() {
-        if missing.contains(&item) && required(tcx, item) && items.get(item).is_none() {
-            if item == LangItem::EhPersonality {
-                tcx.dcx().emit_err(PanicUnwindWithoutStd);
-            } else {
-                tcx.dcx().emit_err(MissingLangItem { name: item.name() });
-            }
-        }
+    let item = LangItem::EhPersonality;
+    if missing.contains(&item) && required(tcx, item) && items.get(item).is_none() {
+        tcx.dcx().emit_err(PanicUnwindWithoutStd);
     }
 }

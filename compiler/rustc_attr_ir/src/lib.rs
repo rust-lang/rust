@@ -34,7 +34,6 @@ pub mod lint;
 mod pretty_printing;
 mod stability;
 pub mod target;
-pub mod weak_lang_items;
 
 /// A trait for types that can provide a list of attributes given a `TyCtxt`.
 ///

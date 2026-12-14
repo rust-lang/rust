@@ -15,8 +15,7 @@ use super::prelude::*;
 use super::util::parse_single_integer;
 use crate::diagnostics;
 use crate::diagnostics::{
-    AttributeRequiresOpt, CguFieldsMissing, RustcScalableVectorCountOutOfRange,
-    UnknownExternLangItem, UnknownLangItem,
+    AttributeRequiresOpt, CguFieldsMissing, RustcScalableVectorCountOutOfRange, UnknownLangItem,
 };
 
 pub(crate) struct RustcMainParser;
@@ -555,15 +554,6 @@ impl SingleAttributeParser for LangParser {
             cx.emit_err(UnknownLangItem { span: cx.attr_span, name });
             return None;
         };
-
-        // Only weak lang items may be applied to foreign items,
-        // except for `ForeignTy` which can be a normal lang item.
-        if [Target::ForeignFn, Target::ForeignStatic, Target::ForeignMod].contains(&cx.target)
-            && !lang_item.is_weak()
-        {
-            cx.emit_err(UnknownExternLangItem { span: cx.attr_span, lang_item: lang_item.name() });
-            return None;
-        }
 
         // Check the target
         let allowed_targets: &[_] = &[Allow(lang_item.target())];

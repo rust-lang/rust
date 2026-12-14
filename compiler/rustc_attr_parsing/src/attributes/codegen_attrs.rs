@@ -1,5 +1,5 @@
 use rustc_attr_ir::{
-    CoverageAttrKind, InstrumentFnAttr, OptimizeAttr, RtsanSetting, UsedBy, find_attr,
+    CoverageAttrKind, InstrumentFnAttr, LangItem, OptimizeAttr, RtsanSetting, UsedBy, find_attr,
 };
 use rustc_feature::AttributeStability;
 use rustc_session::diagnostics::feature_err;
@@ -426,14 +426,14 @@ impl NoArgsAttributeParser for TrackCallerParser {
     fn finalize_check(cx: &mut FinalizeCheckContext<'_, '_>, attr_span: Span) {
         match cx.target {
             Target::Fn => {
-                // `#[track_caller]` is not valid on weak lang items because they are called via
-                // `extern` declarations and `#[track_caller]` would alter their ABI.
-                if let Some(item) = find_attr!(cx.parsed_attrs, Lang(item, _) => item)
-                    && item.is_weak()
+                // `#[track_caller]` is not valid on eh_personality because it is called
+                // directly by the compiler and `#[track_caller]` would alter its ABI.
+                if let Some(()) =
+                    find_attr!(cx.parsed_attrs, Lang(LangItem::EhPersonality, _) => ())
                 {
                     cx.emit_err(TrackCallerOnLangItem {
                         attr_span,
-                        name: item.name(),
+                        name: sym::eh_personality,
                         sig_span: cx.target_span,
                     });
                 }

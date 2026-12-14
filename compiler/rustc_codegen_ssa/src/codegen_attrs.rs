@@ -1,7 +1,7 @@
 use rustc_abi::{Align, ExternAbi};
 use rustc_attr_ir::{
-    Attribute, AttributeKind, EiiImplResolution, InlineAttr, Linkage, OptimizeAttr, RtsanSetting,
-    UsedBy, find_attr,
+    Attribute, AttributeKind, EiiImplResolution, InlineAttr, LangItem, Linkage, OptimizeAttr,
+    RtsanSetting, UsedBy, find_attr,
 };
 use rustc_hir as hir;
 use rustc_hir::def::DefKind;
@@ -14,7 +14,7 @@ use rustc_middle::middle::codegen_fn_attrs::{
 use rustc_middle::mono::Visibility;
 use rustc_middle::query::Providers;
 use rustc_middle::ty::{self as ty, Instance, TyCtxt};
-use rustc_span::{Span, Symbol, bug};
+use rustc_span::{Span, Symbol, bug, sym};
 use rustc_target::spec::Os;
 
 use crate::diagnostics;
@@ -575,16 +575,14 @@ fn handle_lang_items(
 ) {
     let lang_item = find_attr!(attrs, Lang(lang, _) => lang);
 
-    // Weak lang items have the same semantics as "std internal" symbols in the
-    // sense that they're preserved through all our LTO passes and only
-    // strippable by the linker.
+    // The eh_personality lang item has the same semantics as "std internal"
+    // symbols in the sense that it is preserved through all our LTO passes and
+    // only strippable by the linker.
     //
-    // Additionally weak lang items have predetermined symbol names.
-    let link_name_override = if let Some(lang_item) = lang_item
-        && let Some(link_name) = lang_item.link_name()
-    {
+    // Additionally it has a predetermined symbol name.
+    let link_name_override = if let Some(LangItem::EhPersonality) = lang_item {
         codegen_fn_attrs.flags |= CodegenFnAttrFlags::RUSTC_STD_INTERNAL_SYMBOL;
-        Some(link_name)
+        Some(sym::rust_eh_personality)
     } else {
         None
     };
@@ -593,25 +591,14 @@ fn handle_lang_items(
     if codegen_fn_attrs.flags.contains(CodegenFnAttrFlags::RUSTC_STD_INTERNAL_SYMBOL)
         && codegen_fn_attrs.symbol_name.is_some()
     {
-        let mut err = tcx
-            .dcx()
+        tcx.dcx()
             .struct_span_err(
                 interesting_spans.no_mangle.unwrap_or_default(),
                 "`#[no_mangle]` and `#[export_name]` cannot be used on internal language items",
             )
             .with_note("Rustc requires this item to have a specific mangled name.")
-            .with_span_label(tcx.def_span(did), "should be the internal language item");
-        if let Some(lang_item) = lang_item
-            && let Some(link_name) = lang_item.link_name()
-        {
-            err = err
-                .with_note("If you are trying to prevent mangling to ease debugging, many")
-                .with_note(format!("debuggers support a command such as `rbreak {link_name}` to"))
-                .with_note(format!(
-                    "match `.*{link_name}.*` instead of `break {link_name}` on a specific name"
-                ))
-        }
-        err.emit();
+            .with_span_label(tcx.def_span(did), "should be the internal language item")
+            .emit();
     }
 
     if let Some(link_name_override) = link_name_override {

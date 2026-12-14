@@ -10,7 +10,6 @@ use rustc_ast::expand::allocator::{
     AllocatorTy,
 };
 use rustc_attr_ir::lang_items::LangItem;
-use rustc_attr_ir::target::Target;
 use rustc_attr_ir::{DebuggerVisualizerType, EiiDecl, EiiImpl, find_attr};
 use rustc_crate_store::CrateSourceFlags;
 use rustc_data_structures::fx::{FxHashMap, FxIndexMap, FxIndexSet};
@@ -29,7 +28,7 @@ use rustc_middle::mono::{CodegenUnit, MonoItem, MonoItemPartitions};
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv, LayoutOf, TyAndLayout};
 use rustc_middle::ty::{self, Instance, PatternKind, Ty, TyCtxt, UintTy, Unnormalized};
 use rustc_session::config::{self, EntryFnType, JobsMode};
-use rustc_span::{DUMMY_SP, Symbol, bug, span_bug};
+use rustc_span::{DUMMY_SP, Symbol, bug, span_bug, sym};
 use rustc_structures::CrateType;
 use rustc_symbol_mangling::mangle_internal_symbol;
 use rustc_target::spec::{Arch, Os, Target as TargetSpec};
@@ -1127,19 +1126,15 @@ impl CrateInfo {
                 .used_crates
                 .iter()
                 .flat_map(|&cnum| tcx.missing_lang_items(cnum))
-                .filter(|l| l.is_weak())
-                .filter_map(|&l| {
-                    let name = l.link_name()?;
-                    let export_kind = match l.target() {
-                        Target::ForeignFn | Target::Fn => SymbolExportKind::Text,
-                        Target::Static => SymbolExportKind::Data,
-                        _ => bug!(
-                            "Don't know what the export kind is for lang item of kind {:?}",
-                            l.target()
-                        ),
-                    };
-                    lang_items::required(tcx, l).then_some((name, export_kind))
+                .any(|&l| l == LangItem::EhPersonality)
+                .then(|| {
+                    let name = sym::rust_eh_personality;
+                    let export_kind = SymbolExportKind::Text;
+                    lang_items::required(tcx, LangItem::EhPersonality)
+                        .then_some((name, export_kind))
                 })
+                .flatten()
+                .into_iter() // FIXME make missing_weak_lang_items an Option or bool
                 .collect();
 
             // This loop only adds new items to values of the hash map, so the order in which we
