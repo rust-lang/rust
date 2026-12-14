@@ -416,10 +416,9 @@ fn expr_to_lit<'sess>(
             Ok(lit) => {
                 if token_lit.suffix.is_some() {
                     Err(psess.dcx().create_err(SuffixedLiteralInAttribute { span: lit.span }))
-                } else if lit.kind.is_unsuffixed() {
-                    Ok(Some(lit))
                 } else {
-                    Err(psess.dcx().create_err(SuffixedLiteralInAttribute { span: lit.span }))
+                    debug_assert!(lit.kind.is_unsuffixed());
+                    Ok(Some(lit))
                 }
             }
             Err(err) => Err(create_lit_error(psess, err, token_lit, expr.span)),
