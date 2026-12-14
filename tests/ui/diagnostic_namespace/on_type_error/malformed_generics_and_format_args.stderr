@@ -37,12 +37,6 @@ LL | #[diagnostic::on_type_error(note = "first {Bad1}")]
    |
    = help: expect either a generic argument name, `{this}`, `{expected}` or `{found}` as format argument
 
-warning: `#[diagnostic::on_type_error]` only supports exactly one ADT generic parameter, but found `2`
-  --> $DIR/malformed_generics_and_format_args.rs:20:28
-   |
-LL | struct DuplicateTwoGenerics<T, U>(T, U);
-   |                            ^^^^^^
-
 warning: unknown parameter `Bad2`
   --> $DIR/malformed_generics_and_format_args.rs:18:45
    |
@@ -50,6 +44,12 @@ LL | #[diagnostic::on_type_error(note = "second {Bad2}")]
    |                                             ^^^^
    |
    = help: expect either a generic argument name, `{this}`, `{expected}` or `{found}` as format argument
+
+warning: `#[diagnostic::on_type_error]` only supports exactly one ADT generic parameter, but found `2`
+  --> $DIR/malformed_generics_and_format_args.rs:20:28
+   |
+LL | struct DuplicateTwoGenerics<T, U>(T, U);
+   |                            ^^^^^^
 
 error[E0308]: mismatched types
   --> $DIR/malformed_generics_and_format_args.rs:24:32

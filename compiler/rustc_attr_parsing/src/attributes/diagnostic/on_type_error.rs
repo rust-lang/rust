@@ -28,9 +28,6 @@ impl AttributeParser for OnTypeErrorParser {
             let Some(items) = parse_list(cx, args, mode) else { return };
 
             if let Some(directive) = parse_directive_items(cx, mode, items.mixed(), true) {
-                if this.directive.is_none() {
-                    check_generic_count(cx);
-                }
                 merge_directives(cx, &mut this.directive, (span, directive));
             }
         },
@@ -42,8 +39,11 @@ impl AttributeParser for OnTypeErrorParser {
         Allow(Target::Union),
     ]);
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if let Some(span) = self.span {
+            if self.directive.is_some() {
+                check_generic_count(cx);
+            }
             Some(AttributeKind::OnTypeError {
                 span,
                 directive: self.directive.map(|d| Box::new(d.1)),
@@ -54,7 +54,7 @@ impl AttributeParser for OnTypeErrorParser {
     }
 }
 
-fn check_generic_count(cx: &mut AcceptContext<'_, '_>) {
+fn check_generic_count(cx: &mut FinalizeContext<'_, '_>) {
     if let AstTarget::Struct(_, generics, _)
     | AstTarget::Enum(_, generics, _)
     | AstTarget::Union(_, generics, _) = cx.ast_target
