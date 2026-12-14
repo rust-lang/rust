@@ -1,0 +1,8 @@
+error: higher-ranked lifetime bound could not be satisfied
+  --> $DIR/only-witness-binders.rs:26:13
+   |
+LL | fn check(_: Require) {}
+   |             ^^^^^^^
+
+error: aborting due to 1 previous error
+

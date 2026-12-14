@@ -50,3 +50,6 @@ fn main() {
         panic!();
     }
 }
+
+//@ reference: patterns.struct.syntax
+//@ reference: patterns.tuple-struct.syntax

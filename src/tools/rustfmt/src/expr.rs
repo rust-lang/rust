@@ -431,7 +431,8 @@ pub(crate) fn format_expr(
         | ast::ExprKind::OffsetOf(..)
         | ast::ExprKind::RawHandle(..)
         | ast::ExprKind::UnsafeBinderCast(..)
-        | ast::ExprKind::Gca(..) => {
+        | ast::ExprKind::Gca(..)
+        | ast::ExprKind::Rescope(..) => {
             // These don't normally occur in the AST because macros aren't expanded. However,
             // rustfmt tries to parse macro arguments when formatting macros, so it's not totally
             // impossible for rustfmt to come across one of these nodes when formatting a file.

@@ -242,19 +242,23 @@ pub enum CoverageLevel {
 // The different settings that the `-Z offload` flag can have.
 #[derive(Clone, PartialEq, Hash, Debug, Encodable, Decodable)]
 pub enum Offload {
-    /// Second step in the offload pipeline, enables kernel compilation for a gpu device
+    /// The device step in the offload pipeline, enables kernel compilation for a gpu device
     /// Reads a manifest of required generic kernel instantiations
-    /// produced by a previous `HostMetadata` pass. An empty manifest
+    /// produced by a previous `Host` or `HostMetadata` pass. An empty manifest
     /// means there are no generic kernels at all, or that generic kernels are only
     /// called from non-generic device entry points and never from the host, so we
     /// don't need to track their instantiations.
     Device(String),
-    /// Third step in the offload pipeline, generates the host code to call kernels.
-    Host(String),
-    /// Test is similar to Host, but allows testing without a device artifact.
-    Test,
-    /// First step in the offload pipeline: compile for the host but only emit a manifest of
-    /// kernel instantiations required by the host code.
+    /// The host step in the offload pipeline. Generates the host code to call kernels
+    /// and outputs the offload manifest to the `--out-dir`.
+    Host,
+    /// The device image must be provided for any host step that also performs linking.
+    /// It is passed as `-Zoffload=DeviceImage=<Absolute-Path>` and will embed
+    /// the device image in the artifact.
+    DeviceImage(String),
+    /// Runs the host step, but stops after writing the offload manifest. This is useful for
+    /// calls that need to pass the `DeviceImage` since the offload manifest is a prerequisite of
+    /// the device image. The offload manifest is written at the named path instead of `--out-dir`.
     HostMetadata(String),
 }
 
@@ -783,6 +787,35 @@ impl ExternEntry {
     }
 }
 
+/// The behavior selected by `-Zassumptions-on-binders`.
+#[derive(Debug, Copy, Clone, Default, Hash, PartialEq, Eq)]
+pub enum AssumptionsOnBinders {
+    /// Do not deduce outlives assumptions when entering binders.
+    #[default]
+    Disabled,
+    /// Deduce outlives assumptions from every binder.
+    All,
+    /// Deduce outlives assumptions only from coroutine-witness binders.
+    MinCoroutines,
+}
+
+impl AssumptionsOnBinders {
+    /// Whether any kind of assumptions-on-binders handling is enabled. This is
+    /// `true` for both the full mode and the minimal coroutine mode.
+    pub fn any_is_enabled(self) -> bool {
+        self != AssumptionsOnBinders::Disabled
+    }
+
+    /// Whether the full mode is enabled, deducing assumptions from every binder.
+    pub fn is_full(self) -> bool {
+        self == AssumptionsOnBinders::All
+    }
+
+    pub fn is_min_coroutines(self) -> bool {
+        self == AssumptionsOnBinders::MinCoroutines
+    }
+}
+
 /// Where the new trait solver should be enabled only in coherence or everywhere.
 #[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
 pub enum NextSolverConfig {
@@ -861,7 +894,7 @@ impl Input {
                 FileName::Anon(_) => None,
                 FileName::MacroExpansion(_) => None,
                 FileName::ProcMacroSourceCode(_) => None,
-                FileName::CliCrateAttr(_) => None,
+                FileName::CliCrateAttr(..) => None,
                 FileName::Custom(_) => None,
                 FileName::DocTest(path, _) => path.local_path(),
                 FileName::InlineAsm(_) => None,
@@ -2548,7 +2581,7 @@ pub fn build_session_options(
     // `-Zassumptions-on-binders` requires the next trait solver globally. Normalize after
     // parsing so the effective config is independent of flag order and so consumers that
     // read `next_solver` directly (e.g. feature-gate checks) see the right value.
-    if unstable_opts.assumptions_on_binders {
+    if unstable_opts.assumptions_on_binders.any_is_enabled() {
         // Only warn when the last `-Znext-solver` given has a value that doesn't enable
         // the solver globally, so a later `-Znext-solver=globally` overrides an earlier one.
         let no_next_solver = matches
@@ -3225,14 +3258,14 @@ pub(crate) mod dep_tracking {
     };
 
     use super::{
-        AnnotateMoves, AutoDiff, BranchProtection, CFGuard, CFProtection, CodegenRetagOptions,
-        CoverageOptions, CrateType, DebugInfo, DebugInfoCompression, ErrorOutputType, FmtDebug,
-        FunctionReturn, InliningThreshold, InstrumentCoverage, InstrumentMcount,
-        InstrumentMcountOpts, InstrumentXRay, LinkerPluginLto, LlvmTpde, LocationDetail, LtoCli,
-        MirStripDebugInfo, NextSolverConfig, Offload, OptLevel, OutFileName, OutputType,
-        OutputTypes, PatchableFunctionEntry, PointerAuthOption, Polonius, ResolveDocLinks,
-        SourceFileHashAlgorithm, SplitDwarfKind, SwitchWithOptPath, SymbolManglingVersion,
-        WasiExecModel,
+        AnnotateMoves, AssumptionsOnBinders, AutoDiff, BranchProtection, CFGuard, CFProtection,
+        CodegenRetagOptions, CoverageOptions, CrateType, DebugInfo, DebugInfoCompression,
+        ErrorOutputType, FmtDebug, FunctionReturn, InliningThreshold, InstrumentCoverage,
+        InstrumentMcount, InstrumentMcountOpts, InstrumentXRay, LinkerPluginLto, LlvmTpde,
+        LocationDetail, LtoCli, MirStripDebugInfo, NextSolverConfig, Offload, OptLevel,
+        OutFileName, OutputType, OutputTypes, PatchableFunctionEntry, PointerAuthOption, Polonius,
+        ResolveDocLinks, SourceFileHashAlgorithm, SplitDwarfKind, SwitchWithOptPath,
+        SymbolManglingVersion, WasiExecModel,
     };
     use crate::lint;
     use crate::utils::NativeLib;
@@ -3278,6 +3311,7 @@ pub(crate) mod dep_tracking {
         (),
         Align,
         AnnotateMoves,
+        AssumptionsOnBinders,
         AutoDiff,
         BranchProtection,
         CFGuard,

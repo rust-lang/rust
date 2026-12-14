@@ -4,11 +4,11 @@ use std::convert::TryFrom;
 use std::ops::Deref;
 
 use gccjit::{
-    BinaryOp, Block, CType, ComparisonOp, Context, Function, LValue, Location, RValue, ToRValue,
-    Type, UnaryOp,
+    BinaryOp, Block, ComparisonOp, Context, Function, LValue, Location, RValue, ToRValue, Type,
+    UnaryOp,
 };
 use rustc_abi as abi;
-use rustc_abi::{Align, HasDataLayout, Size, TargetDataLayout, WrappingRange};
+use rustc_abi::{Align, HasDataLayout, Signedness, Size, TargetDataLayout, WrappingRange};
 use rustc_apfloat::{Float, Round, Status, ieee};
 use rustc_codegen_ssa::MemFlags;
 use rustc_codegen_ssa::common::{
@@ -35,7 +35,7 @@ use rustc_target::spec::{HasTargetSpec, HasX86AbiOpt, Target, X86Abi};
 use crate::abi::FnAbiGccExt;
 use crate::builder;
 use crate::common::{SignType, TypeReflection, type_is_pointer};
-use crate::context::CodegenCx;
+use crate::context::{CodegenCx, PhiBuilder};
 use crate::intrinsic::llvm;
 use crate::type_of::LayoutGccExt;
 
@@ -520,6 +520,7 @@ impl<'gcc, 'tcx> BackendTypes for Builder<'_, 'gcc, 'tcx> {
     type Function = <CodegenCx<'gcc, 'tcx> as BackendTypes>::Function;
     type BasicBlock = <CodegenCx<'gcc, 'tcx> as BackendTypes>::BasicBlock;
     type Funclet = <CodegenCx<'gcc, 'tcx> as BackendTypes>::Funclet;
+    type PhiBuilder = <CodegenCx<'gcc, 'tcx> as BackendTypes>::PhiBuilder;
 
     type Value = <CodegenCx<'gcc, 'tcx> as BackendTypes>::Value;
     type Type = <CodegenCx<'gcc, 'tcx> as BackendTypes>::Type;
@@ -604,6 +605,33 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
     fn br(&mut self, dest: Block<'gcc>) {
         self.llbb().end_with_jump(self.location, dest)
+    }
+
+    fn br_with_phi<const N: usize>(
+        &mut self,
+        dest: Block<'gcc>,
+        phi_builders: [(&mut PhiBuilder<'gcc>, RValue<'gcc>); N],
+    ) {
+        for (builder, value) in phi_builders {
+            match builder.var {
+                None => {
+                    let typ = value.get_type();
+                    let var = self.new_temp(self.llbb().get_function(), self.location, typ);
+                    self.assign(var, value);
+                    builder.var = Some((var, typ));
+                }
+                Some((var, typ)) => {
+                    // Multiple GCC types can correspond to the same SSA type (e.g. pointers).
+                    let value = if value.get_type() != typ {
+                        self.context.new_bitcast(self.location, value, typ)
+                    } else {
+                        value
+                    };
+                    self.assign(var, value);
+                }
+            }
+        }
+        self.br(dest);
     }
 
     fn cond_br(&mut self, cond: RValue<'gcc>, then_block: Block<'gcc>, else_block: Block<'gcc>) {
@@ -1288,6 +1316,15 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         );
     }
 
+    fn ptr_mask(&mut self, ptr: RValue<'gcc>, mask: RValue<'gcc>) -> RValue<'gcc> {
+        let usize_type = self.context.new_type::<usize>();
+        let void_ptr_type = self.context.new_type::<*const ()>();
+
+        let addr = self.bitcast(ptr, usize_type);
+        let masked = self.and(addr, mask);
+        self.bitcast(masked, void_ptr_type)
+    }
+
     fn gep(&mut self, stride: Size, ptr: RValue<'gcc>, index: RValue<'gcc>) -> RValue<'gcc> {
         let ptr_type = ptr.get_type();
         // NOTE: we cannot use array indexing here like in inbounds_gep because array indexing is
@@ -1356,11 +1393,11 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
     fn ptrtoint(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
         let usize_value = self.cx.context.new_cast(None, value, self.cx.type_isize());
-        self.intcast(usize_value, dest_ty, false)
+        self.intcast(usize_value, dest_ty, Signedness::Unsigned)
     }
 
     fn inttoptr(&mut self, value: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
-        let usize_value = self.intcast(value, self.cx.type_isize(), false);
+        let usize_value = self.intcast(value, self.cx.type_isize(), Signedness::Unsigned);
         self.cx.context.new_cast(None, usize_value, dest_ty)
     }
 
@@ -1372,13 +1409,13 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         &mut self,
         mut value: RValue<'gcc>,
         dest_typ: Type<'gcc>,
-        is_signed: bool,
+        signedness: Signedness,
     ) -> RValue<'gcc> {
         let value_type = value.get_type();
-        if is_signed && !value_type.is_signed(self.cx) {
+        if signedness.is_signed() && !value_type.is_signed(self.cx) {
             let signed_type = value_type.to_signed(self.cx);
             value = self.gcc_int_cast(value, signed_type);
-        } else if !is_signed && value_type.is_signed(self.cx) {
+        } else if signedness.is_unsigned() && value_type.is_signed(self.cx) {
             let unsigned_type = value_type.to_unsigned(self.cx);
             value = self.gcc_int_cast(value, unsigned_type);
         }
@@ -1471,7 +1508,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         _tt: Option<rustc_ast::expand::typetree::FncTree>, // Autodiff TypeTrees are LLVM-only, ignored in GCC backend
     ) {
         assert!(!flags.contains(MemFlags::NONTEMPORAL), "non-temporal memcpy not supported");
-        let size = self.intcast(size, self.type_size_t(), false);
+        let size = self.intcast(size, self.type_size_t(), Signedness::Unsigned);
         let dst = self.pointercast(dst, self.type_i8p());
         let dst = self.assume_aligned(dst, dst_align);
         let src = self.pointercast(src, self.type_ptr_to(self.type_void()));
@@ -1496,7 +1533,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         flags: MemFlags,
     ) {
         assert!(!flags.contains(MemFlags::NONTEMPORAL), "non-temporal memmove not supported");
-        let size = self.intcast(size, self.type_size_t(), false);
+        let size = self.intcast(size, self.type_size_t(), Signedness::Unsigned);
         let dst = self.pointercast(dst, self.type_i8p());
         let dst = self.assume_aligned(dst, dst_align);
         let src = self.pointercast(src, self.type_ptr_to(self.type_void()));
@@ -1525,7 +1562,7 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         let ptr = self.assume_aligned(ptr, align);
         let memset = self.context.get_builtin_function("memset");
         let fill_byte = self.context.new_cast(self.location, fill_byte, self.i32_type);
-        let size = self.intcast(size, self.type_size_t(), false);
+        let size = self.intcast(size, self.type_size_t(), Signedness::Unsigned);
         self.block.add_eval(
             self.location,
             self.context.new_call(self.location, memset, &[ptr, fill_byte, size]),
@@ -1566,12 +1603,6 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
         self.switch_to_block(after_block);
 
         variable.to_rvalue()
-    }
-
-    fn va_arg(&mut self, list: RValue<'gcc>, ty: Type<'gcc>) -> RValue<'gcc> {
-        let va_list_type = self.context.new_c_type(CType::VaList);
-        let list = self.context.new_cast(self.location, list, va_list_type.make_pointer());
-        self.context.new_va_arg(self.location, list, ty)
     }
 
     #[cfg(feature = "master")]
@@ -1952,6 +1983,14 @@ impl<'a, 'gcc, 'tcx> BuilderMethods<'a, 'tcx> for Builder<'a, 'gcc, 'tcx> {
 
     fn fptosi_sat(&mut self, val: RValue<'gcc>, dest_ty: Type<'gcc>) -> RValue<'gcc> {
         self.fptoint_sat(true, val, dest_ty)
+    }
+
+    fn new_phi(&mut self) -> PhiBuilder<'gcc> {
+        PhiBuilder { var: None }
+    }
+
+    fn phi_output(&mut self, phi: PhiBuilder<'gcc>) -> RValue<'gcc> {
+        self.assign_to_var(phi.var.expect("empty phi builder").0.to_rvalue())
     }
 }
 

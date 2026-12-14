@@ -451,14 +451,14 @@ fn codegen_regular_intrinsic_call<'tcx>(
             intrinsic_args!(fx, args => (lhs, rhs); intrinsic);
 
             assert_eq!(lhs.layout().ty, rhs.layout().ty);
-            let signed = type_sign(lhs.layout().ty);
+            let signedness = type_signedness(lhs.layout().ty);
             let lhs = lhs.load_scalar(fx);
             let rhs = rhs.load_scalar(fx);
-            let res = match (intrinsic, signed) {
-                (sym::integer_max, false) => fx.bcx.ins().umax(lhs, rhs),
-                (sym::integer_max, true) => fx.bcx.ins().smax(lhs, rhs),
-                (sym::integer_min, false) => fx.bcx.ins().umin(lhs, rhs),
-                (sym::integer_min, true) => fx.bcx.ins().smin(lhs, rhs),
+            let res = match (intrinsic, signedness) {
+                (sym::integer_max, Signedness::Unsigned) => fx.bcx.ins().umax(lhs, rhs),
+                (sym::integer_max, Signedness::Signed) => fx.bcx.ins().smax(lhs, rhs),
+                (sym::integer_min, Signedness::Unsigned) => fx.bcx.ins().umin(lhs, rhs),
+                (sym::integer_min, Signedness::Signed) => fx.bcx.ins().smin(lhs, rhs),
                 _ => unreachable!(),
             };
 
@@ -547,7 +547,7 @@ fn codegen_regular_intrinsic_call<'tcx>(
 
             // FIXME trap on `ctlz_nonzero` with zero arg.
             let res = fx.bcx.ins().clz(val);
-            let res = clif_intcast(fx, res, types::I32, false);
+            let res = clif_intcast(fx, res, types::I32, Signedness::Unsigned);
             let res = CValue::by_val(res, ret.layout());
             ret.write_cvalue(fx, res);
         }
@@ -557,7 +557,7 @@ fn codegen_regular_intrinsic_call<'tcx>(
 
             // FIXME trap on `cttz_nonzero` with zero arg.
             let res = fx.bcx.ins().ctz(val);
-            let res = clif_intcast(fx, res, types::I32, false);
+            let res = clif_intcast(fx, res, types::I32, Signedness::Unsigned);
             let res = CValue::by_val(res, ret.layout());
             ret.write_cvalue(fx, res);
         }
@@ -566,7 +566,7 @@ fn codegen_regular_intrinsic_call<'tcx>(
             let val = arg.load_scalar(fx);
 
             let res = fx.bcx.ins().popcnt(val);
-            let res = clif_intcast(fx, res, types::I32, false);
+            let res = clif_intcast(fx, res, types::I32, Signedness::Unsigned);
             let res = CValue::by_val(res, ret.layout());
             ret.write_cvalue(fx, res);
         }
@@ -1374,9 +1374,9 @@ fn codegen_regular_intrinsic_call<'tcx>(
             let res = crate::cast::clif_int_or_float_cast(
                 fx,
                 f,
-                false,
+                Signedness::Unsigned,
                 fx.clif_type(ret.layout().ty).unwrap(),
-                type_sign(ret.layout().ty),
+                type_signedness(ret.layout().ty),
             );
             ret.write_cvalue(fx, CValue::by_val(res, ret.layout()));
         }

@@ -56,18 +56,18 @@ dependencies = [
 
 [[package]]
 name = "gccjit"
-version = "7.3.0"
+version = "8.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea1820165dfb376a3bbfe8b69628d9e5a851c423e0480a666f71f560e2d0a924"
+checksum = "ed4d5c85ac69f72dfc561f444b7e1b8093d2315a1c242b5e1db2f08939ea6b02"
 dependencies = [
  "gccjit_sys",
 ]
 
 [[package]]
 name = "gccjit_sys"
-version = "4.3.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6091291fc118448b91df5b662d20564020198fee46d8445a6aa0c25b6b435be"
+checksum = "fd3e06b05ff47eab32427eb8698ba45761451a1f5ab161935b60e2dce0adc946"
 dependencies = [
  "libc",
 ]

@@ -24,7 +24,7 @@ pub(crate) fn type_must_be_known<'db>(
         && !top_ty.is_unknown()
         && let Some(parent) = expr.syntax().parent().and_then(ast::CallExpr::cast)
         && let Some(callable) = top_ty.as_callable(ctx.db())
-        && let ret_ty = callable.return_type()
+        && let ret_ty = callable.return_type(ctx.db())
         && ret_ty.contains_unknown()
     {
         top_term = Some(Either::Left(ret_ty));

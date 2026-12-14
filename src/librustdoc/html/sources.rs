@@ -20,9 +20,9 @@ use crate::visit::DocVisitor;
 pub(crate) fn render(cx: &mut Context<'_>, krate: &clean::Crate) -> Result<(), Error> {
     info!("emitting source files");
 
-    let dst = cx.dst.join("src").join(krate.name(cx.tcx()).as_str());
-    cx.shared.ensure_dir(&dst)?;
-    let crate_name = krate.name(cx.tcx());
+    let dst = cx.dst.join("src").join(krate.name(cx.tcx).as_str());
+    cx.ensure_dir(&dst)?;
+    let crate_name = krate.name(cx.tcx);
     let crate_name = crate_name.as_str();
 
     let mut collector =
@@ -112,7 +112,7 @@ impl DocVisitor<'_> for SourceCollector<'_, '_> {
             return;
         }
 
-        let tcx = self.cx.tcx();
+        let tcx = self.cx.tcx;
         let span = item.span(tcx);
         let Some(span) = span else { return };
         let sess = tcx.sess;
@@ -132,7 +132,7 @@ impl DocVisitor<'_> for SourceCollector<'_, '_> {
             self.cx.info.include_sources = match self.emit_source(&filename, file_span) {
                 Ok(()) => true,
                 Err(e) => {
-                    self.cx.shared.tcx.dcx().span_err(
+                    self.cx.tcx.dcx().span_err(
                         span,
                         format!(
                             "failed to render source code for `{filename}`: {e}",
@@ -179,7 +179,7 @@ impl SourceCollector<'_, '_> {
         let contents = contents.trim_prefix('\u{feff}');
 
         let doc_path = file.path(RemapPathScopeComponents::DOCUMENTATION);
-        let shared = &self.cx.shared;
+        let shared = &*self.cx;
         let Some(page_path) = source_page_path(&shared.doc_src_root, doc_path) else {
             return Ok(());
         };
@@ -200,7 +200,7 @@ impl SourceCollector<'_, '_> {
             static_root_path: shared.static_root_path.as_deref(),
             description: &desc,
             resource_suffix: &shared.resource_suffix,
-            rust_logo: has_doc_flag(self.cx.tcx(), LOCAL_CRATE.as_def_id(), |d| {
+            rust_logo: has_doc_flag(self.cx.tcx, LOCAL_CRATE.as_def_id(), |d| {
                 d.rust_logo.is_some()
             }),
         };
@@ -324,7 +324,7 @@ pub(crate) fn print_src(
                 current_href,
             }),
             Some(decoration_info),
-            cx.tcx().sess.edition(),
+            cx.tcx.sess.edition(),
             Some(line_info),
         );
         Ok(())

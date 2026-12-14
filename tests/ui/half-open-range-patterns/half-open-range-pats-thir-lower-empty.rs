@@ -42,3 +42,5 @@ fn main() {
     m!('a', ..'\u{0}');
     //~^ ERROR exclusive upper bound for a range bound cannot be the minimum
 }
+
+//@ reference: patterns.range.constraint-nonempty

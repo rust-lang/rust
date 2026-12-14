@@ -55,3 +55,6 @@ fn main() {
     let STATIC = doesnt_matter; //~ ERROR let bindings cannot shadow statics
     let function = doesnt_matter; // OK, `function` is a fresh binding
 }
+
+//@ reference: patterns.ident.precedent
+//@ reference: patterns.path.unqualified

@@ -1,6 +1,6 @@
 use tracing::{debug, instrument};
 
-use crate::data_structures::HashSet;
+use crate::data_structures::DelayedSet;
 use crate::inherent::*;
 use crate::visit::TypeVisitableExt;
 use crate::{
@@ -71,7 +71,9 @@ struct MaxUniverse<
 > {
     max_universe: UniverseIndex,
     infcx: &'a Infcx,
-    cache: HashSet<I::Ty>,
+    // PERF: this cache is actually useful in very few edge cases. Putting a
+    // high cutoff value here allows using the cache only in these edge cases.
+    cache: DelayedSet<I::Ty, 512>,
 }
 
 impl<

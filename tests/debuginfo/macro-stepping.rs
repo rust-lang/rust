@@ -39,6 +39,8 @@ extern crate macro_stepping; // exports new_scope!()
 //@ gdb-command:frame
 //@ gdb-check:[...]#loc5[...]
 //@ gdb-command:next
+// FIXME: we need next twice to get to the next line: https://github.com/rust-lang/rust/issues/167159
+//@ gdb-command:next
 //@ gdb-command:frame
 //@ gdb-check:[...]#loc6[...]
 

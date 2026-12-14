@@ -26,3 +26,5 @@ fn main() {
     foo();
     bar();
 }
+
+//@ reference: patterns.range.constraint-bound-path

@@ -388,7 +388,7 @@ fn from_param(
     };
 
     let (idx, _) = arg_list.args().find_position(|it| it == expr).unwrap();
-    let param = func.params().into_iter().nth(idx)?;
+    let param = func.params(sema.db).into_iter().nth(idx)?;
     let pat = sema.source(param)?.value.right()?.pat()?;
     let name = var_name_from_pat(&pat)?;
     normalize(&name.to_smolstr(), edition)

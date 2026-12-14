@@ -326,10 +326,15 @@ impl<'db> InferenceContext<'db> {
                 let Statement::Let { pat, initializer: Some(init), .. } = *stmt else {
                     panic!();
                 };
-                let Pat::Bind { .. } = self.store[pat] else {
+                match self.store[pat] {
+                    Pat::Bind { id, subpat: None }
+                        if matches!(
+                            self.store[id].mode,
+                            BindingAnnotation::Unannotated | BindingAnnotation::Mutable
+                        ) => {}
                     // Complex pattern, skip the non-upvar local.
-                    continue;
-                };
+                    _ => continue,
+                }
                 let Expr::Path(path) = &self.store[init] else {
                     panic!();
                 };

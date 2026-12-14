@@ -15,7 +15,7 @@ use rustc_hir::{self as hir, Expr, ExprKind, HirId, Node, QPath};
 use rustc_lint::LateContext;
 use rustc_span::def_id::DefId;
 use rustc_span::hygiene::{self, MacroKind, SyntaxContext};
-use rustc_span::{BytePos, ExpnData, ExpnId, ExpnKind, Span, SpanData, Symbol};
+use rustc_span::{BytePos, ExpnData, ExpnId, ExpnKind, ParentlessSpan, Span, SpanData, Symbol};
 use std::ops::ControlFlow;
 
 const FORMAT_MACRO_DIAG_ITEMS: &[Symbol] = &[
@@ -429,7 +429,7 @@ fn is_assert_arg(cx: &LateContext<'_>, expr: &Expr<'_>, assert_expn: ExpnId) -> 
 /// Stores AST [`FormatArgs`] nodes for use in late lint passes, as they are in a desugared form in
 /// the HIR
 #[derive(Default, Clone)]
-pub struct FormatArgsStorage(Arc<OnceLock<FxHashMap<Span, FormatArgs>>>);
+pub struct FormatArgsStorage(Arc<OnceLock<FxHashMap<ParentlessSpan, FormatArgs>>>);
 
 impl FormatArgsStorage {
     /// Returns an AST [`FormatArgs`] node if a `format_args` expansion is found as a descendant of
@@ -455,7 +455,7 @@ impl FormatArgsStorage {
 
         debug_assert!(self.0.get().is_some(), "`FormatArgsStorage` not yet populated");
 
-        self.0.get()?.get(&format_args_expr.span.with_parent(None))
+        self.0.get()?.get(&ParentlessSpan::new(format_args_expr.span))
     }
 
     /// Returns AST [`FormatArgs`] nodes if there are any nested inside `parent_format_args`.
@@ -467,7 +467,7 @@ impl FormatArgsStorage {
 
         for arg in parent_format_args.arguments.all_args() {
             if matches!(arg.expr.kind, rustc_ast::ExprKind::FormatArgs(_))
-                && let Some(format_args) = format_args_map.get(&arg.expr.span.with_parent(None))
+                && let Some(format_args) = format_args_map.get(&ParentlessSpan::new(arg.expr.span))
             {
                 nested.push(format_args);
             }
@@ -477,7 +477,7 @@ impl FormatArgsStorage {
     }
 
     /// Should only be called by `FormatArgsCollector`
-    pub fn set(&self, format_args: FxHashMap<Span, FormatArgs>) {
+    pub fn set(&self, format_args: FxHashMap<ParentlessSpan, FormatArgs>) {
         self.0
             .set(format_args)
             .expect("`FormatArgsStorage::set` should only be called once");

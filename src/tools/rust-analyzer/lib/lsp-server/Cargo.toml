@@ -20,7 +20,6 @@ lsp-types = { version = "0.11.0", package = "gen-lsp-types", features = [
 ] }
 ctrlc = "3.4.7"
 anyhow.workspace = true
-toolchain.workspace = true
 
 [lints]
 workspace = true

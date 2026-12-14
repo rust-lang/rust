@@ -5,3 +5,5 @@ fn main() {
     //~| NOTE the matched value is of type `isize`
     f(4);
 }
+
+//@ reference: patterns.refutable

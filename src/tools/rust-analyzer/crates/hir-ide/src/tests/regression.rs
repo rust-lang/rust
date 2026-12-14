@@ -3209,3 +3209,19 @@ fn main() {
     "#,
     );
 }
+
+#[test]
+fn regression_23703() {
+    check_no_mismatches(
+        r#"
+//- minicore: async_fn, future
+fn f() {
+    let _ = async |ref x: isize| {};
+    let _ = async |ref mut x: isize| {};
+    let _ = async |x @ (a, b): (i32, i32)| {};
+    let _ = async |(a, b): (i32, i32)| {};
+    let _ = async |mut x: isize, ref y: isize| {};
+}
+    "#,
+    );
+}

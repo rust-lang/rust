@@ -619,7 +619,6 @@ impl-trait/in-trait/refine-self-referential-rtn.rs
 impl-trait/in-trait/return-dont-satisfy-bounds.rs
 impl-trait/in-trait/rpitit-hidden-types-self-implied-wf-via-param.rs
 impl-trait/in-trait/rpitit-hidden-types-self-implied-wf.rs
-impl-trait/in-trait/rpitit-mismatch-missing-item-name-issue-161915.rs
 impl-trait/in-trait/signature-mismatch.rs#failure
 impl-trait/issues/fuzzer-ice-issue-112201.rs
 impl-trait/issues/issue-100075-2.rs
@@ -748,7 +747,6 @@ mismatched_types/issue-36053-2.rs
 mismatched_types/issue-47706-trait.rs
 mismatched_types/issue-47706.rs
 mismatched_types/issue-75361-mismatched-impl.rs
-mismatched_types/suggest-boxed-trait-objects-instead-of-impl-trait.rs
 mismatched_types/suggest-option-asderef-inference-var.rs
 mismatched_types/suggest-option-asderef-unfixable.rs
 mismatched_types/suggest-option-asderef.rs
@@ -875,7 +873,6 @@ suggestions/derive-macro-missing-bounds.rs
 suggestions/enum-variant-arg-mismatch.rs
 suggestions/fn-trait-notation.rs
 suggestions/if-then-neeing-semi.rs
-suggestions/issue-101465.rs
 suggestions/issue-109436.rs
 suggestions/issue-72766.rs
 suggestions/issue-96223.rs

@@ -508,7 +508,7 @@ impl<'tcx> Validator<'_, 'tcx> {
                             };
                             // Furthermore, for signed division, we also have to exclude `int::MIN /
                             // -1`.
-                            if lhs_ty.is_signed() && rhs_val.to_int(sz) == -1 {
+                            if lhs_ty.signedness().is_signed() && rhs_val.to_int(sz) == -1 {
                                 // The RHS is -1, so we have to be careful. But is the LHS int::MIN?
                                 if let Operand::Constant(lhs_c) = lhs
                                     && self.should_evaluate_for_promotion_checks(lhs_c.const_)
@@ -655,7 +655,7 @@ impl<'tcx> Validator<'_, 'tcx> {
         // Functions marked `#[rustc_promotable]` are explicitly allowed to be promoted, so we can
         // accept them at this point.
         let fn_ty = callee.ty(self.body, self.tcx);
-        if let ty::FnDef(def_id, _) = *fn_ty.kind() {
+        if let ty::FnDef(def_id, _) = fn_ty.kind() {
             if self.tcx.is_promotable_const_fn(def_id) {
                 return Ok(());
             }
@@ -676,7 +676,7 @@ impl<'tcx> Validator<'_, 'tcx> {
             return Err(Unpromotable);
         }
         // Make sure the callee is a `const fn`.
-        let is_const_fn = match *fn_ty.kind() {
+        let is_const_fn = match fn_ty.kind() {
             ty::FnDef(def_id, _) => self.tcx.is_const_fn(def_id),
             _ => false,
         };

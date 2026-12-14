@@ -1821,17 +1821,15 @@ impl CommandLineStep for Sanitizers {
 
     /// Builds sanitizer runtime libraries.
     fn run(self, builder: &Builder<'_>) -> Self::Output {
-        let compiler_rt_dir = builder.src.join("src/llvm-project/compiler-rt");
-        if !compiler_rt_dir.exists() {
-            return Vec::new();
-        }
-
         let out_dir = builder.native_dir(self.target).join("sanitizers");
         let runtimes = supported_sanitizers(&out_dir, self.target, &builder.config.channel);
 
         if builder.config.dry_run() || runtimes.is_empty() {
             return runtimes;
         }
+
+        builder.require_submodule("src/llvm-project", None);
+        let compiler_rt_dir = builder.src.join("src/llvm-project/compiler-rt");
 
         let llvm_host = builder.ensure(Llvm { target: builder.config.host_target });
 

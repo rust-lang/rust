@@ -11,7 +11,6 @@ Name: pointed, Id: _{LOCAL}, Ty: u8, Value: [33]
 Name: scalar_pointer, Id: _{LOCAL}, Ty: &u8, Value: {&_: &u8}
 Name: scalar_pair, Id: _{LOCAL}, Ty: &[u8], Value: (pointer to {ALLOC_PTR}, 0x0000000000000002): &[u8]
 Name: <none>, Id: _{LOCAL}, Ty: &[u8], Value: (pointer to {ALLOC_PTR}, 0x0000000000000002): &[u8]
-Name: <none>, Id: _{LOCAL}, Ty: [u8; 2], Value: <uninit>
 Name: mplace, Id: _{LOCAL}, Ty: Aggregate, Value: Aggregate { byte: [2a], word: [34 12] }
 Name: tuple, Id: _{LOCAL}, Ty: (u8, u16), Value: ([01], [03 02])
 Name: tuple_struct, Id: _{LOCAL}, Ty: TupleAggregate, Value: TupleAggregate([04], [06 05])
@@ -27,7 +26,6 @@ Name: <none>, Id: _{LOCAL}, Ty: &[u8; 2], Value: {&_: &[u8; 2]}
 (priroda) Id: _{LOCAL}, Ty: std::boxed::Box<u8>, Value: Box(BoxRaw { pointer: NonNull { pointer: [{ALLOC_PTR}] }, _marker: PhantomData }, Global)
 (priroda) Id: _{LOCAL}, Ty: u8, Value: 42_u8
 (priroda) Id: _{LOCAL}, Ty: u8, Value: [33]
-(priroda) Id: _{LOCAL}, Ty: [u8; 2], Value: <uninit>
 (priroda) Id: _{LOCAL}, Ty: Aggregate, Value: Aggregate { byte: [2a], word: [34 12] }
 (priroda) Id: _{LOCAL}, Ty: (u8, u16), Value: ([01], [03 02])
 (priroda) Id: _{LOCAL}, Ty: TupleAggregate, Value: TupleAggregate([04], [06 05])
@@ -36,5 +34,6 @@ Name: <none>, Id: _{LOCAL}, Ty: &[u8; 2], Value: {&_: &[u8; 2]}
 (priroda) Id: _{LOCAL}, Ty: Choice, Value: Choice::Unit
 (priroda) Id: _{LOCAL}, Ty: Choice, Value: Choice::Tuple([0d], [0f 0e])
 (priroda) Id: _{LOCAL}, Ty: Choice, Value: Choice::Struct { n: [13 12 11 10], ok: [01] }
+(priroda) Id: _{LOCAL}, Ty: u32, Value: <uninit>
 (priroda) no local for this id
 (priroda) quitting

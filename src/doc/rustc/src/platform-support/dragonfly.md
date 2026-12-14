@@ -7,6 +7,7 @@
 ## Target maintainers
 
 - [@lileding](https://github.com/lileding)
+- [@chitao1234](https://github.com/chitao1234)
 
 ## Requirements
 

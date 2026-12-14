@@ -227,9 +227,9 @@ fn docblock_toc<'a>(
         content: &it.doc_value(),
         links: &it.links(cx),
         ids,
-        error_codes: cx.shared.codes,
-        edition: cx.shared.edition(),
-        playground: &cx.shared.playground,
+        error_codes: cx.codes,
+        edition: cx.edition(),
+        playground: &cx.playground,
     }
     .into_parts();
     let links: Vec<Link<'_>> = toc
@@ -320,7 +320,7 @@ fn sidebar_trait<'a>(
     let prov_assoc_fns = filter_items(&t.items, |m| m.is_assoc_fn_with_body(), "method");
 
     let mut foreign_impls = vec![];
-    if let Some(implementors) = cx.cache().implementors.get(&it.item_id.expect_def_id()) {
+    if let Some(implementors) = cx.cache.implementors.get(&it.item_id.expect_def_id()) {
         foreign_impls.extend(
             implementors
                 .iter()
@@ -342,7 +342,7 @@ fn sidebar_trait<'a>(
         .map(|(id, title, items)| LinkBlock::new(Link::new(id, title), "", items)),
     );
 
-    let tcx = cx.tcx();
+    let tcx = cx.tcx;
     // Because of `rustc_must_implement_one_of`, we might have a trait with no "required" assoc fns
     // but still want the link in the sidebar, so we handle it on its own.
     let mut req_assoc_fns_link =
@@ -388,8 +388,7 @@ fn sidebar_primitive<'a>(
     if it.name.map(|n| n.as_str() != "reference").unwrap_or(false) {
         sidebar_assoc_items(cx, it.item_id.expect_def_id(), items, deref_id_map);
     } else {
-        let (concrete, synthetic, blanket_impl) =
-            super::get_filtered_impls_for_reference(&cx.shared, it);
+        let (concrete, synthetic, blanket_impl) = super::get_filtered_impls_for_reference(cx, it);
 
         sidebar_render_assoc_items(cx, &mut IdMap::new(), concrete, synthetic, blanket_impl, items);
     }
@@ -425,7 +424,7 @@ fn sidebar_type_alias<'a>(
     }
     let alias_def_id = it.item_id.expect_def_id();
     let aliased_type = t.inner_type.as_ref().and_then(|_| {
-        cx.tcx().type_of(alias_def_id).instantiate_identity().skip_norm_wip().ty_adt_def()
+        cx.tcx.type_of(alias_def_id).instantiate_identity().skip_norm_wip().ty_adt_def()
     });
     sidebar_assoc_items_with_aliased_type(
         cx,
@@ -465,7 +464,7 @@ fn sidebar_assoc_items_with_aliased_type<'a>(
     deref_id_map: &'a DefIdMap<String>,
     aliased_type: Option<DefId>,
 ) {
-    let cache = cx.cache();
+    let cache = &cx.cache;
 
     let v = match cache.impls.get(&item_def_id) {
         Some(impls) => impls.as_slice(),
@@ -549,7 +548,7 @@ fn sidebar_deref_methods<'a>(
     used_links: &mut UsedLinks,
     deref_id_map: &'a DefIdMap<String>,
 ) {
-    let c = cx.cache();
+    let c = &cx.cache;
 
     debug!("found Deref: {impl_:?}");
     if let Some((target, real_target)) =
@@ -570,7 +569,7 @@ fn sidebar_deref_methods<'a>(
             // Avoid infinite cycles
             return;
         }
-        let tcx = cx.tcx();
+        let tcx = cx.tcx;
         let inner_impl = target
             .def_id(c)
             .or_else(|| {
@@ -734,7 +733,7 @@ fn sidebar_render_assoc_items(
         let mut ret = impls
             .iter()
             .filter_map(|i| {
-                let encoded = id_map.derive(super::get_id_for_impl(cx.tcx(), i.impl_item.item_id));
+                let encoded = id_map.derive(super::get_id_for_impl(cx.tcx, i.impl_item.item_id));
                 let generated = Link::new(encoded, impl_trait_key(cx, i)?);
                 if links.insert(generated.clone()) { Some(generated) } else { None }
             })
@@ -804,7 +803,7 @@ fn get_methods<'a>(
                     if super::should_render_item_for_deref(
                         item,
                         deref_mut,
-                        cx.tcx(),
+                        cx.tcx,
                         is_deref_target_copy,
                     ) {
                         Some(build_link())

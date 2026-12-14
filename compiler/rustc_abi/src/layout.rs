@@ -13,7 +13,7 @@ use tracing::debug;
 use crate::{
     Align, BackendLaneCount, BackendRepr, FieldsShape, HasDataLayout, IndexSlice, IndexVec,
     Integer, LayoutData, NicheOptimizations, NumScalableVectors, Primitive, ReprOptions, Scalar,
-    Size, StructKind, TargetDataLayout, Variants, WrappingRange,
+    Signedness, Size, StructKind, TargetDataLayout, Variants, WrappingRange,
 };
 
 mod coroutine;
@@ -347,7 +347,7 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
         variants: &IndexSlice<VariantIdx, IndexVec<FieldIdx, F>>,
         is_enum: bool,
         niche_optimizations: NicheOptimizations,
-        discr_range_of_repr: impl Fn(RangeFrom<i128>, RangeToInclusive<u128>) -> (Integer, bool),
+        discr_range_of_repr: impl Fn(RangeFrom<i128>, RangeToInclusive<u128>) -> (Integer, Signedness),
         discriminants: impl Iterator<Item = (VariantIdx, u128)>,
         always_sized: bool,
     ) -> LayoutCalculatorResult<FieldIdx, VariantIdx, F>
@@ -571,7 +571,7 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
                     // FIXME: things still seem to work if you let Bool stay here, but that
                     // creates bool is 0..=255 which is not well formed and probably sketchy.
                     if *value == Primitive::Bool {
-                        *value = Primitive::Int(Integer::I8, false);
+                        *value = Primitive::Int(Integer::I8, Signedness::Unsigned);
                     }
                     *valid_range = WrappingRange::full(value.size(dl));
                 }

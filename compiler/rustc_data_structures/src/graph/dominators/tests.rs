@@ -14,8 +14,9 @@ struct TestCase {
 
 /// Implements `dominates` in terms of `immediate_dominator`.
 fn dominates(d: &Dominators<usize>, a: usize, mut b: usize) -> bool {
-    assert!(d.is_reachable(a));
-    assert!(d.is_reachable(b));
+    if !d.is_reachable(b) {
+        return true;
+    }
     while a != b {
         match d.immediate_dominator(b) {
             None => return false,
@@ -131,13 +132,7 @@ fn tests() {
         }
         // Verify dominates query.
         for a in 0..graph.num_nodes() {
-            if !d.is_reachable(a) {
-                continue;
-            }
             for b in 0..graph.num_nodes() {
-                if !d.is_reachable(b) {
-                    continue;
-                }
                 assert_eq!(d.dominates(a, b), dominates(&d, a, b));
             }
         }

@@ -1,7 +1,7 @@
 use std::fmt;
 use std::num::NonZero;
 
-use rustc_abi::Size;
+use rustc_abi::{Signedness, Size};
 use rustc_apfloat::Float;
 use rustc_apfloat::ieee::{Double, Half, Quad, Single};
 use rustc_data_structures::stable_hash::{StableHash, StableHashCtxt};
@@ -17,14 +17,14 @@ pub struct ConstInt {
     /// The "untyped" variant of `ConstInt`.
     int: ScalarInt,
     /// Whether the value is of a signed integer type.
-    signed: bool,
+    signedness: Signedness,
     /// Whether the value is a `usize` or `isize` type.
     is_ptr_sized_integral: bool,
 }
 
 impl ConstInt {
-    pub fn new(int: ScalarInt, signed: bool, is_ptr_sized_integral: bool) -> Self {
-        Self { int, signed, is_ptr_sized_integral }
+    pub fn new(int: ScalarInt, signedness: Signedness, is_ptr_sized_integral: bool) -> Self {
+        Self { int, signedness, is_ptr_sized_integral }
     }
 }
 
@@ -52,10 +52,10 @@ pub enum SimdAlign {
 
 impl std::fmt::Debug for ConstInt {
     fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self { int, signed, is_ptr_sized_integral } = *self;
+        let Self { int, signedness, is_ptr_sized_integral } = *self;
         let size = int.size().bytes();
         let raw = int.data;
-        if signed {
+        if signedness.is_signed() {
             let bit_size = size * 8;
             let min = 1u128 << (bit_size - 1);
             let max = min - 1;
@@ -67,7 +67,7 @@ impl std::fmt::Debug for ConstInt {
                     (4, _) => write!(fmt, "i32::MIN"),
                     (8, _) => write!(fmt, "i64::MIN"),
                     (16, _) => write!(fmt, "i128::MIN"),
-                    _ => bug!("ConstInt 0x{:x} with size = {} and signed = {}", raw, size, signed),
+                    _ => bug!("ConstInt 0x{raw:x} with size = {size} and signed = {signedness:?}"),
                 }
             } else if raw == max {
                 match (size, is_ptr_sized_integral) {
@@ -77,7 +77,7 @@ impl std::fmt::Debug for ConstInt {
                     (4, _) => write!(fmt, "i32::MAX"),
                     (8, _) => write!(fmt, "i64::MAX"),
                     (16, _) => write!(fmt, "i128::MAX"),
-                    _ => bug!("ConstInt 0x{:x} with size = {} and signed = {}", raw, size, signed),
+                    _ => bug!("ConstInt 0x{raw:x} with size = {size} and signed = {signedness:?}"),
                 }
             } else {
                 match size {
@@ -86,7 +86,7 @@ impl std::fmt::Debug for ConstInt {
                     4 => write!(fmt, "{}", raw as i32)?,
                     8 => write!(fmt, "{}", raw as i64)?,
                     16 => write!(fmt, "{}", raw as i128)?,
-                    _ => bug!("ConstInt 0x{:x} with size = {} and signed = {}", raw, size, signed),
+                    _ => bug!("ConstInt 0x{raw:x} with size = {size} and signed = {signedness:?}"),
                 }
                 if fmt.alternate() {
                     match (size, is_ptr_sized_integral) {
@@ -111,7 +111,7 @@ impl std::fmt::Debug for ConstInt {
                     (4, _) => write!(fmt, "u32::MAX"),
                     (8, _) => write!(fmt, "u64::MAX"),
                     (16, _) => write!(fmt, "u128::MAX"),
-                    _ => bug!("ConstInt 0x{:x} with size = {} and signed = {}", raw, size, signed),
+                    _ => bug!("ConstInt 0x{raw:x} with size = {size} and signed = {signedness:?}"),
                 }
             } else {
                 match size {
@@ -120,7 +120,7 @@ impl std::fmt::Debug for ConstInt {
                     4 => write!(fmt, "{}", raw as u32)?,
                     8 => write!(fmt, "{}", raw as u64)?,
                     16 => write!(fmt, "{}", raw as u128)?,
-                    _ => bug!("ConstInt 0x{:x} with size = {} and signed = {}", raw, size, signed),
+                    _ => bug!("ConstInt 0x{raw:x} with size = {size} and signed = {signedness:?}"),
                 }
                 if fmt.alternate() {
                     match (size, is_ptr_sized_integral) {

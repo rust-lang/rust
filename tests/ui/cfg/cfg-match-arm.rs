@@ -17,3 +17,5 @@ fn foo(f: Foo) {
 }
 
 pub fn main() {}
+
+//@ reference: cfg.attr.allowed-positions

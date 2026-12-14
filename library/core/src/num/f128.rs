@@ -743,18 +743,9 @@ impl f128 {
     #[must_use = "this returns the result of the operation, \
                   without modifying the original"]
     pub const fn midpoint(self, other: f128) -> f128 {
-        const HI: f128 = f128::MAX * 0.5;
-
         let (a, b) = (self, other);
-        let abs_a = a.abs();
-        let abs_b = b.abs();
-
-        if abs_a <= HI && abs_b <= HI {
-            // Overflow is impossible
-            (a + b) * 0.5
-        } else {
-            (a * 0.5) + (b * 0.5)
-        }
+        let s = a + b;
+        if s.is_finite() { s * 0.5 } else { a * 0.5 + b * 0.5 }
     }
 
     /// Rounds toward zero and converts to any primitive integer type,

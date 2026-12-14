@@ -55,7 +55,7 @@ declare_lint! {
     pub DANGEROUS_IMPLICIT_AUTOREFS,
     Deny,
     "implicit reference to a dereference of a raw pointer",
-    report_in_external_macro
+    report_in_external_macro,
 }
 
 declare_lint_pass!(ImplicitAutorefs => [DANGEROUS_IMPLICIT_AUTOREFS]);

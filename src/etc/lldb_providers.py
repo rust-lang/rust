@@ -773,6 +773,8 @@ class EnumLayout:
         self.range_variants = []
         if ty.GetName().startswith("enum2$<"):
             self.variants_from_msvc(ty, target)
+        else:
+            self.variants_from_gnu(ty)
 
     def get_variant_idx_and_name(self, tag: int) -> Optional[Tuple[int, str]]:
         if (result := self.exact_variants.get(tag)) is not None:
@@ -793,6 +795,43 @@ class EnumLayout:
                 return variant[:-1]
 
         return None
+
+    def get_idx_of_variant_with_discr(self) -> Optional[int]:
+        """Useful for GNU enums, which only have a `$discr$` field on variants with exact values"""
+        if len(self.exact_variants) != 0:
+            return next(iter(self.exact_variants.values()))[0]
+        else:
+            return None
+
+    def variants_from_gnu(self, ty: SBType):
+        all_variants = ty.GetFieldAtIndex(0).GetType()
+
+        range_variants = []
+
+        for i, field in enumerate(all_variants.fields):
+            name = field.GetName()
+
+            # Shouldn't ever happen, but better safe than sorry
+            if not name.startswith("$variant$"):
+                continue
+
+            discr_str = name[len("$variant$") :]
+
+            variant_name = field.GetType().GetName()
+            if variant_name.endswith("$Variant"):
+                # trim off path and "$Variant"
+                variant_name = variant_name.rsplit("::", 1)[1][: -len("$Variant")]
+
+            if len(discr_str) == 0:
+                # variant has no discriminant, so it must be the range variant.
+                # There should only ever be one of these, but we put them in a
+                # list just to be safe.
+                range_variants.append((i, variant_name, None))
+            else:
+                discr = int(discr_str)
+                self.exact_variants[discr] = (i, variant_name)
+
+        self.range_variants = tuple(range_variants)
 
     def variants_from_msvc(self, ty: SBType, target: SBTarget):
         field_count: int = ty.GetNumberOfFields()
@@ -915,11 +954,10 @@ class EnumLayoutCache:
     # Using SBType as the key is difficult. SBType does not have a `GetID()`. `id(ty)` also doesn't
     # work because LLDB creates a new python object each time a type is asked for, even if it's the
     # same underlying type. `SBType` isn't hashable either. One option is to use `str(type)`, since
-    # that dumps the full type layout, though it does result in strings that can be pretty long. The
-    # nice part is that it would retain layouts of types that don't change on each recompile. The
-    # worrying part is that the to-string impl of `SBType` isn't exactly guaranteed, so it could
-    # change to e.g. just the type name at some point down the line and break things out from under
-    # us.
+    # that dumps the full type layout. Unfortunately, the way LLDB process PDB debuginfo can result
+    # in strange handling of types with identical fully qualified paths (e.g. if 2 dependencies
+    # depend on 2 different versions of the same crate), so the layout isn't guaranteed to be unique
+    # either.
     #
     # SBModule
     # Since the enum debuginfo is "artificial", `.GetModule` often returns an
@@ -934,14 +972,24 @@ class EnumLayoutCache:
     # within LLDB itself. Since it's just an int, it's fast to use as a key, but also ends up
     # not using info that doesn't change from launch-to-launch.
     #
-    # So, all things considered, the safest option is probably `SBProcess.GetUniqueID` on the top
-    # level, and then by type name internally.
+    # SBValue.GetOpaqueType
+    # This function returns the underlying `clang::QualType *` that LLDB's `TypeSystemClang` uses to
+    # represent parsed types. It's still wrapped in a SWIG object, so we can't use `id()` but
+    # `int()` conversion is allowed, and returns the address of the raw pointer inside. AFAICT, this
+    # address is stable between invocations and compares as equal between different SBValue objects
+    # of the same type. We can't guarantee that the address won't be recycled if the `QualType` is
+    # ever deallocated though.
+    #
+    # So, all things considered, the safest option is probably the type name +
+    # `SBValue.GetOpaqueType`, with `SBProcess.GetUniqueID` on the top level as a small safety
+    # precaution (and to prevent e.g. lldb running in server-mode from slowly accumulating more and
+    # more memory as more processes are debugged).
 
     # We have to be somewhat careful to ensure that running multiple processes at once doesn't cause
     # constant cache thrashing. Again, not super common, but something to be careful of. 8 was
     # chosen somewhat arbitrarily, so this can be changed if it causes issues.
     MAX_CACHE_SIZE: Final[int] = 8
-    cache: ClassVar[Dict[int, Dict[str, EnumLayout]]] = {}
+    cache: ClassVar[Dict[int, Dict[Tuple[str, int], EnumLayout]]] = {}
 
     @classmethod
     def layout_for_valobj(cls, valobj: SBValue) -> EnumLayout:
@@ -955,44 +1003,32 @@ class EnumLayoutCache:
 
         process = cls.cache[uid]
 
+        qualtype_ptr_addr = int(valobj.GetOpaqueType())
         type_name = valobj.GetType().GetName()
 
-        if (layout := process.get(type_name)) is not None:
+        if (layout := process.get((type_name, qualtype_ptr_addr))) is not None:
             return layout
 
         layout = EnumLayout(valobj.GetType(), valobj.GetTarget())
-        process[type_name] = layout
+        process[(type_name, qualtype_ptr_addr)] = layout
         return layout
-
-
-def _getVariantName(variant: SBValue) -> str:
-    """
-    Since the enum variant's type name is in the form `TheEnumName::TheVariantName$Variant`,
-    we can extract `TheVariantName` from it for display purpose.
-    """
-    s = variant.GetType().GetName()
-    if not s.endswith("$Variant"):
-        return ""
-
-    # trim off path and "$Variant"
-    # len("$Variant") == 8
-    return s.rsplit("::", 1)[1][:-8]
 
 
 class ClangEncodedEnumProvider:
     """Pretty-printer for 'clang-encoded' enums support implemented in LLDB"""
 
     valobj: SBValue
-    variant: SBValue
     value: SBValue
+    layout: EnumLayout
 
     DISCRIMINANT_MEMBER_NAME = "$discr$"
     VALUE_MEMBER_NAME = "value"
 
-    __slots__ = ("valobj", "value", "variant")
+    __slots__ = ("layout", "valobj", "value")
 
     def __init__(self, valobj: SBValue, _dict: LLDBOpaque):
         self.valobj = valobj
+        self.layout = EnumLayoutCache.layout_for_valobj(valobj)
         self.update()
 
     def has_children(self) -> bool:
@@ -1009,47 +1045,86 @@ class ClangEncodedEnumProvider:
 
     def update(self):
         all_variants = self.valobj.GetChildAtIndex(0)
-        index = self._getCurrentVariantIndex(all_variants)
-        self.variant = all_variants.GetChildAtIndex(index)
-        self.value = self.variant.GetChildMemberWithName(
-            ClangEncodedEnumProvider.VALUE_MEMBER_NAME
+        # since LLDB decodes it into a tagged union, the `discr` field should be identical
+        # regardless of which exact-variant we pick. As such, we just use the first one available,
+        # and default to the 0th variant if there are no exact variants.
+        variant_idx = self.layout.get_idx_of_variant_with_discr()
+
+        if variant_idx is None:
+            variant_idx = 0
+
+        discr_valobj = all_variants.GetChildAtIndex(variant_idx).GetChildMemberWithName(
+            ClangEncodedEnumProvider.DISCRIMINANT_MEMBER_NAME
         )
+
+        if not discr_valobj.IsValid():
+            # If `$discr$` isn't a valid child, this is almost certainly a single-variant enum. If
+            # it isn't, we default to treating this as a transparent wrapper around all variants.
+            self.value = all_variants.GetChildAtIndex(0).GetChildMemberWithName(
+                ClangEncodedEnumProvider.VALUE_MEMBER_NAME
+            )
+
+            if not self.value.IsValid():
+                self.value = all_variants
+                return
+        else:
+            discr = discr_valobj.GetValueAsUnsigned()
+            result = self.layout.get_variant_idx_and_name(discr)
+
+            if result is None:
+                # same as an invalid discr: if we can't find a match, just
+                # act as a transparent wrapper
+                self.value = all_variants
+                return
+
+            self.value = all_variants.GetChildAtIndex(result[0]).GetChildMemberWithName(
+                ClangEncodedEnumProvider.VALUE_MEMBER_NAME
+            )
+
         if (synth := self.value.GetSyntheticValue()).IsValid():
             self.value = synth
-
-    def _getCurrentVariantIndex(self, all_variants: SBValue) -> int:
-        default_index = 0
-        for i in range(all_variants.GetNumChildren()):
-            variant = all_variants.GetChildAtIndex(i)
-            discr = variant.GetChildMemberWithName(
-                ClangEncodedEnumProvider.DISCRIMINANT_MEMBER_NAME
-            )
-            if discr.IsValid():
-                discr_unsigned_value = discr.GetValueAsUnsigned()
-                if variant.GetName() == f"$variant${discr_unsigned_value}":
-                    return i
-            else:
-                default_index = i
-        return default_index
 
 
 def ClangEncodedEnumSummaryProvider(valobj: SBValue, _dict: LLDBOpaque) -> str:
     if valobj.TypeIsPointerType():
         valobj = valobj.Dereference()
-    enum_synth = ClangEncodedEnumProvider(valobj.GetNonSyntheticValue(), _dict)
-    variant = enum_synth.variant
-    name = _getVariantName(variant)
+
+    non_synth = valobj.GetNonSyntheticValue()
+
+    layout = EnumLayoutCache.layout_for_valobj(non_synth)
+
+    variant_idx = layout.get_idx_of_variant_with_discr()
+    if variant_idx is None:
+        variant_idx = 0
+
+    discr_valobj = (
+        non_synth.GetChildAtIndex(0)
+        .GetChildAtIndex(variant_idx)
+        .GetChildMemberWithName(ClangEncodedEnumProvider.DISCRIMINANT_MEMBER_NAME)
+    )
+
+    if not discr_valobj.IsValid():
+        # if `$discr$` isn't a valid child, this is probably a single-variant enum,
+        # in which case we can look up the variant using any number at all.
+        discr = 0
+    else:
+        discr = discr_valobj.GetValueAsUnsigned()
+
+    result = layout.get_variant_idx_and_name(discr)
+
+    if result is None:
+        return StructSummaryProvider(valobj, _dict)
 
     if valobj.GetNumChildren() == 0:
-        return name
+        return result[1]
 
-    child_name: str = valobj.GetChildAtIndex(0).name
+    child_name: str = valobj.GetChildAtIndex(0).GetName()
     if child_name == "0" or child_name == "__0":
         # enum variant is a tuple struct
-        return name + TupleSummaryProvider(valobj, _dict)
+        return result[1] + TupleSummaryProvider(valobj, _dict)
     else:
         # enum variant is a regular struct
-        return name + StructSummaryProvider(valobj, _dict)
+        return result[1] + StructSummaryProvider(valobj, _dict)
 
 
 class MSVCEnumSyntheticProvider:

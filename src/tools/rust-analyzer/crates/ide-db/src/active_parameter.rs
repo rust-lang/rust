@@ -42,7 +42,7 @@ impl<'db> ActiveParameter<'db> {
         active_parameter: Option<usize>,
     ) -> Option<Self> {
         let idx = active_parameter?;
-        let mut params = signature.params();
+        let mut params = signature.params(sema.db);
         if idx >= params.len() {
             cov_mark::hit!(too_many_arguments);
             return None;

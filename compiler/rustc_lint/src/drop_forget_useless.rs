@@ -40,7 +40,7 @@ declare_lint! {
     /// is likely what was intended.
     pub DROPPING_REFERENCES,
     Warn,
-    "calls to `drop` and `drop_in_place` where the dropped type is a reference instead of an owned value"
+    "calls to `drop` and `drop_in_place` where the dropped type is a reference instead of an owned value",
 }
 
 declare_lint! {
@@ -63,7 +63,7 @@ declare_lint! {
     /// referenced value, which is likely what was intended.
     pub FORGETTING_REFERENCES,
     Warn,
-    "calls to `std::mem::forget` with a reference instead of an owned value"
+    "calls to `std::mem::forget` with a reference instead of an owned value",
 }
 
 declare_lint! {
@@ -87,7 +87,7 @@ declare_lint! {
     /// value will be copied and moved into the function on invocation.
     pub DROPPING_COPY_TYPES,
     Warn,
-    "calls to `drop` and `drop_in_place` where the dropped value implements Copy"
+    "calls to `drop` and `drop_in_place` where the dropped value implements Copy",
 }
 
 declare_lint! {
@@ -115,7 +115,7 @@ declare_lint! {
     /// destructor, there is nothing for `std::mem::forget` to ignore.
     pub FORGETTING_COPY_TYPES,
     Warn,
-    "calls to `std::mem::forget` with a value that implements Copy"
+    "calls to `std::mem::forget` with a value that implements Copy",
 }
 
 declare_lint! {
@@ -138,7 +138,7 @@ declare_lint! {
     /// not drop the inner value of the `ManuallyDrop` either.
     pub UNDROPPED_MANUALLY_DROPS,
     Deny,
-    "calls to `drop` and `drop_in_place` where the dropped value is `std::mem::ManuallyDrop`"
+    "calls to `drop` and `drop_in_place` where the dropped value is `std::mem::ManuallyDrop`",
 }
 
 declare_lint_pass!(DropForgetUseless => [DROPPING_REFERENCES, FORGETTING_REFERENCES, DROPPING_COPY_TYPES, FORGETTING_COPY_TYPES, UNDROPPED_MANUALLY_DROPS]);
@@ -194,7 +194,7 @@ impl<'tcx> LateLintPass<'tcx> for DropForgetUseless {
                     );
                 }
                 sym::ptr_drop_in_place | sym::ptr_drop_in_place_self
-                    if let &ty::RawPtr(inner_ty, _mutbl) = arg_ty.kind()
+                    if let ty::RawPtr(inner_ty, _mutbl) = arg_ty.kind()
                         && inner_ty.is_ref()
                         && !drop_is_single_call_in_arm =>
                 {
@@ -235,7 +235,7 @@ impl<'tcx> LateLintPass<'tcx> for DropForgetUseless {
                     );
                 }
                 sym::ptr_drop_in_place | sym::ptr_drop_in_place_self
-                    if let &ty::RawPtr(inner_ty, _mutbl) = arg_ty.kind()
+                    if let ty::RawPtr(inner_ty, _mutbl) = arg_ty.kind()
                         && cx.type_is_copy_modulo_regions(inner_ty)
                         && !drop_is_single_call_in_arm =>
                 {
@@ -284,7 +284,7 @@ impl<'tcx> LateLintPass<'tcx> for DropForgetUseless {
                     );
                 }
                 sym::ptr_drop_in_place | sym::ptr_drop_in_place_self
-                    if let &ty::RawPtr(inner_ty, _mutbl) = arg_ty.kind()
+                    if let ty::RawPtr(inner_ty, _mutbl) = arg_ty.kind()
                         && let ty::Adt(adt, _) = inner_ty.kind()
                         && adt.is_manually_drop()
                         && let Some(krate) = std_or_core(cx) =>

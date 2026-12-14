@@ -9,3 +9,5 @@ fn main() {
     let S { 0: _ } = S(1, 2.2); //~ ERROR: pattern does not mention field `1`
     let E::V { 0: _ } = E::V(1, 2.2); //~ ERROR: pattern does not mention field `1`
 }
+
+//@ reference: patterns.struct.constraint-struct
