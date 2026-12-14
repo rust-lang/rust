@@ -2,8 +2,9 @@ use rustc_span::bug;
 
 use super::{Heterogeneous, HomogeneousAggregate, Reg, RegKind};
 use crate::{
-    AddressSpace, Align, BackendLaneCount, FieldsShape, Float, Integer, NumScalableVectors,
-    Primitive, Signedness, Size, TagEncoding, TyAbiInterface, TyAndLayout, Variants,
+    AddressSpace, Align, BackendLaneCount, FieldIdx, FieldsShape, Float, Integer,
+    NumScalableVectors, Primitive, Signedness, Size, TagEncoding, TyAbiInterface, TyAndLayout,
+    Variants,
 };
 
 /// The layout information used to classify function arguments and return values
@@ -31,6 +32,7 @@ pub enum AbiShape {
         size: Size,
         align: Align,
         unadjusted_align: Align,
+        trivial_abi: bool,
         fields: AbiFields,
     },
     Opaque {
@@ -150,14 +152,23 @@ impl AbiShape {
         cx: &C,
         layout: TyAndLayout<'a, Ty>,
     ) -> Self {
-        let size = layout.size;
-        let align = layout.align;
-        let transparent_field =
-            if layout.is_transparent() { layout.non_1zst_field(cx) } else { None };
+        let transparent_field = if !layout.is_transparent() {
+            None
+        } else if layout.is_1zst() {
+            // An alignment-1 ZST can still carry the ABI of the wrapper, for example
+            // an empty repr(C) struct accompanied by unit markers.
+            let mut fields = (0..layout.fields.count()).filter_map(|i| {
+                let field = layout.field(cx, i);
+                (!field.has_trivial_abi()).then_some((FieldIdx::from_usize(i), field))
+            });
+            fields.next().filter(|_| fields.next().is_none())
+        } else {
+            layout.non_1zst_field(cx)
+        };
 
         if let Some((index, field)) = transparent_field
             && layout.fields.offset(index.as_usize()) == Size::ZERO
-            && size == field.size
+            && layout.size == field.size
             && layout.align == field.align
             && layout.unadjusted_abi_align == field.unadjusted_abi_align
         {
@@ -170,7 +181,7 @@ impl AbiShape {
         let fields =
             AbiFields::new(cx, layout, transparent_field.map(|(index, _)| index.as_usize()));
 
-        Self::Aggregate { size, align, unadjusted_align: layout.unadjusted_abi_align, fields }
+        Self::from_aggregate_layout(layout, fields)
     }
 
     fn lower_variants<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
@@ -210,12 +221,7 @@ impl AbiShape {
         if !is_enum {
             // Coroutines also have variant layouts. Their shared fields can overlap fields
             // in the state layouts, so include the shared prefix as another union member.
-            members.push(Self::Aggregate {
-                size: layout.size,
-                align: layout.align,
-                unadjusted_align: layout.unadjusted_abi_align,
-                fields: AbiFields::new(cx, layout, None),
-            });
+            members.push(Self::from_aggregate_layout(layout, AbiFields::new(cx, layout, None)));
         }
         for (index, variant) in variants.iter_enumerated() {
             if variant.is_uninhabited() {
@@ -249,6 +255,7 @@ impl AbiShape {
                 size: size.align_to(align),
                 align,
                 unadjusted_align: align,
+                trivial_abi: false,
                 fields: AbiFields::structure(fields.into_boxed_slice()),
             });
         }
@@ -260,27 +267,34 @@ impl AbiShape {
                 tag,
                 AbiField {
                     offset,
-                    shape: Self::Aggregate { size, align, unadjusted_align: align, fields: union },
+                    shape: Self::Aggregate {
+                        size,
+                        align,
+                        unadjusted_align: align,
+                        trivial_abi: false,
+                        fields: union,
+                    },
                 },
             ]))
         } else {
             union
         };
-        Self::Aggregate {
-            size: layout.size,
-            align: layout.align,
-            unadjusted_align: layout.unadjusted_abi_align,
-            fields,
-        }
+        Self::from_aggregate_layout(layout, fields)
     }
 
     fn create_zst<'a, Ty>(layout: TyAndLayout<'a, Ty>) -> Self {
         debug_assert!(layout.size == Size::ZERO);
+        let fields = AbiFields::Struct { fields: Box::default(), memory_order: None };
+        Self::from_aggregate_layout(layout, fields)
+    }
+
+    fn from_aggregate_layout<Ty>(layout: TyAndLayout<'_, Ty>, fields: AbiFields) -> Self {
         Self::Aggregate {
             size: layout.size,
             align: layout.align,
             unadjusted_align: layout.unadjusted_abi_align,
-            fields: AbiFields::Struct { fields: Box::default(), memory_order: None },
+            trivial_abi: layout.has_trivial_abi(),
+            fields,
         }
     }
 
@@ -370,6 +384,11 @@ impl AbiShape {
             | Self::Opaque { align, .. }
             | Self::ScalableVector { align, .. } => align,
         }
+    }
+
+    /// Whether this shape is a zero-sized type with trivial ABI.
+    pub fn has_trivial_abi(&self) -> bool {
+        matches!(self, Self::Aggregate { trivial_abi: true, .. })
     }
 
     fn is_1zst(&self) -> bool {

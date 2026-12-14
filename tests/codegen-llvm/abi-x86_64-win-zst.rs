@@ -27,6 +27,9 @@ struct CMaybeZst;
 #[repr(transparent)]
 struct CMaybeZst2((), CMaybeZst, ());
 
+#[repr(transparent)]
+struct WrappedUnit(());
+
 // Make sure the argument is always passed when explicitly requesting a Windows ABI,
 // and it is `repr(C)` - but not if it is `repr(Rust)`.
 // Our goal here is to match clang: <https://clang.godbolt.org/z/Wr4jMWq3P>.
@@ -34,6 +37,10 @@ struct CMaybeZst2((), CMaybeZst, ());
 // CHECK: define win64cc void @pass_rust_zst_win64()
 #[no_mangle]
 extern "win64" fn pass_rust_zst_win64(_: ()) {}
+
+// CHECK: define win64cc void @pass_wrapped_unit_win64()
+#[no_mangle]
+extern "win64" fn pass_wrapped_unit_win64(_: WrappedUnit) {}
 
 // CHECK: define win64cc void @pass_c_maybezst_win64(ptr {{[^,]*}})
 #[no_mangle]
@@ -129,6 +136,18 @@ extern "C" fn pass_c_maybezst_2_c(_: CMaybeZst2) {}
 #[no_mangle]
 extern "win64" fn ret_c_maybezst_win64() -> CMaybeZst {
     CMaybeZst
+}
+
+// CHECK: define win64cc void @ret_c_maybezst_2_win64(ptr {{[^,]*}})
+#[no_mangle]
+extern "win64" fn ret_c_maybezst_2_win64() -> CMaybeZst2 {
+    CMaybeZst2((), CMaybeZst, ())
+}
+
+// CHECK: define win64cc void @ret_wrapped_unit_win64()
+#[no_mangle]
+extern "win64" fn ret_wrapped_unit_win64() -> WrappedUnit {
+    WrappedUnit(())
 }
 
 // CHECK: define x86_vectorcallcc void @"\01ret_c_maybezst_vectorcall@@0"(ptr {{[^,]*}})
