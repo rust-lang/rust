@@ -56,7 +56,6 @@ pub enum AbiFields {
     },
     Array {
         element: Box<AbiShape>,
-        stride: Size,
         len: u64,
     },
 }
@@ -316,7 +315,7 @@ impl AbiShape {
                 unreachable!("homogeneous aggregates cannot contain scalable vectors");
             }
             Self::Aggregate { size, ref fields, .. } => {
-                let (unit, extent) = fields.homogeneous()?;
+                let (unit, extent) = fields.homogeneous(size)?;
                 if extent != size {
                     return Err(Heterogeneous);
                 }
@@ -419,9 +418,8 @@ impl AbiFields {
                 members: (0..count.get()).map(|i| AbiShape::new(cx, layout.field(cx, i))).collect(),
                 transparent_member,
             },
-            FieldsShape::Array { stride, count } => Self::Array {
+            FieldsShape::Array { count, .. } => Self::Array {
                 element: Box::new(AbiShape::new(cx, layout.field(cx, 0))),
-                stride,
                 len: count,
             },
             FieldsShape::Arbitrary { .. } => {
@@ -452,7 +450,10 @@ impl AbiFields {
         Self::Struct { fields, memory_order }
     }
 
-    fn homogeneous(&self) -> Result<(HomogeneousAggregate, Size), Heterogeneous> {
+    fn homogeneous(
+        &self,
+        aggregate_size: Size,
+    ) -> Result<(HomogeneousAggregate, Size), Heterogeneous> {
         use HomogeneousAggregate::NoData;
 
         let mut unit = NoData;
@@ -479,11 +480,11 @@ impl AbiFields {
                     extent = extent.max(member.fixed_size().ok_or(Heterogeneous)?);
                 }
             }
-            Self::Array { element, stride, len } => {
+            Self::Array { element, len } => {
                 if *len != 0 {
                     unit = element.homogeneous_aggregate()?;
                 }
-                extent = *stride * *len;
+                extent = aggregate_size;
             }
         }
         Ok((unit, extent))
