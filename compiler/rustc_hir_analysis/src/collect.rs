@@ -17,18 +17,20 @@
 use std::cell::Cell;
 use std::{assert_matches, debug_assert_matches, iter};
 
-use rustc_abi::ExternAbi;
+use rustc_abi::{ExternAbi, Integer, IntegerType, Signedness};
 use rustc_ast::Recovered;
 use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::{FxHashSet, FxIndexMap};
 use rustc_data_structures::thin_vec::{ThinVec, thin_vec};
 use rustc_errors::{
-    Applicability, Diag, DiagCtxtHandle, Diagnostic, E0228, ErrorGuaranteed, Level, StashKey,
+    Applicability, Diag, DiagCtxtHandle, Diagnostic, E0228, E0732, ErrorGuaranteed, Level,
+    StashKey, struct_span_code_err,
 };
-use rustc_hir::def::DefKind;
+use rustc_hir::def::{CtorKind, DefKind};
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::intravisit::{InferKind, Visitor};
 use rustc_hir::{self as hir, GenericParamKind, HirId, Node, PreciseCapturingArgKind};
+use rustc_index::IndexVec;
 use rustc_infer::infer::{InferCtxt, SolverRegionConstraint, TyCtxtInferExt};
 use rustc_infer::traits::{DynCompatibilityViolation, ObligationCause};
 use rustc_lint_defs::builtin::REPR_C_ENUMS_LARGER_THAN_INT;
@@ -505,7 +507,7 @@ impl<'tcx> ItemCtxt<'tcx> {
                     hir::TestBinderBoundTypeConstraint { span, hir_id, params: _, lhs, rhs },
             } => {
                 let bound_vars = self.tcx.late_bound_vars(*hir_id);
-                let &ty::Alias(_, lhs) = self.lower_ty(lhs).kind() else {
+                let ty::Alias(_, lhs) = self.lower_ty(lhs).kind() else {
                     self.dcx().span_err(lhs.span, "bound type test binder constraint must be alias (it's a AliasTyOutlivesViaEnv)");
                     return SolverRegionConstraint::new_true();
                 };
@@ -891,7 +893,7 @@ pub(super) fn check_enum_variant_types(tcx: TyCtxt<'_>, def_id: LocalDefId) {
             let c_int = tcx.sess.target.c_int.size();
             let c_uint_max = i128::try_from(c_int.unsigned_int_max()).unwrap();
             // c_int is a signed type, so get a proper signed version of the discriminant
-            let discr_size = cur_discr.ty.int_size_and_signed(tcx).0;
+            let discr_size = cur_discr.ty.int_size_and_signedness(tcx).0;
             let discr_val = discr_size.sign_extend(cur_discr.val);
             min_discr = min_discr.min(discr_val);
             max_discr = max_discr.max(discr_val);
@@ -1078,11 +1080,11 @@ fn adt_def(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::AdtDef<'_> {
         bug!("expected ADT to be an item");
     };
 
-    let repr = tcx.repr_options_of_def(def_id);
+    let mut repr = tcx.repr_options_of_def(def_id);
     let (kind, variants) = match &item.kind {
         ItemKind::Enum(_, _, def) => {
             let mut distance_from_explicit = 0;
-            let variants = def
+            let variants: IndexVec<_, _> = def
                 .variants
                 .iter()
                 .map(|v| {
@@ -1105,6 +1107,51 @@ fn adt_def(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::AdtDef<'_> {
                     )
                 })
                 .collect();
+
+            if repr.int.is_none() {
+                let is_unit =
+                    |var: &ty::VariantDef| matches!(var.ctor_kind(), Some(CtorKind::Const));
+                let get_disr = |var: &ty::VariantDef| match var.discr {
+                    ty::VariantDiscr::Explicit(disr) => Some(disr),
+                    ty::VariantDiscr::Relative(_) => None,
+                };
+
+                let non_unit = variants.iter().find(|var| !is_unit(var));
+                let disr_unit =
+                    variants.iter().filter(|var| is_unit(var)).find_map(|var| get_disr(var));
+                let disr_non_unit =
+                    variants.iter().filter(|var| !is_unit(var)).find_map(|var| get_disr(var));
+
+                if disr_non_unit.is_some() || (disr_unit.is_some() && non_unit.is_some()) {
+                    let mut err = struct_span_code_err!(
+                        tcx.dcx(),
+                        tcx.def_span(def_id),
+                        E0732,
+                        "`#[repr(inttype)]` must be specified for enums with explicit discriminants and non-unit variants"
+                    );
+                    if let Some(disr_non_unit) = disr_non_unit {
+                        err.span_label(
+                            tcx.def_span(disr_non_unit),
+                            "explicit discriminant on non-unit variant specified here",
+                        );
+                    } else {
+                        err.span_label(
+                            tcx.def_span(disr_unit.unwrap()),
+                            "explicit discriminant specified here",
+                        );
+                        err.span_label(
+                            tcx.def_span(non_unit.unwrap().def_id),
+                            "non-unit discriminant declared here",
+                        );
+                    }
+                    err.emit();
+                    // Pick a permissive type (i128 allows everything but positive integers larger than i128::MAX)
+                    // so the rest of the compiler can usually just keep going.
+                    // (Ideally we'd taint this ADT so we didn't have to pick a type here and
+                    // we'd 100% avoid invalid follow-up errors, but that would be a rather big refactor.)
+                    repr.int = Some(IntegerType::Fixed(Integer::I128, Signedness::Signed));
+                }
+            }
 
             (AdtKind::Enum, variants)
         }
@@ -1495,7 +1542,7 @@ pub fn suggest_impl_trait<'tcx>(
          item_ty: Ty<'tcx>| {
             let trait_name = tcx.item_name(trait_def_id);
             let args_tuple = args.type_at(1);
-            let ty::Tuple(types) = *args_tuple.kind() else {
+            let ty::Tuple(types) = args_tuple.kind() else {
                 return None;
             };
             let types = types.make_suggestable(tcx, false, None)?;

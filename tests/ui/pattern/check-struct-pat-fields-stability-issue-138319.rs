@@ -10,3 +10,5 @@ fn main() {
     // Before fix, it report an warning
     let Point { #[expect(deprecated)]_x, .. } = p;
 }
+
+//@ reference: patterns.struct.syntax

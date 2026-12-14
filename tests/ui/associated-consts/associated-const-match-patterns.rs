@@ -66,3 +66,7 @@ fn main() {
         _ => false,
     });
 }
+
+//@ reference: patterns.path.qualified
+//@ reference: patterns.path.syntax
+//@ reference: patterns.path.unqualified

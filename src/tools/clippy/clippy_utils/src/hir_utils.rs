@@ -14,8 +14,8 @@ use rustc_hir::{
     Expr, ExprField, ExprKind, FnDecl, FnRetTy, FnSig, GenericArg, GenericArgs, GenericBound, GenericBounds,
     GenericParam, GenericParamKind, GenericParamSource, Generics, HirId, HirIdMap, InlineAsmOperand, ItemId, ItemKind,
     LetExpr, Lifetime, LifetimeKind, LifetimeParamKind, Node, ParamName, Pat, PatExpr, PatExprKind, PatField, PatKind,
-    Path, PathSegment, PlaceExpr, PlaceExprKind, PreciseCapturingArgKind, PrimTy, QPath, Stmt, StmtKind, StructTailExpr,
-    TraitBoundModifiers, Ty, TyFieldPath, TyKind, TyPat, TyPatKind, UseKind, UseTree, WherePredicate,
+    Path, PathSegment, PlaceExpr, PlaceExprKind, PreciseCapturingArgKind, PrimTy, QPath, Stmt, StmtKind,
+    StructTailExpr, TraitBoundModifiers, Ty, TyFieldPath, TyKind, TyPat, TyPatKind, UseKind, UseTree, WherePredicate,
     WherePredicateKind,
 };
 use rustc_lexer::{FrontmatterAllowed, TokenKind, tokenize};

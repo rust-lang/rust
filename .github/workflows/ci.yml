@@ -51,6 +51,7 @@ jobs:
     outputs:
       jobs: ${{ steps.jobs.outputs.jobs }}
       run_type: ${{ steps.jobs.outputs.run_type }}
+      fail_fast: ${{ steps.jobs.outputs.fail_fast }}
     steps:
       - name: Checkout the source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,10 +96,10 @@ jobs:
       CACHE_DOMAIN: ci-caches.rust-lang.org
     continue-on-error: ${{ matrix.continue_on_error || false }}
     strategy:
-      # If the user starts multiple jobs in a try build, let them all finish.
-      # Try builds are sometimes used to test several jobs at once, and it is useful to know which
-      # of them would succeed or not.
-      fail-fast: ${{ needs.calculate_matrix.outputs.run_type != 'try' }}
+      # If true, then the whole workflow fails immediately after the first job fails.
+      # This is true by default for PR and auto jobs.
+      # For try jobs, it defaults to false, but it can be overridden.
+      fail-fast: ${{ fromJSON(needs.calculate_matrix.outputs.fail_fast) }}
       matrix:
         # Check the `calculate_matrix` job to see how is the matrix defined.
         include: ${{ fromJSON(needs.calculate_matrix.outputs.jobs) }}

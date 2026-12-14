@@ -1,6 +1,6 @@
 use std::debug_assert_matches;
 
-use rustc_abi::IntegerType;
+use rustc_abi::{IntegerType, Signedness};
 use rustc_data_structures::stable_hash::StableHasher;
 use rustc_hashes::Hash128;
 use rustc_hir::def::DefKind;
@@ -27,6 +27,13 @@ impl<'tcx> AbiStableHash<'tcx> for bool {
     #[inline]
     fn abi_stable_hash(&self, tcx: TyCtxt<'tcx>, hasher: &mut StableHasher) {
         (if *self { 1u8 } else { 0u8 }).abi_stable_hash(tcx, hasher);
+    }
+}
+
+impl<'tcx> AbiStableHash<'tcx> for Signedness {
+    #[inline]
+    fn abi_stable_hash(&self, tcx: TyCtxt<'tcx>, hasher: &mut StableHasher) {
+        self.is_signed().abi_stable_hash(tcx, hasher);
     }
 }
 

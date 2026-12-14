@@ -86,7 +86,7 @@ fn get_arg_root<'a>(cx: &LateContext<'_>, arg: &'a hir::Expr<'a>) -> &'a hir::Ex
                 if (method_name.ident.name == sym::as_str || method_name.ident.name == sym::as_ref) && {
                     let arg_type = cx.typeck_results().expr_ty(receiver);
                     let base_type = arg_type.peel_refs();
-                    base_type.is_str() || base_type.is_lang_item(cx, LangItem::String)
+                    base_type.is_str() || base_type.is_lang_item(cx.tcx, LangItem::String)
                 } {
                     receiver
                 } else {

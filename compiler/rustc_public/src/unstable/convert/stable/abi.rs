@@ -2,7 +2,7 @@
 
 #![allow(rustc::usage_of_qualified_ty)]
 
-use rustc_abi::{ArmCall, CanonAbi, InterruptKind, X86Call};
+use rustc_abi::{ArmCall, CanonAbi, InterruptKind, Signedness, X86Call};
 use rustc_middle::ty;
 use rustc_public_bridge::Tables;
 use rustc_public_bridge::context::CompilerCtxt;
@@ -288,12 +288,14 @@ impl<'tcx> Stable<'tcx> for callconv::ArgAttributes {
             // FIXME: Preserve with_assumption value.
             arg_ext: match self.arg_ext {
                 None => ArgExtension::None,
-                Some(callconv::ArgExtension { is_signed: false, with_assumption: _ }) => {
-                    ArgExtension::Zext
-                }
-                Some(callconv::ArgExtension { is_signed: true, with_assumption: _ }) => {
-                    ArgExtension::Sext
-                }
+                Some(callconv::ArgExtension {
+                    signedness: Signedness::Unsigned,
+                    with_assumption: _,
+                }) => ArgExtension::Zext,
+                Some(callconv::ArgExtension {
+                    signedness: Signedness::Signed,
+                    with_assumption: _,
+                }) => ArgExtension::Sext,
             },
             pointee_size: Size::from_bits(self.pointee_size.bits_usize()),
             pointee_align: self.pointee_align.map(|a| a.bytes()),
@@ -474,8 +476,8 @@ impl<'tcx> Stable<'tcx> for rustc_abi::Primitive {
     ) -> Self::T {
         match self {
             rustc_abi::Primitive::Bool => Primitive::Bool,
-            rustc_abi::Primitive::Int(length, signed) => {
-                Primitive::Int { length: length.stable(tables, cx), signed: *signed }
+            rustc_abi::Primitive::Int(length, signedness) => {
+                Primitive::Int { length: length.stable(tables, cx), signed: signedness.is_signed() }
             }
             rustc_abi::Primitive::Float(length) => {
                 Primitive::Float { length: length.stable(tables, cx) }
@@ -557,10 +559,13 @@ impl<'tcx> Stable<'tcx> for rustc_abi::IntegerType {
         cx: &CompilerCtxt<'cx, BridgeTys>,
     ) -> Self::T {
         match self {
-            rustc_abi::IntegerType::Pointer(signed) => IntegerType::Pointer { is_signed: *signed },
-            rustc_abi::IntegerType::Fixed(integer, signed) => {
-                IntegerType::Fixed { length: integer.stable(tables, cx), is_signed: *signed }
+            rustc_abi::IntegerType::Pointer(signedness) => {
+                IntegerType::Pointer { is_signed: signedness.is_signed() }
             }
+            rustc_abi::IntegerType::Fixed(integer, signedness) => IntegerType::Fixed {
+                length: integer.stable(tables, cx),
+                is_signed: signedness.is_signed(),
+            },
         }
     }
 }

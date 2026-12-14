@@ -20,3 +20,6 @@ fn main() {
         //~| ERROR range-to patterns with `...` are not allowed
     }
 }
+
+//@ reference: patterns.range.constraint-slice
+//@ reference: patterns.slice.restriction

@@ -5862,8 +5862,8 @@ pub enum CallableKind<'db> {
 }
 
 impl<'db> Callable<'db> {
-    fn erased_sig(&self) -> FnSig<'db> {
-        DbInterner::conjure().instantiate_bound_regions_with_erased(self.sig)
+    fn erased_sig(&self, db: &'db dyn HirDatabase) -> FnSig<'db> {
+        DbInterner::new_no_crate(db).instantiate_bound_regions_with_erased(self.sig)
     }
 
     pub fn kind(&self) -> CallableKind<'db> {
@@ -5906,14 +5906,14 @@ impl<'db> Callable<'db> {
             return None;
         }
         let func = self.as_function()?;
-        Some((func.self_param(db)?, self.ty.derived(self.erased_sig().inputs()[0])))
+        Some((func.self_param(db)?, self.ty.derived(self.erased_sig(db).inputs()[0])))
     }
     pub fn n_params(&self) -> usize {
         self.sig.skip_binder().inputs_and_output.inputs().len()
             - if self.is_bound_method { 1 } else { 0 }
     }
-    pub fn params(&self) -> Vec<Param<'db>> {
-        self.erased_sig()
+    pub fn params(&self, db: &'db dyn HirDatabase) -> Vec<Param<'db>> {
+        self.erased_sig(db)
             .inputs()
             .iter()
             .enumerate()
@@ -5922,8 +5922,8 @@ impl<'db> Callable<'db> {
             .map(|(idx, ty)| Param { func: self.callee.clone(), idx, ty })
             .collect()
     }
-    pub fn return_type(&self) -> Type<'db> {
-        self.ty.derived(self.erased_sig().output())
+    pub fn return_type(&self, db: &'db dyn HirDatabase) -> Type<'db> {
+        self.ty.derived(self.erased_sig(db).output())
     }
     pub fn sig(&self) -> impl Eq {
         &self.sig

@@ -1,5 +1,4 @@
 use clippy_utils::diagnostics::span_lint_and_sugg;
-use clippy_utils::res::MaybeDef as _;
 use clippy_utils::source::snippet_with_applicability;
 use clippy_utils::{method_chain_args, sym};
 use rustc_attr_ir::lang_items::LangItem;
@@ -11,7 +10,7 @@ use super::STRING_EXTEND_CHARS;
 
 pub(super) fn check(cx: &LateContext<'_>, expr: &hir::Expr<'_>, recv: &hir::Expr<'_>, arg: &hir::Expr<'_>) {
     let obj_ty = cx.typeck_results().expr_ty(recv).peel_refs();
-    if !obj_ty.is_lang_item(cx, LangItem::String) {
+    if !obj_ty.is_lang_item(cx.tcx, LangItem::String) {
         return;
     }
     if let Some(arglists) = method_chain_args(arg, &[sym::chars]) {
@@ -23,7 +22,7 @@ pub(super) fn check(cx: &LateContext<'_>, expr: &hir::Expr<'_>, recv: &hir::Expr
             } else {
                 ""
             }
-        } else if self_ty.is_lang_item(cx, LangItem::String) {
+        } else if self_ty.is_lang_item(cx.tcx, LangItem::String) {
             "&"
         } else {
             return;

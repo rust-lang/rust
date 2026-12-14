@@ -6,31 +6,31 @@ unsafe extern "llvm-intrinsic" {
     fn prefetch(p: *const i8, rw: i32, loc: i32, ty: i32);
 }
 
-/// See [`prefetch`](fn._prefetch.html).
+/// See [`_prefetch`].
 #[unstable(feature = "stdarch_aarch64_prefetch", issue = "117217")]
 pub const _PREFETCH_READ: i32 = 0;
 
-/// See [`prefetch`](fn._prefetch.html).
+/// See [`_prefetch`].
 #[unstable(feature = "stdarch_aarch64_prefetch", issue = "117217")]
 pub const _PREFETCH_WRITE: i32 = 1;
 
-/// See [`prefetch`](fn._prefetch.html).
+/// See [`_prefetch`].
 #[unstable(feature = "stdarch_aarch64_prefetch", issue = "117217")]
 pub const _PREFETCH_LOCALITY0: i32 = 0;
 
-/// See [`prefetch`](fn._prefetch.html).
+/// See [`_prefetch`].
 #[unstable(feature = "stdarch_aarch64_prefetch", issue = "117217")]
 pub const _PREFETCH_LOCALITY1: i32 = 1;
 
-/// See [`prefetch`](fn._prefetch.html).
+/// See [`_prefetch`].
 #[unstable(feature = "stdarch_aarch64_prefetch", issue = "117217")]
 pub const _PREFETCH_LOCALITY2: i32 = 2;
 
-/// See [`prefetch`](fn._prefetch.html).
+/// See [`_prefetch`].
 #[unstable(feature = "stdarch_aarch64_prefetch", issue = "117217")]
 pub const _PREFETCH_LOCALITY3: i32 = 3;
 
-/// Fetch the cache line that contains address `p` using the given `RW` and `LOCALITY`.
+/// Fetches the cache line that contains address `p` using the given `RW` and `LOCALITY`.
 ///
 /// The `RW` must be one of:
 ///

@@ -1,10 +1,11 @@
 use std::ops::Range;
 
-use rustc_ast::PathSegment;
+use rustc_ast::{GenericParamKind, PathSegment};
 use rustc_attr_ir::diagnostic::{
     Directive, Filter, FilterFormatString, Flag, FormatArg, FormatString, LitOrArg, Name,
     NameValue, Piece, Predicate,
 };
+use rustc_attr_ir::target::AstTarget;
 use rustc_errors::{Diagnostic, MultiSpan};
 use rustc_lint_defs::LintId;
 use rustc_lint_defs::builtin::{
@@ -343,13 +344,9 @@ fn parse_directive_items<'p>(
         let mut parse_format = |input: Ident| {
             let snippet = cx.sess.source_map().span_to_snippet(input.span).ok();
             let is_snippet = snippet.is_some();
-            match parse_format_string(input.name, snippet, input.span, mode) {
+            match parse_format_string(input.name, snippet, input.span, mode, cx.ast_target) {
                 Ok((f, warnings)) => {
-                    for warning in warnings {
-                        let (FormatWarning::InvalidSpecifier { span }
-                        | FormatWarning::PositionalArgument { span }
-                        | FormatWarning::IndexedArgument { span }
-                        | FormatWarning::DisallowedPlaceholder { span, .. }) = warning;
+                    for (span, warning) in warnings {
                         cx.emit_lint(MALFORMED_DIAGNOSTIC_FORMAT_LITERALS, warning, span);
                     }
 
@@ -385,10 +382,11 @@ fn parse_directive_items<'p>(
                 sym::message,
             ) => {
                 let value = or_malformed!(value?);
+                let format = parse_format(value);
                 if let Some(message) = &message {
                     duplicate!(name, message.0)
                 } else {
-                    message = Some((item.span(), parse_format(value)));
+                    message = Some((item.span(), format));
                 }
             }
             (
@@ -401,10 +399,11 @@ fn parse_directive_items<'p>(
                 sym::label,
             ) => {
                 let value = or_malformed!(value?);
+                let format = parse_format(value);
                 if let Some(label) = &label {
                     duplicate!(name, label.0)
                 } else {
-                    label = Some((item.span(), parse_format(value)));
+                    label = Some((item.span(), format));
                 }
             }
             (_, sym::note) => {
@@ -413,10 +412,10 @@ fn parse_directive_items<'p>(
             }
             (Mode::RustcOnUnimplemented, sym::parent_label) => {
                 let value = or_malformed!(value?);
+                let format = parse_format(value);
                 if let Some(parent_label) = &parent_label {
                     duplicate!(name, parent_label.0)
                 } else {
-                    let format = parse_format(value);
                     parent_label = Some((format.span, format));
                 }
             }
@@ -478,7 +477,8 @@ pub(crate) fn parse_format_string(
     snippet: Option<String>,
     span: Span,
     mode: Mode,
-) -> Result<(FormatString, Vec<FormatWarning>), ParseError> {
+    ast_target: AstTarget<'_>,
+) -> Result<(FormatString, Vec<(Span, FormatWarning)>), ParseError> {
     let s = input.as_str();
     let mut parser = Parser::new(s, None, snippet, false, ParseMode::Diagnostic);
     let pieces: Vec<_> = parser.by_ref().collect();
@@ -492,9 +492,14 @@ pub(crate) fn parse_format_string(
         .into_iter()
         .map(|piece| match piece {
             RpfPiece::Lit(lit) => Piece::Lit(Symbol::intern(lit)),
-            RpfPiece::NextArgument(arg) => {
-                Piece::Arg(parse_arg(&arg, mode, &mut warnings, span, parser.is_source_literal))
-            }
+            RpfPiece::NextArgument(arg) => Piece::Arg(parse_arg(
+                &arg,
+                mode,
+                ast_target,
+                &mut warnings,
+                span,
+                parser.is_source_literal,
+            )),
         })
         .collect();
 
@@ -504,7 +509,8 @@ pub(crate) fn parse_format_string(
 fn parse_arg(
     arg: &Argument<'_>,
     mode: Mode,
-    warnings: &mut Vec<FormatWarning>,
+    ast_target: AstTarget<'_>,
+    warnings: &mut Vec<(Span, FormatWarning)>,
     input_span: Span,
     is_source_literal: bool,
 ) -> FormatArg {
@@ -561,6 +567,30 @@ fn parse_arg(
             ) => FormatArg::SelfUpper,
 
             // Generic parameters.
+            (Mode::DiagnosticOnMove, generic_param) => {
+                if let AstTarget::Struct(_, generics, _)
+                | AstTarget::Enum(_, generics, _)
+                | AstTarget::Union(_, generics, _) = ast_target
+                {
+                    let has_generic = generics.params.iter().any(|param| {
+                        !matches!(param.kind, GenericParamKind::Lifetime)
+                            && param.ident.name == generic_param
+                    });
+                    if has_generic {
+                        FormatArg::GenericParam { generic_param, span }
+                    } else {
+                        warnings.push((
+                            span,
+                            FormatWarning::UnknownOnMoveParam { name: generic_param },
+                        ));
+                        FormatArg::AsIs(Symbol::intern(&format!("{{{generic_param}}}")))
+                    }
+                } else {
+                    // Other targets are already linted on by target checking.
+                    FormatArg::GenericParam { generic_param, span }
+                }
+            }
+
             // FIXME(mejrs) unfortunately, all the "special" symbols above might fall through,
             // but at this time we are not aware of what generic parameters the trait actually has.
             // If we find `ItemContext` or something we have to assume that's a generic parameter.
@@ -568,7 +598,6 @@ fn parse_arg(
             (
                 Mode::RustcOnUnimplemented
                 | Mode::DiagnosticOnUnimplemented
-                | Mode::DiagnosticOnMove
                 | Mode::DiagnosticOnConst
                 | Mode::DiagnosticOnTypeError,
                 generic_param,
@@ -576,22 +605,25 @@ fn parse_arg(
 
             // Generics are explicitly not allowed, we print those back as is.
             (Mode::DiagnosticOnUnknown | Mode::DiagnosticOnUnmatchedArgs, as_is) => {
-                warnings.push(FormatWarning::DisallowedPlaceholder {
+                warnings.push((
                     span,
-                    attr: mode.as_str(),
-                    allowed: mode.allowed_format_arguments(),
-                });
+                    FormatWarning::DisallowedPlaceholder {
+                        span,
+                        attr: mode.as_str(),
+                        allowed: mode.allowed_format_arguments(),
+                    },
+                ));
                 FormatArg::AsIs(Symbol::intern(&format!("{{{as_is}}}")))
             }
         },
 
         // `{1}` and `{}` are ignored
         Position::ArgumentIs(idx) => {
-            warnings.push(FormatWarning::IndexedArgument { span });
+            warnings.push((span, FormatWarning::IndexedArgument { span }));
             FormatArg::AsIs(Symbol::intern(&format!("{{{idx}}}")))
         }
         Position::ArgumentImplicitlyIs(_) => {
-            warnings.push(FormatWarning::PositionalArgument { span });
+            warnings.push((span, FormatWarning::PositionalArgument { span }));
             FormatArg::AsIs(sym::empty_braces)
         }
     };
@@ -605,13 +637,13 @@ fn parse_arg(
 /// with specifiers, so emit a warning if they are used.
 fn warn_on_format_spec(
     spec: &FormatSpec<'_>,
-    warnings: &mut Vec<FormatWarning>,
+    warnings: &mut Vec<(Span, FormatWarning)>,
     input_span: Span,
     is_source_literal: bool,
 ) {
     if let Some(ty_span) = &spec.ty_span {
         let span = slice_span(input_span, ty_span.clone(), is_source_literal);
-        warnings.push(FormatWarning::InvalidSpecifier { span })
+        warnings.push((span, FormatWarning::InvalidSpecifier { span }))
     }
 }
 
