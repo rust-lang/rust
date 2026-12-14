@@ -1604,7 +1604,7 @@ impl<'tcx> InferCtxt<'tcx> {
     }
 
     pub fn get_solver_region_constraint(&self) -> SolverRegionConstraint<'tcx> {
-        self.inner.borrow().region_constraint_storage.as_ref().unwrap().solver_data.get_constraint()
+        self.inner.borrow().region_constraint_storage.as_ref().unwrap().solver_data.combined()
     }
 
     pub fn overwrite_solver_region_constraint(&self, constraint: SolverRegionConstraint<'tcx>) {
