@@ -1,6 +1,4 @@
-use std::cell::RefCell;
 use std::collections::hash_map::Entry;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::{fmt, mem};
 
@@ -17,7 +15,8 @@ use rustc_serialize::opaque::{FileEncodeResult, FileEncoder, IntEncodedWithFixed
 use rustc_serialize::{ContextOrd, Decodable, Decoder, Encodable, Encoder};
 use rustc_session::Session;
 use rustc_span::hygiene::{
-    ExpnId, HygieneDecodeContext, HygieneEncodeContext, SyntaxContext, SyntaxContextKey,
+    ExpnId, HygieneDecodeContext, HygieneEncodeContext, HygieneEncoder, SyntaxContext,
+    SyntaxContextKey,
 };
 use rustc_span::{
     BlobDecoder, BytePos, ByteSymbol, CachingSourceMapView, ExpnData, ExpnHash, RelativeBytePos,
@@ -288,7 +287,6 @@ impl OnDiskCache {
             // session.
 
             HygieneEncodeContext::encode(
-                &Rc::clone(&encoder.hygiene_context),
                 &mut encoder,
                 |encoder, ctxt, ctxt_data| {
                     let pos = AbsoluteBytePos::new(encoder.position());
@@ -770,13 +768,24 @@ pub struct CacheEncoder<'tcx> {
     interpret_allocs: FxIndexSet<interpret::AllocId>,
     caching_source_map_view: CachingSourceMapView<'tcx>,
     file_to_file_index: FxHashMap<*const SourceFile, SourceFileIndex>,
-    hygiene_context: Rc<RefCell<HygieneEncodeContext>>,
+    hygiene_context: HygieneEncodeContext,
     // Used for both `Symbol`s and `ByteSymbol`s.
     symbol_index_table: FxHashMap<u32, usize>,
     source_span_cache: SourceSpanCache,
 
     query_values_index: Vec<(SerializedDepNodeIndex, AbsoluteBytePos)>,
     side_effects_index: Vec<(SerializedDepNodeIndex, AbsoluteBytePos)>,
+}
+
+impl<'tcx> HygieneEncoder for CacheEncoder<'tcx> {
+    #[inline]
+    fn hygiene_ctxt(&self) -> &HygieneEncodeContext {
+        &self.hygiene_context
+    }
+    #[inline]
+    fn hygiene_ctxt_mut(&mut self) -> &mut HygieneEncodeContext {
+        &mut self.hygiene_context
+    }
 }
 
 impl<'tcx> fmt::Debug for CacheEncoder<'tcx> {
@@ -857,12 +866,12 @@ impl<'tcx> CacheEncoder<'tcx> {
 
 impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
     fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
-        self.hygiene_context.borrow_mut().enqueue_syntax_context_for_encoding(syntax_context);
+        self.hygiene_context.enqueue_syntax_context_for_encoding(syntax_context);
         self.emit_u32(syntax_context.as_u32());
     }
 
     fn encode_expn_id(&mut self, expn_id: ExpnId) {
-        self.hygiene_context.borrow_mut().schedule_expn_data_for_encoding(expn_id);
+        self.hygiene_context.schedule_expn_data_for_encoding(expn_id);
         expn_id.expn_hash().encode(self);
     }
 
