@@ -698,26 +698,6 @@ impl<'a> Parser<'a> {
         let safety = self.parse_safety(Case::Sensitive);
         self.expect_keyword(exp!(Impl))?;
 
-        const ALL_QUALS: &[Symbol] = &[kw::Const, kw::Unsafe];
-        if let Some((qual, span)) = self.look_ahead(0, |t| ALL_QUALS.iter().copied().find(|&q| t.is_keyword(q)).map(|q| (q, t.span))) {
-            let lo = match qual {
-                kw::Const if !matches!(constness, Const::Yes(_)) => Some(lo_const),
-                kw::Unsafe if !matches!(safety, Safety::Unsafe(_)) => Some(lo_unsafe),
-                _ => None,
-            };
-            if let Some(lo) = lo {
-                let next_token_span = self.look_ahead(1, |t| t.span);
-                return Err(self.dcx().create_err(diagnostics::ExpectedTraitInTraitImplFoundType {
-                    span: lo,
-                    sugg: Some(diagnostics::TransposeImplModifier {
-                        removal_span: span.with_hi(next_token_span.lo()),
-                        insertion_span: lo.shrink_to_lo(),
-                        modifier: qual.as_str(),
-                    }),
-                }));
-            }
-        }
-
         let mut generics_snapshot = None;
         // First, parse generic parameters if necessary.
         let mut generics = if self.choose_generics_over_qpath(0) {
@@ -738,6 +718,26 @@ impl<'a> Parser<'a> {
             generics.span = self.prev_token.span.shrink_to_hi();
             generics
         };
+
+        const ALL_QUALS: &[Symbol] = &[kw::Const, kw::Unsafe];
+        if let Some((qual, span)) = self.look_ahead(0, |t| ALL_QUALS.iter().copied().find(|&q| t.is_keyword(q)).map(|q| (q, t.span))) {
+            let lo = match qual {
+                kw::Const if !matches!(constness, Const::Yes(_)) => Some(lo_const),
+                kw::Unsafe if !matches!(safety, Safety::Unsafe(_)) => Some(lo_unsafe),
+                _ => None,
+            };
+            if let Some(lo) = lo {
+                let next_token_span = self.look_ahead(1, |t| t.span);
+                return Err(self.dcx().create_err(diagnostics::ExpectedTraitInTraitImplFoundType {
+                    span: lo,
+                    sugg: Some(diagnostics::TransposeImplModifier {
+                        removal_span: span.with_hi(next_token_span.lo()),
+                        insertion_span: lo.shrink_to_lo(),
+                        modifier: qual.as_str(),
+                    }),
+                }));
+            }
+        }
 
         if let Const::Yes(span) = constness {
             self.psess.gated_spans.gate(sym::const_trait_impl, span);
