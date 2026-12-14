@@ -1,3 +1,6 @@
+// Regression test for <https://github.com/rust-lang/rust/issues/164427>.
+// This tests that extern crates that are reexported using `pub use` are shown as
+// reexported with the identifier they are accessible with.
 //@ aux-build: reexport-dep-self.rs
 
 #![crate_name = "foo"]
