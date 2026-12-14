@@ -175,12 +175,6 @@ struct IllFormedAttributeInputHelp {
 
 #[derive(Diagnostic)]
 #[diag("unused attribute")]
-#[note(
-    "{$valid_without_list ->
-        [true] using `{$attr_path}` with an empty list is equivalent to not using a list at all
-        *[other] using `{$attr_path}` with an empty list has no effect
-    }"
-)]
 pub(crate) struct EmptyAttributeList {
     #[suggestion(
         "{$valid_without_list ->
@@ -193,7 +187,24 @@ pub(crate) struct EmptyAttributeList {
     pub attr_span: Span,
     pub attr_path: String,
     pub valid_without_list: bool,
+    #[subdiagnostic]
+    pub note: EmptyAttributeListNote,
 }
+
+#[derive(Subdiagnostic)]
+pub(crate) enum EmptyAttributeListNote {
+    #[note(
+        "{$valid_without_list ->
+        [true] using `{$attr_path}` with an empty list is equivalent to not using a list at all
+        *[other] using `{$attr_path}` with an empty list has no effect
+    }"
+    )]
+    Default {
+        attr_path: String,
+        valid_without_list: bool,
+    },
+}
+
 
 #[derive(Diagnostic)]
 #[diag(
