@@ -125,12 +125,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
     // The localtime() function shall convert the time in seconds since the Epoch pointed to by
     // timer into a broken-down time, expressed as a local time.
-    // https://linux.die.net/man/3/localtime_r
+    // https://pubs.opengroup.org/onlinepubs/9799919799/functions/localtime.html
     fn localtime_r(
         &mut self,
         timep: &OpTy<'tcx>,
         result_op: &OpTy<'tcx>,
-    ) -> InterpResult<'tcx, Pointer> {
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         ecx.assert_target_os_is_unix("localtime_r");
@@ -142,7 +143,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // The input "represents the number of seconds elapsed since the Epoch,
         // 1970-01-01 00:00:00 +0000 (UTC)".
         let sec_since_epoch: i64 = ecx.read_int::<i64>(&timep)?;
-        let timestamp = Timestamp::new(sec_since_epoch, 0).expect("timestamp should be valid");
+        let Ok(timestamp) = Timestamp::new(sec_since_epoch, 0) else {
+            // POSIX leaves the supported range unspecified, so use Jiff's limits.
+            ecx.set_last_error(LibcError("EOVERFLOW"))?;
+            return ecx.write_pointer(Pointer::null(), dest);
+        };
 
         // Figure out what time zone is in use
         let tz_name = ecx.get_env_var(OsStr::new("TZ"))?;
@@ -189,7 +194,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         )?;
 
         // solaris/illumos system tm struct does not have the additional tm_zone/tm_gmtoff fields.
-        // https://docs.oracle.com/cd/E36784_01/html/E36874/localtime-r-3c.html
+        // https://docs.oracle.com/cd/E88353_01/html/E37843/localtime-r-3c.html
         if !matches!(&ecx.tcx.sess.target.os, Os::Solaris | Os::Illumos) {
             // Get relevant information.
             let offset_in_seconds = offset_info.offset().seconds();
@@ -203,7 +208,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             ecx.write_pointer(tm_zone.ptr(), &ecx.project_field_named(&result, "tm_zone")?)?;
             ecx.write_int_fields_named(&[("tm_gmtoff", offset_in_seconds.into())], &result)?;
         }
-        interp_ok(result.ptr())
+        ecx.write_pointer(result.ptr(), dest)
     }
     #[allow(non_snake_case, clippy::arithmetic_side_effects)]
     fn GetSystemTimeAsFileTime(

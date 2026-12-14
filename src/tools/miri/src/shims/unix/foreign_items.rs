@@ -780,12 +780,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(result, dest)?;
             }
             "localtime_r" => {
-                let [timep, result_op] = &ecx.check_shim_sig(
+                let [timep, result] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*libc::time_t, *libc::tm) -> *libc::tm),
                     (link_name, abi, args),
                 )?;
-                let result = ecx.localtime_r(timep, result_op)?;
-                ecx.write_pointer(result, dest)?;
+                ecx.localtime_r(timep, result, dest)?;
             }
             "tzset" => {
                 let [] =
