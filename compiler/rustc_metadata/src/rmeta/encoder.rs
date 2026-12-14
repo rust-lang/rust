@@ -2480,7 +2480,7 @@ impl<'tcx> EncodeContext<'tcx> {
 /// Used to prefetch queries which will be needed later by metadata encoding.
 /// Only a subset of the queries are actually prefetched to keep this code smaller.
 fn prefetch_mir(tcx: TyCtxt<'_>) {
-    if !tcx.sess.opts.output_types.should_codegen() {
+    if !should_encode_mir_for_crate(tcx) || !tcx.sess.opts.output_types.should_codegen() {
         // We won't emit MIR, so don't prefetch it.
         return;
     }
@@ -2675,14 +2675,10 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
     };
 
     // Prefetch some queries used by metadata encoding.
-    // This is necessary for correctness: metadata should be the same
+    // This is necessary for reproducibility: metadata should be the same
     // when produced by compiler with different frontend threads count.
     par_join(
-        || {
-            if should_encode_mir_for_crate(tcx) {
-                prefetch_mir(tcx)
-            }
-        },
+        || prefetch_mir(tcx),
         || {
             let _ = tcx.exported_non_generic_symbols(LOCAL_CRATE);
             let _ = tcx.exported_generic_symbols(LOCAL_CRATE);
