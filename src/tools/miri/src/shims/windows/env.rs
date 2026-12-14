@@ -78,7 +78,6 @@ pub trait EvalContextExt<'tcx>: MiriInterpCxExt<'tcx> {
         ecx.write_int(result, dest)
     }
 
-    // FIXME: This does not have a direct test (#3179).
     declare_shim! {
         name: GetEnvironmentStringsW,
         sig: extern "system" fn() -> *_,
@@ -109,7 +108,6 @@ pub trait EvalContextExt<'tcx>: MiriInterpCxExt<'tcx> {
         ecx.write_pointer(envblock_ptr, dest)
     }
 
-    // FIXME: This does not have a direct test (#3179).
     declare_shim! {
         name: FreeEnvironmentStringsW,
         sig: extern "system" fn(*_) -> winapi::BOOL,
