@@ -2652,16 +2652,12 @@ fn clean_path<'tcx>(path: &hir::Path<'_>, cx: &mut DocContext<'tcx>) -> Path {
         segments: path.segments.iter().map(|x| clean_path_segment(x, cx)).collect(),
     };
     // It's possible to have `use x::self;`. To prevent rustdoc to display "self" as the name,
-    // we need to check if the path ends with `self` and remove it. To be noted: if the path is
-    // `x::self`, the first item is always removed and only the `self` is present. In such cases,
-    // we need to replace `self` with the resolution name instead.
+    // we need to check if the path ends with `self` and remove it.
+    // If the path consists only of `self`, then it referring to the module itself, e.g. in
+    // `pub use self as name`. In this case, we want to keep it as-is.
     if path.segments.last().is_some_and(|last| last.name == kw::SelfLower) {
         if path.segments.len() > 1 {
             path.segments.pop();
-        } else if let Some(def_id) = path.res.opt_def_id()
-            && let Some(name) = cx.tcx.opt_item_name(def_id)
-        {
-            path.segments.last_mut().unwrap().name = name;
         }
     }
     path
