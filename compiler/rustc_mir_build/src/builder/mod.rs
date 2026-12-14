@@ -986,7 +986,9 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             return;
         }
 
-        let Some(closure_arg) = self.local_decls.get(ty::CAPTURE_STRUCT_LOCAL) else { return };
+        let Some(closure_arg) = self.local_decls.get(ty::CAPTURE_STRUCT_LOCAL) else {
+            bug!("missing closure environment argument for {:?}", self.def_id);
+        };
 
         let mut closure_ty = closure_arg.ty;
         let mut closure_env_projs = vec![];
@@ -999,7 +1001,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             ty::Closure(_, args) => ty::UpvarArgs::Closure(args),
             ty::Coroutine(_, args) => ty::UpvarArgs::Coroutine(args),
             ty::CoroutineClosure(_, args) => ty::UpvarArgs::CoroutineClosure(args),
-            _ => return,
+            _ => bug!("unexpected closure type: {closure_ty}"),
         };
 
         // In analyze_closure() in upvar.rs we gathered a list of upvars used by an
