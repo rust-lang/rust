@@ -237,13 +237,29 @@ jobs:
           cd src/ci/citool
           CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=../../../build/citool cargo build --locked
 
+      - name: diagnose rustfmt and rustup on macOS
+        if: runner.os == 'macOS'
+        run: |
+          command -v rustfmt rustup cargo || true
+          rustup --version || true
+          rustup show || true
+          time (HOME="$(mktemp -d)" perl -e 'alarm 120; exec @ARGV' rustfmt --version) || true
+
       - name: run the build
         run: |
           set +e
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            src/ci/scripts/log-memory-stats.sh &
+            MEM_LOGGER_PID=$!
+          fi
           # Redirect stderr to stdout to avoid reordering the two streams in the GHA logs.
           src/ci/scripts/run-build-from-ci.sh 2>&1
           STATUS=$?
           set -e
+
+          if [[ -n "${MEM_LOGGER_PID:-}" ]]; then
+            kill "$MEM_LOGGER_PID" || true
+          fi
 
           if [[ "$STATUS" -ne 0 && -n "$CI_JOB_DOC_URL" ]]; then
             echo "****************************************************************************"
@@ -255,6 +271,11 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.CACHES_AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.CACHES_AWS_SECRET_ACCESS_KEY }}
+
+      - name: dump macOS kernel log hints
+        if: failure() && runner.os == 'macOS'
+        run: |
+          sudo log show --last 30m --style compact --predicate 'eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "I/O error" OR eventMessage CONTAINS[c] "swap"' 2>&1 | tail -n 300 || true
 
       - name: create github artifacts
         run: src/ci/scripts/create-doc-artifacts.sh
