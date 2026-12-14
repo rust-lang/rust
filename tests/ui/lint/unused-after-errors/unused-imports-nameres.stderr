@@ -1,0 +1,28 @@
+error: unused import: `Continue`
+  --> $DIR/unused-imports-nameres.rs:5:35
+   |
+LL | use std::ops::ControlFlow::{self, Continue, Break};
+   |                                   ^^^^^^^^
+   |
+note: the lint level is defined here
+  --> $DIR/unused-imports-nameres.rs:3:9
+   |
+LL | #![deny(unused_imports)]
+   |         ^^^^^^^^^^^^^^
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Contine` in this scope
+  --> $DIR/unused-imports-nameres.rs:13:24
+   |
+LL |         Some(Equal) => Contine(()),
+   |                        ^^^^^^^ not found in this scope
+   |
+note: similarly named tuple variant `Continue` defined here
+  --> $SRC_DIR/core/src/ops/control_flow.rs:LL:COL
+help: a tuple variant with a similar name exists
+   |
+LL |         Some(Equal) => Continue(()),
+   |                              +
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0425`.
