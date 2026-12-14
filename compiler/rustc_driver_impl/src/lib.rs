@@ -336,7 +336,9 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
 
             let metadata = passes::finish_and_emit_metadata(tcx);
 
-            if !output_types.needs_codegen() {
+            tcx.report_unused_features();
+
+            if !output_types.should_codegen() {
                 // We have already emitted metadata earlier.
                 return None;
             }
@@ -346,8 +348,6 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
             if let Some(metrics_dir) = &sess.opts.unstable_opts.metrics_dir {
                 dump_feature_usage_metrics(tcx, metrics_dir);
             }
-
-            tcx.report_unused_features();
 
             Some(linker)
         });
@@ -360,11 +360,15 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
             }
             (None, incr_comp_session) => {
                 // We exited early, finish incremental session just before exiting,
-                if !sess.opts.output_types.needs_codegen() {
+                if !sess.opts.output_types.should_codegen() {
                     if sess.opts.incremental.is_some()
                         && let Some(incr_comp_session) = incr_comp_session
                     {
                         {
+                            if let Some(guar) = sess.dcx().has_errors_or_delayed_bugs() {
+                                guar.raise_fatal();
+                            }
+
                             rustc_incremental::finalize_session_directory(sess, incr_comp_session);
                         }
                     }
