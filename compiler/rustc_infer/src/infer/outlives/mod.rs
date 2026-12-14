@@ -65,7 +65,7 @@ impl<'tcx> InferCtxt<'tcx> {
         // FIXME(-Zassumptions-on-binders): We probably should rewrite regionck to not use
         // `Constraint(Kind)` after yeeting the legacy constraints. That's a little bit involved.
         let legacy_data = if self.tcx.assumptions_on_binders_any() {
-            let c = storage.solver_data.get_constraint();
+            let c = storage.solver_data.combined();
             use rustc_type_ir::region_constraint::LeafRegionConstraint::*;
             let convert_leaf = |(c, span)| {
                 match c {

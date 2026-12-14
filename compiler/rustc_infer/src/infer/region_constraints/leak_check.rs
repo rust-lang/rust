@@ -417,8 +417,7 @@ impl<'tcx> MiniGraph<'tcx> {
                         "we never add verifications while doing higher-ranked things",
                     ),
                     &AddCombination(..) | &AddVar(..) => {}
-                    &OverwriteSolverRegionConstraint { .. }
-                    | &AddSolverLeafRegionConstraint(..) => {
+                    &OverwriteSolverRegionConstraint { .. } | &AddSolverRegionConstraint(..) => {
                         unreachable!()
                     }
                 }
@@ -445,15 +444,18 @@ impl<'tcx> MiniGraph<'tcx> {
         only_consider_snapshot: Option<&CombinedSnapshot<'tcx>>,
         mut each_edge: impl FnMut(ty::Region<'tcx>, ty::Region<'tcx>),
     ) {
-        let mut handle_leaf = |leaf: SolverLeafRegionConstraint<'tcx>| {
-            if let LeafRegionConstraint::RegionOutlives(sup, sub) = leaf.leaf {
-                match leaf.visible_for_leak_check {
-                    ty::VisibleForLeakCheck::Yes => each_edge(sub, sup),
-                    ty::VisibleForLeakCheck::No => {}
-                    ty::VisibleForLeakCheck::Unreachable => unreachable!(),
+        let mut handle_entry =
+            |(constraint, vis): (&SolverRegionConstraint<'tcx>, ty::VisibleForLeakCheck)| {
+                for (leaf, _span) in &constraint.and_constraint {
+                    if let LeafRegionConstraint::RegionOutlives(sup, sub) = leaf {
+                        match vis {
+                            ty::VisibleForLeakCheck::Yes => each_edge(*sub, *sup),
+                            ty::VisibleForLeakCheck::No => {}
+                            ty::VisibleForLeakCheck::Unreachable => unreachable!(),
+                        }
+                    }
                 }
-            }
-        };
+            };
         if let Some(snapshot) = only_consider_snapshot {
             for undo_entry in
                 region_constraints.undo_log.region_constraints_in_snapshot(&snapshot.undo_snapshot)
@@ -465,14 +467,14 @@ impl<'tcx> MiniGraph<'tcx> {
 
                     &AddCombination(..) | &AddVar(..) => {}
                     &OverwriteSolverRegionConstraint { .. } => {}
-                    &AddSolverLeafRegionConstraint(index) => {
-                        handle_leaf(region_constraints.solver_data().get_leaf(index).unwrap());
+                    &AddSolverRegionConstraint(index) => {
+                        handle_entry(region_constraints.solver_data().get(index).unwrap());
                     }
                 }
             }
         } else {
-            for leaf in region_constraints.solver_data().iter_leafs() {
-                handle_leaf(leaf);
+            for leaf in region_constraints.solver_data().iter() {
+                handle_entry(leaf);
             }
         }
     }
