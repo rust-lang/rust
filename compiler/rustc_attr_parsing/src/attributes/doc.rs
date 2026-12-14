@@ -965,7 +965,7 @@ impl AttributeParser for DocParser {
     )];
     const ALLOWED_TARGETS: AllowedTargets<'_> = DOC_TARGETS;
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if self.nb_doc_attrs != 0 {
             Some(AttributeKind::Doc(Box::new(self.attribute)))
         } else {
