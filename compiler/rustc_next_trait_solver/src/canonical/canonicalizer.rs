@@ -83,7 +83,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         delegate: &'a D,
         max_input_universe: ty::UniverseIndex,
         value: T,
-    ) -> ty::Canonical<I, T> {
+    ) -> Canonical<I, T> {
         if !value.has_type_flags(NEEDS_CANONICAL) {
             let var_kinds = Default::default();
             return Canonical { max_universe: ty::UniverseIndex::ROOT, var_kinds, value };
