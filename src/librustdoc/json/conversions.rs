@@ -389,11 +389,9 @@ fn from_clean_item(item: &clean::Item, renderer: &JsonRenderer<'_>) -> ItemEnum 
             }),
         }),
         ItemKind::Impl(i) => ItemEnum::Impl(i.into_json(renderer)),
-        ItemKind::Static(s) => {
-            ItemEnum::Static(from_clean_static(s, rustc_hir::Safety::Safe, renderer))
-        }
+        ItemKind::Static(s) => ItemEnum::Static(from_clean_static(s, None, renderer)),
         ItemKind::ForeignStatic(s, safety) => {
-            ItemEnum::Static(from_clean_static(s, *safety, renderer))
+            ItemEnum::Static(from_clean_static(s, Some(*safety), renderer))
         }
         ItemKind::ForeignType => ItemEnum::ExternType,
         ItemKind::TypeAlias(t) => ItemEnum::TypeAlias(t.into_json(renderer)),
@@ -931,14 +929,15 @@ impl FromClean<clean::TypeAlias> for TypeAlias {
 
 fn from_clean_static(
     stat: &clean::Static,
-    safety: rustc_hir::Safety,
+    foreign_safety: Option<rustc_hir::Safety>,
     renderer: &JsonRenderer<'_>,
 ) -> Static {
     let tcx = renderer.tcx;
     Static {
         type_: stat.type_.as_ref().into_json(renderer),
         is_mutable: stat.mutability == ast::Mutability::Mut,
-        is_unsafe: safety.is_unsafe(),
+        is_extern: foreign_safety.is_some(),
+        is_unsafe: foreign_safety.is_some_and(rustc_hir::Safety::is_unsafe),
         expr: stat
             .expr
             .map(|e| rendered_const(tcx, tcx.hir_body(e), tcx.hir_body_owner_def_id(e)))
