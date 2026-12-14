@@ -29,8 +29,5 @@ fn g<const N: usize>() -> usize {
 }
 
 fn main() {
-    // This fails as expected
-    // println!("{}", f::<0>());
-    // This doesn't
     println!("{}", g::<0>());
 }

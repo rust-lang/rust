@@ -52,7 +52,7 @@ impl<'tcx> TypeVisitor<TyCtxt<'tcx>> for WhereClauseConstCollector<'tcx> {
         if !ct.has_escaping_bound_vars()
             && let ty::ConstKind::Alias(_, alias) = ct.kind()
         {
-            let ty = alias.type_of(self.tcx).skip_norm_wip();
+            let ty = alias.type_of(self.tcx).skip_normalization();
             self.required_consts.push(ConstOperand {
                 span: self.span,
                 user_ty: None,
