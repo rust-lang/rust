@@ -588,50 +588,19 @@ impl Options {
             &[PrintCategory::Target, PrintCategory::Crate],
         );
 
-        let mut parts_out_dir =
+        let parts_out_dir =
             match matches.opt_str("write-doc-meta-dir").map(PathToParts::from_flag).transpose() {
                 Ok(parts_out_dir) => parts_out_dir,
                 Err(e) => dcx.fatal(e),
             };
-        let mut include_parts_dir = match parse_read_doc_meta(matches, "read-doc-meta-dir") {
+        let include_parts_dir = match parse_read_doc_meta(matches, "read-doc-meta-dir") {
             Ok(include_parts_dir) => include_parts_dir,
             Err(e) => dcx.fatal(e),
         };
-        let mut should_merge = match compute_should_merge(matches) {
+        let should_merge = match compute_should_merge(matches) {
             Ok(should_merge) => should_merge,
             Err(e) => dcx.fatal(e),
         };
-        if parts_out_dir.is_none() && include_parts_dir.is_empty() {
-            // we'll need to get rid of this stuff once Cargo stops using them
-            parts_out_dir =
-                match matches.opt_str("parts-out-dir").map(PathToParts::from_flag).transpose() {
-                    Ok(parts_out_dir) => parts_out_dir,
-                    Err(e) => dcx.fatal(e),
-                };
-            include_parts_dir = match parse_read_doc_meta(matches, "include-parts-dir") {
-                Ok(include_parts_dir) => include_parts_dir,
-                Err(e) => dcx.fatal(e),
-            };
-            should_merge = match matches.opt_str("merge").as_deref() {
-                None => ShouldMerge { read_rendered_cci: true, write_rendered_cci: true },
-                Some("none") => ShouldMerge { read_rendered_cci: false, write_rendered_cci: false },
-                Some("shared") => ShouldMerge { read_rendered_cci: true, write_rendered_cci: true },
-                Some("finalize") => {
-                    ShouldMerge { read_rendered_cci: false, write_rendered_cci: true }
-                }
-                Some(_) => dcx.fatal("argument to --merge must be `none`, `shared`, or `finalize`"),
-            };
-        } else if matches.opt_str("parts-out-dir").is_some() {
-            dcx.fatal(
-                "deprecated version of write-doc-meta-dir is used with new doc-meta-dir stuff",
-            );
-        } else if matches.opt_str("include-parts-dir").is_some() {
-            dcx.fatal(
-                "deprecated version of read-doc-meta-dir is used with new doc-meta-dir stuff",
-            );
-        } else if matches.opt_str("merge").is_some() {
-            dcx.fatal("deprecated parameter merge is used with new doc-meta-dir stuff");
-        }
 
         let input = if describe_lints {
             InputMode::HasFile(make_input(early_dcx, ""))
