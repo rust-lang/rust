@@ -52,7 +52,7 @@ jobs:
         sudo apt-get install ninja-build ripgrep llvm-tools llvm
 
     - name: Download artifact
-      run: curl -LO https://github.com/rust-lang/gcc/releases/latest/download/gcc-15.deb
+      run: curl --fail -LO "https://github.com/rust-lang/gcc/releases/download/master-$(cat libgccjit.version)/gcc-15.deb"
 
     - name: Setup path to libgccjit
       run: |
