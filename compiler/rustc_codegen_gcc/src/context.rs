@@ -378,6 +378,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             let function = existing_function.unwrap_or_else(|| {
                 let function = self.declare_func(name, self.type_void(), &[void_pointer], false);
                 function.add_attribute(FnAttribute::Cold);
+                function.add_attribute(FnAttribute::NoReturn);
                 function
             });
             self.unwind_resume.set(Some(function));
