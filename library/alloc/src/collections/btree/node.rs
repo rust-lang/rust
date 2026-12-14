@@ -776,9 +776,10 @@ impl<BorrowType, K, V> NodeRef<BorrowType, K, V, marker::Internal> {
     pub(super) fn as_forgotten_mut(
         &mut self,
     ) -> &mut NodeRef<BorrowType, K, V, marker::LeafOrInternal> {
+        let mut ptr = NonNull::from_mut(self).cast();
         // SAFETY: marker is a ZST. The types have the same internal representation.
         // Furthermore, `marker::LeafOrInternal` is weaker than `marker::Internal`.
-        unsafe { NonNull::from_mut(self).cast().as_mut() }
+        unsafe { ptr.as_mut() }
     }
 }
 
@@ -806,19 +807,29 @@ impl<BorrowType, K, V> NodeRef<BorrowType, K, V, marker::LeafOrInternal> {
     }
 }
 
-impl<'a, K, V> NodeRef<marker::Mut<'a>, K, V, marker::LeafOrInternal> {
+impl<BorrowType, K, V> NodeRef<BorrowType, K, V, marker::LeafOrInternal> {
     /// Unsafely asserts to the compiler the static information that this node is a `Leaf`.
-    pub(super) unsafe fn cast_to_leaf_unchecked(
-        self,
-    ) -> NodeRef<marker::Mut<'a>, K, V, marker::Leaf> {
+    pub(super) unsafe fn cast_to_leaf_unchecked(self) -> NodeRef<BorrowType, K, V, marker::Leaf> {
         debug_assert!(self.height == 0);
         NodeRef { height: self.height, node: self.node, _marker: PhantomData }
     }
 
     /// Unsafely asserts to the compiler the static information that this node is an `Internal`.
-    unsafe fn cast_to_internal_unchecked(self) -> NodeRef<marker::Mut<'a>, K, V, marker::Internal> {
+    unsafe fn cast_to_internal_unchecked(self) -> NodeRef<BorrowType, K, V, marker::Internal> {
         debug_assert!(self.height > 0);
         NodeRef { height: self.height, node: self.node, _marker: PhantomData }
+    }
+
+    /// Unsafely asserts to the compiler the static information that this node is an `Internal`.
+    ///
+    /// # Safety
+    /// `self` must be an internal node. e.g. `self.height > 0`.
+    pub(super) unsafe fn cast_to_internal_unchecked_mut(
+        &mut self,
+    ) -> &mut NodeRef<BorrowType, K, V, marker::Internal> {
+        debug_assert!(self.height > 0);
+        // SAFETY: caller guarantees node is internal
+        unsafe { NonNull::from_mut(self).cast().as_mut() }
     }
 }
 

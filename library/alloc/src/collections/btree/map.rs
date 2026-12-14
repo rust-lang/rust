@@ -2246,7 +2246,9 @@ impl<'a, K, V, R> ExtractIfInner<'a, K, V, R> {
                         // SAFETY: we will touch the root in a way that will not
                         // invalidate the position returned.
                         let root = unsafe { self.dormant_root.take().unwrap().awaken() };
-                        root.pop_internal_level(alloc.clone());
+                        // SAFETY: The root is internal (and empty)
+                        unsafe { root.cast_to_internal_unchecked_mut() }
+                            .pop_internal_level(alloc.clone());
                         self.dormant_root = Some(DormantMutRef::new(root).1);
                     },
                     alloc.clone(),
@@ -3611,7 +3613,8 @@ impl<'a, K: Ord, V, A: AllocatorClone> CursorMutKey<'a, K, V, A> {
             // SAFETY: This is safe since current does not point within the now
             // empty root node.
             let root = unsafe { self.root.reborrow().as_mut().unwrap() };
-            root.pop_internal_level(self.alloc.clone());
+            // SAFETY: The root is internal (and empty).
+            unsafe { root.cast_to_internal_unchecked_mut() }.pop_internal_level(self.alloc.clone());
         }
         Some(kv)
     }
@@ -3640,7 +3643,8 @@ impl<'a, K: Ord, V, A: AllocatorClone> CursorMutKey<'a, K, V, A> {
             // SAFETY: This is safe since current does not point within the now
             // empty root node.
             let root = unsafe { self.root.reborrow().as_mut().unwrap() };
-            root.pop_internal_level(self.alloc.clone());
+            // SAFETY: the root is internal (and emptied).
+            unsafe { root.cast_to_internal_unchecked_mut() }.pop_internal_level(self.alloc.clone());
         }
         Some(kv)
     }
