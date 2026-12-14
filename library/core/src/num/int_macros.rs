@@ -1195,12 +1195,8 @@ macro_rules! int_impl {
         ///
         /// # Panics
         ///
-        /// This function will panic  if `rhs == 0`.
-        ///
-        /// ## Overflow behavior
-        ///
-        /// On overflow, this function will panic if overflow checks are enabled (default in debug
-        /// mode) and wrap if overflow checks are disabled (default in release mode).
+        /// This function will panic if `rhs` is zero or if `self` is [`Self::MIN`]
+        /// and `rhs` is -1. This behavior is not affected by the `overflow-checks` flag.
         ///
         /// # Examples
         ///
@@ -1226,7 +1222,6 @@ macro_rules! int_impl {
         #[must_use = "this returns the result of the operation, \
                       without modifying the original"]
         #[inline]
-        #[rustc_inherit_overflow_checks]
         pub const fn div_exact(self, rhs: Self) -> Option<Self> {
             if self % rhs != 0 {
                 None
@@ -2950,9 +2945,9 @@ macro_rules! int_impl {
             intrinsics::carrying_mul_add(self, rhs, carry, add)
         }
 
-        /// Calculates the divisor when `self` is divided by `rhs`.
+        /// Calculates the quotient when `self` is divided by `rhs`.
         ///
-        /// Returns a tuple of the divisor along with a boolean indicating whether an arithmetic overflow would
+        /// Returns a tuple of the quotient along with a boolean indicating whether an arithmetic overflow would
         /// occur. If an overflow would occur then self is returned.
         ///
         /// # Panics
@@ -2982,7 +2977,7 @@ macro_rules! int_impl {
 
         /// Calculates the quotient of Euclidean division `self.div_euclid(rhs)`.
         ///
-        /// Returns a tuple of the divisor along with a boolean indicating whether an arithmetic overflow would
+        /// Returns a tuple of the quotient along with a boolean indicating whether an arithmetic overflow would
         /// occur. If an overflow would occur then `self` is returned.
         ///
         /// # Panics

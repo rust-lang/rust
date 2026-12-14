@@ -270,8 +270,8 @@ fn build_error_for_const_call<'tcx>(
             let kind = ccx.const_kind();
             let note = match self_ty.kind() {
                 FnDef(def_id, ..) => {
-                    let span = tcx.def_span(*def_id);
-                    if ccx.tcx.is_const_fn(*def_id) {
+                    let span = tcx.def_span(def_id);
+                    if ccx.tcx.is_const_fn(def_id) {
                         span_bug!(span, "calling const FnDef errored when it shouldn't");
                     }
 
@@ -314,7 +314,7 @@ fn build_error_for_const_call<'tcx>(
                             let mut tmp_ty = self_ty;
                             while let rustc_middle::ty::Ref(_, inner_ty, _) = tmp_ty.kind() {
                                 num_refs += 1;
-                                tmp_ty = *inner_ty;
+                                tmp_ty = inner_ty;
                             }
                             let deref = "*".repeat(num_refs);
 
@@ -455,7 +455,7 @@ pub(crate) struct CallUnstable {
     /// If this is true, then the feature is enabled, but we need to still check if it is safe to
     /// expose on stable.
     pub feature_enabled: bool,
-    pub safe_to_expose_on_stable: bool,
+    pub callee_safe_to_expose_on_stable: bool,
     /// true if `def_id` is the function we are calling, false if `def_id` is an unstable trait.
     pub is_function_call: bool,
 }
@@ -465,7 +465,7 @@ impl<'tcx> NonConstOp<'tcx> for CallUnstable {
         Status::Unstable {
             gate: self.feature,
             gate_already_checked: self.feature_enabled,
-            safe_to_expose_on_stable: self.safe_to_expose_on_stable,
+            safe_to_expose_on_stable: self.callee_safe_to_expose_on_stable,
             is_function_call: self.is_function_call,
         }
     }
@@ -509,15 +509,18 @@ impl<'tcx> NonConstOp<'tcx> for IntrinsicNonConst {
 pub(crate) struct IntrinsicUnstable {
     pub name: Intrinsic,
     pub feature: Symbol,
-    pub const_stable_indirect: bool,
+    /// If this is true, then the feature is enabled, but we need to still check if it is safe to
+    /// expose on stable.
+    pub feature_enabled: bool,
+    pub callee_safe_to_expose_on_stable: bool,
 }
 
 impl<'tcx> NonConstOp<'tcx> for IntrinsicUnstable {
     fn status_in_item(&self, _ccx: &ConstCx<'_, 'tcx>) -> Status {
         Status::Unstable {
             gate: self.feature,
-            gate_already_checked: false,
-            safe_to_expose_on_stable: self.const_stable_indirect,
+            gate_already_checked: self.feature_enabled,
+            safe_to_expose_on_stable: self.callee_safe_to_expose_on_stable,
             // We do *not* want to suggest to mark the intrinsic as `const_stable_indirect`,
             // that's not a trivial change!
             is_function_call: false,
@@ -525,6 +528,7 @@ impl<'tcx> NonConstOp<'tcx> for IntrinsicUnstable {
     }
 
     fn build_error(&self, ccx: &ConstCx<'_, 'tcx>, span: Span) -> Diag<'tcx> {
+        assert!(!self.feature_enabled);
         ccx.dcx().create_err(diagnostics::UnstableIntrinsic {
             span,
             name: self.name,

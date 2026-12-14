@@ -69,22 +69,6 @@ pub(crate) struct DocAliasNotAnAlias {
 }
 
 #[derive(Diagnostic)]
-#[diag(
-    "`#[doc(fake_variadic)]` must be used on the first of a set of tuple or fn pointer trait impls with varying arity"
-)]
-pub(crate) struct DocFakeVariadicNotValid {
-    #[primary_span]
-    pub span: Span,
-}
-
-#[derive(Diagnostic)]
-#[diag("`#[doc(keyword = \"...\")]` should be used on impl blocks")]
-pub(crate) struct DocKeywordOnlyImpl {
-    #[primary_span]
-    pub span: Span,
-}
-
-#[derive(Diagnostic)]
 #[diag("`#[doc(search_unbox)]` should be used on generic structs and enums")]
 pub(crate) struct DocSearchUnboxInvalid {
     #[primary_span]
@@ -873,13 +857,6 @@ pub(crate) struct UnknownFormatParameterForOnUnimplementedAttr {
     // `false` if we're in rustc_on_unimplemented, since its syntax is a lot more complex.
     #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
     pub help: bool,
-}
-
-#[derive(Diagnostic)]
-#[diag("unknown parameter `{$name}`")]
-#[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
-pub(crate) struct OnMoveMalformedFormatLiterals {
-    pub name: Symbol,
 }
 
 #[derive(Diagnostic)]

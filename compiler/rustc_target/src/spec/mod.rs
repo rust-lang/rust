@@ -2111,9 +2111,15 @@ impl StdSupport {
 
 impl Target {
     pub fn parse_data_layout(&self) -> Result<TargetDataLayout, TargetDataLayoutError<'_>> {
-        let mut dl = TargetDataLayout::parse_from_llvm_datalayout_string(
+        let c_enum_min_size = match self.c_enum_min_bits {
+            Some(bits) => Integer::from_size(Size::from_bits(bits))
+                .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?,
+            None => self.c_int,
+        };
+        let dl = TargetDataLayout::parse_from_llvm_data_layout_string(
             &self.data_layout,
             self.options.default_address_space,
+            c_enum_min_size,
         )?;
 
         // Perform consistency checks against the Target information.
@@ -2132,12 +2138,6 @@ impl Target {
                 target: self.pointer_width,
             });
         }
-
-        dl.c_enum_min_size = match self.c_enum_min_bits {
-            Some(bits) => Integer::from_size(Size::from_bits(bits))
-                .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?,
-            None => self.c_int,
-        };
 
         Ok(dl)
     }

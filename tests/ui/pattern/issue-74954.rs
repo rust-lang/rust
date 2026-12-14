@@ -5,3 +5,5 @@ fn main() {
         println!("filename {:?}", filename);
     }
 }
+
+//@ reference: patterns.rest.allowed-patterns

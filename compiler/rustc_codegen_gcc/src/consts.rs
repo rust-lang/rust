@@ -23,6 +23,7 @@ use rustc_span::{bug, span_bug};
 
 use crate::common::bytes_type_in_context;
 use crate::context::CodegenCx;
+use crate::diagnostics::SymbolAlreadyDefined;
 use crate::type_::struct_attributes;
 use crate::type_of::LayoutGccExt;
 
@@ -303,7 +304,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
 
             global
         } else {
-            check_and_apply_linkage(self, fn_attrs, gcc_type, sym)
+            check_and_apply_linkage(self, def_id, fn_attrs, gcc_type, sym)
         };
 
         if !def_id.is_local() {
@@ -478,6 +479,7 @@ fn codegen_static_initializer<'gcc, 'tcx>(
 
 fn check_and_apply_linkage<'gcc, 'tcx>(
     cx: &CodegenCx<'gcc, 'tcx>,
+    def_id: DefId,
     attrs: &CodegenFnAttrs,
     gcc_type: Type<'gcc>,
     sym: &str,
@@ -485,10 +487,12 @@ fn check_and_apply_linkage<'gcc, 'tcx>(
     let is_tls = attrs.flags.contains(CodegenFnAttrFlags::THREAD_LOCAL);
     if let Some(linkage) = attrs.import_linkage {
         // Whatever the flavour, an import is an undefined reference to a symbol defined elsewhere.
+        let already_declared = cx.get_declared_value(sym).is_some();
         let global1 = cx.declare_global_with_linkage(sym, cx.type_i8(), GlobalKind::Imported);
 
         // Only `extern_weak` lets the symbol stay unresolved, in which case it reads as null.
-        if linkage == Linkage::ExternalWeak {
+        // Making an existing declaration weak would also weaken its other uses, or its definition.
+        if linkage == Linkage::ExternalWeak && !already_declared {
             #[cfg(feature = "master")]
             global1.add_attribute(VarAttribute::Weak);
         }
@@ -501,13 +505,14 @@ fn check_and_apply_linkage<'gcc, 'tcx>(
         // zero.
         let real_name =
             format!("_rust_extern_with_linkage_{:016x}_{sym}", cx.tcx.stable_crate_id(LOCAL_CRATE));
-        let global2 = cx.define_global(
-            &real_name,
-            gcc_type,
-            GlobalKind::Internal,
-            is_tls,
-            attrs.link_section,
-        );
+        let global2 = cx
+            .define_global(&real_name, gcc_type, GlobalKind::Internal, is_tls, attrs.link_section)
+            .unwrap_or_else(|| {
+                cx.tcx.dcx().emit_fatal(SymbolAlreadyDefined {
+                    span: cx.tcx.def_span(def_id),
+                    symbol_name: sym,
+                })
+            });
         let value = cx.const_ptrcast(global1.get_address(None), gcc_type);
         global2.global_set_initializer_rvalue(value);
         global2

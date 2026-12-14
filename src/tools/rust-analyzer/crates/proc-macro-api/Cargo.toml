@@ -35,11 +35,8 @@ semver.workspace = true
 rayon.workspace = true
 
 [dev-dependencies]
-# Enable both features for test.
-proc-macro-api = { path = "../proc-macro-api", features = [
-    "in-ra",
-    "in-proc-macro-srv",
-] }
+# Enable both features for test, keep on a single line for cargo-workspaces.
+proc-macro-api = { path = "../proc-macro-api", features = ["in-ra", "in-proc-macro-srv"] }
 
 [features]
 default = ["in-ra"]

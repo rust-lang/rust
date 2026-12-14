@@ -530,7 +530,7 @@ fn resolve_self_ty<'tcx>(
 /// This is used for resolving type aliases.
 fn ty_to_res<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<Res> {
     use PrimitiveType::*;
-    Some(match *ty.kind() {
+    Some(match ty.kind() {
         ty::Bool => Res::Primitive(Bool),
         ty::Char => Res::Primitive(Char),
         ty::Int(ity) => Res::Primitive(ity.into()),
@@ -849,7 +849,7 @@ fn trait_impls_for<'tcx>(
     let mut impls = FxIndexSet::default();
 
     for &trait_ in tcx.doc_link_traits_in_scope(module) {
-        tcx.for_each_relevant_impl(trait_, ty, |impl_| {
+        tcx.for_each_impl_reject_via_simplified_self_ty(trait_, ty, |impl_| {
             let trait_ref = tcx.impl_trait_ref(impl_);
             // Check if these are the same type.
             let impl_type = trait_ref.skip_binder().self_ty();

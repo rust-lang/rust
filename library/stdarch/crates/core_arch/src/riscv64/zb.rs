@@ -61,7 +61,7 @@ pub fn xperm4_64(rs1: u64, rs2: u64) -> u64 {
     unsafe { _xperm4_64(rs1, rs2) }
 }
 
-/// Bitwise OR-Combine, byte granule
+/// Bitwise OR-Combine, byte granule.
 ///
 /// Combines the bits within every byte through a reciprocal bitwise logical OR. This sets the bits of each byte in
 /// the result rd to all zeros if no bit within the respective byte of rs is set, or to all ones if any bit within the
@@ -80,7 +80,7 @@ pub fn orc_b_64(rs: u64) -> u64 {
     unsafe { _orc_b_64(rs) }
 }
 
-/// Carry-less multiply (low-part)
+/// Carry-less multiply (low-part).
 ///
 /// clmul produces the lower half of the 128-bit carry-less product.
 ///
@@ -97,7 +97,7 @@ pub fn clmul_64(rs1: u64, rs2: u64) -> u64 {
     unsafe { _clmul_64(rs1, rs2) }
 }
 
-/// Carry-less multiply (high-part)
+/// Carry-less multiply (high-part).
 ///
 /// clmulh produces the upper half of the 128-bit carry-less product.
 ///
@@ -114,7 +114,7 @@ pub fn clmulh_64(rs1: u64, rs2: u64) -> u64 {
     unsafe { _clmulh_64(rs1, rs2) }
 }
 
-/// Carry-less multiply (reversed)
+/// Carry-less multiply (reversed).
 ///
 /// clmulr produces bits 126:63 of the 128-bit carry-less product.
 ///

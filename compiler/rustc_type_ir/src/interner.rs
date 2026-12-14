@@ -351,7 +351,14 @@ pub trait Interner:
     type Features: Features<Self>;
     fn features(self) -> Self::Features;
 
-    fn assumptions_on_binders(self) -> bool;
+    /// Whether any `-Zassumptions-on-binders` mode is enabled.
+    fn assumptions_on_binders_any(self) -> bool;
+
+    /// Whether the full `-Zassumptions-on-binders` mode is enabled.
+    fn assumptions_on_binders_full(self) -> bool;
+
+    /// Whether `-Zassumptions-on-binders=min_coroutines` is enabled.
+    fn assumptions_on_binders_min_coroutines(self) -> bool;
 
     fn renormalize_rigid_aliases(self) -> bool;
 
@@ -483,11 +490,22 @@ pub trait Interner:
         def_id: Self::TraitId,
     ) -> impl IntoIterator<Item = Self::DefId>;
 
-    fn for_each_relevant_impl<R: VisitorResult>(
+    fn for_each_impl_reject_via_simplified_self_ty<R: VisitorResult>(
         self,
         trait_ref: TraitRef<Self>,
         f: impl FnMut(Self::ImplId) -> R,
     ) -> R;
+
+    fn for_each_impl_reject_via_simplified_and_ground_self_ty<R: VisitorResult>(
+        self,
+        trait_ref: TraitRef<Self>,
+        f: impl FnMut(Self::ImplId) -> R,
+    ) -> R {
+        // `for_each_impl_reject_via_simplified_and_ground_self_ty` is allowed to consider
+        // groundness when rejecting, but by default it doesn't.
+        self.for_each_impl_reject_via_simplified_self_ty(trait_ref, f)
+    }
+
     fn for_each_blanket_impl<R: VisitorResult>(
         self,
         trait_def_id: Self::TraitId,

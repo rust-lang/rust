@@ -83,7 +83,7 @@ pub fn _mm_aesimc_si128(a: __m128i) -> __m128i {
     unsafe { aesimc(a) }
 }
 
-/// Assist in expanding the AES cipher key.
+/// Assists in expanding the AES cipher key.
 ///
 /// Assist in expanding the AES cipher key by computing steps towards
 /// generating a round key for encryption cipher using data from `a` and an

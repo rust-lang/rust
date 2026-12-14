@@ -12,3 +12,5 @@ fn main() {
     let (_, &b) = x;
     surprise(b);
 }
+
+//@ reference: patterns.ident.binding.mode-limitations-reference-edition2024

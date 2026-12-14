@@ -1089,6 +1089,12 @@ unsafe extern "C" {
     ) -> Value<'ll>;
 
     // Constant expressions
+    pub(crate) fn LLVMConstGEP2<'ll>(
+        ty: Type<'ll>,
+        ConstantVal: Value<'ll>,
+        ConstantIndices: *const Value<'ll>,
+        NumIndices: c_uint,
+    ) -> Value<'ll>;
     pub(crate) fn LLVMConstInBoundsGEP2<'ll>(
         ty: Type<'ll>,
         ConstantVal: Value<'ll>,
@@ -1631,12 +1637,6 @@ unsafe extern "C" {
         If: Value<'ll>,
         Then: Value<'ll>,
         Else: Value<'ll>,
-        Name: *const c_char,
-    ) -> Value<'ll>;
-    pub(crate) fn LLVMBuildVAArg<'ll>(
-        B: &Builder<'ll>,
-        list: Value<'ll>,
-        Ty: Type<'ll>,
         Name: *const c_char,
     ) -> Value<'ll>;
     pub(crate) fn LLVMBuildExtractElement<'ll>(

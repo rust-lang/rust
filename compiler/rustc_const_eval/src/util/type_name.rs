@@ -25,7 +25,7 @@ impl<'tcx> Printer<'tcx> for TypeNamePrinter<'tcx> {
     }
 
     fn print_type(&mut self, ty: Ty<'tcx>) -> Result<(), PrintError> {
-        match *ty.kind() {
+        match ty.kind() {
             // Types without identity.
             ty::Bool
             | ty::Char
@@ -226,7 +226,7 @@ pub fn type_name<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> String {
     let mut s = String::new();
 
     try {
-        match *ty.kind() {
+        match ty.kind() {
             ty::Adt(def, args)
                 if let Some(FieldInfo { name, .. }) =
                     def.field_representing_type_info(tcx, args) =>

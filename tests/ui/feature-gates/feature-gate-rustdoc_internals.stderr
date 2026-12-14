@@ -16,8 +16,14 @@ LL |     #[doc(fake_variadic)]
    = help: add `#![feature(rustdoc_internals)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
+error: `#[doc(fake_variadic)]` should be used on impl blocks
+  --> $DIR/feature-gate-rustdoc_internals.rs:22:11
+   |
+LL |     #[doc(fake_variadic)]
+   |           ^^^^^^^^^^^^^
+
 error[E0658]: this subset of the `doc` attribute is meant for internal use only
-  --> $DIR/feature-gate-rustdoc_internals.rs:26:11
+  --> $DIR/feature-gate-rustdoc_internals.rs:27:11
    |
 LL |     #[doc(attribute = "repr")]
    |           ^^^^^^^^^
@@ -26,7 +32,7 @@ LL |     #[doc(attribute = "repr")]
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
 error: `#[doc(attribute = "...")]` should be used on anonymous constants
-  --> $DIR/feature-gate-rustdoc_internals.rs:26:11
+  --> $DIR/feature-gate-rustdoc_internals.rs:27:11
    |
 LL |     #[doc(attribute = "repr")]
    |           ^^^^^^^^^
@@ -67,6 +73,6 @@ LL | #[doc(search_unbox)]
    = help: add `#![feature(rustdoc_internals)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error: aborting due to 8 previous errors
+error: aborting due to 9 previous errors
 
 For more information about this error, try `rustc --explain E0658`.

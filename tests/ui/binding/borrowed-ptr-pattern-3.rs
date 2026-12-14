@@ -11,3 +11,5 @@ pub fn main() {
     assert!(foo(&3));
     assert!(!foo(&4));
 }
+
+//@ reference: patterns.ref.intro

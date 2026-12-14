@@ -1,4 +1,5 @@
 disallowed-methods = [
     { path = "gccjit::types::Type::add_attribute", reason = "go through `type_::apply_struct_attributes` instead: an attribute set directly on a type would not be part of the `CodegenCx::struct_types` cache key, so it would silently change every other use of that type", allow-invalid = true },
     { path = "rustc_middle::ty::TyCtxt::symbol_name", reason = "go through `CodegenCx::symbol_name` instead: rustc symbol names can start with a `\\x01` marker that GCC must never see" },
+    { path = "gccjit::Context::new_global", reason = "go through `CodegenCx::declare_global` instead: a second GCC declaration of a symbol is a distinct object to the optimizer" },
 ]

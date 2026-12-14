@@ -8,6 +8,7 @@ LL |         self.boom();
 note: the candidate is defined in an impl for the type `Obj`
   --> $DIR/issue-3707.rs:6:5
    |
+LL | impl Obj {
 LL |     pub fn boom() -> bool {
    |     ^^^^^^^^^^^^^^^^^^^^^
 help: use associated function syntax instead

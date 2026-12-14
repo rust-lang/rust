@@ -50,3 +50,5 @@ fn main() {
     assert_eq!(test_foo(Foo::Two(100, 0)), MatchArm::Arm(4));
     assert_eq!(test_foo(Foo::Two(42, 0)), MatchArm::Wild);
 }
+
+//@ reference: patterns.behavior.nested-or-patterns

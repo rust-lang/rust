@@ -827,7 +827,7 @@ fn expected_type_and_name<'db>(
                         Either::Left(f) => Some(rebase_ty(sema.to_def(&f)?.ret_type(sema.db))),
                         Either::Right(f) => {
                             let ty = sema.type_of_expr(&f.into())?.original.as_callable(sema.db)?;
-                            Some(ty.return_type())
+                            Some(ty.return_type(sema.db))
                         },
                     });
                     (ty, None)
@@ -841,7 +841,7 @@ fn expected_type_and_name<'db>(
                 ast::ClosureExpr(it) => {
                     let ty = sema.type_of_expr(&it.into());
                     ty.and_then(|ty| ty.original.as_callable(sema.db))
-                        .map(|c| (Some(c.return_type()), None))
+                        .map(|c| (Some(c.return_type(sema.db)), None))
                         .unwrap_or((None, None))
                 },
                 ast::ParamList(it) => {
@@ -850,7 +850,7 @@ fn expected_type_and_name<'db>(
                         .filter(|_| it.syntax().text_range().end() <= self_token.text_range().start())
                         .and_then(|it| sema.type_of_expr(&it.into()));
                     ty.and_then(|ty| ty.original.as_callable(sema.db))
-                        .map(|c| (Some(c.return_type()), None))
+                        .map(|c| (Some(c.return_type(sema.db)), None))
                         .unwrap_or((None, None))
                 },
                 ast::Variant(it) => {
@@ -1382,7 +1382,7 @@ fn classify_name_ref<'db>(
                     Some(
                         callable
                             .and_then(|c| c.adjusted().as_callable(sema.db))
-                            .map(|it| it.return_type()),
+                            .map(|it| it.return_type(sema.db)),
                     )
                 }
             };
@@ -1394,7 +1394,7 @@ fn classify_name_ref<'db>(
                 }
                 sema.type_of_expr(&closure.into())
                     .and_then(|it| it.original.as_callable(sema.db))
-                    .and_then(|it| it.params().into_iter().next())
+                    .and_then(|it| it.params(sema.db).into_iter().next())
             };
             let find_fn_self_param = |it: SyntaxNode| {
                 match_ast! {

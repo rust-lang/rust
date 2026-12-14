@@ -12,19 +12,15 @@
     rustc::internal
 )]
 
-// FIXME: switch to something more ergonomic here, once available.
-// (Currently there is no way to opt into sysroot crates without `extern crate`.)
+#[expect(unused_extern_crates, reason = "required to link to rustc crates")]
+extern crate rustc_driver;
+
 extern crate rustc_abi;
 extern crate rustc_ast;
 extern crate rustc_attr_ir;
 extern crate rustc_attr_parsing;
 extern crate rustc_const_eval;
 extern crate rustc_data_structures;
-#[expect(
-    unused_extern_crates,
-    reason = "The `rustc_driver` crate seems to be required in order to use the `rust_ast` crate."
-)]
-extern crate rustc_driver;
 extern crate rustc_errors;
 extern crate rustc_hir;
 extern crate rustc_hir_analysis;
@@ -399,7 +395,7 @@ pub fn ty_is_future<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> bool {
         return false;
     };
 
-    match *ty.kind() {
+    match ty.kind() {
         rustc_ty::Alias(_, alias) => {
             if let rustc_ty::AliasTy {
                 kind: rustc_ty::Opaque { def_id },
@@ -669,7 +665,7 @@ pub fn is_default_equivalent_call(
                     func: Operand::Constant(c),
                     ..
                 } if let rustc_ty::FnDef(did, _args) = c.ty().kind()
-                    && *did == repl_def_id =>
+                    && did == repl_def_id =>
                 {
                     return true;
                 },
@@ -677,7 +673,7 @@ pub fn is_default_equivalent_call(
                     func: Operand::Constant(c),
                     ..
                 } if let rustc_ty::FnDef(did, _args) = c.ty().kind()
-                    && *did == repl_def_id =>
+                    && did == repl_def_id =>
                 {
                     return true;
                 },
@@ -895,7 +891,7 @@ pub fn capture_local_usage(cx: &LateContext<'_>, e: &Expr<'_>) -> CaptureKind {
             .get(child_id)
             .map_or(&[][..], |x| &**x)
             && let rustc_ty::RawPtr(_, mutability) | rustc_ty::Ref(_, _, mutability) =
-                *adjust.last().map_or(target, |a| a.target).kind()
+                adjust.last().map_or(target, |a| a.target).kind()
         {
             return CaptureKind::Ref(mutability);
         }
@@ -2157,10 +2153,10 @@ pub fn is_slice_of_primitives(cx: &LateContext<'_>, expr: &Expr<'_>) -> Option<S
     let expr_type = cx.typeck_results().expr_ty_adjusted(expr);
     let expr_kind = expr_type.kind();
     let is_primitive = match expr_kind {
-        rustc_ty::Slice(element_type) => is_recursively_primitive_type(*element_type),
-        rustc_ty::Ref(_, inner_ty, _) if matches!(inner_ty.kind(), &rustc_ty::Slice(_)) => {
+        rustc_ty::Slice(element_type) => is_recursively_primitive_type(element_type),
+        rustc_ty::Ref(_, inner_ty, _) if matches!(inner_ty.kind(), rustc_ty::Slice(_)) => {
             if let rustc_ty::Slice(element_type) = inner_ty.kind() {
-                is_recursively_primitive_type(*element_type)
+                is_recursively_primitive_type(element_type)
             } else {
                 unreachable!()
             }
@@ -3515,7 +3511,7 @@ pub fn expr_requires_coercion<'tcx>(cx: &LateContext<'tcx>, expr: &Expr<'tcx>) -
                 v_def
                     .fields
                     .iter()
-                    .any(|field| field.ty(cx.tcx, *generic_args).has_type_flags(TypeFlags::HAS_TY_PARAM))
+                    .any(|field| field.ty(cx.tcx, generic_args).has_type_flags(TypeFlags::HAS_TY_PARAM))
             } else {
                 false
             }

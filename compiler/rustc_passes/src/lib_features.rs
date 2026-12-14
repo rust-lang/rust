@@ -39,7 +39,9 @@ impl<'tcx> LibFeatureCollector<'tcx> {
         };
 
         let feature_stability = match level {
-            StabilityLevel::Unstable { old_name, .. } => FeatureStability::Unstable { old_name },
+            StabilityLevel::Unstable { old_name, internal, .. } => {
+                FeatureStability::Unstable { old_name, internal }
+            }
             StabilityLevel::Stable { since, .. } => FeatureStability::AcceptedSince(match since {
                 StableSince::Version(v) => Symbol::intern(&v.to_string()),
                 StableSince::Current => sym::env_CFG_RELEASE,
@@ -86,8 +88,20 @@ impl<'tcx> LibFeatureCollector<'tcx> {
                     prev_declared: "stable",
                 });
             }
-            // duplicate `unstable` feature is ok.
-            (FeatureStability::Unstable { .. }, Some((FeatureStability::Unstable { .. }, _))) => {}
+            // duplicate `unstable` feature is ok as long as `internal` matches.
+            (
+                FeatureStability::Unstable { internal, .. },
+                Some((FeatureStability::Unstable { internal: prev_internal, .. }, _)),
+            ) => {
+                if prev_internal != internal {
+                    self.tcx.dcx().emit_err(FeaturePreviouslyDeclared {
+                        span,
+                        feature,
+                        declared: if internal { "internal" } else { "non-internal" },
+                        prev_declared: if prev_internal { "internal" } else { "non-internal" },
+                    });
+                }
+            }
         }
     }
 }

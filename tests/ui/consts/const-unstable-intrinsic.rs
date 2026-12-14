@@ -3,7 +3,6 @@
 //@ aux-build:unstable_intrinsic.rs
 #![feature(staged_api, rustc_attrs, intrinsics)]
 #![stable(since = "1.0.0", feature = "stable")]
-#![feature(local)]
 
 extern crate unstable_intrinsic;
 
@@ -21,6 +20,9 @@ const fn const_main() {
         //~^ERROR: unstable library feature `unstable`
         //~|ERROR: not yet stable as a const intrinsic
 
+        // We do NOT have to actually put a `feature(local)` into the crate as the intrinsic comes
+        // from the current crate. So the call is allowed in that regard. But it is not allowed
+        // *here* because it would be exposed on stable.
         size_of_val(&x);
         //~^ERROR: cannot use `#[feature(local)]`
         align_of_val(&x);
