@@ -85,7 +85,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         value: T,
     ) -> ty::Canonical<I, T> {
         if !value.has_type_flags(NEEDS_CANONICAL) {
-            let var_kinds = delegate.cx().mk_canonical_var_kinds(&[]);
+            let var_kinds = Default::default();
             return Canonical { max_universe: ty::UniverseIndex::ROOT, var_kinds, value };
         }
 
@@ -151,7 +151,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         };
 
         if !input.has_type_flags(NEEDS_CANONICAL) {
-            let var_kinds = delegate.cx().mk_canonical_var_kinds(&[]);
+            let var_kinds = Default::default();
             return (vec![], mk_canonical_input(var_kinds, input));
         }
 
