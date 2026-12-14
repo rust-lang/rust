@@ -92,6 +92,23 @@ impl PidFd {
         Ok(self.inner.try_wait()?.map(FromInner::from_inner))
     }
 
+    /// Sends a signal to the child process.
+    ///
+    /// This function is like [`ChildExt::send_signal`] but returns an error if the process
+    /// doesn't exist anymore.
+    ///
+    /// # Errors
+    ///
+    /// This function will return an error if the signal is invalid, or if the process has
+    /// already exited and been waited for.
+    ///
+    /// [`ChildExt::send_signal`]: crate::os::unix::process::ChildExt::send_signal
+    #[unstable(feature = "unix_send_signal", issue = "141975")]
+    #[rustdoc_skip_body]
+    pub fn send_signal(&self, signal: i32) -> Result<()> {
+        self.inner.send_signal(signal)
+    }
+
     /// Creates a new `PidFd` instance that refers to the same process.
     pub fn try_clone(&self) -> Result<Self> {
         Ok(self.as_fd().try_clone_to_owned()?.into())
