@@ -126,6 +126,7 @@ pub(crate) fn auxv() -> Result<AuxVec, ()> {
 
 /// Tries to read the `key` from the auxiliary vector by calling the
 /// `getauxval` function. If the function is not linked, this function return `Err`.
+#[sanitize(cfi = "off")]
 fn getauxval(key: usize) -> Result<usize, ()> {
     type F = unsafe extern "C" fn(libc::c_ulong) -> libc::c_ulong;
     cfg_select! {
