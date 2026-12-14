@@ -371,7 +371,7 @@ impl Backtrace {
 }
 
 impl<'a> Backtrace {
-    /// Returns an iterator over the backtrace frames.
+    /// Returns a slice of the backtrace frames.
     #[must_use]
     #[unstable(feature = "backtrace_frames", issue = "79676")]
     pub fn frames(&'a self) -> &'a [BacktraceFrame] {
