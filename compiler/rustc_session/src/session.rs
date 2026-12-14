@@ -85,7 +85,14 @@ pub trait DynLintStore: Any + DynSync + DynSend {
     /// Provides a way to access lint groups without depending on `rustc_lint`
     fn lint_groups_iter(&self) -> Box<dyn Iterator<Item = LintGroup> + '_>;
 
-    fn check_attribute_lint_name(
+    /// Checks the name of a lint for its existence, and whether it was
+    /// renamed or removed. Generates a `Diag` containing a
+    /// warning for renamed and removed lints. This is over both lint
+    /// names from attributes and those passed on the command line. Since
+    /// it emits non-fatal warnings and there are *two* lint passes that
+    /// inspect attributes, this is only run from the late pass to avoid
+    /// printing duplicate warnings.
+    fn check_lint_name(
         &self,
         lint_name: LintName,
         lint_tools: &RegisteredTools,
