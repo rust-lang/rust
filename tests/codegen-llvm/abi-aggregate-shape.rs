@@ -172,6 +172,22 @@ pub extern "C" fn float_with_zst(value: FloatWithZst) -> FloatWithZst {
 }
 
 #[repr(C)]
+pub struct FloatsWithTrivialFields {
+    first: f32,
+    marker: [(); 2],
+    second: f32,
+}
+
+// CHECK-LABEL: define{{.*}} [2 x float] @floats_with_trivial_fields([2 x float] %{{[^,)]+}})
+#[unsafe(no_mangle)]
+pub extern "C" fn floats_with_trivial_fields(
+    _: (),
+    value: FloatsWithTrivialFields,
+) -> FloatsWithTrivialFields {
+    value
+}
+
+#[repr(C)]
 pub struct FloatWithAlignedZst {
     value: f32,
     zst: [u64; 0],

@@ -1,7 +1,7 @@
 use std::iter;
 
 use rustc_abi::{
-    AbiPrimitive, AbiShape, CanonAbi, HasDataLayout, Signedness, Size, TyAbiInterface,
+    AbiPrimitive, AbiShape, AbiType, CanonAbi, HasDataLayout, Signedness, Size, TyAbiInterface,
 };
 
 use crate::callconv::{
@@ -65,7 +65,9 @@ where
         return;
     }
 
-    let shape = AbiShape::new(cx, arg.layout);
+    let AbiType::Shape(shape) = AbiType::new(cx, arg.layout) else {
+        return;
+    };
     if matches!(arg.mode, PassMode::Direct(_)) {
         cast_softfloat_scalar(arg, shape.scalar_primitive());
         return;
@@ -96,7 +98,9 @@ where
     Ty: TyAbiInterface<'a, C> + Copy,
     C: HasDataLayout + HasTargetSpec,
 {
-    let shape = AbiShape::new(cx, arg.layout);
+    let AbiType::Shape(shape) = AbiType::new(cx, arg.layout) else {
+        return;
+    };
     let Some(size) = shape.fixed_size() else {
         return;
     };

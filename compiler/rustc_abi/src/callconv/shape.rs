@@ -10,6 +10,28 @@ use crate::{
 /// The layout information used to classify function arguments and return values
 /// according to a calling convention.
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AbiType {
+    Shape(AbiShape),
+    Trivial,
+    Unsized { align: Align },
+}
+
+impl AbiType {
+    pub fn new<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
+        cx: &C,
+        layout: TyAndLayout<'a, Ty>,
+    ) -> Self {
+        if layout.has_trivial_abi() {
+            Self::Trivial
+        } else if layout.is_unsized() {
+            Self::Unsized { align: layout.align }
+        } else {
+            Self::Shape(AbiShape::new(cx, layout))
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AbiShape {
     Scalar(AbiPrimitive),
     /// A complex number: a real then an imaginary part, both of type `element`.
@@ -32,12 +54,7 @@ pub enum AbiShape {
         size: Size,
         align: Align,
         unadjusted_align: Align,
-        trivial_abi: bool,
         fields: AbiFields,
-    },
-    Opaque {
-        size: Option<Size>,
-        align: Align,
     },
 }
 
@@ -103,6 +120,14 @@ impl AbiPrimitive {
         }
     }
 
+    fn for_union(self) -> Self {
+        match self {
+            // A union can use the whole byte of a boolean member.
+            Self::Bool => Self::Int(false, self.size(), self.align()),
+            _ => self,
+        }
+    }
+
     // TODO: Remove this
     fn to_primitive(self) -> Primitive {
         match self {
@@ -133,17 +158,9 @@ impl AbiPrimitive {
 }
 
 impl AbiShape {
-    pub fn new<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
-        cx: &C,
-        layout: TyAndLayout<'a, Ty>,
-    ) -> Self {
-        if let Some(shape) = layout.non_aggregate_shape(cx) {
-            shape
-        } else if matches!(layout.variants, Variants::Empty) {
-            Self::create_zst(layout)
-        } else {
-            Self::create_aggregate(cx, layout)
-        }
+    fn new<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(cx: &C, layout: TyAndLayout<'a, Ty>) -> Self {
+        debug_assert!(layout.is_sized() && !layout.has_trivial_abi());
+        layout.non_aggregate_shape(cx).unwrap_or_else(|| Self::create_aggregate(cx, layout))
     }
 
     fn create_aggregate<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
@@ -173,9 +190,9 @@ impl AbiShape {
             let shape = Self::new(cx, field);
             // A transparent union such as `MaybeUninit<bool>` can use the full byte
             // of its boolean member, so keep the union shape in that case.
-            if !matches!(layout.fields, FieldsShape::Union(_))
-                || shape.scalar_primitive() != Some(AbiPrimitive::Bool)
-            {
+            let is_bool_union = matches!(layout.fields, FieldsShape::Union(_))
+                && shape.scalar_primitive() == Some(AbiPrimitive::Bool);
+            if !is_bool_union {
                 return shape;
             }
         }
@@ -251,13 +268,14 @@ impl AbiShape {
                 let offset = variant.fields.offset(i) - base;
                 size = size.max(offset + field.size);
                 align = align.max(field.align);
-                fields.push(AbiField { offset, shape: Self::new(cx, field) });
+                if !field.has_trivial_abi() {
+                    fields.push(AbiField { offset, shape: Self::new(cx, field) });
+                }
             }
             members.push(Self::Aggregate {
                 size: size.align_to(align),
                 align,
                 unadjusted_align: align,
-                trivial_abi: false,
                 fields: AbiFields::structure(fields.into_boxed_slice()),
             });
         }
@@ -268,13 +286,7 @@ impl AbiShape {
                 tag,
                 AbiField {
                     offset,
-                    shape: Self::Aggregate {
-                        size,
-                        align,
-                        unadjusted_align: align,
-                        trivial_abi: false,
-                        fields: union,
-                    },
+                    shape: Self::Aggregate { size, align, unadjusted_align: align, fields: union },
                 },
             ]))
         } else {
@@ -283,18 +295,11 @@ impl AbiShape {
         Self::from_aggregate_layout(layout, fields)
     }
 
-    fn create_zst<'a, Ty>(layout: TyAndLayout<'a, Ty>) -> Self {
-        debug_assert!(layout.size == Size::ZERO);
-        let fields = AbiFields::Struct { fields: Box::default(), memory_order: None };
-        Self::from_aggregate_layout(layout, fields)
-    }
-
     fn from_aggregate_layout<Ty>(layout: TyAndLayout<'_, Ty>, fields: AbiFields) -> Self {
         Self::Aggregate {
             size: layout.size,
             align: layout.align,
             unadjusted_align: layout.unadjusted_abi_align,
-            trivial_abi: layout.has_trivial_abi(),
             fields,
         }
     }
@@ -323,7 +328,7 @@ impl AbiShape {
                 }
                 Ok(unit)
             }
-            Self::Complex { .. } | Self::Opaque { .. } => Err(Heterogeneous),
+            Self::Complex { .. } => Err(Heterogeneous),
         }
     }
 
@@ -339,20 +344,12 @@ impl AbiShape {
                 .shape
                 .scalar_primitive(),
             Self::Aggregate { size, fields: AbiFields::Union { members }, .. } => {
-                let mut members = members
-                    .iter()
-                    .filter(|member| member.fixed_size() != Some(Size::ZERO))
-                    .map(|member| {
-                        let primitive =
-                            member.scalar_primitive().map(|primitive| match primitive {
-                                // A union can use the whole byte of a boolean member.
-                                AbiPrimitive::Bool => {
-                                    AbiPrimitive::Int(false, primitive.size(), primitive.align())
-                                }
-                                _ => primitive,
-                            });
-                        (member.fixed_size(), primitive)
-                    });
+                let mut members = members.iter().filter_map(|member| {
+                    let member_size = member.fixed_size();
+                    (member_size != Some(Size::ZERO)).then(|| {
+                        (member_size, member.scalar_primitive().map(AbiPrimitive::for_union))
+                    })
+                });
                 let (first_size, primitive) = members.next()?;
                 let primitive = primitive?;
                 (first_size == Some(*size)
@@ -378,7 +375,6 @@ impl AbiShape {
         match *self {
             Self::Complex(primitive) | Self::Scalar(primitive) => Some(primitive.size()),
             Self::Vector { size, .. } | Self::Aggregate { size, .. } => Some(size),
-            Self::Opaque { size, .. } => size,
             // ScalableVectors are not handled by this code as min_size is
             // not the size
             Self::ScalableVector { .. } => None,
@@ -391,14 +387,8 @@ impl AbiShape {
             Self::Complex(primitive) | Self::Scalar(primitive) => primitive.align(),
             Self::Aggregate { align, .. }
             | Self::Vector { align, .. }
-            | Self::Opaque { align, .. }
             | Self::ScalableVector { align, .. } => align,
         }
-    }
-
-    /// Whether this shape is a zero-sized type with trivial ABI.
-    pub fn has_trivial_abi(&self) -> bool {
-        matches!(self, Self::Aggregate { trivial_abi: true, .. })
     }
 
     fn is_1zst(&self) -> bool {
@@ -418,30 +408,42 @@ impl AbiFields {
     }
 
     fn new<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(cx: &C, layout: TyAndLayout<'a, Ty>) -> Self {
-        match layout.fields {
-            // Scalars and empty layouts are handled by `AbiShape::new`.
+        match &layout.fields {
+            // Scalars are handled by `AbiShape::new`.
             FieldsShape::Primitive => unreachable!(),
             FieldsShape::Union(count) => Self::Union {
-                members: (0..count.get()).map(|i| AbiShape::new(cx, layout.field(cx, i))).collect(),
+                members: (0..count.get())
+                    .map(|i| layout.field(cx, i))
+                    .filter(|field| !field.has_trivial_abi())
+                    .map(|field| AbiShape::new(cx, field))
+                    .collect(),
             },
             FieldsShape::Array { count, .. } => Self::Array {
+                // Arrays of trivial elements have trivial ABI themselves.
                 element: Box::new(AbiShape::new(cx, layout.field(cx, 0))),
-                len: count,
+                len: *count,
             },
-            FieldsShape::Arbitrary { .. } => {
-                let fields = (0..layout.fields.count())
-                    .map(|i| AbiField {
-                        offset: layout.fields.offset(i),
-                        shape: AbiShape::new(cx, layout.field(cx, i)),
+            FieldsShape::Arbitrary { in_memory_order, .. } => {
+                let mut fields = Vec::new();
+                let field_indices: Vec<_> = (0..layout.fields.count())
+                    .map(|i| {
+                        let field = layout.field(cx, i);
+                        if field.has_trivial_abi() {
+                            return None;
+                        }
+                        let index = fields.len();
+                        fields.push(AbiField {
+                            offset: layout.fields.offset(i),
+                            shape: AbiShape::new(cx, field),
+                        });
+                        Some(index)
                     })
                     .collect();
-                let memory_order = layout
-                    .fields
-                    .index_by_increasing_offset()
-                    .enumerate()
-                    .any(|(i, index)| i != index)
-                    .then(|| layout.fields.index_by_increasing_offset().collect());
-                Self::Struct { fields, memory_order }
+                let memory_order =
+                    in_memory_order.iter().filter_map(|i| field_indices[i.as_usize()]);
+                let memory_order =
+                    (!memory_order.clone().eq(0..fields.len())).then(|| memory_order.collect());
+                Self::Struct { fields: fields.into_boxed_slice(), memory_order }
             }
         }
     }

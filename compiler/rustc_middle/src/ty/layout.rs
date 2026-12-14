@@ -913,9 +913,6 @@ where
                     align,
                 });
             }
-            _ if !this.ty.is_sized(tcx, cx.typing_env()) => {
-                return Some(AbiShape::Opaque { size: None, align });
-            }
             _ => return None,
         };
         Some(AbiShape::Scalar(primitive))
