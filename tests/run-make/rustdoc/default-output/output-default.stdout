@@ -186,13 +186,6 @@ Options:
         --read-doc-meta-dir path/to/doc.meta
                         Includes trait implementations and other crate info
                         from provided path
-        --parts-out-dir path/to/doc.meta
-                        Deprecated synonym of write-doc-meta-dir
-        --include-parts-dir path/to/doc.meta
-                        Deprecated synonym of read-doc-meta-dir
-        --merge none, shared, finalize
-                        Deprecated option to specify read/write-doc-meta-dir
-                        mode
         --html-no-source 
                         Disable HTML source code pages generation
         --doctest-build-arg ARG
