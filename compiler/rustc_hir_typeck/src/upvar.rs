@@ -886,10 +886,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             return;
         }
 
-        let mut typeck_results = self.typeck_results.borrow_mut();
-
-        let mut root_var_min_capture_list =
-            typeck_results.closure_min_captures.remove(&closure_def_id).unwrap_or_default();
+        let mut root_var_min_capture_list = self
+            .typeck_results
+            .borrow_mut()
+            .closure_min_captures
+            .remove(&closure_def_id)
+            .unwrap_or_default();
 
         for (mut place, capture_info) in capture_information.into_iter() {
             let var_hir_id = match place.base {
@@ -899,7 +901,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             let var_ident = self.tcx.hir_ident(var_hir_id);
 
             let Some(min_cap_list) = root_var_min_capture_list.get_mut(&var_hir_id) else {
-                let mutability = self.determine_capture_mutability(&typeck_results, &place);
+                let mutability =
+                    self.determine_capture_mutability(&self.typeck_results.borrow(), &place);
                 let min_cap_list =
                     vec![ty::CapturedPlace { var_ident, place, info: capture_info, mutability }];
                 root_var_min_capture_list.insert(var_hir_id, min_cap_list);
@@ -993,7 +996,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
             // Only need to insert when we don't have an ancestor in the existing min capture list
             if !ancestor_found {
-                let mutability = self.determine_capture_mutability(&typeck_results, &place);
+                let mutability =
+                    self.determine_capture_mutability(&self.typeck_results.borrow(), &place);
                 let captured_place =
                     ty::CapturedPlace { var_ident, place, info: updated_capture_info, mutability };
                 min_cap_list.push(captured_place);
@@ -1065,7 +1069,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             "For closure={:?}, min_captures after sorting={:#?}",
             closure_def_id, root_var_min_capture_list
         );
-        typeck_results.closure_min_captures.insert(closure_def_id, root_var_min_capture_list);
+        self.typeck_results
+            .borrow_mut()
+            .closure_min_captures
+            .insert(closure_def_id, root_var_min_capture_list);
     }
 
     /// Perform the migration analysis for RFC 2229, and emit lint

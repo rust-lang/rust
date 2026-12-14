@@ -1,0 +1,68 @@
+error[E0277]: the trait bound `u8: Trait` is not satisfied
+  --> $DIR/deep-resolve-err-diag-inside-closure-no-ice.rs:15:37
+   |
+LL |     let force_fn_once = dyn_hoops::<u8>(0);
+   |                                     ^^ the trait `Trait` is not implemented for `u8`
+   |
+help: this trait has no implementations, consider adding one
+  --> $DIR/deep-resolve-err-diag-inside-closure-no-ice.rs:5:1
+   |
+LL | trait Trait {
+   | ^^^^^^^^^^^
+note: required by a bound in `dyn_hoops`
+  --> $DIR/deep-resolve-err-diag-inside-closure-no-ice.rs:9:17
+   |
+LL | fn dyn_hoops<T: Trait>(_: T) -> *const dyn FnOnce(T::Gat<'_>) {
+   |                 ^^^^^ required by this bound in `dyn_hoops`
+
+error[E0277]: the trait bound `u8: Trait` is not satisfied
+  --> $DIR/deep-resolve-err-diag-inside-closure-no-ice.rs:24:26
+   |
+LL |                     drop(force_fn_once);
+   |                          ^^^^^^^^^^^^^ the trait `Trait` is not implemented for `u8`
+   |
+help: this trait has no implementations, consider adding one
+  --> $DIR/deep-resolve-err-diag-inside-closure-no-ice.rs:5:1
+   |
+LL | trait Trait {
+   | ^^^^^^^^^^^
+
+error[E0277]: the trait bound `u8: Trait` is not satisfied
+  --> $DIR/deep-resolve-err-diag-inside-closure-no-ice.rs:24:21
+   |
+LL |                     drop(force_fn_once);
+   |                     ^^^^ the trait `Trait` is not implemented for `u8`
+   |
+help: this trait has no implementations, consider adding one
+  --> $DIR/deep-resolve-err-diag-inside-closure-no-ice.rs:5:1
+   |
+LL | trait Trait {
+   | ^^^^^^^^^^^
+
+error[E0277]: the trait bound `u8: Trait` is not satisfied
+  --> $DIR/deep-resolve-err-diag-inside-closure-no-ice.rs:15:9
+   |
+LL |     let force_fn_once = dyn_hoops::<u8>(0);
+   |         ^^^^^^^^^^^^^ the trait `Trait` is not implemented for `u8`
+   |
+help: this trait has no implementations, consider adding one
+  --> $DIR/deep-resolve-err-diag-inside-closure-no-ice.rs:5:1
+   |
+LL | trait Trait {
+   | ^^^^^^^^^^^
+
+error[E0277]: the trait bound `u8: Trait` is not satisfied
+  --> $DIR/deep-resolve-err-diag-inside-closure-no-ice.rs:15:5
+   |
+LL |     let force_fn_once = dyn_hoops::<u8>(0);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Trait` is not implemented for `u8`
+   |
+help: this trait has no implementations, consider adding one
+  --> $DIR/deep-resolve-err-diag-inside-closure-no-ice.rs:5:1
+   |
+LL | trait Trait {
+   | ^^^^^^^^^^^
+
+error: aborting due to 5 previous errors
+
+For more information about this error, try `rustc --explain E0277`.
