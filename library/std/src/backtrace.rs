@@ -103,6 +103,30 @@ use crate::{env, fmt};
 /// previous point in time. In some instances the `Backtrace` type may
 /// internally be empty due to configuration. For more information see
 /// [`Backtrace::capture`].
+///
+/// # Examples
+///
+/// Storing a backtrace in an error:
+///
+/// ```
+/// use std::backtrace::Backtrace;
+///
+/// struct ParseError {
+///     line: usize,
+///     backtrace: Backtrace,
+/// }
+///
+/// impl ParseError {
+///     fn new(line: usize) -> Self {
+///         let backtrace = Backtrace::capture();
+///         Self { line, backtrace }
+///     }
+/// }
+///
+/// let error = ParseError::new(7);
+/// eprintln!("error on line {}", error.line);
+/// eprintln!("{}", error.backtrace);
+/// ```
 #[stable(feature = "backtrace", since = "1.65.0")]
 #[must_use]
 pub struct Backtrace {
