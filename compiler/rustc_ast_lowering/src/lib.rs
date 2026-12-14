@@ -2009,6 +2009,16 @@ impl<'hir> LoweringContext<'_, 'hir> {
             decl.inputs.len()
         };
 
+        if splatted.is_some()
+            && let Some(const_param) = decl.inputs.iter().find(|param| param.is_const_param())
+        {
+            self.dcx().span_delayed_bug(
+                const_param.span,
+                "`#[rustc_splat]` with a const param should have been rejected",
+            );
+            splatted = None;
+        }
+
         let inputs = decl.inputs.iter().enumerate().take(input_count);
         // Function argument const params are moved from `inputs` into the function's
         // generics. Their position is taken from the original `decl.inputs` (before
@@ -2820,13 +2830,12 @@ impl<'hir> LoweringContext<'_, 'hir> {
         res: Option<Res<NodeId>>,
         context: DirectConstArgContext,
     ) -> Result<(), UnrepresentableConstArgError> {
-        if context.contains(DirectConstArgContext::PATH_ANY) {
-            Ok(())
-        } else if context.contains(DirectConstArgContext::PATH_CONST_CTOR)
-            && matches!(res, Some(Res::Def(DefKind::Ctor(_, CtorKind::Const), _)))
-        {
+        let is_const_ctor = matches!(res, Some(Res::Def(DefKind::Ctor(_, CtorKind::Const), _)));
+        if context.contains(DirectConstArgContext::PATH_CONST_CTOR) && is_const_ctor {
             // FIXME(gca_adts): This check is incomplete. Type-relative paths and other complicating
             // factors make things very difficult - e.g. `<Option<T>>::None`
+            Ok(())
+        } else if context.contains(DirectConstArgContext::PATH_ANY) && !is_const_ctor {
             Ok(())
         } else if context.contains(DirectConstArgContext::PATH_PLAIN_PARAM)
             && qself.is_none()

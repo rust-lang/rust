@@ -1607,7 +1607,7 @@ rustc_queries! {
     }
 
     query vtable_entries(key: ty::TraitRef<'tcx>)
-                        -> &'tcx [ty::VtblEntry<'tcx>] {
+                        -> Result<&'tcx [ty::VtblEntry<'tcx>], ErrorGuaranteed> {
         desc { "finding all vtable entries for trait `{}`", tcx.def_path_str(key.def_id) }
     }
 

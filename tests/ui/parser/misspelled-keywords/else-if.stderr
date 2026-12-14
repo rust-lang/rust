@@ -1,0 +1,46 @@
+error: misspelled `else if`
+  --> $DIR/else-if.rs:9:7
+   |
+LL |     } elseif n == 1 {
+   |       ^^^^^^
+   |
+help: write `else if` to add another condition
+   |
+LL |     } else if n == 1 {
+   |           +
+
+error: misspelled `else if`
+  --> $DIR/else-if.rs:16:7
+   |
+LL |     } elsif n == 1 {
+   |       ^^^^^
+   |
+help: write `else if` to add another condition
+   |
+LL |     } else if n == 1 {
+   |          +
+
+error: misspelled `else if`
+  --> $DIR/else-if.rs:23:7
+   |
+LL |     } elif n == 1 {
+   |       ^^^^
+   |
+help: write `else if` to add another condition
+   |
+LL |     } else if n == 1 {
+   |         ++
+
+error: misspelled `else if`
+  --> $DIR/else-if.rs:29:24
+   |
+LL |     let x = if a { 1 } elseif b { 2 } else { 3 };
+   |                        ^^^^^^
+   |
+help: write `else if` to add another condition
+   |
+LL |     let x = if a { 1 } else if b { 2 } else { 3 };
+   |                            +
+
+error: aborting due to 4 previous errors
+
