@@ -31,7 +31,7 @@ use crate::solve::{
     has_no_inference_or_external_constraints, inspect,
 };
 
-pub mod canonicalizer;
+pub(crate) mod canonicalizer;
 
 trait ResponseT<I: Interner> {
     fn var_values(&self) -> I::GenericArgs;
