@@ -1187,11 +1187,11 @@ fn next_va_arg_place_value<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
             bx,
             addr,
             layout,
-            if layout.is_aggregate() || layout.is_zst() || layout.is_1zst() {
-                PassMode::Indirect
-            } else {
-                PassMode::Direct
-            },
+            // NOTE: if we ever support ZST c-variadic arguments, this condition needs
+            // to be adjusted.
+            //
+            // See also https://github.com/rust-lang/rust/pull/167206#discussion_r4920009246.
+            if layout.is_aggregate() { PassMode::Indirect } else { PassMode::Direct },
             SlotSize::Bytes4,
             AllowHigherAlign::Yes,
             ForceRightAdjust::No,
