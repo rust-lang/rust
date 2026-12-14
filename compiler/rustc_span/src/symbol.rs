@@ -924,6 +924,9 @@ symbols! {
         eii_shared_macro,
         element_ty,
         elf,
+        elif,
+        elseif,
+        elsif,
         // Notes about `sym::empty`:
         // - It should only be used when it genuinely means "empty symbol". Use
         //   `Option<Symbol>` when "no symbol" is a possibility.
