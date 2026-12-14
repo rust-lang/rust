@@ -1,5 +1,4 @@
 use std::borrow::Borrow;
-use std::cell::RefCell;
 use std::collections::hash_map::Entry;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -38,8 +37,8 @@ use rustc_session::config::{OptLevel, TargetModifier};
 use rustc_session::output::OutputType;
 use rustc_span::def_id::CRATE_MOD_ID;
 use rustc_span::hygiene::{
-    HygieneEncodeContext, HygieneRemapper, HygieneRemappingResults, LocalExpnIdRemapper,
-    SyntaxContextRemapper,
+    HygieneEncodeContext, HygieneEncoder, HygieneRemapper, HygieneRemappingResults,
+    LocalExpnIdRemapper, SyntaxContextRemapper,
 };
 use rustc_span::{
     ByteSymbol, ExternalSource, FileName, LocalExpnId, SourceFile, SpanData, SpanEncoder,
@@ -54,12 +53,31 @@ use crate::eii::EiiMapEncodedKeyValue;
 use crate::rmeta::remapped_def_id::RemappedRawDefId;
 use crate::rmeta::*;
 
+impl<'tcx> HygieneEncoder for EncodeContext<'tcx> {
+    #[inline]
+    fn hygiene_ctxt(&self) -> &HygieneEncodeContext {
+        &self.hygiene_ctxt
+    }
+
+    #[inline]
+    fn hygiene_ctxt_mut(&mut self) -> &mut HygieneEncodeContext {
+        &mut self.hygiene_ctxt
+    }
+}
+
 pub(super) struct EncodeContext<'tcx> {
     opaque: FileEncoder,
     metadata_hasher: Arc<Mutex<XxHash3_128>>,
     tcx: TyCtxt<'tcx>,
     feat: &'tcx rustc_feature::Features,
     pub(super) tables: TableBuilders,
+    syntax_contexts: TableBuilder<
+        RemappedSyntaxContext,
+        DecodedSyntaxContext,
+        Option<LazyValue<SyntaxContextKey>>,
+    >,
+    expn_data_table: TableBuilder<RemappedLocalExpnIndex, ExpnIndex, Option<LazyValue<ExpnData>>>,
+    expn_hash_table: TableBuilder<RemappedLocalExpnIndex, ExpnIndex, Option<LazyValue<ExpnHash>>>,
 
     lazy_state: LazyState,
     span_shorthands: FxHashMap<Span, usize>,
@@ -80,7 +98,7 @@ pub(super) struct EncodeContext<'tcx> {
     // order of `SourceFiles`, and encoded inside `Span`s.
     required_source_files: Option<FxIndexSet<usize>>,
     is_proc_macro: bool,
-    hygiene_ctxt: Rc<RefCell<HygieneEncodeContext>>,
+    hygiene_ctxt: HygieneEncodeContext,
     // Used for both `Symbol`s and `ByteSymbol`s.
     symbol_index_table: FxHashMap<u32, usize>,
     pub(super) local_defs_remapping: LocalDefsRemapping,
@@ -185,7 +203,7 @@ impl<'tcx> SpanEncoder for EncodeContext<'tcx> {
     }
 
     fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
-        self.hygiene_ctxt.borrow_mut().enqueue_syntax_context_for_encoding(syntax_context);
+        self.hygiene_ctxt.enqueue_syntax_context_for_encoding(syntax_context);
         self.emit_u32(self.syntax_context_remapping.map_id(syntax_context).as_u32());
     }
 
@@ -195,7 +213,7 @@ impl<'tcx> SpanEncoder for EncodeContext<'tcx> {
             // data from the corresponding crate's metadata.
             // FIXME(#43047) FIXME(#74731) We may eventually want to avoid relying on external
             // metadata from proc-macro crates.
-            self.hygiene_ctxt.borrow_mut().schedule_expn_data_for_encoding(expn_id);
+            self.hygiene_ctxt.schedule_expn_data_for_encoding(expn_id);
         }
         expn_id.krate.encode(self);
 
@@ -2100,31 +2118,29 @@ impl<'tcx> EncodeContext<'tcx> {
     }
 
     fn encode_hygiene(&mut self) -> (SyntaxContextTable, ExpnDataTable, ExpnHashTable) {
-        let mut syntax_contexts: TableBuilder<_, _, _> = Default::default();
-        let mut expn_data_table: TableBuilder<_, _, _> = Default::default();
-        let mut expn_hash_table: TableBuilder<_, _, _> = Default::default();
-
         HygieneEncodeContext::encode(
-            &Rc::clone(&self.hygiene_ctxt),
-            &mut (&mut *self, &mut syntax_contexts, &mut expn_data_table, &mut expn_hash_table),
-            |(this, syntax_contexts, _, _), ctxt, ctxt_data| {
+            self,
+            |this, ctxt, ctxt_data| {
                 let ctxt = this.syntax_context_remapping.map_id(ctxt);
-                syntax_contexts.set_some(ctxt, this.lazy(ctxt_data));
+                let data = this.lazy(ctxt_data);
+                this.syntax_contexts.set_some(ctxt, data);
             },
-            |(this, _, expn_data_table, expn_hash_table), expn_id, expn_data, hash| {
+            |this, expn_id, expn_data, hash| {
                 if let Some(expn_id) = expn_id.as_local() {
                     let expn_index = this.local_expn_id_remapping.map_id(expn_id);
 
-                    expn_data_table.set_some(expn_index, this.lazy(expn_data.expect("local expn")));
-                    expn_hash_table.set_some(expn_index, this.lazy(hash));
+                    let data = this.lazy(expn_data.expect("local expn"));
+                    this.expn_data_table.set_some(expn_index, data);
+                    let hash = this.lazy(hash);
+                    this.expn_hash_table.set_some(expn_index, hash);
                 }
             },
         );
 
         (
-            syntax_contexts.encode(&mut self.opaque),
-            expn_data_table.encode(&mut self.opaque),
-            expn_hash_table.encode(&mut self.opaque),
+            std::mem::take(&mut self.syntax_contexts).encode(&mut self.opaque),
+            std::mem::take(&mut self.expn_data_table).encode(&mut self.opaque),
+            std::mem::take(&mut self.expn_hash_table).encode(&mut self.opaque),
         )
     }
 
@@ -2795,6 +2811,9 @@ fn with_encode_metadata_header(
         tcx,
         feat: tcx.features(),
         tables: Default::default(),
+        syntax_contexts: Default::default(),
+        expn_data_table: Default::default(),
+        expn_hash_table: Default::default(),
         lazy_state: LazyState::NoNode,
         span_shorthands: Default::default(),
         type_shorthands: Default::default(),
