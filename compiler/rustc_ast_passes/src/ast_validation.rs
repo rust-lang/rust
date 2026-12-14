@@ -82,7 +82,7 @@ impl SplatSemantic {
 
 enum TraitOrImpl {
     Trait { vis: Span, constness: Const },
-    TraitImpl { constness: Const, polarity: ImplPolarity, trait_ref_span: Span },
+    TraitImpl { constness: Const, polarity: ImplPolarity, span: Span },
     Impl { constness: Const },
 }
 
@@ -329,11 +329,11 @@ impl<'a> AstValidator<'a> {
             && let TraitOrImpl::TraitImpl {
                 constness: Const::No,
                 polarity: ImplPolarity::Positive,
-                trait_ref_span,
+                span: impl_span,
                 ..
             } = parent
         {
-            Some(trait_ref_span.shrink_to_lo())
+            Some(impl_span.shrink_to_lo())
         } else {
             None
         };
@@ -1452,7 +1452,7 @@ impl Visitor<'_> for AstValidator<'_> {
                     Some(TraitOrImpl::TraitImpl {
                         constness: *constness,
                         polarity: *polarity,
-                        trait_ref_span: t.path.span,
+                        span: item.span,
                     }),
                     |this| {
                         walk_list!(
