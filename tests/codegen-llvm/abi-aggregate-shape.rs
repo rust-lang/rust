@@ -46,6 +46,69 @@ pub enum Tagged {
 #[unsafe(no_mangle)]
 pub extern "C" fn tagged(_: Tagged) {}
 
+#[repr(C, u64)]
+pub enum TaggedFloats {
+    Float(f64),
+    OtherFloat(f64),
+}
+
+// The integer tag keeps this from being a homogeneous floating-point aggregate.
+// CHECK-LABEL: define{{.*}} [2 x i64] @tagged_floats([2 x i64] %
+#[unsafe(no_mangle)]
+pub extern "C" fn tagged_floats(value: TaggedFloats) -> TaggedFloats {
+    value
+}
+
+#[repr(C, u8)]
+pub enum CTagged {
+    Small([u8; 3]),
+    Wide(u16),
+}
+
+#[repr(u8)]
+pub enum PrimitiveTagged {
+    Small([u8; 3]),
+    Wide(u16),
+}
+
+// The C representation pads the tag to the alignment of the payload union.
+// CHECK-LABEL: define{{.*}} i64 @c_tagged(i64 %
+// CHECK: call void @llvm.memcpy{{.*}}i64 6, i1 false)
+#[unsafe(no_mangle)]
+pub extern "C" fn c_tagged(value: CTagged) -> CTagged {
+    value
+}
+
+// CHECK-LABEL: define{{.*}} i64 @primitive_tagged(i64 %
+// CHECK: call void @llvm.memcpy{{.*}}i64 4, i1 false)
+#[unsafe(no_mangle)]
+pub extern "C" fn primitive_tagged(value: PrimitiveTagged) -> PrimitiveTagged {
+    value
+}
+
+#[repr(u8)]
+pub enum Fieldless {
+    First,
+    Second,
+}
+
+// CHECK-LABEL: define{{.*}} i8 @fieldless(i8{{[^%]*}}%
+#[unsafe(no_mangle)]
+pub extern "C" fn fieldless(value: Fieldless) -> Fieldless {
+    value
+}
+
+pub enum Niche {
+    Empty,
+    Data(&'static u8, f32),
+}
+
+// CHECK-LABEL: define{{.*}} [2 x i64] @niche([2 x i64] %
+#[unsafe(no_mangle)]
+pub extern "C" fn niche(value: Niche) -> Niche {
+    value
+}
+
 #[repr(transparent)]
 pub struct TransparentFloat(f64);
 
@@ -256,3 +319,12 @@ pub struct NeverType {
 // CHECK-LABEL: define{{.*}} @with_never(i64 %
 #[unsafe(no_mangle)]
 pub extern "C" fn with_never(_: NeverType) {}
+
+pub enum Empty {}
+
+#[repr(C)]
+pub struct WithEmptyEnum(u64, Empty);
+
+// CHECK-LABEL: define{{.*}} @with_empty_enum(i64 %
+#[unsafe(no_mangle)]
+pub extern "C" fn with_empty_enum(_: WithEmptyEnum) {}

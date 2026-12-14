@@ -843,11 +843,6 @@ impl<'tcx, C> TyAbiInterface<'tcx, C> for Ty<'tcx>
 where
     C: HasTyCtxt<'tcx> + HasTypingEnv<'tcx>,
 {
-    /// For the type '!'
-    fn abi_never_ty_shape(this: TyAndLayout<'tcx>) -> Option<AbiShape> {
-        if matches!(this.ty.kind(), ty::Never) { Some(AbiShape::create_zst(this)) } else { None }
-    }
-
     fn abi_non_aggregate_shape(this: TyAndLayout<'tcx>, cx: &C) -> Option<AbiShape> {
         let tcx = cx.tcx();
         let dl = tcx.data_layout();
@@ -1362,6 +1357,10 @@ where
 
     fn is_enum(this: TyAndLayout<'tcx>) -> bool {
         matches!(this.ty.kind(), ty::Adt(def, _) if def.is_enum())
+    }
+
+    fn is_repr_c_enum(this: TyAndLayout<'tcx>) -> bool {
+        matches!(this.ty.kind(), ty::Adt(def, _) if def.is_enum() && def.repr().c())
     }
 
     fn is_never(this: TyAndLayout<'tcx>) -> bool {

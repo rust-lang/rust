@@ -3,7 +3,7 @@ use rustc_span::bug;
 use super::{Heterogeneous, HomogeneousAggregate, Reg, RegKind};
 use crate::{
     AddressSpace, Align, BackendLaneCount, FieldsShape, Float, Integer, NumScalableVectors,
-    Primitive, Signedness, Size, TyAbiInterface, TyAndLayout, Variants,
+    Primitive, Signedness, Size, TagEncoding, TyAbiInterface, TyAndLayout, Variants,
 };
 
 /// The layout information used to classify function arguments and return values
@@ -32,7 +32,6 @@ pub enum AbiShape {
         align: Align,
         unadjusted_align: Align,
         fields: AbiFields,
-        variants: Box<[AbiVariant]>,
     },
     Opaque {
         size: Option<Size>,
@@ -64,16 +63,6 @@ pub enum AbiFields {
 pub struct AbiField {
     pub offset: Size,
     pub shape: AbiShape,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AbiVariant {
-    pub size: Size,
-    pub align: Align,
-    pub uninhabited: bool,
-    /// The offsets are relative to the enclosing enum, including its prefix.
-    pub fields: AbiFields,
-    pub leaf: Option<AbiLeaf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,29 +132,21 @@ impl AbiPrimitive {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AbiLeaf {
-    Scalar(AbiPrimitive),
-    Vector(AbiPrimitive),
-    ScalableVector,
-}
-
 impl AbiShape {
     pub fn new<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
         cx: &C,
         layout: TyAndLayout<'a, Ty>,
     ) -> Self {
         if let Some(shape) = layout.non_aggregate_shape(cx) {
-            return shape;
-        } else if let Some(never_shape) = layout.never_ty_shape() {
-            // We cannot access `TyKind` and it is the enum that denotes `Never`
-            never_shape
+            shape
+        } else if matches!(layout.variants, Variants::Empty) {
+            Self::create_zst(layout)
         } else {
-            Self::create_aggreate(cx, layout)
+            Self::create_aggregate(cx, layout)
         }
     }
 
-    fn create_aggreate<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
+    fn create_aggregate<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
         cx: &C,
         layout: TyAndLayout<'a, Ty>,
     ) -> Self {
@@ -183,50 +164,123 @@ impl AbiShape {
             return Self::new(cx, field);
         }
 
-        let variants = match &layout.variants {
-            Variants::Multiple { variants, .. } => variants
-                .indices()
-                .map(|index| {
-                    let variant = layout.for_variant(cx, index);
-                    let leaf = match variant.non_aggregate_shape(cx) {
-                        Some(Self::Scalar(primitive)) => Some(AbiLeaf::Scalar(primitive)),
-                        Some(Self::Vector { element, .. }) => Some(AbiLeaf::Vector(element)),
-                        Some(Self::ScalableVector { .. }) => Some(AbiLeaf::ScalableVector),
-                        _ => None,
-                    };
-                    AbiVariant {
-                        size: variant.size,
-                        align: variant.align,
-                        uninhabited: variant.is_uninhabited(),
-                        fields: AbiFields::new(cx, variant, None),
-                        leaf,
-                    }
-                })
-                .collect(),
-            Variants::Single { .. } | Variants::Empty => Box::default(),
-        };
+        if matches!(layout.variants, Variants::Multiple { .. }) {
+            return Self::lower_variants(cx, layout);
+        }
+        let fields =
+            AbiFields::new(cx, layout, transparent_field.map(|(index, _)| index.as_usize()));
 
+        Self::Aggregate { size, align, unadjusted_align: layout.unadjusted_abi_align, fields }
+    }
+
+    fn lower_variants<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
+        cx: &C,
+        layout: TyAndLayout<'a, Ty>,
+    ) -> Self {
+        let Variants::Multiple { tag_encoding, tag_field, variants, .. } = &layout.variants else {
+            unreachable!();
+        };
+        let tag_index = tag_field.as_usize();
+        let tag_layout = layout.field(cx, tag_index);
+        let tag =
+            AbiField { offset: layout.fields.offset(tag_index), shape: Self::new(cx, tag_layout) };
+        let tag_size = tag_layout.size;
+        if tag.offset == Size::ZERO && tag_size == layout.size && tag_layout.align == layout.align {
+            return tag.shape;
+        }
+
+        let is_enum = layout.is_enum();
+        let payload: Option<(Size, Size, Align)> = Ty::is_repr_c_enum(layout).then(|| {
+            // Uninhabited variants also contribute to the payload union's layout.
+            let mut align = Align::ONE;
+            let mut end = Size::ZERO;
+            for index in variants.indices() {
+                let variant = layout.for_variant(cx, index);
+                for i in 0..variant.fields.count() {
+                    let field = variant.field(cx, i);
+                    align = align.max(field.align);
+                    end = end.max(variant.fields.offset(i) + field.size);
+                }
+            }
+            let offset = tag_size.align_to(align.max(tag_layout.align));
+            let size = (end.max(offset) - offset).align_to(align);
+            (offset, size, align)
+        });
+        let mut members = Vec::new();
+        if !is_enum {
+            // Coroutines also have variant layouts. Their shared fields can overlap fields
+            // in the state layouts, so include the shared prefix as another union member.
+            members.push(Self::Aggregate {
+                size: layout.size,
+                align: layout.align,
+                unadjusted_align: layout.unadjusted_abi_align,
+                fields: AbiFields::new(cx, layout, None),
+            });
+        }
+        for (index, variant) in variants.iter_enumerated() {
+            if variant.is_uninhabited() {
+                continue;
+            }
+            let variant = layout.for_variant(cx, index);
+            let mut fields = Vec::new();
+            let mut size = Size::ZERO;
+            let mut align = Align::ONE;
+            if payload.is_none()
+                && is_enum
+                && !matches!(tag_encoding, TagEncoding::Niche { untagged_variant, .. } if *untagged_variant == index)
+            {
+                // With a primitive representation, each member starts with the tag.
+                // In a niche encoding, the untagged variant stores the niche in its own fields.
+                fields.push(tag.clone());
+                size = tag.offset + tag_size;
+                align = tag_layout.align;
+            }
+
+            // A C enum stores the tag and payload union as separate struct fields.
+            let base = payload.map_or(Size::ZERO, |(offset, ..)| offset);
+            for i in 0..variant.fields.count() {
+                let field = variant.field(cx, i);
+                let offset = variant.fields.offset(i) - base;
+                size = size.max(offset + field.size);
+                align = align.max(field.align);
+                fields.push(AbiField { offset, shape: Self::new(cx, field) });
+            }
+            members.push(Self::Aggregate {
+                size: size.align_to(align),
+                align,
+                unadjusted_align: align,
+                fields: AbiFields::structure(fields.into_boxed_slice()),
+            });
+        }
+
+        let union =
+            AbiFields::Union { members: members.into_boxed_slice(), transparent_member: None };
+        let fields = if let Some((offset, size, align)) = payload {
+            AbiFields::structure(Box::new([
+                tag,
+                AbiField {
+                    offset,
+                    shape: Self::Aggregate { size, align, unadjusted_align: align, fields: union },
+                },
+            ]))
+        } else {
+            union
+        };
         Self::Aggregate {
-            size,
-            align,
+            size: layout.size,
+            align: layout.align,
             unadjusted_align: layout.unadjusted_abi_align,
-            fields: AbiFields::new(
-                cx,
-                layout,
-                transparent_field.map(|(index, _)| index.as_usize()),
-            ),
-            variants,
+            fields,
         }
     }
 
-    pub fn create_zst<'a, Ty>(layout: TyAndLayout<'a, Ty>) -> Self {
+    fn create_zst<'a, Ty>(layout: TyAndLayout<'a, Ty>) -> Self {
         debug_assert!(layout.size == Size::ZERO);
         Self::Aggregate {
             size: layout.size,
             align: layout.align,
             unadjusted_align: layout.unadjusted_abi_align,
             fields: AbiFields::Struct { fields: Box::default(), memory_order: None },
-            variants: Box::default(),
         }
     }
 
@@ -240,22 +294,15 @@ impl AbiShape {
             })),
             Self::Vector { element, size, .. } => Ok(Homogeneous(Reg {
                 // (Jamesbarford) TODO: Change `RegKind.Vector` to use an
-                // `AbiPrimitive`
+                // `AbiPrimitive` ?
                 kind: RegKind::Vector { hint_vector_elem: element.to_primitive() },
                 size,
             })),
             Self::ScalableVector { .. } => {
                 unreachable!("homogeneous aggregates cannot contain scalable vectors");
             }
-            Self::Aggregate { size, ref fields, ref variants, .. } => {
-                let (mut unit, mut extent) = fields.homogeneous(Size::ZERO)?;
-                // Each variant starts after the shared prefix, including the discriminant.
-                let prefix_end = extent;
-                for variant in variants {
-                    let (variant_unit, variant_extent) = variant.fields.homogeneous(prefix_end)?;
-                    unit = unit.merge(variant_unit)?;
-                    extent = extent.max(variant_extent);
-                }
+            Self::Aggregate { size, ref fields, .. } => {
+                let (unit, extent) = fields.homogeneous()?;
                 if extent != size {
                     return Err(Heterogeneous);
                 }
@@ -297,12 +344,7 @@ impl AbiShape {
             Self::Scalar(primitive) | Self::Complex(primitive) => {
                 matches!(primitive, AbiPrimitive::Float(_, _, _))
             }
-            Self::Aggregate { fields, variants, .. } => {
-                fields.contains_float_scalar()
-                    || variants.iter().any(|variant| {
-                        !variant.uninhabited && variant.fields.contains_float_scalar()
-                    })
-            }
+            Self::Aggregate { fields, .. } => fields.contains_float_scalar(),
             _ => false,
         }
     }
@@ -352,7 +394,7 @@ impl AbiFields {
         transparent_member: Option<usize>,
     ) -> Self {
         match layout.fields {
-            // We've handled Scalar primitives and the never type elsewhere
+            // Scalars and empty layouts are handled by `AbiShape::new`.
             FieldsShape::Primitive => unreachable!(),
             FieldsShape::Union(count) => Self::Union {
                 members: (0..count.get()).map(|i| AbiShape::new(cx, layout.field(cx, i))).collect(),
@@ -376,17 +418,26 @@ impl AbiFields {
                     .enumerate()
                     .any(|(i, index)| i != index)
                     .then(|| layout.fields.index_by_increasing_offset().collect());
-
                 Self::Struct { fields, memory_order }
             }
         }
     }
 
-    fn homogeneous(&self, start: Size) -> Result<(HomogeneousAggregate, Size), Heterogeneous> {
+    fn structure(fields: Box<[AbiField]>) -> Self {
+        let offsets_in_order = fields.windows(2).all(|pair| pair[0].offset <= pair[1].offset);
+        let memory_order = (!offsets_in_order).then(|| {
+            let mut indices: Box<[_]> = (0..fields.len()).collect();
+            indices.sort_by_key(|&i| fields[i].offset);
+            indices
+        });
+        Self::Struct { fields, memory_order }
+    }
+
+    fn homogeneous(&self) -> Result<(HomogeneousAggregate, Size), Heterogeneous> {
         use HomogeneousAggregate::NoData;
 
         let mut unit = NoData;
-        let mut extent = start;
+        let mut extent = Size::ZERO;
         match self {
             Self::Struct { fields, .. } => {
                 for field in fields {
@@ -410,7 +461,6 @@ impl AbiFields {
                 }
             }
             Self::Array { element, stride, len } => {
-                assert_eq!(start, Size::ZERO);
                 if *len != 0 {
                     unit = element.homogeneous_aggregate()?;
                 }
