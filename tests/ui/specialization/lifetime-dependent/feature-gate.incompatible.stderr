@@ -1,0 +1,13 @@
+error: `specialization` and `lifetime_dependent_specialization` are incompatible, using them at the same time is not allowed
+  --> $DIR/feature-gate.rs:9:44
+   |
+LL | #![cfg_attr(not(missing_lifetime), feature(lifetime_dependent_specialization))]
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+LL | #![cfg_attr(incompatible, feature(specialization))]
+   |                                   ^^^^^^^^^^^^^^
+   |
+   = help: remove one of these features
+
+error: aborting due to 1 previous error
+

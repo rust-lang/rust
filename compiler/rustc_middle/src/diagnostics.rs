@@ -2,7 +2,7 @@ use std::io;
 use std::path::Path;
 
 use rustc_errors::codes::*;
-use rustc_macros::{Diagnostic, Subdiagnostic};
+use rustc_macros::{Diagnostic, StableHash, Subdiagnostic};
 use rustc_span::{Span, Symbol};
 
 use crate::ty::{Instance, Ty};
@@ -90,6 +90,29 @@ pub(crate) struct StrictCoherenceNeedsNegativeCoherence {
     pub span: Span,
     #[label("due to this attribute")]
     pub attr_span: Span,
+}
+
+// Reported on the child impl only after coherence confirms the specialization.
+#[derive(Copy, Clone, Debug, StableHash, Diagnostic)]
+pub enum LifetimeDependentSpecializationFailure {
+    #[diag(
+        "lifetime-dependent specialization requires the parent and child impls to be in the same crate"
+    )]
+    NonLocalImpl,
+    #[diag("a lifetime-dependent specialization family must have exactly two impls")]
+    WrongImplCount,
+    #[diag(
+        "lifetime-dependent specialization requires positive, non-const impls of an ordinary `Sized` trait"
+    )]
+    UnsupportedTraitOrImpl,
+    #[diag("lifetime-dependent specialization requires the same impl header")]
+    DifferentImplHeaders,
+    #[diag("lifetime-dependent specialization must retain the bounds of the parent impl")]
+    MissingParentBound,
+    #[diag("lifetime-dependent specialization requires one positive trait bound")]
+    ExpectedSinglePositiveTraitBound,
+    #[diag("the added specialization bound must use only parameters determined by the impl header")]
+    UndeterminedBoundParameter,
 }
 
 #[derive(Diagnostic)]

@@ -1,0 +1,11 @@
+error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] T: semver_parent::Keep`
+  --> $DIR/impl-pair-semver.rs:19:32
+   |
+LL | pub fn into_reader<T>(x: T) -> impl Read {
+   |                                ^^^^^^^^^ cannot satisfy `#[rustc_may_spec] T: semver_parent::Keep`
+   |
+   = note: required for `T` to implement `semver_parent::Read`
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0284`.

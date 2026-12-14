@@ -1,6 +1,7 @@
 //@ revisions: pass fail
 //@[pass] check-pass
 //@ compile-flags: -Znext-solver=globally
+
 #![feature(lifetime_dependent_specialization, where_clause_attrs)]
 #![allow(incomplete_features)]
 

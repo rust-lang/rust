@@ -616,7 +616,11 @@ impl<'tcx> Interner for TyCtxt<'tcx> {
         self.defaultness(def_id).has_value()
     }
 
-    fn impl_specializes(self, impl_def_id: Self::DefId, victim_def_id: Self::DefId) -> bool {
+    fn impl_specializes(
+        self,
+        impl_def_id: Self::DefId,
+        victim_def_id: Self::DefId,
+    ) -> ty::SpecializationKind {
         self.specializes((impl_def_id, victim_def_id))
     }
 

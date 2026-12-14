@@ -23,25 +23,35 @@ use crate::hir_ty_lowering::{
 };
 
 /// Returns a list of all type clauses (explicit and implicit) for the definition with
-/// ID `def_id`. This includes all clauses returned by `explicit_clauses_of`, plus
-/// inferred constraints concerning which regions outlive other regions.
+/// ID `def_id`. This includes all clauses by `explicit_clausese_of`, inferred
+/// constraints concerning which regions outlive other regions, `MaySpec` clauses,
+/// and the implicit `Self: Trait` clause for traits.
 #[instrument(level = "debug", skip(tcx))]
 pub(super) fn clauses_of(tcx: TyCtxt<'_>, def_id: DefId) -> ty::GenericClauses<'_> {
     let mut result = tcx.explicit_clauses_of(def_id);
     debug!("clauses_of: explicit_clauses_of({:?}) = {:?}", def_id, result);
 
     let inferred_outlives = tcx.inferred_outlives_of(def_id);
-    if !inferred_outlives.is_empty() {
-        debug!("clauses_of: inferred_outlives_of({:?}) = {:?}", def_id, inferred_outlives,);
+    debug!("clauses_of: inferred_outlives_of({:?}) = {:?}", def_id, inferred_outlives,);
+
+    let inferred_mayspec = match tcx.def_kind(def_id) {
+        DefKind::Impl { of_trait: true } => tcx.impl_may_spec_clauses(def_id),
+        _ => ty::List::empty(),
+    };
+
+    if !inferred_outlives.is_empty() || !inferred_mayspec.is_empty() {
         let inferred_outlives_iter =
             inferred_outlives.iter().map(|(clause, span)| ((*clause).upcast(tcx), *span));
-        if result.clauses.is_empty() {
-            result.clauses = tcx.arena.alloc_from_iter(inferred_outlives_iter);
-        } else {
-            result.clauses = tcx
-                .arena
-                .alloc_from_iter(result.clauses.into_iter().copied().chain(inferred_outlives_iter));
-        }
+        let inferred_mayspec_iter =
+            inferred_mayspec.iter().map(|(clause, span)| ((*clause).upcast(tcx), *span));
+        result.clauses = tcx.arena.alloc_from_iter(
+            result
+                .clauses
+                .into_iter()
+                .copied()
+                .chain(inferred_outlives_iter)
+                .chain(inferred_mayspec_iter),
+        );
     }
 
     if tcx.is_trait(def_id) {

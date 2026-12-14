@@ -1,0 +1,46 @@
+error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] T: Keep`
+  --> $DIR/impl-pair.rs:31:10
+   |
+LL |     read(x)
+   |     ---- ^ cannot satisfy `#[rustc_may_spec] T: Keep`
+   |     |
+   |     required by a bound introduced by this call
+   |
+note: required for `T` to implement `Read`
+  --> $DIR/impl-pair.rs:16:9
+   |
+LL | impl<T> Read for T { default fn read(self) -> Option<&'static u8> { None } }
+   |         ^^^^     ^
+LL | impl<U: Keep> Read for U { fn read(self) -> Option<&'static u8> { Some(self.keep()) } }
+   |         ---- unsatisfied trait bound introduced here
+note: required by a bound in `read`
+  --> $DIR/impl-pair.rs:19:12
+   |
+LL | fn read<T: Read>(x: T) -> Option<&'static u8> { x.read() }
+   |            ^^^^ required by this bound in `read`
+
+error[E0521]: borrowed data escapes outside of function
+  --> $DIR/impl-pair.rs:37:5
+   |
+LL | fn short<'a>(x: &'a u8) -> Option<&'static u8> {
+   |          --  - `x` is only valid in the function body
+   |          |
+   |          lifetime `'a` defined here
+LL |     read(x)
+   |     ^^^^^^^
+   |     |
+   |     `x` escapes the function body here
+   |     argument requires that `'a` must outlive `'static`
+
+error: lifetime may not live long enough
+  --> $DIR/impl-pair.rs:43:5
+   |
+LL | fn pointer<'a>() -> fn(&'a u8) -> Option<&'static u8> {
+   |            -- lifetime `'a` defined here
+LL |     <&'a u8 as Read>::read
+   |     ^^^^^^^^^^^^^^^^^^^^^^ requires that `'a` must outlive `'static`
+
+error: aborting due to 3 previous errors
+
+Some errors have detailed explanations: E0284, E0521.
+For more information about an error, try `rustc --explain E0284`.

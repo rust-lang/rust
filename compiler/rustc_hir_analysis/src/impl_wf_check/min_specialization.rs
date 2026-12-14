@@ -80,38 +80,9 @@ use tracing::{debug, instrument};
 use crate::diagnostics::GenericArgsOnOverriddenImpl;
 use crate::{constrained_generic_params as cgp, diagnostics};
 
-pub(super) fn check_min_specialization(
-    tcx: TyCtxt<'_>,
-    impl_def_id: LocalDefId,
-) -> Result<(), ErrorGuaranteed> {
-    if let Some(node) = parent_specialization_node(tcx, impl_def_id) {
-        check_always_applicable(tcx, impl_def_id, node)?;
-    }
-    Ok(())
-}
-
-fn parent_specialization_node(tcx: TyCtxt<'_>, impl1_def_id: LocalDefId) -> Option<Node> {
-    let trait_ref = tcx.impl_trait_ref(impl1_def_id);
-    let trait_def = tcx.trait_def(trait_ref.skip_binder().def_id);
-
-    let impl2_node = trait_def.ancestors(tcx, impl1_def_id.to_def_id()).ok()?.nth(1)?;
-
-    let always_applicable_trait =
-        matches!(trait_def.specialization_kind, TraitSpecializationKind::AlwaysApplicable);
-    if impl2_node.is_from_trait() && !always_applicable_trait {
-        // Implementing a normal trait isn't a specialization.
-        return None;
-    }
-    if trait_def.is_marker {
-        // Overlapping marker implementations are not really specializations.
-        return None;
-    }
-    Some(impl2_node)
-}
-
 /// Check that `impl1` is a sound specialization
 #[instrument(level = "debug", skip(tcx))]
-fn check_always_applicable(
+pub(super) fn check_always_applicable(
     tcx: TyCtxt<'_>,
     impl1_def_id: LocalDefId,
     impl2_node: Node,
@@ -128,10 +99,11 @@ fn check_always_applicable(
         unconstrained_parent_impl_args(tcx, impl2_def_id, impl2_args)
     };
 
-    check_has_items(tcx, impl1_def_id, impl2_node, span)
+    Ok(())
+        .and(check_has_items(tcx, impl1_def_id, impl2_node, span))
         .and(check_static_lifetimes(tcx, &parent_args, span))
         .and(check_duplicate_params(tcx, impl1_args, parent_args, span))
-        .and(check_predicates(tcx, impl1_def_id, impl1_args, impl2_node, impl2_args, span))
+        .and(check_predicates(tcx, impl1_def_id, impl1_args, impl2_node, impl2_args))
 }
 
 fn check_has_items(
@@ -313,7 +285,6 @@ fn check_predicates<'tcx>(
     impl1_args: GenericArgs<'tcx>,
     impl2_node: Node,
     impl2_args: GenericArgs<'tcx>,
-    span: Span,
 ) -> Result<(), ErrorGuaranteed> {
     let impl1_clauses = tcx.clauses_of(impl1_def_id).instantiate(tcx, impl1_args);
     let impl2_clauses = if impl2_node.is_from_trait() {
@@ -322,23 +293,68 @@ fn check_predicates<'tcx>(
     } else {
         tcx.clauses_of(impl2_node.def_id()).instantiate(tcx, impl2_args)
     };
+    let wf_clauses = impl_wf_clauses(tcx, impl1_def_id, tcx.param_env(impl1_def_id));
     // We want to report all errors
     let mut res = Ok(());
-    for (clause, span) in
-        invalid_min_spec_clauses(tcx, impl1_def_id, impl1_clauses, impl2_clauses, span)
-    {
-        let message = match clause.kind().skip_binder() {
-            ty::ClauseKind::Trait(trait_clause) => {
-                format!("cannot specialize on trait `{}`", tcx.def_path_str(trait_clause.def_id()))
-            }
+    for (clause, span) in invalid_min_spec_clauses(tcx, impl1_clauses, impl2_clauses, wf_clauses) {
+        let error = match clause.kind().skip_binder() {
+            ty::ClauseKind::Trait(trait_clause) => tcx.dcx().span_err(
+                span,
+                format!("cannot specialize on trait `{}`", tcx.def_path_str(trait_clause.def_id())),
+            ),
             ty::ClauseKind::Projection(ty::ProjectionClause { projection_term, term }) => {
-                format!("cannot specialize on associated type `{projection_term} == {term}`")
+                tcx.dcx().span_err(
+                    span,
+                    format!("cannot specialize on associated type `{projection_term} == {term}`"),
+                )
             }
-            _ => format!("cannot specialize on predicate `{clause}`"),
+            ty::ClauseKind::MaySpec(..) => tcx
+                .dcx()
+                .struct_span_err(
+                    tcx.def_span(impl1_def_id),
+                    format!("impl has child lifetime-dependent specialization"),
+                )
+                .with_span_label(span, "specialized here")
+                .emit_err(),
+            _ => tcx.dcx().span_err(span, format!("cannot specialize on predicate `{clause}`")),
         };
-        res = res.and(Err(tcx.dcx().span_err(span, message)));
+        res = res.and(Err(error));
     }
     res
+}
+
+/// For a parent/child pair of impls and their clauses, is the child impl always
+/// applicable? This is used to "downgrade" potentially lifetime-dependent
+/// specialization to always-applicable specialization when possible.
+pub(super) fn is_always_applicable<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    child: LocalDefId,
+    parent: LocalDefId,
+    child_clauses: ty::InstantiatedClauses<'tcx>,
+    parent_clauses: ty::InstantiatedClauses<'tcx>,
+) -> bool {
+    if tcx.associated_item_def_ids(child).is_empty() {
+        return false;
+    }
+    let wf_clauses = impl_wf_clauses(tcx, parent, ty::ParamEnv::empty());
+    invalid_min_spec_clauses(tcx, child_clauses, parent_clauses, wf_clauses).next().is_none()
+}
+
+/// Predicates required for the impl's trait arguments (including `Self`) to be well-formed.
+fn impl_wf_clauses<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    impl_id: LocalDefId,
+    param_env: ty::ParamEnv<'tcx>,
+) -> impl Iterator<Item = ty::Clause<'tcx>> {
+    let trait_ref = tcx.impl_trait_ref(impl_id).instantiate_identity().skip_norm_wip();
+    let span = tcx.def_span(impl_id);
+    trait_ref.args.iter().filter_map(|arg| arg.as_term()).flat_map(move |term| {
+        let infcx = &tcx.infer_ctxt().build(TypingMode::non_body_analysis());
+        let obligations = wf::obligations(infcx, param_env, impl_id, 0, term, span).unwrap();
+        assert!(!obligations.has_infer());
+        traits::elaborate(tcx, obligations)
+            .filter_map(|obligation| obligation.predicate.as_clause())
+    })
 }
 
 /// Returns the predicates on the specializing impl (`impl1`) that minimal specialization rejects.
@@ -350,13 +366,12 @@ fn check_predicates<'tcx>(
 /// * Present on the base impl `impl2`.
 /// * A well-formed predicate of a type argument of the trait being implemented,
 ///   including the `Self`-type.
-#[instrument(level = "debug", skip(tcx))]
-pub(super) fn invalid_min_spec_clauses<'tcx>(
+#[instrument(level = "debug", skip(tcx, wf_clauses))]
+fn invalid_min_spec_clauses<'tcx>(
     tcx: TyCtxt<'tcx>,
-    impl1_def_id: LocalDefId,
     impl1_clauses: ty::InstantiatedClauses<'tcx>,
     impl2_clauses: ty::InstantiatedClauses<'tcx>,
-    span: Span,
+    wf_clauses: impl Iterator<Item = ty::Clause<'tcx>>,
 ) -> impl Iterator<Item = (ty::Clause<'tcx>, Span)> {
     let impl1_clauses: Vec<(ty::Clause<'_>, _)> =
         traits::elaborate(tcx, impl1_clauses.into_iter().map(|(c, s)| (c.skip_norm_wip(), s)))
@@ -392,22 +407,7 @@ pub(super) fn invalid_min_spec_clauses<'tcx>(
         })
         .map(|(c, _span)| c);
 
-    // Include the well-formed predicates of the type parameters of the impl.
-    for arg in tcx.impl_trait_ref(impl1_def_id).instantiate_identity().skip_norm_wip().args {
-        let Some(term) = arg.as_term() else {
-            continue;
-        };
-        let infcx = &tcx.infer_ctxt().build(TypingMode::non_body_analysis());
-        let obligations =
-            wf::obligations(infcx, tcx.param_env(impl1_def_id), impl1_def_id, 0, term, span)
-                .unwrap();
-
-        assert!(!obligations.has_infer());
-        impl2_clauses.extend(
-            traits::elaborate(tcx, obligations)
-                .filter_map(|obligation| obligation.predicate.as_clause()),
-        )
-    }
+    impl2_clauses.extend(wf_clauses);
     impl2_clauses.extend(traits::elaborate(tcx, always_applicable_traits));
 
     impl1_clauses.into_iter().filter(move |&(clause, _)| {

@@ -12,9 +12,9 @@ extern crate specialization_trait;
 macro_rules! test {
     () => {
         struct T<U>(U);
-        trait Tr {}
-        impl<U> Tr for T<U> {}
-        impl Tr for T<u8> {}
+        trait Tr { fn f(&self) {} }
+        impl<U> Tr for T<U> { default fn f(&self) {} }
+        impl Tr for T<u8> { fn f(&self) {} }
 
         impl<U> specialization_trait::SpecTrait for T<U> {
             fn method(&self) {}

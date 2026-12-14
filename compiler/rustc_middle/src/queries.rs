@@ -80,6 +80,7 @@ use rustc_span::def_id::{LOCAL_CRATE, ModId};
 use rustc_span::{DUMMY_SP, LocalExpnId, Span, Spanned, Symbol};
 use rustc_target::spec::PanicStrategy;
 
+use crate::diagnostics::LifetimeDependentSpecializationFailure;
 use crate::infer::canonical::{self, Canonical};
 use crate::lint::LintExpectation;
 use crate::middle::codegen_fn_attrs::{CodegenFnAttrs, SanitizerFnAttrs};
@@ -1129,6 +1130,12 @@ rustc_queries! {
         separate_provide_extern
     }
 
+    /// The `MaySpec` clauses inferred from the specializing impls in this impl's crate.
+    query impl_may_spec_clauses(impl_id: DefId) -> &'tcx [(ty::Clause<'tcx>, Span)] {
+        desc { "computing specialization bounds for `{}`", tcx.def_path_str(impl_id) }
+        separate_provide_extern
+    }
+
     /// Whether all generic parameters of the type are unique unconstrained generic parameters
     /// of the impl. `Bar<'static>` or `Foo<'a, 'a>` or outlives bounds on the lifetimes cause
     /// this boolean to be false and `try_as_dyn` to return `None`.
@@ -1918,13 +1925,21 @@ rustc_queries! {
         separate_provide_extern
     }
 
-    query specialization_enabled_in(cnum: CrateNum) -> bool {
-        desc { "checking whether the crate enabled `specialization`/`min_specialization`" }
+    /// The most permissive form of specialization enabled in the crate.
+    query specialization_kind_in(cnum: CrateNum) -> ty::SpecializationKind {
+        desc { "checking which form of specialization the crate enabled" }
         separate_provide_extern
     }
 
-    query specializes(_: (DefId, DefId)) -> bool {
+    query specializes(_: (DefId, DefId)) -> ty::SpecializationKind {
         desc { "computing whether impls specialize one another" }
+    }
+
+    query specialization_bound(_: (DefId, DefId)) -> Result<
+        Option<(ty::Clause<'tcx>, Span)>,
+        LifetimeDependentSpecializationFailure
+    > {
+        desc { "computing the bound for lifetime-dependent specialization" }
     }
 
     /// Returns whether the impl or associated function has the `default` keyword.

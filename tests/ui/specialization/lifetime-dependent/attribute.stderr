@@ -1,5 +1,5 @@
 error: the `rustc_may_spec` attribute cannot be used on functions
-  --> $DIR/attribute.rs:5:3
+  --> $DIR/attribute.rs:9:3
    |
 LL | #[rustc_may_spec]
    |   ^^^^^^^^^^^^^^
@@ -9,7 +9,7 @@ LL | fn wrong_target() {}
    = help: the `rustc_may_spec` attribute can only be applied to where predicates
 
 error[E0565]: malformed `rustc_may_spec` attribute input
-  --> $DIR/attribute.rs:11:7
+  --> $DIR/attribute.rs:15:7
    |
 LL |     #[rustc_may_spec(arg)] T: Copy,
    |       ^^^^^^^^^^^^^^-----
@@ -23,7 +23,7 @@ LL +     #[rustc_may_spec] T: Copy,
    |
 
 error: duplicate `rustc_may_spec` attributes
-  --> $DIR/attribute.rs:20:13
+  --> $DIR/attribute.rs:24:13
    |
 LL | macro_rules! duplicate {
 ...
@@ -34,7 +34,7 @@ LL | duplicate!();
    | ------------ in this macro invocation
    |
 note: attribute also specified here
-  --> $DIR/attribute.rs:19:13
+  --> $DIR/attribute.rs:23:13
    |
 LL |             #[rustc_may_spec]
    |             ^^^^^^^^^^^^^^^^^

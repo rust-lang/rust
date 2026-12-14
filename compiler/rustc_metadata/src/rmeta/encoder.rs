@@ -829,7 +829,7 @@ impl<'tcx> EncodeContext<'tcx> {
                 expn_data,
                 expn_hashes,
                 def_path_hash_map,
-                specialization_enabled_in: tcx.specialization_enabled_in(LOCAL_CRATE),
+                specialization_kind: tcx.specialization_kind_in(LOCAL_CRATE),
             })
         });
 
@@ -2359,6 +2359,9 @@ impl<'tcx> EncodeContext<'tcx> {
             if of_trait {
                 let header = tcx.impl_trait_header(local_id);
                 self.table_writer().impl_trait_header(local_id, header);
+
+                let may_spec_clauses = tcx.impl_may_spec_clauses(local_id);
+                self.table_writer().impl_may_spec_clauses(local_id, may_spec_clauses);
 
                 let impl_is_fully_generic_for_reflection =
                     tcx.impl_is_fully_generic_for_reflection(local_id);

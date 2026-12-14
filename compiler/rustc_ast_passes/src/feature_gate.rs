@@ -391,9 +391,17 @@ impl<'a> Visitor<'a> for PostExpansionVisitor<'a> {
         };
         if let ast::Defaultness::Default(_) = i.kind.defaultness() {
             // Limit `min_specialization` to only specializing functions.
+            // FIXME(#167449): we should gate `default fn` for specialization/min_specialization too
             gate_alt!(
                 &self,
-                self.features.specialization() || (is_fn && self.features.min_specialization()),
+                self.features.specialization()
+                    || (is_fn
+                        && (self.features.min_specialization()
+                            || i.span.allows_unstable(sym::min_specialization)))
+                    || (is_fn
+                        && ctxt == AssocCtxt::Impl { of_trait: true }
+                        && (self.features.lifetime_dependent_specialization()
+                            || i.span.allows_unstable(sym::lifetime_dependent_specialization))),
                 sym::specialization,
                 i.span,
                 "specialization is experimental"
@@ -595,6 +603,7 @@ pub fn check_crate(krate: &ast::Crate, sess: &Session, features: &Features) {
     for &span in spans.get(&sym::min_specialization).into_flat_iter() {
         if !visitor.features.specialization()
             && !visitor.features.min_specialization()
+            && !visitor.features.lifetime_dependent_specialization()
             && !span.allows_unstable(sym::specialization)
             && !span.allows_unstable(sym::min_specialization)
         {

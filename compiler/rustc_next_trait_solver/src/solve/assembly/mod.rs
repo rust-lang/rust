@@ -1101,7 +1101,7 @@ where
 {
     /// Check whether we can ignore impl candidates due to specialization.
     ///
-    /// This is only necessary for `feature(specialization)` and seems quite ugly.
+    /// This seems quite ugly.
     pub(super) fn filter_specialized_impls(
         &mut self,
         allow_inference_constraints: AllowInferenceConstraints,
@@ -1127,24 +1127,63 @@ where
                     continue;
                 };
 
-                // See if we can toss out `victim` based on specialization.
-                //
-                // While this requires us to know *for sure* that the `lhs` impl applies
-                // we still use modulo regions here. This is fine as specialization currently
-                // assumes that specializing impls have to be always applicable, meaning that
-                // the only allowed region constraints may be constraints also present on the default impl.
-                //
-                // If both impls have the same response, dropping victim doesn't change the
-                // result. We need to do so here as we don't merge distinct impl candidates.
-                if matches!(allow_inference_constraints, AllowInferenceConstraints::Yes)
-                    || has_only_region_constraints(c.result)
-                    || c.result == candidates[i].result
+                // For trait goals, don't commit to the child's inference constraints.
+                // Equal responses still need filtering as we don't merge distinct impls.
+                let parent = candidates[i].result;
+                let child = c.result;
+
+                // If we are not allowing inference constraints, the responses are not equal,
+                // and there are more than region constraints, then there is nothing to do.
+                if matches!(allow_inference_constraints, AllowInferenceConstraints::No)
+                    && parent != child
+                    && !has_only_region_constraints(child)
                 {
-                    if self.cx().impl_specializes(other_def_id, victim_def_id) {
-                        candidates.remove(i);
-                        continue 'outer;
+                    continue;
+                }
+
+                // If one impl specializes the other, we need to pick one
+                // candidate. Both of these impls may be applicable, modulo some
+                // set of of constraints.
+                //
+                // Under full or always-applicable specialization, we just pick
+                // the child. These will have strictly stronger constraints than
+                // the parent.
+                //
+                // Under lifetime-dependent specialization, we need to be a bit
+                // more careful. Because we add `MaySpec` clauses of the
+                // specialized bounds to the parent impl, and these can be
+                // proven with *different* region constraints than we might try
+                // to use directly in the child impl (see the
+                // impl-pair-competing-proofs.rs test), there's no "best" answer
+                // to give. `OR` region constraints should eventually solve this,
+                // but for now we'll use the heuristic of selecting the child,
+                // unless the following conditions are met:
+                // - we aren't allowing inference constraints
+                // - we get *different* results for the parent and child
+                // - the child's result has constraints
+                // - the parent's result is only conditonal on region constraints
+                match self.cx().impl_specializes(other_def_id, victim_def_id) {
+                    ty::SpecializationKind::No => continue,
+                    ty::SpecializationKind::AlwaysApplicable | ty::SpecializationKind::Full => {}
+                    ty::SpecializationKind::LifetimeDependent => {
+                        if matches!(allow_inference_constraints, AllowInferenceConstraints::No)
+                            && parent != child
+                            && !(child.value.certainty == Certainty::Yes
+                                && has_no_inference_or_external_constraints(child))
+                            && parent.value.certainty == Certainty::Yes
+                            && has_only_region_constraints(parent)
+                        {
+                            candidates.remove(j);
+                            // Retry the parent, which shifted left if the child came first.
+                            if j < i {
+                                i -= 1;
+                            }
+                            continue 'outer;
+                        }
                     }
                 }
+                candidates.remove(i);
+                continue 'outer;
             }
 
             i += 1;

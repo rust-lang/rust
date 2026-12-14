@@ -1,5 +1,5 @@
 error: the constant `N` is not of type `bool`
-  --> $DIR/collect-clause.rs:31:23
+  --> $DIR/collect-clause.rs:35:23
    |
 LL | fn wrong_const<T, const N: usize>()
    |                   -------------- `N` defined here
@@ -8,19 +8,32 @@ LL |     #[rustc_may_spec] T: WithConst<N>,
    |                       ^^^^^^^^^^^^^^^ expected `bool`, found `usize`
    |
 note: required by a const generic parameter in `WithConst`
-  --> $DIR/collect-clause.rs:27:17
+  --> $DIR/collect-clause.rs:31:17
    |
 LL | trait WithConst<const B: bool> {}
    |                 ^^^^^^^^^^^^^ required by this const generic parameter in `WithConst`
 
+error[E0478]: lifetime bound not satisfied
+  --> $DIR/collect-clause.rs:43:23
+   |
+LL |     #[rustc_may_spec] u8: WithStaticConst<N>,
+   |                       ^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: lifetime parameter instantiated with the lifetime `'a` as defined here
+  --> $DIR/collect-clause.rs:41:25
+   |
+LL | fn wrong_const_lifetime<'a, const N: &'a u8>()
+   |                         ^^
+   = note: but lifetime parameter must outlive the static lifetime
+
 error: binders are not allowed in lifetime-dependent specialization bounds
-  --> $DIR/collect-clause.rs:41:23
+  --> $DIR/collect-clause.rs:58:23
    |
 LL |     #[rustc_may_spec] T::get(..): Copy,
    |                       ^^^^^^^^^^
 
 error[E0599]: no method named `keep` found for type parameter `T` in the current scope
-  --> $DIR/collect-clause.rs:21:7
+  --> $DIR/collect-clause.rs:25:7
    |
 LL | fn example<'a, T, U: Clone>(x: T, y: U)
    |                - method `keep` not found for this type parameter
@@ -35,7 +48,7 @@ LL | fn example<'a, T: Keep</* 'a, U */>, U: Clone>(x: T, y: U)
    |                 +++++++++++++++++++
 
 error[E0599]: no method named `inherited` found for type parameter `T` in the current scope
-  --> $DIR/collect-clause.rs:23:7
+  --> $DIR/collect-clause.rs:27:7
    |
 LL | fn example<'a, T, U: Clone>(x: T, y: U)
    |                - method `inherited` not found for this type parameter
@@ -50,7 +63,7 @@ LL | fn example<'a, T: Super, U: Clone>(x: T, y: U)
    |                 +++++++
 
 error: rustc_dump_clauses
-  --> $DIR/collect-clause.rs:15:1
+  --> $DIR/collect-clause.rs:19:1
    |
 LL | / fn example<'a, T, U: Clone>(x: T, y: U)
 LL | |
@@ -63,6 +76,7 @@ LL | |     #[rustc_may_spec] T: Keep<'a, U>,
    = note: Binder { value: TraitClause(<U as std::clone::Clone>, polarity:Positive), bound_vars: [] }
    = note: Binder { value: MaySpec(<T as Keep<'a, U>>), bound_vars: [] }
 
-error: aborting due to 5 previous errors
+error: aborting due to 6 previous errors
 
-For more information about this error, try `rustc --explain E0599`.
+Some errors have detailed explanations: E0478, E0599.
+For more information about an error, try `rustc --explain E0478`.

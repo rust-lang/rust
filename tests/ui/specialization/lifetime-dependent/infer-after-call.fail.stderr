@@ -1,11 +1,11 @@
 error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] (): Keep<_>`
-  --> $DIR/infer-after-call.rs:27:5
+  --> $DIR/infer-after-call.rs:28:5
    |
 LL |     bounded(&None);
    |     ^^^^^^^^^^^^^^ cannot satisfy `#[rustc_may_spec] (): Keep<_>`
    |
 note: required by a bound in `bounded`
-  --> $DIR/infer-after-call.rs:11:54
+  --> $DIR/infer-after-call.rs:12:54
    |
 LL | fn bounded<T>(_: &Option<T>) where #[rustc_may_spec] (): Keep<T> {}
    |                                                      ^^^^^^^^^^^ required by this bound in `bounded`

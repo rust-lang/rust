@@ -1,4 +1,5 @@
 //@ compile-flags: -Znext-solver=globally
+
 #![feature(lifetime_dependent_specialization, type_alias_impl_trait, where_clause_attrs)]
 #![allow(incomplete_features)]
 

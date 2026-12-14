@@ -1012,7 +1012,7 @@ pub fn provide(providers: &mut Providers) {
     *providers = Providers {
         specialization_graph_of: specialize::specialization_graph_provider,
         specializes: specialize::specializes,
-        specialization_enabled_in: specialize::specialization_enabled_in,
+        specialization_kind_in: specialize::specialization_kind_in,
         instantiate_and_check_impossible_clauses,
         is_impossible_associated_item,
         live_args_for_alias_from_outlives_bounds:

@@ -1,0 +1,80 @@
+error: lifetime-dependent specialization requires the same impl header
+  --> $DIR/impl-pair-restrictions.rs:18:1
+   |
+LL | impl<U: Keep> Narrow for Vec<U> { fn read(self) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: lifetime-dependent specialization requires the same impl header
+  --> $DIR/impl-pair-restrictions.rs:24:1
+   |
+LL | impl<U: Keep> Repeated<U> for U { fn read(self) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: lifetime-dependent specialization requires the same impl header
+  --> $DIR/impl-pair-restrictions.rs:30:1
+   |
+LL | impl<U: Keep, const N: usize> NarrowArgument<[(); N]> for U { fn read(self) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: lifetime-dependent specialization requires the same impl header
+  --> $DIR/impl-pair-restrictions.rs:36:1
+   |
+LL | impl<'a, U: Keep> Tied<'a, 'a> for U { fn read(self) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: lifetime-dependent specialization requires one positive trait bound
+  --> $DIR/impl-pair-restrictions.rs:42:1
+   |
+LL | impl<T: Keep + Other> Extra for T { fn read(self) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: lifetime-dependent specialization requires one positive trait bound
+  --> $DIR/impl-pair-restrictions.rs:48:1
+   |
+LL | impl<T: Iterator<Item = u8>> Projection for T { fn read(self) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: lifetime-dependent specialization must retain the bounds of the parent impl
+  --> $DIR/impl-pair-restrictions.rs:54:1
+   |
+LL | impl<T: Copy> Replace for T { fn read(self) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: lifetime-dependent specialization requires positive, non-const impls of an ordinary `Sized` trait
+  --> $DIR/impl-pair-restrictions.rs:60:1
+   |
+LL | impl<T: Keep> NotSized for T { fn read(self) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: lifetime-dependent specialization requires positive, non-const impls of an ordinary `Sized` trait
+  --> $DIR/impl-pair-restrictions.rs:66:1
+   |
+LL | const impl<T: Copy> ConstRead for T { fn read(&self) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: lifetime-dependent specialization requires positive, non-const impls of an ordinary `Sized` trait
+  --> $DIR/impl-pair-restrictions.rs:72:1
+   |
+LL | impl<T: Copy> !Negative for T {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: lifetime-dependent specialization requires the same impl header
+  --> $DIR/impl-pair-restrictions.rs:79:1
+   |
+LL | impl<'a, T: KeepAt<'a>> Spec for T {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: the added specialization bound must use only parameters determined by the impl header
+  --> $DIR/impl-pair-restrictions.rs:86:1
+   |
+LL | impl<'b, T: KeepAt<'b> + OtherAt<'b>> Correlated for T {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: the added specialization bound must use only parameters determined by the impl header
+  --> $DIR/impl-pair-restrictions.rs:94:1
+   |
+LL | impl<'b, T: KeepAt<'b>> ViaProjection<<&'b () as Erase>::Out> for T {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 13 previous errors
+

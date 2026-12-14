@@ -1992,7 +1992,7 @@ impl<'tcx> SelectionContext<'_, 'tcx> {
         // assumes that specializing impls have to be always applicable, meaning that
         // the only allowed region constraints may be constraints also present on the default impl.
         if lhs_evaluation.must_apply_modulo_regions() {
-            if tcx.specializes((lhs, victim)) {
+            if tcx.specializes((lhs, victim)).is_specialization() {
                 return true;
             }
         }

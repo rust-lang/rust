@@ -1,0 +1,8 @@
+error: cannot specialize on trait `Convert`
+  --> $DIR/impl-pair-renaming.rs:28:9
+   |
+LL | impl<A: Convert<B>, B: Convert<A>> Pick<B> for Pair<B, A> {
+   |         ^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
