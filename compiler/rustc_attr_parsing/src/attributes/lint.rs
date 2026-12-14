@@ -2,7 +2,7 @@ use rustc_ast::join_path_syms;
 use rustc_attr_ir::AttributeKind;
 use rustc_attr_ir::lint::{LintCheck, LintCheckKind};
 use rustc_attr_ir::target::{AssocCtxt, MethodKind, Target};
-use rustc_lint_defs::builtin::{RENAMED_AND_REMOVED_LINTS, UNKNOWN_LINTS, UNUSED_ATTRIBUTES};
+use rustc_lint_defs::builtin::{RENAMED_AND_REMOVED_LINTS, UNKNOWN_LINTS};
 use rustc_lint_defs::{CheckLintNameResult, LintId, LintName};
 use rustc_span::{Span, Symbol, sym};
 use thin_vec::ThinVec;
@@ -10,9 +10,9 @@ use thin_vec::ThinVec;
 use crate::attributes::{AcceptMapping, AttributeParser, AttributeStability};
 use crate::context::{AcceptContext, ExpectStringLiteral, FinalizeContext};
 use crate::diagnostics::{
-    DeprecatedLintName, MalformedLintAttributeInput, MalformedLintAttributeInputHelp, RemovedLint,
-    RenamedLint, RenamedLintSuggestion, UnknownLint, UnknownLintSuggestion,
-    UnknownToolInScopedLint,
+    DeprecatedLintName, EmptyAttributeListNote, MalformedLintAttributeInput,
+    MalformedLintAttributeInputHelp, RemovedLint, RenamedLint, RenamedLintSuggestion, UnknownLint,
+    UnknownLintSuggestion, UnknownToolInScopedLint,
 };
 use crate::parser::{ArgParser, MetaItemOrLitParser};
 use crate::target_checking::AllowedTargets;
@@ -143,17 +143,9 @@ impl LintParser {
             // FIXME(164898) Lint attributes are unique because they're parsed twice with `ShouldEmit::ErrorsAndLints`
             // To avoid emitting the lint twice, we check `cx.parse_filter`, which will be `Some` during AST linting
             if parsers.is_empty() && cx.parse_filter.is_none() && !has_invalid_reason_key {
-                cx.emit_lint(
-                    UNUSED_ATTRIBUTES,
-                    diagnostics::Unused {
-                        attr_span,
-                        note: if list.is_empty() {
-                            diagnostics::UnusedNote::EmptyList { name: kind.sym() }
-                        } else {
-                            diagnostics::UnusedNote::NoLints { name: kind.sym() }
-                        },
-                    },
+                cx.adcx().warn_empty_attribute(
                     attr_span,
+                    Some(EmptyAttributeListNote::Lints { name: kind.sym() }),
                 );
             }
         }

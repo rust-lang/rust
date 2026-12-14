@@ -199,12 +199,10 @@ pub(crate) enum EmptyAttributeListNote {
         *[other] using `{$attr_path}` with an empty list has no effect
     }"
     )]
-    Default {
-        attr_path: String,
-        valid_without_list: bool,
-    },
+    Default { attr_path: String, valid_without_list: bool },
+    #[note("attribute `{$name}` without any lints has no effect")]
+    Lints { name: Symbol },
 }
-
 
 #[derive(Diagnostic)]
 #[diag(
@@ -2288,23 +2286,6 @@ pub(crate) enum MalformedLintAttributeInputHelp {
     },
     #[help("for example, write `#[{$kind}(dead_code)]` for `dead_code`")]
     Other { kind: Symbol },
-}
-
-#[derive(Subdiagnostic)]
-pub(crate) enum UnusedNote {
-    #[note("attribute `{$name}` with an empty list has no effect")]
-    EmptyList { name: Symbol },
-    #[note("attribute `{$name}` without any lints has no effect")]
-    NoLints { name: Symbol },
-}
-
-#[derive(Diagnostic)]
-#[diag("unused attribute")]
-pub(crate) struct Unused {
-    #[suggestion("remove this attribute", code = "", applicability = "machine-applicable")]
-    pub attr_span: Span,
-    #[subdiagnostic]
-    pub note: UnusedNote,
 }
 
 #[derive(Diagnostic)]

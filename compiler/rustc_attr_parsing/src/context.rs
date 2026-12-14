@@ -69,7 +69,10 @@ use crate::attributes::traits::*;
 use crate::attributes::transparency::*;
 use crate::attributes::unroll::*;
 use crate::attributes::{AttributeParser as _, AttributeSafety, Combine, Single, WithoutArgs};
-use crate::diagnostics::{AttributeParseError, AttributeParseErrorReason, AttributeParseErrorSuggestions, EmptyAttributeListNote, ParsedDescription};
+use crate::diagnostics::{
+    AttributeParseError, AttributeParseErrorReason, AttributeParseErrorSuggestions,
+    EmptyAttributeListNote, ParsedDescription,
+};
 use crate::parser::{
     ArgParser, MetaItemListParser, MetaItemOrLitParser, MetaItemParser, NameValueParser,
     RefPathParser,
@@ -1169,7 +1172,11 @@ impl<'a, 'f, 'sess: 'f> AttributeDiagnosticContext<'a, 'f, 'sess> {
         )
     }
 
-    pub(crate) fn warn_empty_attribute(&mut self, span: Span) {
+    pub(crate) fn warn_empty_attribute(
+        &mut self,
+        span: Span,
+        note: Option<EmptyAttributeListNote>,
+    ) {
         let attr_path = self.attr_path.to_string();
         let valid_without_list = self.template.word;
         self.emit_lint(
@@ -1178,10 +1185,8 @@ impl<'a, 'f, 'sess: 'f> AttributeDiagnosticContext<'a, 'f, 'sess> {
                 attr_span: span,
                 attr_path: attr_path.clone(),
                 valid_without_list,
-                note: EmptyAttributeListNote::Default {
-                    attr_path,
-                    valid_without_list,
-                }
+                note: note
+                    .unwrap_or(EmptyAttributeListNote::Default { attr_path, valid_without_list }),
             },
             span,
         );
