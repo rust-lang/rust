@@ -1,5 +1,3 @@
-// FIXME(#125418): linking on Windows GNU targets is not yet supported.
-//@ ignore-windows-gnu
 // Tests whether EIIs work on statics
 #![feature(extern_item_impls)]
 
@@ -10,4 +8,4 @@ fn hello() -> u64;
 //~^ ERROR `#[hello]` must be used on a function
 static HELLO_IMPL: u64 = 5;
 
-fn main() { }
+fn main() {}

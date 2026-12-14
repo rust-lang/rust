@@ -6,6 +6,8 @@ labels: C-bug, T-bootstrap
 
 <!--
 Thank you for submitting a bootstrap report! Please provide detailed information to help us reproduce and diagnose the issue.
+
+Please do not post LLM generated text in issues. LLM text must be clearly quoted, and the issue must stand on its own even if the quote is removed. You are welcome to post in your native language rather than English.
 -->
 
 ### Summary

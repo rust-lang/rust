@@ -4,3 +4,5 @@
 
 #[cfg(not(target_feature = "crt-static"))]
 fn main() {}
+
+//@ reference: cfg.target_feature.crt_static

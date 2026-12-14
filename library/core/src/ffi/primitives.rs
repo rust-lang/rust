@@ -5,37 +5,32 @@
 
 macro_rules! type_alias {
     {
-      $Docfile:tt, $Alias:ident = $Real:ty;
-      $( $Cfg:tt )*
+      $Docfile:tt, $Alias:ident = $Real:ty
     } => {
         #[doc = include_str!($Docfile)]
-        $( $Cfg )*
         #[stable(feature = "core_ffi_c", since = "1.64.0")]
         pub type $Alias = $Real;
     }
 }
 
-// `#[doc(cfg(true))]` is used to prevent rustdoc from displaying a "Available on ..." box.
-// The implementation of these constants is target-specific, but every target does define them.
+type_alias! { "c_char.md", c_char = c_char_definition::c_char }
 
-type_alias! { "c_char.md", c_char = c_char_definition::c_char; #[doc(cfg(true))] }
+type_alias! { "c_schar.md", c_schar = i8 }
+type_alias! { "c_uchar.md", c_uchar = u8 }
+type_alias! { "c_short.md", c_short = i16 }
+type_alias! { "c_ushort.md", c_ushort = u16 }
 
-type_alias! { "c_schar.md", c_schar = i8; }
-type_alias! { "c_uchar.md", c_uchar = u8; }
-type_alias! { "c_short.md", c_short = i16; }
-type_alias! { "c_ushort.md", c_ushort = u16; }
+type_alias! { "c_int.md", c_int = definitions::c_int }
+type_alias! { "c_uint.md", c_uint = definitions::c_uint }
 
-type_alias! { "c_int.md", c_int = c_int_definition::c_int; #[doc(cfg(true))] }
-type_alias! { "c_uint.md", c_uint = c_int_definition::c_uint; #[doc(cfg(true))] }
+type_alias! { "c_long.md", c_long = c_long_definition::c_long }
+type_alias! { "c_ulong.md", c_ulong = c_long_definition::c_ulong }
 
-type_alias! { "c_long.md", c_long = c_long_definition::c_long; #[doc(cfg(true))] }
-type_alias! { "c_ulong.md", c_ulong = c_long_definition::c_ulong; #[doc(cfg(true))] }
+type_alias! { "c_longlong.md", c_longlong = i64 }
+type_alias! { "c_ulonglong.md", c_ulonglong = u64 }
 
-type_alias! { "c_longlong.md", c_longlong = i64; }
-type_alias! { "c_ulonglong.md", c_ulonglong = u64; }
-
-type_alias! { "c_float.md", c_float = f32; }
-type_alias! { "c_double.md", c_double= c_double_definition::c_double; #[doc(cfg(true))] }
+type_alias! { "c_float.md", c_float = f32 }
+type_alias! { "c_double.md", c_double = c_double_definition::c_double }
 
 mod c_char_definition {
     crate::cfg_select! {
@@ -174,17 +169,16 @@ pub type c_ptrdiff_t = isize;
 #[unstable(feature = "c_size_t", issue = "88345")]
 pub type c_ssize_t = isize;
 
-mod c_int_definition {
-    crate::cfg_select! {
-        any(target_arch = "avr", target_arch = "msp430") => {
-            pub(super) type c_int = i16;
-            pub(super) type c_uint = u16;
-        }
-        _ => {
-            pub(super) type c_int = i32;
-            pub(super) type c_uint = u32;
-        }
-    }
+mod definitions {
+    pub(super) type c_int = crate::cfg_select! {
+        target_c_int = "i16" => i16,
+        target_c_int = "i32" => i32,
+    };
+
+    pub(super) type c_uint = crate::cfg_select! {
+        target_c_int = "i16" => u16,
+        target_c_int = "i32" => u32,
+    };
 }
 
 mod c_double_definition {

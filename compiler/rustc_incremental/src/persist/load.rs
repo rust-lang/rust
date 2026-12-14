@@ -75,7 +75,8 @@ fn load_dep_graph(
     }
 }
 
-fn load_work_product_index(
+/// Attempt to load the work product index from disk
+pub fn load_work_product_index(
     sess: &Session,
     incr_comp_session: &IncrCompSession,
 ) -> Result<WorkProductMap, ()> {
@@ -173,11 +174,12 @@ pub fn setup_dep_graph(
     stable_crate_id: StableCrateId,
 ) -> (DepGraph, Option<IncrCompSession>) {
     if sess.opts.incremental.is_none() {
-        return (DepGraph::new_disabled(), None);
+        return (DepGraph::new_disabled(sess), None);
     }
 
     // `load_dep_graph` can only be called after `prepare_session_directory`.
-    let mut incr_comp_session = prepare_session_directory(sess, crate_name, stable_crate_id);
+    let mut incr_comp_session =
+        prepare_session_directory(sess, crate_name, stable_crate_id, "main");
     // Try to load the previous session's dep graph and work products.
     let load_result = load_dep_graph(sess, &incr_comp_session);
 

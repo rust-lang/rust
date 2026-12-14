@@ -16,3 +16,5 @@ fn main() {
         //~^ ERROR: statics cannot be referenced in patterns
     };
 }
+
+//@ reference: patterns.range.constraint-bound-path

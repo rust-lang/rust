@@ -1,7 +1,6 @@
 use super::EXPLICIT_ITER_LOOP;
 use clippy_utils::diagnostics::span_lint_and_sugg;
 use clippy_utils::msrvs::{self, Msrv};
-use clippy_utils::res::MaybeDef as _;
 use clippy_utils::source::snippet_with_context;
 use clippy_utils::sym;
 use clippy_utils::ty::{
@@ -26,7 +25,7 @@ pub(super) fn check(
         return;
     };
 
-    if let ty::Array(_, count) = *ty.peel_refs().kind() {
+    if let ty::Array(_, count) = ty.peel_refs().kind() {
         if !ty.is_ref() {
             if !msrv.meets(cx, msrvs::ARRAY_INTO_ITERATOR) {
                 return;
@@ -129,7 +128,7 @@ fn is_ref_iterable<'tcx>(
         let self_ty = typeck.expr_ty(self_arg);
         let self_is_copy = is_copy(cx, self_ty);
 
-        if self_ty.peel_refs().is_lang_item(cx, LangItem::OwnedBox) && !msrv.meets(cx, msrvs::BOX_INTO_ITER) {
+        if self_ty.peel_refs().is_lang_item(cx.tcx, LangItem::OwnedBox) && !msrv.meets(cx, msrvs::BOX_INTO_ITER) {
             return None;
         }
 
@@ -143,7 +142,7 @@ fn is_ref_iterable<'tcx>(
                 .instantiate(cx.tcx, typeck.node_args(call_expr.hir_id))
                 .skip_norm_wip(),
         );
-        let mutbl = if let ty::Ref(_, _, mutbl) = *req_self_ty.kind() {
+        let mutbl = if let ty::Ref(_, _, mutbl) = req_self_ty.kind() {
             Some(mutbl)
         } else {
             None
@@ -160,7 +159,7 @@ fn is_ref_iterable<'tcx>(
                     return Some((AdjustKind::None, self_ty));
                 }
             } else if enforce_iter_loop_reborrow
-                && let ty::Ref(region, ty, Mutability::Mut) = *self_ty.kind()
+                && let ty::Ref(region, ty, Mutability::Mut) = self_ty.kind()
                 && let Some(mutbl) = mutbl
             {
                 // Attempt to reborrow the mutable reference

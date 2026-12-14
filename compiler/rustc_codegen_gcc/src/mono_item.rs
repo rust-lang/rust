@@ -13,6 +13,7 @@ use rustc_span::bug;
 
 use crate::consts::const_alloc_type;
 use crate::context::CodegenCx;
+use crate::diagnostics::SymbolAlreadyDefined;
 use crate::type_of::LayoutGccExt;
 use crate::{attributes, base};
 
@@ -49,8 +50,14 @@ impl<'gcc, 'tcx> PreDefineCodegenMethods<'tcx> for CodegenCx<'gcc, 'tcx> {
 
         let is_tls = attrs.flags.contains(CodegenFnAttrFlags::THREAD_LOCAL);
         let global_kind = base::global_linkage_to_gcc(linkage);
-        let global =
-            self.define_global(global_name, gcc_type, global_kind, is_tls, attrs.link_section);
+        let global = self
+            .define_global(global_name, gcc_type, global_kind, is_tls, attrs.link_section)
+            .unwrap_or_else(|| {
+                self.tcx.dcx().emit_fatal(SymbolAlreadyDefined {
+                    span: self.tcx.def_span(def_id),
+                    symbol_name: global_name,
+                })
+            });
         #[cfg(feature = "master")]
         {
             // Visibility is meaningless on an internal global: GCC ignores the attribute and

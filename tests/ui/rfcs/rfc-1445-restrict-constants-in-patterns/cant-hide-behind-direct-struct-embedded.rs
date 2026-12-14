@@ -24,3 +24,6 @@ fn main() {
         _ => { println!("WRAP_DIRECT_INLINE did not match itself"); }
     }
 }
+
+//@ reference: patterns.const.aggregate
+//@ reference: patterns.const.exhaustive

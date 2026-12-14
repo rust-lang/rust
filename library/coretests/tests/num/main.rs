@@ -62,6 +62,7 @@ mod i16;
 mod i32;
 mod i64;
 mod i8;
+mod isize;
 
 #[macro_use]
 mod uint_macros;
@@ -71,6 +72,7 @@ mod u16;
 mod u32;
 mod u64;
 mod u8;
+mod usize;
 
 mod bignum;
 mod carryless_mul;

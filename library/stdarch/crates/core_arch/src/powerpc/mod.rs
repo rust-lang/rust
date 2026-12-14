@@ -360,7 +360,7 @@ impl ppcf128 {
     /// in [normal form](ppcf128#normal-form).
     #[unstable(feature = "powerpc_ppcf128", issue = "163323")]
     pub const unsafe fn from_components_unchecked(large: f64, small: f64) -> Self {
-        crate::assert_unsafe_precondition!(
+        core::assert_unsafe_precondition!(
             check_library_ub,
             "components must be in normal form",
             (large: f64 = large, small: f64 = small) => ppcf128::is_normal_form(large, small),

@@ -8,6 +8,7 @@ LL |     x.test();
 note: the candidate is defined in an impl for the type `Foo<T>`
   --> $DIR/suggest-assoc-fn-call-deref.rs:8:5
    |
+LL | impl<T> Foo<T> {
 LL |     fn test() -> i32 { 1 }
    |     ^^^^^^^^^^^^^^^^
 help: use associated function syntax instead

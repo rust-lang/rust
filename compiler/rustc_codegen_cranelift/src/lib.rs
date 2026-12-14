@@ -89,7 +89,9 @@ mod prelude {
         StackSlotData, StackSlotKind, TrapCode, Type, Value, types,
     };
     pub(crate) use cranelift_module::{self, DataDescription, FuncId, Linkage, Module};
-    pub(crate) use rustc_abi::{BackendRepr, FIRST_VARIANT, FieldIdx, Scalar, Size, VariantIdx};
+    pub(crate) use rustc_abi::{
+        BackendRepr, FIRST_VARIANT, FieldIdx, Scalar, Signedness, Size, VariantIdx,
+    };
     pub(crate) use rustc_data_structures::fx::FxHashMap;
     pub(crate) use rustc_hir::def_id::{DefId, LOCAL_CRATE};
     pub(crate) use rustc_index::Idx;
@@ -243,12 +245,24 @@ impl CodegenBackend for CraneliftCodegenBackend {
         ongoing_codegen: Box<dyn Any>,
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
-        crate_info: &CrateInfo,
-    ) -> CompiledModules {
+    ) -> Box<dyn Any> {
         ongoing_codegen
             .downcast::<rustc_codegen_ssa::back::write::OngoingCodegen<driver::aot::AotDriver>>()
             .unwrap()
-            .join(sess, incr_comp_session, crate_info)
+            .join(sess, incr_comp_session)
+    }
+
+    fn perform_lto(
+        &self,
+        pending_lto: Box<dyn Any>,
+        sess: &Session,
+        incr_comp_session: Option<&mut IncrCompSession>,
+        crate_info: &CrateInfo,
+    ) -> CompiledModules {
+        pending_lto
+            .downcast::<rustc_codegen_ssa::back::write::PendingLto<driver::aot::AotDriver>>()
+            .unwrap()
+            .perform_lto(sess, incr_comp_session, crate_info)
     }
 }
 

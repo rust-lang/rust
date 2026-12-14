@@ -25,3 +25,5 @@ fn syntax2() {
     }
     mac!(42u8);
 }
+
+//@ reference: patterns.range.syntax

@@ -1,0 +1,26 @@
+error: couldn't read `$DIR/z-crate-attr/auxiliary/include.rs`: $FILE_NOT_FOUND_MSG
+  --> <crate attribute>:1:8
+   |
+LL | #![doc=include_str!("z-crate-attr/auxiliary/include.rs")]
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: there is a file with the same name in a different directory
+   |
+LL - #![doc=include_str!("z-crate-attr/auxiliary/include.rs")]
+LL + #![doc=include_str!("auxiliary/include.rs")]
+   |
+
+error: couldn't read `$DIR/../auxiliary/include.rs`: $FILE_NOT_FOUND_MSG
+  --> <crate attribute>:1:8
+   |
+LL | #![doc=include_str!("../auxiliary/include.rs")]
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: there is a file with the same name in a different directory
+   |
+LL - #![doc=include_str!("../auxiliary/include.rs")]
+LL + #![doc=include_str!("auxiliary/include.rs")]
+   |
+
+error: aborting due to 2 previous errors
+

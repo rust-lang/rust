@@ -1650,6 +1650,23 @@ rustc_queries! {
         desc { "finding trait impls of `{}`", tcx.def_path_str(trait_id) }
     }
 
+    /// Given a trait `trait_id`, for the given simplified type `simp`, return a list with one
+    /// pair element per trait impl. The first value in the pair is the trait impl `DefId`. The
+    /// second value in the pair is `Some(self_ty)` if that trait impl's `self_ty` is a
+    /// trivially ground type, or `None` otherwise.
+    ///
+    /// The length and order of the list matches that for the `simp` entry within
+    /// `trait_impls_of(trait_id)`.
+    query trait_impl_trivially_ground_self_tys((trait_id, simp): (DefId, SimplifiedType))
+        -> &'tcx [(DefId, Option<Ty<'tcx>>)]
+    {
+        desc {
+            "finding trivially ground self tys for trait impls of `{}` that match `{:?}`",
+            tcx.def_path_str(trait_id),
+            simp
+        }
+    }
+
     query specialization_graph_of(trait_id: DefId) -> Result<&'tcx specialization_graph::Graph, ErrorGuaranteed> {
         desc { "building specialization graph of trait `{}`", tcx.def_path_str(trait_id) }
         cache_on_disk
@@ -2798,6 +2815,13 @@ rustc_queries! {
 
     query cross_crate_inlinable(def_id: DefId) -> bool {
         desc { "whether the item should be made inlinable across crates" }
+        separate_provide_extern
+    }
+
+    /// Check whether the MIR body for the given DefId is known to not unwind.
+    /// Knowing that a call won't unwind lets us omit some unwind handling in codegen.
+    query body_is_nounwind(def_id: DefId) -> bool {
+        desc { "checking the item's body for unwinding" }
         separate_provide_extern
     }
 

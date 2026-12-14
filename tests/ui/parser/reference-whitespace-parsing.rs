@@ -35,3 +35,5 @@ fn check_pat() {
 }
 
 pub fn main() {}
+
+//@ reference: patterns.ref.ref-ref

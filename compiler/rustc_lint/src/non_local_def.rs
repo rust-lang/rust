@@ -43,7 +43,7 @@ declare_lint! {
     pub NON_LOCAL_DEFINITIONS,
     Warn,
     "checks for non-local definitions",
-    report_in_external_macro
+    report_in_external_macro,
 }
 
 #[derive(Default)]

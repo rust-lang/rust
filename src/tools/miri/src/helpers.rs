@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use std::{assert_matches, cmp, iter};
 
 use rand::Rng;
-use rustc_abi::{Align, ExternAbi, FieldIdx, FieldsShape, Size, Variants};
+use rustc_abi::{Align, ExternAbi, FieldIdx, FieldsShape, Signedness, Size, Variants};
 use rustc_data_structures::fx::{FxBuildHasher, FxHashSet};
 use rustc_hir::def::{DefKind, Namespace};
 use rustc_hir::def_id::{CRATE_DEF_INDEX, CrateNum, DefId, LOCAL_CRATE};
@@ -343,7 +343,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             "write_int on non-scalar type {}",
             dest.layout().ty
         );
-        let val = if dest.layout().backend_repr.is_signed() {
+        let val = if dest.layout().backend_repr.signedness().is_signed() {
             Scalar::from_int(i, dest.layout().size)
         } else {
             Scalar::from_uint(
@@ -400,18 +400,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let host_type_signed = T::try_from(-1).is_ok();
         if size_of::<T>() < size.bytes_usize()
             || (size_of::<T>() == size.bytes_usize()
-                && host_type_signed != val.layout().backend_repr.is_signed())
+                && host_type_signed != val.layout().backend_repr.signedness().is_signed())
         {
             panic!(
                 "reading value of machine type {} which does not fit into the chosen host type",
                 val.layout().ty
             );
         }
-        let int = if val.layout().backend_repr.is_signed() {
-            scalar.to_int(size)?
-        } else {
+        let int = match val.layout().backend_repr.signedness() {
+            Signedness::Signed => scalar.to_int(size)?,
             // Can only fail for values beyond i128::MAX
-            i128::try_from(scalar.to_uint(size)?).unwrap()
+            Signedness::Unsigned => i128::try_from(scalar.to_uint(size)?).unwrap(),
         };
         // Based on the size check above, this cannot fail.
         interp_ok(int.try_into().ok().unwrap())

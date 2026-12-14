@@ -283,6 +283,28 @@ impl CodegenFnAttrs {
                 Some(_) => true,
             }
     }
+
+    pub fn body_determines_unwinding(&self) -> bool {
+        // The point of EII is that we can replace the definition, so if we see this flag we could be
+        // looking at the default body, not necessarily the one that will be used.
+        if self.flags.contains(CodegenFnAttrFlags::EXTERNALLY_IMPLEMENTABLE_ITEM) {
+            return false;
+        }
+
+        // The body of a naked function is always an inline asm terminator, which may unwind
+        // even if the unwind field says UnwindAction::Unreachable.
+        if self.flags.contains(CodegenFnAttrFlags::NAKED) {
+            return false;
+        }
+
+        // Most forms of explicit linkage permit some form of interposition. This check is probably
+        // overly careful, but since explicit linkage is so rare the risk of getting it wrong doesn't
+        // seem worth it.
+        match self.linkage {
+            None | Some(Linkage::Internal) => true,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, StableHash, TyEncodable, TyDecodable, Eq, PartialEq)]

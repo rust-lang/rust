@@ -374,7 +374,7 @@ impl<'tcx> TyCtxt<'tcx> {
     /// crate.
     #[inline]
     pub fn hir_body_owners(self) -> impl Iterator<Item = LocalDefId> {
-        self.hir_crate_items(()).body_owners.iter().copied()
+        self.hir_crate_items(()).body_owners()
     }
 
     #[inline]

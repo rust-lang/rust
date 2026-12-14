@@ -3,6 +3,7 @@ use std::hash::Hash;
 
 use rustc_data_structures::fx::FxIndexSet;
 use rustc_data_structures::stable_hash::RawSpan;
+use rustc_macros::StableHash;
 // This code is very hot and uses lots of arithmetic, avoid overflow checks for performance.
 // See https://github.com/rust-lang/rust/pull/119440#issuecomment-1874255727
 use rustc_serialize::int_overflow::DebugStrictAdd;
@@ -597,6 +598,23 @@ impl Ord for OrdSpan {
 // `OrdSpan` is typically stored in types that rely on ordering, such as `BTreeMap` or `SortedMap`.
 // Hashing shouldn't be necessary.
 impl !Hash for OrdSpan {}
+
+/// A span without a parent. It exists for cases where a span is used as a key before AST lowering
+/// (when there are few parents) and then later is looked up after lowering (when most parents are
+/// are added). It makes it impossible to forget to strip the parent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, StableHash)]
+pub struct ParentlessSpan(Span);
+
+impl ParentlessSpan {
+    pub fn new(span: Span) -> ParentlessSpan {
+        ParentlessSpan(span.with_parent(None))
+    }
+
+    /// Returns the parentless span as a `Span`.
+    pub fn span(self) -> Span {
+        self.0
+    }
+}
 
 /// `SpanData` minus the `ctxt` field. This is what we actually intern, because we can always store
 /// ctxt inline in `Span`.

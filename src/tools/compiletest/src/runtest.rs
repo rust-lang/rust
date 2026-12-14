@@ -2039,22 +2039,27 @@ impl<'test> TestCx<'test> {
             None => {}
         }
 
-        // Add `-A unused` before `config` flags and in-test (`props`) flags, so that they can
-        // overwrite this.
-        // Don't allow `unused_attributes` since these are usually actual mistakes, rather than just unused code.
-        if let AllowUnused::Yes = allow_unused {
-            compiler.args(&["-A", "unused", "-W", "unused_attributes"]);
+        // By default, UI tests preset some lint levels so that their output is not cluttered
+        // with unrelated warnings. Tests of lint level handling itself opt out with
+        // `no-preset-lint-levels` to see rustc's own defaults.
+        if !self.props.no_preset_lint_levels {
+            // Add `-A unused` before `config` flags and in-test (`props`) flags, so that they can
+            // overwrite this.
+            // Don't allow `unused_attributes` since these are usually actual mistakes, rather than just unused code.
+            if let AllowUnused::Yes = allow_unused {
+                compiler.args(&["-A", "unused", "-W", "unused_attributes"]);
+            }
+
+            // Allow tests to use internal and incomplete features.
+            compiler.args(&["-A", "internal_features"]);
+            compiler.args(&["-A", "incomplete_features"]);
+
+            // Allow tests to have unused parens and braces.
+            // Add #![deny(unused_parens, unused_braces)] to the test file if you want to
+            // test that these lints are working.
+            compiler.args(&["-A", "unused_parens"]);
+            compiler.args(&["-A", "unused_braces"]);
         }
-
-        // Allow tests to use internal and incomplete features.
-        compiler.args(&["-A", "internal_features"]);
-        compiler.args(&["-A", "incomplete_features"]);
-
-        // Allow tests to have unused parens and braces.
-        // Add #![deny(unused_parens, unused_braces)] to the test file if you want to
-        // test that these lints are working.
-        compiler.args(&["-A", "unused_parens"]);
-        compiler.args(&["-A", "unused_braces"]);
 
         if self.props.force_host {
             self.maybe_add_external_args(&mut compiler, &self.config.host_rustcflags);

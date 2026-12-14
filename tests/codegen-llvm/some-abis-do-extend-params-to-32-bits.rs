@@ -1,14 +1,20 @@
 //@ add-minicore
 //@ compile-flags: -Cno-prepopulate-passes -Copt-level=0
 
-//@ revisions:x86_64-linux x86_64-uefi i686 aarch64-apple aarch64-windows aarch64-linux arm riscv hexagon
+//@ revisions:x86_64-linux x86_64-darwin x86_64-uefi i686-linux i686-darwin i686-windows aarch64-apple aarch64-windows aarch64-linux arm riscv hexagon
 
 //@[x86_64-uefi] compile-flags: --target x86_64-unknown-uefi
 //@[x86_64-uefi] needs-llvm-components: x86
 //@[x86_64-linux] compile-flags: --target x86_64-unknown-linux-gnu
 //@[x86_64-linux] needs-llvm-components: x86
-//@[i686] compile-flags: --target i686-unknown-linux-musl
-//@[i686] needs-llvm-components: x86
+//@[x86_64-darwin] compile-flags: --target x86_64-apple-darwin
+//@[x86_64-darwin] needs-llvm-components: x86
+//@[i686-linux] compile-flags: --target i686-unknown-linux-musl
+//@[i686-linux] needs-llvm-components: x86
+//@[i686-darwin] compile-flags: --target i686-apple-darwin
+//@[i686-darwin] needs-llvm-components: x86
+//@[i686-windows] compile-flags: --target i686-pc-windows-msvc
+//@[i686-windows] needs-llvm-components: x86
 //@[aarch64-windows] compile-flags: --target aarch64-pc-windows-msvc
 //@[aarch64-windows] needs-llvm-components: aarch64
 //@[aarch64-linux] compile-flags: --target aarch64-unknown-linux-gnu
@@ -43,9 +49,12 @@ use minicore::*;
 //
 //                  ZERO/SIGN-EXTENDING TO 32 BITS            NON-EXTENDING
 //                  ==============================  =======================
-// x86_64-linux:    void @c_arg_bool(i1 zeroext %_a)
+// x86_64-linux:                                    void @c_arg_bool(i1 %_a)
+// x86_64-darwin:   void @c_arg_bool(i1 zeroext %_a)
 // x86_64-uefi:     void @c_arg_bool(i1 zeroext %_a)
-// i686:            void @c_arg_bool(i1 zeroext %_a)
+// i686-linux:                                      void @c_arg_bool(i1 %_a)
+// i686-darwin:     void @c_arg_bool(i1 zeroext %_a)
+// i686-windows:                                    void @c_arg_bool(i1 %_a)
 // aarch64-apple:   void @c_arg_bool(i1 zeroext %_a)
 // aarch64-windows:                                 void @c_arg_bool(i1 %_a)
 // aarch64-linux:                                   void @c_arg_bool(i1 %_a)
@@ -55,9 +64,12 @@ use minicore::*;
 #[no_mangle]
 pub extern "C" fn c_arg_bool(_a: bool) {}
 
-// x86_64-linux:    void @c_arg_u8(i8 zeroext %_a)
+// x86_64-linux:                                    void @c_arg_u8(i8 %_a)
+// x86_64-darwin:   void @c_arg_u8(i8 zeroext %_a)
 // x86_64-uefi:     void @c_arg_u8(i8 zeroext %_a)
-// i686:            void @c_arg_u8(i8 zeroext %_a)
+// i686-linux:                                      void @c_arg_u8(i8 %_a)
+// i686-darwin:     void @c_arg_u8(i8 zeroext %_a)
+// i686-windows:                                    void @c_arg_u8(i8 %_a)
 // aarch64-apple:   void @c_arg_u8(i8 zeroext %_a)
 // aarch64-windows:                                 void @c_arg_u8(i8 %_a)
 // aarch64-linux:                                   void @c_arg_u8(i8 %_a)
@@ -67,9 +79,12 @@ pub extern "C" fn c_arg_bool(_a: bool) {}
 #[no_mangle]
 pub extern "C" fn c_arg_u8(_a: u8) {}
 
-// x86_64-linux:    void @c_arg_u16(i16 zeroext %_a)
+// x86_64-linux:                                    void @c_arg_u16(i16 %_a)
+// x86_64-darwin:   void @c_arg_u16(i16 zeroext %_a)
 // x86_64-uefi:     void @c_arg_u16(i16 zeroext %_a)
-// i686:            void @c_arg_u16(i16 zeroext %_a)
+// i686-linux:                                      void @c_arg_u16(i16 %_a)
+// i686-darwin:     void @c_arg_u16(i16 zeroext %_a)
+// i686-windows:                                    void @c_arg_u16(i16 %_a)
 // aarch64-apple:   void @c_arg_u16(i16 zeroext %_a)
 // aarch64-windows:                                 void @c_arg_u16(i16 %_a)
 // aarch64-linux:                                   void @c_arg_u16(i16 %_a)
@@ -80,8 +95,11 @@ pub extern "C" fn c_arg_u8(_a: u8) {}
 pub extern "C" fn c_arg_u16(_a: u16) {}
 
 // x86_64-linux:                                    void @c_arg_u32(i32 %_a)
+// x86_64-darwin:                                   void @c_arg_u32(i32 %_a)
 // x86_64-uefi:                                     void @c_arg_u32(i32 %_a)
-// i686:                                            void @c_arg_u32(i32 %_a)
+// i686-linux:                                      void @c_arg_u32(i32 %_a)
+// i686-darwin:                                     void @c_arg_u32(i32 %_a)
+// i686-windows:                                    void @c_arg_u32(i32 %_a)
 // aarch64-apple:                                   void @c_arg_u32(i32 %_a)
 // aarch64-windows:                                 void @c_arg_u32(i32 %_a)
 // aarch64-linux:                                   void @c_arg_u32(i32 %_a)
@@ -92,8 +110,11 @@ pub extern "C" fn c_arg_u16(_a: u16) {}
 pub extern "C" fn c_arg_u32(_a: u32) {}
 
 // x86_64-linux:                                    void @c_arg_u64(i64 %_a)
+// x86_64-darwin:                                   void @c_arg_u64(i64 %_a)
 // x86_64-uefi:                                     void @c_arg_u64(i64 %_a)
-// i686:                                            void @c_arg_u64(i64 %_a)
+// i686-linux:                                      void @c_arg_u64(i64 %_a)
+// i686-darwin:                                     void @c_arg_u64(i64 %_a)
+// i686-windows:                                    void @c_arg_u64(i64 %_a)
 // aarch64-apple:                                   void @c_arg_u64(i64 %_a)
 // aarch64-windows:                                 void @c_arg_u64(i64 %_a)
 // aarch64-linux:                                   void @c_arg_u64(i64 %_a)
@@ -103,9 +124,12 @@ pub extern "C" fn c_arg_u32(_a: u32) {}
 #[no_mangle]
 pub extern "C" fn c_arg_u64(_a: u64) {}
 
-// x86_64-linux:    void @c_arg_i8(i8 signext %_a)
+// x86_64-linux:                                    void @c_arg_i8(i8 %_a)
+// x86_64-darwin:   void @c_arg_i8(i8 signext %_a)
 // x86_64-uefi:     void @c_arg_i8(i8 signext %_a)
-// i686:            void @c_arg_i8(i8 signext %_a)
+// i686-linux:                                      void @c_arg_i8(i8 %_a)
+// i686-darwin:     void @c_arg_i8(i8 signext %_a)
+// i686-windows:                                    void @c_arg_i8(i8 %_a)
 // aarch64-apple:   void @c_arg_i8(i8 signext %_a)
 // aarch64-windows:                                 void @c_arg_i8(i8 %_a)
 // aarch64-linux:                                   void @c_arg_i8(i8 %_a)
@@ -115,9 +139,12 @@ pub extern "C" fn c_arg_u64(_a: u64) {}
 #[no_mangle]
 pub extern "C" fn c_arg_i8(_a: i8) {}
 
-// x86_64-linux:    void @c_arg_i16(i16 signext %_a)
+// x86_64-linux:                                    void @c_arg_i16(i16 %_a)
+// x86_64-darwin:   void @c_arg_i16(i16 signext %_a)
 // x86_64-uefi:     void @c_arg_i16(i16 signext %_a)
-// i686:            void @c_arg_i16(i16 signext %_a)
+// i686-linux:                                      void @c_arg_i16(i16 %_a)
+// i686-darwin:     void @c_arg_i16(i16 signext %_a)
+// i686-windows:                                    void @c_arg_i16(i16 %_a)
 // aarch64-apple:   void @c_arg_i16(i16 signext %_a)
 // aarch64-windows:                                 void @c_arg_i16(i16 %_a)
 // aarch64-linux:                                   void @c_arg_i16(i16 %_a)
@@ -128,8 +155,11 @@ pub extern "C" fn c_arg_i8(_a: i8) {}
 pub extern "C" fn c_arg_i16(_a: i16) {}
 
 // x86_64-linux:                                    void @c_arg_i32(i32 %_a)
+// x86_64-darwin:                                   void @c_arg_i32(i32 %_a)
 // x86_64-uefi:                                     void @c_arg_i32(i32 %_a)
-// i686:                                            void @c_arg_i32(i32 %_a)
+// i686-linux:                                      void @c_arg_i32(i32 %_a)
+// i686-darwin:                                     void @c_arg_i32(i32 %_a)
+// i686-windows:                                    void @c_arg_i32(i32 %_a)
 // aarch64-apple:                                   void @c_arg_i32(i32 %_a)
 // aarch64-windows:                                 void @c_arg_i32(i32 %_a)
 // aarch64-linux:                                   void @c_arg_i32(i32 %_a)
@@ -140,8 +170,11 @@ pub extern "C" fn c_arg_i16(_a: i16) {}
 pub extern "C" fn c_arg_i32(_a: i32) {}
 
 // x86_64-linux:                                    void @c_arg_i64(i64 %_a)
+// x86_64-darwin:                                   void @c_arg_i64(i64 %_a)
 // x86_64-uefi:                                     void @c_arg_i64(i64 %_a)
-// i686:                                            void @c_arg_i64(i64 %_a)
+// i686-linux:                                      void @c_arg_i64(i64 %_a)
+// i686-darwin:                                     void @c_arg_i64(i64 %_a)
+// i686-windows:                                    void @c_arg_i64(i64 %_a)
 // aarch64-apple:                                   void @c_arg_i64(i64 %_a)
 // aarch64-windows:                                 void @c_arg_i64(i64 %_a)
 // aarch64-linux:                                   void @c_arg_i64(i64 %_a)
@@ -152,8 +185,11 @@ pub extern "C" fn c_arg_i32(_a: i32) {}
 pub extern "C" fn c_arg_i64(_a: i64) {}
 
 // x86_64-linux:    zeroext i1 @c_ret_bool()
+// x86_64-darwin:   zeroext i1 @c_ret_bool()
 // x86_64-uefi:     zeroext i1 @c_ret_bool()
-// i686:            zeroext i1 @c_ret_bool()
+// i686-linux:      zeroext i1 @c_ret_bool()
+// i686-darwin:     zeroext i1 @c_ret_bool()
+// i686-windows:    zeroext i1 @c_ret_bool()
 // aarch64-apple:   zeroext i1 @c_ret_bool()
 // aarch64-windows:                                 define {{(dso_local )?}}i1 @c_ret_bool()
 // aarch64-linux:                                   define {{(dso_local )?}}i1 @c_ret_bool()
@@ -166,8 +202,11 @@ pub extern "C" fn c_ret_bool() -> bool {
 }
 
 // x86_64-linux:                                    define {{(dso_local )?}}i8 @c_ret_u8()
+// x86_64-darwin:   zeroext i8 @c_ret_u8()
 // x86_64-uefi:     zeroext i8 @c_ret_u8()
-// i686:            zeroext i8 @c_ret_u8()
+// i686-linux:      zeroext i8 @c_ret_u8()
+// i686-darwin:     zeroext i8 @c_ret_u8()
+// i686-windows:    zeroext i8 @c_ret_u8()
 // aarch64-apple:   zeroext i8 @c_ret_u8()
 // aarch64-windows:                                 define {{(dso_local )?}}i8 @c_ret_u8()
 // aarch64-linux:                                   define {{(dso_local )?}}i8 @c_ret_u8()
@@ -180,8 +219,11 @@ pub extern "C" fn c_ret_u8() -> u8 {
 }
 
 // x86_64-linux:                                    define {{(dso_local )?}}i16 @c_ret_u16()
+// x86_64-darwin:   zeroext i16 @c_ret_u16()
 // x86_64-uefi:     zeroext i16 @c_ret_u16()
-// i686:            zeroext i16 @c_ret_u16()
+// i686-linux:      zeroext i16 @c_ret_u16()
+// i686-darwin:     zeroext i16 @c_ret_u16()
+// i686-windows:    zeroext i16 @c_ret_u16()
 // aarch64-apple:   zeroext i16 @c_ret_u16()
 // aarch64-windows:                                 define {{(dso_local )?}}i16 @c_ret_u16()
 // aarch64-linux:                                   define {{(dso_local )?}}i16 @c_ret_u16()
@@ -194,8 +236,11 @@ pub extern "C" fn c_ret_u16() -> u16 {
 }
 
 // x86_64-linux:                                    define {{(dso_local )?}}i32 @c_ret_u32()
+// x86_64-darwin:                                   define {{(dso_local )?}}i32 @c_ret_u32()
 // x86_64-uefi:                                     define {{(dso_local )?}}i32 @c_ret_u32()
-// i686:                                            define {{(dso_local )?}}i32 @c_ret_u32()
+// i686-linux:                                      define {{(dso_local )?}}i32 @c_ret_u32()
+// i686-darwin:                                     define {{(dso_local )?}}i32 @c_ret_u32()
+// i686-windows:                                    define {{(dso_local )?}}i32 @c_ret_u32()
 // aarch64-apple:                                   define {{(dso_local )?}}i32 @c_ret_u32()
 // aarch64-windows:                                 define {{(dso_local )?}}i32 @c_ret_u32()
 // aarch64-linux:                                   define {{(dso_local )?}}i32 @c_ret_u32()
@@ -208,8 +253,11 @@ pub extern "C" fn c_ret_u32() -> u32 {
 }
 
 // x86_64-linux:                                    define {{(dso_local )?}}i64 @c_ret_u64()
+// x86_64-darwin:                                   define {{(dso_local )?}}i64 @c_ret_u64()
 // x86_64-uefi:                                     define {{(dso_local )?}}i64 @c_ret_u64()
-// i686:                                            define {{(dso_local )?}}i64 @c_ret_u64()
+// i686-linux:                                      define {{(dso_local )?}}i64 @c_ret_u64()
+// i686-darwin:                                     define {{(dso_local )?}}i64 @c_ret_u64()
+// i686-windows:                                    define {{(dso_local )?}}i64 @c_ret_u64()
 // aarch64-apple:                                   define {{(dso_local )?}}i64 @c_ret_u64()
 // aarch64-windows:                                 define {{(dso_local )?}}i64 @c_ret_u64()
 // aarch64-linux:                                   define {{(dso_local )?}}i64 @c_ret_u64()
@@ -222,8 +270,11 @@ pub extern "C" fn c_ret_u64() -> u64 {
 }
 
 // x86_64-linux:                                    define {{(dso_local )?}}i8 @c_ret_i8()
+// x86_64-darwin:   signext i8 @c_ret_i8()
 // x86_64-uefi:     signext i8 @c_ret_i8()
-// i686:            signext i8 @c_ret_i8()
+// i686-linux:      signext i8 @c_ret_i8()
+// i686-darwin:     signext i8 @c_ret_i8()
+// i686-windows:    signext i8 @c_ret_i8()
 // aarch64-apple:   signext i8 @c_ret_i8()
 // aarch64-windows:                                 define {{(dso_local )?}}i8 @c_ret_i8()
 // aarch64-linux:                                   define {{(dso_local )?}}i8 @c_ret_i8()
@@ -236,8 +287,11 @@ pub extern "C" fn c_ret_i8() -> i8 {
 }
 
 // x86_64-linux:                                    define {{(dso_local )?}}i16 @c_ret_i16()
+// x86_64-darwin:   signext i16 @c_ret_i16()
 // x86_64-uefi:     signext i16 @c_ret_i16()
-// i686:            signext i16 @c_ret_i16()
+// i686-linux:      signext i16 @c_ret_i16()
+// i686-darwin:     signext i16 @c_ret_i16()
+// i686-windows:    signext i16 @c_ret_i16()
 // aarch64-apple:   signext i16 @c_ret_i16()
 // aarch64-windows:                                 define {{(dso_local )?}}i16 @c_ret_i16()
 // aarch64-linux:                                   define {{(dso_local )?}}i16 @c_ret_i16()
@@ -250,8 +304,11 @@ pub extern "C" fn c_ret_i16() -> i16 {
 }
 
 // x86_64-linux:                                    define {{(dso_local )?}}i32 @c_ret_i32()
+// x86_64-darwin:                                   define {{(dso_local )?}}i32 @c_ret_i32()
 // x86_64-uefi:                                     define {{(dso_local )?}}i32 @c_ret_i32()
-// i686:                                            define {{(dso_local )?}}i32 @c_ret_i32()
+// i686-linux:                                      define {{(dso_local )?}}i32 @c_ret_i32()
+// i686-darwin:                                     define {{(dso_local )?}}i32 @c_ret_i32()
+// i686-windows:                                    define {{(dso_local )?}}i32 @c_ret_i32()
 // aarch64-apple:                                   define {{(dso_local )?}}i32 @c_ret_i32()
 // aarch64-windows:                                 define {{(dso_local )?}}i32 @c_ret_i32()
 // aarch64-linux:                                   define {{(dso_local )?}}i32 @c_ret_i32()
@@ -264,8 +321,11 @@ pub extern "C" fn c_ret_i32() -> i32 {
 }
 
 // x86_64-linux:                                    define {{(dso_local )?}}i64 @c_ret_i64()
+// x86_64-darwin:                                   define {{(dso_local )?}}i64 @c_ret_i64()
 // x86_64-uefi:                                     define {{(dso_local )?}}i64 @c_ret_i64()
-// i686:                                            define {{(dso_local )?}}i64 @c_ret_i64()
+// i686-linux:                                      define {{(dso_local )?}}i64 @c_ret_i64()
+// i686-darwin:                                     define {{(dso_local )?}}i64 @c_ret_i64()
+// i686-windows:                                    define {{(dso_local )?}}i64 @c_ret_i64()
 // aarch64-apple:                                   define {{(dso_local )?}}i64 @c_ret_i64()
 // aarch64-windows:                                 define {{(dso_local )?}}i64 @c_ret_i64()
 // aarch64-linux:                                   define {{(dso_local )?}}i64 @c_ret_i64()
@@ -275,6 +335,38 @@ pub extern "C" fn c_ret_i32() -> i32 {
 #[no_mangle]
 pub extern "C" fn c_ret_i64() -> i64 {
     0
+}
+
+// Some targets extend at the call-site, but don't assume extension at the callee. Test them here.
+// x86_64-linux: call void @c_arg_bool(i1 zeroext %a)
+// x86_64-linux: call void @c_arg_u8(i8 zeroext %b)
+// x86_64-linux: call void @c_arg_u16(i16 zeroext %c)
+// x86_64-linux: call void @c_arg_u32(i32 %d)
+// x86_64-linux: call void @c_arg_i8(i8 signext %e)
+// x86_64-linux: call void @c_arg_i16(i16 signext %f)
+// x86_64-linux: call void @c_arg_i32(i32 %g)
+// i686-linux: call void @c_arg_bool(i1 zeroext %a)
+// i686-linux: call void @c_arg_u8(i8 zeroext %b)
+// i686-linux: call void @c_arg_u16(i16 zeroext %c)
+// i686-linux: call void @c_arg_u32(i32 %d)
+// i686-linux: call void @c_arg_i8(i8 signext %e)
+// i686-linux: call void @c_arg_i16(i16 signext %f)
+// i686-linux: call void @c_arg_i32(i32 %g)
+// i686-windows: call void @c_arg_bool(i1 zeroext %a)
+// i686-windows: call void @c_arg_u8(i8 zeroext %b)
+// i686-windows: call void @c_arg_u16(i16 zeroext %c)
+// i686-windows: call void @c_arg_u32(i32 %d)
+// i686-windows: call void @c_arg_i8(i8 signext %e)
+// i686-windows: call void @c_arg_i16(i16 signext %f)
+// i686-windows: call void @c_arg_i32(i32 %g)
+pub fn call_site(a: bool, b: u8, c: u16, d: u32, e: i8, f: i16, g: i32) {
+    c_arg_bool(a);
+    c_arg_u8(b);
+    c_arg_u16(c);
+    c_arg_u32(d);
+    c_arg_i8(e);
+    c_arg_i16(f);
+    c_arg_i32(g);
 }
 
 const C_SOURCE_FILE: &'static str = r##"

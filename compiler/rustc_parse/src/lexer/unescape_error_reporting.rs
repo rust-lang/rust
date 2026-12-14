@@ -73,7 +73,7 @@ pub(crate) fn emit_unescape_error(
                     .chars()
                     .filter(|&x| {
                         unicode_width::UnicodeWidthChar::width(x).unwrap_or(0) != 0
-                            && !x.is_whitespace()
+                            && (!x.is_whitespace() || x == ' ')
                     })
                     .collect();
 

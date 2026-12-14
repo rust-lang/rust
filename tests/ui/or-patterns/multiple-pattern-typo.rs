@@ -42,3 +42,5 @@ fn main() {
         _ => (),
     }
 }
+
+//@ reference: patterns.syntax

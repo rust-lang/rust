@@ -355,9 +355,9 @@ fn generate_macro_def_id_path(
     cx: &Context<'_>,
     jump_to_def_path_depth: Option<usize>,
 ) -> Result<HrefInfo, HrefError> {
-    let tcx = cx.tcx();
+    let tcx = cx.tcx;
     let crate_name = tcx.crate_name(def_id.krate);
-    let cache = cx.cache();
+    let cache = &cx.cache;
 
     let cstore = CStore::from_tcx(tcx);
     // We need this to prevent a `panic` when this function is used from intra doc links...
@@ -507,7 +507,7 @@ fn generate_item_def_id_path(
     cx: &Context<'_>,
     jump_to_def_path_depth: Option<usize>,
 ) -> Result<HrefInfo, HrefError> {
-    let tcx = cx.tcx();
+    let tcx = cx.tcx;
     let crate_name = tcx.crate_name(def_id.krate);
     let mut prim = None;
     let mut maybe_have_impl_not_in_def_crate = false;
@@ -533,7 +533,7 @@ fn generate_item_def_id_path(
         } else if let Some(new_def_id) = ty.ty_adt_def().map(|adt| adt.did()) {
             // If the inferred item is available in the local path map, it means we're reexporting
             // from the current crate, so better use the local path directly.
-            if cx.cache().paths.contains_key(&new_def_id)
+            if cx.cache.paths.contains_key(&new_def_id)
                 && let Ok(mut info) =
                     href_with_jump_to_def_path_depth(new_def_id, cx, jump_to_def_path_depth, None)
             {
@@ -591,7 +591,7 @@ fn generate_item_def_id_path(
     let module_fqp = to_module_fqp(shortty, &fqp);
 
     let (parts, is_remote) =
-        url_parts(cx.cache(), def_id, module_fqp, &cx.current, jump_to_def_path_depth)?;
+        url_parts(&cx.cache, def_id, module_fqp, &cx.current, jump_to_def_path_depth)?;
     let mut url = make_href(jump_to_def_path_depth, shortty, parts, &fqp, is_remote);
 
     if def_id != original_def_id {
@@ -716,8 +716,8 @@ fn ty_inherits_doc_hidden<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
             })
             .unwrap_or(false),
         ty::Adt(adt, _) => inherits_doc_hidden(tcx, adt.did()),
-        ty::Foreign(def_id) => inherits_doc_hidden(tcx, *def_id),
-        ty::Ref(_, ty, _) => ty_inherits_doc_hidden(tcx, *ty),
+        ty::Foreign(def_id) => inherits_doc_hidden(tcx, def_id),
+        ty::Ref(_, ty, _) => ty_inherits_doc_hidden(tcx, ty),
         // For now we consider that everything doesn't inherit `#[doc(hidden)]`. To be confirmed
         // later.
         _ => false,
@@ -749,7 +749,7 @@ pub(crate) fn href_with_jump_to_def_path_depth(
     jump_to_def_path_depth: Option<usize>,
     preferred_name: Option<&str>,
 ) -> Result<HrefInfo, HrefError> {
-    let tcx = cx.tcx();
+    let tcx = cx.tcx;
     let def_kind = tcx.def_kind(original_did);
     let did = match def_kind {
         DefKind::AssocTy | DefKind::AssocFn | DefKind::AssocConst | DefKind::Variant => {
@@ -779,7 +779,7 @@ pub(crate) fn href_with_jump_to_def_path_depth(
     if is_unnamable(tcx, did) {
         return Err(HrefError::UnnamableItem);
     }
-    let cache = cx.cache();
+    let cache = &cx.cache;
     let relative_to = &cx.current;
 
     if !original_did.is_local() {
@@ -888,7 +888,7 @@ pub(crate) fn link_tooltip(
     preferred_name: Option<&str>,
 ) -> impl fmt::Display {
     fmt::from_fn(move |f| {
-        let cache = cx.cache();
+        let cache = &cx.cache;
         let Some((fqp, shortty)) = cache
             .paths
             .get(&did)
@@ -906,7 +906,7 @@ pub(crate) fn link_tooltip(
             fqp
         };
         if let &Some(UrlFragment::Item(id)) = fragment {
-            let tcx = cx.tcx();
+            let tcx = cx.tcx;
             write!(f, "{} ", tcx.def_descr(id))?;
             for component in fqp {
                 write!(f, "{component}::")?;
@@ -979,7 +979,7 @@ fn primitive_link_fragment(
     fragment: &str,
     cx: &Context<'_>,
 ) -> fmt::Result {
-    let m = cx.cache();
+    let m = &cx.cache;
     let mut needs_termination = false;
     if !f.alternate() {
         match m.primitive_locations.get(&prim) {
@@ -987,7 +987,7 @@ fn primitive_link_fragment(
                 let len = cx.current.len();
                 let path = fmt::from_fn(|f| {
                     if len == 0 {
-                        let cname_sym = ExternalCrate { crate_num: def_id.krate }.name(cx.tcx());
+                        let cname_sym = ExternalCrate { crate_num: def_id.krate }.name(cx.tcx);
                         write!(f, "{cname_sym}/")?;
                     } else {
                         for _ in 0..(len - 1) {
@@ -1006,13 +1006,13 @@ fn primitive_link_fragment(
             Some(&def_id) => {
                 let loc = match m.extern_locations[&def_id.krate] {
                     ExternalLocation::Remote { ref url, is_absolute } => {
-                        let cname_sym = ExternalCrate { crate_num: def_id.krate }.name(cx.tcx());
+                        let cname_sym = ExternalCrate { crate_num: def_id.krate }.name(cx.tcx);
                         let mut builder = remote_url_prefix(url, is_absolute, cx.current.len());
                         builder.push(cname_sym.as_str());
                         Some(builder)
                     }
                     ExternalLocation::Local => {
-                        let cname_sym = ExternalCrate { crate_num: def_id.krate }.name(cx.tcx());
+                        let cname_sym = ExternalCrate { crate_num: def_id.krate }.name(cx.tcx);
                         Some(if cx.current.first() == Some(&cname_sym) {
                             iter::repeat_n("..", cx.current.len() - 1).collect()
                         } else {
@@ -1103,7 +1103,7 @@ pub(crate) fn print_anchor(did: DefId, text: Symbol, cx: &Context<'_>) -> impl D
             write!(
                 f,
                 r#"<a class="{kind}" href="{url}{anchor}" title="{kind} {path}">{text}</a>"#,
-                anchor = fragment(did, cx.tcx()),
+                anchor = fragment(did, cx.tcx),
                 path = join_path_syms(rust_path),
                 text = EscapeBodyText(text.as_str()),
             )
@@ -1327,10 +1327,10 @@ fn print_qpath_data(qpath_data: &clean::QPathData, cx: &Context<'_>) -> impl Dis
 
             let parent_href = match trait_ {
                 Some(trait_) => href(trait_.def_id(), cx).ok(),
-                None => self_type.def_id(cx.cache()).and_then(|did| href(did, cx).ok()),
+                None => self_type.def_id(&cx.cache).and_then(|did| href(did, cx).ok()),
             };
-            let tcx = cx.tcx();
-            let assoc_type_is_hidden = !cx.cache().document_hidden
+            let tcx = cx.tcx;
+            let assoc_type_is_hidden = !cx.cache.document_hidden
                 && trait_.as_ref().is_some_and(|trait_| {
                     let trait_did = trait_.def_id();
                     tcx.associated_items(trait_did)
@@ -1649,7 +1649,7 @@ impl clean::FnDecl {
 
 pub(crate) fn visibility_print_with_space(item: &clean::Item, cx: &Context<'_>) -> impl Display {
     fmt::from_fn(move |f| {
-        let Some(vis) = item.visibility(cx.tcx()) else {
+        let Some(vis) = item.visibility(cx.tcx) else {
             return Ok(());
         };
 
@@ -1660,7 +1660,7 @@ pub(crate) fn visibility_print_with_space(item: &clean::Item, cx: &Context<'_>) 
                 //                 However, rustdoc currently never displays a module's
                 //                 visibility, so it shouldn't matter.
                 let parent_module =
-                    find_nearest_parent_module(cx.tcx(), item.item_id.expect_def_id());
+                    find_nearest_parent_module(cx.tcx, item.item_id.expect_def_id());
 
                 if vis_mod_id.is_crate_root() {
                     f.write_str("pub(crate) ")?;
@@ -1668,12 +1668,12 @@ pub(crate) fn visibility_print_with_space(item: &clean::Item, cx: &Context<'_>) 
                     // `pub(in foo)` where `foo` is the parent module
                     // is the same as no visibility modifier; do nothing
                 } else if parent_module
-                    .and_then(|parent| find_nearest_parent_module(cx.tcx(), parent.to_def_id()))
+                    .and_then(|parent| find_nearest_parent_module(cx.tcx, parent.to_def_id()))
                     == Some(vis_mod_id)
                 {
                     f.write_str("pub(super) ")?;
                 } else {
-                    let path = cx.tcx().def_path(vis_mod_id.to_def_id());
+                    let path = cx.tcx.def_path(vis_mod_id.to_def_id());
                     debug!("path={path:?}");
                     // modified from `resolved_path()` to work with `DefPathData`
                     let last_name = path.data.last().unwrap().data.get_opt_name().unwrap();
@@ -1835,7 +1835,7 @@ fn print_generic_arg(generic_arg: &clean::GenericArg, cx: &Context<'_>) -> impl 
     fmt::from_fn(move |f| match generic_arg {
         clean::GenericArg::Lifetime(lt) => f.write_str(print_lifetime(lt)),
         clean::GenericArg::Type(ty) => print_type(ty, cx).fmt(f),
-        clean::GenericArg::Const(ct) => print_constant_kind(ct, cx.tcx()).fmt(f),
+        clean::GenericArg::Const(ct) => print_constant_kind(ct, cx.tcx).fmt(f),
         clean::GenericArg::Infer => f.write_char('_'),
     })
 }
@@ -1843,6 +1843,6 @@ fn print_generic_arg(generic_arg: &clean::GenericArg, cx: &Context<'_>) -> impl 
 fn print_term(term: &clean::Term, cx: &Context<'_>) -> impl Display {
     fmt::from_fn(move |f| match term {
         clean::Term::Type(ty) => print_type(ty, cx).fmt(f),
-        clean::Term::Constant(ct) => print_constant_kind(ct, cx.tcx()).fmt(f),
+        clean::Term::Constant(ct) => print_constant_kind(ct, cx.tcx).fmt(f),
     })
 }

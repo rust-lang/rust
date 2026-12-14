@@ -1,4 +1,4 @@
-error: `Iterator::map` call that discard the iterator's values
+error: `Iterator::map` call that discards the iterator's values
   --> $DIR/issue-109152.rs:5:21
    |
 LL |     vec![42].iter().map(drop);
