@@ -77,7 +77,9 @@ use std::rc::Rc;
 
 pub(crate) use NamedMatch::*;
 pub(crate) use ParseResult::*;
-use rustc_ast::token::{self, DocComment, NonterminalKind, Token, TokenKind};
+use rustc_ast::token::{
+    self, Delimiter, DocComment, InvisibleOrigin, MetaVarKind, NonterminalKind, Token, TokenKind,
+};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_errors::{Diag, ErrorGuaranteed};
 use rustc_parse::parser::{ParseNtResult, Parser, token_descr};
@@ -176,6 +178,16 @@ pub(super) fn compute_locs(matcher: &[TokenTree]) -> Vec<MatcherLoc> {
                     if !matches!(token, Token { kind: DocComment(..), .. }) {
                         locs.push(MatcherLoc::Token { token: *token });
                     }
+                }
+                TokenTree::Delimited(_, _, delimited)
+                    if delimited.delim
+                        == Delimiter::Invisible(InvisibleOrigin::MetaVar(MetaVarKind::Literal)) =>
+                {
+                    // A literal interpolated into a nested macro's matcher is a literal pattern,
+                    // not an opaque forwarded fragment. Ignore its precedence-preserving wrapper
+                    // here so it can compare with the invocation token (issue #79054). Keep other
+                    // metavariable wrappers, which enforce fragment-forwarding opacity.
+                    inner(&delimited.tts, locs, next_metavar, seq_depth);
                 }
                 TokenTree::Delimited(span, _, delimited) => {
                     let open_token = Token::new(delimited.delim.as_open_token_kind(), span.open);
