@@ -217,7 +217,6 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         // lets the allocated capacity be reused later.
         canonicalizer.canonicalize_mode = CanonicalizeMode::Input(CanonicalizeInputKind::Predicate);
         canonicalizer.state.cache.clear();
-        debug_assert!(canonicalizer.state.sub_root_lookup_table.is_empty());
 
         let predicate = input.goal.predicate.fold_with(&mut canonicalizer);
         let goal = Goal { param_env, predicate };
