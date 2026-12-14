@@ -138,24 +138,26 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         opaque_types: &[(ty::OpaqueTypeKey<I>, I::Ty)],
         typing_mode: TypingMode<I>,
     ) -> (Vec<I::GenericArg>, I::CanonicalInput) {
-        let input = QueryInput {
-            goal,
-            predefined_opaques_in_body: delegate.cx().mk_predefined_opaques_in_body(opaque_types),
-        };
+        let predefined_opaques_in_body = delegate.cx().mk_predefined_opaques_in_body(opaque_types);
 
-        let mk_canonical_input = |var_kinds, value| {
+        let mk_canonical_input = |var_kinds, goal, predefined_opaques_in_body| {
+            let value = QueryInput { goal, predefined_opaques_in_body };
+            debug_assert!(!value.has_infer(), "unexpected infer in {value:?}");
+            debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
             delegate.cx().mk_canonical_input(ty::CanonicalQueryInput {
                 canonical: Canonical { max_universe: ty::UniverseIndex::ROOT, var_kinds, value },
                 typing_mode: TypingModeEqWrapper(typing_mode),
             })
         };
 
-        if !input.has_type_flags(NEEDS_CANONICAL) {
+        if !goal.has_type_flags(NEEDS_CANONICAL)
+            && !predefined_opaques_in_body.has_type_flags(NEEDS_CANONICAL)
+        {
             let var_kinds = Default::default();
-            return (vec![], mk_canonical_input(var_kinds, input));
+            return (vec![], mk_canonical_input(var_kinds, goal, predefined_opaques_in_body));
         }
 
-        let param_env = input.goal.param_env;
+        let Goal { param_env, predicate } = goal;
 
         let mut canonicalizer =
             Canonicalizer::new(delegate, CanonicalizeMode::Input(CanonicalizeInputKind::ParamEnv));
@@ -218,21 +220,15 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         canonicalizer.canonicalize_mode = CanonicalizeMode::Input(CanonicalizeInputKind::Predicate);
         canonicalizer.state.cache.clear();
 
-        let predicate = input.goal.predicate.fold_with(&mut canonicalizer);
+        let predicate = predicate.fold_with(&mut canonicalizer);
         let goal = Goal { param_env, predicate };
 
-        let predefined_opaques_in_body = input.predefined_opaques_in_body;
         let predefined_opaques_in_body =
             if predefined_opaques_in_body.has_type_flags(NEEDS_CANONICAL) {
                 predefined_opaques_in_body.fold_with(&mut canonicalizer)
             } else {
                 predefined_opaques_in_body
             };
-
-        let value = QueryInput { goal, predefined_opaques_in_body };
-
-        debug_assert!(!value.has_infer(), "unexpected infer in {value:?}");
-        debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
 
         // All placeholders and vars are canonicalized in the root universe.
         debug_assert!(
@@ -260,7 +256,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         // later reuse.
         delegate.release_canonicalizer_state(canonicalizer.state);
 
-        (variables, mk_canonical_input(var_kinds, value))
+        (variables, mk_canonical_input(var_kinds, goal, predefined_opaques_in_body))
     }
 
     fn get_or_insert_bound_var(
