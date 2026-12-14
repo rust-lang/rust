@@ -1,0 +1,43 @@
+error: cannot specialize on trait `family_size::Keep`
+  --> $DIR/impl-pair-minimal-marker.rs:81:13
+   |
+LL |     impl<T: Keep> Value for T { fn value(self) {} }
+   |             ^^^^
+
+error: cannot specialize on trait `always_applicable::Keep`
+  --> $DIR/impl-pair-minimal-marker.rs:97:13
+   |
+LL |     impl<T: Keep> Always for T { fn read(self) {} }
+   |             ^^^^
+
+error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] T: ordinary::Marker`
+  --> $DIR/impl-pair-minimal-marker.rs:42:11
+   |
+LL |         x.value()
+   |           ^^^^^ cannot satisfy `#[rustc_may_spec] T: ordinary::Marker`
+   |
+note: required for `T` to implement `ordinary::Value`
+  --> $DIR/impl-pair-minimal-marker.rs:37:13
+   |
+LL |     impl<T> Value for T { default fn value(self) -> u8 { 1 } }
+   |             ^^^^^     ^
+LL |     impl<T: Marker> Value for T { fn value(self) -> u8 { 2 } }
+   |             ------ unsatisfied trait bound introduced here
+
+error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] T: FusedIterator`
+  --> $DIR/impl-pair-minimal-marker.rs:56:11
+   |
+LL |         x.value()
+   |           ^^^^^ cannot satisfy `#[rustc_may_spec] T: FusedIterator`
+   |
+note: required for `T` to implement `supertrait::Value`
+  --> $DIR/impl-pair-minimal-marker.rs:51:13
+   |
+LL |     impl<T> Value for T { default fn value(self) -> u8 { 1 } }
+   |             ^^^^^     ^
+LL |     impl<T: FusedIterator> Value for T { fn value(self) -> u8 { 2 } }
+   |             ------------- unsatisfied trait bound introduced here
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0284`.

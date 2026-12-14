@@ -1,5 +1,5 @@
 error[E0658]: the `rustc_may_spec` attribute is an experimental feature
-  --> $DIR/feature-gate.rs:7:7
+  --> $DIR/feature-gate.rs:19:7
    |
 LL |     #[rustc_may_spec] T: Copy,
    |       ^^^^^^^^^^^^^^

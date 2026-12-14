@@ -1,5 +1,5 @@
 error[E0658]: attributes in `where` clause are unstable
-  --> $DIR/require-where-clause-attrs.rs:7:5
+  --> $DIR/feature-gate.rs:19:5
    |
 LL |     #[rustc_may_spec] T: Copy,
    |     ^^^^^^^^^^^^^^^^^

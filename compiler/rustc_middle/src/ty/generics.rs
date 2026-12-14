@@ -527,13 +527,16 @@ impl<'tcx> GenericClauses<'tcx> {
         // don't allow this impl to be used.
         self.clauses.iter().all(|(clause, _)| {
             match clause.kind().skip_binder() {
-                ClauseKind::Trait(trait_predicate) => {
+                ClauseKind::Trait(ty::TraitClause { trait_ref, .. })
+                | ClauseKind::MaySpec(trait_ref) => {
                     // In a `T: Trait`, if the rhs bound does not contain any generic params
                     // or 'static lifetimes, then it cannot transitively cause such requirements,
                     // considering we apply the fully-generic-for-reflection rules to any impls for
                     // that trait, too.
-                    if matches!(trait_predicate.self_ty().kind(), ty::Param(_))
-                        && trait_predicate.trait_ref.args.as_slice()[1..]
+                    // For `MaySpec` bounds, we require the same condition
+                    // (even though they must be independently decidable).
+                    if matches!(trait_ref.self_ty().kind(), ty::Param(_))
+                        && trait_ref.args.as_slice()[1..]
                             .iter()
                             .all(|arg| arg.visit_with(&mut ParamChecker).is_continue())
                     {
@@ -547,7 +550,6 @@ impl<'tcx> GenericClauses<'tcx> {
                 | ClauseKind::WellFormed(_)
                 | ClauseKind::ConstEvaluatable(_)
                 | ClauseKind::HostEffect(_)
-                | ClauseKind::MaySpec(_)
                 | ClauseKind::UnstableFeature(_) => {}
                 ClauseKind::CompressedTrait(_) => unreachable!(),
             }

@@ -331,7 +331,7 @@ pub(crate) struct CrateRoot {
     profiler_runtime: bool,
     symbol_mangling_version: SymbolManglingVersion,
 
-    specialization_enabled_in: bool,
+    specialization_kind: ty::SpecializationKind,
 }
 
 /// A separate struct for extra metadata that must be encoded *after*
@@ -637,6 +637,7 @@ define_tables! {
     explicit_item_bounds: Table<LazyArray<(ty::Clause<'static>, Span)>>,
     explicit_item_self_bounds: Table<LazyArray<(ty::Clause<'static>, Span)>>,
     inferred_outlives_of: Table<LazyArray<(ty::Clause<'static>, Span)>>,
+    impl_may_spec_clauses: Table<LazyArray<(ty::Clause<'static>, Span)>>,
     explicit_super_clauses_of: Table<LazyArray<(ty::Clause<'static>, Span)>>,
     explicit_implied_clauses_of: Table<LazyArray<(ty::Clause<'static>, Span)>>,
     explicit_implied_const_bounds: Table<LazyArray<(ty::PolyTraitRef<'static>, Span)>>,

@@ -887,6 +887,7 @@ pub const INCOMPATIBLE_FEATURES: &[(Symbol, Symbol)] = &[
     // Experimental match ergonomics rulesets are incompatible with each other, to simplify the
     // boolean logic required to tell which typing rules to use.
     (sym::ref_pat_eat_one_layer_2024, sym::ref_pat_eat_one_layer_2024_structural),
+    (sym::specialization, sym::lifetime_dependent_specialization),
 ];
 
 pub enum DependentFeature {

@@ -1,0 +1,18 @@
+error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] T: Keep`
+  --> $DIR/impl-pair-upstream.rs:48:9
+   |
+LL |         Default::default()
+   |         ^^^^^^^^^^^^^^^^^^ cannot satisfy `#[rustc_may_spec] T: Keep`
+   |
+note: required for `Wrapper<T>` to implement `Default`
+  --> $DIR/impl-pair-upstream.rs:34:13
+   |
+LL |     impl<T> Default for Wrapper<T> {
+   |             ^^^^^^^     ^^^^^^^^^^
+...
+LL |     impl<T: Keep> Default for Wrapper<T> {
+   |             ---- unsatisfied trait bound introduced here
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0284`.

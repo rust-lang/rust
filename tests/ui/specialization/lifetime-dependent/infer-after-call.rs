@@ -1,6 +1,7 @@
 //@ revisions: pass fail
 //@[pass] check-pass
 //@ compile-flags: -Znext-solver=globally
+
 #![feature(lifetime_dependent_specialization, where_clause_attrs)]
 #![allow(incomplete_features)]
 
@@ -16,7 +17,7 @@ fn at<'a, T>(_: T) where #[rustc_may_spec] (): At<'a, T> {}
 
 fn forward_after_inference<'a>() where #[rustc_may_spec] (): At<'a, u8> {
     let x = 0;
-    // The impl needs 'a: 'static. Once x is u8 the caller supplies the decision.
+    // The impl needs 'a: 'static. The may_spec bound can only matched once x is inferred to be u8.
     at::<'a, _>(x);
     let _: u8 = x;
 }

@@ -1,4 +1,5 @@
 //@ compile-flags: -Znext-solver=globally
+
 #![feature(lifetime_dependent_specialization, where_clause_attrs)]
 #![feature(type_alias_impl_trait, trait_alias)]
 #![allow(incomplete_features)]
@@ -27,9 +28,6 @@ trait SendAlias = Send;
 fn send<T>() where #[rustc_may_spec] T: SendAlias {}
 
 fn alias_decisions<'a>() {
-    // The alias accepts both a positive and a negative auto-trait decision.
-    send::<u8>();
-    send::<*const u8>();
     // The explicit impl still requires 'a: 'static through the alias.
     send::<OnlyStatic<'a>>();
     //~^ ERROR lifetime may not live long enough

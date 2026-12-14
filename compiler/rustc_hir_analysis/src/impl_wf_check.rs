@@ -10,19 +10,21 @@
 
 use std::debug_assert_matches;
 
-use min_specialization::check_min_specialization;
 use rustc_data_structures::fx::FxHashSet;
 use rustc_errors::Applicability;
 use rustc_errors::codes::*;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::LocalDefId;
+use rustc_infer::traits::specialization_graph::Node;
+use rustc_middle::ty::trait_def::TraitSpecializationKind;
 use rustc_middle::ty::{self, TyCtxt, TypeVisitableExt, Unnormalized};
-use rustc_span::{ErrorGuaranteed, kw};
+use rustc_span::{ErrorGuaranteed, Spanned, kw, sym};
 
 use crate::constrained_generic_params as cgp;
-use crate::diagnostics::UnconstrainedGenericParameter;
 use crate::diagnostics::remove_or_use_generic::suggest_to_remove_or_use_generic;
+use crate::diagnostics::{CannotSpecializeUpstreamImpl, UnconstrainedGenericParameter};
 
+pub(crate) mod lifetime_dependent_specialization;
 mod min_specialization;
 
 /// Checks that all the type/lifetime parameters on an impl also
@@ -68,8 +70,8 @@ pub(crate) fn check_impl_wf(
     let mut res = tcx.ensure_result().enforce_impl_non_lifetime_params_are_constrained(impl_def_id);
     res = res.and(enforce_impl_lifetime_params_are_constrained(tcx, impl_def_id, of_trait));
 
-    if of_trait && tcx.features().min_specialization() {
-        res = res.and(check_min_specialization(tcx, impl_def_id));
+    if of_trait {
+        res = res.and(check_specialization(tcx, impl_def_id));
     }
     res
 }
@@ -249,4 +251,64 @@ pub(crate) fn enforce_impl_non_lifetime_params_are_constrained(
         }
     }
     res
+}
+
+fn check_specialization(tcx: TyCtxt<'_>, impl_def_id: LocalDefId) -> Result<(), ErrorGuaranteed> {
+    let trait_def = tcx.trait_def(tcx.impl_trait_id(impl_def_id));
+    if trait_def.is_marker {
+        // Overlapping marker implementations are not really specializations.
+        return Ok(());
+    }
+
+    let Ok(ancestors) = trait_def.ancestors(tcx, impl_def_id.to_def_id()) else {
+        return Ok(());
+    };
+    let mut parents = ancestors.skip(1).peekable();
+    let Some(&node) = parents.peek() else { return Ok(()) };
+    if node.is_from_trait()
+        && trait_def.specialization_kind != TraitSpecializationKind::AlwaysApplicable
+    {
+        // Implementing a normal trait isn't a specialization.
+        return Ok(());
+    }
+
+    let impl_span = tcx.def_span(impl_def_id);
+    // The upstream parent can only require decisions about children in its own crate.
+    // Neither legacy feature can authorize adding a new branch below it downstream.
+    if let Node::Impl(parent) = node
+        && !parent.is_local()
+        && parents.any(|node| {
+            let Node::Impl(id) = node else { return false };
+            !tcx.impl_may_spec_clauses(id).is_empty()
+        })
+    {
+        return Err(tcx.dcx().emit_err(CannotSpecializeUpstreamImpl { span: impl_span }));
+    }
+    if tcx.features().specialization() {
+        return Ok(());
+    }
+
+    let min_spec_enabled =
+        tcx.features().min_specialization() || impl_span.allows_unstable(sym::min_specialization);
+    if tcx.features().lifetime_dependent_specialization()
+        && let Node::Impl(parent) = node
+    {
+        match tcx.specialization_bound((impl_def_id.to_def_id(), parent)) {
+            Ok(Some(_)) => return Ok(()),
+            Err(reason) if !min_spec_enabled => {
+                return Err(tcx.dcx().emit_err(Spanned { span: impl_span, node: reason }));
+            }
+            Ok(None) | Err(_) => {}
+        }
+    }
+
+    // In theory, we could (and should be able to) call this *always*. However,
+    // we currently only emit *other* diagnostics when the `min_specialization`
+    // feature is not enabled, so we continue to gate these checks on
+    // `min_specialization` being enabled.
+    if min_spec_enabled {
+        return min_specialization::check_always_applicable(tcx, impl_def_id, node);
+    }
+
+    Ok(())
 }

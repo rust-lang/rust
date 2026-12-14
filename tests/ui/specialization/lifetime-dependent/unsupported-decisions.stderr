@@ -1,45 +1,45 @@
 error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] Wrap<T>: Keep`
-  --> $DIR/unsupported-decisions.rs:18:5
+  --> $DIR/unsupported-decisions.rs:19:5
    |
 LL |     keep::<Wrap<T>>();
    |     ^^^^^^^^^^^^^^^^^ cannot satisfy `#[rustc_may_spec] Wrap<T>: Keep`
    |
 note: required by a bound in `keep`
-  --> $DIR/unsupported-decisions.rs:14:38
+  --> $DIR/unsupported-decisions.rs:15:38
    |
 LL | fn keep<T>() where #[rustc_may_spec] T: Keep {}
    |                                      ^^^^^^^ required by this bound in `keep`
 
 error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] impl Sized: Derived`
-  --> $DIR/unsupported-decisions.rs:44:5
+  --> $DIR/unsupported-decisions.rs:42:5
    |
 LL |     needs_derived(hidden());
    |     ^^^^^^^^^^^^^^^^^^^^^^^ cannot satisfy `#[rustc_may_spec] impl Sized: Derived`
    |
 note: required by a bound in `needs_derived`
-  --> $DIR/unsupported-decisions.rs:39:51
+  --> $DIR/unsupported-decisions.rs:37:51
    |
 LL | fn needs_derived<T>(_: T) where #[rustc_may_spec] T: Derived {}
    |                                                   ^^^^^^^^^^ required by this bound in `needs_derived`
 
 error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] Wrapper<'_>: Derived`
-  --> $DIR/unsupported-decisions.rs:60:9
+  --> $DIR/unsupported-decisions.rs:58:9
    |
 LL |         super::needs_derived(x);
    |         ^^^^^^^^^^^^^^^^^^^^^^^ cannot satisfy `#[rustc_may_spec] Wrapper<'_>: Derived`
    |
 note: required by a bound in `needs_derived`
-  --> $DIR/unsupported-decisions.rs:39:51
+  --> $DIR/unsupported-decisions.rs:37:51
    |
 LL | fn needs_derived<T>(_: T) where #[rustc_may_spec] T: Derived {}
    |                                                   ^^^^^^^^^^ required by this bound in `needs_derived`
 
 error: lifetime may not live long enough
-  --> $DIR/unsupported-decisions.rs:34:5
+  --> $DIR/unsupported-decisions.rs:32:5
    |
 LL | fn alias_decisions<'a>() {
    |                    -- lifetime `'a` defined here
-...
+LL |     // The explicit impl still requires 'a: 'static through the alias.
 LL |     send::<OnlyStatic<'a>>();
    |     ^^^^^^^^^^^^^^^^^^^^^^ requires that `'a` must outlive `'static`
 

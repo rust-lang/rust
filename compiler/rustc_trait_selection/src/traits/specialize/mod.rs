@@ -22,8 +22,10 @@ use rustc_middle::traits::query::NoSolution;
 use rustc_middle::ty::fast_reject::{self, TreatParams};
 use rustc_middle::ty::print::PrintTraitRefExt as _;
 use rustc_middle::ty::trait_def::TRIVIALLY_GROUND_THRESHOLD;
-use rustc_middle::ty::{self, GenericArgs, Ty, TyCtxt, TypeVisitableExt, TypingMode, Unnormalized};
-use rustc_span::{DUMMY_SP, ErrorGuaranteed, Span, bug, sym};
+use rustc_middle::ty::{
+    self, GenericArgs, SpecializationKind, Ty, TyCtxt, TypeVisitableExt, TypingMode, Unnormalized,
+};
+use rustc_span::{DUMMY_SP, ErrorGuaranteed, Span, Symbol, bug, sym};
 use specialization_graph::GraphExt;
 use tracing::{debug, instrument};
 
@@ -216,8 +218,20 @@ fn fulfill_implication<'tcx>(
     Ok(infcx.deeply_resolve_ignoring_regions(target_args))
 }
 
-pub(super) fn specialization_enabled_in(tcx: TyCtxt<'_>, _: LocalCrate) -> bool {
-    tcx.features().specialization() || tcx.features().min_specialization()
+fn specialization_kind(enabled: impl Fn(Symbol) -> bool) -> SpecializationKind {
+    if enabled(sym::specialization) {
+        SpecializationKind::Full
+    } else if enabled(sym::lifetime_dependent_specialization) {
+        SpecializationKind::LifetimeDependent
+    } else if enabled(sym::min_specialization) {
+        SpecializationKind::AlwaysApplicable
+    } else {
+        SpecializationKind::No
+    }
+}
+
+pub(super) fn specialization_kind_in(tcx: TyCtxt<'_>, _: LocalCrate) -> SpecializationKind {
+    specialization_kind(|feature| tcx.features().enabled(feature))
 }
 
 /// Is `specializing_impl_def_id` a specialization of `parent_impl_def_id`?
@@ -235,19 +249,13 @@ pub(super) fn specialization_enabled_in(tcx: TyCtxt<'_>, _: LocalCrate) -> bool 
 pub(super) fn specializes(
     tcx: TyCtxt<'_>,
     (specializing_impl_def_id, parent_impl_def_id): (DefId, DefId),
-) -> bool {
-    // We check that the specializing impl comes from a crate that has specialization enabled,
-    // or if the specializing impl is marked with `allow_internal_unstable`.
-    //
-    // We don't really care if the specialized impl (the parent) is in a crate that has
-    // specialization enabled, since it's not being specialized, and it's already been checked
-    // for coherence.
-    if !tcx.specialization_enabled_in(specializing_impl_def_id.krate) {
+) -> SpecializationKind {
+    let mut kind = tcx.specialization_kind_in(specializing_impl_def_id.krate);
+    if kind == SpecializationKind::No {
         let span = tcx.def_span(specializing_impl_def_id);
-        if !span.allows_unstable(sym::specialization)
-            && !span.allows_unstable(sym::min_specialization)
-        {
-            return false;
+        kind = specialization_kind(|feature| span.allows_unstable(feature));
+        if kind == SpecializationKind::No {
+            return SpecializationKind::No;
         }
     }
 
@@ -267,7 +275,7 @@ pub(super) fn specializes(
 
     // Currently we do not allow e.g., a negative impl to specialize a positive one
     if specializing_impl_trait_header.polarity != tcx.impl_polarity(parent_impl_def_id) {
-        return false;
+        return SpecializationKind::No;
     }
 
     // create a parameter environment corresponding to an identity instantiation of the specializing impl,
@@ -295,7 +303,7 @@ pub(super) fn specializes(
             infcx.tcx.def_span(specializing_impl_def_id),
             format!("failed to fully normalize {specializing_impl_trait_ref}"),
         );
-        return false;
+        return SpecializationKind::No;
     }
 
     let parent_args = infcx.fresh_args_for_item(DUMMY_SP, parent_impl_def_id);
@@ -308,7 +316,7 @@ pub(super) fn specializes(
     // do the impls unify? If not, no specialization.
     let Ok(()) = ocx.eq(cause, param_env, specializing_impl_trait_ref, parent_impl_trait_ref)
     else {
-        return false;
+        return SpecializationKind::No;
     };
 
     // Now check that the source trait ref satisfies all the where clauses of the target impl.
@@ -331,7 +339,7 @@ pub(super) fn specializes(
                  could not fulfill: {:?} given {:?}",
             specializing_impl_trait_ref, parent_impl_trait_ref, errors, param_env
         );
-        return false;
+        return SpecializationKind::No;
     }
 
     // If the parent impl is const, then the specializing impl must be const,
@@ -339,7 +347,7 @@ pub(super) fn specializes(
     // it cannot be const in fewer cases than the parent impl).
     if tcx.is_conditionally_const(parent_impl_def_id) {
         if !tcx.is_conditionally_const(specializing_impl_def_id) {
-            return false;
+            return SpecializationKind::No;
         }
 
         let const_conditions =
@@ -364,7 +372,7 @@ pub(super) fn specializes(
                  could not fulfill: {:?} given {:?}",
                 specializing_impl_trait_ref, parent_impl_trait_ref, errors, param_env
             );
-            return false;
+            return SpecializationKind::No;
         }
     }
 
@@ -373,7 +381,15 @@ pub(super) fn specializes(
         specializing_impl_trait_ref, parent_impl_trait_ref
     );
 
-    true
+    // "Downgrade" the specialization to always-applicable if there would be no
+    // `MaySpec` clauses generated.
+    if kind == SpecializationKind::LifetimeDependent
+        && tcx.impl_may_spec_clauses(parent_impl_def_id).is_empty()
+    {
+        SpecializationKind::AlwaysApplicable
+    } else {
+        kind
+    }
 }
 
 /// Query provider for `specialization_graph_of`.

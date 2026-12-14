@@ -1,0 +1,26 @@
+error: lifetime may not live long enough
+  --> $DIR/bound-only-lifetime.rs:67:5
+   |
+LL | fn borrow<'x>(value: &'x u8) {
+   |           -- lifetime `'x` defined here
+...
+LL |     decide_every::<&'x u8>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^ requires that `'x` must outlive `'static`
+   |
+note: due to a current limitation of the type system, this implies a `'static` lifetime
+  --> $DIR/bound-only-lifetime.rs:44:9
+   |
+LL | impl<T: for<'a> Bound<'a>> EveryLifetime for T {}
+   |         ^^^^^^^^^^^^^^^^^
+
+error: lifetime may not live long enough
+  --> $DIR/bound-only-lifetime.rs:79:5
+   |
+LL | fn only_static<'x>() {
+   |                -- lifetime `'x` defined here
+...
+LL |     read::<&'x u16>(&0);
+   |     ^^^^^^^^^^^^^^^ requires that `'x` must outlive `'static`
+
+error: aborting due to 2 previous errors
+

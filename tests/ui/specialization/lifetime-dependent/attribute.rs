@@ -1,4 +1,8 @@
 //@ compile-flags: -Znext-solver=globally
+
+// The decision marker belongs on a where predicate, takes no arguments, and
+// cannot be repeated. Validate these rules after macro expansion as well.
+
 #![feature(lifetime_dependent_specialization, where_clause_attrs)]
 #![allow(incomplete_features)]
 

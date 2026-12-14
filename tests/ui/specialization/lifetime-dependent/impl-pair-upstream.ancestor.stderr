@@ -1,0 +1,11 @@
+error: impl has child lifetime-dependent specialization
+  --> $DIR/impl-pair-upstream.rs:66:5
+   |
+LL |     impl<T> Value for Wrapper<T> { default fn value(self) -> u8 { 1 } }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |
+LL |     impl<T: Keep> Value for Wrapper<T> { fn value(self) -> u8 { 2 } }
+   |             ---- specialized here
+
+error: aborting due to 1 previous error
+

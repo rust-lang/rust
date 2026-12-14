@@ -1,0 +1,9 @@
+error[E0277]: the trait bound `u8: Direct` is not satisfied
+  --> $DIR/impl-pair-higher-ranked.rs:45:15
+   |
+LL |     assert!(!<u8 as Direct>::selected());
+   |               ^^ the trait `Direct` is not implemented for `u8`
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0277`.

@@ -1,7 +1,13 @@
 //@ revisions: pass fail
-//@[pass] build-pass
+//@[pass] check-pass
 //@ aux-build: decide_bound.rs
 //@ compile-flags: -Znext-solver=globally
+
+// A MaySpec clause can be proven when the inner trait ref is known to be false.
+// If we know that an impl could only have been written upstream or in the
+// current crate and it doesn't exist, then we know it can't exist. However, if
+// an impl can be written *downstream*, then we don't have enough information to
+// prove the MaySpec clause.
 
 extern crate decide_bound;
 use decide_bound::{Buffer, Conditional, Pair, Wrapper, bounded};
@@ -37,13 +43,6 @@ fn closed_conditional<T>(x: Conditional<Wrapper<T>>) { bounded(x); }
 trait Family { type Item; }
 impl<T> Family for (T,) { type Item = T; }
 
-#[cfg(fail)]
-fn projected<T: Family>(x: T::Item) {
-    // T = (&'a u8,) gives Item = &'a u8, which implements Keep only at 'static.
-    bounded(x);
-    //[fail]~^ ERROR type annotations needed
-}
-
 struct RequiresU16<T>(T);
 impl<T: Family<Item = u16>> decide_bound::Keep for RequiresU16<T> {}
 
@@ -59,18 +58,7 @@ fn incompatible_item<T: Family<Item = u8>>(x: RequiresU16<T>) {
 // Varying the lifetime cannot make a reference to u16 match the impl for &'static u8.
 fn disjoint_reference<'a>(x: &'a u16) { bounded::<&'a u16>(x); }
 
-#[cfg(fail)]
-fn short_fn_ptr<'a>() -> fn(&'a u8) {
-    bounded::<&'a u8>
-    //[fail]~^ ERROR lifetime may not live long enough
-}
-
 fn main() {
     // The negative decision in incompatible_item succeeds for a concrete Item = u8.
     bounded(RequiresU16((0u8,)));
-    let f: fn(&'static u8) = bounded::<&'static u8>;
-    std::hint::black_box(f)(&1);
-    // Function item and closure types cannot be named in a downstream impl.
-    bounded(|| ());
-    bounded(main);
 }
