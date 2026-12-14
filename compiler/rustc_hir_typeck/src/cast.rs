@@ -499,7 +499,7 @@ impl<'a, 'tcx> CastCheck<'tcx> {
                     }
 
                     if !sugg_mutref
-                        && sugg == None
+                        && sugg.is_none()
                         && fcx.may_coerce(
                             Ty::new_ref(fcx.tcx, reg, self.expr_ty, mutbl),
                             self.cast_ty,

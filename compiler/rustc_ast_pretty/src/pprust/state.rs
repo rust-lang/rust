@@ -864,7 +864,7 @@ pub trait PrintState<'a>: std::ops::Deref<Target = pp::Printer> + std::ops::Dere
                 self.word("{");
 
                 // Respect `Alone`, if provided, and print a space. Unless the list is empty.
-                let open_space = (open_spacing == None || open_spacing == Some(Spacing::Alone))
+                let open_space = (open_spacing.is_none() || open_spacing == Some(Spacing::Alone))
                     && !tts.is_empty();
                 if open_space {
                     self.space();

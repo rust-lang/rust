@@ -2941,7 +2941,7 @@ impl Interner {
         let mut conflicting_values: Vec<&[u8]> = Vec::new();
 
         let mut indices: HashTable<(&'static [u8], u32)> = HashTable::with_capacity(size_hint);
-        let hasher = FxBuildHasher::default();
+        let hasher = FxBuildHasher;
 
         let mut byte_strs: Vec<&'static [u8]> = Vec::with_capacity(size_hint);
 
@@ -2976,7 +2976,7 @@ impl Interner {
 
     #[inline]
     fn intern_inner(&self, byte_str: &[u8]) -> u32 {
-        let hasher = FxBuildHasher::default();
+        let hasher = FxBuildHasher;
         let hash_of_byte_str = hasher.hash_one(byte_str);
 
         self.0.with_lock(|inner| {

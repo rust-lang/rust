@@ -4096,7 +4096,7 @@ fn extend_span_to_previous_binding(sess: &Session, binding_span: Span) -> Option
     Some(binding_span.with_lo(BytePos(
         // Take away the number of bytes for the characters we've found and an
         // extra for the comma.
-        binding_span.lo().0 - (prev_comma.as_bytes().len() as u32) - 1,
+        binding_span.lo().0 - (prev_comma.len() as u32) - 1,
     )))
 }
 

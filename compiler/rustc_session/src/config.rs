@@ -817,16 +817,11 @@ impl AssumptionsOnBinders {
 }
 
 /// Where the new trait solver should be enabled only in coherence or everywhere.
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq, Default)]
 pub enum NextSolverConfig {
     Coherence,
+    #[default]
     Globally,
-}
-
-impl Default for NextSolverConfig {
-    fn default() -> Self {
-        Self::Globally
-    }
 }
 
 #[derive(Clone)]

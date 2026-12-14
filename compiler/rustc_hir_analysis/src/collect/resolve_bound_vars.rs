@@ -2304,7 +2304,7 @@ impl<'a, 'tcx> BoundVarContext<'a, 'tcx> {
         let (mut bound_vars, item_def_id, item_segment) = match qpath {
             // If we have a fully qualified method, then we don't need to do any special lookup.
             hir::QPath::Resolved(_, path)
-                if let [.., item_segment] = &path.segments[..]
+                if let [.., item_segment] = path.segments
                     && item_segment.args.is_some_and(|args| {
                         matches!(
                             args.parenthesized,

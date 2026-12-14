@@ -1441,6 +1441,7 @@ impl DesugaringKind {
     }
 }
 
+#[derive(Default)]
 pub struct HygieneEncodeContext {
     /// All `SyntaxContexts` for which we have written `SyntaxContextData` into crate metadata.
     serialized_ctxts: FxHashSet<SyntaxContext>,
@@ -1448,17 +1449,6 @@ pub struct HygieneEncodeContext {
 
     serialized_expns: FxHashSet<ExpnId>,
     latest_expns: Vec<ExpnId>,
-}
-
-impl Default for HygieneEncodeContext {
-    fn default() -> HygieneEncodeContext {
-        HygieneEncodeContext {
-            serialized_ctxts: Default::default(),
-            latest_ctxts: Default::default(),
-            serialized_expns: Default::default(),
-            latest_expns: Default::default(),
-        }
-    }
 }
 
 impl HygieneEncodeContext {

@@ -236,7 +236,7 @@ pub fn suggest_new_region_bound(
                             make_elided_region_spans_suggs(name, generics.params.iter())
                         && spans_suggs.len() > 1
                     {
-                        let use_lt = if existing_lt_name == None {
+                        let use_lt = if existing_lt_name.is_none() {
                             spans_suggs.push((generics.span.shrink_to_hi(), format!("<{name}>")));
                             format!("you can introduce a named lifetime parameter `{name}`")
                         } else {

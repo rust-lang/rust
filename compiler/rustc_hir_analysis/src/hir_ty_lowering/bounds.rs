@@ -632,7 +632,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         let tcx = self.tcx();
         match qpath {
             hir::QPath::Resolved(opt_self_ty, path)
-                if let [mod_segments @ .., trait_segment, item_segment] = &path.segments[..]
+                if let [mod_segments @ .., trait_segment, item_segment] = path.segments
                     && item_segment.args.is_some_and(|args| {
                         matches!(
                             args.parenthesized,
