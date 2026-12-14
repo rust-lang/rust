@@ -504,7 +504,7 @@ fn mir_promoted(
 
     // Collect `required_consts` *before* promotion, so if there are any consts being promoted
     // we still add them to the list in the outer MIR body.
-    RequiredConstsVisitor::compute_required_consts(&mut body);
+    RequiredConstsVisitor::compute_required_consts(tcx, &mut body);
 
     // What we need to run borrowck etc.
     let promote_pass = promote_consts::PromoteTemps::default();

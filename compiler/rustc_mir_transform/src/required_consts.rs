@@ -1,17 +1,35 @@
 use rustc_middle::mir::visit::Visitor;
-use rustc_middle::mir::{Body, ConstOperand, Location, traversal};
+use rustc_middle::mir::{Body, Const, ConstOperand, Location, traversal};
+use rustc_middle::ty::{
+    self, TyCtxt, TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor,
+};
+use rustc_span::Span;
 
 pub(super) struct RequiredConstsVisitor<'tcx> {
     required_consts: Vec<ConstOperand<'tcx>>,
 }
 
 impl<'tcx> RequiredConstsVisitor<'tcx> {
-    pub(super) fn compute_required_consts(body: &mut Body<'tcx>) {
+    pub(super) fn compute_required_consts(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
         let mut visitor = RequiredConstsVisitor { required_consts: Vec::new() };
         for (bb, bb_data) in traversal::reverse_postorder(&body) {
             visitor.visit_basic_block_data(bb, bb_data);
         }
+        visitor.add_where_clause_consts(tcx, body);
         body.set_required_consts(visitor.required_consts);
+    }
+
+    fn add_where_clause_consts(&mut self, tcx: TyCtxt<'tcx>, body: &Body<'tcx>) {
+        if !tcx.features().gca_const_items() {
+            return;
+        }
+        let def_id = body.source.def_id();
+        for (clause, span) in tcx.clauses_of(def_id).instantiate_identity(tcx) {
+            let mut collector =
+                WhereClauseConstCollector { tcx, span, required_consts: Vec::new() };
+            clause.visit_with(&mut collector);
+            self.required_consts.extend(collector.required_consts);
+        }
     }
 }
 
@@ -20,5 +38,27 @@ impl<'tcx> Visitor<'tcx> for RequiredConstsVisitor<'tcx> {
         if constant.const_.is_required_const() {
             self.required_consts.push(*constant);
         }
+    }
+}
+
+struct WhereClauseConstCollector<'tcx> {
+    tcx: TyCtxt<'tcx>,
+    span: Span,
+    required_consts: Vec<ConstOperand<'tcx>>,
+}
+
+impl<'tcx> TypeVisitor<TyCtxt<'tcx>> for WhereClauseConstCollector<'tcx> {
+    fn visit_const(&mut self, ct: ty::Const<'tcx>) {
+        if !ct.has_escaping_bound_vars()
+            && let ty::ConstKind::Alias(_, alias) = ct.kind()
+        {
+            let ty = alias.type_of(self.tcx).skip_norm_wip();
+            self.required_consts.push(ConstOperand {
+                span: self.span,
+                user_ty: None,
+                const_: Const::Ty(ty, ct),
+            });
+        }
+        ct.super_visit_with(self);
     }
 }
