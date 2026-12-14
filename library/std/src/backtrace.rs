@@ -54,9 +54,9 @@
 //!
 //! Note that the [`Backtrace::force_capture`] function can be used to ignore
 //! these environment variables. Also note that the state of environment
-//! variables is cached once the first backtrace is created, so altering
-//! `RUST_LIB_BACKTRACE` or `RUST_BACKTRACE` at runtime might not actually change
-//! how backtraces are captured.
+//! variables is cached by the first call to [`Backtrace::capture`], so altering
+//! `RUST_LIB_BACKTRACE` or `RUST_BACKTRACE` after that call does not change how
+//! backtraces are captured.
 
 #![stable(feature = "backtrace", since = "1.65.0")]
 
