@@ -54,12 +54,6 @@ impl<T: Clone> Replace for T { default fn read(self) {} }
 impl<T: Copy> Replace for T { fn read(self) {} }
 //~^ ERROR lifetime-dependent specialization must retain the bounds of the parent impl
 
-// We currently require the trait to be `Sized`.
-trait NotSized { fn read(self); }
-impl<T> NotSized for T { default fn read(self) {} }
-impl<T: Keep> NotSized for T { fn read(self) {} }
-//~^ ERROR lifetime-dependent specialization requires positive, non-const impls of an ordinary `Sized` trait
-
 // The specialized impl cannot add a const requirement.
 const trait ConstRead: Sized { fn read(&self); }
 impl<T> ConstRead for T { default fn read(&self) {} }

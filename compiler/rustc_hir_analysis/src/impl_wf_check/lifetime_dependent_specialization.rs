@@ -59,8 +59,7 @@ pub(crate) fn specialization_bound<'tcx>(
         return Err(WrongImplCount);
     }
 
-    if !tcx.generics_require_sized_self(trait_id)
-        || tcx.trait_def(trait_id).specialization_kind != TraitSpecializationKind::None
+    if tcx.trait_def(trait_id).specialization_kind != TraitSpecializationKind::None
         || tcx.impl_trait_header(child).constness != rustc_hir::Constness::NotConst
         || tcx.impl_polarity(child) != ty::ImplPolarity::Positive
     {

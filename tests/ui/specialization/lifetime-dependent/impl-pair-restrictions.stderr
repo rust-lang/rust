@@ -40,41 +40,35 @@ error: lifetime-dependent specialization must retain the bounds of the parent im
 LL | impl<T: Copy> Replace for T { fn read(self) {} }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: lifetime-dependent specialization requires positive, non-const impls of an ordinary `Sized` trait
+error: lifetime-dependent specialization requires positive, non-const impls of an ordinary trait
   --> $DIR/impl-pair-restrictions.rs:60:1
-   |
-LL | impl<T: Keep> NotSized for T { fn read(self) {} }
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-error: lifetime-dependent specialization requires positive, non-const impls of an ordinary `Sized` trait
-  --> $DIR/impl-pair-restrictions.rs:66:1
    |
 LL | const impl<T: Copy> ConstRead for T { fn read(&self) {} }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: lifetime-dependent specialization requires positive, non-const impls of an ordinary `Sized` trait
-  --> $DIR/impl-pair-restrictions.rs:72:1
+error: lifetime-dependent specialization requires positive, non-const impls of an ordinary trait
+  --> $DIR/impl-pair-restrictions.rs:66:1
    |
 LL | impl<T: Copy> !Negative for T {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: lifetime-dependent specialization requires the same impl header
-  --> $DIR/impl-pair-restrictions.rs:79:1
+  --> $DIR/impl-pair-restrictions.rs:73:1
    |
 LL | impl<'a, T: KeepAt<'a>> Spec for T {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: the added specialization bound must use only parameters determined by the impl header
-  --> $DIR/impl-pair-restrictions.rs:86:1
+  --> $DIR/impl-pair-restrictions.rs:80:1
    |
 LL | impl<'b, T: KeepAt<'b> + OtherAt<'b>> Correlated for T {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: the added specialization bound must use only parameters determined by the impl header
-  --> $DIR/impl-pair-restrictions.rs:94:1
+  --> $DIR/impl-pair-restrictions.rs:88:1
    |
 LL | impl<'b, T: KeepAt<'b>> ViaProjection<<&'b () as Erase>::Out> for T {}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: aborting due to 13 previous errors
+error: aborting due to 12 previous errors
 

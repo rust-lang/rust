@@ -102,7 +102,7 @@ pub enum LifetimeDependentSpecializationFailure {
     #[diag("a lifetime-dependent specialization family must have exactly two impls")]
     WrongImplCount,
     #[diag(
-        "lifetime-dependent specialization requires positive, non-const impls of an ordinary `Sized` trait"
+        "lifetime-dependent specialization requires positive, non-const impls of an ordinary trait"
     )]
     UnsupportedTraitOrImpl,
     #[diag("lifetime-dependent specialization requires the same impl header")]
