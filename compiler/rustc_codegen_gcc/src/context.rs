@@ -4,7 +4,7 @@ use std::collections::HashMap;
 #[cfg(feature = "master")]
 use gccjit::FnAttribute;
 use gccjit::{Block, CType, Context, Function, FunctionType, LValue, Location, RValue, Type};
-use rustc_abi::{Align, HasDataLayout, PointeeInfo, Size, TargetDataLayout, VariantIdx};
+use rustc_abi::{Align, HasDataLayout, TargetDataLayout, VariantIdx};
 use rustc_codegen_ssa::base::wants_msvc_seh;
 use rustc_codegen_ssa::diagnostics as ssa_errors;
 use rustc_codegen_ssa::traits::{BackendTypes, BaseTypeCodegenMethods, MiscCodegenMethods};
@@ -145,8 +145,6 @@ pub struct CodegenCx<'gcc, 'tcx> {
     eh_personality: Cell<Option<Function<'gcc>>>,
     #[cfg(feature = "master")]
     pub rust_try_fn: Cell<Option<Function<'gcc>>>,
-
-    pub pointee_infos: RefCell<FxHashMap<(Ty<'tcx>, Size), Option<PointeeInfo>>>,
 
     /// Cleanup landing pads, with the variable holding the exception they unwind with, so `invoke`
     /// can tell an unwind edge into a cleanup from a catch/terminate.
@@ -342,7 +340,6 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             eh_personality: Cell::new(None),
             #[cfg(feature = "master")]
             rust_try_fn: Cell::new(None),
-            pointee_infos: Default::default(),
             #[cfg(feature = "master")]
             landing_pads: Default::default(),
             #[cfg(feature = "master")]
