@@ -80,7 +80,7 @@ pub struct AttrItem {
 
 /// The derived implementation of [`StableHash`] on [`Attribute`]s shouldn't hash
 /// [`AttrId`]s. By wrapping them in this, we make sure we never do.
-#[derive(Copy, Debug, Encodable, Decodable, Clone)]
+#[derive(Copy, Debug, Clone)]
 pub struct HashIgnoredAttrId {
     pub attr_id: AttrId,
 }

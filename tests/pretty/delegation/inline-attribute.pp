@@ -1,5 +1,5 @@
 #![attr = LintCheck([LintCheck {lint_name_normalized: LintName { tool: None, name: "incomplete_features" },
-kind: Allow}])]
+lint_ids: [INCOMPLETE_FEATURES], kind: Allow}])]
 #![attr = Feature([fn_delegation#0])]
 extern crate std;
 #[attr = PreludeImport]

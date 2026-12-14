@@ -7,5 +7,5 @@ use ::std::prelude::rust_2015::*;
 
 // `does_not_exist` is filtered out on the hir
 #[attr = LintCheck([LintCheck {lint_name_normalized: LintName { tool: None, name: "dead_code" },
-kind: Deny}])]
+lint_ids: [DEAD_CODE], kind: Deny}])]
 fn main() { }

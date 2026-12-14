@@ -11,7 +11,7 @@ use rustc_ast::token::{CommentKind, DocFragmentKind};
 use rustc_ast::{AttrId, AttrStyle, IntTy, UintTy};
 use rustc_ast_pretty::pp::Printer;
 use rustc_data_structures::fx::FxIndexMap;
-use rustc_lint_defs::{LintName, Reflectiveness, ToolOptions};
+use rustc_lint_defs::{LintId, LintName, Reflectiveness, ToolOptions};
 use rustc_span::def_id::DefId;
 use rustc_span::hygiene::Transparency;
 use rustc_span::{ErrorGuaranteed, Ident, Span, Symbol};
@@ -127,6 +127,16 @@ impl PrintAttribute for Path {
 
     fn print_attribute(&self, p: &mut Printer) {
         p.word(join_path_idents(self.segments.iter().map(|seg| seg.ident)));
+    }
+}
+
+impl PrintAttribute for LintId {
+    fn should_render(&self) -> bool {
+        true
+    }
+
+    fn print_attribute(&self, p: &mut Printer) {
+        p.word(self.lint.name)
     }
 }
 

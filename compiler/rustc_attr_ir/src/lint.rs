@@ -1,6 +1,8 @@
-use rustc_lint_defs::LintName;
+use rustc_lint_defs::{LintId, LintName};
 use rustc_macros::{Decodable, Encodable, PrintAttribute, StableHash};
+use rustc_serialize::{Decodable, Decoder, Encodable, Encoder};
 use rustc_span::{Span, Symbol, sym};
+use thin_vec::ThinVec;
 
 use crate::{HashIgnoredAttrId, PrintAttribute};
 
@@ -43,7 +45,7 @@ impl LintCheckKind {
 ///    LintCheck { lint_name: "unsafe_code", kind: Deny },
 /// ])]
 /// ```
-#[derive(Clone, Debug, StableHash, Encodable, Decodable, PrintAttribute)]
+#[derive(Clone, Debug, StableHash, PrintAttribute)]
 pub struct LintCheck {
     /// The full normalized lint name of an existing lint, including the tool name.
     /// This may not be what the user wrote down, in case of renamed lints the new lint name is here.
@@ -51,6 +53,7 @@ pub struct LintCheck {
     ///
     /// For example, `single_use_lifetime` is changed to `single_use_lifetimes`.
     pub lint_name_normalized: LintName,
+    pub lint_ids: ThinVec<LintId>,
     pub kind: LintCheckKind,
     pub reason: Option<Symbol>,
     /// Needed by `LintExpectationId` to track fulfilled expectations
@@ -66,4 +69,16 @@ pub struct LintCheck {
     /// #[deny(foo::bar::baz)]
     ///        ^^^^^^^^^^^^^
     pub lint_span: Span,
+}
+
+impl<E: Encoder> Encodable<E> for LintCheck {
+    fn encode(&self, _s: &mut E) {
+        unreachable!("Lint-check attributes are never encoded.")
+    }
+}
+
+impl<D: Decoder> Decodable<D> for LintCheck {
+    fn decode(_d: &mut D) -> Self {
+        unreachable!("Lint-check attributes are never decoded.")
+    }
 }
