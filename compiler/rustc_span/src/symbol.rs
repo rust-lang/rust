@@ -2992,30 +2992,24 @@ impl Interner {
         let hasher = FxBuildHasher::default();
         let hash_of_byte_str = hasher.hash_one(byte_str);
 
-        if let Some(value) =
-            self.0.read().unwrap().indices.find(hash_of_byte_str, |&(s, _)| s == byte_str)
-        {
-            value.1
-        } else {
-            let mut inner = self.0.write().unwrap();
-            let inner = inner.deref_mut();
-            match inner.indices.entry(
-                hash_of_byte_str,
-                |&(s, _)| s == byte_str,
-                |&(s, _)| hasher.hash_one(s),
-            ) {
-                Entry::Occupied(v) => v.get().1,
-                Entry::Vacant(view) => {
-                    let byte_str: &[u8] = inner.arena.alloc_slice(byte_str);
+        let mut inner = self.0.write().unwrap();
+        let inner = inner.deref_mut();
+        match inner.indices.entry(
+            hash_of_byte_str,
+            |&(s, _)| s == byte_str,
+            |&(s, _)| hasher.hash_one(s),
+        ) {
+            Entry::Occupied(v) => v.get().1,
+            Entry::Vacant(view) => {
+                let byte_str: &[u8] = inner.arena.alloc_slice(byte_str);
 
-                    // SAFETY: we can extend the arena allocation to `'static` because we
-                    // only access these while the arena is still alive.
-                    let byte_str: &'static [u8] = unsafe { &*(byte_str as *const [u8]) };
-                    let idx = inner.byte_strs.len() as u32;
-                    view.insert((byte_str, idx));
-                    inner.byte_strs.push(byte_str);
-                    idx
-                }
+                // SAFETY: we can extend the arena allocation to `'static` because we
+                // only access these while the arena is still alive.
+                let byte_str: &'static [u8] = unsafe { &*(byte_str as *const [u8]) };
+                let idx = inner.byte_strs.len() as u32;
+                view.insert((byte_str, idx));
+                inner.byte_strs.push(byte_str);
+                idx
             }
         }
     }
@@ -3023,7 +3017,6 @@ impl Interner {
     /// Get the symbol as a string.
     ///
     /// [`Symbol::as_str()`] should be used in preference to this function.
-    #[inline]
     fn get_str(&self, symbol: Symbol) -> &str {
         let byte_str = self.get_inner(symbol.0.as_usize());
         // SAFETY: known to be a UTF8 string because it's a `Symbol`.
@@ -3033,12 +3026,10 @@ impl Interner {
     /// Get the symbol as a string.
     ///
     /// [`ByteSymbol::as_byte_str()`] should be used in preference to this function.
-    #[inline]
     fn get_byte_str(&self, symbol: ByteSymbol) -> &[u8] {
         self.get_inner(symbol.0.as_usize())
     }
 
-    #[inline]
     fn get_inner(&self, index: usize) -> &[u8] {
         self.0.read().unwrap().byte_strs[index]
     }
