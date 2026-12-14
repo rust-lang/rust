@@ -567,7 +567,7 @@ fn parse_arg(
             ) => FormatArg::SelfUpper,
 
             // Generic parameters.
-            (Mode::DiagnosticOnMove, generic_param) => {
+            (Mode::DiagnosticOnMove | Mode::DiagnosticOnTypeError, generic_param) => {
                 if let AstTarget::Struct(_, generics, _)
                 | AstTarget::Enum(_, generics, _)
                 | AstTarget::Union(_, generics, _) = ast_target
@@ -579,10 +579,16 @@ fn parse_arg(
                     if has_generic {
                         FormatArg::GenericParam { generic_param, span }
                     } else {
-                        warnings.push((
-                            span,
-                            FormatWarning::UnknownOnMoveParam { name: generic_param },
-                        ));
+                        let warning = match mode {
+                            Mode::DiagnosticOnMove => {
+                                FormatWarning::UnknownOnMoveParam { name: generic_param }
+                            }
+                            Mode::DiagnosticOnTypeError => {
+                                FormatWarning::UnknownOnTypeErrorParam { name: generic_param }
+                            }
+                            _ => unreachable!(),
+                        };
+                        warnings.push((span, warning));
                         FormatArg::AsIs(Symbol::intern(&format!("{{{generic_param}}}")))
                     }
                 } else {
@@ -598,8 +604,7 @@ fn parse_arg(
             (
                 Mode::RustcOnUnimplemented
                 | Mode::DiagnosticOnUnimplemented
-                | Mode::DiagnosticOnConst
-                | Mode::DiagnosticOnTypeError,
+                | Mode::DiagnosticOnConst,
                 generic_param,
             ) => FormatArg::GenericParam { generic_param, span },
 
