@@ -1261,7 +1261,7 @@ fn create_mono_items_for_vtable_methods<'tcx>(
         assert!(!trait_ref.has_escaping_bound_vars());
 
         // Walk all methods of the trait, including those of its supertraits
-        let entries = tcx.vtable_entries(trait_ref);
+        let entries = tcx.vtable_entries(trait_ref).unwrap_or_else(|guar| guar.raise_fatal());
         debug!(?entries);
         let methods = entries
             .iter()
