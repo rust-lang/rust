@@ -18,7 +18,7 @@ use rustc_hir::intravisit::{self, Visitor};
 use rustc_index::IndexVec;
 use rustc_lint_defs::builtin::{
     self, FORBIDDEN_LINT_GROUPS, RENAMED_AND_REMOVED_LINTS, SINGLE_USE_LIFETIMES,
-    UNFULFILLED_LINT_EXPECTATIONS, UNKNOWN_LINTS, UNUSED_ATTRIBUTES,
+    UNFULFILLED_LINT_EXPECTATIONS, UNKNOWN_LINTS,
 };
 use rustc_lint_defs::{
     CheckLintNameResult, Level, Lint, LintExpectationId, LintId, LintName, ReportInDeps,
@@ -293,7 +293,7 @@ impl LintLevelsProvider for LintLevelQueryMap<'_> {
 impl<'tcx> LintLevelsBuilder<'_, LintLevelQueryMap<'tcx>> {
     fn add_id(&mut self, hir_id: HirId) {
         self.provider.cur = hir_id;
-        self.add_hir(self.provider.attrs.get(hir_id.local_id), hir_id == hir::CRATE_HIR_ID);
+        self.add_hir(self.provider.attrs.get(hir_id.local_id));
     }
 }
 
@@ -413,7 +413,7 @@ impl<'s> LintLevelsBuilder<'s, TopDown> {
         crate_attrs: &[ast::Attribute],
     ) -> Self {
         let mut builder = Self::new(sess, features, lint_added_lints, store, registered_lint_tools);
-        builder.add_ast(crate_attrs, true);
+        builder.add_ast(crate_attrs);
         builder
     }
 
@@ -440,12 +440,12 @@ impl<'s> LintLevelsBuilder<'s, TopDown> {
     ///   `#[allow]`
     ///
     /// Don't forget to call `pop`!
-    pub(crate) fn push(&mut self, attrs: &[ast::Attribute], is_crate_node: bool) -> BuilderPush {
+    pub(crate) fn push(&mut self, attrs: &[ast::Attribute]) -> BuilderPush {
         let prev = self.provider.cur;
         self.provider.cur =
             self.provider.sets.list.push(LintSet { specs: FxIndexMap::default(), parent: prev });
 
-        self.add_ast(attrs, is_crate_node);
+        self.add_ast(attrs);
 
         if self.provider.current_specs().is_empty() {
             self.provider.sets.list.pop();
@@ -658,7 +658,7 @@ where
         };
     }
 
-    fn add_ast(&mut self, attrs: &[rustc_ast::Attribute], is_crate_node: bool) {
+    fn add_ast(&mut self, attrs: &[rustc_ast::Attribute]) {
         if attrs.is_empty() {
             return;
         }
@@ -697,10 +697,10 @@ where
             None,
             Some(self.registered_lint_tools),
         );
-        self.add_hir_inner(&parsed, is_crate_node)
+        self.add_hir_inner(&parsed)
     }
 
-    fn add_hir(&mut self, attrs: &[Attribute], is_crate_node: bool) {
+    fn add_hir(&mut self, attrs: &[Attribute]) {
         if attrs.is_empty() {
             return;
         }
@@ -711,10 +711,10 @@ where
                 LevelSpec::new(Level::Allow, None, LintLevelSource::Default),
             );
         }
-        self.add_hir_inner(attrs, is_crate_node)
+        self.add_hir_inner(attrs)
     }
 
-    fn add_hir_inner(&mut self, attrs: &[Attribute], is_crate_node: bool) {
+    fn add_hir_inner(&mut self, attrs: &[Attribute]) {
         let Some(lint_checks) = find_attr!(attrs, LintCheck(lints) => lints.clone()) else {
             return;
         };
