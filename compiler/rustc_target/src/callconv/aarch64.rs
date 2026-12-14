@@ -124,7 +124,7 @@ where
                 }
                 Some(AbiPrimitive::Bool) => {
                     attrs.ext(ArgExtension {
-                        signedness: Signedness::Signed,
+                        signedness: Signedness::Unsigned,
                         with_assumption: true,
                     });
                 }

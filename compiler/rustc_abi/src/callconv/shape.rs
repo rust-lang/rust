@@ -52,7 +52,6 @@ pub enum AbiFields {
     },
     Union {
         members: Box<[AbiShape]>,
-        transparent_member: Option<usize>,
     },
     Array {
         element: Box<AbiShape>,
@@ -171,16 +170,20 @@ impl AbiShape {
             && layout.align == field.align
             && layout.unadjusted_abi_align == field.unadjusted_abi_align
         {
-            return Self::new(cx, field);
+            let shape = Self::new(cx, field);
+            // A transparent union such as `MaybeUninit<bool>` can use the full byte
+            // of its boolean member, so keep the union shape in that case.
+            if !matches!(layout.fields, FieldsShape::Union(_))
+                || shape.scalar_primitive() != Some(AbiPrimitive::Bool)
+            {
+                return shape;
+            }
         }
 
         if matches!(layout.variants, Variants::Multiple { .. }) {
             return Self::lower_variants(cx, layout);
         }
-        let fields =
-            AbiFields::new(cx, layout, transparent_field.map(|(index, _)| index.as_usize()));
-
-        Self::from_aggregate_layout(layout, fields)
+        Self::from_aggregate_layout(layout, AbiFields::new(cx, layout))
     }
 
     fn lower_variants<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
@@ -220,7 +223,7 @@ impl AbiShape {
         if !is_enum {
             // Coroutines also have variant layouts. Their shared fields can overlap fields
             // in the state layouts, so include the shared prefix as another union member.
-            members.push(Self::from_aggregate_layout(layout, AbiFields::new(cx, layout, None)));
+            members.push(Self::from_aggregate_layout(layout, AbiFields::new(cx, layout)));
         }
         for (index, variant) in variants.iter_enumerated() {
             if variant.is_uninhabited() {
@@ -259,8 +262,7 @@ impl AbiShape {
             });
         }
 
-        let union =
-            AbiFields::Union { members: members.into_boxed_slice(), transparent_member: None };
+        let union = AbiFields::Union { members: members.into_boxed_slice() };
         let fields = if let Some((offset, size, align)) = payload {
             AbiFields::structure(Box::new([
                 tag,
@@ -336,16 +338,25 @@ impl AbiShape {
                 })?
                 .shape
                 .scalar_primitive(),
-            Self::Aggregate { size, fields: AbiFields::Union { members, .. }, .. } => {
-                let mut members =
-                    members.iter().filter(|member| member.fixed_size() != Some(Size::ZERO));
-                let first = members.next()?;
-                let primitive = first.scalar_primitive()?;
-                (first.fixed_size() == Some(*size)
-                    && members.all(|member| {
-                        member.fixed_size() == Some(*size)
-                            && member.scalar_primitive() == Some(primitive)
-                    }))
+            Self::Aggregate { size, fields: AbiFields::Union { members }, .. } => {
+                let mut members = members
+                    .iter()
+                    .filter(|member| member.fixed_size() != Some(Size::ZERO))
+                    .map(|member| {
+                        let primitive =
+                            member.scalar_primitive().map(|primitive| match primitive {
+                                // A union can use the whole byte of a boolean member.
+                                AbiPrimitive::Bool => {
+                                    AbiPrimitive::Int(false, primitive.size(), primitive.align())
+                                }
+                                _ => primitive,
+                            });
+                        (member.fixed_size(), primitive)
+                    });
+                let (first_size, primitive) = members.next()?;
+                let primitive = primitive?;
+                (first_size == Some(*size)
+                    && members.all(|member| member == (Some(*size), Some(primitive))))
                 .then_some(primitive)
             }
             _ => None,
@@ -401,22 +412,17 @@ impl AbiFields {
             Self::Struct { fields, .. } => {
                 fields.iter().any(|field| field.shape.contains_float_scalar())
             }
-            Self::Union { members, .. } => members.iter().any(AbiShape::contains_float_scalar),
+            Self::Union { members } => members.iter().any(AbiShape::contains_float_scalar),
             Self::Array { element, len, .. } => *len != 0 && element.contains_float_scalar(),
         }
     }
 
-    fn new<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
-        cx: &C,
-        layout: TyAndLayout<'a, Ty>,
-        transparent_member: Option<usize>,
-    ) -> Self {
+    fn new<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(cx: &C, layout: TyAndLayout<'a, Ty>) -> Self {
         match layout.fields {
             // Scalars and empty layouts are handled by `AbiShape::new`.
             FieldsShape::Primitive => unreachable!(),
             FieldsShape::Union(count) => Self::Union {
                 members: (0..count.get()).map(|i| AbiShape::new(cx, layout.field(cx, i))).collect(),
-                transparent_member,
             },
             FieldsShape::Array { count, .. } => Self::Array {
                 element: Box::new(AbiShape::new(cx, layout.field(cx, 0))),
@@ -471,7 +477,7 @@ impl AbiFields {
                     extent += field.shape.fixed_size().ok_or(Heterogeneous)?;
                 }
             }
-            Self::Union { members, .. } => {
+            Self::Union { members } => {
                 for member in members {
                     if member.is_1zst() {
                         continue;
