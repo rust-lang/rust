@@ -33,9 +33,9 @@ use crate::formats::Impl;
 use crate::formats::item_type::ItemType;
 use crate::html::escape::{Escape, EscapeBodyTextWithWbr};
 use crate::html::format::{
-    Ending, PrintWithSpace, full_print_fn_decl, print_abi_with_space, print_constness_with_space,
-    print_generic_bound, print_generics, print_impl, print_import, print_path, print_type,
-    print_where_clause, visibility_print_with_space,
+    Ending, PrintWithSpace, full_print_fn_decl, inherits_doc_hidden, print_abi_with_space,
+    print_constness_with_space, print_generic_bound, print_generics, print_impl, print_import,
+    print_path, print_type, print_where_clause, visibility_print_with_space,
 };
 use crate::html::markdown::{HeadingOffset, MarkdownSummaryLine};
 use crate::html::render::sidebar::filters;
@@ -277,7 +277,7 @@ pub(super) fn print_item(
         let mut original_path = None;
         if (ancestor_reexported || item.inner.inline_stmt_id.is_some())
             && let Some(target_def_id) = item.item_id.as_def_id()
-            && (!tcx.is_doc_hidden(target_def_id) || cx.cache.document_hidden)
+            && (cx.cache.document_hidden || !inherits_doc_hidden(tcx, target_def_id))
         {
             original_path = Some(compute_reexport_path(cx, item, target_def_id));
         }
