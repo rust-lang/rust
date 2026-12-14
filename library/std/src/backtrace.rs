@@ -383,6 +383,19 @@ impl Backtrace {
     /// Returns the status of this backtrace, indicating whether this backtrace
     /// request was unsupported, disabled, or a stack trace was actually
     /// captured.
+    ///
+    /// # Examples
+    ///
+    /// Printing a backtrace only if one was captured:
+    ///
+    /// ```
+    /// use std::backtrace::{Backtrace, BacktraceStatus};
+    ///
+    /// let trace = Backtrace::capture();
+    /// if trace.status() == BacktraceStatus::Captured {
+    ///     eprintln!("{trace}");
+    /// }
+    /// ```
     #[stable(feature = "backtrace", since = "1.65.0")]
     #[must_use]
     pub fn status(&self) -> BacktraceStatus {
