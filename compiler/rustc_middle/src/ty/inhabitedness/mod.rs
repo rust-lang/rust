@@ -308,7 +308,14 @@ impl<'tcx> OpsemInhabitedCtx<'tcx> {
             }
             ty::Tuple(tys) => tys.iter().all(|ty| self.is_inhabited_ty(ty)),
             ty::Array(elem, len) => {
-                len.try_to_target_usize(tcx).unwrap() == 0 || self.is_inhabited_ty(elem)
+                if let Some(len) = len.try_to_target_usize(tcx) {
+                    len == 0 || self.is_inhabited_ty(elem)
+                } else {
+                    // The length is tainted. We just fall back to "inhabited" as if it was zero.
+                    // Make sure this never happens during successful compilation.
+                    self.tcx.dcx().delayed_bug("array with unknown length in is_opsem_inhabited");
+                    true
+                }
             }
             ty::Pat(inner, _pat) => self.is_inhabited_ty(inner),
             ty::Closure(_def, args) => {
