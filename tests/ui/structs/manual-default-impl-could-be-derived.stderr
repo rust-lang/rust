@@ -10,7 +10,13 @@ LL | |             y: 0,
 LL | | }
    | |_^
    |
-   = help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+  --> $DIR/manual-default-impl-could-be-derived.rs:11:14
+   |
+LL | struct A {
+LL |     x: S,
+LL |     y: i32 = 1,
+   |              ^
 note: the lint level is defined here
   --> $DIR/manual-default-impl-could-be-derived.rs:5:9
    |
@@ -31,6 +37,14 @@ LL | |             y: 0,
 LL | | }
    | |_^
    |
+note: all fields in the struct have a defined default field value
+  --> $DIR/manual-default-impl-could-be-derived.rs:24:12
+   |
+LL | struct B {
+LL |     x: S = S(3),
+   |            ^^^^
+LL |     y: i32 = 1,
+   |              ^
 help: to avoid divergence in behavior between `Struct { .. }` and `<Struct as Default>::default()`, derive the `Default`
    |
 LL ~ #[derive(Default)] struct B {
@@ -49,7 +63,13 @@ LL | |             y: 0,
 LL | | }
    | |_^
    |
-   = help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+  --> $DIR/manual-default-impl-could-be-derived.rs:39:14
+   |
+LL | struct C {
+LL |     x: S,
+LL |     y: i32 = 1,
+   |              ^
 
 error: `Default` impl doesn't use the declared default field values
   --> $DIR/manual-default-impl-could-be-derived.rs:59:1
@@ -63,7 +83,13 @@ LL | |             y: 0,
 LL | | }
    | |_^
    |
-   = help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+  --> $DIR/manual-default-impl-could-be-derived.rs:55:14
+   |
+LL | struct D {
+LL |     x: S,
+LL |     y: i32 = 1,
+   |              ^
 
 error: `Default` impl doesn't use the declared default field values
   --> $DIR/manual-default-impl-could-be-derived.rs:75:1
@@ -79,7 +105,15 @@ LL | |             z: 0,
 LL | | }
    | |_^
    |
-   = help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+  --> $DIR/manual-default-impl-could-be-derived.rs:71:14
+   |
+LL | struct E {
+LL |     x: S,
+LL |     y: i32 = 1,
+   |              ^
+LL |     z: i32 = 1,
+   |              ^
 
 error: `Default` impl doesn't use the declared default field values
   --> $DIR/manual-default-impl-could-be-derived.rs:93:1
@@ -96,7 +130,15 @@ LL | |             z: 0,
 LL | | }
    | |_^
    |
-   = help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+  --> $DIR/manual-default-impl-could-be-derived.rs:89:14
+   |
+LL | struct E2 {
+LL |     x: S,
+LL |     y: i32 = 1,
+   |              ^
+LL |     z: i32 = 1,
+   |              ^
 
 error: `Default` impl doesn't use the declared default field values
   --> $DIR/manual-default-impl-could-be-derived.rs:113:1
@@ -111,7 +153,13 @@ LL | |             y: 0,
 LL | | }
    | |_^
    |
-   = help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+  --> $DIR/manual-default-impl-could-be-derived.rs:110:14
+   |
+LL | struct F {
+LL |     x: G,
+LL |     y: i32 = 1,
+   |              ^
 
 error: `Default` impl doesn't use the declared default field values
   --> $DIR/manual-default-impl-could-be-derived.rs:141:1
@@ -126,7 +174,13 @@ LL | |             y: 0,
 LL | | }
    | |_^
    |
-   = help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+  --> $DIR/manual-default-impl-could-be-derived.rs:138:14
+   |
+LL | struct H {
+LL |     x: I,
+LL |     y: i32 = 1,
+   |              ^
 
 error: `Default` impl doesn't use the declared default field values
   --> $DIR/manual-default-impl-could-be-derived.rs:185:1
@@ -141,7 +195,13 @@ LL | |             y: 1,
 LL | | }
    | |_^
    |
-   = help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+help: use the default values in the `impl` with `Struct { mandatory_field, .. }` to avoid them diverging over time
+  --> $DIR/manual-default-impl-could-be-derived.rs:182:14
+   |
+LL | struct O {
+LL |     x: Option<i32>,
+LL |     y: i32 = 1,
+   |              ^
 
 error: aborting due to 9 previous errors
 
