@@ -55,7 +55,7 @@ struct OperandInfo {
 
 fn analyze_operand(operand: &Expr<'_>, cx: &LateContext<'_>, expr: &Expr<'_>) -> Option<OperandInfo> {
     match ConstEvalCtxt::new(cx).eval(operand)? {
-        Constant::Int(v) => match *cx.typeck_results().expr_ty(expr).kind() {
+        Constant::Int(v) => match cx.typeck_results().expr_ty(expr).kind() {
             ty::Int(ity) => {
                 let value: i128 = sext(cx.tcx, v, ity);
                 Some(OperandInfo {
@@ -87,7 +87,7 @@ fn floating_point_operand_info<T: Display + PartialOrd + From<f32>>(f: &T) -> Op
 }
 
 fn might_have_negative_value(t: Ty<'_>) -> bool {
-    t.is_signed() || t.is_floating_point()
+    t.signedness().is_signed() || t.is_floating_point()
 }
 
 fn check_const_operands<'tcx>(

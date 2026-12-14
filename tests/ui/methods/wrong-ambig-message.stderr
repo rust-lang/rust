@@ -7,11 +7,13 @@ LL |     println!("c2 = {:?}", c2.name());
 note: candidate #1 is defined in an impl of the trait `AName2` for the type `Container2`
   --> $DIR/wrong-ambig-message.rs:20:9
    |
+LL |     impl AName2 for Container2 {
 LL |         fn name(&self) -> String {
    |         ^^^^^^^^^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl of the trait `BName2` for the type `Container2`
   --> $DIR/wrong-ambig-message.rs:26:9
    |
+LL |     impl BName2 for Container2 {
 LL |         fn name(&self, _v: bool) -> String {
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 help: disambiguate the method for candidate #1

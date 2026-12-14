@@ -27,7 +27,7 @@ use tracing::{debug, trace};
 
 use crate::{
     Align, BackendRepr, FieldsShape, HasDataLayout, Integer, LayoutData, Primitive, ReprOptions,
-    Scalar, Size, StructKind, TagEncoding, VariantLayout, Variants, WrappingRange,
+    Scalar, Signedness, Size, StructKind, TagEncoding, VariantLayout, Variants, WrappingRange,
 };
 
 /// This option controls how coroutine saved locals are packed
@@ -184,7 +184,7 @@ where
     let max_discr = (variant_fields.len() - 1) as u128;
     let discr_int = Integer::fit_unsigned(max_discr);
     let tag = Scalar::Initialized {
-        value: Primitive::Int(discr_int, /* signed = */ false),
+        value: Primitive::Int(discr_int, Signedness::Unsigned),
         valid_range: WrappingRange { start: 0, end: max_discr },
     };
 

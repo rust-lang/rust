@@ -29,7 +29,7 @@ pub fn runner() -> Result<(), String> {
 
     // Print version information
     run_command_with_env("rustc", &["-Vv"], ".", &env)?;
-    run_command_with_env("cargo", &["-v"], ".", &env)?;
+    run_command_with_env("cargo", &["-V"], ".", &env)?;
 
     // Build and test main crate
     let options: &[&str] =

@@ -240,7 +240,7 @@ fn suggestion_for_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Option<(&'
 /// through `as_slice()` because they do not implement `PartialEq`. `VecDeque<T>` compares
 /// against `VecDeque::new()`. Returns `None` for other receiver types.
 fn suggestion_for_peeled_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Option<(&'static str, String)> {
-    if ty.is_str() || ty.is_lang_item(cx, LangItem::String) {
+    if ty.is_str() || ty.is_lang_item(cx.tcx, LangItem::String) {
         Some(("", "\"\"".to_string()))
     } else if matches!(ty.kind(), ty::Slice(..)) {
         Some(("", "[]".to_string()))
@@ -265,7 +265,7 @@ fn suggestion_for_peeled_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Opt
 /// print it on failure. Strings satisfy this directly; sequence-like values require printable,
 /// self-comparable elements. Returns `false` when either trait bound is missing.
 fn type_is_printable_and_comparable<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> bool {
-    if ty.is_str() || ty.is_lang_item(cx, LangItem::String) {
+    if ty.is_str() || ty.is_lang_item(cx.tcx, LangItem::String) {
         return true;
     }
 
@@ -287,7 +287,7 @@ fn type_is_printable_and_comparable<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) 
 /// for unsupported receiver types.
 fn collection_element_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
     match ty.kind() {
-        ty::Array(ty, _) | ty::Slice(ty) => Some(*ty),
+        ty::Array(ty, _) | ty::Slice(ty) => Some(ty),
         ty::Adt(_, args) if matches!(ty.opt_diag_name(cx), Some(sym::Vec | sym::VecDeque | sym::BinaryHeap)) => {
             args.types().next()
         },

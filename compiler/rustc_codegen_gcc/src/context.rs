@@ -29,6 +29,7 @@ use rustc_target::spec::{HasTargetSpec, HasX86AbiOpt, Target, TlsModel, X86Abi};
 use crate::abi::conv_to_fn_attribute;
 use crate::callee::get_fn;
 use crate::common::SignType;
+use crate::declare::NamedGlobal;
 use crate::type_::StructTypeKey;
 
 #[cfg_attr(not(feature = "master"), expect(dead_code))]
@@ -133,7 +134,7 @@ pub struct CodegenCx<'gcc, 'tcx> {
     pub const_str_cache: RefCell<FxHashMap<String, LValue<'gcc>>>,
 
     /// Cache of globals.
-    pub globals: RefCell<FxHashMap<String, RValue<'gcc>>>,
+    pub globals: RefCell<FxHashMap<String, NamedGlobal<'gcc>>>,
 
     /// A counter that is used for generating local symbol names
     local_gen_sym_counter: Cell<usize>,
@@ -209,7 +210,7 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
             {
                 // Since libgccjit 12 doesn't contain the fix to compare aligned integer types,
                 // only align u128 and i128.
-                if layout.ty.int_size_and_signed(tcx).0.bytes() == 16 {
+                if layout.ty.int_size_and_signedness(tcx).0.bytes() == 16 {
                     context.new_c_type(ctype).get_aligned(align)
                 } else {
                     context.new_c_type(ctype)
@@ -484,10 +485,18 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     }
 }
 
+pub struct PhiBuilder<'gcc> {
+    /// `None` means this `PhiBuilder` is empty and no temp variable has been created.
+    /// `Some(temp, type)` means that the result of the phi should be stored to `temp`, which has
+    /// the type `type`.
+    pub(crate) var: Option<(LValue<'gcc>, Type<'gcc>)>,
+}
+
 impl<'gcc, 'tcx> BackendTypes for CodegenCx<'gcc, 'tcx> {
     type Function = Function<'gcc>;
     type BasicBlock = Block<'gcc>;
     type Funclet = (); // FIXME(antoyo)
+    type PhiBuilder = PhiBuilder<'gcc>;
 
     type Value = RValue<'gcc>;
     type Type = Type<'gcc>;

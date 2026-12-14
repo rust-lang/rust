@@ -382,12 +382,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         trace!("Reading from FD {}, size {}", fd_num, count);
 
-        // Check that the *entire* buffer is actually valid memory.
+        // Check that the *entire* buffer is actually valid memory. This also means we report
+        // UB if `count` exceeds `isize::MAX`.
         ecx.check_ptr_access(buf, Size::from_bytes(count), CheckInAllocMsg::MemoryAccess)?;
-
-        // POSIX says that if count does not fit isize, behavior is implementation-defined.
-        // We simply cap the count to that number.
-        let count = count.clamp_to(..=u64::try_from(ecx.target_isize_max()).unwrap());
 
         // Get the FD.
         let Some(fd) = ecx.machine.fds.get(fd_num) else {
@@ -431,12 +428,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // Isolation check is done via `FileDescription` trait.
 
-        // Check that the *entire* buffer is actually valid memory.
+        // Check that the *entire* buffer is actually valid memory. This also means we report
+        // UB if `count` exceeds `isize::MAX`.
         ecx.check_ptr_access(buf, Size::from_bytes(count), CheckInAllocMsg::MemoryAccess)?;
-
-        // POSIX says that if count does not fit isize, behavior is implementation-defined.
-        // We simply cap the count to that number.
-        let count = count.clamp_to(..=u64::try_from(ecx.target_isize_max()).unwrap());
 
         // We temporarily dup the FD to be able to retain mutable access to `ecx`.
         let Some(fd) = ecx.machine.fds.get(fd_num) else {
@@ -815,26 +809,24 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let mut total_bytes: u64 = 0;
         for idx in 0..iovcnt {
             let iov_elem = ecx.project_c_array_field(iov, idx)?;
-            let iov_len_field = ecx.project_field_named(&iov_elem, "iov_len")?;
-            let iov_len = ecx.read_target_usize(&iov_len_field)?;
-            let iov_base_field = ecx.project_field_named(&iov_elem, "iov_base")?;
-            let iov_base_ptr = ecx.read_pointer(&iov_base_field)?;
+            let len_field = ecx.project_field_named(&iov_elem, "iov_len")?;
+            let len = ecx.read_target_usize(&len_field)?;
+            let base_field = ecx.project_field_named(&iov_elem, "iov_base")?;
+            let base_ptr = ecx.read_pointer(&base_field)?;
+
+            // Check that the buffer is valid memory, like `read` and `write` do. This also means
+            // that every `iov_len` is bounded by the size of a real allocation, so callers do not
+            // have to deal with arbitrarily large lengths.
+            ecx.check_ptr_access(base_ptr, Size::from_bytes(len), CheckInAllocMsg::MemoryAccess)?;
 
             // POSIX functions taking an `iovec` array, such as `readv` and `writev`, "shall fail"
             // with EINVAL if "the sum of the iov_len values in the iov array overflowed an
             // ssize_t". This also covers a single `iov_len` that is larger than `SSIZE_MAX`.
-            match total_bytes.checked_add(iov_len) {
+            match total_bytes.checked_add(len) {
                 Some(sum) if sum <= ssize_max => total_bytes = sum,
                 _ => return interp_ok(None),
             }
-            buffers.push((iov_base_ptr, iov_len));
-        }
-
-        // Check that all buffers are valid memory, like `read` and `write` do. This also means
-        // that every `iov_len` is bounded by the size of a real allocation, so callers do not
-        // have to deal with arbitrarily large lengths.
-        for &(ptr, len) in &buffers {
-            ecx.check_ptr_access(ptr, Size::from_bytes(len), CheckInAllocMsg::MemoryAccess)?;
+            buffers.push((base_ptr, len));
         }
 
         interp_ok(Some((buffers, total_bytes)))

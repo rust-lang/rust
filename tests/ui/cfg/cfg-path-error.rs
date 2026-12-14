@@ -1,5 +1,4 @@
 //@ check-fail
-//@ reference: cfg.option-spec
 
 #![allow(unexpected_cfgs)] // invalid cfgs
 
@@ -28,3 +27,6 @@ fn foo3() {}
 fn foo4() {}
 
 fn main() {}
+
+//@ reference: cfg.option-name
+//@ reference: cfg.option-spec

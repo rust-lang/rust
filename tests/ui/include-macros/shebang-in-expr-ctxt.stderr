@@ -6,6 +6,11 @@ LL | #!/usr/bin/env my-rust-expr-evaluator
    |
    = note: the token sequence `#!` here looks like the start of a shebang interpreter directive but it is not
    = help: if you meant this to be a shebang interpreter directive, move it to the very start of the file
+note: in this macro
+  --> $DIR/shebang-in-expr-ctxt.rs:8:9
+   |
+LL |     _ = include!("auxiliary/shebang-expr.rs");
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: non-expression macro in expression position: include
   --> $DIR/shebang-in-expr-ctxt.rs:8:9
@@ -21,7 +26,11 @@ LL | #!/usr/bin/env my-rust-expr-evaluator
    |
    = note: the token sequence `#!` here looks like the start of a shebang interpreter directive but it is not
    = help: if you meant this to be a shebang interpreter directive, move it to the very start of the file
-   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+note: in this macro
+  --> $DIR/shebang-in-expr-ctxt.rs:13:5
+   |
+LL |     include!("auxiliary/shebang-expr.rs");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: non-statement macro in statement position: include
   --> $DIR/shebang-in-expr-ctxt.rs:13:5

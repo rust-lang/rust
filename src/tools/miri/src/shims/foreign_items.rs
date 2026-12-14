@@ -366,7 +366,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 let ptr = ecx.read_pointer(ptr)?;
-                let (alloc_id, _, _) = ecx.ptr_get_alloc_id(ptr, 0).map_err_kind(|_e| {
+                let (alloc_id, _, _) = ecx.ptr_get_alloc_id(ptr).map_err_kind(|_e| {
                     err_machine_stop!(TerminationInfo::Abort(format!(
                         "pointer passed to `miri_get_alloc_id` must not be dangling, got {ptr:?}"
                     )))
@@ -397,7 +397,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 let ptr = ecx.read_pointer(ptr)?;
-                let (alloc_id, _, _) = ecx.ptr_get_alloc_id(ptr, 0).map_err_kind(|_e| {
+                let (alloc_id, _, _) = ecx.ptr_get_alloc_id(ptr).map_err_kind(|_e| {
                     err_machine_stop!(TerminationInfo::Abort(format!(
                         "pointer passed to `miri_get_alloc_id` must not be dangling, got {ptr:?}"
                     )))
@@ -443,7 +443,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 let ptr = ecx.read_pointer(ptr)?;
-                let (alloc_id, offset, _) = ecx.ptr_get_alloc_id(ptr, 0)?;
+                let (alloc_id, offset, _) = ecx.ptr_get_alloc_id(ptr)?;
                 if offset != Size::ZERO {
                     throw_unsup_format!(
                         "pointer passed to `miri_static_root` must point to beginning of an allocated block"
@@ -582,7 +582,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                         "`miri_promise_symbolic_alignment`: pointer is not actually aligned"
                     );
                 }
-                if let Ok((alloc_id, offset, ..)) = ecx.ptr_try_get_alloc_id(ptr, 0) {
+                if let Ok((alloc_id, offset, ..)) = ecx.ptr_try_get_alloc_id(ptr) {
                     let alloc_align = ecx.get_alloc_info(alloc_id).align;
                     // If the newly promised alignment is bigger than the native alignment of this
                     // allocation, and bigger than the previously promised alignment, then set it.
@@ -710,7 +710,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let size = if ecx.ptr_is_null(ptr)? {
                     0
                 } else {
-                    let (alloc_id, offset, _) = ecx.ptr_get_alloc_id(ptr, 0)?;
+                    let (alloc_id, offset, _) = ecx.ptr_get_alloc_id(ptr)?;
                     if offset.bytes() != 0 {
                         throw_ub_format!(
                             "`malloc_usable_size` was called on a pointer that does not point to the beginning of its allocation"
@@ -742,8 +742,8 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let n = Size::from_bytes(ecx.read_target_usize(n)?);
 
                 // C requires that this must always be a valid pointer (C18 §7.1.4).
-                ecx.ptr_get_alloc_id(left, 0)?;
-                ecx.ptr_get_alloc_id(right, 0)?;
+                ecx.ptr_get_alloc_id(left)?;
+                ecx.ptr_get_alloc_id(right)?;
 
                 // memcmp does *not* have any wording like `memchr` that says anything about
                 // stopping as soon as a difference is found. So we requires both buffers
@@ -776,7 +776,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let val = val as u8;
 
                 // C requires that this must always be a valid pointer (C18 §7.1.4).
-                ecx.ptr_get_alloc_id(ptr, 0)?;
+                ecx.ptr_get_alloc_id(ptr)?;
 
                 // "The implementation shall behave as if it reads the characters sequentially and
                 // stops as soon as a matching character is found."
@@ -803,7 +803,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let val = val as u8;
 
                 // C requires that this must always be a valid pointer (C18 §7.1.4).
-                ecx.ptr_get_alloc_id(ptr, 0)?;
+                ecx.ptr_get_alloc_id(ptr)?;
 
                 // We use the same early-abort search strategy as `memchr` (see above).
                 let needle_ptr = ecx.memchr(ptr, (0..num).rev(), val)?.map(|(_idx, ptr)| ptr);
@@ -833,7 +833,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let num = ecx.read_target_usize(num)?;
 
                 // C requires that this must always be a valid pointer (C18 §7.1.4).
-                ecx.ptr_get_alloc_id(ptr, 0)?;
+                ecx.ptr_get_alloc_id(ptr)?;
 
                 // The docs say this behaves like memchr, which only deref's the memory it actually
                 // needs to compare.
@@ -861,8 +861,8 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
                 // C requires that this must always be a valid pointer, even if `n` is zero, so we better check that.
                 // (This is more than Rust requires, so `mem_copy` is not sufficient.)
-                ecx.ptr_get_alloc_id(ptr_dest, 0)?;
-                ecx.ptr_get_alloc_id(ptr_src, 0)?;
+                ecx.ptr_get_alloc_id(ptr_dest)?;
+                ecx.ptr_get_alloc_id(ptr_src)?;
 
                 ecx.mem_copy(ptr_src, ptr_dest, Size::from_bytes(n), true)?;
                 ecx.write_pointer(ptr_dest, dest)?;
@@ -898,7 +898,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let val = val as u8;
 
                 // C requires that this must always be a valid pointer, even if `n` is zero, so we better check that.
-                ecx.ptr_get_alloc_id(ptr_dest, 0)?;
+                ecx.ptr_get_alloc_id(ptr_dest)?;
 
                 let bytes = std::iter::repeat_n(val, n.try_into().unwrap());
                 ecx.write_bytes_ptr(ptr_dest, bytes)?;

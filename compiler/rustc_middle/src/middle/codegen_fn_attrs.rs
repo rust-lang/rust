@@ -82,7 +82,7 @@ pub struct CodegenFnAttrs {
     /// generate this function under its real name,
     /// but *also* under the same name as this foreign function so that the foreign function has an implementation.
     // FIXME: make "SymbolName<'tcx>"
-    pub foreign_item_symbol_aliases: Vec<(DefId, Linkage, Visibility)>,
+    pub foreign_item_symbol_alias: Option<(DefId, Linkage, Visibility)>,
     /// The `#[link_ordinal = "..."]` attribute, indicating an ordinal an
     /// imported function has in the dynamic library. Note that this must not
     /// be set when `link_name` is set. This is for foreign items with the
@@ -242,7 +242,7 @@ impl CodegenFnAttrs {
             symbol_name: None,
             link_ordinal: None,
             target_features: vec![],
-            foreign_item_symbol_aliases: vec![],
+            foreign_item_symbol_alias: None,
             safe_target_features: false,
             linkage: None,
             import_linkage: None,
@@ -272,8 +272,6 @@ impl CodegenFnAttrs {
         }
 
         self.flags.contains(CodegenFnAttrFlags::RUSTC_STD_INTERNAL_SYMBOL)
-            // note: for these we do also set a symbol name so technically also handled by the
-            // condition below. However, I think that regardless these should be treated as extern.
             || self.flags.contains(CodegenFnAttrFlags::EXTERNALLY_IMPLEMENTABLE_ITEM)
             // `#[rustc_offload_kernel]`: this item is an externally-launched kernel entry point.
             || self.flags.contains(CodegenFnAttrFlags::OFFLOAD_KERNEL)
@@ -284,6 +282,28 @@ impl CodegenFnAttrs {
                 None | Some(Linkage::Internal) => false,
                 Some(_) => true,
             }
+    }
+
+    pub fn body_determines_unwinding(&self) -> bool {
+        // The point of EII is that we can replace the definition, so if we see this flag we could be
+        // looking at the default body, not necessarily the one that will be used.
+        if self.flags.contains(CodegenFnAttrFlags::EXTERNALLY_IMPLEMENTABLE_ITEM) {
+            return false;
+        }
+
+        // The body of a naked function is always an inline asm terminator, which may unwind
+        // even if the unwind field says UnwindAction::Unreachable.
+        if self.flags.contains(CodegenFnAttrFlags::NAKED) {
+            return false;
+        }
+
+        // Most forms of explicit linkage permit some form of interposition. This check is probably
+        // overly careful, but since explicit linkage is so rare the risk of getting it wrong doesn't
+        // seem worth it.
+        match self.linkage {
+            None | Some(Linkage::Internal) => true,
+            _ => false,
+        }
     }
 }
 

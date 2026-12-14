@@ -4,7 +4,7 @@ use gccjit::{Struct, Type};
 use rustc_abi as abi;
 use rustc_abi::Primitive::*;
 use rustc_abi::{
-    BackendRepr, FieldsShape, Integer, PointeeInfo, Reg, Size, TyAbiInterface, Variants,
+    BackendRepr, FieldsShape, Integer, PointeeInfo, Reg, Signedness, Size, TyAbiInterface, Variants,
 };
 use rustc_codegen_ssa::traits::{
     BaseTypeCodegenMethods, DerivedTypeCodegenMethods, LayoutTypeCodegenMethods,
@@ -88,7 +88,7 @@ fn uncached_gcc_type<'gcc, 'tcx>(
         BackendRepr::SimdScalableVector { .. } => todo!(),
     }
 
-    let name = match *layout.ty.kind() {
+    let name = match layout.ty.kind() {
         // FIXME(eddyb) producing readable type names for trait objects can result
         // in problematically distinct types due to HRTB and subtyping (see #47638).
         // ty::Dynamic(..) |
@@ -101,14 +101,14 @@ fn uncached_gcc_type<'gcc, 'tcx>(
             if !cx.sess().fewer_names() =>
         {
             let mut name = with_no_trimmed_paths!(layout.ty.to_string());
-            if let (&ty::Adt(def, _), &Variants::Single { index }) =
+            if let (ty::Adt(def, _), &Variants::Single { index }) =
                 (layout.ty.kind(), &layout.variants)
                 && def.is_enum()
                 && !def.variants().is_empty()
             {
                 write!(&mut name, "::{}", def.variant(index).name).unwrap();
             }
-            if let (&ty::Coroutine(_, _), &Variants::Single { index }) =
+            if let (ty::Coroutine(_, _), &Variants::Single { index }) =
                 (layout.ty.kind(), &layout.variants)
             {
                 write!(&mut name, "::{}", ty::CoroutineArgs::variant_name(index)).unwrap();
@@ -198,7 +198,7 @@ impl<'tcx> LayoutGccExt<'tcx> for TyAndLayout<'tcx> {
             if let Some(&ty) = cx.scalar_types.borrow().get(&self.ty) {
                 return ty;
             }
-            let ty = match *self.ty.kind() {
+            let ty = match self.ty.kind() {
                 // NOTE: we cannot remove this match like in the LLVM codegen because the call
                 // to fn_ptr_backend_type handle the on-stack attribute.
                 // FIXME(antoyo): find a less hackish way to handle the on-stack attribute.
@@ -268,8 +268,8 @@ impl<'tcx> LayoutGccExt<'tcx> for TyAndLayout<'tcx> {
     ) -> Type<'gcc> {
         match scalar.primitive() {
             Bool => cx.type_u8(),
-            Int(i, true) => cx.type_from_integer(i),
-            Int(i, false) => cx.type_from_unsigned_integer(i),
+            Int(i, Signedness::Signed) => cx.type_from_integer(i),
+            Int(i, Signedness::Unsigned) => cx.type_from_unsigned_integer(i),
             Float(f) => cx.type_from_float(f),
             Pointer(address_space) => {
                 // If we know the alignment, pick something better than i8.

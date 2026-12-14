@@ -10,3 +10,5 @@ pub fn main() {
     assert_eq!(foo(&3), 3);
     assert_eq!(foo(&'a'), 'a');
 }
+
+//@ reference: patterns.ref.intro

@@ -99,7 +99,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // Read tag and sanity-check `tag_layout`.
         let tag_val = self.read_immediate(&self.project_field(op, tag_field)?)?;
         assert_eq!(tag_layout.size, tag_val.layout.size);
-        assert_eq!(tag_layout.backend_repr.is_signed(), tag_val.layout.backend_repr.is_signed());
+        assert_eq!(tag_layout.backend_repr.signedness(), tag_val.layout.backend_repr.signedness());
         trace!("tag value: {}", tag_val);
 
         // Figure out which discriminant and variant this corresponds to.
@@ -125,7 +125,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 // Convert discriminant to variant index. The tag may pass the layout range
                 // check above but still not match any actual variant discriminant (e.g.,
                 // non-contiguous discriminants with a wrapping valid_range).
-                let index = match *ty.kind() {
+                let index = match ty.kind() {
                     ty::Adt(adt, _) => {
                         adt.discriminants(*self.tcx).find(|(_, var)| var.val == discr_bits)
                     }

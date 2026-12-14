@@ -263,6 +263,7 @@ impl Default for MacroUseArgs {
 pub struct StrippedCfgItem<ScopeId = DefId> {
     pub parent_scope: ScopeId,
     pub ident: Ident,
+    /// If `CfgEntry` is `All`, it will contain only the failed sub-entries
     pub cfg: (CfgEntry, Span),
 }
 

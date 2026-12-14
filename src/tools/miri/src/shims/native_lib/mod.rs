@@ -188,7 +188,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
             let mut rg = evt_rg.addr..evt_rg.end();
             while let Some(curr) = rg.next() {
                 let Some(alloc_id) =
-                    ecx.alloc_id_from_addr(curr.to_u64(), rg.len().try_into().unwrap())
+                    ecx.alloc_id_from_addr(curr.to_u64(), /* begin_at_addr */ true)
                 else {
                     throw_ub_format!("Foreign code did an out-of-bounds access!")
                 };
@@ -273,7 +273,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 if sz == 0 {
                     throw_unsup_format!("attempting to pass a ZST over FFI");
                 }
-                let (id, ofs, _) = ecx.ptr_get_alloc_id(mplace.ptr(), sz.try_into().unwrap())?;
+                let (id, ofs, _) = ecx.ptr_get_alloc_id(mplace.ptr())?;
                 let ofs = ofs.bytes_usize();
                 let range = ofs..ofs.strict_add(sz);
                 // Expose all provenances in the allocation within the byte range of the struct, if
@@ -346,7 +346,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
         // We have no idea which provenance these bytes have, so we reset it to wildcard.
         let tcx = ecx.tcx;
-        let (alloc_id, offset, _) = ecx.ptr_try_get_alloc_id(dest.ptr(), 0).unwrap();
+        let (alloc_id, offset, _) = ecx.ptr_try_get_alloc_id(dest.ptr()).unwrap();
         let alloc = ecx.get_alloc_raw_mut(alloc_id)?.0;
         alloc.process_native_write(&tcx, Some(alloc_range(offset, dest.layout.size)));
         // Run the validation that would usually be part of `return`, also to reset
@@ -390,7 +390,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
     /// Gets the matching libffi type for a given Ty.
     fn ty_to_ffitype(&self, layout: TyAndLayout<'tcx>) -> Result<FfiType, Ty<'tcx>> {
-        use rustc_abi::{AddressSpace, BackendRepr, Float, Integer, Primitive};
+        use rustc_abi::{AddressSpace, BackendRepr, Float, Integer, Primitive, Signedness};
 
         // `BackendRepr::Scalar` is also a signal to pass this type as a scalar in the ABI. This
         // matches what codegen does. This does mean that we support some types whose ABI is not
@@ -401,14 +401,14 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
             assert!(!layout.ty.ty_adt_def().is_some_and(|adt| !adt.is_enum() && adt.repr().c()));
             return Ok(match s.primitive() {
                 Primitive::Bool => FfiType::u8(),
-                Primitive::Int(Integer::I8, /* signed */ true) => FfiType::i8(),
-                Primitive::Int(Integer::I16, /* signed */ true) => FfiType::i16(),
-                Primitive::Int(Integer::I32, /* signed */ true) => FfiType::i32(),
-                Primitive::Int(Integer::I64, /* signed */ true) => FfiType::i64(),
-                Primitive::Int(Integer::I8, /* signed */ false) => FfiType::u8(),
-                Primitive::Int(Integer::I16, /* signed */ false) => FfiType::u16(),
-                Primitive::Int(Integer::I32, /* signed */ false) => FfiType::u32(),
-                Primitive::Int(Integer::I64, /* signed */ false) => FfiType::u64(),
+                Primitive::Int(Integer::I8, Signedness::Signed) => FfiType::i8(),
+                Primitive::Int(Integer::I16, Signedness::Signed) => FfiType::i16(),
+                Primitive::Int(Integer::I32, Signedness::Signed) => FfiType::i32(),
+                Primitive::Int(Integer::I64, Signedness::Signed) => FfiType::i64(),
+                Primitive::Int(Integer::I8, Signedness::Unsigned) => FfiType::u8(),
+                Primitive::Int(Integer::I16, Signedness::Unsigned) => FfiType::u16(),
+                Primitive::Int(Integer::I32, Signedness::Unsigned) => FfiType::u32(),
+                Primitive::Int(Integer::I64, Signedness::Unsigned) => FfiType::u64(),
                 Primitive::Float(Float::F32) => FfiType::f32(),
                 Primitive::Float(Float::F64) => FfiType::f64(),
                 Primitive::Pointer(AddressSpace::ZERO) => FfiType::pointer(),
@@ -417,7 +417,7 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
         Ok(match layout.ty.kind() {
             // Scalar types have already been handled above.
-            ty::Adt(adt_def, args) => self.adt_to_ffitype(layout.ty, *adt_def, *args)?,
+            ty::Adt(adt_def, args) => self.adt_to_ffitype(layout.ty, adt_def, args)?,
             // Rust uses `()` as return type for `void` function, which becomes `Tuple([])`.
             ty::Tuple(t_list) if t_list.len() == 0 => FfiType::void(),
             _ => return Err(layout.ty),

@@ -48,7 +48,7 @@ impl SingleAttributeParser for MustUseParser {
         Warn(Target::Loop),
         Warn(Target::MacroCall),
         Warn(Target::MacroDef),
-        Warn(Target::Method(MethodKind::TraitImpl)),
+        Warn(Target::Method(MethodKind::TraitImpl)), // affects tinyvec (alloc feature) 1.0.0..=1.13.3
         Warn(Target::Mod),
         Warn(Target::PatField),
         Warn(Target::Statement),

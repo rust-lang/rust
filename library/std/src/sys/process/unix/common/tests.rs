@@ -111,7 +111,7 @@ fn test_process_group_posix_spawn() {
         assert_eq!(pid, pgid, "child process ID does not match its process group ID");
 
         // Check that we can kill its process group, which means there *is* one.
-        t!(cvt(libc::kill(-pgid, libc::SIGINT)));
+        t!(cvt(libc::kill(-pgid, libc::SIGKILL)));
 
         t!(cat.wait());
     }
@@ -151,7 +151,7 @@ fn test_process_group_no_posix_spawn() {
         }
 
         // Check that we can kill its process group, which means there *is* one.
-        t!(cvt(libc::kill(-pgid, libc::SIGINT)));
+        t!(cvt(libc::kill(-pgid, libc::SIGKILL)));
 
         t!(cat.wait());
     }
@@ -191,7 +191,7 @@ fn test_setsid_posix_spawn() {
 
         // Setsid will create a new session and process group, so check that
         // we can kill the process group, which means there *is* one.
-        t!(cvt(libc::kill(-pgid, libc::SIGINT)));
+        t!(cvt(libc::kill(-pgid, libc::SIGKILL)));
 
         t!(cat.wait());
     }
@@ -233,7 +233,7 @@ fn test_setsid_no_posix_spawn() {
 
         // Setsid will create a new session and process group, so check that
         // we can kill the process group, which means there *is* one.
-        t!(cvt(libc::kill(-pgid, libc::SIGINT)));
+        t!(cvt(libc::kill(-pgid, libc::SIGKILL)));
 
         t!(cat.wait());
     }

@@ -19,3 +19,6 @@ fn main() {
     if let ::NUM1 ..= ::m::NUM2 = 11 {} else { panic!() }
     if let -13 ..= -10 = 12 { panic!() } else {}
 }
+
+//@ reference: patterns.range.bound
+//@ reference: patterns.range.edition2021

@@ -60,3 +60,8 @@ generate_s10!(concat!("nonexistent"));
 //~^ NOTE in this expansion of generate_s10!
 
 fn main() {}
+
+//@ reference: cfg.attr.syntax
+//@ reference: cfg.option-key-value
+//@ reference: cfg.option-name
+//@ reference: cfg.syntax

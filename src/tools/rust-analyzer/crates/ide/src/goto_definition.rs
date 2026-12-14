@@ -225,7 +225,7 @@ fn find_definition_for_known_blanket_dual_impls(
     let CallableKind::Function(f) = callable.kind() else { return None };
     let assoc = f.as_assoc_item(sema.db)?;
 
-    let return_type = callable.return_type();
+    let return_type = callable.return_type(sema.db);
     let fd = FamousDefs(sema, return_type.krate(sema.db));
 
     let t = match assoc.container(sema.db) {

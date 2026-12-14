@@ -46,6 +46,8 @@
 //@ lldb-repr:u64
 //@ lldb-repr:f32
 //@ lldb-repr:f64
+//@ lldb-repr:array_u8
+//@ lldb-repr:array_i8
 
 // === CDB TESTS ===================================================================================
 
@@ -109,6 +111,8 @@ fn main() {
     let f64: f64 = 3.5;
     let f128: f128 = 4.5;
     let s: &str = "Hello, World!";
+    let array_u8 = [0u8, 1, 2, 3, 4];
+    let array_i8 = [-1i8, -2, -3, -4];
     _zzz(); // #break
 }
 

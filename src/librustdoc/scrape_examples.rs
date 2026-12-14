@@ -124,13 +124,13 @@ where
     type NestedFilter = nested_filter::OnlyBodies;
 
     fn maybe_tcx(&mut self) -> Self::MaybeTyCtxt {
-        self.cx.tcx()
+        self.cx.tcx
     }
 
     fn visit_expr(&mut self, ex: &'tcx hir::Expr<'tcx>) {
         intravisit::walk_expr(self, ex);
 
-        let tcx = self.cx.tcx();
+        let tcx = self.cx.tcx;
 
         // If we visit an item that contains an expression outside a function body,
         // then we need to exit before calling typeck (which will panic). See
@@ -249,7 +249,7 @@ where
                     CallData { locations: Vec::new(), url, display_name, edition, is_bin }
                 };
 
-                let fn_key = tcx.def_path_hash(*def_id);
+                let fn_key = tcx.def_path_hash(def_id);
                 let fn_entries = self.calls.entry(fn_key).or_default();
 
                 trace!("Including expr: {call_span:?}");

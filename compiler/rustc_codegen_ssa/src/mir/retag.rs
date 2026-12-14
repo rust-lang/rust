@@ -29,16 +29,13 @@ pub(crate) fn rvalue_needs_retag(rvalue: &Rvalue<'_>) -> bool {
 }
 
 /// A description of the pointers within a type that need to be retagged.
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq)]
 enum RetagPlan<V> {
     /// Indicates that a pointer should be retagged.
     EmitRetag(RetagInfo<V>),
     /// Indicates that one or more fields or variants of this type
     /// contain pointers that need to be retagged.
-    Recurse {
-        field_plans: Option<RetagFields<V>>,
-        variant_plans: FxIndexMap<VariantIdx, RetagPlan<V>>,
-    },
+    Recurse { field_plans: Option<RetagFields<V>>, variant_plans: RetagVariants<V> },
 }
 
 /// The layout of the fields that need to be retagged.
@@ -46,10 +43,45 @@ enum RetagPlan<V> {
 /// This mirrors [`FieldsShape`] but excludes unions,
 /// which are never retagged, and primitives, which fall
 /// into [`RetagPlan::EmitRetag`].
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq)]
 enum RetagFields<V> {
+    /// The fields of an aggregate type
     Arbitrary(FxIndexMap<FieldIdx, RetagPlan<V>>),
+    /// The fields of an array type
     Array(Box<RetagPlan<V>>),
+}
+
+/// A collection of the variants that need to be retagged,
+/// deduplicated by type and layout.
+#[derive(Debug, Eq, PartialEq)]
+struct RetagVariants<V> {
+    /// A mapping from variants to a "representative" variant
+    /// with the same contents.
+    variants: FxIndexMap<VariantIdx, VariantIdx>,
+    /// A mapping from each representative variant to its retag plan.
+    plans: FxIndexMap<VariantIdx, RetagPlan<V>>,
+    /// A variant with the same layout as every other variant.
+    singleton: Option<VariantIdx>,
+}
+
+impl<V> RetagVariants<V> {
+    fn is_empty(&self) -> bool {
+        self.plans.is_empty()
+    }
+
+    fn singleton(&self) -> Option<(VariantIdx, &RetagPlan<V>)> {
+        self.singleton.map(|ix| (ix, self.assert_plan(ix)))
+    }
+
+    fn assert_plan(&self, ix: VariantIdx) -> &RetagPlan<V> {
+        self.plans.get(&ix).expect("Missing retag plan for variant")
+    }
+}
+
+impl<V> Default for RetagVariants<V> {
+    fn default() -> Self {
+        Self { variants: Default::default(), plans: Default::default(), singleton: None }
+    }
 }
 
 impl<V> RetagPlan<V> {
@@ -59,7 +91,7 @@ impl<V> RetagPlan<V> {
         field_plans.insert(ix, self);
         RetagPlan::Recurse {
             field_plans: Some(RetagFields::Arbitrary(field_plans)),
-            variant_plans: FxIndexMap::default(),
+            variant_plans: RetagVariants::default(),
         }
     }
 }
@@ -79,11 +111,11 @@ impl<'a, 'tcx, V> RetagPlan<V> {
         }
         // Check the type of this value to see what to do with it (retag, or recurse).
         match layout.ty.kind() {
-            &ty::Ref(_, pointee, mt) => {
+            ty::Ref(_, pointee, mt) => {
                 let pointee_layout = bx.layout_of(pointee);
                 Self::emit_retag(bx, pointee_layout, Some(mt), is_fn_entry)
             }
-            &ty::RawPtr(_, _) => None,
+            ty::RawPtr(_, _) => None,
             // `Box` needs special handling, since the innermost pointer is what gets retagged, but
             //  the outermost `Box` is what determines the permission that gets created.
             ty::Adt(adt, _) if adt.is_box() => Self::visit_box(bx, layout, is_fn_entry),
@@ -119,16 +151,63 @@ impl<'a, 'tcx, V> RetagPlan<V> {
             FieldsShape::Array { .. } => None,
         };
 
-        let mut variant_plans = FxIndexMap::default();
+        let mut variant_plans = RetagVariants::default();
         match &layout.variants {
             Variants::Single { .. } | Variants::Empty => {}
             Variants::Multiple { variants, .. } => {
-                for ix in variants.indices() {
+                // If multiple variants have the same fields at the same offsets, then we can emit a
+                // single block to retag them. Otherwise, when optimizations are disabled, compilation
+                // time is exponentially slower for libraries that heavily use deeply nested enums with
+                // many duplicate fields.
+                let mut plans_by_layout = FxIndexMap::default();
+
+                for (ix, extra) in variants.iter_enumerated() {
                     let variant_layout = layout.for_variant(bx, ix);
+                    let fields = variant_layout
+                        .fields
+                        .index_by_increasing_offset()
+                        .map(|ix| variant_layout.field(bx, ix))
+                        .collect::<Vec<_>>();
+
+                    // We deduplicate variants based on the layout of their fields,
+                    // and the offset of each field within the variant.
+                    let key = (fields, extra);
+
+                    if let Some((repr_ix, _)) = plans_by_layout.get(&key) {
+                        // Each variant has a "representative" variant index with the
+                        // same layout. The index of this variant identifies its retag plan.
+                        variant_plans.variants.insert(ix, *repr_ix);
+                        continue;
+                    }
                     if let Some(plan) = Self::build(bx, variant_layout, is_fn_entry) {
-                        variant_plans.insert(ix, plan);
+                        // No other variants that we have visited have this layout.
+                        // Insert it into the mapping, making it the representative variant.
+                        plans_by_layout.insert(key, (ix, plan));
+                        variant_plans.variants.insert(ix, ix);
                     }
                 }
+
+                if let Some((_, (ix, _))) = plans_by_layout.first()
+                    && variant_plans.variants.len() == variants.len()
+                    && plans_by_layout.len() == 1
+                {
+                    // If every variant has the same type and layout,
+                    // then we can treat the enum as equivalent to that
+                    // type. For example:
+                    // ```
+                    // enum Similar<'a, T> {
+                    //     A(&'a T),
+                    //     B(&'a T),
+                    // }
+                    // ```
+                    // A value of type `Similar` is equivalent to `&'a T` for
+                    // the purpose of retagging.
+                    variant_plans.singleton = Some(*ix);
+                }
+
+                plans_by_layout.drain(..).for_each(|(_, (variant_ix, plan))| {
+                    variant_plans.plans.insert(variant_ix, plan);
+                });
             }
         }
 
@@ -180,7 +259,7 @@ impl<'a, 'tcx, V> RetagPlan<V> {
 
         (!field_plans.is_empty()).then(|| RetagPlan::Recurse {
             field_plans: Some(RetagFields::Arbitrary(field_plans)),
-            variant_plans: FxIndexMap::default(),
+            variant_plans: RetagVariants::default(),
         })
     }
 
@@ -501,6 +580,14 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 }
 
                 if !variant_plans.is_empty() {
+                    if let Some((ix, singleton_plan)) = variant_plans.singleton() {
+                        // Every single variant has the same layout, so skip branching.
+                        let mut singleton_op = curr_operand;
+                        singleton_op.layout = curr_operand.layout.for_variant(bx, ix);
+                        self.retag_operand(bx, singleton_plan, singleton_op, builder, offset);
+                        return;
+                    }
+
                     // If the value of the discriminant is a constant, then
                     // we can downcast and retag that variant directly (if
                     // it needs to be retagged at all).
@@ -508,15 +595,14 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     let discr_val = curr_operand.codegen_get_discr(self, bx, discr_ty);
 
                     if let Some(val) = bx.const_to_opt_u128(discr_val, false) {
-                        for (variant_index, variant_plan) in variant_plans.iter() {
+                        for (ix, repr_ix) in variant_plans.variants.iter() {
                             // Retag if we have a matching discriminant.
-                            if let Some(discr) =
-                                layout.ty.discriminant_for_variant(bx.tcx(), *variant_index)
+                            if let Some(discr) = layout.ty.discriminant_for_variant(bx.tcx(), *ix)
                                 && discr.val == val
                             {
                                 let mut variant_op = curr_operand;
-                                variant_op.layout =
-                                    curr_operand.layout.for_variant(bx, *variant_index);
+                                variant_op.layout = curr_operand.layout.for_variant(bx, *ix);
+                                let variant_plan = variant_plans.assert_plan(*repr_ix);
                                 self.retag_operand(bx, variant_plan, variant_op, builder, offset);
                             }
                         }
@@ -580,10 +666,16 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     }
                 }
                 if !variant_plans.is_empty() {
-                    let operand = bx.load_operand(place);
-                    let discr_ty = place.layout.ty.discriminant_ty(bx.tcx());
-                    let discr_val = operand.codegen_get_discr(self, bx, discr_ty);
-                    self.retag_variants(bx, place, discr_val, variant_plans);
+                    // Every single variant has the same layout, so skip branching.
+                    if let Some((ix, singleton_plan)) = variant_plans.singleton() {
+                        let singleton_place = place.project_downcast(bx, ix);
+                        return self.retag_place(bx, singleton_plan, singleton_place);
+                    } else {
+                        let operand = bx.load_operand(place);
+                        let discr_ty = place.layout.ty.discriminant_ty(bx.tcx());
+                        let discr_val = operand.codegen_get_discr(self, bx, discr_ty);
+                        self.retag_variants(bx, place, discr_val, variant_plans);
+                    }
                 }
             }
         }
@@ -595,30 +687,39 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         bx: &mut Bx,
         place: PlaceRef<'tcx, Bx::Value>,
         discr: Bx::Value,
-        variant_plans: &FxIndexMap<VariantIdx, RetagPlan<Bx::Value>>,
+        variant_plans: &RetagVariants<Bx::Value>,
     ) {
         let layout = place.layout;
 
         let root_block = bx.llbb();
-        let mut variant_blocks = Vec::with_capacity(variant_plans.len());
         let join_block = bx.append_sibling_block("retag_join");
 
-        for (ix, plan) in variant_plans {
-            let variant_discr = layout.ty.discriminant_for_variant(bx.tcx(), *ix);
-            let variant_discr_val = variant_discr.expect("Invalid variant index.").val;
-
+        let mut variant_blocks = FxIndexMap::<VariantIdx, Bx::BasicBlock>::default();
+        for (repr_ix, plan) in variant_plans.plans.iter() {
             let variant_block = bx.append_sibling_block("retag_variant");
             bx.switch_to_block(variant_block);
 
-            let variant_place = place.project_downcast(bx, *ix);
+            let variant_place = place.project_downcast(bx, *repr_ix);
             self.retag_place(bx, plan, variant_place);
 
-            variant_blocks.push((variant_discr_val, variant_block));
             bx.br(join_block);
+            variant_blocks.insert(*repr_ix, variant_block);
         }
 
+        let cases: Vec<(u128, Bx::BasicBlock)> = variant_plans
+            .variants
+            .iter()
+            .map(|(ix, repr_ix)| {
+                let variant_discr = layout.ty.discriminant_for_variant(bx.tcx(), *ix);
+                let variant_discr_val = variant_discr.expect("Invalid variant index.").val;
+                let block = variant_blocks.get(repr_ix).expect("Missing retag plan for variant.");
+                (variant_discr_val, *block)
+            })
+            .collect();
+
+        assert!(!cases.is_empty(), "At least one variant should have required a retag.");
         bx.switch_to_block(root_block);
-        bx.switch(discr, join_block, variant_blocks.into_iter());
+        bx.switch(discr, join_block, cases.into_iter());
         bx.switch_to_block(join_block);
     }
 }
