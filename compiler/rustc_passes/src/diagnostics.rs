@@ -874,21 +874,6 @@ pub(crate) struct GlobOrListDelegationUnusedTargetExpr {
 }
 
 #[derive(Diagnostic)]
-#[diag("unknown parameter `{$name}`")]
-#[help(r#"expect either a generic argument name, {"`{this}`"}, {"`{expected}`"} or {"`{found}`"} as format argument"#)]
-pub(crate) struct OnTypeErrorMalformedFormatLiterals {
-    pub name: Symbol,
-}
-
-#[derive(Diagnostic)]
-#[diag(
-    "`#[diagnostic::on_type_error]` only supports exactly one ADT generic parameter, but found `{$count}`"
-)]
-pub(crate) struct OnTypeErrorNotExactlyOneGeneric {
-    pub count: usize,
-}
-
-#[derive(Diagnostic)]
 #[diag("use of deprecated import through accidentally stabilized module `{$module}`")]
 pub(crate) struct RustcAtumSuggestion {
     #[primary_span]

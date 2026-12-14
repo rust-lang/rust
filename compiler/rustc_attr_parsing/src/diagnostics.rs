@@ -478,6 +478,14 @@ pub(crate) struct MissingOptionsForDiagnosticAttribute {
 )]
 pub(crate) struct NonMetaItemDiagnosticAttribute;
 
+#[derive(Diagnostic)]
+#[diag(
+    "`#[diagnostic::on_type_error]` only supports exactly one ADT generic parameter, but found `{$count}`"
+)]
+pub(crate) struct OnTypeErrorNotExactlyOneGeneric {
+    pub count: usize,
+}
+
 #[derive(Diagnostic, Clone, Copy)]
 pub(crate) enum FormatWarning {
     #[diag("positional arguments are not permitted in diagnostic attributes")]
@@ -511,6 +519,12 @@ pub(crate) enum FormatWarning {
     #[diag("unknown parameter `{$name}`")]
     #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
     UnknownOnMoveParam { name: Symbol },
+
+    #[diag("unknown parameter `{$name}`")]
+    #[help(
+        r#"expect either a generic argument name, {"`{this}`"}, {"`{expected}`"} or {"`{found}`"} as format argument"#
+    )]
+    UnknownOnTypeErrorParam { name: Symbol },
 }
 
 #[derive(Subdiagnostic)]

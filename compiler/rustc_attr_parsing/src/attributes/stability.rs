@@ -143,7 +143,7 @@ impl AttributeParser for StabilityParser {
     ];
     const ALLOWED_TARGETS: AllowedTargets<'_> = ALLOWED_TARGETS;
 
-    fn finalize(mut self, cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(mut self, cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if let Some(atum) = self.allowed_through_unstable_modules {
             if let Some((
                 Stability {
@@ -197,7 +197,7 @@ impl AttributeParser for BodyStabilityParser {
     )];
     const ALLOWED_TARGETS: AllowedTargets<'_> = ALLOWED_TARGETS;
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         let (stability, span) = self.stability?;
 
         Some(AttributeKind::RustcBodyStability { stability, span })
@@ -286,7 +286,7 @@ impl AttributeParser for ConstStabilityParser {
         Allow(Target::Crate),
     ]);
 
-    fn finalize(mut self, cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(mut self, cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if self.promotable {
             if let Some((ref mut stab, _)) = self.stability {
                 stab.promotable = true;
