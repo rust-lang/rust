@@ -89,7 +89,7 @@ error[E0015]: cannot call non-const method `<b::Foo as std::ops::Neg>::neg` in c
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
    |
-note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
+note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)]` is enabled
   --> $DIR/const-method-nightly.rs:33:5
    |
 LL |     impl Neg for Foo {
@@ -102,7 +102,7 @@ error[E0015]: cannot call non-const operator in constants
 LL |     pub const B: Foo = -Foo(1);
    |                        ^^^^^^^
    |
-note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
+note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)]` is enabled
   --> $DIR/const-method-nightly.rs:33:5
    |
 LL |     impl Neg for Foo {
@@ -136,7 +136,7 @@ error[E0015]: cannot call non-const method `<d::Foo as d::Neg>::neg` in constant
 LL |     pub const A: Foo = Neg::neg(Foo(1));
    |                        ^^^^^^^^^^^^^^^^
    |
-note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
+note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)]` is enabled
   --> $DIR/const-method-nightly.rs:76:5
    |
 LL |     impl Neg for Foo {

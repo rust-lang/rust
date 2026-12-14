@@ -684,7 +684,7 @@ error[E0015]: cannot call non-const method `<std::ops::Range<i32> as Iterator>::
 LL | const _: _ = (1..10).filter(|x| x % 2 == 0).map(|x| x * x);
    |                      ^^^^^^^^^^^^^^^^^^^^^^
    |
-note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
+note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)]` is enabled
   --> $SRC_DIR/core/src/iter/range.rs:LL:COL
   --> $SRC_DIR/core/src/iter/traits/iterator.rs:LL:COL
    |
@@ -697,7 +697,7 @@ error[E0015]: cannot call non-const method `<Filter<std::ops::Range<i32>, {closu
 LL | const _: _ = (1..10).filter(|x| x % 2 == 0).map(|x| x * x);
    |                                             ^^^^^^^^^^^^^^
    |
-note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
+note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)]` is enabled
   --> $SRC_DIR/core/src/iter/adapters/filter.rs:LL:COL
   --> $SRC_DIR/core/src/iter/traits/iterator.rs:LL:COL
    |

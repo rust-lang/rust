@@ -4,7 +4,7 @@ error[E0015]: cannot call non-const method `<cross_crate::NonConst as cross_crat
 LL |     NonConst.func();
    |              ^^^^^^
    |
-note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
+note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)]` is enabled
   --> $DIR/auxiliary/cross-crate.rs:11:1
    |
 LL | impl MyTrait for NonConst {

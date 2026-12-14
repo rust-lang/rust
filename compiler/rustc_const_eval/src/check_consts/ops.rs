@@ -259,21 +259,26 @@ impl<'tcx> NonConstOp<'tcx> for FnCallNonConst<'tcx> {
                                         && !tcx.features().enabled(trait_stab.feature)
                                         && let Some(sp) = rustc_const_stability
                                     {
-                                        span.push_span_label(
-                                            sp,
+                                        let msg = if !tcx.sess.is_nightly_build() {
+                                            format!(
+                                                "trait `{trait_name}` is not yet supported as \
+                                                 const on stable Rust",
+                                            )
+                                        } else {
                                             format!(
                                                 "trait `{trait_name}` is only const if nightly \
                                                  feature `#[feature({})]` is enabled",
                                                 trait_stab.feature,
-                                            ),
-                                        );
+                                            )
+                                        };
+                                        span.push_span_label(sp, msg);
                                         span.push_span_context(trait_span);
                                     }
-                                    let post = if !tcx.features().const_trait_impl()
-                                        || !ccx.tcx.sess.is_nightly_build()
-                                    {
+                                    let post = if !ccx.tcx.sess.is_nightly_build() {
+                                        " which is not yet supported on stable Rust"
+                                    } else if !tcx.features().const_trait_impl() {
                                         " which can only be done if nightly feature \
-                                         `#[feature(const_trait_impl)` is enabled"
+                                         `#[feature(const_trait_impl)]` is enabled"
                                     } else {
                                         ""
                                     };

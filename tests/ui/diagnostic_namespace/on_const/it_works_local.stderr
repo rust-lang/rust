@@ -4,7 +4,7 @@ error[E0015]: cannot call non-const operator in constants
 LL |     x == x;
    |     ^^^^^^
    |
-note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)` is enabled
+note: impl defined here, but it is not `const` which can only be done if nightly feature `#[feature(const_trait_impl)]` is enabled
   --> $DIR/it_works_local.rs:12:1
    |
 LL | impl PartialEq for X {
