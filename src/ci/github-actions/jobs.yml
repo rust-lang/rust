@@ -644,6 +644,7 @@ auto:
         src/tools/cargo
         -- --test-threads=1
       CARGO_BUILD_JOBS: 2
+      RUSTUP_AUTO_INSTALL: 0
       RUST_CONFIGURE_ARGS: >-
         --enable-sanitizers
         --enable-profiler
@@ -712,6 +713,7 @@ auto:
         src/tools/cargo
         -- --test-threads=1
       CARGO_BUILD_JOBS: 2
+      RUSTUP_AUTO_INSTALL: 0
       RUST_CONFIGURE_ARGS: >-
         --enable-sanitizers
         --enable-profiler
