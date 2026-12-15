@@ -4,8 +4,26 @@ error[E0034]: multiple applicable items in scope
 LL |     assert_eq!('x'.ipu_flatten(), 0);
    |                    ^^^^^^^^^^^ multiple `ipu_flatten` found
    |
-   = note: unstable candidate #1 is defined in an impl of the trait `IpuIterator` for the type `char`
-   = note: candidate #2 is defined in an impl of the trait `IpuItertools` for the type `char`
+note: unstable candidate #1 is defined in an impl of the trait `IpuIterator` for the type `char`
+  --> $DIR/auxiliary/inference_unstable_iterator.rs:9:5
+   |
+LL | pub trait IpuIterator {
+LL |     #[unstable(feature = "ipu_flatten", issue = "99999")]
+   |     ----------------------------------------------------- item is marked as `unstable` here
+LL |     fn ipu_flatten(&self) -> u32 {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl IpuIterator for char {
+   | ------------------------- the trait is implemented for the type here
+note: candidate #2 is defined in an impl of the trait `IpuItertools` for the type `char`
+  --> $DIR/auxiliary/inference_unstable_itertools.rs:4:5
+   |
+LL | pub trait IpuItertools {
+LL |     fn ipu_flatten(&self) -> u32 {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl IpuItertools for char {
+   | -------------------------- the trait is implemented for the type here
 help: disambiguate the method for unstable candidate #1
    |
 LL -     assert_eq!('x'.ipu_flatten(), 0);

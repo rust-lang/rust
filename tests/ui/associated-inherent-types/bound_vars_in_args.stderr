@@ -7,11 +7,13 @@ LL |     for<T> Foo<T>::IAT: Sized;
 note: candidate #1 is defined in an impl for the type `Foo<[u8]>`
   --> $DIR/bound_vars_in_args.rs:10:5
    |
+LL | impl Foo<[u8]> {
 LL |     type IAT = u8;
    |     ^^^^^^^^
 note: candidate #2 is defined in an impl for the type `Foo<T>`
   --> $DIR/bound_vars_in_args.rs:14:5
    |
+LL | impl<T: Sized> Foo<T> {
 LL |     type IAT = u8;
    |     ^^^^^^^^
 

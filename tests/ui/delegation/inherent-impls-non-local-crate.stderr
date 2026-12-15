@@ -64,8 +64,18 @@ error[E0034]: multiple applicable items in scope
 LL | reuse inherent_impl::X::foo as x_foo;
    |                         ^^^ multiple `foo` found
    |
-   = note: candidate #1 is defined in an impl for the type `X<usize>`
-   = note: candidate #2 is defined in an impl for the type `X<String>`
+note: candidate #1 is defined in an impl for the type `X<usize>`
+  --> $DIR/auxiliary/inherent-impl.rs:21:5
+   |
+LL | impl X<usize> {
+LL |     pub fn foo() {}
+   |     ^^^^^^^^^^^^
+note: candidate #2 is defined in an impl for the type `X<String>`
+  --> $DIR/auxiliary/inherent-impl.rs:25:5
+   |
+LL | impl X<String> {
+LL |     pub fn foo() {}
+   |     ^^^^^^^^^^^^
 
 error: aborting due to 10 previous errors
 

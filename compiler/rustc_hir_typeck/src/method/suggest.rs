@@ -2509,31 +2509,24 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         continue;
                     };
 
-                    let mut note_span = if item.def_id.is_local() {
-                        let assoc_span = self.tcx.def_span(item.def_id);
-                        let mut span: MultiSpan = assoc_span.into();
-                        let parent_span = self.tcx.def_span(self.tcx.parent(item.def_id));
-                        let impl_span = self.tcx.def_span(impl_did);
-                        if impl_span != parent_span {
-                            span.push_span_context(parent_span);
-                            span.push_span_label(
-                                impl_span,
-                                "the trait is implemented for the type here",
-                            );
-                            span.push_span_label(
-                                assoc_span,
-                                "the associated item is provided by the trait here",
-                            );
-                        } else {
-                            span.push_span_context(parent_span);
-                            span.push_span_context(impl_span);
-                        }
-                        Some(span)
-                    } else if impl_did.is_local() {
-                        Some(self.tcx.def_span(impl_did).into())
+                    let assoc_span = self.tcx.def_span(item.def_id);
+                    let parent_span = self.tcx.def_span(self.tcx.parent(item.def_id));
+                    let impl_span = self.tcx.def_span(impl_did);
+                    let mut note_span: MultiSpan = assoc_span.into();
+                    if impl_span != parent_span {
+                        note_span.push_span_context(parent_span);
+                        note_span.push_span_label(
+                            impl_span,
+                            "the trait is implemented for the type here",
+                        );
+                        note_span.push_span_label(
+                            assoc_span,
+                            "the associated item is provided by the trait here",
+                        );
                     } else {
-                        None
-                    };
+                        note_span.push_span_context(parent_span);
+                        note_span.push_span_context(impl_span);
+                    }
 
                     let impl_ty =
                         self.tcx.at(span).type_of(impl_did).instantiate_identity().skip_norm_wip();
@@ -2550,10 +2543,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
                     let unstable = match self.tcx.lookup_stability(item.def_id) {
                         Some((attr, span)) if attr.level.is_unstable() => {
-                            if let Some(ref mut note_span) = note_span {
-                                note_span
-                                    .push_span_label(span, "item is marked as `unstable` here");
-                            }
+                            note_span.push_span_label(span, "item is marked as `unstable` here");
                             "unstable "
                         }
                         _ => "",
@@ -2576,12 +2566,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             None,
                         )
                     };
-                    if let Some(note_span) = note_span {
-                        // We have a span pointing to the method. Show note with snippet.
-                        err.span_note(note_span, note_str);
-                    } else {
-                        err.note(note_str);
-                    }
+                    err.span_note(note_span, note_str);
+
                     if let Some(sugg_span) = sugg_span
                         && let Some(trait_ref) = self.tcx.impl_opt_trait_ref(impl_did)
                         && let Some(sugg) = print_disambiguation_help(

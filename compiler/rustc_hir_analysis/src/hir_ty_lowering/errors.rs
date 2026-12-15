@@ -881,19 +881,12 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         for (index, &item) in candidates.iter().take(limit).enumerate() {
             let impl_ = tcx.parent(item);
 
-            let mut note_span: Option<MultiSpan> = if item.is_local() {
-                Some(tcx.def_span(item).into())
-            } else if impl_.is_local() {
-                Some(tcx.def_span(impl_).into())
-            } else {
-                None
-            };
+            let mut note_span: MultiSpan = tcx.def_span(item).into();
+            note_span.push_span_context(tcx.def_span(impl_));
 
             let unstable = match tcx.lookup_stability(item) {
                 Some((attr, span)) if attr.level.is_unstable() => {
-                    if let Some(ref mut note_span) = note_span {
-                        note_span.push_span_label(span, "item is marked as `unstable` here");
-                    }
+                    note_span.push_span_label(span, "item is marked as `unstable` here");
                     "unstable "
                 }
                 _ => "",
@@ -906,12 +899,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
 
             let impl_ty = tcx.at(span).type_of(impl_).instantiate_identity().skip_norm_wip();
             let note = format!("{title} is defined in an impl for the type `{impl_ty}`");
-
-            if let Some(note_span) = note_span {
-                err.span_note(note_span, note);
-            } else {
-                err.note(note);
-            }
+            err.span_note(note_span, note);
         }
         if candidates.len() > limit {
             err.note(format!("and {} others", candidates.len() - limit));

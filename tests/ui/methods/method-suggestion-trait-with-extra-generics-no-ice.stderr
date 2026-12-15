@@ -45,7 +45,8 @@ LL |     foo.take()
    |         `Box<dyn Fn(bool) -> usize>` is not an iterator
    |
    = note: found the following associated functions; to be used as methods, functions must have a `self` parameter
-   = note: the candidate is defined in an impl for the type `Box<T, A>`
+note: the candidate is defined in an impl for the type `Box<T, A>`
+  --> $SRC_DIR/alloc/src/boxed.rs:LL:COL
    = note: the following trait bounds were not satisfied:
            `dyn Fn(bool) -> usize: Iterator`
            which is required by `Box<dyn Fn(bool) -> usize>: Iterator`

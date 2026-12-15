@@ -4,8 +4,27 @@ error[E0034]: multiple applicable items in scope
 LL |     assert_eq!(().hello(), "B");
    |                   ^^^^^ multiple `hello` found
    |
-   = note: candidate #1 is defined in an impl of the trait `shadowed_stability::A` for the type `T`
-   = note: unstable candidate #2 is defined in an impl of the trait `shadowed_stability::B` for the type `T`
+note: candidate #1 is defined in an impl of the trait `shadowed_stability::A` for the type `T`
+  --> $DIR/auxiliary/shadowed_stability.rs:7:5
+   |
+LL | pub trait A {
+LL |     #[stable(feature = "main", since = "1.0.0")]
+LL |     fn hello(&self) -> &'static str {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl<T> A for T {}
+   | --------------- the trait is implemented for the type here
+note: unstable candidate #2 is defined in an impl of the trait `shadowed_stability::B` for the type `T`
+  --> $DIR/auxiliary/shadowed_stability.rs:17:5
+   |
+LL | pub trait B: A {
+LL |     #[unstable(feature = "downstream", issue = "none")]
+   |     --------------------------------------------------- item is marked as `unstable` here
+LL |     fn hello(&self) -> &'static str {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl<T> B for T {}
+   | --------------- the trait is implemented for the type here
 help: disambiguate the method for candidate #1
    |
 LL -     assert_eq!(().hello(), "B");
