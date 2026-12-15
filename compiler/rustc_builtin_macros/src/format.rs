@@ -371,6 +371,17 @@ fn make_format_args(
                         });
                 }
             }
+            parse::Suggestion::ReplacePythonConversion(span, conversion) => {
+                if is_source_literal {
+                    let span = fmt_span.from_inner(InnerSpan::new(span.start, span.end));
+                    e.sugg_ = Some(match conversion {
+                        'r' => diagnostics::InvalidFormatStringSuggestion::UseDebugFormat { span },
+                        _ => diagnostics::InvalidFormatStringSuggestion::RemovePythonConversion {
+                            span,
+                        },
+                    });
+                }
+            }
             parse::Suggestion::AddMissingColon(span) => {
                 if is_source_literal {
                     let span = fmt_span.from_inner(InnerSpan::new(span.start, span.end));
