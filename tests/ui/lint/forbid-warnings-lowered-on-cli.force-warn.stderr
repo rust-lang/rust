@@ -1,0 +1,11 @@
+warning: unused variable: `x`
+  --> $DIR/forbid-warnings-lowered-on-cli.rs:12:9
+   |
+LL |     let x = 1;
+   |         ^ help: if this is intentional, prefix it with an underscore: `_x`
+   |
+   = note: requested on the command line with `--force-warn unused-variables`
+   = note: the `unused_variables` lint ignores `-D warnings`
+
+warning: 1 warning emitted
+
