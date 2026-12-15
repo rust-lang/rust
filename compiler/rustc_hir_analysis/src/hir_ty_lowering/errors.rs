@@ -881,25 +881,29 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
         for (index, &item) in candidates.iter().take(limit).enumerate() {
             let impl_ = tcx.parent(item);
 
-            let note_span = if item.is_local() {
-                Some(tcx.def_span(item))
+            let note_span: Option<MultiSpan> = if item.is_local() {
+                Some(tcx.def_span(item).into())
             } else if impl_.is_local() {
-                Some(tcx.def_span(impl_))
+                Some(tcx.def_span(impl_).into())
             } else {
                 None
             };
 
-            let title = if candidates.len() > 1 {
-                format!("candidate #{}", index + 1)
+            let unstable = match tcx.lookup_stability(item) {
+                Some(attr) if attr.level.is_unstable() => "unstable ",
+                _ => "",
+            };
+            let title = if let [_] = &candidates[..] {
+                format!("the {unstable}candidate")
             } else {
-                "the candidate".into()
+                format!("{unstable}candidate #{}", index + 1)
             };
 
             let impl_ty = tcx.at(span).type_of(impl_).instantiate_identity().skip_norm_wip();
             let note = format!("{title} is defined in an impl for the type `{impl_ty}`");
 
-            if let Some(span) = note_span {
-                err.span_note(span, note);
+            if let Some(note_span) = note_span {
+                err.span_note(note_span, note);
             } else {
                 err.note(note);
             }

@@ -2567,20 +2567,24 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         }
                     };
 
+                    let unstable = match self.tcx.lookup_stability(item.def_id) {
+                        Some(attr) if attr.level.is_unstable() => "unstable ",
+                        _ => "",
+                    };
                     let (note_str, idx) = if sources.len() > 1 {
                         (
                             format!(
-                                "candidate #{} is defined in an impl{} for the type `{}`",
+                                "{unstable}candidate #{} is defined in an impl{insertion} for the \
+                                 type `{impl_ty}`",
                                 idx + 1,
-                                insertion,
-                                impl_ty,
                             ),
                             Some(idx + 1),
                         )
                     } else {
                         (
                             format!(
-                                "the candidate is defined in an impl{insertion} for the type `{impl_ty}`",
+                                "the {unstable}candidate is defined in an impl{insertion} for the \
+                                 type `{impl_ty}`",
                             ),
                             None,
                         )
@@ -2618,9 +2622,18 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
                     let mut item_span: MultiSpan = self.tcx.def_span(item.def_id).into();
                     item_span.push_span_context(self.tcx.def_span(trait_did));
+
+                    let unstable_trait = match self.tcx.lookup_stability(trait_did) {
+                        Some(attr) if attr.level.is_unstable() => "unstable ",
+                        _ => "",
+                    };
+                    let unstable = match self.tcx.lookup_stability(item.def_id) {
+                        Some(attr) if attr.level.is_unstable() => "unstable ",
+                        _ => "",
+                    };
                     let idx = if sources.len() > 1 {
                         let msg = format!(
-                            "candidate #{} is defined in the trait `{}`",
+                            "{unstable}candidate #{} is defined in the {unstable_trait}trait `{}`",
                             idx + 1,
                             self.tcx.def_path_str(trait_did)
                         );
@@ -2628,7 +2641,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         Some(idx + 1)
                     } else {
                         let msg = format!(
-                            "the candidate is defined in the trait `{}`",
+                            "the {unstable}candidate is defined in the {unstable_trait}trait `{}`",
                             self.tcx.def_path_str(trait_did)
                         );
                         err.span_note(item_span, msg);
@@ -5010,8 +5023,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                                 false,
                             );
                         }
+                        let unstable = match self.tcx.lookup_stability(trait_info.def_id) {
+                            Some(attr) if attr.level.is_unstable() => "unstable ",
+                            _ => "",
+                        };
                         msg.push_str(&format!(
-                            "\ncandidate #{}: `{}`",
+                            "\n{unstable}candidate #{}: `{}`",
                             i + 1,
                             self.tcx.def_path_str(trait_info.def_id),
                         ));
@@ -5259,15 +5276,19 @@ fn print_disambiguation_help<'tcx>(
             .collect::<Vec<_>>()
             .join(", ");
 
+            let unstable = match tcx.lookup_stability(item.def_id) {
+                Some(attr) if attr.level.is_unstable() => "unstable ",
+                _ => "",
+            };
             let args = format!("({}{})", rcvr_ref, args);
             err.span_suggestion_verbose(
                 span,
                 format!(
                     "disambiguate the {def_kind_descr} for {}",
                     if let Some(candidate) = candidate_idx {
-                        format!("candidate #{candidate}")
+                        format!("{unstable}candidate #{candidate}")
                     } else {
-                        "the candidate".to_string()
+                        format!("the {unstable}candidate")
                     },
                 ),
                 format!("{trait_ref}::{item_name}{args}"),
