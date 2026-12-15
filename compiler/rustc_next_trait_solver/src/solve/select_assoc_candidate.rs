@@ -441,44 +441,19 @@ where
                 );
             }
 
-            // Finally we construct the actual value of the associated type.
-            let term = match target_item_kind {
+            // Finally we construct the actual value of the associated type or const.
+            match target_item_kind {
                 ty::AliasTermKind::ProjectionTy { .. } => {
                     let t = cx.type_of(target_item_def_id).instantiate(cx, target_args);
                     let t = ecx.normalize(goal.param_env, t)?;
-                    t.into()
+                    ecx.instantiate_select_assoc_candidate_term(goal, t.into())?;
+                    ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
                 }
-                ty::AliasTermKind::ProjectionConst { def_id }
-                    if let Some(c) =
-                        cx.const_of_item(ty::AliasConstKind::Projection { def_id }) =>
-                {
-                    let c = c.instantiate(cx, target_args);
-                    let c = ecx.normalize(goal.param_env, c)?;
-                    c.into()
-                }
-                ty::AliasTermKind::ProjectionConst { .. } => {
-                    // It is invalid to call CTFE if the clauses do not hold. Bail if they don't.
-                    ecx.try_evaluate_added_goals()?;
-
-                    let alias_const = ty::AliasConst::new(
-                        cx,
-                        ty::AliasConstKind::Projection {
-                            def_id: target_item_def_id.try_into().unwrap(),
-                        },
-                        target_args,
-                    );
-                    return ecx.evaluate_const(
-                        goal.param_env,
-                        goal.predicate.alias,
-                        goal.predicate.term,
-                        alias_const,
-                    );
+                ty::AliasTermKind::ProjectionConst { def_id } => {
+                    ecx.select_assoc_const_item(goal, def_id, target_args)
                 }
                 kind => panic!("expected projection, found {kind:?}"),
-            };
-
-            ecx.instantiate_select_assoc_candidate_term(goal, term)?;
-            ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
+            }
         })
     }
 
@@ -1143,6 +1118,35 @@ where
     D: SolverDelegate<Interner = I>,
     I: Interner,
 {
+    /// Evaluates or normalizes an associated constant item (`target_item_def_id` instantiated with
+    /// `target_args`) and instantiates `goal`'s term with the result.
+    fn select_assoc_const_item(
+        &mut self,
+        goal: Goal<I, ty::SelectAssocCandidate<I>>,
+        target_item_def_id: I::TraitAssocConstId,
+        target_args: I::GenericArgs,
+    ) -> QueryResultOrRerunNonErased<I> {
+        let cx = self.cx();
+        let kind = ty::AliasConstKind::Projection { def_id: target_item_def_id };
+        if let Some(c) = cx.const_of_item(kind) {
+            let c = c.instantiate(cx, target_args);
+            let c = self.normalize(goal.param_env, c)?;
+            self.instantiate_select_assoc_candidate_term(goal, c.into())?;
+            self.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
+        } else {
+            // It is invalid to call CTFE if the clauses do not hold. Bail if they don't.
+            self.try_evaluate_added_goals()?;
+
+            let alias_const = ty::AliasConst::new(cx, kind, target_args);
+            self.evaluate_const(
+                goal.param_env,
+                goal.predicate.alias,
+                goal.predicate.term,
+                alias_const,
+            )
+        }
+    }
+
     fn translate_args(
         &mut self,
         goal: Goal<I, ty::SelectAssocCandidate<I>>,
