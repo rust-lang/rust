@@ -239,12 +239,14 @@ impl<'db> TypeVariableTable<'_, 'db> {
         (range.clone(), iter_idx_range(range).map(|index| self.var_span(index)).collect())
     }
 
-    /// Returns indices of all variables that are not yet
-    /// instantiated.
-    pub(crate) fn unresolved_variables(&mut self) -> Vec<TyVid> {
+    /// Returns indices of all root variables that are not yet instantiated.
+    pub(crate) fn unresolved_root_variables(&mut self) -> Vec<TyVid> {
         (0..self.num_vars())
             .filter_map(|i| {
                 let vid = TyVid::from_usize(i);
+                if self.root_var(vid) != vid {
+                    return None;
+                }
                 match self.probe(vid) {
                     TypeVariableValue::Unknown { .. } => Some(vid),
                     TypeVariableValue::Known { .. } => None,

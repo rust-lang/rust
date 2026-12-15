@@ -616,19 +616,25 @@ impl<'db> InferCtxt<'db> {
         traits::type_known_to_meet_bound_modulo_regions(self, param_env, ty, use_cloned_def_id)
     }
 
-    pub fn unresolved_variables(&self) -> (Vec<TyVid>, Vec<IntVid>, Vec<FloatVid>) {
+    pub fn unresolved_root_variables(&self) -> (Vec<TyVid>, Vec<IntVid>, Vec<FloatVid>) {
         let mut inner = self.inner.borrow_mut();
 
-        let ty = inner.type_variables().unresolved_variables();
+        let ty = inner.type_variables().unresolved_root_variables();
 
         let int = (0..inner.int_unification_table().len())
             .map(IntVid::from_usize)
-            .filter(|&vid| inner.int_unification_table().probe_value(vid).is_unknown())
+            .filter(|&vid| {
+                inner.int_unification_table().find(vid) == vid
+                    && inner.int_unification_table().probe_value(vid).is_unknown()
+            })
             .collect();
 
         let float = (0..inner.float_unification_table().len())
             .map(FloatVid::from_usize)
-            .filter(|&vid| inner.float_unification_table().probe_value(vid).is_unknown())
+            .filter(|&vid| {
+                inner.float_unification_table().find(vid) == vid
+                    && inner.float_unification_table().probe_value(vid).is_unknown()
+            })
             .collect();
 
         (ty, int, float)

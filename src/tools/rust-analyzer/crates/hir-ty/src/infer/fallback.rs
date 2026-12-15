@@ -48,7 +48,7 @@ impl<'db> InferenceContext<'db> {
     fn fallback_types(&mut self) -> bool {
         // Check if we have any unresolved variables. If not, no need for fallback.
         let (unresolved_tys, unresolved_ints, unresolved_floats) =
-            self.table.infer_ctxt.unresolved_variables();
+            self.table.infer_ctxt.unresolved_root_variables();
 
         if unresolved_tys.is_empty() && unresolved_ints.is_empty() && unresolved_floats.is_empty() {
             return false;
