@@ -79,18 +79,6 @@ pub(crate) fn run(
     testpaths: &TestPaths,
     variant: &TestVariant,
 ) {
-    match &*config.target {
-        "arm-linux-androideabi"
-        | "armv7-linux-androideabi"
-        | "thumbv7neon-linux-androideabi"
-        | "aarch64-linux-android" => {
-            if !config.adb_device_status {
-                panic!("android device not available");
-            }
-        }
-        _ => {}
-    }
-
     if config.verbose {
         // We're going to be dumping a lot of info. Start on a new line.
         write!(stdout, "\n\n");
