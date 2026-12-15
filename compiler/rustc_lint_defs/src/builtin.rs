@@ -50,6 +50,7 @@ pub mod hardwired {
             FFI_UNWIND_CALLS,
             FLOAT_LITERAL_F32_FALLBACK,
             FORBIDDEN_LINT_GROUPS,
+            FORBIDDEN_LINT_LOWERED_ON_CLI,
             FUNCTION_ITEM_REFERENCES,
             HIDDEN_GLOB_REEXPORTS,
             ILL_FORMED_ATTRIBUTE_INPUT,
@@ -204,6 +205,49 @@ declare_lint! {
     // triggers in cases (like #80988) where you have `forbid(warnings)`,
     // and so if we turned that into an error, it'd defeat the purpose of the
     // future compatibility warning.
+    ignore_deny_warnings,
+}
+
+declare_lint! {
+    /// The `forbidden_lint_lowered_on_cli` lint detects a command line flag that
+    /// lowers the level of a lint that an earlier `-F` flag forbade.
+    ///
+    /// ### Example
+    ///
+    /// ```text
+    /// rustc -F unused_variables -A unused_variables lib.rs
+    /// ```
+    ///
+    /// ```rust,ignore (needs command line option)
+    /// fn main() {}
+    /// ```
+    ///
+    /// This will produce:
+    ///
+    /// ```text
+    /// warning: allow(unused_variables) incompatible with previous forbid
+    ///   |
+    ///   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    ///   = note: for more information, see issue #167603 <https://github.com/rust-lang/rust/issues/167603>
+    ///   = note: requested on the command line with `-A unused_variables`
+    ///   = note: `forbid` lint level was set on command line (`-F unused_variables`)
+    ///   = note: `#[warn(forbidden_lint_lowered_on_cli)]` on by default
+    /// ```
+    ///
+    /// ### Explanation
+    ///
+    /// Lowering a forbidden lint with an attribute is an error, but the
+    /// command line used to accept it and keep the forbid. This is a
+    /// [future-incompatible] lint to transition this to a hard error in the
+    /// future.
+    ///
+    /// [future-incompatible]: ../index.md#future-incompatible-lints
+    pub FORBIDDEN_LINT_LOWERED_ON_CLI,
+    Warn,
+    "lowering a forbidden lint on the command line",
+    @future_incompatible = future_release_error(167603, ReportInDeps::No),
+    // Like `FORBIDDEN_LINT_GROUPS`, this triggers with `-F warnings`, which would
+    // otherwise turn the future compatibility warning into an error.
     ignore_deny_warnings,
 }
 

@@ -1,5 +1,5 @@
 warning: unused variable: `x`
-  --> $DIR/forbid-always-trumps-cli.rs:20:9
+  --> $DIR/forbid-always-trumps-cli.rs:25:9
    |
 LL |     let x = 1;
    |         ^ help: if this is intentional, prefix it with an underscore: `_x`

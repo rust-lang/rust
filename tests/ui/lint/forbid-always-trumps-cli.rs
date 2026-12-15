@@ -15,6 +15,11 @@
 //@[forbid-force-warn] compile-flags: -F unused_variables --force-warn unused_variables
 //@[cap-lints-warn] compile-flags: --cap-lints warn -F unused_variables -A unused_variables
 //@[cap-lints-warn] check-pass
+// `-F unused` reports the lowering flag once per lint in the group.
+//@ compile-flags: -Zdeduplicate-diagnostics=yes
+
+//[forbid-first-group,forbid-first-lint,forbid-first-mix1,forbid-first-mix2,forbid-force-warn]~? WARN incompatible with previous forbid
+//[forbid-first-group,forbid-first-lint,forbid-first-mix1,forbid-first-mix2,forbid-force-warn]~? WARN this was previously accepted
 
 fn main() {
     let x = 1;
