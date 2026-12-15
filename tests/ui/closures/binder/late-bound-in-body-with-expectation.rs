@@ -10,6 +10,7 @@ use std::thread::{self, Scope, ScopedJoinHandle};
 
 fn callback(_: impl for<'a> FnOnce(&'a mut i32)) {}
 fn callback_no_args(_: impl FnOnce()) {}
+fn callback_infer<T>(_: &Option<T>, _: impl FnOnce(T)) {}
 
 fn main() {
     callback(for<'a> |y: &'a mut i32| -> () {
@@ -26,5 +27,13 @@ fn main() {
 
     thread::scope(for<'a, 'b> |s: &'a Scope<'a, 'b>| -> () {
         let _spawned: ScopedJoinHandle<'a, ()> = s.spawn(|| {});
+    });
+
+    // The expected signature still guides inference: the body needs `T = String`.
+    let v = None;
+    callback_infer(&v, for<'a> |_: String| -> () {
+        if let Some(s) = &v {
+            let _ = s.len();
+        }
     });
 }
