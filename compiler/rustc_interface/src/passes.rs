@@ -1153,7 +1153,8 @@ fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
 
         let index = tcx.index_ast(());
 
-        par_range(0..index.len(), |idx| {
+        let group_size = index.len().div_ceil(32);
+        par_range(0..index.len(), group_size, |idx| {
             let id = LocalDefId { local_def_index: DefIndex::from_usize(idx) };
 
             // FIXME: one can try to eliminate this filter in future,
