@@ -1387,12 +1387,12 @@ pub struct MemberConstraint<'db> {
 }
 
 /// Returns unresolved root variables from `table`, according to `is_unresolved`.
-fn unresolved_root_variables_of<V: UnifyKey>(
+fn unresolved_root_variables_of<V>(
     mut table: UnificationTable<'_, '_, V>,
     is_unresolved: impl Fn(V::Value) -> bool,
 ) -> Vec<V>
 where
-    V: Eq,
+    V: UnifyKey + Eq,
     V::Value: UnifyValue,
     for<'a> UndoLog<'a>: From<snapshot_vec::UndoLog<ut::Delegate<V>>>,
 {
