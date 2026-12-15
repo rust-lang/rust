@@ -4567,6 +4567,7 @@ dependencies = [
 name = "rustc_pattern_analysis"
 version = "0.0.0"
 dependencies = [
+ "indexmap",
  "rustc-hash 2.1.1",
  "rustc_abi",
  "rustc_apfloat",
