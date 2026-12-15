@@ -426,6 +426,11 @@ trigger_files = [
     "library/test",
 ]
 
+[autolabel."A-proc-macros"]
+trigger_files = [
+    "library/proc_macro",
+]
+
 [autolabel."A-allocators"]
 trigger_files = [
     "library/{core,alloc,std}/src/alloc{.rs,}",
