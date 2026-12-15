@@ -1,0 +1,55 @@
+// MIR for `vec_deref_to_slice` after runtime-optimized
+
+fn vec_deref_to_slice(_1: &Vec<u8>) -> &[u8] {
+    debug v => _1;
+    let mut _0: &[u8];
+    scope 1 (inlined <Vec<u8> as Deref>::deref) {
+        debug self => _1;
+        scope 2 (inlined Vec::<u8>::as_slice) {
+            debug self => _1;
+            let _2: usize;
+            let mut _3: bool;
+            let mut _5: *const u8;
+            let _6: *const [u8];
+            scope 3 {
+                scope 4 (inlined Vec::<u8>::as_ptr) {
+                    debug self => _1;
+                    scope 5 (inlined alloc::raw_vec::RawVec::<u8>::ptr) {
+                        scope 6 (inlined alloc::raw_vec::RawVecInner::ptr::<u8>) {
+                            scope 7 (inlined alloc::raw_vec::RawVecInner::non_null::<u8>) {
+                                let mut _4: std::ptr::NonNull<u8>;
+                                scope 8 (inlined NonNull::<u8>::cast::<u8>) {
+                                    scope 9 (inlined NonNull::<u8>::as_ptr) {
+                                    }
+                                }
+                            }
+                            scope 10 (inlined NonNull::<u8>::as_ptr) {
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    bb0: {
+        StorageLive(_2);
+        _2 = copy ((*_1).1: usize);
+        StorageLive(_3);
+        _3 = Le(copy _2, const 9223372036854775807_usize);
+        assume(move _3);
+        StorageDead(_3);
+        StorageLive(_6);
+        StorageLive(_5);
+        StorageLive(_4);
+        _4 = copy ((((*_1).0: alloc::raw_vec::RawVec<u8>).0: alloc::raw_vec::RawVecInner).0: std::ptr::NonNull<u8>);
+        _5 = copy _4 as *const u8 (Transmute);
+        StorageDead(_4);
+        _6 = *const [u8] from (copy _5, copy _2);
+        StorageDead(_5);
+        _0 = &(*_6);
+        StorageDead(_6);
+        StorageDead(_2);
+        return;
+    }
+}
