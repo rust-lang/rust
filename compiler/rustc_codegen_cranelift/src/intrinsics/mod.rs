@@ -288,7 +288,7 @@ pub(crate) fn codegen_intrinsic_call<'tcx>(
 
     let Intrinsic::Rustc(intrinsic) = intrinsic.name else {
         // Backend intrinsics use their fallback bodies for now.
-        return intrinsic_fallback(instance, intrinsic, source_info);
+        return intrinsic_fallback(fx.tcx, instance, intrinsic, source_info);
     };
 
     if intrinsic.as_str().starts_with("simd_") {
@@ -1423,7 +1423,7 @@ fn codegen_regular_intrinsic_call<'tcx>(
         // by converting the `InstanceKind::Intrinsic` to an `InstanceKind::Item`.
         _ => {
             let intrinsic = fx.tcx.intrinsic(instance.def_id()).unwrap();
-            return intrinsic_fallback(instance, intrinsic, source_info);
+            return intrinsic_fallback(fx.tcx, instance, intrinsic, source_info);
         }
     }
 
@@ -1433,15 +1433,16 @@ fn codegen_regular_intrinsic_call<'tcx>(
 }
 
 fn intrinsic_fallback<'tcx>(
+    tcx: TyCtxt<'tcx>,
     instance: Instance<'tcx>,
     intrinsic: IntrinsicDef,
     source_info: mir::SourceInfo,
 ) -> Result<(), Instance<'tcx>> {
     if intrinsic.must_be_overridden {
+        let path = tcx.def_path_str(instance.def_id());
         span_bug!(
             source_info.span,
-            "intrinsic {} must be overridden by codegen_cranelift, but isn't",
-            intrinsic.name,
+            "intrinsic `{path}` must be overridden by codegen_cranelift, but isn't",
         );
     }
     return Err(Instance::new_raw(instance.def_id(), instance.args));

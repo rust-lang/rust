@@ -836,7 +836,7 @@ impl<'tcx> Visitor<'tcx> for Checker<'_, 'tcx> {
                 if let Some(intrinsic) = tcx.intrinsic(callee) {
                     if !tcx.is_const_fn(callee) {
                         // Non-const intrinsic.
-                        self.check_op(ops::IntrinsicNonConst { name: intrinsic.name });
+                        self.check_op(ops::IntrinsicNonConst { def_id: callee });
                         // If we allowed this, we're in miri-unleashed mode, so we might
                         // as well skip the remaining checks.
                         return;
@@ -887,7 +887,7 @@ impl<'tcx> Visitor<'tcx> for Checker<'_, 'tcx> {
                             // this if the callee is not safe to expose on stable.
                             if !feature_enabled || !callee_safe_to_expose_on_stable {
                                 self.check_op(ops::IntrinsicUnstable {
-                                    name: intrinsic.name,
+                                    def_id: callee,
                                     feature,
                                     feature_enabled,
                                     callee_safe_to_expose_on_stable,
