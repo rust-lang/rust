@@ -2439,8 +2439,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 for inherent_method in
                     self.tcx.associated_items(inherent_impl_did).in_definition_order()
                 {
-                    if let Some(confusables) = find_attr!(self.tcx, inherent_method.def_id, RustcConfusables{confusables} => confusables)
-                        && confusables.contains(&item_name.name)
+                    if let Some(confusables) = find_attr!(
+                        self.tcx,
+                        inherent_method.def_id,
+                        RustcConfusables { confusables } => confusables
+                    ) && confusables.contains(&item_name.name)
                         && inherent_method.is_fn()
                     {
                         let args =
@@ -2563,6 +2566,23 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     let mut suggest = true;
                     let unstable = match self.tcx.lookup_stability(item.def_id) {
                         Some(attr) if attr.level.is_unstable() => {
+                            if let Some(span) = find_attr!(
+                                self.tcx,
+                                item.def_id,
+                                Stability { span, .. } => *span
+                            )
+                            .or(find_attr!(
+                                    self.tcx,
+                                    self.tcx.parent(item.def_id),
+                                    Stability { span, .. } => *span))
+                            .or(find_attr!(
+                                    self.tcx,
+                                    impl_did,
+                                    Stability { span, .. } => *span))
+                            {
+                                note_span
+                                    .push_span_label(span, "item is marked as `unstable` here");
+                            }
                             suggest = self.tcx.sess.is_nightly_build();
                             "unstable "
                         }
@@ -2624,6 +2644,24 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     };
                     let unstable = match self.tcx.lookup_stability(item.def_id) {
                         Some(attr) if attr.level.is_unstable() => {
+                            if let Some(span) = find_attr!(
+                                self.tcx,
+                                item.def_id,
+                                Stability { span, .. } => *span
+                            )
+                            .or(find_attr!(
+                                self.tcx,
+                                self.tcx.parent(item.def_id),
+                                Stability { span, .. } => *span
+                            ))
+                            .or(find_attr!(
+                                self.tcx,
+                                trait_did,
+                                Stability { span, .. } => *span
+                            )) {
+                                item_span
+                                    .push_span_label(span, "item is marked as `unstable` here");
+                            }
                             suggest = self.tcx.sess.is_nightly_build();
                             "unstable "
                         }

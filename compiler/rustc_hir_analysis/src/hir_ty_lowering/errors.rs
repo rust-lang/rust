@@ -1,3 +1,4 @@
+use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_data_structures::sorted_map::SortedMap;
 use rustc_data_structures::thin_vec::ThinVec;
@@ -885,7 +886,14 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
             note_span.push_span_context(tcx.def_span(impl_));
 
             let unstable = match tcx.lookup_stability(item) {
-                Some(attr) if attr.level.is_unstable() => "unstable ",
+                Some(attr) if attr.level.is_unstable() => {
+                    if let Some(span) = find_attr!(tcx, item, Stability { span, .. } => *span)
+                        .or(find_attr!(tcx, impl_, Stability { span, .. } => *span))
+                    {
+                        note_span.push_span_label(span, "item is marked as `unstable` here");
+                    }
+                    "unstable "
+                }
                 _ => "",
             };
             let title = if let [_] = &candidates[..] {
