@@ -65,7 +65,8 @@ pub fn foo24(
     _: *const extern "C" fn(i32),
     _: *const extern "C" fn(i32),
     _: *const extern "C" fn(i32),
-) {}
+) {
+}
 // CHECK: define{{.*}}foo24{{.*}}!type ![[TYPE11]] !type !{{[0-9]+}} !type !{{[0-9]+}}
 pub fn foo25() -> *mut extern "C" fn(i32) {
     loop {}
@@ -79,9 +80,6 @@ pub fn foo27() -> *const extern "C" fn(i32) {
     loop {}
 }
 // CHECK: define{{.*}}foo27{{.*}}!type ![[TYPE13]] !type !{{[0-9]+}} !type !{{[0-9]+}}
-pub struct Cb(extern "C" fn(i32));
-pub fn foo18(_: Cb) {}
-// CHECK: define{{.*}}foo18{{.*}}!type ![[TYPE6]] !type !{{[0-9]+}} !type !{{[0-9]+}}
 
 // CHECK: ![[TYPE0]] = !{i64 0, !"_ZTSFvU3mutu3refIvEE.generalized"}
 // CHECK: ![[TYPE1]] = !{i64 0, !"_ZTSFvU3mutu3refIvES0_E.generalized"}
