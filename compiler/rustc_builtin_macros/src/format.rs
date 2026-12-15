@@ -636,6 +636,7 @@ fn make_format_args(
             foreign_fmt_str,
             uncooked_fmt_str.1.as_str(),
             fmt_span,
+            macro_span.source_callsite(),
             is_source_literal,
         );
     }
@@ -743,20 +744,22 @@ fn report_missing_placeholders(
     fmt_str: &str,
     uncooked_fmt_str: &str,
     fmt_span: Span,
+    macro_call: Span,
     is_source_literal: bool,
 ) {
     let mut diag = if let &[(span, named)] = &unused[..] {
-        ecx.dcx().create_err(diagnostics::FormatUnusedArg { span, named })
+        ecx.dcx().create_err(diagnostics::FormatUnusedArg { span, macro_call, named })
     } else {
         let unused_labels = unused
             .iter()
-            .map(|&(span, named)| diagnostics::FormatUnusedArg { span, named })
+            .map(|&(span, named)| diagnostics::FormatUnusedArg { span, named, macro_call })
             .collect();
         let unused_spans = unused.iter().map(|&(span, _)| span).collect();
         ecx.dcx().create_err(diagnostics::FormatUnusedArgs {
             fmt: fmt_span,
             unused: unused_spans,
             unused_labels,
+            macro_call,
         })
     };
 
