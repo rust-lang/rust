@@ -589,7 +589,7 @@ impl<'tcx> TypeRelation<TyCtxt<'tcx>> for Generalizer<'_, 'tcx> {
                         "root universe {:?} cannot name placeholder in universe {:?}",
                         self.for_universe, placeholder.universe
                     );
-                    Err(TypeError::Mismatch)
+                    Err(TypeError::Misc)
                 }
             }
 
@@ -740,7 +740,7 @@ impl<'tcx> TypeRelation<TyCtxt<'tcx>> for Generalizer<'_, 'tcx> {
                         "root universe {:?} cannot name placeholder in universe {:?}",
                         self.for_universe, placeholder.universe
                     );
-                    Err(TypeError::Mismatch)
+                    Err(TypeError::Misc)
                 }
             }
             _ => relate::structurally_relate_consts(self, c, c),

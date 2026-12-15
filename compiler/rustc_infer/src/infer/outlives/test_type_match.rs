@@ -110,7 +110,7 @@ impl<'tcx> MatchAgainstHigherRankedOutlives<'tcx> {
 impl<'tcx> MatchAgainstHigherRankedOutlives<'tcx> {
     /// Creates the "Error" variant that signals "no match".
     fn no_match<T>(&self) -> RelateResult<'tcx, T> {
-        Err(TypeError::Mismatch)
+        Err(TypeError::Misc)
     }
 
     /// Binds the pattern variable `br` to `value`; returns an `Err` if the pattern

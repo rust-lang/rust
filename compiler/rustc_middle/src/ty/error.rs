@@ -37,7 +37,7 @@ impl<'tcx> TypeError<'tcx> {
         match self {
             TypeError::CyclicTy(_) => "recursive type with infinite-size name".into(),
             TypeError::CyclicConst(_) => "encountered a self-referencing constant".into(),
-            TypeError::Mismatch => "types differ".into(),
+            TypeError::Misc => "types differ".into(),
             TypeError::PolarityMismatch(values) => {
                 format!("expected {} polarity, found {} polarity", values.expected, values.found)
                     .into()
@@ -110,7 +110,7 @@ impl<'tcx> TypeError<'tcx> {
                 }
             )
             .into(),
-            TypeError::ProjectionMismatched(ref values) => format!(
+            TypeError::ProjectionMismatch(ref values) => format!(
                 "expected `{}`, found `{}`",
                 tcx.alias_term_kind_def_path_str(values.expected),
                 tcx.alias_term_kind_def_path_str(values.found)
