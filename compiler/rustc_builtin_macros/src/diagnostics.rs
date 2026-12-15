@@ -695,6 +695,26 @@ pub(crate) enum InvalidFormatStringSuggestion {
         replacement: String,
     },
     #[suggestion(
+        "use `:?` to format with `Debug`",
+        code = ":?",
+        style = "verbose",
+        applicability = "machine-applicable"
+    )]
+    UseDebugFormat {
+        #[primary_span]
+        span: Span,
+    },
+    #[suggestion(
+        "remove the conversion, `Display` is used by default",
+        code = "",
+        style = "verbose",
+        applicability = "machine-applicable"
+    )]
+    RemovePythonConversion {
+        #[primary_span]
+        span: Span,
+    },
+    #[suggestion(
         "add a colon before the format specifier",
         code = ":?",
         applicability = "machine-applicable"
