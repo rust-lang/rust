@@ -24,14 +24,12 @@ use rustc_hir::def::DefKind;
 use rustc_hir::def_id::LocalModId;
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{
-    self as hir, CRATE_HIR_ID, Constness, ForeignItem, GenericParam, GenericParamKind, HirId, Item,
-    ItemKind, Mod, Node, ParamName, TraitItem,
+    self as hir, CRATE_HIR_ID, ForeignItem, GenericParam, GenericParamKind, HirId, Item, ItemKind,
+    Mod, Node, ParamName, TraitItem,
 };
 use rustc_lint_defs::builtin::{
-    MALFORMED_DIAGNOSTIC_FORMAT_LITERALS, MISPLACED_DIAGNOSTIC_ATTRIBUTES, REPEATED_REPRS,
-    UNUSED_ATTRIBUTES,
+    MALFORMED_DIAGNOSTIC_FORMAT_LITERALS, REPEATED_REPRS, UNUSED_ATTRIBUTES,
 };
-use rustc_macros::Diagnostic;
 use rustc_middle::hir::nested_filter;
 use rustc_middle::query::Providers;
 use rustc_middle::traits::ObligationCause;
@@ -45,15 +43,6 @@ use rustc_trait_selection::infer::{TyCtxtInferExt, ValuePairs};
 use rustc_trait_selection::traits::{ObligationCtxt, TraitErrors};
 
 use crate::diagnostics;
-
-#[derive(Diagnostic)]
-#[diag(
-    "the `diagnostic::on_const` attribute can only be applied to non-const trait implementations"
-)]
-struct DiagnosticOnConstOnlyForNonConstTraitImpls {
-    #[label("this is a const trait implementation")]
-    item_span: Span,
-}
 
 fn target_from_impl_item<'tcx>(tcx: TyCtxt<'tcx>, impl_item: &hir::ImplItem<'_>) -> Target {
     match impl_item.kind {
@@ -133,7 +122,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         for attr in attrs {
             match attr {
                 Attribute::Parsed(attr_kind) => {
-                    self.check_one_parsed_attribute(hir_id, span, target, item, attr_kind);
+                    self.check_one_parsed_attribute(hir_id, span, target, attr_kind);
                 }
                 Attribute::Tool { item: u, .. } | Attribute::DeriveHelper(u) => {
                     match &*u.path.segments {
@@ -177,7 +166,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         hir_id: HirId,
         span: Span,
         target: Target,
-        item: Option<&'tcx Item<'tcx>>,
         attr: &AttributeKind,
     ) {
         match attr {
@@ -201,9 +189,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             }
             AttributeKind::OnUnimplemented { directive } => {
                 self.check_diagnostic_on_unimplemented(hir_id, directive.as_deref())
-            }
-            AttributeKind::OnConst { span, directive } => {
-                self.check_diagnostic_on_const(*span, hir_id, target, item, directive.as_deref())
             }
             AttributeKind::RustcAssertVariance { span: attr_span, kind } => {
                 self.check_rustc_assert_variance(span, *attr_span, hir_id, target, *kind);
@@ -276,6 +261,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::NoMangle(..) => (),
             AttributeKind::NoStd { .. } => (),
             AttributeKind::NonExhaustive(_) => (),
+            AttributeKind::OnConst { .. } => (),
             AttributeKind::OnMove { .. } => (),
             AttributeKind::OnTypeError { .. } => (),
             AttributeKind::OnUnknown { .. } => (),
@@ -622,59 +608,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
                         )
                     }
                 })
-            }
-        }
-    }
-
-    /// Checks if `#[diagnostic::on_const]` is applied to a on-const trait impl
-    fn check_diagnostic_on_const(
-        &self,
-        attr_path_span: Span,
-        hir_id: HirId,
-        target: Target,
-        item: Option<&'tcx Item<'tcx>>,
-        directive: Option<&Directive>,
-    ) {
-        // We only check the non-constness here. A diagnostic for use
-        // on not-trait impl items is issued during attribute parsing.
-        if target == (Target::Impl { of_trait: true }) {
-            if let Some(directive) = directive
-                && let Node::Item(Item { kind: ItemKind::Impl(hir::Impl { generics, .. }), .. }) =
-                    self.tcx.hir_node(hir_id)
-            {
-                directive.visit_params(&mut |argument_name, span| {
-                    let has_generic = generics.params.iter().any(|p| {
-                        if !matches!(p.kind, GenericParamKind::Lifetime { .. })
-                            && let ParamName::Plain(name) = p.name
-                            && name.name == argument_name
-                        {
-                            true
-                        } else {
-                            false
-                        }
-                    });
-                    if !has_generic {
-                        self.tcx.emit_node_span_lint(
-                            MALFORMED_DIAGNOSTIC_FORMAT_LITERALS,
-                            hir_id,
-                            span,
-                            diagnostics::OnConstMalformedFormatLiterals { name: argument_name },
-                        )
-                    }
-                });
-            }
-            match item.unwrap().expect_impl().constness {
-                Constness::Const { .. } => {
-                    let item_span = self.tcx.hir_span(hir_id);
-                    self.tcx.emit_node_span_lint(
-                        MISPLACED_DIAGNOSTIC_ATTRIBUTES,
-                        hir_id,
-                        attr_path_span,
-                        DiagnosticOnConstOnlyForNonConstTraitImpls { item_span },
-                    );
-                    return;
-                }
-                Constness::NotConst => return,
             }
         }
     }

@@ -501,6 +501,15 @@ pub(crate) struct NonMetaItemDiagnosticAttribute;
 
 #[derive(Diagnostic)]
 #[diag(
+    "the `diagnostic::on_const` attribute can only be applied to non-const trait implementations"
+)]
+pub(crate) struct DiagnosticOnConstOnlyForNonConstTraitImpls {
+    #[label("this is a const trait implementation")]
+    pub item_span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag(
     "`#[diagnostic::on_type_error]` only supports exactly one ADT generic parameter, but found `{$count}`"
 )]
 pub(crate) struct OnTypeErrorNotExactlyOneGeneric {
@@ -536,6 +545,10 @@ pub(crate) enum FormatWarning {
         attr: &'static str,
         allowed: &'static str,
     },
+
+    #[diag("unknown parameter `{$name}`")]
+    #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
+    UnknownOnConstParam { name: Symbol },
 
     #[diag("unknown parameter `{$name}`")]
     #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
