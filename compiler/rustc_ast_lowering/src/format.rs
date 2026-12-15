@@ -39,15 +39,15 @@ impl<'hir> LoweringContext<'_, 'hir> {
                 match ty {
                     // unsuffixed integer literals are assumed to be i32's
                     LitIntType::Unsuffixed => {
-                        (n <= i32::MAX as u128).then_some(Symbol::intern(&n.to_string()))
+                        (n <= i32::MAX as u128).then_some(sym::integer(n.get()))
                     }
                     LitIntType::Signed(int_ty) => {
                         let max_literal = self.int_ty_max(int_ty);
-                        (n <= max_literal).then_some(Symbol::intern(&n.to_string()))
+                        (n <= max_literal).then_some(sym::integer(n.get()))
                     }
                     LitIntType::Unsigned(uint_ty) => {
                         let max_literal = self.uint_ty_max(uint_ty);
-                        (n <= max_literal).then_some(Symbol::intern(&n.to_string()))
+                        (n <= max_literal).then_some(sym::integer(n.get()))
                     }
                 }
             }
