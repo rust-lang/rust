@@ -116,7 +116,12 @@ impl<T> [T] {
     #[inline]
     #[must_use]
     pub const fn len(&self) -> usize {
-        ptr::metadata(self)
+        let len = ptr::metadata(self);
+        // SAFETY: the maximum length of `&[T]` for a sized type is
+        // `(isize::MAX as usize) / size_of::<T>()`, which is the definition
+        // of `T::MAX_SLICE_LEN`.
+        unsafe { crate::intrinsics::assume(len <= T::MAX_SLICE_LEN) };
+        len
     }
 
     /// Returns `true` if the slice has a length of 0.
