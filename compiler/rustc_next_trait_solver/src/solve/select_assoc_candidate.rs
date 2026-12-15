@@ -457,6 +457,9 @@ where
                     c.into()
                 }
                 ty::AliasTermKind::ProjectionConst { .. } => {
+                    // It is invalid to call CTFE if the clauses do not hold. Bail if they don't.
+                    ecx.try_evaluate_added_goals()?;
+
                     let alias_const = ty::AliasConst::new(
                         cx,
                         ty::AliasConstKind::Projection {
