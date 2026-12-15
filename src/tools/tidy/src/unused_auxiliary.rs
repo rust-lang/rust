@@ -155,7 +155,7 @@ pub fn check(test_dir: &Path, tidy_ctx: TidyCtx) {
             return;
         }
         let dir = dir.path();
-        let parent = dir.parent().unwrap().strip_prefix(&test_dir_prefix).unwrap().to_path_buf();
+        let parent = dir.parent().unwrap().to_path_buf();
         let dir_without_prefix = dir.strip_prefix(&test_dir_prefix).unwrap();
 
         let Ok(dir) = std::fs::read_dir(&dir) else { return };
@@ -178,18 +178,24 @@ pub fn check(test_dir: &Path, tidy_ctx: TidyCtx) {
         check_aux_in_all_folder_tests(test_dir, entries, &mut check, false);
     }
     for (test_dir, entries) in not_found_aux_files_use {
+        let test_dir = test_dir.strip_prefix(&test_dir_prefix).unwrap();
         for entry in entries {
             check.error(&format!(
-                "unused auxiliary file `{}`",
+                "unused auxiliary file `{}`. If the file is actually used, add it into the \
+                 `IGNORE_FILES` in {}",
                 test_dir.join("auxiliary").join(entry).display(),
+                file!(),
             ));
         }
     }
 
     // And finally we check that the `IGNORE_FILES` constant is up-to-date.
     for path in IGNORE_FILES {
-        if !matches!(std::fs::exists(path), Ok(true)) {
-            check.error(&format!("`{path}` doesn't exist anymore and needs to be removed from the `IGNORE_FILES` constant"));
+        if !matches!(std::fs::exists(test_dir_prefix.join(path)), Ok(true)) {
+            check.error(&format!(
+                "`{path}` doesn't exist anymore and needs to be removed from the `IGNORE_FILES` \
+                 constant",
+            ));
         }
     }
 }
