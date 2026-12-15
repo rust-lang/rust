@@ -361,17 +361,6 @@ unsafe impl Send for DbInterner<'_> {}
 unsafe impl Sync for DbInterner<'_> {}
 
 impl<'db> DbInterner<'db> {
-    // FIXME(next-solver): remove this method
-    #[doc(hidden)]
-    pub fn conjure() -> DbInterner<'db> {
-        // Here we can not reinit the cache since we do that when we attach the db.
-        crate::with_attached_db(|db| DbInterner {
-            db: unsafe { std::mem::transmute::<&dyn HirDatabase, &'db dyn HirDatabase>(db) },
-            krate: None,
-            lang_items: None,
-        })
-    }
-
     /// Creates a new interner without an active crate. Good only for interning things, not for trait solving etc..
     /// As a rule of thumb, when you create an `InferCtxt`, you need to provide the crate (and the block).
     ///
