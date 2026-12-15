@@ -453,12 +453,17 @@ impl<T: Clone, A: Allocator + Clone> Clone for BinaryHeap<T, A> {
 
     /// Overwrites the contents of `self` with a clone of the contents of `source`.
     ///
-    /// This method is preferred over simply assigning `source.clone()` to `self`,
-    /// as it avoids reallocation if possible.
-    ///
-    /// See [`Vec::clone_from()`] for more details.
+    /// This is equivalent to `*self = source.clone()`: `self` uses a
+    /// clone of `source`'s allocator. For zero-sized allocators such as [`Global`],
+    /// `self`'s existing allocation is reused where possible.
     fn clone_from(&mut self, source: &Self) {
-        self.data.clone_from(&source.data);
+        if size_of::<A>() == 0 {
+            // All instances of a ZST allocator are equivalent, so reusing
+            // `self`'s allocation gives the same result as assigning a clone.
+            self.data.clone_from(&source.data);
+        } else {
+            *self = source.clone();
+        }
     }
 }
 
@@ -1519,11 +1524,8 @@ impl<T, A: Allocator> BinaryHeap<T, A> {
     /// assert!(heap.is_empty());
     /// ```
     #[stable(feature = "rust1", since = "1.0.0")]
-    pub fn clear(&mut self)
-    where
-        A: AllocatorNightly,
-    {
-        self.drain();
+    pub fn clear(&mut self) {
+        self.data.clear();
     }
 }
 

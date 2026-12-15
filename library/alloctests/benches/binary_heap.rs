@@ -89,3 +89,25 @@ fn bench_pop(b: &mut Bencher) {
         }
     })
 }
+
+#[bench]
+fn bench_clear(b: &mut Bencher) {
+    let mut bheap = BinaryHeap::with_capacity(10_000);
+
+    b.iter(|| {
+        bheap.extend(0..10_000);
+        black_box(&mut bheap);
+        bheap.clear();
+    })
+}
+
+#[bench]
+fn bench_clone_from(b: &mut Bencher) {
+    let bheap1: BinaryHeap<u32> = (0..10_000).collect();
+    let mut bheap2: BinaryHeap<u32> = (0..10_000).collect();
+
+    b.iter(|| {
+        bheap2.clone_from(black_box(&bheap1));
+        black_box(&mut bheap2);
+    })
+}
