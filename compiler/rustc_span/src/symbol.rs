@@ -2158,6 +2158,7 @@ symbols! {
         target_c_float,
         target_c_int,
         target_c_long,
+        target_c_longdouble,
         target_c_longlong,
         target_c_short,
         target_endian,

@@ -3118,4 +3118,82 @@ impl Target {
             _ => sym::f64,
         }
     }
+
+    pub fn infer_c_longdouble(&self) -> Symbol {
+        match self.arch {
+            Arch::X86 => {
+                if self.os == Os::Android || self.env == Env::Ohos || self.env == Env::Msvc {
+                    sym::f64
+                } else {
+                    sym::x87_f80
+                }
+            }
+            Arch::X86_64 => {
+                if self.os == Os::Android || self.env == Env::Ohos {
+                    sym::f128
+                } else if self.env == Env::Msvc || self.os == Os::Uefi {
+                    sym::f64
+                } else {
+                    sym::x87_f80
+                }
+            }
+            Arch::AArch64 | Arch::Arm64EC => {
+                if self.os == Os::Windows || self.os == Os::Uefi || self.is_like_darwin {
+                    sym::f64
+                } else {
+                    sym::f128
+                }
+            }
+            Arch::PowerPC => {
+                if matches!(self.os, Os::Aix | Os::FreeBsd | Os::NetBsd | Os::OpenBsd)
+                    || self.env == Env::Musl
+                    || self.cfg_abi == CfgAbi::Spe
+                {
+                    sym::f64
+                } else {
+                    sym::ppcf128
+                }
+            }
+            Arch::PowerPC64 => {
+                if matches!(self.os, Os::Aix | Os::FreeBsd | Os::OpenBsd) || self.env == Env::Musl {
+                    sym::f64
+                } else {
+                    sym::ppcf128
+                }
+            }
+            Arch::Mips64 | Arch::Mips64r6 => match self.os {
+                Os::FreeBsd => sym::f64,
+                _ => sym::f128,
+            },
+            Arch::Sparc => match self.os {
+                Os::None | Os::NetBsd | Os::Rtems => sym::f64,
+                _ => sym::f128,
+            },
+            Arch::Avr => sym::f32,
+            Arch::M68k => {
+                // This matches clang, but not GCC which uses a custom 80-bit float.
+                sym::f64
+            }
+            Arch::LoongArch32
+            | Arch::LoongArch64
+            | Arch::RiscV32
+            | Arch::RiscV64
+            | Arch::S390x
+            | Arch::Sparc64
+            | Arch::Wasm32
+            | Arch::Wasm64 => sym::f128,
+            Arch::AmdGpu
+            | Arch::Arm
+            | Arch::Bpf
+            | Arch::CSky
+            | Arch::Hexagon
+            | Arch::Mips
+            | Arch::Mips32r6
+            | Arch::Msp430
+            | Arch::Nvptx64
+            | Arch::SpirV
+            | Arch::Xtensa
+            | Arch::Other(_) => sym::f64,
+        }
+    }
 }
