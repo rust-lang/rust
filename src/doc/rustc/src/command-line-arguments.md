@@ -43,6 +43,7 @@ The kind of search path can optionally be specified with the form `-L
 KIND=PATH` where `KIND` may be one of:
 
 - `dependency` — Only search for transitive dependencies in this directory.
+  `PATH` may also name a single library file.
 - `crate` — Only search for this crate's direct dependencies in this
   directory.
 - `native` — Only search for native libraries in this directory.

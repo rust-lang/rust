@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::{env, fs, iter};
+use std::{env, fs, io, iter};
 
 use rustc_fs_util::try_canonicalize;
 use rustc_target::spec::Target;
@@ -80,25 +80,42 @@ impl FileSearch {
         for (search_path, is_sysroot) in
             cli_search_paths.iter().map(|path| (path, false)).chain(iter::once((tlib_path, true)))
         {
-            let Ok(dir) = fs::read_dir(&search_path.dir) else {
-                continue;
-            };
-            files.extend(dir.filter_map(|entry| {
-                let entry = entry.ok()?;
+            let arg = &search_path.dir;
+            match fs::read_dir(arg) {
+                Ok(dirents) => {
+                    files.extend(dirents.filter_map(|entry| {
+                        let entry = entry.ok()?;
 
-                let filename = entry.file_name();
-                let filename = filename.to_str()?;
+                        let filename = entry.file_name();
+                        let filename = filename.to_str()?;
 
-                if !prefixes.iter().any(|prefix| filename.starts_with(prefix)) {
-                    return None;
+                        if !prefixes.iter().any(|prefix| filename.starts_with(prefix)) {
+                            return None;
+                        }
+                        Some(FileSearchCandidate {
+                            dir: Arc::clone(arg),
+                            filename: filename.into(),
+                            kind: search_path.kind,
+                            from_sysroot: is_sysroot,
+                        })
+                    }));
                 }
-                Some(FileSearchCandidate {
-                    dir: Arc::clone(&search_path.dir),
-                    filename: filename.into(),
-                    kind: search_path.kind,
-                    from_sysroot: is_sysroot,
-                })
-            }));
+                Err(err) => {
+                    // Allow `-L dependency=` to name a file directly.
+                    if err.kind() == io::ErrorKind::NotADirectory
+                        && search_path.kind == PathKind::Dependency
+                        && let (Some(dir), Some(leaf)) = (arg.parent(), arg.file_name())
+                        && let Some(filename) = leaf.to_str()
+                    {
+                        files.push(FileSearchCandidate {
+                            dir: dir.into(),
+                            filename: filename.into(),
+                            kind: search_path.kind,
+                            from_sysroot: is_sysroot,
+                        });
+                    }
+                }
+            }
         }
         files.sort_unstable_by(|lhs, rhs| lhs.filename.cmp(&rhs.filename));
 
