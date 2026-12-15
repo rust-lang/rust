@@ -244,7 +244,7 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                     None => {
                         let err = tcx.dcx().emit_err(InvalidMonomorphization::BasicIntegerType {
                             span,
-                            name: Intrinsic::Rustc(name),
+                            name,
                             ty: args[0].layout.ty,
                         });
                         return IntrinsicResult::Err(err);

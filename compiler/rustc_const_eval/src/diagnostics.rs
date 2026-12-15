@@ -5,7 +5,7 @@ use rustc_errors::formatting::DiagMessageAddArg;
 use rustc_errors::{Diag, DiagArgValue, MultiSpan, Subdiagnostic, msg};
 use rustc_hir::ConstContext;
 use rustc_macros::{Diagnostic, Subdiagnostic};
-use rustc_middle::ty::{Intrinsic, Mutability, Ty};
+use rustc_middle::ty::{Mutability, Ty};
 use rustc_span::{Span, Symbol};
 
 use crate::interpret::InternKind;
@@ -163,11 +163,11 @@ pub(crate) struct UnstableConstTrait {
 }
 
 #[derive(Diagnostic)]
-#[diag("`{$name}` is not yet stable as a const intrinsic")]
+#[diag("`{$def_path}` is not yet stable as a const intrinsic")]
 pub(crate) struct UnstableIntrinsic {
     #[primary_span]
     pub span: Span,
-    pub name: Intrinsic,
+    pub def_path: String,
     pub feature: Symbol,
     #[suggestion(
         "add `#![feature({$feature})]` to the crate attributes to enable",
@@ -228,22 +228,22 @@ pub(crate) struct NonConstFmtMacroCall {
 }
 
 #[derive(Diagnostic)]
-#[diag(r#"cannot call {$non_or_conditionally}-const {$def_descr} `{$def_path_str}` in {$kind}s"#, code = E0015)]
+#[diag(r#"cannot call {$non_or_conditionally}-const {$def_descr} `{$def_path}` in {$kind}s"#, code = E0015)]
 pub(crate) struct NonConstFnCall {
     #[primary_span]
     pub span: Span,
-    pub def_path_str: String,
+    pub def_path: String,
     pub def_descr: &'static str,
     pub kind: ConstContext,
     pub non_or_conditionally: &'static str,
 }
 
 #[derive(Diagnostic)]
-#[diag(r#"cannot call non-const intrinsic `{$name}` in {$kind}s"#)]
+#[diag(r#"cannot call non-const intrinsic `{$def_path}` in {$kind}s"#)]
 pub(crate) struct NonConstIntrinsic {
     #[primary_span]
     pub span: Span,
-    pub name: Intrinsic,
+    pub def_path: String,
     pub kind: ConstContext,
 }
 
