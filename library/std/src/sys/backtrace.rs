@@ -14,6 +14,7 @@ const MAX_NB_FRAMES: usize = 100;
 pub(crate) const FULL_BACKTRACE_DEFAULT: bool = cfg_select! {
     // Fuchsia components default to full backtrace.
     target_os = "fuchsia" => true,
+    target_os = "qtee" => true,
     _ => false,
 };
 
@@ -35,16 +36,21 @@ impl BacktraceLock<'_> {
             return Ok(());
         }
 
-        struct DisplayBacktrace {
-            format: PrintFmt,
-        }
-        impl fmt::Display for DisplayBacktrace {
-            fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
-                // SAFETY: the backtrace lock is held
-                unsafe { _print_fmt(fmt, self.format) }
+        cfg_select! {
+            target_os = "qtee" => crate::sys::pal::backtrace::print(w, MAX_NB_FRAMES, format),
+            _ => {
+                struct DisplayBacktrace {
+                    format: PrintFmt,
+                }
+                impl fmt::Display for DisplayBacktrace {
+                    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+                        // SAFETY: the backtrace lock is held
+                        unsafe { _print_fmt(fmt, self.format) }
+                    }
+                }
+                write!(w, "{}", DisplayBacktrace { format })
             }
         }
-        write!(w, "{}", DisplayBacktrace { format })
     }
 }
 
