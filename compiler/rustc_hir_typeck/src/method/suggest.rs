@@ -2619,14 +2619,14 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
                     let mut suggest = true;
                     let unstable_trait = match self.tcx.lookup_stability(trait_did) {
+                        Some(attr) if attr.level.is_unstable() => "unstable ",
+                        _ => "",
+                    };
+                    let unstable = match self.tcx.lookup_stability(item.def_id) {
                         Some(attr) if attr.level.is_unstable() => {
                             suggest = self.tcx.sess.is_nightly_build();
                             "unstable "
                         }
-                        _ => "",
-                    };
-                    let unstable = match self.tcx.lookup_stability(item.def_id) {
-                        Some(attr) if attr.level.is_unstable() => "unstable ",
                         _ => "",
                     };
                     let idx = if sources.len() > 1 {
