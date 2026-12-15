@@ -687,16 +687,6 @@ pub(crate) struct WhereClauseOnMain {
 }
 
 #[derive(Diagnostic)]
-#[diag("`main` function is not allowed to be `#[track_caller]`")]
-pub(crate) struct TrackCallerOnMain {
-    #[primary_span]
-    #[suggestion("remove this annotation", applicability = "maybe-incorrect", code = "")]
-    pub span: Span,
-    #[label("`main` function is not allowed to be `#[track_caller]`")]
-    pub annotated: Span,
-}
-
-#[derive(Diagnostic)]
 #[diag("`main` function is not allowed to have `#[target_feature]`")]
 pub(crate) struct TargetFeatureOnMain {
     #[primary_span]

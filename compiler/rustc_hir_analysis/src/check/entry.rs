@@ -1,6 +1,5 @@
 use std::ops::Not;
 
-use rustc_attr_ir::find_attr;
 use rustc_hir as hir;
 use rustc_hir::Node;
 use rustc_infer::infer::TyCtxtInferExt;
@@ -97,12 +96,6 @@ fn check_main_fn_ty(tcx: TyCtxt<'_>, main_def_id: DefId) -> Result<(), ErrorGuar
             span: main_span,
             asyncness: asyncness_span,
         }));
-    }
-
-    if let Some(attr_span) = find_attr!(tcx, main_def_id, TrackCaller(span) => *span) {
-        return Err(tcx
-            .dcx()
-            .emit_err(diagnostics::TrackCallerOnMain { span: attr_span, annotated: main_span }));
     }
 
     if !tcx.codegen_fn_attrs(main_def_id).target_features.is_empty()

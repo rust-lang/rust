@@ -497,7 +497,13 @@ fn call_main<'tcx>(
     let tcx = ecx.tcx();
 
     // Setup first stack frame.
-    let entry_instance = ty::Instance::mono(tcx, entry_id);
+    let entry_instance = ty::Instance::resolve_for_fn_ptr(
+        tcx,
+        ty::TypingEnv::fully_monomorphized(),
+        entry_id,
+        ty::GenericArgs::empty(),
+    )
+    .unwrap_or_else(|| bug!("failed to resolve instance for fn ptr to main"));
 
     // Return place (in static memory so that it does not count as leak).
     let ret_place = ecx.allocate(ecx.machine.layouts.isize, MiriMemoryKind::Machine.into())?;
