@@ -206,7 +206,7 @@ impl<I: Interner> Relate<I> for ty::AliasTy<I> {
         b: ty::AliasTy<I>,
     ) -> RelateResult<I, ty::AliasTy<I>> {
         if a.kind != b.kind {
-            Err(TypeError::ProjectionMismatched(ExpectedFound::new(a.kind.into(), b.kind.into())))
+            Err(TypeError::ProjectionMismatch(ExpectedFound::new(a.kind.into(), b.kind.into())))
         } else {
             let cx = relation.cx();
             let args = if let Some(variances) = cx.opt_alias_variances(a.kind) {
@@ -249,7 +249,7 @@ impl<I: Interner> Relate<I> for ty::AliasTerm<I> {
         b: ty::AliasTerm<I>,
     ) -> RelateResult<I, ty::AliasTerm<I>> {
         if a.kind != b.kind {
-            Err(TypeError::ProjectionMismatched(ExpectedFound::new(a.kind, b.kind)))
+            Err(TypeError::ProjectionMismatch(ExpectedFound::new(a.kind, b.kind)))
         } else {
             let args = match a.kind {
                 ty::AliasTermKind::OpaqueTy { def_id } => relate_args_with_variances(
@@ -281,7 +281,7 @@ impl<I: Interner> Relate<I> for ty::ExistentialProjection<I> {
         b: ty::ExistentialProjection<I>,
     ) -> RelateResult<I, ty::ExistentialProjection<I>> {
         if a.def_id != b.def_id {
-            Err(TypeError::ProjectionMismatched(ExpectedFound::new(a.alias_kind(), b.alias_kind())))
+            Err(TypeError::ProjectionMismatch(ExpectedFound::new(a.alias_kind(), b.alias_kind())))
         } else {
             let term = relation.relate_with_variance(
                 ty::Invariant,
