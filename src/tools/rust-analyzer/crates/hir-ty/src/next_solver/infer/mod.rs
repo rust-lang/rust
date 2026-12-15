@@ -5,7 +5,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 pub use BoundRegionConversionTime::*;
-use ena::unify as ut;
+use ena::snapshot_vec;
+use ena::unify::{self as ut, UnifyKey, UnifyValue};
 use hir_def::{GenericParamId, TraitId};
 use opaque_types::{OpaqueHiddenType, OpaqueTypeStorage};
 use region_constraints::{RegionConstraintCollector, RegionConstraintStorage};
@@ -28,6 +29,7 @@ use tracing::{debug, instrument};
 use traits::{ObligationCause, PredicateObligations};
 use unify_key::{ConstVariableValue, ConstVidKey};
 
+use crate::next_solver::infer::snapshot::undo_log::UndoLog;
 pub use crate::next_solver::infer::traits::ObligationInspector;
 use crate::{
     Span,
@@ -621,21 +623,13 @@ impl<'db> InferCtxt<'db> {
 
         let ty = inner.type_variables().unresolved_root_variables();
 
-        let int = (0..inner.int_unification_table().len())
-            .map(IntVid::from_usize)
-            .filter(|&vid| {
-                inner.int_unification_table().find(vid) == vid
-                    && inner.int_unification_table().probe_value(vid).is_unknown()
-            })
-            .collect();
+        let int =
+            unresolved_root_variables_of(inner.int_unification_table(), IntVarValue::is_unknown);
 
-        let float = (0..inner.float_unification_table().len())
-            .map(FloatVid::from_usize)
-            .filter(|&vid| {
-                inner.float_unification_table().find(vid) == vid
-                    && inner.float_unification_table().probe_value(vid).is_unknown()
-            })
-            .collect();
+        let float = unresolved_root_variables_of(
+            inner.float_unification_table(),
+            FloatVarValue::is_unknown,
+        );
 
         (ty, int, float)
     }
@@ -1379,4 +1373,25 @@ pub struct MemberConstraint<'db> {
 
     /// The options `O1..On`.
     pub choice_regions: Arc<Vec<Region<'db>>>,
+}
+
+/// Returns unresolved root variables from `table`, according to `is_unresolved`.
+fn unresolved_root_variables_of<V: UnifyKey>(
+    mut table: UnificationTable<'_, '_, V>,
+    is_unresolved: impl Fn(V::Value) -> bool,
+) -> Vec<V>
+where
+    V: Eq,
+    V::Value: UnifyValue,
+    for<'a> UndoLog<'a>: From<snapshot_vec::UndoLog<ut::Delegate<V>>>,
+{
+    (0..table.len() as u32)
+        .map(V::from_index)
+        .filter(|&vid| {
+            // vid is a root variable
+            table.find(vid) == vid
+                // ...and it's currently unresolved
+                && is_unresolved(table.try_probe_value(vid).unwrap().clone())
+        })
+        .collect()
 }
