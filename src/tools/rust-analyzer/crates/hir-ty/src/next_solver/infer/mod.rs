@@ -31,6 +31,7 @@ use unify_key::{ConstVariableValue, ConstVidKey};
 
 use crate::next_solver::infer::snapshot::undo_log::UndoLog;
 pub use crate::next_solver::infer::traits::ObligationInspector;
+use crate::next_solver::infer::type_variable::TypeVariableValue;
 use crate::{
     Span,
     next_solver::{
@@ -928,6 +929,16 @@ impl<'db> InferCtxt<'db> {
         }
     }
 
+    /// If `vid` resolves to a type, return that type. Otherwise return the root variable id for `vid`.
+    pub fn shallow_resolve_ty_var_or_get_root(&self, vid: TyVid) -> Result<Ty<'db>, TyVid> {
+        let (root, value) = self.inner.borrow_mut().type_variables().probe_with_root_vid(vid);
+
+        match value {
+            TypeVariableValue::Known { value } => Ok(value),
+            TypeVariableValue::Unknown { universe: _ } => Err(root),
+        }
+    }
+
     pub fn shallow_resolve(&self, ty: Ty<'db>) -> Ty<'db> {
         if let TyKind::Infer(v) = ty.kind() {
             match v {
@@ -1388,10 +1399,9 @@ where
     (0..table.len() as u32)
         .map(V::from_index)
         .filter(|&vid| {
-            // vid is a root variable
-            table.find(vid) == vid
-                // ...and it's currently unresolved
-                && is_unresolved(table.try_probe_value(vid).unwrap().clone())
+            // NB: as of writing this `ena` doesn't provide a non-inlined `probe_key_value`...
+            let (root, value) = table.inlined_probe_key_value(vid);
+            root == vid && is_unresolved(value)
         })
         .collect()
 }

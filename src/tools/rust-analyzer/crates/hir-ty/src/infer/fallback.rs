@@ -99,13 +99,11 @@ impl<'db> InferenceContext<'db> {
         // a `!` type and (b) have not yet been solved.
         //
         // These variables are the ones that are targets for fallback to `!`.
-        let diverging_root_vids: FxHashSet<TyVid> = self
+        let diverging_root_vids = self
             .table
             .diverging_type_vars
             .iter()
-            .map(|&vid| self.shallow_resolve(Ty::new_var(self.interner(), vid)))
-            .filter_map(|ty| ty.ty_vid())
-            .map(|vid| self.table.infer_ctxt.root_var(vid))
+            .filter_map(|&vid| self.infcx().shallow_resolve_ty_var_or_get_root(vid).err())
             .collect();
 
         diverging_root_vids
