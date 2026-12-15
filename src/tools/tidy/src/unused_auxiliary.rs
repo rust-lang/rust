@@ -11,10 +11,6 @@ use crate::walk::walk_dir;
 
 const IGNORE_FILES: &[&str] = &[
     // Included with macros.
-    "tests/ui/stats/auxiliary/include.rs",
-    "tests/ui/frontmatter/auxiliary/expr.rs",
-    "tests/ui/frontmatter/auxiliary/lib.rs",
-    // confirmed
     "tests/ui/macros/auxiliary/macro-include-items-item.rs",
     "tests/ui/macros/auxiliary/macro-include-items-expr.rs",
     // Included with `mod`.
@@ -25,12 +21,9 @@ const IGNORE_FILES: &[&str] = &[
     "tests/incremental/stable_hash_span/auxiliary/mod.rs",
     "tests/incremental/remove_source_file/auxiliary/mod.rs",
     // Included with `#[path = "..."]`.
-    "tests/ui/conditional-compilation/auxiliary/namespaced_enums.rs",
-    "tests/ui/modules/auxiliary/dummy_lib.rs",
-    "tests/rustdoc-ui/auxiliary/module_macro_doc.rs",
-    "tests/ui/lint/keyword-idents/auxiliary/multi_file_submod.rs",
     "tests/incremental/issue-49595/auxiliary/lit_a.rs",
     "tests/incremental/issue-49595/auxiliary/lit_b.rs",
+    "tests/ui/conditional-compilation/auxiliary/namespaced_enums.rs",
     // Not used with a FIXME comment.
     "tests/ui/consts/auxiliary/closure-in-foreign-crate.rs",
     // Used in the compilation arguments.
@@ -190,6 +183,13 @@ pub fn check(test_dir: &Path, tidy_ctx: TidyCtx) {
                 "unused auxiliary file `{}`",
                 test_dir.join("auxiliary").join(entry).display(),
             ));
+        }
+    }
+
+    // And finally we check that the `IGNORE_FILES` constant is up-to-date.
+    for path in IGNORE_FILES {
+        if !matches!(std::fs::exists(path), Ok(true)) {
+            check.error(&format!("`{path}` doesn't exist anymore and needs to be removed from the `IGNORE_FILES` constant"));
         }
     }
 }
