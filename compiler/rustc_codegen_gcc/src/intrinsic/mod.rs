@@ -97,11 +97,9 @@ fn f16_builtin<'gcc, 'tcx>(
     let f32_type = cx.type_f32();
     let builtin_name = match name {
         sym::ceil => "__builtin_ceilf",
-        sym::copysign => "__builtin_copysignf",
         sym::cos => "cosf",
         sym::exp => "expf",
         sym::exp2 => "exp2f",
-        sym::fabs => "fabsf",
         sym::floor => "__builtin_floorf",
         sym::log => "logf",
         sym::log2 => "log2f",
@@ -295,8 +293,9 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                     (sym::maximum, F32) => binop_libcall(self, self.type_f32(), "fmaximumf"),
                     (sym::maximum, F64) => binop_libcall(self, self.type_f64(), "fmaximum"),
 
-                    // `f16` has no builtin for these, use the intrinsic fallback bodies instead.
-                    (sym::minimum | sym::maximum, F16) => {
+                    // Use the core fallbacks for f16. For fabs and copysign, operating
+                    // directly on the bits preserves signaling NaNs and their payloads.
+                    (sym::fabs | sym::copysign | sym::minimum | sym::maximum, F16) => {
                         let fallback = Instance::new_raw(instance.def_id(), instance.args);
                         return IntrinsicResult::Fallback(fallback);
                     }

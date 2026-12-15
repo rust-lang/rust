@@ -885,6 +885,20 @@ pub fn generic_simd_intrinsic<'a, 'gcc, 'tcx>(
 
         let vec_ty = bx.cx.type_vector(elem_ty, in_len);
 
+        if name == sym::simd_fabs && *f == ty::FloatTy::F16 {
+            // Clear each lane's sign bit, preserving all magnitude bits, including NaN payloads.
+            let bits_ty = bx.type_vector(bx.u16_type, in_len);
+            let magnitude = bx.context.new_rvalue_from_int(bx.u16_type, 0x7fff);
+            let mask = bx.context.new_rvalue_from_vector(
+                bx.location,
+                bits_ty,
+                &vec![magnitude; in_len as usize],
+            );
+            let bits = bx.bitcast(args[0].immediate(), bits_ty);
+            let result = bx.and(bits, mask);
+            return Ok(bx.bitcast(result, vec_ty));
+        }
+
         let intr_name = match name {
             sym::simd_ceil => "ceil",
             sym::simd_fabs => "fabs", // FIXME(antoyo): pand with 170141183420855150465331762880109871103
