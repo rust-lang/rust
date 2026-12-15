@@ -3327,10 +3327,6 @@ fn clean_use_statement_leaf<'tcx>(
     // forcefully don't inline if this is not public or if the
     // #[doc(no_inline)] attribute is present.
     // Don't inline doc(hidden) imports so they can be stripped at a later stage.
-    //
-    // NOTE: The conditions for `denied` on foreign items should be matched in `maybe_inline_local`
-    // in `visit_ast.rs`. Otherwise, items that shouldn't be inlined may end up being added to
-    // `inlined_foreigns`, which causes subtle bugs like #164427/#167511.
     let mut denied = cx.is_json_output()
         || !(visibility.is_public() || (cx.document_private() && is_visible_from_parent_mod))
         || pub_underscore
