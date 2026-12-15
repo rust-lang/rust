@@ -3616,7 +3616,6 @@ name = "rustc_ast"
 version = "0.0.0"
 dependencies = [
  "bitflags",
- "memchr",
  "rustc-literal-escaper",
  "rustc_ast_ir",
  "rustc_data_structures",
@@ -4598,6 +4597,7 @@ name = "rustc_parse"
 version = "0.0.0"
 dependencies = [
  "bitflags",
+ "memchr",
  "rustc-literal-escaper",
  "rustc_ast",
  "rustc_ast_pretty",
