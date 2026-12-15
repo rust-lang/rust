@@ -2543,8 +2543,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
                     let mut suggest = true;
                     let unstable = match self.tcx.lookup_stability(item.def_id) {
-                        Some((attr, span)) if attr.level.is_unstable() => {
-                            note_span.push_span_label(span, "item is marked as `unstable` here");
+                        Some(attr) if attr.level.is_unstable() => {
                             suggest = self.tcx.sess.is_nightly_build();
                             "unstable "
                         }
@@ -2600,16 +2599,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
                     let mut suggest = true;
                     let unstable_trait = match self.tcx.lookup_stability(trait_did) {
-                        Some((attr, span)) if attr.level.is_unstable() => {
-                            item_span.push_span_context(span);
-                            suggest = self.tcx.sess.is_nightly_build();
-                            "unstable "
-                        }
+                        Some(attr) if attr.level.is_unstable() => "unstable ",
                         _ => "",
                     };
                     let unstable = match self.tcx.lookup_stability(item.def_id) {
-                        Some((attr, span)) if attr.level.is_unstable() => {
-                            item_span.push_span_label(span, "item is marked as `unstable` here");
+                        Some(attr) if attr.level.is_unstable() => {
+                            suggest = self.tcx.sess.is_nightly_build();
                             "unstable "
                         }
                         _ => "",
@@ -4947,7 +4942,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             );
                         }
                         let unstable = match self.tcx.lookup_stability(trait_info.def_id) {
-                            Some((attr, _)) if attr.level.is_unstable() => "unstable ",
+                            Some(attr) if attr.level.is_unstable() => "unstable ",
                             _ => "",
                         };
                         msg.push_str(&format!(
@@ -5200,7 +5195,7 @@ fn print_disambiguation_help<'tcx>(
             .join(", ");
 
             let unstable = match tcx.lookup_stability(item.def_id) {
-                Some((attr, _)) if attr.level.is_unstable() => "unstable ",
+                Some(attr) if attr.level.is_unstable() => "unstable ",
                 _ => "",
             };
             let args = format!("({}{})", rcvr_ref, args);

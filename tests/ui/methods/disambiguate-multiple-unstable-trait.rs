@@ -3,19 +3,19 @@
 #![stable(feature = "qwer", since = "1.20")]
 
 use std::range::Range;
-#[unstable(feature = "asdf", issue = "1")] //~ NOTE: item is marked as `unstable` here
+#[unstable(feature = "asdf", issue = "1")]
 trait T1 {
     fn foo(&self) {} //~ NOTE: candidate #1
     //~^ NOTE: the associated item is provided by the trait here
 }
 impl<I> T1 for Range<I> {} //~ NOTE: the trait is implemented for the type here
 trait T2 {
-    #[unstable(feature = "asdf", issue = "1")] //~ NOTE: item is marked as `unstable` here
+    #[unstable(feature = "asdf", issue = "1")]
     fn foo(&self) {} //~ NOTE: candidate #2
     //~^ NOTE: the associated item is provided by the trait here
 }
 impl<I> T2 for Range<I> {} //~ NOTE: the trait is implemented for the type here
-#[unstable(feature = "asdf", issue = "1")] //~ NOTE: item is marked as `unstable` here
+#[unstable(feature = "asdf", issue = "1")]
 trait T3 {
     fn foo(&self) {} //~ NOTE: candidate #3
     //~^ NOTE: the associated item is provided by the trait here

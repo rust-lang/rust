@@ -885,10 +885,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
             note_span.push_span_context(tcx.def_span(impl_));
 
             let unstable = match tcx.lookup_stability(item) {
-                Some((attr, span)) if attr.level.is_unstable() => {
-                    note_span.push_span_label(span, "item is marked as `unstable` here");
-                    "unstable "
-                }
+                Some(attr) if attr.level.is_unstable() => "unstable ",
                 _ => "",
             };
             let title = if let [_] = &candidates[..] {
