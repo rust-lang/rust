@@ -1559,7 +1559,9 @@ where
 
     fn visit_region(&mut self, r: Region<I>) -> Self::Result {
         match self.ecx.eager_resolve_region(r).kind() {
-            ty::ReStatic | ty::ReError(_) | ty::ReBound(..) => ControlFlow::Continue(()),
+            ty::ReErased | ty::ReStatic | ty::ReError(_) | ty::ReBound(..) => {
+                ControlFlow::Continue(())
+            }
             ty::RePlaceholder(p) => {
                 if p.universe() == ty::UniverseIndex::ROOT {
                     ControlFlow::Break(Ok(Certainty::Yes))
@@ -1568,7 +1570,7 @@ where
                 }
             }
             ty::ReVar(_) => ControlFlow::Break(Ok(Certainty::Yes)),
-            ty::ReErased | ty::ReEarlyParam(_) | ty::ReLateParam(_) => {
+            ty::ReEarlyParam(_) | ty::ReLateParam(_) => {
                 unreachable!("unexpected region in param-env clause")
             }
         }
