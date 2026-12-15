@@ -3656,3 +3656,11 @@ impl MirIncludeSpans {
         self == MirIncludeSpans::On
     }
 }
+
+#[derive(Copy, Clone)]
+pub enum DaemonOption {
+    /// Try to connect to an existing daemon if there is one, otherwise host a new one
+    HostOrConnect,
+    /// Kill the running daemon if there is one, performing no other action
+    Kill,
+}
