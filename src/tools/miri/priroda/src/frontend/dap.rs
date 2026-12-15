@@ -348,13 +348,7 @@ impl<R: Read, W: Write> DapSession<R, W> {
         // frames and filtered-top stops cannot expose locals yet (`ghost_local_in_frame_to_op`
         // on `ecx` can read caller frames, but the renderer is not wired to it).
         let has_locals = selected == 0 && frames[0].depth == 0;
-        let frame_source =
-            if has_locals { self.frame_source(session, frames[0].source.as_ref()) } else { None };
-        let (source, line, column) = match frame_source {
-            Some(FrameSource { source, line, column }) => (Some(source), Some(line), column),
-            None => (None, None, None),
-        };
-        let scope = Scope {
+        let mut scope = Scope {
             name: if has_locals {
                 "Locals".to_string()
             } else {
@@ -365,12 +359,18 @@ impl<R: Read, W: Write> DapSession<R, W> {
             named_variables: None,
             indexed_variables: has_locals.then_some(0),
             expensive: false,
-            source,
-            line,
-            column,
+            source: None,
+            line: None,
+            column: None,
             end_line: None,
             end_column: None,
         };
+        if has_locals && let Some(location) = self.frame_source(session, frames[0].source.as_ref())
+        {
+            scope.source = Some(location.source);
+            scope.line = Some(location.line);
+            scope.column = location.column;
+        }
         Ok(HandlerSuccess {
             response: HandlerResponse::Success(ResponseBody::Scopes(ScopesResponse {
                 scopes: vec![scope],
@@ -487,25 +487,25 @@ impl<R: Read, W: Write> DapSession<R, W> {
             .frames()
             .into_iter()
             .map(|frame| {
-                let frame_source = self.frame_source(session, frame.source.as_ref());
-                let (source, line, column) = match frame_source {
-                    Some(FrameSource { source, line, column }) =>
-                        (Some(source), line, column.unwrap_or(0)),
-                    None => (None, 0, 0),
-                };
-                StackFrame {
+                let mut stack_frame = StackFrame {
                     id: Self::frame_id(frame.depth),
                     name: frame.name,
-                    source,
-                    line,
-                    column,
+                    source: None,
+                    line: 0,
+                    column: 0,
                     end_line: None,
                     end_column: None,
                     can_restart: None,
                     instruction_pointer_reference: None,
                     module_id: None,
                     presentation_hint: frame.fallback.then_some(StackFramePresentationhint::Subtle),
+                };
+                if let Some(location) = self.frame_source(session, frame.source.as_ref()) {
+                    stack_frame.source = Some(location.source);
+                    stack_frame.line = location.line;
+                    stack_frame.column = location.column.unwrap_or(0);
                 }
+                stack_frame
             })
             .collect();
         let total_frames: i64 =
