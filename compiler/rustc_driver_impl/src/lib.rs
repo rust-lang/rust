@@ -237,6 +237,10 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
 
     callbacks.config(&mut config);
 
+    if config.opts.unstable_opts.daemon.is_some() {
+        rustc_daemon::invoke_daemon(&config);
+    }
+
     let registered_lints = config.register_lints.is_some();
 
     interface::run_compiler(config, |compiler| {
