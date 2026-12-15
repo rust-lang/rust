@@ -20,7 +20,6 @@ pub mod util {
     pub mod comments;
     pub mod literal;
     pub mod parser;
-    pub mod unicode;
 }
 
 pub mod ast;
