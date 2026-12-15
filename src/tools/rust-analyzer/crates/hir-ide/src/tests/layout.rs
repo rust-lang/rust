@@ -58,15 +58,15 @@ fn eval_goal(
                     let name = match x {
                         hir_def::AdtId::StructId(x) => StructSignature::of(&db, x)
                             .name
-                            .display_no_db(file_id.edition(&db))
+                            .display(&db, file_id.edition(&db))
                             .to_smolstr(),
                         hir_def::AdtId::UnionId(x) => UnionSignature::of(&db, x)
                             .name
-                            .display_no_db(file_id.edition(&db))
+                            .display(&db, file_id.edition(&db))
                             .to_smolstr(),
                         hir_def::AdtId::EnumId(x) => EnumSignature::of(&db, x)
                             .name
-                            .display_no_db(file_id.edition(&db))
+                            .display(&db, file_id.edition(&db))
                             .to_smolstr(),
                     };
                     (name == "Goal").then_some(Either::Left(x))
@@ -74,7 +74,7 @@ fn eval_goal(
                 hir_def::ModuleDefId::TypeAliasId(x) => {
                     let name = TypeAliasSignature::of(&db, x)
                         .name
-                        .display_no_db(file_id.edition(&db))
+                        .display(&db, file_id.edition(&db))
                         .to_smolstr();
                     (name == "Goal").then_some(Either::Right(x))
                 }
@@ -128,7 +128,7 @@ fn eval_expr(
                 hir_def::ModuleDefId::FunctionId(x) => {
                     let name = FunctionSignature::of(&db, x)
                         .name
-                        .display_no_db(file_id.edition(&db))
+                        .display(&db, file_id.edition(&db))
                         .to_smolstr();
                     (name == "main").then_some(x)
                 }
@@ -138,7 +138,7 @@ fn eval_expr(
         let hir_body = Body::of(&db, function_id.into());
         let b = hir_body
             .bindings()
-            .find(|x| x.1.name.display_no_db(file_id.edition(&db)).to_smolstr() == "goal")
+            .find(|x| x.1.name.display(&db, file_id.edition(&db)).to_smolstr() == "goal")
             .unwrap()
             .0;
         let infer = InferenceResult::of(&db, DefWithBodyId::from(function_id));

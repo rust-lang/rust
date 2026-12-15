@@ -128,11 +128,6 @@ impl<'a, 'db> RenderContext<'a, 'db> {
         let db = self.db();
         variant.attrs(db).is_deprecated() || variant.parent_enum(db).attrs(db).is_deprecated()
     }
-
-    // FIXME: remove this
-    fn docs(&self, def: impl HasDocs) -> Option<Documentation<'a>> {
-        def.docs(self.db())
-    }
 }
 
 pub(crate) fn render_field(
@@ -146,7 +141,7 @@ pub(crate) fn render_field(
     let is_deprecated = ctx.is_deprecated(field, None /* fields can't be assoc items */);
     let name = field.name(db);
     let (name, escaped_name) =
-        (name.as_str().to_smolstr(), name.display_no_db(ctx.completion.edition).to_smolstr());
+        (name.as_str().to_smolstr(), name.display(db, ctx.completion.edition).to_smolstr());
     let mut item = CompletionItem::new(
         SymbolKind::Field,
         ctx.source_range(),
