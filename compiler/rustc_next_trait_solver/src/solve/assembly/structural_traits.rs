@@ -952,9 +952,36 @@ where
             // b/c don't want to replace literal instances of this dyn type that
             // show up in the bounds, but just ones that come from substituting
             // `Self` with the dyn type.
+            // Region uniquification can distinguish bounds that look identical here
+            let stable_before = !bound.has_free_regions()
+                && !bound.has_erased_regions()
+                && !bound.has_infer()
+                && !bound.has_aliases();
+
             let proj = proj.with_self_ty(cx, trait_ref.self_ty());
             let bound = ecx.normalize(param_env, Unnormalized::new_wip(bound.rebind(proj)))?;
-            replace_projection_with.entry(proj.def_id()).or_default().push(bound);
+
+            // Self is shared so check the other arguments and the result
+            let normalized = bound.skip_binder();
+            let stable_args = normalized.projection_term.args.iter().skip(1).all(|arg| {
+                !arg.has_free_regions()
+                    && !arg.has_erased_regions()
+                    && !arg.has_infer()
+                    && !arg.has_aliases()
+            });
+
+            let term = normalized.term;
+            let stable_term = !term.has_free_regions()
+                && !term.has_erased_regions()
+                && !term.has_infer()
+                && !term.has_aliases();
+
+            let stable = stable_before && stable_args && stable_term;
+            let replacements = replace_projection_with.entry(proj.def_id()).or_default();
+
+            if !stable || !replacements.contains(&bound) {
+                replacements.push(bound);
+            }
         }
     }
 
