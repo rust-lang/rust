@@ -284,6 +284,13 @@ pub struct V([f32; 4]);
 #[unsafe(no_mangle)]
 pub extern "C" fn take(_: V) {}
 
+#[repr(transparent)]
+pub struct WrappedV(V);
+
+// CHECK-LABEL: define{{.*}} void @take_wrapped(ptr{{[^,]*}}align 16
+#[unsafe(no_mangle)]
+pub extern "C" fn take_wrapped(_: WrappedV) {}
+
 #[repr(C)]
 #[repr(align(32))]
 struct ZstAlign32 {}

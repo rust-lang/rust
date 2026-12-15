@@ -65,7 +65,7 @@ where
         return;
     }
 
-    let AbiType::Shape(shape) = AbiType::new(cx, arg.layout) else {
+    let AbiType::Shape { shape, .. } = AbiType::new(cx, arg.layout) else {
         return;
     };
     if matches!(arg.mode, PassMode::Direct(_)) {
@@ -98,14 +98,15 @@ where
     Ty: TyAbiInterface<'a, C> + Copy,
     C: HasDataLayout + HasTargetSpec,
 {
-    let AbiType::Shape(shape) = AbiType::new(cx, arg.layout) else {
+    let AbiType::Shape { shape, pass_indirectly_in_non_rustic_abis } = AbiType::new(cx, arg.layout)
+    else {
         return;
     };
     let Some(size) = shape.fixed_size() else {
         return;
     };
 
-    if !is_ret && arg.layout.pass_indirectly_in_non_rustic_abis(cx) {
+    if !is_ret && pass_indirectly_in_non_rustic_abis {
         arg.make_indirect();
         return;
     }

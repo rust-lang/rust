@@ -11,9 +11,15 @@ use crate::{
 /// according to a calling convention.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AbiType {
-    Shape(AbiShape),
+    Shape {
+        shape: AbiShape,
+        /// Forces indirect argument passing in non-Rust calling conventions.
+        pass_indirectly_in_non_rustic_abis: bool,
+    },
     Trivial,
-    Unsized { align: Align },
+    Unsized {
+        align: Align,
+    },
 }
 
 impl AbiType {
@@ -26,7 +32,10 @@ impl AbiType {
         } else if layout.is_unsized() {
             Self::Unsized { align: layout.align }
         } else {
-            Self::Shape(AbiShape::new(cx, layout))
+            Self::Shape {
+                shape: AbiShape::new(cx, layout),
+                pass_indirectly_in_non_rustic_abis: layout.pass_indirectly_in_non_rustic_abis(cx),
+            }
         }
     }
 }
