@@ -1827,7 +1827,10 @@ impl<T, A: Allocator> Vec<T, A> {
         unsafe {
             // normally this would use `slice::from_raw_parts_mut`, but it's
             // instantiated often enough that avoiding the UB check is worth it
-            &mut *core::intrinsics::aggregate_raw_ptr::<*mut [T], _, _>(self.as_mut_ptr(), self.len())
+            &mut *core::intrinsics::aggregate_raw_ptr::<*mut [T], _, _>(
+                self.as_mut_ptr(),
+                self.len(),
+            )
         }
     }
 
