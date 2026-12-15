@@ -49,7 +49,7 @@ jobs:
       timeout-minutes: 20
       run: |
         sudo apt-get update
-        sudo apt-get install ninja-build ripgrep llvm-tools llvm
+        sudo apt-get install ninja-build ripgrep llvm-tools llvm strace
 
     - name: Download artifact
       run: curl --fail -LO "https://github.com/rust-lang/gcc/releases/download/master-$(cat libgccjit.version)/gcc-15.deb"
@@ -94,6 +94,18 @@ jobs:
         CG_RUSTFLAGS="-Cembed-bitcode=yes" ./y.sh test --release --clean --release-sysroot --build-sysroot --keep-lto-tests ${MATRIX_COMMANDS}
       env:
         MATRIX_COMMANDS: ${{ matrix.commands }}
+
+    - name: Fat LTO target CPU
+      run: |
+        # GCC can preserve per-function target options even if the final LTO driver lost -march.
+        # The final lto1 invocation uses -fno-use-linker-plugin.
+        CHANNEL=release strace -f -z -e trace=execve -s 4096 -o lto-cpu.trace \
+          ./y.sh rustc -Copt-level=2 -Clto=fat -Ctarget-cpu=haswell --emit=obj tests/run/float.rs -o lto-cpu.o
+        if ! grep -F '/lto1",' lto-cpu.trace | grep -F '"-fno-use-linker-plugin"' | grep -Fq '"-march=haswell"'; then
+          echo "Expected -march=haswell in the final fat LTO invocation"
+          grep -F '/lto1",' lto-cpu.trace
+          exit 1
+        fi
 
     - name: LTO unwinding test
       run: |

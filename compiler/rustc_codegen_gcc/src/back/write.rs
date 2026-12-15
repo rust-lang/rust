@@ -34,6 +34,7 @@ pub(crate) fn codegen(
     dcx: DiagCtxtHandle<'_>,
     module: ModuleCodegen<GccContext>,
     config: &ModuleConfig,
+    lto_cpu_option: Option<&str>,
 ) -> CompiledModule {
     let _timer = prof.generic_activity_with_arg("GCC_module_codegen", &*module.name);
     {
@@ -163,6 +164,12 @@ pub(crate) fn codegen(
                             // NOTE: it seems we need to use add_driver_option instead of
                             // add_command_line_option here because we use the LTO frontend via gcc.
                             context.add_driver_option("-masm=intel");
+                        }
+
+                        // This driver runs the LTO frontend in a fresh context. Without the CPU
+                        // option it can select the CPU GCC was configured for.
+                        if let Some(option) = lto_cpu_option {
+                            context.add_driver_option(option);
                         }
 
                         // NOTE: these two options are needed to invoke LTO to produce an object file.

@@ -36,7 +36,7 @@ use tempfile::{TempDir, tempdir};
 
 use crate::back::write::{codegen, compile_to_file, save_temp_bitcode};
 use crate::diagnostics::{LtoBitcodeFromRlib, LtoNotAvailable, ThinLtoWithoutLto};
-use crate::gcc_util::new_context;
+use crate::gcc_util::{new_context, target_cpu_option};
 use crate::{GccCodegenBackend, GccContext, LtoMode, SyncContext, to_gcc_opt_level};
 
 struct LtoData {
@@ -273,7 +273,8 @@ fn fat_lto(
     // of now.
     module.module_llvm.temp_dir = Some(tmp_path);
 
-    codegen(cgcx, &sess.prof, dcx, module, &cgcx.module_config)
+    let cpu_option = target_cpu_option(sess);
+    codegen(cgcx, &sess.prof, dcx, module, &cgcx.module_config, cpu_option.as_deref())
 }
 
 pub struct ModuleBuffer(PathBuf);
