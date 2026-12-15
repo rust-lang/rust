@@ -1006,6 +1006,8 @@ mod desc {
     pub(crate) const parse_deny_partial_mitigations: &str =
         super::mitigation_coverage::DeniedPartialMitigationKind::KINDS;
     pub(crate) const parse_rust_version: &str = "a rust version (`xx.yy.zz`)";
+    pub(crate) const parse_daemon: &str =
+        "either a boolean (`yes`, `no`, `on`, `off`, etc), or `kill` (default: `no`)";
 }
 
 pub mod parse {
@@ -2327,6 +2329,19 @@ pub mod parse {
             false
         }
     }
+
+    pub(crate) fn parse_daemon(slot: &mut Option<DaemonOption>, v: Option<&str>) -> bool {
+        *slot = match v {
+            Some("on" | "yes" | "y" | "true") | None => Some(DaemonOption::HostOrConnect),
+            Some("off" | "no" | "n" | "false") => None,
+            Some("kill") => Some(DaemonOption::Kill),
+            // the nuclear option for if the daemon is misbehaving and eating all the RAM
+            Some("nuclear") => Some(DaemonOption::Kill),
+            _ => return false,
+        };
+
+        true
+    }
 }
 
 options! {
@@ -2572,6 +2587,8 @@ options! {
         "inject the given attribute in the crate"),
     cross_crate_inline_threshold: InliningThreshold = (InliningThreshold::Sometimes(100), parse_inlining_threshold, [TRACKED],
         "threshold to allow cross crate inlining of functions"),
+    daemon: Option<DaemonOption> = (None, parse_daemon, [UNTRACKED],
+        "use or spawn a daemon process that keeps incremental state in memory (default: no)"),
     debug_info_const_items: bool = (false, parse_bool, [TRACKED],
         "emit debug information for const items (default: no)"),
     debug_info_type_line_numbers: bool = (false, parse_bool, [TRACKED],
