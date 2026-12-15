@@ -1,6 +1,6 @@
 //! Fallback of infer vars to `!` and `i32`/`f64`.
 
-use rustc_hash::{FxBuildHasher, FxHashSet};
+use rustc_hash::FxHashSet;
 use rustc_type_ir::{TyVid, inherent::Ty as _};
 use tracing::debug;
 
@@ -54,7 +54,7 @@ impl<'db> InferenceContext<'db> {
             return false;
         }
 
-        let diverging_fallback = self.calculate_diverging_fallback(&unresolved_tys);
+        let diverging_fallback = self.calculate_diverging_fallback();
 
         // We do fallback in two passes, to try to generate
         // better error messages.
@@ -93,18 +93,13 @@ impl<'db> InferenceContext<'db> {
         _ = self.demand_eqtype_fixme_no_diag(ty, fallback);
     }
 
-    fn calculate_diverging_fallback(&self, unresolved_variables: &[TyVid]) -> FxHashSet<TyVid> {
-        debug!("calculate_diverging_fallback({:?})", unresolved_variables);
-
-        let unsolved_vids = unresolved_variables.iter();
-
+    fn calculate_diverging_fallback(&self) -> FxHashSet<TyVid> {
         // Compute the diverging root vids D -- that is, the root vid of
         // those type variables that (a) are the target of a coercion from
         // a `!` type and (b) have not yet been solved.
         //
-        // These variables are the ones that are targets for fallback to
-        // either `!` or `()`.
-        let diverging_roots: FxHashSet<TyVid> = self
+        // These variables are the ones that are targets for fallback to `!`.
+        let diverging_root_vids: FxHashSet<TyVid> = self
             .table
             .diverging_type_vars
             .iter()
@@ -112,34 +107,7 @@ impl<'db> InferenceContext<'db> {
             .filter_map(|ty| ty.ty_vid())
             .map(|vid| self.table.infer_ctxt.root_var(vid))
             .collect();
-        debug!(
-            "calculate_diverging_fallback: diverging_type_vars={:?}",
-            self.table.diverging_type_vars
-        );
-        debug!("calculate_diverging_fallback: diverging_roots={:?}", diverging_roots);
 
-        let mut diverging_vids = vec![];
-        for &unsolved_vid in unsolved_vids {
-            let root_vid = self.table.infer_ctxt.root_var(unsolved_vid);
-            debug!(
-                "calculate_diverging_fallback: unsolved_vid={:?} root_vid={:?} diverges={:?}",
-                unsolved_vid,
-                root_vid,
-                diverging_roots.contains(&root_vid),
-            );
-
-            if diverging_roots.contains(&root_vid) {
-                diverging_vids.push(unsolved_vid);
-            }
-        }
-
-        let mut diverging_fallback =
-            FxHashSet::with_capacity_and_hasher(diverging_vids.len(), FxBuildHasher);
-
-        for &diverging_vid in &diverging_vids {
-            diverging_fallback.insert(diverging_vid);
-        }
-
-        diverging_fallback
+        diverging_root_vids
     }
 }
