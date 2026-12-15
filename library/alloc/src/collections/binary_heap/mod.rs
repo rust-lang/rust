@@ -983,7 +983,8 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
 
     /// Moves all the elements of `other` into `self`, leaving `other` empty.
     ///
-    /// For performance, `self` and `other` may be swapped before appending.
+    /// For performance, `self` and `other` may be swapped before appending,
+    /// only if `A` is a zero-sized type.
     ///
     /// # Examples
     ///
@@ -1002,7 +1003,8 @@ impl<T: Ord, A: Allocator> BinaryHeap<T, A> {
     /// ```
     #[stable(feature = "binary_heap_append", since = "1.11.0")]
     pub fn append(&mut self, other: &mut Self) {
-        if self.len() < other.len() {
+        if size_of::<A>() == 0 && self.len() < other.len() {
+            // ZST allocators are always equivalent, so swapping them is unobservable.
             swap(self, other);
         }
 

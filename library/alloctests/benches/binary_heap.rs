@@ -111,3 +111,17 @@ fn bench_clone_from(b: &mut Bencher) {
         black_box(&mut bheap2);
     })
 }
+
+#[bench]
+fn bench_append(b: &mut Bencher) {
+    let mut small = BinaryHeap::with_capacity(11_000);
+    let mut large = BinaryHeap::with_capacity(11_000);
+
+    b.iter(|| {
+        small.extend(0..1_000);
+        large.extend(1_000..11_000);
+        small.append(&mut large);
+        black_box(&mut small);
+        small.clear();
+    })
+}
