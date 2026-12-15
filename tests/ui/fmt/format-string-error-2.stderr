@@ -208,8 +208,38 @@ LL |     println!("{x=}");
    |
    = note: to print `{`, you can escape it using `{{`
 
+error: invalid format string: python's `!r` conversion is not supported in rust format strings
+  --> $DIR/format-string-error-2.rs:94:17
+   |
+LL |     println!("{x!r:>10}");
+   |               - ^ expected `}` in format string
+   |               |
+   |               because of this opening brace
+   |
+   = note: to print `{`, you can escape it using `{{`
+
+error: invalid format string: expected `}`, found `!`
+  --> $DIR/format-string-error-2.rs:96:17
+   |
+LL |     println!("{x!}");
+   |               - ^ expected `}` in format string
+   |               |
+   |               because of this opening brace
+   |
+   = note: if you intended to print `{`, you can escape it using `{{`
+
+error: invalid format string: expected `}`, found `!`
+  --> $DIR/format-string-error-2.rs:98:17
+   |
+LL |     println!("{x!a}");
+   |               - ^ expected `}` in format string
+   |               |
+   |               because of this opening brace
+   |
+   = note: if you intended to print `{`, you can escape it using `{{`
+
 error: 1 positional argument in format string, but no arguments were given
-  --> $DIR/format-string-error-2.rs:96:20
+  --> $DIR/format-string-error-2.rs:102:20
    |
 LL |           "fn main() {\n\
    |  ____________________^
@@ -220,10 +250,10 @@ LL | |         }"
    = note: if you intended to print `{`, you can escape it with `{{`
 
 error: 1 positional argument in format string, but no arguments were given
-  --> $DIR/format-string-error-2.rs:103:15
+  --> $DIR/format-string-error-2.rs:109:15
    |
 LL |     println!("{ }");
    |               ^^^
 
-error: aborting due to 23 previous errors
+error: aborting due to 26 previous errors
 
