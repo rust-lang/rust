@@ -1,7 +1,7 @@
 //! Renderer for `union` literals.
 
 use hir::{HirDisplay, Name, StructKind};
-use ide_db::SymbolKind;
+use ide_db::{SymbolKind, documentation::HasDocs};
 use itertools::Itertools;
 use syntax::ToSmolStr;
 
@@ -32,12 +32,12 @@ pub(crate) fn render_union_literal(
         ),
     };
     let label = format_literal_label(
-        &name.display_no_db(ctx.completion.edition).to_smolstr(),
+        &name.display(ctx.db(), ctx.completion.edition).to_smolstr(),
         StructKind::Record,
         ctx.snippet_cap(),
     );
     let lookup = format_literal_lookup(
-        &name.display_no_db(ctx.completion.edition).to_smolstr(),
+        &name.display(ctx.db(), ctx.completion.edition).to_smolstr(),
         StructKind::Record,
     );
     let mut item = CompletionItem::new(
@@ -64,7 +64,7 @@ pub(crate) fn render_union_literal(
                 .iter()
                 .map(|field| field
                     .name(ctx.db())
-                    .display_no_db(ctx.completion.edition)
+                    .display(ctx.db(), ctx.completion.edition)
                     .to_smolstr())
                 .format(",")
         )
@@ -94,7 +94,7 @@ pub(crate) fn render_union_literal(
         if fields_omitted { ", .." } else { "" }
     );
 
-    item.set_documentation(ctx.docs(un))
+    item.set_documentation(un.docs(ctx.db()))
         .set_deprecated(ctx.is_deprecated(un, None /* unions can't be assoc items */))
         .detail(detail)
         .set_relevance(ctx.completion_relevance());

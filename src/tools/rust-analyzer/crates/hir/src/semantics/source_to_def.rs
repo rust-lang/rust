@@ -150,7 +150,9 @@ impl<'db> SourceToDefCache<'db> {
         }
         self.included_file_cache.insert(file, None);
         for &crate_id in relevant_crates(db, file.file_id(db)) {
-            for &(macro_call_id, file_id) in hir_def::include_macro_invoc(db, crate_id) {
+            for &(macro_call_id, file_id) in
+                hir_def::include_macro_invoc(db, crate_id).values().flatten()
+            {
                 self.included_file_cache.insert(file_id, Some(macro_call_id));
             }
         }
@@ -205,7 +207,8 @@ impl<'db> SourceToDefCtx<'db, '_> {
                 if mods.len() == n_mods {
                     mods.extend(
                         hir_def::include_macro_invoc(self.db, crate_id)
-                            .iter()
+                            .values()
+                            .flatten()
                             .filter(|&&(_, file_id)| file_id.file_id(self.db) == file)
                             .flat_map(|&(macro_call_id, file_id)| {
                                 self.cache.included_file_cache.insert(file_id, Some(macro_call_id));
