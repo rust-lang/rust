@@ -9,7 +9,7 @@ pub enum Mode {
     Sync,
 }
 
-use std::cell::{Cell, UnsafeCell};
+use std::cell::{Cell, RefCell, UnsafeCell};
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
 use std::ops::{Deref, DerefMut};
@@ -17,7 +17,39 @@ use std::ops::{Deref, DerefMut};
 use parking_lot::RawMutex;
 use parking_lot::lock_api::RawMutex as _;
 
+use crate::sync::mode::might_be_dyn_thread_safe;
 use crate::sync::{DynSend, DynSync, mode};
+
+pub enum RwLock2<T> {
+    Sync(std::sync::RwLock<T>),
+    NoSync(RefCell<T>),
+}
+
+impl<T> RwLock2<T> {
+    #[inline]
+    pub fn new(value: T) -> RwLock2<T> {
+        match might_be_dyn_thread_safe() {
+            true => RwLock2::Sync(std::sync::RwLock::new(value)),
+            false => RwLock2::NoSync(RefCell::new(value)),
+        }
+    }
+
+    #[inline]
+    pub fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        match self {
+            RwLock2::Sync(rw_lock) => f(&rw_lock.read().unwrap()),
+            RwLock2::NoSync(cell) => f(&cell.borrow()),
+        }
+    }
+
+    #[inline]
+    pub fn write<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        match self {
+            RwLock2::Sync(rw_lock) => f(&mut rw_lock.write().unwrap()),
+            RwLock2::NoSync(cell) => f(&mut cell.borrow_mut()),
+        }
+    }
+}
 
 /// A guard holding mutable access to a `Lock` which is in a locked state.
 #[must_use = "if unused the Lock will immediately unlock"]

@@ -33,7 +33,7 @@ pub use parking_lot::{
 pub use self::atomic::AtomicU64;
 pub use self::freeze::{FreezeLock, FreezeReadGuard, FreezeWriteGuard};
 #[doc(no_inline)]
-pub use self::lock::{Lock, LockGuard, Mode};
+pub use self::lock::{Lock, LockGuard, Mode, RwLock2};
 pub use self::mode::{
     FromDyn, check_dyn_thread_safe, is_dyn_thread_safe, set_dyn_thread_safe_mode,
 };
