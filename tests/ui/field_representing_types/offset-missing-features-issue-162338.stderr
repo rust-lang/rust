@@ -1,0 +1,50 @@
+error[E0658]: use of unstable library feature `field_projections`
+  --> $DIR/offset-missing-features-issue-162338.rs:18:24
+   |
+LL |     let _: Const<gca!(<field_of!(Struct, b) as Field>::OFFSET)>;
+   |                        ^^^^^^^^
+   |
+   = note: see issue #145383 <https://github.com/rust-lang/rust/issues/145383> for more information
+   = help: add `#![feature(field_projections)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error[E0601]: `main` function not found in crate `offset_missing_features_issue_162338`
+  --> $DIR/offset-missing-features-issue-162338.rs:21:2
+   |
+LL | }
+   |  ^ consider adding a `main` function to `$DIR/offset-missing-features-issue-162338.rs`
+
+error[E0658]: use of unstable library feature `field_projections`
+  --> $DIR/offset-missing-features-issue-162338.rs:6:18
+   |
+LL | use std::field::{Field, field_of};
+   |                  ^^^^^
+   |
+   = note: see issue #145383 <https://github.com/rust-lang/rust/issues/145383> for more information
+   = help: add `#![feature(field_projections)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error[E0658]: use of unstable library feature `field_projections`
+  --> $DIR/offset-missing-features-issue-162338.rs:6:25
+   |
+LL | use std::field::{Field, field_of};
+   |                         ^^^^^^^^
+   |
+   = note: see issue #145383 <https://github.com/rust-lang/rust/issues/145383> for more information
+   = help: add `#![feature(field_projections)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error[E0658]: use of unstable library feature `field_projections`
+  --> $DIR/offset-missing-features-issue-162338.rs:18:23
+   |
+LL |     let _: Const<gca!(<field_of!(Struct, b) as Field>::OFFSET)>;
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: see issue #145383 <https://github.com/rust-lang/rust/issues/145383> for more information
+   = help: add `#![feature(field_projections)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error: aborting due to 5 previous errors
+
+Some errors have detailed explanations: E0601, E0658.
+For more information about an error, try `rustc --explain E0601`.

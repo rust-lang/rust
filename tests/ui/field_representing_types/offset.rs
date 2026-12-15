@@ -1,11 +1,15 @@
-//@ revisions: old next
+//@ revisions: old next gca_const_items
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@ [next] compile-flags: -Znext-solver
+//@ [gca_const_items] compile-flags: -Znext-solver
 //@ run-pass
 #![expect(incomplete_features)]
 #![feature(field_projections)]
+#![cfg_attr(gca_const_items, feature(gca_const_items, gca_min_const_items))]
 
 use std::field::{Field, field_of};
+#[cfg(gca_const_items)]
+use std::gca;
 use std::mem::offset_of;
 use std::ptr;
 
@@ -32,9 +36,46 @@ fn project_ref<'a, T, F: Field<Base = T>>(r: &'a T) -> &'a F::Type {
     unsafe { &*ptr::from_ref(r).byte_add(F::OFFSET).cast() }
 }
 
+#[repr(C)]
+struct Generic<T> {
+    a: u8,
+    b: T,
+}
+
+#[cfg(gca_const_items)]
+fn const_offset<const N: usize>() -> usize {
+    N
+}
+
+fn generic_offset<T>() -> usize {
+    #[cfg(gca_const_items)]
+    {
+        const_offset::<gca!(<field_of!(Generic<T>, b) as Field>::OFFSET)>()
+    }
+    #[cfg(not(gca_const_items))]
+    {
+        <field_of!(Generic<T>, b)>::OFFSET
+    }
+}
+
 fn main() {
     assert_eq!(<field_of!(Struct, a)>::OFFSET, offset_of!(Struct, a));
     assert_eq!(<field_of!(Struct, b)>::OFFSET, offset_of!(Struct, b));
+    assert_eq!(generic_offset::<u8>(), offset_of!(Generic<u8>, b));
+    assert_eq!(generic_offset::<u64>(), offset_of!(Generic<u64>, b));
+
+    #[cfg(gca_const_items)]
+    {
+        assert_eq!(
+            const_offset::<gca!(<field_of!(Struct, a) as Field>::OFFSET)>(),
+            offset_of!(Struct, a),
+        );
+        assert_eq!(
+            const_offset::<gca!(<field_of!(Struct, b) as Field>::OFFSET)>(),
+            offset_of!(Struct, b),
+        );
+        let _: [u8; { gca!(<field_of!(Struct, b) as Field>::OFFSET) }] = [0; offset_of!(Struct, b)];
+    }
 
     let _: field_of!(Union, a);
     let _: field_of!(Union, b);
