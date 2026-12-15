@@ -111,7 +111,9 @@ where
     pub(super) fn eagerly_handle_placeholders(&mut self) -> Result<Certainty, NoSolution> {
         let constraint = self.delegate.get_solver_region_constraint();
 
-        let smallest_universe = self.max_input_universe;
+        // Query inputs are always canonicalized in the root universe, so every universe above
+        // it was entered inside of this query.
+        let smallest_universe = UniverseIndex::ROOT.next_universe();
         let largest_universe = self.delegate.universe();
         debug!("smallest_universe={smallest_universe:#?}, largest_universe={largest_universe:#?}");
 
@@ -122,15 +124,13 @@ where
         // FIXME(-Zassumptions-on-binders): this is not the behaviour we want long term for the
         // minimal coroutine mode. Only coroutine witness binders whose assumptions failed to
         // compute should be ambiguous, and only when the constraints actually mention them.
-        if !self
-            .delegate
-            .has_placeholder_assumptions(((smallest_universe + 1)..=largest_universe).into())
+        if !self.delegate.has_placeholder_assumptions((smallest_universe..=largest_universe).into())
         {
             return Ok(Certainty::AMBIGUOUS);
         }
 
         // Walk around that `Step` trait is nightly only.
-        let constraint = ((smallest_universe.index() + 1)..=largest_universe.index())
+        let constraint = (smallest_universe.index()..=largest_universe.index())
             .map(UniverseIndex::from_usize)
             .rev()
             .fold(constraint, |constraint, u| {
