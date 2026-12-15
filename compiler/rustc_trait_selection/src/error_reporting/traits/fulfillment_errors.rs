@@ -3302,7 +3302,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             let cleaned_pred =
                 pred.fold_with(&mut ParamToVarFolder { infcx: self, var_map: Default::default() });
 
-            let InferOk { value: cleaned_pred, .. } = self.infcx.normalize(
+            let InferOk { value: cleaned_pred, .. } = self.normalize(
                 &ObligationCause::dummy(),
                 param_env,
                 Unnormalized::new_wip(cleaned_pred),
