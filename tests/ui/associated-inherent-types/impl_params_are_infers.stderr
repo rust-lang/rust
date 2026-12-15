@@ -7,11 +7,13 @@ LL |     field: Foo<T, U, <u16 as Identity>::This>::IAT,
 note: candidate #1 is defined in an impl for the type `Foo<T, T, u8>`
   --> $DIR/impl_params_are_infers.rs:11:5
    |
+LL | impl<T> Foo<T, T, u8> {
 LL |     type IAT = u8;
    |     ^^^^^^^^
 note: candidate #2 is defined in an impl for the type `Foo<T, U, u16>`
   --> $DIR/impl_params_are_infers.rs:15:5
    |
+LL | impl<T, U> Foo<T, U, u16> {
 LL |     type IAT = u16;
    |     ^^^^^^^^
 
