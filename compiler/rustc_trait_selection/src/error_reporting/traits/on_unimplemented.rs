@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use rustc_attr_ir::diagnostic::{CustomDiagnostic, FilterOptions, FormatArgs};
 use rustc_attr_ir::find_attr;
 use rustc_hir as hir;
@@ -35,7 +33,7 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
         &self,
         trait_pred: ty::PolyTraitClause<'tcx>,
         obligation: &PredicateObligation<'tcx>,
-        long_ty_path: &mut Option<PathBuf>,
+        long_ty_path: &mut rustc_errors::LongTypes,
     ) -> CustomDiagnostic {
         if trait_pred.polarity() != ty::ClausePolarity::Positive {
             return CustomDiagnostic::default();
@@ -61,7 +59,7 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
         &self,
         trait_pred: ty::PolyTraitClause<'tcx>,
         obligation: &PredicateObligation<'tcx>,
-        long_ty_path: &mut Option<PathBuf>,
+        long_ty_path: &mut rustc_errors::LongTypes,
         print_infer_ty_var: bool,
     ) -> (FilterOptions, FormatArgs) {
         let (def_id, args) = (trait_pred.def_id(), trait_pred.skip_binder().trait_ref.args);

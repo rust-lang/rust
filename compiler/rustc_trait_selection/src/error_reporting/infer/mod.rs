@@ -47,7 +47,6 @@
 
 use std::borrow::Cow;
 use std::ops::ControlFlow;
-use std::path::PathBuf;
 use std::{cmp, fmt, iter};
 
 use rustc_abi::ExternAbi;
@@ -2006,7 +2005,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         &self,
         trace: &TypeTrace<'tcx>,
         terr: TypeError<'tcx>,
-        long_ty_path: &mut Option<PathBuf>,
+        long_ty_path: &mut rustc_errors::LongTypes,
     ) -> Vec<TypeErrorAdditionalDiags> {
         let mut suggestions = Vec::new();
         let span = trace.cause.span;
@@ -2345,7 +2344,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         &self,
         values: ValuePairs<'tcx>,
         cause: &ObligationCause<'tcx>,
-        long_ty_path: &mut Option<PathBuf>,
+        long_ty_path: &mut rustc_errors::LongTypes,
     ) -> Option<(DiagStyledString, DiagStyledString)> {
         match values {
             ValuePairs::Regions(exp_found) => self.expected_found_str(exp_found),
@@ -2389,7 +2388,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
     fn expected_found_str_term(
         &self,
         exp_found: ty::error::ExpectedFound<ty::Term<'tcx>>,
-        long_ty_path: &mut Option<PathBuf>,
+        long_ty_path: &mut rustc_errors::LongTypes,
     ) -> Option<(DiagStyledString, DiagStyledString)> {
         let exp_found = self.deeply_resolve_ignoring_regions(exp_found);
         if exp_found.references_error() {

@@ -1,10 +1,6 @@
 use std::borrow::Cow;
-use std::fs::File;
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{Read, Write};
-use std::path::PathBuf;
 
-use rustc_errors::pluralize;
+use rustc_errors::{LongTypeInfo, LongTypes, pluralize};
 use rustc_hir as hir;
 use rustc_hir::def::{CtorOf, DefKind};
 use rustc_macros::extension;
@@ -271,29 +267,25 @@ impl<'tcx> TyCtxt<'tcx> {
         short
     }
 
-    /// When calling this after a `Diag` is constructed, the preferred way of doing so is
-    /// `tcx.short_string(ty, diag.long_ty_path())`. The diagnostic itself is the one that keeps
-    /// the existence of a "long type" anywhere in the diagnostic, so the note telling the user
-    /// where we wrote the file to is only printed once. The path will use the type namespace.
-    pub fn short_string<T>(self, t: T, path: &mut Option<PathBuf>) -> String
+    /// Returns a shortened representation in the type namespace, collecting
+    /// the full representation in `long_types` when shortening is needed.
+    /// Pass `diag.long_ty_path()` when constructing a diagnostic.
+    pub fn short_string<T>(self, t: T, long_types: &mut LongTypes) -> String
     where
-        T: Copy + Hash + for<'a> Print<FmtPrinter<'a, 'tcx>>,
+        T: Copy + for<'a> Print<FmtPrinter<'a, 'tcx>>,
     {
-        self.short_string_namespace(t, path, hir::def::Namespace::TypeNS)
+        self.short_string_namespace(t, long_types, hir::def::Namespace::TypeNS)
     }
 
-    /// When calling this after a `Diag` is constructed, the preferred way of doing so is
-    /// `tcx.short_string(ty, diag.long_ty_path())`. The diagnostic itself is the one that keeps
-    /// the existence of a "long type" anywhere in the diagnostic, so the note telling the user
-    /// where we wrote the file to is only printed once.
+    /// Like `short_string`, but uses the specified namespace when printing.
     pub fn short_string_namespace<T>(
         self,
         t: T,
-        path: &mut Option<PathBuf>,
+        long_types: &mut LongTypes,
         namespace: hir::def::Namespace,
     ) -> String
     where
-        T: Copy + Hash + for<'a> Print<FmtPrinter<'a, 'tcx>>,
+        T: Copy + for<'a> Print<FmtPrinter<'a, 'tcx>>,
     {
         let regular = FmtPrinter::print_string(self, namespace, |p| t.print(p))
             .expect("could not write to `String`");
@@ -311,30 +303,19 @@ impl<'tcx> TyCtxt<'tcx> {
         if regular == short {
             return regular;
         }
-        // Ensure we create an unique file for the type passed in when we create a file.
-        let mut s = DefaultHasher::new();
-        t.hash(&mut s);
-        let hash = s.finish();
-        *path = Some(path.take().unwrap_or_else(|| {
-            self.output_filenames(()).temp_path_for_diagnostic(&format!("long-type-{hash}.txt"))
-        }));
-        let Ok(mut file) =
-            File::options().create(true).read(true).append(true).open(&path.as_ref().unwrap())
-        else {
-            return regular;
-        };
 
-        // Do not write the same type to the file multiple times.
-        let mut contents = String::new();
-        let _ = file.read_to_string(&mut contents);
-        if let Some(_) = contents.lines().find(|line| line == &regular) {
-            return short;
+        let info = long_types.get_or_insert_with(|| {
+            Box::new(LongTypeInfo {
+                path: self.output_filenames(()).temp_path_for_diagnostic("txt"),
+                types: Vec::new(),
+            })
+        });
+
+        if !info.types.contains(&regular) {
+            info.types.push(regular);
         }
 
-        match write!(file, "{regular}\n") {
-            Ok(_) => short,
-            Err(_) => regular,
-        }
+        short
     }
 
     /// Prints a const with type suffixes on its leaf values (e.g. `[1_u16]`).

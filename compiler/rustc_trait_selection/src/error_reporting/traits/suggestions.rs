@@ -1,7 +1,6 @@
 // ignore-tidy-file-filelength
 
 use std::borrow::Cow;
-use std::path::PathBuf;
 use std::{debug_assert_matches, iter};
 
 use itertools::{EitherOrBoth, Itertools};
@@ -7076,7 +7075,7 @@ pub(super) fn get_explanation_based_on_obligation<'tcx>(
     obligation: &PredicateObligation<'tcx>,
     trait_predicate: ty::PolyTraitClause<'tcx>,
     pre_message: String,
-    long_ty_path: &mut Option<PathBuf>,
+    long_ty_path: &mut rustc_errors::LongTypes,
 ) -> String {
     if let ObligationCauseCode::MainFunctionType = obligation.cause.code() {
         "consider using `()`, or a `Result`".to_owned()

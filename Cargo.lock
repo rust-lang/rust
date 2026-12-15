@@ -4036,6 +4036,7 @@ dependencies = [
  "rustc_span",
  "serde",
  "serde_json",
+ "tempfile",
  "termize",
  "tracing",
  "windows 0.61.3",

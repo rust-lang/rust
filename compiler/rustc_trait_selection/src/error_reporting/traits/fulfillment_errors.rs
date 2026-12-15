@@ -2,7 +2,6 @@
 use core::ops::ControlFlow;
 use std::borrow::Cow;
 use std::collections::hash_set;
-use std::path::PathBuf;
 
 use rustc_ast::ast::LitKind;
 use rustc_ast::{LitIntType, TraitObjectSyntax};
@@ -2089,7 +2088,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         projection_term: ty::AliasTerm<'tcx>,
         normalized_ty: ty::Term<'tcx>,
         expected_ty: ty::Term<'tcx>,
-        long_ty_path: &mut Option<PathBuf>,
+        long_ty_path: &mut rustc_errors::LongTypes,
     ) -> Option<(String, Span, Option<Span>)> {
         if !projection_term.kind.is_trait_projection() {
             return None;
@@ -3477,7 +3476,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         trait_predicate: ty::PolyTraitClause<'tcx>,
         predicate_constness: Option<ty::BoundConstness>,
         post_message: String,
-        long_ty_path: &mut Option<PathBuf>,
+        long_ty_path: &mut rustc_errors::LongTypes,
     ) -> String {
         format!(
             "the trait bound `{}` is not satisfied{post_message}",

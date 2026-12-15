@@ -1,6 +1,5 @@
 use std::borrow::Cow;
 use std::iter;
-use std::path::PathBuf;
 
 use rustc_errors::codes::*;
 use rustc_errors::{Diag, IntoDiagArg};
@@ -684,7 +683,10 @@ impl<'tcx> InferSource<'tcx> {
 }
 
 impl<'tcx> InferSourceKind<'tcx> {
-    fn ty_localized_msg(&self, infcx: &InferCtxt<'tcx>) -> (&'static str, String, Option<PathBuf>) {
+    fn ty_localized_msg(
+        &self,
+        infcx: &InferCtxt<'tcx>,
+    ) -> (&'static str, String, rustc_errors::LongTypes) {
         let mut long_ty_path = None;
         match *self {
             InferSourceKind::LetBinding { ty, .. }

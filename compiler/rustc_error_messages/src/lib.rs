@@ -270,6 +270,18 @@ pub enum DiagArgValue {
 /// This contains all the arguments necessary to format a diagnostic message.
 pub type DiagArgMap = FxIndexMap<DiagArgName, DiagArgValue>;
 
+/// Full type representations collected while constructing a diagnostic.
+#[derive(Clone, Debug, Encodable, Decodable)]
+pub struct LongTypeInfo {
+    /// The diagnostic output path, before selecting the final extension.
+    pub path: std::path::PathBuf,
+    /// Distinct full type representations in encounter order.
+    pub types: Vec<String>,
+}
+
+/// Allocated only when a diagnostic contains a shortened type.
+pub type LongTypes = Option<Box<LongTypeInfo>>;
+
 /// Converts a value of a type into a `DiagArg` (typically a field of an `Diag` struct).
 /// Implemented as a custom trait rather than `From` so that it is implemented on the type being
 /// converted rather than on `DiagArgValue`, which enables types from other `rustc_*` crates to
@@ -277,11 +289,10 @@ pub type DiagArgMap = FxIndexMap<DiagArgName, DiagArgValue>;
 pub trait IntoDiagArg {
     /// Convert `Self` into a `DiagArgValue` suitable for rendering in a diagnostic.
     ///
-    /// It takes a `path` where "long values" could be written to, if the `DiagArgValue` is too big
-    /// for displaying on the terminal. This path comes from the `Diag` itself. When rendering
-    /// values that come from `TyCtxt`, like `Ty<'_>`, they can use `TyCtxt::short_string`. If a
-    /// value has no shortening logic that could be used, the argument can be safely ignored.
-    fn into_diag_arg(self, _path: &mut Option<std::path::PathBuf>) -> DiagArgValue
+    /// Types that support shortening can use `TyCtxt::short_string` to
+    /// collect their full representations in the diagnostic's `long_types`.
+    /// Other argument types can ignore this parameter.
+    fn into_diag_arg(self, _long_types: &mut LongTypes) -> DiagArgValue
     where
         Self: Sized,
     {
