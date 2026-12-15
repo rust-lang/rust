@@ -103,7 +103,7 @@ impl<'db> InferenceContext<'db> {
             .table
             .diverging_type_vars
             .iter()
-            .map(|&ty| self.shallow_resolve(ty))
+            .map(|&vid| self.shallow_resolve(Ty::new_var(self.interner(), vid)))
             .filter_map(|ty| ty.ty_vid())
             .map(|vid| self.table.infer_ctxt.root_var(vid))
             .collect();
