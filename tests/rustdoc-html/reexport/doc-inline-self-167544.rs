@@ -1,10 +1,11 @@
 // Regression test for <https://github.com/rust-lang/rust/issues/167544>.
 // Tests that inlined reexports of module-like spelled with `::{self}`
 // are shown with the name they are accessible as, rather than `self`.
+//@ aux-build:all-item-types.rs
 
 #![crate_name = "foo"]
 
-extern crate std as extern_crate;
+extern crate all_item_types as extern_crate;
 
 pub mod module {
     pub mod idk {}
