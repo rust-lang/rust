@@ -58,21 +58,6 @@ pub fn main() {
         }
     }
 
-    // FIXME: this should ideally happen somewhere else..
-    if config.mode == TestMode::DebugInfo && config.target.contains("android") {
-        println!("{} debug-info test uses tcp 5039 port. please reserve it", config.target);
-
-        // android debug-info test uses remote debugger so, we test 1 thread
-        // at once as they're all sharing the same TCP port to communicate
-        // over.
-        //
-        // we should figure out how to lift this restriction! (run them all
-        // on different ports allocated dynamically).
-        //
-        // SAFETY: at this point we are still single-threaded.
-        unsafe { env::set_var("RUST_TEST_THREADS", "1") };
-    }
-
     // Scan the test directory for tests, and create a test struct for each test/variant.
     let tests = discovery::discover_tests(&config);
 
@@ -277,15 +262,6 @@ struct Args {
     /// The version of LLVM used.
     #[arg(long)]
     llvm_version: Option<String>,
-    /// Android NDK standalone path.
-    #[arg(long)]
-    android_cross_path: Option<Utf8PathBuf>,
-    /// Path to the android debugger.
-    #[arg(long)]
-    adb_path: Option<Utf8PathBuf>,
-    /// Path to tests for the android debugger.
-    #[arg(long)]
-    adb_test_dir: Option<Utf8PathBuf>,
     /// Path to an archiver.
     #[arg(long, default_value = "ar")]
     ar: String,
@@ -439,8 +415,6 @@ pub(crate) fn parse_config(args: Vec<String>) -> Config {
         panic!("`--nocapture` is deprecated; please use `--no-capture`");
     }
 
-    let adb_device_status = args.target.contains("android") && args.adb_test_dir.is_some();
-
     // FIXME: `cdb_version` is *derived* from cdb, but it's *not* technically a config!
     let cdb_version = args.cdb.as_deref().and_then(debuggers::query_cdb_version);
     // FIXME: `gdb_version` is *derived* from gdb, but it's *not* technically a config!
@@ -535,10 +509,6 @@ pub(crate) fn parse_config(args: Vec<String>) -> Config {
 
     Config {
         // tidy-alphabetical-start
-        adb_device_status,
-        adb_path: args.adb_path,
-        adb_test_dir: args.adb_test_dir,
-        android_cross_path: args.android_cross_path,
         ar: args.ar,
         bless: args.bless,
         build_root,
