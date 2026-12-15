@@ -52,9 +52,7 @@ pub enum SolverDefId<'db> {
 
 impl std::fmt::Debug for SolverDefId<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let interner = DbInterner::conjure();
-        let db = interner.db;
-        match *self {
+        crate::with_attached_db(|db| match *self {
             SolverDefId::AdtId(AdtId::StructId(id)) => {
                 f.debug_tuple("AdtId").field(&StructSignature::of(db, id).name.as_str()).finish()
             }
@@ -120,7 +118,7 @@ impl std::fmt::Debug for SolverDefId<'_> {
                     ))
                     .finish()
             }
-        }
+        })
     }
 }
 
