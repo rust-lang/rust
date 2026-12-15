@@ -18,7 +18,7 @@ impl<T: Any + 'static> Tr for T {
 }
 
 impl<'a> Tr for &'a i32 {
-    //~^ ERROR does not fulfill the required lifetime
+    //~^ ERROR lifetime
     fn other(self) {}
 }
 
@@ -29,7 +29,7 @@ fn promote_to_static<'a>(i: &'a i32) -> &'static i32 {
 struct Wrapper<'a>(&'a i32);
 
 impl<'a> Tr for Wrapper<'a> {
-    //~^ ERROR does not fulfill the required lifetime
+    //~^ ERROR lifetime
     fn other(self) {}
 }
 

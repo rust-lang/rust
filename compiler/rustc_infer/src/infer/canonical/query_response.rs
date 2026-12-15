@@ -205,6 +205,9 @@ impl<'tcx> InferCtxt<'tcx> {
                 ty::RegionConstraint::Outlives(clause) => {
                     self.register_outlives_constraint(clause, *vis, cause);
                 }
+                ty::RegionConstraint::DeferredRegionOutlives(ty::OutlivesClause(sup, sub)) => {
+                    self.register_deferred_region_outlives_constraint(sup, sub, cause);
+                }
                 ty::RegionConstraint::Eq(clause) => {
                     self.register_region_eq_constraint(clause, *vis, cause);
                 }
@@ -675,9 +678,18 @@ pub fn make_query_region_constraints<'tcx>(
             }
         })
         .chain(type_outlives_constraints.into_iter().map(
-            |TypeOutlivesConstraint { sub_region, sup_type, origin }| {
+            |TypeOutlivesConstraint { sub_region, sup, origin }| {
+                let constraint = match sup.kind() {
+                    ty::GenericArgKind::Lifetime(region) => {
+                        ty::RegionConstraint::DeferredRegionOutlives(ty::OutlivesClause(
+                            region, sub_region,
+                        ))
+                    }
+                    ty::GenericArgKind::Type(_) => ty::OutlivesClause(sup, sub_region).into(),
+                    ty::GenericArgKind::Const(_) => unreachable!(),
+                };
                 QueryRegionConstraint {
-                    constraint: ty::OutlivesClause(sup_type.into(), sub_region).into(),
+                    constraint,
                     category: origin.to_constraint_category(),
                     // We don't do leak checks for type outlives
                     visible_for_leak_check: ty::VisibleForLeakCheck::Unreachable,

@@ -53,6 +53,9 @@ impl<I: Interner> RegionEqPredicate<I> {
 )]
 pub enum RegionConstraint<I: Interner> {
     Outlives(OutlivesClause<I, I::GenericArg>),
+    /// A region component of a deferred type-outlives obligation.
+    /// This is not an ordinary region inference constraint.
+    DeferredRegionOutlives(OutlivesClause<I, Region<I>>),
     Eq(RegionEqPredicate<I>),
 }
 
@@ -75,6 +78,9 @@ impl<I: Interner> RegionConstraint<I> {
             RegionConstraint::Outlives(outlives) => {
                 outlives.0.as_region().is_some_and(|re| re == outlives.1)
             }
+            // Preserve the filtering behavior of the original
+            // deferred synthetic-reference obligation.
+            RegionConstraint::DeferredRegionOutlives(_) => false,
             RegionConstraint::Eq(eq) => eq.0 == eq.1,
         }
     }
@@ -84,6 +90,9 @@ impl<I: Interner> RegionConstraint<I> {
     pub fn iter_outlives(self) -> impl Iterator<Item = OutlivesClause<I, I::GenericArg>> {
         match self {
             RegionConstraint::Outlives(outlives) => iter::once(outlives).chain(None),
+            RegionConstraint::DeferredRegionOutlives(OutlivesClause(sup, sub)) => {
+                iter::once(OutlivesClause(sup.into(), sub)).chain(None)
+            }
             RegionConstraint::Eq(eq) => {
                 let [outlives1, outlives2] = eq.into_bidirectional_outlives();
                 iter::once(outlives1).chain(Some(outlives2))

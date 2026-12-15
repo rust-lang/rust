@@ -2,7 +2,7 @@ error[E0309]: the associated type `<Q as AsyncQueryFunction<'_>>::SendDb` may no
   --> $DIR/gluon_salsa.rs:46:26
    |
 LL |     pub fn get_async<'a>(&'a mut self) {
-   |                      --  ^^^^^^^^^^^^ ...so that the type `QueryTable<'me, Q, <Q as AsyncQueryFunction<'_>>::SendDb>` will meet its required lifetime bounds
+   |                      --  ^^^^^^^^^^^^ ...so that the type `<Q as AsyncQueryFunction<'_>>::SendDb` will meet its required lifetime bounds
    |                      |
    |                      the associated type `<Q as AsyncQueryFunction<'_>>::SendDb` must be valid for the lifetime `'a` as defined here...
    |

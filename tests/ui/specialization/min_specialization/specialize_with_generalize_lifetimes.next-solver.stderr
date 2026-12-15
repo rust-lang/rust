@@ -1,0 +1,29 @@
+error[E0478]: lifetime bound not satisfied
+  --> $DIR/specialize_with_generalize_lifetimes.rs:20:1
+   |
+LL | impl<'a> Tr for &'a i32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: the lifetime `'a` as defined here
+  --> $DIR/specialize_with_generalize_lifetimes.rs:20:6
+   |
+LL | impl<'a> Tr for &'a i32 {
+   |      ^^
+   = note: must outlive the static lifetime
+
+error[E0478]: lifetime bound not satisfied
+  --> $DIR/specialize_with_generalize_lifetimes.rs:31:1
+   |
+LL | impl<'a> Tr for Wrapper<'a> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+note: the lifetime `'a` as defined here
+  --> $DIR/specialize_with_generalize_lifetimes.rs:31:6
+   |
+LL | impl<'a> Tr for Wrapper<'a> {
+   |      ^^
+   = note: must outlive the static lifetime
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0478`.

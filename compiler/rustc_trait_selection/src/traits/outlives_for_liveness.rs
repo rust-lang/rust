@@ -33,7 +33,7 @@ fn param_known_to_outlive<'tcx>(
     test_region_obligations(tcx, id, param_env, wf_tys, |infcx| {
         infcx.register_type_outlives_constraint_inner(TypeOutlivesConstraint {
             sub_region: region,
-            sup_type: ty,
+            sup: ty.into(),
             origin: SubregionOrigin::RelateParamBound(DUMMY_SP, ty, None),
         });
         Ok(())

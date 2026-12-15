@@ -549,6 +549,13 @@ pub trait InferCtxtLike: Sized {
         span: <Self::Interner as Interner>::Span,
     );
 
+    fn register_deferred_region_outlives(
+        &self,
+        sup: Region<Self::Interner>,
+        sub: Region<Self::Interner>,
+        span: <Self::Interner as Interner>::Span,
+    );
+
     type OpaqueTypeStorageEntries: OpaqueTypeStorageEntries;
     fn opaque_types_storage_num_entries(&self) -> Self::OpaqueTypeStorageEntries;
     fn clone_opaque_types_lookup_table(

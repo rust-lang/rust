@@ -98,6 +98,9 @@ fn implied_outlives_bounds<'a, 'tcx>(
                 ty::RegionConstraint::Outlives(predicate) => {
                     infcx.register_outlives_constraint(predicate, vis, &cause)
                 }
+                ty::RegionConstraint::DeferredRegionOutlives(ty::OutlivesClause(sup, sub)) => {
+                    infcx.register_deferred_region_outlives_constraint(sup, sub, &cause)
+                }
                 ty::RegionConstraint::Eq(predicate) => {
                     infcx.register_region_eq_constraint(predicate, vis, &cause)
                 }

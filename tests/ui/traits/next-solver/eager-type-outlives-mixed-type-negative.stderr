@@ -1,0 +1,20 @@
+error: `T` does not live long enough
+  --> $DIR/eager-type-outlives-mixed-type-negative.rs:38:5
+   |
+LL |     check::<Deep<T>>();
+   |     ^^^^^^^^^^^^^^^^
+
+error: `T` does not live long enough
+  --> $DIR/eager-type-outlives-mixed-type-negative.rs:38:5
+   |
+LL |     check::<Deep<T>>();
+   |     ^^^^^^^^^^^^^^^^
+   |
+note: due to a current limitation of the type system, this implies a `'static` lifetime
+  --> $DIR/eager-type-outlives-mixed-type-negative.rs:26:37
+   |
+LL |     for<'a> <T as Store<'a>>::Item: Check<'a>,
+   |                                     ^^^^^^^^^
+
+error: aborting due to 2 previous errors
+

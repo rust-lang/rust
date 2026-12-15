@@ -154,6 +154,37 @@ impl<'tcx> InferCtxt<'tcx> {
         sub_region: Region<'tcx>,
         cause: &ObligationCause<'tcx>,
     ) {
+        self.register_deferred_outlives_subject(sup_type.into(), sup_type, sub_region, cause);
+    }
+
+    pub fn register_deferred_region_outlives_constraint(
+        &self,
+        sup: Region<'tcx>,
+        sub: Region<'tcx>,
+        cause: &ObligationCause<'tcx>,
+    ) {
+        // Reuse the existing global-type check.
+        let witness = Ty::new_imm_ref(self.tcx, sup, self.tcx.types.unit);
+
+        assert!(!self.tcx.sess.opts.unstable_opts.higher_ranked_assumptions);
+
+        self.register_deferred_outlives_subject(sup.into(), witness, sub, cause);
+    }
+
+    fn register_deferred_outlives_subject(
+        &self,
+        sup: ty::GenericArg<'tcx>,
+        sup_type: Ty<'tcx>,
+        sub_region: Region<'tcx>,
+        cause: &ObligationCause<'tcx>,
+    ) {
+        let make_origin = |span, ty, bound_span| match sup.kind() {
+            rustc_middle::ty::GenericArgKind::Lifetime(_) => {
+                SubregionOrigin::DecomposedTypeOutlives(span, bound_span)
+            }
+            _ => SubregionOrigin::RelateParamBound(span, ty, bound_span),
+        };
+
         assert!(!self.tcx.assumptions_on_binders_any());
 
         // `is_global` means the type has no params, infer, placeholder, or non-`'static`
@@ -166,7 +197,7 @@ impl<'tcx> InferCtxt<'tcx> {
 
         debug!(?sup_type, ?sub_region, ?cause);
         let origin = SubregionOrigin::from_obligation_cause(cause, || {
-            SubregionOrigin::RelateParamBound(
+            make_origin(
                 cause.span,
                 sup_type,
                 match cause.code().peel_derives() {
@@ -183,7 +214,7 @@ impl<'tcx> InferCtxt<'tcx> {
         });
 
         self.register_type_outlives_constraint_inner(TypeOutlivesConstraint {
-            sup_type,
+            sup,
             sub_region,
             origin,
         });
@@ -380,9 +411,7 @@ impl<'tcx> InferCtxt<'tcx> {
                 );
             }
 
-            for TypeOutlivesConstraint { sup_type, sub_region, origin } in
-                my_type_outlives_constraints
-            {
+            for TypeOutlivesConstraint { sup, sub_region, origin } in my_type_outlives_constraints {
                 // `TypeOutlives` is structural, so we should try to opportunistically resolve all
                 // region vids before processing regions, so we have a better chance to match clauses
                 // in our param-env.
@@ -390,16 +419,31 @@ impl<'tcx> InferCtxt<'tcx> {
                 // We *want* this folder to live in `rustc_type_ir`. Our best way to call into it is
                 // through `InferCtxtLike` and it is not defined as an inherent method on `InferCtxt`.
                 #[allow(rustc::usage_of_type_ir_traits)]
-                let (sup_type, sub_region) =
-                    self.deeply_resolve_via_unification_table((sup_type, sub_region));
+                let (sup, sub_region) =
+                    self.deeply_resolve_via_unification_table((sup, sub_region));
 
                 if self.tcx.sess.opts.unstable_opts.higher_ranked_assumptions
                     && outlives_env
                         .higher_ranked_assumptions()
-                        .contains(&ty::OutlivesClause(sup_type.into(), sub_region))
+                        .contains(&ty::OutlivesClause(sup, sub_region))
                 {
                     continue;
                 }
+
+                let sup_type = match sup.kind() {
+                    ty::GenericArgKind::Lifetime(region) => {
+                        // Defer adding the region constraint until region resolution.
+                        self.sub_regions(
+                            origin,
+                            sub_region,
+                            region,
+                            ty::VisibleForLeakCheck::Unreachable,
+                        );
+                        continue;
+                    }
+                    ty::GenericArgKind::Type(ty) => ty,
+                    ty::GenericArgKind::Const(_) => unreachable!(),
+                };
 
                 debug!(?sup_type, ?sub_region, ?origin);
 

@@ -139,10 +139,19 @@ pub fn consider_implied_bounds_hack_for_ty<'tcx>(
         && ty.visit_with(&mut ContainsBevyParamSet { tcx }).is_break()
     {
         let mut outlives_bounds = vec![];
-        for TypeOutlivesConstraint { sup_type, sub_region, .. } in type_outlives_constraints() {
-            let mut components = smallvec![];
-            push_outlives_components(tcx, sup_type, &mut components);
-            outlives_bounds.extend(implied_bounds_from_components(tcx, sub_region, components));
+        for TypeOutlivesConstraint { sup, sub_region, .. } in type_outlives_constraints() {
+            match sup.kind() {
+                ty::GenericArgKind::Lifetime(region) => {
+                    outlives_bounds.push(OutlivesBound::RegionSubRegion(sub_region, region));
+                }
+                ty::GenericArgKind::Type(ty) => {
+                    let mut components = smallvec![];
+                    push_outlives_components(tcx, ty, &mut components);
+                    outlives_bounds
+                        .extend(implied_bounds_from_components(tcx, sub_region, components));
+                }
+                ty::GenericArgKind::Const(_) => unreachable!(),
+            }
         }
         outlives_bounds
     } else {

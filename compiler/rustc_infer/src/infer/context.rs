@@ -47,7 +47,6 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
     fn create_next_universe(&self) -> ty::UniverseIndex {
         self.create_next_universe()
     }
-
     fn insert_placeholder_assumptions(
         &self,
         u: ty::UniverseIndex,
@@ -339,7 +338,32 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
     }
 
     fn register_ty_outlives(&self, ty: Ty<'tcx>, r: ty::Region<'tcx>, span: Span) {
-        self.register_type_outlives_constraint(ty, r, &ObligationCause::dummy_with_span(span));
+        self.register_solver_type_outlives(ty, r, span);
+    }
+
+    fn register_deferred_region_outlives(
+        &self,
+        sup: ty::Region<'tcx>,
+        sub: ty::Region<'tcx>,
+        span: Span,
+    ) {
+        use rustc_type_ir::TypeVisitableExt as _;
+
+        let cause = ObligationCause::dummy_with_span(span);
+
+        if self.tcx.assumptions_on_binders_any()
+            || self.tcx.sess.opts.unstable_opts.higher_ranked_assumptions
+            || sup.has_escaping_bound_vars()
+            || sub.has_escaping_bound_vars()
+        {
+            let witness = Ty::new_imm_ref(self.tcx, sup, self.tcx.types.unit);
+            self.register_type_outlives_constraint(witness, sub, &cause);
+            return;
+        }
+
+        if sup != sub {
+            self.register_deferred_region_outlives_constraint(sup, sub, &cause);
+        }
     }
 
     type OpaqueTypeStorageEntries = OpaqueTypeStorageEntries;
@@ -541,6 +565,103 @@ impl<'a, 'tcx> ty::TypeFolder<TyCtxt<'tcx>> for LowerUniverseFolder<'a, 'tcx> {
                         ty::VisibleForLeakCheck::Yes,
                     );
                     new_region
+                }
+            }
+        }
+    }
+}
+
+impl<'tcx> InferCtxt<'tcx> {
+    pub fn register_solver_type_outlives(&self, ty: Ty<'tcx>, r: ty::Region<'tcx>, span: Span) {
+        use rustc_type_ir::TypeVisitableExt as _;
+        use rustc_type_ir::outlives::{Component, push_outlives_components};
+
+        let cause = ObligationCause::dummy_with_span(span);
+
+        let resolved = self.deeply_resolve_ignoring_regions(ty);
+
+        // Assumptions-on-binders uses a different constraint representation.
+        if self.tcx.assumptions_on_binders_any()
+            || self.tcx.sess.opts.unstable_opts.higher_ranked_assumptions
+            || resolved.has_non_region_infer()
+            || resolved.has_non_rigid_aliases()
+            || resolved.has_escaping_bound_vars()
+            || r.has_escaping_bound_vars()
+        {
+            self.register_type_outlives_constraint(ty, r, &cause);
+            return;
+        }
+
+        if resolved.is_global() {
+            return;
+        }
+
+        enum Atom<'tcx> {
+            Region(ty::Region<'tcx>),
+            Type(Ty<'tcx>),
+        }
+
+        // Don't register constraints until decomposition succeeds.
+        fn collect<'tcx>(
+            tcx: TyCtxt<'tcx>,
+            components: &[Component<TyCtxt<'tcx>>],
+            atoms: &mut Vec<Atom<'tcx>>,
+        ) -> bool {
+            for component in components {
+                match component {
+                    Component::Region(region) => {
+                        atoms.push(Atom::Region(*region));
+                    }
+                    Component::Param(param) => {
+                        atoms.push(Atom::Type(Ty::new_param(tcx, param.index, param.name)));
+                    }
+                    Component::Placeholder(placeholder) => {
+                        atoms.push(Atom::Type(Ty::new_placeholder(tcx, *placeholder)));
+                    }
+                    Component::Alias(is_rigid, alias) => {
+                        atoms.push(Atom::Type(Ty::new_alias(tcx, *is_rigid, *alias)));
+                    }
+                    Component::EscapingAlias(_) => {
+                        // Leave escaping aliases to the existing outlives checker.
+                        return false;
+                    }
+                    Component::UnresolvedInferenceVariable(_) => {
+                        return false;
+                    }
+                }
+            }
+
+            true
+        }
+
+        let mut components = Default::default();
+        push_outlives_components(self.tcx, resolved, &mut components);
+
+        let mut atoms = Vec::new();
+
+        if !collect(self.tcx, &components, &mut atoms) {
+            self.register_type_outlives_constraint(ty, r, &cause);
+            return;
+        }
+
+        for atom in atoms {
+            match atom {
+                Atom::Region(region) if region == r => {}
+
+                Atom::Region(region) => {
+                    self.register_deferred_region_outlives_constraint(region, r, &cause);
+                }
+
+                Atom::Type(component) => {
+                    if !component.is_global() {
+                        self.register_type_outlives_constraint_inner(
+                            super::TypeOutlivesConstraint {
+                                sup: component.into(),
+                                sub_region: r,
+                                origin: SubregionOrigin::RelateParamBound(span, ty, None),
+                            },
+                        );
+                    }
                 }
             }
         }

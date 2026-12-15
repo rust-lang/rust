@@ -113,7 +113,7 @@ pub fn ty_known_to_outlive<'tcx>(
 
         infcx.register_type_outlives_constraint_inner(TypeOutlivesConstraint {
             sub_region: region,
-            sup_type: ty,
+            sup: ty.into(),
             origin: SubregionOrigin::RelateParamBound(DUMMY_SP, ty, None),
         });
 
