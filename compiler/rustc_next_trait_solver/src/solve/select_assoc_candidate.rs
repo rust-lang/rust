@@ -2,7 +2,9 @@ use std::debug_assert_matches;
 
 use rustc_type_ir::fast_reject::DeepRejectCtxt;
 use rustc_type_ir::inherent::*;
-use rustc_type_ir::lang_items::{SolverAdtLangItem, SolverProjectionLangItem, SolverTraitLangItem};
+use rustc_type_ir::lang_items::{
+    SolverAdtLangItem, SolverConstProjectionLangItem, SolverProjectionLangItem, SolverTraitLangItem,
+};
 use rustc_type_ir::solve::{
     FetchEligibleAssocItemResponse, NoSolutionOrRerunNonErased, QueryResultOrRerunNonErased,
     RerunNonErased, RerunReason, RerunResultExt,
@@ -1093,13 +1095,38 @@ where
         else {
             return Err(NoSolution.into());
         };
-        let def_id = goal.predicate.alias.expect_projection_ty_def_id();
-        let ty = match ecx.cx().as_projection_lang_item(def_id) {
-            Some(SolverProjectionLangItem::FieldBase) => base,
-            Some(SolverProjectionLangItem::FieldType) => ty,
-            _ => panic!("unexpected associated type {:?} in `Field`", goal.predicate),
-        };
         ecx.probe_builtin_trait_candidate(BuiltinImplSource::Misc).enter(|ecx| {
+            let ty = match goal.predicate.alias.kind {
+                ty::AliasTermKind::ProjectionTy { def_id } => {
+                    match ecx.cx().as_projection_lang_item(def_id) {
+                        Some(SolverProjectionLangItem::FieldBase) => base,
+                        Some(SolverProjectionLangItem::FieldType) => ty,
+                        _ => panic!("unexpected associated type {:?} in `Field`", goal.predicate),
+                    }
+                }
+                ty::AliasTermKind::ProjectionConst { def_id }
+                    if ecx.cx().is_const_projection_lang_item(
+                        def_id,
+                        SolverConstProjectionLangItem::FieldOffset,
+                    ) =>
+                {
+                    // Unlike `Field::Base` and `Field::Type`, the builtin `Field` impl does not
+                    // synthesize a value for `Field::OFFSET` in the trait solver. Ideally this
+                    // would go through `consider_impl_candidate` like a regular impl that falls
+                    // back to the trait's default const definition (`field_offset::<Self>()`),
+                    // but there is no actual `ImplId` for the builtin `Field` impl.
+                    //
+                    // Instead, reuse the same associated-const selection path as
+                    // `consider_impl_candidate` with the trait's default `Field::OFFSET` item
+                    // and `goal.predicate.alias.args` directly (no rebasing is needed since the
+                    // default lives on the trait itself). This keeps direct consts
+                    // (`const_of_item() == Some(..)`) and CTFE-evaluated consts (`evaluate_const`,
+                    // where builtin instance resolution picks up the trait default) in sync with
+                    // normal impl candidates.
+                    return ecx.select_assoc_const_item(goal, def_id, goal.predicate.alias.args);
+                }
+                _ => panic!("unexpected projection {:?} in `Field`", goal.predicate),
+            };
             ecx.instantiate_select_assoc_candidate_term(goal, ty.into())?;
             ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
         })
@@ -1120,6 +1147,10 @@ where
 {
     /// Evaluates or normalizes an associated constant item (`target_item_def_id` instantiated with
     /// `target_args`) and instantiates `goal`'s term with the result.
+    ///
+    /// Shared between `consider_impl_candidate` and `consider_builtin_field_candidate` so that
+    /// `Field::OFFSET` (which falls back to the trait's default const item rather than
+    /// synthesizing a value in the solver) stays in sync with regular trait impl candidates.
     fn select_assoc_const_item(
         &mut self,
         goal: Goal<I, ty::SelectAssocCandidate<I>>,
