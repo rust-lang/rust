@@ -165,12 +165,8 @@ impl LintParser {
         lint_span: Span,
         cx: &mut AcceptContext<'_, 'sess>,
     ) -> Option<(&'sess [LintId], LintName)> {
-        let lint_result = cx
-            .sess
-            .lint_store
-            .as_ref()
-            .unwrap()
-            .check_attribute_lint_name(lint_name, cx.lint_tools.unwrap());
+        let lint_result =
+            cx.sess.lint_store.as_ref().unwrap().check_lint_name(lint_name, cx.lint_tools.unwrap());
 
         // FIXME(164898) Lint attributes are parsed twice, once on the AST and once on the HIR
         // Both times emit diagnostics, for historic reasons
@@ -242,7 +238,7 @@ impl LintParser {
                     .lint_store
                     .as_ref()
                     .unwrap()
-                    .check_attribute_lint_name(replacement, cx.lint_tools.unwrap());
+                    .check_lint_name(replacement, cx.lint_tools.unwrap());
                 let (CheckLintNameResult::Ok(ids) | CheckLintNameResult::Tool(ids, _)) =
                     replace_check
                 else {

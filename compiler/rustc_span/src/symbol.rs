@@ -924,6 +924,9 @@ symbols! {
         eii_shared_macro,
         element_ty,
         elf,
+        elif,
+        elseif,
+        elsif,
         // Notes about `sym::empty`:
         // - It should only be used when it genuinely means "empty symbol". Use
         //   `Option<Symbol>` when "no symbol" is a possibility.
@@ -2150,7 +2153,13 @@ symbols! {
         target,
         target_abi,
         target_arch,
+        target_c_char,
+        target_c_double,
+        target_c_float,
         target_c_int,
+        target_c_long,
+        target_c_longlong,
+        target_c_short,
         target_endian,
         target_env,
         target_family,

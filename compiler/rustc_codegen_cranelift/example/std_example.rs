@@ -6,6 +6,7 @@
 #![feature(coroutines)]
 #![feature(repr_simd)]
 #![feature(tuple_trait)]
+#![feature(type_info)]
 #![feature(unboxed_closures)]
 
 #[cfg(target_arch = "x86_64")]
@@ -184,6 +185,8 @@ fn main() {
     static STATIC_WITH_MAYBE_NESTED_BOX: &Option<Box<str>> = &no_str();
 
     println!("{:?}", STATIC_WITH_MAYBE_NESTED_BOX);
+
+    test_transmute_unchecked();
 }
 
 fn panic(_: u128) {
@@ -257,6 +260,11 @@ unsafe fn test_simd() {
         test_mm256_movemask_epi8();
         test_mm_add_epi8();
         test_mm_add_pd();
+        test_mm_mulhi_epu16();
+        if is_x86_feature_detected!("avx2") {
+            test_mm256_mulhi_epu16();
+            test_mm256_avg_epu8();
+        }
         test_mm_cvtepi8_epi16();
         #[cfg(not(jit))]
         test_mm_cvtps_epi32();
@@ -383,6 +391,34 @@ unsafe fn test_mm_add_pd() {
     let b = _mm_setr_pd(5.0, 10.0);
     let r = _mm_add_pd(a, b);
     assert_eq_m128d(r, _mm_setr_pd(6.0, 12.0));
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+unsafe fn test_mm_mulhi_epu16() {
+    let (a, b) = (_mm_set1_epi16(1000), _mm_set1_epi16(1001));
+    let r = _mm_mulhi_epu16(a, b);
+    assert_eq_m128i(r, _mm_set1_epi16(15));
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn test_mm256_mulhi_epu16() {
+    let a = _mm256_set1_epi16(6535);
+    let b = _mm256_set1_epi16(6535);
+    let r = _mm256_mulhi_epu16(a, b);
+    let e = _mm256_set1_epi16(651);
+    assert_eq_m256i(r, e);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn test_mm256_avg_epu8() {
+    let a = _mm256_set1_epi8(100u8 as i8);
+    let b = _mm256_set1_epi8(201u8 as i8);
+    let r = _mm256_avg_epu8(a, b);
+    let e = _mm256_set1_epi8(151u8 as i8); // (100 + 201 + 1) >> 1
+    assert_eq_m256i(r, e);
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -780,3 +816,21 @@ fn map(a: Option<(u8, Box<Instruction>)>) -> Option<Box<Instruction>> {
 //     unsafe { asm!("call {}", sym double, inout("rax") x) };
 //     assert_eq!(x, 42);
 // }
+
+fn test_transmute_unchecked() {
+    // SAFETY: `T` must have the same lifetime
+    unsafe fn try_cast<T, U>(t: T) -> Result<U, T> {
+        if core::mem::type_info::of::<T>() == core::mem::type_info::of::<U>() {
+            // SAFETY: we already know that `U` is `T` by reflection
+            Ok(unsafe { core::intrinsics::transmute_unchecked(t) })
+        } else {
+            Err(t)
+        }
+    }
+
+    unsafe {
+        try_cast::<u8, u16>(0).unwrap_err();
+        try_cast::<u8, i8>(0).unwrap_err();
+        try_cast::<u8, u8>(0).unwrap();
+    }
+}

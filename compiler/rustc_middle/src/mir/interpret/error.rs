@@ -296,7 +296,7 @@ pub enum InvalidMetaKind {
 }
 
 impl IntoDiagArg for InvalidMetaKind {
-    fn into_diag_arg(self, _: &mut Option<std::path::PathBuf>) -> DiagArgValue {
+    fn full_string(self) -> DiagArgValue {
         DiagArgValue::Str(Cow::Borrowed(match self {
             InvalidMetaKind::SliceTooBig => "slice_too_big",
             InvalidMetaKind::TooBig => "too_big",
@@ -667,6 +667,9 @@ pub enum InvalidProgramInfo<'tcx> {
     AlreadyReported(ReportedErrorInfo),
     /// An error occurred during layout computation.
     Layout(layout::LayoutError<'tcx>),
+    /// A vtable could not be computed due to an erroneous impl.
+    /// Separate from `AlreadyReported` because that one can occur in Miri, this one cannot.
+    ErroneousVtable(ErrorGuaranteed),
 }
 
 impl<'tcx> fmt::Display for InvalidProgramInfo<'tcx> {
@@ -688,6 +691,7 @@ impl<'tcx> fmt::Display for InvalidProgramInfo<'tcx> {
                 )
             }
             Layout(e) => write!(f, "{e}"),
+            ErroneousVtable(_) => write!(f, "encountered an erroneous vtable"),
         }
     }
 }

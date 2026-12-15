@@ -20,18 +20,18 @@ use rustc_type_ir::relate::{
 };
 use rustc_type_ir::{
     self as ty, Canonical, CanonicalVarKind, CanonicalVarValues, Canonicalized, Const,
-    InferCtxtLike, Interner, Region, TypeFoldable, TypingMode, TypingModeEqWrapper,
+    InferCtxtLike, Interner, Region, TypeFoldable,
 };
 use tracing::instrument;
 
 use crate::delegate::SolverDelegate;
 use crate::solve::{
-    CanonicalResponse, Certainty, ExternalConstraintsData, ExternalRegionConstraints, Goal,
-    IsIdentity, NestedNormalizationGoals, QueryInput, Response, VisibleForLeakCheck,
+    CanonicalResponse, Certainty, ExternalConstraintsData, ExternalRegionConstraints, IsIdentity,
+    NestedNormalizationGoals, Response, VisibleForLeakCheck,
     has_no_inference_or_external_constraints, inspect,
 };
 
-pub mod canonicalizer;
+pub(crate) mod canonicalizer;
 
 trait ResponseT<I: Interner> {
     fn var_values(&self) -> I::GenericArgs;
@@ -47,48 +47,6 @@ impl<I: Interner, T> ResponseT<I> for inspect::State<I, T> {
     fn var_values(&self) -> I::GenericArgs {
         self.var_values
     }
-}
-
-/// Canonicalizes the goal remembering the original values
-/// for each bound variable.
-///
-/// This expects `goal` and `opaque_types` to be eager resolved.
-pub(super) fn canonicalize_goal<D, I>(
-    delegate: &D,
-    goal: Goal<I, I::Predicate>,
-    opaque_types: &[(ty::OpaqueTypeKey<I>, I::Ty)],
-    typing_mode: TypingMode<I>,
-) -> (Vec<I::GenericArg>, I::CanonicalInput)
-where
-    D: SolverDelegate<Interner = I>,
-    I: Interner,
-{
-    let (orig_values, canonical) = Canonicalizer::canonicalize_input(
-        delegate,
-        QueryInput {
-            goal,
-            predefined_opaques_in_body: delegate.cx().mk_predefined_opaques_in_body(opaque_types),
-        },
-    );
-
-    let query_input = delegate.cx().mk_canonical_input(ty::CanonicalQueryInput {
-        canonical,
-        typing_mode: TypingModeEqWrapper(typing_mode),
-    });
-    (orig_values, query_input)
-}
-
-pub(super) fn canonicalize_response<D, I, T>(
-    delegate: &D,
-    max_input_universe: ty::UniverseIndex,
-    value: T,
-) -> ty::Canonical<I, T>
-where
-    D: SolverDelegate<Interner = I>,
-    I: Interner,
-    T: TypeFoldable<I>,
-{
-    Canonicalizer::canonicalize_response(delegate, max_input_universe, value)
 }
 
 /// After calling a canonical query, we apply the constraints returned
@@ -657,7 +615,6 @@ fn register_new_opaque_types<D, I>(
 pub fn make_canonical_state<D, I, T>(
     delegate: &D,
     var_values: &[I::GenericArg],
-    max_input_universe: ty::UniverseIndex,
     data: T,
 ) -> inspect::CanonicalState<I, T>
 where
@@ -668,7 +625,7 @@ where
     let var_values = delegate.cx().mk_args(var_values);
     let state = inspect::State { var_values, data };
     let state = delegate.deeply_resolve_via_unification_table(state);
-    Canonicalizer::canonicalize_response(delegate, max_input_universe, state)
+    Canonicalizer::canonicalize_response(delegate, state)
 }
 
 // FIXME: needs to be pub to be accessed by downstream
@@ -721,7 +678,6 @@ where
 
 pub fn response_no_constraints_raw<I: Interner>(
     cx: I,
-    max_universe: ty::UniverseIndex,
     var_kinds: I::CanonicalVarKinds,
     certainty: Certainty,
 ) -> CanonicalResponse<I> {
@@ -745,8 +701,9 @@ pub fn response_no_constraints_raw<I: Interner>(
             }
         }));
 
+    debug_assert!(var_kinds.iter().all(|var| var.universe() == ty::UniverseIndex::ROOT));
     ty::Canonical {
-        max_universe,
+        max_universe: ty::UniverseIndex::ROOT,
         var_kinds,
         value: Response {
             certainty,

@@ -177,6 +177,9 @@ pub(super) fn report<'tcx>(
         // Don't emit a new diagnostic for these errors, they are already reported elsewhere or
         // should remain silent.
         err_inval!(AlreadyReported(info)) => ErrorHandled::Reported(info, DUMMY_SP),
+        err_inval!(ErroneousVtable(guar)) => {
+            ErrorHandled::Reported(ReportedErrorInfo::non_const_eval_error(guar), DUMMY_SP)
+        }
         err_inval!(Layout(LayoutError::TooGeneric(_))) | err_inval!(TooGeneric) => {
             ErrorHandled::TooGeneric(DUMMY_SP)
         }

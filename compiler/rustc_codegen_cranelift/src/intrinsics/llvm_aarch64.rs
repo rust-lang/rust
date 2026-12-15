@@ -29,6 +29,28 @@ pub(super) fn codegen_aarch64_llvm_intrinsic_call<'tcx>(
             ret.write_cvalue(fx, val);
         }
 
+        _ if intrinsic.starts_with("llvm.aarch64.neon.st1x2.v")
+            || intrinsic.starts_with("llvm.aarch64.neon.st1x3.v")
+            || intrinsic.starts_with("llvm.aarch64.neon.st1x4.v") =>
+        {
+            // https://support.arm.com/documentation/ddi0602/2026-09/SIMD-FP-Instructions/ST1--multiple-structures---Store-multiple-single-element-structures-from-one--two--three--or-four-registers-
+            let [registers @ .., ptr] = args else {
+                bug_on_incorrect_arg_count(intrinsic);
+            };
+
+            let ptr = Pointer::new(codegen_operand(fx, &ptr.node).load_scalar(fx));
+            let mut offset = Size::ZERO;
+
+            for register in registers {
+                let register = codegen_operand(fx, &register.node);
+                let register_ptr = ptr.offset_i64(fx, offset.bytes() as i64);
+                let flags = MemFlagsData::new().with_notrap();
+                let val = register.load_scalar(fx);
+                register_ptr.store(fx, val, flags);
+                offset += register.layout().size;
+            }
+        }
+
         _ if intrinsic.starts_with("llvm.aarch64.neon.abs.v") => {
             intrinsic_args!(fx, args => (a); intrinsic);
 
@@ -1218,6 +1240,38 @@ pub(super) fn codegen_aarch64_llvm_intrinsic_call<'tcx>(
                 let res_lane = CValue::by_val(sum, ret_lane_layout);
                 ret.place_lane(fx, lane_idx).write_cvalue(fx, res_lane);
             }
+        }
+
+        "llvm.aarch64.neon.vsli.v1i64"
+        | "llvm.aarch64.neon.vsli.v2i32"
+        | "llvm.aarch64.neon.vsli.v2i64"
+        | "llvm.aarch64.neon.vsli.v4i16"
+        | "llvm.aarch64.neon.vsli.v4i32"
+        | "llvm.aarch64.neon.vsli.v8i8"
+        | "llvm.aarch64.neon.vsli.v8i16"
+        | "llvm.aarch64.neon.vsli.v16i8" => {
+            // https://support.arm.com/documentation/ddi0602/2026-09/SIMD-FP-Instructions/SLI--Shift-left-and-insert--immediate--
+            intrinsic_args!(fx, args => (a, b, n); intrinsic);
+
+            let n = n.load_scalar(fx);
+
+            let (_lane_count, lane_ty) = a.layout().ty.simd_size_and_type(fx.tcx);
+            let lane_clif_ty = fx.clif_type(lane_ty).unwrap();
+            let zero = fx.bcx.ins().iconst(lane_clif_ty, 0);
+            let ones = fx.bcx.ins().bnot(zero);
+            let mask = fx.bcx.ins().ishl(ones, n);
+
+            simd_pair_for_each_lane(
+                fx,
+                a,
+                b,
+                ret,
+                &|fx, _lane_ty, _res_lane_ty, a_lane, b_lane| {
+                    let shifted = fx.bcx.ins().ishl(b_lane, n);
+                    let band_not = fx.bcx.ins().band_not(a_lane, mask);
+                    fx.bcx.ins().bor(band_not, shifted)
+                },
+            );
         }
 
         _ => {
