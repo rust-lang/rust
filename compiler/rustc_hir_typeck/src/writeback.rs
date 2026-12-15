@@ -844,7 +844,7 @@ impl<'cx, 'tcx> WritebackCx<'cx, 'tcx> {
                         cause.span,
                         format!("unexpected inference variable after writeback: {predicate:?}"),
                     );
-                } else {
+                } else if predicate.has_free_regions() {
                     let predicate = self.tcx().erase_and_anonymize_regions(predicate);
                     if cause.has_infer() || cause.has_placeholders() {
                         // We can't use the obligation cause as it references
