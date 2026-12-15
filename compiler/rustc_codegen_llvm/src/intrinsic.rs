@@ -304,7 +304,7 @@ impl<'ll, 'tcx> Builder<'_, 'll, 'tcx> {
                 if !ty.is_integral() {
                     let err = tcx.dcx().emit_err(InvalidMonomorphization::BasicIntegerType {
                         span,
-                        name: Intrinsic::Rustc(name),
+                        name,
                         ty,
                     });
                     return IntrinsicResult::Err(err);
@@ -2443,11 +2443,7 @@ fn generic_simd_intrinsic<'ll, 'tcx>(
         }
 
         let ty::Float(f) = in_elem.kind() else {
-            return_error!(InvalidMonomorphization::BasicFloatType {
-                span,
-                name: Intrinsic::Rustc(name),
-                ty: in_ty
-            });
+            return_error!(InvalidMonomorphization::BasicFloatType { span, name, ty: in_ty });
         };
         let elem_ty = bx.cx.type_float_from_ty(f);
 

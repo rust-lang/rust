@@ -5,7 +5,7 @@
 //@ failure-status:101
 //@ normalize-stderr: ".*note: .*\n\n" -> ""
 //@ normalize-stderr: "thread 'rustc'.*panicked.*:\n.*\n" -> ""
-//@ normalize-stderr: "internal compiler error:.*: intrinsic const_deallocate " -> ""
+//@ normalize-stderr: "internal compiler error: .*:\d+:\d+" -> "internal compiler error: <PATH>"
 //@ rustc-env:RUST_BACKTRACE=0
 
 #[rustc_intrinsic]

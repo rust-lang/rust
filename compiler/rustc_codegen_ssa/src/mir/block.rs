@@ -1130,10 +1130,11 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                             }
                             IntrinsicResult::Fallback(instance) => {
                                 if intrinsic.must_be_overridden {
+                                    let path = bx.tcx().def_path_str(def_id);
                                     span_bug!(
                                         fn_span,
-                                        "intrinsic {} must be overridden by codegen backend, but isn't",
-                                        intrinsic.name,
+                                        "intrinsic `{path}` must be overridden by codegen \
+                                        backend, but isn't",
                                     );
                                 }
                                 (Some(instance), None)
