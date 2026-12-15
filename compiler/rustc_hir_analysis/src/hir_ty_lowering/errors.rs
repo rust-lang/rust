@@ -863,10 +863,17 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
     fn note_ambiguous_inherent_assoc_item(
         &self,
         err: &mut Diag<'_>,
-        candidates: Vec<DefId>,
+        mut candidates: Vec<DefId>,
         span: Span,
     ) {
         let tcx = self.tcx();
+        candidates.sort_by_key(|c| {
+            let span = tcx.def_span(*c);
+            (
+                tcx.sess.source_map().lookup_source_file_idx(span.lo()),
+                tcx.sess.source_map().lookup_byte_offset(span.lo()).pos,
+            )
+        });
 
         // Dynamic limit to avoid hiding just one candidate, which is silly.
         let limit = if candidates.len() == 5 { 5 } else { 4 };
