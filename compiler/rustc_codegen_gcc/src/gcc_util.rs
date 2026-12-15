@@ -249,10 +249,19 @@ pub fn target_cpu(sess: &EarlySession) -> Cow<'_, str> {
     }
 }
 
+pub(crate) fn default_target_options(arch: &Arch) -> &'static [&'static str] {
+    match *arch {
+        Arch::X86 | Arch::X86_64 => &["-masm=intel"],
+        // FIXME: Use Arch::Alpha once the pinned rustc includes the Alpha target.
+        _ if arch.desc() == "alpha" => &["-mieee"],
+        _ => &[],
+    }
+}
+
 pub fn new_context<'gcc>(sess: &Session) -> Context<'gcc> {
     let context = Context::default();
-    if matches!(sess.target.arch, Arch::X86 | Arch::X86_64) {
-        context.add_command_line_option("-masm=intel");
+    for &option in default_target_options(&sess.target.arch) {
+        context.add_command_line_option(option);
     }
     #[cfg(feature = "master")]
     {
