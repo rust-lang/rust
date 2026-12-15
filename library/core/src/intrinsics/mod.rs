@@ -1239,14 +1239,17 @@ pub unsafe fn volatile_copy_memory<T>(dst: *mut T, src: *const T, count: usize);
 /// Equivalent to the appropriate `llvm.memset.p0i8.*` intrinsic, with a
 /// size of `count * size_of::<T>()` and an alignment of `align_of::<T>()`.
 ///
-/// This intrinsic does not have a public counterpart.
+/// The public version of this intrinsic is [`core::ptr::write_bytes_volatile`].
+///
+/// # Safety
+///
+/// See [`crate::ptr::write_bytes_volatile`] for safety conditions.
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub const unsafe fn volatile_set_memory<T>(dst: *mut T, val: u8, count: usize);
-
 /// Performs a volatile load from the `src` pointer.
 ///
-/// The stabilized version of this intrinsic is [`core::ptr::read_volatile`].
+/// The public version of this intrinsic is [`core::ptr::read_volatile`].
 ///
 /// # Safety
 ///
@@ -1256,7 +1259,7 @@ pub const unsafe fn volatile_set_memory<T>(dst: *mut T, val: u8, count: usize);
 pub const unsafe fn volatile_load<T>(src: *const T) -> T;
 /// Performs a volatile store to the `dst` pointer.
 ///
-/// The stabilized version of this intrinsic is [`core::ptr::write_volatile`].
+/// The public version of this intrinsic is [`core::ptr::write_volatile`].
 ///
 /// # Safety
 ///

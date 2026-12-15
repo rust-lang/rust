@@ -1,5 +1,6 @@
 //@compile-flags: -Zmiri-permissive-provenance
 #![deny(unsafe_op_in_unsafe_fn)]
+#![feature(write_bytes_volatile)]
 //! This does some tricky ptr-int-casting.
 
 use core::alloc::{GlobalAlloc, Layout};
@@ -8,15 +9,7 @@ use std::alloc::System;
 /// # Safety
 /// `ptr` must be valid for writes of `len` bytes
 unsafe fn volatile_write_zeroize_mem(ptr: *mut u8, len: usize) {
-    for i in 0..len {
-        // ptr as usize + i can't overflow because `ptr` is valid for writes of `len`
-        let ptr_new: *mut u8 = ((ptr as usize) + i) as *mut u8;
-        // SAFETY: `ptr` is valid for writes of `len` bytes, so `ptr_new` is valid for a
-        // byte write
-        unsafe {
-            core::ptr::write_volatile(ptr_new, 0u8);
-        }
-    }
+    unsafe { core::ptr::write_bytes_volatile(ptr, 0u8, len) };
 }
 
 pub struct ZeroizeAlloc;

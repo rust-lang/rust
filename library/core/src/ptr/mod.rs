@@ -683,7 +683,7 @@ pub const unsafe fn copy<T>(src: *const T, dst: *mut T, count: usize) {
 ///
 /// Behavior is undefined if any of the following conditions are violated:
 ///
-/// * `dst` must be [valid] for writes of `count * size_of::<T>()` bytes.
+/// * `dst` must be [valid] for writes of `count * size_of::<T>()` bytes or that number must be 0.
 ///
 /// * `dst` must be properly aligned.
 ///
@@ -2272,6 +2272,79 @@ pub const unsafe fn write_volatile<T>(dst: *mut T, src: T) {
             ) => ub_checks::maybe_is_aligned(addr, align)
         );
         intrinsics::volatile_store(dst, src);
+    }
+}
+
+/// Performs a series of volatile writes to set `count * size_of::<T>()` bytes of memory starting at
+/// `dst` to `val`.
+///
+/// Volatile operations are considered externally observable events (just like syscalls), and are
+/// guaranteed to not be elided or reordered by the compiler across other externally observable
+/// events. See [`write_volatile`] for a more detailed explanation of volatile writes.
+///
+/// # Store splitting
+///
+/// Exactly which hardware stores are performed by this function is not specified. Every byte
+/// in the destination buffer will be overwritten at least once, but the order and granularity
+/// is unspecified and some bytes may be written multiple times.
+///
+/// There is no stability guarantee on how that splitting happens. It may change at any point.
+///
+/// As a consequence, this operation is typically not useful for I/O memory, unless the I/O device
+/// does not care about the order, count, and granularity of the store operations.
+/// However, the operation can still be useful to ensure that the compiler will not elide a call
+/// to [`write_bytes`].
+///
+/// # Safety
+///
+/// Behavior is undefined if any of the following conditions are violated:
+///
+/// * `dst` must be either [valid] for writes of `count * size_of::<T>()` bytes, or that number must
+///   be 0, or `dst` must point to memory outside of all Rust allocations and writing to that memory
+///   must not cause any memory inside a Rust allocation to be modified.
+///
+/// * `dst` must be properly aligned.
+///
+/// Note that even if the effectively copied size (`count * size_of::<T>()`) is
+/// `0`, the pointer must be properly aligned.
+///
+/// Additionally, note that changing `*dst` in this way can easily lead to undefined behavior (UB)
+/// later if the written bytes are not a valid representation of some `T`.
+///
+/// [valid]: self#safety
+///
+/// # Examples
+///
+/// Basic usage:
+///
+/// ```
+/// #![feature(write_bytes_volatile)]
+/// use std::ptr;
+///
+/// let mut vec = vec![0u32; 4];
+/// unsafe {
+///     let vec_ptr = vec.as_mut_ptr();
+///     ptr::write_bytes_volatile(vec_ptr, 0xfe, 2);
+/// }
+/// assert_eq!(vec, [0xfefefefe, 0xfefefefe, 0, 0]);
+/// ```
+#[inline(always)]
+#[unstable(feature = "write_bytes_volatile", issue = "167610")]
+#[rustc_const_unstable(feature = "write_bytes_volatile", issue = "167610")]
+// #[rustc_const_unstable(feature = "const_volatile", issue = "159094")]
+#[track_caller]
+pub const unsafe fn write_bytes_volatile<T>(dst: *mut T, val: u8, count: usize) {
+    // SAFETY: the safety contract for `write_bytes_volatile` must be upheld by the caller.
+    unsafe {
+        ub_checks::assert_unsafe_precondition!(
+            check_language_ub,
+            "ptr::write_bytes_volatile requires that the destination pointer is aligned",
+            (
+                addr: *const () = dst as *const (),
+                align: usize = align_of::<T>(),
+            ) => ub_checks::maybe_is_aligned(addr, align)
+        );
+        crate::intrinsics::volatile_set_memory(dst, val, count)
     }
 }
 

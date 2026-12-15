@@ -1480,6 +1480,30 @@ impl<T: PointeeSized> *mut T {
         unsafe { write_volatile(self, val) }
     }
 
+    /// Performs a series of volatile writes to set `count * size_of::<T>()` bytes of memory
+    /// starting at `dst` to `val`.
+    ///
+    /// Volatile operations are guaranteed to not be elided or reordered by the compiler across
+    /// other volatile operations.
+    ///
+    /// # Safety
+    ///
+    /// See [`ptr::write_bytes_volatile`] for safety concerns and examples.
+    ///
+    /// [`ptr::write_bytes_volatile`]: crate::ptr::write_bytes_volatile()
+    #[unstable(feature = "write_bytes_volatile", issue = "167610")]
+    #[rustc_const_unstable(feature = "write_bytes_volatile", issue = "167610")]
+    // #[rustc_const_unstable(feature = "const_volatile", issue = "159094")]
+    #[inline(always)]
+    #[track_caller]
+    pub const unsafe fn write_bytes_volatile(self, val: u8, count: usize)
+    where
+        T: Sized,
+    {
+        // SAFETY: the caller must uphold the safety contract for `write_bytes_volatile`.
+        unsafe { write_bytes_volatile(self, val, count) }
+    }
+
     /// Overwrites a memory location with the given value without reading or
     /// dropping the old value.
     ///
