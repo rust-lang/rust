@@ -48,7 +48,6 @@ where
     <() as Shorten<'m, 'b>>::shorten(x)
 }
 
-// Still unsound under polonius
 fn dangle() -> &'static [i32; 3] {
     let long = Rc::new(RefCell::new(&[4, 5, 6]));
     let x = [1, 2, 3];
@@ -167,7 +166,6 @@ mod projection {
         G::make(x)
     }
 
-    // Still unsound under polonius
     fn dangle() -> &'static [i32; 3] {
         let long = Rc::new(RefCell::new(&[4, 5, 6]));
         let x = [1, 2, 3];
@@ -188,7 +186,6 @@ mod projection {
         res
     }
 
-    // Still unsound under polonius
     fn dangle_declared() -> &'static [i32; 3] {
         let long = Rc::new(RefCell::new(&[4, 5, 6]));
         let x = [1, 2, 3];

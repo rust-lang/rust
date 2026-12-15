@@ -1,5 +1,5 @@
 error[E0597]: `x` does not live long enough
-  --> $DIR/rpit-impl-only-outlives-chain.rs:55:38
+  --> $DIR/rpit-impl-only-outlives-chain.rs:54:38
    |
 LL |     let x = [1, 2, 3];
    |         - binding `x` declared here
@@ -13,7 +13,7 @@ LL | }
    | - `x` dropped here while still borrowed
    |
 note: this call may capture more lifetimes than intended, because Rust 2024 has adjusted the `impl Trait` lifetime capture rules
-  --> $DIR/rpit-impl-only-outlives-chain.rs:57:37
+  --> $DIR/rpit-impl-only-outlives-chain.rs:56:37
    |
 LL |     hide(long.clone()).swap((|a| a)(hide(short)));
    |                                     ^^^^^^^^^^^
@@ -23,7 +23,7 @@ LL | fn hide<'a: 'm, 'm, 'b>(x: Rc<RefCell<&'a [i32; 3]>>) -> impl Swap + 'b + u
    |                                                                         +++++++++
 
 error[E0597]: `x` does not live long enough
-  --> $DIR/rpit-impl-only-outlives-chain.rs:74:38
+  --> $DIR/rpit-impl-only-outlives-chain.rs:73:38
    |
 LL |     let x = [1, 2, 3];
    |         - binding `x` declared here
@@ -37,7 +37,7 @@ LL | }
    | - `x` dropped here while still borrowed
    |
 note: this call may capture more lifetimes than intended, because Rust 2024 has adjusted the `impl Trait` lifetime capture rules
-  --> $DIR/rpit-impl-only-outlives-chain.rs:76:42
+  --> $DIR/rpit-impl-only-outlives-chain.rs:75:42
    |
 LL |     hide_type(long.clone()).swap((|a| a)(hide_type(short)));
    |                                          ^^^^^^^^^^^^^^^^
@@ -47,7 +47,7 @@ LL | fn hide_type<'m, 'b, T: Swap + 'm>(x: T) -> impl Swap + 'b + use<'b, T>
    |                                                            ++++++++++++
 
 error[E0506]: cannot assign to `c` because it is borrowed
-  --> $DIR/rpit-impl-only-outlives-chain.rs:118:5
+  --> $DIR/rpit-impl-only-outlives-chain.rs:117:5
    |
 LL |     let hidden = hide_unrelated_with_outlives(&mut c, &mut d);
    |                                               ------ `c` is borrowed here
@@ -58,7 +58,7 @@ LL |     drop(hidden);
    |          ------ borrow later used here
 
 error[E0506]: cannot assign to `d` because it is borrowed
-  --> $DIR/rpit-impl-only-outlives-chain.rs:120:5
+  --> $DIR/rpit-impl-only-outlives-chain.rs:119:5
    |
 LL |     let hidden = hide_unrelated_with_outlives(&mut c, &mut d);
    |                                                       ------ `d` is borrowed here
@@ -70,7 +70,7 @@ LL |     drop(hidden);
    |          ------ borrow later used here
 
 error[E0597]: `x` does not live long enough
-  --> $DIR/rpit-impl-only-outlives-chain.rs:174:42
+  --> $DIR/rpit-impl-only-outlives-chain.rs:172:42
    |
 LL |         let x = [1, 2, 3];
    |             - binding `x` declared here
@@ -84,7 +84,7 @@ LL |     }
    |     - `x` dropped here while still borrowed
    |
 note: this call may capture more lifetimes than intended, because Rust 2024 has adjusted the `impl Trait` lifetime capture rules
-  --> $DIR/rpit-impl-only-outlives-chain.rs:176:47
+  --> $DIR/rpit-impl-only-outlives-chain.rs:174:47
    |
 LL |         hide::<()>(long.clone()).swap((|a| a)(hide::<()>(short)));
    |                                               ^^^^^^^^^^^^^^^^^
@@ -94,7 +94,7 @@ LL |     fn hide<'a, 'm, 'b, G: Family>(x: Rc<RefCell<&'a [i32; 3]>>) -> impl Sw
    |                                                                                    ++++++++++++
 
 error[E0597]: `x` does not live long enough
-  --> $DIR/rpit-impl-only-outlives-chain.rs:184:42
+  --> $DIR/rpit-impl-only-outlives-chain.rs:182:42
    |
 LL |         let x = [1, 2, 3];
    |             - binding `x` declared here
@@ -108,7 +108,7 @@ LL |     }
    |     - `x` dropped here while still borrowed
    |
 note: this call may capture more lifetimes than intended, because Rust 2024 has adjusted the `impl Trait` lifetime capture rules
-  --> $DIR/rpit-impl-only-outlives-chain.rs:186:61
+  --> $DIR/rpit-impl-only-outlives-chain.rs:184:61
    |
 LL |         hide_implied::<()>(long.clone(), None).swap((|a| a)(hide_implied::<()>(short, None)));
    |                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -118,7 +118,7 @@ LL |     ) -> impl Swap + 'b + use<'b, G>
    |                         ++++++++++++
 
 error[E0597]: `x` does not live long enough
-  --> $DIR/rpit-impl-only-outlives-chain.rs:195:42
+  --> $DIR/rpit-impl-only-outlives-chain.rs:192:42
    |
 LL |         let x = [1, 2, 3];
    |             - binding `x` declared here
@@ -132,7 +132,7 @@ LL |     }
    |     - `x` dropped here while still borrowed
    |
 note: this call may capture more lifetimes than intended, because Rust 2024 has adjusted the `impl Trait` lifetime capture rules
-  --> $DIR/rpit-impl-only-outlives-chain.rs:197:56
+  --> $DIR/rpit-impl-only-outlives-chain.rs:194:56
    |
 LL |         hide_declared::<()>(long.clone()).swap((|a| a)(hide_declared::<()>(short)));
    |                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^

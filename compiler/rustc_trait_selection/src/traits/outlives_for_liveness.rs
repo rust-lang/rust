@@ -735,7 +735,13 @@ where
                     let Some(outlives) = clause.as_type_outlives_clause() else {
                         continue;
                     };
-                    capturable.intersect(&live_args_for_outlives_clause(tcx, def_id, ty, outlives));
+                    // Just treat these as rigid, because we care about syntactic equality
+                    capturable.intersect(&live_args_for_outlives_clause(
+                        tcx,
+                        def_id,
+                        ty::set_aliases_to_rigid(tcx, ty),
+                        ty::set_aliases_to_rigid(tcx, outlives),
+                    ));
                 }
                 tracing::debug!(?capturable);
 
