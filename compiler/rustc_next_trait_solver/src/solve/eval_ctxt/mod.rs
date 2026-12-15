@@ -1587,6 +1587,10 @@ where
         expected_term: I::Term,
         alias_const: ty::AliasConst<I>,
     ) -> QueryResultOrRerunNonErased<I> {
+        // It's invalid to call CTFE on an item whose clauses don't hold (causes ICEs). Debug assert
+        // that the caller has checked the added clauses.
+        std::debug_assert_matches!(self.try_evaluate_added_goals(), Ok(_));
+
         let alias_const = self.deeply_resolve_ignoring_regions(alias_const);
         let cx = self.cx();
 
