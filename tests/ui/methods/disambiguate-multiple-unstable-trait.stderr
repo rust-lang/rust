@@ -4,28 +4,33 @@ error[E0034]: multiple applicable items in scope
 LL |     range.foo();
    |           ^^^ multiple `foo` found
    |
-note: candidate #1 is defined in an impl of the trait `T1` for the type `std::range::Range<I>`
+note: unstable candidate #1 is defined in an impl of the trait `T1` for the type `std::range::Range<I>`
   --> $DIR/disambiguate-multiple-unstable-trait.rs:8:5
    |
+LL | #[unstable(feature = "asdf", issue = "1")]
+   | ------------------------------------------ item is marked as `unstable` here
 LL | trait T1 {
 LL |     fn foo(&self) {}
    |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
 ...
 LL | impl<I> T1 for Range<I> {}
    | ----------------------- the trait is implemented for the type here
-note: candidate #2 is defined in an impl of the trait `T2` for the type `std::range::Range<I>`
+note: unstable candidate #2 is defined in an impl of the trait `T2` for the type `std::range::Range<I>`
   --> $DIR/disambiguate-multiple-unstable-trait.rs:14:5
    |
 LL | trait T2 {
 LL |     #[unstable(feature = "asdf", issue = "1")]
+   |     ------------------------------------------ item is marked as `unstable` here
 LL |     fn foo(&self) {}
    |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
 ...
 LL | impl<I> T2 for Range<I> {}
    | ----------------------- the trait is implemented for the type here
-note: candidate #3 is defined in an impl of the trait `T3` for the type `std::range::Range<I>`
+note: unstable candidate #3 is defined in an impl of the trait `T3` for the type `std::range::Range<I>`
   --> $DIR/disambiguate-multiple-unstable-trait.rs:20:5
    |
+LL | #[unstable(feature = "asdf", issue = "1")]
+   | ------------------------------------------ item is marked as `unstable` here
 LL | trait T3 {
 LL |     fn foo(&self) {}
    |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
@@ -41,17 +46,17 @@ LL |     fn foo(&self) {}
 ...
 LL | impl<I> T4 for Range<I> {}
    | ----------------------- the trait is implemented for the type here
-help: disambiguate the method for candidate #1
+help: disambiguate the method for unstable candidate #1
    |
 LL -     range.foo();
 LL +     T1::foo(&range);
    |
-help: disambiguate the method for candidate #2
+help: disambiguate the method for unstable candidate #2
    |
 LL -     range.foo();
 LL +     T2::foo(&range);
    |
-help: disambiguate the method for candidate #3
+help: disambiguate the method for unstable candidate #3
    |
 LL -     range.foo();
 LL +     T3::foo(&range);

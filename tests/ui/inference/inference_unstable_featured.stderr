@@ -4,9 +4,9 @@ error[E0034]: multiple applicable items in scope
 LL |     assert_eq!('x'.ipu_flatten(), 0);
    |                    ^^^^^^^^^^^ multiple `ipu_flatten` found
    |
-   = note: candidate #1 is defined in an impl of the trait `IpuIterator` for the type `char`
+   = note: unstable candidate #1 is defined in an impl of the trait `IpuIterator` for the type `char`
    = note: candidate #2 is defined in an impl of the trait `IpuItertools` for the type `char`
-help: disambiguate the method for candidate #1
+help: disambiguate the method for unstable candidate #1
    |
 LL -     assert_eq!('x'.ipu_flatten(), 0);
 LL +     assert_eq!(IpuIterator::ipu_flatten(&'x'), 0);
