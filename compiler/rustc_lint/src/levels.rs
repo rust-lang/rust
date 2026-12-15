@@ -17,8 +17,8 @@ use rustc_hir::HirId;
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_index::IndexVec;
 use rustc_lint_defs::builtin::{
-    self, FORBIDDEN_LINT_GROUPS, RENAMED_AND_REMOVED_LINTS, SINGLE_USE_LIFETIMES,
-    UNFULFILLED_LINT_EXPECTATIONS, UNKNOWN_LINTS, UNUSED_ATTRIBUTES,
+    self, FORBIDDEN_LINT_GROUPS, FORBIDDEN_LINT_LOWERED_ON_CLI, RENAMED_AND_REMOVED_LINTS,
+    SINGLE_USE_LIFETIMES, UNFULFILLED_LINT_EXPECTATIONS, UNKNOWN_LINTS, UNUSED_ATTRIBUTES,
 };
 use rustc_lint_defs::{
     CheckLintNameResult, Level, Lint, LintExpectationId, LintId, LintName, ReportInDeps,
@@ -40,8 +40,9 @@ use crate::builtin::MISSING_DOCS;
 use crate::context::LintStore;
 use crate::diagnostics::{
     CheckNameUnknownTool, DeprecatedLintNameFromCommandLine, IgnoredUnlessCrateSpecified,
-    OverruledAttribute, OverruledAttributeLint, OverruledAttributeSub, RemovedLintFromCommandLine,
-    RenamedLintFromCommandLine, RequestedLevel, UnknownLintFromCommandLine, UnsupportedGroup,
+    OverruledAttribute, OverruledAttributeLint, OverruledAttributeSub, OverruledFromCommandLine,
+    RemovedLintFromCommandLine, RenamedLintFromCommandLine, RequestedLevel,
+    UnknownLintFromCommandLine, UnsupportedGroup,
 };
 use crate::late::unerased_lint_store;
 
@@ -540,6 +541,27 @@ where
                 continue;
             };
             for &id in ids {
+                // A later flag never lowered a command line forbid, so warn about it before it
+                // becomes an error like `#[allow]` inside `#[forbid]` already is.
+                if self.lint_added_lints && !matches!(level, Level::Forbid | Level::Deny) {
+                    let forbid = self.provider.get_lint_level_spec(id.lint, self.sess);
+                    if forbid.level() == Level::Forbid
+                        && let LintLevelSource::CommandLine(forbidden_lint_name, _) = forbid.src
+                    {
+                        self.emit_lint(
+                            FORBIDDEN_LINT_LOWERED_ON_CLI,
+                            OverruledFromCommandLine {
+                                lint_level: level.as_str(),
+                                lint_name,
+                                requested_level: RequestedLevel { level, lint_name },
+                                sub: OverruledAttributeSub::CommandLineSource {
+                                    forbidden_lint_name,
+                                },
+                            },
+                        );
+                    }
+                }
+
                 // ForceWarn and Forbid cannot be overridden
                 if let Some(level_spec) = self.provider.current_specs().get(&id)
                     && matches!(level_spec.level(), Level::ForceWarn | Level::Forbid)

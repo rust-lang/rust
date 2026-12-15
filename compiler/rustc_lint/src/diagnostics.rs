@@ -1409,6 +1409,17 @@ pub(crate) struct OverruledAttributeLint<'a> {
 }
 
 #[derive(Diagnostic)]
+#[diag("{$lint_level}({$lint_name}) incompatible with previous forbid")]
+pub(crate) struct OverruledFromCommandLine<'a> {
+    pub lint_level: &'a str,
+    pub lint_name: LintName,
+    #[subdiagnostic]
+    pub requested_level: RequestedLevel,
+    #[subdiagnostic]
+    pub sub: OverruledAttributeSub,
+}
+
+#[derive(Diagnostic)]
 #[diag("lint name `{$lint_name}` is deprecated and may not have an effect in the future")]
 #[help("change it to {$replacement}")]
 pub(crate) struct DeprecatedLintNameFromCommandLine {
