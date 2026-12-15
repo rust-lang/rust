@@ -639,7 +639,6 @@ auto:
         --host=aarch64-apple-darwin
         --target=aarch64-apple-darwin
         src/tools/cargo
-      RUSTUP_AUTO_INSTALL: 0
       RUST_CONFIGURE_ARGS: >-
         --enable-sanitizers
         --enable-profiler
@@ -703,7 +702,6 @@ auto:
         --host=aarch64-apple-darwin
         --target=aarch64-apple-darwin
         src/tools/cargo
-      RUSTUP_AUTO_INSTALL: 0
       RUST_CONFIGURE_ARGS: >-
         --enable-sanitizers
         --enable-profiler
