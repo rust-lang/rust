@@ -2481,9 +2481,16 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         sources: &mut Vec<CandidateSource>,
         sugg_span: Option<Span>,
     ) {
+        let key = |id: DefId| {
+            let span = self.tcx.def_span(id);
+            (
+                self.tcx.sess.source_map().lookup_source_file_idx(span.lo()),
+                self.tcx.sess.source_map().lookup_byte_offset(span.lo()).pos,
+            )
+        };
         sources.sort_by_key(|source| match *source {
-            CandidateSource::Trait(id) => (0, self.tcx.def_path_str(id)),
-            CandidateSource::Impl(id) => (1, self.tcx.def_path_str(id)),
+            CandidateSource::Trait(id) => (0, key(id)),
+            CandidateSource::Impl(id) => (1, key(id)),
         });
         sources.dedup();
         // Dynamic limit to avoid hiding just one candidate, which is silly.

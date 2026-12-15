@@ -110,16 +110,16 @@ error[E0034]: multiple applicable items in scope
 LL |     reuse X::foo;
    |              ^^^ multiple `foo` found
    |
-note: candidate #1 is defined in an impl for the type `test_2::X<T, ()>`
-  --> $DIR/inherent-impls-ambig.rs:43:9
-   |
-LL |     impl<T: Marker2> X<T, ()> {
-LL |         fn foo() {}
-   |         ^^^^^^^^
-note: candidate #2 is defined in an impl for the type `test_2::X<T, usize>`
+note: candidate #1 is defined in an impl for the type `test_2::X<T, usize>`
   --> $DIR/inherent-impls-ambig.rs:38:9
    |
 LL |     impl<T: Marker1> X<T, usize> {
+LL |         fn foo() {}
+   |         ^^^^^^^^
+note: candidate #2 is defined in an impl for the type `test_2::X<T, ()>`
+  --> $DIR/inherent-impls-ambig.rs:43:9
+   |
+LL |     impl<T: Marker2> X<T, ()> {
 LL |         fn foo() {}
    |         ^^^^^^^^
 
@@ -129,17 +129,17 @@ error[E0034]: multiple applicable items in scope
 LL |     reuse X::foo_self;
    |              ^^^^^^^^ multiple `foo_self` found
    |
-note: candidate #1 is defined in an impl for the type `test_2::X<T, ()>`
-  --> $DIR/inherent-impls-ambig.rs:44:9
-   |
-LL |     impl<T: Marker2> X<T, ()> {
-LL |         fn foo() {}
-LL |         fn foo_self(self) {}
-   |         ^^^^^^^^^^^^^^^^^
-note: candidate #2 is defined in an impl for the type `test_2::X<T, usize>`
+note: candidate #1 is defined in an impl for the type `test_2::X<T, usize>`
   --> $DIR/inherent-impls-ambig.rs:39:9
    |
 LL |     impl<T: Marker1> X<T, usize> {
+LL |         fn foo() {}
+LL |         fn foo_self(self) {}
+   |         ^^^^^^^^^^^^^^^^^
+note: candidate #2 is defined in an impl for the type `test_2::X<T, ()>`
+  --> $DIR/inherent-impls-ambig.rs:44:9
+   |
+LL |     impl<T: Marker2> X<T, ()> {
 LL |         fn foo() {}
 LL |         fn foo_self(self) {}
    |         ^^^^^^^^^^^^^^^^^
