@@ -626,24 +626,19 @@ auto:
       # fan out here to avoid starving the runner of memory.
       SCRIPT: >-
         ./x.py --stage 2 test
-        --jobs=2
         --host=aarch64-apple-darwin
         --target=aarch64-apple-darwin
         --skip tests
         --skip library
         --skip tidyselftest
         && ./x.py --stage 2 build
-        --jobs=2
         --host=aarch64-apple-darwin
         --target=aarch64-apple-darwin
         src/tools/cargo
-        && CARGO_BUILD_JOBS=1 ./x.py --stage 2 test
-        --jobs=1
+        && ./x.py --stage 2 test
         --host=aarch64-apple-darwin
         --target=aarch64-apple-darwin
         src/tools/cargo
-        -- --test-threads=1
-      CARGO_BUILD_JOBS: 2
       RUSTUP_AUTO_INSTALL: 0
       RUST_CONFIGURE_ARGS: >-
         --enable-sanitizers
@@ -695,24 +690,19 @@ auto:
       # fan out here to avoid starving the runner of memory.
       SCRIPT: >-
         ./x.py --stage 2 test
-        --jobs=2
         --host=aarch64-apple-darwin
         --target=aarch64-apple-darwin
         --skip tests
         --skip library
         --skip tidyselftest
         && ./x.py --stage 2 build
-        --jobs=2
         --host=aarch64-apple-darwin
         --target=aarch64-apple-darwin
         src/tools/cargo
-        && CARGO_BUILD_JOBS=1 ./x.py --stage 2 test
-        --jobs=1
+        && ./x.py --stage 2 test
         --host=aarch64-apple-darwin
         --target=aarch64-apple-darwin
         src/tools/cargo
-        -- --test-threads=1
-      CARGO_BUILD_JOBS: 2
       RUSTUP_AUTO_INSTALL: 0
       RUST_CONFIGURE_ARGS: >-
         --enable-sanitizers
