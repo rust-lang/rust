@@ -1941,7 +1941,7 @@ impl<'a, 'db> MirLowerCtx<'a, 'db> {
 }
 
 fn convert_closure_capture_projections(
-    _db: &dyn HirDatabase,
+    db: &dyn HirDatabase,
     place: &HirPlace,
 ) -> impl Iterator<Item = PlaceElem> {
     place.projections.iter().enumerate().flat_map(|(i, proj)| {
@@ -1957,7 +1957,7 @@ fn convert_closure_capture_projections(
                     TyKind::Adt(adt_def, _) => {
                         if let AdtId::EnumId(enum_id) = adt_def.def_id() {
                             let variant =
-                                enum_id.enum_variants(_db).variants[variant_idx as usize].0.into();
+                                enum_id.enum_variants(db).variants[variant_idx as usize].0.into();
                             projections.push(ProjectionElem::Downcast(variant));
                         }
                         let local_field_id = LocalFieldId::from_raw(RawIdx::from_u32(field_idx));
