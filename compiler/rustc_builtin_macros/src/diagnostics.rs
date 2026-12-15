@@ -782,6 +782,8 @@ pub(crate) struct FormatUnusedArg {
     )]
     pub(crate) span: Span,
     pub(crate) named: bool,
+    #[context]
+    pub(crate) macro_call: Span,
 }
 
 // Allow the singular form to be a subdiagnostic of the multiple-unused
@@ -811,6 +813,8 @@ pub(crate) struct FormatUnusedArgs {
     pub(crate) fmt: Span,
     #[subdiagnostic]
     pub(crate) unused_labels: Vec<FormatUnusedArg>,
+    #[context]
+    pub(crate) macro_call: Span,
 }
 
 #[derive(Diagnostic)]
