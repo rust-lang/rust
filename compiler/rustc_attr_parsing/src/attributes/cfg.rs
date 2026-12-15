@@ -229,19 +229,20 @@ pub(crate) fn parse_name_value(
 pub fn eval_config_entry(sess: &Session, cfg_entry: &CfgEntry) -> EvalConfigResult {
     match cfg_entry {
         CfgEntry::All(subs, span) => {
-            // `collect` would eagerly allocate in the happy case
-            let mut failed_subs = ThinVec::new();
+            let mut failed = ThinVec::new();
             for sub in subs {
-                let res = eval_config_entry(sess, sub);
-                if !res.as_bool() {
-                    failed_subs.push(sub.clone());
+                if eval_config_entry(sess, sub).as_bool() {
+                    continue;
                 }
+                if !matches!(sub, CfgEntry::NameValue { name: sym::feature, value: Some(_), .. }) {
+                    return EvalConfigResult::False { reason: sub.clone() };
+                }
+                failed.push(sub.clone());
             }
-
-            match failed_subs.len() {
+            match failed.len() {
                 0 => EvalConfigResult::True,
-                1 => EvalConfigResult::False { reason: failed_subs.remove(0) },
-                _ => EvalConfigResult::False { reason: CfgEntry::All(failed_subs, *span) },
+                1 => EvalConfigResult::False { reason: failed.pop().unwrap() },
+                _ => EvalConfigResult::False { reason: CfgEntry::All(failed, *span) },
             }
         }
         CfgEntry::Any(subs, _) => {
