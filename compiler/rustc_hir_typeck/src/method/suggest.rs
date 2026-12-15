@@ -2560,8 +2560,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         }
                     };
 
+                    let mut suggest = true;
                     let unstable = match self.tcx.lookup_stability(item.def_id) {
-                        Some(attr) if attr.level.is_unstable() => "unstable ",
+                        Some(attr) if attr.level.is_unstable() => {
+                            suggest = self.tcx.sess.is_nightly_build();
+                            "unstable "
+                        }
                         _ => "",
                     };
                     let (note_str, idx) = if sources.len() > 1 {
@@ -2602,6 +2606,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             sugg_span,
                             item,
                         )
+                        && suggest
                     {
                         suggs.push(sugg);
                     }
@@ -2612,8 +2617,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     let mut item_span: MultiSpan = self.tcx.def_span(item.def_id).into();
                     item_span.push_span_context(self.tcx.def_span(trait_did));
 
+                    let mut suggest = true;
                     let unstable_trait = match self.tcx.lookup_stability(trait_did) {
-                        Some(attr) if attr.level.is_unstable() => "unstable ",
+                        Some(attr) if attr.level.is_unstable() => {
+                            suggest = self.tcx.sess.is_nightly_build();
+                            "unstable "
+                        }
                         _ => "",
                     };
                     let unstable = match self.tcx.lookup_stability(item.def_id) {
@@ -2652,6 +2661,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             sugg_span,
                             item,
                         )
+                        && suggest
                     {
                         suggs.push(sugg);
                     }
