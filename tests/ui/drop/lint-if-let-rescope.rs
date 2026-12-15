@@ -124,7 +124,11 @@ fn main() {
     }
 
     if let Some(_value) = Some(&&droppy()) {
+        //~^ ERROR: `if let` assigns a shorter lifetime since Edition 2024
+        //~| WARN: this changes meaning in Rust 2024
+        //~| HELP: a `match` with a single arm can preserve the drop order up to Edition 2021
     } else {
+        //~^ HELP: the value is now dropped here in Edition 2024
     }
 
     if let Some(_value) = Some(&&&droppy()) {
