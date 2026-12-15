@@ -481,8 +481,8 @@ fn layout_of_uncached<'tcx>(
                 };
 
                 let metadata_layout = cx.layout_of(metadata_ty)?;
-                // If the metadata is a 1-zst, then the pointer is thin.
-                if metadata_layout.is_1zst() {
+                // If the metadata has trivial ABI, then the pointer is thin.
+                if metadata_layout.trivial_abi {
                     return Ok(tcx.mk_layout(LayoutData::scalar(cx, data_ptr)));
                 }
 
