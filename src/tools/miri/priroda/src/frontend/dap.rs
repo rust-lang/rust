@@ -23,6 +23,13 @@ use crate::debugger::{ExecutionResult, LocalDesc, PrirodaContext, SourceLocation
 const THREAD_ID: i64 = 1;
 const LOCALS_VARIABLES_REFERENCE: i64 = 1;
 
+struct FrameSource {
+    source: Source,
+    line: i64,
+    // Computing the UTF-16 column needs the source text.
+    column: Option<i64>,
+}
+
 enum HandlerResponse {
     Success(ResponseBody),
     Error(String),
@@ -341,10 +348,11 @@ impl<R: Read, W: Write> DapSession<R, W> {
         // frames and filtered-top stops cannot expose locals yet (`ghost_local_in_frame_to_op`
         // on `ecx` can read caller frames, but the renderer is not wired to it).
         let has_locals = selected == 0 && frames[0].depth == 0;
-        let (source, line, column) = if has_locals {
-            self.frame_source(session, frames[0].source.as_ref())
-        } else {
-            (None, None, None)
+        let frame_source =
+            if has_locals { self.frame_source(session, frames[0].source.as_ref()) } else { None };
+        let (source, line, column) = match frame_source {
+            Some(FrameSource { source, line, column }) => (Some(source), Some(line), column),
+            None => (None, None, None),
         };
         let scope = Scope {
             name: if has_locals {
@@ -479,13 +487,18 @@ impl<R: Read, W: Write> DapSession<R, W> {
             .frames()
             .into_iter()
             .map(|frame| {
-                let (source, line, column) = self.frame_source(session, frame.source.as_ref());
+                let frame_source = self.frame_source(session, frame.source.as_ref());
+                let (source, line, column) = match frame_source {
+                    Some(FrameSource { source, line, column }) =>
+                        (Some(source), line, column.unwrap_or(0)),
+                    None => (None, 0, 0),
+                };
                 StackFrame {
                     id: Self::frame_id(frame.depth),
                     name: frame.name,
                     source,
-                    line: line.unwrap_or(0),
-                    column: column.unwrap_or(0),
+                    line,
+                    column,
                     end_line: None,
                     end_column: None,
                     can_restart: None,
@@ -844,13 +857,9 @@ impl<R: Read, W: Write> DapSession<R, W> {
         &self,
         session: &PrirodaContext<'tcx>,
         location: Option<&SourceLocation>,
-    ) -> (Option<Source>, Option<i64>, Option<i64>) {
-        let Some(location) = location else {
-            return (None, None, None);
-        };
-        let Some(path) = session.local_path(location) else {
-            return (None, None, None);
-        };
+    ) -> Option<FrameSource> {
+        let location = location?;
+        let path = session.local_path(location)?;
         let source = Source {
             name: path.file_name().map(|name| name.to_string_lossy().into_owned()),
             path: Some(path.display().to_string()),
@@ -860,10 +869,10 @@ impl<R: Read, W: Write> DapSession<R, W> {
             sources: None,
             checksums: None,
         };
-        let line = Some(self.coordinates.line_to_client(location.line));
+        let line = self.coordinates.line_to_client(location.line);
         let column =
             Self::utf16_column(session, location).map(|col| self.coordinates.column_to_client(col));
-        (Some(source), line, column)
+        Some(FrameSource { source, line, column })
     }
 
     fn require_variables_reference(variables_reference: i64) -> Result<(), &'static str> {
