@@ -683,7 +683,7 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
                 match ex.kind {
                     hir::ExprKind::If(cond, _, _) => {
                         self.found_if = true;
-                        walk_expr(self, cond)?;
+                        self.visit_expr(cond)?;
                         self.found_if = false;
                         ControlFlow::Continue(())
                     }
