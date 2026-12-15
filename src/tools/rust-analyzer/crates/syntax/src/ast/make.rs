@@ -1127,6 +1127,7 @@ pub fn type_bound(bound: ast::Type) -> ast::TypeBound {
     ast_from_text(&format!("fn f<T: {bound}>() {{ }}"))
 }
 
+/// Returns `None` if `bounds` is empty
 pub fn type_bound_list(
     bounds: impl IntoIterator<Item = ast::TypeBound>,
 ) -> Option<ast::TypeBoundList> {
