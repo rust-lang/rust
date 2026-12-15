@@ -105,7 +105,7 @@ impl LitKind {
                 let s = symbol.as_str();
                 // Vanilla strings are so common we optimize for the common case where no chars
                 // requiring special behaviour are present.
-                let symbol = if s.contains('\\') {
+                let symbol = if memchr::memchr(b'\\', s.as_bytes()).is_some() {
                     let mut buf = String::with_capacity(s.len());
                     // Force-inlining here is aggressive but the closure is
                     // called on every char in the string, so it can be hot in
