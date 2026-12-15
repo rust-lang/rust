@@ -4,10 +4,7 @@ use rustc_hash::FxHashSet;
 use rustc_type_ir::{TyVid, inherent::Ty as _};
 use tracing::debug;
 
-use crate::{
-    infer::InferenceContext,
-    next_solver::{DbInterner, Ty},
-};
+use crate::{infer::InferenceContext, next_solver::Ty};
 
 impl<'db> InferenceContext<'db> {
     pub(super) fn type_inference_fallback(&mut self) {
@@ -56,41 +53,32 @@ impl<'db> InferenceContext<'db> {
 
         let diverging_fallback = self.calculate_diverging_fallback();
 
-        // We do fallback in two passes, to try to generate
-        // better error messages.
-        // The first time, we do *not* replace opaque types.
-        let mut fallback_occurred = false;
+        let mut fallback_occurred = !unresolved_ints.is_empty() || !unresolved_floats.is_empty();
 
-        for vid in unresolved_tys {
-            if diverging_fallback.contains(&vid) {
-                fallback_occurred = true;
-                self.fallback(vid, self.types.types.never, Ty::new_var);
-            }
-        }
-
-        for ty in unresolved_ints {
+        for vid in unresolved_tys.into_iter().filter(|vid| diverging_fallback.contains(vid)) {
             fallback_occurred = true;
-            self.fallback(ty, self.types.types.i32, Ty::new_int_var);
+            _ = self.demand_eqtype_fixme_no_diag(
+                Ty::new_var(self.interner(), vid),
+                self.types.types.never,
+            );
         }
 
-        for ty in unresolved_floats {
+        for vid in unresolved_ints {
+            _ = self.demand_eqtype_fixme_no_diag(
+                Ty::new_int_var(self.interner(), vid),
+                self.types.types.i32,
+            );
+        }
+
+        for vid in unresolved_floats {
             // FIXME: rustc sometimes fallbacks to f32
-            fallback_occurred = true;
-            self.fallback(ty, self.types.types.f64, Ty::new_float_var);
+            _ = self.demand_eqtype_fixme_no_diag(
+                Ty::new_float_var(self.interner(), vid),
+                self.types.types.f64,
+            );
         }
 
         fallback_occurred
-    }
-
-    /// Applies fallback to `fallback` for `vid`.
-    fn fallback<V>(
-        &mut self,
-        vid: V,
-        fallback: Ty<'db>,
-        vid_to_ty: impl FnOnce(DbInterner<'db>, V) -> Ty<'db>,
-    ) {
-        let ty = vid_to_ty(self.interner(), vid);
-        _ = self.demand_eqtype_fixme_no_diag(ty, fallback);
     }
 
     fn calculate_diverging_fallback(&self) -> FxHashSet<TyVid> {
