@@ -979,7 +979,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         body
     }
 
-    fn insert_upvar_arg(&mut self) {
+    fn insert_upvar_arg(&mut self, block: BasicBlock, argument_scope: region::Scope) {
         // The first argument of a non-closure body may also have a closure type, e.g. a TAIT
         // whose hidden type is a closure, so we can't rely on its type alone.
         if !self.tcx.is_closure_like(self.def_id.to_def_id()) {
@@ -1019,6 +1019,8 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             .zip_eq(capture_tys)
             .enumerate()
             .map(|(i, (captured_place, ty))| {
+                let span = captured_place.var_ident.span;
+
                 let name = captured_place.to_symbol();
 
                 let capture = captured_place.info.capture_kind;
@@ -1034,20 +1036,60 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
 
                 let mut projs = closure_env_projs.clone();
                 projs.push(ProjectionElem::Field(FieldIdx::new(i), ty));
-                match capture {
-                    ty::UpvarCapture::ByValue | ty::UpvarCapture::ByUse => {}
+                let is_capture_owned = match capture {
+                    ty::UpvarCapture::ByValue | ty::UpvarCapture::ByUse => true,
                     ty::UpvarCapture::ByRef(..) => {
                         projs.push(ProjectionElem::Deref);
+                        false
                     }
                 };
 
-                let use_place = Place {
+                let mut use_place = Place {
                     local: ty::CAPTURE_STRUCT_LOCAL,
                     projection: tcx.mk_place_elems(&projs),
                 };
+                if self.coroutine.is_some()
+                    && is_capture_owned
+                    && mutability == Mutability::Mut
+                    && ty.has_erased_regions()
+                {
+                    // Give owned coroutine captures body-local bindings, like the arguments of an
+                    // async function, so overwriting a reference does not retain its capture lifetime.
+                    let local = self.local_decls.push(LocalDecl::new(ty, span));
+                    self.local_decls[local].mutability = mutability;
+                    // Treat this synthetic local as a regular user binding, not an internal
+                    // temporary.
+                    **self.local_decls[local].local_info.as_mut().unwrap_crate_local() =
+                        LocalInfo::User(BindingForm::Var(VarBindingForm {
+                            binding_mode: BindingMode(ByRef::No, mutability),
+                            opt_ty_info: None,
+                            opt_match_place: None,
+                            pat_span: span,
+                            introductions: Vec::new(),
+                        }));
+
+                    let source_info = self.source_info(span);
+                    self.cfg.push(
+                        block,
+                        Statement::new(source_info, StatementKind::StorageLive(local)),
+                    );
+                    // Transfer ownership from the capture field to the body-local binding.
+                    self.cfg.push_assign(
+                        block,
+                        source_info,
+                        Place::from(local),
+                        Rvalue::Use(Operand::Move(use_place), WithRetag::No),
+                    );
+                    // Drop scheduling is LIFO, so the value drop is emitted before `StorageDead`.
+                    self.schedule_drop_storage(span, argument_scope, local);
+                    self.schedule_drop_value(span, argument_scope, local);
+
+                    use_place = Place::from(local);
+                }
+
                 self.var_debug_info.push(VarDebugInfo {
                     name,
-                    source_info: SourceInfo::outermost(captured_place.var_ident.span),
+                    source_info: SourceInfo::outermost(span),
                     value: VarDebugInfoContents::Place(use_place),
                     composite: None,
                     argument_index: None,
@@ -1088,7 +1130,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             }
         }
 
-        self.insert_upvar_arg();
+        self.insert_upvar_arg(block, argument_scope);
 
         let mut scope = None;
         // Bind the argument patterns
