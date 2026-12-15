@@ -14,12 +14,12 @@ use self::shims::unix::linux::foreign_items as linux;
 use self::shims::unix::macos::foreign_items as macos;
 use self::shims::unix::netbsd::foreign_items as netbsd;
 use self::shims::unix::solarish::foreign_items as solarish;
-use crate::shims::ShimTable;
 use crate::shims::alloc::EvalContextExt as _;
 use crate::shims::cpu_affinity::EvalContextExt as _;
 use crate::shims::files::FD_LIMIT;
 use crate::shims::tls::TlsKey;
 use crate::shims::unix::*;
+use crate::shims::{ShimTable, ShimmedSymbol};
 use crate::{shim_sig, *};
 
 pub fn is_dyn_sym(name: &str, target: &Target) -> bool {
@@ -898,7 +898,12 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 if ecx.is_dyn_sym(name) {
                     let ptr = ecx.fn_ptr(FnVal::Other(DynSym::from_str(name)));
                     ecx.write_pointer(ptr, dest)?;
-                } else if let Some(&ptr) = ecx.machine.extern_statics.get(&Symbol::intern(name)) {
+                } else if let Some(shim) = ecx.machine.shims.get(Symbol::intern(name)) {
+                    let ptr = match shim {
+                        ShimmedSymbol::Function(_) =>
+                            ecx.fn_ptr(FnVal::Other(DynSym::from_str(name))),
+                        ShimmedSymbol::StaticData(ptr) => ptr,
+                    };
                     ecx.write_pointer(ptr, dest)?;
                 } else if ecx.machine.error_on_unknown_optional_symbols {
                     throw_unsup_format!("dlsym: encountered unknown symbol {name:?}");

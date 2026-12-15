@@ -9,7 +9,7 @@ impl<'tcx> MiriMachine<'tcx> {
     fn add_extern_static(ecx: &mut MiriInterpCx<'tcx>, name: &str, ptr: Pointer) {
         // This got just allocated, so there definitely is a pointer here.
         let ptr = ptr.into_pointer_or_addr().unwrap();
-        ecx.machine.extern_statics.try_insert(Symbol::intern(name), ptr).unwrap();
+        ecx.machine.shims.register_static(Symbol::intern(name), ptr);
     }
 
     fn alloc_extern_static(

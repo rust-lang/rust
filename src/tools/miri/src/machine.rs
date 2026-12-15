@@ -42,7 +42,7 @@ use crate::concurrency::{
 };
 use crate::data_structures::range_object_map::RangeObjectMap;
 use crate::helpers::is_no_core;
-use crate::shims::ShimTable;
+use crate::shims::{ShimTable, ShimmedSymbol};
 use crate::*;
 
 /// First real-time signal.
@@ -550,9 +550,6 @@ pub struct MiriMachine<'tcx> {
     /// Whether to enforce the validity invariant.
     pub(crate) validation: ValidationMode,
 
-    /// The table of all available shimmed functions.
-    pub(crate) shims: ShimTable<'tcx>,
-
     /// The table of file descriptors.
     pub(crate) fds: shims::FdTable,
     /// The table of directory descriptors.
@@ -599,8 +596,8 @@ pub struct MiriMachine<'tcx> {
     /// Crates which are considered user-relevant for the purposes of error reporting.
     pub(crate) user_relevant_crates: Vec<CrateNum>,
 
-    /// Mapping extern static names to their pointer.
-    pub(crate) extern_statics: FxHashMap<Symbol, StrictPointer>,
+    /// The table of all available shimmed symbols (functions and statics).
+    pub(crate) shims: ShimTable<'tcx>,
     /// Statics with `import_linkage` have an extra indirection
     /// (<https://github.com/rust-lang/rust/issues/156468>) so we keep them in a separate table.
     pub(crate) extern_statics_imports: FxHashMap<Symbol, StrictPointer>,
@@ -806,7 +803,6 @@ impl<'tcx> MiriMachine<'tcx> {
             exported_symbols_cache: RefCell::new(FxHashMap::default()),
             backtrace_style: config.backtrace_style,
             user_relevant_crates,
-            extern_statics: FxHashMap::default(),
             extern_statics_imports: FxHashMap::default(),
             extern_static_weak_import_default: None,
             rng: RefCell::new(rng),
@@ -1040,7 +1036,7 @@ impl VisitProvenance for MiriMachine<'_> {
             argv,
             cmd_line,
             current_exe: _,
-            extern_statics,
+            shims,
             extern_statics_imports,
             extern_static_weak_import_default,
             dirs,
@@ -1048,7 +1044,6 @@ impl VisitProvenance for MiriMachine<'_> {
             data_race,
             alloc_addresses,
             fds,
-            shims: _,
             blocking_io:_,
             delayed_callbacks: _,
             tcx: _,
@@ -1104,8 +1099,8 @@ impl VisitProvenance for MiriMachine<'_> {
         argc.visit_provenance(visit);
         argv.visit_provenance(visit);
         cmd_line.visit_provenance(visit);
+        shims.visit_provenance(visit);
         extern_static_weak_import_default.visit_provenance(visit);
-        extern_statics.visit_provenance(visit);
         extern_statics_imports.visit_provenance(visit);
     }
 }
@@ -1478,11 +1473,19 @@ impl<'tcx> Machine<'tcx> for MiriMachine<'tcx> {
 
         // Look up the `ptr` in the right map, depending on whether this is an "import"
         // static or a real one.
-        let ptr = match ecx.tcx.codegen_fn_attrs(def_id).import_linkage {
-            None => ecx.machine.extern_statics.get(&link_name),
-            Some(_) => ecx.machine.extern_statics_imports.get(&link_name),
+        let ptr = if ecx.tcx.codegen_fn_attrs(def_id).import_linkage.is_some() {
+            ecx.machine.extern_statics_imports.get(&link_name).cloned()
+        } else {
+            match ecx.machine.shims.get(link_name) {
+                Some(ShimmedSymbol::Function(_)) =>
+                    throw_ub_format!(
+                        "attempt to use shimmed function `{link_name}` as data via `extern static`"
+                    ),
+                Some(ShimmedSymbol::StaticData(ptr)) => Some(ptr),
+                None => None,
+            }
         };
-        if let Some(&ptr) = ptr {
+        if let Some(ptr) = ptr {
             ecx.check_shim_symbol_clash(link_name)?;
             // Various parts of the engine rely on `get_alloc_info` for size and alignment
             // information. That uses the type information of this static.

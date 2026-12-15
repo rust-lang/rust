@@ -37,7 +37,7 @@ pub use self::files::{FdId, FdTable, FileDescription, FileDescriptionRef, WeakFi
 pub use self::native_lib::trace::{init_sv, register_retcode_sv};
 pub use self::unix::DirTable;
 use crate::shims::foreign_items::EvalContextExt;
-use crate::{MPlaceTy, MiriInterpCx, OpTy};
+use crate::{MPlaceTy, MiriInterpCx, OpTy, StrictPointer, VisitProvenance};
 
 /// What needs to be done after emulating an item (a shim or an intrinsic) is done.
 pub enum EmulateItemResult {
@@ -101,7 +101,15 @@ type Shim<'tcx> = Rc<
         + 'tcx,
 >;
 
-pub struct ShimTable<'tcx>(FxHashMap<Symbol, Shim<'tcx>>);
+#[derive(Clone)]
+pub enum ShimmedSymbol<'tcx> {
+    /// The symbol belongs to a function and Miri contains a shim for it.
+    Function(Shim<'tcx>),
+    /// The symbol belongs to some extern static data.
+    StaticData(StrictPointer),
+}
+
+pub struct ShimTable<'tcx>(FxHashMap<Symbol, ShimmedSymbol<'tcx>>);
 
 impl<'tcx> ShimTable<'tcx> {
     pub fn new(tcx: TyCtxt<'tcx>) -> Self {
@@ -110,14 +118,31 @@ impl<'tcx> ShimTable<'tcx> {
         shims
     }
 
-    pub fn register(&mut self, foreign_name: Symbol, shim: Shim<'tcx>) {
+    pub fn register_function(&mut self, name: Symbol, shim: Shim<'tcx>) {
         self.0
-            .try_insert(foreign_name, shim)
-            .unwrap_or_else(|_| panic!("attempted to register multiple shims for {foreign_name}"));
+            .try_insert(name, ShimmedSymbol::Function(shim))
+            .unwrap_or_else(|_| panic!("attempted to register multiple shims for `{name}`"));
     }
 
-    pub fn get(&self, foreign_name: Symbol) -> Option<Shim<'tcx>> {
+    pub fn register_static(&mut self, name: Symbol, ptr: StrictPointer) {
+        self.0
+            .try_insert(name, ShimmedSymbol::StaticData(ptr))
+            .unwrap_or_else(|_| panic!("attempted to register multiple shims for `{name}`"));
+    }
+
+    pub fn get(&self, foreign_name: Symbol) -> Option<ShimmedSymbol<'tcx>> {
         self.0.get(&foreign_name).cloned()
+    }
+}
+
+impl<'tcx> VisitProvenance for ShimTable<'tcx> {
+    fn visit_provenance(&self, visit: &mut crate::VisitWith<'_>) {
+        self.0.values().for_each(|shim| {
+            match shim {
+                ShimmedSymbol::Function(_) => {}
+                ShimmedSymbol::StaticData(ptr) => ptr.visit_provenance(visit),
+            }
+        });
     }
 }
 
@@ -261,7 +286,7 @@ macro_rules! declare_shim {
             let eval_shim_sig: fn(&mut $crate::MiriInterpCx<'a>) -> _ =
                 shim_sig!($($sig)*);
 
-            shims.register(
+            shims.register_function(
                 ::rustc_span::Symbol::intern(stringify!($name)),
                 ::std::rc::Rc::new(move |$ecx, call| {
                     let shim_sig = cell.get_or_init(|| eval_shim_sig($ecx));
