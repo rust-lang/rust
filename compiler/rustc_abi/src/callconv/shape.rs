@@ -70,7 +70,7 @@ pub enum AbiShape {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AbiFields {
     Struct {
-        // TODO: (Jamesbarford) - Store the fields in memory order. This does
+        // FIXME: (Jamesbarford) - Store the fields in memory order. This does
         // however change the ABI if we do so.
         fields: Box<[AbiField]>,
         /// Field indices in memory order, if it differs from declaration.
@@ -137,7 +137,7 @@ impl AbiPrimitive {
         }
     }
 
-    // TODO: Remove this
+    // FIXME: (Jamesbarford) - Remove this
     fn to_primitive(self) -> Primitive {
         match self {
             AbiPrimitive::Bool => Primitive::Bool,
@@ -322,7 +322,7 @@ impl AbiShape {
                 size: primitive.size(),
             })),
             Self::Vector { element, size, .. } => Ok(Homogeneous(Reg {
-                // (Jamesbarford) TODO: Change `RegKind.Vector` to use an
+                // FIXME: (Jamesbarford) - Change `RegKind.Vector` to use an
                 // `AbiPrimitive` ?
                 kind: RegKind::Vector { hint_vector_elem: element.to_primitive() },
                 size,
