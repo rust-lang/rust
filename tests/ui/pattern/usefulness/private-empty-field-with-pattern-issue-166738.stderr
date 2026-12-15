@@ -1,0 +1,15 @@
+error[E0451]: field `field` of struct `Thing` is private
+  --> $DIR/private-empty-field-with-pattern-issue-166738.rs:14:17
+   |
+LL |     let Thing { field: (y,) } = x;
+   |                 ^^^^^ private field
+
+error: type `module::Never` is private
+  --> $DIR/private-empty-field-with-pattern-issue-166738.rs:14:24
+   |
+LL |     let Thing { field: (y,) } = x;
+   |                        ^^^^ private type
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0451`.

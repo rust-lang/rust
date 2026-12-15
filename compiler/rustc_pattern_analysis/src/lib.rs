@@ -41,7 +41,7 @@ pub trait PatCx: Sized + fmt::Debug {
     /// The index of an enum variant.
     type VariantIdx: Clone + Idx + fmt::Debug;
     /// A string literal
-    type StrLit: Clone + PartialEq + fmt::Debug;
+    type StrLit: Clone + PartialEq + Eq + std::hash::Hash + fmt::Debug;
     /// Extra data to store in a match arm.
     type ArmData: Copy + Clone + fmt::Debug;
     /// Extra data to store in a pattern.
