@@ -3919,6 +3919,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustc_daemon"
+version = "0.0.0"
+dependencies = [
+ "rustc_interface",
+]
+
+[[package]]
 name = "rustc_data_structures"
 version = "0.0.0"
 dependencies = [
@@ -3972,6 +3979,7 @@ dependencies = [
  "rustc_ast_pretty",
  "rustc_codegen_ssa",
  "rustc_const_eval",
+ "rustc_daemon",
  "rustc_data_structures",
  "rustc_errors",
  "rustc_expand",
