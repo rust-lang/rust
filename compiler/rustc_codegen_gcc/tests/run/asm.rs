@@ -151,6 +151,22 @@ fn asm() {
     }
     assert_eq!(x, 84);
 
+    // Explicit XMM registers need a floating-point constraint even for scalar operands.
+    let mut sum = 20.0f64;
+    let copy: f64;
+    unsafe {
+        asm!(
+            "addsd xmm0, xmm1",
+            "movapd xmm2, xmm0",
+            inout("xmm0") sum,
+            in("xmm1") 22.0f64,
+            lateout("xmm1") _,
+            out("xmm2") copy,
+        );
+    }
+    assert_eq!(sum, 42.0);
+    assert_eq!(copy, 42.0);
+
     // check a mix of
     // in("reg")
     // inout(class) x => y

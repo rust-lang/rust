@@ -69,7 +69,7 @@ use crate::type_of::LayoutGccExt;
 //                                      where "tmp" is a temporary unused variable
 //
 // * `out/in/inout("explicit register") var` -> translated to one or two operands as described above
-//                                              with `"r"(var)` constraint,
+//                                              with the register class constraint,
 //                                              and one register variable assigned to the desired register.
 
 const ATT_SYNTAX_INS: &str = ".att_syntax noprefix\n\t";
@@ -212,7 +212,10 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
                                 if !late {
                                     bug!("input registers can only be used as lateout registers");
                                 }
-                                ("r", dummy_output_type(self.cx, reg.reg_class()))
+                                (
+                                    reg_class_to_gcc(reg.reg_class()),
+                                    dummy_output_type(self.cx, reg.reg_class()),
+                                )
                             } else {
                                 let is_target_supported = match reg.reg_class() {
                                     // `clobber_abi` clobbers spe_acc on all PowerPC targets. This
@@ -345,7 +348,7 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
                         tmp_var.set_register_name(reg_name);
 
                         outputs.push(AsmOutOperand {
-                            constraint: "r",
+                            constraint: reg_class_to_gcc(reg.reg_class()),
                             rust_idx,
                             late,
                             readwrite: false,
@@ -373,7 +376,7 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
                         self.llbb().add_assignment(None, reg_var, value);
 
                         inputs.push(AsmInOperand {
-                            constraint: "r".into(),
+                            constraint: Cow::Borrowed(reg_class_to_gcc(reg.reg_class())),
                             rust_idx,
                             val: reg_var.to_rvalue(),
                         });
@@ -391,7 +394,7 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
                         tmp_var.set_register_name(reg_name);
 
                         outputs.push(AsmOutOperand {
-                            constraint: "r",
+                            constraint: reg_class_to_gcc(reg.reg_class()),
                             rust_idx,
                             late,
                             readwrite: false,
