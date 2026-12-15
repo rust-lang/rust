@@ -2,6 +2,7 @@
 #![feature(const_cmp)]
 #![feature(const_trait_impl)]
 #![feature(extern_types)]
+#![feature(fn_static)]
 #![feature(maybe_uninit_fill)]
 #![feature(maybe_uninit_uninit_array_transpose)]
 #![feature(min_specialization)]
