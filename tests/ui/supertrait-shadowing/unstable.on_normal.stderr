@@ -19,6 +19,7 @@ note: unstable candidate #2 is defined in an impl of the trait `shadowed_stabili
    |
 LL | pub trait B: A {
 LL |     #[unstable(feature = "downstream", issue = "none")]
+   |     --------------------------------------------------- item is marked as `unstable` here
 LL |     fn hello(&self) -> &'static str {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
 ...

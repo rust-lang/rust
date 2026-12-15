@@ -9,6 +9,7 @@ note: unstable candidate #1 is defined in an impl of the trait `IpuIterator` for
    |
 LL | pub trait IpuIterator {
 LL |     #[unstable(feature = "ipu_flatten", issue = "99999")]
+   |     ----------------------------------------------------- item is marked as `unstable` here
 LL |     fn ipu_flatten(&self) -> u32 {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
 ...

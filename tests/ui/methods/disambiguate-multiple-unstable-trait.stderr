@@ -1,5 +1,5 @@
 error[E0034]: multiple applicable items in scope
-  --> $DIR/disambiguate-multiple-unstable-trait.rs:31:11
+  --> $DIR/disambiguate-multiple-unstable-trait.rs:38:11
    |
 LL |     range.foo();
    |           ^^^ multiple `foo` found
@@ -7,6 +7,8 @@ LL |     range.foo();
 note: unstable candidate #1 is defined in an impl of the trait `T1` for the type `std::range::Range<I>`
   --> $DIR/disambiguate-multiple-unstable-trait.rs:8:5
    |
+LL | #[unstable(feature = "asdf", issue = "1")]
+   | ------------------------------------------ item is marked as `unstable` here
 LL | trait T1 {
 LL |     fn foo(&self) {}
    |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
@@ -18,6 +20,7 @@ note: unstable candidate #2 is defined in an impl of the trait `T2` for the type
    |
 LL | trait T2 {
 LL |     #[unstable(feature = "asdf", issue = "1")]
+   |     ------------------------------------------ item is marked as `unstable` here
 LL |     fn foo(&self) {}
    |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
 ...
@@ -26,6 +29,8 @@ LL | impl<I> T2 for Range<I> {}
 note: unstable candidate #3 is defined in an impl of the trait `T3` for the type `std::range::Range<I>`
   --> $DIR/disambiguate-multiple-unstable-trait.rs:20:5
    |
+LL | #[unstable(feature = "asdf", issue = "1")]
+   | ------------------------------------------ item is marked as `unstable` here
 LL | trait T3 {
 LL |     fn foo(&self) {}
    |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
@@ -41,6 +46,12 @@ LL |     fn foo(&self) {}
 ...
 LL | impl<I> T4 for Range<I> {}
    | ----------------------- the trait is implemented for the type here
+note: candidate #5 is defined in an impl of the trait `T5` for the type `std::range::Range<I>`
+  --> $DIR/disambiguate-multiple-unstable-trait.rs:34:5
+   |
+LL | impl<I> T5 for Range<I> {
+LL |     fn foo(&self) {}
+   |     ^^^^^^^^^^^^^
 help: disambiguate the method for unstable candidate #1
    |
 LL -     range.foo();
@@ -60,6 +71,11 @@ help: disambiguate the method for candidate #4
    |
 LL -     range.foo();
 LL +     T4::foo(&range);
+   |
+help: disambiguate the method for candidate #5
+   |
+LL -     range.foo();
+LL +     T5::foo(&range);
    |
 
 error: aborting due to 1 previous error
