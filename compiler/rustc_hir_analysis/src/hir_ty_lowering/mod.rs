@@ -2427,6 +2427,10 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
     }
 
     /// Lower a [`hir::ConstArg`] to a (type-level) [`ty::Const`].
+    ///
+    /// Note that the `ty` provided is merely a hint rather than a requirement for the resulting
+    /// const. In particular, if the resulting const is a [`ty::ConstKind::Value`], the
+    /// [`ty::inherent::ValueConst::ty`] might not necessarily be the `ty` passed in.
     #[instrument(skip(self), level = "debug")]
     pub fn lower_const_arg(&self, const_arg: &hir::ConstArg<'_>, ty: Ty<'tcx>) -> Const<'tcx> {
         let tcx = self.tcx();
