@@ -14,7 +14,7 @@ use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_data_structures::steal::Steal;
 use rustc_data_structures::sync::{DynSend, DynSync, try_par_for_each_in};
 use rustc_hir::def::{DefKind, Res};
-use rustc_hir::def_id::{DefId, LocalDefId, LocalDefIdMap, LocalModId};
+use rustc_hir::def_id::{DefId, LocalDefId, LocalDefIdMap, LocalModId, ModId};
 use rustc_hir::lints::DelayedLints;
 use rustc_hir::*;
 use rustc_macros::{Decodable, Encodable, StableHash};
@@ -168,6 +168,16 @@ impl<'tcx> TyCtxt<'tcx> {
             }
         }
         LocalModId::new_unchecked(id)
+    }
+
+    pub fn parent_module_from_def_id_non_local(self, mut id: DefId) -> ModId {
+        while let Some(parent) = self.opt_parent(id) {
+            id = parent;
+            if self.def_kind(id) == DefKind::Mod {
+                break;
+            }
+        }
+        ModId::new_unchecked(id)
     }
 
     /// Returns `true` if this is a foreign item (i.e., linked via `extern { ... }`).
