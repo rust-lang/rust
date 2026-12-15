@@ -1,0 +1,9 @@
+[package]
+name = "rustc_daemon"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+# tidy-alphabetical-start
+rustc_interface = { path = "../rustc_interface" }
+# tidy-alphabetical-end
