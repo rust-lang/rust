@@ -1,5 +1,3 @@
-use std::fmt::Display;
-
 use rustc_errors::IntoDiagArg;
 use rustc_macros::{Decodable, Encodable, StableHash};
 use rustc_span::Symbol;
@@ -16,18 +14,13 @@ pub enum Intrinsic {
     Backend { llvm: Symbol },
 }
 
-impl Display for Intrinsic {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Intrinsic::Rustc(i) => write!(f, "{i}"),
-            Intrinsic::Backend { llvm } => write!(f, "{llvm}"),
-        }
-    }
-}
-
 impl IntoDiagArg for Intrinsic {
     fn full_string(self) -> rustc_errors::DiagArgValue {
-        self.to_string().full_string()
+        let sym = match self {
+            Intrinsic::Rustc(i) => i,
+            Intrinsic::Backend { llvm } => llvm,
+        };
+        sym.to_string().full_string()
     }
 }
 

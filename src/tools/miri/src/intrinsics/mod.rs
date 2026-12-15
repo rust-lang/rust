@@ -52,7 +52,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return interp_ok(None);
         }
 
-        let intrinsic = ecx.tcx.intrinsic(instance.def_id()).unwrap();
+        let def_id = instance.def_id();
+        let intrinsic = ecx.tcx.intrinsic(def_id).unwrap();
         let res = match intrinsic.name {
             Intrinsic::Rustc(name) =>
                 ecx.emulate_intrinsic_by_name(name.as_str(), instance.args, args, dest, ret)?,
@@ -61,7 +62,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         res.jump_to_next_block(ecx, dest, ret, Some(unwind), |ecx| {
             // We haven't handled the intrinsic, let's see if we can use a fallback body.
             if intrinsic.must_be_overridden {
-                throw_unsup_format!("unimplemented intrinsic: `{}`", intrinsic.name)
+                let path = ecx.tcx.def_path_str(def_id);
+                throw_unsup_format!("unimplemented intrinsic: `{path}`");
             }
             let intrinsic_fallback_is_spec = ecx
                 .tcx
@@ -72,12 +74,12 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 .next()
                 .is_some();
             if !intrinsic_fallback_is_spec {
+                let path = ecx.tcx.def_path_str(def_id);
                 throw_unsup_format!(
                     "Miri can only use intrinsic fallback bodies that exactly reflect the specification: \
                     they fully check for UB and are as non-deterministic as possible. \
-                    After verifying that `{}` does so, add the `#[miri::intrinsic_fallback_is_spec]` attribute to it; \
-                    also ping @rust-lang/miri when you do that",
-                    intrinsic.name
+                    After verifying that `{path}` does so, add the `#[miri::intrinsic_fallback_is_spec]` \
+                    attribute to it; also ping @rust-lang/miri when you do that",
                 );
             }
             interp_ok(Some(ty::Instance {
