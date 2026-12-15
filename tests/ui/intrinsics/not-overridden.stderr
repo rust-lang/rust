@@ -1,4 +1,4 @@
-error: must be overridden by codegen backend, but isn't
+error: internal compiler error: <PATH>: intrinsic `const_deallocate` must be overridden by codegen backend, but isn't
   --> $DIR/not-overridden.rs:15:14
    |
 LL |     unsafe { const_deallocate(std::ptr::null_mut(), 0, 0) }

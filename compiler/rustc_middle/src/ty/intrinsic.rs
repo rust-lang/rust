@@ -1,6 +1,3 @@
-use std::fmt::Display;
-
-use rustc_errors::IntoDiagArg;
 use rustc_macros::{Decodable, Encodable, StableHash};
 use rustc_span::Symbol;
 use rustc_span::def_id::DefId;
@@ -14,21 +11,6 @@ pub enum Intrinsic {
     Rustc(Symbol),
     /// A backend-specific intrinsic. For now, we only support llvm-specific intrinsics.
     Backend { llvm: Symbol },
-}
-
-impl Display for Intrinsic {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Intrinsic::Rustc(i) => write!(f, "{i}"),
-            Intrinsic::Backend { llvm } => write!(f, "{llvm}"),
-        }
-    }
-}
-
-impl IntoDiagArg for Intrinsic {
-    fn full_string(self) -> rustc_errors::DiagArgValue {
-        self.to_string().full_string()
-    }
 }
 
 #[derive(Copy, Clone, Debug, Decodable, Encodable, StableHash)]
