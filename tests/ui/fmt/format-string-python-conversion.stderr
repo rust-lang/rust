@@ -1,0 +1,47 @@
+error: invalid format string: python's `!r` conversion is not supported in rust format strings
+  --> $DIR/format-string-python-conversion.rs:4:17
+   |
+LL |     println!("{x!r}");
+   |               - ^ expected `}` in format string
+   |               |
+   |               because of this opening brace
+   |
+   = note: to print `{`, you can escape it using `{{`
+help: use `:?` to format with `Debug`
+   |
+LL -     println!("{x!r}");
+LL +     println!("{x:?}");
+   |
+
+error: invalid format string: python's `!s` conversion is not supported in rust format strings
+  --> $DIR/format-string-python-conversion.rs:6:17
+   |
+LL |     println!("{x!s}");
+   |               - ^ expected `}` in format string
+   |               |
+   |               because of this opening brace
+   |
+   = note: to print `{`, you can escape it using `{{`
+help: remove the conversion, `Display` is used by default
+   |
+LL -     println!("{x!s}");
+LL +     println!("{x}");
+   |
+
+error: invalid format string: python's `!r` conversion is not supported in rust format strings
+  --> $DIR/format-string-python-conversion.rs:8:17
+   |
+LL |     println!("{0!r}", x);
+   |               - ^ expected `}` in format string
+   |               |
+   |               because of this opening brace
+   |
+   = note: to print `{`, you can escape it using `{{`
+help: use `:?` to format with `Debug`
+   |
+LL -     println!("{0!r}", x);
+LL +     println!("{0:?}", x);
+   |
+
+error: aborting due to 3 previous errors
+
