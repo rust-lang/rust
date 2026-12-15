@@ -724,10 +724,7 @@ pub fn mk_attr_name_value_str(
         TokenStream::new(vec![
             TokenTree::Token(Token::from_ast_ident(Ident::new(name, span)), Spacing::Alone),
             TokenTree::Token(Token::new(token::Eq, span), Spacing::Alone),
-            TokenTree::Token(
-                Token::new(token::TokenKind::lit(lit.kind, lit.symbol, lit.suffix), span),
-                Spacing::Alone,
-            ),
+            TokenTree::Token(Token::new(token::Literal(lit), span), Spacing::Alone),
         ]),
         span,
     ));
