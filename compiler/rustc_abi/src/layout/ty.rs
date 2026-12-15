@@ -300,6 +300,8 @@ impl<'a, Ty> TyAndLayout<'a, Ty> {
         let mut found = None;
         for field_idx in 0..self.fields.count() {
             let field = self.field(cx, field_idx);
+            // FIXME: once repr(transparent) requires all irrelevant fields to have trivial ABI,
+            // check for non-trivial ABI here rather than for non-1-ZST.
             if field.is_1zst() {
                 continue;
             }
