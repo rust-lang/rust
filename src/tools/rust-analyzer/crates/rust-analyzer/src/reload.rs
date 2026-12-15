@@ -929,6 +929,11 @@ impl GlobalState {
                                         single_template: project
                                             .runnable_template(project_json::RunnableKind::Flycheck)
                                             .cloned(),
+                                        workspace_template: project
+                                            .runnable_template(
+                                                project_json::RunnableKind::FlycheckWorkspace,
+                                            )
+                                            .cloned(),
                                     };
                                     // Enable flychecks for json projects if a custom flycheck command was supplied
                                     // in the workspace configuration.

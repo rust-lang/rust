@@ -11,8 +11,8 @@ use rustc_infer::traits::{ImplSource, Obligation, ObligationCause};
 use rustc_middle::mir::CallSource;
 use rustc_middle::ty::print::{PrintTraitRefExt as _, with_no_trimmed_paths};
 use rustc_middle::ty::{
-    self, AssocContainer, Closure, FnDef, FnPtr, GenericArgKind, GenericArgs, Intrinsic, Param,
-    TraitRef, Ty, suggest_constraining_type_param,
+    self, AssocContainer, Closure, FnDef, FnPtr, GenericArgKind, GenericArgs, Param, TraitRef, Ty,
+    suggest_constraining_type_param,
 };
 use rustc_session::diagnostics::add_feature_diagnostics;
 use rustc_span::{BytePos, Pos, Span, Symbol, span_bug, sym};
@@ -380,7 +380,7 @@ fn build_error_for_const_call<'tcx>(
             let mut err = ccx.dcx().create_err(diagnostics::NonConstFnCall {
                 span,
                 def_descr,
-                def_path_str: ccx.tcx.def_path_str_with_args(callee, args),
+                def_path: ccx.tcx.def_path_str_with_args(callee, args),
                 kind: ccx.const_kind(),
                 non_or_conditionally,
             });
@@ -491,14 +491,14 @@ impl<'tcx> NonConstOp<'tcx> for CallUnstable {
 /// A call to an intrinsic that is just not const-callable at all.
 #[derive(Debug)]
 pub(crate) struct IntrinsicNonConst {
-    pub name: Intrinsic,
+    pub def_id: DefId,
 }
 
 impl<'tcx> NonConstOp<'tcx> for IntrinsicNonConst {
     fn build_error(&self, ccx: &ConstCx<'_, 'tcx>, span: Span) -> Diag<'tcx> {
         ccx.dcx().create_err(diagnostics::NonConstIntrinsic {
             span,
-            name: self.name,
+            def_path: ccx.tcx.def_path_str(self.def_id),
             kind: ccx.const_kind(),
         })
     }
@@ -507,7 +507,7 @@ impl<'tcx> NonConstOp<'tcx> for IntrinsicNonConst {
 /// A call to an intrinsic that is just not const-callable at all.
 #[derive(Debug)]
 pub(crate) struct IntrinsicUnstable {
-    pub name: Intrinsic,
+    pub def_id: DefId,
     pub feature: Symbol,
     /// If this is true, then the feature is enabled, but we need to still check if it is safe to
     /// expose on stable.
@@ -531,7 +531,7 @@ impl<'tcx> NonConstOp<'tcx> for IntrinsicUnstable {
         assert!(!self.feature_enabled);
         ccx.dcx().create_err(diagnostics::UnstableIntrinsic {
             span,
-            name: self.name,
+            def_path: ccx.tcx.def_path_str(self.def_id),
             feature: self.feature,
             suggestion: ccx.tcx.crate_level_attribute_injection_span(),
         })

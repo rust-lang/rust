@@ -318,24 +318,25 @@ pub(crate) fn runnable_fn(
     sema: &Semantics<'_, RootDatabase>,
     def: hir::Function,
 ) -> Option<Runnable> {
-    let edition = def.krate(sema.db).edition(sema.db);
-    let under_cfg_test = has_cfg_test(def.module(sema.db).attrs(sema.db).cfgs(sema.db));
-    let kind = if !under_cfg_test && def.is_main(sema.db) {
+    let db = sema.db;
+    let edition = def.krate(db).edition(db);
+    let under_cfg_test = has_cfg_test(def.module(db).attrs(db).cfgs(db));
+    let kind = if !under_cfg_test && def.is_main(db) {
         RunnableKind::Bin
     } else {
         let test_id = || {
             let canonical_path = {
                 let def: hir::ModuleDef = def.into();
-                def.canonical_path(sema.db, edition)
+                def.canonical_path(db, edition)
             };
             canonical_path
                 .map(TestId::Path)
-                .unwrap_or(TestId::Name(def.name(sema.db).display_no_db(edition).to_smolstr()))
+                .unwrap_or(TestId::Name(def.name(db).display(db, edition).to_smolstr()))
         };
 
-        if def.is_test(sema.db) {
+        if def.is_test(db) {
             RunnableKind::Test { test_id: test_id() }
-        } else if def.is_bench(sema.db) {
+        } else if def.is_bench(db) {
             RunnableKind::Bench { test_id: test_id() }
         } else {
             return None;
@@ -344,16 +345,16 @@ pub(crate) fn runnable_fn(
 
     let fn_source = sema.source(def)?;
     let nav = NavigationTarget::from_named(
-        sema.db,
+        db,
         fn_source.as_ref().map(|it| it as &dyn ast::HasName),
         SymbolKind::Function,
     )
     .call_site();
 
-    let file_range = fn_source.syntax().original_file_range_with_macro_call_input(sema.db);
+    let file_range = fn_source.syntax().original_file_range_with_macro_call_input(db);
     let update_test = UpdateTest::find_snapshot_macro(sema, file_range);
 
-    let cfg = def.attrs(sema.db).cfgs(sema.db).cloned();
+    let cfg = def.attrs(db).cfgs(db).cloned();
     Some(Runnable { use_name_in_title: false, nav, kind, cfg, update_test })
 }
 
@@ -535,8 +536,8 @@ fn module_def_doctest(sema: &Semantics<'_, RootDatabase>, def: Definition<'_>) -
         Some(path)
     })();
 
-    let test_id = path
-        .map_or_else(|| TestId::Name(def_name.display_no_db(edition).to_smolstr()), TestId::Path);
+    let test_id =
+        path.map_or_else(|| TestId::Name(def_name.display(db, edition).to_smolstr()), TestId::Path);
 
     let mut nav = match def {
         Definition::Module(def) => NavigationTarget::from_module_to_decl(db, def),
