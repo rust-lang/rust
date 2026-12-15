@@ -421,7 +421,7 @@ fn expr_to_lit<'sess>(
                     Ok(Some(lit))
                 }
             }
-            Err(err) => Err(create_lit_error(psess, err, token_lit, expr.span)),
+            Err(err) => Err(create_lit_error(psess, err, expr.span)),
         }
     } else {
         if matches!(should_emit, ShouldEmit::Nothing { .. })
@@ -486,7 +486,6 @@ impl<'a, 'sess> MetaItemListParserContext<'a, 'sess> {
                 return Err(create_lit_error(
                     self.parser.psess,
                     err,
-                    token_lit,
                     self.parser.prev_token_uninterpolated_span(),
                 ));
             }
