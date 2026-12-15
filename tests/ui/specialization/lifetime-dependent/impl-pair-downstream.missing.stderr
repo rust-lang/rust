@@ -1,0 +1,11 @@
+error[E0284]: type annotations needed: cannot satisfy `for<'a> #[rustc_may_spec] &'a T: lifetime_parent::BorrowedIter`
+  --> $DIR/impl-pair-downstream.rs:40:6
+   |
+LL |     <Box<T> as Value>::value()
+   |      ^^^^^^ cannot satisfy `for<'a> #[rustc_may_spec] &'a T: lifetime_parent::BorrowedIter`
+   |
+   = note: required for `Box<T>` to implement `Value`
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0284`.

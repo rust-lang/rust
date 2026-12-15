@@ -3326,6 +3326,12 @@ define_print! {
                 ct.print(p)?;
                 write!(p, "` can be evaluated")?;
             }
+            ty::ClauseKind::MaySpec(trait_ref) => {
+                write!(p, "#[rustc_may_spec] ")?;
+                trait_ref.self_ty().print(p)?;
+                write!(p, ": ")?;
+                trait_ref.print_trait_sugared().print(p)?;
+            }
             ty::ClauseKind::UnstableFeature(symbol) => {
                 write!(p, "feature({symbol}) is enabled")?;
             }

@@ -1,3 +1,5 @@
+use std::ops::ControlFlow;
+
 use rustc_abi::ExternAbi;
 use rustc_ast::visit::AssocCtxt;
 use rustc_ast::*;
@@ -5,6 +7,7 @@ use rustc_attr_ir::target::AstTarget;
 use rustc_attr_ir::{AttributeKind, EiiImplResolution, find_attr};
 use rustc_errors::{E0570, ErrorGuaranteed, struct_span_code_err};
 use rustc_hir::def::{DefKind, Res};
+use rustc_hir::intravisit::Visitor;
 use rustc_hir::{self as hir, HirId, ImplItemImplKind, LifetimeSource, PredicateOrigin};
 use rustc_middle::ty::data_structures::IndexMap;
 use rustc_span::def_id::{DefId, LocalDefId};
@@ -1964,8 +1967,8 @@ impl<'hir> LoweringContext<'_, 'hir> {
     ) -> hir::WherePredicate<'hir> {
         let hir_id = self.lower_node_id(pred.id);
         let span = self.lower_span(pred.span);
-        self.lower_attrs(hir_id, &pred.attrs, span, AstTarget::WherePredicate(pred));
-        let kind = self.arena.alloc(match &pred.kind {
+        let attrs = self.lower_attrs(hir_id, &pred.attrs, span, AstTarget::WherePredicate(pred));
+        let kind = match &pred.kind {
             WherePredicateKind::BoundPredicate(WhereBoundPredicate {
                 bound_generic_params,
                 bounded_ty,
@@ -2020,8 +2023,70 @@ impl<'hir> LoweringContext<'_, 'hir> {
                     in_where_clause: true,
                 })
             }
-        });
-        hir::WherePredicate { hir_id, span, kind }
+        };
+        let kind = if find_attr!(attrs, RustcMaySpec) {
+            self.lower_may_spec_predicate(hir_id, kind, pred)
+        } else {
+            kind
+        };
+        hir::WherePredicate { hir_id, span, kind: self.arena.alloc(kind) }
+    }
+
+    fn lower_may_spec_predicate(
+        &self,
+        hir_id: HirId,
+        kind: hir::WherePredicateKind<'hir>,
+        pred: &WherePredicate,
+    ) -> hir::WherePredicateKind<'hir> {
+        struct CheckPredicate;
+        impl<'hir> Visitor<'hir> for CheckPredicate {
+            type Result = ControlFlow<(Span, &'static str)>;
+
+            fn visit_generic_param(
+                &mut self,
+                param: &'hir hir::GenericParam<'hir>,
+            ) -> Self::Result {
+                ControlFlow::Break((
+                    param.span,
+                    "binders are not allowed in a `#[rustc_may_spec] clause`",
+                ))
+            }
+
+            fn visit_assoc_item_constraint(
+                &mut self,
+                c: &'hir hir::AssocItemConstraint<'hir>,
+            ) -> Self::Result {
+                ControlFlow::Break((
+                    c.span,
+                    "associated item constraints are not allowed in a `#[rustc_may_spec] clause",
+                ))
+            }
+        }
+
+        let owner = self.curr_owner.owner_id().def_id;
+        if self.tcx.def_kind(owner) != DefKind::Fn || self.tcx.is_foreign_item(owner) {
+            self.dcx()
+                .span_err(pred.span, "`#[rustc_may_spec]` is only supported on free functions");
+            return kind;
+        }
+
+        // Read the source modifiers because lowering desugars `async Trait`.
+        if let WherePredicateKind::BoundPredicate(ast_pred) = &pred.kind
+            && let [GenericBound::Trait(bound)] = &ast_pred.bounds[..]
+            && bound.modifiers == TraitBoundModifiers::NONE
+            && let hir::WherePredicateKind::BoundPredicate(p) = kind
+        {
+            // HIR also includes implicit binders and the `Output` constraint in `Fn()` syntax.
+            let predicate = hir::WherePredicate { hir_id, span: pred.span, kind: &kind };
+            match CheckPredicate.visit_where_predicate(&predicate) {
+                ControlFlow::Continue(()) => return hir::WherePredicateKind::MaySpec(p),
+                ControlFlow::Break((span, message)) => self.dcx().span_err(span, message),
+            };
+        } else {
+            self.dcx()
+                .span_err(pred.span, "`#[rustc_may_spec]` requires one unmodified trait bound");
+        }
+        kind
     }
 
     fn lower_test_binder_body(&mut self, body: &TestBinderBody) -> hir::TestBinderBody<'hir> {

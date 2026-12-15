@@ -441,6 +441,7 @@ fn clean_where_predicate<'tcx>(
             lifetime: clean_lifetime(wrp.lifetime, cx),
             bounds: wrp.bounds.iter().filter_map(|x| clean_generic_bound(x, cx)).collect(),
         },
+        hir::WherePredicateKind::MaySpec(_) => unimplemented!("documenting a specialization guard"),
     })
 }
 
@@ -464,6 +465,9 @@ pub(crate) fn clean_clause<'tcx>(
         | ty::ClauseKind::UnstableFeature(..)
         // FIXME(const_trait_impl): We can probably use this `HostEffect` pred to render `~const`.
         | ty::ClauseKind::HostEffect(_) => None,
+        ty::ClauseKind::MaySpec(_) => {
+            unimplemented!("documenting a lifetime-dependent specialization bound")
+        }
         ty::ClauseKind::CompressedTrait(_) => unreachable!(),
     }
 }

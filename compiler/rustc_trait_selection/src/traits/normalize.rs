@@ -143,7 +143,7 @@ pub(super) fn needs_normalization<'tcx, T: TypeVisitable<TyCtxt<'tcx>>>(
         | TypingMode::PostTypeckThroughBorrowck { .. }
         | TypingMode::PostBorrowck { .. } => flags.remove(ty::TypeFlags::HAS_TY_OPAQUE),
         TypingMode::Reflection | TypingMode::PostAnalysis | TypingMode::Codegen => {}
-        TypingMode::Coherence => {
+        TypingMode::Coherence(_) => {
             unreachable!("old solver coherence")
         }
     }
@@ -450,7 +450,7 @@ impl<'a, 'b, 'tcx> TypeFolder<TyCtxt<'tcx>> for AssocTypeNormalizer<'a, 'b, 'tcx
                         self.depth -= 1;
                         folded_ty
                     }
-                    TypingMode::Coherence => {
+                    TypingMode::Coherence(_) => {
                         unreachable!("old solver coherence")
                     }
                 }

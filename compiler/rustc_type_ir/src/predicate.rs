@@ -951,6 +951,7 @@ impl<I: Interner> CompressedTraitClause<I> {
             ClauseKind::WellFormed(_) => None,
             ClauseKind::ConstEvaluatable(_) => None,
             ClauseKind::HostEffect(_) => None,
+            ClauseKind::MaySpec(_) => None,
             ClauseKind::UnstableFeature(_) => None,
             ClauseKind::CompressedTrait(_) => unimplemented!(),
         }

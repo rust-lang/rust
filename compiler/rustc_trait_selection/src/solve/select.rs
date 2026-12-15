@@ -133,7 +133,7 @@ fn candidate_should_be_dropped_in_favor_of<'tcx>(
 
         // Prefer specializing candidates over specialized candidates.
         (CandidateSource::Impl(victim_def_id), CandidateSource::Impl(other_def_id)) => {
-            victim.goal().infcx().tcx.specializes((other_def_id, victim_def_id))
+            victim.goal().infcx().tcx.specializes((other_def_id, victim_def_id)).is_specialization()
         }
 
         // Prefer impl candidates over global where clause candidates. Unless `generic_const_args`

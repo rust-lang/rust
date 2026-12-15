@@ -514,7 +514,11 @@ pub trait Interner:
 
     fn has_item_definition(self, def_id: Self::ImplOrTraitAssocTermId) -> bool;
 
-    fn impl_specializes(self, impl_def_id: Self::ImplId, victim_def_id: Self::ImplId) -> bool;
+    fn impl_specializes(
+        self,
+        impl_def_id: Self::ImplId,
+        victim_def_id: Self::ImplId,
+    ) -> ty::SpecializationKind;
 
     fn impl_is_default(self, impl_def_id: Self::ImplId) -> bool;
 

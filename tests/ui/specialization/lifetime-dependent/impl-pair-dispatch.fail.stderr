@@ -1,0 +1,18 @@
+error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] T: KeepAt<'a, A, M>`
+  --> $DIR/impl-pair-dispatch.rs:42:6
+   |
+LL |     <T as Write<(&'a A, [A; M])>>::enabled()
+   |      ^ cannot satisfy `#[rustc_may_spec] T: KeepAt<'a, A, M>`
+   |
+note: required for `T` to implement `Write<(&'a A, [A; M])>`
+  --> $DIR/impl-pair-dispatch.rs:28:57
+   |
+LL | impl<'y, 'b, const N: usize, B, U: Copy + SharedAt<'y> + KeepAt<'b, B, N>>
+   |                                                          ---------------- unsatisfied trait bound introduced here
+...
+LL | impl<'a, 'x, T: Copy + SharedAt<'x>, A, const M: usize> Write<(&'a A, [A; M])> for T {
+   |                                                         ^^^^^^^^^^^^^^^^^^^^^^     ^
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0284`.

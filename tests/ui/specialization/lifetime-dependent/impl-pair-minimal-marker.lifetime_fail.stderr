@@ -1,0 +1,29 @@
+error: a lifetime-dependent specialization family must have exactly two impls
+  --> $DIR/impl-pair-minimal-marker.rs:81:5
+   |
+LL |     impl<T: Keep> Value for T { fn value(self) {} }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: a lifetime-dependent specialization family must have exactly two impls
+  --> $DIR/impl-pair-minimal-marker.rs:85:5
+   |
+LL |     impl Value for u16 { fn value(self) {} }
+   |     ^^^^^^^^^^^^^^^^^^
+
+error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] T: Marker`
+  --> $DIR/impl-pair-minimal-marker.rs:27:7
+   |
+LL |     x.value()
+   |       ^^^^^ cannot satisfy `#[rustc_may_spec] T: Marker`
+   |
+note: required for `T` to implement `Value`
+  --> $DIR/impl-pair-minimal-marker.rs:19:9
+   |
+LL | impl<T> Value for T { default fn value(self) -> u8 { 1 } }
+   |         ^^^^^     ^
+LL | impl<T: Marker> Value for T { fn value(self) -> u8 { 2 } }
+   |         ------ unsatisfied trait bound introduced here
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0284`.

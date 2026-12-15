@@ -95,6 +95,7 @@ pub fn compute_implied_outlives_bounds_inner<'tcx>(
                 | ty::PredicateKind::ConstEquate(..)
                 | ty::PredicateKind::Ambiguous
                 | ty::PredicateKind::SelectAssocCandidate(..)
+                | ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(_))
                 | ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(_)) => {}
 
                 // We need to search through *all* WellFormed predicates
@@ -171,7 +172,7 @@ pub fn query_compute_implied_outlives_bounds<'tcx>(
                 assert!(opaque_types.is_empty())
             }
 
-            TypingMode::Coherence
+            TypingMode::Coherence(_)
             | TypingMode::Reflection
             | TypingMode::PostAnalysis
             | TypingMode::Codegen

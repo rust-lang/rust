@@ -1078,6 +1078,13 @@ pub(crate) struct EmptySpecialization {
 }
 
 #[derive(Diagnostic)]
+#[diag("cannot specialize an upstream lifetime-dependent impl")]
+pub(crate) struct CannotSpecializeUpstreamImpl {
+    #[primary_span]
+    pub span: Span,
+}
+
+#[derive(Diagnostic)]
 #[diag("cannot specialize on `'static` lifetime")]
 pub(crate) struct StaticSpecialize {
     #[primary_span]

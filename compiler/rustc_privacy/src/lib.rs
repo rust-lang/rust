@@ -132,9 +132,8 @@ where
 
     fn visit_clause(&mut self, clause: ty::Binder<'tcx, ty::ClauseKind<'tcx>>) -> V::Result {
         match clause.skip_binder() {
-            ty::ClauseKind::Trait(ty::TraitClause { trait_ref, polarity: _ }) => {
-                self.visit_trait(trait_ref)
-            }
+            ty::ClauseKind::Trait(ty::TraitClause { trait_ref, polarity: _ })
+            | ty::ClauseKind::MaySpec(trait_ref) => self.visit_trait(trait_ref),
             ty::ClauseKind::HostEffect(clause) => {
                 try_visit!(self.visit_trait(clause.trait_ref));
                 clause.constness.visit_with(self)

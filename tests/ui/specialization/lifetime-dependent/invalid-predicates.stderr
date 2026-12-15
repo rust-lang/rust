@@ -1,0 +1,80 @@
+error: `#[rustc_may_spec]` requires one unmodified trait bound
+  --> $DIR/invalid-predicates.rs:11:23
+   |
+LL |     #[rustc_may_spec] T: Copy + Clone,
+   |                       ^^^^^^^^^^^^^^^
+
+error: `#[rustc_may_spec]` requires one unmodified trait bound
+  --> $DIR/invalid-predicates.rs:13:23
+   |
+LL |     #[rustc_may_spec] T: ?Sized,
+   |                       ^^^^^^^^^
+
+error: `#[rustc_may_spec]` requires one unmodified trait bound
+  --> $DIR/invalid-predicates.rs:15:23
+   |
+LL |     #[rustc_may_spec] 'a: 'b,
+   |                       ^^^^^^
+
+error: `#[rustc_may_spec]` requires one unmodified trait bound
+  --> $DIR/invalid-predicates.rs:17:23
+   |
+LL |     #[rustc_may_spec] T: 'a,
+   |                       ^^^^^
+
+error: binders are not allowed in a `#[rustc_may_spec] clause`
+  --> $DIR/invalid-predicates.rs:19:27
+   |
+LL |     #[rustc_may_spec] for<'c> T: Keep<'c>,
+   |                           ^^
+
+error: binders are not allowed in a `#[rustc_may_spec] clause`
+  --> $DIR/invalid-predicates.rs:21:30
+   |
+LL |     #[rustc_may_spec] T: for<'c> Keep<'c>,
+   |                              ^^
+
+error: associated item constraints are not allowed in a `#[rustc_may_spec] clause
+  --> $DIR/invalid-predicates.rs:23:35
+   |
+LL |     #[rustc_may_spec] T: Iterator<Item = u8>,
+   |                                   ^^^^^^^^^
+
+error: binders are not allowed in a `#[rustc_may_spec] clause`
+  --> $DIR/invalid-predicates.rs:25:36
+   |
+LL |     #[rustc_may_spec] T: Guard<for<'c> fn(&'c u8)>,
+   |                                    ^^
+
+error: associated item constraints are not allowed in a `#[rustc_may_spec] clause
+  --> $DIR/invalid-predicates.rs:27:45
+   |
+LL |     #[rustc_may_spec] T: Guard<dyn Iterator<Item = u8>>,
+   |                                             ^^^^^^^^^
+
+error: associated item constraints are not allowed in a `#[rustc_may_spec] clause
+  --> $DIR/invalid-predicates.rs:29:35
+   |
+LL |     #[rustc_may_spec] T: Iterator<Item: Copy>,
+   |                                   ^^^^^^^^^^
+
+error: `#[rustc_may_spec]` is only supported on free functions
+  --> $DIR/invalid-predicates.rs:35:23
+   |
+LL |     #[rustc_may_spec] T: Copy;
+   |                       ^^^^^^^
+
+error: `#[rustc_may_spec]` is only supported on free functions
+  --> $DIR/invalid-predicates.rs:39:44
+   |
+LL |     fn method<T>() where #[rustc_may_spec] T: Copy {}
+   |                                            ^^^^^^^
+
+error: `#[rustc_may_spec]` is only supported on free functions
+  --> $DIR/invalid-predicates.rs:44:42
+   |
+LL |     fn foreign() where #[rustc_may_spec] u8: Copy;
+   |                                          ^^^^^^^^
+
+error: aborting due to 13 previous errors
+

@@ -320,7 +320,7 @@ fn orphan_check<'tcx>(
         .infer_ctxt()
         .with_next_trait_solver(true)
         .enable_next_solver_overflow_fcw(false)
-        .build(TypingMode::Coherence);
+        .build(TypingMode::Coherence(ty::ConsiderNewUpstreamImpls::Yes));
     let cause = traits::ObligationCause::dummy();
     let args = infcx.fresh_args_for_item(cause.span, impl_def_id.to_def_id());
     let trait_ref = trait_ref.instantiate(tcx, args).skip_norm_wip();

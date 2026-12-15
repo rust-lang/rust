@@ -41,7 +41,7 @@ use std::hash::Hash;
 
 use rustc_abi::{FieldIdx, VariantIdx};
 #[cfg(feature = "nightly")]
-use rustc_macros::{Decodable, Encodable, StableHash};
+use rustc_macros::{Decodable, Decodable_NoContext, Encodable, Encodable_NoContext, StableHash};
 
 // These modules are `pub` since they are not glob-imported.
 pub mod data_structures;
@@ -435,6 +435,21 @@ rustc_index::newtype_index! {
     #[debug_format = "{}"]
     #[gate_rustc_only]
     pub struct BoundVar {}
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[cfg_attr(feature = "nightly", derive(Encodable_NoContext, Decodable_NoContext, StableHash))]
+pub enum SpecializationKind {
+    No,
+    AlwaysApplicable,
+    LifetimeDependent,
+    Full,
+}
+
+impl SpecializationKind {
+    pub fn is_specialization(self) -> bool {
+        self != Self::No
+    }
 }
 
 /// Represents the various closure traits in the language. This

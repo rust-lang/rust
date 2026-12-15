@@ -219,7 +219,7 @@ impl<I: Interner, O: Elaboratable<I>> Elaborator<I, O> {
             ty::ClauseKind::ConstArgHasType(..) => {
                 // Nothing to elaborate
             }
-            ty::ClauseKind::UnstableFeature(_) => {
+            ty::ClauseKind::UnstableFeature(_) | ty::ClauseKind::MaySpec(_) => {
                 // Nothing to elaborate
             }
             ty::ClauseKind::CompressedTrait(_) => unreachable!(),

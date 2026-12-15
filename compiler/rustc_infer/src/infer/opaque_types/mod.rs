@@ -231,7 +231,7 @@ impl<'tcx> InferCtxt<'tcx> {
         //
         // Note: we don't use this function in the next solver so we can safely call `assert_not_erased`
         match self.typing_mode_raw().assert_not_erased() {
-            ty::TypingMode::Coherence => {
+            ty::TypingMode::Coherence(_) => {
                 // During intercrate we do not define opaque types but instead always
                 // force ambiguity unless the hidden type is known to not implement
                 // our trait.

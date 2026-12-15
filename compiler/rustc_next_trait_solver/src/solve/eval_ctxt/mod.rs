@@ -784,6 +784,7 @@ where
                 | ty::PredicateKind::Clause(ty::ClauseKind::TypeOutlives(_))
                 | ty::PredicateKind::Clause(ty::ClauseKind::RegionOutlives(_))
                 | ty::PredicateKind::Clause(ty::ClauseKind::ConstArgHasType(_, _))
+                | ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(_))
                 | ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(_))
                 | ty::PredicateKind::Subtype(_)
                 | ty::PredicateKind::Coerce(_)
@@ -836,7 +837,7 @@ where
 
         let (result, orig_values, canonical_goal, succeeded_in_erased) = 'retry_canonicalize: {
             let skip_erased_attempt = match typing_mode {
-                TypingMode::Reflection | TypingMode::Coherence => true,
+                TypingMode::Reflection | TypingMode::Coherence(_) => true,
                 TypingMode::Typeck { .. }
                 | TypingMode::PostTypeckThroughBorrowck { .. }
                 | TypingMode::PostBorrowck { .. }
@@ -1058,6 +1059,9 @@ where
                 }
                 ty::PredicateKind::Clause(ty::ClauseKind::ConstArgHasType(ct, ty)) => {
                     ecx.compute_const_arg_has_type_goal(Goal { param_env, predicate: (ct, ty) })?
+                }
+                ty::PredicateKind::Clause(ty::ClauseKind::MaySpec(trait_ref)) => {
+                    ecx.compute_may_spec_goal(param_env, trait_ref)?
                 }
                 ty::PredicateKind::Clause(ty::ClauseKind::UnstableFeature(symbol)) => {
                     ecx.compute_unstable_feature_goal(param_env, symbol)?
@@ -1527,6 +1531,21 @@ where
         term: I::Term,
     ) -> Option<Vec<Goal<I, I::Predicate>>> {
         self.delegate.well_formed_goals(param_env, term)
+    }
+
+    /// Is there *any* instantiation of the inference variables in `goal` that
+    /// would make it hold?
+    #[tracing::instrument(skip(self), ret)]
+    pub(super) fn may_hold_for_some_instantiation(
+        &mut self,
+        goal: Goal<I, I::Predicate>,
+    ) -> Result<Certainty, NoSolution> {
+        let goal = self.delegate.deeply_resolve_via_unification_table(goal);
+        let goal = ty::set_aliases_to_non_rigid(self.cx(), goal).skip_normalization();
+        let input = Canonicalizer::canonicalize_goal_existentially(self.delegate, goal);
+        let (result, _) = self.evaluate_in_search_graph(input, PathKind::ForcedAmbiguity);
+        tracing::debug!(?input, ?result);
+        result.map(|response| response.value.certainty)
     }
 
     pub(super) fn trait_ref_is_knowable(
@@ -2107,7 +2126,7 @@ fn should_rerun_after_erased_canonicalization<I: Interner>(
         // =============================
         // In coherence, we never switch to erased mode, so we will never register anything
         // in the rerun state, so we should've taken the first branch of this match
-        (_, TypingMode::Coherence) => unreachable!(),
+        (_, TypingMode::Coherence(_)) => unreachable!(),
         // =============================
         (RerunCondition::Always, _) => RerunDecision::Yes,
         // =============================

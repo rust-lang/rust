@@ -195,7 +195,7 @@ fn overlap<'tcx>(
         .skip_leak_check(skip_leak_check.is_yes())
         .with_next_trait_solver(true)
         .enable_next_solver_overflow_fcw(false)
-        .build(TypingMode::Coherence);
+        .build(TypingMode::Coherence(ty::ConsiderNewUpstreamImpls::Yes));
 
     // For the purposes of this check, we don't bring any placeholder
     // types into scope; instead, we replace the generic types with
@@ -404,7 +404,7 @@ fn impl_intersection_has_negative_obligation(
         .infer_ctxt()
         .with_next_trait_solver(true)
         .enable_next_solver_overflow_fcw(false)
-        .build(TypingMode::Coherence);
+        .build(TypingMode::Coherence(ty::ConsiderNewUpstreamImpls::Yes));
     let root_universe = infcx.universe();
     assert_eq!(root_universe, ty::UniverseIndex::ROOT);
 

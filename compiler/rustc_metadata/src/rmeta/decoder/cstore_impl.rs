@@ -178,263 +178,6 @@ macro_rules! provide {
     }
 }
 
-// small trait to work around different signature queries all being defined via
-// the macro above.
-trait IntoArgs {
-    type Other;
-    fn into_args(self) -> (DefId, Self::Other);
-}
-
-impl IntoArgs for DefId {
-    type Other = ();
-    fn into_args(self) -> (DefId, ()) {
-        (self, ())
-    }
-}
-
-impl IntoArgs for ModId {
-    type Other = ();
-    fn into_args(self) -> (DefId, ()) {
-        (self.to_def_id(), ())
-    }
-}
-
-impl IntoArgs for CrateNum {
-    type Other = ();
-    fn into_args(self) -> (DefId, ()) {
-        (self.as_def_id(), ())
-    }
-}
-
-impl IntoArgs for (CrateNum, DefId) {
-    type Other = DefId;
-    fn into_args(self) -> (DefId, DefId) {
-        (self.0.as_def_id(), self.1)
-    }
-}
-
-impl<'tcx> IntoArgs for ty::InstanceKind<'tcx> {
-    type Other = ();
-    fn into_args(self) -> (DefId, ()) {
-        (self.def_id(), ())
-    }
-}
-
-impl IntoArgs for (CrateNum, SimplifiedType) {
-    type Other = SimplifiedType;
-    fn into_args(self) -> (DefId, SimplifiedType) {
-        (self.0.as_def_id(), self.1)
-    }
-}
-
-provide! { tcx, def_id, other, cdata,
-    explicit_item_bounds => { table_defaulted_array }
-    explicit_item_self_bounds => { table_defaulted_array }
-    explicit_clauses_of => { table }
-    generics_of => { table }
-    inferred_outlives_of => { table_defaulted_array }
-    explicit_super_clauses_of => { table_defaulted_array }
-    explicit_implied_clauses_of => { table_defaulted_array }
-    type_of => { table }
-    type_alias_is_checked => { table_direct }
-    variances_of => { table }
-    fn_sig => { table }
-    codegen_fn_attrs => { table }
-    impl_trait_header => { table }
-    impl_is_fully_generic_for_reflection => { table_direct }
-    const_param_default => { table }
-    object_lifetime_default => { table }
-    thir_abstract_const => { table }
-    optimized_mir => { table }
-    mir_for_ctfe => { table }
-    trivial_const => { table }
-    closure_saved_names_of_captured_variables => { table }
-    mir_coroutine_witnesses => { table }
-    promoted_mir => { table }
-    def_span => { table }
-    def_ident_span => { table }
-    lookup_stability => { table }
-    lookup_const_stability => { table }
-    lookup_default_body_stability => { table }
-    lookup_deprecation_entry => { table }
-    params_in_repr => { table }
-    def_kind => { cdata.def_kind(def_id.index) }
-    impl_parent => { table }
-    defaultness => { table_direct }
-    constness => { table_direct }
-    const_conditions => { table }
-    explicit_implied_const_bounds => { table_defaulted_array }
-    coerce_unsized_info => {
-        Ok(cdata
-            .root
-            .tables
-            .coerce_unsized_info
-            .get(cdata, def_id.index)
-            .map(|lazy| lazy.decode((cdata, tcx)))
-            .process_decoded(tcx, || panic!("{def_id:?} does not have coerce_unsized_info")))
-    }
-    mir_const_qualif => { table }
-    rendered_const => { table }
-    rendered_precise_capturing_args => { table }
-    asyncness => { table_direct }
-    fn_arg_idents => { table }
-    coroutine_kind => { table_direct }
-    coroutine_for_closure => { table }
-    coroutine_by_move_body_def_id => { table }
-    eval_static_initializer => {
-        Ok(cdata
-            .root
-            .tables
-            .eval_static_initializer
-            .get(cdata, def_id.index)
-            .map(|lazy| lazy.decode((cdata, tcx)))
-            .unwrap_or_else(|| panic!("{def_id:?} does not have eval_static_initializer")))
-    }
-    trait_def => { table }
-    deduced_param_attrs => {
-        // FIXME: `deduced_param_attrs` has some sketchy encoding settings,
-        // where we don't encode unless we're optimizing, doing codegen,
-        // and not incremental (see `encoder.rs`). I don't think this is right!
-        cdata
-            .root
-            .tables
-            .deduced_param_attrs
-            .get(cdata, def_id.index)
-            .map(|lazy| {
-                &*tcx.arena.alloc_from_iter(lazy.decode((cdata, tcx)))
-            })
-            .unwrap_or_default()
-    }
-    opaque_ty_origin => { table }
-    assumed_wf_types_for_rpitit => { table }
-    collect_return_position_impl_trait_in_trait_tys => {
-        Ok(cdata
-            .root
-            .tables
-            .collect_return_position_impl_trait_in_trait_tys
-            .get(cdata, def_id.index)
-            .map(|lazy| lazy.decode((cdata, tcx)))
-            .process_decoded(tcx, || panic!("{def_id:?} does not have collect_return_position_impl_trait_in_trait_tys")))
-    }
-
-    associated_types_for_impl_traits_in_trait_or_impl => { table }
-
-    visibility => { cdata.get_visibility(tcx, def_id.index) }
-    adt_def => { cdata.get_adt_def(tcx, def_id.index) }
-    adt_destructor => { table }
-    adt_async_destructor => { table }
-    associated_item_def_ids => {
-        tcx.arena.alloc_from_iter(cdata.get_associated_item_or_field_def_ids(tcx, def_id.index))
-    }
-    associated_item => { cdata.get_associated_item(tcx, def_id.index) }
-    inherent_impls => { cdata.get_inherent_implementations_for_type(tcx, def_id.index) }
-    attrs_for_def => { tcx.arena.alloc_from_iter(cdata.get_item_attrs(tcx, def_id.index)) }
-    is_mir_available => { cdata.is_item_mir_available(def_id.index) }
-    cross_crate_inlinable => { table_direct }
-    body_is_nounwind => { table_direct }
-
-    dylib_dependency_formats => { cdata.get_dylib_dependency_formats(tcx) }
-    is_private_dep => { cdata.private_dep }
-    is_panic_runtime => { cdata.root.panic_runtime }
-    is_compiler_builtins => { cdata.root.compiler_builtins }
-
-    // FIXME: to be replaced with externally_implementable_items below
-    has_global_allocator => { cdata.root.has_global_allocator }
-    // FIXME: to be replaced with externally_implementable_items below
-    has_alloc_error_handler => { cdata.root.has_alloc_error_handler }
-    // FIXME: to be replaced with externally_implementable_items below
-    has_panic_handler => { cdata.root.has_panic_handler }
-
-    externally_implementable_items => {
-        cdata.get_externally_implementable_items(tcx)
-            .map(|(decl_did, (decl, impls))| (
-                decl_did,
-                (decl, impls.into_iter().collect())
-            )).collect()
-    }
-
-    is_profiler_runtime => { cdata.root.profiler_runtime }
-    required_panic_strategy => { cdata.root.required_panic_strategy }
-    panic_in_drop_strategy => { cdata.root.panic_in_drop_strategy }
-    extern_crate => { cdata.extern_crate.map(|c| &*tcx.arena.alloc(c)) }
-    is_no_builtins => { cdata.root.no_builtins }
-    symbol_mangling_version => { cdata.root.symbol_mangling_version }
-    specialization_enabled_in => { cdata.root.specialization_enabled_in }
-    reachable_non_generics => {
-        let reachable_non_generics = tcx
-            .exported_non_generic_symbols(cdata.cnum)
-            .iter()
-            .filter_map(|&(exported_symbol, export_info)| {
-                if let ExportedSymbol::NonGeneric(def_id) = exported_symbol {
-                    Some((def_id, export_info))
-                } else {
-                    None
-                }
-            })
-            .collect();
-
-        reachable_non_generics
-    }
-    native_libraries => { cdata.get_native_libraries(tcx).collect() }
-    foreign_modules => { cdata.get_foreign_modules(tcx).map(|m| (m.def_id, m)).collect() }
-    crate_hash => { cdata.hash() }
-    crate_host_hash => { cdata.host_hash }
-    crate_name => { cdata.root.header.name }
-    num_extern_def_ids => { cdata.num_def_ids() }
-
-    extra_filename => { tcx.arena.alloc_str(&cdata.unhashed.extra_filename) }
-
-    traits => { tcx.arena.alloc_from_iter(cdata.get_traits(tcx)) }
-    trait_impls_in_crate => { tcx.arena.alloc_from_iter(cdata.get_trait_impls(tcx)) }
-    implementations_of_trait => { cdata.get_implementations_of_trait(tcx, other) }
-    crate_incoherent_impls => { cdata.get_incoherent_impls(tcx, other) }
-
-    crate_dep_kind => { cdata.dep_kind }
-    module_children => {
-        tcx.arena.alloc_from_iter(cdata.get_module_children(tcx, def_id.index))
-    }
-    lib_features => { cdata.get_lib_features(tcx) }
-    stability_implications => {
-        cdata.get_stability_implications(tcx).iter().copied().collect()
-    }
-    stripped_cfg_items => { cdata.get_stripped_cfg_items(tcx, cdata.cnum) }
-    intrinsic_raw => { cdata.get_intrinsic(tcx, def_id.index) }
-    defined_lang_items => { cdata.get_lang_items(tcx) }
-    diagnostic_items => { cdata.get_diagnostic_items(tcx) }
-    canonical_symbols => { cdata.get_canonical_symbols(tcx) }
-    fake_doc_items => { cdata.get_fake_doc_items(tcx) }
-    missing_lang_items => { cdata.get_missing_lang_items(tcx) }
-
-    missing_extern_crate_item => {
-        matches!(cdata.extern_crate, Some(extern_crate) if !extern_crate.is_direct())
-    }
-
-    used_crate_source => { Arc::clone(&cdata.source) }
-    used_crate_source_flags => { cdata.source.flags() }
-    debugger_visualizers => { cdata.get_debugger_visualizers(tcx) }
-
-    exportable_items => { tcx.arena.alloc_from_iter(cdata.get_exportable_items(tcx)) }
-    stable_order_of_exportable_impls => {
-        tcx.arena.alloc(cdata.get_stable_order_of_exportable_impls(tcx).collect())
-    }
-    exported_non_generic_symbols => { cdata.exported_non_generic_symbols(tcx) }
-    exported_generic_symbols => { cdata.exported_generic_symbols(tcx) }
-
-    crate_extern_paths => {
-        tcx.arena.alloc_from_iter(cdata.source().paths().map(|p| tcx.arena.alloc_path(p)))
-    }
-    expn_that_defined => { cdata.get_expn_that_defined(tcx, def_id.index) }
-    default_field => { cdata.get_default_field(tcx, def_id.index) }
-    is_doc_hidden => { cdata.get_attr_flags(def_id.index).contains(AttrFlags::IS_DOC_HIDDEN) }
-    doc_link_resolutions => { tcx.arena.alloc(cdata.get_doc_link_resolutions(tcx, def_id.index)) }
-    doc_link_traits_in_scope => {
-        tcx.arena.alloc_from_iter(cdata.get_doc_link_traits_in_scope(tcx, def_id.index))
-    }
-    anon_const_kind => { table }
-    const_of_item => { table }
-    args_known_to_outlive_alias_params => { table }
-}
-
 pub(in crate::rmeta) fn provide(providers: &mut Providers) {
     provide_cstore_hooks(providers);
     providers.queries = rustc_middle::query::Providers {
@@ -629,6 +372,264 @@ pub(in crate::rmeta) fn provide(providers: &mut Providers) {
         ..providers.queries
     };
     provide_extern(&mut providers.extern_queries);
+}
+
+// small trait to work around different signature queries all being defined via
+// the macro above.
+trait IntoArgs {
+    type Other;
+    fn into_args(self) -> (DefId, Self::Other);
+}
+
+impl IntoArgs for DefId {
+    type Other = ();
+    fn into_args(self) -> (DefId, ()) {
+        (self, ())
+    }
+}
+
+impl IntoArgs for ModId {
+    type Other = ();
+    fn into_args(self) -> (DefId, ()) {
+        (self.to_def_id(), ())
+    }
+}
+
+impl IntoArgs for CrateNum {
+    type Other = ();
+    fn into_args(self) -> (DefId, ()) {
+        (self.as_def_id(), ())
+    }
+}
+
+impl IntoArgs for (CrateNum, DefId) {
+    type Other = DefId;
+    fn into_args(self) -> (DefId, DefId) {
+        (self.0.as_def_id(), self.1)
+    }
+}
+
+impl<'tcx> IntoArgs for ty::InstanceKind<'tcx> {
+    type Other = ();
+    fn into_args(self) -> (DefId, ()) {
+        (self.def_id(), ())
+    }
+}
+
+impl IntoArgs for (CrateNum, SimplifiedType) {
+    type Other = SimplifiedType;
+    fn into_args(self) -> (DefId, SimplifiedType) {
+        (self.0.as_def_id(), self.1)
+    }
+}
+
+provide! { tcx, def_id, other, cdata,
+    explicit_item_bounds => { table_defaulted_array }
+    explicit_item_self_bounds => { table_defaulted_array }
+    explicit_clauses_of => { table }
+    generics_of => { table }
+    inferred_outlives_of => { table_defaulted_array }
+    explicit_super_clauses_of => { table_defaulted_array }
+    explicit_implied_clauses_of => { table_defaulted_array }
+    type_of => { table }
+    type_alias_is_checked => { table_direct }
+    variances_of => { table }
+    fn_sig => { table }
+    codegen_fn_attrs => { table }
+    impl_trait_header => { table }
+    impl_may_spec_clauses => { table_defaulted_array }
+    impl_is_fully_generic_for_reflection => { table_direct }
+    const_param_default => { table }
+    object_lifetime_default => { table }
+    thir_abstract_const => { table }
+    optimized_mir => { table }
+    mir_for_ctfe => { table }
+    trivial_const => { table }
+    closure_saved_names_of_captured_variables => { table }
+    mir_coroutine_witnesses => { table }
+    promoted_mir => { table }
+    def_span => { table }
+    def_ident_span => { table }
+    lookup_stability => { table }
+    lookup_const_stability => { table }
+    lookup_default_body_stability => { table }
+    lookup_deprecation_entry => { table }
+    params_in_repr => { table }
+    def_kind => { cdata.def_kind(def_id.index) }
+    impl_parent => { table }
+    defaultness => { table_direct }
+    constness => { table_direct }
+    const_conditions => { table }
+    explicit_implied_const_bounds => { table_defaulted_array }
+    coerce_unsized_info => {
+        Ok(cdata
+            .root
+            .tables
+            .coerce_unsized_info
+            .get(cdata, def_id.index)
+            .map(|lazy| lazy.decode((cdata, tcx)))
+            .process_decoded(tcx, || panic!("{def_id:?} does not have coerce_unsized_info")))
+    }
+    mir_const_qualif => { table }
+    rendered_const => { table }
+    rendered_precise_capturing_args => { table }
+    asyncness => { table_direct }
+    fn_arg_idents => { table }
+    coroutine_kind => { table_direct }
+    coroutine_for_closure => { table }
+    coroutine_by_move_body_def_id => { table }
+    eval_static_initializer => {
+        Ok(cdata
+            .root
+            .tables
+            .eval_static_initializer
+            .get(cdata, def_id.index)
+            .map(|lazy| lazy.decode((cdata, tcx)))
+            .unwrap_or_else(|| panic!("{def_id:?} does not have eval_static_initializer")))
+    }
+    trait_def => { table }
+    deduced_param_attrs => {
+        // FIXME: `deduced_param_attrs` has some sketchy encoding settings,
+        // where we don't encode unless we're optimizing, doing codegen,
+        // and not incremental (see `encoder.rs`). I don't think this is right!
+        cdata
+            .root
+            .tables
+            .deduced_param_attrs
+            .get(cdata, def_id.index)
+            .map(|lazy| {
+                &*tcx.arena.alloc_from_iter(lazy.decode((cdata, tcx)))
+            })
+            .unwrap_or_default()
+    }
+    opaque_ty_origin => { table }
+    assumed_wf_types_for_rpitit => { table }
+    collect_return_position_impl_trait_in_trait_tys => {
+        Ok(cdata
+            .root
+            .tables
+            .collect_return_position_impl_trait_in_trait_tys
+            .get(cdata, def_id.index)
+            .map(|lazy| lazy.decode((cdata, tcx)))
+            .process_decoded(tcx, || panic!("{def_id:?} does not have collect_return_position_impl_trait_in_trait_tys")))
+    }
+
+    associated_types_for_impl_traits_in_trait_or_impl => { table }
+
+    visibility => { cdata.get_visibility(tcx, def_id.index) }
+    adt_def => { cdata.get_adt_def(tcx, def_id.index) }
+    adt_destructor => { table }
+    adt_async_destructor => { table }
+    associated_item_def_ids => {
+        tcx.arena.alloc_from_iter(cdata.get_associated_item_or_field_def_ids(tcx, def_id.index))
+    }
+    associated_item => { cdata.get_associated_item(tcx, def_id.index) }
+    inherent_impls => { cdata.get_inherent_implementations_for_type(tcx, def_id.index) }
+    attrs_for_def => { tcx.arena.alloc_from_iter(cdata.get_item_attrs(tcx, def_id.index)) }
+    is_mir_available => { cdata.is_item_mir_available(def_id.index) }
+    cross_crate_inlinable => { table_direct }
+    body_is_nounwind => { table_direct }
+
+    dylib_dependency_formats => { cdata.get_dylib_dependency_formats(tcx) }
+    is_private_dep => { cdata.private_dep }
+    is_panic_runtime => { cdata.root.panic_runtime }
+    is_compiler_builtins => { cdata.root.compiler_builtins }
+
+    // FIXME: to be replaced with externally_implementable_items below
+    has_global_allocator => { cdata.root.has_global_allocator }
+    // FIXME: to be replaced with externally_implementable_items below
+    has_alloc_error_handler => { cdata.root.has_alloc_error_handler }
+    // FIXME: to be replaced with externally_implementable_items below
+    has_panic_handler => { cdata.root.has_panic_handler }
+
+    externally_implementable_items => {
+        cdata.get_externally_implementable_items(tcx)
+            .map(|(decl_did, (decl, impls))| (
+                decl_did,
+                (decl, impls.into_iter().collect())
+            )).collect()
+    }
+
+    is_profiler_runtime => { cdata.root.profiler_runtime }
+    required_panic_strategy => { cdata.root.required_panic_strategy }
+    panic_in_drop_strategy => { cdata.root.panic_in_drop_strategy }
+    extern_crate => { cdata.extern_crate.map(|c| &*tcx.arena.alloc(c)) }
+    is_no_builtins => { cdata.root.no_builtins }
+    symbol_mangling_version => { cdata.root.symbol_mangling_version }
+    specialization_kind_in => { cdata.root.specialization_kind }
+    reachable_non_generics => {
+        let reachable_non_generics = tcx
+            .exported_non_generic_symbols(cdata.cnum)
+            .iter()
+            .filter_map(|&(exported_symbol, export_info)| {
+                if let ExportedSymbol::NonGeneric(def_id) = exported_symbol {
+                    Some((def_id, export_info))
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        reachable_non_generics
+    }
+    native_libraries => { cdata.get_native_libraries(tcx).collect() }
+    foreign_modules => { cdata.get_foreign_modules(tcx).map(|m| (m.def_id, m)).collect() }
+    crate_hash => { cdata.hash() }
+    crate_host_hash => { cdata.host_hash }
+    crate_name => { cdata.root.header.name }
+    num_extern_def_ids => { cdata.num_def_ids() }
+
+    extra_filename => { tcx.arena.alloc_str(&cdata.unhashed.extra_filename) }
+
+    traits => { tcx.arena.alloc_from_iter(cdata.get_traits(tcx)) }
+    trait_impls_in_crate => { tcx.arena.alloc_from_iter(cdata.get_trait_impls(tcx)) }
+    implementations_of_trait => { cdata.get_implementations_of_trait(tcx, other) }
+    crate_incoherent_impls => { cdata.get_incoherent_impls(tcx, other) }
+
+    crate_dep_kind => { cdata.dep_kind }
+    module_children => {
+        tcx.arena.alloc_from_iter(cdata.get_module_children(tcx, def_id.index))
+    }
+    lib_features => { cdata.get_lib_features(tcx) }
+    stability_implications => {
+        cdata.get_stability_implications(tcx).iter().copied().collect()
+    }
+    stripped_cfg_items => { cdata.get_stripped_cfg_items(tcx, cdata.cnum) }
+    intrinsic_raw => { cdata.get_intrinsic(tcx, def_id.index) }
+    defined_lang_items => { cdata.get_lang_items(tcx) }
+    diagnostic_items => { cdata.get_diagnostic_items(tcx) }
+    canonical_symbols => { cdata.get_canonical_symbols(tcx) }
+    fake_doc_items => { cdata.get_fake_doc_items(tcx) }
+    missing_lang_items => { cdata.get_missing_lang_items(tcx) }
+
+    missing_extern_crate_item => {
+        matches!(cdata.extern_crate, Some(extern_crate) if !extern_crate.is_direct())
+    }
+
+    used_crate_source => { Arc::clone(&cdata.source) }
+    used_crate_source_flags => { cdata.source.flags() }
+    debugger_visualizers => { cdata.get_debugger_visualizers(tcx) }
+
+    exportable_items => { tcx.arena.alloc_from_iter(cdata.get_exportable_items(tcx)) }
+    stable_order_of_exportable_impls => {
+        tcx.arena.alloc(cdata.get_stable_order_of_exportable_impls(tcx).collect())
+    }
+    exported_non_generic_symbols => { cdata.exported_non_generic_symbols(tcx) }
+    exported_generic_symbols => { cdata.exported_generic_symbols(tcx) }
+
+    crate_extern_paths => {
+        tcx.arena.alloc_from_iter(cdata.source().paths().map(|p| tcx.arena.alloc_path(p)))
+    }
+    expn_that_defined => { cdata.get_expn_that_defined(tcx, def_id.index) }
+    default_field => { cdata.get_default_field(tcx, def_id.index) }
+    is_doc_hidden => { cdata.get_attr_flags(def_id.index).contains(AttrFlags::IS_DOC_HIDDEN) }
+    doc_link_resolutions => { tcx.arena.alloc(cdata.get_doc_link_resolutions(tcx, def_id.index)) }
+    doc_link_traits_in_scope => {
+        tcx.arena.alloc_from_iter(cdata.get_doc_link_traits_in_scope(tcx, def_id.index))
+    }
+    anon_const_kind => { table }
+    const_of_item => { table }
+    args_known_to_outlive_alias_params => { table }
 }
 
 impl CStore {

@@ -1,0 +1,80 @@
+error[E0284]: type annotations needed: cannot satisfy `#[rustc_may_spec] T: Keep`
+  --> $DIR/decide-bound.rs:49:5
+   |
+LL |     bounded(x);
+   |     ^^^^^^^^^^ cannot satisfy `#[rustc_may_spec] T: Keep`
+   |
+note: required by a bound in `bounded`
+  --> $DIR/auxiliary/decide_bound.rs:9:49
+   |
+LL | pub fn bounded<T>(_: T) where #[rustc_may_spec] T: Keep {}
+   |                                                 ^^^^^^^ required by this bound in `bounded`
+
+error: lifetime may not live long enough
+  --> $DIR/decide-bound.rs:34:5
+   |
+LL | fn one_way<'a: 'b, 'b, T, U>() where #[rustc_may_spec] T: With<'a, U> {
+   |            --      -- lifetime `'b` defined here
+   |            |
+   |            lifetime `'a` defined here
+LL |     // Shortening a trait argument can change which impl applies. Equality is required.
+LL |     with::<'b, T, U>();
+   |     ^^^^^^^^^^^^^^^^ requires that `'b` must outlive `'a`
+   |
+   = help: consider adding the following bound: `'b: 'a`
+
+error: lifetime may not live long enough
+  --> $DIR/decide-bound.rs:56:5
+   |
+LL | fn undecided<'a>(x: &'a u8) {
+   |              -- lifetime `'a` defined here
+LL |     // The upstream impl applies at 'static, so the negative decision is unavailable.
+LL |     bounded::<&'a u8>(x);
+   |     ^^^^^^^^^^^^^^^^^ requires that `'a` must outlive `'static`
+
+error: lifetime may not live long enough
+  --> $DIR/decide-bound.rs:74:5
+   |
+LL | fn short_fn_ptr<'a>() -> fn(&'a u8) {
+   |                 -- lifetime `'a` defined here
+LL |     bounded::<&'a u8>
+   |     ^^^^^^^^^^^^^^^^^ requires that `'a` must outlive `'static`
+
+error: lifetime may not live long enough
+  --> $DIR/decide-bound.rs:93:5
+   |
+LL | fn wrong_trait_argument<'a>() where #[rustc_may_spec] Borrow<'a>: With<'static, u8> {
+   |                         -- lifetime `'a` defined here
+LL |     // The u8 argument does not decide With<'static, ()>; its impl needs 'a: 'static.
+LL |     with::<'static, Borrow<'a>, ()>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ requires that `'a` must outlive `'static`
+
+error: lifetime may not live long enough
+  --> $DIR/decide-bound.rs:105:5
+   |
+LL | fn weaker_impl_constraints<'a: 'b, 'b>()
+   |                            --      -- lifetime `'b` defined here
+   |                            |
+   |                            lifetime `'a` defined here
+...
+LL |     with::<'b, Borrow<'a>, ()>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ requires that `'b` must outlive `'a`
+   |
+   = help: consider adding the following bound: `'b: 'a`
+
+error: lifetime may not live long enough
+  --> $DIR/decide-bound.rs:124:9
+   |
+LL |     fn one_way<'a: 'b, 'b>() {
+   |                --      -- lifetime `'b` defined here
+   |                |
+   |                lifetime `'a` defined here
+...
+LL |         shared::<Once<(&'a str, &'b str)>>();
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ requires that `'b` must outlive `'a`
+   |
+   = help: consider adding the following bound: `'b: 'a`
+
+error: aborting due to 7 previous errors
+
+For more information about this error, try `rustc --explain E0284`.

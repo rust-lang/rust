@@ -1429,7 +1429,8 @@ impl<'tcx> LateLintPass<'tcx> for TrivialConstraints {
                     // FIXME(generic_const_exprs): `ConstEvaluatable` can be written
                     | ClauseKind::ConstEvaluatable(..)
                     // Users don't write this directly, only via another trait ref.
-                    | ty::ClauseKind::HostEffect(..) => continue,
+                    | ty::ClauseKind::HostEffect(..)
+                    | ClauseKind::MaySpec(_) => continue,
                     ty::ClauseKind::CompressedTrait(_) => unreachable!(),
                 };
                 if clause.is_global() {
@@ -2075,6 +2076,7 @@ impl<'tcx> LateLintPass<'tcx> for ExplicitOutlivesRequirements {
                             }
                         }
                     }
+                    hir::WherePredicateKind::MaySpec(_) => continue,
                 };
             if relevant_lifetimes.is_empty() {
                 continue;

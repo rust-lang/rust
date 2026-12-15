@@ -17,6 +17,7 @@ use rustc_index::{Idx, IndexSlice};
 use rustc_span::def_id::ModId;
 use rustc_span::{ErrorGuaranteed, Spanned};
 
+use crate::diagnostics::LifetimeDependentSpecializationFailure;
 use crate::mono::{MonoItem, NormalizationErrorInMono};
 use crate::ty::{self, Ty, TyCtxt};
 use crate::{mir, thir, traits};
@@ -216,6 +217,7 @@ impl_erasable_for_types_with_no_type_params! {
     Result<(&'_ Steal<thir::Thir<'_>>, thir::ExprId), ErrorGuaranteed>,
     Result<(&'_ [Spanned<MonoItem<'_>>], &'_ [Spanned<MonoItem<'_>>]), NormalizationErrorInMono>,
     Result<(), ErrorGuaranteed>,
+    Result<Option<(ty::Clause<'_>, rustc_span::Span)>, LifetimeDependentSpecializationFailure>,
     Result<Option<ty::EarlyBinder<'_, ty::Const<'_>>>, ErrorGuaranteed>,
     Result<Option<ty::Instance<'_>>, ErrorGuaranteed>,
     Result<bool, &ty::layout::LayoutError<'_>>,
@@ -260,6 +262,7 @@ impl_erasable_for_types_with_no_type_params! {
     rustc_middle::ty::GenericClauses<'_>,
     rustc_middle::ty::ImplTraitHeader<'_>,
     rustc_middle::ty::ParamEnv<'_>,
+    rustc_middle::ty::SpecializationKind,
     rustc_middle::ty::SymbolName<'_>,
     rustc_middle::ty::TypingEnv<'_>,
     rustc_middle::ty::Visibility<ModId>,

@@ -1,0 +1,18 @@
+error: lifetime may not live long enough
+  --> $DIR/impl-pair-dyn.rs:27:24
+   |
+LL | fn undecided_direct<'a>(value: &Wrapper<&'a u8>) {
+   |                     -- lifetime `'a` defined here
+LL |     let _: &dyn Read = value;
+   |                        ^^^^^ coercion requires that `'a` must outlive `'static`
+
+error: lifetime may not live long enough
+  --> $DIR/impl-pair-dyn.rs:33:24
+   |
+LL | fn undecided_supertrait<'a>(value: &Wrapper<&'a u8>) {
+   |                         -- lifetime `'a` defined here
+LL |     let _: &dyn View = value;
+   |                        ^^^^^ coercion requires that `'a` must outlive `'static`
+
+error: aborting due to 2 previous errors
+
