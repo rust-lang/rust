@@ -125,15 +125,26 @@ pub(crate) fn clean_doc_module<'tcx>(
             match import {
                 hir::Node::Item(hir::Item { kind: hir::ItemKind::Use(tree), .. })
                 | hir::Node::NestedUseTree(tree) => {
-                    let hir::UsePath { segments, span, .. } = *tree.prefix;
+                    let hir::UsePath { span, .. } = *tree.prefix;
+                    let import_hir_id = cx.tcx.local_def_id_to_hir_id(*import_id);
+                    let mut segments = Vec::new();
+                    if !import_hir_id.is_owner() {
+                        let owner = cx.tcx.hir_expect_item(import_hir_id.owner.def_id);
+                        if let hir::ItemKind::Use(root) = owner.kind {
+                            // We generate the complete `use` path to (closer) match how it looks
+                            // in the code.
+                            nested_use_tree_prefix(&root, import_hir_id, &mut segments);
+                        }
+                    }
+                    segments.extend(tree.prefix.segments.iter());
                     let path = hir::UsePath {
-                        segments,
+                        segments: &segments,
                         res: PerNS { value_ns: Some(*res), type_ns: None, macro_ns: None },
                         span,
                     };
                     clean_use_statement(
                         *import_id,
-                        cx.tcx.local_def_id_to_hir_id(*import_id),
+                        import_hir_id,
                         tree.prefix.span,
                         Some(name),
                         &path,
@@ -3172,6 +3183,28 @@ fn clean_extern_crate<'tcx>(
         ItemKind::ExternCrate { src: orig_name },
         cx.tcx,
     )]
+}
+
+/// If the import is a nested one (ends with `::{ ... }`), we want to keep all its segments. So
+/// this function iterates it each nested entry until finding target. If we didn't find it, we
+/// remove the segments "parent" (`tree.prefix.segments`, `a::b` in `a::b::{self}`) we added and
+/// check the next one. And so on recursively (to handle `a::{b::{self}, c}` cases).
+fn nested_use_tree_prefix<'hir>(
+    tree: &hir::UseTree<'hir>,
+    target: HirId,
+    segments: &mut Vec<hir::PathSegment<'hir>>,
+) -> bool {
+    let hir::UseKind::Nested { items } = tree.kind else { return false };
+    let len = segments.len();
+    segments.extend(tree.prefix.segments.iter());
+    for (item, hir_id, _) in items {
+        if *hir_id == target || nested_use_tree_prefix(item, target, segments) {
+            return true;
+        }
+    }
+    // `target` not found, we remove the segments we added for this `use` path.
+    segments.truncate(len);
+    false
 }
 
 fn clean_use_statement<'tcx>(
