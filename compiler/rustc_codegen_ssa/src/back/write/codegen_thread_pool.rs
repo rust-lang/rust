@@ -1,5 +1,8 @@
+use std::sync::OnceLock;
 use std::sync::mpmc::{Receiver, Sender, channel};
 use std::thread::{self, Scope};
+
+pub static JEMALLOC_THREAD_HOOK: OnceLock<fn()> = OnceLock::new();
 
 pub(super) struct CodegenThreadPool<'scope, 'env, F: FnOnce() + Send + 'scope> {
     sender: Sender<F>,
@@ -47,7 +50,11 @@ impl<'scope, 'env: 'scope, F: FnOnce() + Send + 'scope> CodegenThreadPool<'scope
                 .stack_size(self.stack_size)
                 .spawn_scoped(self.scope, move || {
                     f();
-                    while let Ok(f) = receiver.recv() {
+                    loop {
+                        JEMALLOC_THREAD_HOOK.get().inspect(|hook| hook());
+                        let Ok(f) = receiver.recv() else {
+                            break;
+                        };
                         f();
                     }
                 })

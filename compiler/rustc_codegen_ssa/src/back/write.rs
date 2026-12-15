@@ -44,6 +44,7 @@ use crate::{
 };
 
 mod codegen_thread_pool;
+pub use codegen_thread_pool::JEMALLOC_THREAD_HOOK;
 
 const PRE_LTO_BC_EXT: &str = "pre-lto.bc";
 

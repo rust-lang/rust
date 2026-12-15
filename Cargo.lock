@@ -2853,6 +2853,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "paste"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+
+[[package]]
 name = "pathdiff"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3467,6 +3473,7 @@ dependencies = [
  "rustc_public",
  "rustc_public_bridge",
  "rustc_windows_rc",
+ "tikv-jemalloc-ctl",
  "tikv-jemalloc-sys",
  "wasi 0.14.2+wasi-0.2.4",
 ]
@@ -5698,6 +5705,17 @@ dependencies = [
 [[package]]
 name = "tier-check"
 version = "0.1.0"
+
+[[package]]
+name = "tikv-jemalloc-ctl"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "661f1f6a57b3a36dc9174a2c10f19513b4866816e13425d3e418b11cc37bc24c"
+dependencies = [
+ "libc",
+ "paste",
+ "tikv-jemalloc-sys",
+]
 
 [[package]]
 name = "tikv-jemalloc-sys"

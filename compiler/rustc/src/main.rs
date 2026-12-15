@@ -33,6 +33,60 @@ use std::process::ExitCode;
 // for an example of how to do so.
 rustc_driver::override_c_allocator_in_binary!();
 
+#[cfg(feature = "jemalloc")]
+mod jemalloc_hooks {
+    pub(super) fn clear_accumulated_thread_memory() {
+        use core::ptr;
+
+        use tikv_jemalloc_ctl::{Access, AsName, Mib};
+
+        thread_local! {
+            static TCACHE_FLUSH: Mib<[usize; 3]> = b"thread.tcache.flush\0".name().mib().expect("valid mib");
+            static THREAD_ARENA: Mib<[usize; 2]> = b"thread.arena\0".name().mib().expect("valid mib");
+            static ARENA_PURGE: Mib<[usize; 3]> = b"arena.0.purge\0".name().mib().expect("valid mib");
+        }
+
+        assert_eq!(
+            TCACHE_FLUSH.with(|mib| unsafe {
+                tikv_jemalloc_sys::mallctlbymib(
+                    mib.as_ref().as_ptr(),
+                    mib.as_ref().len(),
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    0,
+                )
+            }),
+            0
+        );
+
+        let arena_index: u32 =
+            THREAD_ARENA.with(|mib| mib.read()).expect("failed to read arena index");
+        let mut arena_purge_mib = ARENA_PURGE.with(|mib| *mib);
+        arena_purge_mib[1] = arena_index as usize;
+
+        assert_eq!(
+            unsafe {
+                tikv_jemalloc_sys::mallctlbymib(
+                    arena_purge_mib.as_ref().as_ptr(),
+                    arena_purge_mib.as_ref().len(),
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    0,
+                )
+            },
+            0
+        );
+    }
+}
+
 fn main() -> ExitCode {
+    #[cfg(feature = "jemalloc")]
+    {
+        rustc_driver::JEMALLOC_THREAD_HOOK
+            .set(jemalloc_hooks::clear_accumulated_thread_memory)
+            .expect("set once on startup");
+    }
     rustc_driver::main()
 }

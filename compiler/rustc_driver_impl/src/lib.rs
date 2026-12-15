@@ -27,6 +27,7 @@ use std::time::Instant;
 use std::{env, str};
 
 use rustc_ast as ast;
+pub use rustc_codegen_ssa::back::write::JEMALLOC_THREAD_HOOK;
 use rustc_codegen_ssa::traits::CodegenBackend;
 use rustc_codegen_ssa::{CodegenError, CompiledModules};
 use rustc_data_structures::profiling::{
