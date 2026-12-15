@@ -122,11 +122,18 @@ jobs:
         ar rcs libadd.a add.o
         popd
 
-        CHANNEL="release" CG_RUSTFLAGS="-L native=. -Clinker-plugin-lto -Clinker=gcc" ./y.sh cargo build --release --manifest-path tests/cross_lang_lto/Cargo.toml
+        # A pointer declared in both C and Rust must not trigger -Wlto-type-mismatch:
+        # data pointers are emitted as void pointers, like LLVM's opaque pointers.
+        CHANNEL="release" CG_RUSTFLAGS="-L native=. -Clinker-plugin-lto -Clinker=gcc -Clink-arg=-Werror=lto-type-mismatch" ./y.sh cargo build --release --manifest-path tests/cross_lang_lto/Cargo.toml
         call_found=$(objdump -dj .text tests/cross_lang_lto/target/release/cross_lang_lto | grep -c "call .*my_add" ) ||:
         if [ $call_found -gt 0 ]; then
           echo "ERROR: call my_add found in asm"
           echo "Test is done with cross-language LTO enabled, hence inlining should occur across object files"
+          exit 1
+        fi
+        output=$(tests/cross_lang_lto/target/release/cross_lang_lto)
+        if [ "$output" != "42 42" ]; then
+          echo "ERROR: unexpected output: $output"
           exit 1
         fi
 
