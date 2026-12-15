@@ -16,7 +16,6 @@
 // tidy-alphabetical-end
 
 pub mod util {
-    pub mod case;
     pub mod classify;
     pub mod comments;
     pub mod literal;
