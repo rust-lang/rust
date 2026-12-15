@@ -493,14 +493,13 @@ impl TcpStream {
     /// # Examples
     ///
     /// ```no_run
-    /// #![feature(tcp_keepalive)]
-    ///
     /// use std::net::TcpStream;
     ///
     /// let stream = TcpStream::connect("127.0.0.1:8080")
     ///                        .expect("Couldn't connect to the server...");
     /// stream.set_keepalive(true).expect("set_keepalive should succeed");
-    #[unstable(feature = "tcp_keepalive", issue = "155889")]
+    /// ```
+    #[stable(feature = "tcp_keepalive", since = "CURRENT_RUSTC_VERSION")]
     pub fn set_keepalive(&self, keepalive: bool) -> io::Result<()> {
         self.0.set_keepalive(keepalive)
     }
@@ -512,8 +511,6 @@ impl TcpStream {
     /// # Examples
     ///
     /// ```no_run
-    /// #![feature(tcp_keepalive)]
-    ///
     /// use std::net::TcpStream;
     ///
     /// let stream = TcpStream::connect("127.0.0.1:8080")
@@ -521,7 +518,7 @@ impl TcpStream {
     /// stream.set_keepalive(true).expect("set_keepalive should succeed");
     /// assert_eq!(stream.keepalive().unwrap_or(false), true);
     /// ```
-    #[unstable(feature = "tcp_keepalive", issue = "155889")]
+    #[stable(feature = "tcp_keepalive", since = "CURRENT_RUSTC_VERSION")]
     pub fn keepalive(&self) -> io::Result<bool> {
         self.0.keepalive()
     }
