@@ -271,6 +271,8 @@ pub struct Body<'tcx> {
     ///
     /// This is soundness-critical, we make a guarantee that all consts syntactically mentioned in a
     /// function have successfully evaluated if the function ever gets executed at runtime.
+    ///
+    /// With gca_const_items this also holds the consts named in the function's where clauses.
     pub required_consts: Option<Vec<ConstOperand<'tcx>>>,
 
     /// Further items that were mentioned in this function and hence *may* become monomorphized,

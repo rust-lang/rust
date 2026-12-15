@@ -5,7 +5,7 @@
 // for const alias to resolve to: Ctor(Struct, Const)".
 // It should now produce a proper type error.
 
-#![feature(gca_min_const_items, gca_macroless_args)]
+#![feature(gca_min_const_items, gca_macroless_args, gca_adts, min_adt_const_params)]
 
 struct S;
 

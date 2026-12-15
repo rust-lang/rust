@@ -1,5 +1,4 @@
 //@ run-pass
-//@ reference: cfg.attr.allowed-positions
 #![allow(dead_code)]
 #![allow(non_upper_case_globals)]
 #![allow(non_camel_case_types)]
@@ -154,3 +153,6 @@ mod test_methods {
 
 #[cfg(false)]
 mod nonexistent_file; // Check that unconfigured non-inline modules are not loaded or parsed.
+
+//@ reference: cfg.attr.allowed-positions
+//@ reference: cfg.attr.effect

@@ -62,7 +62,7 @@ impl<'tcx> NonDefiningUseReason<'tcx> {
 /// and we only emit an error if no defining use exists.
 ///
 /// [rustc-dev-guide chapter]:
-/// https://rustc-dev-guide.rust-lang.org/opaque-types-region-infer-restrictions.html
+/// https://rustc-dev-guide.rust-lang.org/borrow-check/opaque-types-region-inference-restrictions.html
 pub fn opaque_type_has_defining_use_args<'tcx>(
     infcx: &InferCtxt<'tcx>,
     opaque_type_key: OpaqueTypeKey<'tcx>,

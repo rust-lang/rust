@@ -1,7 +1,6 @@
 // ignore-tidy-file-filelength
 
 use std::borrow::Cow;
-use std::path::PathBuf;
 
 use rustc_ast::token::{self, InvisibleOrigin, MetaVarKind, Token};
 use rustc_ast_pretty::pprust;
@@ -4040,13 +4039,13 @@ pub(crate) enum Case {
 }
 
 impl IntoDiagArg for Case {
-    fn into_diag_arg(self, path: &mut Option<PathBuf>) -> DiagArgValue {
+    fn full_string(self) -> DiagArgValue {
         match self {
             Case::Upper => "uppercase",
             Case::Lower => "lowercase",
             Case::Mixed => "the correct case",
         }
-        .into_diag_arg(path)
+        .full_string()
     }
 }
 
@@ -4459,6 +4458,18 @@ pub(crate) struct MisspelledKw {
     #[primary_span]
     pub span: Span,
     pub is_incorrect_case: bool,
+}
+
+#[derive(Debug, rustc_macros::Subdiagnostic)]
+#[suggestion(
+    "write `else if` to add another condition",
+    applicability = "machine-applicable",
+    code = "else if",
+    style = "verbose"
+)]
+pub(crate) struct ElseIfTypo {
+    #[primary_span]
+    pub span: Span,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

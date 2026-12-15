@@ -68,3 +68,5 @@ fn check_x86_64() {
     #[expect(unexpected_cfgs)]
     { assert!(cfg!(not(target_feature = "crc32"))); }
 }
+
+//@ reference: cfg.target_feature.values

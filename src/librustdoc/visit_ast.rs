@@ -298,6 +298,13 @@ impl<'a, 'tcx> RustdocVisitor<'a, 'tcx> {
         let is_hidden = !document_hidden && tcx.is_doc_hidden(ori_res_did);
         debug!(?is_hidden, ?is_glob);
         let Some(res_did) = ori_res_did.as_local() else {
+            // if we're `pub use`ing an extern crate root, don't inline it unless we
+            // were specifically asked for it
+            if ori_res_did.is_crate_root() && !please_inline {
+                debug!("extern crate root");
+                return false;
+            }
+
             // For cross-crate impl inlining we need to know whether items are
             // reachable in documentation -- a previously unreachable item can be
             // made reachable by cross-crate inlining which we're checking here.
@@ -527,6 +534,7 @@ impl<'a, 'tcx> RustdocVisitor<'a, 'tcx> {
                     item.owner_id.def_id,
                     item.hir_id(),
                     tree,
+                    None,
                 );
             }
             hir::ItemKind::Macro(_, macro_def, _) => {
@@ -591,8 +599,19 @@ impl<'a, 'tcx> RustdocVisitor<'a, 'tcx> {
         def_id: LocalDefId,
         hir_id: HirId,
         tree: &hir::UseTree<'tcx>,
+        tree_parent: Option<Symbol>,
     ) {
         let tcx = self.cx.tcx;
+
+        // The parent segment is the last non-`self` module in the prefix
+        let tree_parent = tree
+            .prefix
+            .segments
+            .iter()
+            .map(|seg| seg.ident.name)
+            .rfind(|sym| *sym != kw::SelfLower)
+            .or(tree_parent);
+
         for res in tree.prefix.res.present_items() {
             // Struct and variant constructors and proc macro stubs always show up alongside
             // their definitions, we've already processed them so just discard these.
@@ -617,16 +636,29 @@ impl<'a, 'tcx> RustdocVisitor<'a, 'tcx> {
                     )
                 };
                 let ident = match (tree.kind, self.glob_mode) {
-                    (hir::UseKind::Single(ident), GlobMode::NoGlob | GlobMode::Everything) => {
-                        Some(ident.name)
-                    }
+                    (hir::UseKind::Single(ident), GlobMode::NoGlob | GlobMode::Everything) => Some(
+                        if ident.name == kw::SelfLower
+                            && let Some(parent) = tree_parent
+                        {
+                            parent
+                        } else {
+                            ident.name
+                        },
+                    ),
                     (hir::UseKind::Glob, GlobMode::Only | GlobMode::Everything) => None,
                     (hir::UseKind::Single(_), GlobMode::Only)
                     | (hir::UseKind::Glob, GlobMode::NoGlob) => continue,
                     (hir::UseKind::Nested { items }, _) => {
                         for (tree, hir_id, def_id) in items {
                             self.visit_use_inner(
-                                item, renamed, import_id, is_pub, *def_id, *hir_id, tree,
+                                item,
+                                renamed,
+                                import_id,
+                                is_pub,
+                                *def_id,
+                                *hir_id,
+                                tree,
+                                tree_parent,
                             );
                         }
                         continue;

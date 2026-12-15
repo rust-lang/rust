@@ -227,7 +227,6 @@ pub(crate) fn type_min_max_value(
 
 pub(crate) fn type_signedness(ty: Ty<'_>) -> Signedness {
     match ty.kind() {
-        // `signedness` is unused for floats
         ty::Ref(..)
         | ty::RawPtr(..)
         | ty::FnPtr(..)
@@ -235,6 +234,7 @@ pub(crate) fn type_signedness(ty: Ty<'_>) -> Signedness {
         | ty::Uint(..)
         | ty::Bool
         | ty::Int(..)
+        // `signedness` is unused for floats
         | ty::Float(..) => ty.signedness(),
         _ => panic!("{ty}",),
     }

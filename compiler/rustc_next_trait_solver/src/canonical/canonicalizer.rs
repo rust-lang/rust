@@ -6,7 +6,7 @@ use rustc_type_ir::{
     self as ty, Canonical, CanonicalParamEnvCacheEntry, CanonicalVarKind, CanonicalizerState,
     Const, Flags, InferCtxtLike, Interner, PlaceholderConst, PlaceholderRegion, PlaceholderType,
     PredicateProxy, Region, TypeFlags, TypeFoldable, TypeFolder, TypeSuperFoldable,
-    TypeVisitableExt,
+    TypeVisitableExt, TypingMode, TypingModeEqWrapper,
 };
 
 use crate::delegate::SolverDelegate;
@@ -51,21 +51,10 @@ enum CanonicalizeMode {
     /// In the long term we should eagerly deal with these constraints
     /// inside of the query and only propagate constraints which are
     /// actually nameable by the caller.
-    Response {
-        /// The highest universe nameable by the caller.
-        ///
-        /// All variables in a universe nameable by the caller get mapped
-        /// to the root universe in the response and then mapped back to
-        /// their correct universe when applying the query response in the
-        /// context of the caller.
-        ///
-        /// This doesn't work for universes created inside of the query so
-        /// we do remember their universe in the response.
-        max_input_universe: ty::UniverseIndex,
-    },
+    Response,
 }
 
-pub(super) struct Canonicalizer<'a, D: SolverDelegate<Interner = I>, I: Interner> {
+pub(crate) struct Canonicalizer<'a, D: SolverDelegate<Interner = I>, I: Interner> {
     delegate: &'a D,
 
     canonicalize_mode: CanonicalizeMode,
@@ -79,38 +68,33 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         Canonicalizer { delegate, canonicalize_mode, state: delegate.obtain_canonicalizer_state() }
     }
 
-    pub(super) fn canonicalize_response<T: TypeFoldable<I>>(
+    pub(crate) fn canonicalize_response<T: TypeFoldable<I>>(
         delegate: &'a D,
-        max_input_universe: ty::UniverseIndex,
         value: T,
-    ) -> ty::Canonical<I, T> {
+    ) -> Canonical<I, T> {
         if !value.has_type_flags(NEEDS_CANONICAL) {
-            let var_kinds = delegate.cx().mk_canonical_var_kinds(&[]);
+            let var_kinds = Default::default();
             return Canonical { max_universe: ty::UniverseIndex::ROOT, var_kinds, value };
         }
 
-        let mut canonicalizer =
-            Canonicalizer::new(delegate, CanonicalizeMode::Response { max_input_universe });
+        let mut canonicalizer = Canonicalizer::new(delegate, CanonicalizeMode::Response);
         let value = value.fold_with(&mut canonicalizer);
         debug_assert!(!value.has_infer(), "unexpected infer in {value:?}");
         debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
 
-        // When canonicalizing a response we map a universe already entered by the caller to the
-        // root universe and only return useful universe information for placeholders and inference
-        // variables created inside of the query.
+        // Query inputs are always canonicalized in the root universe, so every other universe was
+        // created inside of the query and the caller needs to know about it. This means the
+        // universes of the variables can be returned as they are.
         //
         // See the rustc-dev-guide section about how we deal with universes during canonicalization
         // in the new solver.
-        let mut max_universe = ty::UniverseIndex::ROOT;
-        for var_kind in canonicalizer.state.var_kinds.iter_mut() {
-            let uv = var_kind.universe();
-            let new_uv =
-                ty::UniverseIndex::from(uv.index().saturating_sub(max_input_universe.index()));
-            *var_kind = var_kind.with_updated_universe(new_uv);
-            if new_uv > max_universe {
-                max_universe = new_uv;
-            }
-        }
+        let max_universe = canonicalizer
+            .state
+            .var_kinds
+            .iter()
+            .map(|var_kind| var_kind.universe())
+            .max()
+            .unwrap_or(ty::UniverseIndex::ROOT);
         let var_kinds = delegate.cx().mk_canonical_var_kinds(&canonicalizer.state.var_kinds);
 
         // We have finished with this canonicalizer and can return its state to the delegate for
@@ -120,6 +104,10 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         Canonical { max_universe, var_kinds, value }
     }
 
+    /// Canonicalizes the goal remembering the original values for each bound variable.
+    ///
+    /// This expects `goal` and `opaque_types` to be eager resolved.
+    ///
     /// When canonicalizing query inputs, we keep `'static` in the `param_env`
     /// but erase it everywhere else. We generally don't want to depend on region
     /// identity, so while it should not matter whether `'static` is kept in the
@@ -128,17 +116,32 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
     ///
     /// We want to keep the option of canonicalizing `'static` to an existential
     /// variable in the future by changing the way we detect global where-bounds.
-    pub(super) fn canonicalize_input<P: TypeFoldable<I>>(
+    pub(crate) fn canonicalize_goal(
         delegate: &'a D,
-        input: QueryInput<I, P>,
-    ) -> (Vec<I::GenericArg>, ty::Canonical<I, QueryInput<I, P>>) {
-        if !input.has_type_flags(NEEDS_CANONICAL) {
-            let max_universe = ty::UniverseIndex::ROOT;
-            let var_kinds = delegate.cx().mk_canonical_var_kinds(&[]);
-            return (vec![], Canonical { max_universe, var_kinds, value: input });
+        goal: Goal<I, I::Predicate>,
+        opaque_types: &[(ty::OpaqueTypeKey<I>, I::Ty)],
+        typing_mode: TypingMode<I>,
+    ) -> (Vec<I::GenericArg>, I::CanonicalInput) {
+        let predefined_opaques_in_body = delegate.cx().mk_predefined_opaques_in_body(opaque_types);
+
+        let mk_canonical_input = |var_kinds, goal, predefined_opaques_in_body| {
+            let value = QueryInput { goal, predefined_opaques_in_body };
+            debug_assert!(!value.has_infer(), "unexpected infer in {value:?}");
+            debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
+            delegate.cx().mk_canonical_input(ty::CanonicalQueryInput {
+                canonical: Canonical { max_universe: ty::UniverseIndex::ROOT, var_kinds, value },
+                typing_mode: TypingModeEqWrapper(typing_mode),
+            })
+        };
+
+        if !goal.has_type_flags(NEEDS_CANONICAL)
+            && !predefined_opaques_in_body.has_type_flags(NEEDS_CANONICAL)
+        {
+            let var_kinds = Default::default();
+            return (vec![], mk_canonical_input(var_kinds, goal, predefined_opaques_in_body));
         }
 
-        let param_env = input.goal.param_env;
+        let Goal { param_env, predicate } = goal;
 
         let mut canonicalizer =
             Canonicalizer::new(delegate, CanonicalizeMode::Input(CanonicalizeInputKind::ParamEnv));
@@ -200,12 +203,10 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         // lets the allocated capacity be reused later.
         canonicalizer.canonicalize_mode = CanonicalizeMode::Input(CanonicalizeInputKind::Predicate);
         canonicalizer.state.cache.clear();
-        debug_assert!(canonicalizer.state.sub_root_lookup_table.is_empty());
 
-        let predicate = input.goal.predicate.fold_with(&mut canonicalizer);
+        let predicate = predicate.fold_with(&mut canonicalizer);
         let goal = Goal { param_env, predicate };
 
-        let predefined_opaques_in_body = input.predefined_opaques_in_body;
         let predefined_opaques_in_body =
             if predefined_opaques_in_body.has_type_flags(NEEDS_CANONICAL) {
                 predefined_opaques_in_body.fold_with(&mut canonicalizer)
@@ -213,13 +214,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
                 predefined_opaques_in_body
             };
 
-        let value = QueryInput { goal, predefined_opaques_in_body };
-
-        debug_assert!(!value.has_infer(), "unexpected infer in {value:?}");
-        debug_assert!(!value.has_placeholders(), "unexpected placeholders in {value:?}");
-
         // All placeholders and vars are canonicalized in the root universe.
-        let max_universe = ty::UniverseIndex::ROOT;
         debug_assert!(
             canonicalizer
                 .state
@@ -245,7 +240,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
         // later reuse.
         delegate.release_canonicalizer_state(canonicalizer.state);
 
-        (variables, Canonical { max_universe, var_kinds, value })
+        (variables, mk_canonical_input(var_kinds, goal, predefined_opaques_in_body))
     }
 
     fn get_or_insert_bound_var(
@@ -305,7 +300,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
                     let sub_root = self.get_or_insert_sub_root(vid);
                     let ui = match self.canonicalize_mode {
                         CanonicalizeMode::Input(_) => ty::UniverseIndex::ROOT,
-                        CanonicalizeMode::Response { .. } => self
+                        CanonicalizeMode::Response => self
                             .delegate
                             .universe_of_ty(vid)
                             .unwrap_or_else(|| panic!("ty var should have been resolved: {t:?}")),
@@ -334,11 +329,11 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
             },
             ty::Placeholder(placeholder) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_ty(),
-                CanonicalizeMode::Response { .. } => CanonicalVarKind::PlaceholderTy(placeholder),
+                CanonicalizeMode::Response => CanonicalVarKind::PlaceholderTy(placeholder),
             },
             ty::Param(_) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_ty(),
-                CanonicalizeMode::Response { .. } => panic!("param ty in response: {t:?}"),
+                CanonicalizeMode::Response => panic!("param ty in response: {t:?}"),
             },
             ty::Bool
             | ty::Char
@@ -424,7 +419,7 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
                     self.new_placeholder_region()
                 }
                 CanonicalizeMode::Input(CanonicalizeInputKind::ParamEnv)
-                | CanonicalizeMode::Response { .. } => return r,
+                | CanonicalizeMode::Response => return r,
             },
 
             // `ReErased` should only be encountered in the hidden
@@ -436,29 +431,19 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
             // obligations if we encounter a `ReErased` on one side, for example.
             ty::ReErased | ty::ReError(_) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_region(),
-                CanonicalizeMode::Response { .. } => return r,
+                CanonicalizeMode::Response => return r,
             },
 
             ty::ReEarlyParam(_) | ty::ReLateParam(_) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_region(),
-                CanonicalizeMode::Response { .. } => {
+                CanonicalizeMode::Response => {
                     panic!("unexpected region in response: {r:?}")
                 }
             },
 
             ty::RePlaceholder(placeholder) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_region(),
-                CanonicalizeMode::Response { max_input_universe } => {
-                    // If we have a placeholder region inside of a query, it must be from
-                    // a new universe, unless from the root universe, which is used for
-                    // canonicalization of any free region from the input.
-                    if placeholder.universe() != ty::UniverseIndex::ROOT
-                        && max_input_universe.can_name(placeholder.universe())
-                    {
-                        panic!("new placeholder in universe {max_input_universe:?}: {r:?}");
-                    }
-                    CanonicalVarKind::PlaceholderRegion(placeholder)
-                }
+                CanonicalizeMode::Response => CanonicalVarKind::PlaceholderRegion(placeholder),
             },
 
             ty::ReVar(vid) => {
@@ -469,7 +454,7 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
                 );
                 match self.canonicalize_mode {
                     CanonicalizeMode::Input(_) => self.new_placeholder_region(),
-                    CanonicalizeMode::Response { .. } => {
+                    CanonicalizeMode::Response => {
                         CanonicalVarKind::Region(self.delegate.universe_of_region(vid).unwrap())
                     }
                 }
@@ -512,7 +497,7 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
                         CanonicalizeMode::Input(_) => {
                             CanonicalVarKind::Const(ty::UniverseIndex::ROOT)
                         }
-                        CanonicalizeMode::Response { .. } => {
+                        CanonicalizeMode::Response => {
                             CanonicalVarKind::Const(self.delegate.universe_of_const(vid).unwrap())
                         }
                     }
@@ -521,13 +506,11 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
             },
             ty::ConstKind::Placeholder(placeholder) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_const(),
-                CanonicalizeMode::Response { .. } => {
-                    CanonicalVarKind::PlaceholderConst(placeholder)
-                }
+                CanonicalizeMode::Response => CanonicalVarKind::PlaceholderConst(placeholder),
             },
             ty::ConstKind::Param(_) => match self.canonicalize_mode {
                 CanonicalizeMode::Input(_) => self.new_placeholder_const(),
-                CanonicalizeMode::Response { .. } => panic!("param ty in response: {c:?}"),
+                CanonicalizeMode::Response => panic!("param ty in response: {c:?}"),
             },
             // FIXME: See comment above -- we could fold the region separately or something.
             ty::ConstKind::Bound(_, _)
@@ -549,7 +532,7 @@ impl<D: SolverDelegate<Interner = I>, I: Interner> TypeFolder<I> for Canonicaliz
     fn fold_clauses(&mut self, c: I::Clauses) -> I::Clauses {
         match self.canonicalize_mode {
             CanonicalizeMode::Input(CanonicalizeInputKind::ParamEnv)
-            | CanonicalizeMode::Response { max_input_universe: _ } => {}
+            | CanonicalizeMode::Response => {}
             CanonicalizeMode::Input(CanonicalizeInputKind::Predicate) => {
                 panic!("erasing 'static in env")
             }
