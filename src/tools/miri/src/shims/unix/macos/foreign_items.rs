@@ -234,9 +234,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 // are met, then the name is set and 0 is returned. Otherwise, if
                 // the specified name is lomnger than MAXTHREADNAMESIZE, then
                 // ENAMETOOLONG is returned.
-                let res = match ecx.pthread_setname_np(
+                let res = match ecx.pthread_setname_np_shared(
                     None,
-                    ecx.read_pointer(name)?,
+                    name,
                     ecx.eval_libc("MAXTHREADNAMESIZE").to_target_usize(ecx)?,
                     /* truncate */ false,
                 )? {
@@ -264,7 +264,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 // https://github.com/apple-oss-distributions/libpthread/blob/c032e0b076700a0a47db75528a282b8d3a06531a/src/pthread.c#L1160-L1175.
                 // The key part is the strlcpy, which truncates the resulting value,
                 // but always null terminates (except for zero sized buffers).
-                let res = match ecx.pthread_getname_np(
+                let res = match ecx.pthread_getname_np_shared(
                     Some(thread),
                     ecx.read_pointer(name)?,
                     ecx.read_scalar(len)?,

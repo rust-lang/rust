@@ -231,9 +231,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     shim_sig!(extern "C" fn(libc::pthread_t, *_) -> i32),
                     (link_name, abi, args),
                 )?;
-                let res = match ecx.pthread_setname_np(
+                let res = match ecx.pthread_setname_np_shared(
                     Some(thread),
-                    ecx.read_pointer(name)?,
+                    name,
                     TASK_COMM_LEN,
                     /* truncate */ false,
                 )? {
@@ -252,7 +252,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 // be not shorter than TASK_COMM_LEN.
                 let len = ecx.read_scalar(len)?;
                 let res = if len.to_target_usize(ecx)? >= TASK_COMM_LEN {
-                    match ecx.pthread_getname_np(
+                    match ecx.pthread_getname_np_shared(
                         Some(thread),
                         ecx.read_pointer(name)?,
                         len,

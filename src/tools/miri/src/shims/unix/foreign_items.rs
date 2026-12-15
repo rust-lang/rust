@@ -8,12 +8,6 @@ use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
 use rustc_target::spec::{Env, Os, Target};
 
-use self::shims::unix::android::foreign_items as android;
-use self::shims::unix::freebsd::foreign_items as freebsd;
-use self::shims::unix::linux::foreign_items as linux;
-use self::shims::unix::macos::foreign_items as macos;
-use self::shims::unix::netbsd::foreign_items as netbsd;
-use self::shims::unix::solarish::foreign_items as solarish;
 use crate::shims::alloc::EvalContextExt as _;
 use crate::shims::cpu_affinity::EvalContextExt as _;
 use crate::shims::files::FD_LIMIT;
@@ -41,12 +35,12 @@ pub fn is_dyn_sym(name: &str, target: &Target) -> bool {
         // Give specific OSes a chance to allow their symbols.
         _ =>
             match target.os {
-                Os::Android => android::is_dyn_sym(name),
-                Os::FreeBsd => freebsd::is_dyn_sym(name),
-                Os::Linux => linux::is_dyn_sym(name, target),
-                Os::MacOs => macos::is_dyn_sym(name),
-                Os::Solaris | Os::Illumos => solarish::is_dyn_sym(name),
-                Os::NetBsd => netbsd::is_dyn_sym(name),
+                Os::Android => android::foreign_items::is_dyn_sym(name),
+                Os::FreeBsd => freebsd::foreign_items::is_dyn_sym(name),
+                Os::Linux => linux::foreign_items::is_dyn_sym(name, target),
+                Os::MacOs => macos::foreign_items::is_dyn_sym(name),
+                Os::Solaris | Os::Illumos => solarish::foreign_items::is_dyn_sym(name),
+                Os::NetBsd => netbsd::foreign_items::is_dyn_sym(name),
                 _ => false,
             },
     }
@@ -1545,27 +1539,27 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let target_os = &ecx.tcx.sess.target.os;
                 return match target_os {
                     Os::Android =>
-                        android::EvalContextExt::emulate_foreign_item_inner(
+                        android::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::FreeBsd =>
-                        freebsd::EvalContextExt::emulate_foreign_item_inner(
+                        freebsd::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::Linux =>
-                        linux::EvalContextExt::emulate_foreign_item_inner(
+                        linux::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::MacOs =>
-                        macos::EvalContextExt::emulate_foreign_item_inner(
+                        macos::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::Solaris | Os::Illumos =>
-                        solarish::EvalContextExt::emulate_foreign_item_inner(
+                        solarish::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::NetBsd =>
-                        netbsd::EvalContextExt::emulate_foreign_item_inner(
+                        netbsd::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     _ => interp_ok(EmulateItemResult::NotSupported),
@@ -1582,5 +1576,19 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         MiriInterpCx::register_accept4(tcx, shims);
         MiriInterpCx::register_poll(tcx, shims);
         MiriInterpCx::register_eventfd(tcx, shims);
+
+        if matches!(tcx.sess.target.os, Os::Linux | Os::Android) {
+            linux_like::register_shims(tcx, shims);
+        }
+
+        match tcx.sess.target.os {
+            Os::Android => android::register_shims(tcx, shims),
+            Os::FreeBsd => freebsd::register_shims(tcx, shims),
+            Os::Linux => linux::register_shims(tcx, shims),
+            Os::MacOs => macos::register_shims(tcx, shims),
+            Os::Solaris | Os::Illumos => solarish::register_shims(tcx, shims),
+            Os::NetBsd => netbsd::register_shims(tcx, shims),
+            _ => {}
+        }
     }
 }
