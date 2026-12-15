@@ -84,6 +84,8 @@ impl<'tcx> LateLintPass<'tcx> for OpaqueHiddenInferredBound {
         }
 
         let def_id = opaque.def_id.to_def_id();
+        // the lint checks the signature's bounds from outside the body while cx.typing_mode() gives the
+        // inside view which reveals the hidden type under the new solver.
         let infcx = &cx.tcx.infer_ctxt().build(TypingMode::non_body_analysis());
         // For every projection predicate in the opaque type's explicit bounds,
         // check that the type that we're assigning actually satisfies the bounds
