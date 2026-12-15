@@ -871,7 +871,8 @@ impl<'db> IntoKind for Ty<'db> {
     }
 }
 
-impl<'db, V: super::WorldExposer> GenericTypeVisitable<V> for Ty<'db> {
+// SAFETY: manual impl is required in order to handle interned type
+unsafe impl<'db, V: super::WorldExposer> GenericTypeVisitable<V> for Ty<'db> {
     fn generic_visit_with(&self, visitor: &mut V) {
         if visitor.on_interned(self.interned).is_continue() {
             self.kind().generic_visit_with(visitor);
@@ -1447,12 +1448,8 @@ impl std::fmt::Debug for ParamTy {
 pub type BoundTy<'db> = rustc_type_ir::BoundTy<DbInterner<'db>>;
 pub type BoundTyKind<'db> = rustc_type_ir::BoundTyKind<DbInterner<'db>>;
 
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, GenericTypeVisitable)]
 pub struct ErrorGuaranteed;
-
-impl<V> GenericTypeVisitable<V> for ErrorGuaranteed {
-    fn generic_visit_with(&self, _visitor: &mut V) {}
-}
 
 impl<'db> TypeVisitable<DbInterner<'db>> for ErrorGuaranteed {
     fn visit_with<V: rustc_type_ir::TypeVisitor<DbInterner<'db>>>(

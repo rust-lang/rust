@@ -19,8 +19,10 @@ use crate::{
 #[derive(Copy, Clone)]
 pub(crate) enum DivergingFallbackBehavior {
     /// Always fallback to `()` (aka "always spontaneous decay")
+    #[allow(unused)]
     ToUnit,
     /// Sometimes fallback to `!`, but mainly fallback to `()` so that most of the crates are not broken.
+    #[allow(unused)]
     ContextDependent,
     /// Always fallback to `!` (which should be equivalent to never falling back + not making
     /// never-to-any coercions unless necessary)
@@ -75,15 +77,7 @@ impl<'db> InferenceContext<'db> {
     }
 
     fn diverging_fallback_behavior(&self) -> DivergingFallbackBehavior {
-        if self.edition.at_least_2024() {
-            return DivergingFallbackBehavior::ToNever;
-        }
-
-        if self.features.never_type_fallback {
-            return DivergingFallbackBehavior::ContextDependent;
-        }
-
-        DivergingFallbackBehavior::ToUnit
+        DivergingFallbackBehavior::ToNever
     }
 
     fn fallback_types(&mut self) -> bool {

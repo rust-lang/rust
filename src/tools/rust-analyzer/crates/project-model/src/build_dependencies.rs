@@ -256,7 +256,8 @@ impl WorkspaceBuildScripts {
                     if package.targets.iter().any(|&it| {
                         matches!(rustc[it].kind, TargetKind::Lib { is_proc_macro: true })
                     }) {
-                        match proc_macro_dylibs.iter().find(|(name, _)| *name == package.name) {
+                        let normalized_name = package.name.replace('-', "_");
+                        match proc_macro_dylibs.iter().find(|(name, _)| *name == normalized_name) {
                             Some((_, path)) => ProcMacroDylibPath::Path(path.clone()),
                             _ => ProcMacroDylibPath::DylibNotFound,
                         }

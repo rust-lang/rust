@@ -114,7 +114,7 @@ fn build_completion<'db>(
         label,
         ctx.completion.edition,
     );
-    item.set_documentation(ctx.docs(def))
+    item.set_documentation(def.docs(ctx.db()))
         .set_deprecated(
             ctx.is_deprecated(def, None /* the two current `def` arguments to this function, `Struct` and `EnumVariant`, both can't be assoc items */),
         )
@@ -192,7 +192,7 @@ fn render_record_as_pat(
         None => {
             format!(
                 "{name} {{ {}{} }}",
-                fields.map(|field| field.name(db).display_no_db(edition).to_smolstr()).format(", "),
+                fields.map(|field| field.name(db).display(db, edition).to_smolstr()).format(", "),
                 if fields_omitted { ", .." } else { "" },
                 name = name
             )
