@@ -1772,6 +1772,14 @@ impl<T, A: Allocator> Vec<T, A> {
     #[rustc_diagnostic_item = "vec_as_slice"]
     #[rustc_const_stable(feature = "const_vec_string_slice", since = "1.87.0")]
     pub const fn as_slice(&self) -> &[T] {
+        // Manually inlined Vec::len() to avoid regressions in compile time.
+        let len = self.len;
+
+        // SAFETY: The maximum capacity of `Vec<T>` is `isize::MAX` bytes, so the maximum value can
+        // be returned is `usize::checked_div(size_of::<T>()).unwrap_or(usize::MAX)`, which
+        // matches the definition of `T::MAX_SLICE_LEN`.
+        unsafe { intrinsics::assume(len <= T::MAX_SLICE_LEN) };
+
         // SAFETY: `slice::from_raw_parts` requires pointee is a contiguous, aligned buffer of size
         // `len` containing properly-initialized `T`s. Data must not be mutated for the returned
         // lifetime. Further, `len * size_of::<T>` <= `isize::MAX`, and allocation does not
@@ -1788,7 +1796,7 @@ impl<T, A: Allocator> Vec<T, A> {
         unsafe {
             // normally this would use `slice::from_raw_parts`, but it's
             // instantiated often enough that avoiding the UB check is worth it
-            &*core::intrinsics::aggregate_raw_ptr::<*const [T], _, _>(self.as_ptr(), self.len())
+            &*core::intrinsics::aggregate_raw_ptr::<*const [T], _, _>(self.as_ptr(), len)
         }
     }
 
@@ -1811,6 +1819,14 @@ impl<T, A: Allocator> Vec<T, A> {
         // SAFETY: `BufWriter::flush_buf` assumes that this will not
         // de-initialize any elements of the spare capacity.
 
+        // Manually inlined Vec::len() to avoid regressions in compile time.
+        let len = self.len;
+
+        // SAFETY: The maximum capacity of `Vec<T>` is `isize::MAX` bytes, so the maximum value can
+        // be returned is `usize::checked_div(size_of::<T>()).unwrap_or(usize::MAX)`, which
+        // matches the definition of `T::MAX_SLICE_LEN`.
+        unsafe { intrinsics::assume(len <= T::MAX_SLICE_LEN) };
+
         // SAFETY: `slice::from_raw_parts_mut` requires pointee is a contiguous, aligned buffer of
         // size `len` containing properly-initialized `T`s. Data must not be accessed through any
         // other pointer for the returned lifetime. Further, `len * size_of::<T>` <=
@@ -1827,10 +1843,7 @@ impl<T, A: Allocator> Vec<T, A> {
         unsafe {
             // normally this would use `slice::from_raw_parts_mut`, but it's
             // instantiated often enough that avoiding the UB check is worth it
-            &mut *core::intrinsics::aggregate_raw_ptr::<*mut [T], _, _>(
-                self.as_mut_ptr(),
-                self.len(),
-            )
+            &mut *core::intrinsics::aggregate_raw_ptr::<*mut [T], _, _>(self.as_mut_ptr(), len)
         }
     }
 
