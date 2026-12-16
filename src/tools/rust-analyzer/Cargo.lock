@@ -94,7 +94,7 @@ dependencies = [
  "dashmap",
  "indexmap",
  "intern",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena 0.3.1",
  "rustc-hash 2.1.2",
  "salsa",
  "semver",
@@ -819,7 +819,7 @@ dependencies = [
  "hir-ide",
  "intern",
  "itertools 0.15.0",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena 0.3.1",
  "ra-ap-rustc_type_ir",
  "rustc-hash 2.1.2",
  "salsa",
@@ -845,7 +845,7 @@ dependencies = [
  "base-db",
  "hir-def",
  "hir-ty",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena 0.3.1",
  "ra-ap-rustc_abi",
  "ra-ap-rustc_index",
  "ra-ap-rustc_type_ir",
@@ -873,7 +873,7 @@ dependencies = [
  "indexmap",
  "intern",
  "itertools 0.15.0",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena 0.3.1",
  "ra-ap-rustc_abi",
  "ra-ap-rustc_parse_format",
  "ra-ap-rustc_type_ir",
@@ -933,7 +933,7 @@ dependencies = [
  "hir-ty",
  "intern",
  "itertools 0.15.0",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena 0.3.1",
  "macros",
  "project-model",
  "ra-ap-rustc_abi",
@@ -969,7 +969,7 @@ dependencies = [
  "indexmap",
  "intern",
  "itertools 0.15.0",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena 0.3.1",
  "macros",
  "oorandom",
  "petgraph",
@@ -1374,12 +1374,12 @@ dependencies = [
 [[package]]
 name = "la-arena"
 version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3752f229dcc5a481d60f385fa479ff46818033d881d2d801aa27dffcfb5e8306"
 
 [[package]]
 name = "la-arena"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3752f229dcc5a481d60f385fa479ff46818033d881d2d801aa27dffcfb5e8306"
+version = "0.3.2"
 
 [[package]]
 name = "lazy_static"
@@ -2058,7 +2058,7 @@ dependencies = [
  "expect-test 1.5.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "intern",
  "itertools 0.15.0",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena 0.3.1",
  "paths",
  "rustc-hash 2.1.2",
  "semver",
@@ -2753,7 +2753,7 @@ name = "span"
 version = "0.0.0"
 dependencies = [
  "hashbrown 0.17.1",
- "la-arena 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "la-arena 0.3.1",
  "rustc-hash 2.1.2",
  "salsa",
  "stdx",
