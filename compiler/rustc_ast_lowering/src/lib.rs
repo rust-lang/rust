@@ -1090,17 +1090,16 @@ impl<'hir> LoweringContext<'_, 'hir> {
         kind: MissingLifetimeKind,
         source: hir::GenericParamSource,
     ) -> hir::GenericParam<'hir> {
-        // Late resolution delegates to us the creation of the `LocalDefId`.
-        let _def_id = self.create_def(
-            node_id,
-            Some(kw::UnderscoreLifetime),
-            DefKind::LifetimeParam,
-            ident.span,
-        );
-        debug!(?_def_id);
-
         let hir_id = self.lower_node_id(node_id);
-        let def_id = self.local_def_id(node_id);
+
+        let Some(LifetimeRes::Fresh { def_id, .. }) =
+            self.curr_owner.owner.get_lifetime_res(node_id)
+        else {
+            unreachable!();
+        };
+
+        self.curr_owner.children.insert(def_id, hir_id);
+
         hir::GenericParam {
             hir_id,
             def_id,
@@ -2338,10 +2337,9 @@ impl<'hir> LoweringContext<'_, 'hir> {
         let res = if let Some(res) = self.curr_owner.owner.get_lifetime_res(id) {
             match res {
                 LifetimeRes::Param { param, .. } => hir::LifetimeKind::Param(param),
-                LifetimeRes::Fresh { param, .. } => {
+                LifetimeRes::Fresh { def_id, .. } => {
                     assert_eq!(ident.name, kw::UnderscoreLifetime);
-                    let param = self.local_def_id(param);
-                    hir::LifetimeKind::Param(param)
+                    hir::LifetimeKind::Param(def_id)
                 }
                 LifetimeRes::Infer => {
                     assert_eq!(ident.name, kw::UnderscoreLifetime);
