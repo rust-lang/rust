@@ -19,16 +19,34 @@ pub(super) struct SourceLocation {
     // rules instead of forcing every caller to use one path representation.
     pub(super) span: Span,
     pub(super) line: usize,
-    pub(super) column: usize,
 }
 
 impl SourceLocation {
+    /// Convert `span` to a source location, or `None` for a dummy span.
+    /// Frontends that need a column compute it from `span` in their own unit/base.
+    fn from_span(span: Span, source_map: &SourceMap) -> Option<Self> {
+        if span.is_dummy() {
+            return None;
+        }
+        let span = span.source_callsite();
+        let loc = source_map.lookup_char_pos(span.lo());
+        Some(SourceLocation { span, line: loc.line })
+    }
+
     fn local_path(&self, source_map: &SourceMap) -> Option<PathBuf> {
         let loc = source_map.lookup_char_pos(self.span.lo());
         loc.file.name.clone().into_local_path().map(normalize_path)
     }
 }
 
+pub(super) struct FrameDesc {
+    pub(super) name: String,
+    /// True when no frame was user-relevant and this is the fallback frame.
+    pub(super) fallback: bool,
+    pub(super) source: Option<SourceLocation>,
+    /// Distance from the innermost raw stack frame (`0` is the active frame; differs from CLI ordinals after filtering).
+    pub(super) depth: usize,
+}
 /// Source-level breakpoints indexed by normalized path, then line.
 type BreakpointTable = FxHashMap<PathBuf, FxHashSet<usize>>;
 
@@ -262,12 +280,6 @@ impl<'tcx> PrirodaContext<'tcx> {
         self.resume(ResumeMode::FirstUserSourceLocation)
     }
 
-    /// Return the active frame name while DAP still reports only one frame.
-    pub(super) fn current_frame_name(&self) -> Option<String> {
-        let frame = self.ecx.active_thread_stack().last()?;
-        Some(frame.instance().to_string())
-    }
-
     /// Continue execution until reaching a breakpoint or propagating termination.
     pub(super) fn continue_execution(&mut self) -> InterpResult<'tcx, ExecutionResult> {
         if let Some(result) = self.already_finished() {
@@ -278,6 +290,22 @@ impl<'tcx> PrirodaContext<'tcx> {
 
     pub(super) fn finish_session(&mut self) -> InterpResult<'tcx, ()> {
         interp_ok(())
+    }
+
+    /// Replace all breakpoints for `path` (an empty iterator clears the file).
+    /// Shares `set_breakpoint`'s table, so any validation added there applies here too.
+    pub(super) fn replace_breakpoints(
+        &mut self,
+        path: PathBuf,
+        lines: impl IntoIterator<Item = usize>,
+    ) {
+        let path = normalize_path(path);
+        let lines: FxHashSet<usize> = lines.into_iter().collect();
+        if lines.is_empty() {
+            self.breakpoints.remove(&path);
+        } else {
+            self.breakpoints.insert(path, lines);
+        }
     }
 
     pub(super) fn set_breakpoint(&mut self, path: PathBuf, line: usize) -> BreakpointSetResult {
@@ -476,15 +504,7 @@ impl<'tcx> PrirodaContext<'tcx> {
 
     fn resolve_current_location(&self) -> Option<SourceLocation> {
         let span = self.ecx.machine.current_user_relevant_span();
-        if span.is_dummy() {
-            return None;
-        }
-
-        let span = span.source_callsite();
-        let source_map = self.ecx.tcx.sess.source_map();
-        let loc = source_map.lookup_char_pos(span.lo());
-
-        Some(SourceLocation { span, line: loc.line, column: loc.col_display + 1 })
+        SourceLocation::from_span(span, self.ecx.tcx.sess.source_map())
     }
 
     pub(super) fn run_command(
@@ -504,6 +524,14 @@ impl<'tcx> PrirodaContext<'tcx> {
                 interp_ok(CommandResult::SingleLocal(self.get_local(local))),
             DebuggerCommand::Follow(alloc_id, offset) =>
                 self.follow_alloc(alloc_id, offset).map(CommandResult::Memory),
+            DebuggerCommand::Backtrace(count) => {
+                let mut frames = self.frames();
+                let total = frames.len();
+                if let Some(count) = count {
+                    frames.truncate(count);
+                }
+                interp_ok(CommandResult::Frames { frames, total })
+            }
             DebuggerCommand::TerminateSession =>
                 self.finish_session().map(|()| CommandResult::TerminateSession),
         }
@@ -528,6 +556,47 @@ impl<'tcx> PrirodaContext<'tcx> {
         self.make_mir_local_desc(frame, local)
     }
 
+    /// User-relevant frames on the active thread, innermost first.
+    ///
+    /// Falls back to Miri's `top_user_relevant_frame` (`fallback: true`) when no
+    /// frame passes the filter on a non-empty stack.
+    pub(super) fn frames(&self) -> Vec<FrameDesc> {
+        let stack = self.ecx.active_thread_stack();
+        let source_map = self.ecx.tcx.sess.source_map();
+        let describe = |index: usize| {
+            let frame = &stack[index];
+            FrameDesc {
+                name: frame.instance().to_string(),
+                fallback: false,
+                source: SourceLocation::from_span(frame.current_span(), source_map),
+                depth: stack.len() - 1 - index,
+            }
+        };
+
+        let mut frames: Vec<FrameDesc> = stack
+            .iter()
+            .enumerate()
+            .rev()
+            // `MiriMachine::user_relevance` assigns `u8::MAX` to local user frames
+            // (vs `1` for non-local and `0` for `#[track_caller]`).
+            .filter(|(_, frame)| frame.extra.user_relevance == u8::MAX)
+            .map(|(index, _)| describe(index))
+            .collect();
+
+        if frames.is_empty() && !stack.is_empty() {
+            // Reuse Miri's fallback selection so it stays in sync with `current_location`.
+            let index = self
+                .ecx
+                .active_thread_ref()
+                .top_user_relevant_frame()
+                .expect("a non-empty stack always has a most relevant frame");
+            let mut desc = describe(index);
+            desc.fallback = true;
+            frames.push(desc);
+        }
+
+        frames
+    }
     /// Returns structured descriptions for locals in the innermost stack frame.
     ///
     /// Starts from all MIR locals, then enriches them with source names from
@@ -1000,6 +1069,7 @@ pub(super) enum DebuggerCommand {
     ListLocals,
     Print(usize),
     Follow(AllocId, usize),
+    Backtrace(Option<usize>),
 }
 
 pub(super) enum BreakpointSetResult {
@@ -1011,6 +1081,11 @@ pub(super) enum BreakpointSetResult {
 pub(super) enum CommandResult {
     Execution(ExecutionResult),
     BreakpointResult(BreakpointSetResult),
+    Frames {
+        frames: Vec<FrameDesc>,
+        /// Total displayed frames before applying the count limit.
+        total: usize,
+    },
     Locals(Vec<LocalDesc>),
     SingleLocal(Option<LocalDesc>),
     Memory(String),

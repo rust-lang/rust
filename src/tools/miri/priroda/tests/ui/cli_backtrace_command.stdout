@@ -1,0 +1,19 @@
+(priroda) breakpoint added: {MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:4
+(priroda) Hit breakpoint
+{MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:4
+(priroda) user-relevant frames, innermost first:
+#0 inner at {MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:4
+#1 outer at {MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:9
+#2 main at {MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:15
+(priroda) user-relevant frames, innermost first:
+#0 inner at {MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:4
+#1 outer at {MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:9
+... 1 more frame
+(priroda) {MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:9
+(priroda) user-relevant frames, innermost first:
+#0 outer at {MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:9
+#1 main at {MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:15
+(priroda) {MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:15
+(priroda) user-relevant frames, innermost first:
+#0 main at {MANIFEST_DIR}/tests/ui/cli_backtrace_command.rs:15
+(priroda) quitting

@@ -33,6 +33,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Remove logging env vars that might leak into stderr
     program.envs.push(("RUSTC_LOG".into(), None));
     program.envs.push(("RUST_LOG".into(), None));
+    // Miri's user-relevance filter reads this, so an ambient value would change
+    // which frames the fixtures see.
+    program.envs.push(("MIRI_LOCAL_CRATES".into(), None));
 
     let mut config = Config {
         program,

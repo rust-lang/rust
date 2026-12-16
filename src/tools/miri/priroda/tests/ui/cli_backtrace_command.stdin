@@ -1,0 +1,9 @@
+break tests/ui/cli_backtrace_command.rs:4
+continue
+bt
+bt 2
+out
+bt
+out
+bt
+quit

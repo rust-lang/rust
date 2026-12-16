@@ -1,3 +1,5 @@
 (priroda) RUSTLIB/std/src/rt.rs:206
+(priroda) user-relevant frames, innermost first:
+#0 std::rt::lang_start::<()> at RUSTLIB/std/src/rt.rs:206 (runtime fallback)
 (priroda) stepOut is not meaningful in the outermost user frame
 (priroda) quitting

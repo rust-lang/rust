@@ -1,4 +1,8 @@
 wat
 break
 break nowhere.rs:not-a-line
+bt 0
+bt -1
+bt text
+bt 1 2
 quit

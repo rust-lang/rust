@@ -1,0 +1,25 @@
+Content-Length: 85
+
+{"seq":1,"type":"request","command":"initialize","arguments":{"adapterID":"priroda"}}Content-Length: 159
+
+{"seq":2,"type":"request","command":"setBreakpoints","arguments":{"source":{"path":"tests/ui/dap_breakpoints_deprecated_lines.rs"},"breakpoints":[{"line":7}]}}Content-Length: 144
+
+{"seq":3,"type":"request","command":"setBreakpoints","arguments":{"source":{"path":"tests/ui/dap_breakpoints_deprecated_lines.rs"},"lines":[7]}}Content-Length: 143
+
+{"seq":4,"type":"request","command":"setBreakpoints","arguments":{"source":{"path":"tests/ui/dap_breakpoints_deprecated_lines.rs"},"lines":[]}}Content-Length: 60
+
+{"seq":5,"type":"request","command":"launch","arguments":{}}Content-Length: 56
+
+{"seq":6,"type":"request","command":"configurationDone"}Content-Length: 74
+
+{"seq":7,"type":"request","command":"continue","arguments":{"threadId":1}}Content-Length: 76
+
+{"seq":8,"type":"request","command":"stackTrace","arguments":{"threadId":1}}Content-Length: 159
+
+{"seq":9,"type":"request","command":"setBreakpoints","arguments":{"source":{"path":"tests/ui/dap_breakpoints_deprecated_lines.rs"},"breakpoints":[{"line":8}]}}Content-Length: 133
+
+{"seq":10,"type":"request","command":"setBreakpoints","arguments":{"source":{"path":"tests/ui/dap_breakpoints_deprecated_lines.rs"}}}Content-Length: 75
+
+{"seq":11,"type":"request","command":"continue","arguments":{"threadId":1}}Content-Length: 65
+
+{"seq":12,"type":"request","command":"disconnect","arguments":{}}
