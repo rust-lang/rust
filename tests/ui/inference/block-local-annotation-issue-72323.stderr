@@ -1,0 +1,17 @@
+error[E0282]: type annotations needed
+  --> $DIR/block-local-annotation-issue-72323.rs:6:13
+   |
+LL |         let mut v = iter.collect();
+   |             ^^^^^
+LL |
+LL |         v.sort();
+   |         - type must be known at this point
+   |
+help: consider giving `v` an explicit type
+   |
+LL |         let mut v: Vec<_> = iter.collect();
+   |                  ++++++++
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0282`.
