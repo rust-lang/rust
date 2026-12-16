@@ -30,6 +30,7 @@ impl<T> SearchBound<T> {
 }
 
 /// Validates the range independently of whether the tree has a root.
+#[track_caller]
 pub(super) fn validate_range<Q: ?Sized + Ord, V>(
     range: &impl RangeBounds<Q>,
 ) -> (Bound<&Q>, Bound<&Q>) {
