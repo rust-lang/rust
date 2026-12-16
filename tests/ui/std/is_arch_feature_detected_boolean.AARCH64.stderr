@@ -113,7 +113,13 @@ LL |     let _ = arch::is_aarch64_feature_detected!("neon" && "wfxt");
    = note: see issue #127764 <https://github.com/rust-lang/rust/issues/127764> for more information
    = help: add `#![feature(stdarch_aarch64_feature_detection)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
-   = note: this error originates in the macro `$crate::detect_feature` which comes from the expansion of the macro `arch::is_aarch64_feature_detected` (in Nightly builds, run with -Z macro-backtrace for more info)
+note: marked as unstable here
+  --> $SRC_DIR/std_detect/src/detect/macros.rs:LL:COL
+  --> $SRC_DIR/std_detect/src/detect/arch/aarch64.rs:LL:COL
+  ::: $SRC_DIR/std_detect/src/detect/arch/aarch64.rs:LL:COL
+   |
+   = note: in this macro invocation
+   = note: this error originates in the macro `$crate::detect_feature` which comes from the expansion of the macro `features` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: aborting due to 13 previous errors
 
