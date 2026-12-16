@@ -6,12 +6,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 pub const PUSH_DEP_GRAPH: u32 = 1 << 0;
 pub const DEP_GRAPH_DELTA: u32 = 1 << 1;
-pub const RELATIVE_EXPN_HASH: u32 = 1 << 2;
-pub const STATS: u32 = 1 << 3;
-pub const VERIFY: u32 = 1 << 4;
-pub const RED_CAUSE: u32 = 1 << 5;
-pub const COMPACT_CACHE: u32 = 1 << 6;
-pub const COMPACT_GRAPH: u32 = 1 << 7;
+pub const CACHE_DELTA: u32 = 1 << 2;
+pub const RELATIVE_EXPN_HASH: u32 = 1 << 3;
+pub const STATS: u32 = 1 << 4;
+pub const VERIFY: u32 = 1 << 5;
+pub const RED_CAUSE: u32 = 1 << 6;
+pub const COMPACT_CACHE: u32 = 1 << 7;
+pub const COMPACT_GRAPH: u32 = 1 << 8;
 pub const CALL_SITE_PARENTS: u32 = 1 << 14;
 
 static FLAGS: AtomicU32 = AtomicU32::new(0);
@@ -33,6 +34,11 @@ pub fn push_dep_graph() -> bool {
 #[inline]
 pub fn dep_graph_delta() -> bool {
     enabled(DEP_GRAPH_DELTA)
+}
+
+#[inline]
+pub fn cache_delta() -> bool {
+    enabled(CACHE_DELTA)
 }
 
 #[inline]

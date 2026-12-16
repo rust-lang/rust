@@ -66,8 +66,31 @@ where
     };
 
     write_file_header(&mut encoder, sess);
+    finish_save(sess, path_buf, name, encode(encoder));
+}
 
-    match encode(encoder) {
+/// Copies `old_path` to `path_buf` and continues the copy at `position`.
+pub(crate) fn append_in<F>(
+    sess: &Session,
+    old_path: PathBuf,
+    path_buf: PathBuf,
+    name: &str,
+    position: usize,
+    encode: F,
+) where
+    F: FnOnce(FileEncoder) -> FileEncodeResult,
+{
+    // This shares the data of the two files where the file system can do that.
+    let encoder = fs::copy(&old_path, &path_buf)
+        .and_then(|_| FileEncoder::resume(&path_buf, position))
+        .unwrap_or_else(|err| {
+            sess.dcx().emit_fatal(diagnostics::CreateNew { name, path: path_buf.clone(), err })
+        });
+    finish_save(sess, path_buf, name, encode(encoder));
+}
+
+fn finish_save(sess: &Session, path_buf: PathBuf, name: &str, result: FileEncodeResult) {
+    match result {
         Ok(position) => {
             sess.prof.artifact_size(
                 &name.replace(' ', "_"),

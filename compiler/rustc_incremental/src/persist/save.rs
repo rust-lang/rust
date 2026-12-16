@@ -76,14 +76,29 @@ pub(crate) fn save_dep_graph(tcx: TyCtxt<'_>) {
                     // quite a lot of work, especially in builds with few or no changes.
                     // Can we be smarter about how we identify values that need promotion?
                     // Can we promote values without decoding them into the memory cache?
-                    tcx.dep_graph.exec_cache_promotions(tcx);
+                    let delta = on_disk_cache::cache_delta_enabled(tcx);
+                    if !delta {
+                        tcx.dep_graph.exec_cache_promotions(tcx);
+                        // Drop the memory map so that we can remove the file and write to it.
+                        on_disk_cache.close_serialized_data_mmap();
+                    }
 
-                    // Drop the memory map so that we can remove the file and write to it.
-                    on_disk_cache.close_serialized_data_mmap();
+                    if let Some(position) = on_disk_cache.append_position(tcx) {
+                        let old = old_query_cache_path(incr_comp_session).unwrap();
+                        file_format::append_in(
+                            sess,
+                            old,
+                            query_cache_path,
+                            "query cache",
+                            position,
+                            |encoder| on_disk_cache::OnDiskCache::serialize(tcx, encoder, true),
+                        );
+                        return;
+                    }
 
                     file_format::save_in(sess, query_cache_path, "query cache", |encoder| {
                         tcx.sess.time("incr_comp_serialize_result_cache", || {
-                            on_disk_cache::OnDiskCache::serialize(tcx, encoder)
+                            on_disk_cache::OnDiskCache::serialize(tcx, encoder, false)
                         })
                     });
                 });

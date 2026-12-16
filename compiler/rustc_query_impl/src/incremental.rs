@@ -1,4 +1,5 @@
 use rustc_data_structures::fingerprint::{Fingerprint, PackedFingerprint};
+use rustc_data_structures::fx::FxHashSet;
 use rustc_data_structures::unord::UnordMap;
 #[expect(unused_imports, reason = "used by doc comments")]
 use rustc_middle::dep_graph::DepKindVTable;
@@ -36,11 +37,40 @@ fn encode_query_values_inner<'tcx, C, V>(
     let _timer = tcx.prof.generic_activity_with_arg("encode_query_results_for", query.name);
 
     assert!(all_inactive(&query.state));
+    let recode = encoder.recodes_old_values();
+    let mut encoded = FxHashSet::default();
     query.cache.for_each(&mut |key, value, dep_node| {
         if query.will_cache_on_disk_for_key(*key) {
+            if recode {
+                encoded.insert(dep_node.as_u32());
+            }
             encoder.encode_query_value::<V>(dep_node, &erase::restore_val::<V>(*value));
         }
     });
+
+    // Instead of promoting the old values into memory, decode and encode them one by one. This
+    // does not need the key, so it also works for keys that cannot be recovered.
+    if recode {
+        let dep_graph_data = tcx.dep_graph.data().unwrap();
+        for prev_index in encoder.old_values_of_kind(query.dep_kind) {
+            if encoded.contains(&prev_index.as_u32()) {
+                continue;
+            }
+            let value = (query.try_load_from_disk_fn)(tcx, prev_index).unwrap();
+            if tcx.sess.opts.unstable_opts.incremental_verify_ich {
+                incremental_verify_ich(
+                    tcx,
+                    dep_graph_data,
+                    &value,
+                    prev_index,
+                    query.hash_value_fn,
+                    query.format_value,
+                );
+            }
+            let index = DepNodeIndex::from_u32(prev_index.as_u32());
+            encoder.encode_query_value::<V>(index, &erase::restore_val::<V>(value));
+        }
+    }
 }
 
 pub(crate) fn verify_query_key_hashes<'tcx>(tcx: TyCtxt<'tcx>) {
