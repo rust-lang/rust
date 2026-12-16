@@ -400,6 +400,11 @@ fn make_format_args(
         return ExpandResult::Ready(Err(guar));
     }
 
+    // Imported source text is optional. Its availability must not affect
+    // the spans stored in the resulting AST.
+    let imported =
+        !unexpanded_fmt_span.is_dummy() && ecx.source_map().is_imported(unexpanded_fmt_span);
+
     let to_span = |inner_span: Range<usize>| {
         is_source_literal.then(|| {
             fmt_span.from_inner(InnerSpan { start: inner_span.start, end: inner_span.end })
@@ -450,18 +455,19 @@ fn make_format_args(
                 } else {
                     // Name not found in `args`, so we add it as an implicitly captured argument.
                     let span = span.unwrap_or(fmt_span);
-                    let ident = Ident::new(name, span);
+                    let capture_span = if imported { fmt_span } else { span };
+                    let ident = Ident::new(name, capture_span);
                     let expr = if is_direct_literal {
-                        ecx.expr_ident(span, ident)
+                        ecx.expr_ident(capture_span, ident)
                     } else {
                         // For the moment capturing variables from format strings expanded from macros is
                         // disabled (see RFC #2795)
                         let guar = ecx.dcx().emit_err(diagnostics::FormatNoArgNamed { span, name });
                         unnamed_arg_after_named_arg = true;
-                        DummyResult::raw_expr(span, Some(guar))
+                        DummyResult::raw_expr(capture_span, Some(guar))
                     };
                     Ok(args.add(FormatArgument {
-                        original_span: span,
+                        original_span: capture_span,
                         kind: FormatArgumentKind::Captured(ident),
                         expr,
                     }))
@@ -695,12 +701,32 @@ fn make_format_args(
         }
     }
 
+    // Keep precise subspans for expansion diagnostics above. For imported
+    // format strings, use the enclosing literal for downstream diagnostics.
+    if imported {
+        for piece in &mut template {
+            let FormatArgsPiece::Placeholder(placeholder) = piece else {
+                continue;
+            };
+
+            placeholder.span = Some(fmt_span);
+            placeholder.argument.span = None;
+
+            let options = &mut placeholder.format_options;
+            for count in [&mut options.width, &mut options.precision] {
+                if let Some(FormatCount::Argument(position)) = count {
+                    position.span = Some(fmt_span);
+                }
+            }
+        }
+    }
+
     ExpandResult::Ready(Ok(FormatArgs {
         span: fmt_span,
         template,
         arguments: args,
         uncooked_fmt_str,
-        is_source_literal,
+        is_source_literal: is_source_literal && !imported,
     }))
 }
 
