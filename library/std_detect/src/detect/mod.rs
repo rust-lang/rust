@@ -27,6 +27,8 @@ mod arch;
 #[unstable(feature = "stdarch_internal", issue = "none")]
 pub use self::arch::__is_feature_detected;
 pub(crate) use self::arch::Feature;
+#[allow(unused_imports, reason = "not used on all arches")]
+pub(crate) use self::arch::FeatureSet;
 
 mod bit;
 mod cache;
@@ -94,27 +96,5 @@ fn check_for(x: Feature) -> bool {
 /// is `true` if the feature is supported by the host and `false` otherwise.
 #[unstable(feature = "stdarch_internal", issue = "none")]
 pub fn features() -> impl Iterator<Item = (&'static str, bool)> {
-    cfg_select! {
-        any(
-            target_arch = "x86",
-            target_arch = "x86_64",
-            target_arch = "arm",
-            target_arch = "aarch64",
-            target_arch = "arm64ec",
-            target_arch = "riscv32",
-            target_arch = "riscv64",
-            target_arch = "powerpc",
-            target_arch = "powerpc64",
-            target_arch = "mips",
-            target_arch = "mips64",
-            target_arch = "loongarch32",
-            target_arch = "loongarch64",
-            target_arch = "s390x",
-        ) => Feature::ALL.iter().copied().map(|feat| {
-            let name: &'static str = feat.to_str();
-            let enabled: bool = check_for(feat);
-            (name, enabled)
-        }),
-        _ => None.into_iter(),
-    }
+    Feature::ALL.iter().copied().map(|feat| (feat.to_str(), check_for(feat)))
 }
