@@ -513,6 +513,13 @@ pub fn provide(providers: &mut Providers) {
             );
         }
     };
+    providers.resolver_effective_visibilities =
+        |tcx, ()| &tcx.resolutions(()).effective_visibilities;
+    providers.macro_reachable_adts = |tcx, ()| &tcx.resolutions(()).macro_reachable_adts;
+    providers.maybe_unused_trait_imports =
+        |tcx, ()| &tcx.resolutions(()).maybe_unused_trait_imports;
+    providers.extern_mod_stmt_cnum =
+        |tcx, id| tcx.resolutions(()).extern_crate_map.get(&id).copied();
     providers.all_local_trait_impls = |tcx, ()| &tcx.resolutions(()).trait_impls;
     providers.local_trait_impls =
         |tcx, trait_id| tcx.resolutions(()).trait_impls.get(&trait_id).map_or(&[], |xs| &xs[..]);

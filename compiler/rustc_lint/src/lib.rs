@@ -124,7 +124,7 @@ use redundant_semicolon::*;
 use reference_casting::*;
 use runtime_symbols::*;
 use rustc_data_structures::unord::UnordSet;
-use rustc_hir::def_id::LocalModId;
+use rustc_hir::def_id::{LocalDefId, LocalModId};
 use rustc_middle::query::Providers;
 use rustc_middle::ty::TyCtxt;
 use shadowed_into_iter::ShadowedIntoIter;
@@ -144,7 +144,7 @@ pub use builtin::MissingDoc;
 pub use context::{EarlyContext, LateContext, LintContext, LintStore};
 pub use early::diagnostics::DiagAndSess;
 pub use early::{EarlyCheckNode, check_ast_node};
-pub use late::{check_crate, late_lint_mod, unerased_lint_store};
+pub use late::{check_crate, late_lint_item, late_lint_mod, unerased_lint_store};
 pub use levels::LintLevelsBuilder;
 pub use passes::{EarlyLintPass, LateLintPass};
 pub use rustc_errors::BufferedEarlyLint;
@@ -159,11 +159,15 @@ pub fn provide(providers: &mut Providers) {
     levels::provide(providers);
     expect::provide(providers);
     foreign_modules::provide(providers);
-    *providers = Providers { lint_mod, ..*providers };
+    *providers = Providers { lint_mod, lint_item, ..*providers };
 }
 
 fn lint_mod(tcx: TyCtxt<'_>, mod_id: LocalModId) {
     late_lint_mod(tcx, mod_id, BuiltinCombinedLateLintModPass::new());
+}
+
+fn lint_item(tcx: TyCtxt<'_>, def_id: LocalDefId) {
+    late_lint_item(tcx, def_id, BuiltinCombinedLateLintModPass::new());
 }
 
 early_lint_methods!(
@@ -739,7 +743,7 @@ fn register_internals(store: &mut LintStore) {
     store.register_early_lint_pass(Box::new(|| Box::new(InternalCombinedEarlyLintPass::new())));
 
     store.register_lints(&InternalCombinedLateLintModPass::lint_vec());
-    store.register_late_lint_mod_pass(Box::new(|_| {
+    store.register_late_lint_item_pass(Box::new(|_| {
         Box::new(InternalCombinedLateLintModPass::new())
     }));
 

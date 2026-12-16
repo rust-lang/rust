@@ -195,6 +195,21 @@ rustc_queries! {
         desc { "getting the resolver outputs" }
     }
 
+    // Parts of `resolutions`, so that a change of another part does not affect their users.
+    query resolver_effective_visibilities(_: ()) -> &'tcx EffectiveVisibilities {
+        desc { "getting the effective visibilities of the resolver" }
+    }
+    query macro_reachable_adts(_: ()) -> &'tcx FxIndexMap<LocalDefId, FxIndexSet<LocalDefId>> {
+        desc { "getting the types that are reachable from macros" }
+    }
+    query maybe_unused_trait_imports(_: ()) -> &'tcx FxIndexSet<LocalDefId> {
+        desc { "getting the trait imports that may be unused" }
+    }
+    /// The crate imported by the given `extern crate` item.
+    query extern_mod_stmt_cnum(key: LocalDefId) -> Option<CrateNum> {
+        desc { "looking up the crate of `{}`", tcx.def_path_str(key) }
+    }
+
     query resolver_for_lowering_raw(_: ()) -> (
         // Those two fields are consumed by `index_ast`.
         // We want them to be eventually dropped after lowering.
@@ -565,6 +580,23 @@ rustc_queries! {
     query lint_expectations(_: ()) -> &'tcx Vec<(StableLintExpectationId, LintExpectation)> {
         arena_cache
         desc { "computing `#[expect]`ed lints in this crate" }
+    }
+
+    query lint_expectations_in_module(key: LocalModId) -> &'tcx Vec<(StableLintExpectationId, LintExpectation)> {
+        arena_cache
+        desc { "finding `#[expect]`ed lints in {}", describe_as_module(key, tcx) }
+        cache_on_disk
+    }
+
+    query lints_enabled_in_module(key: LocalModId) -> &'tcx [Symbol] {
+        desc { "finding the lints that are enabled by attributes in {}", describe_as_module(key, tcx) }
+        cache_on_disk
+    }
+
+    /// Sorted names of the lints that an item in the crate sets to another level than `allow`.
+    query lints_enabled_on_items(_: ()) -> &'tcx [Symbol] {
+        desc { "finding the lints that are enabled by attributes" }
+        cache_on_disk
     }
 
     query skippable_lints(_: ()) -> &'tcx UnordSet<LintId> {
@@ -1206,6 +1238,12 @@ rustc_queries! {
         desc { "linting {}", describe_as_module(key, tcx) }
     }
 
+    /// Experimental (`-Zincremental-item-checks`): the part of `lint_mod` for an item of a module,
+    /// or of an impl or trait in a module.
+    query lint_item(key: LocalDefId) {
+        desc { "linting `{}`", tcx.def_path_str(key) }
+    }
+
     query check_unused_traits(_: ()) {
         desc { "checking unused trait imports in crate" }
     }
@@ -1233,6 +1271,39 @@ rustc_queries! {
     query live_symbols_and_trivial_usage_sites(_: ()) -> Result<&'tcx DeadCodeLivenessSummary, ErrorGuaranteed> {
         arena_cache
         desc { "finding live symbols in crate" }
+    }
+
+    /// Experimental (`-Zincremental-item-checks`): what visiting the item does in the dead code
+    /// pass.
+    query dead_code_refs(key: LocalDefId) -> &'tcx [rustc_middle::middle::item_refs::DeadCodeRef] {
+        desc { "finding the uses in `{}`", tcx.def_path_str(key) }
+        cache_on_disk
+    }
+
+    /// Whether dead code in the definition is allowed or expected, or it is used in a way that the
+    /// compiler does not see. Looking up the attributes adds a dependency on the whole item.
+    query dead_code_exemption(key: LocalDefId) -> Option<bool> {
+        desc { "checking if `{}` may be dead", tcx.def_path_str(key) }
+        cache_on_disk
+    }
+
+    /// Experimental (`-Zincremental-item-checks`): the local definitions in the interface.
+    query interface_refs(key: LocalDefId) -> &'tcx [(rustc_middle::middle::item_refs::InterfacePart, LocalDefId)] {
+        desc { "finding definitions in the interface of `{}`", tcx.def_path_str(key) }
+        cache_on_disk
+    }
+
+    /// Whether a reachable function or static belongs in `reachable_non_generics`. This does not
+    /// change with the spans in `generics_of`.
+    query is_non_generic_export(key: LocalDefId) -> bool {
+        desc { "checking if `{}` is exported without generics", tcx.def_path_str(key) }
+        cache_on_disk
+    }
+
+    /// Experimental (`-Zincremental-item-checks`): what is reachable if the item is.
+    query reachable_refs(key: LocalDefId) -> &'tcx [rustc_middle::middle::item_refs::ReachableRef] {
+        desc { "finding what is reachable from `{}`", tcx.def_path_str(key) }
+        cache_on_disk
     }
 
     query check_mod_deathness(key: LocalModId) {
@@ -1422,8 +1493,8 @@ rustc_queries! {
 
     /// Performs part of the privacy check and computes effective visibilities.
     query effective_visibilities(_: ()) -> &'tcx EffectiveVisibilities {
-        eval_always
         desc { "checking effective visibilities" }
+        cache_on_disk
     }
     query check_private_in_public(module_def_id: LocalModId) {
         desc {

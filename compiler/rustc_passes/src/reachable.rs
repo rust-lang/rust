@@ -23,12 +23,14 @@
 //! considering here as at that point, everything is monomorphic.
 
 use hir::def_id::LocalDefIdSet;
+use rustc_data_structures::fx::FxIndexSet;
 use rustc_hir as hir;
 use rustc_hir::Node;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_middle::middle::codegen_fn_attrs::{CodegenFnAttrFlags, CodegenFnAttrs};
+use rustc_middle::middle::item_refs::ReachableRef;
 use rustc_middle::middle::privacy::{self, Level};
 use rustc_middle::mir::interpret::{ConstAllocation, ErrorHandled, GlobalAlloc};
 use rustc_middle::query::Providers;
@@ -59,6 +61,10 @@ struct ReachableContext<'tcx> {
     worklist: Vec<LocalDefId>,
     // Whether any output of this compilation is a library
     any_library: bool,
+    /// For `reachable_refs`: only record what the item refers to.
+    recorded: Option<FxIndexSet<ReachableRef>>,
+    /// Use `reachable_refs` and do not look at the HIR of functions.
+    per_item: bool,
 }
 
 impl<'tcx> Visitor<'tcx> for ReachableContext<'tcx> {
@@ -89,7 +95,7 @@ impl<'tcx> Visitor<'tcx> for ReachableContext<'tcx> {
                     .map(|(kind, def_id)| Res::Def(kind, def_id))
             }
             hir::ExprKind::Closure(&hir::Closure { def_id, .. }) => {
-                self.reachable_symbols.insert(def_id);
+                self.add_symbol(def_id);
                 None
             }
             _ => None,
@@ -107,7 +113,7 @@ impl<'tcx> Visitor<'tcx> for ReachableContext<'tcx> {
             if let hir::InlineAsmOperand::SymStatic { def_id, .. } = op
                 && let Some(def_id) = def_id.as_local()
             {
-                self.reachable_symbols.insert(def_id);
+                self.add_symbol(def_id);
             }
         }
         intravisit::walk_inline_asm(self, asm, id);
@@ -115,6 +121,17 @@ impl<'tcx> Visitor<'tcx> for ReachableContext<'tcx> {
 }
 
 impl<'tcx> ReachableContext<'tcx> {
+    fn add_symbol(&mut self, def_id: LocalDefId) {
+        match &mut self.recorded {
+            Some(recorded) => {
+                recorded.insert(ReachableRef::Symbol(def_id));
+            }
+            None => {
+                self.reachable_symbols.insert(def_id);
+            }
+        }
+    }
+
     /// Gets the type-checking results for the current body.
     /// As this will ICE if called outside bodies, only call when working with
     /// `Expr` or `Pat` nodes (they are guaranteed to be found only in bodies).
@@ -138,6 +155,21 @@ impl<'tcx> ReachableContext<'tcx> {
         let Some(def_id) = def_id.as_local() else {
             return false;
         };
+
+        if self.per_item {
+            let tcx = self.tcx;
+            return match tcx.def_kind(def_id) {
+                DefKind::Fn => {
+                    !tcx.is_foreign_item(def_id) && recursively_reachable(tcx, def_id.into())
+                }
+                DefKind::AssocFn if tcx.def_kind(tcx.local_parent(def_id)) == DefKind::Trait => {
+                    tcx.defaultness(def_id).has_value()
+                }
+                DefKind::AssocFn => recursively_reachable(tcx, def_id.into()),
+                DefKind::Closure => true,
+                _ => false,
+            };
+        }
 
         match self.tcx.hir_node_by_def_id(def_id) {
             Node::Item(item) => match item.kind {
@@ -170,11 +202,32 @@ impl<'tcx> ReachableContext<'tcx> {
                 continue;
             }
 
-            self.propagate_node(&self.tcx.hir_node_by_def_id(search_item), search_item);
+            self.mark_search_item(search_item);
+            if !self.per_item {
+                self.propagate_node(&self.tcx.hir_node_by_def_id(search_item), search_item);
+            } else if matches!(
+                self.tcx.def_kind(search_item),
+                DefKind::Fn
+                    | DefKind::Const
+                    | DefKind::Static { .. }
+                    | DefKind::AssocFn
+                    | DefKind::AssocConst
+                    | DefKind::Closure
+            ) {
+                for &r in self.tcx.reachable_refs(search_item) {
+                    match r {
+                        ReachableRef::Item(def_id) => {
+                            let def_id = def_id.to_def_id();
+                            self.propagate_item(Res::Def(self.tcx.def_kind(def_id), def_id));
+                        }
+                        ReachableRef::Symbol(def_id) => self.add_symbol(def_id),
+                    }
+                }
+            }
         }
     }
 
-    fn propagate_node(&mut self, node: &Node<'tcx>, search_item: LocalDefId) {
+    fn mark_search_item(&mut self, search_item: LocalDefId) {
         if !self.any_library {
             // If we are building an executable, only explicitly extern
             // types need to be exported.
@@ -193,7 +246,9 @@ impl<'tcx> ReachableContext<'tcx> {
             // all reachable nodes from this one.
             self.reachable_symbols.insert(search_item);
         }
+    }
 
+    fn propagate_node(&mut self, node: &Node<'tcx>, search_item: LocalDefId) {
         match *node {
             Node::Item(item) => {
                 match item.kind {
@@ -346,6 +401,10 @@ impl<'tcx> ReachableContext<'tcx> {
     fn propagate_item(&mut self, res: Res) {
         let Res::Def(kind, def_id) = res else { return };
         let Some(def_id) = def_id.as_local() else { return };
+        if let Some(recorded) = &mut self.recorded {
+            recorded.insert(ReachableRef::Item(def_id));
+            return;
+        }
         match kind {
             DefKind::Static { nested: true, .. } => {
                 // This is the main purpose of this function: add the def_id we find
@@ -445,22 +504,50 @@ fn has_custom_linkage(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
         || codegen_attrs.flags.contains(CodegenFnAttrFlags::USED_LINKER)
 }
 
-/// See module-level doc comment above.
-fn reachable_set(tcx: TyCtxt<'_>, (): ()) -> LocalDefIdSet {
-    let effective_visibilities = &tcx.effective_visibilities(());
-
-    let any_library = tcx.crate_types().iter().any(|ty| {
+/// Whether any output of this compilation is a library.
+fn any_library(tcx: TyCtxt<'_>) -> bool {
+    tcx.crate_types().iter().any(|ty| {
         *ty == CrateType::Rlib
             || *ty == CrateType::Dylib
             || *ty == CrateType::ProcMacro
             || *ty == CrateType::Sdylib
-    });
+    })
+}
+
+fn reachable_refs(tcx: TyCtxt<'_>, def_id: LocalDefId) -> &[ReachableRef] {
+    let mut cx = ReachableContext {
+        tcx,
+        maybe_typeck_results: None,
+        reachable_symbols: Default::default(),
+        worklist: Vec::new(),
+        any_library: any_library(tcx),
+        recorded: Some(Default::default()),
+        per_item: true,
+    };
+    cx.propagate_node(&tcx.hir_node_by_def_id(def_id), def_id);
+    tcx.arena.alloc_from_iter(cx.recorded.unwrap())
+}
+
+/// See module-level doc comment above.
+fn reachable_set(tcx: TyCtxt<'_>, (): ()) -> LocalDefIdSet {
+    let set = find_reachable_set(tcx, tcx.item_checks_enabled());
+    if tcx.verify_item_checks() {
+        assert!(set == find_reachable_set(tcx, false), "per-item reachability differs");
+    }
+    set
+}
+
+fn find_reachable_set(tcx: TyCtxt<'_>, per_item: bool) -> LocalDefIdSet {
+    let effective_visibilities = &tcx.effective_visibilities(());
+
     let mut reachable_context = ReachableContext {
         tcx,
         maybe_typeck_results: None,
         reachable_symbols: Default::default(),
         worklist: Vec::new(),
-        any_library,
+        any_library: any_library(tcx),
+        recorded: None,
+        per_item,
     };
 
     // Step 1: Seed the worklist with all nodes which were found to be public as
@@ -514,5 +601,5 @@ fn reachable_set(tcx: TyCtxt<'_>, (): ()) -> LocalDefIdSet {
 }
 
 pub(crate) fn provide(providers: &mut Providers) {
-    *providers = Providers { reachable_set, ..*providers };
+    *providers = Providers { reachable_set, reachable_refs, ..*providers };
 }
