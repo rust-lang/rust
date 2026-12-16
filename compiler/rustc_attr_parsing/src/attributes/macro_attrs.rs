@@ -9,7 +9,6 @@ use crate::diagnostics::{MacroExportOnDeclMacro, MacroOnlyAttribute};
 pub(crate) struct MacroEscapeParser;
 impl NoArgsAttributeParser for MacroEscapeParser {
     const PATH: &[Symbol] = &[sym::macro_escape];
-    const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
     const ALLOWED_TARGETS: AllowedTargets<'_> = MACRO_USE_ALLOWED_TARGETS;
     const STABILITY: AttributeStability = AttributeStability::Stable;
     const CREATE: fn(Span) -> AttributeKind = |_| AttributeKind::MacroEscape;
@@ -34,8 +33,14 @@ const MACRO_USE_TEMPLATE: AttributeTemplate = template!(
     Word, List: &["name1, name2, ..."],
     "https://doc.rust-lang.org/reference/macros-by-example.html#the-macro_use-attribute"
 );
-const MACRO_USE_ALLOWED_TARGETS: AllowedTargets<'_> =
-    AllowedTargets::AllowList(&[Allow(Target::Mod), Allow(Target::ExternCrate)]);
+const MACRO_USE_ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+    // tidy-alphabetical-start
+    Allow(Target::ExternCrate),
+    Allow(Target::Mod),
+    Warn(Target::Crate), // #165441: `ts-rs-macros`, `zune-core`
+    Warn(Target::MacroDef), // #165441: `enum_primitive`, `glam`, `holochain_wasmer_guest`,` tracing-subscriber`
+                            // tidy-alphabetical-end
+]);
 
 impl AttributeParser for MacroUseParser {
     const ATTRIBUTES: AcceptMapping<Self> = &[(

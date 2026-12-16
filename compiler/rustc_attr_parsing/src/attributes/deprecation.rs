@@ -63,7 +63,9 @@ impl SingleAttributeParser for DeprecatedParser {
         Allow(Target::Variant),
         AllowSilent(Target::AssocConst(AssocCtxt::Impl { of_trait: true })), // linted below
         AllowSilent(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),    // linted below
+        Warn(Target::Impl { of_trait: true }), // #165441: regressions in `aws-lc-rs`, `gtk`, `mio`, `rand`, `os_str_bytes`, `rhai`
         Warn(Target::MacroCall), // #158816: ~100 regressions from `raw-cpuid`, `gtk`, `trust-dns-resolver`
+        Warn(Target::Method(MethodKind::TraitImpl)), // #165441: 14k regressions in `yansi`
                                  // tidy-alphabetical-end
     ]);
     const TEMPLATE: AttributeTemplate = template!(

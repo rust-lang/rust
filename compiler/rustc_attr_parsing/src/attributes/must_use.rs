@@ -21,7 +21,8 @@ impl SingleAttributeParser for MustUseParser {
         Allow(Target::Trait),
         Allow(Target::Union),
         Warn(Target::Method(MethodKind::TraitImpl)), // affects tinyvec (alloc feature) 1.0.0..=1.13.3
-                                                     // tidy-alphabetical-end
+        Warn(Target::TyAlias), // #165441: many regressions in  old `itertools`, old `windows`
+                               // tidy-alphabetical-end
     ]);
     const TEMPLATE: AttributeTemplate = template!(
         Word, NameValueStr: "reason",

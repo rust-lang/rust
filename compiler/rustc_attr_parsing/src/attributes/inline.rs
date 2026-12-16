@@ -28,6 +28,7 @@ impl AttributeParser for InlineParser {
                         Allow(Target::Method(MethodKind::Inherent)),
                         Allow(Target::Method(MethodKind::Trait { body: true })),
                         Allow(Target::Method(MethodKind::TraitImpl)),
+                        Warn(Target::AssocConst(AssocCtxt::Trait)), // #165441 `bitflags-1.2.0`
                         Warn(Target::MacroCall), // #158816: ~13k regressions from many old versions of `itertools`, `hashbrown`, `cgmath`, `ndarray`, `rkyv` etc
                         Warn(Target::Method(MethodKind::Trait { body: false })), // #165441 `subtle`
                                                  // tidy-alphabetical-end

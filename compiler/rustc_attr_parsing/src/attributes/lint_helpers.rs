@@ -116,7 +116,10 @@ impl NoArgsAttributeParser for AutomaticallyDerivedParser {
         Warn(Target::Const), // #165441: regression in `zerocopy-derive` macros
         Warn(Target::Impl { of_trait: false }), // #165441: regression in `serde_derive` with remote derives
         Warn(Target::MacroCall),                // #158816: 100+ regressions in `cucumber`
-                                                // tidy-alphabetical-end
+        Warn(Target::Mod),                      // #165441: 200+ regressions in `sealed`
+        Warn(Target::Struct), // #165441: many regressions in `bevy`, `enumset`, `wasm-bindgen`, `rkyv`
+        Warn(Target::Variant), // #165441: 5423 regressions in `wasm_bindgen` macro
+                              // tidy-alphabetical-end
     ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
     const CREATE: fn(Span) -> AttributeKind = |_| AttributeKind::AutomaticallyDerived;
