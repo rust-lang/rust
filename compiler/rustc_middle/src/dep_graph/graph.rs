@@ -1895,6 +1895,7 @@ impl DepGraph {
         let mut suspect = vec![false; n];
         let mut pending = vec![false; n];
         let mut queued = vec![false; n];
+        let mut deferred = vec![false; n];
         let mut queue: std::collections::VecDeque<u32> = Default::default();
 
         fn enqueue_dependents(
@@ -1905,21 +1906,24 @@ impl DepGraph {
             queued: &mut [bool],
             queue: &mut std::collections::VecDeque<u32>,
         ) {
-            deps.for_each(prev, i, |d| {
-                if queued[d] {
-                    return;
-                }
-                let di = SerializedDepNodeIndex::from_usize(d);
-                // Side effect nodes depend on the always-red node; they are replayed, not
-                // propagated through.
-                if prev.index_to_node(di).kind == DepKind::SideEffect
-                    || matches!(colors.get(di), DepNodeColor::Green(_))
-                {
-                    return;
-                }
-                queued[d] = true;
-                queue.push_back(d as u32);
-            })
+            let queued = Cell::from_mut(queued).as_slice_of_cells();
+            deps.for_each(
+                prev,
+                i,
+                |d| queued[d].get(),
+                |d| {
+                    let di = SerializedDepNodeIndex::from_usize(d);
+                    // Side effect nodes depend on the always-red node; they are replayed, not
+                    // propagated through.
+                    if prev.index_to_node(di).kind == DepKind::SideEffect
+                        || matches!(colors.get(di), DepNodeColor::Green(_))
+                    {
+                        return;
+                    }
+                    queued[d].set(true);
+                    queue.push_back(d as u32);
+                },
+            )
         }
 
         let (mut seeds_red, mut seeds_pending) = (0usize, 0usize);
@@ -2053,6 +2057,19 @@ impl DepGraph {
                     DepNodeColor::Unknown => {}
                 }
             }
+            // A definition that a query created gets nodes that depend on the always-red node and
+            // cannot be executed. They are decided when that query has run. It depends on the
+            // always-red node as well, so it is in the queue already.
+            if !vtable.is_eval_always
+                && !late
+                && !deferred[d]
+                && vtable.force_from_dep_node_fn.is_some()
+                && prev.edge_targets_from(di).any(|t| t.as_usize() == 1)
+            {
+                deferred[d] = true;
+                queue.push_back(d as u32);
+                continue;
+            }
             suspect[d] = true;
             suspect_list.push(d as u32);
             *unresolved.entry(node.kind).or_default() += 1;
@@ -2061,7 +2078,7 @@ impl DepGraph {
 
         let mut has_side_effect = vec![false; n];
         for i in prev.nodes_of_kind(DepKind::SideEffect) {
-            deps.for_each(prev, i.as_usize(), |d| has_side_effect[d] = true);
+            deps.for_each(prev, i.as_usize(), |_| false, |d| has_side_effect[d] = true);
         }
         drop(deps);
 
@@ -2216,14 +2233,22 @@ impl<'a> Dependents<'a> {
         }
     }
 
-    fn for_each(&self, prev: &SerializedDepGraph, i: usize, mut f: impl FnMut(usize)) {
+    fn for_each(
+        &self,
+        prev: &SerializedDepGraph,
+        i: usize,
+        skip: impl Fn(usize) -> bool,
+        mut f: impl FnMut(usize),
+    ) {
         match self {
             Dependents::Built(offsets, dependents) => {
                 for &d in &dependents[offsets[i] as usize..offsets[i + 1] as usize] {
-                    f(d as usize)
+                    if !skip(d as usize) {
+                        f(d as usize)
+                    }
                 }
             }
-            Dependents::Stored(store) => store.for_each_dependent(prev, i as u32, f),
+            Dependents::Stored(store) => store.for_each_dependent(prev, i as u32, skip, f),
         }
     }
 }
