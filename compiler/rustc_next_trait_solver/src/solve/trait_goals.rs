@@ -1526,15 +1526,13 @@ where
             | ty::Never
             | ty::Tuple(_)
             | ty::Adt(_, _)
-            | ty::UnsafeBinder(_) => check_impls(),
+            | ty::UnsafeBinder(_)
+            | ty::View(_, _, _) => check_impls(),
             ty::Error(_) => None,
 
             ty::Infer(_) | ty::Alias(ty::IsRigid::No, _) | ty::Bound(_, _) => {
                 panic!("unexpected type `{self_ty:?}`")
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         }
     }
 
