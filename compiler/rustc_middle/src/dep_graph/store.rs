@@ -96,10 +96,13 @@ impl DepGraphStore {
         if i < self.base_len { (self.rev_offsets[i + 1] - self.rev_offsets[i]) as i32 } else { 0 }
     }
 
+    /// Nodes for which `skip` is true are left out. This is checked before looking at their edges,
+    /// of which there may be many.
     pub(super) fn for_each_dependent(
         &self,
         graph: &SerializedDepGraph,
         i: u32,
+        skip: impl Fn(usize) -> bool,
         mut f: impl FnMut(usize),
     ) {
         let iu = i as usize;
@@ -107,6 +110,9 @@ impl DepGraphStore {
             let target = SerializedDepNodeIndex::from_u32(i);
             let range = self.rev_offsets[iu] as usize..self.rev_offsets[iu + 1] as usize;
             for &d in &self.rev[range] {
+                if skip(d as usize) {
+                    continue;
+                }
                 let di = SerializedDepNodeIndex::from_u32(d);
                 if graph.index_to_node(di).kind == DepKind::Null
                     || (self.replaced.contains(&d)
@@ -118,7 +124,7 @@ impl DepGraphStore {
             }
         }
         if let Some(extra) = self.rev_extra.get(&i) {
-            for &d in extra {
+            for &d in extra.iter().filter(|&&d| !skip(d as usize)) {
                 let di = SerializedDepNodeIndex::from_u32(d);
                 if graph.index_to_node(di).kind != DepKind::Null {
                     f(d as usize);
