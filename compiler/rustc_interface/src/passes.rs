@@ -1247,6 +1247,11 @@ fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
 /// Runs the type-checking, region checking and other miscellaneous analysis
 /// passes on the crate.
 pub fn full_analysis(tcx: TyCtxt<'_>) {
+    // Experimental push mode (`-Zincremental-push-dep-graph`): once lowering has run, propagate red
+    // forward from the changed inputs, so that everything else is green by construction.
+    tcx.ensure_done().hir_crate_items(());
+    tcx.dep_graph.with_ignore(|| tcx.dep_graph.push_propagate(tcx));
+
     tcx.ensure_ok().required_analysis(());
 
     let sess = tcx.sess;

@@ -2704,6 +2704,9 @@ options! {
     incremental_info: bool = (false, parse_bool, [UNTRACKED],
         "print high-level information about incremental reuse (or the lack thereof) \
         (default: no)"),
+    incremental_push_dep_graph: bool = (true, parse_bool, [TRACKED],
+        "propagate changes forward through the dep graph instead of checking every node that \
+        is used (default: yes)"),
     incremental_red_cause: bool = (false, parse_bool, [UNTRACKED],
         "print which dependency kept a node of the previous session from being green \
         (default: no)"),

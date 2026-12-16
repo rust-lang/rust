@@ -4,9 +4,10 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-pub const RELATIVE_EXPN_HASH: u32 = 1 << 0;
-pub const STATS: u32 = 1 << 1;
-pub const RED_CAUSE: u32 = 1 << 2;
+pub const PUSH_DEP_GRAPH: u32 = 1 << 0;
+pub const RELATIVE_EXPN_HASH: u32 = 1 << 1;
+pub const STATS: u32 = 1 << 2;
+pub const RED_CAUSE: u32 = 1 << 3;
 
 static FLAGS: AtomicU32 = AtomicU32::new(0);
 
@@ -17,6 +18,11 @@ pub fn set(flags: u32) {
 #[inline]
 fn enabled(flag: u32) -> bool {
     FLAGS.load(Ordering::Relaxed) & flag != 0
+}
+
+#[inline]
+pub fn push_dep_graph() -> bool {
+    enabled(PUSH_DEP_GRAPH)
 }
 
 #[inline]
