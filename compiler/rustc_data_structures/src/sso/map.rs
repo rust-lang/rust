@@ -7,22 +7,6 @@ use either::Either;
 
 use crate::fx::FxHashMap;
 
-/// For pointer-sized arguments arrays
-/// are faster than set/map for up to 64
-/// arguments.
-///
-/// On the other hand such a big array
-/// hurts cache performance, makes passing
-/// sso structures around very expensive.
-///
-/// Biggest performance benefit is gained
-/// for reasonably small arrays that stay
-/// small in vast majority of cases.
-///
-/// '8' is chosen as a sane default, to be
-/// reevaluated later.
-const SSO_ARRAY_SIZE: usize = 8;
-
 /// Small-storage-optimized implementation of a map.
 ///
 /// Stores elements in a small array up to a certain length
@@ -67,12 +51,12 @@ const SSO_ARRAY_SIZE: usize = 8;
 //   SsoHashSet::contains
 
 #[derive(Clone)]
-pub enum SsoHashMap<K, V> {
-    Array(ArrayVec<(K, V), SSO_ARRAY_SIZE>),
+pub enum SsoHashMap<K, V, const N: usize = 8> {
+    Array(ArrayVec<(K, V), N>),
     Map(FxHashMap<K, V>),
 }
 
-impl<K, V> SsoHashMap<K, V> {
+impl<K, V, const N: usize> SsoHashMap<K, V, N> {
     /// Creates an empty `SsoHashMap`.
     #[inline]
     pub fn new() -> Self {
@@ -81,7 +65,7 @@ impl<K, V> SsoHashMap<K, V> {
 
     /// Creates an empty `SsoHashMap` with the specified capacity.
     pub fn with_capacity(cap: usize) -> Self {
-        if cap <= SSO_ARRAY_SIZE {
+        if cap <= N {
             Self::new()
         } else {
             SsoHashMap::Map(FxHashMap::with_capacity_and_hasher(cap, Default::default()))
@@ -100,7 +84,7 @@ impl<K, V> SsoHashMap<K, V> {
     /// Returns the number of elements the map can hold without reallocating.
     pub fn capacity(&self) -> usize {
         match self {
-            SsoHashMap::Array(_) => SSO_ARRAY_SIZE,
+            SsoHashMap::Array(_) => N,
             SsoHashMap::Map(map) => map.capacity(),
         }
     }
@@ -173,7 +157,7 @@ impl<K, V> SsoHashMap<K, V> {
     }
 }
 
-impl<K: Eq + Hash, V> SsoHashMap<K, V> {
+impl<K: Eq + Hash, V, const N: usize> SsoHashMap<K, V, N> {
     /// Changes underlying storage from array to hashmap
     /// if array is full.
     fn migrate_if_full(&mut self) {
@@ -190,7 +174,7 @@ impl<K: Eq + Hash, V> SsoHashMap<K, V> {
     pub fn reserve(&mut self, additional: usize) {
         match self {
             SsoHashMap::Array(array) => {
-                if SSO_ARRAY_SIZE < (array.len() + additional) {
+                if N < (array.len() + additional) {
                     let mut map: FxHashMap<K, V> = array.drain(..).collect();
                     map.reserve(additional);
                     *self = SsoHashMap::Map(map);
@@ -205,7 +189,7 @@ impl<K: Eq + Hash, V> SsoHashMap<K, V> {
     /// and possibly leaving some space in accordance with the resize policy.
     pub fn shrink_to_fit(&mut self) {
         if let SsoHashMap::Map(map) = self {
-            if map.len() <= SSO_ARRAY_SIZE {
+            if map.len() <= N {
                 *self = SsoHashMap::Array(map.drain().collect());
             } else {
                 map.shrink_to_fit();
@@ -331,27 +315,27 @@ impl<K: Eq + Hash, V> SsoHashMap<K, V> {
 
     /// Gets the given key's corresponding entry in the map for in-place manipulation.
     #[inline]
-    pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
+    pub fn entry(&mut self, key: K) -> Entry<'_, K, V, N> {
         Entry { ssomap: self, key }
     }
 }
 
-impl<K, V> Default for SsoHashMap<K, V> {
+impl<K, V, const N: usize> Default for SsoHashMap<K, V, N> {
     #[inline]
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<K: Eq + Hash, V> FromIterator<(K, V)> for SsoHashMap<K, V> {
-    fn from_iter<I: IntoIterator<Item = (K, V)>>(iter: I) -> SsoHashMap<K, V> {
-        let mut map: SsoHashMap<K, V> = Default::default();
+impl<K: Eq + Hash, V, const N: usize> FromIterator<(K, V)> for SsoHashMap<K, V, N> {
+    fn from_iter<I: IntoIterator<Item = (K, V)>>(iter: I) -> SsoHashMap<K, V, N> {
+        let mut map: SsoHashMap<K, V, N> = Default::default();
         map.extend(iter);
         map
     }
 }
 
-impl<K: Eq + Hash, V> Extend<(K, V)> for SsoHashMap<K, V> {
+impl<K: Eq + Hash, V, const N: usize> Extend<(K, V)> for SsoHashMap<K, V, N> {
     fn extend<I>(&mut self, iter: I)
     where
         I: IntoIterator<Item = (K, V)>,
@@ -371,7 +355,7 @@ impl<K: Eq + Hash, V> Extend<(K, V)> for SsoHashMap<K, V> {
     fn extend_reserve(&mut self, additional: usize) {
         match self {
             SsoHashMap::Array(array) => {
-                if SSO_ARRAY_SIZE < (array.len() + additional) {
+                if N < (array.len() + additional) {
                     let mut map: FxHashMap<K, V> = array.drain(..).collect();
                     map.extend_reserve(additional);
                     *self = SsoHashMap::Map(map);
@@ -382,7 +366,7 @@ impl<K: Eq + Hash, V> Extend<(K, V)> for SsoHashMap<K, V> {
     }
 }
 
-impl<'a, K, V> Extend<(&'a K, &'a V)> for SsoHashMap<K, V>
+impl<'a, K, V, const N: usize> Extend<(&'a K, &'a V)> for SsoHashMap<K, V, N>
 where
     K: Eq + Hash + Copy,
     V: Copy,
@@ -402,9 +386,9 @@ where
     }
 }
 
-impl<K, V> IntoIterator for SsoHashMap<K, V> {
+impl<K, V, const N: usize> IntoIterator for SsoHashMap<K, V, N> {
     type IntoIter = Either<
-        <ArrayVec<(K, V), SSO_ARRAY_SIZE> as IntoIterator>::IntoIter,
+        <ArrayVec<(K, V), N> as IntoIterator>::IntoIter,
         <FxHashMap<K, V> as IntoIterator>::IntoIter,
     >;
     type Item = <Self::IntoIter as Iterator>::Item;
@@ -431,10 +415,10 @@ fn adapt_array_mut_it<K, V>(pair: &mut (K, V)) -> (&K, &mut V) {
     (a, b)
 }
 
-impl<'a, K, V> IntoIterator for &'a SsoHashMap<K, V> {
+impl<'a, K, V, const N: usize> IntoIterator for &'a SsoHashMap<K, V, N> {
     type IntoIter = Either<
         std::iter::Map<
-            <&'a ArrayVec<(K, V), SSO_ARRAY_SIZE> as IntoIterator>::IntoIter,
+            <&'a ArrayVec<(K, V), N> as IntoIterator>::IntoIter,
             fn(&'a (K, V)) -> (&'a K, &'a V),
         >,
         <&'a FxHashMap<K, V> as IntoIterator>::IntoIter,
@@ -449,10 +433,10 @@ impl<'a, K, V> IntoIterator for &'a SsoHashMap<K, V> {
     }
 }
 
-impl<'a, K, V> IntoIterator for &'a mut SsoHashMap<K, V> {
+impl<'a, K, V, const N: usize> IntoIterator for &'a mut SsoHashMap<K, V, N> {
     type IntoIter = Either<
         std::iter::Map<
-            <&'a mut ArrayVec<(K, V), SSO_ARRAY_SIZE> as IntoIterator>::IntoIter,
+            <&'a mut ArrayVec<(K, V), N> as IntoIterator>::IntoIter,
             fn(&'a mut (K, V)) -> (&'a K, &'a mut V),
         >,
         <&'a mut FxHashMap<K, V> as IntoIterator>::IntoIter,
@@ -467,7 +451,7 @@ impl<'a, K, V> IntoIterator for &'a mut SsoHashMap<K, V> {
     }
 }
 
-impl<K, V> fmt::Debug for SsoHashMap<K, V>
+impl<K, V, const N: usize> fmt::Debug for SsoHashMap<K, V, N>
 where
     K: fmt::Debug,
     V: fmt::Debug,
@@ -477,7 +461,7 @@ where
     }
 }
 
-impl<'a, K, V> Index<&'a K> for SsoHashMap<K, V>
+impl<'a, K, V, const N: usize> Index<&'a K> for SsoHashMap<K, V, N>
 where
     K: Eq + Hash,
 {
@@ -490,12 +474,12 @@ where
 }
 
 /// A view into a single entry in a map.
-pub struct Entry<'a, K, V> {
-    ssomap: &'a mut SsoHashMap<K, V>,
+pub struct Entry<'a, K, V, const N: usize> {
+    ssomap: &'a mut SsoHashMap<K, V, N>,
     key: K,
 }
 
-impl<'a, K: Eq + Hash, V> Entry<'a, K, V> {
+impl<'a, K: Eq + Hash, V, const N: usize> Entry<'a, K, V, N> {
     /// Provides in-place mutable access to an occupied entry before any
     /// potential inserts into the map.
     pub fn and_modify<F>(self, f: F) -> Self
@@ -543,7 +527,7 @@ impl<'a, K: Eq + Hash, V> Entry<'a, K, V> {
     }
 }
 
-impl<'a, K: Eq + Hash, V: Default> Entry<'a, K, V> {
+impl<'a, K: Eq + Hash, V: Default, const N: usize> Entry<'a, K, V, N> {
     /// Ensures a value is in the entry by inserting the default value if empty,
     /// and returns a mutable reference to the value in the entry.
     #[inline]
