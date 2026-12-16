@@ -260,6 +260,10 @@ pub enum Offload {
     /// calls that need to pass the `DeviceImage` since the offload manifest is a prerequisite of
     /// the device image. The offload manifest is written at the named path instead of `--out-dir`.
     HostMetadata(String),
+    /// Links against `LLVMOffload` (liboffload) instead of `omptarget` and `omp`.
+    /// Only applies to `Host` during linking.
+    /// Defaults to `omptarget` when disabled.
+    LibOffload,
 }
 
 /// The different settings that the `-Z codegen-emit-retag` flag can have.
