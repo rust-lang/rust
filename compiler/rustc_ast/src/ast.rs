@@ -38,9 +38,9 @@ use thin_vec::{ThinVec, thin_vec};
 
 use crate::attr::data_structures::CfgEntry;
 pub use crate::format::*;
+use crate::parser::{ExprPrecedence, Fixity};
 use crate::token::{self, CommentKind, Delimiter};
 use crate::tokenstream::{DelimSpan, LazyTokenStream, TokenStream, TokenTree};
-use crate::util::parser::{ExprPrecedence, Fixity};
 use crate::visit::{AssocCtxt, BoundKind, LifetimeCtxt};
 
 /// A "Label" is an identifier of some point in sources,

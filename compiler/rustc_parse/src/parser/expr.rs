@@ -6,16 +6,15 @@ use core::ops::{Bound, ControlFlow};
 use ast::mut_visit::{self, MutVisitor};
 use ast::token::IdentKind;
 use ast::{ForLoopKind, MatchKind, Pat, Path, PathSegment, Recovered};
-use rustc_ast::token::{self, Delimiter, InvisibleOrigin, MetaVarKind, Token, TokenKind};
-use rustc_ast::util::case::Case;
-use rustc_ast::util::classify;
-use rustc_ast::util::parser::{AssocOp, ExprPrecedence, Fixity, prec_let_scrutinee_needs_par};
+use rustc_ast::parser::{AssocOp, ExprPrecedence, Fixity, prec_let_scrutinee_needs_par};
+use rustc_ast::token::{self, Case, Delimiter, InvisibleOrigin, MetaVarKind, Token, TokenKind};
 use rustc_ast::visit::{Visitor, walk_expr};
 use rustc_ast::{
     self as ast, AnonConst, Arm, AssignOp, AssignOpKind, AttrStyle, AttrVec, BinOp, BinOpKind,
     BlockCheckMode, CaptureBy, ClosureBinder, CoroutineKind, DUMMY_NODE_ID, Expr, ExprField,
     ExprKind, FnDecl, FnRetTy, ForLoop, Guard, Label, MacCall, MetaItemLit, Movability, Param,
     RangeLimits, RescopeKind, StmtKind, Ty, TyKind, UnOp, UnsafeBinderCastKind, YieldKind,
+    classify,
 };
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, Diag, PResult, StashKey, Subdiagnostic};
