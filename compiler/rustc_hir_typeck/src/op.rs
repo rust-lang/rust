@@ -481,6 +481,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     lhs_ty,
                     lhs_expr,
                     |ty| {
+                        if rhs_ty.is_ty_var() {
+                            // FIXME: this is a temporary hack to avoid an ICE caused by calling
+                            // `is_compatible_after_call` on an `!` expression.
+                            return false;
+                        }
                         self.autoderef(lhs_expr.span, ty)
                             .silence_errors()
                             .any(|(ty, _)| is_compatible_after_call(ty, rhs_ty))
