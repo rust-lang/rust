@@ -484,7 +484,7 @@ impl<'sess> AttributeParser<'sess> {
                             parsed_description: ParsedDescription::Attribute,
                             template: &accept.template,
                             attr_safety: n.item.unsafety,
-                            attr_path: attr_path.clone(),
+                            attr_path,
                             #[cfg(debug_assertions)]
                             has_target_been_checked: false,
                             attr_id: Some(HashIgnoredAttrId { attr_id: attr.id }),
