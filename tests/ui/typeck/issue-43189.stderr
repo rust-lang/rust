@@ -1,0 +1,24 @@
+error[E0599]: no method named `a` found for unit type `()` in the current scope
+  --> $DIR/issue-43189.rs:10:8
+   |
+LL |     ().a();
+   |        ^ method not found in `()`
+   |
+note: the method is available on trait `A` for `()`
+  --> $DIR/auxiliary/xcrate-issue-43189-a.rs:7:1
+   |
+LL | pub trait A {
+LL |     fn a(&self) {}
+   |        - the method is available here
+LL | }
+LL | impl A for () {}
+   | ^^^^^^^^^^^^^ the trait is implemented here
+   = help: items from traits can only be used if the trait is in scope
+help: trait `A` which provides `a` is implemented but not in scope; perhaps you want to import it
+   |
+LL + use crate::xcrate_issue_43189_b::xcrate_issue_43189_a::A;
+   |
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0599`.

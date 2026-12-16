@@ -1,0 +1,85 @@
+error[E0566]: conflicting representation hints
+  --> $DIR/conflicting-repr-hints.rs:14:8
+   |
+LL | #[repr(C, u64)]
+   |        ^  ^^^
+
+error[E0566]: conflicting representation hints
+  --> $DIR/conflicting-repr-hints.rs:19:8
+   |
+LL | #[repr(u32, u64)]
+   |        ^^^  ^^^
+
+warning: `#[repr(..)]` attribute is specified more than once
+  --> $DIR/conflicting-repr-hints.rs:45:8
+   |
+LL | #[repr(packed, packed(1))]
+   |        ^^^^^^  ^^^^^^^^^
+   |
+   = note: for consistency, only specify the representation once
+   = note: requested on the command line with `-W repeated-reprs`
+
+error[E0587]: type has conflicting packed and align representation hints
+  --> $DIR/conflicting-repr-hints.rs:28:1
+   |
+LL | struct F(i32);
+   | ^^^^^^^^
+
+error[E0587]: type has conflicting packed and align representation hints
+  --> $DIR/conflicting-repr-hints.rs:32:1
+   |
+LL | struct G(i32);
+   | ^^^^^^^^
+
+error[E0587]: type has conflicting packed and align representation hints
+  --> $DIR/conflicting-repr-hints.rs:36:1
+   |
+LL | struct H(i32);
+   | ^^^^^^^^
+
+error[E0634]: type has conflicting packed representation hints
+  --> $DIR/conflicting-repr-hints.rs:39:1
+   |
+LL | struct I(i32);
+   | ^^^^^^^^
+
+error[E0634]: type has conflicting packed representation hints
+  --> $DIR/conflicting-repr-hints.rs:43:1
+   |
+LL | struct J(i32);
+   | ^^^^^^^^
+
+error[E0587]: type has conflicting packed and align representation hints
+  --> $DIR/conflicting-repr-hints.rs:49:1
+   |
+LL | union X {
+   | ^^^^^^^
+
+error[E0587]: type has conflicting packed and align representation hints
+  --> $DIR/conflicting-repr-hints.rs:56:1
+   |
+LL | union Y {
+   | ^^^^^^^
+
+error[E0587]: type has conflicting packed and align representation hints
+  --> $DIR/conflicting-repr-hints.rs:63:1
+   |
+LL | union Z {
+   | ^^^^^^^
+
+error[E0587]: type has conflicting packed and align representation hints
+  --> $DIR/conflicting-repr-hints.rs:69:1
+   |
+LL | pub struct S(u16);
+   | ^^^^^^^^^^^^
+
+error[E0587]: type has conflicting packed and align representation hints
+  --> $DIR/conflicting-repr-hints.rs:72:1
+   |
+LL | pub union U {
+   | ^^^^^^^^^^^
+
+error: aborting due to 12 previous errors; 1 warning emitted
+
+Some errors have detailed explanations: E0566, E0587, E0634.
+For more information about an error, try `rustc --explain E0566`.

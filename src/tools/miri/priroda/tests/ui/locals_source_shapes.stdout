@@ -1,0 +1,41 @@
+(priroda) breakpoint added: {MANIFEST_DIR}/tests/ui/locals_source_shapes.rs:71
+(priroda) Hit breakpoint
+{MANIFEST_DIR}/tests/ui/locals_source_shapes.rs:71
+(priroda) Name: <none>, Id: _{LOCAL}, Ty: (), Value: <uninit>
+Name: named, Id: _{LOCAL}, Ty: Named, Value: Named { a: [01], b: [02 03] }
+Name: empty_braced, Id: _{LOCAL}, Ty: EmptyBraced, Value: EmptyBraced {}
+Name: unit_struct, Id: _{LOCAL}, Ty: UnitStruct, Value: UnitStruct
+Name: tuple_struct, Id: _{LOCAL}, Ty: TupleStruct, Value: TupleStruct([04], [05 06])
+Name: single_tuple_struct, Id: _{LOCAL}, Ty: SingleTupleStruct, Value: SingleTupleStruct([07])
+Name: zero_tuple_struct, Id: _{LOCAL}, Ty: ZeroTupleStruct, Value: ZeroTupleStruct()
+Name: tuple_zero, Id: _{LOCAL}, Ty: (), Value: ()
+Name: tuple_one, Id: _{LOCAL}, Ty: (u8,), Value: ([08],)
+Name: tuple_many, Id: _{LOCAL}, Ty: (u8, u16), Value: ([09], [0a 0b])
+Name: array_zero, Id: _{LOCAL}, Ty: [u8; 0], Value: []
+Name: array_one, Id: _{LOCAL}, Ty: [u8; 1], Value: [[0c]]
+Name: array_many, Id: _{LOCAL}, Ty: [u8; 3], Value: [[0d], [0e], [0f]]
+Name: variant_unit, Id: _{LOCAL}, Ty: Variants, Value: Variants::Unit
+Name: variant_tuple, Id: _{LOCAL}, Ty: Variants, Value: Variants::Tuple([10], [11 12])
+Name: variant_single_tuple, Id: _{LOCAL}, Ty: Variants, Value: Variants::SingleTuple([13])
+Name: variant_struct, Id: _{LOCAL}, Ty: Variants, Value: Variants::Struct { n: [14 15 16 17], ok: [00] }
+Name: variant_empty_struct, Id: _{LOCAL}, Ty: Variants, Value: Variants::EmptyStruct {}
+Name: raw_union, Id: _{LOCAL}, Ty: RawUnion, Value: [18 19]
+(priroda) Id: _{LOCAL}, Ty: Named, Value: Named { a: [01], b: [02 03] }
+(priroda) Id: _{LOCAL}, Ty: EmptyBraced, Value: EmptyBraced {}
+(priroda) Id: _{LOCAL}, Ty: UnitStruct, Value: UnitStruct
+(priroda) Id: _{LOCAL}, Ty: TupleStruct, Value: TupleStruct([04], [05 06])
+(priroda) Id: _{LOCAL}, Ty: SingleTupleStruct, Value: SingleTupleStruct([07])
+(priroda) Id: _{LOCAL}, Ty: ZeroTupleStruct, Value: ZeroTupleStruct()
+(priroda) Id: _{LOCAL}, Ty: (), Value: ()
+(priroda) Id: _{LOCAL}, Ty: (u8,), Value: ([08],)
+(priroda) Id: _{LOCAL}, Ty: (u8, u16), Value: ([09], [0a 0b])
+(priroda) Id: _{LOCAL}, Ty: [u8; 0], Value: []
+(priroda) Id: _{LOCAL}, Ty: [u8; 1], Value: [[0c]]
+(priroda) Id: _{LOCAL}, Ty: [u8; 3], Value: [[0d], [0e], [0f]]
+(priroda) Id: _{LOCAL}, Ty: Variants, Value: Variants::Unit
+(priroda) Id: _{LOCAL}, Ty: Variants, Value: Variants::Tuple([10], [11 12])
+(priroda) Id: _{LOCAL}, Ty: Variants, Value: Variants::SingleTuple([13])
+(priroda) Id: _{LOCAL}, Ty: Variants, Value: Variants::Struct { n: [14 15 16 17], ok: [00] }
+(priroda) Id: _{LOCAL}, Ty: Variants, Value: Variants::EmptyStruct {}
+(priroda) Id: _{LOCAL}, Ty: RawUnion, Value: [18 19]
+(priroda) quitting

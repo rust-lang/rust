@@ -1,0 +1,462 @@
+error: expected non-macro attribute, found attribute macro `test`
+  --> $DIR/param-attrs-builtin-attrs.rs:5:11
+   |
+LL |         #[test] a: i32,
+   |           ^^^^ not a non-macro attribute
+
+error: expected non-macro attribute, found attribute macro `test`
+  --> $DIR/param-attrs-builtin-attrs.rs:20:7
+   |
+LL |     #[test] a: u32,
+   |       ^^^^ not a non-macro attribute
+
+error: expected non-macro attribute, found attribute macro `test`
+  --> $DIR/param-attrs-builtin-attrs.rs:34:7
+   |
+LL |     #[test] a: u32,
+   |       ^^^^ not a non-macro attribute
+
+error: expected non-macro attribute, found attribute macro `test`
+  --> $DIR/param-attrs-builtin-attrs.rs:53:11
+   |
+LL |         #[test] a: i32,
+   |           ^^^^ not a non-macro attribute
+
+error: expected non-macro attribute, found attribute macro `test`
+  --> $DIR/param-attrs-builtin-attrs.rs:67:11
+   |
+LL |         #[test] a: i32,
+   |           ^^^^ not a non-macro attribute
+
+error: expected non-macro attribute, found attribute macro `test`
+  --> $DIR/param-attrs-builtin-attrs.rs:87:11
+   |
+LL |         #[test] a: i32,
+   |           ^^^^ not a non-macro attribute
+
+error: expected non-macro attribute, found attribute macro `test`
+  --> $DIR/param-attrs-builtin-attrs.rs:105:11
+   |
+LL |         #[test] a: i32,
+   |           ^^^^ not a non-macro attribute
+
+error: expected non-macro attribute, found attribute macro `test`
+  --> $DIR/param-attrs-builtin-attrs.rs:119:11
+   |
+LL |         #[test] a: i32,
+   |           ^^^^ not a non-macro attribute
+
+error: expected non-macro attribute, found attribute macro `test`
+  --> $DIR/param-attrs-builtin-attrs.rs:138:11
+   |
+LL |         #[test] a: i32,
+   |           ^^^^ not a non-macro attribute
+
+error: expected non-macro attribute, found attribute macro `test`
+  --> $DIR/param-attrs-builtin-attrs.rs:154:11
+   |
+LL |         #[test] a: u32,
+   |           ^^^^ not a non-macro attribute
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:3:9
+   |
+LL |         /// Foo
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:7:9
+   |
+LL |         /// Bar
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: the `must_use` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:9:11
+   |
+LL |         /// Bar
+LL |
+LL |         #[must_use]
+   |           ^^^^^^^^
+   |
+   = help: the `must_use` attribute can be applied to data types, functions, and traits
+
+error: the `no_mangle` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:12:11
+   |
+LL |         /// Bar
+...
+LL |         #[no_mangle] b: i32,
+   |           ^^^^^^^^^
+   |
+   = help: the `no_mangle` attribute can be applied to functions and statics
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:18:5
+   |
+LL |     /// Foo
+   |     ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:22:5
+   |
+LL |     /// Bar
+   |     ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: the `must_use` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:24:7
+   |
+LL |     /// Bar
+LL |
+LL |     #[must_use]
+   |       ^^^^^^^^
+   |
+   = help: the `must_use` attribute can be applied to data types, functions, and traits
+
+error: the `no_mangle` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:27:7
+   |
+LL |     /// Bar
+...
+LL |     #[no_mangle] b: i32,
+   |       ^^^^^^^^^
+   |
+   = help: the `no_mangle` attribute can be applied to functions and statics
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:32:5
+   |
+LL |     /// Foo
+   |     ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:36:5
+   |
+LL |     /// Bar
+   |     ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: the `must_use` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:38:7
+   |
+LL |     /// Bar
+LL |
+LL |     #[must_use]
+   |       ^^^^^^^^
+   |
+   = help: the `must_use` attribute can be applied to data types, functions, and traits
+
+error: the `no_mangle` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:41:7
+   |
+LL |     /// Bar
+...
+LL |     #[no_mangle] b: i32,
+   |       ^^^^^^^^^
+   |
+   = help: the `no_mangle` attribute can be applied to functions and statics
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:48:9
+   |
+LL |         /// Foo
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+LL |
+LL |         self,
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:51:9
+   |
+LL |         /// Bar
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:55:9
+   |
+LL |         /// Baz
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: the `must_use` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:57:11
+   |
+LL |         /// Baz
+LL |
+LL |         #[must_use]
+   |           ^^^^^^^^
+   |
+   = help: the `must_use` attribute can be applied to data types, functions, and traits
+
+error: the `no_mangle` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:60:11
+   |
+LL |         /// Baz
+...
+LL |         #[no_mangle] b: i32,
+   |           ^^^^^^^^^
+   |
+   = help: the `no_mangle` attribute can be applied to functions and statics
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:65:9
+   |
+LL |         /// Foo
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:69:9
+   |
+LL |         /// Baz
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: the `must_use` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:71:11
+   |
+LL |         /// Baz
+LL |
+LL |         #[must_use]
+   |           ^^^^^^^^
+   |
+   = help: the `must_use` attribute can be applied to data types, functions, and traits
+
+error: the `no_mangle` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:74:11
+   |
+LL |         /// Baz
+...
+LL |         #[no_mangle] b: i32,
+   |           ^^^^^^^^^
+   |
+   = help: the `no_mangle` attribute can be applied to functions and statics
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:82:9
+   |
+LL |         /// Foo
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+LL |
+LL |         &self,
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:85:9
+   |
+LL |         /// Bar
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:89:9
+   |
+LL |         /// Baz
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: the `must_use` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:91:11
+   |
+LL |         /// Baz
+LL |
+LL |         #[must_use]
+   |           ^^^^^^^^
+   |
+   = help: the `must_use` attribute can be applied to data types, functions, and traits
+
+error: the `no_mangle` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:94:11
+   |
+LL |         /// Baz
+...
+LL |         #[no_mangle] b: i32,
+   |           ^^^^^^^^^
+   |
+   = help: the `no_mangle` attribute can be applied to functions and statics
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:100:9
+   |
+LL |         /// Foo
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+LL |
+LL |         &self,
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:103:9
+   |
+LL |         /// Bar
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:107:9
+   |
+LL |         /// Baz
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: the `must_use` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:109:11
+   |
+LL |         /// Baz
+LL |
+LL |         #[must_use]
+   |           ^^^^^^^^
+   |
+   = help: the `must_use` attribute can be applied to data types, functions, and traits
+
+error: the `no_mangle` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:112:11
+   |
+LL |         /// Baz
+...
+LL |         #[no_mangle] b: i32,
+   |           ^^^^^^^^^
+   |
+   = help: the `no_mangle` attribute can be applied to functions and statics
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:117:9
+   |
+LL |         /// Foo
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:121:9
+   |
+LL |         /// Baz
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: the `must_use` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:123:11
+   |
+LL |         /// Baz
+LL |
+LL |         #[must_use]
+   |           ^^^^^^^^
+   |
+   = help: the `must_use` attribute can be applied to data types, functions, and traits
+
+error: the `no_mangle` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:126:11
+   |
+LL |         /// Baz
+...
+LL |         #[no_mangle] b: i32,
+   |           ^^^^^^^^^
+   |
+   = help: the `no_mangle` attribute can be applied to functions and statics
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:133:9
+   |
+LL |         /// Foo
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+LL |
+LL |         &self,
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:136:9
+   |
+LL |         /// Bar
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:140:9
+   |
+LL |         /// Baz
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: the `must_use` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:142:11
+   |
+LL |         /// Baz
+LL |
+LL |         #[must_use]
+   |           ^^^^^^^^
+   |
+   = help: the `must_use` attribute can be applied to data types, functions, and traits
+
+error: the `no_mangle` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:145:11
+   |
+LL |         /// Baz
+...
+LL |         #[no_mangle] b: i32,
+   |           ^^^^^^^^^
+   |
+   = help: the `no_mangle` attribute can be applied to functions and statics
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:152:9
+   |
+LL |         /// Foo
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: unused doc comment
+  --> $DIR/param-attrs-builtin-attrs.rs:156:9
+   |
+LL |         /// Bar
+   |         ^^^^^^^ rustdoc does not generate documentation for function params
+   |
+   = help: use `//` for a plain comment
+
+error: the `must_use` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:158:11
+   |
+LL |         /// Bar
+LL |
+LL |         #[must_use]
+   |           ^^^^^^^^
+   |
+   = help: the `must_use` attribute can be applied to data types, functions, and traits
+
+error: the `no_mangle` attribute cannot be used on function params
+  --> $DIR/param-attrs-builtin-attrs.rs:161:11
+   |
+LL |         /// Bar
+...
+LL |         #[no_mangle] b: i32
+   |           ^^^^^^^^^
+   |
+   = help: the `no_mangle` attribute can be applied to functions and statics
+
+error: aborting due to 54 previous errors
+

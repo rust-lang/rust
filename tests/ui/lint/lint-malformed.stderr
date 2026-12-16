@@ -1,0 +1,62 @@
+error: malformed `allow` attribute input
+  --> $DIR/lint-malformed.rs:2:10
+   |
+LL | #![allow(bar = "baz")]
+   |          ^^^^^^^^^^^ not the name of a lint
+   |
+help: to provide a reason, use `reason = ""`
+   |
+LL - #![allow(bar = "baz")]
+LL + #![allow(reason = "baz")]
+   |
+
+error: malformed `allow` attribute input
+  --> $DIR/lint-malformed.rs:2:10
+   |
+LL | #![allow(bar = "baz")]
+   |          ^^^^^^^^^^^ not the name of a lint
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+help: to provide a reason, use `reason = ""`
+   |
+LL - #![allow(bar = "baz")]
+LL + #![allow(reason = "baz")]
+   |
+
+error[E0539]: malformed `deny` attribute input
+  --> $DIR/lint-malformed.rs:1:4
+   |
+LL | #![deny = "foo"]
+   |    ^^^^^-------
+   |         |
+   |         expected this to be a list
+   |
+   = note: for more information, visit <https://doc.rust-lang.org/reference/attributes/diagnostics.html#lint-check-attributes>
+help: try changing it to one of the following valid forms of the attribute
+   |
+LL - #![deny = "foo"]
+LL + #![deny(lint1)]
+   |
+LL - #![deny = "foo"]
+LL + #![deny(lint1, lint2, ...)]
+   |
+LL - #![deny = "foo"]
+LL + #![deny(lint1, lint2, lint3, reason = "...")]
+   |
+
+error: malformed `allow` attribute input
+  --> $DIR/lint-malformed.rs:2:10
+   |
+LL | #![allow(bar = "baz")]
+   |          ^^^^^^^^^^^ not the name of a lint
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+help: to provide a reason, use `reason = ""`
+   |
+LL - #![allow(bar = "baz")]
+LL + #![allow(reason = "baz")]
+   |
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0539`.
