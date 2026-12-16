@@ -1401,6 +1401,49 @@ impl DepGraph {
         }
     }
 
+    /// Push mode: nodes of the previous session have the same index in this session.
+    pub fn keeps_prev_indices(&self) -> bool {
+        self.data.as_ref().is_some_and(|data| data.current.encoder.identity())
+    }
+
+    /// Push mode, after [`Self::push_finish`]: is the result that the previous session stored for
+    /// this node still the result of the query?
+    pub fn prev_value_is_valid(&self, prev_index: SerializedDepNodeIndex) -> bool {
+        let data = self.data.as_ref().unwrap();
+        if prev_index.as_usize() >= data.previous.index_space_len() {
+            return false;
+        }
+        match data.colors.get(prev_index) {
+            DepNodeColor::Green(_) => true,
+            DepNodeColor::Red => false,
+            // Nodes that were not marked in this session are green, unless they were dropped.
+            DepNodeColor::Unknown => {
+                data.previous.index_to_node(prev_index).kind != DepKind::Null
+                    && data
+                        .delta_dropped
+                        .get()
+                        .is_some_and(|dropped| !dropped.contains(&prev_index.as_u32()))
+            }
+        }
+    }
+
+    pub(crate) fn valid_prev_nodes_of_kind(
+        &self,
+        kind: DepKind,
+        filter: impl Fn(SerializedDepNodeIndex) -> bool,
+    ) -> Vec<SerializedDepNodeIndex> {
+        let data = self.data.as_ref().unwrap();
+        data.previous
+            .nodes_of_kind(kind)
+            .filter(|&i| filter(i) && self.prev_value_is_valid(i))
+            .inspect(|&i| {
+                // Mark it, so that the value can be verified.
+                let index = DepNodeIndex::from_u32(i.as_u32());
+                data.colors.try_set_color(i, DesiredColor::Green { index });
+            })
+            .collect()
+    }
+
     pub(crate) fn finish_encoding(&self) -> FileEncodeResult {
         if let Some(data) = &self.data { data.current.encoder.finish(&data.current) } else { Ok(0) }
     }

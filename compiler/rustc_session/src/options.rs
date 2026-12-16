@@ -2697,6 +2697,9 @@ options! {
         "do not display the source code block in diagnostics for files in the directory"),
     implicit_sysroot_deps: bool = (true, parse_bool, [TRACKED],
         "allows rust to search sysroot for a crate's dependencies (default: yes)"),
+    incremental_cache_delta: bool = (true, parse_bool, [TRACKED],
+        "append new and changed query results to a copy of the previous result cache instead of \
+        writing it from scratch; needs `-Zincremental-dep-graph-delta` (default: yes)"),
     incremental_compact: Option<String> = (None, parse_opt_string, [UNTRACKED],
         "write the incremental files from scratch without what is no longer used: `all`, `cache` \
         or `graph` (default: only when they get too large)"),
