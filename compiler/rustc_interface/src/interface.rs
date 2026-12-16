@@ -575,6 +575,7 @@ pub fn try_print_query_stack(limit_frames: Option<usize>, file: Option<std::fs::
 fn set_incr_experiments(sess: &Session) {
     use rustc_data_structures::incr_experiments as e;
     let o = &sess.opts.unstable_opts;
+    let compact = o.incremental_compact.as_deref();
     let mut flags = 0;
     let mut set = |on: bool, flag: u32| {
         if on {
@@ -582,9 +583,13 @@ fn set_incr_experiments(sess: &Session) {
         }
     };
     set(o.incremental_push_dep_graph, e::PUSH_DEP_GRAPH);
+    set(o.incremental_dep_graph_delta, e::DEP_GRAPH_DELTA);
     set(o.relative_expn_hash, e::RELATIVE_EXPN_HASH);
     set(o.relative_expn_hash && sess.opts.incremental.is_some(), e::CALL_SITE_PARENTS);
     set(o.incremental_experiment_stats, e::STATS);
+    set(o.incremental_experiment_verify, e::VERIFY);
     set(o.incremental_red_cause, e::RED_CAUSE);
+    set(matches!(compact, Some("all" | "cache")), e::COMPACT_CACHE);
+    set(matches!(compact, Some("all" | "graph")), e::COMPACT_GRAPH);
     e::set(flags);
 }
