@@ -582,5 +582,7 @@ fn set_incr_experiments(sess: &Session) {
         }
     };
     set(o.relative_expn_hash, e::RELATIVE_EXPN_HASH);
+    set(o.incremental_experiment_stats, e::STATS);
+    set(o.incremental_red_cause, e::RED_CAUSE);
     e::set(flags);
 }

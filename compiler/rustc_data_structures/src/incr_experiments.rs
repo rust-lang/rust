@@ -5,6 +5,8 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 pub const RELATIVE_EXPN_HASH: u32 = 1 << 0;
+pub const STATS: u32 = 1 << 1;
+pub const RED_CAUSE: u32 = 1 << 2;
 
 static FLAGS: AtomicU32 = AtomicU32::new(0);
 
@@ -20,4 +22,14 @@ fn enabled(flag: u32) -> bool {
 #[inline]
 pub fn relative_expn_hash() -> bool {
     enabled(RELATIVE_EXPN_HASH)
+}
+
+#[inline]
+pub fn stats() -> bool {
+    enabled(STATS)
+}
+
+#[inline]
+pub fn red_cause() -> bool {
+    enabled(RED_CAUSE)
 }

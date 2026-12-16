@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use rustc_data_structures::fingerprint::{Fingerprint, PackedFingerprint};
-use rustc_data_structures::fx::FxHashSet;
+use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_data_structures::profiling::{QueryInvocationId, SelfProfilerRef};
 use rustc_data_structures::sharded::ShardedHashMap;
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
@@ -515,6 +515,11 @@ impl DepGraphData {
     }
 }
 
+/// Experiment: `-Zincremental-red-cause` prints why a previous node could not be marked green.
+fn red_cause_enabled() -> bool {
+    rustc_data_structures::incr_experiments::red_cause()
+}
+
 impl DepGraph {
     #[inline]
     pub fn read_index(&self, dep_node_index: DepNodeIndex) {
@@ -847,6 +852,127 @@ impl DepGraphData {
         }
     }
 
+    /// Experimental (`-Zincremental-experiment-stats`): how far does "red" reach in the previous
+    /// dep graph when propagated forward along reversed edges? Printed at the end of the session.
+    #[allow(rustc::potential_query_instability)] // diagnostic output only, sorted
+    fn print_red_reach_stats<'tcx>(&self, tcx: TyCtxt<'tcx>) {
+        let start = std::time::Instant::now();
+        let prev = &*self.previous;
+        let n = prev.index_space_len();
+        // Reverse adjacency (dependents) in CSR form.
+        let mut offsets = vec![0u32; n + 1];
+        let mut edge_count = 0usize;
+        for i in 0..n {
+            for t in prev.edge_targets_from(SerializedDepNodeIndex::from_usize(i)) {
+                offsets[t.as_usize() + 1] += 1;
+                edge_count += 1;
+            }
+        }
+        for i in 0..n {
+            offsets[i + 1] += offsets[i];
+        }
+        let mut fill = offsets.clone();
+        let mut dependents = vec![0u32; edge_count];
+        for i in 0..n {
+            for t in prev.edge_targets_from(SerializedDepNodeIndex::from_usize(i)) {
+                let slot = &mut fill[t.as_usize()];
+                dependents[*slot as usize] = i as u32;
+                *slot += 1;
+            }
+        }
+        let build = start.elapsed();
+
+        let color = |i: usize| self.colors.get(SerializedDepNodeIndex::from_usize(i));
+        let (mut green, mut red, mut unknown) = (0usize, 0usize, 0usize);
+        for i in 0..n {
+            match color(i) {
+                DepNodeColor::Green(_) => green += 1,
+                DepNodeColor::Red => red += 1,
+                DepNodeColor::Unknown => unknown += 1,
+            }
+        }
+
+        // `cutoff`: stop at nodes this session proved green (what executing reached nodes and
+        // comparing their hashes would achieve); otherwise propagate through everything.
+        let reach = |cutoff: bool| {
+            let t = std::time::Instant::now();
+            let mut seen = vec![false; n];
+            let mut stack: Vec<u32> = Vec::new();
+            for i in 0..n {
+                if matches!(color(i), DepNodeColor::Red) {
+                    seen[i] = true;
+                    stack.push(i as u32);
+                }
+            }
+            let mut by_kind: FxHashMap<DepKind, usize> = FxHashMap::default();
+            let mut frontier: FxHashMap<DepKind, usize> = FxHashMap::default();
+            let mut frontier_seen = vec![false; n];
+            let mut count = 0usize;
+            while let Some(i) = stack.pop() {
+                let i = i as usize;
+                count += 1;
+                *by_kind
+                    .entry(prev.index_to_node(SerializedDepNodeIndex::from_usize(i)).kind)
+                    .or_default() += 1;
+                for &d in &dependents[offsets[i] as usize..offsets[i + 1] as usize] {
+                    let d = d as usize;
+                    if cutoff && matches!(color(d), DepNodeColor::Green(_)) {
+                        if !frontier_seen[d] {
+                            frontier_seen[d] = true;
+                            *frontier
+                                .entry(
+                                    prev.index_to_node(SerializedDepNodeIndex::from_usize(d)).kind,
+                                )
+                                .or_default() += 1;
+                        }
+                        continue;
+                    }
+                    if seen[d] {
+                        continue;
+                    }
+                    seen[d] = true;
+                    stack.push(d as u32);
+                }
+            }
+            let mut kinds: Vec<_> = by_kind.into_iter().collect();
+            kinds.sort_by(|a, b| b.1.cmp(&a.1));
+            let mut frontier: Vec<_> = frontier.into_iter().collect();
+            frontier.sort_by(|a, b| b.1.cmp(&a.1));
+            if cutoff {
+                eprintln!(
+                    "DG-STATS green frontier (dependents of red that had to be re-executed and \
+                     hash-compared): {} nodes; {}",
+                    frontier.iter().map(|x| x.1).sum::<usize>(),
+                    frontier
+                        .iter()
+                        .take(12)
+                        .map(|(k, c)| format!("{k:?}={c}"))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                );
+            }
+            (count, kinds, t.elapsed())
+        };
+        eprintln!(
+            "DG-STATS prev nodes {n}, edges {edge_count}; colors at end: green {green}, red {red}, \
+             unknown {unknown}; reverse edges built in {build:?}"
+        );
+        for cutoff in [false, true] {
+            let (count, kinds, t) = reach(cutoff);
+            eprintln!(
+                "DG-STATS reach from red ({}): {count} nodes in {t:?}; top kinds: {}",
+                if cutoff { "stop at green" } else { "no cutoff" },
+                kinds
+                    .iter()
+                    .take(12)
+                    .map(|(k, c)| format!("{k:?}={c}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
+        let _ = tcx;
+    }
+
     fn promote_node_and_deps_to_current(
         &self,
         prev_index: SerializedDepNodeIndex,
@@ -972,7 +1098,16 @@ impl DepGraphData {
 
                 // This dependency's result is different to the previous compilation session. We
                 // cannot mark this dep_node as green, so stop checking.
-                DepNodeColor::Red => return None,
+                DepNodeColor::Red => {
+                    if red_cause_enabled() {
+                        eprintln!(
+                            "RED-CAUSE {:?} <- {:?}",
+                            self.previous.index_to_node(prev_dep_node_index),
+                            self.previous.index_to_node(parent_dep_node_index)
+                        );
+                    }
+                    return None;
+                }
 
                 // We still need to determine this dependency's colour.
                 DepNodeColor::Unknown => {}
@@ -1005,7 +1140,16 @@ impl DepGraphData {
                     edges.push(parent_index);
                     continue;
                 }
-                DepNodeColor::Red => return None,
+                DepNodeColor::Red => {
+                    if red_cause_enabled() {
+                        eprintln!(
+                            "RED-CAUSE {:?} <- {:?}",
+                            self.previous.index_to_node(prev_dep_node_index),
+                            parent_dep_node
+                        );
+                    }
+                    return None;
+                }
                 DepNodeColor::Unknown => {}
             }
 
@@ -1078,6 +1222,9 @@ impl DepGraph {
         let _prof_timer = tcx.prof.generic_activity("incr_comp_query_cache_promotion");
 
         let data = self.data.as_ref().unwrap();
+        if rustc_data_structures::incr_experiments::stats() {
+            data.print_red_reach_stats(tcx);
+        }
         for prev_index in data.colors.values.indices() {
             match data.colors.get(prev_index) {
                 DepNodeColor::Green(dep_node_index) => {
