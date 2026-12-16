@@ -291,6 +291,26 @@ impl DiagInner {
         self.children.push(sub);
     }
 
+    /// Add long-type notes after diagnostic tracking so that incremental
+    /// replay checks whether the referenced file is still available.
+    pub(crate) fn add_long_type_notes(&mut self) {
+        let Some(info) = &self.long_ty_path else { return };
+
+        if info.path.is_file() {
+            self.sub(
+                Sublevel::Note,
+                format!("the full name for the type has been written to '{}'", info.path.display()),
+                MultiSpan::new(),
+            );
+        }
+
+        self.sub(
+            Sublevel::Note,
+            "consider using `--verbose` to print the full type name to the console",
+            MultiSpan::new(),
+        );
+    }
+
     pub(crate) fn arg(&mut self, name: impl Into<DiagArgName>, arg: impl IntoDiagArg) {
         let name = name.into();
         let value = if let Level::Warning(Some(
@@ -1181,29 +1201,22 @@ impl<'a> Diag<'a> {
     /// `cancel`, etc. Afterwards, `drop` is the only code that will be run on
     /// `self`.
     fn take_diag(&mut self) -> DiagInner {
-        if let Some(info) = self.long_ty_path.take() {
+        if let Some(info) = &mut self.long_ty_path
+            && !info.types.is_empty()
+        {
+            // Keep only the finalized path for incremental diagnostic replay.
+            let types = std::mem::take(&mut info.types);
             let mut hasher = DefaultHasher::new();
-            info.types.hash(&mut hasher);
+            types.hash(&mut hasher);
             let hash = hasher.finish();
 
-            let mut path = info.path;
-            path.set_extension(format!("long-type-{hash}.txt"));
+            info.path.set_extension(format!("long-type-{hash}.txt"));
 
-            match write_long_types(&path, &info.types) {
-                Ok(()) => {
-                    self.note(format!(
-                        "the full name for the type has been written to '{}'",
-                        path.display()
-                    ));
-                    self.note(
-                        "consider using `--verbose` to print the full type name to the console",
-                    );
-                }
-                Err(_) => {
-                    self.note("could not write the full type names to disk");
-                    for ty in info.types {
-                        self.note(ty);
-                    }
+            if write_long_types(&info.path, &types).is_err() {
+                self.long_ty_path = None;
+                self.note("could not write the full type names to disk");
+                for ty in types {
+                    self.note(ty);
                 }
             }
         }
