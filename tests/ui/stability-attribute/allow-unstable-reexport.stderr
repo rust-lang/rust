@@ -30,11 +30,11 @@ LL | #[unstable(feature = "unstable_test_feature", issue = "none")]
 LL | pub fn unstable() {}
    |
 
-error[E0658]: use of unstable library feature `unstable_test_feature`: text
+error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/allow-unstable-reexport.rs:29:5
    |
 LL |     unstable_text();
-   |     ^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^ text
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date

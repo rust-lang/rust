@@ -553,12 +553,12 @@ impl<'tcx> TyCtxt<'tcx> {
             UnstableKind::Const(_) => " const",
         };
 
-        let msg = match reason {
-            Some(r) => format!("use of unstable{qual} library feature `{feature}`: {r}"),
-            None => format!("use of unstable{qual} library feature `{feature}`"),
-        };
-
+        let msg = format!("use of unstable{qual} library feature `{feature}`");
         let mut err = feature_err_issue(self.sess, feature, span, GateIssue::Library(issue), msg);
+        if let Some(reason) = reason {
+            err.span_label(span, format!("{reason}"));
+        }
+
         if let UnstableKind::Const(kw) = kind {
             err.span_label(kw, "trait is not stable as const yet");
         }

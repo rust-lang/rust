@@ -1,8 +1,8 @@
-error[E0658]: use of unstable library feature `deref_patterns`: placeholder syntax for deref patterns
+error[E0658]: use of unstable library feature `deref_patterns`
   --> $DIR/needs-gate.rs:5:9
    |
 LL |         deref!(0) => {}
-   |         ^^^^^
+   |         ^^^^^ placeholder syntax for deref patterns
    |
    = note: see issue #87121 <https://github.com/rust-lang/rust/issues/87121> for more information
    = help: add `#![feature(deref_patterns)]` to the crate attributes to enable

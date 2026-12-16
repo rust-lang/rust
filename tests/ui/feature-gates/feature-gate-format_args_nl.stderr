@@ -1,19 +1,19 @@
-error[E0658]: use of unstable library feature `format_args_nl`: `format_args_nl` is only for internal language use and is subject to change
+error[E0658]: use of unstable library feature `format_args_nl`
   --> $DIR/feature-gate-format_args_nl.rs:4:5
    |
 LL |     format_args_nl!("");
-   |     ^^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^^ `format_args_nl` is only for internal language use and is subject to change
    |
    = help: add `#![feature(format_args_nl)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 note: marked as unstable here
   --> $SRC_DIR/core/src/macros/mod.rs:LL:COL
 
-error[E0658]: use of unstable library feature `format_args_nl`: `format_args_nl` is only for internal language use and is subject to change
+error[E0658]: use of unstable library feature `format_args_nl`
   --> $DIR/feature-gate-format_args_nl.rs:1:5
    |
 LL | use std::format_args_nl;
-   |     ^^^^^^^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^^^^^^^ `format_args_nl` is only for internal language use and is subject to change
    |
    = help: add `#![feature(format_args_nl)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date

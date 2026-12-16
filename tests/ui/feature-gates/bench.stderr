@@ -1,8 +1,8 @@
-error[E0658]: use of unstable library feature `test`: `bench` is a part of custom test frameworks which are unstable
+error[E0658]: use of unstable library feature `test`
   --> $DIR/bench.rs:3:3
    |
 LL | #[bench]
-   |   ^^^^^
+   |   ^^^^^ `bench` is a part of custom test frameworks which are unstable
    |
    = note: see issue #50297 <https://github.com/rust-lang/rust/issues/50297> for more information
    = help: add `#![feature(test)]` to the crate attributes to enable
@@ -10,11 +10,11 @@ LL | #[bench]
 note: marked as unstable here
   --> $SRC_DIR/core/src/macros/mod.rs:LL:COL
 
-error[E0658]: use of unstable library feature `test`: `bench` is a part of custom test frameworks which are unstable
+error[E0658]: use of unstable library feature `test`
   --> $DIR/bench.rs:6:5
    |
 LL | use bench as _;
-   |     ^^^^^
+   |     ^^^^^ `bench` is a part of custom test frameworks which are unstable
    |
    = note: see issue #50297 <https://github.com/rust-lang/rust/issues/50297> for more information
    = help: add `#![feature(test)]` to the crate attributes to enable

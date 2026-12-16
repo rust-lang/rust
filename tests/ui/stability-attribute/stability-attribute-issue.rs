@@ -6,7 +6,14 @@ use stability_attribute_issue::*;
 
 fn main() {
     unstable();
-    //~^ ERROR use of unstable library feature `unstable_test_feature`
+    //~^ ERROR: use of unstable library feature `unstable_test_feature`
+    //~| NOTE: see issue
+    //~| NOTE: marked as unstable here
+    //~| NOTE: this compiler was built
     unstable_msg();
-    //~^ ERROR use of unstable library feature `unstable_test_feature`: message
+    //~^ ERROR: use of unstable library feature `unstable_test_feature`
+    //~| NOTE: message
+    //~| NOTE: see issue
+    //~| NOTE: marked as unstable here
+    //~| NOTE: this compiler was built
 }

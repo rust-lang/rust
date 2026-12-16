@@ -1,8 +1,8 @@
-error[E0658]: use of unstable library feature `type_alias_impl_trait`: `type_alias_impl_trait` has open design concerns
+error[E0658]: use of unstable library feature `type_alias_impl_trait`
   --> $DIR/feature-gate-type_alias_impl_trait.rs:6:3
    |
 LL | #[define_opaque(Foo)]
-   |   ^^^^^^^^^^^^^
+   |   ^^^^^^^^^^^^^ `type_alias_impl_trait` has open design concerns
    |
    = note: see issue #63063 <https://github.com/rust-lang/rust/issues/63063> for more information
    = help: add `#![feature(type_alias_impl_trait)]` to the crate attributes to enable
@@ -10,11 +10,11 @@ LL | #[define_opaque(Foo)]
 note: marked as unstable here
   --> $SRC_DIR/core/src/macros/mod.rs:LL:COL
 
-error[E0658]: use of unstable library feature `type_alias_impl_trait`: `type_alias_impl_trait` has open design concerns
+error[E0658]: use of unstable library feature `type_alias_impl_trait`
   --> $DIR/feature-gate-type_alias_impl_trait.rs:13:3
    |
 LL | #[define_opaque(Foo2)]
-   |   ^^^^^^^^^^^^^
+   |   ^^^^^^^^^^^^^ `type_alias_impl_trait` has open design concerns
    |
    = note: see issue #63063 <https://github.com/rust-lang/rust/issues/63063> for more information
    = help: add `#![feature(type_alias_impl_trait)]` to the crate attributes to enable
@@ -22,11 +22,11 @@ LL | #[define_opaque(Foo2)]
 note: marked as unstable here
   --> $SRC_DIR/core/src/macros/mod.rs:LL:COL
 
-error[E0658]: use of unstable library feature `type_alias_impl_trait`: `type_alias_impl_trait` has open design concerns
+error[E0658]: use of unstable library feature `type_alias_impl_trait`
   --> $DIR/feature-gate-type_alias_impl_trait.rs:20:3
    |
 LL | #[define_opaque(Foo3)]
-   |   ^^^^^^^^^^^^^
+   |   ^^^^^^^^^^^^^ `type_alias_impl_trait` has open design concerns
    |
    = note: see issue #63063 <https://github.com/rust-lang/rust/issues/63063> for more information
    = help: add `#![feature(type_alias_impl_trait)]` to the crate attributes to enable
@@ -34,11 +34,11 @@ LL | #[define_opaque(Foo3)]
 note: marked as unstable here
   --> $SRC_DIR/core/src/macros/mod.rs:LL:COL
 
-error[E0658]: use of unstable library feature `type_alias_impl_trait`: `type_alias_impl_trait` has open design concerns
+error[E0658]: use of unstable library feature `type_alias_impl_trait`
   --> $DIR/feature-gate-type_alias_impl_trait.rs:24:3
    |
 LL | #[define_opaque(Foo3)]
-   |   ^^^^^^^^^^^^^
+   |   ^^^^^^^^^^^^^ `type_alias_impl_trait` has open design concerns
    |
    = note: see issue #63063 <https://github.com/rust-lang/rust/issues/63063> for more information
    = help: add `#![feature(type_alias_impl_trait)]` to the crate attributes to enable
@@ -46,11 +46,11 @@ LL | #[define_opaque(Foo3)]
 note: marked as unstable here
   --> $SRC_DIR/core/src/macros/mod.rs:LL:COL
 
-error[E0658]: use of unstable library feature `type_alias_impl_trait`: `type_alias_impl_trait` has open design concerns
+error[E0658]: use of unstable library feature `type_alias_impl_trait`
   --> $DIR/feature-gate-type_alias_impl_trait.rs:31:3
    |
 LL | #[define_opaque(Foo4)]
-   |   ^^^^^^^^^^^^^
+   |   ^^^^^^^^^^^^^ `type_alias_impl_trait` has open design concerns
    |
    = note: see issue #63063 <https://github.com/rust-lang/rust/issues/63063> for more information
    = help: add `#![feature(type_alias_impl_trait)]` to the crate attributes to enable
