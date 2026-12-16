@@ -508,8 +508,6 @@ impl<'tcx> TyCtxt<'tcx> {
     fn item_stability_span(self, def_id: DefId, kind: &UnstableKind) -> MultiSpan {
         let def_span = self.def_span(def_id);
         let span = match kind {
-            // TyParams don't store attributes in the CStore, so `find_attr` would ICE without this.
-            _ if let DefKind::TyParam = self.def_kind(def_id) => None,
             UnstableKind::Regular => find_attr!(self, def_id, Stability { span, .. } => *span),
             UnstableKind::Const(_) => {
                 find_attr!(self, def_id, RustcConstStability { span, .. } => *span)

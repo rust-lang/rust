@@ -7,10 +7,10 @@ LL | impl Trait1<usize> for S {
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 note: marked as unstable here
-  --> $DIR/auxiliary/unstable_generic_param.rs:6:76
+  --> $DIR/auxiliary/unstable_generic_param.rs:6:18
    |
 LL | pub trait Trait1<#[unstable(feature = "unstable_default", issue = "none")] T = ()> {
-   |                                                                            ^^^^^^
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability-trait.rs:20:13
@@ -21,10 +21,10 @@ LL | impl Trait1<isize> for S {
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 note: marked as unstable here
-  --> $DIR/auxiliary/unstable_generic_param.rs:6:76
+  --> $DIR/auxiliary/unstable_generic_param.rs:6:18
    |
 LL | pub trait Trait1<#[unstable(feature = "unstable_default", issue = "none")] T = ()> {
-   |                                                                            ^^^^^^
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability-trait.rs:24:13
@@ -35,10 +35,10 @@ LL | impl Trait2<usize> for S {
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 note: marked as unstable here
-  --> $DIR/auxiliary/unstable_generic_param.rs:12:76
+  --> $DIR/auxiliary/unstable_generic_param.rs:12:18
    |
 LL | pub trait Trait2<#[unstable(feature = "unstable_default", issue = "none")] T = usize> {
-   |                                                                            ^^^^^^^^^
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: aborting due to 3 previous errors
 
