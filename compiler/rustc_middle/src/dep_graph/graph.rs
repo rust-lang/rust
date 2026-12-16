@@ -26,6 +26,7 @@ use {super::debug::EdgeFilter, std::env};
 use super::edges::{ReadsRecorder, SMALL_READS_MAX, TaskReads};
 use super::retained::RetainedDepGraph;
 use super::serialized::{GraphEncoder, SerializedDepGraph, SerializedDepNodeIndex};
+use super::store::{DepGraphStore, StoreConfig, diff_sorted};
 use super::{DepKind, DepNode, WorkProductId, read_deps, with_deps};
 use crate::ich::StableHashState;
 use crate::ty::TyCtxt;
@@ -172,6 +173,9 @@ pub struct DepGraphData {
     /// Experimental push mode (`-Zincremental-push-dep-graph`): set once red has been propagated
     /// forward from the changed inputs. See [`DepGraph::push_propagate`].
     push: OnceLock<PushState>,
+
+    /// Delta mode: previous-session nodes dropped by [`DepGraph::push_finish`].
+    delta_dropped: OnceLock<FxHashSet<u32>>,
 }
 
 /// Result of [`DepGraph::push_propagate`].
@@ -180,6 +184,8 @@ struct PushState {
     /// input that was not executed yet, without being proven green by re-execution. Every
     /// other previous-session node is green by construction.
     suspect: Vec<bool>,
+    /// The indices set in `suspect`.
+    suspect_list: Vec<u32>,
     /// Previous-session nodes that have a `SideEffect` dependency, whose side effects must be
     /// replayed when they are marked green without walking their dependencies.
     has_side_effect: Vec<bool>,
@@ -209,11 +215,17 @@ impl DepGraph {
         prev_graph: Arc<SerializedDepGraph>,
         prev_work_products: WorkProductMap,
         encoder: FileEncoder,
+        store_config: Option<StoreConfig>,
     ) -> DepGraph {
         let prev_index_space_len = prev_graph.index_space_len();
 
-        let current =
-            CurrentDepGraph::new(session, prev_index_space_len, encoder, Arc::clone(&prev_graph));
+        let current = CurrentDepGraph::new(
+            session,
+            prev_index_space_len,
+            encoder,
+            Arc::clone(&prev_graph),
+            store_config,
+        );
 
         let colors = DepNodeColorMap::new(prev_index_space_len);
 
@@ -255,6 +267,7 @@ impl DepGraph {
                     green_edge_buf: WorkerLocal::default(),
                     read_recorder_pool: Lock::new(Vec::new()),
                     push: OnceLock::new(),
+                    delta_dropped: OnceLock::new(),
                 })),
                 virtual_dep_node_index: Arc::new(AtomicU32::new(0)),
             };
@@ -295,6 +308,7 @@ impl DepGraph {
                 green_edge_buf: WorkerLocal::default(),
                 read_recorder_pool: Lock::new(Vec::new()),
                 push: OnceLock::new(),
+                delta_dropped: OnceLock::new(),
             })),
             virtual_dep_node_index: Arc::new(AtomicU32::new(0)),
         }
@@ -1345,6 +1359,29 @@ impl DepGraph {
         if rustc_data_structures::incr_experiments::stats() {
             data.print_red_reach_stats(tcx);
         }
+        if let Some(dropped) = data.delta_dropped.get() {
+            // Nodes that were not marked in this session are green, unless they were dropped.
+            for kind in (1..=DepKind::MAX).map(DepKind::from_u16) {
+                let Some(promote_fn) = tcx.dep_kind_vtable(kind).promote_from_disk_fn else {
+                    continue;
+                };
+                for prev_index in data.previous.nodes_of_kind(kind) {
+                    let index = DepNodeIndex::from_u32(prev_index.as_u32());
+                    match data.colors.get(prev_index) {
+                        DepNodeColor::Red => continue,
+                        DepNodeColor::Green(_) => {}
+                        DepNodeColor::Unknown => {
+                            if dropped.contains(&prev_index.as_u32()) {
+                                continue;
+                            }
+                            data.colors.try_set_color(prev_index, DesiredColor::Green { index });
+                        }
+                    }
+                    promote_fn(tcx, *data.previous.index_to_node(prev_index), prev_index, index);
+                }
+            }
+            return;
+        }
         for prev_index in data.colors.values.indices() {
             match data.colors.get(prev_index) {
                 DepNodeColor::Green(dep_node_index) => {
@@ -1492,6 +1529,7 @@ impl CurrentDepGraph {
         prev_index_space_len: usize,
         encoder: FileEncoder,
         previous: Arc<SerializedDepGraph>,
+        store_config: Option<StoreConfig>,
     ) -> Self {
         let mut stable_hasher = StableHasher::new();
         previous.session_count().hash(&mut stable_hasher);
@@ -1509,7 +1547,13 @@ impl CurrentDepGraph {
         let new_node_count_estimate = 102 * previous.live_node_count() / 100 + 200;
 
         CurrentDepGraph {
-            encoder: GraphEncoder::new(session, encoder, prev_index_space_len, previous),
+            encoder: GraphEncoder::new(
+                session,
+                encoder,
+                prev_index_space_len,
+                previous,
+                store_config,
+            ),
             anon_node_to_index: ShardedHashMap::with_capacity(
                 3 * new_node_count_estimate / 100, // Reserve capacity for 3% anon nodes
             ),
@@ -1796,7 +1840,7 @@ impl DepGraph {
         let prev = &*data.previous;
         let n = prev.index_space_len();
         let idx = SerializedDepNodeIndex::from_usize;
-        let (offsets, dependents) = build_dependents(prev);
+        let deps = Dependents::new(prev);
         let built = start.elapsed();
 
         let mut suspect = vec![false; n];
@@ -1806,40 +1850,27 @@ impl DepGraph {
 
         fn enqueue_dependents(
             i: usize,
-            offsets: &[u32],
-            dependents: &[u32],
+            deps: &Dependents<'_>,
             prev: &SerializedDepGraph,
             colors: &DepNodeColorMap,
             queued: &mut [bool],
             queue: &mut std::collections::VecDeque<u32>,
         ) {
-            for &d in &dependents[offsets[i] as usize..offsets[i + 1] as usize] {
-                let d = d as usize;
+            deps.for_each(prev, i, |d| {
                 if queued[d] {
-                    continue;
+                    return;
                 }
                 let di = SerializedDepNodeIndex::from_usize(d);
                 // Side effect nodes depend on the always-red node; they are replayed, not
                 // propagated through.
-                if prev.index_to_node(di).kind == DepKind::SideEffect {
-                    continue;
-                }
-                if matches!(colors.get(di), DepNodeColor::Green(_)) {
-                    continue;
-                }
-                if let Ok(why) = std::env::var("RUSTC_PUSH_DG_WHY")
-                    && format!("{:?}", prev.index_to_node(di).kind) == why
+                if prev.index_to_node(di).kind == DepKind::SideEffect
+                    || matches!(colors.get(di), DepNodeColor::Green(_))
                 {
-                    eprintln!(
-                        "PUSH-DG why {:?} <- {:?} ({:?})",
-                        prev.index_to_node(di),
-                        prev.index_to_node(SerializedDepNodeIndex::from_usize(i)),
-                        colors.get(SerializedDepNodeIndex::from_usize(i)),
-                    );
+                    return;
                 }
                 queued[d] = true;
                 queue.push_back(d as u32);
-            }
+            })
         }
 
         let (mut seeds_red, mut seeds_pending) = (0usize, 0usize);
@@ -1848,69 +1879,70 @@ impl DepGraph {
         let mut forced_time: FxHashMap<DepKind, (usize, std::time::Duration)> =
             FxHashMap::default();
         let mut pending_kinds: FxHashMap<DepKind, usize> = FxHashMap::default();
-        for i in 2..n {
-            let kind = prev.index_to_node(idx(i)).kind;
-            if kind == DepKind::Null || kind == DepKind::SideEffect {
+        for kind in (1..=DepKind::MAX).map(DepKind::from_u16) {
+            if kind == DepKind::SideEffect || !tcx.is_eval_always(kind) {
                 continue;
             }
-            match data.colors.get(idx(i)) {
-                DepNodeColor::Red => {
-                    seeds_red += 1;
-                    *red_kinds.entry(kind).or_default() += 1;
-                    queued[i] = true;
-                    queue.push_back(i as u32);
+            for di in prev.nodes_of_kind(kind) {
+                let i = di.as_usize();
+                if i < 2 || !matches!(data.colors.get(di), DepNodeColor::Unknown) {
+                    continue;
                 }
-                DepNodeColor::Unknown if tcx.is_eval_always(kind) => {
-                    // Execute inputs that have not run yet, except the late roots of the
-                    // pipeline, so that their dependents can be decided now.
-                    let late = matches!(
-                        kind,
-                        DepKind::required_analysis
-                            | DepKind::collect_and_partition_mono_items
-                            | DepKind::check_expectations
-                            | DepKind::diagnostic_hir_wf_check
-                            | DepKind::all_canonical_symbols
-                    );
-                    let vtable = tcx.dep_kind_vtable(kind);
-                    if !late
-                        && vtable.force_from_dep_node_fn.is_some()
-                        && vtable.key_fingerprint_style.is_maybe_recoverable()
-                    {
-                        let node = *prev.index_to_node(idx(i));
-                        let frame = MarkFrame { index: idx(i), parent: None };
-                        let t = std::time::Instant::now();
-                        tcx.try_force_from_dep_node(node, idx(i), &frame);
-                        let e =
-                            forced_time.entry(kind).or_insert((0usize, std::time::Duration::ZERO));
-                        e.0 += 1;
-                        e.1 += t.elapsed();
-                        match data.colors.get(idx(i)) {
-                            DepNodeColor::Green(_) => {
-                                inputs_green += 1;
-                                continue;
-                            }
-                            DepNodeColor::Red => {
-                                inputs_red += 1;
-                                queued[i] = true;
-                                queue.push_back(i as u32);
-                                continue;
-                            }
-                            DepNodeColor::Unknown => {}
+                // Execute inputs that have not run yet, except the late roots of the
+                // pipeline, so that their dependents can be decided now.
+                let late = matches!(
+                    kind,
+                    DepKind::required_analysis
+                        | DepKind::collect_and_partition_mono_items
+                        | DepKind::check_expectations
+                        | DepKind::diagnostic_hir_wf_check
+                        | DepKind::all_canonical_symbols
+                );
+                let vtable = tcx.dep_kind_vtable(kind);
+                if !late
+                    && vtable.force_from_dep_node_fn.is_some()
+                    && vtable.key_fingerprint_style.is_maybe_recoverable()
+                {
+                    let node = *prev.index_to_node(di);
+                    let frame = MarkFrame { index: di, parent: None };
+                    let t = std::time::Instant::now();
+                    tcx.try_force_from_dep_node(node, di, &frame);
+                    let e = forced_time.entry(kind).or_insert((0usize, std::time::Duration::ZERO));
+                    e.0 += 1;
+                    e.1 += t.elapsed();
+                    match data.colors.get(di) {
+                        DepNodeColor::Green(_) => {
+                            inputs_green += 1;
+                            continue;
                         }
+                        // Picked up from the log below.
+                        DepNodeColor::Red => {
+                            inputs_red += 1;
+                            continue;
+                        }
+                        DepNodeColor::Unknown => {}
                     }
-                    seeds_pending += 1;
-                    *pending_kinds.entry(kind).or_default() += 1;
-                    pending[i] = true;
-                    queued[i] = true;
-                    queue.push_back(i as u32);
                 }
-                _ => {}
+                seeds_pending += 1;
+                *pending_kinds.entry(kind).or_default() += 1;
+                pending[i] = true;
+                queued[i] = true;
+                queue.push_back(i as u32);
+            }
+        }
+        for i in data.current.encoder.take_red_log() {
+            seeds_red += 1;
+            *red_kinds.entry(prev.index_to_node(idx(i as usize)).kind).or_default() += 1;
+            if !queued[i as usize] {
+                queued[i as usize] = true;
+                queue.push_back(i);
             }
         }
         // The always-red node is a seed too.
-        enqueue_dependents(1, &offsets, &dependents, prev, &data.colors, &mut queued, &mut queue);
+        enqueue_dependents(1, &deps, prev, &data.colors, &mut queued, &mut queue);
 
         let (mut red, mut forced_green, mut forced_red, mut already_green) = (0, 0, 0, 0);
+        let mut suspect_list = Vec::new();
         let mut unresolved: FxHashMap<DepKind, usize> = FxHashMap::default();
         while let Some(d) = queue.pop_front() {
             let d = d as usize;
@@ -1922,15 +1954,7 @@ impl DepGraph {
                 }
                 DepNodeColor::Red => {
                     red += 1;
-                    enqueue_dependents(
-                        d,
-                        &offsets,
-                        &dependents,
-                        prev,
-                        &data.colors,
-                        &mut queued,
-                        &mut queue,
-                    );
+                    enqueue_dependents(d, &deps, prev, &data.colors, &mut queued, &mut queue);
                     continue;
                 }
                 DepNodeColor::Unknown => {}
@@ -1963,42 +1987,23 @@ impl DepGraph {
                     }
                     DepNodeColor::Red => {
                         forced_red += 1;
-                        enqueue_dependents(
-                            d,
-                            &offsets,
-                            &dependents,
-                            prev,
-                            &data.colors,
-                            &mut queued,
-                            &mut queue,
-                        );
+                        enqueue_dependents(d, &deps, prev, &data.colors, &mut queued, &mut queue);
                         continue;
                     }
                     DepNodeColor::Unknown => {}
                 }
             }
             suspect[d] = true;
+            suspect_list.push(d as u32);
             *unresolved.entry(node.kind).or_default() += 1;
-            enqueue_dependents(
-                d,
-                &offsets,
-                &dependents,
-                prev,
-                &data.colors,
-                &mut queued,
-                &mut queue,
-            );
+            enqueue_dependents(d, &deps, prev, &data.colors, &mut queued, &mut queue);
         }
 
         let mut has_side_effect = vec![false; n];
-        for i in 2..n {
-            if prev.index_to_node(idx(i)).kind == DepKind::SideEffect {
-                for &d in &dependents[offsets[i] as usize..offsets[i + 1] as usize] {
-                    has_side_effect[d as usize] = true;
-                }
-            }
+        for i in prev.nodes_of_kind(DepKind::SideEffect) {
+            deps.for_each(prev, i.as_usize(), |d| has_side_effect[d] = true);
         }
-        drop(dependents);
+        drop(deps);
 
         if push_stats_enabled() {
             let fmt = |m: FxHashMap<DepKind, usize>| {
@@ -2035,7 +2040,7 @@ impl DepGraph {
                     .join(" ")
             );
         }
-        let _ = data.push.set(PushState { suspect, has_side_effect });
+        let _ = data.push.set(PushState { suspect, suspect_list, has_side_effect });
     }
 
     /// Experimental push mode: at the end of the session, before the dep graph is finished,
@@ -2050,6 +2055,11 @@ impl DepGraph {
             return;
         }
         let _prof_timer = tcx.prof.generic_activity("push_dg_finish");
+        if data.current.encoder.delta() {
+            self.push_propagate(tcx);
+            data.finish_delta(tcx);
+            return;
+        }
         let start = std::time::Instant::now();
         let prev = &*data.previous;
         let n = prev.index_space_len();
@@ -2126,5 +2136,197 @@ impl DepGraph {
                 live.iter().filter(|&&l| !l).count(),
             );
         }
+    }
+}
+
+/// The dependents of previous-session nodes.
+enum Dependents<'a> {
+    Built(Vec<u32>, Vec<u32>),
+    Stored(&'a DepGraphStore),
+}
+
+impl<'a> Dependents<'a> {
+    fn new(prev: &'a SerializedDepGraph) -> Self {
+        match &prev.store {
+            Some(store) => Dependents::Stored(store),
+            None => {
+                let (offsets, dependents) = build_dependents(prev);
+                Dependents::Built(offsets, dependents)
+            }
+        }
+    }
+
+    fn for_each(&self, prev: &SerializedDepGraph, i: usize, mut f: impl FnMut(usize)) {
+        match self {
+            Dependents::Built(offsets, dependents) => {
+                for &d in &dependents[offsets[i] as usize..offsets[i + 1] as usize] {
+                    f(d as usize)
+                }
+            }
+            Dependents::Stored(store) => store.for_each_dependent(prev, i as u32, f),
+        }
+    }
+}
+
+impl DepGraphData {
+    /// Delta mode: updates the reference counts for the nodes written in this session, and
+    /// drops the nodes that nothing depends on any more and that were not used in this session.
+    /// Only looks at changed nodes, at nodes without dependents and at what gets dropped.
+    fn finish_delta<'tcx>(&self, tcx: TyCtxt<'tcx>) {
+        let start = std::time::Instant::now();
+        let prev = &*self.previous;
+        let n = prev.index_space_len();
+        let store = prev.store.as_ref().unwrap();
+        let idx = SerializedDepNodeIndex::from_u32;
+        let unknown = |i: u32| {
+            (i as usize) < n
+                && matches!(self.colors.get(idx(i)), DepNodeColor::Unknown)
+                && prev.index_to_node(idx(i)).kind != DepKind::Null
+        };
+
+        // Changes of the reference counts in this session.
+        let mut counts: FxHashMap<u32, i32> = FxHashMap::default();
+        let mut candidates: Vec<u32> = Vec::new();
+        let changes = self.current.encoder.take_changes();
+        let mut at = 0;
+        let mut old: Vec<u32> = Vec::new();
+        for &(node, len) in &changes.nodes {
+            let mut new = changes.edges[at..at + len as usize].to_vec();
+            at += len as usize;
+            old.clear();
+            if (node as usize) < n {
+                old.extend(prev.edge_targets_from(idx(node)).map(|t| t.as_u32()));
+            }
+            old.sort_unstable();
+            new.sort_unstable();
+            let mut removed = Vec::new();
+            diff_sorted(&old, &new, |t| removed.push(t), |t| *counts.entry(t).or_default() += 1);
+            for t in removed {
+                *counts.entry(t).or_default() -= 1;
+                candidates.push(t);
+            }
+        }
+
+        // Suspect nodes that nothing asked for have no valid result.
+        let mut dropped: FxHashSet<u32> = FxHashSet::default();
+        let mut stack: Vec<u32> = Vec::new();
+        for &i in &self.push.get().unwrap().suspect_list {
+            if unknown(i) && dropped.insert(i) {
+                stack.push(i);
+            }
+        }
+        let suspects = stack.len();
+        let mut roots = 0usize;
+        candidates.extend(store.roots().inspect(|_| roots += 1));
+        for i in candidates {
+            if unknown(i)
+                && store.ref_count(i) + counts.get(&i).copied().unwrap_or(0) == 0
+                && dropped.insert(i)
+            {
+                stack.push(i);
+            }
+        }
+        while let Some(i) = stack.pop() {
+            for t in prev.edge_targets_from(idx(i)) {
+                let t = t.as_u32();
+                let count = counts.entry(t).or_default();
+                *count -= 1;
+                let count = store.ref_count(t) + *count;
+                assert!(
+                    count >= 0,
+                    "negative reference count for {:?}",
+                    prev.index_to_node(idx(t))
+                );
+                if count == 0 && unknown(t) && dropped.insert(t) {
+                    stack.push(t);
+                }
+            }
+        }
+
+        // Replay the side effects of live nodes that were never marked.
+        let mut replayed = 0usize;
+        for i in prev.nodes_of_kind(DepKind::SideEffect) {
+            if unknown(i.as_u32()) && !dropped.contains(&i.as_u32()) {
+                self.force_side_effect(tcx, i);
+                replayed += 1;
+            }
+        }
+
+        if rustc_data_structures::incr_experiments::verify() {
+            self.verify_delta(&changes, &dropped);
+        }
+        if push_stats_enabled() {
+            eprintln!(
+                "DG-DELTA finish: {:?}; written {} nodes / {} edges, count changes {}, roots \
+                 checked {roots}, suspects dropped {suspects}, dropped {}, side effects replayed \
+                 {replayed}, previous delta {} nodes / {} KB / {} dropped",
+                start.elapsed(),
+                changes.nodes.len(),
+                changes.edges.len(),
+                counts.len(),
+                dropped.len(),
+                store.delta_record_count,
+                store.delta_records.len() >> 10,
+                store.dropped.len(),
+            );
+        }
+        #[allow(rustc::potential_query_instability)] // sorted
+        let mut drops: Vec<u32> = dropped.iter().copied().collect();
+        drops.sort_unstable();
+        self.current.encoder.set_drops(drops);
+        let _ = self.delta_dropped.set(dropped);
+    }
+
+    /// Compares the result of reference counting with a full reachability pass.
+    fn verify_delta(&self, changes: &super::serialized::Changes, dropped: &FxHashSet<u32>) {
+        let prev = &*self.previous;
+        let n = prev.index_space_len();
+        let idx = SerializedDepNodeIndex::from_usize;
+        let mut rewritten = vec![false; n];
+        let mut live = vec![false; n];
+        let mut stack = Vec::new();
+        let mark = |i: usize, stack: &mut Vec<usize>, live: &mut Vec<bool>| {
+            if i < n && !live[i] {
+                live[i] = true;
+                stack.push(i);
+            }
+        };
+        let mut at = 0;
+        for &(node, len) in &changes.nodes {
+            if (node as usize) < n {
+                rewritten[node as usize] = true;
+            }
+            for &t in &changes.edges[at..at + len as usize] {
+                mark(t as usize, &mut stack, &mut live);
+            }
+            at += len as usize;
+        }
+        for i in 2..n {
+            if !matches!(self.colors.get(idx(i)), DepNodeColor::Unknown) {
+                mark(i, &mut stack, &mut live);
+            }
+        }
+        while let Some(i) = stack.pop() {
+            if !rewritten[i] {
+                for t in prev.edge_targets_from(idx(i)) {
+                    mark(t.as_usize(), &mut stack, &mut live);
+                }
+            }
+        }
+        let (mut leaked, mut lost, mut total) = (0, 0, 0);
+        for i in 2..n {
+            if prev.index_to_node(idx(i)).kind == DepKind::Null {
+                assert!(!live[i], "edge to a dropped node {i}");
+                continue;
+            }
+            total += live[i] as usize;
+            let kept = !dropped.contains(&(i as u32));
+            leaked += (kept && !live[i]) as usize;
+            lost += (!kept && live[i]) as usize;
+        }
+        eprintln!(
+            "DG-DELTA verify: live {total}, kept but unreachable {leaked}, dropped but live {lost}"
+        );
+        assert_eq!(lost, 0);
     }
 }

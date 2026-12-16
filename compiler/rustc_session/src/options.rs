@@ -2697,8 +2697,17 @@ options! {
         "do not display the source code block in diagnostics for files in the directory"),
     implicit_sysroot_deps: bool = (true, parse_bool, [TRACKED],
         "allows rust to search sysroot for a crate's dependencies (default: yes)"),
+    incremental_compact: Option<String> = (None, parse_opt_string, [UNTRACKED],
+        "write the incremental files from scratch without what is no longer used: `all`, `cache` \
+        or `graph` (default: only when they get too large)"),
+    incremental_dep_graph_delta: bool = (true, parse_bool, [TRACKED],
+        "store the dep graph as a mapped base file plus a delta of the changes; needs \
+        `-Zincremental-push-dep-graph` (default: yes)"),
     incremental_experiment_stats: bool = (false, parse_bool, [UNTRACKED],
         "print statistics of the incremental experiments (default: no)"),
+    incremental_experiment_verify: bool = (false, parse_bool, [UNTRACKED],
+        "compare the results of the incremental experiments with the original implementations \
+        (default: no)"),
     incremental_ignore_spans: bool = (false, parse_bool, [TRACKED],
         "ignore spans during ICH computation -- used for testing (default: no)"),
     incremental_info: bool = (false, parse_bool, [UNTRACKED],
