@@ -1,0 +1,46 @@
+error[E0271]: type mismatch resolving `FREE<0> == _`
+  --> $DIR/incorrectly-typed-direct-literal.rs:26:12
+   |
+LL |     let _: Struct<gca!(FREE::<gca!(0u8)>)> = Struct;
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ types differ
+
+error: the type `Struct<FREE::<0>>` is not well-formed
+  --> $DIR/incorrectly-typed-direct-literal.rs:26:12
+   |
+LL |     let _: Struct<gca!(FREE::<gca!(0u8)>)> = Struct;
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0271]: type mismatch resolving `Impl::INHERENT<0> == _`
+  --> $DIR/incorrectly-typed-direct-literal.rs:29:12
+   |
+LL |     let _: Struct<gca!(Impl::INHERENT::<gca!(0u8)>)> = Struct;
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ types differ
+
+error: the type `Struct<Impl::INHERENT::<Impl>>` is not well-formed
+  --> $DIR/incorrectly-typed-direct-literal.rs:29:12
+   |
+LL |     let _: Struct<gca!(Impl::INHERENT::<gca!(0u8)>)> = Struct;
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: the constant `0` is not of type `bool`
+  --> $DIR/incorrectly-typed-direct-literal.rs:32:12
+   |
+LL |     let _: Struct<gca!(<Impl as Trait>::TRAIT::<gca!(0u8)>)> = Struct;
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `bool`, found `u8`
+   |
+note: required by a const generic parameter in `Trait::TRAIT`
+  --> $DIR/incorrectly-typed-direct-literal.rs:16:17
+   |
+LL | trait Trait {
+LL |     const TRAIT<const A: bool>: bool;
+   |                 ^^^^^^^^^^^^^ required by this const generic parameter in `Trait::TRAIT`
+
+error: the type `Struct<<Impl as Trait>::TRAIT::<0>>` is not well-formed
+  --> $DIR/incorrectly-typed-direct-literal.rs:32:12
+   |
+LL |     let _: Struct<gca!(<Impl as Trait>::TRAIT::<gca!(0u8)>)> = Struct;
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 6 previous errors
+
+For more information about this error, try `rustc --explain E0271`.

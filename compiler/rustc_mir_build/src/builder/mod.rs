@@ -980,7 +980,15 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
     }
 
     fn insert_upvar_arg(&mut self) {
-        let Some(closure_arg) = self.local_decls.get(ty::CAPTURE_STRUCT_LOCAL) else { return };
+        // The first argument of a non-closure body may also have a closure type, e.g. a TAIT
+        // whose hidden type is a closure, so we can't rely on its type alone.
+        if !self.tcx.is_closure_like(self.def_id.to_def_id()) {
+            return;
+        }
+
+        let Some(closure_arg) = self.local_decls.get(ty::CAPTURE_STRUCT_LOCAL) else {
+            bug!("missing closure environment argument for {:?}", self.def_id);
+        };
 
         let mut closure_ty = closure_arg.ty;
         let mut closure_env_projs = vec![];
@@ -993,7 +1001,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             ty::Closure(_, args) => ty::UpvarArgs::Closure(args),
             ty::Coroutine(_, args) => ty::UpvarArgs::Coroutine(args),
             ty::CoroutineClosure(_, args) => ty::UpvarArgs::CoroutineClosure(args),
-            _ => return,
+            _ => bug!("unexpected closure type: {closure_ty}"),
         };
 
         // In analyze_closure() in upvar.rs we gathered a list of upvars used by an

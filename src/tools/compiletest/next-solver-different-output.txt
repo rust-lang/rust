@@ -649,8 +649,6 @@ impl-trait/multiple-lifetimes/error-handling-2.rs
 impl-trait/multiple-lifetimes/ordinary-bounds-unrelated.rs
 impl-trait/multiple-lifetimes/ordinary-bounds-unsuited.rs
 impl-trait/must_outlive_least_region_or_bound.rs
-impl-trait/nested-return-type2-tait.rs
-impl-trait/nested-return-type3-tait.rs
 impl-trait/nested-return-type4.rs
 impl-trait/nested-rpit-hrtb-2.rs
 impl-trait/nested-rpit-hrtb.rs

@@ -1,6 +1,4 @@
-use std::iter;
-
-use rustc_abi::{BackendRepr, TagEncoding, Variants, WrappingRange};
+use rustc_abi::{BackendRepr, Size, WrappingRange};
 use rustc_ast as ast;
 use rustc_ast::util::parser::ExprPrecedence;
 use rustc_attr_ir::find_attr;
@@ -1028,33 +1026,14 @@ impl<'tcx> LateLintPass<'tcx> for VariantSizeDifferences {
             let t = cx.tcx.type_of(it.owner_id).instantiate_identity().skip_norm_wip();
             let ty = cx.tcx.erase_and_anonymize_regions(t);
             let Ok(layout) = cx.layout_of(ty) else { return };
-            let Variants::Multiple { tag_encoding: TagEncoding::Direct, tag, variants, .. } =
-                &layout.variants
-            else {
+            let Some(variants) = layout.variant_sizes_without_trailing_padding(cx) else {
                 return;
             };
 
-            let tag_size = tag.size(&cx.tcx).bytes();
-
-            debug!(
-                "enum `{}` is {} bytes large with layout:\n{:#?}",
-                t,
-                layout.size.bytes(),
-                layout
-            );
-
-            let (largest, slargest, largest_index) = iter::zip(enum_definition.variants, variants)
-                .map(|(variant, variant_layout)| {
-                    // Subtract the size of the enum tag.
-                    let bytes = variant_layout.size.bytes().saturating_sub(tag_size);
-
-                    debug!("- variant `{}` is {} bytes large", variant.ident, bytes);
-                    bytes
-                })
-                .enumerate()
-                .fold((0, 0, 0), |(l, s, li), (idx, size)| {
+            let (largest, slargest, largest_index) =
+                variants.fold((Size::ZERO, Size::ZERO, 0), |(l, s, li), (idx, size, _)| {
                     if size > l {
-                        (size, l, idx)
+                        (size, l, idx.as_usize())
                     } else if size > s {
                         (l, size, li)
                     } else {
@@ -1064,11 +1043,11 @@ impl<'tcx> LateLintPass<'tcx> for VariantSizeDifferences {
 
             // We only warn if the largest variant is at least thrice as large as
             // the second-largest.
-            if largest > slargest * 3 && slargest > 0 {
+            if largest > slargest * 3 && slargest > Size::ZERO {
                 cx.emit_span_lint(
                     VARIANT_SIZE_DIFFERENCES,
                     enum_definition.variants[largest_index].span,
-                    VariantSizeDifferencesDiag { largest },
+                    VariantSizeDifferencesDiag { largest: largest.bytes() },
                 );
             }
         }

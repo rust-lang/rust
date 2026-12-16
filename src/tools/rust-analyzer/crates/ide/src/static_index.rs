@@ -50,13 +50,13 @@ pub struct TokenStaticData {
     ///
     /// For example, in `fn foo() {}` this is the position of `foo`.
     pub definition: Option<FileRange>,
-    /// The position of the entire definition that this token belongs to.
+    /// The position of the entire definition that this token points to.
     ///
-    /// For example, in `fn foo() {}` this is the position from `fn`
-    /// to the closing brace.
+    /// For example, if the token is `foo` in a call `foo(123)`, this is the
+    /// full position from `fn` to the closing brace at the definition site.
     ///
-    /// This excludes trivia (whitespace/comments) other than doc
-    /// comments. This differs from LSP, which includes trivia.
+    /// Note that SCIP and LSP differ on whether trivia (whitespace/comments)
+    /// are included in enclosing ranges, although both include doc comments.
     ///
     /// SCIP:
     ///

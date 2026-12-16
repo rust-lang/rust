@@ -56,8 +56,8 @@ pub fn escape_byte_str_symbol(bytes: &[u8]) -> Symbol {
 
 #[derive(Debug)]
 pub enum LitError {
-    InvalidSuffix(Symbol),
-    InvalidIntSuffix(Symbol),
+    InvalidSuffix(&'static str, Symbol), // description + suffix
+    InvalidIntSuffix(Symbol, Symbol),    // original symbol + suffix
     InvalidFloatSuffix(Symbol),
     NonDecimalFloat(u32), // u32 is the base
     IntTooLarge(u32),     // u32 is the base
@@ -70,7 +70,7 @@ impl LitKind {
         if let Some(suffix) = suffix
             && !kind.may_have_suffix()
         {
-            return Err(LitError::InvalidSuffix(suffix));
+            return Err(LitError::InvalidSuffix(kind.descr(), suffix));
         }
 
         // For byte/char/string literals, chars and escapes have already been
@@ -315,9 +315,9 @@ fn float_lit(symbol: Symbol, suffix: Option<Symbol>) -> Result<LitKind, LitError
     filtered_float_lit(strip_underscores(symbol), suffix, 10)
 }
 
-fn integer_lit(symbol: Symbol, suffix: Option<Symbol>) -> Result<LitKind, LitError> {
-    debug!("integer_lit: {:?}, {:?}", symbol, suffix);
-    let symbol = strip_underscores(symbol);
+fn integer_lit(orig_symbol: Symbol, suffix: Option<Symbol>) -> Result<LitKind, LitError> {
+    debug!("integer_lit: {:?}, {:?}", orig_symbol, suffix);
+    let symbol = strip_underscores(orig_symbol);
     let s = symbol.as_str();
 
     let base = match s.as_bytes() {
@@ -344,7 +344,7 @@ fn integer_lit(symbol: Symbol, suffix: Option<Symbol>) -> Result<LitKind, LitErr
             // `1f64` and `2f32` etc. are valid float literals, and
             // `fxxx` looks more like an invalid float literal than invalid integer literal.
             _ if suf.as_str().starts_with('f') => return filtered_float_lit(symbol, suffix, base),
-            _ => return Err(LitError::InvalidIntSuffix(suf)),
+            _ => return Err(LitError::InvalidIntSuffix(orig_symbol, suf)),
         },
         _ => ast::LitIntType::Unsuffixed,
     };

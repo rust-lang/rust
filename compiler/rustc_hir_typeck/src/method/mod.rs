@@ -4,12 +4,12 @@
 
 pub(crate) mod confirm;
 mod prelude_edition_lints;
-pub(crate) mod probe;
+pub mod probe;
 mod suggest;
 
 use rustc_errors::{Applicability, Diag, DiagMessage};
 use rustc_hir as hir;
-use rustc_hir::def::{CtorOf, DefKind, Namespace};
+use rustc_hir::def::{CtorOf, DefKind};
 use rustc_hir::def_id::DefId;
 use rustc_infer::infer::{BoundRegionConversionTime, InferOk};
 use rustc_infer::traits::PredicateObligations;
@@ -40,7 +40,7 @@ pub(crate) struct MethodCallee<'tcx> {
 }
 
 #[derive(Debug)]
-pub(crate) enum MethodError<'tcx> {
+pub enum MethodError<'tcx> {
     /// Did not find an applicable method, but we did find various near-misses that may work.
     NoMatch(NoMatchData<'tcx>),
 
@@ -69,7 +69,7 @@ pub(crate) enum MethodError<'tcx> {
 // Contains a list of static methods that may apply, a list of unsatisfied trait predicates which
 // could lead to matches if satisfied, and a list of not-in-scope traits which may work.
 #[derive(Debug)]
-pub(crate) struct NoMatchData<'tcx> {
+pub struct NoMatchData<'tcx> {
     pub static_candidates: Vec<CandidateSource>,
     pub unsatisfied_predicates: UnsatisfiedPredicates<'tcx>,
     pub out_of_scope_traits: Vec<DefId>,
@@ -80,7 +80,7 @@ pub(crate) struct NoMatchData<'tcx> {
 // A pared down enum describing just the places from which a method
 // candidate can arise. Used for error reporting only.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub(crate) enum CandidateSource {
+pub enum CandidateSource {
     Impl(DefId),
     Trait(DefId /* trait id */),
 }
@@ -429,7 +429,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         );
 
         let InferOk { value: fn_sig, obligations: o } =
-            self.at(&obligation.cause, self.param_env).normalize(Unnormalized::new_wip(fn_sig));
+            self.infcx.normalize(&obligation.cause, self.param_env, Unnormalized::new_wip(fn_sig));
         obligations.extend(o);
 
         // Register obligations for the parameters. This will include the
@@ -448,7 +448,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             move |_, _| predicates_cause.clone(),
             |clause| {
                 let InferOk { value: pred, obligations: o } =
-                    self.at(&obligation.cause, self.param_env).normalize(clause);
+                    self.infcx.normalize(&obligation.cause, self.param_env, clause);
                 normalization_obligations.extend(o);
                 assert!(!pred.has_escaping_bound_vars());
                 pred
@@ -567,14 +567,5 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let def_kind = pick.item.as_def_kind();
         tcx.check_stability(pick.item.def_id, Some(expr_id), span, Some(method_name.span));
         Ok((def_kind, pick.item.def_id))
-    }
-
-    /// Finds item with name `item_ident` defined in impl/trait `def_id`
-    /// and return it, or `None`, if no such item was defined there.
-    fn associated_value(&self, def_id: DefId, item_ident: Ident) -> Option<ty::AssocItem> {
-        self.tcx
-            .associated_items(def_id)
-            .find_by_ident_and_namespace(self.tcx, item_ident, Namespace::ValueNS, def_id)
-            .copied()
     }
 }

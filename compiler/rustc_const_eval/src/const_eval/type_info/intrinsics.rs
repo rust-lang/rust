@@ -6,9 +6,7 @@ use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::traits::ObligationCause;
 use rustc_middle::mir;
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv};
-use rustc_middle::ty::{
-    self, AssocTag, FieldInfo, GenericArgs, Instance, ScalarInt, Ty, TypeVisitableExt,
-};
+use rustc_middle::ty::{self, AssocTag, FieldInfo, Instance, ScalarInt, Ty, TypeVisitableExt};
 use rustc_span::{Symbol, span_bug, sym};
 use rustc_trait_selection::traits::ObligationCtxt;
 
@@ -450,19 +448,39 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                 let ocx = ObligationCtxt::new(&infcx);
                 let cause = ObligationCause::dummy();
 
-                let res = if !ty_exp.has_erased_regions()
+                let res = if !ty_exp.has_erased_regions() // erased regions are incomparable
+                    && !ty.has_erased_regions()
                     && ty_exp.is_fn_ptr()
                     && ty.is_fn()
-                    && !ty.has_erased_regions()
+                    && self.fn_def_to_fn_ptr_coercible(ty)
                     && ocx.sup(&cause, param_env, ty_exp.fn_sig(tcx), ty.fn_sig(tcx)).is_ok()
                     && ocx.evaluate_obligations_error_on_ambiguity().no_errors()
                     && ocx.resolve_regions(CRATE_DEF_ID, param_env, []).is_empty()
-                    && let ty::FnDef(def_id, _args) = ty.kind()
+                    && let ty::FnDef(def_id, args) = ty.kind()
                     && let Some(inst) = ty::Instance::resolve_for_fn_ptr(
                         tcx,
                         self.typing_env(),
                         def_id,
-                        GenericArgs::empty(),
+                        args.no_bound_vars().unwrap(),
+                    ) {
+                    Some(self.fn_ptr(FnVal::Instance(inst)))
+                } else {
+                    None
+                };
+
+                self.write_option(res, dest, |s, dest, ptr| s.write_pointer(ptr, &dest))?;
+            }
+
+            sym::type_id_fn_def_to_code => {
+                let ty = self.read_type_id(&args[0])?;
+
+                let res = if let ty::FnDef(def_id, args) = ty.kind()
+                    && self.fn_def_to_fn_ptr_coercible(ty)
+                    && let Some(inst) = ty::Instance::resolve_for_fn_ptr(
+                        self.tcx(),
+                        self.typing_env(),
+                        def_id,
+                        args.no_bound_vars().unwrap(),
                     ) {
                     Some(self.fn_ptr(FnVal::Instance(inst)))
                 } else {

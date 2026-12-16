@@ -1,6 +1,5 @@
 use std::num::{NonZero, ParseIntError};
 
-use rustc_ast::token;
 use rustc_ast::util::literal::LitError;
 use rustc_errors::codes::*;
 use rustc_errors::{
@@ -488,12 +487,12 @@ pub(crate) enum UnleashedFeatureHelp {
 
 #[derive(Diagnostic)]
 #[diag("suffixes on {$kind} literals are invalid")]
-struct InvalidLiteralSuffix<'a> {
+struct InvalidLiteralSuffix {
     #[primary_span]
     #[label("invalid suffix `{$suffix}`")]
     span: Span,
     // FIXME(#100717)
-    kind: &'a str,
+    kind: &'static str,
     suffix: Symbol,
 }
 
@@ -582,16 +581,11 @@ struct BinaryFloatLiteralNotSupported {
     span: Span,
 }
 
-pub fn report_lit_error(
-    psess: &ParseSess,
-    err: LitError,
-    lit: token::Lit,
-    span: Span,
-) -> ErrorGuaranteed {
-    create_lit_error(psess, err, lit, span).emit_err()
+pub fn report_lit_error(psess: &ParseSess, err: LitError, span: Span) -> ErrorGuaranteed {
+    create_lit_error(psess, err, span).emit_err()
 }
 
-pub fn create_lit_error(psess: &ParseSess, err: LitError, lit: token::Lit, span: Span) -> Diag<'_> {
+pub fn create_lit_error(psess: &ParseSess, err: LitError, span: Span) -> Diag<'_> {
     // Checks if `s` looks like i32 or u1234 etc.
     fn looks_like_width_suffix(first_chars: &[char], s: &str) -> bool {
         s.len() > 1 && s.starts_with(first_chars) && s[1..].chars().all(|c| c.is_ascii_digit())
@@ -621,15 +615,15 @@ pub fn create_lit_error(psess: &ParseSess, err: LitError, lit: token::Lit, span:
 
     let dcx = psess.dcx();
     match err {
-        LitError::InvalidSuffix(suffix) => {
-            dcx.create_err(InvalidLiteralSuffix { span, kind: lit.kind.descr(), suffix })
+        LitError::InvalidSuffix(kind, suffix) => {
+            dcx.create_err(InvalidLiteralSuffix { span, kind, suffix })
         }
-        LitError::InvalidIntSuffix(suffix) => {
+        LitError::InvalidIntSuffix(symbol, suffix) => {
             let suf = suffix.as_str();
             if looks_like_width_suffix(&['i', 'u'], suf) {
                 // If it looks like a width, try to be helpful.
                 dcx.create_err(InvalidIntLiteralWidth { span, width: suf[1..].into() })
-            } else if let Some(fixed) = fix_base_capitalisation(lit.symbol.as_str(), suf) {
+            } else if let Some(fixed) = fix_base_capitalisation(symbol.as_str(), suf) {
                 dcx.create_err(InvalidNumLiteralBasePrefix { span, fixed })
             } else {
                 dcx.create_err(InvalidNumLiteralSuffix { span, suffix: suf.to_string() })
