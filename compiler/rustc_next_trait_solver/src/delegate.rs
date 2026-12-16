@@ -144,4 +144,14 @@ pub trait SolverDelegate: Deref<Target = Self::Infcx> + Sized {
         goal: Goal<Self::Interner, <Self::Interner as Interner>::Predicate>,
         span: <Self::Interner as Interner>::Span,
     );
+
+    /// When encountering an error type, should the solver assumes the goal holds, or should it assume it does not hold?
+    /// If this method returns `false` (the default), it will assume they hold (with error types when needed). If it returns
+    /// `true`, it will assume they do not.
+    ///
+    /// Generally, assuming goals hold is correct, as assuming they do not hold can lead to cascading errors. However for rust-analyzer's
+    /// IDE features, we sometimes want to check if goals *surely* hold even if error types are involved.
+    fn bail_for_errors(&self) -> bool {
+        false
+    }
 }
