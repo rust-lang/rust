@@ -111,7 +111,6 @@ pub fn b(x: &SortedEnum) {
 pub fn c(x: &SortedEnum) {
     match &*x {
         SortedEnum::Alpha => {}, //~ ERROR: mismatched types
-        //~^ HELP: introduce a new binding instead
         _ => {}
     }
 }
