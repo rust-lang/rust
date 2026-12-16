@@ -31,5 +31,7 @@ fn main() {
         assert_eq!(ret, 0);
     }
     assert!(child_pid > 0);
+    // FIXME: No support for waiting for a process,
+    // so instead sleep to give the process time to finish.
     sleep(Duration::from_millis(100));
 }

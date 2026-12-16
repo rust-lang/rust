@@ -8,8 +8,6 @@ use std::thread::sleep;
 use std::time::Duration;
 
 fn main() {
-    // No support for waiting for a process,
-    // so instead sleep for 100ms to give the process time to finish.
     test_pid_null();
     test_path_empty();
     test_path_wrong();
@@ -38,6 +36,8 @@ fn test_pid_null() {
         );
         assert_eq!(ret, 0);
     }
+    // FIXME: No support for waiting for a process,
+    // so instead sleep to give the process time to finish.
     sleep(Duration::from_millis(100));
 }
 

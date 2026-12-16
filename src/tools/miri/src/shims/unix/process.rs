@@ -115,6 +115,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let mut command = Command::new(&*path_host);
         // FIXME: file descriptor modifications done in Miri's environment are not seen by the spawned process
         let Some((arg0, args)) = argv.split_first() else {
+            // POSIX does not say what happens here... and it's not worth the effort to find out.
             throw_unsup_format!("posix_spawn: empty argv is not supported")
         };
         cfg_select! {
