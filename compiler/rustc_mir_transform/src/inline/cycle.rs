@@ -1,3 +1,4 @@
+use rustc_attr_ir::InlineAttr;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexSet};
 use rustc_data_structures::unord::UnordSet;
 use rustc_hir::def_id::{DefId, LocalDefId};
@@ -109,6 +110,13 @@ fn process<'tcx>(
         }
 
         if !should_recurse(tcx, callee) {
+            continue;
+        }
+
+        // The MIR inliner never follows these calls.
+        if let InstanceKind::Item(def_id) = callee.def
+            && matches!(tcx.codegen_fn_attrs(def_id).inline, InlineAttr::Never)
+        {
             continue;
         }
 
