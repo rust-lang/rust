@@ -1,5 +1,5 @@
 error[E0282]: type annotations needed for `Vec<_>`
-  --> $DIR/nested-vector-annotation-issue-86562.rs:5:9
+  --> $DIR/nested-vector-annotation-issue-86562.rs:6:9
    |
 LL |     let mut groups = Vec::new();
    |         ^^^^^^^^^^
@@ -9,8 +9,8 @@ LL |         let _: usize = g[0];
    |
 help: consider giving `groups` an explicit type, where the type for type parameter `T` is specified
    |
-LL |     let mut groups: Vec<T> = Vec::new();
-   |                   ++++++++
+LL |     let mut groups: Vec<Vec<usize>> = Vec::new();
+   |                   +++++++++++++++++
 
 error: aborting due to 1 previous error
 

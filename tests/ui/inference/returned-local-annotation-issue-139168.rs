@@ -1,4 +1,5 @@
 //! Regression test for <https://github.com/rust-lang/rust/issues/139168>.
+//@ run-rustfix
 // Use the return type to suggest an annotation without changing inference.
 #![allow(dead_code)]
 

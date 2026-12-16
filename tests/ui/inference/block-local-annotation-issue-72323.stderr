@@ -1,5 +1,5 @@
 error[E0282]: type annotations needed
-  --> $DIR/block-local-annotation-issue-72323.rs:6:13
+  --> $DIR/block-local-annotation-issue-72323.rs:7:13
    |
 LL |         let mut v = iter.collect();
    |             ^^^^^
@@ -9,8 +9,8 @@ LL |         v.sort();
    |
 help: consider giving `v` an explicit type
    |
-LL |         let mut v: Vec<_> = iter.collect();
-   |                  ++++++++
+LL |         let mut v: Vec<i32> = iter.collect();
+   |                  ++++++++++
 
 error: aborting due to 1 previous error
 

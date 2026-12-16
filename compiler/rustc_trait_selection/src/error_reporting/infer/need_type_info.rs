@@ -28,7 +28,7 @@ use crate::diagnostics::{
     SpecifyGenericParamsSuggestion,
 };
 use crate::error_reporting::TypeErrCtxt;
-use crate::infer::InferCtxt;
+use crate::infer::{InferCtxt, InferCtxtExt};
 
 pub enum TypeAnnotationNeeded {
     /// ```compile_fail,E0282
@@ -527,7 +527,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             body_from_expansion = body.value.span.from_expansion();
         }
 
-        let Some(InferSource { span, kind }) = local_visitor.infer_source else {
+        let Some(InferSource { span, mut kind }) = local_visitor.infer_source.take() else {
             let silence = if let DefKind::AssocFn = self.tcx.def_kind(body_def_id)
                 && let parent = self.tcx.local_parent(body_def_id)
                 && self.tcx.is_automatically_derived(parent.to_def_id())
@@ -552,6 +552,13 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             }
             return err;
         };
+
+        if matches!(error_code, TypeAnnotationNeeded::E0282)
+            && let InferSourceKind::LetBinding { local_id, annotation, .. } = &mut kind
+            && let Some(hint) = local_visitor.local_annotation_hint(*local_id)
+        {
+            *annotation = Some(hint);
+        }
 
         let (source_kind, name, long_ty_path) = kind.ty_localized_msg(self);
         let failure_span = if should_label_span && !failure_span.overlaps(span) {
@@ -632,6 +639,8 @@ struct InferSource<'tcx> {
 #[derive(Debug)]
 enum InferSourceKind<'tcx> {
     LetBinding {
+        local_id: HirId,
+        annotation: Option<Ty<'tcx>>,
         insert_span: Span,
         pattern_name: Option<Ident>,
         ty: Ty<'tcx>,
@@ -731,18 +740,24 @@ impl<'tcx> InferSourceKind<'tcx> {
         'tcx: 'local,
     {
         let subdiag = match *self {
-            InferSourceKind::LetBinding { insert_span, pattern_name, ty, def_id } => {
-                SourceKindSubdiag::LetLike {
-                    span: insert_span,
-                    name: pattern_name.map(|name| name.to_string()).unwrap_or_else(String::new),
-                    x_kind: arg_data.where_x_is_kind(infcx, ty),
-                    prefix_kind: arg_data.kind.clone(),
-                    prefix: arg_data.kind.try_get_prefix().unwrap_or_default(),
-                    arg_name: &arg_data.name,
-                    kind: if pattern_name.is_some() { "with_pattern" } else { "other" },
-                    type_name: ty_to_string(infcx, ty, def_id),
-                }
-            }
+            InferSourceKind::LetBinding {
+                insert_span,
+                pattern_name,
+                ty,
+                def_id,
+                annotation,
+                ..
+            } => SourceKindSubdiag::LetLike {
+                span: insert_span,
+                name: pattern_name.map(|name| name.to_string()).unwrap_or_else(String::new),
+                x_kind: arg_data.where_x_is_kind(infcx, ty),
+                prefix_kind: arg_data.kind.clone(),
+                prefix: arg_data.kind.try_get_prefix().unwrap_or_default(),
+                arg_name: &arg_data.name,
+                kind: if pattern_name.is_some() { "with_pattern" } else { "other" },
+                type_name: annotation
+                    .map_or_else(|| ty_to_string(infcx, ty, def_id), |ty| ty.to_string()),
+            },
             InferSourceKind::ClosureArg { insert_span, ty, .. } => SourceKindSubdiag::LetLike {
                 span: insert_span,
                 name: String::new(),
@@ -930,6 +945,120 @@ struct FindInferSourceVisitor<'a, 'tcx> {
 }
 
 impl<'a, 'tcx> FindInferSourceVisitor<'a, 'tcx> {
+    /// Find an annotation candidate from a binding's uses after inference has failed.
+    /// For example, the return type can supply `Vec<i32>` for the local annotation here:
+    ///
+    /// ```ignore (illustrative)
+    /// fn values() -> Vec<i32> {
+    ///     let mut value = Default::default();
+    ///     value.push(1); // E0282: suggest `let mut value: Vec<i32> = ...`.
+    ///     value
+    /// }
+    /// ```
+    ///
+    /// This only supplies suggestion text; it does not constrain the local during type checking.
+    /// Return the first compatible candidate, or leave the existing suggestion unchanged.
+    fn local_annotation_hint(&self, local_id: HirId) -> Option<Ty<'tcx>> {
+        let tcx = self.tecx.tcx;
+        let hir::Node::LetStmt(local) = tcx.hir_node(local_id) else { return None };
+        // Only simple binding declarations are supported. For
+        // `let (a, b) = Default::default(); ...; b`, the return type describes `b`,
+        // not the whole pattern. Inferring an annotation for `(a, b)` is not handled yet.
+        let PatKind::Binding(_, binding, _, None) = local.pat.kind else { return None };
+        let owner = tcx.hir_enclosing_body_owner(local_id);
+        let body = tcx.hir_maybe_body_owned_by(owner)?;
+        let return_ty = || {
+            matches!(tcx.def_kind(owner), DefKind::Fn | DefKind::AssocFn).then(|| {
+                // Local annotations do not need the signature's bound lifetime names.
+                tcx.instantiate_bound_regions_with_erased(
+                    tcx.fn_sig(owner).instantiate_identity().skip_norm_wip(),
+                )
+                .output()
+            })
+        };
+
+        struct Uses<'tcx> {
+            binding: HirId,
+            exprs: Vec<&'tcx Expr<'tcx>>,
+        }
+        impl<'tcx> Visitor<'tcx> for Uses<'tcx> {
+            fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
+                if let ExprKind::Path(hir::QPath::Resolved(None, path)) = expr.kind
+                    && path.res == Res::Local(self.binding)
+                {
+                    self.exprs.push(expr);
+                }
+                intravisit::walk_expr(self, expr);
+            }
+        }
+        let mut uses = Uses { binding, exprs: Vec::new() };
+        uses.visit_expr(body.value);
+        for expr in uses.exprs {
+            let mut child = expr.hir_id;
+            let mut tuple_fields = Vec::new();
+            let mut hint = None;
+            for (parent_id, parent) in tcx.hir_parent_iter(child) {
+                match parent {
+                    hir::Node::Block(block) if block.expr.is_some_and(|e| e.hir_id == child) => {}
+                    hir::Node::Expr(parent) => match parent.kind {
+                        ExprKind::Block(..) | ExprKind::DropTemps(_) => {}
+                        ExprKind::Tup(fields) => {
+                            tuple_fields.push(fields.iter().position(|e| e.hir_id == child)?);
+                        }
+                        ExprKind::Ret(_) => {
+                            hint = return_ty();
+                            break;
+                        }
+                        _ => break,
+                    },
+                    hir::Node::LetStmt(outer) if outer.ty.is_some() => {
+                        // For `let nums: Vec<i32> = { ...; value };`, use the outer annotation.
+                        // Its initializer is still being checked, so typeck results may lack its
+                        // type. GatherLocalsVisitor has already lowered it into `FnCtxt.locals`.
+                        hint = self.opt_node_type(outer.hir_id).or_else(|| {
+                            self.tecx.local_types.as_ref()?.get(&outer.hir_id).copied()
+                        });
+                        break;
+                    }
+                    hir::Node::Item(_) | hir::Node::ImplItem(_) | hir::Node::TraitItem(_) => {
+                        if child == body.value.hir_id {
+                            hint = return_ty();
+                        }
+                        break;
+                    }
+                    _ => break,
+                }
+                child = parent_id;
+            }
+            let Some(mut hint) = hint else { continue };
+            for index in tuple_fields.into_iter().rev() {
+                let ty::Tuple(fields) = hint.kind() else { return None };
+                hint = *fields.get(index)?;
+            }
+            // A coercion target need not be the local's type: e.g. a `Box<dyn Trait>` return
+            // may come from `Box<Concrete>`. Conservatively skip dyn/alias types and require a
+            // printable candidate without unresolved type or const inference variables.
+            if hint.has_non_region_infer()
+                || !hint.is_suggestable(tcx, false)
+                || hint.walk().any(|arg| {
+                    matches!(arg.kind(), GenericArgKind::Type(ty)
+                    if matches!(ty.kind(), ty::Dynamic(..) | ty::Alias(..)))
+                })
+            {
+                continue;
+            }
+            // This only probes equality and the obligations it introduces, not pending
+            // initializer obligations or method lookups that already failed.
+            // These remain best-effort hints, not machine-applicable fixes.
+            if let Some(local_ty) = self.opt_node_type(local_id)
+                && self.tecx.can_eq(tcx.param_env(owner), local_ty, hint)
+            {
+                return Some(hint);
+            }
+        }
+        None
+    }
+
     fn new(
         tecx: &'a TypeErrCtxt<'a, 'tcx>,
         typeck_results: &'a TypeckResults<'tcx>,
@@ -1367,6 +1496,8 @@ impl<'a, 'tcx> Visitor<'tcx> for FindInferSourceVisitor<'a, 'tcx> {
                     self.update_infer_source(InferSource {
                         span: local.pat.span,
                         kind: InferSourceKind::LetBinding {
+                            local_id: local.hir_id,
+                            annotation: None,
                             insert_span: local.pat.span.shrink_to_hi(),
                             pattern_name: local.pat.simple_ident(),
                             ty,

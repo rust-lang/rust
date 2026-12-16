@@ -1,5 +1,5 @@
 error[E0282]: type annotations needed
-  --> $DIR/returned-local-annotation-issue-139168.rs:12:13
+  --> $DIR/returned-local-annotation-issue-139168.rs:13:13
    |
 LL |         let mut something = des();
    |             ^^^^^^^^^^^^^
@@ -9,11 +9,11 @@ LL |         something.value = 100;
    |
 help: consider giving `something` an explicit type
    |
-LL |         let mut something: /* Type */ = des();
-   |                          ++++++++++++
+LL |         let mut something: Something = des();
+   |                          +++++++++++
 
 error[E0282]: type annotations needed for `BTreeMap<{integer}, _>`
-  --> $DIR/returned-local-annotation-issue-139168.rs:22:9
+  --> $DIR/returned-local-annotation-issue-139168.rs:23:9
    |
 LL |     let mut result = BTreeMap::new();
    |         ^^^^^^^^^^
@@ -23,11 +23,11 @@ LL |     result.entry(1).or_default().push(1);
    |
 help: consider giving `result` an explicit type, where the type for type parameter `V` is specified
    |
-LL |     let mut result: BTreeMap<{integer}, V> = BTreeMap::new();
-   |                   ++++++++++++++++++++++++
+LL |     let mut result: BTreeMap<i32, Vec<i32>> = BTreeMap::new();
+   |                   +++++++++++++++++++++++++
 
 error[E0282]: type annotations needed
-  --> $DIR/returned-local-annotation-issue-139168.rs:29:9
+  --> $DIR/returned-local-annotation-issue-139168.rs:30:9
    |
 LL |     let mut value = Default::default();
    |         ^^^^^^^^^
@@ -37,11 +37,11 @@ LL |     value.value = 1;
    |
 help: consider giving `value` an explicit type
    |
-LL |     let mut value: /* Type */ = Default::default();
-   |                  ++++++++++++
+LL |     let mut value: Something = Default::default();
+   |                  +++++++++++
 
 error[E0282]: type annotations needed
-  --> $DIR/returned-local-annotation-issue-139168.rs:36:9
+  --> $DIR/returned-local-annotation-issue-139168.rs:37:9
    |
 LL |     let mut value = Default::default();
    |         ^^^^^^^^^
@@ -51,11 +51,11 @@ LL |     value.value = 1;
    |
 help: consider giving `value` an explicit type
    |
-LL |     let mut value: /* Type */ = Default::default();
-   |                  ++++++++++++
+LL |     let mut value: Something = Default::default();
+   |                  +++++++++++
 
 error[E0282]: type annotations needed
-  --> $DIR/returned-local-annotation-issue-139168.rs:43:9
+  --> $DIR/returned-local-annotation-issue-139168.rs:44:9
    |
 LL |     let mut values = Default::default();
    |         ^^^^^^^^^^
@@ -65,8 +65,8 @@ LL |     values.clear();
    |
 help: consider giving `values` an explicit type
    |
-LL |     let mut values: /* Type */ = Default::default();
-   |                   ++++++++++++
+LL |     let mut values: Vec<T> = Default::default();
+   |                   ++++++++
 
 error: aborting due to 5 previous errors
 

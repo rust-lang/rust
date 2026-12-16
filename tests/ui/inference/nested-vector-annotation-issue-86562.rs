@@ -1,4 +1,5 @@
 //! Regression test for <https://github.com/rust-lang/rust/issues/86562>.
+//@ run-rustfix
 #![allow(dead_code)]
 
 fn groups() -> Vec<Vec<usize>> {
