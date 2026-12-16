@@ -2,20 +2,12 @@ use rustc_middle::ty::Ty;
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
 
-use super::sync::{EvalContextExt as _, MacOsFutexTimeout};
+use super::sync::EvalContextExt as _;
 use crate::shims::unix::*;
 use crate::*;
 
-pub fn is_dyn_sym(name: &str) -> bool {
-    match name {
-        // These only became available with macOS 11.0, so std looks them up dynamically.
-        "os_sync_wait_on_address"
-        | "os_sync_wait_on_address_with_deadline"
-        | "os_sync_wait_on_address_with_timeout"
-        | "os_sync_wake_by_address_any"
-        | "os_sync_wake_by_address_all" => true,
-        _ => false,
-    }
+pub fn is_dyn_sym(_name: &str) -> bool {
+    false
 }
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
@@ -286,66 +278,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             }
 
             // Synchronization primitives
-            "os_sync_wait_on_address" => {
-                let [addr_op, value_op, size_op, flags_op] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_, u64, usize, u32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.os_sync_wait_on_address(
-                    addr_op,
-                    value_op,
-                    size_op,
-                    flags_op,
-                    MacOsFutexTimeout::None,
-                    dest,
-                )?;
-            }
-            "os_sync_wait_on_address_with_deadline" => {
-                let [addr_op, value_op, size_op, flags_op, clock_op, timeout_op] = &ecx
-                    .check_shim_sig(
-                        shim_sig!(extern "C" fn(*_, u64, usize, u32, u32, u64) -> i32),
-                        (link_name, abi, args),
-                    )?;
-                ecx.os_sync_wait_on_address(
-                    addr_op,
-                    value_op,
-                    size_op,
-                    flags_op,
-                    MacOsFutexTimeout::Absolute { clock_op, timeout_op },
-                    dest,
-                )?;
-            }
-            "os_sync_wait_on_address_with_timeout" => {
-                let [addr_op, value_op, size_op, flags_op, clock_op, timeout_op] = &ecx
-                    .check_shim_sig(
-                        shim_sig!(extern "C" fn(*_, u64, usize, u32, u32, u64) -> i32),
-                        (link_name, abi, args),
-                    )?;
-                ecx.os_sync_wait_on_address(
-                    addr_op,
-                    value_op,
-                    size_op,
-                    flags_op,
-                    MacOsFutexTimeout::Relative { clock_op, timeout_op },
-                    dest,
-                )?;
-            }
-            "os_sync_wake_by_address_any" => {
-                let [addr_op, size_op, flags_op] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_, usize, u32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.os_sync_wake_by_address(
-                    addr_op, size_op, flags_op, /* all */ false, dest,
-                )?;
-            }
-            "os_sync_wake_by_address_all" => {
-                let [addr_op, size_op, flags_op] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_, usize, u32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.os_sync_wake_by_address(addr_op, size_op, flags_op, /* all */ true, dest)?;
-            }
             "os_unfair_lock_lock" => {
                 let [lock_op] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*libc::os_unfair_lock_s) -> ()),
