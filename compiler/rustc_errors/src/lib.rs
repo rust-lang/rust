@@ -829,7 +829,10 @@ impl<'a> DiagCtxtHandle<'a> {
 
     pub fn emit_future_breakage_report(&self) {
         let inner = &mut *self.dcx.inner.borrow_mut();
-        let diags = mem::take(&mut inner.future_breakage_diagnostics);
+        let mut diags = mem::take(&mut inner.future_breakage_diagnostics);
+        for diag in &mut diags {
+            diag.add_long_type_notes();
+        }
         if !diags.is_empty() {
             inner.emitter.emit_future_breakage_report(diags);
         }
@@ -1245,6 +1248,8 @@ impl DiagCtxtInner {
         }
 
         TRACK_DIAGNOSTIC(diagnostic, &mut |mut diagnostic| {
+            diagnostic.add_long_type_notes();
+
             if let Some(code) = diagnostic.code {
                 self.emitted_diagnostic_codes.insert(code);
             }

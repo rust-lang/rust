@@ -273,9 +273,11 @@ pub type DiagArgMap = FxIndexMap<DiagArgName, DiagArgValue>;
 /// Full type representations collected while constructing a diagnostic.
 #[derive(Clone, Debug, Encodable, Decodable)]
 pub struct LongTypeInfo {
-    /// The diagnostic output path, before selecting the final extension.
+    /// The diagnostic output path, finalized when the long types are written.
     pub path: std::path::PathBuf,
     /// Distinct full type representations in encounter order.
+    /// Once the file has been written, this is empty and `path` holds
+    /// the finalized filename for incremental diagnostic replay.
     pub types: Vec<String>,
 }
 
