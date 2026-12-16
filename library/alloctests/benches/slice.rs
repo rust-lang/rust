@@ -1,6 +1,6 @@
 use std::ptr;
 
-use rand::Rng;
+use rand::RngExt;
 use rand::distr::{Alphanumeric, SampleString, StandardUniform};
 use test::{Bencher, black_box};
 

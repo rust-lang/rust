@@ -1702,7 +1702,7 @@ fn brute_force_rotate_test_1() {
 fn select_nth_unstable() {
     use core::cmp::Ordering::{Equal, Greater, Less};
 
-    use rand::Rng;
+    use rand::RngExt;
     use rand::seq::IndexedRandom;
 
     let mut rng = common::test_rng();

@@ -1,6 +1,6 @@
 #![cfg(not(all(windows, skip_unsupported_miri_tests)))] // Miri has no net support on Windows
 
-use rand::Rng;
+use rand::RngExt;
 
 use crate::io::prelude::*;
 use crate::io::{BorrowedBuf, ErrorKind, IoSlice, IoSliceMut};
