@@ -7,7 +7,7 @@ use std::sync::Arc;
 pub use BoundRegionConversionTime::*;
 use ena::unify as ut;
 use hir_def::{GenericParamId, TraitId};
-use opaque_types::{OpaqueHiddenType, OpaqueTypeStorage};
+use opaque_types::{OpaqueTypeStorage, ProvisionalHiddenType};
 use region_constraints::{RegionConstraintCollector, RegionConstraintStorage};
 use rustc_next_trait_solver::solve::{GoalEvaluation, SolverDelegateEvalExt};
 use rustc_type_ir::{
@@ -731,15 +731,15 @@ impl<'db> InferCtxt<'db> {
     }
 
     pub fn next_ty_vid(&self, span: Span) -> TyVid {
-        self.next_ty_var_id_in_universe(self.universe(), span)
+        self.next_ty_vid_in_universe(self.universe(), span)
     }
 
-    pub fn next_ty_var_id_in_universe(&self, universe: UniverseIndex, span: Span) -> TyVid {
+    pub fn next_ty_vid_in_universe(&self, universe: UniverseIndex, span: Span) -> TyVid {
         self.inner.borrow_mut().type_variables().new_var(universe, span)
     }
 
     pub fn next_ty_var_in_universe(&self, universe: UniverseIndex, span: Span) -> Ty<'db> {
-        let vid = self.next_ty_var_id_in_universe(universe, span);
+        let vid = self.next_ty_vid_in_universe(universe, span);
         Ty::new_var(self.interner, vid)
     }
 
@@ -885,12 +885,12 @@ impl<'db> InferCtxt<'db> {
     #[instrument(level = "debug", skip(self))]
     pub fn take_opaque_types(
         &self,
-    ) -> impl IntoIterator<Item = (OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)> + use<'db> {
+    ) -> impl IntoIterator<Item = (OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)> + use<'db> {
         self.inner.borrow_mut().opaque_type_storage.take_opaque_types()
     }
 
     #[instrument(level = "debug", skip(self), ret)]
-    pub fn clone_opaque_types(&self) -> Vec<(OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)> {
+    pub fn clone_opaque_types(&self) -> Vec<(OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)> {
         self.inner.borrow_mut().opaque_type_storage.iter_opaque_types().collect()
     }
 
@@ -924,7 +924,7 @@ impl<'db> InferCtxt<'db> {
 
     /// If `TyVar(vid)` resolves to a type, return that type. Else, return the
     /// universe index of `TyVar(vid)`.
-    pub fn probe_ty_var(&self, vid: TyVid) -> Result<Ty<'db>, UniverseIndex> {
+    pub fn try_resolve_ty_var(&self, vid: TyVid) -> Result<Ty<'db>, UniverseIndex> {
         use self::type_variable::TypeVariableValue;
 
         match self.inner.borrow_mut().type_variables().probe(vid) {
@@ -1078,7 +1078,7 @@ impl<'db> InferCtxt<'db> {
         value.fold_with(&mut r)
     }
 
-    pub fn probe_const_var(&self, vid: ConstVid) -> Result<Const<'db>, UniverseIndex> {
+    pub fn try_resolve_const_var(&self, vid: ConstVid) -> Result<Const<'db>, UniverseIndex> {
         match self.inner.borrow_mut().const_unification_table().probe_value(vid) {
             ConstVariableValue::Known { value } => Ok(value),
             ConstVariableValue::Unknown { span: _, universe } => Err(universe),

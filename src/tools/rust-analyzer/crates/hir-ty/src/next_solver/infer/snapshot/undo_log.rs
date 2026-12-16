@@ -8,7 +8,7 @@ use rustc_type_ir::IntVid;
 use tracing::debug;
 
 use crate::next_solver::OpaqueTypeKey;
-use crate::next_solver::infer::opaque_types::OpaqueHiddenType;
+use crate::next_solver::infer::opaque_types::ProvisionalHiddenType;
 use crate::next_solver::infer::unify_key::ConstVidKey;
 use crate::next_solver::infer::unify_key::RegionVidKey;
 use crate::next_solver::infer::{InferCtxtInner, region_constraints, type_variable};
@@ -21,7 +21,7 @@ pub struct Snapshot {
 #[derive(Clone)]
 pub(crate) enum UndoLog<'db> {
     DuplicateOpaqueType,
-    OpaqueTypes(OpaqueTypeKey<'db>, Option<OpaqueHiddenType<'db>>),
+    OpaqueTypes(OpaqueTypeKey<'db>, Option<ProvisionalHiddenType<'db>>),
     TypeVariables(type_variable::UndoLog<'db>),
     ConstUnificationTable(sv::UndoLog<ut::Delegate<ConstVidKey<'db>>>),
     IntUnificationTable(sv::UndoLog<ut::Delegate<IntVid>>),
