@@ -581,6 +581,7 @@ fn set_incr_experiments(sess: &Session) {
             flags |= flag;
         }
     };
+    set(o.incremental_push_dep_graph, e::PUSH_DEP_GRAPH);
     set(o.relative_expn_hash, e::RELATIVE_EXPN_HASH);
     set(o.relative_expn_hash && sess.opts.incremental.is_some(), e::CALL_SITE_PARENTS);
     set(o.incremental_experiment_stats, e::STATS);
