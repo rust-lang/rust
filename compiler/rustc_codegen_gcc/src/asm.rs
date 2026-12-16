@@ -607,12 +607,6 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
             self.llbb().add_eval(None, self.context.new_call(None, builtin_unreachable, &[]));
         }
 
-        if !options.contains(InlineAsmOptions::NORETURN)
-            && let Some(dest) = dest
-        {
-            self.switch_to_block(dest);
-        }
-
         // Write results to outputs.
         //
         // We need to do this because:
@@ -622,9 +616,23 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
         //
         // Instead, we generate a temporary output variable for each output operand, and then this loop,
         // generates `out_place = tmp_var;` assignments if out_place exists.
-        for op in &outputs {
-            if let Some(place) = op.out_place {
-                OperandValue::Immediate(op.tmp_var.to_rvalue()).store(self, place);
+        //
+        // An asm goto terminates the current block, so the outputs are written in every successor.
+        // With `noreturn`, `dest` is an unreachable block that only exists because GCC requires one.
+        let successors = match dest {
+            Some(dest) => {
+                let fallthrough =
+                    if options.contains(InlineAsmOptions::NORETURN) { None } else { Some(dest) };
+                fallthrough.into_iter().chain(labels.iter().copied()).collect()
+            }
+            None => vec![self.llbb()],
+        };
+        for block in successors {
+            self.switch_to_block(block);
+            for op in &outputs {
+                if let Some(place) = op.out_place {
+                    OperandValue::Immediate(op.tmp_var.to_rvalue()).store(self, place);
+                }
             }
         }
     }
