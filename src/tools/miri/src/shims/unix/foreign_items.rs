@@ -135,6 +135,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         // See `fn emulate_foreign_item_inner` in `shims/foreign_items.rs` for the general pattern.
         match link_name.as_str() {
+            "posix_spawnp" => {
+                ecx.check_target_os(
+                    &[Os::Linux, Os::MacOs, Os::Solaris, Os::Illumos, Os::FreeBsd, Os::NetBsd],
+                    link_name,
+                )?;
+                let [pid, path, file_actions, attrp, argv, envp] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::pid_t, *_, *libc::posix_spawn_file_actions_t, *libc::posix_spawnattr_t, *_, *_) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.posix_spawnp(pid, path, file_actions, attrp, argv, envp, dest)?;
+            }
             // Environment related shims
             "getenv" => {
                 let [name] = &ecx

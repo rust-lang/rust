@@ -1,0 +1,24 @@
+error: Undefined Behavior: memory access failed: attempting to access $SIZE bytes, but got ALLOC+$OFFSET which is at or beyond the end of the allocation of size $SIZE bytes
+  --> tests/fail-dep/libc/process/argv_non_null_term.rs:LL:CC
+   |
+LL | /         libc::posix_spawnp(
+LL | |
+LL | |             /* pid_t */ ptr::null_mut(),
+LL | |             /* path */ path.as_ptr(),
+...  |
+LL | |             /* envp */ ptr::null(),
+LL | |         );
+   | |_________^ Undefined Behavior occurred here
+   |
+   = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+   = help: see https://doc.rust-lang.org/nightly/reference/behavior-considered-undefined.html for further information
+help: ALLOC was allocated here:
+  --> tests/fail-dep/libc/process/argv_non_null_term.rs:LL:CC
+   |
+LL |     let argv = [a0.as_ptr() as *mut _, a1.as_ptr() as *mut _];
+   |         ^^^^
+
+note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+
+error: aborting due to 1 previous error
+
