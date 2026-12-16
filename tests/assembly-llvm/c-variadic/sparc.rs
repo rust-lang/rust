@@ -12,8 +12,7 @@
 //@ [SPARC_LLVM24] filecheck-flags: --check-prefix SPARC
 //@ [SPARC64] compile-flags: -Copt-level=3 --target sparc64-unknown-linux-gnu
 //@ [SPARC64] needs-llvm-components: sparc
-#![feature(no_core, lang_items, intrinsics, rustc_attrs, asm_experimental_arch)]
-#![cfg_attr(target_arch = "sparc", feature(c_variadic_experimental_arch))]
+#![feature(no_core, lang_items, intrinsics, rustc_attrs)]
 #![no_core]
 #![crate_type = "lib"]
 

@@ -1243,8 +1243,6 @@ fn next_va_arg_place_value<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
             ForceRightAdjust::Yes,
         ),
         Arch::Sparc => {
-            std::assert_matches!(stability, CVariadicStatus::Unstable { .. });
-
             // f128 is passed indirectly.
             let pass_mode = match layout.layout.backend_repr() {
                 BackendRepr::Scalar(scalar) => match scalar.primitive() {
