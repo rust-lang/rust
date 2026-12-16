@@ -2544,10 +2544,31 @@ rustc_queries! {
     /// session can update it incrementally. See `rustc_middle::mono::MonoGraph`.
     query mono_item_graph(_: ()) -> &'tcx rustc_middle::mono::MonoGraph<'tcx> {
         arena_cache
-        eval_always
         no_hash
         cache_on_disk
         desc { "collecting the mono item graph" }
+    }
+
+    /// Experimental (`-Zincremental-mono-items`): how many codegen units there can be. The option
+    /// is not tracked, so incremental partitioning must not read it from the session.
+    query max_codegen_units(_: ()) -> usize {
+        eval_always
+        desc { "getting the maximum number of codegen units" }
+    }
+
+    /// Experimental (`-Zincremental-mono-items`): replaces `collect_and_partition_mono_items`. It
+    /// is not `eval_always`, so nothing runs if no mono item changed.
+    ///
+    /// Use [`TyCtxt::mono_item_partitions`], which picks the right one.
+    query mono_item_partitions_incr(_: ()) -> MonoItemPartitions<'tcx> {
+        desc { "partitioning the mono item graph" }
+    }
+
+    /// Experimental (`-Zincremental-mono-items`): the names and size estimates of the codegen
+    /// units, which is all that codegen needs if every unit is reused.
+    query codegen_unit_list(_: ()) -> &'tcx [(Symbol, usize)] {
+        desc { "listing the codegen units" }
+        cache_on_disk
     }
 
     query is_codegened_item(def_id: DefId) -> bool {

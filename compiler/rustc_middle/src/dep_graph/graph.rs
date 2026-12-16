@@ -2015,7 +2015,17 @@ impl DepGraph {
             // A node reached only through suspect nodes stays suspect and is decided on demand.
             let has_red_dep =
                 prev.edge_targets_from(di).any(|t| matches!(data.colors.get(t), DepNodeColor::Red));
+            // The backend asks for these after analysis succeeded and everything else is decided.
+            let late = matches!(
+                node.kind,
+                DepKind::mono_item_graph
+                    | DepKind::mono_item_partitions_incr
+                    | DepKind::codegen_unit_list
+                    | DepKind::codegen_unit
+                    | DepKind::exported_generic_symbols
+            );
             let forceable = has_red_dep
+                && !late
                 && !pending[d]
                 && !vtable.is_eval_always
                 && vtable.force_from_dep_node_fn.is_some()
