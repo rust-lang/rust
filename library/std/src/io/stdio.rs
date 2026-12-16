@@ -752,6 +752,7 @@ fn parse_from_buffer<R: BufRead + ?Sized, T: FromStr>(
 /// # Ok(())
 /// # }
 /// ```
+#[doc(alias = "input")]
 #[unstable(feature = "parse_line", issue = "167647")]
 pub fn parse_line<T: FromStr>() -> Result<T, ParseLineError<T::Err>> {
     io::stdout().flush().map_err(ParseLineError::Io)?;
