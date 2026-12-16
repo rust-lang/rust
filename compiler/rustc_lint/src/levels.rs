@@ -8,7 +8,7 @@ use rustc_attr_ir::{Attribute, DocAttribute, find_attr};
 use rustc_attr_parsing::{
     AttributeParser, NoEmitBug, RenamedLintSuggestion, ShouldEmit, UnknownLintSuggestion,
 };
-use rustc_data_structures::fx::{FxHashSet, FxIndexMap};
+use rustc_data_structures::fx::{FxHashSet, FxIndexMap, FxIndexSet};
 use rustc_data_structures::unord::UnordSet;
 use rustc_errors::{Diag, DiagCtxtHandle, Diagnostic, MultiSpan, msg};
 use rustc_feature::{Features, GateIssue};
@@ -32,7 +32,7 @@ use rustc_middle::lint::{
 use rustc_middle::query::Providers;
 use rustc_middle::ty::{RegisteredTools, TyCtxt};
 use rustc_session::{DynLintStore, Session};
-use rustc_span::def_id::CRATE_MOD_ID;
+use rustc_span::def_id::{CRATE_MOD_ID, LocalModId};
 use rustc_span::{AttrId, DUMMY_SP, Span, Symbol, sym};
 use tracing::{debug, instrument};
 
@@ -141,20 +141,38 @@ fn skippable_lints(tcx: TyCtxt<'_>, (): ()) -> UnordSet<LintId> {
         .map(|lint| LintId::of(*lint))
         .collect();
 
-    for owner in tcx.hir_crate_items(()).owners() {
-        let map = tcx.shallow_lint_levels_on(owner);
+    // All lints that appear with a non-allow level must be run.
+    let enabled = tcx.lints_enabled_on_items(());
+    if !enabled.is_empty() {
+        #[allow(rustc::potential_query_instability)]
+        skippable.retain(|lint| !enabled.contains(&Symbol::intern(&lint.lint.name_lower())));
+    }
 
-        // All lints that appear with a non-allow level must be run.
-        for (_, specs) in map.specs.iter() {
+    skippable.into()
+}
+
+fn lints_enabled_in_module(tcx: TyCtxt<'_>, module: LocalModId) -> &[Symbol] {
+    let mut enabled: FxIndexSet<LintId> = Default::default();
+    let root = (module == CRATE_MOD_ID).then_some(hir::CRATE_OWNER_ID);
+    for owner in root.into_iter().chain(tcx.hir_module_items(module).owners()) {
+        for (_, specs) in tcx.shallow_lint_levels_on(owner).specs.iter() {
             for (lint, level_spec) in specs.iter() {
                 if !level_spec.is_allow() {
-                    skippable.remove(lint);
+                    enabled.insert(*lint);
                 }
             }
         }
     }
+    let mut names: Vec<String> = enabled.iter().map(|lint| lint.lint.name_lower()).collect();
+    names.sort_unstable();
+    tcx.arena.alloc_from_iter(names.iter().map(|name| Symbol::intern(name)))
+}
 
-    skippable.into()
+fn lints_enabled_on_items(tcx: TyCtxt<'_>, (): ()) -> &[Symbol] {
+    let mut names: FxIndexSet<Symbol> = Default::default();
+    tcx.hir_for_each_module(|module| names.extend(tcx.lints_enabled_in_module(module)));
+    names.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
+    tcx.arena.alloc_from_iter(names)
 }
 
 #[instrument(level = "trace", skip(tcx), ret)]
@@ -868,5 +886,11 @@ where
 }
 
 pub(crate) fn provide(providers: &mut Providers) {
-    *providers = Providers { shallow_lint_levels_on, skippable_lints, ..*providers };
+    *providers = Providers {
+        shallow_lint_levels_on,
+        lints_enabled_in_module,
+        lints_enabled_on_items,
+        skippable_lints,
+        ..*providers
+    };
 }

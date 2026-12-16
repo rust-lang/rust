@@ -935,11 +935,16 @@ impl_decodable_via_ref_decodable_for_foreign_types! {
         rustc_middle::middle::exported_symbols::ExportedSymbol<'tcx>,
         rustc_middle::middle::exported_symbols::SymbolExportInfo,
     )],
+    &'tcx [(rustc_middle::middle::item_refs::InterfacePart, LocalDefId)],
     &'tcx [(ty::Clause<'tcx>, Span)],
     &'tcx [DefId],
     &'tcx [Spanned<MonoItem<'tcx>>],
+    &'tcx [Symbol],
+    &'tcx [rustc_middle::middle::item_refs::DeadCodeRef],
+    &'tcx [rustc_middle::middle::item_refs::ReachableRef],
     &'tcx [ty::Variance],
     &'tcx rustc_ast::tokenstream::TokenStream,
+    &'tcx rustc_middle::middle::privacy::EffectiveVisibilities,
     // tidy-alphabetical-end
 }
 

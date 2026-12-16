@@ -10,7 +10,7 @@ use std::sync::atomic::Ordering;
 use hir::def_id::LocalDefIdSet;
 use rustc_abi::FieldIdx;
 use rustc_attr_ir::find_attr;
-use rustc_data_structures::fx::{FxHashMap, FxHashSet};
+use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexSet};
 use rustc_errors::{ErrorGuaranteed, MultiSpan};
 use rustc_hir::def::{CtorOf, DefKind, Res};
 use rustc_hir::def_id::{DefId, DefIdSet, LocalDefId, LocalDefIdMap, LocalModId};
@@ -21,10 +21,11 @@ use rustc_lint_defs::builtin::{DEAD_CODE, DEAD_CODE_PUB_IN_BINARY};
 use rustc_lint_defs::{self as lint, Lint, StableLintExpectationId};
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::middle::dead_code::{DeadCodeLivenessSnapshot, DeadCodeLivenessSummary};
+use rustc_middle::middle::item_refs::DeadCodeRef;
 use rustc_middle::middle::privacy::Level;
 use rustc_middle::query::Providers;
 use rustc_middle::ty::{self, AssocTag, TyCtxt};
-use rustc_span::{ExpnKind, MacroKind, Span, Symbol, bug, kw, span_bug};
+use rustc_span::{ExpnKind, MacroKind, Symbol, bug, kw, span_bug};
 use rustc_structures::CrateType;
 
 use crate::diagnostics::{
@@ -124,7 +125,6 @@ enum ImplItemCheckResult {
 struct LiveSymbols {
     live: LocalDefIdSet,
     sites_by_defid: LocalDefIdMap<FxHashSet<LocalDefId>>,
-    sites: LocalDefIdMap<Span>,
 }
 
 impl LiveSymbols {
@@ -144,10 +144,6 @@ impl LiveSymbols {
         }
     }
 
-    fn add_trivial_usage_site(&mut self, id: LocalDefId, attr_span: Span) {
-        self.sites.insert(id, attr_span);
-    }
-
     fn make_snapshot(self, tcx: TyCtxt<'_>) -> DeadCodeLivenessSnapshot {
         let sites_by_defid = self
             .sites_by_defid
@@ -159,7 +155,7 @@ impl LiveSymbols {
                 (*def_id, site_ids)
             })
             .collect();
-        DeadCodeLivenessSnapshot { live: self.live, sites_by_defid, sites: self.sites }
+        DeadCodeLivenessSnapshot { live: self.live, sites_by_defid }
     }
 }
 
@@ -177,9 +173,76 @@ struct MarkSymbolVisitor<'tcx> {
     ignore_variant_stack: Vec<DefId>,
     propagated_comes_from_allow_expect: ComesFromAllowExpect,
     unsolved_items: Vec<LocalDefId>,
+    /// For `dead_code_refs`: only record what is done.
+    recorded: Option<FxIndexSet<DeadCodeRef>>,
+    /// For verification: do not use `dead_code_refs`.
+    classic: bool,
 }
 
 impl<'tcx> MarkSymbolVisitor<'tcx> {
+    fn new(
+        tcx: TyCtxt<'tcx>,
+        worklist: Vec<WorkItem>,
+        unsolved_items: Vec<LocalDefId>,
+        scanned: IndexVec<LocalDefId, Option<ComesFromAllowExpect>>,
+    ) -> Self {
+        MarkSymbolVisitor {
+            worklist,
+            tcx,
+            maybe_typeck_results: None,
+            scanned,
+            scanned_by_trivial_site: FxHashMap::default(),
+            live_symbols: Default::default(),
+            repr_unconditionally_treats_fields_as_live: false,
+            repr_has_repr_simd_or_scalable: false,
+            trivial_usage_sites: vec![],
+            in_pat: false,
+            ignore_variant_stack: vec![],
+            propagated_comes_from_allow_expect: ComesFromAllowExpect::No,
+            unsolved_items,
+            recorded: None,
+            classic: false,
+        }
+    }
+
+    /// Does what `visit_node` does.
+    fn replay_node(&mut self, id: LocalDefId) -> ControlFlow<ErrorGuaranteed> {
+        // These have no HIR that `visit_node` would look at.
+        if matches!(
+            self.tcx.def_kind(id),
+            DefKind::Field
+                | DefKind::Variant
+                | DefKind::Ctor(..)
+                | DefKind::Closure
+                | DefKind::SyntheticCoroutineBody
+                | DefKind::AnonConst
+                | DefKind::TyParam
+                | DefKind::ConstParam
+                | DefKind::LifetimeParam
+        ) {
+            return ControlFlow::Continue(());
+        }
+        let depth = self.trivial_usage_sites.len();
+        for &r in self.tcx.dead_code_refs(id) {
+            match r {
+                DeadCodeRef::TrivialFieldReads => {
+                    self.trivial_usage_sites.push(id);
+                }
+                DeadCodeRef::Visit(def_id) => self.check_def_id(def_id.to_def_id()),
+                DeadCodeRef::Use(def_id) => self.insert_def_id(def_id.to_def_id()),
+                DeadCodeRef::MarkLive(def_id) => self.mark_live_symbol(def_id),
+                DeadCodeRef::Error => {
+                    let span = self.tcx.def_span(id);
+                    return ControlFlow::Break(
+                        self.tcx.dcx().span_delayed_bug(span, "item has type errors"),
+                    );
+                }
+            }
+        }
+        self.trivial_usage_sites.truncate(depth);
+        ControlFlow::Continue(())
+    }
+
     /// Gets the type-checking results for the current body.
     /// As this will ICE if called outside bodies, only call when working with
     /// `Expr` or `Pat` nodes (they are guaranteed to be found only in bodies).
@@ -205,6 +268,10 @@ impl<'tcx> MarkSymbolVisitor<'tcx> {
 
     fn check_def_id(&mut self, def_id: DefId) {
         if let Some(def_id) = def_id.as_local() {
+            if let Some(recorded) = &mut self.recorded {
+                recorded.insert(DeadCodeRef::Visit(def_id));
+                return;
+            }
             let own_comes_from_allow_expect = self.own_comes_from_allow_expect(def_id);
 
             if should_explore(self.tcx, def_id) {
@@ -225,6 +292,10 @@ impl<'tcx> MarkSymbolVisitor<'tcx> {
     fn insert_def_id(&mut self, def_id: DefId) {
         if let Some(def_id) = def_id.as_local() {
             debug_assert!(!should_explore(self.tcx, def_id));
+            if let Some(recorded) = &mut self.recorded {
+                recorded.insert(DeadCodeRef::Use(def_id));
+                return;
+            }
 
             if self.own_comes_from_allow_expect(def_id) == ComesFromAllowExpect::No {
                 self.mark_live_symbol(def_id);
@@ -500,7 +571,11 @@ impl<'tcx> MarkSymbolVisitor<'tcx> {
                 continue;
             }
 
-            self.visit_node(id)?;
+            if self.tcx.item_checks_enabled() && !self.classic {
+                self.replay_node(id)?;
+            } else {
+                self.visit_node(id)?;
+            }
         }
 
         ControlFlow::Continue(())
@@ -537,7 +612,7 @@ impl<'tcx> MarkSymbolVisitor<'tcx> {
         false
     }
 
-    fn get_trivial_field_reads_attr(&mut self, id: LocalDefId, node: &Node<'_>) -> Option<Span> {
+    fn has_trivial_field_reads_attr(&self, id: LocalDefId, node: &Node<'_>) -> bool {
         // This needs to be kept compatible with the allowed
         // attribute positions in `RustcTrivialFieldReadsParser`
         if !matches!(
@@ -545,9 +620,9 @@ impl<'tcx> MarkSymbolVisitor<'tcx> {
             Node::Item(hir::Item { kind: rustc_hir::ItemKind::Fn { .. }, .. })
                 | Node::ImplItem(hir::ImplItem { kind: rustc_hir::ImplItemKind::Fn { .. }, .. })
         ) {
-            return None;
+            return false;
         }
-        find_attr!(self.tcx, id, RustcTrivialFieldReads(span) => *span)
+        find_attr!(self.tcx, id, RustcTrivialFieldReads(..))
     }
 
     fn visit_node(&mut self, id: LocalDefId) -> <MarkSymbolVisitor<'tcx> as Visitor<'tcx>>::Result {
@@ -555,9 +630,10 @@ impl<'tcx> MarkSymbolVisitor<'tcx> {
         let unconditionally_treated_fields_as_live =
             self.repr_unconditionally_treats_fields_as_live;
         let had_repr_simd_or_scalable = self.repr_has_repr_simd_or_scalable;
-        let has_trivial_attr = if let Some(attr_span) = self.get_trivial_field_reads_attr(id, &node)
-        {
-            self.live_symbols.add_trivial_usage_site(id, attr_span);
+        let has_trivial_attr = if self.has_trivial_field_reads_attr(id, &node) {
+            if let Some(recorded) = &mut self.recorded {
+                recorded.insert(DeadCodeRef::TrivialFieldReads);
+            }
             self.trivial_usage_sites.push(id);
             true
         } else {
@@ -780,6 +856,10 @@ impl<'tcx> MarkSymbolVisitor<'tcx> {
     }
 
     fn mark_live_symbol(&mut self, def_id: LocalDefId) {
+        if let Some(recorded) = &mut self.recorded {
+            recorded.insert(DeadCodeRef::MarkLive(def_id));
+            return;
+        }
         self.live_symbols.insert(def_id, self.trivial_usage_sites.last().copied());
     }
 }
@@ -986,6 +1066,20 @@ fn has_allow_dead_code_or_lang_attr(
     tcx: TyCtxt<'_>,
     def_id: LocalDefId,
 ) -> Option<ComesFromAllowExpect> {
+    let allowed = if tcx.item_checks_enabled() {
+        tcx.dead_code_exemption(def_id)
+    } else {
+        dead_code_exemption(tcx, def_id)
+    };
+    allowed.map(
+        |allowed| {
+            if allowed { ComesFromAllowExpect::Yes } else { ComesFromAllowExpect::No }
+        },
+    )
+}
+
+/// `Some(true)` if it is allowed or expected, `Some(false)` if it has to be treated as live.
+fn dead_code_exemption(tcx: TyCtxt<'_>, def_id: LocalDefId) -> Option<bool> {
     fn has_allow_expect_dead_code(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
         let hir_id = tcx.local_def_id_to_hir_id(def_id);
         let lint_level = tcx.lint_level_spec_at_node(DEAD_CODE, hir_id).level();
@@ -1005,11 +1099,11 @@ fn has_allow_dead_code_or_lang_attr(
     }
 
     if has_allow_expect_dead_code(tcx, def_id) {
-        Some(ComesFromAllowExpect::Yes)
+        Some(true)
     } else if has_used_like_attr(tcx, def_id)
         || find_attr!(tcx, def_id, Lang(..) | RustcCanonicalSymbol)
     {
-        Some(ComesFromAllowExpect::No)
+        Some(false)
     } else {
         None
     }
@@ -1057,9 +1151,11 @@ fn maybe_record_as_seed<'tcx>(
                 propagated_trivial_usage_site: None,
             });
         }
-        DefKind::AssocFn | DefKind::AssocConst | DefKind::AssocTy
-            if let hir::Node::ImplItem(impl_item) = tcx.hir_node_by_def_id(owner_id.def_id)
-                && impl_item.is_anon_const() =>
+        // Only looks at the HIR of constants, to not depend on function bodies.
+        DefKind::AssocConst
+            if tcx.item_name(owner_id.def_id) == kw::Underscore
+                && tcx.def_kind(tcx.local_parent(owner_id.def_id))
+                    == (DefKind::Impl { of_trait: false }) =>
         {
             // As with free constants named `_`, associated constants named `_` are always live.
             push_into_worklist(WorkItem {
@@ -1174,24 +1270,34 @@ fn live_symbols_and_trivial_usage_sites(
     tcx: TyCtxt<'_>,
     (): (),
 ) -> Result<DeadCodeLivenessSummary, ErrorGuaranteed> {
+    let summary = find_live_symbols(tcx, false)?;
+    if tcx.verify_item_checks() {
+        let expected = find_live_symbols(tcx, true)?;
+        assert!(summary == expected, "per-item dead code analysis differs");
+    }
+    Ok(summary)
+}
+
+fn dead_code_refs(tcx: TyCtxt<'_>, def_id: LocalDefId) -> &[DeadCodeRef] {
+    let mut visitor = MarkSymbolVisitor::new(tcx, Vec::new(), Vec::new(), IndexVec::new());
+    visitor.recorded = Some(Default::default());
+    let result = visitor.visit_node(def_id);
+    let mut refs = visitor.recorded.unwrap();
+    if result.is_break() {
+        refs.insert(DeadCodeRef::Error);
+    }
+    tcx.arena.alloc_from_iter(refs)
+}
+
+fn find_live_symbols(
+    tcx: TyCtxt<'_>,
+    classic: bool,
+) -> Result<DeadCodeLivenessSummary, ErrorGuaranteed> {
     let SeedWorklists { worklist, deferred_seeds, unsolved_items } = create_and_seed_worklist(tcx);
     // Pre-allocate one entry for each `LocalDefId`.
     let scanned = IndexVec::from_elem_n(None, tcx.definitions().num_definitions());
-    let mut symbol_visitor = MarkSymbolVisitor {
-        worklist,
-        tcx,
-        maybe_typeck_results: None,
-        scanned,
-        scanned_by_trivial_site: FxHashMap::default(),
-        live_symbols: Default::default(),
-        repr_unconditionally_treats_fields_as_live: false,
-        repr_has_repr_simd_or_scalable: false,
-        trivial_usage_sites: vec![],
-        in_pat: false,
-        ignore_variant_stack: vec![],
-        propagated_comes_from_allow_expect: ComesFromAllowExpect::No,
-        unsolved_items,
-    };
+    let mut symbol_visitor = MarkSymbolVisitor::new(tcx, worklist, unsolved_items, scanned);
+    symbol_visitor.classic = classic;
     symbol_visitor.mark_live_symbols_and_trivial_usage_sites(true)?;
     let pre_deferred_seeding = symbol_visitor.live_symbols.clone().make_snapshot(tcx);
 
@@ -1480,7 +1586,9 @@ impl<'tcx> DeadVisitor<'tcx> {
             .into_iter()
             .map(|(usage_site_id, def_ids)| {
                 let usage_site_hir_id = self.tcx.local_def_id_to_hir_id(usage_site_id);
-                let attr_span = self.live_symbols.trivial_usage_site_span_by_id(usage_site_id);
+                let attr_span =
+                    find_attr!(self.tcx, usage_site_id, RustcTrivialFieldReads(span) => *span)
+                        .unwrap();
                 let names: Vec<_> =
                     def_ids.iter().map(|def_id| self.tcx.item_name(*def_id)).collect();
                 let multiple = names.len() > 1;
@@ -1710,6 +1818,11 @@ fn lint_dead_codes<'tcx>(
 }
 
 pub(crate) fn provide(providers: &mut Providers) {
-    *providers =
-        Providers { live_symbols_and_trivial_usage_sites, check_mod_deathness, ..*providers };
+    *providers = Providers {
+        live_symbols_and_trivial_usage_sites,
+        dead_code_refs,
+        dead_code_exemption,
+        check_mod_deathness,
+        ..*providers
+    };
 }

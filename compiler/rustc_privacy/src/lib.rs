@@ -28,6 +28,7 @@ use rustc_hir::{self as hir, AmbigArg, ForeignItemId, ItemId, OwnerId, PatKind};
 use rustc_lint_defs::builtin::{
     EXPORTED_PRIVATE_DEPENDENCIES, PRIVATE_BOUNDS, PRIVATE_INTERFACES, UNNAMEABLE_TYPES,
 };
+use rustc_middle::middle::item_refs::InterfacePart;
 use rustc_middle::middle::privacy::{EffectiveVisibilities, EffectiveVisibility, Level};
 use rustc_middle::query::Providers;
 use rustc_middle::ty::print::PrintTraitRefExt as _;
@@ -488,6 +489,8 @@ struct EmbargoVisitor<'tcx> {
     queue: IndexSet<LocalDefId>,
     /// Correspondence between def and impls containing this def.
     def_ids_to_impls: DefIdsToImpls,
+    /// For verification: do not use `interface_refs`.
+    classic: bool,
 }
 
 struct ReachEverythingInTheInterfaceVisitor<'a, 'tcx> {
@@ -565,9 +568,11 @@ impl<'tcx> EmbargoVisitor<'tcx> {
     fn check_assoc_item(&mut self, item: &ty::AssocItem, item_ev: EffectiveVisibility) {
         let def_id = item.def_id.expect_local();
         let tcx = self.tcx;
+        let classic = self.classic;
         let mut reach = self.reach(def_id, item_ev);
         reach.generics().clauses();
-        if assoc_has_type_of(tcx, item) {
+        // `interface_refs` checks this.
+        if tcx.item_checks_enabled() && !classic || assoc_has_type_of(tcx, item) {
             reach.ty();
         }
         if item.is_type() && item.container == AssocContainer::Trait {
@@ -731,40 +736,114 @@ impl<'tcx> EmbargoVisitor<'tcx> {
     }
 }
 
+/// Collects the local definitions that `ReachEverythingInTheInterfaceVisitor` visits.
+struct InterfaceRefs<'tcx> {
+    tcx: TyCtxt<'tcx>,
+    part: InterfacePart,
+    refs: IndexSet<(InterfacePart, LocalDefId)>,
+}
+
+impl<'tcx> DefIdVisitor<'tcx> for InterfaceRefs<'tcx> {
+    fn tcx(&self) -> TyCtxt<'tcx> {
+        self.tcx
+    }
+    fn visit_def_id(&mut self, def_id: DefId, _kind: &str, _descr: &dyn fmt::Display) {
+        if let Some(def_id) = def_id.as_local() {
+            self.refs.insert((self.part, def_id));
+        }
+    }
+}
+
+fn interface_refs(tcx: TyCtxt<'_>, def_id: LocalDefId) -> &[(InterfacePart, LocalDefId)] {
+    let mut v =
+        InterfaceRefs { tcx, part: InterfacePart::GenericsAndClauses, refs: Default::default() };
+    let def_kind = tcx.def_kind(def_id);
+    if def_kind != DefKind::Field {
+        visit_generics(&mut v, def_id);
+        v.visit_gen_clauses(tcx.explicit_clauses_of(def_id));
+    }
+    let has_type = match def_kind {
+        DefKind::Trait | DefKind::TraitAlias => false,
+        DefKind::AssocTy => assoc_has_type_of(tcx, &tcx.associated_item(def_id)),
+        _ => true,
+    };
+    if has_type {
+        v.part = InterfacePart::Type;
+        v.visit(tcx.type_of(def_id).instantiate_identity().skip_norm_wip());
+    }
+    if def_kind == DefKind::AssocTy && tcx.def_kind(tcx.local_parent(def_id)) == DefKind::Trait {
+        v.part = InterfacePart::Bounds;
+        v.visit_clauses(tcx.explicit_item_bounds(def_id).skip_binder());
+    }
+    if let DefKind::Impl { of_trait: true } = def_kind {
+        v.part = InterfacePart::TraitRef;
+        v.visit_trait(tcx.impl_trait_ref(def_id).instantiate_identity().skip_norm_wip());
+    }
+    tcx.arena.alloc_from_iter(v.refs)
+}
+
+fn visit_generics<'tcx>(v: &mut impl DefIdVisitor<'tcx, Result = ()>, def_id: LocalDefId) {
+    let tcx = v.tcx();
+    for param in &tcx.generics_of(def_id).own_params {
+        if let GenericParamDefKind::Const { .. } = param.kind {
+            v.visit(tcx.type_of(param.def_id).instantiate_identity().skip_norm_wip());
+        }
+        if let Some(default) = param.default_value(tcx) {
+            v.visit(default.instantiate_identity().skip_norm_wip());
+        }
+    }
+}
+
 impl ReachEverythingInTheInterfaceVisitor<'_, '_> {
+    /// Visits a part with `interface_refs`, which does not depend on spans. False if it is off.
+    fn part(&mut self, part: InterfacePart) -> bool {
+        let tcx = self.ev.tcx;
+        let enabled = tcx.item_checks_enabled() && !self.ev.classic;
+        if enabled {
+            for &(p, def_id) in tcx.interface_refs(self.item_def_id) {
+                if p == part {
+                    self.visit_def_id(def_id.to_def_id(), "", &"");
+                }
+            }
+        }
+        enabled
+    }
+
     fn generics(&mut self) -> &mut Self {
-        for param in &self.ev.tcx.generics_of(self.item_def_id).own_params {
-            if let GenericParamDefKind::Const { .. } = param.kind {
-                self.visit(
-                    self.ev.tcx.type_of(param.def_id).instantiate_identity().skip_norm_wip(),
-                );
-            }
-            if let Some(default) = param.default_value(self.ev.tcx) {
-                self.visit(default.instantiate_identity().skip_norm_wip());
-            }
+        // This includes the clauses, which are always visited as well.
+        if !self.part(InterfacePart::GenericsAndClauses) {
+            visit_generics(self, self.item_def_id);
         }
         self
     }
 
     fn clauses(&mut self) -> &mut Self {
-        self.visit_gen_clauses(self.ev.tcx.explicit_clauses_of(self.item_def_id));
+        if !self.ev.tcx.item_checks_enabled() || self.ev.classic {
+            self.visit_gen_clauses(self.ev.tcx.explicit_clauses_of(self.item_def_id));
+        }
         self
     }
 
     fn bounds(&mut self) -> &mut Self {
-        self.visit_clauses(self.ev.tcx.explicit_item_bounds(self.item_def_id).skip_binder());
+        if !self.part(InterfacePart::Bounds) {
+            self.visit_clauses(self.ev.tcx.explicit_item_bounds(self.item_def_id).skip_binder());
+        }
         self
     }
 
     fn ty(&mut self) -> &mut Self {
-        self.visit(self.ev.tcx.type_of(self.item_def_id).instantiate_identity().skip_norm_wip());
+        if !self.part(InterfacePart::Type) {
+            let ty = self.ev.tcx.type_of(self.item_def_id);
+            self.visit(ty.instantiate_identity().skip_norm_wip());
+        }
         self
     }
 
     fn trait_ref(&mut self) -> &mut Self {
-        self.visit_trait(
-            self.ev.tcx.impl_trait_ref(self.item_def_id).instantiate_identity().skip_norm_wip(),
-        );
+        if !self.part(InterfacePart::TraitRef) {
+            let trait_ref = self.ev.tcx.impl_trait_ref(self.item_def_id);
+            self.visit_trait(trait_ref.instantiate_identity().skip_norm_wip());
+        }
         self
     }
 
@@ -1736,6 +1815,7 @@ impl<'tcx> PrivateItemsInPublicInterfacesChecker<'_, 'tcx> {
 pub fn provide(providers: &mut Providers) {
     *providers = Providers {
         effective_visibilities,
+        interface_refs,
         check_private_in_public,
         check_mod_privacy,
         ..*providers
@@ -1779,15 +1859,25 @@ fn check_mod_privacy(tcx: TyCtxt<'_>, mod_id: LocalModId) {
 }
 
 fn effective_visibilities(tcx: TyCtxt<'_>, (): ()) -> &EffectiveVisibilities {
+    let result = find_effective_visibilities(tcx, false);
+    if tcx.verify_item_checks() {
+        let expected = find_effective_visibilities(tcx, true);
+        assert!(*result == *expected, "per-item effective visibilities differ");
+    }
+    result
+}
+
+fn find_effective_visibilities(tcx: TyCtxt<'_>, classic: bool) -> &EffectiveVisibilities {
     let def_ids_to_impls = DefIdsToImplsCollector::collect(tcx);
 
     // Build up a set of all exported items in the AST. This is a set of all
     // items which are reachable from external crates based on visibility.
     let mut visitor = EmbargoVisitor {
         tcx,
-        effective_visibilities: tcx.resolutions(()).effective_visibilities.clone(),
+        effective_visibilities: tcx.resolver_effective_visibilities(()).clone(),
         queue: Default::default(),
         def_ids_to_impls,
+        classic,
     };
 
     visitor.effective_visibilities.check_invariants(tcx);
@@ -1801,8 +1891,8 @@ fn effective_visibilities(tcx: TyCtxt<'_>, (): ()) -> &EffectiveVisibilities {
         // so this pass doesn't need to be a part of the fixed point iteration below.
         let krate = tcx.hir_crate_items(());
         for id in krate.opaques() {
-            let opaque = tcx.hir_node_by_def_id(id).expect_opaque_ty();
-            let should_visit = match opaque.origin {
+            // Reading the HIR here would add a dependency on the function body.
+            let should_visit = match tcx.opaque_ty_origin(id) {
                 hir::OpaqueTyOrigin::FnReturn {
                     parent,
                     in_trait_or_impl: Some(hir::RpitContext::Trait),
@@ -1810,10 +1900,7 @@ fn effective_visibilities(tcx: TyCtxt<'_>, (): ()) -> &EffectiveVisibilities {
                 | hir::OpaqueTyOrigin::AsyncFn {
                     parent,
                     in_trait_or_impl: Some(hir::RpitContext::Trait),
-                } => match tcx.hir_node_by_def_id(parent).expect_trait_item().expect_fn().1 {
-                    hir::TraitFn::Required(_) => false,
-                    hir::TraitFn::Provided(..) => true,
-                },
+                } => tcx.defaultness(parent).has_value(),
 
                 // Always visit RPITs in functions that have definitions,
                 // and all TAITs.
@@ -1832,7 +1919,7 @@ fn effective_visibilities(tcx: TyCtxt<'_>, (): ()) -> &EffectiveVisibilities {
                 // in the reachability pass (`middle/reachable.rs`). Types are marked as link-time
                 // reachable if they are returned via `impl Trait`, even from private functions.
                 let pub_ev = EffectiveVisibility::from_vis(ty::Visibility::Public);
-                visitor.reach_through_impl_trait(opaque.def_id, pub_ev).generics().clauses().ty();
+                visitor.reach_through_impl_trait(id, pub_ev).generics().clauses().ty();
             }
         }
 
@@ -1841,7 +1928,7 @@ fn effective_visibilities(tcx: TyCtxt<'_>, (): ()) -> &EffectiveVisibilities {
 
     // FIXME: remove this once proper support for defs reachability from macros is implemented.
     // See `ResolverGlobalCtxt::macro_reachable_adts` comment.
-    for (&adt_def_id, macro_mods) in &tcx.resolutions(()).macro_reachable_adts {
+    for (&adt_def_id, macro_mods) in tcx.macro_reachable_adts(()) {
         let struct_def = tcx.adt_def(adt_def_id);
         let Some(struct_ev) = visitor.effective_visibilities.effective_vis(adt_def_id).copied()
         else {
@@ -1871,10 +1958,14 @@ fn effective_visibilities(tcx: TyCtxt<'_>, (): ()) -> &EffectiveVisibilities {
     }
     visitor.effective_visibilities.check_invariants(tcx);
 
-    let check_visitor =
-        TestReachabilityVisitor { tcx, effective_visibilities: &visitor.effective_visibilities };
-    for id in crate_items.owners() {
-        check_visitor.check_def_id(id);
+    if tcx.features().rustc_attrs() {
+        let check_visitor = TestReachabilityVisitor {
+            tcx,
+            effective_visibilities: &visitor.effective_visibilities,
+        };
+        for id in crate_items.owners() {
+            check_visitor.check_def_id(id);
+        }
     }
 
     tcx.arena.alloc(visitor.effective_visibilities)

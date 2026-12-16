@@ -7,13 +7,14 @@ use std::any::Any;
 
 use rustc_data_structures::sync::par_join;
 use rustc_hir::def_id::{LocalDefId, LocalModId};
+use rustc_hir::intravisit::Visitor as _;
 use rustc_hir::{self as hir, AmbigArg, HirId, intravisit as hir_visit};
 use rustc_lint_defs::LintPass;
 use rustc_middle::hir::nested_filter;
 use rustc_middle::ty::{self, TyCtxt};
 use rustc_session::Session;
-use rustc_span::Span;
 use rustc_span::def_id::CRATE_MOD_ID;
+use rustc_span::{Span, bug};
 use tracing::debug;
 
 use crate::passes::LateLintPassObject;
@@ -42,6 +43,18 @@ struct LateContextAndPass<'tcx, T: LateLintPass<'tcx>> {
     /// Inlined from the session variables to avoid the indirection and cache pressure in the
     /// lint visitor.
     actually_rustdoc: bool,
+
+    /// Which nested items are left to the `lint_item` query.
+    split: Split,
+}
+
+#[derive(Copy, Clone, PartialEq)]
+enum Split {
+    No,
+    /// All of them, for `lint_mod`.
+    All,
+    /// The associated items of this impl or trait.
+    AssocItemsOf(LocalDefId),
 }
 
 impl<'tcx, T: LateLintPass<'tcx>> LateContextAndPass<'tcx, T> {
@@ -76,6 +89,14 @@ impl<'tcx, T: LateLintPass<'tcx>> LateContextAndPass<'tcx, T> {
         self.context.param_env = old_param_env;
     }
 
+    fn lint_assoc_item_separately(&self, id: LocalDefId) -> bool {
+        let separate = self.split == Split::AssocItemsOf(self.context.tcx.local_parent(id));
+        if separate {
+            self.context.tcx.ensure_ok().lint_item(id);
+        }
+        separate
+    }
+
     fn process_mod(&mut self, module: &'tcx hir::Mod<'tcx>, id: LocalModId) {
         lint_callback!(self, check_mod, module, id);
         hir_visit::walk_mod(self, module);
@@ -90,6 +111,26 @@ impl<'tcx, T: LateLintPass<'tcx>> hir_visit::Visitor<'tcx> for LateContextAndPas
     /// deep-walking.
     fn maybe_tcx(&mut self) -> Self::MaybeTyCtxt {
         self.context.tcx
+    }
+
+    fn visit_nested_item(&mut self, id: hir::ItemId) {
+        if self.split == Split::All {
+            self.context.tcx.ensure_ok().lint_item(id.owner_id.def_id);
+        } else {
+            self.visit_item(self.context.tcx.hir_item(id));
+        }
+    }
+
+    fn visit_nested_trait_item(&mut self, id: hir::TraitItemId) {
+        if !self.lint_assoc_item_separately(id.owner_id.def_id) {
+            self.visit_trait_item(self.context.tcx.hir_trait_item(id));
+        }
+    }
+
+    fn visit_nested_impl_item(&mut self, id: hir::ImplItemId) {
+        if !self.lint_assoc_item_separately(id.owner_id.def_id) {
+            self.visit_impl_item(self.context.tcx.hir_impl_item(id));
+        }
     }
 
     fn visit_nested_body(&mut self, body_id: hir::BodyId) {
@@ -367,27 +408,82 @@ pub fn late_lint_mod<'tcx, T: LateLintPass<'tcx> + 'tcx>(
     };
 
     let skippable_lints = tcx.skippable_lints(());
+    let store = unerased_lint_store(tcx.sess);
+    let required =
+        |pass: &LateLintPassObject<'tcx>| is_lint_pass_required(skippable_lints, &pass.get_lints());
 
     // Note: `passes` is often empty. In that case, it's faster to run
     // `builtin_lints` directly rather than bundling it up into the
     // `RuntimeCombinedLateLintPass`.
-    let mut passes: Vec<_> = unerased_lint_store(tcx.sess)
-        .late_lint_mod_passes
-        .iter()
-        .map(|mk_pass| mk_pass(tcx))
-        .filter(|pass| is_lint_pass_required(skippable_lints, &pass.get_lints()))
-        .collect();
+    let mut passes: Vec<_> =
+        store.late_lint_mod_passes.iter().map(|mk_pass| mk_pass(tcx)).filter(required).collect();
+    // The builtin lints and the passes registered for items keep no state between items, so
+    // they can run on each item separately. This is not known for the others.
+    let split = if passes.is_empty() && tcx.item_checks_enabled() { Split::All } else { Split::No };
+    passes.extend(store.late_lint_item_passes.iter().map(|mk_pass| mk_pass(tcx)).filter(required));
     let builtin_lints_must_run = is_lint_pass_required(skippable_lints, &builtin_lints.get_lints());
     if passes.is_empty() {
         if builtin_lints_must_run {
-            late_lint_mod_inner(tcx, mod_id, context, builtin_lints);
+            late_lint_mod_inner(tcx, mod_id, context, builtin_lints, split);
         }
     } else {
         if builtin_lints_must_run {
             passes.push(Box::new(builtin_lints) as Box<dyn LateLintPass<'tcx>>);
         }
         let pass = RuntimeCombinedLateLintPass { passes };
-        late_lint_mod_inner(tcx, mod_id, context, pass);
+        late_lint_mod_inner(tcx, mod_id, context, pass, split);
+    }
+}
+
+/// Lints a single item for `late_lint_mod`.
+pub fn late_lint_item<'tcx, T: LateLintPass<'tcx> + 'tcx>(
+    tcx: TyCtxt<'tcx>,
+    def_id: LocalDefId,
+    builtin_lints: T,
+) {
+    let context = LateContext {
+        tcx,
+        enclosing_body: None,
+        typeck_results: None,
+        param_env: ty::ParamEnv::empty(),
+        effective_visibilities: tcx.effective_visibilities(()),
+        last_node_with_lint_attrs: tcx.local_def_id_to_hir_id(def_id),
+        generics: None,
+        only_module: true,
+    };
+    // `late_lint_mod` checks that the passes that are required are these.
+    let skippable_lints = tcx.skippable_lints(());
+    let mut passes: Vec<_> = unerased_lint_store(tcx.sess)
+        .late_lint_item_passes
+        .iter()
+        .map(|mk_pass| mk_pass(tcx))
+        .filter(|pass| is_lint_pass_required(skippable_lints, &pass.get_lints()))
+        .collect();
+    if passes.is_empty() {
+        if is_lint_pass_required(skippable_lints, &builtin_lints.get_lints()) {
+            lint_item_with(tcx, def_id, context, builtin_lints);
+        }
+    } else {
+        if is_lint_pass_required(skippable_lints, &builtin_lints.get_lints()) {
+            passes.push(Box::new(builtin_lints) as Box<dyn LateLintPass<'tcx>>);
+        }
+        lint_item_with(tcx, def_id, context, RuntimeCombinedLateLintPass { passes });
+    }
+}
+
+fn lint_item_with<'tcx, T: LateLintPass<'tcx>>(
+    tcx: TyCtxt<'tcx>,
+    def_id: LocalDefId,
+    context: LateContext<'tcx>,
+    pass: T,
+) {
+    let split = Split::AssocItemsOf(def_id);
+    let mut cx = LateContextAndPass { context, pass, actually_rustdoc: false, split };
+    match tcx.hir_node_by_def_id(def_id) {
+        hir::Node::Item(item) => cx.visit_item(item),
+        hir::Node::TraitItem(item) => cx.visit_trait_item(item),
+        hir::Node::ImplItem(item) => cx.visit_impl_item(item),
+        node => bug!("unexpected node {node:?}"),
     }
 }
 
@@ -396,11 +492,13 @@ fn late_lint_mod_inner<'tcx, T: LateLintPass<'tcx>>(
     mod_id: LocalModId,
     context: LateContext<'tcx>,
     pass: T,
+    split: Split,
 ) {
     let mut cx = LateContextAndPass::<'tcx, T> {
         context,
         pass,
         actually_rustdoc: tcx.sess.opts.actually_rustdoc,
+        split,
     };
 
     let (module, _span) = tcx.hir_get_module(mod_id);
@@ -445,8 +543,12 @@ fn late_lint_crate<'tcx>(tcx: TyCtxt<'tcx>) {
     };
 
     let pass = RuntimeCombinedLateLintPass { passes };
-    let mut cx =
-        LateContextAndPass { context, pass, actually_rustdoc: tcx.sess.opts.actually_rustdoc };
+    let mut cx = LateContextAndPass {
+        context,
+        pass,
+        actually_rustdoc: tcx.sess.opts.actually_rustdoc,
+        split: Split::No,
+    };
 
     // Visit the whole crate.
     cx.with_lint_attrs(hir::CRATE_HIR_ID, |cx| {

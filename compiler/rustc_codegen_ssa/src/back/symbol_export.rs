@@ -60,6 +60,28 @@ fn reachable_non_generics_provider(tcx: TyCtxt<'_>, _: LocalCrate) -> DefIdMap<S
     reachable_non_generics_helper(tcx)
 }
 
+fn is_non_generic_export(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
+    if tcx.generics_of(def_id).requires_monomorphization(tcx) {
+        return false;
+    }
+
+    let instance = Instance::mono(tcx, def_id.into());
+
+    if instance.def.requires_inline(tcx) {
+        return false;
+    }
+
+    if tcx.cross_crate_inlinable(def_id) {
+        return false;
+    }
+
+    if tcx.instantiate_and_check_impossible_clauses((instance.def_id(), instance.args)) {
+        return false;
+    }
+
+    true
+}
+
 /// Exposed separately *without* the "should codegen" check so Miri can access it.
 pub fn reachable_non_generics_helper(tcx: TyCtxt<'_>) -> DefIdMap<SymbolExportInfo> {
     let is_compiler_builtins = tcx.is_compiler_builtins(LOCAL_CRATE);
@@ -100,22 +122,7 @@ pub fn reachable_non_generics_helper(tcx: TyCtxt<'_>) -> DefIdMap<SymbolExportIn
                 _ => return None,
             };
 
-            let generics = tcx.generics_of(def_id);
-            if generics.requires_monomorphization(tcx) {
-                return None;
-            }
-
-            let instance = Instance::mono(tcx, def_id.into());
-
-            if instance.def.requires_inline(tcx) {
-                return None;
-            }
-
-            if tcx.cross_crate_inlinable(def_id) {
-                return None;
-            }
-
-            if tcx.instantiate_and_check_impossible_clauses((instance.def_id(), instance.args)) {
+            if !tcx.is_non_generic_export(def_id) {
                 return None;
             }
 
@@ -614,6 +621,7 @@ fn is_unreachable_local_definition_provider(tcx: TyCtxt<'_>, def_id: LocalDefId)
 
 pub(crate) fn provide(providers: &mut Providers) {
     providers.queries.reachable_non_generics = reachable_non_generics_provider;
+    providers.queries.is_non_generic_export = is_non_generic_export;
     providers.queries.upstream_monomorphization_of = upstream_monomorphization_of_provider;
     providers.queries.is_reachable_non_generic = is_reachable_non_generic_provider_local;
     providers.queries.exported_non_generic_symbols = exported_non_generic_symbols_provider_local;

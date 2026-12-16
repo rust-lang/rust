@@ -588,6 +588,7 @@ fn set_incr_experiments(sess: &Session) {
     set(o.relative_expn_hash, e::RELATIVE_EXPN_HASH);
     set(o.relative_expn_hash && sess.opts.incremental.is_some(), e::CALL_SITE_PARENTS);
     set(o.incremental_mono_items, e::MONO_ITEMS);
+    set(o.incremental_item_checks, e::ITEM_CHECKS);
     set(o.incremental_experiment_stats, e::STATS);
     set(o.incremental_experiment_verify, e::VERIFY);
     set(o.incremental_red_cause, e::RED_CAUSE);
