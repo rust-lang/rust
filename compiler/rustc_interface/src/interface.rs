@@ -586,6 +586,7 @@ fn set_incr_experiments(sess: &Session) {
     set(o.incremental_dep_graph_delta, e::DEP_GRAPH_DELTA);
     set(o.incremental_cache_delta, e::CACHE_DELTA);
     set(o.relative_expn_hash, e::RELATIVE_EXPN_HASH);
+    set(o.incremental_mono_items, e::MONO_ITEMS);
     set(o.incremental_experiment_stats, e::STATS);
     set(o.incremental_experiment_verify, e::VERIFY);
     set(o.incremental_red_cause, e::RED_CAUSE);

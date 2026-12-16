@@ -1112,6 +1112,12 @@ impl DepGraphData {
 }
 
 impl DepGraph {
+    /// Experimental: the index of `dep_node` in the previous session's dep graph, if it existed.
+    /// Used to load the previous value of a disk-cached query that is being recomputed.
+    pub fn prev_index_of(&self, dep_node: &DepNode) -> Option<SerializedDepNodeIndex> {
+        self.data.as_ref()?.previous.node_to_index_opt(dep_node)
+    }
+
     /// Checks whether a previous work product exists for `v` and, if
     /// so, return the path that leads to it. Used to skip doing work.
     pub fn previous_work_product(&self, v: &WorkProductId) -> Option<WorkProduct> {
@@ -1937,6 +1943,7 @@ impl DepGraph {
                     kind,
                     DepKind::required_analysis
                         | DepKind::collect_and_partition_mono_items
+                        | DepKind::mono_item_graph
                         | DepKind::check_expectations
                         | DepKind::diagnostic_hir_wf_check
                         | DepKind::all_canonical_symbols

@@ -8,11 +8,12 @@ pub const PUSH_DEP_GRAPH: u32 = 1 << 0;
 pub const DEP_GRAPH_DELTA: u32 = 1 << 1;
 pub const CACHE_DELTA: u32 = 1 << 2;
 pub const RELATIVE_EXPN_HASH: u32 = 1 << 3;
-pub const STATS: u32 = 1 << 4;
-pub const VERIFY: u32 = 1 << 5;
-pub const RED_CAUSE: u32 = 1 << 6;
-pub const COMPACT_CACHE: u32 = 1 << 7;
-pub const COMPACT_GRAPH: u32 = 1 << 8;
+pub const MONO_ITEMS: u32 = 1 << 4;
+pub const STATS: u32 = 1 << 5;
+pub const VERIFY: u32 = 1 << 6;
+pub const RED_CAUSE: u32 = 1 << 7;
+pub const COMPACT_CACHE: u32 = 1 << 8;
+pub const COMPACT_GRAPH: u32 = 1 << 9;
 
 static FLAGS: AtomicU32 = AtomicU32::new(0);
 
@@ -43,6 +44,11 @@ pub fn cache_delta() -> bool {
 #[inline]
 pub fn relative_expn_hash() -> bool {
     enabled(RELATIVE_EXPN_HASH)
+}
+
+#[inline]
+pub fn mono_items() -> bool {
+    enabled(MONO_ITEMS)
 }
 
 #[inline]
