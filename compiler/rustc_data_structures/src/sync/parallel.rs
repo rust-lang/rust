@@ -144,11 +144,12 @@ where
     }
 }
 
+const MAX_GROUP_COUNT: usize = 128;
+
 fn par_range_internal(
     range: Range<usize>,
     guard: &ParallelGuard,
     proof: FromDyn<()>,
-    group_size: Option<usize>,
     op: impl Fn(usize) + Dss,
 ) {
     let len = range.end - range.start;
@@ -164,7 +165,7 @@ fn par_range_internal(
     let op = proof.derive(op);
 
     rustc_thread_pool::scope(|s| {
-        let group_size = group_size.unwrap_or_else(|| calculate_group_size(len));
+        let group_size = len.div_ceil(MAX_GROUP_COUNT);
         debug_assert!(group_size > 0);
 
         // Take the first group and execute it after the loop on this thread.
@@ -209,21 +210,16 @@ fn par_range_internal(
 /// if the parallel frontend is enabled, otherwise executes them sequentially. Action
 /// is executed with each index under parallel guard in both scenarios so if one of them
 /// panics all others will be executed anyway.
-pub fn par_range(range: Range<usize>, group_size: usize, op: impl Fn(usize) + Dss) {
+pub fn par_range(range: Range<usize>, op: impl Fn(usize) + Dss) {
     parallel_guard(|guard| {
         if let Some(proof) = mode::check_dyn_thread_safe() {
-            par_range_internal(range, guard, proof, Some(group_size), op);
+            par_range_internal(range, guard, proof, op);
         } else {
             for i in range {
                 guard.run(|| op(i));
             }
         }
     })
-}
-
-#[inline(always)]
-fn calculate_group_size(len: usize) -> usize {
-    len.div_ceil(128)
 }
 
 fn par_slice_mut<I: DynSend>(
@@ -246,7 +242,7 @@ fn par_slice_mut<I: DynSend>(
     rustc_thread_pool::scope(|s| {
         let proof = items.derive(());
 
-        let group_size = calculate_group_size(items.len());
+        let group_size = items.len().div_ceil(MAX_GROUP_COUNT);
         let mut groups = items.chunks_mut(group_size);
 
         let Some(first_group) = groups.next() else { return };
@@ -275,7 +271,7 @@ pub fn par_for_each_in<T: Dss>(items: &(impl ParSlice<T> + ?Sized), for_each: im
     let range = 0..items.len();
     parallel_guard(|guard| {
         if let Some(proof) = mode::check_dyn_thread_safe() {
-            par_range_internal(range, guard, proof, None, |idx| for_each(&items[idx]));
+            par_range_internal(range, guard, proof, |idx| for_each(&items[idx]));
         } else {
             for idx in range {
                 guard.run(|| for_each(&items[idx]));
@@ -306,7 +302,7 @@ pub fn try_par_for_each_in<T: Dss, E: DynSend>(
         if let Some(proof) = mode::check_dyn_thread_safe() {
             let error = Mutex::new(None);
 
-            par_range_internal(range, guard, proof, None, |idx| {
+            par_range_internal(range, guard, proof, |idx| {
                 if let Err(err) = for_each(&items[idx]) {
                     *error.lock() = Some(err);
                 }
