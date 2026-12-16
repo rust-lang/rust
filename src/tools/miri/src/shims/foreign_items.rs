@@ -82,7 +82,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 shim(ecx, ShimCall { link_name, abi, args, dest: &dest })?,
             Some(ShimmedSymbol::StaticData(_)) =>
                 throw_ub_format!(
-                    "attempt to invoke the extern static `{link_name}` which isn't a function"
+                    "attempting to invoke the shimmed global variable `{link_name}` as a function"
                 ),
             // The rest either implements the logic, or falls back to `lookup_exported_symbol`.
             None => ecx.emulate_foreign_item_inner(link_name, abi, args, &dest)?,

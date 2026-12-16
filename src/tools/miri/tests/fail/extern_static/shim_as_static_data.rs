@@ -15,6 +15,6 @@ unsafe extern "C" {
 
 fn main() {
     let _x = unsafe {
-        accept + 5 //~ ERROR: attempt to use shimmed function
+        accept + 5 //~ ERROR: attempting to use shimmed function
     };
 }

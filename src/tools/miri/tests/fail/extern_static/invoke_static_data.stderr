@@ -1,4 +1,4 @@
-error: Undefined Behavior: attempt to invoke the extern static `environ` which isn't a function
+error: Undefined Behavior: attempting to invoke the shimmed global variable `environ` as a function
   --> tests/fail/extern_static/invoke_static_data.rs:LL:CC
    |
 LL |         environ()

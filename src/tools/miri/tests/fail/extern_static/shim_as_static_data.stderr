@@ -1,4 +1,4 @@
-error: Undefined Behavior: attempt to use shimmed function `accept` as data via `extern static`
+error: Undefined Behavior: attempting to use shimmed function `accept` as data via `extern static`
   --> tests/fail/extern_static/shim_as_static_data.rs:LL:CC
    |
 LL |         accept + 5

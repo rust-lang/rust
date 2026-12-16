@@ -1479,7 +1479,7 @@ impl<'tcx> Machine<'tcx> for MiriMachine<'tcx> {
             match ecx.machine.shims.get(link_name) {
                 Some(ShimmedSymbol::Function(_)) =>
                     throw_ub_format!(
-                        "attempt to use shimmed function `{link_name}` as data via `extern static`"
+                        "attempting to use shimmed function `{link_name}` as data via `extern static`"
                     ),
                 Some(ShimmedSymbol::StaticData(ptr)) => Some(ptr),
                 None => None,

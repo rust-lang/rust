@@ -16,6 +16,6 @@ unsafe extern "C" {
 
 fn main() {
     unsafe {
-        environ() //~ ERROR: attempt to invoke the extern static
+        environ() //~ ERROR: attempting to invoke the shimmed global variable
     };
 }
