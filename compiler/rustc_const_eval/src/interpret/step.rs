@@ -709,11 +709,13 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             Unreachable => throw_ub!(Unreachable),
 
             // These should never occur for MIR we actually run.
-            FalseEdge { .. } | FalseUnwind { .. } | Yield { .. } | CoroutineDrop => span_bug!(
-                terminator.source_info.span,
-                "{:#?} should have been eliminated by MIR pass",
-                terminator.kind
-            ),
+            FalseEdge { .. } | FalseUnwind { .. } | Yield { .. } | Await { .. } | CoroutineDrop => {
+                span_bug!(
+                    terminator.source_info.span,
+                    "{:#?} should have been eliminated by MIR pass",
+                    terminator.kind
+                )
+            }
 
             InlineAsm { .. } => {
                 throw_unsup_format!("inline assembly is not supported");

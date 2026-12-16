@@ -173,6 +173,7 @@ impl<'tcx> Visitor<'tcx> for CostChecker<'_, 'tcx> {
             kind @ (TerminatorKind::FalseUnwind { .. }
             | TerminatorKind::FalseEdge { .. }
             | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. }
             | TerminatorKind::CoroutineDrop) => {
                 bug!("{kind:?} should not be in runtime MIR");
             }
@@ -198,7 +199,7 @@ pub(super) fn is_call_like(terminator: &Terminator<'_>) -> bool {
         | Return
         | Unreachable => false,
 
-        Yield { .. } | CoroutineDrop | FalseEdge { .. } | FalseUnwind { .. } => {
+        Yield { .. } | Await { .. } | CoroutineDrop | FalseEdge { .. } | FalseUnwind { .. } => {
             unreachable!()
         }
     }

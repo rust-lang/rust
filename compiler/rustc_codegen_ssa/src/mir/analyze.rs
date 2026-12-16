@@ -263,7 +263,7 @@ impl<'a, 'b, 'tcx, Bx: BuilderMethods<'b, 'tcx>> Visitor<'tcx> for LocalAnalyzer
                 }
             }
 
-            PlaceContext::MutatingUse(MutatingUseContext::Yield) => bug!(),
+            PlaceContext::MutatingUse(MutatingUseContext::Yield | MutatingUseContext::Await) => bug!(),
         }
     }
 
@@ -312,6 +312,7 @@ pub(crate) fn cleanup_kinds(
                 | TerminatorKind::Unreachable
                 | TerminatorKind::SwitchInt { .. }
                 | TerminatorKind::Yield { .. }
+                | TerminatorKind::Await { .. }
                 | TerminatorKind::FalseEdge { .. }
                 | TerminatorKind::FalseUnwind { .. } => { /* nothing to do */ }
                 TerminatorKind::Call { unwind, .. }

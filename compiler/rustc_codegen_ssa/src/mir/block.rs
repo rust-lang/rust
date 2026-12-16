@@ -1802,7 +1802,9 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                     CallKind::Tail,
                     mergeable_succ(),
                 ),
-            mir::TerminatorKind::CoroutineDrop | mir::TerminatorKind::Yield { .. } => {
+            mir::TerminatorKind::CoroutineDrop
+            | mir::TerminatorKind::Yield { .. }
+            | mir::TerminatorKind::Await { .. } => {
                 bug!("coroutine ops in codegen")
             }
             mir::TerminatorKind::FalseEdge { .. } | mir::TerminatorKind::FalseUnwind { .. } => {

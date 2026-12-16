@@ -952,6 +952,11 @@ impl<'a, 'tcx> ResultsVisitor<'tcx, Borrowck<'a, 'tcx>> for MirBorrowckCtxt<'a, 
                 self.mutate_place(loc, (*resume_arg, span), Deep, state);
             }
 
+            TerminatorKind::Await { value, resume: _, resume_arg } => {
+                self.consume_operand(loc, (value, span), state);
+                self.mutate_place(loc, (*resume_arg, span), Deep, state);
+            }
+
             TerminatorKind::InlineAsm {
                 asm_macro: _,
                 template: _,
@@ -1007,7 +1012,8 @@ impl<'a, 'tcx> ResultsVisitor<'tcx, Borrowck<'a, 'tcx>> for MirBorrowckCtxt<'a, 
         let span = term.source_info.span;
 
         match term.kind {
-            TerminatorKind::Yield { value: _, resume: _, resume_arg: _, drop: _ } => {
+            TerminatorKind::Yield { value: _, resume: _, resume_arg: _, drop: _ }
+            | TerminatorKind::Await { value: _, resume: _, resume_arg: _ } => {
                 if self.movable_coroutine {
                     // Look for any active borrows to locals
                     for i in state.borrows.iter() {

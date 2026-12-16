@@ -138,7 +138,8 @@ impl<'a, 'tcx> Visitor<'tcx> for LoanInvalidationsGenerator<'a, 'tcx> {
                     self.consume_operand(location, index);
                 }
             }
-            TerminatorKind::Yield { value, resume, resume_arg, drop: _ } => {
+            TerminatorKind::Yield { value, resume, resume_arg, drop: _ }
+            | TerminatorKind::Await { value, resume, resume_arg } => {
                 self.consume_operand(location, value);
 
                 // Invalidate all borrows of local places

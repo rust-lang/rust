@@ -615,6 +615,15 @@ macro_rules! make_mir_visitor {
                         );
                     }
 
+                    TerminatorKind::Await { value, resume: _, resume_arg } => {
+                        self.visit_operand(value, location);
+                        self.visit_place(
+                            resume_arg,
+                            PlaceContext::MutatingUse(MutatingUseContext::Await),
+                            location,
+                        );
+                    }
+
                     TerminatorKind::InlineAsm {
                         asm_macro: _,
                         template: _,
@@ -1351,6 +1360,8 @@ pub enum MutatingUseContext {
     Call,
     /// Destination of a yield.
     Yield,
+    /// Destination of an await.
+    Await,
     /// Being dropped.
     Drop,
     /// Mutable borrow.

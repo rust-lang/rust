@@ -261,11 +261,11 @@ impl<'tcx> Analysis<'tcx> for MaybeRequiresStorage {
                 state.gen_(destination.local);
             }
 
-            // Note that we do *not* gen the `resume_arg` of `Yield` terminators. The reason for
+            // Note that we do *not* gen the `resume_arg` of `Yield` and `Await` terminators. The reason for
             // that is that a `yield` will return from the function, and `resume_arg` is written
             // only when the coroutine is later resumed. Unlike `Call`, this doesn't require the
             // place to have storage *before* the yield, only after.
-            TerminatorKind::Yield { .. } => {}
+            TerminatorKind::Yield { .. } | TerminatorKind::Await { .. } => {}
 
             TerminatorKind::InlineAsm { operands, .. } => {
                 for op in operands {
@@ -325,6 +325,7 @@ impl<'tcx> Analysis<'tcx> for MaybeRequiresStorage {
             // Nothing to do for these. Match exhaustively so this fails to compile when new
             // variants are added.
             TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. }
             | TerminatorKind::UnwindTerminate(_)
             | TerminatorKind::Assert { .. }
             | TerminatorKind::Drop { .. }

@@ -70,7 +70,8 @@ impl MaybeBorrowedLocals {
             | TerminatorKind::TailCall { .. }
             | TerminatorKind::SwitchInt { .. }
             | TerminatorKind::Unreachable
-            | TerminatorKind::Yield { .. } => {}
+            | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. } => {}
         }
     }
 }

@@ -1369,7 +1369,8 @@ impl<'tcx> Visitor<'tcx> for EnsureCoroutineFieldAssignmentsNeverAlias<'_> {
                 });
             }
 
-            TerminatorKind::Yield { value, resume: _, resume_arg, drop: _ } => {
+            TerminatorKind::Yield { value, resume: _, resume_arg, drop: _ }
+            | TerminatorKind::Await { value, resume: _, resume_arg } => {
                 self.check_assigned_place(*resume_arg, |this| this.visit_operand(value, location));
             }
 

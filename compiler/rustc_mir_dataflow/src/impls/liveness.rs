@@ -157,6 +157,7 @@ impl DefUse {
             PlaceContext::MutatingUse(
                 MutatingUseContext::Call
                 | MutatingUseContext::Yield
+                | MutatingUseContext::Await
                 | MutatingUseContext::AsmOutput
                 | MutatingUseContext::Store,
             ) => {

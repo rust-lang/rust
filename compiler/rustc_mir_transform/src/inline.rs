@@ -1302,7 +1302,9 @@ impl<'tcx> MutVisitor<'tcx> for Integrator<'_, 'tcx> {
         }
 
         match terminator.kind {
-            TerminatorKind::CoroutineDrop | TerminatorKind::Yield { .. } => bug!(),
+            TerminatorKind::CoroutineDrop
+            | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. } => bug!(),
             TerminatorKind::Goto { ref mut target, .. } => {
                 *target = self.map_block(*target);
             }

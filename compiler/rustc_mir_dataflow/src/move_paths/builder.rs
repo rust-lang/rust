@@ -482,6 +482,11 @@ impl<'a, 'tcx, F: Fn(Ty<'tcx>) -> bool> MoveDataBuilder<'a, 'tcx, F> {
                 self.create_move_path(place);
                 self.gather_init(place.as_ref(), InitKind::OnReturn);
             }
+            TerminatorKind::Await { ref value, resume_arg: place, .. } => {
+                self.gather_operand(value);
+                self.create_move_path(place);
+                self.gather_init(place.as_ref(), InitKind::OnReturn);
+            }
             TerminatorKind::Call {
                 ref func,
                 ref args,

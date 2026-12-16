@@ -481,6 +481,18 @@ impl<'a, 'tcx> Visitor<'tcx> for CfgChecker<'a, 'tcx> {
                     self.check_edge(location, *drop, EdgeKind::Normal);
                 }
             }
+            TerminatorKind::Await { resume, .. } => {
+                if self.body.coroutine.is_none() {
+                    self.fail(location, "`Await` cannot appear outside coroutine bodies");
+                }
+                if self.body.phase >= MirPhase::Runtime(RuntimePhase::Initial) {
+                    self.fail(
+                        location,
+                        "`Await` should have been replaced before coroutine lowering",
+                    );
+                }
+                self.check_edge(location, *resume, EdgeKind::Normal);
+            }
             TerminatorKind::FalseEdge { real_target, imaginary_target } => {
                 if self.body.phase >= MirPhase::Runtime(RuntimePhase::Initial) {
                     self.fail(
@@ -1665,6 +1677,7 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
             TerminatorKind::Goto { .. }
             | TerminatorKind::Drop { .. }
             | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. }
             | TerminatorKind::FalseEdge { .. }
             | TerminatorKind::FalseUnwind { .. }
             | TerminatorKind::InlineAsm { .. }

@@ -360,6 +360,7 @@ where
                         "(on successful return)"
                     }
                     mir::CallReturnPlaces::Yield(_) => "(on yield resume)",
+                    mir::CallReturnPlaces::Await(_) => "(on await resume)",
                 };
 
                 self.write_row(w, "", label, |this, w, fmt| {

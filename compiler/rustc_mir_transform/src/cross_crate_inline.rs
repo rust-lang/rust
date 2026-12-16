@@ -197,6 +197,7 @@ impl<'tcx> Visitor<'tcx> for CostChecker<'_, 'tcx> {
             kind @ (TerminatorKind::FalseUnwind { .. }
             | TerminatorKind::FalseEdge { .. }
             | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. }
             | TerminatorKind::CoroutineDrop) => {
                 bug!("{kind:?} should not be in runtime MIR");
             }

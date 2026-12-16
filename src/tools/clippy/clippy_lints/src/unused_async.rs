@@ -7,7 +7,7 @@ use rustc_hir::def::DefKind;
 use rustc_hir::intravisit::{FnKind, Visitor, walk_expr, walk_fn};
 use rustc_hir::{
     Body, Closure, ClosureKind, CoroutineDesugaring, CoroutineKind, Defaultness, Expr, ExprKind, FnDecl, HirId,
-    ImplItem, ImplItemImplKind, ImplItemKind, IsAsync, Node, TraitItem, YieldSource,
+    ImplItem, ImplItemImplKind, ImplItemKind, IsAsync, Node, TraitItem,
 };
 use rustc_lint::{LateContext, LateLintPass, impl_lint_pass, std_or_core};
 use rustc_middle::hir::nested_filter;

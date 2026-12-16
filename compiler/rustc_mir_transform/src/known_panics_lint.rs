@@ -808,6 +808,7 @@ impl<'tcx> Visitor<'tcx> for ConstPropagator<'_, 'tcx> {
             | TerminatorKind::Unreachable
             | TerminatorKind::Drop { .. }
             | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. }
             | TerminatorKind::CoroutineDrop
             | TerminatorKind::FalseEdge { .. }
             | TerminatorKind::FalseUnwind { .. }
@@ -972,6 +973,7 @@ impl<'tcx> Visitor<'tcx> for CanConstProp {
             // These could be propagated with a smarter analysis or just some careful thinking about
             // whether they'd be fine right now.
             MutatingUse(MutatingUseContext::Yield)
+            | MutatingUse(MutatingUseContext::Await)
             | MutatingUse(MutatingUseContext::Drop)
             // These can't ever be propagated under any scheme, as we can't reason about indirect
             // mutation.
