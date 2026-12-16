@@ -637,11 +637,56 @@ where
 fn read_line_parsed<R: BufRead + ?Sized, T: FromStr>(
     reader: &mut R,
 ) -> Result<T, ParseLineError<T::Err>> {
+    if let Some(result) = parse_from_buffer(reader) {
+        return result;
+    }
+    // The buffer does not hold a whole line, so read it into a `String` instead.
     let mut line = String::new();
     if reader.read_line(&mut line).map_err(ParseLineError::Io)? == 0 {
         return Err(ParseLineError::Eof);
     }
     line.trim().parse().map_err(ParseLineError::Parse)
+}
+
+/// Parses a line straight out of the reader's buffer, without allocating, when the
+/// buffer already holds a whole line. Returns `None` when it does not, so the caller
+/// falls back to `read_line`.
+///
+/// The technique comes from the sketch in rust-lang/libs-team#207.
+fn parse_from_buffer<R: BufRead + ?Sized, T: FromStr>(
+    reader: &mut R,
+) -> Option<Result<T, ParseLineError<T::Err>>> {
+    /// Consumes the line when dropped, so it is used up even if `from_str` panics,
+    /// the same as with `read_line`.
+    struct ConsumeOnDrop<'a, R: BufRead + ?Sized> {
+        reader: &'a mut R,
+        amt: usize,
+    }
+
+    impl<R: BufRead + ?Sized> Drop for ConsumeOnDrop<'_, R> {
+        fn drop(&mut self) {
+            self.reader.consume(self.amt);
+        }
+    }
+
+    let mut guard = ConsumeOnDrop { reader, amt: 0 };
+    let buf = match guard.reader.fill_buf() {
+        Ok(buf) => buf,
+        // `read_line` retries on `Interrupted`, so let it.
+        Err(err) if err.kind() == io::ErrorKind::Interrupted => return None,
+        Err(err) => return Some(Err(ParseLineError::Io(err))),
+    };
+    if buf.is_empty() {
+        return Some(Err(ParseLineError::Eof));
+    }
+    let end = buf.iter().position(|&b| b == b'\n')?;
+    guard.amt = end + 1;
+    let line = match crate::str::from_utf8(&buf[..end]) {
+        Ok(line) => line,
+        // Same error as `read_line` gives for a line that is not valid UTF-8.
+        Err(_) => return Some(Err(ParseLineError::Io(io::Error::INVALID_UTF8))),
+    };
+    Some(line.trim().parse().map_err(ParseLineError::Parse))
 }
 
 /// Reads one line from stdin and parses it.

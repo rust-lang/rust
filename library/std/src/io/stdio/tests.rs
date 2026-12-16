@@ -447,3 +447,118 @@ fn parse_line_question_mark_into_io_error() {
     assert_eq!(converted.kind(), ErrorKind::BrokenPipe);
     assert_eq!(converted.to_string(), "closed");
 }
+
+/// Hands out its input in fixed pieces, one per `read`, like a pipe written in parts
+struct Chunked(Vec<&'static [u8]>);
+
+impl io::Read for Chunked {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.0.is_empty() {
+            return Ok(0);
+        }
+        let chunk = self.0.remove(0);
+        buf[..chunk.len()].copy_from_slice(chunk);
+        Ok(chunk.len())
+    }
+}
+
+/// A 4-byte buffer cannot hold most lines, so reads go through the `String` fallback
+#[test]
+fn parse_line_small_buffer_uses_string_path() {
+    let mut reader = io::BufReader::with_capacity(4, Cursor::new("12345\n7\n42"));
+    assert_eq!(read::<i32>(&mut reader).unwrap(), 12345); // `String` path
+    assert_eq!(read::<i32>(&mut reader).unwrap(), 7); // buffer path
+    assert_eq!(read::<i32>(&mut reader).unwrap(), 42); // `String` path, no newline
+    assert!(matches!(read::<i32>(&mut reader), Err(ParseLineError::Eof)));
+}
+
+/// A line far longer than the buffer still reads whole
+#[test]
+fn parse_line_line_longer_than_buffer() {
+    let input = format!("{}42{}\n7\n", " ".repeat(10_000), " ".repeat(10_000));
+    let mut reader = io::BufReader::with_capacity(16, Cursor::new(input));
+    assert_eq!(read::<i32>(&mut reader).unwrap(), 42);
+    assert_eq!(read::<i32>(&mut reader).unwrap(), 7);
+    assert!(matches!(read::<i32>(&mut reader), Err(ParseLineError::Eof)));
+}
+
+/// A line that arrives in two reads is completed by the fallback
+#[test]
+fn parse_line_line_arriving_in_two_reads() {
+    let mut reader = io::BufReader::new(Chunked(vec![b"12", b"34\n", b"5\n"]));
+    assert_eq!(read::<i32>(&mut reader).unwrap(), 1234);
+    assert_eq!(read::<i32>(&mut reader).unwrap(), 5);
+    assert!(matches!(read::<i32>(&mut reader), Err(ParseLineError::Eof)));
+}
+
+/// Invalid UTF-8 gives the same error kind and message on both paths
+#[test]
+fn parse_line_invalid_utf8_matches_read_line() {
+    let mut line = String::new();
+    let expected = Cursor::new(b"\xff\n").read_line(&mut line).unwrap_err();
+
+    let Err(ParseLineError::Io(got)) = read::<String>(&mut Cursor::new(b"\xff\n")) else {
+        panic!("expected an I/O error");
+    };
+    assert_eq!(got.kind(), expected.kind());
+    assert_eq!(got.to_string(), expected.to_string());
+}
+
+/// An `Interrupted` error from `fill_buf` is retried, as `read_line` does
+#[test]
+fn parse_line_interrupted_is_retried() {
+    struct InterruptOnce {
+        interrupted: bool,
+        inner: Cursor<&'static str>,
+    }
+
+    impl io::Read for InterruptOnce {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.inner.read(buf)
+        }
+    }
+
+    impl BufRead for InterruptOnce {
+        fn fill_buf(&mut self) -> io::Result<&[u8]> {
+            if !self.interrupted {
+                self.interrupted = true;
+                return Err(IoError::from(ErrorKind::Interrupted));
+            }
+            self.inner.fill_buf()
+        }
+        fn consume(&mut self, amt: usize) {
+            self.inner.consume(amt);
+        }
+    }
+
+    let mut reader = InterruptOnce { interrupted: false, inner: Cursor::new("8\n") };
+    assert_eq!(read::<i32>(&mut reader).unwrap(), 8);
+}
+
+/// A panic in `from_str` still consumes the line, so the next read gets the next line
+#[test]
+#[cfg_attr(not(panic = "unwind"), ignore = "test requires unwinding support")]
+fn parse_line_panicking_parse_consumes_line() {
+    use crate::panic::{AssertUnwindSafe, catch_unwind};
+
+    #[derive(Debug)]
+    struct Panics;
+
+    impl FromStr for Panics {
+        type Err = ();
+
+        fn from_str(_: &str) -> Result<Self, Self::Err> {
+            panic!("from_str panicked");
+        }
+    }
+
+    // The whole input fits in a `Cursor`'s buffer; the 4-byte `BufReader` does not.
+    let mut whole = Cursor::new("boom\n42\n");
+    let mut small = io::BufReader::with_capacity(4, Cursor::new("boom\n42\n"));
+    let readers: [&mut dyn BufRead; 2] = [&mut whole, &mut small];
+    for reader in readers {
+        let caught = catch_unwind(AssertUnwindSafe(|| read::<Panics>(reader)));
+        assert!(caught.is_err());
+        assert_eq!(read::<i32>(reader).unwrap(), 42);
+    }
+}
