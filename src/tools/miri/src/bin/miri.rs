@@ -47,8 +47,10 @@ use rustc_middle::query::LocalCrate;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::OptLevel;
 use rustc_session::output::ErrorOutputType;
-use rustc_session::{CodegenBackendInit, EarlyDiagCtxt, EarlySession, Session};
-use rustc_structures::CrateType;
+use rustc_session::{
+    CodegenBackendInit, EarlyDiagCtxt, EarlySession, Session, SupportedBackendFeatures,
+};
+use rustc_structures::{CrateType, SanitizerSet};
 
 use crate::log::setup::{deinit_loggers, init_early_loggers, init_late_loggers};
 
@@ -221,12 +223,23 @@ impl CodegenBackend for MiriCodegenBackend {
     }
 
     fn init(&mut self, sess: &EarlySession) -> (CodegenBackendInit, TargetConfig) {
-        let init = CodegenBackendInit::default();
+        let init = CodegenBackendInit {
+            supported_backend_features: SupportedBackendFeatures {
+                // Basic codegen options that have no observable effect on program behavior
+                // (so we can "support" them by doing nothing).
+                fat_lto: true,
+                thin_lto: true,
+                split_debuginfo: true,
+                // Everything else is unsupported.
+                sanitizers: SanitizerSet::empty(),
+                instrument_coverage: false,
+            },
+            ..Default::default()
+        };
 
         let (_init, native_target_config) = self.native.init(sess);
         let config = TargetConfig {
             rust_target_features: native_target_config.rust_target_features,
-
             // The basic types and ABI always work.
             has_reliable_f16b: true,
             has_reliable_f16: true,
