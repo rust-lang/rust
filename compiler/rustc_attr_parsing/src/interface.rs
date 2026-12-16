@@ -519,7 +519,7 @@ impl<'sess> AttributeParser<'sess> {
                         }
                     } else {
                         let attr = AttrItem {
-                            path: attr_path.clone(),
+                            path: attr_path,
                             args: self.lower_attr_args(&n.item.args, lower_span),
                             style: attr.style,
                             span: attr_span,
@@ -531,13 +531,13 @@ impl<'sess> AttributeParser<'sess> {
                             self.check_invalid_crate_level_attr_item(&attr, inner_span);
                         }
 
-                        let attr = match attr_path.segments.len() {
+                        let attr = match attr.path.segments.len() {
                             0 => unreachable!("no path for {attr:?}"),
                             1 => Attribute::DeriveHelper(Box::new(attr)),
                             _ => {
                                 if let Some(tools) = self.attr_tools
                                     && let Some(opts) =
-                                        tools.get(&Ident::with_dummy_span(attr_path.segments[0]))
+                                        tools.get(&Ident::with_dummy_span(attr.path.segments[0]))
                                 {
                                     Attribute::Tool { item: Box::new(attr), opts: opts.clone() }
                                 } else {
