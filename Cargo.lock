@@ -4564,6 +4564,7 @@ dependencies = [
  "rustc_attr_ir",
  "rustc_data_structures",
  "rustc_errors",
+ "rustc_hashes",
  "rustc_hir",
  "rustc_index",
  "rustc_lint_defs",

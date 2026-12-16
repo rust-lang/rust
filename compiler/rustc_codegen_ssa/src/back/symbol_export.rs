@@ -315,6 +315,7 @@ fn exported_generic_symbols_provider_local<'tcx>(
     }
 
     let mut symbols: Vec<_> = vec![];
+    let mut symbol_hashes: Vec<u64> = vec![];
 
     let export_generics = tcx.local_crate_exports_generics();
     let is_device_offload = tcx
@@ -492,10 +493,19 @@ fn exported_generic_symbols_provider_local<'tcx>(
                     // Any other symbols don't qualify for sharing
                 }
             }
+            if symbols.len() > symbol_hashes.len() {
+                symbol_hashes.push(data.symbol_hash);
+            }
         }
     }
 
     // Sort so we get a stable incr. comp. hash.
+    if symbol_hashes.len() == symbols.len() && symbol_hashes.iter().all(|&h| h != 0) {
+        // Incremental collection checked that the hashes are distinct.
+        let mut order: Vec<_> = symbol_hashes.into_iter().zip(symbols).collect();
+        order.sort_unstable_by_key(|s| s.0);
+        return tcx.arena.alloc_from_iter(order.into_iter().map(|s| s.1));
+    }
     symbols.sort_by_cached_key(|s| s.0.symbol_name_for_local_instance(tcx));
 
     tcx.arena.alloc_from_iter(symbols)
@@ -574,6 +584,13 @@ fn upstream_monomorphizations_for_provider(
     tcx.upstream_monomorphizations(()).get(&def_id)
 }
 
+fn upstream_monomorphization_of_provider<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    (def_id, args): (DefId, GenericArgs<'tcx>),
+) -> Option<CrateNum> {
+    tcx.upstream_monomorphizations_for(def_id)?.get(&args).copied()
+}
+
 fn upstream_drop_glue_for_provider<'tcx>(
     tcx: TyCtxt<'tcx>,
     args: GenericArgs<'tcx>,
@@ -596,6 +613,7 @@ fn is_unreachable_local_definition_provider(tcx: TyCtxt<'_>, def_id: LocalDefId)
 
 pub(crate) fn provide(providers: &mut Providers) {
     providers.queries.reachable_non_generics = reachable_non_generics_provider;
+    providers.queries.upstream_monomorphization_of = upstream_monomorphization_of_provider;
     providers.queries.is_reachable_non_generic = is_reachable_non_generic_provider_local;
     providers.queries.exported_non_generic_symbols = exported_non_generic_symbols_provider_local;
     providers.queries.exported_generic_symbols = exported_generic_symbols_provider_local;

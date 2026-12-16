@@ -260,6 +260,16 @@ impl<'tcx> Instance<'tcx> {
             return None;
         }
 
+        if tcx.mono_incr_enabled() {
+            return match self.def {
+                InstanceKind::Item(def) => tcx.upstream_monomorphization_of((def, self.args)),
+                InstanceKind::Shim(
+                    ShimKind::DropGlue(_, Some(_)) | ShimKind::AsyncDropGlueCtor(_, _),
+                ) => tcx.upstream_monomorphization_of((self.def_id(), self.args)),
+                _ => None,
+            };
+        }
+
         match self.def {
             InstanceKind::Item(def) => tcx
                 .upstream_monomorphizations_for(def)
