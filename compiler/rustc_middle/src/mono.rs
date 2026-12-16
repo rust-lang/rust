@@ -362,7 +362,7 @@ pub struct CodegenUnit<'tcx> {
 }
 
 /// Auxiliary info about a `MonoItem`.
-#[derive(Copy, Clone, PartialEq, Debug, StableHash)]
+#[derive(Copy, Clone, PartialEq, Debug, StableHash, TyEncodable, TyDecodable)]
 pub struct MonoItemData {
     /// A cached copy of the result of `MonoItem::instantiation_mode`, where
     /// `GloballyShared` maps to `false` and `LocalCopy` maps to `true`.
@@ -698,7 +698,7 @@ impl<'tcx> TyCtxt<'tcx> {
 }
 
 /// See module-level docs of `rustc_monomorphize::collector` on some context for "mentioned" items.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, StableHash)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, StableHash, TyEncodable, TyDecodable)]
 pub enum CollectionMode {
     /// Collect items that are used, i.e., actually needed for codegen.
     ///
@@ -713,4 +713,74 @@ pub enum CollectionMode {
     /// might decide to run them before computing mentioned items.) The key property of this set is
     /// that it is optimization-independent.
     MentionedItems,
+}
+
+/// Experimental incremental mono item collection (`-Zincremental-mono-items`): the mono item graph
+/// of a session, persisted in the incremental cache so that the next session can reuse the edges of
+/// every node whose `items_of_instance` result is unchanged (green) instead of loading or
+/// recomputing them.
+#[derive(Debug, Default, TyEncodable, TyDecodable)]
+pub struct MonoGraph<'tcx> {
+    /// Node table. Edges are indices into this vector.
+    pub items: Vec<MonoItem<'tcx>>,
+    /// The nodes collected in "used" mode, in the collector's deterministic output order.
+    pub used: Vec<u32>,
+    /// One entry per `(node, mode)` pair the collector processed.
+    pub slots: Vec<MonoGraphSlot>,
+    /// Indexed by node: the placement info of used items, with the key fingerprint of its
+    /// `mono_item_placement_info` dep node. `None` for nodes that are only mentioned.
+    pub info: Vec<Option<(Fingerprint, MonoItemPlacementInfo)>>,
+    /// The codegen units before merging, sorted by name, with their items (nodes) in order.
+    pub cgus: Vec<(Symbol, Vec<u32>)>,
+}
+
+/// Everything CGU placement needs to know about a single mono item. Result of the
+/// `mono_item_placement_info` query.
+#[derive(Copy, Clone, PartialEq, Debug, StableHash, TyEncodable, TyDecodable)]
+pub struct MonoItemPlacementInfo {
+    /// `instantiation_mode` is `LocalCopy`.
+    pub inlined: bool,
+    /// The CGU a root (not inlined) item is placed in before merging.
+    pub cgu_name: Option<Symbol>,
+    pub linkage: Linkage,
+    pub visibility: Visibility,
+    pub can_be_internalized: bool,
+    pub size_estimate: usize,
+}
+
+impl MonoItemPlacementInfo {
+    /// The data of this item in the CGUs it is placed in, before internalization.
+    pub fn data(&self) -> MonoItemData {
+        if self.inlined {
+            MonoItemData {
+                inlined: true,
+                linkage: Linkage::Internal,
+                visibility: Visibility::Default,
+                size_estimate: self.size_estimate,
+            }
+        } else {
+            MonoItemData {
+                inlined: false,
+                linkage: self.linkage,
+                visibility: self.visibility,
+                size_estimate: self.size_estimate,
+            }
+        }
+    }
+}
+
+/// The result of processing one mono item in one collection mode.
+#[derive(Debug, TyEncodable, TyDecodable)]
+pub struct MonoGraphSlot {
+    pub node: u32,
+    pub mode: CollectionMode,
+    /// Key fingerprint of the `items_of_instance` dep node that produced the edges, so the next
+    /// session can try to mark it green without rehashing the key. `None` for statics and
+    /// `global_asm!`, whose edges are not cached by a query and are always recomputed.
+    pub dep_fingerprint: Option<Fingerprint>,
+    /// Used items, in the order the collector found them.
+    pub used: Vec<u32>,
+    /// Mentioned items, in the order the collector found them (before filtering out items that
+    /// were already visited).
+    pub mentioned: Vec<u32>,
 }
