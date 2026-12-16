@@ -338,7 +338,7 @@ fn exported_generic_symbols_provider_local<'tcx>(
         // external linkage is enough for monomorphization to be linked to.
         let need_visibility = tcx.sess.target.dynamic_linking && !tcx.sess.target.only_cdylib;
 
-        let cgus = tcx.collect_and_partition_mono_items(()).codegen_units;
+        let cgus = tcx.mono_item_partitions().codegen_units;
 
         // Do not export symbols that cannot be instantiated by downstream crates.
         let reachable_set = tcx.reachable_set(());
@@ -380,19 +380,20 @@ fn exported_generic_symbols_provider_local<'tcx>(
 
         // The symbols created in this loop are sorted below it
         #[allow(rustc::potential_query_instability)]
-        for (mono_item, data) in cgus.iter().flat_map(|cgu| cgu.items().iter()) {
-            if data.linkage != Linkage::External {
-                // We can only re-use things with external linkage, otherwise
-                // we'll get a linker error
-                continue;
-            }
-
-            if need_visibility && data.visibility == Visibility::Hidden {
-                // If we potentially share things from Rust dylibs, they must
-                // not be hidden
-                continue;
-            }
-
+        let mut items = Vec::new();
+        for cgu in cgus {
+            cgu.for_each_item(
+                |data| {
+                    // We can only re-use things with external linkage, otherwise we'll get a linker
+                    // error. If we potentially share things from Rust dylibs, they must not be
+                    // hidden.
+                    data.linkage == Linkage::External
+                        && !(need_visibility && data.visibility == Visibility::Hidden)
+                },
+                |item, data| items.push((item, data)),
+            );
+        }
+        for (mono_item, data) in &items {
             let item_is_offload = is_offload_instance(mono_item);
 
             if !item_is_offload && !tcx.sess.opts.share_generics() {

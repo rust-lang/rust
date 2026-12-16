@@ -2,9 +2,10 @@ use std::cell::RefCell;
 use std::collections::hash_map::Entry;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fmt, mem};
 
-use rustc_data_structures::fx::{FxHashMap, FxIndexSet};
+use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexSet};
 use rustc_data_structures::memmap::Mmap;
 use rustc_data_structures::sync::{HashMapExt, Lock, RwLock};
 use rustc_data_structures::unhash::UnhashMap;
@@ -24,7 +25,7 @@ use rustc_span::{
     SourceFile, Span, SpanDecoder, SpanEncoder, Spanned, StableSourceFileId, Symbol, bug,
 };
 
-use crate::dep_graph::{DepKind, DepNodeIndex, QuerySideEffect, SerializedDepNodeIndex};
+use crate::dep_graph::{DepKind, DepNode, DepNodeIndex, QuerySideEffect, SerializedDepNodeIndex};
 use crate::ich::SourceSpanCache;
 use crate::mir::interpret::{AllocDecodingSession, AllocDecodingState};
 use crate::mir::{self, interpret};
@@ -102,6 +103,12 @@ pub struct OnDiskCache {
     footer_pos: usize,
     /// The end of the data when the file was last written from scratch.
     base_len: usize,
+
+    /// The mono item graph of this session has to be written.
+    write_mono_graph: AtomicBool,
+
+    /// See [`Self::keep_old_value`].
+    kept: Lock<FxHashSet<SerializedDepNodeIndex>>,
 }
 
 /// Experimental (`-Zincremental-cache-delta`, needs `-Zincremental-push-dep-graph`): the cache file
@@ -215,6 +222,8 @@ impl OnDiskCache {
             foreign_expn_data: footer.foreign_expn_data,
             footer_pos,
             base_len: footer.base_len as usize,
+            write_mono_graph: AtomicBool::new(false),
+            kept: Default::default(),
             hygiene_context: Default::default(),
         })
     }
@@ -232,6 +241,8 @@ impl OnDiskCache {
             foreign_expn_data: UnhashMap::default(),
             footer_pos: 0,
             base_len: 0,
+            write_mono_graph: AtomicBool::new(false),
+            kept: Default::default(),
             hygiene_context: Default::default(),
         }
     }
@@ -249,6 +260,47 @@ impl OnDiskCache {
             && self.footer_pos <= MAX_APPENDED_LEN
             && !compaction_requested("cache"))
         .then_some(self.footer_pos)
+    }
+
+    pub fn set_write_mono_graph(&self) {
+        self.write_mono_graph.store(true, Ordering::Relaxed);
+    }
+
+    /// Decodes something that the previous session wrote outside of a query value.
+    pub(crate) fn decode_at<'tcx, T>(&self, tcx: TyCtxt<'tcx>, pos: u64) -> T
+    where
+        T: for<'a> Decodable<CacheDecoder<'a, 'tcx>>,
+    {
+        assert_ne!(pos, 0);
+        self.with_decoder(tcx, AbsoluteBytePos(pos), |decoder| T::decode(decoder))
+    }
+
+    /// Like `decode_at`, for `len` values that were written one after another.
+    pub(crate) fn decode_many_at<'tcx, T>(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        pos: u64,
+        len: usize,
+        mut f: impl FnMut(T),
+    ) where
+        T: for<'a> Decodable<CacheDecoder<'a, 'tcx>>,
+    {
+        assert_ne!(pos, 0);
+        self.with_decoder(tcx, AbsoluteBytePos(pos), |decoder| {
+            for _ in 0..len {
+                f(T::decode(decoder));
+            }
+        })
+    }
+
+    /// The query was executed again, but the stored value is still the same. Only has an effect if
+    /// this session appends to the old cache file.
+    pub fn keep_old_value(&self, index: SerializedDepNodeIndex) {
+        self.kept.lock().insert(index);
+    }
+
+    fn is_valid(&self, tcx: TyCtxt<'_>, index: SerializedDepNodeIndex) -> bool {
+        tcx.dep_graph.prev_value_is_valid(index) || self.kept.lock().contains(&index)
     }
 
     pub(crate) fn has_query_value(&self, index: SerializedDepNodeIndex) -> bool {
@@ -325,6 +377,19 @@ impl OnDiskCache {
                 side_effects_index: Default::default(),
             };
 
+            // The parts of the mono item graph are stored outside of it, so that those that did not
+            // change can be kept. Writing the whole file needs the old graph as well.
+            if let Some(cache) = &tcx.query_system.on_disk_cache
+                && (cache.write_mono_graph.load(Ordering::Relaxed)
+                    || !append
+                        && tcx
+                            .dep_graph
+                            .prev_index_of(&DepNode::new_no_params(tcx, DepKind::mono_item_graph))
+                            .is_some_and(|i| cache.has_query_value(i) && cache.is_valid(tcx, i)))
+            {
+                tcx.mono_item_graph(()).encode_parts(&mut encoder);
+            }
+
             // Encode query return values.
             tcx.sess.time("encode_query_values", || {
                 tcx.encode_query_values(&mut encoder);
@@ -394,7 +459,7 @@ impl OnDiskCache {
                 // Keep what is still valid. Values that were encoded again are not (see
                 // `CacheEncoder::is_kept`), so there are no duplicates.
                 let keep = |&(i, _): &(SerializedDepNodeIndex, AbsoluteBytePos)| {
-                    tcx.dep_graph.prev_value_is_valid(i)
+                    old.is_valid(tcx, i)
                 };
                 query_values_index
                     .extend(old.query_values_index.iter().map(|(&i, &pos)| (i, pos)).filter(keep));
@@ -865,6 +930,7 @@ impl_decodable_via_ref_decodable_for_foreign_types! {
     &'tcx IndexVec<mir::Promoted, mir::Body<'tcx>>,
     &'tcx UnordMap<DefId, ty::EarlyBinder<'tcx, Ty<'tcx>>>,
     &'tcx UnordSet<LocalDefId>,
+    &'tcx [(Symbol, usize)],
     &'tcx [(
         rustc_middle::middle::exported_symbols::ExportedSymbol<'tcx>,
         rustc_middle::middle::exported_symbols::SymbolExportInfo,
@@ -960,9 +1026,12 @@ impl<'tcx> CacheEncoder<'tcx> {
             && self.tcx.query_system.on_disk_cache.as_ref().is_some_and(|old| {
                 let map =
                     if side_effect { &old.side_effects_index } else { &old.query_values_index };
-                map.contains_key(&index)
+                map.contains_key(&index) && old.is_valid(self.tcx, index)
             })
-            && self.tcx.dep_graph.prev_value_is_valid(index)
+    }
+
+    pub(crate) fn is_append(&self) -> bool {
+        self.append
     }
 
     /// Whether the whole cache is rewritten without loading the old values into memory first.

@@ -4,7 +4,6 @@ use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_middle::mir;
 use rustc_middle::mono::{MonoItem, MonoItemPartitions};
 use rustc_middle::ty::{self, TyCtxt};
-use rustc_span::def_id::DefIdSet;
 
 use crate::common::CodegenCx;
 use crate::coverageinfo::mapgen::covfun::{CovfunRecord, prepare_covfun_record};
@@ -72,7 +71,7 @@ fn gather_unused_function_instances<'tcx>(cx: &CodegenCx<'_, 'tcx>) -> Vec<Unuse
         // - Not participate directly in codegen (or have lost all its coverage statements)
         // - Not have any coverage statements inlined into codegenned functions
         tcx.is_eligible_for_coverage(def_id)
-            && (!usage.all_mono_items.contains(&d) || usage.missing_own_coverage.contains(&d))
+            && (!usage.all_mono_items.contains(tcx, d) || usage.missing_own_coverage.contains(&d))
             && !usage.used_via_inlining.contains(&d)
     };
 
@@ -91,7 +90,7 @@ fn gather_unused_function_instances<'tcx>(cx: &CodegenCx<'_, 'tcx>) -> Vec<Unuse
 }
 
 struct UsageSets<'tcx> {
-    all_mono_items: &'tcx DefIdSet,
+    all_mono_items: &'tcx rustc_middle::mono::CodegenedDefs,
     used_via_inlining: FxHashSet<DefId>,
     missing_own_coverage: FxHashSet<DefId>,
 }
@@ -99,8 +98,7 @@ struct UsageSets<'tcx> {
 /// Prepare sets of definitions that are relevant to deciding whether something
 /// is an "unused function" for coverage purposes.
 fn prepare_usage_sets<'tcx>(tcx: TyCtxt<'tcx>) -> UsageSets<'tcx> {
-    let MonoItemPartitions { all_mono_items, codegen_units, .. } =
-        tcx.collect_and_partition_mono_items(());
+    let MonoItemPartitions { all_mono_items, codegen_units, .. } = tcx.mono_item_partitions();
 
     // Obtain a MIR body for each function participating in codegen, via an
     // arbitrary instance.

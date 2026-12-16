@@ -25,7 +25,7 @@ use rustc_middle::middle::exported_symbols::{self, SymbolExportKind};
 use rustc_middle::middle::lang_items;
 use rustc_middle::mir::interpret::{CTFE_ALLOC_SALT, ErrorHandled, Scalar};
 use rustc_middle::mir::{BinOp, ConstValue};
-use rustc_middle::mono::{CodegenUnit, MonoItem, MonoItemPartitions};
+use rustc_middle::mono::{CodegenUnit, MonoItem};
 use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv, LayoutOf, TyAndLayout};
 use rustc_middle::ty::{self, Instance, PatternKind, Ty, TyCtxt, UintTy, Unnormalized};
 use rustc_session::config::{self, EntryFnType, JobsMode};
@@ -731,7 +731,15 @@ pub fn codegen_crate<
 
     // Run the monomorphization collector and partition the collected items into
     // codegen units.
-    let MonoItemPartitions { codegen_units, .. } = tcx.collect_and_partition_mono_items(());
+    let codegen_units = if tcx.mono_incr_enabled() {
+        // This does not load the items if all codegen units can be reused.
+        let units = tcx.codegen_unit_list(());
+        &*tcx.arena.alloc_from_iter(
+            units.iter().map(|&(name, size)| CodegenUnit::new_without_items(name, size)),
+        )
+    } else {
+        tcx.collect_and_partition_mono_items(()).codegen_units
+    };
 
     // Force all codegen_unit queries so they are already either red or green
     // when compile_codegen_unit accesses them. We are not able to re-execute
