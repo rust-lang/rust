@@ -2697,10 +2697,15 @@ options! {
         "do not display the source code block in diagnostics for files in the directory"),
     implicit_sysroot_deps: bool = (true, parse_bool, [TRACKED],
         "allows rust to search sysroot for a crate's dependencies (default: yes)"),
+    incremental_experiment_stats: bool = (false, parse_bool, [UNTRACKED],
+        "print statistics of the incremental experiments (default: no)"),
     incremental_ignore_spans: bool = (false, parse_bool, [TRACKED],
         "ignore spans during ICH computation -- used for testing (default: no)"),
     incremental_info: bool = (false, parse_bool, [UNTRACKED],
         "print high-level information about incremental reuse (or the lack thereof) \
+        (default: no)"),
+    incremental_red_cause: bool = (false, parse_bool, [UNTRACKED],
+        "print which dependency kept a node of the previous session from being green \
         (default: no)"),
     incremental_verify_ich: bool = (false, parse_bool, [UNTRACKED],
         "verify extended properties for incr. comp. (default: no):
