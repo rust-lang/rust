@@ -7,6 +7,8 @@ LL | #[define_opaque(Foo)]
    = note: see issue #63063 <https://github.com/rust-lang/rust/issues/63063> for more information
    = help: add `#![feature(type_alias_impl_trait)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/macros/mod.rs:LL:COL
 
 error[E0658]: `impl Trait` in type aliases is unstable
   --> $DIR/ice-unhandled-type-122191.rs:1:12

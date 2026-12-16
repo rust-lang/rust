@@ -6,6 +6,16 @@ LL |         foo.method_deprecated_unstable();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:47:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     pub fn method_deprecated_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:42:9
@@ -15,6 +25,16 @@ LL |         Foo::method_deprecated_unstable(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:47:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     pub fn method_deprecated_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:44:9
@@ -24,6 +44,16 @@ LL |         <Foo>::method_deprecated_unstable(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:47:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     pub fn method_deprecated_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:46:13
@@ -33,6 +63,16 @@ LL |         foo.trait_deprecated_unstable();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:74:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     fn trait_deprecated_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:48:9
@@ -42,6 +82,16 @@ LL |         <Foo>::trait_deprecated_unstable(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:74:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     fn trait_deprecated_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:51:13
@@ -51,6 +101,16 @@ LL |         foo.method_deprecated_unstable_text();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:50:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     pub fn method_deprecated_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:53:9
@@ -60,6 +120,16 @@ LL |         Foo::method_deprecated_unstable_text(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:50:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     pub fn method_deprecated_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:55:9
@@ -69,6 +139,16 @@ LL |         <Foo>::method_deprecated_unstable_text(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:50:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     pub fn method_deprecated_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:57:13
@@ -78,6 +158,16 @@ LL |         foo.trait_deprecated_unstable_text();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:77:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     fn trait_deprecated_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:59:9
@@ -87,6 +177,16 @@ LL |         <Foo>::trait_deprecated_unstable_text(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:77:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     fn trait_deprecated_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:62:13
@@ -96,6 +196,15 @@ LL |         foo.method_unstable();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:54:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub fn method_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:63:9
@@ -105,6 +214,15 @@ LL |         Foo::method_unstable(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:54:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub fn method_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:64:9
@@ -114,6 +232,15 @@ LL |         <Foo>::method_unstable(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:54:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub fn method_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:65:13
@@ -123,6 +250,15 @@ LL |         foo.trait_unstable();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:81:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     fn trait_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:66:9
@@ -132,6 +268,15 @@ LL |         <Foo>::trait_unstable(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:81:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     fn trait_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`: text
   --> $DIR/lint-stability-2.rs:68:13
@@ -141,6 +286,15 @@ LL |         foo.method_unstable_text();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:56:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", reason = "text", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub fn method_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`: text
   --> $DIR/lint-stability-2.rs:70:9
@@ -150,6 +304,15 @@ LL |         Foo::method_unstable_text(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:56:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", reason = "text", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub fn method_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`: text
   --> $DIR/lint-stability-2.rs:72:9
@@ -159,6 +322,15 @@ LL |         <Foo>::method_unstable_text(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:56:5
+   |
+LL | impl MethodTester {
+...
+LL |     #[unstable(feature = "unstable_test_feature", reason = "text", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub fn method_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`: text
   --> $DIR/lint-stability-2.rs:74:13
@@ -168,6 +340,15 @@ LL |         foo.trait_unstable_text();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:83:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", reason = "text", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     fn trait_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`: text
   --> $DIR/lint-stability-2.rs:76:9
@@ -177,6 +358,15 @@ LL |         <Foo>::trait_unstable_text(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:83:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", reason = "text", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     fn trait_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:131:13
@@ -186,6 +376,16 @@ LL |         foo.trait_deprecated_unstable();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:74:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     fn trait_deprecated_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:133:9
@@ -195,6 +395,16 @@ LL |         <Foo>::trait_deprecated_unstable(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:74:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     fn trait_deprecated_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:135:13
@@ -204,6 +414,16 @@ LL |         foo.trait_deprecated_unstable_text();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:77:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     fn trait_deprecated_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:137:9
@@ -213,6 +433,16 @@ LL |         <Foo>::trait_deprecated_unstable_text(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:77:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     fn trait_deprecated_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:139:13
@@ -222,6 +452,15 @@ LL |         foo.trait_unstable();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:81:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     fn trait_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:140:9
@@ -231,6 +470,15 @@ LL |         <Foo>::trait_unstable(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:81:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     fn trait_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`: text
   --> $DIR/lint-stability-2.rs:141:13
@@ -240,6 +488,15 @@ LL |         foo.trait_unstable_text();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:83:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", reason = "text", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     fn trait_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`: text
   --> $DIR/lint-stability-2.rs:143:9
@@ -249,6 +506,15 @@ LL |         <Foo>::trait_unstable_text(&foo);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:83:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", reason = "text", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     fn trait_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:154:13
@@ -258,6 +524,16 @@ LL |         foo.trait_deprecated_unstable();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:74:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     fn trait_deprecated_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:156:13
@@ -267,6 +543,16 @@ LL |         foo.trait_deprecated_unstable_text();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:77:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     #[deprecated(since = "1.0.0", note = "text")]
+LL |     fn trait_deprecated_unstable_text(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/lint-stability-2.rs:158:13
@@ -276,6 +562,15 @@ LL |         foo.trait_unstable();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:81:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     fn trait_unstable(&self) {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`: text
   --> $DIR/lint-stability-2.rs:159:13
@@ -285,6 +580,15 @@ LL |         foo.trait_unstable_text();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint_stability.rs:83:5
+   |
+LL | pub trait Trait {
+...
+LL |     #[unstable(feature = "unstable_test_feature", reason = "text", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     fn trait_unstable_text(&self) {}
+   |
 
 error: aborting due to 32 previous errors
 

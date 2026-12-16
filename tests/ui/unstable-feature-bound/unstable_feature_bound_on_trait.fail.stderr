@@ -1,10 +1,10 @@
-error: unstable feature `foo` is used without being enabled.
+error: unstable feature `foo` is used without being enabled
   --> $DIR/unstable_feature_bound_on_trait.rs:28:5
    |
 LL |     Foo::bar();
    |     ^^^^^^^^^^
    |
-   = help: The feature can be enabled by marking the current item with `#[unstable_feature_bound(foo)]`
+   = help: the feature can be enabled by marking the current item with `#[unstable_feature_bound(foo)]`
 note: required by a bound in `Bar::bar`
   --> $DIR/unstable_feature_bound_on_trait.rs:16:1
    |

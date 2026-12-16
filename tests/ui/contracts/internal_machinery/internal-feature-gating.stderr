@@ -27,6 +27,8 @@ LL |     core::intrinsics::contract_check_requires(|| true);
    = note: see issue #128044 <https://github.com/rust-lang/rust/issues/128044> for more information
    = help: add `#![feature(contracts_internals)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/intrinsics/mod.rs:LL:COL
 
 error[E0658]: use of unstable library feature `contracts_internals`
   --> $DIR/internal-feature-gating.rs:7:5
@@ -37,6 +39,8 @@ LL |     core::intrinsics::contract_check_ensures(Some(|_: &&u32| true), &1);
    = note: see issue #128044 <https://github.com/rust-lang/rust/issues/128044> for more information
    = help: add `#![feature(contracts_internals)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/intrinsics/mod.rs:LL:COL
 
 error[E0658]: use of unstable library feature `contracts_internals`
   --> $DIR/internal-feature-gating.rs:10:5
@@ -47,6 +51,8 @@ LL |     core::contracts::build_check_ensures(|_: &()| true);
    = note: see issue #128044 <https://github.com/rust-lang/rust/issues/128044> for more information
    = help: add `#![feature(contracts_internals)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/contracts.rs:LL:COL
 
 error: aborting due to 5 previous errors
 

@@ -6,15 +6,16 @@ use std::num::NonZero;
 use rustc_ast::NodeId;
 use rustc_attr_ir::{
     ConstStability, DefaultBodyStability, DeprecatedSince, Deprecation, Stability, StabilityLevel,
+    find_attr,
 };
-use rustc_errors::{Diag, Diagnostic, LintBuffer, msg};
+use rustc_errors::{Diag, Diagnostic, LintBuffer, MultiSpan, msg};
 use rustc_feature::GateIssue;
+use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::{self as hir, HirId};
 use rustc_lint_defs::builtin::{DEPRECATED, DEPRECATED_IN_FUTURE};
 use rustc_lint_defs::{DeprecatedSinceKind, Lint};
 use rustc_macros::{Decodable, Encodable, StableHash, Subdiagnostic};
-use rustc_session::Session;
 use rustc_session::diagnostics::feature_err_issue;
 use rustc_span::{Span, Symbol, sym};
 use tracing::debug;
@@ -55,31 +56,6 @@ impl DeprecationEntry {
             _ => false,
         }
     }
-}
-
-pub fn report_unstable(
-    sess: &Session,
-    feature: Symbol,
-    reason: Option<Symbol>,
-    issue: Option<NonZero<u32>>,
-    span: Span,
-    kind: UnstableKind,
-) {
-    let qual = match kind {
-        UnstableKind::Regular => "",
-        UnstableKind::Const(_) => " const",
-    };
-
-    let msg = match reason {
-        Some(r) => format!("use of unstable{qual} library feature `{feature}`: {r}"),
-        None => format!("use of unstable{qual} library feature `{feature}`"),
-    };
-
-    let mut err = feature_err_issue(sess, feature, span, GateIssue::Library(issue), msg);
-    if let UnstableKind::Const(kw) = kind {
-        err.span_label(kw, "trait is not stable as const yet");
-    }
-    err.emit();
 }
 
 fn deprecation_lint(is_in_effect: bool) -> &'static Lint {
@@ -519,12 +495,77 @@ impl<'tcx> TyCtxt<'tcx> {
         match eval_result {
             EvalResult::Allow => {}
             EvalResult::Deny { feature, reason, issue } => {
-                report_unstable(self.sess, feature, reason, issue, span, UnstableKind::Regular)
+                let kind = UnstableKind::Regular;
+                let def_span = self.item_stability_span(def_id, &kind);
+                self.report_unstable(feature, reason, issue, span, kind, def_span)
             }
             EvalResult::Unmarked => unmarked(span, def_id),
         }
 
         is_allowed
+    }
+
+    fn item_stability_span(self, def_id: DefId, kind: &UnstableKind) -> MultiSpan {
+        let def_span = self.def_span(def_id);
+        let span = match kind {
+            // TyParams don't store attributes in the CStore, so `find_attr` would ICE without this.
+            _ if let DefKind::TyParam = self.def_kind(def_id) => None,
+            UnstableKind::Regular => find_attr!(self, def_id, Stability { span, .. } => *span),
+            UnstableKind::Const(_) => {
+                find_attr!(self, def_id, RustcConstStability { span, .. } => *span)
+            }
+        };
+        let mut span: MultiSpan = match span {
+            Some(span) => span.into(),
+            None => def_span.into(),
+        };
+        span.push_span_context(def_span.shrink_to_lo());
+        let mut def_id = def_id;
+        loop {
+            match self.def_kind(def_id) {
+                DefKind::AssocTy
+                | DefKind::Variant
+                | DefKind::TyParam
+                | DefKind::ConstParam
+                | DefKind::Ctor(..)
+                | DefKind::AssocFn
+                | DefKind::AssocConst => {
+                    def_id = self.parent(def_id);
+                    span.push_span_context(self.def_span(def_id).shrink_to_lo());
+                }
+                _ => {
+                    break;
+                }
+            }
+        }
+        span
+    }
+
+    pub fn report_unstable(
+        self,
+        feature: Symbol,
+        reason: Option<Symbol>,
+        issue: Option<NonZero<u32>>,
+        span: Span,
+        kind: UnstableKind,
+        def_span: MultiSpan,
+    ) {
+        let qual = match kind {
+            UnstableKind::Regular => "",
+            UnstableKind::Const(_) => " const",
+        };
+
+        let msg = match reason {
+            Some(r) => format!("use of unstable{qual} library feature `{feature}`: {r}"),
+            None => format!("use of unstable{qual} library feature `{feature}`"),
+        };
+
+        let mut err = feature_err_issue(self.sess, feature, span, GateIssue::Library(issue), msg);
+        if let UnstableKind::Const(kw) = kind {
+            err.span_label(kw, "trait is not stable as const yet");
+        }
+        err.span_note(def_span, "marked as unstable here");
+        err.emit();
     }
 
     /// This function is analogous to `check_optional_stability` but with the logic in
@@ -576,14 +617,9 @@ impl<'tcx> TyCtxt<'tcx> {
                     return;
                 }
 
-                report_unstable(
-                    self.sess,
-                    feature,
-                    reason.to_opt_reason(),
-                    issue,
-                    span,
-                    UnstableKind::Const(const_kw_span),
-                );
+                let kind = UnstableKind::Const(const_kw_span);
+                let def_span = self.item_stability_span(def_id, &kind);
+                self.report_unstable(feature, reason.to_opt_reason(), issue, span, kind, def_span);
             }
             Some(_) | None => {}
         }

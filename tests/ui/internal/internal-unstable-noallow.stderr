@@ -6,6 +6,12 @@ LL |     call_unstable_noallow!();
    |
    = help: add `#![feature(function)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/internal_unstable.rs:4:1
+   |
+LL | #[unstable(feature = "function", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub fn unstable() {}
    = note: this error originates in the macro `call_unstable_noallow` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0658]: use of unstable library feature `struct_field`
@@ -16,6 +22,12 @@ LL |     construct_unstable_noallow!(0);
    |
    = help: add `#![feature(struct_field)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/internal_unstable.rs:10:5
+   |
+LL |     #[unstable(feature = "struct_field", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub x: u8
    = note: this error originates in the macro `construct_unstable_noallow` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0658]: use of unstable library feature `method`
@@ -26,6 +38,13 @@ LL |     |x: internal_unstable::Foo| { call_method_noallow!(x) };
    |
    = help: add `#![feature(method)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/internal_unstable.rs:15:5
+   |
+LL | impl Foo {
+LL |     #[unstable(feature = "method", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub fn method(&self) {}
    = note: this error originates in the macro `call_method_noallow` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0658]: use of unstable library feature `struct2_field`
@@ -36,6 +55,12 @@ LL |     |x: internal_unstable::Bar| { access_field_noallow!(x) };
    |
    = help: add `#![feature(struct2_field)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/internal_unstable.rs:21:5
+   |
+LL |     #[unstable(feature = "struct2_field", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub x: u8
    = note: this error originates in the macro `access_field_noallow` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: aborting due to 4 previous errors

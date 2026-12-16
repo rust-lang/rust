@@ -15,6 +15,8 @@ LL | use core::num::f16b;
    = note: see issue #160630 <https://github.com/rust-lang/rust/issues/160630> for more information
    = help: add `#![feature(f16b)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/num/bfloat.rs:LL:COL
 
 error[E0658]: use of unstable library feature `f16b`
   --> $DIR/feature-gate-f16b.rs:7:13
@@ -25,6 +27,8 @@ LL |     let _ = f16b::from_bits(0);
    = note: see issue #160630 <https://github.com/rust-lang/rust/issues/160630> for more information
    = help: add `#![feature(f16b)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/num/bfloat.rs:LL:COL
 
 error[E0658]: use of unstable library feature `f16b`
   --> $DIR/feature-gate-f16b.rs:14:12
@@ -35,6 +39,8 @@ LL |     let _: f16b = 1.0;
    = note: see issue #160630 <https://github.com/rust-lang/rust/issues/160630> for more information
    = help: add `#![feature(f16b)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/num/bfloat.rs:LL:COL
 
 error[E0658]: use of unstable library feature `f16b`
   --> $DIR/feature-gate-f16b.rs:18:13
@@ -45,6 +51,8 @@ LL |     let x = f16b::from_bits(0x3f80);
    = note: see issue #160630 <https://github.com/rust-lang/rust/issues/160630> for more information
    = help: add `#![feature(f16b)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/num/bfloat.rs:LL:COL
 
 error[E0658]: use of unstable library feature `f16b`
   --> $DIR/feature-gate-f16b.rs:24:21
@@ -55,6 +63,8 @@ LL |     let _ = 1u16 as f16b;
    = note: see issue #160630 <https://github.com/rust-lang/rust/issues/160630> for more information
    = help: add `#![feature(f16b)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/num/bfloat.rs:LL:COL
 
 error[E0658]: use of unstable library feature `f16b`
   --> $DIR/feature-gate-f16b.rs:7:13
@@ -65,6 +75,8 @@ LL |     let _ = f16b::from_bits(0);
    = note: see issue #160630 <https://github.com/rust-lang/rust/issues/160630> for more information
    = help: add `#![feature(f16b)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/num/bfloat.rs:LL:COL
 
 error[E0308]: mismatched types
   --> $DIR/feature-gate-f16b.rs:14:19
@@ -83,6 +95,8 @@ LL |     let x = f16b::from_bits(0x3f80);
    = note: see issue #160630 <https://github.com/rust-lang/rust/issues/160630> for more information
    = help: add `#![feature(f16b)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/num/bfloat.rs:LL:COL
 
 error[E0369]: cannot add `f16b`
   --> $DIR/feature-gate-f16b.rs:21:15

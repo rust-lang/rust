@@ -26,7 +26,7 @@ impl Bar for Foo {
 #[cfg_attr(pass, unstable_feature_bound(foo))]
 fn moo() {
     Foo::bar();
-    //[fail]~^ ERROR: unstable feature `foo` is used without being enabled.
+    //[fail]~^ ERROR: unstable feature `foo` is used without being enabled
 }
 
 

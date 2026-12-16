@@ -37,6 +37,8 @@ LL | use std::clone::UseCloned;
    = note: see issue #132290 <https://github.com/rust-lang/rust/issues/132290> for more information
    = help: add `#![feature(ergonomic_clones)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/clone.rs:LL:COL
 
 error[E0658]: use of unstable library feature `ergonomic_clones`
   --> $DIR/feature-gate-ergonomic-clones.rs:12:11
@@ -47,6 +49,8 @@ LL | fn foo<T: UseCloned>() {}
    = note: see issue #132290 <https://github.com/rust-lang/rust/issues/132290> for more information
    = help: add `#![feature(ergonomic_clones)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/clone.rs:LL:COL
 
 error[E0658]: use of unstable library feature `ergonomic_clones`
   --> $DIR/feature-gate-ergonomic-clones.rs:15:6
@@ -57,6 +61,8 @@ LL | impl UseCloned for Foo {}
    = note: see issue #132290 <https://github.com/rust-lang/rust/issues/132290> for more information
    = help: add `#![feature(ergonomic_clones)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/clone.rs:LL:COL
 
 error: aborting due to 6 previous errors
 

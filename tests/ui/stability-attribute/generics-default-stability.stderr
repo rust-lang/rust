@@ -224,6 +224,11 @@ LL |     let _: Struct1<isize> = Struct1 { field: 1 };
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:24:78
+   |
+LL | pub struct Struct1<#[unstable(feature = "unstable_default", issue = "none")] T = usize> {
+   |                                                                              ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:27:20
@@ -233,6 +238,11 @@ LL |     let _: Struct1<usize> = STRUCT1;
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:24:78
+   |
+LL | pub struct Struct1<#[unstable(feature = "unstable_default", issue = "none")] T = usize> {
+   |                                                                              ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:28:20
@@ -242,6 +252,11 @@ LL |     let _: Struct1<isize> = Struct1 { field: 0 };
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:24:78
+   |
+LL | pub struct Struct1<#[unstable(feature = "unstable_default", issue = "none")] T = usize> {
+   |                                                                              ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:57:27
@@ -251,6 +266,11 @@ LL |     let _: Struct3<isize, usize> = STRUCT3;
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:36:89
+   |
+LL | pub struct Struct3<A = isize, #[unstable(feature = "unstable_default", issue = "none")] B = usize> {
+   |                                                                                         ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:59:27
@@ -260,6 +280,11 @@ LL |     let _: Struct3<isize, isize> = Struct3 { field1: 0, field2: 0 };
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:36:89
+   |
+LL | pub struct Struct3<A = isize, #[unstable(feature = "unstable_default", issue = "none")] B = usize> {
+   |                                                                                         ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:60:27
@@ -269,6 +294,11 @@ LL |     let _: Struct3<usize, usize> = Struct3 { field1: 0, field2: 0 };
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:36:89
+   |
+LL | pub struct Struct3<A = isize, #[unstable(feature = "unstable_default", issue = "none")] B = usize> {
+   |                                                                                         ^^^^^^^^^
 
 warning: use of deprecated field `unstable_generic_param::Struct4::field`: test
   --> $DIR/generics-default-stability.rs:71:39
@@ -290,6 +320,11 @@ LL |     let _: Struct5<isize> = Struct5 { field: 1 };
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:52:78
+   |
+LL | pub struct Struct5<#[unstable(feature = "unstable_default", issue = "none")] A = usize> {
+   |                                                                              ^^^^^^^^^
 
 warning: use of deprecated field `unstable_generic_param::Struct5::field`: test
   --> $DIR/generics-default-stability.rs:84:39
@@ -305,6 +340,11 @@ LL |     let _: Struct5<usize> = STRUCT5;
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:52:78
+   |
+LL | pub struct Struct5<#[unstable(feature = "unstable_default", issue = "none")] A = usize> {
+   |                                                                              ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:92:20
@@ -314,6 +354,11 @@ LL |     let _: Struct5<isize> = Struct5 { field: 0 };
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:52:78
+   |
+LL | pub struct Struct5<#[unstable(feature = "unstable_default", issue = "none")] A = usize> {
+   |                                                                              ^^^^^^^^^
 
 warning: use of deprecated field `unstable_generic_param::Struct5::field`: test
   --> $DIR/generics-default-stability.rs:92:39
@@ -329,6 +374,11 @@ LL |     let _: Alias1<isize> = Alias1::Some(1);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:146:75
+   |
+LL | pub type Alias1<#[unstable(feature = "unstable_default", issue = "none")] T = usize> = Option<T>;
+   |                                                                           ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:104:19
@@ -338,6 +388,11 @@ LL |     let _: Alias1<usize> = ALIAS1;
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:146:75
+   |
+LL | pub type Alias1<#[unstable(feature = "unstable_default", issue = "none")] T = usize> = Option<T>;
+   |                                                                           ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:105:19
@@ -347,6 +402,11 @@ LL |     let _: Alias1<isize> = Alias1::Some(0);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:146:75
+   |
+LL | pub type Alias1<#[unstable(feature = "unstable_default", issue = "none")] T = usize> = Option<T>;
+   |                                                                           ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:133:26
@@ -356,6 +416,11 @@ LL |     let _: Alias3<isize, usize> = ALIAS3;
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:152:86
+   |
+LL | pub type Alias3<T = isize, #[unstable(feature = "unstable_default", issue = "none")] E = usize> =
+   |                                                                                      ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:135:26
@@ -365,6 +430,11 @@ LL |     let _: Alias3<isize, isize> = Alias3::Ok(0);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:152:86
+   |
+LL | pub type Alias3<T = isize, #[unstable(feature = "unstable_default", issue = "none")] E = usize> =
+   |                                                                                      ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:136:26
@@ -374,6 +444,11 @@ LL |     let _: Alias3<usize, usize> = Alias3::Ok(0);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:152:86
+   |
+LL | pub type Alias3<T = isize, #[unstable(feature = "unstable_default", issue = "none")] E = usize> =
+   |                                                                                      ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:158:19
@@ -383,6 +458,11 @@ LL |     let _: Alias5<isize> = Alias5::Some(1);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:161:75
+   |
+LL | pub type Alias5<#[unstable(feature = "unstable_default", issue = "none")] T = usize> = Option<T>;
+   |                                                                           ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:163:19
@@ -392,6 +472,11 @@ LL |     let _: Alias5<usize> = ALIAS5;
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:161:75
+   |
+LL | pub type Alias5<#[unstable(feature = "unstable_default", issue = "none")] T = usize> = Option<T>;
+   |                                                                           ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:165:19
@@ -401,6 +486,11 @@ LL |     let _: Alias5<isize> = Alias5::Some(0);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:161:75
+   |
+LL | pub type Alias5<#[unstable(feature = "unstable_default", issue = "none")] T = usize> = Option<T>;
+   |                                                                           ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:172:18
@@ -410,6 +500,11 @@ LL |     let _: Enum1<isize> = Enum1::Some(1);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:79:74
+   |
+LL | pub enum Enum1<#[unstable(feature = "unstable_default", issue = "none")] T = usize> {
+   |                                                                          ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:176:18
@@ -419,6 +514,11 @@ LL |     let _: Enum1<usize> = ENUM1;
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:79:74
+   |
+LL | pub enum Enum1<#[unstable(feature = "unstable_default", issue = "none")] T = usize> {
+   |                                                                          ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:177:18
@@ -428,6 +528,11 @@ LL |     let _: Enum1<isize> = Enum1::Some(0);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:79:74
+   |
+LL | pub enum Enum1<#[unstable(feature = "unstable_default", issue = "none")] T = usize> {
+   |                                                                          ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:205:25
@@ -437,6 +542,11 @@ LL |     let _: Enum3<isize, usize> = ENUM3;
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:95:85
+   |
+LL | pub enum Enum3<T = isize, #[unstable(feature = "unstable_default", issue = "none")] E = usize> {
+   |                                                                                     ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:207:25
@@ -446,6 +556,11 @@ LL |     let _: Enum3<isize, isize> = Enum3::Ok(0);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:95:85
+   |
+LL | pub enum Enum3<T = isize, #[unstable(feature = "unstable_default", issue = "none")] E = usize> {
+   |                                                                                     ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:208:25
@@ -455,6 +570,11 @@ LL |     let _: Enum3<usize, usize> = Enum3::Ok(0);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:95:85
+   |
+LL | pub enum Enum3<T = isize, #[unstable(feature = "unstable_default", issue = "none")] E = usize> {
+   |                                                                                     ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:230:18
@@ -464,6 +584,11 @@ LL |     let _: Enum5<isize> = Enum5::Some(1);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:113:74
+   |
+LL | pub enum Enum5<#[unstable(feature = "unstable_default", issue = "none")] T = usize> {
+   |                                                                          ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:235:18
@@ -473,6 +598,11 @@ LL |     let _: Enum5<usize> = ENUM5;
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:113:74
+   |
+LL | pub enum Enum5<#[unstable(feature = "unstable_default", issue = "none")] T = usize> {
+   |                                                                          ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `unstable_default`
   --> $DIR/generics-default-stability.rs:237:18
@@ -482,6 +612,11 @@ LL |     let _: Enum5<isize> = Enum5::Some(0);
    |
    = help: add `#![feature(unstable_default)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:113:74
+   |
+LL | pub enum Enum5<#[unstable(feature = "unstable_default", issue = "none")] T = usize> {
+   |                                                                          ^^^^^^^^^
 
 error[E0658]: use of unstable library feature `box_alloc_param`
   --> $DIR/generics-default-stability.rs:244:24
@@ -491,6 +626,11 @@ LL |     let _: Box1<isize, System> = Box1::new(1);
    |
    = help: add `#![feature(box_alloc_param)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_generic_param.rs:194:77
+   |
+LL | pub struct Box1<T, #[unstable(feature = "box_alloc_param", issue = "none")] A: Alloc = System> {
+   |                                                                             ^^^^^^^^^^^^^^^^^
 
 error: aborting due to 28 previous errors; 40 warnings emitted
 

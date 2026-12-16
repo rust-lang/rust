@@ -7,6 +7,8 @@ LL |         deref!(0) => {}
    = note: see issue #87121 <https://github.com/rust-lang/rust/issues/87121> for more information
    = help: add `#![feature(deref_patterns)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/macros/mod.rs:LL:COL
 
 error[E0308]: mismatched types
   --> $DIR/needs-gate.rs:11:9

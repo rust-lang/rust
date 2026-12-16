@@ -15,6 +15,8 @@ LL | use core::intrinsics::mir::*;
    |
    = help: add `#![feature(custom_mir)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/intrinsics/mir.rs:LL:COL
 
 error[E0658]: use of unstable library feature `custom_mir`: MIR is an implementation detail and extremely unstable
   --> $DIR/feature-gate-custom_mir.rs:10:13
@@ -24,6 +26,12 @@ LL |             Return()
    |
    = help: add `#![feature(custom_mir)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/intrinsics/mir.rs:LL:COL
+  ::: $SRC_DIR/core/src/intrinsics/mir.rs:LL:COL
+   |
+   = note: in this macro invocation
+   = note: this error originates in the macro `define` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: aborting due to 3 previous errors
 
