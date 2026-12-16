@@ -1863,8 +1863,11 @@ fn spawn_work<'a, B: WriteBackendMethods>(
     let prof = prof.clone();
 
     let name = work.short_description();
+    // Usually this only creates a hard link, which is much cheaper than starting a thread.
+    let run_inline = matches!(work, WorkItem::CopyPostLtoArtifacts(_));
     let f = move || {
-        let _profiler = if cgcx.time_trace { B::thread_profiler() } else { Box::new(()) };
+        let _profiler =
+            if cgcx.time_trace && !run_inline { B::thread_profiler() } else { Box::new(()) };
 
         let result = std::panic::catch_unwind(AssertUnwindSafe(|| match work {
             WorkItem::Optimize(m) => execute_optimize_work_item(&cgcx, &prof, shared_emitter, m),
@@ -1893,6 +1896,9 @@ fn spawn_work<'a, B: WriteBackendMethods>(
         };
         drop(coordinator_send.send(msg));
     };
+    if run_inline {
+        return f();
+    }
     std::thread::Builder::new()
         .name(name)
         .stack_size(stack_size)
