@@ -1,5 +1,6 @@
-use rustc_ast::util::{classify, parser};
-use rustc_ast::{self as ast, ExprKind, FnRetTy, ForLoop, HasAttrs as _, StmtKind};
+use rustc_ast::{
+    self as ast, ExprKind, FnRetTy, ForLoop, HasAttrs as _, StmtKind, classify, parser,
+};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_errors::MultiSpan;
 use rustc_hir as hir;

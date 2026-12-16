@@ -1,9 +1,9 @@
 use std::ops::Bound;
 
 use rustc_ast::mut_visit::{self, MutVisitor};
+use rustc_ast::parser::ExprPrecedence;
 use rustc_ast::token::NtPatKind::*;
 use rustc_ast::token::{self, IdentKind, MetaVarKind, Token};
-use rustc_ast::util::parser::ExprPrecedence;
 use rustc_ast::visit::{self, Visitor};
 use rustc_ast::{
     self as ast, Arm, AttrVec, BindingMode, ByRef, Expr, ExprKind, Guard, LocalKind, MacCall,
