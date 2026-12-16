@@ -1961,36 +1961,13 @@ impl<'hir> LoweringContext<'_, 'hir> {
         ))
     }
 
-    fn lower_fn_params(&mut self, decl: &FnDecl) -> &'hir [hir::Param<'hir>] {
-        self.arena.alloc_from_iter(decl.inputs.iter().filter(|param| !param.is_const_param()).map(
-            |param| {
-                if matches!(
-                    param.pat.kind,
-                    PatKind::Missing | PatKind::Ident(_, _, None) | PatKind::Wild
-                ) {
-                    self.lower_param(param)
-                } else {
-                    let guar = self.dcx().span_delayed_bug(
-                        param.pat.span,
-                        "non-missing/ident/wild param pat must trigger an error",
-                    );
-                    let hir_id = self.lower_node_id(param.id);
-                    let pat_hir_id = self.lower_node_id(param.pat.id);
-
-                    self.lower_attrs(hir_id, &param.attrs, param.span, AstTarget::Param(param));
-                    hir::Param {
-                        hir_id,
-                        pat: self.arena.alloc(self.pat_with_node_id_of(
-                            &param.pat,
-                            hir::PatKind::Err(guar),
-                            pat_hir_id,
-                        )),
-                        ty_span: self.lower_span(param.ty.span),
-                        span: self.lower_span(param.span),
-                    }
-                }
-            },
-        ))
+    fn lower_bodyless_fn_params(&mut self, decl: &FnDecl) -> &'hir [hir::Param<'hir>] {
+        self.arena.alloc_from_iter(
+            decl.inputs
+                .iter()
+                .filter(|param| !param.is_const_param())
+                .map(|param| self.lower_param(param, true)),
+        )
     }
 
     /// Lowers a function declaration.
