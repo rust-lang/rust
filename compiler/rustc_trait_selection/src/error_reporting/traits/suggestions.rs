@@ -3962,15 +3962,17 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             | ObligationCauseCode::HostEffectInExpr(item_def_id, span, ..)
                 if !span.is_dummy() =>
             {
-                if let ObligationCauseCode::WhereClauseInExpr(_, _, hir_id, pos) = &cause_code {
+                if let ObligationCauseCode::WhereClauseInExpr(_, _, hir_id, _) = &cause_code {
                     if let Node::Expr(expr) = tcx.parent_hir_node(*hir_id)
                         && let hir::ExprKind::Call(_, args) = expr.kind
-                        && let Some(expr) = args.get(*pos)
+                        && let Some(expr) =
+                            args.iter().find(|arg| Some(arg.span) == err.span.primary_span())
                     {
                         suggest_remove_deref(err, &expr);
                     } else if let Node::Expr(expr) = self.tcx.hir_node(*hir_id)
                         && let hir::ExprKind::MethodCall(_, _, args, _) = expr.kind
-                        && let Some(expr) = args.get(*pos)
+                        && let Some(expr) =
+                            args.iter().find(|arg| Some(arg.span) == err.span.primary_span())
                     {
                         suggest_remove_deref(err, &expr);
                     }
