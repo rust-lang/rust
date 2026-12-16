@@ -2524,6 +2524,22 @@ rustc_queries! {
         desc { "collect_and_partition_mono_items" }
     }
 
+    /// Experimental (`-Zincremental-mono-items`): what CGU placement needs to know about a mono
+    /// item.
+    query mono_item_placement_info(item: MonoItem<'tcx>) -> rustc_middle::mono::MonoItemPlacementInfo {
+        desc { "computing the placement info of a mono item" }
+    }
+
+    /// Experimental (`-Zincremental-mono-items`): the mono item graph, persisted so that the next
+    /// session can update it incrementally. See `rustc_middle::mono::MonoGraph`.
+    query mono_item_graph(_: ()) -> &'tcx rustc_middle::mono::MonoGraph<'tcx> {
+        arena_cache
+        eval_always
+        no_hash
+        cache_on_disk
+        desc { "collecting the mono item graph" }
+    }
+
     query is_codegened_item(def_id: DefId) -> bool {
         desc { "determining whether `{}` needs codegen", tcx.def_path_str(def_id) }
     }
