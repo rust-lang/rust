@@ -244,6 +244,17 @@ jobs:
           cd src/ci/citool
           CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=../../../build/citool cargo build --locked
 
+      # Explicitly uninstall homebrew rustup to prevent homebrew rustup proxy
+      # interference.
+      - name: uninstall homebrew rustup
+        if: runner.os == 'macOS'
+        run: |
+          for pkg in rustup rustup-init; do
+            if brew list --formula "$pkg" &>/dev/null; then
+              brew uninstall --ignore-dependencies "$pkg"
+            fi
+          done
+
       - name: run the build
         run: |
           set +e
