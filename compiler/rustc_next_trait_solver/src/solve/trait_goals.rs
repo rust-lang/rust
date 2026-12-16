@@ -1624,9 +1624,9 @@ where
         if let Some(response) = self.try_merge_candidates(candidates) {
             (response, Some(proven_via))
         } else {
-            // Even if we can't merge the candidates an alias bound that holds
-            // without non-region constraints lets us normalize via the environment.
-            // we still return ambiguity as the candidates may impose different constraints.
+            // If we know that the goal is provable via alias bounds, we return
+            // `proven_via` so that the normalization can make inference progress
+            // and possibly resolve the ambiguities here.
             let proven_via = if matches!(proven_via, TraitGoalProvenVia::AliasBound)
                 && candidates.iter().any(|c| {
                     c.result.value.certainty == Certainty::Yes

@@ -3,7 +3,9 @@
 //@[next] compile-flags: -Znext-solver
 
 //@[next] check-pass
-// The old solver overflows; the next solver accepts this declaration.
+
+// Like `nested-normalization.rs`, but with an additional `IfNormToSelf = u32` bound.
+// This errors with the old solver. See trait-system-refactor-initiative#313.
 #![crate_type = "lib"]
 
 trait Inner {

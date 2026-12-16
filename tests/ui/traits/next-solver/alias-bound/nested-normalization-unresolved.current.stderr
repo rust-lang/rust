@@ -1,5 +1,5 @@
 error[E0275]: overflow evaluating the requirement `<<<Self as Inner>::This as Outer>::Assoc as Trait>::IfNormToSelf == <<Self as Inner>::This as Outer>::Assoc`
-  --> $DIR/alias-bound-nested-normalization-unresolved.rs:10:49
+  --> $DIR/nested-normalization-unresolved.rs:12:49
    |
 LL |     type This: Outer<Assoc: Trait<IfNormToSelf: Trait<IfNormToSelf = u32>>>;
    |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^
