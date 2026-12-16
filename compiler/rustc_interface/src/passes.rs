@@ -23,7 +23,6 @@ use rustc_errors::{Diag, DiagCtxtHandle, Diagnostic, Level};
 use rustc_expand::base::{ExtCtxt, LintStoreExpand};
 use rustc_feature::Features;
 use rustc_fs_util::try_canonicalize;
-use rustc_hir::OwnerId;
 use rustc_hir::def_id::{DefIndex, LOCAL_CRATE, LocalDefId, StableCrateId, StableCrateIdMap};
 use rustc_hir::definitions::Definitions;
 use rustc_incremental::setup_dep_graph;
@@ -1160,8 +1159,7 @@ fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
             // but it didn't lead to significant improvements at the moment
             // of writing.
             if index[id].is_some() {
-                tcx.ensure_done().hir_owner(id);
-                tcx.ensure_done().hir_attr_map(OwnerId { def_id: id });
+                tcx.ensure_done().lower_to_hir(id);
             }
         });
     }
