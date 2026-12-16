@@ -148,4 +148,14 @@ pub trait SolverDelegate: Deref<Target = Self::Infcx> + Sized {
 
     /// Report that normalizing `alias` overflowed and abort compilation.
     fn report_normalization_overflow(&self, alias: ty::AliasTerm<Self::Interner>) -> !;
+
+    /// When encountering an error type, should the solver assumes the goal holds, or should it assume it does not hold?
+    /// If this method returns `false` (the default), it will assume they hold (with error types when needed). If it returns
+    /// `true`, it will assume they do not.
+    ///
+    /// Generally, assuming goals hold is correct, as assuming they do not hold can lead to cascading errors. However for rust-analyzer's
+    /// IDE features, we sometimes want to check if goals *surely* hold even if error types are involved.
+    fn bail_for_errors(&self) -> bool {
+        false
+    }
 }
