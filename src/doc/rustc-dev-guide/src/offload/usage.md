@@ -56,11 +56,11 @@ fn main() {
 
 ## Compile instructions
 The compilation runs three passes:
-1. `HostMetadata`: compile the host code, writing a manifest that lists the kernel
+1. `--emit=offload-info` (with `-Zoffload=Host`): compile the host code, writing a manifest that lists the kernel
    instantiations (including generic ones) required by the host code.
-2. `Device`: compile the kernels for the GPU,
+2. `-Zoffload=Device`: compile the kernels for the GPU,
    reading the manifest so the recorded generic instantiations are codegened.
-3. `Host`: generate the final host code, embedding the device artifact.
+3. `-Zoffload=Host`: generate the final host code, embedding the device artifact.
 
 <div class="warning">
 
@@ -73,13 +73,13 @@ For your GPU, change:
 
 First we generate the manifest from the host code:
 ```
-RUSTFLAGS="-Zunstable-options" cargo +offload rustc -r -- -Zoffload=HostMetadata=/absolute/path/to/offload.manifest
+RUSTFLAGS="-Zunstable-options -Zoffload=Host --emit=offload-info" cargo +offload check -r
 ```
 This pass only writes the manifest.
 
 Now we generate the device (GPU) code, passing the manifest:
 ```
-RUSTFLAGS="-Ctarget-cpu=gfx90a -Zunstable-options -Zoffload=Device" cargo +offload rustc -r -v --target amdgcn-amd-amdhsa -Zbuild-std=core -- -Zoffload=Device=/absolute/path/to/offload.manifest
+RUSTFLAGS="-Ctarget-cpu=gfx90a -Zunstable-options -Zoffload=Device" cargo +offload rustc -r -v --target amdgcn-amd-amdhsa -Zbuild-std=core -- -Zoffload=Device=$PWD/target/release/build/<crate>/<hash>/out/<crate_name>-<hash>.roffload
 ```
 
 Next we generate the host (CPU) code.

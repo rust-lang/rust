@@ -82,18 +82,6 @@ impl Linker {
             rustc_incremental::finalize_session_directory(sess, incr_comp_session);
         }
 
-        // The `HostMetadata` offload pass only writes the kernel manifest.
-        // Codegen was already skipped so there are no files to link.
-        if sess
-            .opts
-            .unstable_opts
-            .offload
-            .iter()
-            .any(|o| matches!(o, config::Offload::HostMetadata(_)))
-        {
-            return;
-        }
-
         let compiled_modules = sess.time("maybe_perform_lto", || {
             match maybe_pending_lto.downcast::<CompiledModules>() {
                 // This was a check only build
