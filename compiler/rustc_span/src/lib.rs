@@ -837,16 +837,23 @@ impl Span {
     }
 
     /// Returns `true` if `self` fully encloses `other`.
+    ///
+    /// This does not record a dependency on the spans' parents (see `Span::data`): whether one
+    /// span encloses another only depends on the order of their endpoints, and an edit can only
+    /// change that by changing the text inside one of the spans, which changes that span's own
+    /// (relative or absolute) hash.
     pub fn contains(self, other: Span) -> bool {
-        let span = self.data();
-        let other = other.data();
+        let span = self.data_untracked();
+        let other = other.data_untracked();
         span.contains(other)
     }
 
     /// Returns `true` if `self` touches `other`.
+    ///
+    /// Like `contains`, this does not record a dependency on the spans' parents.
     pub fn overlaps(self, other: Span) -> bool {
-        let span = self.data();
-        let other = other.data();
+        let span = self.data_untracked();
+        let other = other.data_untracked();
         span.lo < other.hi && other.lo < span.hi
     }
 
