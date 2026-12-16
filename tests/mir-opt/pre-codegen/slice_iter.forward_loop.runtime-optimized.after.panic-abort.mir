@@ -4,29 +4,29 @@ fn forward_loop(_1: &[T], _2: impl Fn(&T)) -> () {
     debug slice => _1;
     debug f => _2;
     let mut _0: ();
-    let mut _23: std::option::Option<&T>;
-    let mut _25: &impl Fn(&T);
-    let mut _26: (&T,);
-    let _27: ();
+    let mut _24: std::option::Option<&T>;
+    let mut _26: &impl Fn(&T);
+    let mut _27: (&T,);
+    let _28: ();
     scope 1 {
-        debug ((iter: std::slice::Iter<'_, T>).0: std::ptr::NonNull<T>) => _8;
-        debug ((iter: std::slice::Iter<'_, T>).1: *const T) => _11;
+        debug ((iter: std::slice::Iter<'_, T>).0: std::ptr::NonNull<T>) => _9;
+        debug ((iter: std::slice::Iter<'_, T>).1: *const T) => _12;
         debug ((iter: std::slice::Iter<'_, T>).2: std::marker::PhantomData<&T>) => const ZeroSized: PhantomData<&T>;
-        let _24: &T;
+        let _25: &T;
         scope 2 {
-            debug x => _24;
+            debug x => _25;
         }
         scope 16 (inlined <std::slice::Iter<'_, T> as Iterator>::next) {
-            let mut _8: std::ptr::NonNull<T>;
-            let _12: std::ptr::NonNull<T>;
-            let _14: std::ptr::NonNull<T>;
-            let mut _17: bool;
-            let mut _20: usize;
-            let _22: &T;
+            let mut _9: std::ptr::NonNull<T>;
+            let _13: std::ptr::NonNull<T>;
+            let _15: std::ptr::NonNull<T>;
+            let mut _18: bool;
+            let mut _21: usize;
+            let _23: &T;
             scope 17 {
-                let _13: *const T;
+                let _14: *const T;
                 scope 18 {
-                    let _19: usize;
+                    let _20: usize;
                     scope 19 {
                         scope 22 (inlined #[track_caller] core::num::<impl usize>::unchecked_sub) {
                             scope 23 (inlined core::ub_checks::check_language_ub) {
@@ -42,20 +42,20 @@ fn forward_loop(_1: &[T], _2: impl Fn(&T)) -> () {
                         }
                     }
                     scope 26 (inlined <NonNull<T> as PartialEq>::eq) {
-                        let mut _15: *mut T;
                         let mut _16: *mut T;
+                        let mut _17: *mut T;
                         scope 27 (inlined NonNull::<T>::as_ptr) {
                         }
                         scope 28 (inlined NonNull::<T>::as_ptr) {
                         }
                     }
                     scope 29 (inlined NonNull::<T>::add) {
-                        let mut _18: *mut T;
+                        let mut _19: *mut T;
                         scope 30 (inlined NonNull::<T>::as_ptr) {
                         }
                     }
                     scope 31 (inlined NonNull::<T>::as_ref::<'_>) {
-                        let _21: *const T;
+                        let _22: *const T;
                         scope 32 (inlined NonNull::<T>::as_ptr) {
                         }
                         scope 33 (inlined std::ptr::mut_ptr::<impl *mut T>::cast_const) {
@@ -67,13 +67,14 @@ fn forward_loop(_1: &[T], _2: impl Fn(&T)) -> () {
     }
     scope 3 (inlined core::slice::<impl [T]>::iter) {
         scope 4 (inlined std::slice::Iter::<'_, T>::new) {
-            let _3: usize;
-            let mut _5: std::ptr::NonNull<[T]>;
-            let mut _9: *mut T;
+            let mut _3: usize;
+            let mut _4: bool;
+            let mut _6: std::ptr::NonNull<[T]>;
             let mut _10: *mut T;
+            let mut _11: *mut T;
             scope 5 {
                 scope 6 {
-                    let _11: *const T;
+                    let _12: *const T;
                     scope 7 {
                     }
                     scope 11 (inlined std::ptr::without_provenance::<T>) {
@@ -86,11 +87,11 @@ fn forward_loop(_1: &[T], _2: impl Fn(&T)) -> () {
                     }
                 }
                 scope 8 (inlined NonNull::<[T]>::from_ref) {
-                    let mut _4: *const [T];
+                    let mut _5: *const [T];
                 }
                 scope 9 (inlined NonNull::<[T]>::cast::<T>) {
-                    let mut _6: *mut [T];
-                    let mut _7: *mut T;
+                    let mut _7: *mut [T];
+                    let mut _8: *mut T;
                     scope 10 (inlined NonNull::<[T]>::as_ptr) {
                     }
                 }
@@ -103,35 +104,39 @@ fn forward_loop(_1: &[T], _2: impl Fn(&T)) -> () {
     bb0: {
         StorageLive(_3);
         _3 = PtrMetadata(copy _1);
-        StorageLive(_5);
         StorageLive(_4);
-        _4 = &raw const (*_1);
-        _5 = copy _4 as std::ptr::NonNull<[T]> (Transmute);
+        _4 = Le(copy _3, const <T as std::mem::SizedTypeProperties>::MAX_SLICE_LEN);
+        assume(move _4);
         StorageDead(_4);
-        StorageLive(_7);
         StorageLive(_6);
-        _6 = copy _5 as *mut [T] (Transmute);
-        _7 = copy _6 as *mut T (PtrToPtr);
-        StorageDead(_6);
-        _8 = copy _7 as std::ptr::NonNull<T> (Transmute);
-        StorageDead(_7);
+        StorageLive(_5);
+        _5 = &raw const (*_1);
+        _6 = copy _5 as std::ptr::NonNull<[T]> (Transmute);
         StorageDead(_5);
+        StorageLive(_8);
+        StorageLive(_7);
+        _7 = copy _6 as *mut [T] (Transmute);
+        _8 = copy _7 as *mut T (PtrToPtr);
+        StorageDead(_7);
+        _9 = copy _8 as std::ptr::NonNull<T> (Transmute);
+        StorageDead(_8);
+        StorageDead(_6);
         switchInt(const <T as std::mem::SizedTypeProperties>::IS_ZST) -> [0: bb1, otherwise: bb2];
     }
 
     bb1: {
+        StorageLive(_11);
         StorageLive(_10);
-        StorageLive(_9);
-        _9 = copy _8 as *mut T (Transmute);
-        _10 = Offset(copy _9, copy _3);
-        StorageDead(_9);
-        _11 = copy _10 as *const T (PtrToPtr);
+        _10 = copy _9 as *mut T (Transmute);
+        _11 = Offset(copy _10, copy _3);
         StorageDead(_10);
+        _12 = copy _11 as *const T (PtrToPtr);
+        StorageDead(_11);
         goto -> bb3;
     }
 
     bb2: {
-        _11 = copy _3 as *const T (Transmute);
+        _12 = copy _3 as *const T (Transmute);
         goto -> bb3;
     }
 
@@ -141,63 +146,63 @@ fn forward_loop(_1: &[T], _2: impl Fn(&T)) -> () {
     }
 
     bb4: {
-        StorageLive(_23);
-        StorageLive(_20);
-        StorageLive(_15);
-        StorageLive(_12);
-        _12 = copy _8;
+        StorageLive(_24);
+        StorageLive(_21);
+        StorageLive(_16);
         StorageLive(_13);
-        _13 = copy _11;
+        _13 = copy _9;
+        StorageLive(_14);
+        _14 = copy _12;
         switchInt(const <T as std::mem::SizedTypeProperties>::IS_ZST) -> [0: bb5, otherwise: bb8];
     }
 
     bb5: {
+        StorageLive(_18);
+        StorageLive(_15);
+        _15 = copy _14 as std::ptr::NonNull<T> (Transmute);
+        _16 = copy _13 as *mut T (Transmute);
         StorageLive(_17);
-        StorageLive(_14);
-        _14 = copy _13 as std::ptr::NonNull<T> (Transmute);
-        _15 = copy _12 as *mut T (Transmute);
-        StorageLive(_16);
-        _16 = copy _14 as *mut T (Transmute);
-        _17 = Eq(copy _15, copy _16);
-        StorageDead(_16);
-        switchInt(move _17) -> [0: bb6, otherwise: bb7];
+        _17 = copy _15 as *mut T (Transmute);
+        _18 = Eq(copy _16, copy _17);
+        StorageDead(_17);
+        switchInt(move _18) -> [0: bb6, otherwise: bb7];
     }
 
     bb6: {
-        StorageDead(_14);
-        StorageDead(_17);
-        StorageLive(_18);
-        _18 = Offset(copy _15, const 1_usize);
-        _8 = copy _18 as std::ptr::NonNull<T> (Transmute);
+        StorageDead(_15);
         StorageDead(_18);
-        StorageAlloc(_11);
+        StorageLive(_19);
+        _19 = Offset(copy _16, const 1_usize);
+        _9 = copy _19 as std::ptr::NonNull<T> (Transmute);
+        StorageDead(_19);
+        StorageAlloc(_12);
         goto -> bb13;
     }
 
     bb7: {
-        StorageDead(_14);
-        StorageDead(_17);
+        StorageDead(_15);
+        StorageDead(_18);
         goto -> bb10;
     }
 
     bb8: {
-        StorageLive(_19);
-        _19 = copy _13 as usize (Transmute);
-        switchInt(copy _19) -> [0: bb9, otherwise: bb12];
+        StorageLive(_20);
+        _20 = copy _14 as usize (Transmute);
+        switchInt(copy _20) -> [0: bb9, otherwise: bb12];
     }
 
     bb9: {
-        StorageDead(_19);
+        StorageDead(_20);
         goto -> bb10;
     }
 
     bb10: {
+        StorageDead(_14);
         StorageDead(_13);
-        StorageDead(_12);
-        StorageDead(_15);
-        StorageDead(_20);
+        StorageDead(_16);
+        StorageDead(_21);
         _0 = const ();
-        StorageDead(_23);
+        StorageDead(_24);
         drop(_2) -> [return: bb11, unwind unreachable];
     }
 
@@ -206,39 +211,39 @@ fn forward_loop(_1: &[T], _2: impl Fn(&T)) -> () {
     }
 
     bb12: {
-        _20 = SubUnchecked(copy _19, const 1_usize);
-        StorageAlloc(_8);
-        _11 = copy _20 as *const T (Transmute);
-        StorageDead(_19);
+        _21 = SubUnchecked(copy _20, const 1_usize);
+        StorageAlloc(_9);
+        _12 = copy _21 as *const T (Transmute);
+        StorageDead(_20);
         goto -> bb13;
     }
 
     bb13: {
+        StorageLive(_23);
         StorageLive(_22);
-        StorageLive(_21);
-        _21 = copy _12 as *const T (Transmute);
-        _22 = &(*_21);
-        StorageDead(_21);
-        _23 = Option::<&T>::Some(copy _22);
+        _22 = copy _13 as *const T (Transmute);
+        _23 = &(*_22);
         StorageDead(_22);
+        _24 = Option::<&T>::Some(copy _23);
+        StorageDead(_23);
+        StorageDead(_14);
         StorageDead(_13);
-        StorageDead(_12);
-        StorageDead(_15);
-        StorageDead(_20);
-        StorageLive(_24);
-        _24 = copy ((_23 as Some).0: &T);
+        StorageDead(_16);
+        StorageDead(_21);
         StorageLive(_25);
-        _25 = &_2;
+        _25 = copy ((_24 as Some).0: &T);
         StorageLive(_26);
-        _26 = (copy _24,);
-        _27 = <impl Fn(&T) as Fn<(&T,)>>::call(move _25, move _26) -> [return: bb14, unwind unreachable];
+        _26 = &_2;
+        StorageLive(_27);
+        _27 = (copy _25,);
+        _28 = <impl Fn(&T) as Fn<(&T,)>>::call(move _26, move _27) -> [return: bb14, unwind unreachable];
     }
 
     bb14: {
+        StorageDead(_27);
         StorageDead(_26);
         StorageDead(_25);
         StorageDead(_24);
-        StorageDead(_23);
         goto -> bb4;
     }
 }
