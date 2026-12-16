@@ -1238,6 +1238,7 @@ impl CommandLineStep for Src {
         // Vendor all Cargo dependencies
         let vendor = builder.ensure(Vendor {
             sync_args: vec![],
+            sync_exclude: vec![],
             versioned_dirs: true,
             root_dir: dst_src.clone(),
             output_dir: None,
@@ -1290,6 +1291,7 @@ impl CommandLineStep for PlainSourceTarball {
                 // We thus exclude it from the source tarball from now.
                 "src/gcc",
             ],
+            &[],
         );
 
         let plain_dst_src = tarball.image_dir();
@@ -1331,7 +1333,90 @@ impl CommandLineStep for PlainSourceTarballGpl {
 
     /// Creates the plain source tarball
     fn run(self, builder: &Builder<'_>) -> GeneratedTarball {
-        let tarball = prepare_source_tarball(builder, "src-gpl", &[]);
+        let tarball = prepare_source_tarball(builder, "src-gpl", &[], &[]);
+        tarball.bare()
+    }
+}
+
+/// Tarball with a slimmed-down set of source code.
+///
+/// This includes enough to build the compiler, standard library, and default `build.tools`.
+/// It also only supports the default codegen backend, LLVM, without including *its* sources,
+/// assuming that an external build of LLVM will be used.
+///
+/// The general goal is to support a "typical" downstream toolchain build, like for a Linux distro,
+/// without ancillary components that aren't strictly needed, so the supply chain is cleaner.
+#[derive(Debug, Clone, Hash, PartialEq, Eq)]
+pub struct PlainSourceTarballSlim;
+
+const SLIM_EXCLUDE_DIRS: &[&str] = &[
+    // tidy-alphabetical-start
+    "compiler/rustc_codegen_cranelift",
+    "compiler/rustc_codegen_gcc",
+    "src/gcc",
+    "src/llvm-project",
+    "src/tools/enzyme",
+    "src/tools/rust-analyzer/editors",
+    "src/tools/rustc-perf",
+    "src/tpde",
+    "tests/rustdoc-gui",
+    // tidy-alphabetical-end
+];
+
+const SLIM_EXCLUDE_VENDOR: &[&str] = &[
+    // The Book's examples include many outdated dependencies, but these are only needed if you're
+    // going to run those doc examples as tests -- which are disabled by default.
+    "src/doc/book/packages/trpl",
+];
+
+impl CommandLineStep for PlainSourceTarballSlim {
+    /// Produces the location of the tarball generated
+    type Output = GeneratedTarball;
+    const IS_HOST: bool = true;
+
+    fn should_run(run: ShouldRun<'_>) -> ShouldRun<'_> {
+        run.alias("rustc-src-slim")
+    }
+
+    fn is_default_step(builder: &Builder<'_>) -> bool {
+        builder.config.rust_dist_src
+    }
+
+    fn make_run(run: RunConfig<'_>) {
+        run.builder.ensure(PlainSourceTarballSlim);
+    }
+
+    /// Creates the plain source tarball
+    fn run(self, builder: &Builder<'_>) -> GeneratedTarball {
+        let tarball =
+            prepare_source_tarball(builder, "src-slim", SLIM_EXCLUDE_DIRS, SLIM_EXCLUDE_VENDOR);
+
+        let plain_dst_src = tarball.image_dir();
+
+        if !builder.config.dry_run() {
+            for &dir in SLIM_EXCLUDE_DIRS {
+                let path = plain_dst_src.join(dir);
+                builder.create_dir(&path);
+                t!(std::fs::write(
+                    path.join("notice.txt"),
+                    "This path is intentionally excluded\n"
+                ));
+            }
+            for &dir in SLIM_EXCLUDE_VENDOR {
+                let mut manifest = plain_dst_src.join(dir);
+                manifest.push("Cargo.toml");
+                let backup = manifest.with_added_extension("slim");
+                t!(std::fs::rename(manifest, backup));
+            }
+            // These packages tend to be noticed by security scanners, even though the actual
+            // JavaScript sources are not present and are not used in typical toolchain builds.
+            // They're only needed for tests/rustdoc-gui, which we've excluded entirely.
+            for file in ["package.json", "yarn.lock"] {
+                let path = plain_dst_src.join(file);
+                t!(std::fs::remove_file(path));
+            }
+        }
+
         tarball.bare()
     }
 }
@@ -1340,6 +1425,7 @@ fn prepare_source_tarball<'a>(
     builder: &'a Builder<'a>,
     name: &str,
     exclude_dirs: &[&str],
+    exclude_vendor: &[&str],
 ) -> Tarball<'a> {
     // NOTE: This is a strange component in a lot of ways. It uses `src` as the target, which
     // means neither rustup nor rustup-toolchain-install-master know how to download it.
@@ -1398,21 +1484,36 @@ fn prepare_source_tarball<'a>(
     if builder.config.dist_vendor {
         builder.require_and_update_all_submodules();
 
-        // Vendor packages that are required by opt-dist to collect PGO profiles.
-        let pkgs_for_pgo_training = build_helper::BACKEND_PGO_CRATES
+        let mut sync_args = vec![];
+        if !exclude_dirs.contains(&"src/tools/rustc-perf") {
+            // Vendor packages that are required by opt-dist to collect PGO profiles.
+            sync_args.extend(
+                build_helper::BACKEND_PGO_CRATES.iter().chain(build_helper::RUSTC_PGO_CRATES).map(
+                    |pkg| {
+                        let mut manifest_path =
+                            builder.src.join("./src/tools/rustc-perf/collector/compile-benchmarks");
+                        manifest_path.push(pkg);
+                        manifest_path.push("Cargo.toml");
+                        manifest_path
+                    },
+                ),
+            );
+        }
+
+        let sync_exclude = exclude_dirs
             .iter()
-            .chain(build_helper::RUSTC_PGO_CRATES)
-            .map(|pkg| {
-                let mut manifest_path =
-                    builder.src.join("./src/tools/rustc-perf/collector/compile-benchmarks");
-                manifest_path.push(pkg);
+            .chain(exclude_vendor)
+            .map(|&dir| {
+                let mut manifest_path = builder.src.join(dir);
                 manifest_path.push("Cargo.toml");
                 manifest_path
-            });
+            })
+            .collect();
 
         // Vendor all Cargo dependencies
         let vendor = builder.ensure(Vendor {
-            sync_args: pkgs_for_pgo_training.collect(),
+            sync_args,
+            sync_exclude,
             versioned_dirs: true,
             root_dir: plain_dst_src.into(),
             output_dir: None,
