@@ -15,8 +15,8 @@ bench = true
 doc = false
 
 [dev-dependencies]
-rand = { version = "0.9.0", default-features = false, features = ["alloc"] }
-rand_xorshift = "0.4.0"
+rand = { version = "0.10.0", default-features = false, features = ["alloc"] }
+rand_xorshift = "0.5.0"
 
 [[test]]
 name = "alloctests"

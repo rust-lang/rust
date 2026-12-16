@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use rand::Rng;
+use rand::RngExt;
 use test::Bencher;
 
 fn random(n: u32) -> BTreeSet<u32> {

@@ -1,6 +1,6 @@
 use std::iter;
 
-use rand::Rng;
+use rand::RngExt;
 use test::{Bencher, black_box};
 
 macro_rules! int_sqrt_bench {

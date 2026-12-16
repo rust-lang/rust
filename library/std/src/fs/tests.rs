@@ -1,7 +1,7 @@
 // Miri only has (almost) full fs support on Linux
 #![cfg(not(all(skip_unsupported_miri_tests, not(target_os = "linux"))))]
 
-use rand::RngCore;
+use rand::Rng;
 
 use super::Dir;
 use super::dirs::{HomeDirs, MediaDirs};
