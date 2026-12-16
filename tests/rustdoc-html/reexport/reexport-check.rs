@@ -1,15 +1,16 @@
 //@ aux-build:reexport-check.rs
+
 #![crate_name = "foo"]
 
 extern crate reexport_check;
 
 //@ !has 'foo/index.html' '//code' 'pub use self::i32;'
 //@ has 'foo/i32/index.html'
-#[allow(deprecated, deprecated_in_future)]
-pub use std::i32;
+#[expect(deprecated)]
+pub use reexport_check::i32;
 //@ !has 'foo/index.html' '//code' 'pub use self::string::String;'
 //@ has 'foo/index.html' '//dt' 'String'
-pub use std::string::String;
+pub use reexport_check::string::String;
 
 // i32 is deprecated, String is not
 //@ count 'foo/index.html' '//span[@class="stab deprecated"]' 1

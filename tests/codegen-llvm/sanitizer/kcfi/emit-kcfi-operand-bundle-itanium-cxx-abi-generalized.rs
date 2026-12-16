@@ -38,6 +38,6 @@ pub fn baz(f: fn(i32, i32, i32) -> i32, arg1: i32, arg2: i32, arg3: i32) -> i32 
     f(arg1, arg2, arg3)
 }
 
-// CHECK: ![[TYPE1]] = !{i32 -1741689296}
-// CHECK: ![[TYPE2]] = !{i32 489439372}
-// CHECK: ![[TYPE3]] = !{i32 2026563871}
+// CHECK: ![[TYPE1]] = !{i32 145418746}
+// CHECK: ![[TYPE2]] = !{i32 1607528792}
+// CHECK: ![[TYPE3]] = !{i32 -1085245157}

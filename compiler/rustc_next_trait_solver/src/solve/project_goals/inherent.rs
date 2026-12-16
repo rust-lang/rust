@@ -60,6 +60,9 @@ where
                 normalized
             }
             ty::AliasTermKind::InherentConstImpl { .. } => {
+                // It is invalid to call CTFE if the clauses do not hold. Bail if they don't.
+                self.try_evaluate_added_goals()?;
+
                 let term = ty::AliasTerm::new_from_args(cx, inherent_kind, inherent_args);
                 // NOTE: we intentionally pass in the `InherentConstImpl` form as the term to
                 // instantiate to upon too-generic CTFE failure, as we ought to consistently compare

@@ -695,6 +695,26 @@ pub(crate) enum InvalidFormatStringSuggestion {
         replacement: String,
     },
     #[suggestion(
+        "use `:?` to format with `Debug`",
+        code = ":?",
+        style = "verbose",
+        applicability = "machine-applicable"
+    )]
+    UseDebugFormat {
+        #[primary_span]
+        span: Span,
+    },
+    #[suggestion(
+        "remove the conversion, `Display` is used by default",
+        code = "",
+        style = "verbose",
+        applicability = "machine-applicable"
+    )]
+    RemovePythonConversion {
+        #[primary_span]
+        span: Span,
+    },
+    #[suggestion(
         "add a colon before the format specifier",
         code = ":?",
         applicability = "machine-applicable"
@@ -782,6 +802,8 @@ pub(crate) struct FormatUnusedArg {
     )]
     pub(crate) span: Span,
     pub(crate) named: bool,
+    #[context]
+    pub(crate) macro_call: Span,
 }
 
 // Allow the singular form to be a subdiagnostic of the multiple-unused
@@ -811,6 +833,8 @@ pub(crate) struct FormatUnusedArgs {
     pub(crate) fmt: Span,
     #[subdiagnostic]
     pub(crate) unused_labels: Vec<FormatUnusedArg>,
+    #[context]
+    pub(crate) macro_call: Span,
 }
 
 #[derive(Diagnostic)]

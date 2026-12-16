@@ -4,11 +4,12 @@ use std::ops::{Deref, Range};
 use rustc_data_structures::intern::Interned;
 use rustc_data_structures::range_set::RangeSet;
 use rustc_macros::StableHash;
+use rustc_span::bug;
 
 use crate::layout::{FieldIdx, VariantIdx};
 use crate::{
     Align, BackendRepr, FieldsShape, Float, HasDataLayout, Integer, LayoutData, Niche, Numeric,
-    PointeeInfo, Primitive, Signedness, Size, Variants,
+    PointeeInfo, Primitive, Signedness, Size, VariantLayout, Variants,
 };
 
 // Explicitly import `Float` to avoid ambiguity with `Primitive::Float`.
@@ -300,6 +301,8 @@ impl<'a, Ty> TyAndLayout<'a, Ty> {
         let mut found = None;
         for field_idx in 0..self.fields.count() {
             let field = self.field(cx, field_idx);
+            // FIXME: once repr(transparent) requires all irrelevant fields to have trivial ABI,
+            // check for non-trivial ABI here rather than for non-1-ZST.
             if field.is_1zst() {
                 continue;
             }
@@ -532,6 +535,50 @@ impl<'a, Ty> TyAndLayout<'a, Ty> {
                     let variant = self.for_variant(cx, variant);
                     variant.add_data_ranges(cx, base_offset, out);
                 }
+            }
+        }
+    }
+
+    /// Returns the size of the variants that have fields.
+    /// Variant sizes are the same as the size of the base type, but what
+    /// this function returns is the size that needs to be written to
+    /// have written to all fields, ignoring the explicit tag (if there is one).
+    ///
+    /// If the layout does not have multiple variants, returns None
+    ///
+    /// Used for rustdoc and linting.
+    pub fn variant_sizes_without_trailing_padding<C>(
+        self,
+        cx: &C,
+    ) -> Option<impl Iterator<Item = (VariantIdx, Size, &'a VariantLayout<FieldIdx>)>>
+    where
+        Ty: TyAbiInterface<'a, C> + Clone,
+    {
+        match &self.variants {
+            Variants::Empty | Variants::Single { .. } => None,
+            Variants::Multiple { tag, tag_encoding, variants, .. } => {
+                let tag_size = if let crate::TagEncoding::Niche { .. } = tag_encoding {
+                    Size::ZERO
+                } else if let Primitive::Int(i, _) = tag.primitive() {
+                    i.size()
+                } else if let Primitive::Bool = tag.primitive() {
+                    Size::from_bytes(1)
+                } else {
+                    bug!("tag is neither niche nor int")
+                };
+                Some(variants.iter_enumerated().map(move |(variant_idx, variant_layout)| {
+                    let layout = self.clone();
+                    let size =
+                        variant_layout.last_field_in_memory_order().map_or(Size::ZERO, |field| {
+                            variant_layout.field_offsets[field]
+                                + layout
+                                    .for_variant(&cx, variant_idx)
+                                    .field(&cx, field.as_usize())
+                                    .size
+                                - tag_size
+                        });
+                    (variant_idx, size, variant_layout)
+                }))
             }
         }
     }

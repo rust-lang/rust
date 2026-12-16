@@ -38,7 +38,7 @@ LL |         unstable_intrinsic::llvm_fshl2(0, 0, 0);
    = help: add `#![feature(unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 
-error: `size_of_val` is not yet stable as a const intrinsic
+error: `unstable_intrinsic::size_of_val` is not yet stable as a const intrinsic
   --> $DIR/const-unstable-intrinsic.rs:16:9
    |
 LL |         unstable_intrinsic::size_of_val(&x);
@@ -49,7 +49,7 @@ help: add `#![feature(unstable)]` to the crate attributes to enable
 LL + #![feature(unstable)]
    |
 
-error: `align_of_val` is not yet stable as a const intrinsic
+error: `unstable_intrinsic::align_of_val` is not yet stable as a const intrinsic
   --> $DIR/const-unstable-intrinsic.rs:19:9
    |
 LL |         unstable_intrinsic::align_of_val(&x);
@@ -84,7 +84,7 @@ LL + #[rustc_const_unstable(feature = "...", issue = "...")]
 LL | const fn const_main() {
    |
 
-error: `llvm.fshl.i64` is not yet stable as a const intrinsic
+error: `unstable_intrinsic::llvm_fshl` is not yet stable as a const intrinsic
   --> $DIR/const-unstable-intrinsic.rs:32:9
    |
 LL |         unstable_intrinsic::llvm_fshl(0, 0, 0);
@@ -95,7 +95,7 @@ help: add `#![feature(unstable)]` to the crate attributes to enable
 LL + #![feature(unstable)]
    |
 
-error: `llvm.fshl.i64` is not yet stable as a const intrinsic
+error: `unstable_intrinsic::llvm_fshl2` is not yet stable as a const intrinsic
   --> $DIR/const-unstable-intrinsic.rs:35:9
    |
 LL |         unstable_intrinsic::llvm_fshl2(0, 0, 0);

@@ -407,33 +407,6 @@ pub fn doc_comment_to_string(
     }
 }
 
-fn literal_to_string(lit: tk::Lit) -> String {
-    let tk::Lit { kind, symbol, suffix } = lit;
-    let mut out = match kind {
-        tk::Byte => format!("b'{symbol}'"),
-        tk::Char => format!("'{symbol}'"),
-        tk::Str => format!("\"{symbol}\""),
-        tk::StrRaw(n) => {
-            format!("r{delim}\"{string}\"{delim}", delim = "#".repeat(n as usize), string = symbol)
-        }
-        tk::ByteStr => format!("b\"{symbol}\""),
-        tk::ByteStrRaw(n) => {
-            format!("br{delim}\"{string}\"{delim}", delim = "#".repeat(n as usize), string = symbol)
-        }
-        tk::CStr => format!("c\"{symbol}\""),
-        tk::CStrRaw(n) => {
-            format!("cr{delim}\"{symbol}\"{delim}", delim = "#".repeat(n as usize))
-        }
-        tk::Integer | tk::Float | tk::Bool | tk::Err(_) => symbol.to_string(),
-    };
-
-    if let Some(suffix) = suffix {
-        out.push_str(suffix.as_str())
-    }
-
-    out
-}
-
 impl std::ops::Deref for State<'_> {
     type Target = pp::Printer;
     fn deref(&self) -> &Self::Target {
@@ -1070,7 +1043,7 @@ pub trait PrintState<'a>: std::ops::Deref<Target = pp::Printer> + std::ops::Dere
             tk::SingleQuote => "'".into(),
 
             /* Literals */
-            tk::Literal(lit) => literal_to_string(lit).into(),
+            tk::Literal(lit) => lit.to_string().into(),
 
             /* Name components */
             tk::Ident(name, kind) => {

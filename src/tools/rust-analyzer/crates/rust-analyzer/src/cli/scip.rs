@@ -192,7 +192,7 @@ impl flags::Scip {
                 }
 
                 let enclosing_range = match token.definition_body {
-                    Some(def_body) if def_body.file_id == file_id => {
+                    Some(def_body) if is_definition && def_body.file_id == file_id => {
                         text_range_to_scip_range(&line_index, def_body.range)
                     }
                     _ => Vec::new(),

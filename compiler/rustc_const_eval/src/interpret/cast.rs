@@ -13,8 +13,8 @@ use tracing::trace;
 
 use super::util::ensure_monomorphic_enough;
 use super::{
-    FnVal, ImmTy, Immediate, InterpCx, Machine, OpTy, PlaceTy, err_inval, interp_ok, throw_ub,
-    throw_ub_format,
+    FnVal, ImmTy, Immediate, InterpCx, Machine, OpTy, PlaceTy, Provenance, err_inval, interp_ok,
+    throw_ub, throw_ub_format,
 };
 use crate::enter_trace_span;
 use crate::interpret::{Projectable, Writeable};
@@ -47,12 +47,21 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                     // We only need to check anything for wide pointers.
                     if matches!(src.layout.backend_repr, rustc_abi::BackendRepr::ScalarPair { .. })
                     {
+                        // This will check metadata validity.
                         self.deref_pointer(src)?;
                     }
                 }
                 ty::FnPtr { .. } => {
-                    let ptr = self.read_pointer(src)?;
-                    self.get_ptr_fn(ptr)?;
+                    // Function pointer validity: non-null, but otherwise anything goes.
+                    let ptr = self.read_scalar(src)?;
+                    if self.scalar_may_be_null(ptr)? {
+                        let maybe =
+                            !M::Provenance::OFFSET_IS_ADDR && matches!(ptr, Scalar::Ptr(..));
+                        throw_ub_format!(
+                            "encountered a {maybe}null function pointer",
+                            maybe = if maybe { "maybe-" } else { "" }
+                        );
+                    }
                 }
                 ty::Closure(_closure, args) => {
                     // Can only happen for non-capturing closures, which have nothing to validate.

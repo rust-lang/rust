@@ -291,6 +291,9 @@ pub enum FakeBorrowKind {
     ///     // UB because we reached the unreachable.
     /// }
     /// ```
+    ///
+    /// This is also used for aggregate comparisons of slices and arrays against a constant, since
+    /// they effectively test each sub-place of the compared place.
     Deep,
 }
 
