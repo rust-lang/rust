@@ -13,3 +13,7 @@ pub fn unreachable_case() {
 pub fn generic_case<T>() {
     unimplemented!("message");
 }
+
+pub fn dbg_case(x: u32) -> u32 {
+    dbg!(x)
+}
