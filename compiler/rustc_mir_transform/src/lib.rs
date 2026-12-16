@@ -656,7 +656,7 @@ pub fn run_analysis_to_runtime_passes<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'
             &[
                 &remove_uninit_drops::RemoveUninitDrops,
                 &simplify::SimplifyCfg::RemoveFalseEdges,
-                &Lint(post_drop_elaboration::CheckLiveDrops),
+                &post_drop_elaboration::CheckLiveDrops,
             ],
             None,
         );
