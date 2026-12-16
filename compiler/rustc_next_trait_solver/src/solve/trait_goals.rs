@@ -4,10 +4,11 @@ use rustc_type_ir::data_structures::IndexSet;
 use rustc_type_ir::fast_reject::DeepRejectCtxt;
 use rustc_type_ir::inherent::*;
 use rustc_type_ir::lang_items::SolverTraitLangItem;
+use rustc_type_ir::search_graph::CandidateHeadUsages;
 use rustc_type_ir::solve::{
-    AliasBoundKind, CandidatePreferenceMode, CanonicalResponse, ExternalConstraintsData,
-    IsIdentity, MaybeInfo, NoSolutionOrRerunNonErased, OpaqueTypesJank,
-    QueryResultOrRerunNonErased, RerunNonErased, RerunReason, RerunResultExt, SizedTraitKind,
+    CanonicalResponse, ExternalConstraintsData, IsIdentity, MaybeInfo, NoSolutionOrRerunNonErased,
+    OpaqueTypesJank, QueryResultOrRerunNonErased, RerunNonErased, RerunReason, RerunResultExt,
+    SizedTraitKind,
 };
 use rustc_type_ir::{
     self as ty, CallerBoundsIterator, ExistentialPredicate, FieldInfo, IncludeSizedImplicitBounds,
@@ -18,15 +19,12 @@ use tracing::{debug, instrument, trace, warn};
 
 use crate::delegate::SolverDelegate;
 use crate::solve::assembly::structural_traits::{self, AsyncCallableRelevantTypes};
-use crate::solve::assembly::{
-    self, AllowInferenceConstraints, AssembleCandidatesFrom, Candidate, FailedCandidateInfo,
-};
+use crate::solve::assembly::{self, Candidate};
 use crate::solve::eval_ctxt::ForallBinderKind;
 use crate::solve::inspect::ProbeKind;
 use crate::solve::{
     BuiltinImplSource, CandidateSource, Certainty, EvalCtxt, Goal, GoalSource, MaybeCause,
-    NoSolution, ParamEnvSource, StalledOnCoroutines, flatten_answer_tree,
-    has_only_region_constraints,
+    NoSolution, StalledOnCoroutines, flatten_answer_tree, has_only_region_constraints,
 };
 
 impl<D, I> assembly::GoalKind<D> for TraitClause<I>
@@ -64,7 +62,7 @@ where
         goal_trait_ref: TraitRef<I>,
         impl_def_id: I::ImplId,
         then: impl FnOnce(&mut EvalCtxt<'_, D>) -> QueryResultOrRerunNonErased<I>,
-    ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
+    ) -> Result<Result<Candidate<I>, CandidateHeadUsages>, RerunNonErased> {
         let cx = ecx.cx();
 
         match (cx.impl_polarity(impl_def_id), goal.predicate.polarity) {
@@ -75,15 +73,16 @@ where
             // Impl doesn't match polarity
             (ty::ImplPolarity::Positive, ty::ClausePolarity::Negative)
             | (ty::ImplPolarity::Negative, ty::ClausePolarity::Positive) => {
-                return Err(NoSolution.into());
+                return Ok(Err(CandidateHeadUsages::default()));
             }
         }
 
         if ecx.typing_mode().is_reflection() && !cx.is_fully_generic_for_reflection(impl_def_id) {
-            return Err(NoSolution.into());
+            return Ok(Err(CandidateHeadUsages::default()));
         }
 
-        ecx.probe_trait_candidate(CandidateSource::Impl(impl_def_id)).enter(|ecx| {
+        let probe = ecx.probe_trait_candidate(CandidateSource::Impl(impl_def_id));
+        probe.enter_with_head_usages(|ecx| {
             let impl_args = ecx.fresh_args_for_item(impl_def_id.into());
             ecx.record_impl_args(impl_args);
             let impl_trait_ref = cx.impl_trait_ref(impl_def_id);
@@ -1641,7 +1640,7 @@ where
     /// to merge these. Multiple builtin impls are still merged as usual. This is not
     /// done for marker traits, as their impls are allowed to overlap.
     #[instrument(level = "trace", skip(self), ret)]
-    fn try_merge_impl_candidates(
+    pub(super) fn try_merge_impl_candidates(
         &mut self,
         trait_def_id: I::TraitId,
         candidates: &[Candidate<I>],
@@ -1660,7 +1659,7 @@ where
         }
     }
 
-    fn merge_candidates_or_bail_with_ambiguity(
+    pub(super) fn merge_candidates_or_bail_with_ambiguity(
         &mut self,
         candidates: &[Candidate<I>],
         proven_via: TraitGoalProvenVia,
@@ -1672,7 +1671,7 @@ where
         }
     }
 
-    fn merge_impl_candidates_or_bail_with_ambiguity(
+    pub(super) fn merge_impl_candidates_or_bail_with_ambiguity(
         &mut self,
         trait_def_id: I::TraitId,
         candidates: &[Candidate<I>],
@@ -1687,114 +1686,13 @@ where
         }
     }
 
-    #[instrument(level = "debug", skip(self), ret)]
-    pub(super) fn merge_trait_candidates(
-        &mut self,
-        trait_def_id: I::TraitId,
-        mut candidates: Vec<Candidate<I>>,
-        failed_candidate_info: FailedCandidateInfo,
-    ) -> Result<(CanonicalResponse<I>, Option<TraitGoalProvenVia>), NoSolution> {
-        if candidates.is_empty() {
-            return Err(NoSolution);
-        }
-
-        let candidate_preference_mode = CandidatePreferenceMode::compute(self.cx(), trait_def_id);
-        if self.typing_mode().is_coherence() {
-            return Ok(match self.try_merge_impl_candidates(trait_def_id, &candidates) {
-                Some(response) => (response, Some(TraitGoalProvenVia::Misc)),
-                None => (self.bail_with_ambiguity(&candidates), None),
-            });
-        }
-
-        // We prefer trivial builtin candidates, i.e. builtin impls without any
-        // nested requirements, over all others. This is a fix for #53123 and
-        // prevents where-bounds from accidentally extending the lifetime of a
-        // variable.
-        let mut trivial_builtin_impls = candidates.iter().filter(|c| {
-            matches!(c.source, CandidateSource::BuiltinImpl(BuiltinImplSource::Trivial))
-        });
-        if let Some(candidate) = trivial_builtin_impls.next() {
-            // There should only ever be a single trivial builtin candidate
-            // as they would otherwise overlap.
-            assert!(trivial_builtin_impls.next().is_none());
-            return Ok((candidate.result, Some(TraitGoalProvenVia::Misc)));
-        }
-
-        // Extract non-nested alias bound candidates, will be preferred over where bounds if
-        // we're proving an auto-trait, sizedness trait or default trait.
-        if matches!(candidate_preference_mode, CandidatePreferenceMode::Marker)
-            && candidates.iter().any(|c| {
-                matches!(c.source, CandidateSource::AliasBound(AliasBoundKind::SelfBounds))
-            })
-        {
-            let alias_bounds: Vec<_> = candidates
-                .extract_if(.., |c| matches!(c.source, CandidateSource::AliasBound(..)))
-                .collect();
-            candidates.into_iter().for_each(|c| self.ignore_candidate_head_usages(c.head_usages));
-            return Ok(self.merge_candidates_or_bail_with_ambiguity(
-                &alias_bounds,
-                TraitGoalProvenVia::AliasBound,
-            ));
-        }
-
-        // If there are non-global where-bounds, prefer where-bounds
-        // (including global ones) over everything else.
-        let has_non_global_where_bounds = candidates
-            .iter()
-            .any(|c| matches!(c.source, CandidateSource::ParamEnv(ParamEnvSource::NonGlobal)));
-        if has_non_global_where_bounds {
-            let where_bounds: Vec<_> = candidates
-                .extract_if(.., |c| matches!(c.source, CandidateSource::ParamEnv(_)))
-                .collect();
-            candidates.into_iter().for_each(|c| self.ignore_candidate_head_usages(c.head_usages));
-            let Some(response) = self.try_merge_candidates(&where_bounds) else {
-                return Ok((self.bail_with_ambiguity(&where_bounds), None));
-            };
-            return Ok((response, Some(TraitGoalProvenVia::ParamEnv)));
-        }
-
-        // Next, prefer any alias bound (nested or otherwise).
-        if candidates.iter().any(|c| matches!(c.source, CandidateSource::AliasBound(_))) {
-            let alias_bounds: Vec<_> = candidates
-                .extract_if(.., |c| matches!(c.source, CandidateSource::AliasBound(_)))
-                .collect();
-            candidates.into_iter().for_each(|c| self.ignore_candidate_head_usages(c.head_usages));
-            return Ok(self.merge_candidates_or_bail_with_ambiguity(
-                &alias_bounds,
-                TraitGoalProvenVia::AliasBound,
-            ));
-        }
-
-        self.filter_specialized_impls(AllowInferenceConstraints::No, &mut candidates);
-        self.unsound_prefer_builtin_dyn_impl(&mut candidates);
-
-        // If there are *only* global where bounds, then make sure to return that this
-        // is still reported as being proven-via the param-env so that rigid projections
-        // operate correctly. Otherwise, drop all global where-bounds before merging the
-        // remaining candidates.
-        let only_global_where_bounds = candidates
-            .iter()
-            .all(|c| matches!(c.source, CandidateSource::ParamEnv(ParamEnvSource::Global)));
-        if only_global_where_bounds {
-            Ok(self
-                .merge_candidates_or_bail_with_ambiguity(&candidates, TraitGoalProvenVia::ParamEnv))
-        } else {
-            candidates
-                .retain(|c| !matches!(c.source, CandidateSource::ParamEnv(ParamEnvSource::Global)));
-            Ok(self.merge_impl_candidates_or_bail_with_ambiguity(trait_def_id, &candidates))
-        }
-    }
-
     #[instrument(level = "trace", skip(self))]
     pub(super) fn compute_trait_goal(
         &mut self,
         goal: Goal<I, TraitClause<I>>,
     ) -> Result<(CanonicalResponse<I>, Option<TraitGoalProvenVia>), NoSolutionOrRerunNonErased>
     {
-        let (candidates, failed_candidate_info) =
-            self.assemble_and_evaluate_candidates(goal, AssembleCandidatesFrom::All)?;
-        self.merge_trait_candidates(goal.predicate.def_id(), candidates, failed_candidate_info)
-            .map_err(Into::into)
+        self.assemble_trait_candidates(goal)
     }
 
     fn try_stall_coroutine(

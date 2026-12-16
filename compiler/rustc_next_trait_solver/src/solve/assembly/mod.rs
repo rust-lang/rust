@@ -11,8 +11,9 @@ use rustc_type_ir::inherent::*;
 use rustc_type_ir::lang_items::SolverTraitLangItem;
 use rustc_type_ir::search_graph::CandidateHeadUsages;
 use rustc_type_ir::solve::{
-    AliasBoundKind, MaybeInfo, NoSolutionOrRerunNonErased, QueryResultOrRerunNonErased,
-    RerunNonErased, RerunReason, RerunResultExt, SizedTraitKind, StalledOnCoroutines,
+    AliasBoundKind, CandidatePreferenceMode, MaybeInfo, NoSolutionOrRerunNonErased,
+    QueryResultOrRerunNonErased, RerunNonErased, RerunReason, RerunResultExt, SizedTraitKind,
+    StalledOnCoroutines,
 };
 use rustc_type_ir::{
     self as ty, AliasTy, Const, Interner, MayBeErased, Region, TypeFlags, TypeFoldable, TypeFolder,
@@ -263,7 +264,7 @@ where
         goal_trait_ref: ty::TraitRef<I>,
         impl_def_id: I::ImplId,
         then: impl FnOnce(&mut EvalCtxt<'_, D>) -> QueryResultOrRerunNonErased<I>,
-    ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased>;
+    ) -> Result<Result<Candidate<I>, CandidateHeadUsages>, RerunNonErased>;
 
     /// If the predicate contained an error, we want to avoid emitting unnecessary trait
     /// errors but still want to emit errors for other trait goals. We have some special
@@ -486,6 +487,227 @@ pub(super) struct FailedCandidateInfo {
     pub param_env_head_usages: CandidateHeadUsages,
 }
 
+enum CandidateAssemblyMode {
+    Trait,
+    Other,
+}
+
+#[derive(Clone, Copy)]
+enum TraitPreference {
+    Coherence,
+    TrivialBuiltin,
+    AliasBound,
+    ParamEnv,
+    Other,
+}
+
+impl TraitPreference {
+    fn retains<I: Interner>(self, source: CandidateSource<I>) -> bool {
+        match self {
+            Self::Coherence | Self::Other => true,
+            Self::TrivialBuiltin => {
+                matches!(source, CandidateSource::BuiltinImpl(BuiltinImplSource::Trivial))
+            }
+            Self::AliasBound => matches!(source, CandidateSource::AliasBound(_)),
+            Self::ParamEnv => matches!(source, CandidateSource::ParamEnv(_)),
+        }
+    }
+
+    fn subtract_discarded_usages(self) -> bool {
+        matches!(self, Self::AliasBound | Self::ParamEnv)
+    }
+}
+
+struct Candidates<I: Interner> {
+    retained: Vec<Candidate<I>>,
+    preference: Option<TraitPreference>,
+    discarded: CandidateHeadUsages,
+}
+
+impl<I: Interner> Candidates<I> {
+    fn new() -> Self {
+        Self { retained: vec![], preference: None, discarded: CandidateHeadUsages::default() }
+    }
+
+    // All sources capable of changing the preferred group have now
+    // been assembled. Ordinary impls and object candidates cannot
+    // introduce a new environment, alias, or trivial-builtin candidate.
+    fn seal(&mut self, cx: I, coherence: bool, trait_def_id: I::TraitId) {
+        assert!(self.preference.is_none());
+
+        let candidates = &self.retained;
+
+        // Prefer trivial builtin candidates (builtin impls without nested
+        // requirements) over other candidates outside of coherence. This
+        // prevents where-bounds from accidentally extending lifetimes,
+        // see #53123.
+        //
+        // For auto traits, sizedness traits and default traits, self alias
+        // bounds take precedence over where-bounds. Otherwise non-global
+        // where-bounds take precedence, retaining global where-bounds too.
+        let preference =
+            if coherence {
+                TraitPreference::Coherence
+            } else if candidates.iter().any(|c| {
+                matches!(c.source, CandidateSource::BuiltinImpl(BuiltinImplSource::Trivial))
+            }) {
+                assert_eq!(
+                    candidates
+                        .iter()
+                        .filter(|c| matches!(
+                            c.source,
+                            CandidateSource::BuiltinImpl(BuiltinImplSource::Trivial)
+                        ))
+                        .count(),
+                    1
+                );
+
+                TraitPreference::TrivialBuiltin
+            } else if candidates.iter().any(|c| {
+                matches!(c.source, CandidateSource::AliasBound(AliasBoundKind::SelfBounds))
+            }) && matches!(
+                CandidatePreferenceMode::compute(cx, trait_def_id),
+                CandidatePreferenceMode::Marker
+            ) {
+                TraitPreference::AliasBound
+            } else if candidates
+                .iter()
+                .any(|c| matches!(c.source, CandidateSource::ParamEnv(ParamEnvSource::NonGlobal)))
+            {
+                TraitPreference::ParamEnv
+            } else if candidates.iter().any(|c| matches!(c.source, CandidateSource::AliasBound(_)))
+            {
+                TraitPreference::AliasBound
+            } else {
+                TraitPreference::Other
+            };
+
+        self.preference = Some(preference);
+        self.prune_from(0);
+    }
+
+    fn prune_from(&mut self, start: usize) {
+        let Some(preference) = self.preference else {
+            return;
+        };
+
+        if matches!(preference, TraitPreference::Coherence | TraitPreference::Other) {
+            return;
+        }
+
+        for candidate in
+            self.retained.extract_if(start.., |candidate| !preference.retains(candidate.source))
+        {
+            // Defer subtracting the head usages of discarded successful
+            // candidates until finalization.
+            if preference.subtract_discarded_usages() {
+                self.discarded.merge_usages(candidate.head_usages);
+            }
+        }
+    }
+
+    fn push_impl<D: SolverDelegate<Interner = I>>(
+        &mut self,
+        ecx: &mut EvalCtxt<'_, D>,
+        outcome: Result<Candidate<I>, CandidateHeadUsages>,
+    ) {
+        match outcome {
+            Ok(candidate) => match self.preference {
+                Some(TraitPreference::ParamEnv) => {
+                    ecx.ignore_candidate_head_usages(candidate.head_usages);
+                }
+                Some(TraitPreference::AliasBound) => {
+                    self.discarded.merge_usages(candidate.head_usages);
+                }
+                Some(TraitPreference::TrivialBuiltin) => {}
+                _ => self.retained.push(candidate),
+            },
+            Err(usages) => {
+                // Only ignore the head usages of failed impls when
+                // non-global where-bounds take precedence.
+                if matches!(self.preference, Some(TraitPreference::ParamEnv)) {
+                    ecx.ignore_candidate_head_usages(usages);
+                }
+            }
+        }
+    }
+
+    fn finalize<D: SolverDelegate<Interner = I>>(
+        mut self,
+        ecx: &mut EvalCtxt<'_, D>,
+        trait_def_id: I::TraitId,
+    ) -> Result<(CanonicalResponse<I>, Option<TraitGoalProvenVia>), NoSolution> {
+        if self.retained.is_empty() {
+            return Err(NoSolution);
+        }
+
+        // Early coherence and registered-opaque paths do not go
+        // through the ordinary assembly phase boundary.
+        if self.preference.is_none() {
+            self.seal(ecx.cx(), ecx.typing_mode().is_coherence(), trait_def_id);
+        }
+
+        let preference = self.preference.unwrap();
+
+        ecx.ignore_candidate_head_usages(self.discarded);
+
+        let mut candidates = self.retained;
+
+        match preference {
+            TraitPreference::Coherence => {
+                return Ok(match ecx.try_merge_impl_candidates(trait_def_id, &candidates) {
+                    Some(response) => (response, Some(TraitGoalProvenVia::Misc)),
+                    None => (ecx.bail_with_ambiguity(&candidates), None),
+                });
+            }
+
+            TraitPreference::TrivialBuiltin => {
+                assert_eq!(candidates.len(), 1);
+                return Ok((candidates[0].result, Some(TraitGoalProvenVia::Misc)));
+            }
+
+            TraitPreference::AliasBound => {
+                return Ok(ecx.merge_candidates_or_bail_with_ambiguity(
+                    &candidates,
+                    TraitGoalProvenVia::AliasBound,
+                ));
+            }
+
+            TraitPreference::ParamEnv => {
+                return Ok(ecx.merge_candidates_or_bail_with_ambiguity(
+                    &candidates,
+                    TraitGoalProvenVia::ParamEnv,
+                ));
+            }
+
+            TraitPreference::Other => {}
+        }
+
+        // Retain existing specialization and dyn-compatibility policy,
+        // followed by the global environment fallback.
+        ecx.filter_specialized_impls(AllowInferenceConstraints::No, &mut candidates);
+
+        ecx.unsound_prefer_builtin_dyn_impl(&mut candidates);
+
+        // Preserve ParamEnv provenance when only global where-bounds
+        // remain, so rigid projections operate correctly. Otherwise,
+        // discard global where-bounds before merging impl candidates.
+        let only_global_where_bounds = candidates
+            .iter()
+            .all(|c| matches!(c.source, CandidateSource::ParamEnv(ParamEnvSource::Global)));
+
+        if only_global_where_bounds {
+            Ok(ecx
+                .merge_candidates_or_bail_with_ambiguity(&candidates, TraitGoalProvenVia::ParamEnv))
+        } else {
+            candidates
+                .retain(|c| !matches!(c.source, CandidateSource::ParamEnv(ParamEnvSource::Global)));
+
+            Ok(ecx.merge_impl_candidates_or_bail_with_ambiguity(trait_def_id, &candidates))
+        }
+    }
+}
+
 impl<D, I> EvalCtxt<'_, D>
 where
     D: SolverDelegate<Interner = I>,
@@ -494,12 +716,13 @@ where
     // FIXME(#155443): This function should only ever return an error
     // as we want to force a rerun when accessing opaques. We should change
     // this file to revert all the newly added places which return `NoSolution`.
-    pub(super) fn assemble_and_evaluate_candidates<G: GoalKind<D>>(
+    fn assemble_and_evaluate_candidates<G: GoalKind<D>>(
         &mut self,
         goal: Goal<I, G>,
         assemble_from: AssembleCandidatesFrom,
-    ) -> Result<(Vec<Candidate<I>>, FailedCandidateInfo), RerunNonErased> {
-        let mut candidates = vec![];
+        assembly_mode: CandidateAssemblyMode,
+    ) -> Result<(Candidates<I>, FailedCandidateInfo), RerunNonErased> {
+        let mut candidates = Candidates::new();
         let mut failed_candidate_info =
             FailedCandidateInfo { param_env_head_usages: CandidateHeadUsages::default() };
         let Ok(normalized_self_ty) =
@@ -513,7 +736,11 @@ where
 
         if normalized_self_ty.is_ty_var() {
             debug!("self type has been normalized to infer");
-            self.try_assemble_bounds_via_registered_opaques(goal, assemble_from, &mut candidates)?;
+            self.try_assemble_bounds_via_registered_opaques(
+                goal,
+                assemble_from,
+                &mut candidates.retained,
+            )?;
             return Ok((candidates, failed_candidate_info));
         }
 
@@ -524,16 +751,20 @@ where
         if self.typing_mode().is_coherence()
             && let Ok(candidate) = self.consider_coherence_unknowable_candidate(goal)
         {
-            candidates.push(candidate);
+            candidates.retained.push(candidate);
             return Ok((candidates, failed_candidate_info));
         }
 
-        self.assemble_alias_bound_candidates(goal, &mut candidates)?;
-        self.assemble_param_env_candidates(goal, &mut candidates, &mut failed_candidate_info)?;
+        self.assemble_alias_bound_candidates(goal, &mut candidates.retained)?;
+        self.assemble_param_env_candidates(
+            goal,
+            &mut candidates.retained,
+            &mut failed_candidate_info,
+        )?;
 
         match assemble_from {
             AssembleCandidatesFrom::All => {
-                self.assemble_builtin_impl_candidates(goal, &mut candidates)?;
+                self.assemble_builtin_impl_candidates(goal, &mut candidates.retained)?;
                 // For performance we only assemble impls if there are no candidates
                 // which would shadow them. This is necessary to avoid hangs in rayon,
                 // see trait-system-refactor-initiative#109 for more details.
@@ -553,17 +784,31 @@ where
                     | TypingMode::PostBorrowck { .. }
                     | TypingMode::PostAnalysis
                     | TypingMode::Codegen
-                    | TypingMode::ErasedNotCoherence(MayBeErased) => !candidates.iter().any(|c| {
-                        matches!(
-                            c.source,
-                            CandidateSource::ParamEnv(ParamEnvSource::NonGlobal)
-                                | CandidateSource::AliasBound(_)
-                        ) && has_no_inference_or_external_constraints(c.result)
-                    }),
+                    | TypingMode::ErasedNotCoherence(MayBeErased) => {
+                        !candidates.retained.iter().any(|c| {
+                            matches!(
+                                c.source,
+                                CandidateSource::ParamEnv(ParamEnvSource::NonGlobal)
+                                    | CandidateSource::AliasBound(_)
+                            ) && has_no_inference_or_external_constraints(c.result)
+                        })
+                    }
                 };
+                // Determine whether to assemble impls before discarding candidates.
+                if matches!(assembly_mode, CandidateAssemblyMode::Trait) {
+                    candidates.seal(
+                        self.cx(),
+                        self.typing_mode().is_coherence(),
+                        goal.predicate.trait_def_id(self.cx()),
+                    );
+                }
+
                 if assemble_impls {
                     self.assemble_impl_candidates(goal, &mut candidates)?;
-                    self.assemble_object_bound_candidates(goal, &mut candidates);
+
+                    let start = candidates.retained.len();
+                    self.assemble_object_bound_candidates(goal, &mut candidates.retained);
+                    candidates.prune_from(start);
                 }
             }
             AssembleCandidatesFrom::EnvAndBounds => {
@@ -571,14 +816,31 @@ where
                 // However, it matches the behavior of the old solver. See
                 // `tests/ui/traits/next-solver/normalization-shadowing/use_object_if_empty_env.rs`.
                 if matches!(normalized_self_ty.kind(), ty::Dynamic(..))
-                    && !candidates.iter().any(|c| matches!(c.source, CandidateSource::ParamEnv(_)))
+                    && !candidates
+                        .retained
+                        .iter()
+                        .any(|c| matches!(c.source, CandidateSource::ParamEnv(_)))
                 {
-                    self.assemble_object_bound_candidates(goal, &mut candidates);
+                    self.assemble_object_bound_candidates(goal, &mut candidates.retained);
                 }
             }
         }
 
         Ok((candidates, failed_candidate_info))
+    }
+
+    pub(super) fn assemble_trait_candidates(
+        &mut self,
+        goal: Goal<I, ty::TraitClause<I>>,
+    ) -> Result<(CanonicalResponse<I>, Option<TraitGoalProvenVia>), NoSolutionOrRerunNonErased>
+    {
+        let (candidates, _) = self.assemble_and_evaluate_candidates(
+            goal,
+            AssembleCandidatesFrom::All,
+            CandidateAssemblyMode::Trait,
+        )?;
+
+        candidates.finalize(self, goal.predicate.def_id()).map_err(Into::into)
     }
 
     pub(super) fn forced_ambiguity(
@@ -603,7 +865,7 @@ where
     fn assemble_impl_candidates<G: GoalKind<D>>(
         &mut self,
         goal: Goal<I, G>,
-        candidates: &mut Vec<Candidate<I>>,
+        candidates: &mut Candidates<I>,
     ) -> Result<(), RerunNonErased> {
         let cx = self.cx();
         let goal_trait_ref = goal.predicate.trait_ref(cx);
@@ -624,14 +886,12 @@ where
                     return Ok(());
                 }
 
-                match G::consider_impl_candidate(self, goal, goal_trait_ref, impl_def_id, |ecx| {
-                    ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
-                })
-                .map_err_to_rerun()?
-                {
-                    Ok(candidate) => candidates.push(candidate),
-                    Err(NoSolution) => {}
-                }
+                let outcome =
+                    G::consider_impl_candidate(self, goal, goal_trait_ref, impl_def_id, |ecx| {
+                        ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
+                    })?;
+
+                candidates.push_impl(self, outcome);
 
                 Ok(())
             },
@@ -1285,11 +1545,9 @@ where
                         // another input of the trait goal.
                         Err(NoSolution.into())
                     }
-                })
-                .map_err_to_rerun()?
-                {
+                })? {
                     Ok(candidate) => candidates.push(candidate),
-                    Err(NoSolution) => {}
+                    Err(_head_usages) => {}
                 }
 
                 Ok(())
@@ -1374,8 +1632,12 @@ where
                 // Even when a trait bound has been proven using a where-bound, we
                 // still need to consider alias-bounds for normalization, see
                 // `tests/ui/next-solver/alias-bound-shadowed-by-env.rs`.
-                let (mut candidates, _) = self
-                    .assemble_and_evaluate_candidates(goal, AssembleCandidatesFrom::EnvAndBounds)?;
+                let (candidates, _) = self.assemble_and_evaluate_candidates(
+                    goal,
+                    AssembleCandidatesFrom::EnvAndBounds,
+                    CandidateAssemblyMode::Other,
+                )?;
+                let mut candidates = candidates.retained;
                 debug!(?candidates);
 
                 // If the trait goal has been proven by using the environment, we want to treat
@@ -1403,8 +1665,12 @@ where
                 }
             }
             TraitGoalProvenVia::Misc => {
-                let (mut candidates, _) =
-                    self.assemble_and_evaluate_candidates(goal, AssembleCandidatesFrom::All)?;
+                let (candidates, _) = self.assemble_and_evaluate_candidates(
+                    goal,
+                    AssembleCandidatesFrom::All,
+                    CandidateAssemblyMode::Other,
+                )?;
+                let mut candidates = candidates.retained;
 
                 // Prefer "orphaned" param-env normalization predicates, which are used
                 // (for example, and ideally only) when proving item bounds for an impl.
