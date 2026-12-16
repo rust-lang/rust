@@ -6,6 +6,13 @@ LL | pub use lint_stability::unstable as unstable2;
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint-stability.rs:25:1
+   |
+LL | #[unstable(feature = "unstable_test_feature", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub fn unstable() {}
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/allow-unstable-reexport.rs:28:5
@@ -15,15 +22,29 @@ LL |     unstable();
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint-stability.rs:25:1
+   |
+LL | #[unstable(feature = "unstable_test_feature", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub fn unstable() {}
+   |
 
-error[E0658]: use of unstable library feature `unstable_test_feature`: text
+error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/allow-unstable-reexport.rs:29:5
    |
 LL |     unstable_text();
-   |     ^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^ text
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/lint-stability.rs:27:1
+   |
+LL | #[unstable(feature = "unstable_test_feature", reason = "text", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub fn unstable_text() {}
+   |
 
 error: aborting due to 3 previous errors
 

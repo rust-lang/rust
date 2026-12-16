@@ -7,6 +7,13 @@ LL |         a_unstable_undeclared_pub: _,
    = note: see issue #38412 <https://github.com/rust-lang/rust/issues/38412> for more information
    = help: add `#![feature(unstable_undeclared)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/pub-and-stability.rs:42:9
+   |
+LL |         #[unstable(feature = "unstable_undeclared", issue = "38412")]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |         pub a_unstable_undeclared_pub: i32,
+   |
 
 error[E0658]: use of unstable library feature `unstable_undeclared`
   --> $DIR/stability-privacy-interaction.rs:39:5
@@ -17,6 +24,13 @@ LL |     r.a_unstable_undeclared_pub;
    = note: see issue #38412 <https://github.com/rust-lang/rust/issues/38412> for more information
    = help: add `#![feature(unstable_undeclared)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/pub-and-stability.rs:42:9
+   |
+LL |         #[unstable(feature = "unstable_undeclared", issue = "38412")]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |         pub a_unstable_undeclared_pub: i32,
+   |
 
 error[E0616]: field `b_crate` of struct `Record` is private
   --> $DIR/stability-privacy-interaction.rs:40:7
@@ -45,6 +59,13 @@ LL |     t.2;
    = note: see issue #38412 <https://github.com/rust-lang/rust/issues/38412> for more information
    = help: add `#![feature(unstable_undeclared)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/pub-and-stability.rs:59:9
+   |
+LL |         #[unstable(feature = "unstable_undeclared", issue = "38412")]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |         pub i32,
+   |
 
 error[E0616]: field `3` of struct `pub_and_stability::Tuple` is private
   --> $DIR/stability-privacy-interaction.rs:47:7
@@ -73,6 +94,15 @@ LL |     r.unstable_undeclared_trait_method();
    = note: see issue #38412 <https://github.com/rust-lang/rust/issues/38412> for more information
    = help: add `#![feature(unstable_undeclared)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/pub-and-stability.rs:83:9
+   |
+LL |     pub trait Trait {
+...
+LL |         #[unstable(feature = "unstable_undeclared", issue = "38412")]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |         fn unstable_undeclared_trait_method(&self) -> Self::Type;
+   |
 
 error[E0658]: use of unstable library feature `unstable_undeclared`
   --> $DIR/stability-privacy-interaction.rs:59:7
@@ -83,6 +113,14 @@ LL |     r.unstable_undeclared();
    = note: see issue #38412 <https://github.com/rust-lang/rust/issues/38412> for more information
    = help: add `#![feature(unstable_undeclared)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/pub-and-stability.rs:106:9
+   |
+LL |     impl Record {
+LL |         #[unstable(feature = "unstable_undeclared", issue = "38412")]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |         pub fn unstable_undeclared(&self) -> i32 { self.d_priv }
+   |
 
 error[E0624]: method `pub_crate` is private
   --> $DIR/stability-privacy-interaction.rs:61:7
@@ -126,6 +164,15 @@ LL |     t.unstable_undeclared_trait_method();
    = note: see issue #38412 <https://github.com/rust-lang/rust/issues/38412> for more information
    = help: add `#![feature(unstable_undeclared)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/pub-and-stability.rs:83:9
+   |
+LL |     pub trait Trait {
+...
+LL |         #[unstable(feature = "unstable_undeclared", issue = "38412")]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |         fn unstable_undeclared_trait_method(&self) -> Self::Type;
+   |
 
 error[E0658]: use of unstable library feature `unstable_undeclared`
   --> $DIR/stability-privacy-interaction.rs:73:7
@@ -136,6 +183,14 @@ LL |     t.unstable_undeclared();
    = note: see issue #38412 <https://github.com/rust-lang/rust/issues/38412> for more information
    = help: add `#![feature(unstable_undeclared)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/pub-and-stability.rs:122:9
+   |
+LL |     impl Tuple {
+LL |         #[unstable(feature = "unstable_undeclared", issue = "38412")]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |         pub fn unstable_undeclared(&self) -> i32 { self.0 }
+   |
 
 error[E0624]: method `pub_crate` is private
   --> $DIR/stability-privacy-interaction.rs:75:7

@@ -41,6 +41,13 @@ LL |     let _ = arch::is_mips_feature_detected!("msa");
    = note: see issue #111188 <https://github.com/rust-lang/rust/issues/111188> for more information
    = help: add `#![feature(stdarch_mips_feature_detection)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/std_detect/src/detect/macros.rs:LL:COL
+  --> $SRC_DIR/std_detect/src/detect/arch/mips.rs:LL:COL
+  ::: $SRC_DIR/std_detect/src/detect/arch/mips.rs:LL:COL
+   |
+   = note: in this macro invocation
+   = note: this error originates in the macro `with_dollar` which comes from the expansion of the macro `features` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: This macro cannot be used on the current target. You can prevent
        it from being used in other architectures by guarding it behind
@@ -62,6 +69,8 @@ LL |     let _ = arch::is_x86_feature_detected!("sse" && "sse2");
    = note: see issue #164651 <https://github.com/rust-lang/rust/issues/164651> for more information
    = help: add `#![feature(feature_detection_boolean_syntax)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/std_detect/src/detect/macros.rs:LL:COL
    = note: this error originates in the macro `arch::is_x86_feature_detected` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 warning: use of deprecated macro `deprecated_feature`: the `avx512gfni` feature has been renamed to `gfni`
@@ -82,7 +91,13 @@ LL |     let _ = arch::is_x86_feature_detected!("xop");
    = note: see issue #127208 <https://github.com/rust-lang/rust/issues/127208> for more information
    = help: add `#![feature(xop_target_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
-   = note: this error originates in the macro `$crate::detect_feature` which comes from the expansion of the macro `arch::is_x86_feature_detected` (in Nightly builds, run with -Z macro-backtrace for more info)
+note: marked as unstable here
+  --> $SRC_DIR/std_detect/src/detect/macros.rs:LL:COL
+  --> $SRC_DIR/std_detect/src/detect/arch/x86.rs:LL:COL
+  ::: $SRC_DIR/std_detect/src/detect/arch/x86.rs:LL:COL
+   |
+   = note: in this macro invocation
+   = note: this error originates in the macro `$crate::detect_feature` which comes from the expansion of the macro `features` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: aborting due to 8 previous errors; 1 warning emitted
 
