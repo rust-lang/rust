@@ -82,3 +82,36 @@ fn main() {
         //~^ ERROR mismatched types
     }
 }
+
+// Issue #153926.
+#[repr(transparent)]
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub struct SortedEnum(pub u16);
+
+impl SortedEnum {
+    pub const Alpha: Self = Self(0);
+    pub const Beta: Self = Self(1);
+}
+
+// `a` and `c` should not suggest dereferencing, nor
+pub fn a(x: &SortedEnum) {
+    match x { //~ HELP: consider dereferencing to access the inner value using the `Deref` trait
+        SortedEnum::Alpha => {}, //~ ERROR: mismatched types
+        _ => {}
+    }
+}
+
+pub fn b(x: &SortedEnum) {
+    match *x { // ok
+        SortedEnum::Alpha => {},
+        SortedEnum::Beta => {},
+        _ => {}
+    }
+}
+pub fn c(x: &SortedEnum) {
+    match &*x {
+        SortedEnum::Alpha => {}, //~ ERROR: mismatched types
+        //~^ HELP: introduce a new binding instead
+        _ => {}
+    }
+}
