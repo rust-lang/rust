@@ -1,7 +1,7 @@
 //! Run-time feature detection for MIPS on Linux.
 
 use super::auxvec;
-use crate::detect::{Feature, cache};
+use crate::detect::{FeatureSet, cache};
 
 /* Defined in <https://github.com/torvalds/linux/blob/master/arch/mips/include/uapi/asm/hwcap.h>. */
 
@@ -23,16 +23,7 @@ const HWCAP_MIPS_MSA: usize = 1 << 1;
 
 /// Try to read the features from the auxiliary vector.
 pub(crate) fn detect_features() -> cache::Initializer {
-    let mut value = cache::Initializer::default();
-    let mut enable_feature = |f, enable| {
-        if enable {
-            value.set(f as u32);
-        }
-    };
-
-    if let Ok(auxv) = auxvec::auxv() {
-        enable_feature(Feature::msa, auxv.hwcap & HWCAP_MIPS_MSA != 0);
-        return value;
-    }
-    value
+    let auxv = auxvec::auxv().unwrap_or_default();
+    let set = FeatureSet { msa: auxv.hwcap & HWCAP_MIPS_MSA != 0 };
+    set.into_initializer()
 }
