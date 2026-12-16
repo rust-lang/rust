@@ -18,6 +18,7 @@
 #include "llvm/Support/Regex.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/Cloning.h"
+#include "llvm/Transforms/Utils/ModuleUtils.h"
 #include "llvm/Transforms/Utils/ValueMapper.h"
 
 #include <optional>
@@ -69,10 +70,9 @@ static bool hasOffloadEntries(Module &M) {
   return false;
 }
 
-static bool reportAndFailWrappingImages(Error E, const char *What) {
+static bool reportAndFailOffload(Error E, const char *What) {
   handleAllErrors(std::move(E), [&](const ErrorInfoBase &EI) {
-    errs() << "LLVMRustOffloadWrapImages: " << What << ": " << EI.message()
-           << "\n";
+    errs() << "rust offload backend: " << What << ": " << EI.message() << "\n";
   });
   return false;
 }
@@ -108,8 +108,8 @@ assembleWithPtxas(MemoryBufferRef PtxBuf) {
 
   auto Cleanup = scope_exit([&] {
     if (std::error_code E = sys::fs::remove(CubinFilePath))
-      (void)reportAndFailWrappingImages(
-          errorCodeToError(E), "assembleWithPtxas: CubinFilePath cleanup");
+      (void)reportAndFailOffload(errorCodeToError(E),
+                                 "assembleWithPtxas: CubinFilePath cleanup");
   });
 
   const StringRef Args[] = {
@@ -133,17 +133,12 @@ assembleWithPtxas(MemoryBufferRef PtxBuf) {
   return std::move(*CubinOrError);
 }
 
-extern "C" bool LLVMRustOffloadWrapImages(LLVMModuleRef HostMRef,
-                                          const char *DeviceImagePath) {
-  Module &M = *unwrap(HostMRef);
-  if (!hasOffloadEntries(M))
-    return true;
-
+static Expected<std::unique_ptr<MemoryBuffer>>
+loadDeviceImage(const char *DeviceImagePath) {
   ErrorOr<std::unique_ptr<MemoryBuffer>> BufOrErr =
       MemoryBuffer::getFile(DeviceImagePath);
   if (std::error_code EC = BufOrErr.getError())
-    return reportAndFailWrappingImages(createFileError(DeviceImagePath, EC),
-                                       "device image");
+    return createFileError(DeviceImagePath, EC);
   std::unique_ptr<MemoryBuffer> Buf = std::move(*BufOrErr);
 
   std::unique_ptr<MemoryBuffer> DeviceImage;
@@ -152,24 +147,81 @@ extern "C" bool LLVMRustOffloadWrapImages(LLVMModuleRef HostMRef,
     Expected<std::unique_ptr<MemoryBuffer>> CubinOrErr =
         assembleWithPtxas(Buf->getMemBufferRef());
     if (!CubinOrErr)
-      return reportAndFailWrappingImages(CubinOrErr.takeError(), "ptxas");
+      return CubinOrErr.takeError();
     DeviceImage = std::move(*CubinOrErr);
   } else if (Ext == ".elf") {
     DeviceImage = std::move(Buf);
   } else {
-    return reportAndFailWrappingImages(
-        createStringError("unsupported device image %s: expected .ptx or .elf",
-                          DeviceImagePath),
-        "device image path");
+    return createStringError(
+        "unsupported device image %s: expected .ptx or .elf", DeviceImagePath);
   }
+  return DeviceImage;
+}
 
-  StringRef ImageBuf = DeviceImage->getBuffer();
+extern "C" bool LLVMRustOffloadWrapImages(LLVMModuleRef HostMRef,
+                                          const char *DeviceImagePath) {
+  Module &M = *unwrap(HostMRef);
+  if (!hasOffloadEntries(M))
+    return true;
+
+  Expected<std::unique_ptr<MemoryBuffer>> DeviceImage =
+      loadDeviceImage(DeviceImagePath);
+
+  if (!DeviceImage)
+    return reportAndFailOffload(DeviceImage.takeError(), "device image");
+
+  StringRef ImageBuf = (*DeviceImage)->getBuffer();
   ArrayRef<char> Image(ImageBuf.data(), ImageBuf.size());
 
   if (Error E = offloading::wrapOpenMPBinaries(
           M, {Image}, offloading::getOffloadEntryArray(M), /*Suffix=*/"",
           /*Relocatable=*/
           false))
-    return reportAndFailWrappingImages(std::move(E), "wrap");
+    return reportAndFailOffload(std::move(E), "wrapOpenMPBinaries");
+  return true;
+}
+
+extern "C" bool LLVMRustLibOffloadEmbedImage(LLVMModuleRef HostMRef,
+                                             const char *DeviceImagePath) {
+  Module &M = *unwrap(HostMRef);
+
+  Expected<std::unique_ptr<MemoryBuffer>> DeviceImage =
+      loadDeviceImage(DeviceImagePath);
+
+  if (!DeviceImage)
+    return reportAndFailOffload(DeviceImage.takeError(), "device image");
+
+  StringRef ImageBuf = (*DeviceImage)->getBuffer();
+  ArrayRef<char> Image(ImageBuf.data(), ImageBuf.size());
+
+  LLVMContext &C = M.getContext();
+
+  auto *Data = ConstantDataArray::get(C, Image);
+  auto *Img = new GlobalVariable(M, Data->getType(), /*isConstant=*/true,
+                                 GlobalVariable::InternalLinkage, Data,
+                                 ".rust_offload.device_image");
+  Img->setUnnamedAddr(GlobalVariable::UnnamedAddr::Global);
+
+  auto *PtrTy = PointerType::getUnqual(C);
+  auto *IntPtrTy = M.getDataLayout().getIntPtrType(C);
+
+  auto *RetTy = StructType::get(C, {PtrTy, IntPtrTy});
+
+  auto *FuncTy = FunctionType::get(RetTy, /*isVarArg*/ false);
+  StringRef FuncName = "__rust_offload_device_image";
+  FunctionCallee FuncC = M.getOrInsertFunction(FuncName, FuncTy);
+  auto *Func = cast<Function>(FuncC.getCallee());
+
+  IRBuilder<> Builder(BasicBlock::Create(C, "entry", Func));
+  auto *Size = ConstantInt::get(IntPtrTy, Image.size());
+  auto *RetStruct = ConstantStruct::get(RetTy, {Img, Size});
+  Builder.CreateRet(RetStruct);
+
+  // This is added to `@llvm.used` in order to retain it at linking.
+  // This is because right now nothing uses `__rust_offload_device_image`
+  // and when linking this with `--gc-sections` the section of the function
+  // is discarded since it has no references.
+  appendToUsed(M, Func);
+
   return true;
 }
