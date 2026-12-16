@@ -15,7 +15,8 @@ use std::ffi::*;
 // for exactly how to pass c-variadic arguments and for constructing the VaList. Here we test
 // that the rustc implementation works with what LLVM gives us.
 //
-// FIXME: add a roundtrip test for c_longdouble and the types it aliases (x87 f80 and ibm f128).
+// The `c_longdouble` type is tested in `roundtrip-c-longdouble.rs` because the GCC backend
+// does not support x87_f80 (in `extern "C"` functions).
 
 #[allow(improper_ctypes_definitions)]
 const unsafe extern "C" fn variadic<T: VaArgSafe>(mut ap: ...) -> (T, T) {
