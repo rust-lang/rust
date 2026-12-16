@@ -2716,6 +2716,9 @@ options! {
     incremental_info: bool = (false, parse_bool, [UNTRACKED],
         "print high-level information about incremental reuse (or the lack thereof) \
         (default: no)"),
+    incremental_item_checks: bool = (true, parse_bool, [TRACKED],
+        "run dead code, reachability and late lints from per-item results in incremental builds \
+        (default: yes)"),
     incremental_mono_items: bool = (true, parse_bool, [TRACKED],
         "update the mono item graph and codegen units of the previous session instead of \
         collecting and partitioning from scratch (default: yes)"),

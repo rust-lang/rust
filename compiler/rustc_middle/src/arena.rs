@@ -201,6 +201,7 @@ macro_rules! impl_ref_decodable_into_arena {
 impl_ref_decodable_into_arena! {
     // tidy-alphabetical-start
     (rustc_middle::middle::exported_symbols::ExportedSymbol<'tcx>, rustc_middle::middle::exported_symbols::SymbolExportInfo),
+    (rustc_middle::middle::item_refs::InterfacePart, rustc_span::def_id::LocalDefId),
     (rustc_span::Symbol, usize),
     (ty::Clause<'tcx>, Span),
     (ty::PolyTraitRef<'tcx>, Span),
@@ -212,6 +213,9 @@ impl_ref_decodable_into_arena! {
     rustc_data_structures::unord::UnordSet<rustc_span::def_id::LocalDefId>,
     rustc_index::IndexVec<rustc_middle::mir::Promoted, rustc_middle::mir::Body<'tcx>>,
     rustc_middle::middle::deduced_param_attrs::DeducedParamAttrs,
+    rustc_middle::middle::item_refs::DeadCodeRef,
+    rustc_middle::middle::item_refs::ReachableRef,
+    rustc_middle::middle::privacy::EffectiveVisibilities,
     rustc_middle::mir::Body<'tcx>,
     rustc_middle::traits::ImplSource<'tcx, ()>,
     rustc_middle::traits::specialization_graph::Graph,
@@ -219,6 +223,7 @@ impl_ref_decodable_into_arena! {
     rustc_middle::ty::Variance,
     rustc_span::Ident,
     rustc_span::Span,
+    rustc_span::Symbol,
     rustc_span::def_id::DefId,
     rustc_span::def_id::LocalDefId,
     // tidy-alphabetical-end
