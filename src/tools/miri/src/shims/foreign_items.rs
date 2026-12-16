@@ -23,7 +23,7 @@ use super::backtrace::EvalContextExt as _;
 use crate::concurrency::GenmcEvalContextExt as _;
 use crate::eval::{ExitType, ProgramExitHandler};
 use crate::helpers::{EvalContextExt as _, target_os_is_unix};
-use crate::shims::{ShimCall, ShimTable};
+use crate::shims::{ShimCall, ShimTable, ShimmedSymbol};
 use crate::*;
 
 /// Type of dynamic symbols (for `dlsym` et al)
@@ -77,11 +77,15 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // force the destination into memory.
         let dest = ecx.force_allocation(dest)?;
 
-        let res = if let Some(shim) = ecx.machine.shims.get(link_name) {
-            shim(ecx, ShimCall { abi, args, dest: &dest, link_name })?
-        } else {
+        let res = match ecx.machine.shims.get(link_name) {
+            Some(ShimmedSymbol::Function(shim)) =>
+                shim(ecx, ShimCall { link_name, abi, args, dest: &dest })?,
+            Some(ShimmedSymbol::StaticData(_)) =>
+                throw_ub_format!(
+                    "attempting to invoke the shimmed global variable `{link_name}` as a function"
+                ),
             // The rest either implements the logic, or falls back to `lookup_exported_symbol`.
-            ecx.emulate_foreign_item_inner(link_name, abi, args, &dest)?
+            None => ecx.emulate_foreign_item_inner(link_name, abi, args, &dest)?,
         };
 
         res.jump_to_next_block(ecx, &dest.into(), ret, Some(unwind), |ecx| {

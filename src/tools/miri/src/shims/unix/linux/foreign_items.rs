@@ -6,6 +6,7 @@ use rustc_target::spec::{Arch, Target};
 use self::shims::unix::linux::mem::EvalContextExt as _;
 use self::shims::unix::linux_like::syscall::syscall;
 use crate::machine::{SIGRTMAX, SIGRTMIN};
+use crate::shims::ShimmedSymbol;
 use crate::shims::unix::foreign_items::EvalContextExt as _;
 use crate::shims::unix::linux_like::epoll::EvalContextExt as _;
 use crate::shims::unix::linux_like::thread::prctl;
@@ -285,8 +286,14 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let arg = ecx.read_scalar(arg)?;
                 let dso = ecx.read_pointer(dso)?;
 
+                // Determine the address of the __dso_handle symbol, which
+                // we registered as an extern static shim.
                 let dso_handle = Symbol::intern("__dso_handle");
-                if dso.addr() != Pointer::from(ecx.machine.extern_statics[&dso_handle]).addr() {
+                let ShimmedSymbol::StaticData(dso_ptr) = ecx.machine.shims.get(dso_handle).unwrap()
+                else {
+                    unreachable!()
+                };
+                if dso.addr() != Pointer::from(dso_ptr).addr() {
                     throw_unsup_format!(
                         "__cxa_thread_atexit_impl: a DSO value other than the address of `__dso_handle` is not supported"
                     );
