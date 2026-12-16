@@ -3,7 +3,7 @@
 //@[next] compile-flags: -Znext-solver
 
 //@[next] check-pass
-// The old solver overflows; the next solver accepts this declaration.
+// Normalize nested alias bounds despite merge ambiguity. See trait-system-refactor-initiative#313.
 #![crate_type = "lib"]
 
 trait Inner {

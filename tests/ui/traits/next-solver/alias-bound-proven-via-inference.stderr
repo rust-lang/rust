@@ -1,0 +1,78 @@
+error[E0283]: type annotations needed for `(_, _)`
+  --> $DIR/alias-bound-proven-via-inference.rs:22:9
+   |
+LL |     let (_, _) = project::<T::Assoc<u32, i32>, _>();
+   |         ^^^^^^             ------------------ type must be known at this point
+   |
+   = note: cannot satisfy `<T as Outer>::Assoc<u32, i32>: Trait<_>`
+note: required by a bound in `project`
+  --> $DIR/alias-bound-proven-via-inference.rs:17:15
+   |
+LL | fn project<S: Trait<X>, X>() -> (S::Proj, X) {
+   |               ^^^^^^^^ required by this bound in `project`
+help: consider giving this pattern a type, where the placeholders `_` are specified
+   |
+LL |     let (_, _): (_, _) = project::<T::Assoc<u32, i32>, _>();
+   |               ++++++++
+
+error[E0283]: type annotations needed for `(u32, _)`
+  --> $DIR/alias-bound-proven-via-inference.rs:27:9
+   |
+LL |     let (p, _) = project::<T::Assoc<u32, i32>, _>();
+   |         ^^^^^^             ------------------ type must be known at this point
+   |
+   = note: cannot satisfy `<T as Outer>::Assoc<u32, i32>: Trait<_>`
+note: required by a bound in `project`
+  --> $DIR/alias-bound-proven-via-inference.rs:17:15
+   |
+LL | fn project<S: Trait<X>, X>() -> (S::Proj, X) {
+   |               ^^^^^^^^ required by this bound in `project`
+help: consider giving this pattern a type, where the placeholders `_` are specified
+   |
+LL |     let (p, _): (_, _) = project::<T::Assoc<u32, i32>, _>();
+   |               ++++++++
+
+error[E0308]: mismatched types
+  --> $DIR/alias-bound-proven-via-inference.rs:56:18
+   |
+LL |     let _: i32 = p;
+   |            ---   ^ expected `i32`, found `u32`
+   |            |
+   |            expected due to this
+   |
+help: you can convert a `u32` to an `i32` and panic if the converted value doesn't fit
+   |
+LL |     let _: i32 = p.try_into().unwrap();
+   |                   ++++++++++++++++++++
+
+error[E0277]: the trait bound `<T as Outer>::Assoc<u32, i32>: Trait<bool>` is not satisfied
+  --> $DIR/alias-bound-proven-via-inference.rs:61:23
+   |
+LL |     let _ = project::<T::Assoc<u32, i32>, bool>();
+   |                       ^^^^^^^^^^^^^^^^^^ the trait `Trait<bool>` is not implemented for `<T as Outer>::Assoc<u32, i32>`
+   |
+note: required by a bound in `project`
+  --> $DIR/alias-bound-proven-via-inference.rs:17:15
+   |
+LL | fn project<S: Trait<X>, X>() -> (S::Proj, X) {
+   |               ^^^^^^^^ required by this bound in `project`
+help: consider further restricting the associated type
+   |
+LL | fn invalid_trait_argument<T: Outer>() where <T as Outer>::Assoc<u32, i32>: Trait<bool> {
+   |                                       ++++++++++++++++++++++++++++++++++++++++++++++++
+
+error[E0277]: the trait bound `<T as Outer>::Assoc<u32, i32>: Trait<bool>` is not satisfied
+  --> $DIR/alias-bound-proven-via-inference.rs:61:13
+   |
+LL |     let _ = project::<T::Assoc<u32, i32>, bool>();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Trait<bool>` is not implemented for `<T as Outer>::Assoc<u32, i32>`
+   |
+help: consider further restricting the associated type
+   |
+LL | fn invalid_trait_argument<T: Outer>() where <T as Outer>::Assoc<u32, i32>: Trait<bool> {
+   |                                       ++++++++++++++++++++++++++++++++++++++++++++++++
+
+error: aborting due to 5 previous errors
+
+Some errors have detailed explanations: E0277, E0283, E0308.
+For more information about an error, try `rustc --explain E0277`.
