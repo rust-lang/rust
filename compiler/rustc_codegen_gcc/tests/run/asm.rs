@@ -88,6 +88,34 @@ fn asm_goto_output_noreturn() -> usize {
 }
 
 #[cfg(target_arch = "x86_64")]
+#[inline(never)]
+fn overwritten_input_gpr(x: u64) -> u64 {
+    let one: u64;
+    unsafe {
+        asm!("mov rdi, 0", "mov {0}, 1", out(reg) one, in("rdi") x, lateout("rdi") _);
+    }
+    one + x
+}
+
+#[cfg(target_arch = "x86_64")]
+#[inline(never)]
+fn overwritten_input_xmm(x: f64) -> f64 {
+    let one: f64;
+    unsafe {
+        asm!(
+            "xorpd xmm0, xmm0",
+            "mov {tmp}, 0x3ff0000000000000",
+            "movq {0}, {tmp}",
+            out(xmm_reg) one,
+            tmp = out(reg) _,
+            in("xmm0") x,
+            lateout("xmm0") _,
+        );
+    }
+    one + x
+}
+
+#[cfg(target_arch = "x86_64")]
 fn asm() {
     unsafe {
         asm!("nop");
@@ -275,6 +303,10 @@ fn asm() {
         );
     }
     assert_eq!((x, y), (8, 8));
+
+    // A discarded lateout can overwrite the input register while x is still live.
+    assert_eq!(overwritten_input_gpr(std::hint::black_box(41)), 42);
+    assert_eq!(overwritten_input_xmm(std::hint::black_box(41.0)), 42.0);
 
     // Regression test for <https://github.com/rust-lang/rustc_codegen_gcc/issues/792>
     // typed pointer inputs to explicit registers need a cast.

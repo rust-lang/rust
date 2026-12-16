@@ -169,13 +169,14 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
         // Also, we don't emit any asm operands immediately; we save them to
         // the one of the buffers to be emitted later.
 
-        let mut input_registers = vec![];
+        let mut input_registers = FxHashMap::default();
+        let mut tied_inputs = vec![];
 
-        for op in rust_operands {
+        for (rust_idx, op) in rust_operands.iter().enumerate() {
             if let InlineAsmOperandRef::In { reg, .. } = *op
                 && let ConstraintOrRegister::Register(reg_name) = reg_to_gcc(reg)
             {
-                input_registers.push(reg_name);
+                input_registers.insert(reg_name, rust_idx);
             }
         }
 
@@ -201,21 +202,13 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
                             continue;
                         }
                         (Register(reg_name), None) => {
-                            if input_registers.contains(&reg_name) {
-                                // the `clobber_abi` operand is converted into a series of
-                                // `lateout("reg") _` operands. Of course, a user could also
-                                // explicitly define such an output operand.
-                                //
-                                // GCC does not allow input registers to be clobbered, so if this out register
-                                // is also used as an in register, do not add it to the clobbers list.
-                                // it will be treated as a lateout register with `out_place: None`
+                            if let Some(&input_idx) = input_registers.get(reg_name) {
+                                // GCC forbids clobbering an input. Treat a discarded lateout
+                                // (including one from clobber_abi) as part of the same operand.
                                 if !late {
                                     bug!("input registers can only be used as lateout registers");
                                 }
-                                (
-                                    reg_class_to_gcc(reg.reg_class()),
-                                    dummy_output_type(self.cx, reg.reg_class()),
-                                )
+                                tied_inputs.push(input_idx);
                             } else {
                                 let is_target_supported = match reg.reg_class() {
                                     // `clobber_abi` clobbers spe_acc on all PowerPC targets. This
@@ -242,8 +235,8 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
                                 if is_target_supported && !clobbers.contains(&reg_name) {
                                     clobbers.push(reg_name);
                                 }
-                                continue;
                             }
+                            continue;
                         }
                     };
 
@@ -332,6 +325,15 @@ impl<'a, 'gcc, 'tcx> AsmBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tcx> {
 
         // 2. Register variables.
         for (rust_idx, op) in rust_operands.iter().enumerate() {
+            // Lower in("reg") x, lateout("reg") _ as inlateout("reg") x => _.
+            // A separate dummy output could be allocated to a different register.
+            let op = if let InlineAsmOperandRef::In { reg, value } = *op
+                && tied_inputs.contains(&rust_idx)
+            {
+                &InlineAsmOperandRef::InOut { reg, late: true, in_value: value, out_place: None }
+            } else {
+                op
+            };
             match *op {
                 // `out("explicit register") var`
                 InlineAsmOperandRef::Out { reg, late, place } => {
