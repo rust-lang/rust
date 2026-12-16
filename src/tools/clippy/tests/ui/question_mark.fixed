@@ -127,11 +127,9 @@ fn func() -> Option<i32> {
         None => return opt_none!(),
     };
 
-    {
-        let val = f()?;
-        println!("{val}");
-        val
-    };
+    let val = f()?;
+    println!("{val}");
+    val;
 
     Some(0)
 }
@@ -559,20 +557,16 @@ fn issue16751(mut v: Option<usize>) -> Option<usize> {
         42
     };
 
-    {
-        let n = v?;
-        if n > 10 { Some(42) } else { None }
-    }
+    let n = v?;
+    if n > 10 { Some(42) } else { None }
 }
 
 fn issue_destructuring_assignment() -> Option<(i32, i32)> {
     let mut a = 0i32;
     let mut b = 0i32;
     let opt: Option<(i32, i32)> = Some((1, 2));
-    {
-        let x = opt?;
-        (a, b) = x
-    }
+    let x = opt?;
+    (a, b) = x;
     Some((a, b))
 }
 
@@ -668,4 +662,44 @@ mod issue18194 {
             Ok(l.as_str())
         }
     }
+}
+
+#[rustfmt::skip]
+fn issue16892() -> Option<()> {
+    let w = Some(1)?;
+    todo!();
+
+    let x = Some(1)?;
+    //~^ question_mark
+    todo!();
+
+    _ = {
+        let y = Some(1)?;
+        //~^ question_mark
+        println!("{y}");
+        todo!()
+    };
+
+    let x = Some(1)?;
+    //~^ question_mark
+    let x = x + 1;
+    todo!();
+
+    let mut x = 1;
+    {
+        let x = Some(1)?;
+        //~^ question_mark
+        todo!()
+    };
+    x += 1;
+
+    {
+        let y = Some(1)?;
+        //~^ question_mark
+        let x = y + 1;
+        println!("{x}");
+    };
+    x += 1;
+
+    Some(())
 }
