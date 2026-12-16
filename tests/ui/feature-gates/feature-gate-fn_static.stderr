@@ -7,6 +7,8 @@ LL | use std::ops::FnPtr;
    = note: see issue #148768 <https://github.com/rust-lang/rust/issues/148768> for more information
    = help: add `#![feature(fn_static)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/ops/function.rs:LL:COL
 
 error: aborting due to 1 previous error
 

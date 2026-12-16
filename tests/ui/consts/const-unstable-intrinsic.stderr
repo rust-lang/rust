@@ -7,6 +7,14 @@ LL |         unstable_intrinsic::size_of_val(&x);
    = note: see issue #42 <https://github.com/rust-lang/rust/issues/42> for more information
    = help: add `#![feature(unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_intrinsic.rs:4:1
+   |
+LL | #[unstable(feature = "unstable", issue = "42")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | #[rustc_intrinsic]
+LL | pub const unsafe fn size_of_val<T>(x: *const T) -> usize;
+   |
 
 error[E0658]: use of unstable library feature `unstable`
   --> $DIR/const-unstable-intrinsic.rs:19:9
@@ -17,6 +25,14 @@ LL |         unstable_intrinsic::align_of_val(&x);
    = note: see issue #42 <https://github.com/rust-lang/rust/issues/42> for more information
    = help: add `#![feature(unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_intrinsic.rs:12:1
+   |
+LL | #[unstable(feature = "unstable", issue = "42")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+LL | pub const unsafe fn align_of_val<T>(x: *const T) -> usize;
+   |
 
 error[E0658]: use of unstable library feature `unstable`
   --> $DIR/const-unstable-intrinsic.rs:32:9
@@ -27,6 +43,14 @@ LL |         unstable_intrinsic::llvm_fshl(0, 0, 0);
    = note: see issue #42 <https://github.com/rust-lang/rust/issues/42> for more information
    = help: add `#![feature(unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_intrinsic.rs:8:1
+   |
+LL | #[unstable(feature = "unstable", issue = "42")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | #[rustc_intrinsic(llvm = "llvm.fshl.i64")]
+LL | pub const unsafe fn llvm_fshl(a: i64, b: i64, sh: i64) -> i64;
+   |
 
 error[E0658]: use of unstable library feature `unstable`
   --> $DIR/const-unstable-intrinsic.rs:35:9
@@ -37,6 +61,14 @@ LL |         unstable_intrinsic::llvm_fshl2(0, 0, 0);
    = note: see issue #42 <https://github.com/rust-lang/rust/issues/42> for more information
    = help: add `#![feature(unstable)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/unstable_intrinsic.rs:17:1
+   |
+LL | #[unstable(feature = "unstable", issue = "42")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+LL | pub const unsafe fn llvm_fshl2(a: i64, b: i64, sh: i64) -> i64;
+   |
 
 error: `unstable_intrinsic::size_of_val` is not yet stable as a const intrinsic
   --> $DIR/const-unstable-intrinsic.rs:16:9
