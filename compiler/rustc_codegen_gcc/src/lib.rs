@@ -385,7 +385,8 @@ impl ExtraBackendMethods for GccCodegenBackend {
 #[derive(Clone, Copy, PartialEq)]
 pub enum LtoMode {
     None,
-    Thin,
+    /// Combines the object files into one with `ld -r`, without LTO.
+    CombineOnly,
     Fat,
 }
 
@@ -398,6 +399,18 @@ pub struct GccContext {
     lto_supported: bool,
     // Temporary directory used by LTO. We keep it here so that it's not removed before linking.
     temp_dir: Option<TempDir>,
+}
+
+impl GccContext {
+    /// Makes GCC emit LTO IR, unless `lto1`, which compiles that IR later, is missing.
+    /// Returns whether the options were added.
+    fn add_lto_options(&self) -> bool {
+        if self.lto_supported {
+            self.context.add_command_line_option("-flto=auto");
+            self.context.add_command_line_option("-flto-partition=one");
+        }
+        self.lto_supported
+    }
 }
 
 struct SyncContext {
