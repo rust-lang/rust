@@ -63,7 +63,9 @@ use rustc_serialize::{Decodable, Decoder, Encodable, Encoder};
 use rustc_session::Session;
 use tracing::{debug, instrument};
 
-use super::graph::{CurrentDepGraph, DepNodeColorMap, DesiredColor, TrySetColorResult};
+use super::graph::{
+    CurrentDepGraph, DepNodeColorMap, DesiredColor, TrySetColorResult, push_dg_enabled,
+};
 use super::retained::RetainedDepGraph;
 use super::{DepKind, DepNode, DepNodeIndex};
 
@@ -649,6 +651,14 @@ struct LocalEncoderResult {
 
 struct EncoderState {
     next_node_index: AtomicU64,
+    /// Experimental push mode (`-Zincremental-push-dep-graph`): nodes from the previous session
+    /// keep their index, so new nodes are allocated from the end of the previous index space. Zero
+    /// when disabled.
+    identity_base: u32,
+    /// Push mode: which previous-session indices have already been encoded in this session
+    /// (re-executed nodes, reserved nodes, replayed side effects). Everything else that is
+    /// live is carried over at the end of the session.
+    encoded_prev: IndexVec<SerializedDepNodeIndex, std::sync::atomic::AtomicBool>,
     previous: Arc<SerializedDepGraph>,
     file: Lock<Option<FileEncoder>>,
     local: WorkerLocal<RefCell<LocalEncoderState>>,
@@ -656,10 +666,25 @@ struct EncoderState {
 }
 
 impl EncoderState {
-    fn new(encoder: FileEncoder, record_stats: bool, previous: Arc<SerializedDepGraph>) -> Self {
+    fn new(
+        encoder: FileEncoder,
+        record_stats: bool,
+        previous: Arc<SerializedDepGraph>,
+        identity: bool,
+    ) -> Self {
+        let identity_base = if identity { previous.index_space_len() as u32 } else { 0 };
+        let encoded_prev = if identity {
+            (0..previous.index_space_len())
+                .map(|_| std::sync::atomic::AtomicBool::new(false))
+                .collect()
+        } else {
+            IndexVec::new()
+        };
         Self {
             previous,
-            next_node_index: AtomicU64::new(0),
+            identity_base,
+            encoded_prev,
+            next_node_index: AtomicU64::new(identity_base as u64),
             stats: record_stats.then(|| Lock::new(FxHashMap::default())),
             file: Lock::new(Some(encoder)),
             local: WorkerLocal::new(|_| {
@@ -761,6 +786,7 @@ impl EncoderState {
     ) {
         node.encode(&mut local.encoder, index);
         self.flush_mem_encoder(&mut *local);
+
         self.record(&node.node, index, node.edges.len(), node.edges, retained_graph, &mut *local);
     }
 
@@ -809,7 +835,7 @@ impl EncoderState {
 
         let mut kind_stats: Vec<u32> = iter::repeat_n(0, DepKind::NUM_VARIANTS).collect();
 
-        let mut node_max = 0;
+        let mut node_max = self.identity_base;
         let mut node_count = 0;
         let mut edge_count = 0;
 
@@ -926,7 +952,18 @@ impl GraphEncoder {
             .unstable_opts
             .query_dep_graph
             .then(|| Lock::new(RetainedDepGraph::new(prev_index_space_len)));
-        let status = EncoderState::new(encoder, sess.opts.unstable_opts.incremental_info, previous);
+        // The two reserved nodes must sit at the start of the previous graph, as they always do.
+        let identity = push_dg_enabled()
+            && prev_index_space_len > 2
+            && previous.index_to_node(SerializedDepNodeIndex::from_u32(0)).kind
+                == DepKind::AnonZeroDeps
+            && previous.index_to_node(SerializedDepNodeIndex::from_u32(1)).kind == DepKind::Red;
+        let status = EncoderState::new(
+            encoder,
+            sess.opts.unstable_opts.incremental_info,
+            previous,
+            identity,
+        );
         GraphEncoder { status, retained_graph, profiler: sess.prof.clone() }
     }
 
@@ -967,6 +1004,23 @@ impl GraphEncoder {
 
         let mut local = self.status.local.borrow_mut();
 
+        if self.identity() {
+            // Push mode: a previous-session node keeps its index.
+            let index = DepNodeIndex::from_u32(prev_index.as_u32());
+            let color = if is_green { DesiredColor::Green { index } } else { DesiredColor::Red };
+            match colors.try_set_color(prev_index, color) {
+                TrySetColorResult::Success => {}
+                TrySetColorResult::AlreadyRed => {
+                    panic!("dep node {prev_index:?} is unexpectedly red")
+                }
+                TrySetColorResult::AlreadyGreen { index } => return index,
+            }
+            self.status.encoded_prev[prev_index].store(true, Ordering::Relaxed);
+            local.node_count += 1;
+            self.status.encode_node(index, &node, &self.retained_graph, &mut *local);
+            return index;
+        }
+
         let index = self.status.next_index(&mut *local);
         let color = if is_green { DesiredColor::Green { index } } else { DesiredColor::Red };
 
@@ -998,6 +1052,24 @@ impl GraphEncoder {
     ) -> Option<DepNodeIndex> {
         let _prof_timer = self.profiler.generic_activity("incr_comp_encode_dep_graph");
 
+        if self.identity() {
+            // Push mode: only color the node; it is encoded with its previous edges (which are
+            // exactly `edges`, as indices do not change) when it is carried over at the end.
+            let index = DepNodeIndex::from_u32(prev_index.as_u32());
+            debug_assert!(
+                edges.iter().copied().eq(self
+                    .status
+                    .previous
+                    .edge_targets_from(prev_index)
+                    .map(|e| DepNodeIndex::from_u32(e.as_u32())))
+            );
+            return match colors.try_set_color(prev_index, DesiredColor::Green { index }) {
+                TrySetColorResult::Success => Some(index),
+                TrySetColorResult::AlreadyRed => None,
+                TrySetColorResult::AlreadyGreen { index } => Some(index),
+            };
+        }
+
         let mut local = self.status.local.borrow_mut();
         let index = self.status.next_index(&mut *local);
 
@@ -1018,6 +1090,59 @@ impl GraphEncoder {
             TrySetColorResult::AlreadyRed => None,
             TrySetColorResult::AlreadyGreen { index } => Some(index),
         }
+    }
+
+    /// Push mode is active: previous-session nodes keep their index.
+    #[inline]
+    pub(crate) fn identity(&self) -> bool {
+        self.status.identity_base > 0
+    }
+
+    /// Push mode: encodes a node at a fixed index (the reserved singleton nodes).
+    pub(crate) fn send_new_at(
+        &self,
+        index: DepNodeIndex,
+        node: DepNode,
+        value_fingerprint: Fingerprint,
+        edges: &[DepNodeIndex],
+    ) {
+        let node = NodeInfo { node, value_fingerprint, edges };
+        let mut local = self.status.local.borrow_mut();
+        self.status.encoded_prev[SerializedDepNodeIndex::from_u32(index.as_u32())]
+            .store(true, Ordering::Relaxed);
+        local.node_count += 1;
+        self.status.encode_node(index, &node, &self.retained_graph, &mut *local);
+    }
+
+    /// Push mode: was this previous-session node already encoded in this session?
+    #[inline]
+    pub(crate) fn is_prev_encoded(&self, prev_index: SerializedDepNodeIndex) -> bool {
+        self.status.encoded_prev[prev_index].load(Ordering::Relaxed)
+    }
+
+    /// Push mode: encodes a previous-session node unchanged (same index, same edges).
+    pub(crate) fn send_carried(
+        &self,
+        prev_index: SerializedDepNodeIndex,
+        edge_buf: &mut Vec<DepNodeIndex>,
+    ) {
+        edge_buf.clear();
+        edge_buf.extend(
+            self.status
+                .previous
+                .edge_targets_from(prev_index)
+                .map(|e| DepNodeIndex::from_u32(e.as_u32())),
+        );
+        let mut local = self.status.local.borrow_mut();
+        local.node_count += 1;
+        self.status.encoded_prev[prev_index].store(true, Ordering::Relaxed);
+        self.status.encode_promoted_node(
+            DepNodeIndex::from_u32(prev_index.as_u32()),
+            prev_index,
+            &self.retained_graph,
+            &mut *local,
+            edge_buf,
+        );
     }
 
     pub(crate) fn finish(&self, current: &CurrentDepGraph) -> FileEncodeResult {

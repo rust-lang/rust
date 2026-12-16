@@ -38,6 +38,10 @@ pub(crate) fn save_dep_graph(tcx: TyCtxt<'_>) {
         let dep_graph_path = dep_graph_path(incr_comp_session);
         let staging_dep_graph_path = staging_dep_graph_path(incr_comp_session);
 
+        // Experimental push mode: carry unchanged nodes over before the graph is finished and
+        // before green results are promoted.
+        sess.time("push_dg_finish", || tcx.dep_graph.push_finish(tcx));
+
         sess.time("assert_dep_graph", || assert_dep_graph(tcx));
         sess.time("check_clean", || clean::check_clean_annotations(tcx));
 
