@@ -1380,7 +1380,7 @@ pub(crate) fn start_codegen<'tcx>(
 
     let codegen = tcx.sess.time("codegen_crate", || {
         if let Some(path) = offload_path {
-            let partitions = tcx.collect_and_partition_mono_items(());
+            let partitions = tcx.mono_item_partitions();
             rustc_monomorphize::pick_kernels_and_write_manifest(tcx, partitions, &path);
         }
 
