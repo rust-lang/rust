@@ -847,12 +847,22 @@ pub(crate) unsafe fn llvm_optimize<'ll>(
                 dcx.emit_err(crate::diagnostics::OffloadNonexistingPath);
             }
             let device_image_c = path_to_c_string(device_pathbuf.as_path());
+            let wrapper = llvm::RustOffloadWrapper::get_instance();
+            let image = device_image_c.as_c_str();
+            let has_liboffload = config.offload.contains(&config::Offload::LibOffload);
             let ok = unsafe {
-                llvm::RustOffloadWrapper::get_instance()
-                    .llvm_rust_offload_wrap_images(llmod, device_image_c.as_c_str())
+                if has_liboffload {
+                    wrapper.llvm_rust_liboffload_embed_image(llmod, image)
+                } else {
+                    wrapper.llvm_rust_offload_wrap_images(llmod, image)
+                }
             };
             if !ok {
-                dcx.emit_err(crate::diagnostics::OffloadWrapImagesFailed);
+                if has_liboffload {
+                    dcx.emit_err(crate::diagnostics::OffloadEmbedImageFailed);
+                } else {
+                    dcx.emit_err(crate::diagnostics::OffloadWrapImagesFailed);
+                }
             }
         } else if cgcx.output_filenames.outputs.should_link() {
             dcx.emit_err(crate::diagnostics::OffloadMissingDeviceImage);
