@@ -2626,7 +2626,7 @@ fn remove_bom(src: &mut String, normalized_pos: &mut Vec<NormalizedPos>) {
 ///
 /// Leaves any occurrences of lone `\r` unchanged.
 fn normalize_newlines(src: &mut String, normalized_pos: &mut Vec<NormalizedPos>) {
-    if !src.as_bytes().contains(&b'\r') {
+    if memchr::memchr(b'\r', src.as_bytes()).is_none() {
         return;
     }
 
