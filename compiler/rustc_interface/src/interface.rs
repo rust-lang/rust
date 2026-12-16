@@ -450,6 +450,8 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
                 config.using_internal_features,
             );
 
+            set_incr_experiments(&sess);
+
             // STACK_SIZE is setup in run_in_thread_pool_with_globals, before arriving here.
             sess.opts.recommended_stack_size = *util::STACK_SIZE.get().unwrap();
 
@@ -567,4 +569,19 @@ pub fn try_print_query_stack(limit_frames: Option<usize>, file: Option<std::fs::
     } else {
         eprintln!("end of query stack");
     }
+}
+
+/// Makes the switches of the incremental experiments available where no `Session` is at hand.
+fn set_incr_experiments(sess: &Session) {
+    use rustc_data_structures::incr_experiments as e;
+    let o = &sess.opts.unstable_opts;
+    let mut flags = 0;
+    let mut set = |on: bool, flag: u32| {
+        if on {
+            flags |= flag;
+        }
+    };
+    set(o.relative_expn_hash, e::RELATIVE_EXPN_HASH);
+    set(o.relative_expn_hash && sess.opts.incremental.is_some(), e::CALL_SITE_PARENTS);
+    e::set(flags);
 }

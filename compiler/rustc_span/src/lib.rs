@@ -882,14 +882,14 @@ impl Span {
     /// the macro callsite that expanded to it.
     pub fn source_callsite(self) -> Span {
         let ctxt = self.ctxt();
-        if !ctxt.is_root() { ctxt.outer_expn_data().call_site.source_callsite() } else { self }
+        if !ctxt.is_root() { ctxt.tracked_call_site().source_callsite() } else { self }
     }
 
     /// Returns the call-site span of the last macro expansion which produced this `Span`.
     /// (see [`ExpnData::call_site`]). Returns `None` if this is not an expansion.
     pub fn parent_callsite(self) -> Option<Span> {
         let ctxt = self.ctxt();
-        (!ctxt.is_root()).then(|| ctxt.outer_expn_data().call_site)
+        (!ctxt.is_root()).then(|| ctxt.tracked_call_site())
     }
 
     /// Find the first ancestor span that's contained within `outer`.
@@ -2847,6 +2847,8 @@ pub struct FileLines {
 }
 
 pub static SPAN_TRACK: AtomicRef<fn(LocalDefId)> = AtomicRef::new(&((|_| {}) as fn(_)));
+/// Called when a call site is read that can move without a definition to depend on.
+pub static CALL_SITE_TRACK: AtomicRef<fn()> = AtomicRef::new(&((|| {}) as fn()));
 
 // _____________________________________________________________________________
 // SpanLinesError, SpanSnippetError, DistinctSources, MalformedSourceMapPositions
