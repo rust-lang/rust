@@ -48,6 +48,45 @@ pub fn asm_goto_test(mut a: i16) -> i16 {
     }
 }
 
+// The label block reads the asm output: a backend that stores outputs only in the fallthrough
+// block returns an uninitialized value.
+#[cfg(target_arch = "x86_64")]
+#[inline(never)]
+fn asm_goto_output_in_label() -> usize {
+    unsafe {
+        let out: usize;
+        asm!(
+            "lea {}, [{} + 1]",
+            "jmp {}",
+            out(reg) out,
+            in(reg) 0x12345678usize,
+            label {
+                return out;
+            }
+        );
+        0
+    }
+}
+
+// With `noreturn`, the asm goto has no reachable fallthrough block to store the output in.
+#[cfg(target_arch = "x86_64")]
+#[inline(never)]
+fn asm_goto_output_noreturn() -> usize {
+    unsafe {
+        let out: usize;
+        asm!(
+            "lea {}, [{} + 1]",
+            "jmp {}",
+            out(reg) out,
+            in(reg) 0x87654321usize,
+            label {
+                return out;
+            },
+            options(noreturn)
+        );
+    }
+}
+
 #[cfg(target_arch = "x86_64")]
 fn asm() {
     unsafe {
@@ -284,6 +323,8 @@ fn asm() {
     }
 
     asm_goto_test(0);
+    assert_eq!(asm_goto_output_in_label(), 0x12345679);
+    assert_eq!(asm_goto_output_noreturn(), 0x87654322);
 }
 
 #[cfg(not(target_arch = "x86_64"))]
