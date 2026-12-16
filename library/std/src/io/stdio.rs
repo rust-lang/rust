@@ -4,6 +4,7 @@
 mod tests;
 
 use crate::cell::{Cell, RefCell};
+use crate::error::Error;
 use crate::fmt;
 use crate::fs::File;
 use crate::io::prelude::*;
@@ -11,6 +12,7 @@ use crate::io::{
     self, BorrowedCursor, BufReader, IoSlice, IoSliceMut, LineWriter, Lines, SpecReadByte,
 };
 use crate::panic::{RefUnwindSafe, UnwindSafe};
+use crate::str::FromStr;
 use crate::sync::atomic::{Atomic, AtomicBool, Ordering};
 use crate::sync::{Arc, Mutex, MutexGuard, OnceLock, ReentrantLock, ReentrantLockGuard};
 use crate::sys::stdio;
@@ -568,6 +570,143 @@ impl fmt::Debug for StdinLock<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("StdinLock").finish_non_exhaustive()
     }
+}
+
+/// Why reading input failed.
+#[derive(Debug)]
+#[unstable(feature = "parse_line", issue = "167647")]
+pub enum ParseLineError<E> {
+    /// Either reading stdin failed, or flushing stdout failed.
+    /// This variant never means end of input.
+    Io(io::Error),
+    /// The line could not be parsed into the requested type.
+    /// This variant means the line has already been consumed,
+    /// so the next call reads the next line.
+    Parse(E),
+    /// Input ended before a line was read (where Python raises `EOFError`).
+    /// This is the only way `parse_line` reports end of input, and never
+    /// comes back as `Io`.
+    Eof,
+}
+
+#[unstable(feature = "parse_line", issue = "167647")]
+impl<E: fmt::Display> fmt::Display for ParseLineError<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            // The io::Error is exposed through `source()`, so it isn't repeated here.
+            ParseLineError::Io(_) => f.write_str("I/O error while getting input"),
+            ParseLineError::Parse(err) => write!(f, "failed to parse input: {err}"),
+            ParseLineError::Eof => f.write_str("unexpected end of input"),
+        }
+    }
+}
+
+#[unstable(feature = "parse_line", issue = "167647")]
+impl<E: fmt::Display + fmt::Debug> Error for ParseLineError<E> {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            ParseLineError::Io(err) => Some(err),
+            ParseLineError::Parse(_) | ParseLineError::Eof => None,
+        }
+    }
+}
+
+/// Lets `?` turn a [`ParseLineError`] into an [`io::Error`]
+/// in a function returning [`io::Result`].
+///
+/// - [`ParseLineError::Io`] passes through unchanged.
+/// - [`ParseLineError::Parse`] becomes an error of kind [`io::ErrorKind::InvalidData`] that holds
+///   the parse error.
+/// - [`ParseLineError::Eof`] becomes an error of kind [`io::ErrorKind::UnexpectedEof`].
+#[unstable(feature = "parse_line", issue = "167647")]
+impl<E> From<ParseLineError<E>> for io::Error
+where
+    E: Into<Box<dyn Error + Send + Sync>>,
+{
+    fn from(err: ParseLineError<E>) -> Self {
+        match err {
+            ParseLineError::Io(err) => err,
+            ParseLineError::Parse(err) => io::Error::new(io::ErrorKind::InvalidData, err),
+            ParseLineError::Eof => {
+                io::const_error!(io::ErrorKind::UnexpectedEof, "unexpected end of input")
+            }
+        }
+    }
+}
+
+fn read_line_parsed<R: BufRead + ?Sized, T: FromStr>(
+    reader: &mut R,
+) -> Result<T, ParseLineError<T::Err>> {
+    let mut line = String::new();
+    if reader.read_line(&mut line).map_err(ParseLineError::Io)? == 0 {
+        return Err(ParseLineError::Eof);
+    }
+    line.trim().parse().map_err(ParseLineError::Parse)
+}
+
+/// Reads one line from stdin and parses it.
+///
+/// Stdout is flushed first, so text from `print!` shows up before the read.
+/// The line is trimmed with [`str::trim`],
+/// which removes whitespace at both ends, including the `\n` or `\r\n` line ending, and
+/// is then parsed once. So `" 42 "` reads as `42` and `"  Bob  "` as a `String` reads as
+/// `"Bob"`. A last line with no line ending is still read, and the read after it returns
+/// [`ParseLineError::Eof`]. Like [`BufRead::read_line`], a line has no length limit.
+///
+/// Calling `parse_line` won't return (may deadlock or panic)
+/// when the caller is already holding a stdin lock,
+/// because `parse_line` locks stdin, so stdin gets locked a second time
+/// on the same thread. See [`StdinLock`] for more information about locking stdin.
+///
+/// # Errors
+///
+/// - [`ParseLineError::Io`] if flushing stdout or reading stdin fails. A line that is not valid
+///   UTF-8 is an `Io` error of kind `InvalidData`. This variant never means end of input.
+/// - [`ParseLineError::Eof`] if stdin is at end of input. Only way `parse_line` reports
+///    end of input, and never comes back as `Io`.
+/// - [`ParseLineError::Parse`] if the line does not parse into `T`. The line has already
+///    been consumed, so the next call reads the next line.
+///
+/// # Examples
+///
+/// ```no_run
+/// #![feature(parse_line)]
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// print!("Guess a number: ");
+/// let guess: u32 = std::io::parse_line()?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// ```no_run
+/// #![feature(parse_line)]
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// loop {
+///     print!("Guess a number: ");
+///     match std::io::parse_line::<u32>() {
+///         Ok(guess) => {
+///             println!("You guessed: {guess}");
+///             break;
+///         }
+///         Err(std::io::ParseLineError::Parse(_)) => {
+///             println!("That's not a valid number, try again.");
+///         }
+///         Err(std::io::ParseLineError::Eof) => {
+///             println!("End of input reached, exiting.");
+///             break;
+///         }
+///         Err(e) => {
+///             return Err(e.into());
+///         }
+///     }
+/// }
+/// # Ok(())
+/// # }
+/// ```
+#[unstable(feature = "parse_line", issue = "167647")]
+pub fn parse_line<T: FromStr>() -> Result<T, ParseLineError<T::Err>> {
+    io::stdout().flush().map_err(ParseLineError::Io)?;
+    read_line_parsed(&mut io::stdin().lock())
 }
 
 /// A handle to the global standard output stream of the current process.
