@@ -773,7 +773,7 @@ impl TypeAliasPart {
                                     show_default_items: true,
                                     show_non_assoc_items: true,
                                     toggle_open_by_default: true,
-                                    add_items_to_sidebar: true,
+                                    add_associated_items: true,
                                 },
                                 Rc::new(RefCell::new(ImplLinks::new_impl(Default::default()))), // FIXME
                             )

@@ -966,16 +966,6 @@ fn short_item_info(
     extra_info
 }
 
-// Prints the polarity and path of an impl's trait, if it has one, e.g. `Send`, `!Sync`.
-fn impl_trait_key(cx: &Context<'_>, i: &Impl) -> Option<String> {
-    let trait_ = i.inner_impl().trait_.as_ref()?;
-    let prefix = match i.inner_impl().polarity {
-        ty::ImplPolarity::Positive => "",
-        ty::ImplPolarity::Negative => "!",
-    };
-    Some(format!("{prefix}{:#}", print_path(trait_, cx)))
-}
-
 // Render the list of items inside one of the sections "Trait Implementations",
 // "Auto Trait Implementations," "Blanket Trait Implementations" (on struct/enum pages).
 fn render_impls<'a, 'cx>(
@@ -1017,7 +1007,7 @@ fn render_impls<'a, 'cx>(
                             show_default_items: true,
                             show_non_assoc_items: true,
                             toggle_open_by_default,
-                            add_items_to_sidebar: false,
+                            add_associated_items: false,
                         },
                         Rc::clone(&impl_links),
                     )
@@ -1609,7 +1599,7 @@ fn render_assoc_items_inner(
                                 show_default_items: true,
                                 show_non_assoc_items: true,
                                 toggle_open_by_default: true,
-                                add_items_to_sidebar: true,
+                                add_associated_items: true,
                             },
                             Rc::clone(&links),
                         )
@@ -1958,13 +1948,13 @@ struct ImplRenderingParameters {
     /// Whether or not to show methods.
     show_non_assoc_items: bool,
     toggle_open_by_default: bool,
-    add_items_to_sidebar: bool,
+    add_associated_items: bool,
 }
 
 /// Because `deref methods from` and actual impl blocks are rendered in the same function and work
 /// differently, we group them in this struct. All non-deref impls merged their associated items
 /// whereas each `Deref` gets its own title in the sidebar.
-#[derive(Default)]
+#[derive(Default, Debug)]
 struct ImplsLinks {
     derefs: Vec<LinkBlock>,
     associated_consts: Vec<Link>,
@@ -2282,7 +2272,7 @@ fn render_impl(
                             cx,
                         ),
                     )?;
-                    if rendering_params.add_items_to_sidebar {
+                    if rendering_params.add_associated_items {
                         links
                             .add_associated_fn(Link::new(id, name.as_str()), item.has_self_param());
                     }
@@ -2300,7 +2290,7 @@ fn render_impl(
                         // Anchors are only used on trait impls.
                         write!(w, "<a href=\"#{id}\" class=\"anchor\">§</a>")?;
                     }
-                    if rendering_params.add_items_to_sidebar {
+                    if rendering_params.add_associated_items {
                         links.add_associated_const(Link::new(&id, name.as_str()));
                     }
                     write!(
@@ -2330,7 +2320,7 @@ fn render_impl(
                         // Anchors are only used on trait impls.
                         write!(w, "<a href=\"#{id}\" class=\"anchor\">§</a>")?;
                     }
-                    if rendering_params.add_items_to_sidebar {
+                    if rendering_params.add_associated_items {
                         links.add_associated_type(Link::new(&id, name.as_str()));
                     }
                     write!(
@@ -2616,6 +2606,16 @@ fn render_rightside(
     })
 }
 
+// Prints the polarity and path of an impl's trait, if it has one, e.g. `Send`, `!Sync`.
+fn impl_trait_key(cx: &Context<'_>, i: &Impl) -> Option<String> {
+    let trait_ = i.inner_impl().trait_.as_ref()?;
+    let prefix = match i.inner_impl().polarity {
+        ty::ImplPolarity::Positive => "",
+        ty::ImplPolarity::Negative => "!",
+    };
+    Some(format!("{prefix}{:#}", print_path(trait_, cx)))
+}
+
 fn render_impl_summary(
     cx: &Context<'_>,
     i: &Impl,
@@ -2635,12 +2635,18 @@ fn render_impl_summary(
         let impl_ = i.inner_impl();
         if impl_.trait_.is_some() {
             let mut links = links.borrow_mut();
-            match i.impl_item.item_id {
+            // let render_for_trait = links.render_for_trait;
+            let push_to = match i.impl_item.item_id {
                 ItemId::Blanket { .. } => &mut links.blanket_trait_impls,
                 ItemId::Auto { .. } => &mut links.auto_trait_impls,
                 ItemId::DefId { .. } => &mut links.trait_impls,
-            }
-            .push(Link::new(&id, impl_trait_key(cx, i).unwrap()));
+            };
+            let name = if matches!(parent.kind, ItemKind::Trait(_)) {
+                format!("{:#}", print_type(&i.inner_impl().for_, cx))
+            } else {
+                impl_trait_key(cx, i).unwrap()
+            };
+            push_to.push(Link::new(&id, name));
         }
         let aliases = (!aliases.is_empty())
             .then_some(fmt::from_fn(|f| {
