@@ -14,6 +14,15 @@ const MUL_STACK_SIZE: usize = 4 * 1024;
 const MIN_STACK_SIZE: usize = 16 * 1024;
 pub const DEFAULT_MIN_STACK_SIZE: usize = 64 * 1024;
 
+// LV2 syscall slot 42 (`sys_ppu_thread_get_id`) is unimplemented (`CELL_ENOSYS`);
+// the working `sys_ppu_thread_get_id` is a user-mode export in `sysPrxForUser`
+// (from the `liblv2.sprx` library) that reads Sony's CRT `r13` TLS block.
+//
+// Since `std` uses pure LV2 syscalls and owns `r13` for its own TLS table,
+// we stash the PPU thread ID returned by `sys_ppu_thread_create` in TLS on thread startup.
+//
+// For more info:
+// <https://www.psdevwiki.com/ps3/LV2_Functions_and_Syscalls#sys_ppu_thread_Syscalls>
 crate::thread_local! {
     static CURRENT_TID: Cell<u64> = const { Cell::new(0) };
 }
@@ -31,16 +40,19 @@ impl Thread {
     // unsafe: see thread::Builder::spawn_unchecked for safety requirements
     pub unsafe fn new(stack: usize, init: Box<ThreadInit>) -> io::Result<Thread> {
         let tid_cell = Arc::new(AtomicU64::new(0));
-        let payload =
-            Box::into_raw(Box::new(ThreadStartPayload { init, tid: Arc::clone(&tid_cell) }));
+
         // LV2 requires stack size to be a multiple of 4 KiB and at least 4 KiB.
         let stack_size = stack
             .max(MIN_STACK_SIZE)
             .checked_next_multiple_of(MUL_STACK_SIZE)
             .ok_or_else(|| io::Error::from_raw_os_error(ps3_sys::error::CELL_EINVAL))?;
 
+        let payload =
+            Box::into_raw(Box::new(ThreadStartPayload { init, tid: Arc::clone(&tid_cell) }));
+
         let entry = thread_start_descriptor();
         let mut tid: u64 = 0;
+
         let ret = unsafe {
             ps3_sys::sys_ppu_thread_create(
                 &mut tid,
@@ -52,6 +64,7 @@ impl Thread {
                 c"rust".as_ptr().cast::<u8>(),
             )
         };
+
         if ret != ps3_sys::error::CELL_OK {
             // SAFETY: thread failed to start, so we reclaim the leaked Box.
             drop(unsafe { Box::from_raw(payload) });

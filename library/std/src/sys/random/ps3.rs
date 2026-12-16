@@ -10,16 +10,16 @@ pub fn fill_bytes(bytes: &mut [u8]) {
                     chunk.len() as u64,
                 )
             };
-            if ret == ps3_sys::error::CELL_OK {
-                break;
-            }
-            if ret == ps3_sys::error::CELL_EAGAIN {
-                unsafe {
+
+            match ret {
+                ps3_sys::error::CELL_OK => break,
+                ps3_sys::error::CELL_EAGAIN => unsafe {
                     ps3_sys::raw::sys_ppu_thread_yield();
+                },
+                err => {
+                    panic!("sys_ss_random_number_generator failed: {:#010x}", err as u32)
                 }
-                continue;
             }
-            panic!("sys_ss_random_number_generator failed: {:#010x}", ret as u32);
         }
     }
 }

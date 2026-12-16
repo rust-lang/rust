@@ -1,7 +1,8 @@
 //! Command-line arguments captured from CellOS `_start(argc, argv)`.
 
 pub use super::common::Args;
-use crate::ffi::{CStr, OsString};
+use crate::ffi::CStr;
+use crate::os::ps3::ffi::OsStringExt;
 use crate::ptr;
 use crate::sync::atomic::Ordering::{Acquire, Release};
 use crate::sync::atomic::{Atomic, AtomicIsize, AtomicPtr};
@@ -31,8 +32,7 @@ pub fn args() -> Args {
             break;
         }
         let bytes = unsafe { CStr::from_ptr(ptr.cast()) }.to_bytes().to_vec();
-        // SAFETY: PS3 uses byte-backed OsString (sys/os_str/bytes.rs).
-        result.push(unsafe { OsString::from_encoded_bytes_unchecked(bytes) });
+        result.push(OsStringExt::from_vec(bytes));
     }
 
     Args::new(result)

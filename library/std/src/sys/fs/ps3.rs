@@ -1,6 +1,7 @@
 use crate::ffi::{CStr, OsString};
 use crate::fs::TryLockError;
 use crate::io::{self, BorrowedCursor, IoSlice, IoSliceMut, SeekFrom};
+use crate::os::ps3::ffi::OsStringExt;
 use crate::path::{Path, PathBuf};
 use crate::sync::Arc;
 pub use crate::sys::fs::common::{copy, remove_dir_all};
@@ -208,8 +209,7 @@ impl Iterator for ReadDir {
                 continue;
             }
 
-            // SAFETY: PS3 uses byte-backed OsString (sys/os_str/bytes.rs).
-            let name = unsafe { OsString::from_encoded_bytes_unchecked(name_bytes.to_vec()) };
+            let name = OsStringExt::from_vec(name_bytes.to_vec());
             return Some(Ok(DirEntry {
                 root: Arc::clone(&self.root),
                 name,

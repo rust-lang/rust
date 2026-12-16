@@ -1,6 +1,10 @@
 use crate::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 use crate::sync::atomic::{Atomic, AtomicU32};
 
+// CellOS LV2 encodes the kernel object class in the MSB of
+// every handle (SYS_MUTEX_OBJECT = 0x85, SYS_SEMAPHORE_OBJECT = 0x96).
+//
+// Valid handles thus look like: 0x85xxxxxx / 0x96xxxxxx.
 const UNINIT: u32 = 0;
 const INITIALIZING: u32 = u32::MAX;
 

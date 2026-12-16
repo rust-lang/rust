@@ -100,6 +100,7 @@ use crate::sys::random as sys;
 /// NetBSD                 | [`arc4random_buf`](https://man.netbsd.org/arc4random.3)
 /// OpenBSD                | [`arc4random_buf`](https://man.openbsd.org/arc4random.3)
 /// Solaris                | [`arc4random_buf`](https://docs.oracle.com/cd/E88353_01/html/E37843/arc4random-3c.html)
+/// PlayStation 3          | `sys_ss_random_number_generator`
 /// Vita                   | `arc4random_buf`
 /// Hermit                 | `read_entropy`
 /// Horizon, Cygwin, Redox | `getrandom`

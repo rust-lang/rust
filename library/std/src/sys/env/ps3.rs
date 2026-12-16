@@ -1,6 +1,7 @@
 pub use super::common::Env;
 use crate::collections::HashMap;
 use crate::ffi::{CStr, OsStr, OsString};
+use crate::os::ps3::ffi::OsStringExt;
 use crate::sync::atomic::Ordering::{Acquire, Release};
 use crate::sync::atomic::{Atomic, AtomicPtr};
 use crate::sync::{Mutex, OnceLock};
@@ -31,11 +32,8 @@ fn store() -> &'static EnvStore {
                 }
                 let bytes = unsafe { CStr::from_ptr(ptr.cast()) }.to_bytes();
                 if let Some(eq) = bytes.iter().position(|&b| b == b'=') {
-                    // SAFETY: PS3 uses byte-backed OsString (sys/os_str/bytes.rs).
-                    let key =
-                        unsafe { OsString::from_encoded_bytes_unchecked(bytes[..eq].to_vec()) };
-                    let val =
-                        unsafe { OsString::from_encoded_bytes_unchecked(bytes[eq + 1..].to_vec()) };
+                    let key = OsStringExt::from_vec(bytes[..eq].to_vec());
+                    let val = OsStringExt::from_vec(bytes[eq + 1..].to_vec());
                     map.insert(key, val);
                 }
                 i += 1;
