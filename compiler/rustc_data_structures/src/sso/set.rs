@@ -22,8 +22,8 @@ use super::map::SsoHashMap;
 //   PartialEq/Eq (requires SsoHashMap implementation)
 //   BitOr/BitAnd/BitXor/Sub
 #[derive(Clone)]
-pub struct SsoHashSet<T> {
-    map: SsoHashMap<T, ()>,
+pub struct SsoHashSet<T, const N: usize = 8> {
+    map: SsoHashMap<T, (), N>,
 }
 
 /// Adapter function used to return
@@ -34,7 +34,7 @@ fn entry_to_key<K, V>((k, _v): (K, V)) -> K {
     k
 }
 
-impl<T> SsoHashSet<T> {
+impl<T, const N: usize> SsoHashSet<T, N> {
     /// Creates an empty `SsoHashSet`.
     #[inline]
     pub fn new() -> Self {
@@ -85,7 +85,7 @@ impl<T> SsoHashSet<T> {
     }
 }
 
-impl<T: Eq + Hash> SsoHashSet<T> {
+impl<T: Eq + Hash, const N: usize> SsoHashSet<T, N> {
     /// Reserves capacity for at least `additional` more elements to be inserted
     /// in the `SsoHashSet`. The collection may reserve more space to avoid
     /// frequent reallocations.
@@ -148,22 +148,22 @@ impl<T: Eq + Hash> SsoHashSet<T> {
     }
 }
 
-impl<T: Eq + Hash> FromIterator<T> for SsoHashSet<T> {
-    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> SsoHashSet<T> {
-        let mut set: SsoHashSet<T> = Default::default();
+impl<T: Eq + Hash, const N: usize> FromIterator<T> for SsoHashSet<T, N> {
+    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> SsoHashSet<T, N> {
+        let mut set: SsoHashSet<T, N> = Default::default();
         set.extend(iter);
         set
     }
 }
 
-impl<T> Default for SsoHashSet<T> {
+impl<T, const N: usize> Default for SsoHashSet<T, N> {
     #[inline]
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T: Eq + Hash> Extend<T> for SsoHashSet<T> {
+impl<T: Eq + Hash, const N: usize> Extend<T> for SsoHashSet<T, N> {
     fn extend<I>(&mut self, iter: I)
     where
         I: IntoIterator<Item = T>,
@@ -186,7 +186,7 @@ impl<T: Eq + Hash> Extend<T> for SsoHashSet<T> {
     }
 }
 
-impl<'a, T> Extend<&'a T> for SsoHashSet<T>
+impl<'a, T, const N: usize> Extend<&'a T> for SsoHashSet<T, N>
 where
     T: 'a + Eq + Hash + Copy,
 {
@@ -206,8 +206,9 @@ where
     }
 }
 
-impl<T> IntoIterator for SsoHashSet<T> {
-    type IntoIter = std::iter::Map<<SsoHashMap<T, ()> as IntoIterator>::IntoIter, fn((T, ())) -> T>;
+impl<T, const N: usize> IntoIterator for SsoHashSet<T, N> {
+    type IntoIter =
+        std::iter::Map<<SsoHashMap<T, (), N> as IntoIterator>::IntoIter, fn((T, ())) -> T>;
     type Item = <Self::IntoIter as Iterator>::Item;
 
     #[inline]
@@ -216,9 +217,9 @@ impl<T> IntoIterator for SsoHashSet<T> {
     }
 }
 
-impl<'a, T> IntoIterator for &'a SsoHashSet<T> {
+impl<'a, T, const N: usize> IntoIterator for &'a SsoHashSet<T, N> {
     type IntoIter = std::iter::Map<
-        <&'a SsoHashMap<T, ()> as IntoIterator>::IntoIter,
+        <&'a SsoHashMap<T, (), N> as IntoIterator>::IntoIter,
         fn((&'a T, &'a ())) -> &'a T,
     >;
     type Item = <Self::IntoIter as Iterator>::Item;
@@ -229,7 +230,7 @@ impl<'a, T> IntoIterator for &'a SsoHashSet<T> {
     }
 }
 
-impl<T> fmt::Debug for SsoHashSet<T>
+impl<T, const N: usize> fmt::Debug for SsoHashSet<T, N>
 where
     T: fmt::Debug,
 {
