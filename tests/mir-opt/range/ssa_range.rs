@@ -1,3 +1,4 @@
+// EMIT_MIR_FOR_EACH_BIT_WIDTH
 //@ test-mir-pass: SsaRangePropagation
 //@ compile-flags: -Zmir-enable-passes=+GVN,+Inline --crate-type=lib -Cpanic=abort
 

@@ -1,5 +1,6 @@
 //@ test-mir-pass: JumpThreading
 //@ compile-flags: -Zmir-enable-passes=+Inline
+// EMIT_MIR_FOR_EACH_BIT_WIDTH
 // EMIT_MIR_FOR_EACH_PANIC_STRATEGY
 
 #![feature(try_trait_v2, pattern_types)]
