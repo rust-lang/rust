@@ -94,5 +94,6 @@ fn check_hvxv66_implies_hvx_and_zreg() {
     assert!(cfg!(not(target_feature = "hvxv67")));
 }
 
+//@ reference: attributes.codegen.target_feature.aarch64
 //@ reference: cfg.option-key-uniqueness
 //@ reference: cfg.target_feature.def

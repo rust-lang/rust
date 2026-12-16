@@ -4,7 +4,8 @@
 use crate::any::TypeId;
 use crate::marker::{DiscriminantKind, PointeeSized};
 use crate::mem::Discriminant;
-use crate::ptr::DynMetadata;
+use crate::ops::Code;
+use crate::ptr::{DynMetadata, NonNull};
 use crate::{fmt, intrinsics};
 
 /// This function is not called directly instead a pointer to a monomorphized
@@ -814,6 +815,41 @@ impl TypeId {
     #[rustc_comptime]
     pub fn fn_def_to_fn_ptr<P>(self) -> Option<P> {
         intrinsics::reflection::type_id_fn_def_to_fn_ptr::<P>(self)
+    }
+
+    /// Returns a `NonNull<Code>` to the function type `TypeId` represents. Returns `None` if `TypeId` is not a function item.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// #![feature(type_info)]
+    /// #![feature(fn_static)]
+    /// # use std::any::TypeId;
+    /// # use std::ops::{Code, FnPtr};
+    /// # use std::ptr::NonNull;
+    ///
+    /// struct Bar;
+    /// impl Bar {
+    ///     fn add_one(x: i32) -> i32 {
+    ///         x + 1
+    ///     }
+    /// }
+    ///
+    /// let add_one_ptr: NonNull<Code> = const {
+    ///     let fn_ty = TypeId::of::<Bar>().get_impl_fn_ty("add_one").unwrap();
+    ///     fn_ty.fn_def_to_code().unwrap()
+    /// };
+    ///
+    /// type AddOneFn = fn(i32) -> i32;
+    ///
+    /// let add_one = unsafe { <fn(i32) -> i32>::from_ptr(add_one_ptr) };
+    /// assert!(add_one(66) == 67);
+    /// ```
+    #[unstable(feature = "type_info", issue = "146922")]
+    #[rustc_const_unstable(feature = "type_info", issue = "146922")]
+    #[rustc_comptime]
+    pub fn fn_def_to_code(self) -> Option<NonNull<Code>> {
+        intrinsics::reflection::type_id_fn_def_to_code(self)
     }
 
     /// Returns the `TypeId` of a non generic function item type of an inherently associated function named `name` on the struct, enum or union that
