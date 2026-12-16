@@ -1,9 +1,8 @@
+use core::num::niche_types::Nanoseconds;
+
 use crate::sync::atomic::Ordering::Relaxed;
 use crate::sync::atomic::{Atomic, AtomicU64};
-use crate::time::Duration;
-
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
-pub struct Instant(Duration);
+use crate::time::{Duration, Instant};
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub struct SystemTime(Duration);
@@ -21,27 +20,13 @@ fn timebase_frequency() -> u64 {
     hz
 }
 
-impl Instant {
-    pub fn now() -> Instant {
-        let hz = timebase_frequency();
-        let ticks = ps3_sys::sys_time_get_timebase();
-        let secs = ticks / hz;
-        let rem = ticks % hz;
-        let nanos = ((rem as u128 * 1_000_000_000) / hz as u128) as u32;
-        Self(Duration::new(secs, nanos))
-    }
-
-    pub fn checked_sub_instant(&self, other: &Instant) -> Option<Duration> {
-        self.0.checked_sub(other.0)
-    }
-
-    pub fn checked_add_duration(&self, other: &Duration) -> Option<Instant> {
-        Some(Instant(self.0.checked_add(*other)?))
-    }
-
-    pub fn checked_sub_duration(&self, other: &Duration) -> Option<Instant> {
-        Some(Instant(self.0.checked_sub(*other)?))
-    }
+pub fn now() -> Instant {
+    let hz = timebase_frequency();
+    let ticks = ps3_sys::sys_time_get_timebase();
+    let secs = (ticks / hz).cast_signed();
+    let rem = ticks % hz;
+    let nanos = Nanoseconds::new(((rem as u128 * 1_000_000_000) / hz as u128) as u32).unwrap();
+    Instant { secs, nanos }
 }
 
 impl SystemTime {
