@@ -743,11 +743,11 @@ impl server::Server for Rustc<'_, '_> {
     }
 
     fn span_parent(&mut self, span: Self::Span) -> Option<Self::Span> {
-        span.parent_callsite()
+        span.parent_callsite().map(|span| span.with_parent(None))
     }
 
     fn span_source(&mut self, span: Self::Span) -> Self::Span {
-        span.source_callsite()
+        span.source_callsite().with_parent(None)
     }
 
     fn span_byte_range(&mut self, span: Self::Span) -> Range<usize> {

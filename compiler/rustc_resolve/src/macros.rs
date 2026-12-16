@@ -30,7 +30,9 @@ use rustc_session::Session;
 use rustc_session::diagnostics::feature_err;
 use rustc_span::def_id::ModId;
 use rustc_span::edition::Edition;
-use rustc_span::hygiene::{self, AstPass, ExpnData, ExpnKind, LocalExpnId, MacroKind};
+use rustc_span::hygiene::{
+    self, AstPass, CallSiteBase, ExpnData, ExpnKind, LocalExpnId, MacroKind,
+};
 use rustc_span::{DUMMY_SP, Ident, Span, Symbol, kw, sym};
 
 use crate::Namespace::*;
@@ -347,8 +349,31 @@ impl<'ra, 'tcx> ResolverExpand for Resolver<'ra, 'tcx> {
 
         let span = invoc.span();
         let def_id = if deleg_impl.is_some() { None } else { res.opt_def_id() };
+        // The HIR owner enclosing this macro call. The crate root is skipped: hashing relative
+        // to it would be the same as hashing the absolute position.
+        // Attributes and derives are hashed relative to the item they are applied to, which is
+        // usually in a module, where the enclosing definition is the whole file.
+        let annotated = match &invoc.kind {
+            InvocationKind::Attr { item, .. } | InvocationKind::Derive { item, .. } => {
+                let item = item.span();
+                (!item.from_expansion() && !span.from_expansion() && self.same_file(item, span))
+                    .then_some(CallSiteBase::Span(item))
+            }
+            _ => None,
+        };
+        let call_site_parent = if annotated.is_some() {
+            annotated
+        } else if invocation_parent.owner == ast::CRATE_NODE_ID {
+            None
+        } else if invocation_parent.owner == self.current_owner.id {
+            Some(CallSiteBase::Def(self.same_file_ancestor(self.current_owner.def_id, span)))
+        } else {
+            self.owners
+                .get(&invocation_parent.owner)
+                .map(|o| CallSiteBase::Def(self.same_file_ancestor(o.def_id, span)))
+        };
         self.tcx.with_stable_hashing_context(|hcx| {
-            invoc_id.set_expn_data(
+            invoc_id.set_expn_data_with_call_site_parent(
                 ext.expn_data(
                     parent_scope.expansion,
                     span,
@@ -357,6 +382,7 @@ impl<'ra, 'tcx> ResolverExpand for Resolver<'ra, 'tcx> {
                     def_id,
                     def_id.map(|def_id| self.macro_def_scope(def_id).nearest_parent_mod()),
                 ),
+                call_site_parent,
                 hcx,
             )
         });
@@ -618,6 +644,37 @@ impl<'ra, 'tcx> ResolverExpand for Resolver<'ra, 'tcx> {
 }
 
 impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
+    /// `def_id` or the closest ancestor whose span is in the same file as `span`. Items that a
+    /// macro of another file generates contain macro calls of the file of the outer macro call,
+    /// whose position would be compared with the span of the item in the other file.
+    fn same_file_ancestor(&self, def_id: LocalDefId, span: Span) -> LocalDefId {
+        let source_span = |def_id| self.tcx.untracked().source_span.get(def_id);
+        let Some(own) = source_span(def_id) else { return def_id };
+        if span.is_dummy() || own.is_dummy() || self.same_file(own, span) {
+            return def_id;
+        }
+        let mut next = self.tcx.opt_local_parent(def_id);
+        while let Some(parent) = next {
+            if let Some(parent_span) = source_span(parent)
+                && !parent_span.is_dummy()
+                && self.same_file(parent_span, span)
+            {
+                return parent;
+            }
+            next = self.tcx.opt_local_parent(parent);
+        }
+        def_id
+    }
+
+    fn same_file(&self, a: Span, b: Span) -> bool {
+        let (a, b) = (a.data_untracked(), b.data_untracked());
+        if a.lo <= b.lo && b.lo <= a.hi {
+            return true;
+        }
+        let sm = self.tcx.sess.source_map();
+        sm.lookup_source_file_idx(a.lo) == sm.lookup_source_file_idx(b.lo)
+    }
+
     /// Resolve macro path with error reporting and recovery.
     /// Uses dummy syntax extensions for unresolved macros or macros with unexpected resolutions
     /// for better error recovery.
