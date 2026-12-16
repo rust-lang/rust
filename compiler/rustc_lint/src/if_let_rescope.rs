@@ -471,7 +471,7 @@ impl<'tcx> Visitor<'tcx> for FindSignificantDropper<'_, 'tcx> {
             // Account for cases like `if let None = Some(&Drop) {} else {}`.
             hir::ExprKind::AddrOf(_, _, expr) => {
                 self.check_promoted_temp_with_drop(expr)?;
-                intravisit::walk_expr(self, expr)
+                self.visit_expr(expr)
             }
             // `(Drop, ()).1` introduces a temporary and then moves out of
             // part of it, therefore we should check it for temporaries.
@@ -479,7 +479,7 @@ impl<'tcx> Visitor<'tcx> for FindSignificantDropper<'_, 'tcx> {
             // that actually has drop, but oh well.
             hir::ExprKind::Index(expr, _, _) | hir::ExprKind::Field(expr, _) => {
                 self.check_promoted_temp_with_drop(expr)?;
-                intravisit::walk_expr(self, expr)
+                self.visit_expr(expr)
             }
             // If always introduces a temporary terminating scope for its cond and arms,
             // so don't visit them.
