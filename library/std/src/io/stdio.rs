@@ -702,6 +702,10 @@ fn parse_from_buffer<R: BufRead + ?Sized, T: FromStr>(
 /// when the caller is already holding a stdin lock,
 /// because `parse_line` locks stdin, so stdin gets locked a second time
 /// on the same thread. See [`StdinLock`] for more information about locking stdin.
+/// stdin stays locked while `T::from_str` runs. The line is parsed straight from
+/// the stdin buffer, so lock can't be released until it finishes.
+/// That means a `FromStr` impl that reads stdin hits the same double-lock problem
+/// and other threads reading stdin wait until the parse is done.
 ///
 /// # Errors
 ///
