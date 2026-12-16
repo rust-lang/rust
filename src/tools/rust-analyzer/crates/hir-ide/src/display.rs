@@ -58,9 +58,10 @@ use crate::{
     mir::{IsSigned, pad16},
     next_solver::{
         AliasTy, Allocation, Clause, ClauseKind, Const, ConstKind, DbInterner,
-        ExistentialPredicate, FnSig, GenericArg, GenericArgKind, GenericArgs, ParamEnv, PolyFnSig,
-        Region, Term, TermId, TermKind, TraitPredicate, TraitRef, Ty, TyKind, TypingMode,
-        Unnormalized, ValTree,
+        ExistentialPredicate, FnSig, FreeConstAliasId, GeneralConstIdWrapper, GenericArg,
+        GenericArgKind, GenericArgs, InherentAssocConstId, ParamEnv, PolyFnSig, Region, Term,
+        TermId, TermKind, TraitAssocConstId, TraitPredicate, TraitRef, Ty, TyKind, TypingMode,
+        UnevaluatedConstKind, Unnormalized, ValTree,
         abi::Safety,
         infer::{DbInternerInferExt, traits::ObligationCause},
     },
@@ -768,9 +769,13 @@ impl<'db> HirDisplay<'db> for Const<'db> {
             }
             ConstKind::Value(value) => render_const_scalar_from_valtree(f, value.ty, value.value),
             ConstKind::Unevaluated(unev) => {
-                let c = unev.def.0;
-                let generic_def = match c {
-                    GeneralConstId::ConstId(id) => {
+                let generic_def = match unev.kind {
+                    UnevaluatedConstKind::Projection { def_id: TraitAssocConstId(id) }
+                    | UnevaluatedConstKind::Inherent { def_id: InherentAssocConstId(id) }
+                    | UnevaluatedConstKind::Free { def_id: FreeConstAliasId(id) }
+                    | UnevaluatedConstKind::Anon {
+                        def_id: GeneralConstIdWrapper(GeneralConstId::ConstId(id)),
+                    } => {
                         match &ConstSignature::of(f.db, id).name {
                             Some(name) => {
                                 f.start_location_link(id.into());
@@ -781,14 +786,18 @@ impl<'db> HirDisplay<'db> for Const<'db> {
                         }
                         Some(id.into())
                     }
-                    GeneralConstId::StaticId(id) => {
+                    UnevaluatedConstKind::Anon {
+                        def_id: GeneralConstIdWrapper(GeneralConstId::StaticId(id)),
+                    } => {
                         let name = &StaticSignature::of(f.db, id).name;
                         f.start_location_link(id.into());
                         write!(f, "{}", name.display(f.db, f.edition()))?;
                         f.end_location_link();
                         Some(id.into())
                     }
-                    GeneralConstId::AnonConstId(_) => {
+                    UnevaluatedConstKind::Anon {
+                        def_id: GeneralConstIdWrapper(GeneralConstId::AnonConstId(_)),
+                    } => {
                         f.write_str(if f.display_kind.is_source_code() { "_" } else { "{const}" })?;
                         None
                     }

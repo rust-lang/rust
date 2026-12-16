@@ -15,9 +15,7 @@ use rustc_type_ir::{
     IntVarValue, IntVid, OutlivesPredicate, RegionVid, TermKind, TyVid, TypeFoldable, TypeFolder,
     TypeSuperFoldable, TypeVisitableExt, UniverseIndex,
     error::{ExpectedFound, TypeError},
-    inherent::{
-        Const as _, GenericArg as _, GenericArgs as _, IntoKind, SliceLike, Term as _, Ty as _,
-    },
+    inherent::{Const as _, GenericArg as _, GenericArgs as _, IntoKind, Term as _, Ty as _},
 };
 use rustc_type_ir::{
     Upcast,
@@ -908,18 +906,6 @@ impl<'db> InferCtxt<'db> {
 
             false
         })
-    }
-
-    #[inline(always)]
-    pub fn can_define_opaque_ty(&self, id: impl Into<SolverDefId<'db>>) -> bool {
-        match self.typing_mode_raw().assert_not_erased() {
-            TypingMode::Analysis { defining_opaque_types_and_generators } => {
-                defining_opaque_types_and_generators.contains(&id.into())
-            }
-            TypingMode::Coherence | TypingMode::PostAnalysis => false,
-            TypingMode::Borrowck { defining_opaque_types: _ } => unimplemented!(),
-            TypingMode::PostBorrowckAnalysis { defined_opaque_types: _ } => unimplemented!(),
-        }
     }
 
     /// If `TyVar(vid)` resolves to a type, return that type. Else, return the

@@ -14,9 +14,10 @@ use crate::{
     Span,
     db::GeneralConstId,
     next_solver::{
-        AliasTerm, AnyImplId, Binder, ClauseKind, Const, ConstKind, DbInterner,
-        HostEffectPredicate, PolyTraitPredicate, Predicate, PredicateKind, SolverContext, Term,
-        TraitPredicate, Ty, TyKind, TypeError,
+        AliasTerm, AnyImplId, Binder, ClauseKind, Const, ConstKind, DbInterner, FreeConstAliasId,
+        GeneralConstIdWrapper, HostEffectPredicate, InherentAssocConstId, PolyTraitPredicate,
+        Predicate, PredicateKind, SolverContext, Term, TraitAssocConstId, TraitPredicate, Ty,
+        TyKind, TypeError, UnevaluatedConstKind,
         fulfill::NextSolverError,
         infer::{
             InferCtxt,
@@ -132,10 +133,19 @@ fn fulfillment_error_for_no_solution<'db>(
         PredicateKind::Clause(ClauseKind::ConstArgHasType(ct, expected_ty)) => {
             let ct_ty = match ct.kind() {
                 ConstKind::Unevaluated(uv) => {
-                    let ct_ty = match uv.def.0 {
-                        GeneralConstId::ConstId(konst) => db.type_for_const(konst),
-                        GeneralConstId::StaticId(statik) => db.type_for_static(statik),
-                        GeneralConstId::AnonConstId(konst) => konst.loc(db).ty.get(),
+                    let ct_ty = match uv.kind {
+                        UnevaluatedConstKind::Projection { def_id: TraitAssocConstId(konst) }
+                        | UnevaluatedConstKind::Inherent { def_id: InherentAssocConstId(konst) }
+                        | UnevaluatedConstKind::Free { def_id: FreeConstAliasId(konst) }
+                        | UnevaluatedConstKind::Anon {
+                            def_id: GeneralConstIdWrapper(GeneralConstId::ConstId(konst)),
+                        } => db.type_for_const(konst),
+                        UnevaluatedConstKind::Anon {
+                            def_id: GeneralConstIdWrapper(GeneralConstId::StaticId(statik)),
+                        } => db.type_for_static(statik),
+                        UnevaluatedConstKind::Anon {
+                            def_id: GeneralConstIdWrapper(GeneralConstId::AnonConstId(konst)),
+                        } => konst.loc(db).ty.get(),
                     };
                     ct_ty.instantiate(interner, uv.args).skip_norm_wip()
                 }
@@ -503,7 +513,6 @@ impl<'db> BestObligation<'db> {
         &mut self,
         goal: &inspect::InspectGoal<'_, 'db>,
     ) -> <Self as ProofTreeVisitor<'db>>::Result {
-        let interner = goal.infcx().interner;
         let pred_kind = goal.goal().predicate.kind();
 
         match pred_kind.no_bound_vars() {
@@ -512,7 +521,7 @@ impl<'db> BestObligation<'db> {
             }
             Some(PredicateKind::NormalizesTo(pred))
                 if let AliasTermKind::ProjectionTy { .. }
-                | AliasTermKind::ProjectionConst { .. } = pred.alias.kind(interner) =>
+                | AliasTermKind::ProjectionConst { .. } = pred.alias.kind =>
             {
                 self.detect_error_in_self_ty_normalization(goal, pred.alias.self_ty())?;
                 self.detect_non_well_formed_assoc_item(goal, pred.alias)?;
@@ -574,7 +583,7 @@ impl<'db> ProofTreeVisitor<'db> for BestObligation<'db> {
             }
             PredicateKind::NormalizesTo(normalizes_to)
                 if matches!(
-                    normalizes_to.alias.kind(interner),
+                    normalizes_to.alias.kind,
                     AliasTermKind::ProjectionTy { .. } | AliasTermKind::ProjectionConst { .. }
                 ) =>
             {

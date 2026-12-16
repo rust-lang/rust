@@ -43,7 +43,9 @@ use crate::{
     method_resolution::{is_dyn_method, lookup_impl_const},
     next_solver::{
         AliasTy, Allocation, AllocationData, Const, ConstKind, DbInterner, ErrorGuaranteed,
-        GenericArgs, Region, StoredTy, Ty, TyKind, TypingMode, UnevaluatedConst, ValTree,
+        FreeConstAliasId, GeneralConstIdWrapper, GenericArgs, InherentAssocConstId, Region,
+        StoredTy, TraitAssocConstId, Ty, TyKind, TypingMode, UnevaluatedConst,
+        UnevaluatedConstKind, ValTree,
         infer::{DbInternerInferExt, InferCtxt, traits::ObligationCause},
         obligation_ctxt::ObligationCtxt,
     },
@@ -1969,34 +1971,36 @@ impl<'a, 'db> Evaluator<'a, 'db> {
     ) -> Result<'db, Interval> {
         match konst.kind() {
             ConstKind::Value(value) => self.allocate_valtree_in_heap(value.ty, value.value),
-            ConstKind::Unevaluated(UnevaluatedConst { def: const_id, args: subst }) => {
-                let mut id = const_id.0;
-                let mut subst = subst;
-                if let GeneralConstId::ConstId(c) = id {
-                    let (c, s) = lookup_impl_const(&self.infcx, self.param_env.param_env, c, subst);
-                    id = GeneralConstId::ConstId(c);
-                    subst = s;
-                }
-                let allocation = match id {
-                    GeneralConstId::ConstId(const_id) => {
-                        self.db.const_eval(const_id, subst, Some(self.param_env)).map_err(|e| {
-                            let name = id.name(self.db);
+            ConstKind::Unevaluated(UnevaluatedConst { kind, args: subst, .. }) => {
+                let allocation = match kind {
+                    UnevaluatedConstKind::Projection { def_id: TraitAssocConstId(id) }
+                    | UnevaluatedConstKind::Inherent { def_id: InherentAssocConstId(id) }
+                    | UnevaluatedConstKind::Free { def_id: FreeConstAliasId(id) }
+                    | UnevaluatedConstKind::Anon {
+                        def_id: GeneralConstIdWrapper(GeneralConstId::ConstId(id)),
+                    } => {
+                        // TODO: this might no longer be necessary/work, as it seems to
+                        // pertain to `UnevaluatedConstKind::{Inherent,Projection}`
+                        let (id, subst) =
+                            lookup_impl_const(&self.infcx, self.param_env.param_env, id, subst);
+
+                        self.db.const_eval(id, subst, Some(self.param_env)).map_err(|e| {
+                            let name = GeneralConstId::ConstId(id).name(self.db);
                             MirEvalError::ConstEvalError(name, Box::new(e))
                         })?
                     }
-                    GeneralConstId::StaticId(static_id) => {
-                        self.db.const_eval_static(static_id).map_err(|e| {
-                            let name = id.name(self.db);
-                            MirEvalError::ConstEvalError(name, Box::new(e))
-                        })?
-                    }
-                    GeneralConstId::AnonConstId(anon_const_id) => self
-                        .db
-                        .anon_const_eval(anon_const_id, subst, Some(self.param_env))
-                        .map_err(|e| {
-                            let name = id.name(self.db);
-                            MirEvalError::ConstEvalError(name, Box::new(e))
-                        })?,
+                    UnevaluatedConstKind::Anon {
+                        def_id: GeneralConstIdWrapper(GeneralConstId::StaticId(id)),
+                    } => self.db.const_eval_static(id).map_err(|e| {
+                        let name = GeneralConstId::StaticId(id).name(self.db);
+                        MirEvalError::ConstEvalError(name, Box::new(e))
+                    })?,
+                    UnevaluatedConstKind::Anon {
+                        def_id: GeneralConstIdWrapper(GeneralConstId::AnonConstId(id)),
+                    } => self.db.anon_const_eval(id, subst, Some(self.param_env)).map_err(|e| {
+                        let name = GeneralConstId::AnonConstId(id).name(self.db);
+                        MirEvalError::ConstEvalError(name, Box::new(e))
+                    })?,
                 };
                 self.allocate_allocation_in_heap(locals, allocation)
             }
