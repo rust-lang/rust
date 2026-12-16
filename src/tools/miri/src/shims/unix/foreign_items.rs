@@ -27,7 +27,7 @@ pub fn is_dyn_sym(name: &str, target: &Target) -> bool {
         "getentropy" | "getrandom" => true,
         // These are set up as a weak symbol in `init_extern_statics` (on Android), so we
         // allow them here too (they exist on all our Unix targets).
-        "futimens" | "utimensat" => true,
+        "utimensat" => true,
         // `preadv`/`pwritev` are set up as weak symbols in `init_extern_statics` (on Android,
         // where std uses them via `weak!` since bionic only gained them in API level 24), so
         // we allow them here too. They do not exist on Solaris.
@@ -454,20 +454,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.chmod(Some(dirfd), path, mode, Some(flags))?;
                 ecx.write_scalar(result, dest)?;
             }
-            "rename" => {
-                let [oldpath, newpath] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_, *_) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.rename(None, oldpath, None, newpath, None, dest)?;
-            }
-            "renameat" => {
-                let [oldfd, oldpath, newfd, newpath] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, i32, *_) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, None, dest)?;
-            }
             "mkdir" => {
                 let [path, mode] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*_, libc::mode_t) -> i32),
@@ -545,14 +531,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let [fd] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(i32) -> i32), (link_name, abi, args))?;
                 let result = ecx.fdatasync(fd)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "futimens" => {
-                let [fd, times] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::timespec) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.futimens(fd, times)?;
                 ecx.write_scalar(result, dest)?;
             }
             "utimensat" => {
@@ -1576,6 +1554,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         MiriInterpCx::register_accept4(tcx, shims);
         MiriInterpCx::register_poll(tcx, shims);
         MiriInterpCx::register_eventfd(tcx, shims);
+        MiriInterpCx::register_copy_file_range(tcx, shims);
+        MiriInterpCx::register_statx(tcx, shims);
+        MiriInterpCx::register_rename(tcx, shims);
+        MiriInterpCx::register_renameat(tcx, shims);
+        MiriInterpCx::register_renameat2(tcx, shims);
+        MiriInterpCx::register_futimens(tcx, shims);
+        MiriInterpCx::register___futimens64(tcx, shims);
 
         if matches!(tcx.sess.target.os, Os::Linux | Os::Android) {
             linux_like::register_shims(tcx, shims);

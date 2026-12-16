@@ -3,10 +3,10 @@ use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
 use rustc_target::spec::Arch;
 
-use crate::shims::unix::env::EvalContextExt as _;
 use crate::shims::unix::eventfd::EvalContextExt as _;
 use crate::shims::unix::fs::EvalContextExt as _;
 use crate::shims::unix::linux_like::sync::futex;
+use crate::shims::unix::linux_like::thread::EvalContextExt as _;
 use crate::shims::unix::socket::EvalContextExt as _;
 use crate::*;
 
@@ -77,8 +77,7 @@ pub fn syscall<'tcx>(
             ecx.eventfd([initval, flags], dest)?;
         }
         num if num == sys_gettid => {
-            let result = ecx.unix_gettid("SYS_gettid")?;
-            ecx.write_int(result.to_u32()?, dest)?;
+            ecx.gettid([], dest)?;
         }
         num if num == sys_accept4 => {
             // Used on Android.
@@ -90,20 +89,20 @@ pub fn syscall<'tcx>(
             ecx.accept4([socket, address, address_len], Some(flags), dest)?;
         }
         num if num == sys_copy_file_range => {
-            let ([fd_in, off_in, fd_out, off_out, len, flags], _) = &ecx.check_varargs(
+            let (args, _) = ecx.check_varargs(
                 shim_varargs![i32, *libc::off_t, i32, *libc::off_t, libc::size_t, u32, ...],
                 varargs,
                 "syscall(SYS_copy_file_range, ...)",
             )?;
-            ecx.linux_copy_file_range(fd_in, off_in, fd_out, off_out, len, flags, dest)?;
+            ecx.linux_copy_file_range(args.each_ref(), dest)?;
         }
         num if num == sys_statx => {
-            let ([dirfd, pathname, flags, mask, statxbuf], _) = &ecx.check_varargs(
+            let (args, _) = ecx.check_varargs(
                 shim_varargs![i32, *_, i32, u32, *libc::statx, ...],
                 varargs,
                 "syscall(SYS_statx, ...)",
             )?;
-            ecx.linux_statx(dirfd, pathname, flags, mask, statxbuf, dest)?;
+            ecx.linux_statx(args.each_ref(), dest)?;
         }
         num => {
             // ENOSYS for unknown syscalls. That matches us returning null for all

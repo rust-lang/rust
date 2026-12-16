@@ -59,12 +59,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 };
                 ecx.write_scalar(res, dest)?;
             }
-            "pthread_getthreadid_np" => {
-                let [] =
-                    &ecx.check_shim_sig(shim_sig!(extern "C" fn() -> i32), (link_name, abi, args))?;
-                let result = ecx.unix_gettid(link_name.as_str())?;
-                ecx.write_scalar(result, dest)?;
-            }
 
             "cpuset_getaffinity" => {
                 // The "same" kind of api as `sched_getaffinity` but more fine grained control for FreeBSD specifically.

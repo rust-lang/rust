@@ -1,15 +1,13 @@
 use rustc_middle::ty::Ty;
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
-use rustc_target::spec::{Arch, Target};
+use rustc_target::spec::Target;
 
 use self::shims::unix::linux::mem::EvalContextExt as _;
 use self::shims::unix::linux_like::syscall::syscall;
 use crate::machine::{SIGRTMAX, SIGRTMIN};
-use crate::shims::ShimmedSymbol;
 use crate::shims::unix::foreign_items::EvalContextExt as _;
 use crate::shims::unix::linux_like::epoll::EvalContextExt as _;
-use crate::shims::unix::linux_like::thread::prctl;
 use crate::shims::unix::*;
 use crate::*;
 
@@ -20,13 +18,8 @@ const TASK_COMM_LEN: u64 = 16;
 
 pub fn is_dyn_sym(name: &str, target: &Target) -> bool {
     match name {
-        "copy_file_range" | "gettid" | "renameat2" | "statx" => true,
-        "__cxa_thread_atexit_impl" | "__pthread_get_minstack" =>
-            target.env == rustc_target::spec::Env::Gnu,
-        // glibc only exposes this symbol on targets with a 32-bit time_t.
-        "__futimens64" =>
-            target.env == rustc_target::spec::Env::Gnu
-                && matches!(target.arch, Arch::X86 | Arch::Arm | Arch::Mips),
+        // TODO: How should we represent the `ecx.frame_in_std` with `declare_shim!`?
+        "__pthread_get_minstack" => target.env == rustc_target::spec::Env::Gnu,
         _ => false,
     }
 }
@@ -46,13 +39,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         match link_name.as_str() {
             // File related shims
-            "renameat2" => {
-                let [oldfd, oldpath, newfd, newpath, flags] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, i32, *_, u32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, Some(flags), dest)?;
-            }
             "open64" => {
                 // "open64" means that the file is opened with O_LARGEFILE, which we always do.
                 let ([path_raw, flag], varargs) = ecx.check_shim_sig_variadic(
@@ -164,20 +150,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.linux_sync_file_range(fd, offset, nbytes, flags)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "copy_file_range" => {
-                let [fd_in, off_in, fd_out, off_out, len, flags] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::off_t, i32, *libc::off_t, libc::size_t, u32) -> libc::ssize_t),
-                    (link_name, abi, args),
-                )?;
-                ecx.linux_copy_file_range(fd_in, off_in, fd_out, off_out, len, flags, dest)?;
-            }
-            "statx" => {
-                let [dirfd, pathname, flags, mask, statxbuf] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, i32, u32, *libc::statx) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.linux_statx(dirfd, pathname, flags, mask, statxbuf, dest)?;
-            }
             "fstat64" => {
                 let [fd, buf] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(i32, *libc::stat64) -> i32),
@@ -190,16 +162,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let [dirp] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(*_) -> *_), (link_name, abi, args))?;
                 ecx.readdir(dirp, dest, "dirent64")?;
-            }
-            "__futimens64" if ecx.is_dyn_sym("__futimens64") => {
-                // libc has no separate time64 type; its timespec uses 32-bit time_t here.
-                // (See https://github.com/rust-lang/libc/issues/3223.)
-                let [fd, times] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *std::sys::pal::time::__timespec64) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.futimens(fd, times)?;
-                ecx.write_scalar(result, dest)?;
             }
 
             // epoll, eventfd
@@ -265,49 +227,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     ecx.eval_libc("ERANGE")
                 };
                 ecx.write_scalar(res, dest)?;
-            }
-            "gettid" => {
-                let [] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn() -> libc::pid_t),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.unix_gettid(link_name.as_str())?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "prctl" => prctl(ecx, link_name, abi, args, dest)?,
-            "__cxa_thread_atexit_impl"
-                if ecx.tcx.sess.target.env == rustc_target::spec::Env::Gnu =>
-            {
-                let [dtor, arg, dso] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_, *_, *_) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let dtor = ecx.read_pointer(dtor)?;
-                let arg = ecx.read_scalar(arg)?;
-                let dso = ecx.read_pointer(dso)?;
-
-                // Determine the address of the __dso_handle symbol, which
-                // we registered as an extern static shim.
-                let dso_handle = Symbol::intern("__dso_handle");
-                let ShimmedSymbol::StaticData(dso_ptr) = ecx.machine.shims.get(dso_handle).unwrap()
-                else {
-                    unreachable!()
-                };
-                if dso.addr() != Pointer::from(dso_ptr).addr() {
-                    throw_unsup_format!(
-                        "__cxa_thread_atexit_impl: a DSO value other than the address of `__dso_handle` is not supported"
-                    );
-                }
-
-                let dtor = ecx.get_ptr_fn(dtor)?.as_instance()?;
-                ecx.machine.tls.add_thread_atexit(
-                    ecx.active_thread(),
-                    dtor,
-                    arg,
-                    ecx.machine.current_user_relevant_span(),
-                )?;
-
-                ecx.write_int(0, dest)?;
             }
 
             // Dynamically invoked syscalls

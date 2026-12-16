@@ -75,7 +75,9 @@ impl<'tcx> MiriMachine<'tcx> {
                     ecx,
                     &["copy_file_range", "getrandom", "gettid", "renameat2", "statx", "strlen"],
                 )?;
-                if ecx.is_dyn_sym("__futimens64") {
+                if let Some(ShimmedSymbol::Function(_)) =
+                    ecx.machine.shims.get(Symbol::intern("__futimens64"))
+                {
                     Self::weak_fn_symbols(ecx, &["__futimens64"])?;
                 }
                 if ecx.tcx.sess.target.env == Env::Gnu {
