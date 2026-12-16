@@ -2008,6 +2008,16 @@ rustc_queries! {
         separate_provide_extern
     }
 
+    /// Experimental (`-Zincremental-mono-items`): the upstream crate that exports this instance of
+    /// a generic function or drop glue. The result is stored on disk, so that unchanged instances
+    /// do not need the map of all upstream monomorphizations.
+    ///
+    /// Only used through `Instance::upstream_monomorphization()`.
+    query upstream_monomorphization_of(key: (DefId, GenericArgs<'tcx>)) -> Option<CrateNum> {
+        desc { "looking for an upstream instance of `{}`", tcx.def_path_str(key.0) }
+        cache_on_disk
+    }
+
     /// Returns the upstream crate that exports drop-glue for the given
     /// type (`args` is expected to be a single-item list containing the
     /// type one wants drop-glue for).

@@ -373,6 +373,9 @@ pub struct MonoItemData {
 
     /// A cached copy of the result of `MonoItem::size_estimate`.
     pub size_estimate: usize,
+
+    /// Hash of the symbol name, or 0 if incremental collection is off.
+    pub symbol_hash: u64,
 }
 
 /// Specifies the symbol visibility with regards to dynamic linking.
@@ -610,6 +613,13 @@ impl ToStableHashKey for CodegenUnit<'_> {
 }
 
 impl<'tcx> TyCtxt<'tcx> {
+    /// Experimental incremental mono item collection, enabled with `-Zincremental-mono-items` in
+    /// incremental builds.
+    pub fn mono_incr_enabled(self) -> bool {
+        self.sess.opts.incremental.is_some()
+            && rustc_data_structures::incr_experiments::mono_items()
+    }
+
     /// CGU names should fulfill the following requirements:
     /// - They should be able to act as a file name on any kind of file system
     /// - They should not collide with other CGU names, even for different versions
@@ -746,6 +756,8 @@ pub struct MonoItemPlacementInfo {
     pub visibility: Visibility,
     pub can_be_internalized: bool,
     pub size_estimate: usize,
+    /// Hash of the symbol name. Never 0.
+    pub symbol_hash: u64,
 }
 
 impl MonoItemPlacementInfo {
@@ -757,6 +769,7 @@ impl MonoItemPlacementInfo {
                 linkage: Linkage::Internal,
                 visibility: Visibility::Default,
                 size_estimate: self.size_estimate,
+                symbol_hash: self.symbol_hash,
             }
         } else {
             MonoItemData {
@@ -764,6 +777,7 @@ impl MonoItemPlacementInfo {
                 linkage: self.linkage,
                 visibility: self.visibility,
                 size_estimate: self.size_estimate,
+                symbol_hash: self.symbol_hash,
             }
         }
     }

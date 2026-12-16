@@ -95,6 +95,7 @@
 use std::cmp;
 use std::collections::hash_map::Entry;
 use std::fs::{self, File};
+use std::hash::Hasher;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -103,8 +104,10 @@ use rustc_attr_ir::{InlineAttr, Linkage};
 use rustc_data_structures::either::Either;
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap, FxIndexSet};
+use rustc_data_structures::stable_hash::StableHasher;
 use rustc_data_structures::sync::{par_join, par_map};
 use rustc_data_structures::unord::{UnordMap, UnordSet};
+use rustc_hashes::Hash64;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, DefIdSet, LOCAL_CRATE};
 use rustc_hir::definitions::DefPathDataName;
@@ -253,6 +256,11 @@ fn mono_item_placement_info<'tcx>(
     item: MonoItem<'tcx>,
 ) -> MonoItemPlacementInfo {
     let size_estimate = item.size_estimate(tcx);
+    let symbol_hash = {
+        let mut hasher = StableHasher::new();
+        hasher.write(item.symbol_name(tcx).name.as_bytes());
+        hasher.finish::<Hash64>().as_u64().max(1)
+    };
     if item.instantiation_mode(tcx) == InstantiationMode::LocalCopy {
         return MonoItemPlacementInfo {
             inlined: true,
@@ -261,6 +269,7 @@ fn mono_item_placement_info<'tcx>(
             visibility: Visibility::Default,
             can_be_internalized: false,
             size_estimate,
+            symbol_hash,
         };
     }
     let can_export_generics = tcx.local_crate_exports_generics();
@@ -287,6 +296,7 @@ fn mono_item_placement_info<'tcx>(
         visibility,
         can_be_internalized,
         size_estimate,
+        symbol_hash,
     }
 }
 
@@ -519,8 +529,10 @@ fn place_mono_items<'tcx>(
         }
         let size_estimate = mono_item.size_estimate(cx.tcx);
 
-        cgu.items_mut()
-            .insert(mono_item, MonoItemData { inlined: false, linkage, visibility, size_estimate });
+        cgu.items_mut().insert(
+            mono_item,
+            MonoItemData { inlined: false, linkage, visibility, size_estimate, symbol_hash: 0 },
+        );
 
         // Get all inlined items that are reachable from `mono_item` without
         // going via another root item. This includes drop-glue, functions from
@@ -539,6 +551,7 @@ fn place_mono_items<'tcx>(
                 linkage: Linkage::Internal,
                 visibility: Visibility::Default,
                 size_estimate: inlined_item.size_estimate(cx.tcx),
+                symbol_hash: 0,
             });
         }
     }
@@ -1435,8 +1448,17 @@ fn verify_same_partitioning<'tcx>(cgus: &[CodegenUnit<'tcx>], ref_cgus: &[Codege
         if cgu.name() != ref_cgu.name() {
             bug!("incremental partitioning: CGU {} vs {}", cgu.name(), ref_cgu.name());
         }
-        if !cgu.items().iter().eq(ref_cgu.items().iter()) {
-            let first = cgu.items().iter().zip(ref_cgu.items().iter()).position(|(a, b)| a != b);
+        // Classic partitioning does not fill in the symbol hash.
+        let clear = |(&item, &data): (&MonoItem<'tcx>, &MonoItemData)| {
+            (item, MonoItemData { symbol_hash: 0, ..data })
+        };
+        if !cgu.items().iter().map(clear).eq(ref_cgu.items().iter().map(clear)) {
+            let first = cgu
+                .items()
+                .iter()
+                .map(clear)
+                .zip(ref_cgu.items().iter().map(clear))
+                .position(|(a, b)| a != b);
             bug!(
                 "incremental partitioning: items of CGU {} differ ({} vs {} items, first \
                  difference at {first:?})",
@@ -1454,12 +1476,6 @@ fn verify_same_partitioning<'tcx>(cgus: &[CodegenUnit<'tcx>], ref_cgus: &[Codege
     }
 }
 
-/// Experimental incremental mono item collection, enabled with `-Zincremental-mono-items` in
-/// incremental builds.
-fn mono_incr_enabled(tcx: TyCtxt<'_>) -> bool {
-    tcx.sess.opts.incremental.is_some() && rustc_data_structures::incr_experiments::mono_items()
-}
-
 fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitions<'_> {
     let collection_strategy = if tcx.sess.link_dead_code() {
         MonoItemCollectionStrategy::Eager
@@ -1468,7 +1484,7 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitio
     };
 
     let verify = rustc_data_structures::incr_experiments::verify();
-    let graph = mono_incr_enabled(tcx).then(|| tcx.mono_item_graph(()));
+    let graph = tcx.mono_incr_enabled().then(|| tcx.mono_item_graph(()));
     let (items, usage_map) = if let Some(graph) = graph {
         let (items, usage_map) = collector::items_and_usage_map_from_graph(graph);
         if verify {
@@ -1507,7 +1523,21 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> MonoItemPartitio
                 codegen_units[0].make_primary();
                 &*tcx.arena.alloc_from_iter(codegen_units)
             },
-            || assert_symbols_are_distinct(tcx, &items),
+            || {
+                // Equal hashes mean equal names or a hash collision, so look at the names then.
+                let distinct = graph.is_some_and(|graph| {
+                    let mut hashes: Vec<u64> = graph
+                        .used
+                        .iter()
+                        .map(|&u| graph.info[u as usize].unwrap().1.symbol_hash)
+                        .collect();
+                    hashes.sort_unstable();
+                    hashes.array_windows().all(|[a, b]| a != b)
+                });
+                if !distinct || verify {
+                    assert_symbols_are_distinct(tcx, &items);
+                }
+            },
         )
     });
 
