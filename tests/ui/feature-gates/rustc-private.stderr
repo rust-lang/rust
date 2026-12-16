@@ -1,5 +1,5 @@
 error[E0658]: use of unstable library feature `rustc_private`: this crate is being loaded from the sysroot, an unstable location; did you mean to load this crate from crates.io via `Cargo.toml` instead?
-  --> $DIR/rustc-private.rs:3:1
+  --> $DIR/rustc-private.rs:4:1
    |
 LL | extern crate cfg_if;
    | ^^^^^^^^^^^^^^^^^^^^
@@ -8,7 +8,7 @@ LL | extern crate cfg_if;
    = help: add `#![feature(rustc_private)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
 note: marked as unstable here
-  --> /home/gh-estebank/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cfg-if-1.0.4/src/lib.rs:1:0
+  --> index.crates.io-XXX/cfg-if/src/lib.rs:1:0
 
 error: aborting due to 1 previous error
 
