@@ -159,6 +159,10 @@ impl AllocDecodingState {
         AllocDecodingSession { state: self }
     }
 
+    pub(crate) fn data_offsets(&self) -> &[u64] {
+        &self.data_offsets
+    }
+
     pub fn new(data_offsets: Vec<u64>) -> Self {
         let decoding_state =
             std::iter::repeat_with(|| Lock::new(State::Empty)).take(data_offsets.len()).collect();

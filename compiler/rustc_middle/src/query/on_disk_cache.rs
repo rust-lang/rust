@@ -24,7 +24,7 @@ use rustc_span::{
     SourceFile, Span, SpanDecoder, SpanEncoder, Spanned, StableSourceFileId, Symbol, bug,
 };
 
-use crate::dep_graph::{DepNodeIndex, QuerySideEffect, SerializedDepNodeIndex};
+use crate::dep_graph::{DepKind, DepNodeIndex, QuerySideEffect, SerializedDepNodeIndex};
 use crate::ich::SourceSpanCache;
 use crate::mir::interpret::{AllocDecodingSession, AllocDecodingState};
 use crate::mir::{self, interpret};
@@ -97,6 +97,20 @@ pub struct OnDiskCache {
     // we try to map an `ExpnHash` to its value in the current
     // compilation session.
     foreign_expn_data: UnhashMap<ExpnHash, u32>,
+
+    /// Where the footer starts, which is where an appended delta goes.
+    footer_pos: usize,
+    /// The end of the data when the file was last written from scratch.
+    base_len: usize,
+}
+
+/// Experimental (`-Zincremental-cache-delta`, needs `-Zincremental-push-dep-graph`): the cache file
+/// of the previous session is copied, and only new and changed values are appended to it.
+/// Everything in the file is addressed by absolute position, so the old data stays valid. Values
+/// that are no longer needed are only removed from the index, until the file is written from
+/// scratch again.
+pub fn cache_delta_enabled(tcx: TyCtxt<'_>) -> bool {
+    rustc_data_structures::incr_experiments::cache_delta() && tcx.dep_graph.keeps_prev_indices()
 }
 
 // This type is used only for serialization and deserialization.
@@ -114,6 +128,8 @@ struct Footer {
     // See `OnDiskCache.expn_data`
     expn_data: UnhashMap<ExpnHash, AbsoluteBytePos>,
     foreign_expn_data: UnhashMap<ExpnHash, u32>,
+    // See `OnDiskCache.base_len`
+    base_len: u64,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, Encodable, Decodable)]
@@ -137,7 +153,7 @@ impl AbsoluteBytePos {
     }
 }
 
-#[derive(Encodable, Decodable, Clone, Debug)]
+#[derive(Encodable, Decodable, Clone, Debug, PartialEq, Eq, Hash)]
 struct EncodedSourceFileId {
     stable_source_file_id: StableSourceFileId,
     stable_crate_id: StableCrateId,
@@ -150,6 +166,20 @@ impl EncodedSourceFileId {
             stable_source_file_id: file.stable_id,
             stable_crate_id: tcx.stable_crate_id(file.cnum),
         }
+    }
+}
+
+/// The cache file is only written from scratch when the user asks for it, or when it is larger than
+/// this.
+const MAX_APPENDED_LEN: usize = 2 << 30;
+
+/// Whether the user asked for the incremental files to be written from scratch, without what is no
+/// longer used: `-Zincremental-compact=all`, or only one of them with `cache` or `graph`.
+pub(crate) fn compaction_requested(file: &str) -> bool {
+    match file {
+        "cache" => rustc_data_structures::incr_experiments::compact_cache(),
+        "graph" => rustc_data_structures::incr_experiments::compact_graph(),
+        _ => false,
     }
 }
 
@@ -183,6 +213,8 @@ impl OnDiskCache {
             syntax_contexts: footer.syntax_contexts,
             expn_data: footer.expn_data,
             foreign_expn_data: footer.foreign_expn_data,
+            footer_pos,
+            base_len: footer.base_len as usize,
             hygiene_context: Default::default(),
         })
     }
@@ -198,6 +230,8 @@ impl OnDiskCache {
             syntax_contexts: FxHashMap::default(),
             expn_data: UnhashMap::default(),
             foreign_expn_data: UnhashMap::default(),
+            footer_pos: 0,
+            base_len: 0,
             hygiene_context: Default::default(),
         }
     }
@@ -208,24 +242,61 @@ impl OnDiskCache {
         *self.serialized_data.write() = None;
     }
 
+    /// The position to append at, if this session should only append to the previous cache file.
+    pub fn append_position(&self, tcx: TyCtxt<'_>) -> Option<usize> {
+        (cache_delta_enabled(tcx)
+            && self.serialized_data.read().is_some()
+            && self.footer_pos <= MAX_APPENDED_LEN
+            && !compaction_requested("cache"))
+        .then_some(self.footer_pos)
+    }
+
+    pub(crate) fn has_query_value(&self, index: SerializedDepNodeIndex) -> bool {
+        self.query_values_index.contains_key(&index)
+    }
+
     /// Serialize the current-session data that will be loaded by [`OnDiskCache`]
     /// in a subsequent incremental compilation session.
-    pub fn serialize(tcx: TyCtxt<'_>, encoder: FileEncoder) -> FileEncodeResult {
+    ///
+    /// With `append`, `encoder` continues a copy of the previous cache file.
+    #[allow(rustc::potential_query_instability)] // the order of the index does not matter
+    pub fn serialize(tcx: TyCtxt<'_>, encoder: FileEncoder, append: bool) -> FileEncodeResult {
         // Serializing the `DepGraph` should not modify it.
         tcx.dep_graph.with_ignore(|| {
+            let start = std::time::Instant::now();
+            let start_pos = encoder.position();
+            let old = tcx.query_system.on_disk_cache.as_ref().filter(|_| append);
+            // Ids of the appended data start after those of the old data.
+            let file_base = old
+                .and_then(|o| o.file_index_to_stable_id.keys().map(|i| i.0 + 1).max())
+                .unwrap_or(0);
+            let ctxt_base =
+                old.map(|o| o.syntax_contexts.keys().copied().max().unwrap_or(0) + 1);
+            let alloc_base = old.map_or(0, |o| o.alloc_decoding_state.data_offsets().len());
+
             // Allocate `SourceFileIndex`es.
-            let (file_to_file_index, file_index_to_stable_id) = {
+            let (file_to_file_index, mut file_index_to_stable_id) = {
                 let files = tcx.sess.source_map().files();
                 let mut file_to_file_index =
                     FxHashMap::with_capacity_and_hasher(files.len(), Default::default());
                 let mut file_index_to_stable_id =
                     FxHashMap::with_capacity_and_hasher(files.len(), Default::default());
 
+                // Files that the old data refers to keep their index, so that the table does not
+                // grow with every session.
+                let old_indices: FxHashMap<_, _> = old
+                    .iter()
+                    .flat_map(|o| o.file_index_to_stable_id.iter().map(|(&i, id)| (id, i)))
+                    .collect();
+
                 for (index, file) in files.iter().enumerate() {
-                    let index = SourceFileIndex(index as u32);
+                    let source_file_id = EncodedSourceFileId::new(tcx, file);
+                    let index = old_indices
+                        .get(&source_file_id)
+                        .copied()
+                        .unwrap_or(SourceFileIndex(file_base + index as u32));
                     let file_ptr: *const SourceFile = &raw const **file;
                     file_to_file_index.insert(file_ptr, index);
-                    let source_file_id = EncodedSourceFileId::new(tcx, file);
                     file_index_to_stable_id.insert(index, source_file_id);
                 }
 
@@ -234,12 +305,18 @@ impl OnDiskCache {
 
             let mut encoder = CacheEncoder {
                 tcx,
+                append,
+                alloc_base,
+                next_ctxt: ctxt_base,
+                ctxt_ids: Default::default(),
                 encoder,
                 type_shorthands: Default::default(),
                 predicate_shorthands: Default::default(),
                 def_id_shorthands: Default::default(),
                 interpret_allocs: Default::default(),
                 caching_source_map_view: CachingSourceMapView::new(tcx.sess.source_map()),
+                next_file_index: file_base + file_to_file_index.len() as u32,
+                late_files: Vec::new(),
                 file_to_file_index,
                 hygiene_context: Default::default(),
                 symbol_index_table: Default::default(),
@@ -258,7 +335,7 @@ impl OnDiskCache {
                 encoder.encode_side_effect(dep_node_index, side_effect);
             }
 
-            let interpret_alloc_index = {
+            let mut interpret_alloc_index = {
                 let mut interpret_alloc_index = Vec::new();
                 let mut n = 0;
                 loop {
@@ -293,7 +370,8 @@ impl OnDiskCache {
                 |encoder, ctxt, ctxt_data| {
                     let pos = AbsoluteBytePos::new(encoder.position());
                     encoder.encode_tagged(TAG_SYNTAX_CONTEXT, ctxt_data);
-                    syntax_contexts.insert(ctxt.as_u32(), pos);
+                    let id = encoder.syntax_context_id(ctxt);
+                    syntax_contexts.insert(id, pos);
                 },
                 |encoder, expn_id, data, hash| {
                     if expn_id.krate == LOCAL_CRATE {
@@ -308,8 +386,36 @@ impl OnDiskCache {
 
             // Encode the file footer.
             let footer_pos = encoder.position() as u64;
-            let query_values_index = mem::take(&mut encoder.query_values_index);
-            let side_effects_index = mem::take(&mut encoder.side_effects_index);
+            let mut query_values_index = mem::take(&mut encoder.query_values_index);
+            let mut side_effects_index = mem::take(&mut encoder.side_effects_index);
+            file_index_to_stable_id.extend(mem::take(&mut encoder.late_files));
+            let (new_values, new_effects) = (query_values_index.len(), side_effects_index.len());
+            if let Some(old) = old {
+                // Keep what is still valid. Values that were encoded again are not (see
+                // `CacheEncoder::is_kept`), so there are no duplicates.
+                let keep = |&(i, _): &(SerializedDepNodeIndex, AbsoluteBytePos)| {
+                    tcx.dep_graph.prev_value_is_valid(i)
+                };
+                query_values_index
+                    .extend(old.query_values_index.iter().map(|(&i, &pos)| (i, pos)).filter(keep));
+                side_effects_index
+                    .extend(old.side_effects_index.iter().map(|(&i, &pos)| (i, pos)).filter(keep));
+                for (i, id) in &old.file_index_to_stable_id {
+                    file_index_to_stable_id.insert(*i, id.clone());
+                }
+                let mut allocs = old.alloc_decoding_state.data_offsets().to_vec();
+                allocs.append(&mut interpret_alloc_index);
+                interpret_alloc_index = allocs;
+                syntax_contexts.extend(old.syntax_contexts.iter().map(|(&k, &v)| (k, v)));
+                for (&hash, &pos) in &old.expn_data {
+                    expn_data.entry(hash).or_insert(pos);
+                }
+                for (&hash, &id) in &old.foreign_expn_data {
+                    foreign_expn_data.entry(hash).or_insert(id);
+                }
+            }
+            let total_values = query_values_index.len();
+            let base_len = old.map_or(footer_pos, |o| o.base_len as u64);
             encoder.encode_tagged(
                 TAG_FILE_FOOTER,
                 &Footer {
@@ -320,8 +426,21 @@ impl OnDiskCache {
                     syntax_contexts,
                     expn_data,
                     foreign_expn_data,
+                    base_len,
                 },
             );
+            if rustc_data_structures::incr_experiments::stats() {
+                eprintln!(
+                    "CACHE-DELTA {}: {new_values} values and {new_effects} side effects written, {} KB; \
+                     {total_values} values in the index, footer {} KB; data {} KB, base {} KB; {:?}",
+                    if append { "append" } else { "full" },
+                    (footer_pos as usize - start_pos) >> 10,
+                    (encoder.position() - footer_pos as usize) >> 10,
+                    footer_pos >> 10,
+                    base_len >> 10,
+                    start.elapsed(),
+                );
+            }
 
             // Encode the position of the footer as the last 8 bytes of the
             // file so we know where to look for it.
@@ -763,6 +882,13 @@ impl_decodable_via_ref_decodable_for_foreign_types! {
 /// An encoder that can write to the incremental compilation cache.
 pub struct CacheEncoder<'tcx> {
     tcx: TyCtxt<'tcx>,
+    /// The data is appended to the previous cache file.
+    append: bool,
+    /// Number of interpreter allocations in the data that is appended to.
+    alloc_base: usize,
+    /// When appending, encoded syntax contexts are renumbered to not clash with the old ones.
+    next_ctxt: Option<u32>,
+    ctxt_ids: FxHashMap<SyntaxContext, u32>,
     encoder: FileEncoder,
     type_shorthands: FxHashMap<Ty<'tcx>, usize>,
     predicate_shorthands: FxHashMap<ty::PredicateKind<'tcx>, usize>,
@@ -770,6 +896,8 @@ pub struct CacheEncoder<'tcx> {
     interpret_allocs: FxIndexSet<interpret::AllocId>,
     caching_source_map_view: CachingSourceMapView<'tcx>,
     file_to_file_index: FxHashMap<*const SourceFile, SourceFileIndex>,
+    next_file_index: u32,
+    late_files: Vec<(SourceFileIndex, EncodedSourceFileId)>,
     hygiene_context: Rc<RefCell<HygieneEncodeContext>>,
     // Used for both `Symbol`s and `ByteSymbol`s.
     symbol_index_table: FxHashMap<u32, usize>,
@@ -789,7 +917,16 @@ impl<'tcx> fmt::Debug for CacheEncoder<'tcx> {
 impl<'tcx> CacheEncoder<'tcx> {
     #[inline]
     fn source_file_index(&mut self, source_file: Arc<SourceFile>) -> SourceFileIndex {
-        self.file_to_file_index[&(&raw const *source_file)]
+        if let Some(&index) = self.file_to_file_index.get(&(&raw const *source_file)) {
+            return index;
+        }
+        // Decoding an old value while rewriting the cache can import more source files.
+        let index = SourceFileIndex(self.next_file_index);
+        self.next_file_index += 1;
+        self.late_files.push((index, EncodedSourceFileId::new(self.tcx, &source_file)));
+        // The source map keeps the file alive, so the address stays unique.
+        self.file_to_file_index.insert(&raw const *source_file, index);
+        index
     }
 
     /// Encode something with additional information that allows to do some
@@ -807,9 +944,44 @@ impl<'tcx> CacheEncoder<'tcx> {
         ((end_pos - start_pos) as u64).encode(self);
     }
 
+    fn syntax_context_id(&mut self, ctxt: SyntaxContext) -> u32 {
+        match &mut self.next_ctxt {
+            Some(next) if !ctxt.is_root() => *self.ctxt_ids.entry(ctxt).or_insert_with(|| {
+                *next += 1;
+                *next - 1
+            }),
+            _ => ctxt.as_u32(),
+        }
+    }
+
+    /// The old cache file, which is being appended to, has a valid value for this node.
+    fn is_kept(&self, index: SerializedDepNodeIndex, side_effect: bool) -> bool {
+        self.append
+            && self.tcx.query_system.on_disk_cache.as_ref().is_some_and(|old| {
+                let map =
+                    if side_effect { &old.side_effects_index } else { &old.query_values_index };
+                map.contains_key(&index)
+            })
+            && self.tcx.dep_graph.prev_value_is_valid(index)
+    }
+
+    /// Whether the whole cache is rewritten without loading the old values into memory first.
+    pub fn recodes_old_values(&self) -> bool {
+        !self.append && cache_delta_enabled(self.tcx)
+    }
+
+    /// The previous-session nodes of a kind that have a valid value in the old cache file.
+    pub fn old_values_of_kind(&self, kind: DepKind) -> Vec<SerializedDepNodeIndex> {
+        let Some(old) = &self.tcx.query_system.on_disk_cache else { return Vec::new() };
+        self.tcx.dep_graph.valid_prev_nodes_of_kind(kind, |i| old.has_query_value(i))
+    }
+
     pub fn encode_query_value<V: Encodable<Self>>(&mut self, index: DepNodeIndex, value: &V) {
         let index = SerializedDepNodeIndex::from_curr_for_serialization(index);
 
+        if self.is_kept(index, false) {
+            return;
+        }
         self.query_values_index.push((index, AbsoluteBytePos::new(self.position())));
         self.encode_tagged(index, value);
     }
@@ -817,6 +989,9 @@ impl<'tcx> CacheEncoder<'tcx> {
     fn encode_side_effect(&mut self, index: DepNodeIndex, side_effect: &QuerySideEffect) {
         let index = SerializedDepNodeIndex::from_curr_for_serialization(index);
 
+        if self.is_kept(index, true) {
+            return;
+        }
         self.side_effects_index.push((index, AbsoluteBytePos::new(self.position())));
         self.encode_tagged(index, side_effect);
     }
@@ -858,7 +1033,8 @@ impl<'tcx> CacheEncoder<'tcx> {
 impl<'tcx> SpanEncoder for CacheEncoder<'tcx> {
     fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
         self.hygiene_context.borrow_mut().enqueue_syntax_context_for_encoding(syntax_context);
-        self.emit_u32(syntax_context.as_u32());
+        let id = self.syntax_context_id(syntax_context);
+        self.emit_u32(id);
     }
 
     fn encode_expn_id(&mut self, expn_id: ExpnId) {
@@ -966,7 +1142,7 @@ impl<'tcx> TyEncoder<'tcx> for CacheEncoder<'tcx> {
     fn encode_alloc_id(&mut self, alloc_id: &interpret::AllocId) {
         let (index, _) = self.interpret_allocs.insert_full(*alloc_id);
 
-        index.encode(self);
+        (self.alloc_base + index).encode(self);
     }
 }
 

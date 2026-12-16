@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{self, Write};
+use std::io::{self, Seek, Write};
 use std::marker::PhantomData;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -64,6 +64,24 @@ impl FileEncoder {
             path: path.as_ref().into(),
             buffered: 0,
             flushed: 0,
+            file,
+            res: Ok(()),
+            flush_strategy: None,
+            #[cfg(debug_assertions)]
+            finished: false,
+        })
+    }
+
+    /// Continues an existing file at `position`; everything after it is cut off.
+    pub fn resume<P: AsRef<Path>>(path: P, position: usize) -> io::Result<Self> {
+        let mut file = File::options().read(true).write(true).open(&path)?;
+        file.set_len(position as u64)?;
+        file.seek(io::SeekFrom::End(0))?;
+        Ok(FileEncoder {
+            buf: vec![0u8; BUF_SIZE].into_boxed_slice().try_into().unwrap(),
+            path: path.as_ref().into(),
+            buffered: 0,
+            flushed: position,
             file,
             res: Ok(()),
             flush_strategy: None,
