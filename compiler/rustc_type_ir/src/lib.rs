@@ -266,10 +266,10 @@ pub fn debug_bound_var<T: std::fmt::Write>(
     cfg_attr(not(bootstrap), lint::pass_by_value)
 )]
 pub enum Variance {
-    Covariant,     // T<A> <: T<B> iff A <: B -- e.g., function return type
-    Invariant,     // T<A> <: T<B> iff B == A -- e.g., type of mutable cell
-    Contravariant, // T<A> <: T<B> iff B <: A -- e.g., function param type
-    Bivariant,     // T<A> <: T<B>            -- e.g., unused type parameter
+    Covariant = 0,     // T<A> <: T<B> iff A <: B -- e.g., function return type
+    Invariant = 1,     // T<A> <: T<B> iff B == A -- e.g., type of mutable cell
+    Contravariant = 2, // T<A> <: T<B> iff B <: A -- e.g., function param type
+    Bivariant = 3,     // T<A> <: T<B>            -- e.g., unused type parameter
 }
 
 impl Variance {
