@@ -102,7 +102,7 @@ type Shim<'tcx> = Rc<
 >;
 
 #[derive(Clone)]
-pub enum ShimmedSymbol<'tcx> {
+enum ShimmedSymbol<'tcx> {
     /// The symbol belongs to a function and Miri contains a shim for it.
     Function(Shim<'tcx>),
     /// The symbol belongs to some extern static data.
@@ -118,19 +118,19 @@ impl<'tcx> ShimTable<'tcx> {
         shims
     }
 
-    pub fn register_function(&mut self, name: Symbol, shim: Shim<'tcx>) {
+    fn register_function(&mut self, name: Symbol, shim: Shim<'tcx>) {
         self.0
             .try_insert(name, ShimmedSymbol::Function(shim))
             .unwrap_or_else(|_| panic!("attempted to register multiple shims for `{name}`"));
     }
 
-    pub fn register_static(&mut self, name: Symbol, ptr: StrictPointer) {
+    fn register_static(&mut self, name: Symbol, ptr: StrictPointer) {
         self.0
             .try_insert(name, ShimmedSymbol::StaticData(ptr))
             .unwrap_or_else(|_| panic!("attempted to register multiple shims for `{name}`"));
     }
 
-    pub fn get(&self, foreign_name: Symbol) -> Option<ShimmedSymbol<'tcx>> {
+    fn get(&self, foreign_name: Symbol) -> Option<ShimmedSymbol<'tcx>> {
         self.0.get(&foreign_name).cloned()
     }
 }
