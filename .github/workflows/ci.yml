@@ -40,6 +40,8 @@ env:
   TOOLSTATE_REPO: "https://github.com/rust-lang-nursery/rust-toolstate"
   # This will be empty in PR jobs.
   TOOLSTATE_REPO_ACCESS_TOKEN: ${{ secrets.TOOLSTATE_REPO_ACCESS_TOKEN }}
+  # Inhibit any kind of automatic rustup toolchain install.
+  RUSTUP_AUTO_INSTALL: 0
 jobs:
   # The job matrix for `calculate_matrix` is defined in src/ci/github-actions/jobs.yml.
   # It calculates which jobs should be executed, based on the data of the ${{ github }} context.
@@ -241,6 +243,17 @@ jobs:
         run: |
           cd src/ci/citool
           CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=../../../build/citool cargo build --locked
+
+      # Explicitly uninstall homebrew rustup to prevent homebrew rustup proxy
+      # interference.
+      - name: uninstall homebrew rustup
+        if: runner.os == 'macOS'
+        run: |
+          for pkg in rustup rustup-init; do
+            if brew list --formula "$pkg" &>/dev/null; then
+              brew uninstall --ignore-dependencies "$pkg"
+            fi
+          done
 
       - name: run the build
         run: |
