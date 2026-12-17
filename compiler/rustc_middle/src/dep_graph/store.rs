@@ -18,10 +18,12 @@ use std::mem::size_of;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use rustc_data_structures::fingerprint::PackedFingerprint;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_data_structures::memmap::MmapMut;
+use rustc_index::IndexSlice;
 
-use super::serialized::{EdgeHeader, SerializedDepGraph, SerializedDepNodeIndex};
+use super::serialized::{EdgeHeader, SerializedDepGraph, SerializedDepNodeIndex, fingerprint_hash};
 use super::{DepKind, DepNode};
 use crate::dep_graph::graph::push_dg_enabled;
 
@@ -40,7 +42,7 @@ pub struct StoreConfig {
     pub header_len: usize,
 }
 
-const MAGIC: u64 = u64::from_le_bytes(*b"DGBASE01");
+const MAGIC: u64 = u64::from_le_bytes(*b"DGBASE02");
 const PAGE: usize = 4096;
 const INDEX_SLACK: usize = 4 << 20;
 const EDGE_SLACK: usize = 512 << 20;
@@ -58,6 +60,10 @@ pub(super) struct DepGraphStore {
     rev_offsets: &'static [u32],
     rev: &'static [u32],
     base_roots: &'static [u32],
+    /// Hash tables with open addressing that find the nodes of the base by kind and key: the
+    /// index plus one, or zero. `slot_ranges` has the start and the length of each kind.
+    slots: &'static [u32],
+    slot_ranges: &'static [[u32; 2]],
     /// Dependents added by the delta.
     rev_extra: FxHashMap<u32, Vec<u32>>,
     pub(super) count_delta: FxHashMap<u32, i32>,
@@ -84,7 +90,68 @@ pub(super) struct BaseSections {
     pub(super) node_count: usize,
 }
 
+/// Where the search for a key starts in a hash table of this length.
+#[inline]
+fn first_slot(key: PackedFingerprint, len: usize) -> usize {
+    // The sum of the halves of some fingerprints is not random in the high bits.
+    let hash = fingerprint_hash(key).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    ((u128::from(hash) * len as u128) >> 64) as usize
+}
+
+fn build_slots(
+    nodes: &IndexSlice<SerializedDepNodeIndex, DepNode>,
+    nodes_by_kind: &[Option<SerializedDepNodeIndex>],
+    kinds: &[[u32; 2]],
+) -> (Vec<u32>, Vec<[u32; 2]>) {
+    let slot_count = |len: u32| if len == 0 { 0 } else { len + len / 2 + 1 };
+    let mut start = 0;
+    let ranges: Vec<[u32; 2]> = kinds
+        .iter()
+        .map(|&[_, len]| {
+            let range = [start, slot_count(len)];
+            start += range[1];
+            range
+        })
+        .collect();
+    let mut slots = vec![0u32; start as usize];
+    for (&[first, len], &[start, slot_count]) in kinds.iter().zip(&ranges) {
+        let slots = &mut slots[start as usize..][..slot_count as usize];
+        for index in nodes_by_kind[first as usize..][..len as usize].iter().flatten() {
+            let mut slot = first_slot(nodes[*index].key_fingerprint, slots.len());
+            while slots[slot] != 0 {
+                slot = if slot + 1 == slots.len() { 0 } else { slot + 1 };
+            }
+            slots[slot] = index.as_u32() + 1;
+        }
+    }
+    (slots, ranges)
+}
+
 impl DepGraphStore {
+    /// Finds a node of the base.
+    #[inline]
+    pub(super) fn find(
+        &self,
+        nodes: &IndexSlice<SerializedDepNodeIndex, DepNode>,
+        node: &DepNode,
+    ) -> Option<SerializedDepNodeIndex> {
+        let &[start, len] = self.slot_ranges.get(node.kind.as_usize())?;
+        if len == 0 {
+            return None;
+        }
+        let slots = &self.slots[start as usize..][..len as usize];
+        let mut slot = first_slot(node.key_fingerprint, slots.len());
+        while slots[slot] != 0 {
+            let index = SerializedDepNodeIndex::from_u32(slots[slot] - 1);
+            // The delta can drop nodes.
+            if nodes[index] == *node {
+                return Some(index);
+            }
+            slot = if slot + 1 == slots.len() { 0 } else { slot + 1 };
+        }
+        None
+    }
+
     pub(super) fn needs_compaction(&self, index_space_len: usize) -> bool {
         self.delta_records.len() > MAX_DELTA_BYTES
             || index_space_len > self.base_len + INDEX_SLACK / 2
@@ -244,10 +311,11 @@ pub(super) fn write_base(graph: &SerializedDepGraph, path: &Path, base_id: u64) 
         .map(|i| i as u32)
         .collect();
     let (nodes_by_kind, kinds) = graph.kind_index();
+    let (slots, slot_ranges) = build_slots(&graph.nodes, nodes_by_kind, &kinds);
     let cap = n + INDEX_SLACK;
     let edge_bytes = graph.edge_list_data.len();
 
-    let sections: [(&[u8], usize); 9] = [
+    let sections: [(&[u8], usize); 11] = [
         (bytes_of(&graph.nodes.raw), cap * size_of::<DepNode>()),
         (bytes_of(&graph.value_fingerprints.raw), cap * 16),
         (bytes_of(&graph.edge_list_indices.raw), cap * size_of::<EdgeHeader>()),
@@ -257,6 +325,8 @@ pub(super) fn write_base(graph: &SerializedDepGraph, path: &Path, base_id: u64) 
         (bytes_of(&offsets), size_of_val(&offsets[..])),
         (bytes_of(&rev), size_of_val(&rev[..])),
         (bytes_of(&roots), size_of_val(&roots[..])),
+        (bytes_of(&slots), size_of_val(&slots[..])),
+        (bytes_of(&slot_ranges), size_of_val(&slot_ranges[..])),
     ];
     let mut header = vec![MAGIC, base_id, n as u64, cap as u64, edge_bytes as u64];
     header.push(graph.live_node_count() as u64);
@@ -310,6 +380,8 @@ pub(super) fn map_base(path: &Path, base_id: u64) -> io::Result<(DepGraphStore, 
             rev_offsets: section(ptr, total, at(6).0, at(6).1 / 4),
             rev: section(ptr, total, at(7).0, at(7).1 / 4),
             base_roots: section(ptr, total, at(8).0, at(8).1 / 4),
+            slots: section(ptr, total, at(9).0, at(9).1 / 4),
+            slot_ranges: section(ptr, total, at(10).0, at(10).1 / 8),
             extra_by_kind: vec![Vec::new(); DepKind::NUM_VARIANTS],
             ..Default::default()
         };
