@@ -235,11 +235,13 @@ rustc_queries! {
 
     query lower_to_hir(def_id: LocalDefId) -> hir::MaybeOwner<'tcx> {
         eval_always
+        no_hash
         desc { "lowering HIR for `{}`", tcx.def_path_str(def_id) }
     }
 
-    query hir_owner(def_id: LocalDefId) -> rustc_middle::hir::ProjectedMaybeOwner<'tcx> {
+    query hir_owner(def_id: LocalDefId) -> &'tcx rustc_middle::hir::ProjectedMaybeOwner<'tcx> {
         desc { "getting owner for `{}`", tcx.def_path_str(def_id) }
+        arena_cache
         feedable
     }
 
@@ -272,7 +274,7 @@ rustc_queries! {
     ///
     /// This can be conveniently accessed by `tcx.hir_*` methods.
     /// Avoid calling this query directly.
-    query hir_attr_map(key: hir::OwnerId) -> &'tcx hir::AttributeMap<'tcx> {
+    query hir_attr_map(key: hir::OwnerId) -> rustc_middle::hir::ProjectedAttrsMap<'tcx> {
         desc { "getting HIR owner attributes in `{}`", tcx.def_path_str(key) }
         feedable
     }
