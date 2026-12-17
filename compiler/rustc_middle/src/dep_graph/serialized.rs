@@ -182,7 +182,7 @@ struct LazyKindIndex {
 }
 
 #[inline]
-fn fingerprint_hash(fingerprint: PackedFingerprint) -> u64 {
+pub(super) fn fingerprint_hash(fingerprint: PackedFingerprint) -> u64 {
     BuildHasherDefault::<Unhasher>::default().hash_one(fingerprint)
 }
 
@@ -192,7 +192,7 @@ impl LazyKindIndex {
         &self,
         kind: DepKind,
         nodes: &IndexSlice<SerializedDepNodeIndex, DepNode>,
-        nodes_by_kind: &[Option<SerializedDepNodeIndex>],
+        nodes_by_kind: Option<&[Option<SerializedDepNodeIndex>]>,
         extra: &[SerializedDepNodeIndex],
         profiler: &Option<SelfProfilerRef>,
     ) -> &HashTable<SerializedDepNodeIndex> {
@@ -200,9 +200,11 @@ impl LazyKindIndex {
             let _prof_timer = profiler
                 .as_ref()
                 .map(|p| p.generic_activity("incr_comp_load_dep_graph_reverse_index"));
-            let range = (self.start as usize)..(self.start as usize + self.len as usize);
-            let mut map = HashTable::<SerializedDepNodeIndex>::with_capacity(self.len as usize);
-            let base = nodes_by_kind[range]
+            let base = nodes_by_kind
+                .map_or(&[][..], |nodes| &nodes[self.start as usize..][..self.len as usize]);
+            let mut map =
+                HashTable::<SerializedDepNodeIndex>::with_capacity(base.len() + extra.len());
+            let base = base
                 .iter()
                 .map(|idx| idx.expect("counting sort fills every slot of a kind's range"));
             for idx in base.chain(extra.iter().copied()) {
@@ -267,13 +269,20 @@ impl SerializedDepGraph {
     #[inline]
     pub fn node_to_index_opt(&self, dep_node: &DepNode) -> Option<SerializedDepNodeIndex> {
         let kind = self.reverse_index.kinds.get(dep_node.kind.as_usize())?;
-        let map = kind.fingerprint_map(
-            dep_node.kind,
-            self.nodes,
-            self.reverse_index.nodes_by_kind,
-            self.store.as_ref().map_or(&[], |s| &s.extra_by_kind[dep_node.kind.as_usize()]),
-            &self.profiler,
-        );
+        let (nodes_by_kind, extra) = match &self.store {
+            Some(store) => {
+                // The base has hash tables, so a map is only needed for what the delta added.
+                let extra = &store.extra_by_kind[dep_node.kind.as_usize()][..];
+                let index = store.find(self.nodes, dep_node);
+                if index.is_some() || extra.is_empty() {
+                    return index;
+                }
+                (None, extra)
+            }
+            None => (Some(self.reverse_index.nodes_by_kind), &[][..]),
+        };
+        let map =
+            kind.fingerprint_map(dep_node.kind, self.nodes, nodes_by_kind, extra, &self.profiler);
         map.find(fingerprint_hash(dep_node.key_fingerprint), |&index| {
             self.nodes[index].key_fingerprint == dep_node.key_fingerprint
         })
