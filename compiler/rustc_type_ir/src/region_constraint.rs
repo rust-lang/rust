@@ -1088,8 +1088,9 @@ fn destructure_type_outlives_component<I: Interner, S: ConstraintSpan>(
 }
 
 /// Converts placeholder and environment-only alias constraints at the end of type checking,
-/// once the complete set of assumptions is known. `AliasOutlives` leaves are retained for
-/// lowering with the stable alias-outlives machinery.
+/// once the complete set of assumptions is known. `AliasOutlives` leaves (and
+/// `PlaceholderTyOutlives` leaves under `min_coroutines`) are retained for lowering with the
+/// stable `TypeOutlives` machinery.
 #[instrument(level = "debug", skip(infcx), ret)]
 pub fn destructure_type_outlives_constraints_in_root<
     Infcx: InferCtxtLike<Interner = I>,
@@ -1109,6 +1110,9 @@ pub fn destructure_type_outlives_constraints_in_root<
         for (c, span) in &and.0 {
             match c {
                 Ambiguity | RegionOutlives(..) | AliasOutlives(..) => {
+                    destructured_constraints.push(Or::new_leaf(c.clone(), span.clone()))
+                }
+                PlaceholderTyOutlives(..) if infcx.cx().assumptions_on_binders_min_coroutines() => {
                     destructured_constraints.push(Or::new_leaf(c.clone(), span.clone()))
                 }
                 PlaceholderTyOutlives(ty, r) => {
