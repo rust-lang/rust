@@ -10,7 +10,8 @@ use crate::mir::IntrinsicResult;
 use crate::mir::operand::{OperandRef, OperandValue};
 use crate::mir::place::{PlaceRef, PlaceValue};
 use crate::traits::{
-    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, MiscCodegenMethods,
+    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, LayoutTypeCodegenMethods,
+    MiscCodegenMethods,
 };
 
 fn round_up_to_alignment<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
@@ -82,8 +83,12 @@ fn get_param_type_alignment<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         return layout.align;
     }
 
-    if layout.complex_float(bx).is_some() {
-        return layout.align;
+    if let Some(float) = layout.complex_float(bx) {
+        if float == Float::PpcF128 && bx.sess().target.arch == Arch::PowerPC64 {
+            return Align::EIGHT;
+        } else {
+            return layout.align;
+        }
     }
 
     let BackendRepr::Scalar(scalar) = layout.backend_repr else {
@@ -99,7 +104,8 @@ fn get_param_type_alignment<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
                 Integer::I128 => return Align::EIGHT,
             },
             Primitive::Float(float) => match float {
-                Float::F16 | Float::F16B | Float::F32 | Float::X87F80 => unreachable!(),
+                Float::F16B | Float::X87F80 => unreachable!(),
+                Float::F16 | Float::F32 => { /* reachable via Complex, fall through */ }
                 Float::F64 | Float::F128 => { /* fall through */ }
                 Float::PpcF128 => {
                     return if is_powerpc_softfloat_abi(&bx.sess().target) {
@@ -1119,16 +1125,43 @@ fn next_va_arg_place_value<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         }
         Arch::S390x => emit_s390x_va_arg(bx, addr, layout),
         Arch::PowerPC => emit_powerpc_va_arg(bx, addr, layout),
-        Arch::PowerPC64 => emit_ptr_va_arg(
-            bx,
-            addr,
-            layout,
-            PassMode::Direct,
-            SlotSize::Bytes8,
-            AllowHigherAlign::Yes,
-            // ForceRightAdjust only takes effect on big-endian architectures.
-            ForceRightAdjust::Yes,
-        ),
+        Arch::PowerPC64 => {
+            fn emit_ppc64_ptr_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
+                bx: &mut Bx,
+                va_list: OperandRef<'tcx, Bx::Value>,
+                layout: TyAndLayout<'tcx>,
+            ) -> PlaceValue<Bx::Value> {
+                emit_ptr_va_arg(
+                    bx,
+                    va_list,
+                    layout,
+                    PassMode::Direct,
+                    SlotSize::Bytes8,
+                    AllowHigherAlign::Yes,
+                    // ForceRightAdjust only takes effect on big-endian architectures.
+                    ForceRightAdjust::Yes,
+                )
+            }
+
+            if let Some(Float::F16 | Float::F32) = layout.complex_float(bx) {
+                let component = layout.field(bx, 0);
+
+                // Recursively read two float fields (each in their own slot).
+                let re = emit_ppc64_ptr_va_arg(bx, addr, component);
+                let im = emit_ppc64_ptr_va_arg(bx, addr, component);
+
+                let component_ty = bx.backend_type(component);
+                let re = bx.load_from_place(component_ty, re);
+                let im = bx.load_from_place(component_ty, im);
+
+                let tmp = PlaceRef::alloca(bx, layout);
+                OperandValue::Pair(re, im).store(bx, tmp);
+
+                tmp.val
+            } else {
+                emit_ppc64_ptr_va_arg(bx, addr, layout)
+            }
+        }
         Arch::RiscV32 if target.llvm_abiname == LlvmAbi::Ilp32e => {
             std::assert_matches!(stability, CVariadicStatus::Unstable { .. });
             // FIXME: clang manually adjusts the alignment for this ABI. It notes:
