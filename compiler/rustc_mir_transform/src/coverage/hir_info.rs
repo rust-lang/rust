@@ -92,9 +92,12 @@ pub(crate) fn extract_hir_info<'tcx>(
 
 fn hash_mir_source<'tcx>(tcx: TyCtxt<'tcx>, hir_body: &'tcx hir::Body<'tcx>) -> u64 {
     let owner = hir_body.id().hir_id.owner;
-    tcx.hir_owner_nodes(owner)
-        .opt_hash
+    tcx.hir_owner(owner)
+        .as_owner()
+        .unwrap()
+        .hashes
         .expect("hash should be present when coverage instrumentation is enabled")
+        .bodies
         .to_smaller_hash()
         .as_u64()
 }

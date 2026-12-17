@@ -160,7 +160,7 @@ fn skippable_lints(tcx: TyCtxt<'_>, (): ()) -> UnordSet<LintId> {
 #[instrument(level = "trace", skip(tcx), ret)]
 fn shallow_lint_levels_on(tcx: TyCtxt<'_>, owner: hir::OwnerId) -> ShallowLintLevelMap {
     let store = unerased_lint_store(tcx.sess);
-    let attrs = tcx.hir_attr_map(owner);
+    let attrs = tcx.hir_attr_map(owner).map;
 
     let mut levels = LintLevelsBuilder {
         sess: tcx.sess,
