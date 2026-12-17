@@ -1600,9 +1600,11 @@ pub const unsafe fn replace<T>(dst: *mut T, src: T) -> T {
             ) => ub_checks::maybe_is_aligned_and_not_null(addr, align, is_zst)
         );
         if T::IS_ZST {
-            // If `T` is a ZST, `dst` is allowed to be null. However, we also don't have to actually
-            // do anything since there isn't actually any data to be copied anyway. All values of
-            // type `T` are bit-identical, so we can just return `src` here.
+            // If `T` is a ZST, `dst` is allowed to be null. We therefore cannot create a reference
+            // and call `mem::replace`. We still want full language UB though, so we need to
+            // ensure `dst` is aligned. We therefore do a load and then forget the result.
+            mem::forget(dst.read());
+            // All values of type `T` are bit-identical, so we can just return `src` here.
             return src;
         }
         mem::replace(&mut *dst, src)
