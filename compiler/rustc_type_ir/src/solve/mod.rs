@@ -209,44 +209,56 @@ pub enum RerunReason {
 #[derive(Copy, Clone, Debug, Hash, PartialEq, Eq)]
 #[derive(TypeVisitable_Generic, TypeFoldable_Generic, GenericTypeVisitable)]
 #[cfg_attr(feature = "nightly", derive(StableHash_NoContext))]
-pub struct AccessedOpaques {
-    #[cfg_attr(feature = "nightly", type_visitable(ignore))]
-    #[type_foldable(identity)]
-    pub reason: Option<RerunReason>,
-    pub rerun: RerunCondition,
-}
-
-impl Default for AccessedOpaques {
-    fn default() -> Self {
-        Self { reason: None, rerun: RerunCondition::Never }
-    }
+pub enum AccessedOpaques {
+    Yes {
+        #[cfg_attr(feature = "nightly", type_visitable(ignore))]
+        #[type_foldable(identity)]
+        reason: RerunReason,
+        rerun: RerunCondition,
+    },
+    No,
 }
 
 impl AccessedOpaques {
-    pub fn update(&mut self, other: Self) -> Result<(), RerunNonErased> {
-        *self = Self {
-            // prefer the newest reason
-            reason: other.reason.or(self.reason),
-            // merging accessed states can only result in MultipleOrUnknown
-            rerun: self.rerun.merge(other.rerun),
+    pub fn update(
+        &mut self,
+        reason: RerunReason,
+        rerun: RerunCondition,
+    ) -> Result<(), RerunNonErased> {
+        *self = match *self {
+            AccessedOpaques::Yes { reason: _, rerun: rerun_old } => {
+                AccessedOpaques::Yes {
+                    // prefer the newest reason
+                    reason,
+                    // merging accessed states can only result in MultipleOrUnknown
+                    rerun: rerun_old.merge(rerun),
+                }
+            }
+            AccessedOpaques::No => AccessedOpaques::Yes { reason, rerun },
         };
 
         self.should_bail()
     }
 
     #[must_use]
-    pub fn might_rerun(&self) -> bool {
-        self.rerun.might_rerun()
+    pub fn might_rerun(self) -> bool {
+        match self {
+            AccessedOpaques::Yes { reason: _, rerun } => rerun.might_rerun(),
+            AccessedOpaques::No => false,
+        }
     }
 
     #[must_use]
-    pub fn should_bail(&self) -> Result<(), RerunNonErased> {
-        self.rerun.should_bail()
+    pub fn should_bail(self) -> Result<(), RerunNonErased> {
+        match self {
+            AccessedOpaques::Yes { reason: _, rerun } => rerun.should_bail(),
+            AccessedOpaques::No => Ok(()),
+        }
     }
 
     pub fn rerun_always(&mut self, reason: RerunReason) -> Result<Infallible, RerunNonErased> {
         debug!("set rerun always");
-        match self.update(AccessedOpaques { reason: Some(reason), rerun: RerunCondition::Always }) {
+        match self.update(reason, RerunCondition::Always) {
             Ok(_) => unreachable!(),
             Err(e) => Err(e),
         }
@@ -254,7 +266,7 @@ impl AccessedOpaques {
 
     pub fn rerun_if_in_post_analysis(&mut self, reason: RerunReason) -> Result<(), RerunNonErased> {
         debug!("set rerun if post analysis");
-        self.update(AccessedOpaques { reason: Some(reason), rerun: RerunCondition::InPostAnalysis })
+        self.update(reason, RerunCondition::InPostAnalysis)
     }
 
     pub fn rerun_if_any_opaque_has_infer_as_hidden_type(
@@ -262,10 +274,7 @@ impl AccessedOpaques {
         reason: RerunReason,
     ) -> Result<(), RerunNonErased> {
         debug!("set rerun if any opaque in the storage has a hidden type that is an infer var");
-        self.update(AccessedOpaques {
-            reason: Some(reason),
-            rerun: RerunCondition::AnyOpaqueHasInferAsHidden,
-        })
+        self.update(reason, RerunCondition::AnyOpaqueHasInferAsHidden)
     }
 }
 
@@ -919,15 +928,16 @@ impl SizedTraitKind {
 
 #[derive_where(Copy, Clone, Debug; I: Interner)]
 pub enum GoalStalledOnOpaques<I: Interner> {
-    /// This goal got stalled in `compute_goal_fast_path`. Usually this means
-    /// the goal is stalled on not that much, only one or two variables, and
-    /// definitely nothing to do with opaque types. So we don't store that information.
-    NoInFastPath,
     /// This goal got stalled in `compute_goal_fast_path`, but having non-empty
     /// opaque types in storage might progress the goal.
     YesInFastPath,
-    /// This goal got stalled in [`TypingMode::ErasedNotCoherence`].
-    YesInErased {
+    /// Stalledness is up to [`AccessedOpaques`]. If it's `Some`, this goal got stalled in
+    /// [`TypingMode::ErasedNotCoherence`] with that accessed info. Otherwise, the goal
+    /// has nothing to do with in opaques in [`TypingMode::ErasedNotCoherence`]. Or, this
+    /// goal got stalled in `compute_goal_fast_path`. Usually this means the goal is
+    /// stalled on not that much, only one or two variables, and definitely nothing to do
+    /// with opaque types. So we don't store that information.
+    Maybe {
         accessed_opaques: AccessedOpaques,
     },
     /// This goal got evaluated in nested [`TypingMode::ErasedNotCoherence`] and

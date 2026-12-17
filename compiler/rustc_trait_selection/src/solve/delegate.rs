@@ -25,7 +25,9 @@ use rustc_middle::ty::{
     self, CanonicalizerState, MayBeErased, Region, Ty, TyCtxt, TypeFlags, TypeFoldable,
     TypeSuperVisitable, TypeVisitable, TypeVisitableExt, TypeVisitor, TypingMode,
 };
-use rustc_next_trait_solver::solve::{GoalStalledOn, GoalStalledOnOpaques, TyOrConstInferVar};
+use rustc_next_trait_solver::solve::{
+    AccessedOpaques, GoalStalledOn, GoalStalledOnOpaques, TyOrConstInferVar,
+};
 use rustc_span::{DUMMY_SP, Span};
 use rustc_structures::Limit;
 use rustc_transmute::TransmuteTypeEnv;
@@ -72,7 +74,7 @@ fn goal_stalled_on_args<'tcx>(
             stalled_vars,
             sub_roots: ThinVec::new(),
             stalled_maybe_info: MaybeInfo::AMBIGUOUS,
-            opaques: GoalStalledOnOpaques::NoInFastPath,
+            opaques: GoalStalledOnOpaques::Maybe { accessed_opaques: AccessedOpaques::No },
         },
     }
 }

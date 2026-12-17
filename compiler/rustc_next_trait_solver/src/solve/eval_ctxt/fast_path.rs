@@ -7,7 +7,8 @@
 
 use rustc_type_ir::inherent::*;
 use rustc_type_ir::solve::{
-    Certainty, ComputeGoalFastPathOutcome, Goal, GoalStalledOn, GoalStalledOnOpaques, MaybeInfo,
+    AccessedOpaques, Certainty, ComputeGoalFastPathOutcome, Goal, GoalStalledOn,
+    GoalStalledOnOpaques, MaybeInfo,
 };
 use rustc_type_ir::{InferCtxtLike, Interner};
 
@@ -76,13 +77,17 @@ where
     }
 
     match opaques {
-        GoalStalledOnOpaques::NoInFastPath => {}
         GoalStalledOnOpaques::YesInFastPath => {
             if delegate.opaque_types_storage_num_entries().needs_reevaluation(0) {
                 return MayMakeProgress;
             }
         }
-        GoalStalledOnOpaques::YesInErased { accessed_opaques } => {
+        GoalStalledOnOpaques::Maybe { accessed_opaques: AccessedOpaques::No } => {
+            // `AccessedOpaque::No` always returns `RerunDecision::No`.
+        }
+        GoalStalledOnOpaques::Maybe {
+            accessed_opaques: accessed_opaques @ AccessedOpaques::Yes { .. },
+        } => {
             // If the stalled goal successfully evaluated while erasing opaque types,
             // and the current state of the opaque type storage is not different in a way that is
             // relevant, this stalled goal cannot make any progress and we set this variable to true.

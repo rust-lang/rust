@@ -235,9 +235,8 @@ where
         {
             #[cfg(debug_assertions)]
             match stalled_on.as_ref().unwrap().opaques {
-                GoalStalledOnOpaques::NoInFastPath
-                | GoalStalledOnOpaques::YesInFastPath
-                | GoalStalledOnOpaques::YesInErased { .. }
+                GoalStalledOnOpaques::YesInFastPath
+                | GoalStalledOnOpaques::Maybe { .. }
                 | GoalStalledOnOpaques::PropagateToParentInErased => {}
 
                 GoalStalledOnOpaques::Yes { canonical_goal } => {
@@ -492,7 +491,7 @@ where
             current_goal_kind: CurrentGoalKind::Misc,
             origin_span,
             tainted: Ok(()),
-            opaque_accesses: AccessedOpaques::default(),
+            opaque_accesses: AccessedOpaques::No,
         };
         let result = f(&mut ecx);
         assert!(
@@ -558,7 +557,7 @@ where
             origin_span: I::Span::dummy(),
             tainted: Ok(()),
             inspect: proof_tree_builder.new_evaluation_step(var_values),
-            opaque_accesses: AccessedOpaques::default(),
+            opaque_accesses: AccessedOpaques::No,
         };
 
         let result = f(&mut ecx, input.goal);
@@ -663,9 +662,8 @@ where
         {
             #[cfg(debug_assertions)]
             match stalled_on.as_ref().unwrap().opaques {
-                GoalStalledOnOpaques::NoInFastPath
-                | GoalStalledOnOpaques::YesInFastPath
-                | GoalStalledOnOpaques::YesInErased { .. }
+                GoalStalledOnOpaques::YesInFastPath
+                | GoalStalledOnOpaques::Maybe { .. }
                 | GoalStalledOnOpaques::PropagateToParentInErased => {}
 
                 GoalStalledOnOpaques::Yes { canonical_goal } => {
@@ -922,11 +920,14 @@ where
                             canonical_result,
                             orig_values,
                             canonical_goal,
-                            GoalStalledOnOpaques::YesInErased { accessed_opaques },
+                            GoalStalledOnOpaques::Maybe { accessed_opaques },
                         );
                     }
                     RerunDecision::EagerlyPropagateToParent => {
-                        self.opaque_accesses.update(accessed_opaques)?;
+                        let AccessedOpaques::Yes { reason, rerun } = accessed_opaques else {
+                            unreachable!("propagating up should have an opaque type access")
+                        };
+                        self.opaque_accesses.update(reason, rerun)?;
                         break 'retry_canonicalize (
                             canonical_result,
                             orig_values,
@@ -957,17 +958,17 @@ where
 
         #[cfg(debug_assertions)]
         match maybe_stalled_on_opaques {
-            GoalStalledOnOpaques::NoInFastPath | GoalStalledOnOpaques::YesInFastPath => {
+            GoalStalledOnOpaques::YesInFastPath => {
                 unreachable!("we are not in a fast-path")
             }
-            GoalStalledOnOpaques::YesInErased { .. }
+            GoalStalledOnOpaques::Maybe { accessed_opaques: Some(_) }
             | GoalStalledOnOpaques::PropagateToParentInErased => {
                 assert!(
                     canonical_goal.canonical.value.predefined_opaques_in_body.is_empty(),
                     "the goal in `TypingMode::ErasedNotCoherence` shouldn't have any opaque"
                 );
             }
-            GoalStalledOnOpaques::Yes { .. } => {}
+            GoalStalledOnOpaques::Maybe { .. } | GoalStalledOnOpaques::Yes { .. } => {}
         }
 
         debug!(?result);
@@ -2141,10 +2142,14 @@ enum RerunDecision {
 
 #[tracing::instrument(ret)]
 fn should_rerun_after_erased_canonicalization<I: Interner>(
-    AccessedOpaques { reason: _, rerun }: AccessedOpaques,
+    accessed_opaques: AccessedOpaques,
     original_typing_mode: TypingMode<I>,
     any_opaque_has_infer_as_hidden: AnyOpaqueHasInferAsHidden,
 ) -> RerunDecision {
+    let AccessedOpaques::Yes { reason: _, rerun } = accessed_opaques else {
+        return RerunDecision::No;
+    };
+
     let rerun_if_any_opaque_has_infer_as_hidden = match any_opaque_has_infer_as_hidden {
         AnyOpaqueHasInferAsHidden::Yes => RerunDecision::Yes,
         AnyOpaqueHasInferAsHidden::No => RerunDecision::No,
