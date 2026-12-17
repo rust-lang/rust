@@ -29,7 +29,6 @@ triomphe.workspace = true
 indexmap.workspace = true
 rustc_apfloat = "0.2.3"
 salsa.workspace = true
-petgraph.workspace = true
 bitflags.workspace = true
 
 ra-ap-rustc_abi.workspace = true
