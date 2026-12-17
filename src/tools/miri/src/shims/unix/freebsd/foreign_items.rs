@@ -5,6 +5,7 @@ use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
 
 use super::sync::EvalContextExt as _;
+use crate::shims::os_str::PathConversion;
 use crate::shims::unix::*;
 use crate::*;
 
@@ -164,7 +165,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(result, dest)?;
             }
             "sysctl" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [names, name_len, old_p, old_len_p, new_p, new_p_len] = ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*i32, u32, *_, *u32, *_, usize) -> i32),
                     (link_name, abi, args),
@@ -209,7 +209,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let names = ecx.deref_pointer(&names)?;
         let name_len = ecx.read_scalar(&name_len)?.to_u32()?;
 
-        let old_p = ecx.read_pointer(&old_p)?;
+        let old_p = ecx.read_pointer(&old_p)?; // "old value"
         let old_len_place = ecx.deref_pointer(&old_len_p)?;
         let old_len_p = old_len_place.ptr();
 
@@ -288,14 +288,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             throw_unsup_format!("`sysctl` only supports returning the current process' path");
         }
 
-        let old_len = ecx.read_scalar(&old_len_place)?.to_u32()?;
-        let old_len_u64 = u64::from(old_len); // we need both u32 and u64...
+        let old_len = u64::from(ecx.read_scalar(&old_len_place)?.to_u32()?);
         let Some(path) = ecx.machine.current_exe.clone() else {
             throw_unsup_format!("KERN_PROC_PATHNAME only works when Miri is run on a file")
         };
-        let path = path.as_path();
-        let path_bytes = path.as_os_str().as_encoded_bytes();
-        let path_name_len = u64::try_from(path_bytes.len().strict_add(1)).unwrap();
+        // On failure, we want to still write something, so we cannot use `write_path_to_c_str`.
+        let path = ecx.convert_path(path.as_os_str().into(), PathConversion::HostToTarget);
+        let path_name_len = u64::try_from(path.len().strict_add(1)).unwrap();
 
         if ecx.ptr_is_null(old_p)? {
             // Man page: The size of the available data can be determined by calling
@@ -303,21 +302,24 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             ecx.write_int(path_name_len, &old_len_place)?;
             ecx.write_int(0, dest)?
         } else {
-            if path_name_len <= old_len_u64 {
+            if path_name_len <= old_len {
                 // The null-terminated path fits in the supplied buffer, write it completely.
                 let (path_written, _size_needed) =
-                    ecx.write_path_to_c_str(path, old_p, old_len_u64)?;
+                    ecx.write_os_str_to_c_str(&path, old_p, old_len)?;
                 assert!(
                     path_written,
                     "Only reason path can't be written if it is too large, which we explicitly checked."
                 );
                 ecx.write_int(0, dest)?
             } else {
-                // Man page: If the amount of data available is greater than the
-                // size of the buffer supplied, the call supplies as much data as
-                // fits in the buffer provided and returns with the error
-                // code ENOMEM
-                ecx.write_bytes_ptr(old_p, path_bytes.iter().copied())?;
+                let path_bytes = path.as_encoded_bytes();
+                // Man page: If the amount of data available is greater than the size of the buffer
+                // supplied, the call supplies as much data as fits in the buffer provided and
+                // returns with the error code ENOMEM.
+                ecx.write_bytes_ptr(
+                    old_p,
+                    path_bytes.iter().copied().take(usize::try_from(old_len).unwrap()),
+                )?;
                 ecx.set_errno_and_return_neg1(LibcError("ENOMEM"), dest)?
             }
         }
