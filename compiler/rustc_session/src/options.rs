@@ -2722,6 +2722,9 @@ options! {
     incremental_mono_items: bool = (true, parse_bool, [TRACKED],
         "update the mono item graph and codegen units of the previous session instead of \
         collecting and partitioning from scratch (default: yes)"),
+    incremental_phases: bool = (false, parse_bool, [UNTRACKED],
+        "print when the parts of red propagation and metadata encoding start and end \
+        (default: no)"),
     incremental_push_dep_graph: bool = (true, parse_bool, [TRACKED],
         "propagate changes forward through the dep graph instead of checking every node that \
         is used (default: yes)"),

@@ -104,16 +104,7 @@ mod non_query {
         }
     }
 
-    pub(crate) fn MetadataMirOpt<'tcx>() -> DepKindVTable<'tcx> {
-        DepKindVTable {
-            is_eval_always: false,
-            key_fingerprint_style: KeyFingerprintStyle::Opaque,
-            force_from_dep_node_fn: None,
-            promote_from_disk_fn: None,
-        }
-    }
-
-    pub(crate) fn MetadataMirConst<'tcx>() -> DepKindVTable<'tcx> {
+    pub(crate) fn MetadataImpls<'tcx>() -> DepKindVTable<'tcx> {
         DepKindVTable {
             is_eval_always: false,
             key_fingerprint_style: KeyFingerprintStyle::Opaque,
