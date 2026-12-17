@@ -1036,7 +1036,7 @@ pub(super) fn emit_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         bx.typed_place_copy(result_place, place, layout);
         IntrinsicResult::WroteIntoPlace
     } else {
-        assert!(layout.backend_repr.is_scalar());
+        assert!(layout.backend_repr.is_scalar() || layout.complex_float(bx).is_some());
         IntrinsicResult::Operand(bx.load_operand(place.with_type(layout)).val)
     }
 }
