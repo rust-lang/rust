@@ -84,11 +84,17 @@ fn get_param_type_alignment<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     }
 
     if let Some(float) = layout.complex_float(bx) {
-        if float == Float::PpcF128 && bx.sess().target.arch == Arch::PowerPC64 {
-            return Align::EIGHT;
-        } else {
-            return layout.align;
-        }
+        return match bx.sess().target.arch {
+            Arch::PowerPC => match layout.size.bytes() {
+                8 => Align::EIGHT,
+                _ => Align::FOUR,
+            },
+            Arch::PowerPC64 => match float {
+                Float::PpcF128 => Align::EIGHT,
+                _ => layout.align,
+            },
+            _ => layout.align,
+        };
     }
 
     let BackendRepr::Scalar(scalar) = layout.backend_repr else {
@@ -368,10 +374,12 @@ fn emit_powerpc_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
             Primitive::Bool | Primitive::Int(_, _) | Primitive::Pointer(_) => true,
             Primitive::Float(_) => false,
         },
-        _ => unreachable!("all instances of VaArgSafe are represented as scalars"),
+        _ if layout.complex_float(bx).is_some() => false,
+        _ => unreachable!("all instances of VaArgSafe are represented as scalars or complex"),
     };
 
-    let is_passed_in_fprs = !(is_int || is_powerpc_softfloat_abi(&bx.sess().target));
+    let is_passed_in_fprs =
+        !(is_int || layout.is_complex_number(bx) || is_powerpc_softfloat_abi(&bx.sess().target));
 
     let num_regs_addr = if !is_passed_in_fprs {
         va_list_addr // gpr
