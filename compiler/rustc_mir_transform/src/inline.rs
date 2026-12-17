@@ -539,7 +539,7 @@ fn resolve_callsite<'tcx, I: Inliner<'tcx>>(
     // FIXME(explicit_tail_calls): figure out if we can inline tail calls
     if let TerminatorKind::Call { ref func, fn_span, .. } = terminator.kind {
         let func_ty = func.ty(caller_body, tcx);
-        if let ty::FnDef(def_id, args) = *func_ty.kind() {
+        if let ty::FnDef(def_id, args) = func_ty.kind() {
             if !inliner.should_inline_for_callee(def_id) {
                 debug!("not enabled");
                 return None;
@@ -672,7 +672,7 @@ fn try_inlining<'tcx, I: Inliner<'tcx>>(
         let arg_tys = if callee_body.spread_arg.is_some() {
             std::slice::from_ref(&arg_tuple_ty)
         } else {
-            let ty::Tuple(arg_tuple_tys) = *arg_tuple_ty.kind() else {
+            let ty::Tuple(arg_tuple_tys) = arg_tuple_ty.kind() else {
                 bug!("Closure arguments are not passed as a tuple");
             };
             arg_tuple_tys.as_slice()
@@ -774,6 +774,8 @@ fn check_mir_is_available<'tcx, I: Inliner<'tcx>>(
         | InstanceKind::Shim(ShimKind::Clone(..))
         | InstanceKind::Shim(ShimKind::ThreadLocal(..))
         | InstanceKind::Shim(ShimKind::FnAddrAsPtr(..))
+        | InstanceKind::Shim(ShimKind::FnStaticInstance(..))
+        | InstanceKind::Shim(ShimKind::FnStaticAsPtr(..))
         | InstanceKind::Shim(ShimKind::FnPtrFromPtr(..)) => return Ok(()),
     }
 
@@ -888,6 +890,15 @@ fn inline_call<'tcx, I: Inliner<'tcx>>(
     } else {
         None
     };
+
+    if !destination.is_indirect() {
+        // With -Zmir-move-elimination we need to ensure the destination place
+        // is allocated by the time the callee returns, *even if it unwinds*.
+        caller_body[callsite.block].statements.push(Statement::new(
+            callsite.source_info,
+            StatementKind::StorageAlloc(destination.local),
+        ));
+    }
 
     // If the call is something like `a[*i] = f(i)`, where
     // `i : &mut usize`, then just duplicating the `a[*i]`
@@ -1365,7 +1376,7 @@ fn try_instance_mir<'tcx>(
     {
         let fields = def.all_fields();
         for field in fields {
-            let field_ty = field.ty(tcx, *args);
+            let field_ty = field.ty(tcx, args);
             if field_ty.has_param() && field_ty.has_aliases() {
                 return Err("cannot build drop shim for polymorphic type");
             }

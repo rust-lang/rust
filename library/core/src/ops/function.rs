@@ -356,9 +356,31 @@ pub unsafe trait FnPtr: FnAddr {
     /// # Safety
     ///
     /// The function pointer must have been obtained
-    /// from an [`FnAddr::as_ptr`] call from a function
-    /// pointer type that is ABI compatible.
+    /// from an [`FnAddr::as_ptr`] or [`crate::any::TypeId::fn_def_to_code`]
+    /// call from a function pointer type that is ABI compatible.
     #[unstable(feature = "fn_static", issue = "148768")]
     #[lang = "fn_ptr_from_ptr"]
     unsafe fn from_ptr(ptr: NonNull<Code>) -> Self;
+}
+
+/// Implemented for all function definitions and non-capturing closures.
+#[unstable(feature = "fn_static", issue = "148768")]
+#[lang = "fn_static"]
+#[rustc_deny_explicit_impl]
+#[rustc_dyn_incompatible_trait]
+pub unsafe trait FnStatic: FnAddr {
+    /// The function instance.
+    #[lang = "fn_static_instance"]
+    #[unstable(feature = "fn_static", issue = "148768")]
+    const INSTANCE: Self;
+
+    /// The function pointer type.
+    #[unstable(feature = "fn_static", issue = "148768")]
+    #[lang = "fn_static_fn_ptr"]
+    type FnPtr: FnPtr;
+
+    /// Return the function pointer of this function instance.
+    #[unstable(feature = "fn_static", issue = "148768")]
+    #[lang = "fn_static_as_fn"]
+    fn as_fn(self) -> Self::FnPtr;
 }

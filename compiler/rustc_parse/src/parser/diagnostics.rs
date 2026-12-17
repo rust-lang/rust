@@ -16,7 +16,9 @@ use rustc_errors::{
     pluralize,
 };
 use rustc_span::symbol::used_keywords;
-use rustc_span::{BytePos, DUMMY_SP, Ident, Span, SpanSnippetError, Spanned, Symbol, kw, sym};
+use rustc_span::{
+    BytePos, DUMMY_SP, Ident, ParentlessSpan, Span, SpanSnippetError, Spanned, Symbol, kw, sym,
+};
 use thin_vec::{ThinVec, thin_vec};
 use tracing::{debug, trace};
 
@@ -29,8 +31,8 @@ use crate::diagnostics::{
     AddParen, AmbiguousPlus, AsyncMoveBlockIn2015, AsyncUseBlockIn2015, AwaitSuggestion,
     BadQPathStage2, BadTypePlus, BadTypePlusSub, ColonAsSemi, ComparisonOperatorsCannotBeChained,
     ComparisonOperatorsCannotBeChainedSugg, DocCommentDoesNotDocumentAnything, DoubleColonInBound,
-    ExpectedIdentifier, ExpectedSemi, ExpectedSemiSugg, ExprParenthesesNeeded, FoundPathInGenerics,
-    GenericParamsWithoutAngleBrackets, GenericParamsWithoutAngleBracketsSugg,
+    ElseIfTypo, ExpectedIdentifier, ExpectedSemi, ExpectedSemiSugg, ExprParenthesesNeeded,
+    FoundPathInGenerics, GenericParamsWithoutAngleBrackets, GenericParamsWithoutAngleBracketsSugg,
     HelpIdentifierStartsWithNumber, HelpUseLatestEdition, InInTypo, IncorrectAwait,
     IncorrectSemicolon, IncorrectUseOfAwait, IncorrectUseOfUse, MisspelledKw,
     PatternMethodParamWithoutBody, QuestionMarkInType, QuestionMarkInTypeSugg, SelfParamNotFirst,
@@ -149,6 +151,18 @@ fn find_similar_kw(lookup: Ident, candidates: &[Symbol]) -> Option<MisspelledKw>
         is_incorrect_case,
         span: lookup.span,
     })
+}
+
+/// `elseif`, `elsif` and `elif` are how other languages write `else if`.
+fn is_else_if_typo(ident: Ident) -> bool {
+    matches!(ident.name, sym::elif | sym::elseif | sym::elsif)
+}
+
+fn suggest_else_if(err: &mut Diag<'_>, ident: Ident) {
+    err.primary_message("misspelled `else if`");
+    err.span(ident.span);
+    err.subdiagnostic(ElseIfTypo { span: ident.span });
+    err.seal_suggestions();
 }
 
 /// SnapshotParser is used to create a snapshot of the parser
@@ -684,7 +698,9 @@ impl<'a> Parser<'a> {
         // and the current token is an identifier, it's probably a misspelled keyword. This handles
         // code like `async Move {}`, misspelled `if` in match guard, misspelled `else` in
         // `if`-`else` and misspelled `where` in a where clause.
-        if !expected_keywords.is_empty()
+        if expected_keywords.contains(&kw::Else) && is_else_if_typo(curr_ident) {
+            suggest_else_if(err, curr_ident);
+        } else if !expected_keywords.is_empty()
             && !curr_ident.is_used_keyword()
             && let Some(misspelled_kw) = find_similar_kw(curr_ident, &expected_keywords)
         {
@@ -695,6 +711,10 @@ impl<'a> Parser<'a> {
         } else if let Some((prev_ident, _)) = self.prev_token.ident()
             && !prev_ident.is_used_keyword()
         {
+            if is_else_if_typo(prev_ident) {
+                suggest_else_if(err, prev_ident);
+                return;
+            }
             // We generate a list of all keywords at runtime rather than at compile time
             // so that it gets generated only when the diagnostic needs it.
             // Also, it is unlikely that this list is generated multiple times because the
@@ -1434,6 +1454,18 @@ impl<'a> Parser<'a> {
                         {
                             // All we know is that this is `foo < bar >` and *nothing* else. Try to
                             // be helpful, but don't attempt to recover.
+                            err.help_turbofish = true;
+                        } else if op.node == BinOpKind::Lt
+                            && matches!(l1.kind, ExprKind::Path(..))
+                            && !self.token.can_begin_expr()
+                        {
+                            // `foo < 1 >` with no operand after the `>` can't be a comparison.
+                            //
+                            // The `op.node == BinOpKind::Lt` check is required here, not redundant.
+                            // The enclosing `if` is `op == Lt && outer_op == Lt || outer_op == Gt`,
+                            // and `&&` binds tighter than `||`, so this branch is also reached when
+                            // `outer_op` is `>` regardless of `op`. Without the check, `a > 1 >` and
+                            // `a >= 1 >` would also get the turbofish help, which only fits `<`.
                             err.help_turbofish = true;
                         }
 
@@ -2241,9 +2273,11 @@ impl<'a> Parser<'a> {
             ),
         };
         let mut err = self.dcx().struct_span_err(span, msg);
-        let sp = self.psess.source_map().start_point(self.token.span);
-        if let Some(sp) = self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&sp) {
-            err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp));
+        let sp = ParentlessSpan::new(self.psess.source_map().start_point(self.token.span));
+        if let Some((sp, op)) =
+            self.psess.complete_stmt_exprs_before_bin_op_lookalike.borrow().get(&sp)
+        {
+            err.subdiagnostic(ExprParenthesesNeeded::surrounding(*sp, op.article(), op.name()));
         }
         err.span_label(span, "expected expression");
         err

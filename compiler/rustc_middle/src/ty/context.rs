@@ -2348,7 +2348,7 @@ impl<'tcx> TyCtxt<'tcx> {
 
     /// Given a `ty`, return whether it's an `impl Future<...>`.
     pub fn ty_is_opaque_future(self, ty: Ty<'_>) -> bool {
-        let ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id }, .. }) = *ty.kind() else {
+        let ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id }, .. }) = ty.kind() else {
             return false;
         };
         let future_trait = self.require_lang_item(LangItem::Future, DUMMY_SP);
@@ -2372,7 +2372,7 @@ impl<'tcx> TyCtxt<'tcx> {
     pub fn signature_unclosure(self, sig: PolyFnSig<'tcx>, safety: hir::Safety) -> PolyFnSig<'tcx> {
         sig.map_bound(|s| {
             let params = match s.inputs()[0].kind() {
-                ty::Tuple(params) => *params,
+                ty::Tuple(params) => params,
                 _ => bug!(),
             };
             // Ignore splatting, it is unsupported on closures.
@@ -2614,7 +2614,7 @@ impl<'tcx> TyCtxt<'tcx> {
                 bug!("incompatible encoded viewed fields type: {fields:?}");
             };
 
-            for field in *fields {
+            for field in fields {
                 let frt_args = match field.kind() {
                     ty::Adt(def, args)
                         if def.flags().contains(ty::AdtFlags::IS_FIELD_REPRESENTING_TYPE) =>
@@ -2683,7 +2683,6 @@ impl<'tcx> TyCtxt<'tcx> {
 
     // Avoid this in favour of more specific `Ty::new_*` methods where possible.
     // They will be faster because they avoid this match statement.
-    // FIXME(Jamesbarford): Minimise usage.
     #[allow(rustc::usage_of_ty_tykind)]
     #[inline]
     pub fn mk_ty_from_kind(self, st: TyKind<'tcx>) -> Ty<'tcx> {
@@ -3218,8 +3217,22 @@ impl<'tcx> TyCtxt<'tcx> {
         self.next_trait_solver_globally()
     }
 
-    pub fn assumptions_on_binders(self) -> bool {
-        self.sess.opts.unstable_opts.assumptions_on_binders
+    /// Whether any `-Zassumptions-on-binders` mode is enabled. Use this to gate
+    /// the shared machinery, e.g. tracking region constraints in the solver.
+    pub fn assumptions_on_binders_any(self) -> bool {
+        self.sess.opts.unstable_opts.assumptions_on_binders.any_is_enabled()
+    }
+
+    /// Whether the full `-Zassumptions-on-binders` mode is enabled, deducing
+    /// assumptions from every binder.
+    pub fn assumptions_on_binders_full(self) -> bool {
+        self.sess.opts.unstable_opts.assumptions_on_binders.is_full()
+    }
+
+    /// Whether `-Zassumptions-on-binders=min_coroutines` is enabled, deducing
+    /// assumptions only from coroutine-witness binders.
+    pub fn assumptions_on_binders_min_coroutines(self) -> bool {
+        self.sess.opts.unstable_opts.assumptions_on_binders.is_min_coroutines()
     }
 
     pub fn is_impl_trait_in_trait(self, def_id: DefId) -> bool {
@@ -3227,7 +3240,7 @@ impl<'tcx> TyCtxt<'tcx> {
     }
 
     pub fn get_impl_future_output_ty(self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
-        let (def_id, args) = match *ty.kind() {
+        let (def_id, args) = match ty.kind() {
             ty::Alias(_, ty::AliasTy { kind: ty::Opaque { def_id }, args, .. }) => (def_id, args),
             ty::Alias(_, ty::AliasTy { kind: ty::Projection { def_id }, args, .. })
                 if self.is_impl_trait_in_trait(def_id) =>

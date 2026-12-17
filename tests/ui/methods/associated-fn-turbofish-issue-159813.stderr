@@ -8,6 +8,7 @@ LL |     _value.kind();
 note: the candidate is defined in the trait `Kind`
   --> $DIR/associated-fn-turbofish-issue-159813.rs:6:5
    |
+LL | trait Kind {
 LL |     fn kind();
    |     ^^^^^^^^^^
 help: use associated function syntax instead

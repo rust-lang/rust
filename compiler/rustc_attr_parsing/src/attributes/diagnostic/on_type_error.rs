@@ -4,6 +4,7 @@ use rustc_span::sym;
 use crate::attributes::AttributeStability;
 use crate::attributes::diagnostic::*;
 use crate::attributes::prelude::*;
+use crate::diagnostics::OnTypeErrorNotExactlyOneGeneric;
 use crate::target_checking::AllowedTargets;
 use crate::template;
 
@@ -32,20 +33,44 @@ impl AttributeParser for OnTypeErrorParser {
         },
     )];
 
-    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowListWarnRest(&[
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
         Allow(Target::Enum),
         Allow(Target::Struct),
         Allow(Target::Union),
     ]);
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if let Some(span) = self.span {
+            if self.directive.is_some() {
+                check_generic_count(cx);
+            }
             Some(AttributeKind::OnTypeError {
                 span,
                 directive: self.directive.map(|d| Box::new(d.1)),
             })
         } else {
             None
+        }
+    }
+}
+
+fn check_generic_count(cx: &mut FinalizeContext<'_, '_>) {
+    if let AstTarget::Struct(_, generics, _)
+    | AstTarget::Enum(_, generics, _)
+    | AstTarget::Union(_, generics, _) = cx.ast_target
+    {
+        let generic_count = generics
+            .params
+            .iter()
+            .filter(|param| !matches!(param.kind, GenericParamKind::Lifetime))
+            .count();
+
+        if generic_count != 1 {
+            cx.emit_lint(
+                MALFORMED_DIAGNOSTIC_ATTRIBUTES,
+                OnTypeErrorNotExactlyOneGeneric { count: generic_count },
+                generics.span,
+            );
         }
     }
 }

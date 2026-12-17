@@ -1,0 +1,16 @@
+error[E0158]: constant pattern cannot depend on generic parameters
+  --> $DIR/const-pattern-assoc-const-bound.rs:15:9
+   |
+LL | trait Trait {
+LL |     const A: usize;
+   |     -------------- constant defined here
+...
+LL | fn f<T: Trait<A = 3>>(n: usize) -> bool {
+   |      - constant depends on this generic parameter
+LL |     match n {
+LL |         T::A => true,
+   |         ^^^^ `const` depends on a generic parameter
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0158`.

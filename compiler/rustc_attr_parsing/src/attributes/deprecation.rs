@@ -62,8 +62,8 @@ impl SingleAttributeParser for DeprecatedParser {
         Allow(Target::Union),
         Allow(Target::Use),
         Allow(Target::Variant),
-        AllowSilent(Target::AssocConst(AssocCtxt::Impl { of_trait: true })),
-        AllowSilent(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),
+        AllowSilent(Target::AssocConst(AssocCtxt::Impl { of_trait: true })), // linted below
+        AllowSilent(Target::AssocTy(AssocCtxt::Impl { of_trait: true })),    // linted below
         Warn(Target::Arm),
         Warn(Target::Break),
         Warn(Target::Closure),
@@ -77,7 +77,7 @@ impl SingleAttributeParser for DeprecatedParser {
         Warn(Target::Impl { of_trait: true }),
         Warn(Target::LifetimeParam),
         Warn(Target::Loop),
-        Warn(Target::MacroCall),
+        Warn(Target::MacroCall), // #158816: ~100 regressions from `raw-cpuid`, `gtk`, `trust-dns-resolver`
         Warn(Target::Method(MethodKind::TraitImpl)),
         Warn(Target::PatField),
         Warn(Target::Statement),

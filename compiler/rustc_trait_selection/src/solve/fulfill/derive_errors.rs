@@ -29,7 +29,7 @@ pub(super) fn fulfillment_error_for_no_solution<'tcx>(
         ty::PredicateKind::Clause(ty::ClauseKind::Projection(_)) => {
             FulfillmentErrorCode::Project(
                 // FIXME: This could be a `Sorts` if the term is a type
-                MismatchedProjectionTypes { err: TypeError::Mismatch },
+                MismatchedProjectionTypes { err: TypeError::Misc },
             )
         }
         ty::PredicateKind::Clause(ty::ClauseKind::ConstArgHasType(ct, expected_ty)) => {
@@ -68,7 +68,7 @@ pub(super) fn fulfillment_error_for_no_solution<'tcx>(
         }
         ty::PredicateKind::Clause(
             ty::ClauseKind::RegionOutlives(_) | ty::ClauseKind::TypeOutlives(_),
-        ) if infcx.tcx.assumptions_on_binders() => FulfillmentErrorCode::Outlives,
+        ) if infcx.tcx.assumptions_on_binders_any() => FulfillmentErrorCode::Outlives,
         ty::PredicateKind::Clause(_)
         | ty::PredicateKind::DynCompatible(_)
         | ty::PredicateKind::Ambiguous => {
@@ -286,7 +286,7 @@ impl<'tcx> BestObligation<'tcx> {
     ) -> ControlFlow<PredicateObligation<'tcx>> {
         assert!(!self.consider_ambiguities);
         let tcx = goal.infcx().tcx;
-        if let ty::Alias(_, alias) = *self_ty.kind() {
+        if let ty::Alias(_, alias) = self_ty.kind() {
             let infer_term = goal.infcx().next_ty_var(self.obligation.cause.span);
             let pred =
                 ty::ProjectionClause { projection_term: alias.into(), term: infer_term.into() };

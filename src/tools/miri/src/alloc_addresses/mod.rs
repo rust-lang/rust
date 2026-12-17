@@ -234,14 +234,14 @@ impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     // Returns the `AllocId` that corresponds to the specified addr,
     // or `None` if the addr is out of bounds.
-    fn alloc_id_from_addr(&self, addr: u64, size: i64) -> Option<AllocId> {
+    fn alloc_id_from_addr(&self, addr: u64, begin_at_addr: bool) -> Option<AllocId> {
         let ecx = self.eval_context_ref();
         let global_state = ecx.machine.alloc_addresses.borrow();
         assert!(global_state.provenance_mode != ProvenanceMode::Strict);
 
-        // We always search the allocation to the right of this address. So if the size is strictly
-        // negative, we have to search for `addr-1` instead.
-        let addr = if size >= 0 { addr } else { addr.saturating_sub(1) };
+        // We always search the allocation to the right of this address. So if the access *ends* at
+        // this address, we have to search for `addr-1` instead.
+        let addr = if begin_at_addr { addr } else { addr.saturating_sub(1) };
         let pos = global_state.int_to_ptr_map.binary_search_by_key(&addr, |(addr, _)| *addr);
 
         // Determine the in-bounds provenance for this pointer.
@@ -451,7 +451,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     fn ptr_get_alloc(
         &self,
         ptr: interpret::Pointer<Provenance>,
-        size: i64,
+        begin_at_ptr: bool,
     ) -> Option<(AllocId, Size)> {
         let ecx = self.eval_context_ref();
 
@@ -461,7 +461,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             alloc_id
         } else {
             // A wildcard pointer.
-            ecx.alloc_id_from_addr(addr.bytes(), size)?
+            ecx.alloc_id_from_addr(addr.bytes(), begin_at_ptr)?
         };
 
         // This cannot fail: since we already have a pointer with that provenance, adjust_alloc_root_pointer

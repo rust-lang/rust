@@ -297,7 +297,7 @@ impl<T: ?Sized> From<BoxRaw<T>> for NonNull<T> {
 
 /// A pointer type that uniquely owns a heap allocation of type `T`.
 ///
-/// See the [module-level documentation](../../std/boxed/index.html) for more.
+/// See the [module-level documentation](self) for more.
 #[lang = "owned_box"]
 #[fundamental]
 #[stable(feature = "rust1", since = "1.0.0")]

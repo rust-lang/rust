@@ -7,13 +7,18 @@ LL |     x.method();
 note: candidate #1 is defined in the trait `Trait1`
   --> $DIR/rigid-alias-bound-is-not-inherent.rs:21:5
    |
+LL | trait Trait1 {
 LL |     fn method(&self) {
    |     ^^^^^^^^^^^^^^^^
 note: candidate #2 is defined in an impl of the trait `Trait2` for the type `T`
   --> $DIR/rigid-alias-bound-is-not-inherent.rs:27:5
    |
+LL | trait Trait2 {
 LL |     fn method(&self) {
-   |     ^^^^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl<T: Other + ?Sized> Trait2 for T {}
+   | ------------------------------------ the trait is implemented for the type here
 help: disambiguate the method for candidate #1
    |
 LL -     x.method();

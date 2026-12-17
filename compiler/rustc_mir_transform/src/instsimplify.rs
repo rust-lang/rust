@@ -1,6 +1,6 @@
 //! Performs various peephole optimizations.
 
-use rustc_abi::{ExternAbi, Integer};
+use rustc_abi::{ExternAbi, Integer, Signedness};
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::thin_vec::ThinVec;
@@ -236,7 +236,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
         // doing DefId lookups to figure out what we're actually calling.
         let arg_ty = arg.node.ty(self.local_decls, self.tcx);
 
-        let ty::Ref(_region, inner_ty, Mutability::Not) = *arg_ty.kind() else { return };
+        let ty::Ref(_region, inner_ty, Mutability::Not) = arg_ty.kind() else { return };
 
         if !self.tcx.is_lang_item(fn_def_id, LangItem::CloneFn)
             || !inner_ty.is_trivially_pure_clone_copy()
@@ -293,7 +293,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
             let ty = if generic_ty.is_sized(self.tcx, self.typing_env) {
                 generic_ty
             } else if let LangItem::AlignOf = lang_item
-                && let ty::Slice(elem_ty) = *generic_ty.kind()
+                && let ty::Slice(elem_ty) = generic_ty.kind()
             {
                 elem_ty
             } else {
@@ -340,7 +340,7 @@ impl<'tcx> InstSimplifyContext<'_, 'tcx> {
             && let Ok(integer) = Integer::from_size(layout.size)
         {
             let ref_ty = Ty::new_imm_ref(tcx, tcx.lifetimes.re_erased, generic_ty);
-            let uint_ty = integer.to_ty(tcx, false);
+            let uint_ty = integer.to_ty(tcx, Signedness::Unsigned);
 
             let mut transmute_operand = |op: &Operand<'tcx>| -> Operand<'tcx> {
                 let ref_local = self.local_decls.push(LocalDecl::new(ref_ty, span));
@@ -465,7 +465,7 @@ fn resolve_rust_intrinsic<'tcx>(
     tcx: TyCtxt<'tcx>,
     func_ty: Ty<'tcx>,
 ) -> Option<(Intrinsic, GenericArgs<'tcx>)> {
-    let ty::FnDef(def_id, args) = *func_ty.kind() else { return None };
+    let ty::FnDef(def_id, args) = func_ty.kind() else { return None };
     let intrinsic = tcx.intrinsic(def_id)?;
     Some((intrinsic.name, args.no_bound_vars().unwrap()))
 }

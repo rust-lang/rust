@@ -7,8 +7,9 @@
 mod utils;
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
-use libc_utils::{errno_check, errno_check_err, errno_result};
+use libc_utils::{errno_check, errno_result};
 
 fn main() {
     unsafe {
@@ -16,7 +17,7 @@ fn main() {
         let c_fifoname = utils::into_c_string(&fifoname);
 
         errno_check(libc::mkfifo(c_fifoname.as_ptr(), 0o600));
-        assert_eq!(errno_check_err(libc::mkfifo(c_fifoname.as_ptr(), 0o600)), libc::EEXIST);
+        errno_check_err!(libc::mkfifo(c_fifoname.as_ptr(), 0o600), libc::EEXIST);
 
         let data = b"Hello world";
 

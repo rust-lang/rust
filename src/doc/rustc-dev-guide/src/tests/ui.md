@@ -652,6 +652,8 @@ Since they can be very noisy in ui tests.
 
 You can override them with `compile-flags` lint level flags or
 in-source lint level attributes as required.
+Tests of lint level handling itself can use the `no-preset-lint-levels` directive
+to not pass any of these flags.
 
 Note that the `rustfix` version will *not* have `-A unused` passed,
 meaning that you may have to `#[allow(unused)]` to suppress `unused`

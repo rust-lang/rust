@@ -77,3 +77,5 @@ fn main() {
     let expected = [2, 3, 6, 5, 7, 8, 12, 11, 9, 10, 18, 13, 14, 15, 16, 17, 21, 19, 20, 22, 4, 1];
     assert_eq!(&*d.borrow(), &expected);
 }
+
+//@ reference: patterns.ident.binding.mixed

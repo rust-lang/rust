@@ -257,7 +257,7 @@ impl<'tcx> InferCtxt<'tcx> {
     /// If possible, prefer the wrapper methods on `ObligationCtxt`,
     /// `FnCtxt`, or `TypeChecker`.
     pub fn relate_raw<T>(
-        self,
+        &self,
         cause: &ObligationCause<'tcx>,
         param_env: ParamEnv<'tcx>,
         define_opaque_types: DefineOpaqueTypes,
@@ -268,7 +268,20 @@ impl<'tcx> InferCtxt<'tcx> {
     where
         T: ToTrace<'tcx>,
     {
-        self.at(cause, param_env).relate(define_opaque_types, expected, variance, actual)
+        match variance {
+            ty::Covariant => self.sub_raw(cause, param_env, define_opaque_types, expected, actual),
+            ty::Invariant => self.eq_raw(cause, param_env, define_opaque_types, expected, actual),
+            ty::Contravariant => {
+                self.sup_raw(cause, param_env, define_opaque_types, expected, actual)
+            }
+
+            // We could make this make sense but it's not readily
+            // exposed and I don't feel like dealing with it. Note
+            // that bivariance in general does a bit more than just
+            // *nothing*, it checks that the types are the same
+            // "modulo variance" basically.
+            ty::Bivariant => panic!("Bivariant given to `relate_raw()`"),
+        }
     }
 
     /// Computes the least-upper-bound, or mutual supertype, of two
@@ -318,47 +331,6 @@ impl<'tcx> InferCtxt<'tcx> {
 
 pub trait ToTrace<'tcx>: Relate<TyCtxt<'tcx>> + Copy {
     fn to_trace(cause: &ObligationCause<'tcx>, a: Self, b: Self) -> TypeTrace<'tcx>;
-}
-
-impl<'a, 'tcx> At<'a, 'tcx> {
-    /// FIXME: To be removed in favor of the [`InferCtxt::relate_raw`] method instead.
-    pub fn relate<T>(
-        self,
-        define_opaque_types: DefineOpaqueTypes,
-        expected: T,
-        variance: ty::Variance,
-        actual: T,
-    ) -> InferResult<'tcx, ()>
-    where
-        T: ToTrace<'tcx>,
-    {
-        match variance {
-            ty::Covariant => self.infcx.sub_raw(
-                self.cause,
-                self.param_env,
-                define_opaque_types,
-                expected,
-                actual,
-            ),
-            ty::Invariant => {
-                self.infcx.eq_raw(self.cause, self.param_env, define_opaque_types, expected, actual)
-            }
-            ty::Contravariant => self.infcx.sup_raw(
-                self.cause,
-                self.param_env,
-                define_opaque_types,
-                expected,
-                actual,
-            ),
-
-            // We could make this make sense but it's not readily
-            // exposed and I don't feel like dealing with it. Note
-            // that bivariance in general does a bit more than just
-            // *nothing*, it checks that the types are the same
-            // "modulo variance" basically.
-            ty::Bivariant => panic!("Bivariant given to `relate()`"),
-        }
-    }
 }
 
 impl<'tcx> ToTrace<'tcx> for Ty<'tcx> {

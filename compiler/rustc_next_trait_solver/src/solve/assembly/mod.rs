@@ -324,6 +324,12 @@ where
         goal: Goal<I, Self>,
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased>;
 
+    /// A type is a `FnStatic` if it is of `FnDef` or non-capturing closure type.
+    fn consider_builtin_fn_static_trait_candidate(
+        ecx: &mut EvalCtxt<'_, D>,
+        goal: Goal<I, Self>,
+    ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased>;
+
     /// A callable type (a closure, fn def, or fn ptr) is known to implement the `Fn<A>`
     /// family of traits where `A` is given by the signature of the type.
     fn consider_builtin_fn_trait_candidates(
@@ -601,32 +607,35 @@ where
     ) -> Result<(), RerunNonErased> {
         let cx = self.cx();
         let goal_trait_ref = goal.predicate.trait_ref(cx);
-        cx.for_each_relevant_impl(goal_trait_ref, |impl_def_id| -> Result<_, _> {
-            let impl_trait_ref = cx.impl_trait_ref(impl_def_id);
-            if !DeepRejectCtxt::relate_rigid_infer(cx)
-                .args_may_unify(goal_trait_ref.args, impl_trait_ref.skip_binder().args)
-            {
-                return Ok(());
-            }
+        cx.for_each_impl_reject_via_simplified_and_ground_self_ty(
+            goal_trait_ref,
+            |impl_def_id| -> Result<_, _> {
+                let impl_trait_ref = cx.impl_trait_ref(impl_def_id);
+                if !DeepRejectCtxt::relate_rigid_infer(cx)
+                    .args_may_unify(goal_trait_ref.args, impl_trait_ref.skip_binder().args)
+                {
+                    return Ok(());
+                }
 
-            // For every `default impl`, there's always a non-default `impl` that will *also*
-            // apply. There's no reason to register a candidate for this impl, since it is
-            // *not* proof that the trait goal holds.
-            if cx.impl_is_default(impl_def_id) {
-                return Ok(());
-            }
+                // For every `default impl`, there's always a non-default `impl` that will *also*
+                // apply. There's no reason to register a candidate for this impl, since it is
+                // *not* proof that the trait goal holds.
+                if cx.impl_is_default(impl_def_id) {
+                    return Ok(());
+                }
 
-            match G::consider_impl_candidate(self, goal, goal_trait_ref, impl_def_id, |ecx| {
-                ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
-            })
-            .map_err_to_rerun()?
-            {
-                Ok(candidate) => candidates.push(candidate),
-                Err(NoSolution) => {}
-            }
+                match G::consider_impl_candidate(self, goal, goal_trait_ref, impl_def_id, |ecx| {
+                    ecx.evaluate_added_goals_and_make_canonical_response(Certainty::Yes)
+                })
+                .map_err_to_rerun()?
+                {
+                    Ok(candidate) => candidates.push(candidate),
+                    Err(NoSolution) => {}
+                }
 
-            Ok(())
-        })
+                Ok(())
+            },
+        )
     }
 
     #[instrument(level = "trace", skip_all)]
@@ -706,6 +715,9 @@ where
                 }
                 Some(SolverTraitLangItem::FnAddrTrait) => {
                     G::consider_builtin_fn_addr_trait_candidate(self, goal)
+                }
+                Some(SolverTraitLangItem::FnStaticTrait) => {
+                    G::consider_builtin_fn_static_trait_candidate(self, goal)
                 }
                 Some(SolverTraitLangItem::AsyncFnKindHelper) => {
                     G::consider_builtin_async_fn_kind_helper_candidate(self, goal)
@@ -845,6 +857,7 @@ where
             | ty::CoroutineWitness(..)
             | ty::Never
             | ty::Tuple(_)
+            | ty::View(..)
             | ty::Param(_)
             | ty::Placeholder(..)
             | ty::Infer(ty::IntVar(_) | ty::FloatVar(_))
@@ -887,9 +900,6 @@ where
                 self.cx().delay_bug(format!("could not normalize {self_ty:?}, it is not WF"));
                 return Ok(());
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         };
 
         match consider_self_bounds {
@@ -992,6 +1002,7 @@ where
             | ty::CoroutineWitness(..)
             | ty::Never
             | ty::Tuple(_)
+            | ty::View(..)
             | ty::Param(_)
             | ty::Placeholder(..)
             | ty::Infer(ty::IntVar(_) | ty::FloatVar(_))
@@ -999,9 +1010,6 @@ where
             ty::Infer(ty::TyVar(_) | ty::FreshTy(_) | ty::FreshIntTy(_) | ty::FreshFloatTy(_))
             | ty::Bound(..) => panic!("unexpected self type for `{goal:?}`"),
             ty::Dynamic(bounds, ..) => bounds,
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         };
 
         // Do not consider built-in object impls for dyn-incompatible types.

@@ -32,7 +32,6 @@ pub(crate) fn target() -> Target {
         options: TargetOptions {
             os: Os::Vita,
             endian: Endian::Little,
-            c_int_width: 32,
             env: Env::Newlib,
             vendor: "sony".into(),
             cfg_abi: CfgAbi::EabiHf,

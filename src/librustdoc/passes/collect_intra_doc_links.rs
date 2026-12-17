@@ -530,7 +530,7 @@ fn resolve_self_ty<'tcx>(
 /// This is used for resolving type aliases.
 fn ty_to_res<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<Res> {
     use PrimitiveType::*;
-    Some(match *ty.kind() {
+    Some(match ty.kind() {
         ty::Bool => Res::Primitive(Bool),
         ty::Char => Res::Primitive(Char),
         ty::Int(ity) => Res::Primitive(ity.into()),
@@ -849,7 +849,7 @@ fn trait_impls_for<'tcx>(
     let mut impls = FxIndexSet::default();
 
     for &trait_ in tcx.doc_link_traits_in_scope(module) {
-        tcx.for_each_relevant_impl(trait_, ty, |impl_| {
+        tcx.for_each_impl_reject_via_simplified_self_ty(trait_, ty, |impl_| {
             let trait_ref = tcx.impl_trait_ref(impl_);
             // Check if these are the same type.
             let impl_type = trait_ref.skip_binder().self_ty();
@@ -1699,29 +1699,12 @@ impl LinkCollector<'_, '_> {
                 match self.resolve(path_str, expected_ns, disambiguator, item_id, module_id) {
                     Ok(candidates) => candidates,
                     Err(err) => {
-                        // We only looked in one namespace. Try to give a better error if possible.
-                        // FIXME: really it should be `resolution_failure` that does this, not `resolve_with_disambiguator`.
-                        // See https://github.com/rust-lang/rust/pull/76955#discussion_r493953382 for a good approach.
-                        let mut err = ResolutionFailure::NotResolved(err);
-                        for other_ns in [TypeNS, ValueNS, MacroNS] {
-                            if other_ns != expected_ns
-                                && let Ok(&[res, ..]) = self
-                                    .resolve(path_str, other_ns, None, item_id, module_id)
-                                    .as_deref()
-                            {
-                                err = ResolutionFailure::WrongNamespace {
-                                    res: full_res(self.cx.tcx, res),
-                                    expected_ns,
-                                };
-                                break;
-                            }
-                        }
                         resolution_failure(
                             self,
                             diag,
                             path_str,
                             disambiguator,
-                            smallvec![err],
+                            smallvec![ResolutionFailure::NotResolved(err)],
                             refdef_labels,
                         );
                         vec![]
@@ -2216,6 +2199,28 @@ fn resolution_failure(
                     continue;
                 }
                 variants_seen.push(variant);
+
+                if let ResolutionFailure::NotResolved(unresolved) = &failure
+                    && let Some(expected_ns) = disambiguator.map(Disambiguator::ns)
+                    && let Some(res) = [TypeNS, ValueNS, MacroNS]
+                        .into_iter()
+                        .filter(|ns| *ns != expected_ns)
+                        .find_map(|ns| {
+                            collector
+                                .resolve(
+                                    path_str,
+                                    ns,
+                                    None,
+                                    unresolved.item_id,
+                                    unresolved.module_id,
+                                )
+                                .ok()
+                                .and_then(|candidates| candidates.first().copied())
+                        })
+                {
+                    failure =
+                        ResolutionFailure::WrongNamespace { res: full_res(tcx, res), expected_ns };
+                }
 
                 if let ResolutionFailure::NotResolved(UnresolvedPath {
                     item_id,

@@ -22,3 +22,5 @@ pub fn main() {
     };
     assert_eq!(z_message, "not many".to_string());
 }
+
+//@ reference: patterns.range.type

@@ -1256,7 +1256,12 @@ trait InvocationCollectorNode: HasAttrs + HasNodeId + Sized + DeclaredIdents {
     fn flatten_outputs(_outputs: impl Iterator<Item = Self::OutputTy>) -> Self::OutputTy {
         unreachable!()
     }
-    fn pre_flat_map_node_collect_attr(_cfg: &StripUnconfigured<'_>, _attr: &ast::Attribute) {}
+    fn pre_flat_map_node_collect_attr(
+        _cfg: &StripUnconfigured<'_>,
+        _attr: &ast::Attribute,
+        _span: Span,
+    ) {
+    }
     fn post_flat_map_node_collect_bang(_output: &mut Self::OutputTy, _add_semicolon: AddSemicolon) {
     }
     fn wrap_flat_map_node_walk_flat_map(
@@ -1984,8 +1989,12 @@ impl InvocationCollectorNode for AstNodeWrapper<Box<ast::Expr>, OptExprTag> {
             _ => unreachable!(),
         }
     }
-    fn pre_flat_map_node_collect_attr(cfg: &StripUnconfigured<'_>, attr: &ast::Attribute) {
-        cfg.maybe_emit_expr_attr_err(attr);
+    fn pre_flat_map_node_collect_attr(
+        cfg: &StripUnconfigured<'_>,
+        attr: &ast::Attribute,
+        span: Span,
+    ) {
+        cfg.maybe_emit_expr_attr_err(attr, span);
     }
     fn as_target(&self) -> Target {
         Target::Expression
@@ -2333,8 +2342,13 @@ impl<'a, 'b> InvocationCollector<'a, 'b> {
                         continue;
                     }
                     _ => {
-                        Node::pre_flat_map_node_collect_attr(&self.cfg(), &attr);
-                        self.collect_attr((attr, pos, derives), node.to_annotatable(), Node::KIND)
+                        let annotatable = node.to_annotatable();
+                        Node::pre_flat_map_node_collect_attr(
+                            &self.cfg(),
+                            &attr,
+                            annotatable.span(),
+                        );
+                        self.collect_attr((attr, pos, derives), annotatable, Node::KIND)
                             .make_ast::<Node>()
                     }
                 },
@@ -2561,7 +2575,7 @@ impl<'a, 'b> MutVisitor for InvocationCollector<'a, 'b> {
     fn visit_expr(&mut self, node: &mut ast::Expr) {
         // FIXME: Feature gating is performed inconsistently between `Expr` and `OptExpr`.
         if let Some(attr) = node.attrs.first() {
-            self.cfg().maybe_emit_expr_attr_err(attr);
+            self.cfg().maybe_emit_expr_attr_err(attr, node.span);
         }
         self.visit_node(node)
     }

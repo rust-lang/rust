@@ -11,7 +11,8 @@ libc = "0.2.73"
 [build-dependencies]
 # tidy-alphabetical-start
 # `cc` updates often break things, so we pin it here.
-cc = "=1.4.3"
+# v1.11.3 seems broken due to <https://github.com/rust-lang/rust/issues/167181>.
+cc = "=1.7.0"
 shlex = "2.0"
 # tidy-alphabetical-end
 

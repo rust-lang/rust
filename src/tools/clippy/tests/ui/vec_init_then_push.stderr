@@ -37,7 +37,19 @@ LL | |     new_err.push(0);
    | |____________________^ help: consider using the `vec![]` macro: `new_err = vec![..];`
 
 error: calls to `push` immediately after creation
-  --> tests/ui/vec_init_then_push.rs:81:5
+  --> tests/ui/vec_init_then_push.rs:35:5
+   |
+LL | /     assign_err = Vec::new();
+LL | |
+LL | |
+LL | |     assign_err.push(1);
+LL | |     assign_err.push(2);
+LL | |     assign_err.push(3);
+LL | |     assign_err.push(4);
+   | |_______________________^ help: consider using the `vec![]` macro: `assign_err = vec![..];`
+
+error: calls to `push` immediately after creation
+  --> tests/ui/vec_init_then_push.rs:91:5
    |
 LL | /     let mut v = Vec::new();
 LL | |
@@ -47,7 +59,7 @@ LL | |     v.push(1);
    | |______________^ help: consider using the `vec![]` macro: `let mut v = vec![..];`
 
 error: calls to `push` immediately after creation
-  --> tests/ui/vec_init_then_push.rs:91:5
+  --> tests/ui/vec_init_then_push.rs:101:5
    |
 LL | /     let mut v = Vec::new();
 LL | |
@@ -59,7 +71,7 @@ LL | |     v.push(0);
    | |______________^ help: consider using the `vec![]` macro: `let mut v = vec![..];`
 
 error: calls to `push` immediately after creation
-  --> tests/ui/vec_init_then_push.rs:106:5
+  --> tests/ui/vec_init_then_push.rs:116:5
    |
 LL | /     let mut v2 = Vec::new();
 LL | |
@@ -71,12 +83,12 @@ LL | |     v2.push(0);
    | |_______________^ help: consider using the `vec![]` macro: `let mut v2 = vec![..];`
 
 error: calls to `push` immediately after creation
-  --> tests/ui/vec_init_then_push.rs:123:5
+  --> tests/ui/vec_init_then_push.rs:133:5
    |
 LL | /     let mut v = Vec::new();
 ...  |
 LL | |     v.push((0i32, 0i32));
    | |_________________________^ help: consider using the `vec![]` macro: `let v = vec![..];`
 
-error: aborting due to 8 previous errors
+error: aborting due to 9 previous errors
 

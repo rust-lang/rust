@@ -1657,16 +1657,16 @@ impl<'tcx> Machine<'tcx> for MiriMachine<'tcx> {
     fn ptr_get_alloc(
         ecx: &MiriInterpCx<'tcx>,
         ptr: StrictPointer,
-        size: i64,
+        begin_at_ptr: bool,
     ) -> Option<(AllocId, Size, Self::ProvenanceExtra)> {
-        let rel = ecx.ptr_get_alloc(ptr, size);
+        let rel = ecx.ptr_get_alloc(ptr, begin_at_ptr);
 
-        rel.map(|(alloc_id, size)| {
+        rel.map(|(alloc_id, offset)| {
             let tag = match ptr.provenance {
                 Provenance::Concrete { tag, .. } => ProvenanceExtra::Concrete(tag),
                 Provenance::Wildcard => ProvenanceExtra::Wildcard,
             };
-            (alloc_id, size, tag)
+            (alloc_id, offset, tag)
         })
     }
 

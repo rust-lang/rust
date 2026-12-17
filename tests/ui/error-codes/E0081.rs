@@ -55,10 +55,7 @@ enum MultipleDuplicates {
 // does not ICE
 #[repr(u8)]
 enum TooManyVariants {
-    //~^ ERROR discriminant value `0` assigned more than once
     X000, X001, X002, X003, X004, X005, X006, X007, X008, X009,
-    //~^ NOTE `0` assigned here
-    //~| NOTE discriminant for `X256` incremented from this startpoint
     X010, X011, X012, X013, X014, X015, X016, X017, X018, X019,
     X020, X021, X022, X023, X024, X025, X026, X027, X028, X029,
     X030, X031, X032, X033, X034, X035, X036, X037, X038, X039,
@@ -88,9 +85,10 @@ enum TooManyVariants {
     //~^ ERROR enum discriminant overflowed
     //~| NOTE overflowed on value after 255
     //~| NOTE explicitly set `X256 = 0`
-    //~| NOTE `0` assigned here
 }
 
 fn main() {
-    TooManyVariants::X256 as u8;
+    // These two uses used to ICE.
+    TooManyVariants::X256 as u8; // #131902
+    if let TooManyVariants::X000 = TooManyVariants::X256 {} // #123690
 }

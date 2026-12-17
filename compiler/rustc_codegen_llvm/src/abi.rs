@@ -3,7 +3,7 @@ use std::{assert_matches, cmp};
 use libc::c_uint;
 use rustc_abi::{
     ArmCall, BackendRepr, CanonAbi, Float, HasDataLayout, InterruptKind, Primitive, Reg, RegKind,
-    Size, X86Call,
+    Signedness, Size, X86Call,
 };
 use rustc_codegen_ssa::MemFlags;
 use rustc_codegen_ssa::common::RealPredicate;
@@ -63,7 +63,12 @@ const CAPTURES_ATTRIBUTES: [(ArgAttribute, llvm::AttributeKind); 3] = [
     (ArgAttribute::CapturesReadOnly, llvm::AttributeKind::CapturesReadOnly),
 ];
 
-fn get_attrs<'ll>(this: &ArgAttributes, cx: &CodegenCx<'ll, '_>) -> SmallVec<[Attribute<'ll>; 8]> {
+fn get_attrs<'ll>(
+    this: &ArgAttributes,
+    cx: &CodegenCx<'ll, '_>,
+    is_call_site: bool,
+    is_return: bool,
+) -> SmallVec<[Attribute<'ll>; 8]> {
     let mut regular = this.regular;
 
     let mut attrs = SmallVec::new();
@@ -77,10 +82,24 @@ fn get_attrs<'ll>(this: &ArgAttributes, cx: &CodegenCx<'ll, '_>) -> SmallVec<[At
     if let Some(align) = this.pointee_align {
         attrs.push(llvm::CreateAlignmentAttr(cx.llcx, align.bytes()));
     }
+
+    let mut add_ext_attr = |signedness| {
+        attrs.push(match signedness {
+            Signedness::Signed => llvm::AttributeKind::SExt.create_attr(cx.llcx),
+            Signedness::Unsigned => llvm::AttributeKind::ZExt.create_attr(cx.llcx),
+        });
+    };
     match this.arg_ext {
-        ArgExtension::None => {}
-        ArgExtension::Zext => attrs.push(llvm::AttributeKind::ZExt.create_attr(cx.llcx)),
-        ArgExtension::Sext => attrs.push(llvm::AttributeKind::SExt.create_attr(cx.llcx)),
+        None => {}
+        Some(ArgExtension { signedness, with_assumption: true }) => add_ext_attr(signedness),
+        Some(ArgExtension { signedness, with_assumption: false }) => {
+            assert!(!is_return, "Extension without assumption currently not supported for returns");
+            // Only place the attribute at the call-site. This means we extend the argument at the
+            // call-site, but don't assume extension in the callee.
+            if is_call_site {
+                add_ext_attr(signedness);
+            }
+        }
     }
 
     // Only apply remaining attributes when optimizing
@@ -128,7 +147,7 @@ impl ArgAttributesExt for ArgAttributes {
         cx: &CodegenCx<'ll, '_>,
         llfn: Value<'ll>,
     ) {
-        let attrs = get_attrs(self, cx);
+        let attrs = get_attrs(self, cx, false, matches!(idx, AttributePlace::ReturnValue));
         attributes::apply_to_llfn(llfn, idx, &attrs);
     }
 
@@ -138,7 +157,7 @@ impl ArgAttributesExt for ArgAttributes {
         cx: &CodegenCx<'ll, '_>,
         callsite: Value<'ll>,
     ) {
-        let attrs = get_attrs(self, cx);
+        let attrs = get_attrs(self, cx, true, matches!(idx, AttributePlace::ReturnValue));
         attributes::apply_to_callsite(callsite, idx, &attrs);
     }
 }
@@ -436,11 +455,7 @@ impl<'ll, 'tcx> ArgAbiBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         if let Some(dbg_loc) = dbg_loc {
             self.set_dbg_loc(dbg_loc);
         }
-        self.phi(
-            self.type_x87_f80(),
-            &[is_nan_res, is_not_nan_res],
-            &[is_nan_block, is_not_nan_block],
-        )
+        self.phi(&[is_nan_res, is_not_nan_res], &[is_nan_block, is_not_nan_block])
     }
 
     fn x87_lossless_fp_stack_to_float(
@@ -527,7 +542,7 @@ impl<'ll, 'tcx> ArgAbiBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         if let Some(dbg_loc) = dbg_loc {
             self.set_dbg_loc(dbg_loc);
         }
-        self.phi(float_type, &[is_nan_res, is_not_nan_res], &[is_nan_block, is_not_nan_block])
+        self.phi(&[is_nan_res, is_not_nan_res], &[is_nan_block, is_not_nan_block])
     }
 }
 
@@ -767,9 +782,10 @@ impl<'ll, 'tcx> FnAbiLlvmExt<'ll, 'tcx> for FnAbi<'tcx, Ty<'tcx>> {
                     {
                         apply_range_attr(llvm::AttributePlace::Argument(i), scalar_a);
                         let primitive_b = scalar_b.primitive();
-                        let scalar_b = if let rustc_abi::Primitive::Int(int, false) = primitive_b
-                            && let ty::Ref(_, pointee_ty, _) = *arg.layout.ty.kind()
-                            && let ty::Slice(element_ty) = *pointee_ty.kind()
+                        let scalar_b = if let Primitive::Int(int, Signedness::Unsigned) =
+                            primitive_b
+                            && let ty::Ref(_, pointee_ty, _) = arg.layout.ty.kind()
+                            && let ty::Slice(element_ty) = pointee_ty.kind()
                             && let elem_size = cx.layout_of(element_ty).size
                             && elem_size != rustc_abi::Size::ZERO
                         {

@@ -649,6 +649,7 @@ define_tables! {
     module_children_reexports: Table<LazyArray<ModChild>>,
     ambig_module_children: Table<LazyArray<AmbigModChild>>,
     cross_crate_inlinable: Table<bool>,
+    body_is_nounwind: Table<bool>,
     asyncness: Table<ty::Asyncness>,
     constness: Table<hir::Constness>,
     safety: Table<hir::Safety>,
@@ -722,7 +723,8 @@ define_tables! {
     anon_const_kind: Table<LazyValue<ty::AnonConstKind>>,
     const_of_item: Table<LazyValue<Option<ty::EarlyBinder<'static, ty::Const<'static>>>>>,
     associated_types_for_impl_traits_in_trait_or_impl: Table<LazyValue<DefIdMap<Vec<DefId>>>>,
-    args_known_to_outlive_alias_params: Table<LazyValue<Vec<(usize, DenseBitSet<u32>)>>>,
+    live_args_for_alias_params: Table<LazyValue<Vec<(usize, DenseBitSet<u32>)>>>,
+    captured_args_for_opaque: Table<LazyValue<DenseBitSet<u32>>>,
     mut_restriction: Table<LazyValue<ty::RestrictionKind>>,
 }
 

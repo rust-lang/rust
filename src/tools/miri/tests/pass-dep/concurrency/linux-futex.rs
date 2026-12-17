@@ -8,8 +8,12 @@
 use std::mem::MaybeUninit;
 use std::ptr::{self, addr_of};
 use std::sync::atomic::*;
+use std::thread;
 use std::time::{Duration, Instant};
-use std::{io, thread};
+
+#[path = "../../utils/libc.rs"]
+#[macro_use]
+mod libc_utils;
 
 cfg_select! {
     target_arch = "riscv32" => {
@@ -74,8 +78,7 @@ fn wake_dangling() {
     // parking_lot relies on this:
     // <https://github.com/Amanieu/parking_lot/blob/ca920b31312839013b4455aba1d53a4aede21b2f/core/src/thread_parker/linux.rs#L138-L145>
     unsafe {
-        assert_eq!(libc::syscall(SYS_futex, ptr, libc::FUTEX_WAKE, 1), -1);
-        assert_eq!(io::Error::last_os_error().raw_os_error().unwrap(), libc::EFAULT);
+        errno_check_err!(libc::syscall(SYS_futex, ptr, libc::FUTEX_WAKE, 1), libc::EFAULT);
     }
 }
 
@@ -84,7 +87,7 @@ fn wait_wrong_val() {
 
     // Only wait if the futex value is 456.
     unsafe {
-        assert_eq!(
+        errno_check_err!(
             libc::syscall(
                 SYS_futex,
                 addr_of!(futex),
@@ -92,9 +95,8 @@ fn wait_wrong_val() {
                 456,
                 ptr::null::<libc::timespec>(),
             ),
-            -1,
+            libc::EAGAIN
         );
-        assert_eq!(io::Error::last_os_error().raw_os_error().unwrap(), libc::EAGAIN);
     }
 }
 
@@ -105,7 +107,7 @@ fn wait_timeout() {
 
     // Wait for 100ms, with nobody waking us up early.
     unsafe {
-        assert_eq!(
+        errno_check_err!(
             libc::syscall(
                 SYS_futex,
                 addr_of!(futex),
@@ -113,9 +115,8 @@ fn wait_timeout() {
                 123,
                 &libc::timespec { tv_sec: 0, tv_nsec: 100_000_000 },
             ),
-            -1,
+            libc::ETIMEDOUT
         );
-        assert_eq!(io::Error::last_os_error().raw_os_error().unwrap(), libc::ETIMEDOUT);
     }
 
     assert!((100..1000).contains(&start.elapsed().as_millis()));
@@ -142,7 +143,7 @@ fn wait_absolute_timeout() {
 
     // Wait for 100ms from now, with nobody waking us up early.
     unsafe {
-        assert_eq!(
+        errno_check_err!(
             libc::syscall(
                 SYS_futex,
                 addr_of!(FUTEX),         // uaddr
@@ -152,9 +153,8 @@ fn wait_absolute_timeout() {
                 ptr::null::<u32>(), // uaddr2
                 u32::MAX,           // val3 (bitset)
             ),
-            -1,
+            libc::ETIMEDOUT
         );
-        assert_eq!(io::Error::last_os_error().raw_os_error().unwrap(), libc::ETIMEDOUT);
     }
 
     assert!((100..1000).contains(&start.elapsed().as_millis()));

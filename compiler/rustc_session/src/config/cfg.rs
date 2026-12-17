@@ -154,7 +154,14 @@ pub(crate) fn disallow_cfgs(sess: &Session, user_cfgs: &Cfg) {
             | (sym::target_has_reliable_f16b, None | Some(_))
             | (sym::target_has_reliable_f128, None | Some(_))
             | (sym::target_has_reliable_f128_math, None | Some(_))
-            | (sym::target_thread_local, None) => disallow(cfg, "--target"),
+            | (sym::target_thread_local, None)
+            | (sym::target_c_char, None | Some(_))
+            | (sym::target_c_short, None | Some(_))
+            | (sym::target_c_int, None | Some(_))
+            | (sym::target_c_long, None | Some(_))
+            | (sym::target_c_longlong, None | Some(_))
+            | (sym::target_c_float, None | Some(_))
+            | (sym::target_c_double, None | Some(_)) => disallow(cfg, "--target"),
             (sym::fmt_debug, None | Some(_)) => disallow(cfg, "-Z fmt-debug"),
             _ => {}
         }
@@ -306,6 +313,19 @@ pub(crate) fn default_configuration(sess: &Session) -> Cfg {
         }
     }
 
+    if sess.is_nightly_build() {
+        let target = &sess.target;
+
+        ins_sym!(sym::target_c_char, target.infer_c_char());
+        ins_sym!(sym::target_c_short, sym::i16);
+        ins_sym!(sym::target_c_int, target.c_int.int_ty_sym());
+        ins_sym!(sym::target_c_long, target.infer_c_long());
+        ins_sym!(sym::target_c_longlong, sym::i64);
+
+        ins_sym!(sym::target_c_float, sym::f32);
+        ins_sym!(sym::target_c_double, target.infer_c_double());
+    }
+
     if !sess.target.singlethread(&sess.rust_target_features) {
         ins_none!(sym::target_has_threads);
     }
@@ -421,6 +441,15 @@ impl CheckCfg {
                 .chain(rustc_target::target_features::RUSTC_SPECIFIC_FEATURES.iter().cloned())
                 .map(Symbol::intern),
         );
+
+        ins!(sym::target_c_char, empty_values).extend([sym::i8, sym::u8]);
+        ins!(sym::target_c_short, empty_values).extend([sym::i16]);
+        ins!(sym::target_c_int, empty_values).extend([sym::i16, sym::i32]);
+        ins!(sym::target_c_long, empty_values).extend([sym::i32, sym::i64]);
+        ins!(sym::target_c_longlong, empty_values).extend([sym::i64]);
+
+        ins!(sym::target_c_float, empty_values).extend([sym::f32]);
+        ins!(sym::target_c_double, empty_values).extend([sym::f32, sym::f64]);
 
         // sym::target_*
         {

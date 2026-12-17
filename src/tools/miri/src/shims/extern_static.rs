@@ -62,7 +62,7 @@ impl<'tcx> MiriMachine<'tcx> {
             Os::Linux => {
                 Self::weak_fn_symbols(
                     ecx,
-                    &["copy_file_range", "getrandom", "gettid", "statx", "strlen"],
+                    &["copy_file_range", "getrandom", "gettid", "renameat2", "statx", "strlen"],
                 )?;
                 if ecx.is_dyn_sym("__futimens64") {
                     Self::weak_fn_symbols(ecx, &["__futimens64"])?;
@@ -87,6 +87,7 @@ impl<'tcx> MiriMachine<'tcx> {
                         "utimensat",
                         "preadv",
                         "pwritev",
+                        "renameat2",
                     ],
                 )?;
             }

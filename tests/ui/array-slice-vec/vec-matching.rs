@@ -140,3 +140,5 @@ pub fn main() {
     d();
     e();
 }
+
+//@ reference: patterns.slice.intro

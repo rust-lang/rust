@@ -19,7 +19,6 @@ pub(crate) fn target() -> Target {
 
         options: TargetOptions {
             endian: Endian::Little,
-            c_int_width: 32,
             families: cvs!["unix"],
             os: Os::EspIdf,
             env: Env::Newlib,

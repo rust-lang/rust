@@ -215,7 +215,7 @@ where
         param_env: ty::ParamEnv<'tcx>,
         value: Unnormalized<'tcx, T>,
     ) -> T {
-        let infer_ok = self.infcx.at(cause, param_env).normalize(value);
+        let infer_ok = self.infcx.normalize(cause, param_env, value);
         self.register_infer_ok_obligations(infer_ok)
     }
 
@@ -266,8 +266,7 @@ where
         actual: T,
     ) -> Result<(), TypeError<'tcx>> {
         self.infcx
-            .at(cause, param_env)
-            .relate(DefineOpaqueTypes::Yes, expected, variance, actual)
+            .relate_raw(cause, param_env, DefineOpaqueTypes::Yes, expected, variance, actual)
             .map(|infer_ok| self.register_infer_ok_obligations(infer_ok))
     }
 
@@ -427,11 +426,12 @@ where
 
             // implied_bounds.insert(ty);
             let cause = ObligationCause::misc(span, def_id);
-            match self
-                .infcx
-                .at(&cause, param_env)
-                .deeply_normalize(Unnormalized::new_wip(ty), &mut *self.engine.borrow_mut())
-            {
+            match self.infcx.deeply_normalize(
+                &cause,
+                param_env,
+                Unnormalized::new_wip(ty),
+                &mut *self.engine.borrow_mut(),
+            ) {
                 // Insert well-formed types, ignoring duplicates.
                 Ok(normalized) => drop(implied_bounds.insert(normalized)),
                 Err(normalization_errors) => errors.extend(normalization_errors),
@@ -447,7 +447,7 @@ where
         param_env: ty::ParamEnv<'tcx>,
         value: Unnormalized<'tcx, T>,
     ) -> Result<T, ThinVec<E>> {
-        self.infcx.at(cause, param_env).deeply_normalize(value, &mut *self.engine.borrow_mut())
+        self.infcx.deeply_normalize(&cause, param_env, value, &mut *self.engine.borrow_mut())
     }
 
     pub fn structurally_normalize_ty(

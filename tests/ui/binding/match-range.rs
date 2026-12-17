@@ -47,3 +47,6 @@ pub fn main() {
         _ => panic!("should match the range start"),
     }
 }
+
+//@ reference: patterns.range.exclusive
+//@ reference: patterns.range.inclusive

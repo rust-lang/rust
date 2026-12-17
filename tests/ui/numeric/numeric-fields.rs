@@ -8,3 +8,6 @@ fn main() {
         //~^ ERROR does not have a field named `0x1`
     }
 }
+
+//@ reference: patterns.struct.ignore-rest
+//@ reference: patterns.struct.syntax

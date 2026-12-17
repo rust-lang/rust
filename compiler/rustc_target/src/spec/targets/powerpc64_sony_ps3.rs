@@ -90,7 +90,6 @@ pub(crate) fn target() -> Target {
             relocation_model: RelocModel::Static,
 
             // Locking defaults against future changes.
-            c_int_width: 32,
             executables: true,
             frame_pointer: FramePointer::MayOmit,
             // Change this to `true` for developing kernel-mode applications.

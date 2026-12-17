@@ -11,13 +11,28 @@ use rustc_span::{DUMMY_SP, Ident, Span, Symbol};
 use crate::check_attr::ProcMacroKind;
 
 #[derive(Diagnostic)]
-#[diag("invalid parameter `{$name}` in `lint::c_buffer_length`")]
-#[help("{$reason}")]
-pub(crate) struct CBufferLengthParameter {
-    #[primary_span]
-    pub span: Span,
-    pub name: Symbol,
-    pub reason: &'static str,
+pub(crate) enum CBufferLengthParameter<'tcx> {
+    #[diag("invalid parameter `{$name}` in `lint::c_buffer_length`")]
+    Missing {
+        #[primary_span]
+        span: Span,
+        #[label("the name must refer to a parameter of this function")]
+        fn_span: Span,
+        name: Symbol,
+    },
+    #[diag("invalid parameter `{$name}` in `lint::c_buffer_length`")]
+    #[help("{$reason}")]
+    WrongType {
+        #[primary_span]
+        span: Span,
+        #[context]
+        fn_span: Span,
+        #[label("this parameter has type `{$ty}`")]
+        param_span: Span,
+        name: Symbol,
+        ty: Ty<'tcx>,
+        reason: &'static str,
+    },
 }
 
 #[derive(Diagnostic)]
@@ -51,22 +66,6 @@ pub(crate) struct DocAliasNotAnAlias {
     #[primary_span]
     pub span: Span,
     pub attr_str: Symbol,
-}
-
-#[derive(Diagnostic)]
-#[diag(
-    "`#[doc(fake_variadic)]` must be used on the first of a set of tuple or fn pointer trait impls with varying arity"
-)]
-pub(crate) struct DocFakeVariadicNotValid {
-    #[primary_span]
-    pub span: Span,
-}
-
-#[derive(Diagnostic)]
-#[diag("`#[doc(keyword = \"...\")]` should be used on impl blocks")]
-pub(crate) struct DocKeywordOnlyImpl {
-    #[primary_span]
-    pub span: Span,
 }
 
 #[derive(Diagnostic)]
@@ -863,13 +862,6 @@ pub(crate) struct UnknownFormatParameterForOnUnimplementedAttr {
 #[derive(Diagnostic)]
 #[diag("unknown parameter `{$name}`")]
 #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
-pub(crate) struct OnMoveMalformedFormatLiterals {
-    pub name: Symbol,
-}
-
-#[derive(Diagnostic)]
-#[diag("unknown parameter `{$name}`")]
-#[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
 pub(crate) struct OnConstMalformedFormatLiterals {
     pub name: Symbol,
 }
@@ -877,41 +869,6 @@ pub(crate) struct OnConstMalformedFormatLiterals {
 #[derive(Diagnostic)]
 #[diag("unused target expression is specified for glob or list delegation")]
 pub(crate) struct GlobOrListDelegationUnusedTargetExpr {
-    #[primary_span]
-    pub span: Span,
-}
-
-#[derive(Diagnostic)]
-#[diag("unknown parameter `{$name}`")]
-#[help(r#"expect either a generic argument name, {"`{this}`"}, {"`{expected}`"} or {"`{found}`"} as format argument"#)]
-pub(crate) struct OnTypeErrorMalformedFormatLiterals {
-    pub name: Symbol,
-}
-
-#[derive(Diagnostic)]
-#[diag(
-    "`#[diagnostic::on_type_error]` only supports exactly one ADT generic parameter, but found `{$count}`"
-)]
-pub(crate) struct OnTypeErrorNotExactlyOneGeneric {
-    pub count: usize,
-}
-
-#[derive(Diagnostic)]
-#[diag("extern mutable statics are incompatible with the `linkage` attribute")]
-#[note(
-    "the `linkage` attribute on extern statics generates a symbol that contains the address of \
-    another static. Making the extern static mutable would allow changing the address, rather \
-    than the static the address is pointing to"
-)]
-pub(crate) struct StaticMutLinkage {
-    #[primary_span]
-    pub span: Span,
-}
-
-#[derive(Diagnostic)]
-#[diag("`const fn` are incompatible with the `linkage` attribute")]
-#[note("`const fn` may be called at compile time, which happens before linking")]
-pub(crate) struct ConstFnLinkage {
     #[primary_span]
     pub span: Span,
 }

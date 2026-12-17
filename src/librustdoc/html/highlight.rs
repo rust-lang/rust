@@ -600,7 +600,7 @@ pub(super) fn write_code(
     }
 
     let (expanded_codes, file_span) = match token_handler.href_context.as_ref().and_then(|c| {
-        let expanded_codes = c.context.shared.expanded_codes.get(&c.file_span.lo())?;
+        let expanded_codes = c.context.expanded_codes.get(&c.file_span.lo())?;
         Some((expanded_codes, c.file_span))
     }) {
         Some((expanded_codes, file_span)) => (expanded_codes.as_slice(), file_span),
@@ -1382,7 +1382,7 @@ fn generate_link_to_def(
 ) -> bool {
     if let Some(href_context) = href_context
         && let Some(href) =
-            href_context.context.shared.span_correspondence_map.get(&def_span).and_then(|href| {
+            href_context.context.span_correspondence_map.get(&def_span).and_then(|href| {
                 let context = href_context.context;
                 // FIXME: later on, it'd be nice to provide two links (if possible) for all items:
                 // one to the documentation page and one to the source definition.
@@ -1402,7 +1402,7 @@ fn generate_link_to_def(
                     .ok()
                     .map(|HrefInfo { url, .. }| url),
                     LinkFromSrc::Primitive(prim) => format::href_with_jump_to_def_path_depth(
-                        PrimitiveType::primitive_locations(context.tcx())[prim],
+                        PrimitiveType::primitive_locations(context.tcx)[prim],
                         context,
                         Some(href_context.jump_to_def_path_depth),
                         None,

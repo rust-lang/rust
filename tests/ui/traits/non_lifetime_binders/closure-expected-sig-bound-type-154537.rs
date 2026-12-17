@@ -1,4 +1,11 @@
-//@ check-fail
+//@ revisions: old next
+//@ ignore-compare-mode-next-solver (explicit revisions)
+//@[next] compile-flags: -Znext-solver
+//@[next] needs-rustc-debug-assertions
+//@[next] known-bug: unknown
+//@[next] failure-status: 101
+//@[next] dont-check-compiler-stderr
+
 //! Regression test for issues:
 //! - <https://github.com/rust-lang/rust/issues/154537>
 //! - <https://github.com/rust-lang/rust/issues/108814>
@@ -12,7 +19,7 @@
 
 // Variant 1: #154537
 fn test_return_fn() -> impl for<T> Fn() -> T {
-    //~^ ERROR type mismatch
+    //[old]~^ ERROR type mismatch
     || 3
 }
 
@@ -25,17 +32,17 @@ fn take_fn(_id: impl for<T> Fn(T) -> T) {}
 // Variant 4: #125841
 fn take_nested_fn(_id: impl for<T> Fn(T) -> T) {}
 fn take2() -> impl for<T> Fn(T) -> T {
-    //~^ ERROR type mismatch in closure arguments
+    //[old]~^ ERROR type mismatch in closure arguments
     |x| x
 }
 
 fn main() {
     take_fnonce(|x| x);
-    //~^ ERROR type mismatch in closure arguments
+    //[old]~^ ERROR type mismatch in closure arguments
 
     take_fn(|x| x);
-    //~^ ERROR type mismatch in closure arguments
+    //[old]~^ ERROR type mismatch in closure arguments
 
     take_nested_fn(|x| take2);
-    //~^ ERROR type mismatch in closure arguments
+    //[old]~^ ERROR type mismatch in closure arguments
 }

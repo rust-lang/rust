@@ -2,8 +2,8 @@ use std::cmp;
 use std::ops::Range;
 
 use rustc_abi::{
-    Align, ArmCall, BackendRepr, CanonAbi, ExternAbi, FieldsShape, HasDataLayout, Size, VariantIdx,
-    Variants,
+    Align, ArmCall, BackendRepr, CanonAbi, ExternAbi, FieldsShape, HasDataLayout, Signedness, Size,
+    VariantIdx, Variants,
 };
 use rustc_ast as ast;
 use rustc_ast::{InlineAsmOptions, InlineAsmTemplatePiece};
@@ -219,6 +219,18 @@ impl<'a, 'tcx> TerminatorCodegenHelper<'tcx> {
         let caller_attrs = caller_attrs.as_deref();
 
         if !fn_abi.can_unwind {
+            unwind = mir::UnwindAction::Unreachable;
+        }
+
+        // If the function ABI says it might unwind, but the InstanceKind is for a specific body
+        // (for example, not a virtual call or drop glue), check if the body in question is known to
+        // not unwind.
+        if matches!(unwind, mir::UnwindAction::Terminate(_) | mir::UnwindAction::Cleanup(_))
+            && let Some(instance) = instance
+            && let ty::InstanceKind::Item(def_id) = instance.def
+            && tcx.codegen_fn_attrs(def_id).body_determines_unwinding()
+            && tcx.body_is_nounwind(def_id)
+        {
             unwind = mir::UnwindAction::Unreachable;
         }
 
@@ -727,8 +739,11 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             let is_not_null = bx.append_sibling_block("is_not_null");
             let llty = bx.fn_ptr_backend_type(fn_abi);
             let null = bx.const_null(llty);
-            let non_null =
-                bx.icmp(base::bin_op_to_icmp_predicate(mir::BinOp::Ne, false), drop_fn, null);
+            let non_null = bx.icmp(
+                base::bin_op_to_icmp_predicate(mir::BinOp::Ne, Signedness::Unsigned),
+                drop_fn,
+                null,
+            );
             bx.cond_br(non_null, is_not_null, helper.llbb_with_cleanup(self, target));
             bx.switch_to_block(is_not_null);
             self.set_debug_loc(bx, *source_info);
@@ -979,7 +994,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
         // Create the callee. This is a fn ptr or zero-sized and hence a kind of scalar.
         let callee = self.codegen_operand(bx, func);
 
-        let (instance, mut llfn) = match *callee.layout.ty.kind() {
+        let (instance, mut llfn) = match callee.layout.ty.kind() {
             ty::FnDef(def_id, generic_args) => {
                 let instance = ty::Instance::expect_resolve(
                     bx.tcx(),
@@ -1115,10 +1130,11 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                             }
                             IntrinsicResult::Fallback(instance) => {
                                 if intrinsic.must_be_overridden {
+                                    let path = bx.tcx().def_path_str(def_id);
                                     span_bug!(
                                         fn_span,
-                                        "intrinsic {} must be overridden by codegen backend, but isn't",
-                                        intrinsic.name,
+                                        "intrinsic `{path}` must be overridden by codegen \
+                                        backend, but isn't",
                                     );
                                 }
                                 (Some(instance), None)
@@ -1564,7 +1580,7 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
                 }
                 mir::InlineAsmOperand::SymFn { ref value } => {
                     let const_ = self.monomorphize(value.const_);
-                    if let ty::FnDef(def_id, args) = *const_.ty().kind() {
+                    if let ty::FnDef(def_id, args) = const_.ty().kind() {
                         let instance = ty::Instance::resolve_for_fn_ptr(
                             bx.tcx(),
                             bx.typing_env(),

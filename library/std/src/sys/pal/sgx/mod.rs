@@ -38,8 +38,8 @@ pub fn unsupported_err() -> io::Error {
 /// This function is used to implement various functions that doesn't exist,
 /// but the lack of which might not be reason for error. If no error is
 /// returned, the program might very well be able to function normally. This is
-/// what happens when `SGX_INEFFECTIVE_ERROR` is set to `true`. If it is
-/// `false`, the behavior is the same as `unsupported`.
+/// what happens when `SGX_INEFFECTIVE_ERROR` is set to `false`. If it is
+/// `true`, the behavior is the same as `unsupported`.
 pub fn sgx_ineffective<T>(v: T) -> io::Result<T> {
     static SGX_INEFFECTIVE_ERROR: Atomic<bool> = AtomicBool::new(false);
     if SGX_INEFFECTIVE_ERROR.load(Ordering::Relaxed) {

@@ -1,4 +1,4 @@
-//@ only-x86_64
+//@ needs-typical-atomics
 //@ check-pass
 use std::sync::atomic::{AtomicUsize, Ordering};
 

@@ -1,5 +1,7 @@
 //! Various type-based analyses that aren't large enough to warrant their own crate: layout, drop, etc..
 
+#![cfg_attr(feature = "in-rust-tree", feature(rustc_private))]
+
 extern crate ra_ap_rustc_abi as rustc_abi;
 extern crate ra_ap_rustc_index as rustc_index;
 extern crate ra_ap_rustc_type_ir as rustc_type_ir;

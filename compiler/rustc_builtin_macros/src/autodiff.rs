@@ -269,7 +269,7 @@ fn expand_with_mode(
         && let Some(width) = width(&meta_item_vec[1])
     {
         start_position = 2;
-        symbol = Symbol::intern(&width.to_string());
+        symbol = sym::integer(width);
     } else {
         start_position = 1;
         symbol = sym::integer(1);

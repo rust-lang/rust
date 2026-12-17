@@ -973,7 +973,10 @@ impl Session {
             return None;
         }
 
-        let sha = self.rust_sha().unwrap_or(&self.version);
+        // Match Cargo's fallback when no commit hash is available.
+        // A mismatch can cause imported sysroot paths to leak local paths.
+        // See https://github.com/rust-lang/rust/pull/166923#issuecomment-7359431343.
+        let sha = self.rust_sha().unwrap_or("unknown");
 
         match remap_scheme {
             RemapScheme::Compiler => {

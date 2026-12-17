@@ -429,7 +429,7 @@ pub trait Machine<'tcx>: Sized {
     fn ptr_get_alloc(
         ecx: &InterpCx<'tcx, Self>,
         ptr: Pointer<Self::Provenance>,
-        size: i64,
+        begin_at_ptr: bool,
     ) -> Option<(AllocId, Size, Self::ProvenanceExtra)>;
 
     /// Return a "root" pointer for the given allocation: the one that is used for direct
@@ -863,7 +863,7 @@ pub macro compile_time_machine(<$tcx: lifetime>) {
     fn ptr_get_alloc(
         _ecx: &InterpCx<$tcx, Self>,
         ptr: Pointer<CtfeProvenance>,
-        _size: i64,
+        _begin_at_ptr: bool,
     ) -> Option<(AllocId, Size, Self::ProvenanceExtra)> {
         let (prov, offset) = ptr.prov_and_relative_offset();
         Some((prov.alloc_id(), offset, prov.immutable()))

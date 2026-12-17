@@ -91,7 +91,7 @@ impl<'tcx> LateLintPass<'tcx> for SameLengthAndCapacity {
                     None,
                     "try `Box::from(slice::from_raw_parts(...)).into::<Vec<_>>()`",
                 );
-            } else if middle_ty.is_lang_item(cx, LangItem::String) {
+            } else if middle_ty.is_lang_item(cx.tcx, LangItem::String) {
                 span_lint_and_help(
                     cx,
                     SAME_LENGTH_AND_CAPACITY,

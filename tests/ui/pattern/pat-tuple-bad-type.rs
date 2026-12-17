@@ -13,3 +13,6 @@ fn main() {
 
     x = 10;
 }
+
+//@ reference: patterns.tuple.intro
+//@ reference: patterns.tuple.rest-syntax

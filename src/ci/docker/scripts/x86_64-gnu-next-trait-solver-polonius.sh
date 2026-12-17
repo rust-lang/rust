@@ -14,6 +14,11 @@ set -ex
 
 RUSTFLAGS_NOT_BOOTSTRAP="-Znext-solver=globally" ../x build library --stage 2
 
+# Run the UI tests with next solver compare-mode, ignoring diagnostics changes.
+RUSTFLAGS_NOT_BOOTSTRAP="-Znext-solver=globally" ../x test tests/ui \
+    --compare-mode next-solver --stage 1 -- \
+    --ignore-compare-mode-output="$SRC/src/tools/compiletest/next-solver-different-output.txt"
+
 # 2. For the polonius alpha, we run the UI tests under the polonius
 # compare-mode.
 #

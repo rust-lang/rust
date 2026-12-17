@@ -3,15 +3,12 @@
 #[cfg(feature = "nightly")]
 use rustc_data_structures::transitive_relation::TransitiveRelationBuilder;
 use rustc_type_ir::inherent::*;
-use rustc_type_ir::outlives::{Component, push_outlives_components};
 #[cfg(not(feature = "nightly"))]
 use rustc_type_ir::region_constraint::TransitiveRelationBuilder;
-use rustc_type_ir::region_constraint::{
-    And, Assumptions, LeafRegionConstraint, NoSpan, Or, eagerly_handle_placeholders_in_universe,
-};
+use rustc_type_ir::region_constraint::{Assumptions, eagerly_handle_placeholders_in_universe};
 use rustc_type_ir::{
-    AliasTy, Binder, ClauseKind, Const, InferCtxtLike, Interner, Region, TypeVisitable,
-    TypeVisitableExt, TypeVisitor, UniverseIndex,
+    ClauseKind, Const, InferCtxtLike, Interner, TypeVisitable, TypeVisitableExt, TypeVisitor,
+    UniverseIndex,
 };
 use tracing::{debug, instrument};
 
@@ -34,7 +31,7 @@ where
         u: UniverseIndex,
         param_env: I::ParamEnv,
     ) -> Option<Assumptions<I>> {
-        assert!(self.cx().assumptions_on_binders());
+        assert!(self.cx().assumptions_on_binders_any());
 
         struct RawAssumptions<'a, 'b, D: SolverDelegate<Interner = I>, I: Interner> {
             ecx: &'a mut EvalCtxt<'b, D, I>,
@@ -114,22 +111,26 @@ where
     pub(super) fn eagerly_handle_placeholders(&mut self) -> Result<Certainty, NoSolution> {
         let constraint = self.delegate.get_solver_region_constraint();
 
-        let smallest_universe = self.max_input_universe;
+        // Query inputs are always canonicalized in the root universe, so every universe above
+        // it was entered inside of this query.
+        let smallest_universe = UniverseIndex::ROOT.next_universe();
         let largest_universe = self.delegate.universe();
         debug!("smallest_universe={smallest_universe:#?}, largest_universe={largest_universe:#?}");
 
         // We rely on placeholder assumptions to evaluate region constraints with placeholders.
         // But we can fail to compute assumptions due to unresolved type variables. In that case,
         // we conservatively bail with ambiguity.
-        if !self
-            .delegate
-            .has_placeholder_assumptions(((smallest_universe + 1)..=largest_universe).into())
+        //
+        // FIXME(-Zassumptions-on-binders): this is not the behaviour we want long term for the
+        // minimal coroutine mode. Only coroutine witness binders whose assumptions failed to
+        // compute should be ambiguous, and only when the constraints actually mention them.
+        if !self.delegate.has_placeholder_assumptions((smallest_universe..=largest_universe).into())
         {
             return Ok(Certainty::AMBIGUOUS);
         }
 
         // Walk around that `Step` trait is nightly only.
-        let constraint = ((smallest_universe.index() + 1)..=largest_universe.index())
+        let constraint = (smallest_universe.index()..=largest_universe.index())
             .map(UniverseIndex::from_usize)
             .rev()
             .fold(constraint, |constraint, u| {
@@ -146,69 +147,5 @@ where
         } else {
             Ok(Certainty::Yes)
         }
-    }
-
-    /// Convert a type outlives constraint into a set of region outlives constraints and
-    /// type outlives constraints between the "components" of the type. E.g. `Foo<T, 'a>: 'b`
-    /// will be turned into `T: 'b, 'a: 'b`
-    #[instrument(level = "debug", skip(self), ret)]
-    pub(in crate::solve) fn destructure_type_outlives(&mut self, ty: I::Ty, r: Region<I>) -> Or<I> {
-        let mut components = Default::default();
-        push_outlives_components(self.cx(), ty, &mut components);
-        self.destructure_components(&components, r)
-    }
-
-    fn destructure_components(&mut self, components: &[Component<I>], r: Region<I>) -> Or<I> {
-        components
-            .into_iter()
-            .fold(Or::new_true(), |acc, c| Or::build_and(acc, self.destructure_component(c, r)))
-    }
-
-    fn destructure_component(&mut self, c: &Component<I>, r: Region<I>) -> Or<I> {
-        use Component::*;
-        use LeafRegionConstraint::*;
-        match c {
-            Region(c_r) => Or::new_leaf(RegionOutlives(*c_r, r), NoSpan),
-            Placeholder(p) => {
-                Or::new_leaf(PlaceholderTyOutlives(Ty::new_placeholder(self.cx(), *p), r), NoSpan)
-            }
-            Alias(_, alias) => self.destructure_alias_outlives(*alias, r),
-            UnresolvedInferenceVariable(_) => {
-                panic!("Shouldn't destructure type outlives when ty vars exist")
-            }
-            Param(_) => panic!("Params should have been canonicalized to placeholders"),
-            EscapingAlias(components) => self.destructure_components(components, r),
-        }
-    }
-
-    /// Convert an alias outlives constraint into an OR constraint of any number of three
-    /// separate classes of candidates:
-    /// 1. component outlives. we turn `Alias<T, 'a>: 'b` into `T: 'b, 'a: 'b`.
-    /// 2. item bounds. we turn `Alias<T, 'a>: 'b` into `'c: 'b` if `Alias` is
-    ///     defined as `type Alias<T, 'a>: 'c`
-    /// 3. env assumptions. we defer handling `Alias<T, 'a>: 'b` via where clauses until
-    ///     when exiting the current binder. See [`LeafRegionConstraint::AliasTyOutlivesViaEnv`].
-    #[instrument(level = "debug", skip(self), ret)]
-    fn destructure_alias_outlives(&mut self, alias: AliasTy<I>, r: Region<I>) -> Or<I> {
-        use LeafRegionConstraint::*;
-
-        let item_bounds =
-            rustc_type_ir::outlives::declared_bounds_from_definition(self.cx(), alias)
-                .map(|bound| And::new([(RegionOutlives(bound, r), NoSpan)]));
-        let item_bound_outlives = Or::new(item_bounds);
-
-        let where_clause_outlives =
-            Or::new_leaf(AliasTyOutlivesViaEnv(Binder::dummy((alias, r))), NoSpan);
-
-        let mut components = Default::default();
-        rustc_type_ir::outlives::compute_alias_components_recursive(
-            self.cx(),
-            alias,
-            &mut components,
-        );
-        let components_outlives = self.destructure_components(&components, r);
-
-        let assumption_outlives = Or::build_or(item_bound_outlives, where_clause_outlives);
-        Or::build_or(assumption_outlives, components_outlives)
     }
 }

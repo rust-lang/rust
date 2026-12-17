@@ -11,8 +11,8 @@ LL +     fn test() -> impl [const] Fn() {
    |
 help: ... and declare the impl to be const instead
    |
-LL | impl<T: Foo> const Foo for &mut T {
-   |              +++++
+LL | const impl<T: Foo> Foo for &mut T {
+   | +++++
 
 error: cannot use `const` closures outside of const contexts
   --> $DIR/const-closure-in-non-const-trait-impl-method.rs:13:9

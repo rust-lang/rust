@@ -37,6 +37,7 @@ impl GeneratedAttrState {
                         implied_by: None,
                         issue: NonZero::new(143874),
                         old_name: None,
+                        internal: false,
                     },
                 },
                 span,

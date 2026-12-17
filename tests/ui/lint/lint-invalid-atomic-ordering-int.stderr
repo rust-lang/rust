@@ -1,5 +1,5 @@
 error: atomic loads cannot have `Release` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:20:20
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:19:20
    |
 LL |     let _ = x.load(Ordering::Release);
    |                    ^^^^^^^^^^^^^^^^^
@@ -8,7 +8,7 @@ LL |     let _ = x.load(Ordering::Release);
    = note: `#[deny(invalid_atomic_ordering)]` on by default
 
 error: atomic loads cannot have `Release` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:22:20
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:21:20
    |
 LL |     let _ = x.load(Ordering::AcqRel);
    |                    ^^^^^^^^^^^^^^^^
@@ -16,7 +16,7 @@ LL |     let _ = x.load(Ordering::AcqRel);
    = help: consider using ordering modes `Acquire`, `SeqCst` or `Relaxed`
 
 error: atomic stores cannot have `Acquire` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:26:16
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:25:16
    |
 LL |     x.store(1, Ordering::Acquire);
    |                ^^^^^^^^^^^^^^^^^
@@ -24,7 +24,7 @@ LL |     x.store(1, Ordering::Acquire);
    = help: consider using ordering modes `Release`, `SeqCst` or `Relaxed`
 
 error: atomic stores cannot have `Acquire` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:28:16
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:27:16
    |
 LL |     x.store(1, Ordering::AcqRel);
    |                ^^^^^^^^^^^^^^^^
@@ -32,7 +32,7 @@ LL |     x.store(1, Ordering::AcqRel);
    = help: consider using ordering modes `Release`, `SeqCst` or `Relaxed`
 
 error: atomic loads cannot have `Release` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:45:20
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:44:20
    |
 LL |     let _ = x.load(Ordering::Release);
    |                    ^^^^^^^^^^^^^^^^^
@@ -40,7 +40,7 @@ LL |     let _ = x.load(Ordering::Release);
    = help: consider using ordering modes `Acquire`, `SeqCst` or `Relaxed`
 
 error: atomic loads cannot have `Release` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:47:20
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:46:20
    |
 LL |     let _ = x.load(Ordering::AcqRel);
    |                    ^^^^^^^^^^^^^^^^
@@ -48,7 +48,7 @@ LL |     let _ = x.load(Ordering::AcqRel);
    = help: consider using ordering modes `Acquire`, `SeqCst` or `Relaxed`
 
 error: atomic stores cannot have `Acquire` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:51:16
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:50:16
    |
 LL |     x.store(1, Ordering::Acquire);
    |                ^^^^^^^^^^^^^^^^^
@@ -56,7 +56,7 @@ LL |     x.store(1, Ordering::Acquire);
    = help: consider using ordering modes `Release`, `SeqCst` or `Relaxed`
 
 error: atomic stores cannot have `Acquire` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:53:16
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:52:16
    |
 LL |     x.store(1, Ordering::AcqRel);
    |                ^^^^^^^^^^^^^^^^
@@ -64,7 +64,7 @@ LL |     x.store(1, Ordering::AcqRel);
    = help: consider using ordering modes `Release`, `SeqCst` or `Relaxed`
 
 error: atomic loads cannot have `Release` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:70:20
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:69:20
    |
 LL |     let _ = x.load(Ordering::Release);
    |                    ^^^^^^^^^^^^^^^^^
@@ -72,7 +72,7 @@ LL |     let _ = x.load(Ordering::Release);
    = help: consider using ordering modes `Acquire`, `SeqCst` or `Relaxed`
 
 error: atomic loads cannot have `Release` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:72:20
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:71:20
    |
 LL |     let _ = x.load(Ordering::AcqRel);
    |                    ^^^^^^^^^^^^^^^^
@@ -80,7 +80,7 @@ LL |     let _ = x.load(Ordering::AcqRel);
    = help: consider using ordering modes `Acquire`, `SeqCst` or `Relaxed`
 
 error: atomic stores cannot have `Acquire` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:76:16
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:75:16
    |
 LL |     x.store(1, Ordering::Acquire);
    |                ^^^^^^^^^^^^^^^^^
@@ -88,7 +88,7 @@ LL |     x.store(1, Ordering::Acquire);
    = help: consider using ordering modes `Release`, `SeqCst` or `Relaxed`
 
 error: atomic stores cannot have `Acquire` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:78:16
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:77:16
    |
 LL |     x.store(1, Ordering::AcqRel);
    |                ^^^^^^^^^^^^^^^^
@@ -96,7 +96,7 @@ LL |     x.store(1, Ordering::AcqRel);
    = help: consider using ordering modes `Release`, `SeqCst` or `Relaxed`
 
 error: atomic loads cannot have `Release` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:95:20
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:94:20
    |
 LL |     let _ = x.load(Ordering::Release);
    |                    ^^^^^^^^^^^^^^^^^
@@ -104,7 +104,7 @@ LL |     let _ = x.load(Ordering::Release);
    = help: consider using ordering modes `Acquire`, `SeqCst` or `Relaxed`
 
 error: atomic loads cannot have `Release` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:97:20
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:96:20
    |
 LL |     let _ = x.load(Ordering::AcqRel);
    |                    ^^^^^^^^^^^^^^^^
@@ -112,7 +112,7 @@ LL |     let _ = x.load(Ordering::AcqRel);
    = help: consider using ordering modes `Acquire`, `SeqCst` or `Relaxed`
 
 error: atomic stores cannot have `Acquire` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:101:16
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:100:16
    |
 LL |     x.store(1, Ordering::Acquire);
    |                ^^^^^^^^^^^^^^^^^
@@ -120,7 +120,7 @@ LL |     x.store(1, Ordering::Acquire);
    = help: consider using ordering modes `Release`, `SeqCst` or `Relaxed`
 
 error: atomic stores cannot have `Acquire` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:103:16
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:102:16
    |
 LL |     x.store(1, Ordering::AcqRel);
    |                ^^^^^^^^^^^^^^^^
@@ -128,7 +128,7 @@ LL |     x.store(1, Ordering::AcqRel);
    = help: consider using ordering modes `Release`, `SeqCst` or `Relaxed`
 
 error: atomic loads cannot have `Release` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:120:20
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:119:20
    |
 LL |     let _ = x.load(Ordering::Release);
    |                    ^^^^^^^^^^^^^^^^^
@@ -136,7 +136,7 @@ LL |     let _ = x.load(Ordering::Release);
    = help: consider using ordering modes `Acquire`, `SeqCst` or `Relaxed`
 
 error: atomic loads cannot have `Release` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:122:20
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:121:20
    |
 LL |     let _ = x.load(Ordering::AcqRel);
    |                    ^^^^^^^^^^^^^^^^
@@ -144,7 +144,7 @@ LL |     let _ = x.load(Ordering::AcqRel);
    = help: consider using ordering modes `Acquire`, `SeqCst` or `Relaxed`
 
 error: atomic stores cannot have `Acquire` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:126:16
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:125:16
    |
 LL |     x.store(1, Ordering::Acquire);
    |                ^^^^^^^^^^^^^^^^^
@@ -152,7 +152,7 @@ LL |     x.store(1, Ordering::Acquire);
    = help: consider using ordering modes `Release`, `SeqCst` or `Relaxed`
 
 error: atomic stores cannot have `Acquire` or `AcqRel` ordering
-  --> $DIR/lint-invalid-atomic-ordering-int.rs:128:16
+  --> $DIR/lint-invalid-atomic-ordering-int.rs:127:16
    |
 LL |     x.store(1, Ordering::AcqRel);
    |                ^^^^^^^^^^^^^^^^

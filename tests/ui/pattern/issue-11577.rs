@@ -16,3 +16,6 @@ pub fn main() {
     let SBar { num } = sbar;
     assert_eq!(num, 2);
 }
+
+//@ reference: patterns.destructure.named-field-shorthand
+//@ reference: patterns.struct.refutable
