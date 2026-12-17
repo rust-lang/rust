@@ -2945,19 +2945,26 @@ pub fn rendered_const<'tcx>(tcx: TyCtxt<'tcx>, body: &hir::Body<'_>, def_id: Loc
     // * underscores
     // * character escapes
     //
-    // However, for certain literal-producing macros (i.e. `include_*`),
+    // However, for certain literal-producing macros (i.e. `include_bytes`),
     // emitting a source snippet is clearer.
     //
     // FIXME: This passes through `-/*spacer*/0` verbatim.
     fn use_snippet_for_literal(tcx: TyCtxt<'_>, expr: &hir::Expr<'_>) -> bool {
         if !expr.span.from_expansion() {
+            return true;
+        }
+        let Some(def_id) = expr.span.ctxt().outer_expn_data().macro_def_id else {
+            return false;
+        };
+        if tcx.is_diagnostic_item(sym::include_bytes_macro, def_id)
+            && let hir::ExprKind::Lit(lit) = expr.kind
+            && let ast::LitKind::ByteStr(bytes, _) = lit.node
+            && let bytes = bytes.as_byte_str()
+            && (bytes.len() > 64 || str::from_utf8(bytes).is_err())
+        {
             true
         } else {
-            const UNEXPANDED_MACROS: &[Symbol] =
-                &[sym::include_bytes_macro, sym::include_str_macro];
-            expr.span.ctxt().outer_expn_data().macro_def_id.is_some_and(|def_id| {
-                UNEXPANDED_MACROS.iter().any(|&mac| tcx.is_diagnostic_item(mac, def_id))
-            })
+            false
         }
     }
 
