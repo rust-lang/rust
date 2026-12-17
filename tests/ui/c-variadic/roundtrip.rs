@@ -8,6 +8,7 @@
     const_raw_ptr_comparison,
     f128
 )]
+#![cfg_attr(target_arch = "sparc", feature(c_variadic_experimental_arch))]
 #![allow(unused_features)] // c_variadic_int128 is only used on 64-bit targets.
 
 use std::ffi::*;
@@ -108,6 +109,8 @@ fn main() {
             target_arch = "powerpc64",
             target_arch = "aarch64",
             target_arch = "arm64ec",
+            target_arch = "sparc",
+            target_arch = "sparc64",
         ))]
         {
             use std::num::Complex;
@@ -195,6 +198,8 @@ fn main() {
                     target_arch = "s390x",
                     target_arch = "powerpc64",
                     target_arch = "aarch64",
+                    target_arch = "sparc",
+                    target_arch = "sparc64",
                 ))]
                 {
                     use std::num::Complex;

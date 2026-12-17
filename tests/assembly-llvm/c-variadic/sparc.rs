@@ -175,6 +175,74 @@ unsafe extern "C" fn read_f128(ap: &mut VaList<'_>) -> f128 {
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn read_complex_f32(ap: &mut VaList<'_>) -> Complex<f32> {
+    // CHECK-LABEL: read_complex_f32
+    //
+    // SPARC: ld [%o0], %o1
+    // SPARC-NEXT: add %o1, 4, %o2
+    // SPARC-NEXT: st %o2, [%o0]
+    // SPARC-NEXT: ld [%o1], %o0
+    // SPARC-NEXT: ld [%o0], %f0
+    // SPARC-NEXT: retl
+    // SPARC-NEXT: ld [%o0+4], %f1
+    //
+    // SPARC64: ldx [%o0], %o1
+    // SPARC64-NEXT: add %o1, 8, %o2
+    // SPARC64-NEXT: stx %o2, [%o0]
+    // SPARC64-NEXT: ld [%o1], %f0
+    // SPARC64-NEXT: retl
+    // SPARC64-NEXT: ld [%o1+4], %f1
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn read_complex_f64(ap: &mut VaList<'_>) -> Complex<f64> {
+    // CHECK-LABEL: read_complex_f64
+    //
+    // SPARC: ld [%o0], %o1
+    // SPARC-NEXT: add %o1, 4, %o2
+    // SPARC-NEXT: st %o2, [%o0]
+    // SPARC-NEXT: ld [%o1], %o0
+    // SPARC-NEXT: ldd [%o0], %f0
+    // SPARC-NEXT: retl
+    // SPARC-NEXT: ldd [%o0+8], %f2
+    //
+    // SPARC64: ldx [%o0], %o1
+    // SPARC64-NEXT: add %o1, 16, %o2
+    // SPARC64-NEXT: stx %o2, [%o0]
+    // SPARC64-NEXT: ldd [%o1], %f0
+    // SPARC64-NEXT: retl
+    // SPARC64-NEXT: ldd [%o1+8], %f2
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn read_complex_f128(ap: &mut VaList<'_>) -> Complex<f128> {
+    // CHECK-LABEL: read_complex_f128
+    //
+    // SPARC: ld [%o0], %o1
+    // SPARC-NEXT: add %o1, 4, %o2
+    // SPARC-NEXT: st %o2, [%o0]
+    // SPARC-NEXT: ld [%o1], %o0
+    // SPARC-NEXT: ldd [%o0], %f0
+    // SPARC-NEXT: ldd [%o0+8], %f2
+    // SPARC-NEXT: ldd [%o0+16], %f4
+    // SPARC-NEXT: retl
+    // SPARC-NEXT: ldd [%o0+24], %f6
+    //
+    // SPARC64: ldx [%o0], %o1
+    // SPARC64-NEXT: add %o1, 8, %o2
+    // SPARC64-NEXT: stx %o2, [%o0]
+    // SPARC64-NEXT: ldx [%o1], %o0
+    // SPARC64-NEXT: ldd [%o0], %f0
+    // SPARC64-NEXT: ldd [%o0+8], %f2
+    // SPARC64-NEXT: ldd [%o0+16], %f4
+    // SPARC64-NEXT: retl
+    // SPARC64-NEXT: ldd [%o0+24], %f6
+    ap.next_arg()
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn read_i32(ap: &mut VaList<'_>) -> i32 {
     // CHECK-LABEL: read_i32
     //

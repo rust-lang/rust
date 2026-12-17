@@ -1297,6 +1297,7 @@ fn next_va_arg_place_value<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
                     Primitive::Float(Float::F128) => PassMode::Indirect,
                     _ => PassMode::Direct,
                 },
+                _ if layout.complex_float(bx).is_some() => PassMode::Indirect,
                 _ => PassMode::Direct,
             };
 
