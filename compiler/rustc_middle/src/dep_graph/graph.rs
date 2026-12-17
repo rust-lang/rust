@@ -1951,6 +1951,9 @@ impl DepGraph {
                         | DepKind::check_expectations
                         | DepKind::diagnostic_hir_wf_check
                         | DepKind::all_canonical_symbols
+                        // Only valid for modules, and a module can become something else.
+                        | DepKind::doc_link_resolutions
+                        | DepKind::doc_link_traits_in_scope
                 );
                 let vtable = tcx.dep_kind_vtable(kind);
                 if !late
