@@ -163,8 +163,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.uname(uname, Some(size))?;
                 ecx.write_scalar(result, dest)?;
             }
-
-            // We only implement `sysctl` to support `std::env::current_exe` for now.
             "sysctl" => {
                 // FIXME: This does not have a direct test (#3179).
                 let [names, name_len, old_p, old_len_p, new_p, new_p_len] = ecx.check_shim_sig(
@@ -248,7 +246,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return interp_ok(());
         }
 
-        // Man page [EINVAL]: The name array is less than two or greater than CTL_MAX-NAME.
+        // Man page [EINVAL]: The name array is less than two or greater than CTL_MAXNAME.
         if name_len < 2 || name_len > ctl_maxname {
             ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest)?;
             return interp_ok(());
@@ -292,39 +290,38 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         let old_len = ecx.read_scalar(&old_len_place)?.to_u32()?;
         let old_len_u64 = u64::from(old_len); // we need both u32 and u64...
-        match std::env::current_exe() {
-            Ok(path) => {
-                let path = path.as_path();
-                let path_bytes = path.as_os_str().as_encoded_bytes();
-                let path_name_len = u64::try_from(path_bytes.len().strict_add(1)).unwrap();
-
-                if ecx.ptr_is_null(old_p)? {
-                    // Man page: The size of the available data can be determined by calling
-                    // sysctl() with the NULL argument for oldp.
-                    ecx.write_int(path_name_len, &old_len_place)?;
-                    ecx.write_int(0, dest)?
-                } else {
-                    if path_name_len <= old_len_u64 {
-                        // The null-terminated path fits in the supplied buffer, write it completely.
-                        let (path_written, _size_needed) =
-                            ecx.write_path_to_c_str(path, old_p, old_len_u64)?;
-                        assert!(
-                            path_written,
-                            "Only reason path can't be written if it is too large, which we explicitly checked."
-                        );
-                        ecx.write_int(0, dest)?
-                    } else {
-                        // Man page: If the amount of data available is greater than the
-                        // size of the buffer supplied, the call supplies as much data as
-                        // fits in the buffer provided and returns with the error
-                        // code ENOMEM
-                        ecx.write_bytes_ptr(old_p, path_bytes.iter().copied())?;
-                        ecx.set_errno_and_return_neg1(LibcError("ENOMEM"), dest)?
-                    }
-                }
-            }
-            Err(err) => ecx.set_errno_and_return_neg1(err, dest)?,
+        let Some(path) = ecx.machine.current_exe.clone() else {
+            throw_unsup_format!("KERN_PROC_PATHNAME only works when Miri is run on a file")
         };
+        let path = path.as_path();
+        let path_bytes = path.as_os_str().as_encoded_bytes();
+        let path_name_len = u64::try_from(path_bytes.len().strict_add(1)).unwrap();
+
+        if ecx.ptr_is_null(old_p)? {
+            // Man page: The size of the available data can be determined by calling
+            // sysctl() with the NULL argument for oldp.
+            ecx.write_int(path_name_len, &old_len_place)?;
+            ecx.write_int(0, dest)?
+        } else {
+            if path_name_len <= old_len_u64 {
+                // The null-terminated path fits in the supplied buffer, write it completely.
+                let (path_written, _size_needed) =
+                    ecx.write_path_to_c_str(path, old_p, old_len_u64)?;
+                assert!(
+                    path_written,
+                    "Only reason path can't be written if it is too large, which we explicitly checked."
+                );
+                ecx.write_int(0, dest)?
+            } else {
+                // Man page: If the amount of data available is greater than the
+                // size of the buffer supplied, the call supplies as much data as
+                // fits in the buffer provided and returns with the error
+                // code ENOMEM
+                ecx.write_bytes_ptr(old_p, path_bytes.iter().copied())?;
+                ecx.set_errno_and_return_neg1(LibcError("ENOMEM"), dest)?
+            }
+        }
+
         interp_ok(())
     }
 }
