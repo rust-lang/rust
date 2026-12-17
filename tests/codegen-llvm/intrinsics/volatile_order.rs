@@ -11,8 +11,6 @@ pub unsafe fn test_volatile_order() {
     let x = volatile_load(&*a);
     // CHECK: store volatile
     volatile_store(&mut *a, 12);
-    // CHECK: store volatile
-    unaligned_volatile_store(&mut *a, 12);
     // CHECK: llvm.memset.p0
     volatile_set_memory(&mut *a, 12, 1)
 }

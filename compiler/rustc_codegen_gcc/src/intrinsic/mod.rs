@@ -7,7 +7,7 @@ mod simd;
 use std::iter;
 
 use gccjit::{CType, ComparisonOp, Function, FunctionType, RValue, ToRValue, Type, UnaryOp};
-use rustc_abi::{Align, BackendRepr, HasDataLayout};
+use rustc_abi::{BackendRepr, HasDataLayout};
 use rustc_codegen_ssa::base::wants_msvc_seh;
 use rustc_codegen_ssa::common::IntPredicate;
 use rustc_codegen_ssa::diagnostics::InvalidMonomorphization;
@@ -165,11 +165,10 @@ impl<'a, 'gcc, 'tcx> IntrinsicCallBuilderMethods<'tcx> for Builder<'a, 'gcc, 'tc
                 unimplemented!();
             }
 
-            sym::volatile_load | sym::unaligned_volatile_load => {
+            sym::volatile_load => {
                 let ptr = args[0].immediate();
                 let abi_align = result_layout.align;
-                let ptr_align = if name == sym::volatile_load { abi_align } else { Align::ONE };
-                let load = self.volatile_load(result.layout.gcc_type(self), ptr, ptr_align);
+                let load = self.volatile_load(result.layout.gcc_type(self), ptr, abi_align);
                 if let BackendRepr::Scalar(scalar) = result.layout.backend_repr {
                     self.to_immediate_scalar(load, scalar)
                 } else {

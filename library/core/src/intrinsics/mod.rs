@@ -1265,31 +1265,6 @@ pub const unsafe fn volatile_load<T>(src: *const T) -> T;
 #[rustc_nounwind]
 pub const unsafe fn volatile_store<T>(dst: *mut T, val: T);
 
-/// Performs a volatile load from the `src` pointer
-/// The pointer is not required to be aligned.
-///
-/// This intrinsic does not have a stable counterpart.
-///
-/// # Safety
-/// See [`crate::ptr::read_volatile`] for safety conditions,
-/// but note that `src` does not need to be aligned.
-#[rustc_intrinsic]
-#[rustc_nounwind]
-#[rustc_diagnostic_item = "intrinsics_unaligned_volatile_load"]
-pub unsafe fn unaligned_volatile_load<T>(src: *const T) -> T;
-/// Performs a volatile store to the `dst` pointer.
-/// The pointer is not required to be aligned.
-///
-/// This intrinsic does not have a stable counterpart.
-///
-/// # Safety
-/// See [`crate::ptr::write_volatile`] for safety conditions,
-/// but note that `dst` does not need to be aligned.
-#[rustc_intrinsic]
-#[rustc_nounwind]
-#[rustc_diagnostic_item = "intrinsics_unaligned_volatile_store"]
-pub unsafe fn unaligned_volatile_store<T>(dst: *mut T, val: T);
-
 intrinsic_dispatch_on_type! {
     /// Returns the square root of a floating-point value.
     ///

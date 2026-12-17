@@ -536,10 +536,8 @@ pub(crate) fn check_intrinsic_type(
 
         sym::powf => (1, 0, vec![param(0), param(0)], param(0)),
 
-        sym::volatile_load | sym::unaligned_volatile_load => {
-            (1, 0, vec![Ty::new_imm_ptr(tcx, param(0))], param(0))
-        }
-        sym::volatile_store | sym::unaligned_volatile_store => {
+        sym::volatile_load => (1, 0, vec![Ty::new_imm_ptr(tcx, param(0))], param(0)),
+        sym::volatile_store => {
             (1, 0, vec![Ty::new_mut_ptr(tcx, param(0)), param(0)], tcx.types.unit)
         }
 
