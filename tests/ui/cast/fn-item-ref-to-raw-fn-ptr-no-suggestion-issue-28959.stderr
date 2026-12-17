@@ -1,0 +1,51 @@
+error[E0606]: casting `&fn(u32) {foo}` as `*const fn(u64)` is invalid
+  --> $DIR/fn-item-ref-to-raw-fn-ptr-no-suggestion-issue-28959.rs:8:13
+   |
+LL |     let _ = &foo as *const fn(u64);
+   |             ^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a reference to a function item cannot be cast directly to a raw pointer to a function pointer
+
+error[E0606]: casting `&fn(u32) {foo}` as `*const fn(u32)` is invalid
+  --> $DIR/fn-item-ref-to-raw-fn-ptr-no-suggestion-issue-28959.rs:12:13
+   |
+LL |     let _ = f as *const fn(u32);
+   |             ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a reference to a function item cannot be cast directly to a raw pointer to a function pointer
+
+error[E0606]: casting `&fn(u32) {foo}` as `*const fn(u32)` is invalid
+  --> $DIR/fn-item-ref-to-raw-fn-ptr-no-suggestion-issue-28959.rs:15:13
+   |
+LL |     let _ = &item!() as *const fn(u32);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a reference to a function item cannot be cast directly to a raw pointer to a function pointer
+
+error[E0606]: casting `&fn(u32) {foo}` as `*const fn(u32)` is invalid
+  --> $DIR/fn-item-ref-to-raw-fn-ptr-no-suggestion-issue-28959.rs:19:13
+   |
+LL |     let _ = &local as *const fn(u32);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a reference to a function item cannot be cast directly to a raw pointer to a function pointer
+
+error[E0606]: casting `&fn(u32) {foo}` as `*mut fn(u32)` is invalid
+  --> $DIR/fn-item-ref-to-raw-fn-ptr-no-suggestion-issue-28959.rs:22:13
+   |
+LL |     let _ = &foo as *mut fn(u32);
+   |             ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a reference to a function item cannot be cast directly to a raw pointer to a function pointer
+
+error[E0606]: casting `&mut fn(u32) {foo}` as `*const fn(u32)` is invalid
+  --> $DIR/fn-item-ref-to-raw-fn-ptr-no-suggestion-issue-28959.rs:25:13
+   |
+LL |     let _ = &mut foo as *const fn(u32);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a reference to a function item cannot be cast directly to a raw pointer to a function pointer
+
+error: aborting due to 6 previous errors
+
+For more information about this error, try `rustc --explain E0606`.
