@@ -2168,7 +2168,10 @@ impl<'a> Parser<'a> {
 
                 let mut snapshot = self.create_snapshot_for_diagnostic();
                 snapshot.bump(); // `<`
-                match snapshot.parse_angle_args(None) {
+                // Forbid recovery, which could emit errors of its own.
+                match snapshot
+                    .with_recovery(super::Recovery::Forbidden, |p| p.parse_angle_args(None))
+                {
                     Ok(args) => {
                         let mut finder = SelfTyFinder(vec![]);
                         for arg in &args {
