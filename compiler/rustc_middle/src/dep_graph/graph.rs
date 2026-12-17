@@ -188,9 +188,9 @@ struct PushState {
     suspects: Suspects,
     /// The nodes that were red before the propagation started.
     red: Vec<u32>,
-    /// Previous-session nodes that have a `SideEffect` dependency, whose side effects must be
-    /// replayed when they are marked green without walking their dependencies.
-    has_side_effect: Vec<bool>,
+    /// Previous-session nodes that depend on a `SideEffect` node, directly or not. The side effects
+    /// must be replayed when the node is marked green.
+    reaches_side_effect: Vec<bool>,
 }
 
 /// Previous-session nodes that may have changed: reachable from a red node, or from an input that
@@ -994,13 +994,41 @@ impl DepGraphData {
         let index = DepNodeIndex::from_u32(prev_index.as_u32());
         match self.colors.try_set_color(prev_index, DesiredColor::Green { index }) {
             TrySetColorResult::Success => {
-                if self.push.get().unwrap().has_side_effect[prev_index.as_usize()] {
-                    self.replay_side_effects_of(tcx, prev_index);
+                if self.push.get().unwrap().reaches_side_effect[prev_index.as_usize()] {
+                    self.replay_side_effects_below(tcx, prev_index);
                 }
                 Some(index)
             }
             TrySetColorResult::AlreadyGreen { index } => Some(index),
             TrySetColorResult::AlreadyRed => None,
+        }
+    }
+
+    /// Replays the side effects of a clean node and of everything that it depends on. They must not
+    /// wait until the session is finished: lint expectations and used features are checked before.
+    fn replay_side_effects_below<'tcx>(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        prev_index: SerializedDepNodeIndex,
+    ) {
+        let reaches_side_effect = &self.push.get().unwrap().reaches_side_effect;
+        let mut stack = vec![prev_index];
+        while let Some(node) = stack.pop() {
+            self.replay_side_effects_of(tcx, node);
+            for dep in self.previous.edge_targets_from(node) {
+                // Dependencies of a clean node are clean, and those with a color were handled when
+                // they got it.
+                if reaches_side_effect[dep.as_usize()]
+                    && matches!(self.colors.get(dep), DepNodeColor::Unknown)
+                {
+                    let index = DepNodeIndex::from_u32(dep.as_u32());
+                    if let TrySetColorResult::Success =
+                        self.colors.try_set_color(dep, DesiredColor::Green { index })
+                    {
+                        stack.push(dep);
+                    }
+                }
+            }
         }
     }
 
@@ -2171,9 +2199,21 @@ impl DepGraph {
             enqueue_dependents(d, &deps, prev, &data.colors, &mut queued, &mut queue);
         }
 
-        let mut has_side_effect = vec![false; n];
-        for i in prev.nodes_of_kind(DepKind::SideEffect) {
-            deps.for_each(prev, i.as_usize(), |_| false, |d| has_side_effect[d] = true);
+        let mut reaches_side_effect = vec![false; n];
+        let mut stack: Vec<usize> =
+            prev.nodes_of_kind(DepKind::SideEffect).map(|i| i.as_usize()).collect();
+        while let Some(i) = stack.pop() {
+            let reaches = Cell::from_mut(&mut reaches_side_effect[..]).as_slice_of_cells();
+            deps.for_each(
+                prev,
+                i,
+                |d| reaches[d].get(),
+                |d| {
+                    if !reaches[d].replace(true) {
+                        stack.push(d);
+                    }
+                },
+            );
         }
         drop(deps);
 
@@ -2213,7 +2253,7 @@ impl DepGraph {
             );
         }
         let suspects = Suspects { is_suspect: suspect, list: suspect_list };
-        let _ = data.push.set(PushState { suspects, red: seeds, has_side_effect });
+        let _ = data.push.set(PushState { suspects, red: seeds, reaches_side_effect });
     }
 
     /// Experimental push mode: propagates red a second time. Much of what was suspect in
