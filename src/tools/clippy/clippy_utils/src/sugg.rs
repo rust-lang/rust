@@ -173,6 +173,7 @@ impl<'a> Sugg<'a> {
             | ExprKind::Err(_)
             | ExprKind::RawHandle(..)
             | ExprKind::UnsafeBinderCast(..)
+            | ExprKind::Rescope(..)
             | ExprKind::Match(_, _,
                 MatchSource::AwaitDesugar | MatchSource::TryDesugar(_) | MatchSource::FormatArgs
             ) => Sugg::NonParen(get_snippet(expr.span)),

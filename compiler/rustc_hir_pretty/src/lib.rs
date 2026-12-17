@@ -1831,6 +1831,18 @@ impl<'a> State<'a> {
                 self.print_place_expr(expr);
                 self.word(")");
             }
+            hir::ExprKind::Rescope(kind, target, expr) => {
+                match kind {
+                    hir::RescopeKind::Scope => self.word("scope!("),
+                    hir::RescopeKind::Extend => self.word("extend!("),
+                }
+                self.print_ident(target.label.ident);
+                self.nbsp();
+                self.word("=>");
+                self.space();
+                self.print_expr(expr);
+                self.word(")");
+            }
             hir::ExprKind::UnsafeBinderCast(kind, expr, ty) => {
                 match kind {
                     ast::UnsafeBinderCastKind::Wrap => self.word("wrap_binder!("),
