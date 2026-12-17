@@ -55,8 +55,6 @@ fn connect_error() {
 #[test]
 #[cfg_attr(target_env = "sgx", ignore)] // FIXME: https://github.com/fortanix/rust-sgx/issues/31
 fn connect_timeout_error() {
-    // Pick a random port, but not in the range usually used by the OS's automatic port assignment
-    // so we cannot conflict with the other tests.
     let mut rng = crate::test_helpers::test_rng();
     let port = rng.random_range((16 * 1024)..(48 * 1024));
     let socket_addr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 1), port));
@@ -66,8 +64,9 @@ fn connect_timeout_error() {
         .expect_err("connected to a port with no listener");
     assert_ne!(err.kind(), ErrorKind::TimedOut, "unexpected error: {err}");
 
-    let _listener = TcpListener::bind(&socket_addr).unwrap();
-    assert!(TcpStream::connect_timeout(&socket_addr, Duration::MAX).is_ok());
+    let listener = t!(TcpListener::bind(LOCALHOST_IP4));
+    let listener_addr = t!(listener.local_addr());
+    assert!(TcpStream::connect_timeout(&listener_addr, Duration::MAX).is_ok());
 }
 
 #[test]
