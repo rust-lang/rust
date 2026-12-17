@@ -979,6 +979,12 @@ fn test_assumptions_on_binders_enables_next_solver_globally() {
     assert_eq!(opts.unstable_opts.assumptions_on_binders, AssumptionsOnBinders::MinCoroutines);
     assert_eq!(opts.unstable_opts.next_solver, globally);
 
+    // The constraints mode also requires the next solver globally.
+    let matches = optgroups().parse(&["-Zassumptions-on-binders=constraints".to_string()]).unwrap();
+    let opts = build_session_options(&mut early_dcx, &matches, false);
+    assert_eq!(opts.unstable_opts.assumptions_on_binders, AssumptionsOnBinders::Constraints);
+    assert_eq!(opts.unstable_opts.next_solver, globally);
+
     // `-Zassumptions-on-binders` overrides `-Znext-solver=no` regardless of order, since
     // the assumptions implementation requires the next solver. This also emits an early
     // warning (covered by the UI test `next-solver-no-overridden`).
