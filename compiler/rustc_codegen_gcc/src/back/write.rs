@@ -27,7 +27,6 @@ pub(crate) fn codegen(
         let context = &module.module_llvm.context;
 
         let lto_mode = module.module_llvm.lto_mode;
-        let lto_supported = module.module_llvm.lto_supported;
 
         let bc_out = cgcx.output_filenames.temp_path_for_cgu(OutputType::Bitcode, &module.name);
         let obj_out = cgcx.output_filenames.temp_path_for_cgu(OutputType::Object, &module.name);
@@ -48,10 +47,7 @@ pub(crate) fn codegen(
             if config.emit_bc || config.emit_obj == EmitObj::Bitcode {
                 let _timer = prof
                     .generic_activity_with_arg("GCC_module_codegen_emit_bitcode", &*module.name);
-                if lto_supported {
-                    context.add_command_line_option("-flto=auto");
-                    context.add_command_line_option("-flto-partition=one");
-                }
+                module.module_llvm.add_lto_options();
                 context
                     .compile_to_file(OutputKind::ObjectFile, bc_out.to_str().expect("path to str"));
             }
@@ -59,9 +55,7 @@ pub(crate) fn codegen(
             if config.emit_obj == EmitObj::ObjectCode(BitcodeSection::Full) {
                 let _timer = prof
                     .generic_activity_with_arg("GCC_module_codegen_embed_bitcode", &*module.name);
-                if lto_supported {
-                    context.add_command_line_option("-flto=auto");
-                    context.add_command_line_option("-flto-partition=one");
+                if module.module_llvm.add_lto_options() {
                     context.add_command_line_option("-ffat-lto-objects");
                 }
                 // FIXME(antoyo): Send -plugin/usr/lib/gcc/x86_64-pc-linux-gnu/11.1.0/liblto_plugin.so to linker (this should be done when specifying the appropriate rustc cli argument).
@@ -115,11 +109,8 @@ pub(crate) fn codegen(
                 }
                 if lto_mode != LtoMode::None {
                     let fat_lto = lto_mode == LtoMode::Fat;
-                    // We need to check if we're doing LTO since this code is also used for the
-                    // dummy ThinLTO implementation to combine the object files.
                     if fat_lto {
-                        context.add_command_line_option("-flto=auto");
-                        context.add_command_line_option("-flto-partition=one");
+                        module.module_llvm.add_lto_options();
 
                         // NOTE: without -fuse-linker-plugin, we get the following error:
                         // lto1: internal compiler error: decompressed stream: Destination buffer is too small
