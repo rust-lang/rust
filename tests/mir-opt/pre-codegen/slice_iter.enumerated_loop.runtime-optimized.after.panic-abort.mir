@@ -4,85 +4,85 @@ fn enumerated_loop(_1: &[T], _2: impl Fn(usize, &T)) -> () {
     debug slice => _1;
     debug f => _2;
     let mut _0: ();
-    let mut _12: usize;
-    let mut _29: std::option::Option<(usize, &T)>;
-    let mut _32: &impl Fn(usize, &T);
-    let mut _33: (usize, &T);
-    let _34: ();
+    let mut _11: usize;
+    let mut _28: std::option::Option<(usize, &T)>;
+    let mut _31: &impl Fn(usize, &T);
+    let mut _32: (usize, &T);
+    let _33: ();
     scope 1 {
         debug (((iter: Enumerate<std::slice::Iter<'_, T>>).0: std::slice::Iter<'_, T>).0: std::ptr::NonNull<T>) => _8;
-        debug (((iter: Enumerate<std::slice::Iter<'_, T>>).0: std::slice::Iter<'_, T>).1: *const T) => _11;
+        debug (((iter: Enumerate<std::slice::Iter<'_, T>>).0: std::slice::Iter<'_, T>).1: *const T) => _10;
         debug (((iter: Enumerate<std::slice::Iter<'_, T>>).0: std::slice::Iter<'_, T>).2: std::marker::PhantomData<&T>) => const ZeroSized: PhantomData<&T>;
-        debug ((iter: Enumerate<std::slice::Iter<'_, T>>).1: usize) => _12;
-        let _30: usize;
-        let _31: &T;
+        debug ((iter: Enumerate<std::slice::Iter<'_, T>>).1: usize) => _11;
+        let _29: usize;
+        let _30: &T;
         scope 2 {
-            debug i => _30;
-            debug x => _31;
+            debug i => _29;
+            debug x => _30;
         }
-        scope 18 (inlined <Enumerate<std::slice::Iter<'_, T>> as Iterator>::next) {
-            let mut _24: std::option::Option<&T>;
-            let mut _27: (usize, bool);
-            let mut _28: (usize, &T);
-            scope 19 {
-                let _26: usize;
-                scope 22 {
-                }
-            }
+        scope 19 (inlined <Enumerate<std::slice::Iter<'_, T>> as Iterator>::next) {
+            let mut _23: std::option::Option<&T>;
+            let mut _26: (usize, bool);
+            let mut _27: (usize, &T);
             scope 20 {
-                scope 25 (inlined <Option<(usize, &T)> as FromResidual<Option<!>>>::from_residual) {
+                let _25: usize;
+                scope 23 {
                 }
             }
             scope 21 {
-            }
-            scope 23 (inlined <Option<&T> as Try>::branch) {
-                let _25: &T;
-                scope 24 {
+                scope 26 (inlined <Option<(usize, &T)> as FromResidual<Option<!>>>::from_residual) {
                 }
             }
-            scope 26 (inlined <std::slice::Iter<'_, T> as Iterator>::next) {
+            scope 22 {
+            }
+            scope 24 (inlined <Option<&T> as Try>::branch) {
+                let _24: &T;
+                scope 25 {
+                }
+            }
+            scope 27 (inlined <std::slice::Iter<'_, T> as Iterator>::next) {
                 let mut _8: std::ptr::NonNull<T>;
-                let _13: std::ptr::NonNull<T>;
-                let _15: std::ptr::NonNull<T>;
-                let mut _18: bool;
-                let mut _21: usize;
-                let _23: &T;
-                scope 27 {
-                    let _14: *const T;
-                    scope 28 {
-                        let _20: usize;
-                        scope 29 {
-                            scope 32 (inlined #[track_caller] core::num::<impl usize>::unchecked_sub) {
-                                scope 33 (inlined core::ub_checks::check_language_ub) {
-                                    scope 34 (inlined core::ub_checks::check_language_ub::runtime) {
+                let _12: std::ptr::NonNull<T>;
+                let _14: std::ptr::NonNull<T>;
+                let mut _17: bool;
+                let mut _20: usize;
+                let _22: &T;
+                scope 28 {
+                    let _13: *const T;
+                    scope 29 {
+                        let _19: usize;
+                        scope 30 {
+                            scope 33 (inlined #[track_caller] core::num::<impl usize>::unchecked_sub) {
+                                scope 34 (inlined core::ub_checks::check_language_ub) {
+                                    scope 35 (inlined core::ub_checks::check_language_ub::runtime) {
                                     }
                                 }
                             }
-                            scope 35 (inlined std::ptr::without_provenance_mut::<T>) {
+                            scope 36 (inlined std::ptr::without_provenance_mut::<T>) {
                             }
                         }
-                        scope 30 (inlined std::ptr::const_ptr::<impl *const T>::addr) {
-                            scope 31 (inlined std::ptr::const_ptr::<impl *const T>::cast::<()>) {
+                        scope 31 (inlined std::ptr::const_ptr::<impl *const T>::addr) {
+                            scope 32 (inlined std::ptr::const_ptr::<impl *const T>::cast::<()>) {
                             }
                         }
-                        scope 36 (inlined <NonNull<T> as PartialEq>::eq) {
+                        scope 37 (inlined <NonNull<T> as PartialEq>::eq) {
+                            let mut _15: *mut T;
                             let mut _16: *mut T;
-                            let mut _17: *mut T;
-                            scope 37 (inlined NonNull::<T>::as_ptr) {
-                            }
                             scope 38 (inlined NonNull::<T>::as_ptr) {
                             }
-                        }
-                        scope 39 (inlined NonNull::<T>::add) {
-                            let mut _19: *mut T;
-                            scope 40 (inlined NonNull::<T>::as_ptr) {
+                            scope 39 (inlined NonNull::<T>::as_ptr) {
                             }
                         }
-                        scope 41 (inlined NonNull::<T>::as_ref::<'_>) {
-                            let _22: *const T;
-                            scope 42 (inlined NonNull::<T>::as_ptr) {
+                        scope 40 (inlined NonNull::<T>::add) {
+                            let mut _18: *mut T;
+                            scope 41 (inlined NonNull::<T>::as_ptr) {
                             }
-                            scope 43 (inlined std::ptr::mut_ptr::<impl *mut T>::cast_const) {
+                        }
+                        scope 42 (inlined NonNull::<T>::as_ref::<'_>) {
+                            let _21: *const T;
+                            scope 43 (inlined NonNull::<T>::as_ptr) {
+                            }
+                            scope 44 (inlined std::ptr::mut_ptr::<impl *mut T>::cast_const) {
                             }
                         }
                     }
@@ -94,11 +94,8 @@ fn enumerated_loop(_1: &[T], _2: impl Fn(usize, &T)) -> () {
         scope 4 (inlined std::slice::Iter::<'_, T>::new) {
             let _3: usize;
             let mut _5: std::ptr::NonNull<[T]>;
-            let mut _9: *mut T;
-            let mut _10: *mut T;
             scope 5 {
                 scope 6 {
-                    let _11: *const T;
                     scope 7 {
                     }
                     scope 11 (inlined std::ptr::without_provenance::<T>) {
@@ -108,6 +105,10 @@ fn enumerated_loop(_1: &[T], _2: impl Fn(usize, &T)) -> () {
                     scope 13 (inlined NonNull::<T>::as_ptr) {
                     }
                     scope 14 (inlined #[track_caller] std::ptr::mut_ptr::<impl *mut T>::add) {
+                        let mut _9: *const T;
+                        let mut _10: *const T;
+                        scope 15 (inlined #[track_caller] std::ptr::const_ptr::<impl *const T>::add) {
+                        }
                     }
                 }
                 scope 8 (inlined NonNull::<[T]>::from_ref) {
@@ -122,11 +123,11 @@ fn enumerated_loop(_1: &[T], _2: impl Fn(usize, &T)) -> () {
             }
         }
     }
-    scope 15 (inlined <std::slice::Iter<'_, T> as Iterator>::enumerate) {
-        scope 16 (inlined Enumerate::<std::slice::Iter<'_, T>>::new) {
+    scope 16 (inlined <std::slice::Iter<'_, T> as Iterator>::enumerate) {
+        scope 17 (inlined Enumerate::<std::slice::Iter<'_, T>>::new) {
         }
     }
-    scope 17 (inlined <Enumerate<std::slice::Iter<'_, T>> as IntoIterator>::into_iter) {
+    scope 18 (inlined <Enumerate<std::slice::Iter<'_, T>> as IntoIterator>::into_iter) {
     }
 
     bb0: {
@@ -149,92 +150,89 @@ fn enumerated_loop(_1: &[T], _2: impl Fn(usize, &T)) -> () {
     }
 
     bb1: {
-        StorageLive(_10);
         StorageLive(_9);
-        _9 = copy _8 as *mut T (Transmute);
+        _9 = copy _8 as *const T (Transmute);
         _10 = Offset(copy _9, copy _3);
         StorageDead(_9);
-        _11 = copy _10 as *const T (PtrToPtr);
-        StorageDead(_10);
         goto -> bb3;
     }
 
     bb2: {
-        _11 = copy _3 as *const T (Transmute);
+        _10 = copy _3 as *const T (Transmute);
         goto -> bb3;
     }
 
     bb3: {
         StorageDead(_3);
-        StorageLive(_12);
-        _12 = const 0_usize;
+        StorageLive(_11);
+        _11 = const 0_usize;
         goto -> bb4;
     }
 
     bb4: {
-        StorageLive(_29);
-        StorageLive(_27);
-        StorageLive(_24);
-        StorageLive(_21);
-        StorageLive(_16);
+        StorageLive(_28);
+        StorageLive(_26);
+        StorageLive(_23);
+        StorageLive(_20);
+        StorageLive(_15);
+        StorageLive(_12);
+        _12 = copy _8;
         StorageLive(_13);
-        _13 = copy _8;
-        StorageLive(_14);
-        _14 = copy _11;
+        _13 = copy _10;
         switchInt(const <T as std::mem::SizedTypeProperties>::IS_ZST) -> [0: bb5, otherwise: bb8];
     }
 
     bb5: {
-        StorageLive(_18);
-        StorageLive(_15);
-        _15 = copy _14 as std::ptr::NonNull<T> (Transmute);
-        _16 = copy _13 as *mut T (Transmute);
         StorageLive(_17);
-        _17 = copy _15 as *mut T (Transmute);
-        _18 = Eq(copy _16, copy _17);
-        StorageDead(_17);
-        switchInt(move _18) -> [0: bb6, otherwise: bb7];
+        StorageLive(_14);
+        _14 = copy _13 as std::ptr::NonNull<T> (Transmute);
+        _15 = copy _12 as *mut T (Transmute);
+        StorageLive(_16);
+        _16 = copy _14 as *mut T (Transmute);
+        _17 = Eq(copy _15, copy _16);
+        StorageDead(_16);
+        switchInt(move _17) -> [0: bb6, otherwise: bb7];
     }
 
     bb6: {
-        StorageDead(_15);
+        StorageDead(_14);
+        StorageDead(_17);
+        StorageLive(_18);
+        _18 = Offset(copy _15, const 1_usize);
+        _8 = copy _18 as std::ptr::NonNull<T> (Transmute);
         StorageDead(_18);
-        StorageLive(_19);
-        _19 = Offset(copy _16, const 1_usize);
-        _8 = copy _19 as std::ptr::NonNull<T> (Transmute);
-        StorageDead(_19);
-        StorageAlloc(_12);
         StorageAlloc(_11);
+        StorageAlloc(_10);
         goto -> bb13;
     }
 
     bb7: {
-        StorageDead(_15);
-        StorageDead(_18);
+        StorageDead(_14);
+        StorageDead(_17);
         goto -> bb10;
     }
 
     bb8: {
-        StorageLive(_20);
-        _20 = copy _14 as usize (Transmute);
-        switchInt(copy _20) -> [0: bb9, otherwise: bb12];
+        StorageLive(_19);
+        _19 = copy _13 as usize (Transmute);
+        switchInt(copy _19) -> [0: bb9, otherwise: bb12];
     }
 
     bb9: {
-        StorageDead(_20);
+        StorageDead(_19);
         goto -> bb10;
     }
 
     bb10: {
-        StorageDead(_14);
         StorageDead(_13);
-        StorageDead(_16);
-        StorageDead(_21);
-        StorageDead(_24);
-        StorageDead(_27);
-        _0 = const ();
-        StorageDead(_29);
         StorageDead(_12);
+        StorageDead(_15);
+        StorageDead(_20);
+        StorageDead(_23);
+        StorageDead(_26);
+        _0 = const ();
+        StorageDead(_28);
+        StorageDead(_11);
         drop(_2) -> [return: bb11, unwind unreachable];
     }
 
@@ -243,61 +241,61 @@ fn enumerated_loop(_1: &[T], _2: impl Fn(usize, &T)) -> () {
     }
 
     bb12: {
-        _21 = SubUnchecked(copy _20, const 1_usize);
-        StorageAlloc(_12);
+        _20 = SubUnchecked(copy _19, const 1_usize);
+        StorageAlloc(_11);
         StorageAlloc(_8);
-        _11 = copy _21 as *const T (Transmute);
-        StorageDead(_20);
+        _10 = copy _20 as *const T (Transmute);
+        StorageDead(_19);
         goto -> bb13;
     }
 
     bb13: {
-        StorageLive(_23);
         StorageLive(_22);
-        _22 = copy _13 as *const T (Transmute);
-        _23 = &(*_22);
-        StorageDead(_22);
-        _24 = Option::<&T>::Some(copy _23);
-        StorageDead(_23);
-        StorageDead(_14);
-        StorageDead(_13);
-        StorageDead(_16);
+        StorageLive(_21);
+        _21 = copy _12 as *const T (Transmute);
+        _22 = &(*_21);
         StorageDead(_21);
-        _25 = copy ((_24 as Some).0: &T);
-        StorageDead(_24);
-        StorageLive(_26);
-        _26 = copy _12;
-        _27 = AddWithOverflow(copy _12, const 1_usize);
-        assert(!move (_27.1: bool), "attempt to compute `{} + {}`, which would overflow", copy _12, const 1_usize) -> [success: bb14, unwind unreachable];
+        _23 = Option::<&T>::Some(copy _22);
+        StorageDead(_22);
+        StorageDead(_13);
+        StorageDead(_12);
+        StorageDead(_15);
+        StorageDead(_20);
+        _24 = copy ((_23 as Some).0: &T);
+        StorageDead(_23);
+        StorageLive(_25);
+        _25 = copy _11;
+        _26 = AddWithOverflow(copy _11, const 1_usize);
+        assert(!move (_26.1: bool), "attempt to compute `{} + {}`, which would overflow", copy _11, const 1_usize) -> [success: bb14, unwind unreachable];
     }
 
     bb14: {
         StorageAlloc(_8);
-        StorageAlloc(_11);
-        _12 = move (_27.0: usize);
-        StorageLive(_28);
-        _28 = (copy _26, copy _25);
-        _29 = Option::<(usize, &T)>::Some(move _28);
-        StorageDead(_28);
-        StorageDead(_26);
+        StorageAlloc(_10);
+        _11 = move (_26.0: usize);
+        StorageLive(_27);
+        _27 = (copy _25, copy _24);
+        _28 = Option::<(usize, &T)>::Some(move _27);
         StorageDead(_27);
+        StorageDead(_25);
+        StorageDead(_26);
+        StorageLive(_29);
+        _29 = copy (((_28 as Some).0: (usize, &T)).0: usize);
         StorageLive(_30);
-        _30 = copy (((_29 as Some).0: (usize, &T)).0: usize);
+        _30 = copy (((_28 as Some).0: (usize, &T)).1: &T);
         StorageLive(_31);
-        _31 = copy (((_29 as Some).0: (usize, &T)).1: &T);
+        _31 = &_2;
         StorageLive(_32);
-        _32 = &_2;
-        StorageLive(_33);
-        _33 = (copy _30, copy _31);
-        _34 = <impl Fn(usize, &T) as Fn<(usize, &T)>>::call(move _32, move _33) -> [return: bb15, unwind unreachable];
+        _32 = (copy _29, copy _30);
+        _33 = <impl Fn(usize, &T) as Fn<(usize, &T)>>::call(move _31, move _32) -> [return: bb15, unwind unreachable];
     }
 
     bb15: {
-        StorageDead(_33);
         StorageDead(_32);
         StorageDead(_31);
         StorageDead(_30);
         StorageDead(_29);
+        StorageDead(_28);
         goto -> bb4;
     }
 }
