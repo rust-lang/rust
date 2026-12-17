@@ -229,11 +229,17 @@ fn handle_native(name: &str) -> Cow<'_, str> {
     unimplemented!();
 }
 
-// Alpha GCC rejects `-march=ev56` and uses `-mcpu=ev56` to select the instruction set
-// and scheduling model for that processor.
-pub(crate) fn target_cpu_option(arch: &Arch, cpu: &str) -> String {
-    let option = if arch.desc() == "alpha" { "-mcpu" } else { "-march" };
-    format!("{option}={cpu}")
+pub(crate) fn target_cpu_option(sess: &EarlySession) -> Option<String> {
+    let cpu = target_cpu(sess);
+    if cpu == "generic" {
+        return None;
+    }
+
+    // Alpha GCC rejects `-march=ev56` and uses `-mcpu=ev56` to select the instruction set
+    // and scheduling model for that processor.
+    // FIXME: Use Arch::Alpha once the pinned rustc includes the Alpha target.
+    let option = if sess.target.arch.desc() == "alpha" { "-mcpu" } else { "-march" };
+    Some(format!("{option}={cpu}"))
 }
 
 pub fn target_cpu(sess: &EarlySession) -> Cow<'_, str> {
@@ -243,10 +249,19 @@ pub fn target_cpu(sess: &EarlySession) -> Cow<'_, str> {
     }
 }
 
+pub(crate) fn default_target_options(arch: &Arch) -> &'static [&'static str] {
+    match *arch {
+        Arch::X86 | Arch::X86_64 => &["-masm=intel"],
+        // FIXME: Use Arch::Alpha once the pinned rustc includes the Alpha target.
+        _ if arch.desc() == "alpha" => &["-mieee"],
+        _ => &[],
+    }
+}
+
 pub fn new_context<'gcc>(sess: &Session) -> Context<'gcc> {
     let context = Context::default();
-    if matches!(sess.target.arch, Arch::X86 | Arch::X86_64) {
-        context.add_command_line_option("-masm=intel");
+    for &option in default_target_options(&sess.target.arch) {
+        context.add_command_line_option(option);
     }
     #[cfg(feature = "master")]
     {
@@ -344,9 +359,7 @@ pub fn new_context<'gcc>(sess: &Session) -> Context<'gcc> {
 
     add_pic_option(&context, sess.relocation_model());
 
-    let target_cpu = target_cpu(sess);
-    if target_cpu != "generic" {
-        let option = target_cpu_option(&sess.target.arch, &target_cpu);
+    if let Some(option) = target_cpu_option(sess) {
         context.add_command_line_option(&option);
         // NOTE: we use both add_command_line_option and add_driver_option because the former
         // only reaches the compiler, while the driver is what runs the assembler: without

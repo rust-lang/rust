@@ -249,17 +249,12 @@ impl CodegenBackend for GccCodegenBackend {
         {
             gccjit::set_lang_name(c"GNU Rust");
 
-            let target_cpu = target_cpu(sess);
-
             // Get the second TargetInfo with the correct CPU features by setting the arch.
             // This is used to populate `cfg(target_feature)`, so we only include the base
             // backend feature here, matching the LLVM backend.
             let context = Context::default();
-            if target_cpu != "generic" {
-                context.add_command_line_option(gcc_util::target_cpu_option(
-                    &sess.target.arch,
-                    &target_cpu,
-                ));
+            if let Some(option) = gcc_util::target_cpu_option(sess) {
+                context.add_command_line_option(&option);
             }
             gcc_util::add_target_info_feature_options(
                 &context,
@@ -507,7 +502,7 @@ impl WriteBackendMethods for GccCodegenBackend {
     ) -> CompiledModule {
         let dcx = DiagCtxt::new(Box::new(shared_emitter.clone()));
         let dcx = dcx.handle();
-        back::write::codegen(cgcx, prof, dcx, module, config)
+        back::write::codegen(cgcx, prof, dcx, module, config, None)
     }
 
     fn serialize_module(_module: Self::Module, _is_thin: bool) -> Self::ModuleBuffer {

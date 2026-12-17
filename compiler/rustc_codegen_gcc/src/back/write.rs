@@ -12,7 +12,7 @@ use rustc_session::output::OutputType;
 use rustc_target::spec::SplitDebuginfo;
 
 use crate::diagnostics::{CompileFailed, CopyBitcode};
-use crate::gcc_util::add_pic_option;
+use crate::gcc_util::{add_pic_option, default_target_options};
 use crate::{GccContext, LtoMode};
 
 /// Compiles `context` to `path` and turns a libgccjit failure into a rustc error.
@@ -34,6 +34,7 @@ pub(crate) fn codegen(
     dcx: DiagCtxtHandle<'_>,
     module: ModuleCodegen<GccContext>,
     config: &ModuleConfig,
+    lto_cpu_option: Option<&str>,
 ) -> CompiledModule {
     let _timer = prof.generic_activity_with_arg("GCC_module_codegen", &*module.name);
     {
@@ -159,10 +160,16 @@ pub(crate) fn codegen(
                         compile_to_file(context, OutputKind::Executable, &lto_path, dcx);
 
                         let context = Context::default();
-                        if cgcx.target_arch == "x86" || cgcx.target_arch == "x86_64" {
-                            // NOTE: it seems we need to use add_driver_option instead of
-                            // add_command_line_option here because we use the LTO frontend via gcc.
-                            context.add_driver_option("-masm=intel");
+                        // The LTO frontend receives these options through the GCC driver.
+                        let Ok(arch) = cgcx.target_arch.parse();
+                        for &option in default_target_options(&arch) {
+                            context.add_driver_option(option);
+                        }
+
+                        // This driver runs the LTO frontend in a fresh context. Without the CPU
+                        // option it can select the CPU GCC was configured for.
+                        if let Some(option) = lto_cpu_option {
+                            context.add_driver_option(option);
                         }
 
                         // NOTE: these two options are needed to invoke LTO to produce an object file.
