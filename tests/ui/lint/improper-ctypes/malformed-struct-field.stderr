@@ -1,0 +1,17 @@
+error: constant evaluation is taking a long time
+  --> $DIR/malformed-struct-field.rs:10:48
+   |
+LL | struct CType(RustType<[u8; const { let _: u8 = loop {}; 1 }]>);
+   |                                                ^^^^^^^
+   |
+   = note: this lint makes sure the compiler doesn't get stuck due to infinite loops in const eval.
+           If your compilation actually takes a long time, you can safely allow the lint
+help: the constant being evaluated
+  --> $DIR/malformed-struct-field.rs:10:34
+   |
+LL | struct CType(RustType<[u8; const { let _: u8 = loop {}; 1 }]>);
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: `#[deny(long_running_const_eval)]` on by default
+
+error: aborting due to 1 previous error
+
