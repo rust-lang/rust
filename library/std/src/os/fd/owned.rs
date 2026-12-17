@@ -132,7 +132,8 @@ impl BorrowedFd<'_> {
             any(
                 all(target_family = "wasm", not(target_os = "emscripten")),
                 target_os = "hermit",
-                target_os = "trusty"
+                target_os = "trusty",
+                target_os = "qurt"
             ) => Err(io::Error::UNSUPPORTED_PLATFORM),
             target_os = "motor" => {
                 let fd = moto_rt::fs::duplicate(self.as_raw_fd())
