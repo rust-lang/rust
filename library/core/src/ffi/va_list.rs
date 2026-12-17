@@ -422,24 +422,27 @@ cfg_select! {
 #[unstable(feature = "c_variadic_va_arg_safe", issue = "162911", implied_by = "c_variadic")]
 unsafe impl VaArgSafe for f64 {}
 
-#[cfg(any(
-    target_arch = "x86",
-    target_arch = "x86_64",
-    target_arch = "s390x",
-    target_arch = "powerpc64"
-))]
-#[unstable_feature_bound(complex_numbers)]
-#[unstable(feature = "complex_numbers", issue = "154023")]
-unsafe impl VaArgSafe for Complex<f32> {}
-#[cfg(any(
-    target_arch = "x86",
-    target_arch = "x86_64",
-    target_arch = "s390x",
-    target_arch = "powerpc64"
-))]
-#[unstable_feature_bound(complex_numbers)]
-#[unstable(feature = "complex_numbers", issue = "154023")]
-unsafe impl VaArgSafe for Complex<f64> {}
+cfg_select! {
+    all(
+        not(target_env = "msvc"),
+        any(
+            target_arch = "x86",
+            target_arch = "x86_64",
+            target_arch = "aarch64",
+            target_arch = "s390x",
+            target_arch = "powerpc64"
+        )
+    ) => {
+        #[unstable_feature_bound(complex_numbers)]
+        #[unstable(feature = "complex_numbers", issue = "154023")]
+        unsafe impl VaArgSafe for Complex<f32> {}
+
+        #[unstable_feature_bound(complex_numbers)]
+        #[unstable(feature = "complex_numbers", issue = "154023")]
+        unsafe impl VaArgSafe for Complex<f64> {}
+    }
+    _ => { /* not supported yet */ }
+}
 
 // Implement `VaArgSafe` for f128 on targets where either:
 //
@@ -489,6 +492,7 @@ cfg_select! {
 
         #[cfg(any(
             target_arch = "x86_64",
+            target_arch = "aarch64",
             target_arch = "s390x",
             all(target_arch = "powerpc64", target_feature = "vsx")
         ))]
