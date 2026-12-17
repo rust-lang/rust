@@ -17,7 +17,6 @@ use std::{debug_assert_matches, fmt, iter, mem};
 
 use rustc_abi::{ExternAbi, FieldIdx, Layout, LayoutData, TargetDataLayout, VariantIdx};
 use rustc_ast as ast;
-use rustc_attr_ir::diagnostic::DoNotRecommendPosition;
 use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_crate_store::{CrateStoreDyn, Untracked};
@@ -3315,9 +3314,16 @@ impl<'tcx> TyCtxt<'tcx> {
         }
     }
 
-    /// Whether this is a trait implementation that has `#[diagnostic::do_not_recommend]`
-    pub fn do_not_recommend_impl(self, def_id: DefId, position: DoNotRecommendPosition) -> bool {
-        find_attr!(self, def_id, DoNotRecommend { positions } if positions.contains(&position))
+    /// Whether this is a trait implementation that has `#[diagnostic::do_not_recommend]` or
+    /// `#[diagnostic::do_not_recommend(position = message)]`
+    pub fn do_not_recommend_hide_message(self, def_id: DefId) -> bool {
+        find_attr!(self, def_id, DoNotRecommend { hide_message: true, .. })
+    }
+
+    /// Whether this is a trait implementation that has `#[diagnostic::do_not_recommend]` or
+    /// `#[diagnostic::do_not_recommend(position = suggestion)]`
+    pub fn do_not_recommend_hide_suggestion(self, def_id: DefId) -> bool {
+        find_attr!(self, def_id, DoNotRecommend { hide_suggestion: true, .. })
     }
 
     pub fn is_trivial_const(self, def_id: impl IntoQueryKey<DefId>) -> bool {

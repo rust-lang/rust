@@ -900,7 +900,8 @@ pub enum AttributeKind {
 
     /// Represents `#[diagnostic::do_not_recommend]`.
     DoNotRecommend {
-        positions: ThinVec<DoNotRecommendPosition>,
+        hide_message: bool,
+        hide_suggestion: bool,
     },
 
     /// Represents [`#[doc]`](https://doc.rust-lang.org/stable/rustdoc/write-documentation/the-doc-attribute.html).

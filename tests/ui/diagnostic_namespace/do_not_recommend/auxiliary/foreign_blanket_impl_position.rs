@@ -10,10 +10,10 @@ impl<T: DoNotMentionThis> Clone for ForeignType<T> {
     }
 }
 
-pub trait DoNotMentionThis2 {}
+pub trait MaybeMentionMe {}
 
 #[diagnostic::do_not_recommend(position = "suggestion")]
-impl<T: DoNotMentionThis2> Clone for ForeignType2<T> {
+impl<T: MaybeMentionMe> Clone for ForeignType2<T> {
     fn clone(&self) -> Self {
         todo!()
     }

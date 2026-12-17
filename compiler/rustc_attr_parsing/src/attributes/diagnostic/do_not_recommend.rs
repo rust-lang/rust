@@ -1,10 +1,8 @@
 use rustc_attr_ir::AttributeKind;
-use rustc_attr_ir::diagnostic::DoNotRecommendPosition;
 use rustc_attr_ir::target::Target;
 use rustc_feature::AttributeStability;
 use rustc_lint_defs::builtin::MALFORMED_DIAGNOSTIC_ATTRIBUTES;
 use rustc_span::{Ident, Span, sym};
-use thin_vec::ThinVec;
 
 use crate::attributes::AttributeParser;
 use crate::attributes::prelude::Allow;
@@ -17,7 +15,8 @@ use crate::template;
 #[derive(Default)]
 pub(crate) struct DoNotRecommendParser {
     span: Option<Span>,
-    positions: ThinVec<DoNotRecommendPosition>,
+    hide_message: bool,
+    hide_suggestion: bool,
 }
 
 impl AttributeParser for DoNotRecommendParser {
@@ -57,15 +56,14 @@ impl AttributeParser for DoNotRecommendParser {
                         if name == sym::position
                             && let Some(value) = value
                         {
-                            let v = match value.name {
-                                sym::suggestion => DoNotRecommendPosition::Suggestion,
-                                sym::message => DoNotRecommendPosition::Message,
+                            match value.name {
+                                sym::suggestion => this.hide_suggestion = true,
+                                sym::message => this.hide_message = true,
                                 _ => {
                                     malformed_attribute(cx, span);
                                     continue;
                                 }
                             };
-                            this.positions.push(v);
                         } else {
                             malformed_attribute(cx, span);
                             continue;
@@ -84,14 +82,17 @@ impl AttributeParser for DoNotRecommendParser {
 
     fn finalize(
         mut self,
-        _cx: &crate::attributes::prelude::FinalizeContext<'_, '_>,
+        _cx: &mut crate::context::FinalizeContext<'_, '_>,
     ) -> Option<AttributeKind> {
         if let Some(_span) = self.span {
-            if self.positions.is_empty() {
-                self.positions.push(DoNotRecommendPosition::Suggestion);
-                self.positions.push(DoNotRecommendPosition::Message);
+            if !self.hide_suggestion && !self.hide_message {
+                self.hide_suggestion = true;
+                self.hide_message = true;
             }
-            Some(AttributeKind::DoNotRecommend { positions: self.positions })
+            Some(AttributeKind::DoNotRecommend {
+                hide_message: self.hide_message,
+                hide_suggestion: self.hide_suggestion,
+            })
         } else {
             None
         }
@@ -102,7 +103,7 @@ fn malformed_attribute(cx: &mut AcceptContext<'_, '_>, span: Span) {
     cx.emit_lint(
         MALFORMED_DIAGNOSTIC_ATTRIBUTES,
         MalFormedDiagnosticAttributeLint {
-            attribute: "#[diagnostic::do_not_recommend]",
+            attribute: "diagnostic::do_not_recommend",
             options: "only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`",
             span,
         },

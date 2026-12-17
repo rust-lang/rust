@@ -1,4 +1,4 @@
-warning: malformed `#[diagnostic::do_not_recommend]` attribute
+warning: malformed `diagnostic::do_not_recommend` attribute
   --> $DIR/position_message.rs:46:32
    |
 LL | #[diagnostic::do_not_recommend(whatever = "bar", position = "message")]
@@ -7,7 +7,7 @@ LL | #[diagnostic::do_not_recommend(whatever = "bar", position = "message")]
    = help: only no argument or at least one `position` argument is allowed as option for `diagnostic::do_not_recommend`
    = note: `#[warn(malformed_diagnostic_attributes)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
 
-warning: malformed `#[diagnostic::do_not_recommend]` attribute
+warning: malformed `diagnostic::do_not_recommend` attribute
   --> $DIR/position_message.rs:67:54
    |
 LL | #[diagnostic::do_not_recommend(position = "message", whatever)]
