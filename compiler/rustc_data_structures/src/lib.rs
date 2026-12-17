@@ -26,6 +26,8 @@
 #![feature(map_try_insert)]
 #![feature(min_specialization)]
 #![feature(negative_impls)]
+#![feature(nonpoison_rwlock)]
+#![feature(sync_nonpoison)]
 #![feature(nonzero_internals)]
 #![feature(pattern_types)]
 #![feature(register_tool)]
