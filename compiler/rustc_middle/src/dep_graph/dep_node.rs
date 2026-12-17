@@ -324,6 +324,17 @@ pub(crate) fn make_metadata(tcx: TyCtxt<'_>) -> DepNode {
 }
 
 impl DepNode {
+    /// Whether the node is about a definition of a crate that was a dependency in the previous
+    /// session, but is none now. There is no key to execute the query with.
+    pub fn is_from_removed_crate(&self, tcx: TyCtxt<'_>) -> bool {
+        if tcx.key_fingerprint_style(self.kind) != KeyFingerprintStyle::DefPathHash {
+            return false;
+        }
+        let id = DefPathHash(self.key_fingerprint.into()).stable_crate_id();
+        id != tcx.stable_crate_id(rustc_span::def_id::LOCAL_CRATE)
+            && !tcx.untracked().stable_crate_ids.read().contains_key(&id)
+    }
+
     /// Extracts the DefId corresponding to this DepNode. This will work
     /// if two conditions are met:
     ///

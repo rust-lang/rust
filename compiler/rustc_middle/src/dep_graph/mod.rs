@@ -160,6 +160,9 @@ impl<'tcx> TyCtxt<'tcx> {
         prev_index: SerializedDepNodeIndex,
         frame: &MarkFrame<'_>,
     ) -> bool {
+        if dep_node.is_from_removed_crate(self) {
+            return false;
+        }
         if let Some(force_fn) = self.dep_kind_vtable(dep_node.kind).force_from_dep_node_fn {
             match panic::catch_unwind(panic::AssertUnwindSafe(|| {
                 force_fn(self, dep_node, prev_index)
