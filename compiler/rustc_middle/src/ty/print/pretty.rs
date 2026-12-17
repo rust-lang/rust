@@ -593,7 +593,7 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
             cur_def_key = self.tcx().def_key(parent);
         }
 
-        let Some(visible_parent) = visible_parent_map.get(&def_id).cloned() else {
+        let Some(visible_parent) = visible_parent_map.get(&def_id).copied() else {
             return Ok(false);
         };
 
