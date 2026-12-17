@@ -6,9 +6,11 @@ pub mod map;
 pub mod nested_filter;
 pub mod place;
 
+use rustc_attr_ir::Attribute;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fingerprint::Fingerprint;
-use rustc_data_structures::stable_hash::{StableHash, StableHashCtxt, StableHasher};
+use rustc_data_structures::sorted_map::SortedMap;
+use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_data_structures::steal::Steal;
 use rustc_data_structures::sync::{DynSend, DynSync, try_par_for_each_in};
 use rustc_hir::def::{DefKind, Res};
@@ -16,7 +18,7 @@ use rustc_hir::def_id::{DefId, LocalDefId, LocalDefIdMap, LocalModId, ModId};
 use rustc_hir::lints::DelayedLints;
 use rustc_hir::*;
 use rustc_macros::{Decodable, Encodable, StableHash};
-use rustc_span::{ErrorGuaranteed, ExpnId, bug, span_bug};
+use rustc_span::{ErrorGuaranteed, ExpnId, Span, bug, span_bug};
 
 use crate::query::Providers;
 use crate::ty::TyCtxt;
@@ -182,6 +184,36 @@ impl<'tcx> TyCtxt<'tcx> {
     pub fn is_foreign_item(self, def_id: impl Into<DefId>) -> bool {
         self.opt_parent(def_id.into())
             .is_some_and(|parent| matches!(self.def_kind(parent), DefKind::ForeignMod))
+    }
+
+    pub fn hash_owner_nodes(
+        self,
+        node: OwnerNode<'_>,
+        bodies: &SortedMap<ItemLocalId, &Body<'_>>,
+        attrs: &SortedMap<ItemLocalId, &[Attribute]>,
+        define_opaque: Option<&[(Span, LocalDefId)]>,
+    ) -> Hashes {
+        if !self.needs_hir_hash() {
+            return Hashes { bodies_hash: None, attrs_hash: None };
+        }
+
+        self.with_stable_hashing_context(|mut hcx| {
+            let mut stable_hasher = StableHasher::new();
+            node.stable_hash(&mut hcx, &mut stable_hasher);
+            // Bodies are stored out of line, so we need to pull them explicitly in the hash.
+            bodies.stable_hash(&mut hcx, &mut stable_hasher);
+            let h1 = stable_hasher.finish();
+
+            let mut stable_hasher = StableHasher::new();
+            attrs.stable_hash(&mut hcx, &mut stable_hasher);
+
+            // Hash the defined opaque types, which are not present in the attrs.
+            define_opaque.stable_hash(&mut hcx, &mut stable_hasher);
+
+            let h2 = stable_hasher.finish();
+
+            Hashes { bodies_hash: Some(h1), attrs_hash: Some(h2) }
+        })
     }
 
     pub fn qpath_is_lang_item(self, qpath: QPath<'_>, lang_item: LangItem) -> bool {
@@ -371,40 +403,11 @@ impl<'tcx> TyCtxt<'tcx> {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct ProjectedAttrsMap<'tcx> {
-    pub map: &'tcx AttributeMap<'tcx>,
-    pub hash: Option<Fingerprint>,
-}
-
-impl StableHash for ProjectedAttrsMap<'_> {
-    fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
-        self.hash.unwrap().stable_hash(hcx, hasher);
-    }
-}
-
 /// Hashes computed by [`TyCtxt::hash_owner_nodes`] if necessary.
 #[derive(Clone, Copy, Debug)]
 pub struct Hashes {
-    pub bodies_hash: Fingerprint,
-    pub attrs_hash: Fingerprint,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct ProjectedOwnerHashes {
-    pub content: Fingerprint,
-    pub bodies: Fingerprint,
-    pub full: Option<Fingerprint>,
-}
-
-impl Default for ProjectedOwnerHashes {
-    fn default() -> ProjectedOwnerHashes {
-        Self {
-            content: Fingerprint::ZERO,
-            bodies: Fingerprint::ZERO,
-            full: Some(Fingerprint::ZERO),
-        }
-    }
+    pub bodies_hash: Option<Fingerprint>,
+    pub attrs_hash: Option<Fingerprint>,
 }
 
 /// Unites some of `OwnerInfo`'s fields into same struct that is used by `hir_owner` query.
@@ -413,46 +416,24 @@ impl Default for ProjectedOwnerHashes {
 /// This struct is created mainly for uniting/splitting fields of `OwnerInfo` so they are
 /// stored/invalidated together in incremental compilation.
 /// For comments about each field see `OwnerInfo` struct.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, StableHash)]
 pub struct ProjectedOwnerInfo<'tcx> {
     nodes: &'tcx OwnerNodes<'tcx>,
     parenting: &'tcx LocalDefIdMap<ItemLocalId>,
     trait_map: &'tcx ItemLocalMap<&'tcx [TraitCandidate<'tcx>]>,
 
+    #[stable_hash(ignore)]
     delayed_lints: &'tcx Steal<DelayedLints>,
-
-    pub hashes: Option<ProjectedOwnerHashes>,
 }
 
 impl<'tcx> ProjectedOwnerInfo<'tcx> {
-    pub fn new_synthetic(
+    pub fn new(
         nodes: &'tcx OwnerNodes<'tcx>,
         parenting: &'tcx LocalDefIdMap<ItemLocalId>,
         trait_map: &'tcx ItemLocalMap<&'tcx [TraitCandidate<'tcx>]>,
         delayed_lints: &'tcx Steal<DelayedLints>,
     ) -> ProjectedOwnerInfo<'tcx> {
-        ProjectedOwnerInfo {
-            nodes,
-            parenting,
-            trait_map,
-            delayed_lints,
-            hashes: Some(Default::default()),
-        }
-    }
-
-    // A fingerprint that identifies the contents of the OwnerInfo.
-    // It only depends on `nodes` and `attrs` because `parenting` and `trait_map` are
-    // deterministically calculated from `nodes` and `attrs`.
-    #[inline]
-    pub fn fingerprint(&self) -> Fingerprint {
-        let hashes = self.hashes.expect("HIR hash requested without needs_hir_hash");
-        hashes.content
-    }
-}
-
-impl StableHash for ProjectedOwnerInfo<'_> {
-    fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
-        self.hashes.unwrap().full.stable_hash(hcx, hasher);
+        ProjectedOwnerInfo { nodes, parenting, trait_map, delayed_lints }
     }
 }
 
@@ -463,49 +444,14 @@ pub enum ProjectedMaybeOwner<'tcx> {
 }
 
 impl<'tcx> ProjectedMaybeOwner<'tcx> {
-    pub fn new(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> Self {
-        match tcx.lower_to_hir(def_id) {
-            MaybeOwner::Owner(o) => {
-                let hashes = tcx.needs_hir_hash().then(|| {
-                    let attrs_hash = tcx.hir_attr_map(OwnerId { def_id }).hash.unwrap();
-
-                    let (full_hash, bodies_hash) = tcx.with_stable_hashing_context(|mut hcx| {
-                        let mut stable_hasher = StableHasher::new();
-                        o.node().stable_hash(&mut hcx, &mut stable_hasher);
-                        // Bodies are stored out of line, so we need to pull them explicitly in the hash.
-                        o.nodes.bodies.stable_hash(&mut hcx, &mut stable_hasher);
-                        let bodies_hash: Fingerprint = stable_hasher.finish();
-
-                        let full_hash = tcx.needs_owner_info_hash().then(|| {
-                            let mut stable_hasher = StableHasher::new();
-                            bodies_hash.stable_hash(&mut hcx, &mut stable_hasher);
-                            attrs_hash.stable_hash(&mut hcx, &mut stable_hasher);
-                            // Do not hash delayed_lints.
-                            o.parenting.stable_hash(&mut hcx, &mut stable_hasher);
-                            o.trait_map.stable_hash(&mut hcx, &mut stable_hasher);
-                            o.children.stable_hash(&mut hcx, &mut stable_hasher);
-
-                            stable_hasher.finish()
-                        });
-
-                        (full_hash, bodies_hash)
-                    });
-
-                    ProjectedOwnerHashes {
-                        content: attrs_hash.combine(bodies_hash),
-                        bodies: bodies_hash,
-                        full: full_hash,
-                    }
-                });
-
-                ProjectedMaybeOwner::Owner(ProjectedOwnerInfo {
-                    nodes: &o.nodes,
-                    parenting: &o.parenting,
-                    trait_map: &o.trait_map,
-                    delayed_lints: &o.delayed_lints,
-                    hashes,
-                })
-            }
+    pub fn new(value: MaybeOwner<'tcx>) -> Self {
+        match value {
+            MaybeOwner::Owner(o) => ProjectedMaybeOwner::Owner(ProjectedOwnerInfo {
+                nodes: &o.nodes,
+                parenting: &o.parenting,
+                trait_map: &o.trait_map,
+                delayed_lints: &o.delayed_lints,
+            }),
             MaybeOwner::NonOwner(hir_id) => ProjectedMaybeOwner::NonOwner(hir_id),
         }
     }
@@ -526,23 +472,9 @@ pub fn provide(providers: &mut Providers) {
     providers.hir_crate_items = map::hir_crate_items;
     providers.crate_hash = map::crate_hash;
     providers.hir_module_items = map::hir_module_items;
-    providers.hir_attr_map = |tcx, id| {
-        let map = tcx.lower_to_hir(id).as_owner().map_or(AttributeMap::EMPTY, |o| &o.attrs);
-        let hash = tcx.needs_hir_hash().then(|| {
-            tcx.with_stable_hashing_context(|mut hcx| {
-                let mut stable_hasher = StableHasher::new();
-                map.map.stable_hash(&mut hcx, &mut stable_hasher);
-
-                // Hash the defined opaque types, which are not present in the attrs.
-                map.define_opaque.stable_hash(&mut hcx, &mut stable_hasher);
-
-                stable_hasher.finish()
-            })
-        });
-
-        ProjectedAttrsMap { map, hash }
-    };
-    providers.hir_owner = |tcx, def_id| ProjectedMaybeOwner::new(tcx, def_id);
+    providers.hir_attr_map =
+        |tcx, id| tcx.lower_to_hir(id).as_owner().map_or(AttributeMap::EMPTY, |o| &o.attrs);
+    providers.hir_owner = |tcx, def_id| ProjectedMaybeOwner::new(tcx.lower_to_hir(def_id));
     providers.hir_owner_parent_q = |tcx, owner_id| tcx.hir_owner_parent_impl(owner_id);
     providers.def_span = |tcx, def_id| tcx.hir_span(tcx.local_def_id_to_hir_id(def_id));
     providers.def_ident_span = |tcx, def_id| {
