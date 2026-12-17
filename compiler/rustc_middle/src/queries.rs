@@ -1969,6 +1969,7 @@ rustc_queries! {
     }
     query required_panic_strategy(_: CrateNum) -> Option<PanicStrategy> {
         desc { "getting a crate's required panic strategy" }
+        cache_on_disk
         separate_provide_extern
     }
     query panic_in_drop_strategy(_: CrateNum) -> PanicStrategy {
@@ -2044,11 +2045,17 @@ rustc_queries! {
         cache_on_disk
         separate_provide_extern
     }
+    /// Whether the definition is reexported or public, see `EffectiveVisibilities::is_exported`.
+    query is_exported_definition(def_id: LocalDefId) -> bool {
+        desc { "checking whether `{}` is exported", tcx.def_path_str(def_id) }
+        cache_on_disk
+    }
     query is_unreachable_local_definition(def_id: LocalDefId) -> bool {
         desc {
             "checking whether `{}` is reachable from outside the crate",
             tcx.def_path_str(def_id),
         }
+        cache_on_disk
     }
 
     /// The entire set of monomorphizations the local crate can safely
@@ -3077,10 +3084,8 @@ rustc_queries! {
     non_query Metadata
     /// Special task for encoding the metadata of one definition.
     non_query MetadataDef
-    /// Like `MetadataDef`, for its optimized MIR.
-    non_query MetadataMirOpt
-    /// Like `MetadataDef`, for its MIR for constant evaluation.
-    non_query MetadataMirConst
+    /// Special task for encoding the list of all impls.
+    non_query MetadataImpls
 }
 
 rustc_with_all_queries! { define_query_api! }

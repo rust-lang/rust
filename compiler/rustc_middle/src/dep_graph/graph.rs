@@ -175,26 +175,55 @@ pub struct DepGraphData {
     /// forward from the changed inputs. See [`DepGraph::push_propagate`].
     push: OnceLock<PushState>,
 
+    /// Replaces `PushState::suspect` once red has been propagated a second time, see
+    /// [`DepGraph::push_refine`].
+    refined: OnceLock<Suspects>,
+
     /// Delta mode: previous-session nodes dropped by [`DepGraph::push_finish`].
     delta_dropped: OnceLock<FxHashSet<u32>>,
 }
 
 /// Result of [`DepGraph::push_propagate`].
 struct PushState {
-    /// Previous-session nodes that may have changed: reachable from a red node, or from an
-    /// input that was not executed yet, without being proven green by re-execution. Every
-    /// other previous-session node is green by construction.
-    suspect: Vec<bool>,
-    /// The indices set in `suspect`.
-    suspect_list: Vec<u32>,
+    suspects: Suspects,
+    /// The nodes that were red before the propagation started.
+    red: Vec<u32>,
     /// Previous-session nodes that have a `SideEffect` dependency, whose side effects must be
     /// replayed when they are marked green without walking their dependencies.
     has_side_effect: Vec<bool>,
 }
 
+/// Previous-session nodes that may have changed: reachable from a red node, or from an input that
+/// was not executed yet, without being proven green by re-execution. Every other previous-session
+/// node is green by construction.
+struct Suspects {
+    is_suspect: Vec<bool>,
+    /// The indices set in `is_suspect`.
+    list: Vec<u32>,
+}
+
 /// Experimental push mode for incremental compilation, enabled with `-Zincremental-push-dep-graph`.
 pub(crate) fn push_dg_enabled() -> bool {
     rustc_data_structures::incr_experiments::push_dep_graph()
+}
+
+/// Prints when parts of the work start and end (`-Zincremental-phases`), in order to assign the
+/// samples of a profile to them.
+pub struct Phases(Option<std::time::Instant>);
+
+impl Phases {
+    pub fn start() -> Self {
+        Phases(rustc_data_structures::incr_experiments::phases().then(std::time::Instant::now))
+    }
+
+    /// Ends the current part and starts the next one.
+    pub fn done(&mut self, name: &str) {
+        if let Some(start) = &mut self.0 {
+            let end = std::time::Instant::now();
+            eprintln!("PHASE {name} | {start:?} | {end:?}");
+            *start = std::time::Instant::now();
+        }
+    }
 }
 
 fn push_stats_enabled() -> bool {
@@ -268,6 +297,7 @@ impl DepGraph {
                     green_edge_buf: WorkerLocal::default(),
                     read_recorder_pool: Lock::new(Vec::new()),
                     push: OnceLock::new(),
+                    refined: OnceLock::new(),
                     delta_dropped: OnceLock::new(),
                 })),
                 virtual_dep_node_index: Arc::new(AtomicU32::new(0)),
@@ -309,6 +339,7 @@ impl DepGraph {
                 green_edge_buf: WorkerLocal::default(),
                 read_recorder_pool: Lock::new(Vec::new()),
                 push: OnceLock::new(),
+                refined: OnceLock::new(),
                 delta_dropped: OnceLock::new(),
             })),
             virtual_dep_node_index: Arc::new(AtomicU32::new(0)),
@@ -491,8 +522,15 @@ impl DepGraphData {
         };
 
         let edges: &[DepNodeIndex] = task_deps.as_ref().map_or(&[], |deps| deps.edges());
+        let mut phases = (dep_node.kind == DepKind::Metadata).then(Phases::start);
         let dep_node_index =
             self.hash_result_and_alloc_node(tcx, dep_node, edges, &result, hash_result);
+        if let Some(phases) = &mut phases {
+            phases.done("dependency list: write the node");
+            if push_stats_enabled() {
+                eprintln!("PUSH-DG metadata node: {} edges", edges.len());
+            }
+        }
         if let Some(TaskDeps { reads: TaskReads::Recorded(recorder), .. }) = task_deps {
             recorder.release(&self.read_recorder_pool);
         }
@@ -938,7 +976,12 @@ impl DepGraphData {
     /// Push mode: is this previous-session node green by construction?
     #[inline]
     fn push_clean(&self, prev_index: SerializedDepNodeIndex) -> bool {
-        self.push.get().is_some_and(|push| !push.suspect[prev_index.as_usize()])
+        self.suspects().is_some_and(|suspects| !suspects.is_suspect[prev_index.as_usize()])
+    }
+
+    #[inline]
+    fn suspects(&self) -> Option<&Suspects> {
+        self.refined.get().or_else(|| self.push.get().map(|push| &push.suspects))
     }
 
     /// Push mode: marks a node that is green by construction as green, without looking at its
@@ -2033,7 +2076,8 @@ impl DepGraph {
                 queue.push_back(i as u32);
             }
         }
-        for i in data.current.encoder.take_red_log() {
+        let seeds = data.current.encoder.take_red_log();
+        for &i in &seeds {
             seeds_red += 1;
             *red_kinds.entry(prev.index_to_node(idx(i as usize)).kind).or_default() += 1;
             if !queued[i as usize] {
@@ -2168,7 +2212,120 @@ impl DepGraph {
                     .join(" ")
             );
         }
-        let _ = data.push.set(PushState { suspect, suspect_list, has_side_effect });
+        let suspects = Suspects { is_suspect: suspect, list: suspect_list };
+        let _ = data.push.set(PushState { suspects, red: seeds, has_side_effect });
+    }
+
+    /// Experimental push mode: propagates red a second time. Much of what was suspect in
+    /// [`Self::push_propagate`] has been decided since then, so this leaves only those suspects
+    /// that depend on something that is red or that is still undecided, without proven green
+    /// nodes in between. Nothing is executed here.
+    pub fn push_refine(&self, tcx: TyCtxt<'_>) {
+        let Some(data) = &self.data else { return };
+        let Some(push) = data.push.get() else { return };
+        if data.refined.get().is_some() {
+            return;
+        }
+        let start = std::time::Instant::now();
+        let mut phases = Phases::start();
+        let prev = &*data.previous;
+        let idx = SerializedDepNodeIndex::from_u32;
+        let deps = Dependents::new(prev);
+        let mut is_suspect = vec![false; prev.index_space_len()];
+        let mut list: Vec<u32> = Vec::new();
+        let unknown = |i: u32| matches!(data.colors.get(idx(i)), DepNodeColor::Unknown);
+
+        let add_dependents = |i: u32, is_suspect: &mut Vec<bool>, list: &mut Vec<u32>| {
+            let is_suspect = Cell::from_mut(&mut is_suspect[..]).as_slice_of_cells();
+            deps.for_each(
+                prev,
+                i as usize,
+                |d| is_suspect[d].get() || !push.suspects.is_suspect[d],
+                |d| {
+                    if unknown(d as u32) {
+                        is_suspect[d].set(true);
+                        list.push(d as u32);
+                    }
+                },
+            )
+        };
+        // The always-red node is a seed too.
+        add_dependents(1, &mut is_suspect, &mut list);
+        let later = data.current.encoder.take_red_log();
+        for &i in push.red.iter().chain(&later) {
+            add_dependents(i, &mut is_suspect, &mut list);
+        }
+        for &i in &push.suspects.list {
+            if tcx.is_eval_always(prev.index_to_node(idx(i)).kind)
+                && unknown(i)
+                && !is_suspect[i as usize]
+            {
+                is_suspect[i as usize] = true;
+                list.push(i);
+            }
+        }
+        let mut next = 0;
+        while let Some(&i) = list.get(next) {
+            next += 1;
+            add_dependents(i, &mut is_suspect, &mut list);
+        }
+        if push_stats_enabled() {
+            eprintln!(
+                "PUSH-DG refine: {:?}; red {}, suspects {} -> {}",
+                start.elapsed(),
+                push.red.len() + later.len(),
+                push.suspects.list.len(),
+                list.len(),
+            );
+        }
+        let _ = data.refined.set(Suspects { is_suspect, list });
+        phases.done("second push");
+    }
+
+    /// Whether red was propagated in this session.
+    pub fn push_active(&self) -> bool {
+        self.data.as_ref().is_some_and(|data| data.push.get().is_some())
+    }
+
+    /// The nodes of the previous session of this kind that are not green by construction. `None`
+    /// if that is not known.
+    pub fn suspects_of_kind(&self, kind: DepKind) -> Option<Vec<DepNode>> {
+        let data = self.data.as_ref()?;
+        let suspects = data.refined.get()?;
+        // Otherwise nodes that nothing marked are lost, see `push_finish`.
+        if !data.current.encoder.delta() {
+            return None;
+        }
+        let nodes = suspects
+            .list
+            .iter()
+            .map(|&i| data.previous.index_to_node(SerializedDepNodeIndex::from_u32(i)));
+        Some(nodes.filter(|node| node.kind == kind).copied().collect())
+    }
+
+    /// Makes the current task depend on those dependencies of this kind that `node` had in the
+    /// previous session and that are green by construction. Returns their number. They are not
+    /// marked green, [`Self::push_finish`] keeps them.
+    #[inline(never)]
+    pub fn read_clean_deps_of(&self, node: &DepNode, kind: DepKind) -> usize {
+        let Some(data) = &self.data else { return 0 };
+        let Some(prev_index) = data.previous.node_to_index_opt(node) else { return 0 };
+        let suspects = data.refined.get().unwrap();
+        let mut count = 0;
+        read_deps(|task_deps| {
+            let TaskDepsRef::Allow(deps) = task_deps else { panic!("expected a task") };
+            let reads = &mut deps.lock().reads;
+            for dep in data.previous.edge_targets_from(prev_index) {
+                if !suspects.is_suspect[dep.as_usize()]
+                    && data.previous.index_to_node(dep).kind == kind
+                {
+                    let index = DepNodeIndex::from_u32(dep.as_u32());
+                    reads.insert(index, &data.read_recorder_pool);
+                    count += 1;
+                }
+            }
+        });
+        count
     }
 
     /// Experimental push mode: at the end of the session, before the dep graph is finished,
@@ -2193,7 +2350,7 @@ impl DepGraph {
         let n = prev.index_space_len();
         let idx = SerializedDepNodeIndex::from_usize;
         let encoder = &data.current.encoder;
-        let push = data.push.get();
+        let suspects = data.suspects();
 
         let mut live = vec![false; n];
         let mut stack: Vec<u32> = Vec::new();
@@ -2216,7 +2373,7 @@ impl DepGraph {
                 // Only nodes that are green by construction can be reached without having been
                 // marked: marked green nodes have marked dependencies, and fast-path green
                 // nodes have only green-by-construction dependencies.
-                if push.is_none_or(|p| p.suspect[t]) {
+                if suspects.is_none_or(|s| s.is_suspect[t]) {
                     violations += 1;
                     continue;
                 }
@@ -2329,6 +2486,9 @@ impl DepGraphData {
         for &(node, len) in &changes.nodes {
             let mut new = changes.edges[at..at + len as usize].to_vec();
             at += len as usize;
+            let mut phases = ((node as usize) < n
+                && prev.index_to_node(idx(node)).kind == DepKind::Metadata)
+                .then(Phases::start);
             old.clear();
             if (node as usize) < n {
                 old.extend(prev.edge_targets_from(idx(node)).map(|t| t.as_u32()));
@@ -2341,12 +2501,15 @@ impl DepGraphData {
                 *counts.entry(t).or_default() -= 1;
                 candidates.push(t);
             }
+            if let Some(phases) = &mut phases {
+                phases.done("dependency list: compare with the old one");
+            }
         }
 
         // Suspect nodes that nothing asked for have no valid result.
         let mut dropped: FxHashSet<u32> = FxHashSet::default();
         let mut stack: Vec<u32> = Vec::new();
-        for &i in &self.push.get().unwrap().suspect_list {
+        for &i in &self.suspects().unwrap().list {
             if unknown(i) && dropped.insert(i) {
                 stack.push(i);
             }

@@ -18,11 +18,11 @@ use rustc_data_structures::sync::{par_for_each_in, par_join};
 use rustc_data_structures::temp_dir::MaybeTempDir;
 use rustc_data_structures::thousands::usize_with_underscores;
 use rustc_hir as hir;
-use rustc_hir::def_id::{CRATE_DEF_ID, LOCAL_CRATE, LocalDefId, LocalDefIdSet};
+use rustc_hir::def_id::{CRATE_DEF_ID, LOCAL_CRATE, LocalDefId};
 use rustc_hir::definitions::DefPathData;
 use rustc_hir_pretty::id_to_string;
 use rustc_index::IndexVec;
-use rustc_middle::dep_graph::{DepKind, WorkProduct, WorkProductId};
+use rustc_middle::dep_graph::{Phases, WorkProduct, WorkProductId};
 use rustc_middle::hir::map::compute_hir_hash;
 use rustc_middle::middle::dependency_format::Linkage;
 use rustc_middle::mir::interpret;
@@ -91,7 +91,7 @@ pub(super) struct EncodeContext<'tcx> {
     pub(super) links: Option<link::Links<'tcx>>,
     link_pos: usize,
     /// Contents of the file that is needed to reuse linked metadata.
-    pub(super) side_file: Option<Vec<u8>>,
+    pub(super) side_file: Option<link::SideBuilder>,
 }
 
 /// If the current crate is a proc-macro, returns early with `LazyArray::default()`.
@@ -745,7 +745,9 @@ impl<'tcx> EncodeContext<'tcx> {
         macro_rules! stat {
             ($label:literal, $f:expr) => {{
                 let orig_pos = self.position();
+                let mut phases = Phases::start();
                 let res = $f();
+                phases.done(concat!("other: ", $label));
                 stats.push(($label, self.position() - orig_pos));
                 res
             }};
@@ -786,14 +788,17 @@ impl<'tcx> EncodeContext<'tcx> {
         // Encode the def IDs of traits, for rustdoc and diagnostics.
         let traits = stat!("traits", || self.encode_traits());
 
-        // Encode the def IDs of impls, for coherence checking.
-        let impls = stat!("impls", || self.encode_impls());
-
-        let incoherent_impls = stat!("incoherent-impls", || self.encode_incoherent_impls());
-
         _ = stat!("mir", || self.encode_mir());
 
         _ = stat!("def-ids", || self.encode_def_ids());
+
+        // Encode the def IDs of impls, for coherence checking. In linked mode this has to follow
+        // the blocks of the definitions.
+        let impls = stat!("impls", || self.impls_block(|this| this.encode_impls()));
+
+        let incoherent_impls = stat!("incoherent-impls", || self.encode_incoherent_impls());
+
+        _ = stat!("modules", || self.encode_modules());
 
         let interpret_alloc_index = stat!("interpret-alloc-index", || {
             let mut interpret_alloc_index = Vec::new();
@@ -823,7 +828,12 @@ impl<'tcx> EncodeContext<'tcx> {
         // encode_def_path_table.
         let proc_macro_data = stat!("proc-macro-data", || self.encode_proc_macros());
 
-        let tables = stat!("tables", || self.tables.encode(&mut self.opaque));
+        let tables = stat!("tables", || {
+            self.reuse_tables();
+            let tables = self.tables.encode(&mut self.opaque);
+            self.record_tables(&tables);
+            tables
+        });
 
         let debugger_visualizers =
             stat!("debugger-visualizers", || self.encode_debugger_visualizers());
@@ -1263,14 +1273,23 @@ fn should_encode_stability(def_kind: DefKind) -> bool {
 /// const fn f() -> usize { 0 }
 /// pub struct S { pub a: [usize; f()] }
 /// ```
-fn should_encode_mir(
-    tcx: TyCtxt<'_>,
-    reachable_set: Option<&LocalDefIdSet>,
-    def_id: LocalDefId,
-) -> (bool, bool) {
-    assert_eq!(reachable_set.is_some(), tcx.sess.opts.output_types.should_codegen());
-
-    match tcx.def_kind(def_id) {
+fn should_encode_mir(tcx: TyCtxt<'_>, def_id: LocalDefId) -> (bool, bool) {
+    let def_kind = tcx.def_kind(def_id);
+    let can_have_mir = matches!(
+        def_kind,
+        DefKind::Ctor(..)
+            | DefKind::AnonConst
+            | DefKind::AssocConst
+            | DefKind::Const
+            | DefKind::Closure
+            | DefKind::SyntheticCoroutineBody
+            | DefKind::AssocFn
+            | DefKind::Fn
+    );
+    if !can_have_mir || !tcx.is_mir_available(def_id) {
+        return (false, false);
+    }
+    match def_kind {
         // instance_mir uses mir_for_ctfe rather than optimized_mir for constructors
         DefKind::Ctor(_, _) => (true, false),
         // Constants
@@ -1284,7 +1303,9 @@ fn should_encode_mir(
                 return (false, false);
             }
             let opt = tcx.sess.opts.unstable_opts.always_encode_mir
-                || (reachable_set.is_some_and(|reachable_set| reachable_set.contains(&def_id))
+                // Whether something could be monomorphized downstream only matters for codegen.
+                || (tcx.sess.opts.output_types.should_codegen()
+                    && !tcx.is_unreachable_local_definition(def_id)
                     && (tcx.generics_of(def_id).requires_monomorphization(tcx)
                         || tcx.cross_crate_inlinable(def_id)));
             // Comptime fns do not have optimized MIR at all.
@@ -1550,7 +1571,7 @@ impl<'tcx> EncodeContext<'tcx> {
     fn encode_attrs(&mut self, def_id: LocalDefId) {
         let tcx = self.tcx;
         let mut state = AnalyzeAttrState {
-            is_exported: tcx.effective_visibilities(()).is_exported(def_id),
+            is_exported: tcx.is_exported_definition(def_id),
             is_doc_hidden: false,
         };
         let attr_iter = tcx
@@ -1578,25 +1599,34 @@ impl<'tcx> EncodeContext<'tcx> {
     }
 
     fn encode_def_ids(&mut self) {
-        self.encode_info_for_mod(CRATE_DEF_ID);
-
         // Proc-macro crates only export proc-macro items, which are looked
         // up using `proc_macro_data`
         if self.is_proc_macro {
             return;
         }
 
-        let tcx = self.tcx;
-        for local_id in self.local_defs_remapping.iter_sorted_local_ids() {
-            self.block(DepKind::MetadataDef, local_id, |this| this.encode_def(local_id));
+        let linked = self.links.is_some();
+        self.def_blocks(|this, local_id| {
+            this.encode_def(local_id);
+            if linked {
+                this.encode_mir_of(local_id);
+            }
+        });
+    }
+
+    fn encode_modules(&mut self) {
+        self.encode_info_for_mod(CRATE_DEF_ID);
+        if self.is_proc_macro {
+            return;
         }
 
-        // These are not queries, they would make every block of a module or trait depend on
+        let tcx = self.tcx;
+        // These are not queries, they would make every block of a module, trait or enum depend on
         // `resolutions`.
         for local_id in self.local_defs_remapping.iter_sorted_local_ids() {
             match tcx.def_kind(local_id) {
                 DefKind::Mod if local_id != CRATE_DEF_ID => self.encode_info_for_mod(local_id),
-                DefKind::Trait => {
+                DefKind::Trait | DefKind::Enum => {
                     let module_children = tcx.module_children_local(local_id);
                     self.table_writer().module_children_non_reexports(
                         local_id,
@@ -1866,6 +1896,9 @@ impl<'tcx> EncodeContext<'tcx> {
                 self.table_writer()
                     .collect_return_position_impl_trait_in_trait_tys(local_id, table);
             }
+            if let DefKind::Impl { of_trait: true } = def_kind {
+                self.encode_info_for_trait_impl(local_id);
+            }
             if let DefKind::Impl { .. } | DefKind::Trait = def_kind {
                 let table = tcx.associated_types_for_impl_traits_in_trait_or_impl(def_id);
                 self.table_writer()
@@ -1898,13 +1931,8 @@ impl<'tcx> EncodeContext<'tcx> {
         let params_in_repr = tcx.params_in_repr(def_id);
         self.table_writer().params_in_repr(local_def_id, params_in_repr);
 
-        if adt_def.is_enum() {
-            let module_children = tcx.module_children_local(local_def_id);
-            self.table_writer().module_children_non_reexports(
-                local_def_id,
-                module_children.iter().map(|child| child.res.def_id().expect_local()),
-            );
-        } else {
+        // The list of the variants of an enum is encoded by `encode_modules`.
+        if !adt_def.is_enum() {
             // For non-enum, there is only one variant, and its def_id is the adt's.
             debug_assert_eq!(adt_def.variants().len(), 1);
             debug_assert_eq!(adt_def.non_enum_variant().def_id, def_id);
@@ -2102,30 +2130,27 @@ impl<'tcx> EncodeContext<'tcx> {
         }
     }
 
+    fn encode_mir_of(&mut self, def_id: LocalDefId) {
+        let (encode_const, encode_opt) = should_encode_mir(self.tcx, def_id);
+        if encode_opt {
+            self.encode_mir_opt(def_id);
+        }
+        if encode_const {
+            self.encode_mir_const(def_id);
+        }
+    }
+
     fn encode_mir(&mut self) {
         if self.is_proc_macro {
             return;
         }
 
         let tcx = self.tcx;
-        // skip reachable_set calculation when not doing codegen. It is only used when checking
-        // whether something could be monomorphized downstream
-        let reachable_set =
-            tcx.sess.opts.output_types.should_codegen().then(|| tcx.reachable_set(()));
-
-        let keys_and_jobs = tcx.mir_keys(()).iter().filter_map(|&def_id| {
-            let (encode_const, encode_opt) = should_encode_mir(tcx, reachable_set, def_id);
-            if encode_const || encode_opt { Some((def_id, encode_const, encode_opt)) } else { None }
-        });
-        for (def_id, encode_const, encode_opt) in keys_and_jobs {
-            debug_assert!(encode_const || encode_opt);
-
-            debug!("EntryBuilder::encode_mir({:?})", def_id);
-            if encode_opt {
-                self.block(DepKind::MetadataMirOpt, def_id, |this| this.encode_mir_opt(def_id));
-            }
-            if encode_const {
-                self.block(DepKind::MetadataMirConst, def_id, |this| this.encode_mir_const(def_id));
+        // In linked mode the MIR is part of the block of each definition.
+        if self.links.is_none() {
+            for &def_id in tcx.mir_keys(()) {
+                debug!("EntryBuilder::encode_mir({:?})", def_id);
+                self.encode_mir_of(def_id);
             }
         }
 
@@ -2464,6 +2489,33 @@ impl<'tcx> EncodeContext<'tcx> {
 
     /// Encodes an index, mapping each trait to its (local) implementations.
     #[instrument(level = "debug", skip(self))]
+    fn encode_info_for_trait_impl(&mut self, def_id: LocalDefId) {
+        let tcx = self.tcx;
+        let header = tcx.impl_trait_header(def_id);
+        self.table_writer().impl_trait_header(def_id, header);
+        self.table_writer().impl_is_fully_generic_for_reflection(
+            def_id,
+            tcx.impl_is_fully_generic_for_reflection(def_id),
+        );
+        self.table_writer().defaultness(def_id, tcx.defaultness(def_id));
+
+        let trait_id = header.trait_ref.instantiate_identity().skip_norm_wip().def_id;
+        let trait_def = tcx.trait_def(trait_id);
+        if let Ok(mut an) = trait_def.ancestors(tcx, def_id.to_def_id())
+            && let Some(specialization_graph::Node::Impl(parent)) = an.nth(1)
+        {
+            let parent = RemappedRawDefId::create(parent, &self.local_defs_remapping);
+            self.table_writer().impl_parent(def_id, parent);
+        }
+
+        // if this is an impl of `CoerceUnsized`, create its
+        // "unsized info", else just store None
+        if tcx.is_lang_item(trait_id, LangItem::CoerceUnsized) {
+            let coerce_unsized_info = tcx.coerce_unsized_info(def_id).unwrap();
+            self.table_writer().coerce_unsized_info(def_id, coerce_unsized_info);
+        }
+    }
+
     fn encode_impls(&mut self) -> LazyArray<TraitImpls> {
         empty_proc_macro!(self);
         let tcx = self.tcx;
@@ -2478,17 +2530,6 @@ impl<'tcx> EncodeContext<'tcx> {
 
             if of_trait {
                 let header = tcx.impl_trait_header(local_id);
-                self.table_writer().impl_trait_header(local_id, header);
-
-                let impl_is_fully_generic_for_reflection =
-                    tcx.impl_is_fully_generic_for_reflection(local_id);
-
-                self.table_writer().impl_is_fully_generic_for_reflection(
-                    local_id,
-                    impl_is_fully_generic_for_reflection,
-                );
-                self.table_writer().defaultness(local_id, tcx.defaultness(local_id));
-
                 let trait_ref = header.trait_ref.instantiate_identity().skip_norm_wip();
                 let simplified_self_ty = fast_reject::simplify_type(
                     tcx,
@@ -2499,21 +2540,6 @@ impl<'tcx> EncodeContext<'tcx> {
                     .entry(trait_ref.def_id)
                     .or_default()
                     .push((local_id, simplified_self_ty));
-
-                let trait_def = tcx.trait_def(trait_ref.def_id);
-                if let Ok(mut an) = trait_def.ancestors(tcx, local_id.to_def_id())
-                    && let Some(specialization_graph::Node::Impl(parent)) = an.nth(1)
-                {
-                    let parent = RemappedRawDefId::create(parent, &self.local_defs_remapping);
-                    self.table_writer().impl_parent(local_id, parent);
-                }
-
-                // if this is an impl of `CoerceUnsized`, create its
-                // "unsized info", else just store None
-                if tcx.is_lang_item(trait_ref.def_id, LangItem::CoerceUnsized) {
-                    let coerce_unsized_info = tcx.coerce_unsized_info(local_id).unwrap();
-                    self.table_writer().coerce_unsized_info(local_id, coerce_unsized_info);
-                }
             }
         }
 
@@ -2648,12 +2674,11 @@ fn prefetch_mir(tcx: TyCtxt<'_>) {
         return;
     }
 
-    let reachable_set = tcx.reachable_set(());
     par_for_each_in(tcx.mir_keys(()).as_slice(), |&def_id| {
         if tcx.is_trivial_const(def_id) {
             return;
         }
-        let (encode_const, encode_opt) = should_encode_mir(tcx, Some(reachable_set), def_id);
+        let (encode_const, encode_opt) = should_encode_mir(tcx, def_id);
 
         if encode_const {
             tcx.ensure_done().mir_for_ctfe(def_id);
@@ -2785,6 +2810,14 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
     let _prof_timer = tcx.prof.verbose_generic_activity("generate_crate_metadata");
 
     let dep_node = tcx.metadata_dep_node();
+    let mut phases = Phases::start();
+    if tcx.dep_graph.push_active() {
+        // The blocks of all functions depend on this through `is_unreachable_local_definition`.
+        // It has to be decided now, otherwise all of them are suspects.
+        tcx.ensure_ok().reachable_set(());
+        phases.done("decide `reachable_set`");
+    }
+    tcx.dep_graph.push_refine(tcx);
 
     // If the metadata dep-node is green, try to reuse the saved work product.
     if let Some(incr_comp_session) = tcx.incr_comp_session
@@ -2900,6 +2933,7 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
             (header.position.get(), 0)
         })
     }
+    phases.done("other");
 }
 
 fn with_encode_metadata_header(
@@ -2919,7 +2953,9 @@ fn with_encode_metadata_header(
     if metadata_crate_hash {
         // Fold in inputs that are not part of the encoded metadata bytes, reduced to a single
         // fingerprint via the stable hasher and then mixed into the byte digest.
+        let mut phases = Phases::start();
         let hir_body_hash = compute_hir_hash(tcx);
+        phases.done("other: hash of the HIR");
         let supplement: Fingerprint = tcx.with_stable_hashing_context(|mut hcx| {
             let mut hasher = StableHasher::new();
             // Add dep_tracking_hash to ensure the SVH changes when any tracked flag changes.
@@ -3021,11 +3057,11 @@ fn with_encode_metadata_header(
     if let Err(err) = encode_crate_hash(file, hash) {
         tcx.dcx().emit_fatal(FailWriteFile { path: ecx.opaque.path(), err });
     }
-    if let Some(data) = ecx.side_file.take()
+    if let Some(side_file) = ecx.side_file.take()
         && let Some(session) = tcx.incr_comp_session
     {
         let path = session.new_session_directory.join(link::SIDE_FILE_NAME);
-        if let Err(err) = link::write_side_file(&path, data, hash.as_fingerprint()) {
+        if let Err(err) = side_file.write(&path, hash.as_fingerprint()) {
             tcx.dcx().emit_fatal(FailWriteFile { path: &path, err });
         }
     }

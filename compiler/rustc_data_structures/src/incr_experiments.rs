@@ -14,8 +14,9 @@ pub const LINKED_METADATA: u32 = 1 << 6;
 pub const STATS: u32 = 1 << 7;
 pub const VERIFY: u32 = 1 << 8;
 pub const RED_CAUSE: u32 = 1 << 9;
-pub const COMPACT_CACHE: u32 = 1 << 10;
-pub const COMPACT_GRAPH: u32 = 1 << 11;
+pub const PHASES: u32 = 1 << 10;
+pub const COMPACT_CACHE: u32 = 1 << 11;
+pub const COMPACT_GRAPH: u32 = 1 << 12;
 pub const CALL_SITE_PARENTS: u32 = 1 << 14;
 
 static FLAGS: AtomicU32 = AtomicU32::new(0);
@@ -84,6 +85,11 @@ pub fn verify() -> bool {
 #[inline]
 pub fn red_cause() -> bool {
     enabled(RED_CAUSE)
+}
+
+#[inline]
+pub fn phases() -> bool {
+    enabled(PHASES)
 }
 
 #[inline]
