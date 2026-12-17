@@ -52,3 +52,5 @@ fn main() {
         [false] => {}
     }
 }
+
+//@ reference: patterns.const.translation

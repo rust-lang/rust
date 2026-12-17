@@ -4,6 +4,8 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::cli::ArgsHandler;
+
 const EXTENSIONS: &[&str] =
     &["rs", "py", "js", "sh", "c", "cpp", "h", "md", "css", "ftl", "toml", "yml", "yaml"];
 
@@ -34,7 +36,11 @@ fn list_tracked_files() -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
-pub(crate) fn run() -> Result<(), String> {
+pub(crate) fn run<I: Iterator<Item = String>>(args: I) -> Result<(), String> {
+    if ArgsHandler::<()>::new("check-todo").parse_args(args)?.help_displayed() {
+        return Ok(());
+    }
+
     let files = list_tracked_files()?;
     let mut error_count = 0;
     // Avoid embedding the task marker in source so greps only find real occurrences.

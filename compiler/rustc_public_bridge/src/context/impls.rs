@@ -593,7 +593,7 @@ impl<'tcx, B: Bridge> CompilerCtxt<'tcx, B> {
     }
 
     /// Obtain the kind of a type.
-    pub fn ty_kind(&self, ty: Ty<'tcx>) -> &'tcx TyKind<'tcx> {
+    pub fn ty_kind(&self, ty: Ty<'tcx>) -> TyKind<'tcx> {
         ty.kind()
     }
 
@@ -798,7 +798,7 @@ impl<'tcx, B: Bridge> CompilerCtxt<'tcx, B> {
 
     /// Get all vtable entries of a trait.
     pub fn vtable_entries(&self, trait_ref: TraitRef<'tcx>) -> Vec<VtblEntry<'tcx>> {
-        self.tcx.vtable_entries(trait_ref).to_vec()
+        self.tcx.vtable_entries(trait_ref).unwrap_or_else(|guar| guar.raise_fatal()).to_vec()
     }
 
     /// Returns the vtable entry at the given index.

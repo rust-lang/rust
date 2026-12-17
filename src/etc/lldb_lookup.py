@@ -92,6 +92,8 @@ DEFAULT_TYPE_OPTIONS: int = (
     | lldb.eTypeOptionFrontEndWantsDereference
 )
 
+SKIP_INDIRECTION: int = lldb.eTypeOptionSkipPointers | lldb.eTypeOptionSkipReferences
+
 
 def __lldb_init_module(debugger: lldb.SBDebugger, _dict: LLDBOpaque):
     global RUST_CATEGORY
@@ -133,9 +135,7 @@ def register_providers_compatibility():
     # Don't format 8-bit builtins as chars
     unsigned_format = lldb.SBTypeFormat(
         lldb.eFormatUnsigned,
-        lldb.eTypeOptionCascade
-        | lldb.eTypeOptionSkipPointers
-        | lldb.eTypeOptionSkipReferences,
+        lldb.eTypeOptionCascade | SKIP_INDIRECTION,
     )
 
     RUST_CATEGORY.AddTypeFormat(lldb.SBTypeNameSpecifier("u8", False), unsigned_format)
@@ -146,9 +146,7 @@ def register_providers_compatibility():
 
     signed_format = lldb.SBTypeFormat(
         lldb.eFormatDecimal,
-        lldb.eTypeOptionCascade
-        | lldb.eTypeOptionSkipPointers
-        | lldb.eTypeOptionSkipReferences,
+        lldb.eTypeOptionCascade | SKIP_INDIRECTION,
     )
     RUST_CATEGORY.AddTypeFormat(
         lldb.SBTypeNameSpecifier("i8", False), lldb.SBTypeFormat(lldb.eFormatDecimal)
@@ -161,6 +159,14 @@ def register_providers_compatibility():
     )
     # Does not conflict with rust char, which ends up with the type name `char32_t`
     RUST_CATEGORY.AddTypeFormat(lldb.SBTypeNameSpecifier("char", False), signed_format)
+
+    # Format arrays of u8/i8 as an array instead of a C-string
+    RUST_CATEGORY.AddTypeSummary(
+        lldb.SBTypeNameSpecifier(r"^((un)?signed )?char ?\[[0-9]+\]$", True),
+        lldb.SBTypeSummary.CreateWithSummaryString(
+            "${var[]}", DEFAULT_TYPE_OPTIONS | SKIP_INDIRECTION
+        ),
+    )
 
     if LLDBFeature.TypeRecognizers in FEATURE_FLAGS:
         # enforce uniform aggregate formatting

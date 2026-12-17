@@ -148,6 +148,10 @@ impl Crate {
     pub(crate) fn src(&self, tcx: TyCtxt<'_>) -> FileName {
         ExternalCrate::LOCAL.src(tcx)
     }
+
+    pub(crate) fn src_root(&self, tcx: TyCtxt<'_>) -> PathBuf {
+        ExternalCrate::LOCAL.src_root(tcx)
+    }
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -175,12 +179,7 @@ impl ExternalCrate {
     pub(crate) fn src_root(&self, tcx: TyCtxt<'_>) -> PathBuf {
         match self.src(tcx) {
             FileName::Real(ref p) => {
-                match p
-                    .local_path()
-                    .or(Some(p.path(RemapPathScopeComponents::DOCUMENTATION)))
-                    .unwrap()
-                    .parent()
-                {
+                match p.path(RemapPathScopeComponents::DOCUMENTATION).parent() {
                     Some(p) => p.to_path_buf(),
                     None => PathBuf::new(),
                 }
@@ -574,7 +573,7 @@ impl Item {
     pub(crate) fn links(&self, cx: &Context<'_>) -> Vec<RenderedLink> {
         use crate::html::format::{href_with_path_check, link_tooltip};
 
-        let Some(links) = cx.cache().intra_doc_links.get(&self.item_or_reexport_id()) else {
+        let Some(links) = cx.cache.intra_doc_links.get(&self.item_or_reexport_id()) else {
             return vec![];
         };
         links
@@ -585,7 +584,7 @@ impl Item {
                     debug!(?url);
                     match fragment {
                         Some(UrlFragment::Item(def_id)) => {
-                            write!(url, "{}", crate::html::format::fragment(*def_id, cx.tcx()))
+                            write!(url, "{}", crate::html::format::fragment(*def_id, cx.tcx))
                                 .unwrap();
                         }
                         Some(UrlFragment::UserWritten(raw)) => {
@@ -905,7 +904,7 @@ pub(crate) enum ItemKind {
     /// `doc_cfg` as trait impls are added to `clean::Crate` after we went through the whole tree.
     PlaceholderImpl,
     AssocFunction(Box<AssocFunction>),
-    StructField(Type),
+    StructField(StructField),
     Variant(Variant),
     /// `fn`s from an extern block
     ForeignFunction(Box<Function>, hir::Safety),
@@ -1476,7 +1475,7 @@ impl Type {
             if let Some(self_def_id) = self_cleared.real_def_id()
                 && let Some(other_def_id) = other_cleared.real_def_id()
             {
-                return impl_may_apply_to_type_alias(cx.tcx(), self_def_id, other_def_id);
+                return impl_may_apply_to_type_alias(cx.tcx, self_def_id, other_def_id);
             }
         }
 
@@ -1512,8 +1511,8 @@ impl Type {
             }
             // Other cases, such as primitives, just use recursion.
             (a, b) => a
-                .def_id(cx.cache())
-                .and_then(|a| Some((a, b.def_id(cx.cache())?)))
+                .def_id(&cx.cache)
+                .and_then(|a| Some((a, b.def_id(&cx.cache)?)))
                 .map(|(a, b)| a == b)
                 .unwrap_or(false),
         }
@@ -1765,9 +1764,9 @@ impl PrimitiveType {
             ty::Bool => Some(Self::Bool),
             ty::Char => Some(Self::Char),
             ty::FnDef(..) | ty::FnPtr(..) => Some(Self::Fn),
-            ty::Int(int) => Some(Self::from(*int)),
-            ty::Uint(uint) => Some(Self::from(*uint)),
-            ty::Float(float) => Some(Self::from(*float)),
+            ty::Int(int) => Some(Self::from(int)),
+            ty::Uint(uint) => Some(Self::from(uint)),
+            ty::Float(float) => Some(Self::from(float)),
             ty::Never => Some(Self::Never),
             ty::Pat(..) => Some(Self::Pat),
             ty::RawPtr(..) => Some(Self::RawPointer),
@@ -2320,6 +2319,13 @@ pub(crate) struct BareFunctionDecl {
 pub(crate) struct UnsafeBinderTy {
     pub(crate) generic_params: Vec<GenericParamDef>,
     pub(crate) type_: Type,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct StructField {
+    pub(crate) type_: Type,
+    /// Is this field `unsafe`? See `feature(unsafe_fields)`.
+    pub(crate) safety: hir::Safety,
 }
 
 #[derive(Clone, Debug)]

@@ -1,4 +1,6 @@
 // tidy-alphabetical-start
+#![cfg_attr(any(target_arch = "powerpc", target_arch = "powerpc64"), feature(powerpc_ppcf128))]
+#![cfg_attr(any(target_arch = "powerpc", target_arch = "powerpc64"), feature(stdarch_powerpc))]
 #![feature(cfg_overflow_checks)]
 #![feature(cfg_target_has_reliable_f16_f128)]
 #![feature(clamp_magnitude)]
@@ -60,6 +62,7 @@ mod i16;
 mod i32;
 mod i64;
 mod i8;
+mod isize;
 
 #[macro_use]
 mod uint_macros;
@@ -69,6 +72,7 @@ mod u16;
 mod u32;
 mod u64;
 mod u8;
+mod usize;
 
 mod bignum;
 mod carryless_mul;
@@ -89,6 +93,8 @@ mod nan;
 mod niche_types;
 mod nonzero;
 mod ops;
+#[cfg(any(target_arch = "powerpc", target_arch = "powerpc64"))]
+mod ppcf128;
 mod wrapping;
 
 use floats::{assert_biteq, float_test};

@@ -2,7 +2,7 @@ use std::ffi::CString;
 
 use bitflags::Flags;
 use llvm::Linkage::*;
-use rustc_abi::{Align, HasDataLayout, Integer, Primitive, Size};
+use rustc_abi::{Align, HasDataLayout, Integer, Primitive, Signedness, Size};
 use rustc_codegen_ssa::MemFlags;
 use rustc_codegen_ssa::mir::operand::{OperandRef, OperandValue};
 use rustc_codegen_ssa::mir::place::PlaceValue;
@@ -256,9 +256,9 @@ impl KernelArgsTy {
     const TRIPCOUNT: u64 = 0;
 
     fn new_decl<'ll>(cx: &CodegenCx<'ll, '_>) -> Self {
-        let uint32_t = Primitive::Int(Integer::I32, false);
+        let uint32_t = Primitive::Int(Integer::I32, Signedness::Unsigned);
         let ptr = Primitive::Pointer(cx.data_layout().default_address_space);
-        let uint64_t = Primitive::Int(Integer::I64, false);
+        let uint64_t = Primitive::Int(Integer::I64, Signedness::Unsigned);
         let mut current_offset = Size::ZERO;
         let mut max_align = Align::ONE;
         let field_offsets = [
@@ -548,7 +548,7 @@ fn get_runtime_size<'ll, 'tcx>(
         OffloadSize::Slice { element_size } => {
             let length_idx = index + 1;
             let length = args[length_idx];
-            let length_i64 = builder.intcast(length, builder.cx.type_i64(), false);
+            let length_i64 = builder.intcast(length, builder.cx.type_i64(), Signedness::Unsigned);
             builder.mul(length_i64, builder.cx.get_const_i64(element_size))
         }
         _ => bug!("unexpected offload size {:?}", meta.payload_size),
@@ -606,6 +606,22 @@ pub(crate) fn gen_call_handling<'ll, 'tcx>(
     let fn_ty = offload_globals.mapper_fn_ty;
 
     let num_args = types.len() as u64;
+    // `codegen_offload` builds `metadata` and `types` together from the callee's ABI arguments, so
+    // they always have one entry each. `args` is built by `get_args_from_tuple` from the same ABI,
+    // and the loop below indexes it with `num_args`, so the three must agree: if they ever diverge,
+    // it would read past the end of `args` or pair a value with another argument's mapping.
+    assert_eq!(
+        args.len(),
+        metadata.len(),
+        "offload argument list and metadata disagree; `get_args_from_tuple` and `handle_abi` must \
+         produce one value and one metadata entry per kernel argument"
+    );
+    assert_eq!(
+        args.len(),
+        types.len(),
+        "offload argument list and type list disagree; `get_args_from_tuple` and `handle_abi` must \
+         produce one value and one type per kernel argument"
+    );
     let bb = builder.llbb();
 
     // Step 0)

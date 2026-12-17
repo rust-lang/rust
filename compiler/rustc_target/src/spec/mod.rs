@@ -860,7 +860,7 @@ crate::target_spec_enum! {
 }
 
 impl IntoDiagArg for PanicStrategy {
-    fn into_diag_arg(self, _: &mut Option<std::path::PathBuf>) -> DiagArgValue {
+    fn full_string(self) -> DiagArgValue {
         DiagArgValue::Str(Cow::Owned(self.desc().to_string()))
     }
 }
@@ -1490,6 +1490,7 @@ supported_targets! {
     ("i686-win7-windows-gnu", i686_win7_windows_gnu),
 
     ("aarch64-pc-windows-gnullvm", aarch64_pc_windows_gnullvm),
+    ("arm64ec-pc-windows-gnullvm", arm64ec_pc_windows_gnullvm),
     ("i686-pc-windows-gnullvm", i686_pc_windows_gnullvm),
     ("x86_64-pc-windows-gnullvm", x86_64_pc_windows_gnullvm),
 
@@ -2110,9 +2111,15 @@ impl StdSupport {
 
 impl Target {
     pub fn parse_data_layout(&self) -> Result<TargetDataLayout, TargetDataLayoutError<'_>> {
-        let mut dl = TargetDataLayout::parse_from_llvm_datalayout_string(
+        let c_enum_min_size = match self.c_enum_min_bits {
+            Some(bits) => Integer::from_size(Size::from_bits(bits))
+                .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?,
+            None => self.c_int,
+        };
+        let dl = TargetDataLayout::parse_from_llvm_data_layout_string(
             &self.data_layout,
             self.options.default_address_space,
+            c_enum_min_size,
         )?;
 
         // Perform consistency checks against the Target information.
@@ -2131,11 +2138,6 @@ impl Target {
                 target: self.pointer_width,
             });
         }
-
-        dl.c_enum_min_size = Integer::from_size(Size::from_bits(
-            self.c_enum_min_bits.unwrap_or(self.c_int_width as _),
-        ))
-        .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?;
 
         Ok(dl)
     }
@@ -2255,8 +2257,8 @@ type StaticCow<T> = Cow<'static, T>;
 pub struct TargetOptions {
     /// Used as the `target_endian` `cfg` variable. Defaults to little endian.
     pub endian: Endian = Endian::Little,
-    /// Width of c_int type. Defaults to "32".
-    pub c_int_width: u16 = 32,
+    /// The integer type of `c_int`. Defaults to `Integer::I32`.
+    pub c_int: Integer = Integer::I32,
     /// OS name to use for conditional compilation (`target_os`). Defaults to [`Os::None`].
     /// [`Os::None`] implies a bare metal target without `std` library.
     /// A couple of targets having `std` also use [`Os::Unknown`] as their `os` value,
@@ -3052,5 +3054,68 @@ impl Target {
 
     pub fn vendor_symbol(&self) -> Symbol {
         Symbol::intern(&self.vendor)
+    }
+
+    pub fn infer_c_char(&self) -> Symbol {
+        let cfg_windows = self.families.iter().any(|f| f == "windows");
+
+        match self.arch {
+            Arch::AArch64
+            | Arch::Arm
+            | Arch::CSky
+            | Arch::Hexagon
+            | Arch::Msp430
+            | Arch::PowerPC
+            | Arch::PowerPC64
+            | Arch::RiscV32
+            | Arch::RiscV64
+            | Arch::S390x
+            | Arch::Xtensa => {
+                if cfg_windows || self.os == Os::Vita || self.is_like_darwin {
+                    sym::i8
+                } else {
+                    sym::u8
+                }
+            }
+            Arch::AmdGpu
+            | Arch::Arm64EC
+            | Arch::Avr
+            | Arch::Bpf
+            | Arch::LoongArch32
+            | Arch::LoongArch64
+            | Arch::M68k
+            | Arch::Mips
+            | Arch::Mips32r6
+            | Arch::Mips64
+            | Arch::Mips64r6
+            | Arch::Nvptx64
+            | Arch::Sparc
+            | Arch::Sparc64
+            | Arch::SpirV
+            | Arch::Wasm32
+            | Arch::Wasm64
+            | Arch::X86
+            | Arch::X86_64
+            | Arch::Other(_) => sym::i8,
+        }
+    }
+
+    pub fn infer_c_long(&self) -> Symbol {
+        let cfg_windows = self.families.iter().any(|f| f == "windows");
+
+        if self.pointer_width == 64 && !cfg_windows {
+            sym::i64
+        } else if self.arch == Arch::Wasm32 && self.os == Os::Linux {
+            sym::i64
+        } else {
+            sym::i32
+        }
+    }
+
+    pub fn infer_c_double(&self) -> Symbol {
+        match self.arch {
+            Arch::Avr => sym::f32,
+            _ => sym::f64,
+        }
     }
 }

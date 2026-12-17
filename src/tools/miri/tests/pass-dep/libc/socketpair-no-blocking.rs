@@ -2,6 +2,7 @@
 //@run-native
 
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
 
 use std::io::ErrorKind;
@@ -172,7 +173,7 @@ fn test_send_recv_nonblock() {
     let err = unsafe {
         errno_result(libc::recv(sock1fd, buffer.as_mut_ptr().cast(), buffer.len(), 0)).unwrap_err()
     };
-    assert_eq!(err.kind(), ErrorKind::WouldBlock);
+    assert_os_err!(err, libc::EWOULDBLOCK);
 
     // Try to receive bytes from the peer socket without blocking.
     // Since the peer socket might do partial writes, we might need to
@@ -284,7 +285,7 @@ fn test_send_recv_dontwait() {
         ))
         .unwrap_err()
     };
-    assert_eq!(err.kind(), ErrorKind::WouldBlock);
+    assert_os_err!(err, libc::EWOULDBLOCK);
 
     // Try to receive bytes from the peer socket without blocking.
     // Since the peer socket might do partial writes, we might need to
@@ -369,7 +370,7 @@ fn test_write_read_nonblock() {
         errno_result(libc::read(sock1fd, buffer.as_mut_ptr() as *mut libc::c_void, buffer.len()))
             .unwrap_err()
     };
-    assert_eq!(err.kind(), ErrorKind::WouldBlock);
+    assert_os_err!(err, libc::EWOULDBLOCK);
 
     // Try to read bytes from the peer socket without blocking.
     // Since the peer socket might do partial writes, we might need to

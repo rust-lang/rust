@@ -24,6 +24,12 @@ fn test_bool_totalord() {
 }
 
 #[test]
+#[should_panic(expected = "min > max. min = true, max = false")]
+fn test_bool_clamp_panics() {
+    let _ = false.clamp(true, false);
+}
+
+#[test]
 fn test_mut_int_totalord() {
     assert_eq!((&mut 5).cmp(&&mut 10), Less);
     assert_eq!((&mut 10).cmp(&&mut 5), Greater);

@@ -20,7 +20,6 @@
 #![feature(float_erf)]
 #![feature(map_try_insert)]
 #![feature(try_blocks)]
-#![feature(integer_casts)]
 #![feature(io_error_more)]
 #![feature(io_error_inprogress)]
 #![feature(io_error_input_output_error)]
@@ -35,6 +34,7 @@
 #![feature(arbitrary_self_types)]
 #![feature(macro_metavar_expr)]
 #![feature(uint_carryless_mul)]
+#![feature(rename_noreplace)]
 // Configure clippy and other lints
 #![allow(
     clippy::collapsible_if,

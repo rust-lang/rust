@@ -9,3 +9,5 @@ fn main() {
         _ => {}
     }
 }
+
+//@ reference: patterns.behavior.nested-or-patterns

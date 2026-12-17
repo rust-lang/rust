@@ -1,0 +1,47 @@
+error[E0275]: overflow evaluating the requirement `recurse::{opaque#0} == <impl Trait as Trait>::Output`
+  --> $DIR/recursion-issue-139659.rs:31:21
+   |
+LL | pub fn recurse() -> impl Sized {
+   |                     ^^^^^^^^^^
+
+error[E0275]: overflow evaluating the requirement `fn() -> impl Sized {recurse}: Trait`
+  --> $DIR/recursion-issue-139659.rs:33:18
+   |
+LL |     consume(wrap(recurse))
+   |             ---- ^^^^^^^
+   |             |
+   |             required by a bound introduced by this call
+   |
+note: required by a bound in `wrap`
+  --> $DIR/recursion-issue-139659.rs:23:12
+   |
+LL | fn wrap<P: Trait>(x: P) -> impl Trait {
+   |            ^^^^^ required by this bound in `wrap`
+
+error[E0275]: overflow evaluating the requirement `recurse::{opaque#0} == _`
+  --> $DIR/recursion-issue-139659.rs:33:18
+   |
+LL |     consume(wrap(recurse))
+   |                  ^^^^^^^
+
+error[E0275]: overflow evaluating whether `impl Trait` is well-formed
+  --> $DIR/recursion-issue-139659.rs:33:5
+   |
+LL |     consume(wrap(recurse))
+   |     ^^^^^^^
+
+error[E0275]: overflow evaluating whether `impl Trait` is well-formed
+  --> $DIR/recursion-issue-139659.rs:33:13
+   |
+LL |     consume(wrap(recurse))
+   |             ^^^^^^^^^^^^^
+
+error[E0275]: overflow evaluating whether `<impl Trait as Trait>::Output` is well-formed
+  --> $DIR/recursion-issue-139659.rs:33:5
+   |
+LL |     consume(wrap(recurse))
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 6 previous errors
+
+For more information about this error, try `rustc --explain E0275`.

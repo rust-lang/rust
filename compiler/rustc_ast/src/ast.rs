@@ -1048,6 +1048,54 @@ impl BinOpKind {
         }
     }
 
+    pub fn article(&self) -> &'static str {
+        use BinOpKind::*;
+        match self {
+            Add => "an",
+            Sub => "a",
+            Mul => "a",
+            Div => "a",
+            Rem => "a",
+            And => "an",
+            Or => "an",
+            BitXor => "a",
+            BitAnd => "a",
+            BitOr => "a",
+            Shl => "a",
+            Shr => "a",
+            Eq => "an",
+            Lt => "a",
+            Le => "a",
+            Ne => "a",
+            Ge => "a",
+            Gt => "a",
+        }
+    }
+
+    pub fn name(&self) -> &'static str {
+        use BinOpKind::*;
+        match self {
+            Add => "addition",
+            Sub => "subtraction",
+            Mul => "multiplication",
+            Div => "division",
+            Rem => "remainder",
+            And => "and",
+            Or => "or",
+            BitXor => "bitwise-xor",
+            BitAnd => "bitwise-and",
+            BitOr => "bitwise-or",
+            Shl => "shift-left",
+            Shr => "shift-right",
+            Eq => "equals",
+            Lt => "less-than",
+            Le => "less-than or equals",
+            Ne => "not-equal",
+            Ge => "more-than or equals",
+            Gt => "more-than",
+        }
+    }
+
     pub fn is_lazy(&self) -> bool {
         matches!(self, BinOpKind::And | BinOpKind::Or)
     }
@@ -1599,6 +1647,7 @@ impl Expr {
             | ExprKind::While(..)
             | ExprKind::Yield(YieldKind::Postfix(..))
             | ExprKind::Gca(..)
+            | ExprKind::Rescope(..)
             | ExprKind::Err(_)
             | ExprKind::Dummy => prefix_attrs_precedence(&self.attrs),
         }
@@ -1904,6 +1953,12 @@ pub enum ExprKind {
     /// `std::gca` (`core::marker::gca`).
     Gca(Box<Expr>),
 
+    /// A rescope expression (e.g., `k#rescope_scope('l => e)` or `k#rescope_extend('l => e)`).
+    ///
+    /// Usually not written directly in user code but indirectly via the
+    /// macros `core::temporary_rescoping::{scope,extend}`, respectively.
+    Rescope(RescopeKind, Label, Box<Expr>),
+
     /// Placeholder for an expression that wasn't syntactically well formed in some way.
     Err(ErrorGuaranteed),
 
@@ -1957,6 +2012,13 @@ pub enum UnsafeBinderCastKind {
     Wrap,
     // e.g. `unsafe<'a> &'a i32` -> `&i32`
     Unwrap,
+}
+
+/// Differentiates between the temporary re-scoping operators `scope!` and `extend!`
+#[derive(Clone, Copy, Encodable, Decodable, Debug, PartialEq, Eq, StableHash, Walkable)]
+pub enum RescopeKind {
+    Scope,
+    Extend,
 }
 
 /// The explicit `Self` type in a "qualified path".

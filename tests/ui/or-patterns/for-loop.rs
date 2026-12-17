@@ -14,3 +14,6 @@ fn main() {
     assert_eq!(w, [2, 3, 5]);
     assert_eq!(u, [2, 3, 5]);
 }
+
+//@ reference: patterns.behavior.nested-or-patterns
+//@ reference: patterns.or

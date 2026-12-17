@@ -50,7 +50,19 @@
       "commitMessageAction": "Compiler and tools lock file update",
       // Renovate merges all matching rules, so the lockfiles rules below
       // also inherits these notes and asks Triagebot for a dep-bumps reviewer.
-      "prBodyNotes": ["r? dep-bumps", "⚠️ Supply chain security safety: wait 3 days until the last commit to this PR before running `bors try` or `bors r+`"]
+      "prBodyNotes": ["r? dep-bumps", "⚠️ Supply chain security safety: wait 3 days until the last commit to this PR before running `bors try` or `bors r+`"],
+      // We need to update our list in-use dependencies,
+      // and potentially completion/helptext output.
+      "postUpgradeTasks": {
+        "commands": ["./x.py test tidy --bless"],
+        "executionMode": "branch",
+        "fileFilters": [
+            "src/bootstrap/src/utils/proc_macro_deps.rs",
+            "src/etc/completions/x.*",
+            "src/etc/xhelp",
+            "src/tools/tidy/src/deps.rs",
+        ],
+      }
     },
     {
       // Update library/Cargo.lock in a dedicated PR.

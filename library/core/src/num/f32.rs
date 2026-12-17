@@ -952,18 +952,9 @@ impl f32 {
                 target_arch = "wasm64",
             ) => ((self as f64 + other as f64) * 0.5) as f32,
             _ => {
-                const HI: f32 = f32::MAX * 0.5;
-
                 let (a, b) = (self, other);
-                let abs_a = a.abs();
-                let abs_b = b.abs();
-
-                if abs_a <= HI && abs_b <= HI {
-                    // Overflow is impossible
-                    (a + b) * 0.5
-                } else {
-                    (a * 0.5) + (b * 0.5)
-                }
+                let s = a + b;
+                if s.is_finite() { s * 0.5 } else { a * 0.5 + b * 0.5 }
             }
         }
     }

@@ -5,8 +5,7 @@
 #[cfg(test)]
 use stdarch_test::assert_instr;
 
-/// Saturates a 32-bit signed integer to a signed integer with a given
-/// bit width.
+/// Saturates a 32-bit signed integer to a signed integer with a given bit width.
 #[unstable(feature = "stdarch_arm_sat", issue = "none")]
 #[inline]
 #[cfg_attr(test, assert_instr("ssat", WIDTH = 8))]
@@ -16,8 +15,7 @@ pub unsafe fn __ssat<const WIDTH: u32>(x: i32) -> i32 {
     arm_ssat(x, WIDTH as i32)
 }
 
-/// Saturates a 32-bit signed integer to an unsigned integer with a given
-/// bit width.
+/// Saturates a 32-bit signed integer to an unsigned integer with a given bit width.
 #[unstable(feature = "stdarch_arm_sat", issue = "none")]
 #[inline]
 #[cfg_attr(test, assert_instr("usat", WIDTH = 8))]

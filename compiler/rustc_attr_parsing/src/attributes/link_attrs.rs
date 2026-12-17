@@ -1,4 +1,5 @@
 use rustc_abi::ExternAbi;
+use rustc_ast::{Const, Mutability};
 use rustc_attr_ir::AttributeKind::{LinkName, LinkOrdinal, LinkSection};
 use rustc_attr_ir::target::AstTarget;
 use rustc_attr_ir::*;
@@ -17,11 +18,11 @@ use super::util::parse_single_integer;
 use crate::attributes::AttributeSafety;
 use crate::attributes::cfg::parse_cfg_entry;
 use crate::diagnostics::{
-    AsNeededCompatibility, BothFfiConstAndPure, BundleNeedsStatic, EmptyLinkName,
+    AsNeededCompatibility, BothFfiConstAndPure, BundleNeedsStatic, ConstFnLinkage, EmptyLinkName,
     ExportSymbolsNeedsStatic, ImportNameTypeRaw, ImportNameTypeX86, IncompatibleWasmLink,
     InvalidLinkModifier, InvalidMachoSection, InvalidMachoSectionReason, Link, LinkFrameworkApple,
     LinkOrdinalOutOfRange, LinkRequiresName, MultipleModifiers, NullOnLinkName, NullOnLinkSection,
-    RawDylibOnlyWindows, WholeArchiveNeedsStatic,
+    RawDylibOnlyWindows, StaticMutLinkage, WholeArchiveNeedsStatic,
 };
 
 pub(crate) struct LinkNameParser;
@@ -808,12 +809,12 @@ pub(crate) struct LinkageParser;
 impl SingleAttributeParser for LinkageParser {
     const PATH: &[Symbol] = &[sym::linkage];
     const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
-        Allow(Target::Fn), // const fn denied in check_attr
+        Allow(Target::Fn), // const fn denied in finalize_check
         Allow(Target::Method(MethodKind::Inherent)),
         Allow(Target::Method(MethodKind::Trait { body: true })),
         Allow(Target::Method(MethodKind::TraitImpl)),
         Allow(Target::Static),
-        Allow(Target::ForeignStatic), // extern static mut denied in check_attr
+        Allow(Target::ForeignStatic), // extern static mut denied in finalize_check
         Allow(Target::ForeignFn),
     ]);
     const TEMPLATE: AttributeTemplate = template!(NameValueStr: [
@@ -864,6 +865,22 @@ impl SingleAttributeParser for LinkageParser {
         };
 
         Some(AttributeKind::Linkage(linkage, cx.attr_span))
+    }
+
+    fn finalize_check(cx: &mut FinalizeCheckContext<'_, '_>, attr_span: Span) {
+        // FIXME(eii) Once eii is no longer so experimental, suggest doing
+        // linkage stuff with externally implementable items instead
+        match cx.ast_target {
+            AstTarget::ForeignStatic(static_item)
+                if matches!(static_item.mutability, Mutability::Mut) =>
+            {
+                cx.emit_err(StaticMutLinkage { span: attr_span });
+            }
+            AstTarget::Fn(fn_item) if matches!(fn_item.sig.header.constness, Const::Yes(_)) => {
+                cx.emit_err(ConstFnLinkage { span: attr_span });
+            }
+            _ => {}
+        }
     }
 }
 

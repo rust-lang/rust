@@ -33,13 +33,13 @@ impl AttributeParser for OnConstParser {
 
     // "Allowed" on all targets; noop on anything but non-const trait impls;
     // this linted on in parser.
-    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowListWarnRest(&[
+    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
         // FIXME(mejrs) no constness field on `Target`,
         // so non-constness is still checked in check_attr.rs
         Allow(Target::Impl { of_trait: true }),
     ]);
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if let Some(path_span) = self.path_span {
             Some(AttributeKind::OnConst {
                 span: path_span,

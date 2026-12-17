@@ -669,8 +669,8 @@ impl<'a> Parser<'a> {
             let res = match res {
                 Ok(res) => res,
                 Err(err) => {
-                    // This can occur in unusual error cases, e.g. #139445.
-                    err.delay_as_bug();
+                    // This can occur in unusual error cases, e.g. #139445 and #166849.
+                    err.emit();
                     return None;
                 }
             };
@@ -1829,6 +1829,22 @@ impl<'a> Parser<'a> {
             return Some((lhs.span, err.emit_err()));
         }
         None
+    }
+
+    fn parse_internal_syntax<N>(
+        &mut self,
+        lo: Span,
+        dispatch: fn(Symbol) -> Option<fn(&mut Self) -> PResult<'a, N>>,
+    ) -> PResult<'a, Option<(Span, N)>> {
+        let Some((ident, IdentKind::ForcedKeyword)) = self.token.ident() else { return Ok(None) };
+        let Some(parse) = dispatch(ident.name) else { return Ok(None) };
+        self.bump();
+        self.expect(exp!(OpenParen))?;
+        let node = parse(self)?;
+        self.expect(exp!(CloseParen))?;
+        let span = lo.to(self.prev_token.span);
+        self.psess.gated_spans.gate(sym::internal_syntax, span);
+        Ok(Some((span, node)))
     }
 }
 

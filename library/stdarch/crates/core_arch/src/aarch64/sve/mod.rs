@@ -4,6 +4,8 @@
 
 // `generated.rs` has a `super::*` and this import is for that
 use crate::intrinsics::{simd::*, *};
+#[cfg(any(target_has_reliable_f16b, doc))]
+use core::num::f16b;
 
 #[rustfmt::skip]
 mod generated;
@@ -37,7 +39,8 @@ impl<T> SveInto<T> for T {
 }
 
 macro_rules! impl_sve_type {
-    ($(($v:vis, $elem_type:ty, $name:ident, $elt:literal))*) => ($(
+    ($($(#[$attr:meta])* ($v:vis, $elem_type:ty, $name:ident, $elt:literal))*) => ($(
+        $(#[$attr])*
         #[doc = concat!("Scalable vector of type ", stringify!($elem_type))]
         #[derive(Clone, Copy)]
         #[rustc_scalable_vector($elt)]
@@ -47,24 +50,27 @@ macro_rules! impl_sve_type {
 }
 
 macro_rules! impl_sve_tuple_type {
-    ($(($v:vis, $vec_type:ty, $elt:tt, $name:ident))*) => ($(
-        impl_sve_tuple_type!(@ ($v, $vec_type, $elt, $name));
+    ($($(#[$attr:meta])* ($v:vis, $vec_type:ty, $elt:tt, $name:ident))*) => ($(
+        impl_sve_tuple_type!(@ $(#[$attr])* ($v, $vec_type, $elt, $name));
     )*);
-    (@ ($v:vis, $vec_type:ty, 2, $name:ident)) => (
+    (@ $(#[$attr:meta])* ($v:vis, $vec_type:ty, 2, $name:ident)) => (
+        $(#[$attr])*
         #[doc = concat!("Two-element tuple of scalable vectors of type ", stringify!($vec_type))]
         #[derive(Clone, Copy)]
         #[rustc_scalable_vector]
         #[unstable(feature = "stdarch_aarch64_sve", issue = "145052")]
         $v struct $name($vec_type, $vec_type);
     );
-    (@ ($v:vis, $vec_type:ty, 3, $name:ident)) => (
+    (@ $(#[$attr:meta])* ($v:vis, $vec_type:ty, 3, $name:ident)) => (
+        $(#[$attr])*
         #[doc = concat!("Three-element tuple of scalable vectors of type ", stringify!($vec_type))]
         #[derive(Clone, Copy)]
         #[rustc_scalable_vector]
         #[unstable(feature = "stdarch_aarch64_sve", issue = "145052")]
         $v struct $name($vec_type, $vec_type, $vec_type);
     );
-    (@ ($v:vis, $vec_type:ty, 4, $name:ident)) => (
+    (@ $(#[$attr:meta])* ($v:vis, $vec_type:ty, 4, $name:ident)) => (
+        $(#[$attr])*
         #[doc = concat!("Four-element tuple of scalable vectors of type ", stringify!($vec_type))]
         #[derive(Clone, Copy)]
         #[rustc_scalable_vector]
@@ -174,6 +180,10 @@ impl_sve_type! {
     (pub, i8, svint8_t, 16)
     (pub, u8, svuint8_t, 16)
 
+    #[cfg(any(target_has_reliable_f16b, doc))]
+    #[doc(cfg(target_has_reliable_f16b))]
+    (pub, core::num::f16b, svbfloat16_t, 8)
+
     (pub, i16, svint16_t, 8)
     (pub, u16, svuint16_t, 8)
     (pub, f32, svfloat32_t, 4)
@@ -208,6 +218,9 @@ impl_sve_tuple_type! {
     (pub, svuint8_t, 2, svuint8x2_t)
     (pub, svint16_t, 2, svint16x2_t)
     (pub, svuint16_t, 2, svuint16x2_t)
+    #[cfg(any(target_has_reliable_f16b, doc))]
+    #[doc(cfg(target_has_reliable_f16b))]
+    (pub, svbfloat16_t, 2, svbfloat16x2_t)
     (pub, svfloat32_t, 2, svfloat32x2_t)
     (pub, svint32_t, 2, svint32x2_t)
     (pub, svuint32_t, 2, svuint32x2_t)
@@ -219,6 +232,9 @@ impl_sve_tuple_type! {
     (pub, svuint8_t, 3, svuint8x3_t)
     (pub, svint16_t, 3, svint16x3_t)
     (pub, svuint16_t, 3, svuint16x3_t)
+    #[cfg(any(target_has_reliable_f16b, doc))]
+    #[doc(cfg(target_has_reliable_f16b))]
+    (pub, svbfloat16_t, 3, svbfloat16x3_t)
     (pub, svfloat32_t, 3, svfloat32x3_t)
     (pub, svint32_t, 3, svint32x3_t)
     (pub, svuint32_t, 3, svuint32x3_t)
@@ -230,6 +246,9 @@ impl_sve_tuple_type! {
     (pub, svuint8_t, 4, svuint8x4_t)
     (pub, svint16_t, 4, svint16x4_t)
     (pub, svuint16_t, 4, svuint16x4_t)
+    #[cfg(any(target_has_reliable_f16b, doc))]
+    #[doc(cfg(target_has_reliable_f16b))]
+    (pub, svbfloat16_t, 4, svbfloat16x4_t)
     (pub, svfloat32_t, 4, svfloat32x4_t)
     (pub, svint32_t, 4, svint32x4_t)
     (pub, svuint32_t, 4, svuint32x4_t)
@@ -286,6 +305,7 @@ impl_sign_conversions_sv! {
 }
 
 impl_internal_sve_predicate! {
+    (svbool1_t, 1)
     (svbool2_t, 2)
     (svbool4_t, 4)
     (svbool8_t, 8)
@@ -385,3 +405,43 @@ pub enum svprfop {
 #[cfg(test)]
 #[path = "ld_st_tests_aarch64.rs"]
 mod ld_st_tests;
+
+#[cfg(all(test, target_has_reliable_f16b, not(target_env = "msvc")))]
+mod bf16_tests {
+    use super::*;
+    use std::vec;
+    use stdarch_test::simd_test;
+
+    #[simd_test(enable = "sve,sve-b16b16")]
+    unsafe fn test_svadd_bf16() {
+        let lanes = svcnth() as usize;
+        let all = svptrue_b16();
+        let pg = svwhilelt_b16_u64(0, (lanes / 2) as u64);
+        let one = f16b::from_bits(std::hint::black_box(0x3f80));
+        let two = f16b::from_bits(std::hint::black_box(0x4000));
+        let a = svdup_n_bf16(one);
+        let b = svdup_n_bf16(two);
+
+        // Check each scalable result directly: scalable vectors cannot be put in arrays.
+        macro_rules! check {
+            ($result:expr, $stored:expr, $inactive:expr) => {{
+                let mut actual = vec![0u16; lanes];
+                svst1_u16(
+                    $stored,
+                    actual.as_mut_ptr(),
+                    svreinterpret_u16_bf16($result),
+                );
+                // 1 + 2 = 3 (0x4040).
+                assert!(actual[..lanes / 2].iter().all(|&x| x == 0x4040));
+                assert!(actual[lanes / 2..].iter().all(|&x| x == $inactive));
+            }};
+        }
+        check!(svadd_bf16_m(pg, a, b), all, 0x3f80);
+        check!(svadd_n_bf16_m(pg, a, two), all, 0x3f80);
+        check!(svadd_bf16_z(pg, a, b), all, 0);
+        check!(svadd_n_bf16_z(pg, a, two), all, 0);
+        // Only store active lanes for the variants with unspecified inactive lanes.
+        check!(svadd_bf16_x(pg, a, b), pg, 0);
+        check!(svadd_n_bf16_x(pg, a, two), pg, 0);
+    }
+}

@@ -5,7 +5,7 @@ use std::assert_matches;
 use std::borrow::Cow;
 
 use either::{Left, Right};
-use rustc_abi::{self as abi, ExternAbi, FieldIdx, Integer, VariantIdx};
+use rustc_abi::{self as abi, ExternAbi, FieldIdx, Integer, Signedness, VariantIdx};
 use rustc_attr_ir::find_attr;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mir;
@@ -80,7 +80,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         layout: TyAndLayout<'tcx>,
         may_unfold: impl Fn(AdtDef<'tcx>) -> bool,
     ) -> InterpResult<'tcx, TyAndLayout<'tcx>> {
-        match *layout.ty.kind() {
+        match layout.ty.kind() {
             ty::Adt(adt_def, _) if adt_def.repr().transparent() && may_unfold(adt_def) => {
                 assert_matches!(layout.variants, rustc_abi::Variants::Single { .. });
                 // Look for non-trivial-ABI field(s).
@@ -131,7 +131,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
 
         let all_fields_1zst = |variant: &VariantDef| -> InterpResult<'tcx, _> {
             for field in &variant.fields {
-                let ty = field.ty(*self.tcx, *args).skip_norm_wip();
+                let ty = field.ty(*self.tcx, args).skip_norm_wip();
                 let layout = self.layout_of(ty)?;
                 if !layout.is_1zst() {
                     return interp_ok(false);
@@ -157,7 +157,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             return interp_ok(layout);
         }
         let inner =
-            relevant_variant.fields[FieldIdx::from_u32(0)].ty(*self.tcx, *args).skip_norm_wip();
+            relevant_variant.fields[FieldIdx::from_u32(0)].ty(*self.tcx, args).skip_norm_wip();
         let inner = self.layout_of(inner)?;
 
         // Check if the inner type is one of the NPO-guaranteed ones.
@@ -173,7 +173,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 // Option<&T> behaves like &T, and same for fn()
                 inner
             }
-            ty::Adt(def, _) if is_npo(*def) => {
+            ty::Adt(def, _) if is_npo(def) => {
                 // Once we found a `nonnull_optimization_guaranteed` type, further strip off
                 // newtype structs from it to find the underlying ABI type.
                 self.unfold_transparent(inner, /* may_unfold */ |def| def.is_struct())?
@@ -224,7 +224,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             // They must have equal `repr`, and it must be `repr(C)`.
             && (caller_adt.repr().c() && caller_adt.repr().equal_up_to_seed(&callee_adt.repr()))
             // They must have the same name.
-            && abi_name(*caller_adt) == abi_name(*callee_adt)
+            && abi_name(caller_adt) == abi_name(callee_adt)
         ) {
             return interp_ok(false);
         }
@@ -254,8 +254,8 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                                 // `unfold_transparent` returns a normalized type
                                 interp_ok(self.unfold_transparent(field, |adt| adt.is_struct())?.ty)
                             };
-                        let caller_ty = normalized_field_ty(caller_field, *caller_args)?;
-                        let callee_ty = normalized_field_ty(callee_field, *callee_args)?;
+                        let caller_ty = normalized_field_ty(caller_field, caller_args)?;
+                        let callee_ty = normalized_field_ty(callee_field, callee_args)?;
                         self.identical_c_types(caller_ty, callee_ty)
                     },
                 )?,
@@ -313,8 +313,8 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         let pointee_ty = |ty: Ty<'tcx>| -> InterpResult<'tcx, Option<Ty<'tcx>>> {
             // We cannot use `builtin_deref` here since we need to reject `Box<T, MyAlloc>`.
             interp_ok(Some(match ty.kind() {
-                ty::Ref(_, ty, _) => *ty,
-                ty::RawPtr(ty, _) => *ty,
+                ty::Ref(_, ty, _) => ty,
+                ty::RawPtr(ty, _) => ty,
                 // We only accept `Box` with the default allocator.
                 _ if ty.is_box_global(*self.tcx) => ty.expect_boxed_ty(),
                 _ => return interp_ok(None),
@@ -336,9 +336,9 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         // `char` counts as `u32.`
         let int_ty = |ty: Ty<'tcx>| {
             Some(match ty.kind() {
-                ty::Int(ity) => (Integer::from_int_ty(&self.tcx, *ity), /* signed */ true),
-                ty::Uint(uty) => (Integer::from_uint_ty(&self.tcx, *uty), /* signed */ false),
-                ty::Char => (Integer::I32, /* signed */ false),
+                ty::Int(ity) => (Integer::from_int_ty(&self.tcx, ity), Signedness::Signed),
+                ty::Uint(uty) => (Integer::from_uint_ty(&self.tcx, uty), Signedness::Unsigned),
+                ty::Char => (Integer::I32, Signedness::Unsigned),
                 _ => return None,
             })
         };
@@ -816,6 +816,8 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
             | ty::InstanceKind::Shim(ty::ShimKind::DropGlue(..))
             | ty::InstanceKind::Shim(ty::ShimKind::Clone(..))
             | ty::InstanceKind::Shim(ty::ShimKind::FnAddrAsPtr(..))
+            | ty::InstanceKind::Shim(ty::ShimKind::FnStaticInstance(..))
+            | ty::InstanceKind::Shim(ty::ShimKind::FnStaticAsPtr(..))
             | ty::InstanceKind::Shim(ty::ShimKind::FnPtrFromPtr(..))
             | ty::InstanceKind::Shim(ty::ShimKind::ThreadLocal(..))
             | ty::InstanceKind::Shim(ty::ShimKind::AsyncDropGlueCtor(..))
@@ -927,7 +929,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
 
                 // Now determine the actual method to call. Usually we use the easy way of just
                 // looking up the method at index `idx`.
-                let vtable_entries = self.vtable_entries(receiver_trait.principal(), dyn_ty);
+                let vtable_entries = self.vtable_entries(receiver_trait.principal(), dyn_ty)?;
                 let Some(ty::VtblEntry::Method(fn_inst)) = vtable_entries.get(idx).copied() else {
                     // FIXME(fee1-dead) these could be variants of the UB info enum instead of this
                     throw_ub_format!("`dyn` call trying to call something that is not a method");
@@ -983,8 +985,8 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
         let concrete_trait_ref = existential_trait_ref.with_self_ty(tcx, dyn_ty);
 
         let concrete_method = {
-            let _trace = enter_trace_span!(M, resolve::expect_resolve_for_vtable, ?def_id);
-            Instance::expect_resolve_for_vtable(
+            let _trace = enter_trace_span!(M, resolve::resolve_for_vtable, ?def_id);
+            Instance::resolve_for_vtable(
                 tcx,
                 self.typing_env,
                 def_id,
@@ -992,7 +994,7 @@ impl<'tcx, M: Machine<'tcx>> InterpCx<'tcx, M> {
                 self.cur_span(),
             )
         };
-        assert_eq!(concrete_instance, concrete_method);
+        assert_eq!(Ok(concrete_instance), concrete_method);
     }
 
     /// Initiate a tail call to this function -- popping the current stack frame, pushing the new

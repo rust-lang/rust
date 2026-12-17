@@ -126,52 +126,39 @@ impl OwnedFd {
 impl BorrowedFd<'_> {
     /// Creates a new `OwnedFd` instance that shares the same underlying file
     /// description as the existing `BorrowedFd` instance.
-    #[cfg(not(any(
-        all(target_family = "wasm", not(target_os = "emscripten")),
-        target_os = "hermit",
-        target_os = "trusty",
-        target_os = "motor"
-    )))]
-    #[stable(feature = "io_safety", since = "1.63.0")]
-    #[rustdoc_skip_body]
-    pub fn try_clone_to_owned(&self) -> io::Result<OwnedFd> {
-        // We want to atomically duplicate this file descriptor and set the
-        // CLOEXEC flag, and currently that's done via F_DUPFD_CLOEXEC. This
-        // is a POSIX flag that was added to Linux in 2.6.24.
-        #[cfg(not(any(target_os = "espidf", target_os = "vita")))]
-        let cmd = libc::F_DUPFD_CLOEXEC;
-
-        // For ESP-IDF, F_DUPFD is used instead, because the CLOEXEC semantics
-        // will never be supported, as this is a bare metal framework with
-        // no capabilities for multi-process execution. While F_DUPFD is also
-        // not supported yet, it might be (currently it returns ENOSYS).
-        #[cfg(any(target_os = "espidf", target_os = "vita"))]
-        let cmd = libc::F_DUPFD;
-
-        // Avoid using file descriptors below 3 as they are used for stdio
-        let fd = cvt(unsafe { libc::fcntl(self.as_raw_fd(), cmd, 3) })?;
-        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-    }
-
-    /// Creates a new `OwnedFd` instance that shares the same underlying file
-    /// description as the existing `BorrowedFd` instance.
-    #[cfg(any(
-        all(target_family = "wasm", not(target_os = "emscripten")),
-        target_os = "hermit",
-        target_os = "trusty"
-    ))]
     #[stable(feature = "io_safety", since = "1.63.0")]
     pub fn try_clone_to_owned(&self) -> io::Result<OwnedFd> {
-        Err(io::Error::UNSUPPORTED_PLATFORM)
-    }
+        cfg_select! {
+            any(
+                all(target_family = "wasm", not(target_os = "emscripten")),
+                target_os = "hermit",
+                target_os = "trusty"
+            ) => Err(io::Error::UNSUPPORTED_PLATFORM),
+            target_os = "motor" => {
+                let fd = moto_rt::fs::duplicate(self.as_raw_fd())
+                    .map_err(crate::sys::map_motor_error)?;
+                Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+            }
+            unix => {
+                // We want to atomically duplicate this file descriptor and set the
+                // CLOEXEC flag, and currently that's done via F_DUPFD_CLOEXEC. This
+                // is a POSIX flag that was added to Linux in 2.6.24.
+                #[cfg(not(any(target_os = "espidf", target_os = "vita")))]
+                let cmd = libc::F_DUPFD_CLOEXEC;
 
-    /// Creates a new `OwnedFd` instance that shares the same underlying file
-    /// description as the existing `BorrowedFd` instance.
-    #[cfg(target_os = "motor")]
-    #[stable(feature = "io_safety", since = "1.63.0")]
-    pub fn try_clone_to_owned(&self) -> io::Result<OwnedFd> {
-        let fd = moto_rt::fs::duplicate(self.as_raw_fd()).map_err(crate::sys::map_motor_error)?;
-        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+                // For ESP-IDF, F_DUPFD is used instead, because the CLOEXEC semantics
+                // will never be supported, as this is a bare metal framework with
+                // no capabilities for multi-process execution. While F_DUPFD is also
+                // not supported yet, it might be (currently it returns ENOSYS).
+                #[cfg(any(target_os = "espidf", target_os = "vita"))]
+                let cmd = libc::F_DUPFD;
+
+                // Avoid using file descriptors below 3 as they are used for stdio
+                let fd = cvt(unsafe { libc::fcntl(self.as_raw_fd(), cmd, 3) })?;
+                Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+            }
+            doc => loop {},
+        }
     }
 }
 

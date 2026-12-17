@@ -32,3 +32,5 @@ fn with_bytes() {
 pub fn main() {
     with_str();
 }
+
+//@ reference: patterns.ident.binding.non-reference

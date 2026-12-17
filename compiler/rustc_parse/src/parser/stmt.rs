@@ -6,6 +6,7 @@ use ast::Label;
 use rustc_ast::token::{self, Delimiter, InvisibleOrigin, MetaVarKind, TokenKind};
 use rustc_ast::tokenstream::TokenTree;
 use rustc_ast::util::classify::{self, TrailingBrace};
+use rustc_ast::util::parser::AssocOp;
 use rustc_ast::visit::{Visitor, walk_expr};
 use rustc_ast::{
     self as ast, AttrStyle, AttrVec, Block, BlockCheckMode, DUMMY_NODE_ID, Expr, ExprKind,
@@ -748,7 +749,7 @@ impl<'a> Parser<'a> {
         s: BlockCheckMode,
         recover: AttemptLocalParseRecovery,
     ) -> PResult<'a, Box<Block>> {
-        let mut stmts = ThinVec::new();
+        let mut stmts: ThinVec<Stmt> = ThinVec::new();
         let mut snapshot = None;
         while !self.eat(exp!(CloseBrace)) {
             if self.token == token::Eof {
@@ -760,6 +761,7 @@ impl<'a> Parser<'a> {
                 // encountered another parse error.
                 snapshot = Some(self.create_snapshot_for_diagnostic());
             }
+            let prev_token = self.token;
             let stmt = match self.parse_full_stmt(recover) {
                 Err(mut err) if recover.yes(self) => {
                     if let Some(ref mut snapshot) = snapshot {
@@ -797,6 +799,18 @@ impl<'a> Parser<'a> {
                     }
 
                     let guar = err.emit_err();
+
+                    if let Some(_) = AssocOp::from_token(&prev_token)
+                        && let [.., prev] = &stmts[..]
+                        && let StmtKind::Expr(expr) = &prev.kind
+                        && let ExprKind::Block(..) = expr.kind
+                        && let Some(stmt) = stmts.pop()
+                    {
+                        // We've encountered a binop following a block, like `{1} + 2`. In order to
+                        // avoid additional errors pointing at the prior block, replace it with a
+                        // placeholder.
+                        stmts.push(self.mk_stmt_err(stmt.span, guar));
+                    }
                     self.recover_stmt_(SemiColonMode::Ignore, BlockMode::Ignore);
                     self.mk_stmt_err(self.token.span, guar)
                 }

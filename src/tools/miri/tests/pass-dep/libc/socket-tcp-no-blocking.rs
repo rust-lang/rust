@@ -7,9 +7,8 @@
 //@[unix_host] ignore-host: windows
 //@[windows_host] only-host: windows
 
-#![feature(io_error_inprogress)]
-
 #[path = "../../utils/libc.rs"]
+#[macro_use]
 mod libc_utils;
 
 use std::io::ErrorKind;
@@ -189,7 +188,7 @@ fn test_connect_nonblock() {
     };
     // The connection could not be established immediately. The `connect`
     // should thus return EINPROGRESS.
-    assert_eq!(err.kind(), ErrorKind::InProgress);
+    assert_os_err!(err, libc::EINPROGRESS);
 
     loop {
         // There should be no error during async connection.
@@ -558,11 +557,10 @@ fn test_readv_nonblock_err() {
         },
     ];
 
-    let err = unsafe {
-        errno_result(libc::readv(client_sockfd, iov.as_ptr(), iov.len() as libc::c_int))
-            .unwrap_err()
-    };
-    assert_eq!(err.kind(), ErrorKind::WouldBlock);
+    errno_check_err!(
+        unsafe { libc::readv(client_sockfd, iov.as_ptr(), iov.len() as libc::c_int) },
+        libc::EWOULDBLOCK
+    );
 }
 
 /// Test that Miri's internal temporary write buffer gets correctly deallocated when the
@@ -638,7 +636,7 @@ fn test_getsockname_ipv4_connect_nonblock() {
     }
     // Since we're connecting to a blackhole address, the `connect` can
     // never succeed immediately and thus it always "fails" with EINPROGRESS.
-    assert_eq!(err.kind(), ErrorKind::InProgress);
+    assert_os_err!(err, libc::EINPROGRESS);
 
     let (_, sock_addr) = net::sockname_ipv4(|storage, len| unsafe {
         libc::getsockname(client_sockfd, storage, len)
@@ -689,7 +687,7 @@ fn test_getpeername_ipv4_nonblock() {
     };
     // The connection could not be established immediately. The `connect`
     // should thus return EINPROGRESS.
-    assert_eq!(err.kind(), ErrorKind::InProgress);
+    assert_os_err!(err, libc::EINPROGRESS);
 
     loop {
         let peername_result = net::sockname_ipv4(|storage, len| unsafe {
@@ -747,7 +745,7 @@ fn test_getpeername_ipv4_nonblock_no_peer() {
     }
     // Since we're connecting to a blackhole address, the `connect` can
     // never succeed immediately and thus it always "fails" with EINPROGRESS.
-    assert_eq!(err.kind(), ErrorKind::InProgress);
+    assert_os_err!(err, libc::EINPROGRESS);
 
     // There should be no error during async connection.
     let so_error =
@@ -794,7 +792,7 @@ fn test_listen_connecting() {
     }
     // Since we're connecting to a blackhole address, the `connect` can
     // never succeed immediately and thus it always "fails" with EINPROGRESS.
-    assert_eq!(err.kind(), ErrorKind::InProgress);
+    assert_os_err!(err, libc::EINPROGRESS);
 
     // There should be no error during async connection.
     let so_error =
@@ -838,18 +836,14 @@ fn test_connect_connecting() {
     }
     // Since we're connecting to a blackhole address, the `connect` can
     // never succeed immediately and thus it always "fails" with EINPROGRESS.
-    assert_eq!(err.kind(), ErrorKind::InProgress);
+    assert_os_err!(err, libc::EINPROGRESS);
 
     // There should be no error during async connection.
     let so_error =
         net::getsockopt::<libc::c_int>(client_sockfd, libc::SOL_SOCKET, libc::SO_ERROR).unwrap();
     assert_eq!(so_error, 0);
 
-    // Create a socket which listens on `addr`.
+    // Create a socket which listens on `addr`. That should fail.
     let (_, addr) = net::make_tcp_listener_ipv4().unwrap();
-
-    let err = net::connect_ipv4(client_sockfd, addr).unwrap_err();
-    // The standard library doesn't provide an error kind for EALREADY;
-    // we thus cannot assert the correct error kind.
-    assert_eq!(err.raw_os_error(), Some(libc::EALREADY));
+    assert_os_err!(net::connect_ipv4(client_sockfd, addr).unwrap_err(), libc::EALREADY);
 }

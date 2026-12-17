@@ -30,7 +30,7 @@ check-cfg = [
     'cfg(no_fp_fmt_parse)',
     # core use #[path] imports to portable-simd `core_simd` crate
     # and to stdarch `core_arch` crate which messes-up with Cargo list
-    # of declared features, we therefor expect any feature cfg
+    # of declared features, we therefore expect any feature cfg
     'cfg(feature, values(any()))',
     # Internal features aren't marked known config by default, we use these to
     # gate tests.

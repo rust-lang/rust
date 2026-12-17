@@ -17,3 +17,5 @@ fn main() {
         _ => unreachable!(),
     }
 }
+
+//@ reference: patterns.const.exhaustive

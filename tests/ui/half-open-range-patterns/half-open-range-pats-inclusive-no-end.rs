@@ -24,3 +24,5 @@ fn bar() {
 
     mac!(0);
 }
+
+//@ reference: patterns.range.syntax

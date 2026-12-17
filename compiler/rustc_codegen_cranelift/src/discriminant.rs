@@ -3,7 +3,6 @@
 //! Adapted from <https://github.com/rust-lang/rust/blob/31c0645b9d2539f47eecb096142474b29dc542f7/compiler/rustc_codegen_ssa/src/mir/place.rs>
 //! (<https://github.com/rust-lang/rust/pull/104535>)
 
-use rustc_abi::Primitive::Int;
 use rustc_abi::{TagEncoding, Variants};
 
 use crate::prelude::*;
@@ -124,11 +123,8 @@ pub(crate) fn codegen_get_discriminant<'tcx>(
     // Decode the discriminant (specifically if it's niche-encoded).
     match *tag_encoding {
         TagEncoding::Direct => {
-            let signed = match tag_scalar.primitive() {
-                Int(_, signed) => signed,
-                _ => false,
-            };
-            let val = clif_intcast(fx, tag, cast_to, signed);
+            let signedness = tag_scalar.signedness();
+            let val = clif_intcast(fx, tag, cast_to, signedness);
             let res = CValue::by_val(val, dest_layout);
             dest.write_cvalue(fx, res);
         }
@@ -177,7 +173,7 @@ pub(crate) fn codegen_get_discriminant<'tcx>(
                     ty => fx.bcx.ins().iconst(ty, niche_start as i64),
                 };
                 let relative_discr = fx.bcx.ins().isub(tag, niche_start);
-                let cast_tag = clif_intcast(fx, relative_discr, cast_to, false);
+                let cast_tag = clif_intcast(fx, relative_discr, cast_to, Signedness::Unsigned);
                 let is_niche = crate::common::codegen_icmp_imm(
                     fx,
                     IntCC::UnsignedLessThanOrEqual,

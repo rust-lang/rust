@@ -83,6 +83,9 @@ fn main() {
                 "target_feature=\"addsubiw\"",
                 "target_feature=\"ijmpcall\"",
                 "target_feature=\"lpm\"",
+                "target_c_int=\"i16\"",
+                "target_c_long=\"i32\"",
+                "target_c_double=\"f32\"",
             ],
             disallow: &[],
         });

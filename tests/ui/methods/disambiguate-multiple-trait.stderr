@@ -1,19 +1,29 @@
 error[E0034]: multiple applicable items in scope
-  --> $DIR/disambiguate-multiple-trait.rs:24:8
+  --> $DIR/disambiguate-multiple-trait.rs:32:8
    |
 LL |     S::foo(&s);
    |        ^^^ multiple `foo` found
    |
 note: candidate #1 is defined in an impl of the trait `A` for the type `T`
-  --> $DIR/disambiguate-multiple-trait.rs:6:5
+  --> $DIR/disambiguate-multiple-trait.rs:7:5
    |
+LL | trait A {
+...
 LL |     fn foo(&self) {}
-   |     ^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl<T: std::fmt::Debug> A for T {}
+   | -------------------------------- the trait is implemented for the type here
 note: candidate #2 is defined in an impl of the trait `B` for the type `T`
-  --> $DIR/disambiguate-multiple-trait.rs:12:5
+  --> $DIR/disambiguate-multiple-trait.rs:15:5
    |
+LL | trait B {
+...
 LL |     fn foo(&self) {}
-   |     ^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl<T: std::fmt::Debug> B for T {}
+   | -------------------------------- the trait is implemented for the type here
 help: use fully-qualified syntax to disambiguate
    |
 LL -     S::foo(&s);
@@ -24,7 +34,7 @@ LL +     B::foo(&s);
    |
 
 error[E0034]: multiple applicable items in scope
-  --> $DIR/disambiguate-multiple-trait.rs:27:16
+  --> $DIR/disambiguate-multiple-trait.rs:35:16
    |
 LL |     let _ = S::CONST;
    |                ^^^^^ multiple `CONST` found
@@ -32,13 +42,23 @@ LL |     let _ = S::CONST;
 note: candidate #1 is defined in an impl of the trait `A` for the type `T`
   --> $DIR/disambiguate-multiple-trait.rs:5:5
    |
+LL | trait A {
+LL |     type Type = ();
 LL |     const CONST: usize = 1;
-   |     ^^^^^^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl<T: std::fmt::Debug> A for T {}
+   | -------------------------------- the trait is implemented for the type here
 note: candidate #2 is defined in an impl of the trait `B` for the type `T`
-  --> $DIR/disambiguate-multiple-trait.rs:11:5
+  --> $DIR/disambiguate-multiple-trait.rs:13:5
    |
+LL | trait B {
+LL |     type Type = ();
 LL |     const CONST: usize = 2;
-   |     ^^^^^^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^^^^^^ the associated item is provided by the trait here
+...
+LL | impl<T: std::fmt::Debug> B for T {}
+   | -------------------------------- the trait is implemented for the type here
 help: use fully-qualified syntax to disambiguate
    |
 LL -     let _ = S::CONST;
@@ -49,7 +69,7 @@ LL +     let _ = <S as B>::CONST;
    |
 
 error[E0223]: ambiguous associated type
-  --> $DIR/disambiguate-multiple-trait.rs:30:12
+  --> $DIR/disambiguate-multiple-trait.rs:38:12
    |
 LL |     let _: S::Type;
    |            ^^^^^^^

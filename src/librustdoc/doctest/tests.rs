@@ -84,7 +84,7 @@ assert_eq!(2+2, 4);
 }"
     .to_string();
     let (output, len) = make_test(input, Some("asdf"), false, &opts, Vec::new(), None);
-    assert_eq!((output, len), (expected, 3));
+    assert_eq!((output, len), (expected, 4));
 }
 
 #[test]
@@ -175,7 +175,7 @@ assert_eq!(2+2, 4);
     .to_string();
     let (output, len) =
         make_test(input, Some("asdf"), false, &opts, vec!["feature(sick_rad)"], None);
-    assert_eq!((output, len), (expected, 3));
+    assert_eq!((output, len), (expected, 4));
 
     let expected = "#![feature(sick_rad)]
 #![feature(hella_dope)]
@@ -198,7 +198,7 @@ assert_eq!(2+2, 4);
         ],
         None,
     );
-    assert_eq!((output, len), (expected, 4));
+    assert_eq!((output, len), (expected, 5));
 }
 
 #[test]
@@ -216,7 +216,7 @@ assert_eq!(2+2, 4);
 }"
     .to_string();
     let (output, len) = make_test(input, None, false, &opts, Vec::new(), None);
-    assert_eq!((output, len), (expected, 2));
+    assert_eq!((output, len), (expected, 3));
 }
 
 #[test]
@@ -300,7 +300,7 @@ assert_eq!(asdf::foo, 4);
     .to_string();
 
     let (output, len) = make_test(input, Some("asdf"), false, &opts, Vec::new(), None);
-    assert_eq!((output, len), (expected, 3));
+    assert_eq!((output, len), (expected, 4));
 }
 
 #[test]
@@ -416,7 +416,7 @@ fn main() {
 }"
     .to_string();
     let (output, len) = make_test(input, None, false, &opts, Vec::new(), None);
-    assert_eq!((output, len), (expected, 2));
+    assert_eq!((output, len), (expected, 6));
 
     // And same, if there is a `main` function provided by the user, we ensure that it's
     // correctly separated.
@@ -436,7 +436,7 @@ fn main() {}";
 fn main() {}"
         .to_string();
     let (output, len) = make_test(input, None, false, &opts, Vec::new(), None);
-    assert_eq!((output, len), (expected, 1));
+    assert_eq!((output, len), (expected, 2));
 }
 
 // This test ensures that the only attributes taken into account when we switch between
@@ -464,7 +464,7 @@ pub mod outer_module {
 }"
     .to_string();
     let (output, len) = make_test(input, None, false, &opts, Vec::new(), None);
-    assert_eq!((output, len), (expected, 2));
+    assert_eq!((output, len), (expected, 3));
 }
 
 fn get_extracted_doctests(code: &str) -> ExtractedDocTests {

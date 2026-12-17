@@ -275,7 +275,7 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         trace!("Reborrow of size {:?}", ptr_size);
         // Unlike SB, we *do* a proper retag for size 0 if can identify the allocation.
         // After all, the pointer may be lazily initialized outside this initial range.
-        let Ok((alloc_id, base_offset, parent_prov)) = ecx.ptr_try_get_alloc_id(place.ptr(), 0)
+        let Ok((alloc_id, base_offset, parent_prov)) = ecx.ptr_try_get_alloc_id(place.ptr())
         else {
             assert_eq!(ptr_size, Size::ZERO); // we did the deref check above, size has to be 0 here
             // This pointer doesn't come with an AllocId, so there's no
@@ -480,7 +480,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         mode: RetagMode,
     ) -> InterpResult<'tcx, Option<ImmTy<'tcx>>> {
         let ecx = self.eval_context_mut();
-        let new_perm = match *ty.kind() {
+        let new_perm = match ty.kind() {
             _ if ty.is_box_global(*ecx.tcx) => {
                 // The `None` marks this as a Box.
                 NewPermission::new(ty.builtin_deref(true).unwrap(), None, mode, ecx)

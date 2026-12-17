@@ -53,3 +53,5 @@ fn main() {
         (3.., _) => {}
     }
 }
+
+//@ reference: patterns.constraints.exhaustiveness-or-pattern

@@ -1,3 +1,5 @@
+use rustc_abi::Integer;
+
 use crate::spec::{
     Arch, Cc, LinkerFlavor, Lld, RelocModel, StdCrate, StdSupport, Target, TargetOptions,
 };
@@ -16,7 +18,7 @@ pub(crate) fn target() -> Target {
         llvm_target: "avr-unknown-unknown".into(),
         pointer_width: 16,
         options: TargetOptions {
-            c_int_width: 16,
+            c_int: Integer::I16,
             cpu: "avr2".into(),
             exe_suffix: ".elf".into(),
             linker: Some("avr-gcc".into()),

@@ -105,14 +105,18 @@ where
             // We drop region constraints in ambiguous response so there's no need to add them in
             // the ambiguous branch. Also this guarantees we don't have ty vars when destructuring
             // type outlives.
-            if self.cx().assumptions_on_binders() {
-                use rustc_type_ir::region_constraint::RegionConstraint;
+            if self.cx().assumptions_on_binders_any() {
+                use rustc_type_ir::region_constraint::{
+                    NoSpan, RegionConstraint, destructure_type_outlives,
+                };
 
-                let constraint = self.destructure_type_outlives(ty, lt);
-                self.register_solver_region_constraint(
-                    RegionConstraint::new_from_or(constraint),
-                    VisibleForLeakCheck::No,
-                );
+                let constraint = RegionConstraint::new_from_or(destructure_type_outlives(
+                    self.cx(),
+                    ty,
+                    lt,
+                    NoSpan,
+                ));
+                self.register_solver_region_constraint(constraint, VisibleForLeakCheck::No);
             } else {
                 self.register_ty_outlives(ty, lt);
             }
@@ -128,7 +132,7 @@ where
     ) -> QueryResultOrRerunNonErased<I> {
         let ty::OutlivesClause(a, b) = goal.predicate;
 
-        if self.cx().assumptions_on_binders() {
+        if self.cx().assumptions_on_binders_any() {
             use rustc_type_ir::region_constraint::{
                 LeafRegionConstraint, NoSpan, RegionConstraint,
             };
@@ -441,7 +445,7 @@ pub struct GoalEvaluation<I: Interner> {
     pub has_changed: HasChanged,
     /// If the [`Certainty`] was `Maybe`, then keep track of whether the goal has changed
     /// before rerunning it.
-    pub stalled_on: Option<GoalStalledOn<I>>,
+    pub stalled_on: Option<GoalStalledOn>,
 }
 
 /// Flatten the `Condition` tree into a conjunction of predicates.

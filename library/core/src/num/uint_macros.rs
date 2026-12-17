@@ -835,6 +835,7 @@ macro_rules! uint_impl {
         ///
         #[doc = concat!("assert_eq!(m, ", $swapped, ");")]
         /// ```
+        #[doc(alias = "reverse_bytes")]
         #[stable(feature = "rust1", since = "1.0.0")]
         #[rustc_const_stable(feature = "const_math", since = "1.32.0")]
         #[must_use = "this returns the result of the operation, \
@@ -1647,7 +1648,7 @@ macro_rules! uint_impl {
         ///
         /// # Panics
         ///
-        /// This function will panic  if `rhs == 0`.
+        /// This function will panic if `rhs` is zero.
         ///
         /// # Examples
         ///
@@ -1664,7 +1665,6 @@ macro_rules! uint_impl {
         #[must_use = "this returns the result of the operation, \
                       without modifying the original"]
         #[inline]
-        #[rustc_inherit_overflow_checks]
         pub const fn div_exact(self, rhs: Self) -> Option<Self> {
             if self % rhs != 0 {
                 None
@@ -3458,9 +3458,9 @@ macro_rules! uint_impl {
             intrinsics::carrying_mul_add(self, rhs, carry, add)
         }
 
-        /// Calculates the divisor when `self` is divided by `rhs`.
+        /// Calculates the quotient when `self` is divided by `rhs`.
         ///
-        /// Returns a tuple of the divisor along with a boolean indicating
+        /// Returns a tuple of the quotient along with a boolean indicating
         /// whether an arithmetic overflow would occur. Note that for unsigned
         /// integers overflow never occurs, so the second value is always
         /// `false`.
@@ -3486,7 +3486,7 @@ macro_rules! uint_impl {
 
         /// Calculates the quotient of Euclidean division `self.div_euclid(rhs)`.
         ///
-        /// Returns a tuple of the divisor along with a boolean indicating
+        /// Returns a tuple of the quotient along with a boolean indicating
         /// whether an arithmetic overflow would occur. Note that for unsigned
         /// integers overflow never occurs, so the second value is always
         /// `false`.

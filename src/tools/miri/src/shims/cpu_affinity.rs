@@ -128,11 +128,16 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // The mask is stored in chunks, and the size must be a whole number of chunks.
         let chunk_size = CpuAffinityMask::chunk_size(ecx);
 
-        if ecx.ptr_is_null(mask)? {
-            ecx.set_errno_and_return_neg1(LibcError("EFAULT"), dest)?;
-        } else if cpusetsize == 0 || cpusetsize.checked_rem(chunk_size).unwrap() != 0 {
-            // we only copy whole chunks of size_of::<c_ulong>()
+        // Null ptr output segfaults on FreeBSD so we have no separate check here, making it UB.
+
+        if cpusetsize == 0 {
+            // Linux and FreeBSD treat this consistently
             ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest)?;
+        } else if cpusetsize.checked_rem(chunk_size).unwrap() != 0 {
+            // Linux makes this EINVAL, FreeBSD succeeds. Not sure what it does. We just error.
+            throw_unsup_format!(
+                "`sched_getaffinity` with a `cpusetsize` that is not a multiple of the chunk size"
+            )
         } else if let Some(cpuset) =
             ecx.machine.thread_cpu_affinity.as_ref().unwrap().get(&thread_id)
         {
@@ -180,26 +185,23 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             )
         };
 
-        if ecx.ptr_is_null(mask)? {
-            ecx.set_errno_and_return_neg1(LibcError("EFAULT"), dest)?;
-        } else {
-            // NOTE: cpusetsize might be smaller than `CpuAffinityMask::CPU_MASK_BYTES`.
-            // Any unspecified bytes are treated as zero here (none of the CPUs are configured).
-            // This is not exactly documented, so we assume that this is the behavior in practice.
-            let bits_slice =
-                ecx.read_bytes_ptr_strip_provenance(mask, Size::from_bytes(cpusetsize))?;
-            // This ignores the bytes beyond `CpuAffinityMask::CPU_MASK_BYTES`
-            let bits_array: [u8; CpuAffinityMask::CPU_MASK_BYTES] =
-                std::array::from_fn(|i| bits_slice.get(i).copied().unwrap_or(0));
-            match CpuAffinityMask::from_array(ecx, ecx.machine.num_cpus, bits_array) {
-                Some(cpuset) => {
-                    ecx.machine.thread_cpu_affinity.as_mut().unwrap().insert(thread_id, cpuset);
-                    ecx.write_int(0, dest)?;
-                }
-                None => {
-                    // The intersection between the mask and the available CPUs was empty.
-                    ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest)?;
-                }
+        // Null ptr output segfaults on FreeBSD so we have no separate check here, making it UB.
+
+        // NOTE: cpusetsize might be smaller than `CpuAffinityMask::CPU_MASK_BYTES`.
+        // Any unspecified bytes are treated as zero here (none of the CPUs are configured).
+        // This is not exactly documented, so we assume that this is the behavior in practice.
+        let bits_slice = ecx.read_bytes_ptr_strip_provenance(mask, Size::from_bytes(cpusetsize))?;
+        // This ignores the bytes beyond `CpuAffinityMask::CPU_MASK_BYTES`
+        let bits_array: [u8; CpuAffinityMask::CPU_MASK_BYTES] =
+            std::array::from_fn(|i| bits_slice.get(i).copied().unwrap_or(0));
+        match CpuAffinityMask::from_array(ecx, ecx.machine.num_cpus, bits_array) {
+            Some(cpuset) => {
+                ecx.machine.thread_cpu_affinity.as_mut().unwrap().insert(thread_id, cpuset);
+                ecx.write_int(0, dest)?;
+            }
+            None => {
+                // The intersection between the mask and the available CPUs was empty.
+                ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest)?;
             }
         }
 

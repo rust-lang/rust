@@ -23,3 +23,6 @@ fn main() {
     slice_pat();
     slice_pat_omission();
 }
+
+//@ reference: patterns.ident.binding.auto-deref
+//@ reference: patterns.rest.allowed-patterns

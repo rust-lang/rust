@@ -361,8 +361,8 @@ extern "C" fn va_arg(ap: &mut VaList) -> x87_f80 {
     // X86-NEXT: %0 = load ptr, ptr %ap, align 4
     // X86-NEXT: %1 = getelementptr inbounds nuw i8, ptr %0, i32 12
     // X86-NEXT: store ptr %1, ptr %ap, align 4
-    // X86-NEXT: %2 = load x86_fp80, ptr %0, align 4
-    // X86-NEXT: ret x86_fp80 %2
+    // X86-NEXT: [[VAL:%.*]] = load x86_fp80, ptr %0, align 4
+    // X86-NEXT: ret x86_fp80 [[VAL]]
     //
     // X86_64-NEXT: %0 = getelementptr inbounds nuw i8, ptr %ap, i64 8
     // X86_64-NEXT: %1 = load ptr, ptr %0, align 8
@@ -370,27 +370,26 @@ extern "C" fn va_arg(ap: &mut VaList) -> x87_f80 {
     // X86_64-NEXT: %3 = tail call align 16 ptr @llvm.ptrmask.p0.i64(ptr nonnull %2, i64 -16)
     // X86_64-NEXT: %4 = getelementptr inbounds nuw i8, ptr %3, i64 16
     // X86_64-NEXT: store ptr %4, ptr %0, align 8
-    // X86_64-NEXT: %5 = load x86_fp80, ptr %3, align 16
-    // X86_64-NEXT: ret x86_fp80 %5
+    // X86_64-NEXT: [[VAL:%.*]] = load x86_fp80, ptr %3, align 16
+    // X86_64-NEXT: ret x86_fp80 [[VAL]]
     //
     // DARWIN-NEXT: %0 = load ptr, ptr %ap, align 4
     // DARWIN-NEXT: %1 = getelementptr inbounds nuw i8, ptr %0, i32 16
     // DARWIN-NEXT: store ptr %1, ptr %ap, align 4
-    // DARWIN-NEXT: %2 = load x86_fp80, ptr %0, align 4
-    // DARWIN-NEXT: ret x86_fp80 %2
+    // DARWIN-NEXT: [[VAL:%.*]] = load x86_fp80, ptr %0, align 4
+    // DARWIN-NEXT: ret x86_fp80 [[VAL]]
     //
     // WIN64-NEXT: %0 = load ptr, ptr %ap, align 8
     // WIN64-NEXT: %1 = getelementptr inbounds nuw i8, ptr %0, i64 8
     // WIN64-NEXT: store ptr %1, ptr %ap, align 8
     // WIN64-NEXT: %2 = load ptr, ptr %0, align 8
-    // WIN64-NEXT: %3 = load x86_fp80, ptr %2, align 8
-    // WIN64-NEXT: store x86_fp80 %3, ptr %_0, align 16
+    // WIN64-NEXT: tail call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 16 dereferenceable(16) %_0, ptr noundef nonnull align 16 dereferenceable(16) %2, i64 16, i1 false)
     // WIN64-NEXT: ret void
     //
     // WIN32-NEXT: %0 = load ptr, ptr %ap, align 4
     // WIN32-NEXT: %1 = getelementptr inbounds nuw i8, ptr %0, i32 12
     // WIN32-NEXT: store ptr %1, ptr %ap, align 4
-    // WIN32-NEXT: %2 = load x86_fp80, ptr %0, align 4
-    // WIN32-NEXT: ret x86_fp80 %2
+    // WIN32-NEXT: [[VAL:%.*]] = load x86_fp80, ptr %0, align 4
+    // WIN32-NEXT: ret x86_fp80 [[VAL]]
     unsafe { ap.next_arg() }
 }

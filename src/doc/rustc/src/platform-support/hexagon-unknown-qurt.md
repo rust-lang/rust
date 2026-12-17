@@ -11,6 +11,7 @@ Rust for Hexagon QuRT (Qualcomm Real-Time OS).
 ## Target maintainers
 
 [@androm3da](https://github.com/androm3da)
+[@ahumayun-qcom](https://github.com/ahumayun-qcom)
 
 ## Requirements
 

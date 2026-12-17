@@ -3,7 +3,6 @@
 //! so that the debugger prints them when printing the current source location,
 //! and we can match on them for testing purposes.
 
-//@ ignore-android
 // LLDB 1800+ tests were not tested in CI, broke, and now are disabled
 //@ ignore-lldb
 //@ min-gdb-version: 13.0
@@ -38,6 +37,8 @@ extern crate macro_stepping; // exports new_scope!()
 //@ gdb-command:next
 //@ gdb-command:frame
 //@ gdb-check:[...]#loc5[...]
+//@ gdb-command:next
+// FIXME: we need next twice to get to the next line: https://github.com/rust-lang/rust/issues/167159
 //@ gdb-command:next
 //@ gdb-command:frame
 //@ gdb-check:[...]#loc6[...]

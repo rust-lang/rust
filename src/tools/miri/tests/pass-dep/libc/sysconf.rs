@@ -1,4 +1,5 @@
 //@ignore-target: windows # Supported only on unixes
+//@run-native
 
 fn test_sysconfbasic() {
     unsafe {
@@ -8,9 +9,9 @@ fn test_sysconfbasic() {
         assert!(psz % 4096 == 0);
         // note that in reality it can return -1 (no hard limit) on some platforms.
         let gwmax = libc::sysconf(libc::_SC_GETPW_R_SIZE_MAX);
-        assert!(gwmax >= 512);
+        assert!(gwmax >= 512 || (!cfg!(miri) && gwmax == -1));
         let omax = libc::sysconf(libc::_SC_OPEN_MAX);
-        assert_eq!(omax, 524288);
+        assert!(omax >= 1024);
     }
 }
 

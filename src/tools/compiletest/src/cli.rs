@@ -1,6 +1,7 @@
 //! Isolates the APIs used by `bin/main.rs`, to help minimize the surface area
 //! of public exports from the compiletest library crate.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 use std::io::IsTerminal;
 use std::sync::{Arc, OnceLock};
@@ -12,7 +13,7 @@ use clap::Parser;
 use crate::common::{CodegenBackend, CompareMode, Config, ForcePassMode, TestMode, TestSuite};
 use crate::edition::Edition;
 use crate::{
-    debuggers, directives, disable_error_reporting, discovery, executor, help, panic_hook,
+    debuggers, directives, disable_error_reporting, discovery, executor, fatal, help, panic_hook,
     raise_fd_limit, warning,
 };
 
@@ -55,21 +56,6 @@ pub fn main() {
             fs::remove_file(&coverage_file_path)
                 .unwrap_or_else(|e| panic!("Could not delete {coverage_file_path} due to {e}"));
         }
-    }
-
-    // FIXME: this should ideally happen somewhere else..
-    if config.mode == TestMode::DebugInfo && config.target.contains("android") {
-        println!("{} debug-info test uses tcp 5039 port. please reserve it", config.target);
-
-        // android debug-info test uses remote debugger so, we test 1 thread
-        // at once as they're all sharing the same TCP port to communicate
-        // over.
-        //
-        // we should figure out how to lift this restriction! (run them all
-        // on different ports allocated dynamically).
-        //
-        // SAFETY: at this point we are still single-threaded.
-        unsafe { env::set_var("RUST_TEST_THREADS", "1") };
     }
 
     // Scan the test directory for tests, and create a test struct for each test/variant.
@@ -276,15 +262,6 @@ struct Args {
     /// The version of LLVM used.
     #[arg(long)]
     llvm_version: Option<String>,
-    /// Android NDK standalone path.
-    #[arg(long)]
-    android_cross_path: Option<Utf8PathBuf>,
-    /// Path to the android debugger.
-    #[arg(long)]
-    adb_path: Option<Utf8PathBuf>,
-    /// Path to tests for the android debugger.
-    #[arg(long)]
-    adb_test_dir: Option<Utf8PathBuf>,
     /// Path to an archiver.
     #[arg(long, default_value = "ar")]
     ar: String,
@@ -306,6 +283,9 @@ struct Args {
     /// Mode describing what file the actual ui output will be compared to.
     #[arg(long)]
     compare_mode: Option<CompareMode>,
+    /// Skip output checks in compare mode for the UI tests listed in this file.
+    #[arg(long, value_name = "PATH")]
+    ignore_compare_mode_output: Option<Utf8PathBuf>,
     /// Default Rust edition.
     #[arg(long)]
     edition: Option<Edition>,
@@ -435,8 +415,6 @@ pub(crate) fn parse_config(args: Vec<String>) -> Config {
         panic!("`--nocapture` is deprecated; please use `--no-capture`");
     }
 
-    let adb_device_status = args.target.contains("android") && args.adb_test_dir.is_some();
-
     // FIXME: `cdb_version` is *derived* from cdb, but it's *not* technically a config!
     let cdb_version = args.cdb.as_deref().and_then(debuggers::query_cdb_version);
     // FIXME: `gdb_version` is *derived* from gdb, but it's *not* technically a config!
@@ -486,6 +464,22 @@ pub(crate) fn parse_config(args: Vec<String>) -> Config {
     };
 
     let compare_mode = args.compare_mode;
+    let mut ignore_compare_mode_output = HashMap::<_, HashSet<_>>::new();
+    if compare_mode.is_some()
+        && args.suite == TestSuite::Ui
+        && let Some(path) = args.ignore_compare_mode_output
+    {
+        let list = fs::read_to_string(&path).unwrap_or_else(|err| {
+            fatal!("could not read --ignore-compare-mode-output={path}: {err}")
+        });
+        for line in list.lines() {
+            let (file, rev) = line.split_once('#').unwrap_or((line, ""));
+            ignore_compare_mode_output
+                .entry(args.src_test_suite_root.join(file))
+                .or_default()
+                .insert(rev.to_owned());
+        }
+    }
 
     let src_root = args.src_root;
     let src_test_suite_root = args.src_test_suite_root;
@@ -515,10 +509,6 @@ pub(crate) fn parse_config(args: Vec<String>) -> Config {
 
     Config {
         // tidy-alphabetical-start
-        adb_device_status,
-        adb_path: args.adb_path,
-        adb_test_dir: args.adb_test_dir,
-        android_cross_path: args.android_cross_path,
         ar: args.ar,
         bless: args.bless,
         build_root,
@@ -564,6 +554,7 @@ pub(crate) fn parse_config(args: Vec<String>) -> Config {
         host_compile_lib_path: make_absolute(args.compile_lib_path),
         host_linker: args.host_linker,
         host_rustcflags: args.host_rustcflags,
+        ignore_compare_mode_output,
         iteration_count,
         jobs: args.jobs,
 

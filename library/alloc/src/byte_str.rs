@@ -33,7 +33,7 @@ use crate::vec::Vec;
 /// need to round-trip whatever data the user provides.
 ///
 /// A `ByteString` owns its contents and can grow and shrink, like a `Vec` or `String`. For a
-/// borrowed byte string, see [`ByteStr`](../../std/byte_str/struct.ByteStr.html).
+/// borrowed byte string, see [`ByteStr`].
 ///
 /// `ByteString` implements `Deref` to `&Vec<u8>`, so all methods available on `&Vec<u8>` are
 /// available on `ByteString`. Similarly, `ByteString` implements `DerefMut` to `&mut Vec<u8>`,

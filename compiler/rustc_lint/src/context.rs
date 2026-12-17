@@ -90,12 +90,72 @@ impl DynLintStore for LintStore {
         }))
     }
 
-    fn check_attribute_lint_name(
+    fn check_lint_name(
         &self,
         lint_name: LintName,
         lint_tools: &RegisteredTools,
     ) -> CheckLintNameResult<'_> {
-        self.check_lint_name(lint_name, lint_tools)
+        let tool_name = lint_name.tool;
+
+        if let Some(tool_name) = tool_name {
+            // FIXME: rustc and rustdoc are considered tools for lints, but not for attributes.
+            if tool_name != sym::rustc
+                && tool_name != sym::rustdoc
+                && !lint_tools.contains_key(&Ident::with_dummy_span(tool_name))
+            {
+                return CheckLintNameResult::NoTool(tool_name);
+            }
+        }
+
+        // If the lint was scoped with `tool::` check if the tool lint exists
+        if let Some(tool_name) = tool_name {
+            match self.by_name.get(&lint_name) {
+                None => match self.lint_groups.get(&lint_name) {
+                    // If the lint isn't registered, there are two possibilities:
+                    None => {
+                        // 1. The tool is currently running, so this lint really doesn't exist.
+                        // FIXME: should this handle tools that never register a lint, like rustfmt?
+                        debug!("lints={:?}", self.by_name);
+
+                        return if self.by_name.keys().any(|lint| lint.tool == Some(tool_name)) {
+                            self.no_lint_suggestion(lint_name)
+                        } else {
+                            // 2. The tool isn't currently running, so no lints will be registered.
+                            // To avoid giving a false positive, ignore all unknown lints.
+                            CheckLintNameResult::MissingTool
+                        };
+                    }
+                    Some(LintGroup { lint_ids, depr, .. }) => {
+                        return if let Some(LintAlias { name, silent: false }) = depr {
+                            CheckLintNameResult::Tool(lint_ids, Some(*name))
+                        } else {
+                            CheckLintNameResult::Tool(lint_ids, None)
+                        };
+                    }
+                },
+                Some(Id(id)) => return CheckLintNameResult::Tool(slice::from_ref(id), None),
+                // If the lint was registered as removed or renamed by the lint tool, we don't need
+                // to treat tool_lints and rustc lints different and can use the code below.
+                _ => {}
+            }
+        }
+        match self.by_name.get(&lint_name) {
+            Some(Renamed(new_name, _)) => CheckLintNameResult::Renamed(*new_name),
+            Some(Removed(reason)) => CheckLintNameResult::Removed(reason.to_string()),
+            None => match self.lint_groups.get(&lint_name) {
+                None => self.no_lint_suggestion(lint_name),
+                Some(LintGroup { lint_ids, depr, .. }) => {
+                    // Check if the lint group name is deprecated
+                    if let Some(LintAlias { name, silent: false }) = depr {
+                        CheckLintNameResult::Tool(lint_ids, Some(*name))
+                    } else {
+                        CheckLintNameResult::Ok(lint_ids)
+                    }
+                }
+            },
+            Some(Id(id)) => CheckLintNameResult::Ok(slice::from_ref(id)),
+            Some(&Ignored) => CheckLintNameResult::Ok(&[]),
+        }
     }
 }
 
@@ -316,81 +376,6 @@ impl LintStore {
             self.lint_groups.keys().collect::<Vec<_>>()
         );
         self.lint_groups.contains_key(&lint_name) || lint_name.is(sym::warnings)
-    }
-
-    /// Checks the name of a lint for its existence, and whether it was
-    /// renamed or removed. Generates a `Diag` containing a
-    /// warning for renamed and removed lints. This is over both lint
-    /// names from attributes and those passed on the command line. Since
-    /// it emits non-fatal warnings and there are *two* lint passes that
-    /// inspect attributes, this is only run from the late pass to avoid
-    /// printing duplicate warnings.
-    pub fn check_lint_name(
-        &self,
-        lint_name: LintName,
-        registered_lint_tools: &RegisteredTools,
-    ) -> CheckLintNameResult<'_> {
-        let tool_name = lint_name.tool;
-
-        if let Some(tool_name) = tool_name {
-            // FIXME: rustc and rustdoc are considered tools for lints, but not for attributes.
-            if tool_name != sym::rustc
-                && tool_name != sym::rustdoc
-                && !registered_lint_tools.contains_key(&Ident::with_dummy_span(tool_name))
-            {
-                return CheckLintNameResult::NoTool(tool_name);
-            }
-        }
-
-        // If the lint was scoped with `tool::` check if the tool lint exists
-        if let Some(tool_name) = tool_name {
-            match self.by_name.get(&lint_name) {
-                None => match self.lint_groups.get(&lint_name) {
-                    // If the lint isn't registered, there are two possibilities:
-                    None => {
-                        // 1. The tool is currently running, so this lint really doesn't exist.
-                        // FIXME: should this handle tools that never register a lint, like rustfmt?
-                        debug!("lints={:?}", self.by_name);
-
-                        return if self.by_name.keys().any(|lint| lint.tool == Some(tool_name)) {
-                            self.no_lint_suggestion(lint_name)
-                        } else {
-                            // 2. The tool isn't currently running, so no lints will be registered.
-                            // To avoid giving a false positive, ignore all unknown lints.
-                            CheckLintNameResult::MissingTool
-                        };
-                    }
-                    Some(LintGroup { lint_ids, depr, .. }) => {
-                        return if let Some(LintAlias { name, silent: false }) = depr {
-                            CheckLintNameResult::Tool(lint_ids, Some(*name))
-                        } else {
-                            CheckLintNameResult::Tool(lint_ids, None)
-                        };
-                    }
-                },
-                Some(Id(id)) => return CheckLintNameResult::Tool(slice::from_ref(id), None),
-                // If the lint was registered as removed or renamed by the lint tool, we don't need
-                // to treat tool_lints and rustc lints different and can use the code below.
-                _ => {}
-            }
-        }
-        match self.by_name.get(&lint_name) {
-            Some(Renamed(new_name, _)) => CheckLintNameResult::Renamed(*new_name),
-            Some(Removed(reason)) => CheckLintNameResult::Removed(reason.to_string()),
-            None => match self.lint_groups.get(&lint_name) {
-                None => self.no_lint_suggestion(lint_name),
-                Some(LintGroup { lint_ids, depr, .. }) => {
-                    // Check if the lint group name is deprecated
-                    if let Some(LintAlias { name, silent: false }) = depr {
-                        CheckLintNameResult::Tool(lint_ids, Some(*name))
-                    } else {
-                        CheckLintNameResult::Ok(lint_ids)
-                    }
-                }
-            },
-            Some(Id(id)) => CheckLintNameResult::Ok(slice::from_ref(id)),
-            Some(&Ignored) => CheckLintNameResult::Ok(&[]),
-        }
     }
 
     fn no_lint_suggestion(&self, lint_name: LintName) -> CheckLintNameResult<'_> {
@@ -697,7 +682,7 @@ impl<'tcx> LateContext<'tcx> {
                 if trait_ref.is_none()
                     && let ty::Adt(def, args) = self_ty.kind()
                 {
-                    return self.print_def_path(def.did(), *args);
+                    return self.print_def_path(def.did(), args);
                 }
 
                 // This shouldn't ever be needed, but just in case:
