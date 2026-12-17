@@ -196,10 +196,13 @@ impl<'tcx> VisitProvenance for ShimTable<'tcx> {
 ///       available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android | Os::Illumos),
 ///   }
 ///   ```
+///
+/// - `only_in_std`: A boolean "field" which specifies whether a shim is only available when being called
+///   from the standard library. By default, this is [`false`].
 #[macro_export]
 macro_rules! declare_shim {
     (name: $name:ident, sig: $($rest:tt)*) => {
-        declare_shim! { @sig $name [] [ /* placeholder `call` */ [] [_tcx /* available_on */ true]] ; $($rest)* }
+        declare_shim! { @sig $name [] [ /* placeholder `call` */ [] [_tcx /* available_on */ true] [/* only_in_std */ false]] ; $($rest)* }
     };
 
     // Since signatures can contain arbitrary token trees, we need to have a TT-mangler for them.
@@ -237,12 +240,12 @@ macro_rules! declare_shim {
     // set the default "value" of the `call` "field" here.
 
     // In the non-variadic case we invoke `ecx.<name>(args, dest)` by default.
-    (@emit $name:ident [/* variadic */ false] $sig:tt [[] $available_on:tt] ; $($rest:tt)*) => {
-        declare_shim! { @emit $name [/* variadic */ false] $sig [[ecx args dest ecx.$name(args, dest)] $available_on] ; $($rest)* }
+    (@emit $name:ident [/* variadic */ false] $sig:tt [[] $($defaults:tt)*] ; $($rest:tt)*) => {
+        declare_shim! { @emit $name [/* variadic */ false] $sig [[ecx args dest ecx.$name(args, dest)] $($defaults)*] ; $($rest)* }
     };
     // In the variadic case we invoke `ecx.<name>(args, varargs, dest)` by default.
-    (@emit $name:ident [/* variadic */ true] $sig:tt [[] $available_on:tt] ; $($rest:tt)*) => {
-        declare_shim! { @emit $name [/* variadic */ true] $sig [[ecx args varargs dest ecx.$name(args, varargs, dest)] $available_on] ; $($rest)* }
+    (@emit $name:ident [/* variadic */ true] $sig:tt [[] $($defaults:tt)*] ; $($rest:tt)*) => {
+        declare_shim! { @emit $name [/* variadic */ true] $sig [[ecx args varargs dest ecx.$name(args, varargs, dest)] $($defaults)*] ; $($rest)* }
     };
 
     // For every optional "field" that is provided, overwrite the default "value" for that field
@@ -250,27 +253,31 @@ macro_rules! declare_shim {
 
     // Handle the "call" field.
     // In the non-variadic case we don't have the `varargs` "closure" argument.
-    (@emit $name:ident [/* variadic */ false] $sig:tt [$call:tt $available_on:tt] ; call: |$ecx:ident, $args:tt, $dest:ident| $handler:expr $(, $($rest:tt)*)?) => {
-        declare_shim! { @emit $name [/* variadic */ false] $sig [[$ecx $args $dest $handler] $available_on] ; $($($rest)*)? }
+    (@emit $name:ident [/* variadic */ false] $sig:tt [$call:tt $($defaults:tt)*] ; call: |$ecx:ident, $args:tt, $dest:ident| $handler:expr $(, $($rest:tt)*)?) => {
+        declare_shim! { @emit $name [/* variadic */ false] $sig [[$ecx $args $dest $handler] $($defaults)*] ; $($($rest)*)? }
     };
     // In the variadic case we also have the `varargs` "closure" argument.
-    (@emit $name:ident [/* variadic */ true] $sig:tt [$call:tt $available_on:tt] ; call: |$ecx:ident, $args:tt, $varargs:ident, $dest:ident| $handler:expr $(, $($rest:tt)*)?) => {
-        declare_shim! { @emit $name [/* variadic */ true] $sig [[$ecx $args $varargs $dest $handler] $available_on] ; $($($rest)*)? }
+    (@emit $name:ident [/* variadic */ true] $sig:tt [$call:tt $($defaults:tt)*] ; call: |$ecx:ident, $args:tt, $varargs:ident, $dest:ident| $handler:expr $(, $($rest:tt)*)?) => {
+        declare_shim! { @emit $name [/* variadic */ true] $sig [[$ecx $args $varargs $dest $handler] $($defaults)*] ; $($($rest)*)? }
     };
     // We emit a compile error should one try to provide a "closure" without `varargs` for a variadic shim.
-    (@emit $name:ident $variadic:tt $sig:tt [$call:tt $available_on:tt] ; call: |$ecx:ident, $args:tt, $dest:ident| $handler:expr $(, $($rest:tt)*)?) => {
+    (@emit $name:ident $variadic:tt $sig:tt $defaults:tt ; call: |$ecx:ident, $args:tt, $dest:ident| $handler:expr $(, $($rest:tt)*)?) => {
         compile_error!("expected signature `|ecx, args, varargs, dest|` for variadic shim, but got `|ecx, args, dest|`");
     };
 
     // Handle the "available_on" field.
-    (@emit $name:ident $variadic:tt $sig:tt [$call:tt $_available_on:tt] ; available_on: |$tcx:ident| $available_on:expr $(, $($rest:tt)*)?) => {
-        declare_shim! { @emit $name $variadic $sig [$call [$tcx $available_on]] ; $($($rest)*)? }
+    (@emit $name:ident $variadic:tt $sig:tt [$call:tt $_available_on:tt $($defaults:tt)*] ; available_on: |$tcx:ident| $available_on:expr $(, $($rest:tt)*)?) => {
+        declare_shim! { @emit $name $variadic $sig [$call [$tcx $available_on] $($defaults)*] ; $($($rest)*)? }
+    };
+    // Handle the "only_in_std" field.
+    (@emit $name:ident $variadic:tt $sig:tt [$call:tt $available_on:tt $_only_in_std:tt $($defaults:tt)*] ; only_in_std: $only_in_std:literal $(, $($rest:tt)*)?) => {
+        declare_shim! { @emit $name $variadic $sig [$call $available_on [$only_in_std] $($defaults)*] ; $($($rest)*)? }
     };
 
     // When all "fields" are populated, we can emit the actual registration function.
     // The `sig` token trees are passed to the `shim_sig!` macro.
 
-    (@emit $name:ident $variadic:tt [$($sig:tt)*] [[$ecx:ident $($args:tt)*] [$tcx:ident $available_on:expr]] ; ) => {
+    (@emit $name:ident $variadic:tt [$($sig:tt)*] [[$ecx:ident $($args:tt)*] [$tcx:ident $available_on:expr] [$only_in_std:literal]] ; ) => {
         #[allow(non_snake_case)]
         fn ${concat(register_, $name)}<'a>(
             #[allow(unused)] tcx: ::rustc_middle::ty::TyCtxt<'a>,
@@ -290,6 +297,11 @@ macro_rules! declare_shim {
                 ::rustc_span::Symbol::intern(stringify!($name)),
                 ::std::rc::Rc::new(move |$ecx, call| {
                     let shim_sig = cell.get_or_init(|| eval_shim_sig($ecx));
+
+                    if $only_in_std && !$ecx.frame_in_std() {
+                        return interp_ok($crate::EmulateItemResult::NotSupported)
+                    }
+
                     declare_shim! { @emit_inner $variadic call shim_sig [$ecx $($args)*] }
                 }),
             );
@@ -304,13 +316,13 @@ macro_rules! declare_shim {
         let (args, ref $dest) = $call.check_sig($ecx, $shim_sig)?;
         let $args = args.each_ref();
 
-        $handler.map($crate::EmulateItemResult::from)
+        $crate::InterpResult::map($handler, $crate::EmulateItemResult::from)
     };
     // In the variadic case, we internally use `call.check_sig_variadic`.
     (@emit_inner [/* variadic */ true] $call:ident $shim_sig:ident [$ecx:ident $args:tt $varargs:tt $dest:ident $handler:expr])  => {
         let (args, $varargs, ref $dest) = $call.check_sig_variadic($ecx, $shim_sig)?;
         let $args = args.each_ref();
 
-        $handler.map($crate::EmulateItemResult::from)
+        $crate::InterpResult::map($handler, $crate::EmulateItemResult::from)
     };
 }

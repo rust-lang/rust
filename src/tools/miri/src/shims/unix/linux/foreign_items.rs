@@ -16,12 +16,8 @@ use crate::*;
 // long including a null terminator.
 const TASK_COMM_LEN: u64 = 16;
 
-pub fn is_dyn_sym(name: &str, target: &Target) -> bool {
-    match name {
-        // TODO: How should we represent the `ecx.frame_in_std` with `declare_shim!`?
-        "__pthread_get_minstack" => target.env == rustc_target::spec::Env::Gnu,
-        _ => false,
-    }
+pub fn is_dyn_sym(_name: &str, _target: &Target) -> bool {
+    false
 }
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
@@ -300,17 +296,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let version = "2.26\0";
                 let version = ecx.allocate_str_dedup(version)?;
                 ecx.write_pointer(version.ptr(), dest)?;
-            }
-            "__pthread_get_minstack"
-                if ecx.frame_in_std()
-                    && ecx.tcx.sess.target.env == rustc_target::spec::Env::Gnu =>
-            {
-                let [_attr] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*libc::pthread_attr_t) -> usize),
-                    (link_name, abi, args),
-                )?;
-                let val = ecx.eval_libc("PTHREAD_STACK_MIN");
-                ecx.write_scalar(val, dest)?;
             }
             "sendfile64" if ecx.frame_in_std() => {
                 let [_out_fd, _in_fd, _offset, _count] = &ecx.check_shim_sig(
