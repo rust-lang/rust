@@ -712,7 +712,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             _ => panic!("expected `DefKind::Macro` or `Res::NonMacroAttr`"),
         };
 
-        self.check_stability_and_deprecation(&ext, path, node_id);
+        self.check_stability_and_deprecation(&ext, path, node_id, res);
 
         let unexpected_res = if !ext.macro_kinds().contains(kind.into()) {
             Some((kind.article(), kind.descr_expected()))
@@ -1114,27 +1114,31 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         ext: &SyntaxExtension,
         path: &ast::Path,
         node_id: NodeId,
+        res: Res,
     ) {
         let span = path.span;
         if let Some((stability, stab_span)) = &ext.stability
             && let StabilityLevel::Unstable { reason, issue, implied_by, .. } = stability.level
         {
-            let feature = stability.feature;
+            let is_cross_crate = res.opt_def_id().is_some_and(|def_id| !def_id.is_local());
 
-            let is_allowed =
-                |feature| self.features.enabled(feature) || span.allows_unstable(feature);
-            let allowed_by_implication = implied_by.is_some_and(|feature| is_allowed(feature));
-            if !is_allowed(feature) && !allowed_by_implication {
-                let mut stab_span: MultiSpan = (*stab_span).into();
-                stab_span.push_span_context(ext.span);
-                self.tcx.report_unstable(
-                    feature,
-                    reason.to_opt_reason(),
-                    issue,
-                    span,
-                    stability::UnstableKind::Regular,
-                    Some(stab_span),
-                );
+            if is_cross_crate {
+                let feature = stability.feature;
+                let is_allowed =
+                    |feature| self.features.enabled(feature) || span.allows_unstable(feature);
+                let allowed_by_implication = implied_by.is_some_and(|feature| is_allowed(feature));
+                if !is_allowed(feature) && !allowed_by_implication {
+                    let mut stab_span: MultiSpan = (*stab_span).into();
+                    stab_span.push_span_context(ext.span);
+                    self.tcx.report_unstable(
+                        feature,
+                        reason.to_opt_reason(),
+                        issue,
+                        span,
+                        stability::UnstableKind::Regular,
+                        Some(stab_span),
+                    );
+                }
             }
         }
         if let Some(depr) = &ext.deprecation {
