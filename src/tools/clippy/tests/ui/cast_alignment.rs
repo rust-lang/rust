@@ -40,10 +40,8 @@ fn main() {
         let ptr = &data as *const [u8; 2] as *const u8;
         let _ = (ptr as *const u16).read_unaligned();
         let _ = core::ptr::read_unaligned(ptr as *const u16);
-        let _ = core::intrinsics::unaligned_volatile_load(ptr as *const u16);
         let ptr = &mut data as *mut [u8; 2] as *mut u8;
         (ptr as *mut u16).write_unaligned(0);
         core::ptr::write_unaligned(ptr as *mut u16, 0);
-        core::intrinsics::unaligned_volatile_store(ptr as *mut u16, 0);
     }
 }

@@ -2318,8 +2318,6 @@ symbols! {
         u128_legacy_fn_min_value,
         u128_legacy_mod,
         ub_checks,
-        unaligned_volatile_load,
-        unaligned_volatile_store,
         unboxed_closures,
         unchecked_add,
         unchecked_div,
