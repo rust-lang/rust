@@ -1,0 +1,46 @@
+error: future cannot be shared between threads safely
+  --> $DIR/self-referential-unsatisfied.rs:28:11
+   |
+LL |     foo::<Example>();
+   |           ^^^^^^^ future returned by `bar` is not `Sync`
+   |
+   = help: within `impl Future<Output = ()>`, the trait `Sync` is not implemented for `Cell<i32>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicI32` instead
+note: future is not `Sync` as this value is used across an await
+  --> $DIR/self-referential-unsatisfied.rs:16:32
+   |
+LL |         let cell = Cell::new(0);
+   |             ---- has type `Cell<i32>` which is not `Sync`
+LL |         std::future::ready(()).await;
+   |                                ^^^^^ await occurs here, with `cell` maybe used later
+note: required by a bound in `foo`
+  --> $DIR/self-referential-unsatisfied.rs:23:17
+   |
+LL | fn foo<T: HasBar>()
+LL | where
+LL |     T::bar(..): Sync,
+   |                 ^^^^ required by this bound in `foo`
+
+error[E0277]: `impl Future<Output = ()> { <T as RequiresSync>::run(..) }` cannot be shared between threads safely
+  --> $DIR/self-referential-unsatisfied.rs:39:10
+   |
+LL |     drop(T::run());
+   |          ^ `impl Future<Output = ()> { <T as RequiresSync>::run(..) }` cannot be shared between threads safely
+   |
+   = help: the trait `Sync` is not implemented for `impl Future<Output = ()> { <T as RequiresSync>::run(..) }`
+note: required by a bound in `RequiresSync::run`
+  --> $DIR/self-referential-unsatisfied.rs:35:24
+   |
+LL | trait RequiresSync {
+LL |     async fn run()
+LL |     where
+LL |         Self::run(..): Sync;
+   |                        ^^^^ required by this bound in `RequiresSync::run`
+help: consider further restricting the associated type
+   |
+LL | fn missing_bound<T: RequiresSync>() where <T as RequiresSync>::run(..): Sync {
+   |                                     ++++++++++++++++++++++++++++++++++++++++
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0277`.
