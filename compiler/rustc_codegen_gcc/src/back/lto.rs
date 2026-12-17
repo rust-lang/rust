@@ -34,7 +34,7 @@ use rustc_session::Session;
 use rustc_session::config::LtoCli;
 use tempfile::{TempDir, tempdir};
 
-use crate::back::write::{codegen, save_temp_bitcode};
+use crate::back::write::{codegen, compile_to_file, save_temp_bitcode};
 use crate::diagnostics::{LtoBitcodeFromRlib, LtoNotAvailable, ThinLtoWithoutLto};
 use crate::gcc_util::new_context;
 use crate::{GccCodegenBackend, GccContext, LtoMode, SyncContext, to_gcc_opt_level};
@@ -222,7 +222,7 @@ fn fat_lto(
             // NOTE: we need to set the optimization level here in order for LTO to do its job.
             context.set_optimization_level(to_gcc_opt_level(config.opt_level));
             module.module_llvm.add_lto_options();
-            context.compile_to_file(OutputKind::ObjectFile, path);
+            compile_to_file(context, OutputKind::ObjectFile, path, dcx);
             let buffer = ModuleBuffer::new(PathBuf::from(path));
             let llmod_id = CString::new(&module.name[..]).unwrap();
             serialized_modules.push((SerializedModule::Local(buffer), llmod_id));
