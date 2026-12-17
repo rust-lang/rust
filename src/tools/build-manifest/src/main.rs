@@ -31,6 +31,8 @@ static DOCS_FALLBACK: &[(&str, &str)] = &[
 
 static PKG_INSTALLERS: &[&str] = &["x86_64-apple-darwin", "aarch64-apple-darwin"];
 
+static RUSTC_SRC_TARBALLS: &[&str] = &["src", "src-gpl", "src-slim"];
+
 fn is_nightly_only(pkg: &PkgType) -> bool {
     match pkg {
         PkgType::Miri
@@ -190,8 +192,10 @@ impl Builder {
 
     fn add_artifacts_to(&mut self, manifest: &mut Manifest) {
         manifest.add_artifact("source-code", |artifact| {
-            let tarball = self.versions.tarball_name(&PkgType::Rustc, "src").unwrap();
-            artifact.add_tarball(self, "*", &tarball);
+            for src in RUSTC_SRC_TARBALLS {
+                let tarball = self.versions.tarball_name(&PkgType::Rustc, src).unwrap();
+                artifact.add_tarball(self, "*", &tarball);
+            }
         });
 
         manifest.add_artifact("installer-msi", |artifact| {
