@@ -2149,6 +2149,20 @@ pub const unsafe fn write_unaligned<T>(dst: *mut T, src: T) {
 ///     assert_eq!(std::ptr::read_volatile(y), 12);
 /// }
 /// ```
+///
+/// Unaligned reads are possible by wrapping the type in a packed struct:
+///
+/// ```
+/// #[repr(packed)]
+/// struct Align1<T>(T);
+///
+/// let mut buf = [1u8; 4];
+/// unsafe {
+///     let ptr = buf.as_mut_ptr().cast::<Align1<u32>>();
+///     let val = std::ptr::read_volatile(ptr).0;
+///     assert_eq!(val, 0x01010101);
+/// }
+/// ```
 #[inline(always)]
 #[stable(feature = "volatile", since = "1.9.0")]
 #[rustc_const_unstable(feature = "const_volatile", issue = "159094")]
@@ -2253,6 +2267,21 @@ pub const unsafe fn read_volatile<T>(src: *const T) -> T {
 /// unsafe {
 ///     std::ptr::write_volatile(y, z);
 ///     assert_eq!(std::ptr::read_volatile(y), 12);
+/// }
+/// ```
+///
+/// Unaligned writes are possible by wrapping the type in a packed struct:
+///
+/// ```
+/// #[repr(packed)]
+/// struct Align1<T>(T);
+///
+/// let mut buf = [0u8; 4];
+/// unsafe {
+///     let ptr = buf.as_mut_ptr().cast::<Align1<u32>>();
+///     std::ptr::write_volatile(ptr, Align1(0xabababab));
+///     let val = std::ptr::read_volatile(ptr).0;
+///     assert_eq!(val, 0xabababab);
 /// }
 /// ```
 #[inline(always)]
