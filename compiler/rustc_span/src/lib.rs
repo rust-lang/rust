@@ -22,6 +22,7 @@
 #![feature(diagnostic_on_unknown)]
 #![feature(map_try_insert)]
 #![feature(negative_impls)]
+#![feature(nonpoison_rwlock)]
 #![feature(read_buf)]
 #![feature(register_tool)]
 #![feature(rustc_attrs)]
@@ -81,7 +82,8 @@ use std::io::{self, Read};
 use std::ops::{Add, Range, Sub};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
+use std::sync::nonpoison::RwLock;
 use std::{cmp, fmt, iter};
 
 pub use macros::{bug, span_bug};

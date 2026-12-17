@@ -4,8 +4,9 @@ use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::nonpoison::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use crate::sync::{DynSend, DynSync, ReadGuard, RwLock, WriteGuard};
+use crate::sync::{DynSend, DynSync};
 
 /// A type which allows mutation using a lock until
 /// the value is frozen and can be accessed lock-free.
@@ -124,7 +125,7 @@ impl<T> FreezeLock<T> {
 /// A guard holding shared access to a `FreezeLock` which is in a locked state or frozen.
 #[must_use = "if unused the FreezeLock may immediately unlock"]
 pub struct FreezeReadGuard<'a, T: ?Sized> {
-    _lock_guard: Option<ReadGuard<'a, ()>>,
+    _lock_guard: Option<RwLockReadGuard<'a, ()>>,
     data: NonNull<T>,
 }
 
@@ -149,7 +150,7 @@ impl<'a, T: ?Sized> FreezeReadGuard<'a, T> {
 /// A guard holding mutable access to a `FreezeLock` which is in a locked state or frozen.
 #[must_use = "if unused the FreezeLock may immediately unlock"]
 pub struct FreezeWriteGuard<'a, T: ?Sized> {
-    _lock_guard: WriteGuard<'a, ()>,
+    _lock_guard: RwLockWriteGuard<'a, ()>,
     frozen: &'a AtomicBool,
     data: NonNull<T>,
     marker: PhantomData<&'a mut T>,
