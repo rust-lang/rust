@@ -109,7 +109,7 @@ impl<'tcx> TyCtxt<'tcx> {
         let def_id = def_id.into_query_key();
         match self.hir_owner(def_id) {
             ProjectedMaybeOwner::Owner(_) => HirId::make_owner(def_id),
-            ProjectedMaybeOwner::NonOwner(hir_id) => *hir_id,
+            ProjectedMaybeOwner::NonOwner(hir_id) => hir_id,
         }
     }
 
@@ -440,7 +440,7 @@ impl<'tcx> TyCtxt<'tcx> {
         let krate = self.hir_crate_items(());
         for owner in krate.owners() {
             let attrs = self.hir_attr_map(owner);
-            for attrs in attrs.map.map.values() {
+            for attrs in attrs.map.values() {
                 walk_list!(visitor, visit_attribute, *attrs);
             }
         }
@@ -914,7 +914,7 @@ impl<'tcx> TyCtxt<'tcx> {
 
     /// Retrieves the attributes associated with this hir ID.
     pub fn hir_attrs(self, id: HirId) -> &'tcx [Attribute] {
-        self.hir_attr_map(id.owner).map.get(id.local_id)
+        self.hir_attr_map(id.owner).get(id.local_id)
     }
 
     /// Gets all tool attributes named `name` associated with this hir ID.
@@ -1258,7 +1258,7 @@ fn legacy_crate_hash(tcx: TyCtxt<'_>) -> Svh {
         let mut stable_hasher = StableHasher::new();
         // hir_body_hash
         for owner in krate.owners() {
-            if let Some(info) = tcx.hir_owner(owner.def_id).as_owner() {
+            if let Some(info) = tcx.lower_to_hir(owner.def_id).as_owner() {
                 info.stable_hash(&mut hcx, &mut stable_hasher);
             }
         }
@@ -1304,7 +1304,7 @@ fn legacy_crate_hash(tcx: TyCtxt<'_>) -> Svh {
 pub fn compute_hir_hash(tcx: TyCtxt<'_>) -> Fingerprint {
     tcx.hir_crate_items(())
         .owners()
-        .filter_map(|owner| Some(tcx.hir_owner(owner.def_id).as_owner()?.fingerprint()))
+        .filter_map(|owner| Some(tcx.lower_to_hir(owner.def_id).as_owner()?.fingerprint()))
         .reduce(Fingerprint::combine_commutative)
         .expect("HIR hash requested without any content")
 }

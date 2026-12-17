@@ -21,7 +21,6 @@ use rustc_attr_ir::find_attr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_crate_store::{CrateStoreDyn, Untracked};
 use rustc_data_structures::defer;
-use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::intern::Interned;
 use rustc_data_structures::profiling::SelfProfilerRef;
@@ -57,7 +56,7 @@ use tracing::{debug, instrument};
 use crate::arena::Arena;
 use crate::dep_graph::dep_node::make_metadata;
 use crate::dep_graph::{DepGraph, DepNodeIndex, IncrCompSession};
-use crate::hir::{ProjectedAttrsMap, ProjectedMaybeOwner, ProjectedOwnerInfo};
+use crate::hir::{ProjectedMaybeOwner, ProjectedOwnerInfo};
 use crate::ich::StableHashState;
 use crate::infer::canonical::{CanonicalParamEnvCache, CanonicalVarKind};
 use crate::lint::emit_lint_base;
@@ -851,17 +850,14 @@ impl<'tcx> TyCtxtFeed<'tcx, LocalDefId> {
 
     // Fills in all the important parts needed by HIR queries
     pub fn feed_hir(&self) {
-        self.hir_owner(ProjectedMaybeOwner::Owner(ProjectedOwnerInfo::new_synthetic(
+        self.hir_owner(ProjectedMaybeOwner::Owner(ProjectedOwnerInfo::new(
             self.tcx.arena.alloc(hir::OwnerNodes::synthetic()),
             self.tcx.arena.alloc(Default::default()),
             self.tcx.arena.alloc(Default::default()),
             self.tcx.arena.alloc(Steal::new(Default::default())),
         )));
 
-        self.feed_owner_id().hir_attr_map(ProjectedAttrsMap {
-            map: hir::AttributeMap::EMPTY,
-            hash: Some(Fingerprint::ZERO),
-        });
+        self.feed_owner_id().hir_attr_map(hir::AttributeMap::EMPTY);
     }
 }
 
