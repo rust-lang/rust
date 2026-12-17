@@ -2,8 +2,8 @@ use super::*;
 use crate::cmp::Ordering::{Equal, Greater, Less};
 use crate::intrinsics::const_eval_select;
 use crate::marker::{Destruct, PointeeSized};
-use crate::mem::{self, SizedTypeProperties};
 use crate::slice::{self, SliceIndex};
+use crate::{hint, mem};
 
 impl<T: PointeeSized> *mut T {
     #[doc = include_str!("docs/is_null.md")]
@@ -948,9 +948,9 @@ impl<T: PointeeSized> *mut T {
         #[cfg(debug_assertions)]
         #[inline]
         #[rustc_allow_const_fn_unstable(const_eval_select)]
-        const fn runtime_add_nowrap(this: *const (), count: usize, size: usize) -> bool {
+        const fn runtime_add_nowrap(this: *mut (), count: usize, size: usize) -> bool {
             const_eval_select!(
-                @capture { this: *const (), count: usize, size: usize } -> bool:
+                @capture { this: *mut (), count: usize, size: usize } -> bool:
                 if const {
                     true
                 } else {
@@ -968,7 +968,7 @@ impl<T: PointeeSized> *mut T {
             check_language_ub,
             "ptr::add requires that the address calculation does not overflow",
             (
-                this: *const () = self as *const (),
+                this: *mut () = self as *mut (),
                 count: usize = count,
                 size: usize = size_of::<T>(),
             ) => runtime_add_nowrap(this, count, size)
@@ -1030,9 +1030,9 @@ impl<T: PointeeSized> *mut T {
         #[cfg(debug_assertions)]
         #[inline]
         #[rustc_allow_const_fn_unstable(const_eval_select)]
-        const fn runtime_sub_nowrap(this: *const (), count: usize, size: usize) -> bool {
+        const fn runtime_sub_nowrap(this: *mut (), count: usize, size: usize) -> bool {
             const_eval_select!(
-                @capture { this: *const (), count: usize, size: usize } -> bool:
+                @capture { this: *mut (), count: usize, size: usize } -> bool:
                 if const {
                     true
                 } else {
@@ -1049,7 +1049,7 @@ impl<T: PointeeSized> *mut T {
             check_language_ub,
             "ptr::sub requires that the address calculation does not overflow",
             (
-                this: *const () = self as *const (),
+                this: *mut () = self as *mut (),
                 count: usize = count,
                 size: usize = size_of::<T>(),
             ) => runtime_sub_nowrap(this, count, size)
@@ -1059,10 +1059,14 @@ impl<T: PointeeSized> *mut T {
             // Pointer arithmetic does nothing when the pointee is a ZST.
             self
         } else {
-            // SAFETY: the caller must uphold the safety contract for `offset`.
-            // Because the pointee is *not* a ZST, that means that `count` is
-            // at most `isize::MAX`, and thus the negation cannot overflow.
-            unsafe { intrinsics::offset(self, intrinsics::unchecked_sub(0, count as isize)) }
+            // SAFETY: Because the pointee is *not* a ZST, that means that `count` is at most
+            // `isize::MAX`, and thus the cast cannot overflow.
+            // FIXME(const-hack): use `isize::try_from(count).unwrap_unchecked()`.
+            unsafe { hint::assert_unchecked(count <= isize::MAX as usize) };
+            let count = count as isize;
+            // SAFETY: Similar to above, the negation cannot overflow.
+            // The caller must uphold the safety contract for `offset`.
+            unsafe { intrinsics::offset(self, intrinsics::unchecked_sub(0, count)) }
         }
     }
 
