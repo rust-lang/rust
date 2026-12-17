@@ -442,6 +442,7 @@ symbols! {
         ambiguity,
         amdgpu,
         amdgpu_dispatch_ptr,
+        amdgpu_target_feature,
         analysis,
         and,
         and_then,

@@ -440,6 +440,7 @@ LL |     cfg!(target_feature = "_UNEXPECTED_VALUE");
 `wide-arithmetic`
 `widekl`
 `x87`
+`xnack-support`
 `xop`
 `xsave`
 `xsavec`

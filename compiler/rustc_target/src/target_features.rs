@@ -766,6 +766,12 @@ const NVPTX_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
     // tidy-alphabetical-end
 ];
 
+const AMDGPU_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
+    // tidy-alphabetical-start
+    ("xnack-support", Unstable(sym::amdgpu_target_feature), &[]),
+    // tidy-alphabetical-end
+];
+
 static RISCV_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
     // tidy-alphabetical-start
     ("a", Stable, &["zaamo", "zalrsc"]),
@@ -1168,6 +1174,7 @@ pub fn all_rust_features() -> impl Iterator<Item = (&'static str, Stability)> {
     [
         ARM_FEATURES,
         AARCH64_FEATURES,
+        AMDGPU_FEATURES,
         X86_FEATURES,
         HEXAGON_FEATURES,
         POWERPC_FEATURES,
@@ -1203,6 +1210,7 @@ pub fn feature_to_arch_names(feature: &str) -> Vec<&'static str> {
     }
     check_arch_feats!("arm", ARM_FEATURES);
     check_arch_feats!("aarch64", AARCH64_FEATURES);
+    check_arch_feats!("amdgpu", AMDGPU_FEATURES);
     check_arch_feats!("x86", X86_FEATURES);
     check_arch_feats!("hexagon", HEXAGON_FEATURES);
     check_arch_feats!("mips", MIPS_FEATURES);
@@ -1289,6 +1297,7 @@ impl Target {
         match &self.arch {
             Arch::Arm => ARM_FEATURES,
             Arch::AArch64 | Arch::Arm64EC => AARCH64_FEATURES,
+            Arch::AmdGpu => AMDGPU_FEATURES,
             Arch::X86 | Arch::X86_64 => X86_FEATURES,
             Arch::Hexagon => HEXAGON_FEATURES,
             Arch::Mips | Arch::Mips32r6 | Arch::Mips64 | Arch::Mips64r6 => MIPS_FEATURES,
@@ -1304,7 +1313,7 @@ impl Target {
             Arch::M68k => M68K_FEATURES,
             Arch::Avr => AVR_FEATURES,
             Arch::Xtensa => XTENSA_FEATURES,
-            Arch::AmdGpu | Arch::Msp430 | Arch::SpirV | Arch::Other(_) => &[],
+            Arch::Msp430 | Arch::SpirV | Arch::Other(_) => &[],
         }
     }
 
