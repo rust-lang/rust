@@ -101,11 +101,15 @@ fn main() {
         roundtrip!(f64, 3.14, 6.28);
         roundtrip!(c_double, 3.14, 6.28);
 
-        #[cfg(any(
-            target_arch = "x86",
-            target_arch = "x86_64",
-            target_arch = "s390x",
-            target_arch = "powerpc64",
+        #[cfg(all(
+            not(target_env = "msvc"),
+            any(
+                target_arch = "x86",
+                target_arch = "x86_64",
+                target_arch = "s390x",
+                target_arch = "powerpc64",
+                target_arch = "aarch64",
+            )
         ))]
         {
             use std::num::Complex;
@@ -192,6 +196,7 @@ fn main() {
                     target_arch = "x86_64",
                     target_arch = "s390x",
                     target_arch = "powerpc64",
+                    target_arch = "aarch64",
                 ))]
                 {
                     use std::num::Complex;
