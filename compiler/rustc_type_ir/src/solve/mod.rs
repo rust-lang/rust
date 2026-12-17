@@ -102,8 +102,6 @@ impl From<RerunNonErased> for NoSolutionOrRerunNonErased {
 #[derive(TypeVisitable_Generic, TypeFoldable_Generic, GenericTypeVisitable)]
 #[cfg_attr(feature = "nightly", derive(StableHash_NoContext))]
 pub enum RerunCondition {
-    Never,
-
     /// Note that this only reruns according to the condition *if* we are in [`TypingMode::Typeck`].
     AnyOpaqueHasInferAsHidden,
     /// Unconditionally reruns in post-analysis
@@ -124,16 +122,14 @@ impl RerunCondition {
     /// - "self" here means the current state, i.e. the state of the current column
     ///
     ///
-    /// |                                 | never  | always | post-analysis | opaque has infer as hidden    | post-analysis or i. as hidden |
-    /// | ------------------------------- | ------ | ------ | ------------- | ----------------------------- | ----------------------------- |
-    /// | never                           | self   | self   | self          | self                          | self                          |
-    /// | always                          |        | always | always        | always                        | always                        |
-    /// | post-analysis                   |        |        | self          | post-analysis or i. as hidden | self                          |
-    /// | opaque has infer as hidden type |        |        |               | self                          | to self                       |
+    /// |                                 | always | post-analysis | opaque has infer as hidden    | post-analysis or i. as hidden |
+    /// | ------------------------------- | ------ | ------------- | ----------------------------- | ----------------------------- |
+    /// | always                          | always | always        | always                        | always                        |
+    /// | post-analysis                   |        | self          | post-analysis or i. as hidden | self                          |
+    /// | opaque has infer as hidden type |        |               | self                          | to self                       |
     ///
     fn merge(self, other: Self) -> Self {
         let merged = match (self, other) {
-            (Self::Never, other) | (other, Self::Never) => other,
             (Self::Always, _) | (_, Self::Always) => Self::Always,
 
             (Self::InPostAnalysis, Self::InPostAnalysis) => self,
@@ -168,23 +164,9 @@ impl RerunCondition {
     fn should_bail(&self) -> Result<(), RerunNonErased> {
         match self {
             Self::Always => Err(RerunNonErased(())),
-            Self::Never
-            | Self::InPostAnalysis
+            Self::InPostAnalysis
             | Self::InPostAnalysisOrAnyOpaqueHasInferAsHidden
             | Self::AnyOpaqueHasInferAsHidden => Ok(()),
-        }
-    }
-
-    /// Returns true when any access of opaques was attempted.
-    /// i.e. when `self != Self::Never`
-    #[must_use]
-    fn might_rerun(&self) -> bool {
-        match self {
-            Self::Never => false,
-            Self::Always
-            | Self::InPostAnalysisOrAnyOpaqueHasInferAsHidden
-            | Self::InPostAnalysis
-            | Self::AnyOpaqueHasInferAsHidden => true,
         }
     }
 }
@@ -243,7 +225,7 @@ impl AccessedOpaques {
     #[must_use]
     pub fn might_rerun(self) -> bool {
         match self {
-            AccessedOpaques::Yes { reason: _, rerun } => rerun.might_rerun(),
+            AccessedOpaques::Yes { .. } => true,
             AccessedOpaques::No => false,
         }
     }

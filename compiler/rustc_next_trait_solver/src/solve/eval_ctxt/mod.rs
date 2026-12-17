@@ -961,7 +961,7 @@ where
             GoalStalledOnOpaques::YesInFastPath => {
                 unreachable!("we are not in a fast-path")
             }
-            GoalStalledOnOpaques::Maybe { accessed_opaques: Some(_) }
+            GoalStalledOnOpaques::Maybe { accessed_opaques: AccessedOpaques::Yes { .. } }
             | GoalStalledOnOpaques::PropagateToParentInErased => {
                 assert!(
                     canonical_goal.canonical.value.predefined_opaques_in_body.is_empty(),
@@ -2042,7 +2042,7 @@ where
 
     let (goal, opaque_types) = delegate.deeply_resolve_via_unification_table((goal, opaque_types));
     let typing_mode = delegate.typing_mode_raw();
-    canonicalize_goal(delegate, goal, &opaque_types, typing_mode).1
+    Canonicalizer::canonicalize_goal(delegate, goal, &opaque_types, typing_mode).1
 }
 
 fn filter_irrelevant_region_constraints<D, I>(
@@ -2156,8 +2156,6 @@ fn should_rerun_after_erased_canonicalization<I: Interner>(
     };
 
     match (rerun, original_typing_mode) {
-        // =============================
-        (RerunCondition::Never, _) => RerunDecision::No,
         // =============================
         (_, TypingMode::ErasedNotCoherence(MayBeErased)) => RerunDecision::EagerlyPropagateToParent,
         // =============================
