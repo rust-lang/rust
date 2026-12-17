@@ -1,5 +1,5 @@
 error[E0277]: the size for values of type `[i8]` cannot be known at compilation time
-  --> $DIR/static-by-value-slice.rs:5:1
+  --> $DIR/static-by-value-slice.rs:8:1
    |
 LL | static mut S: [i8] = ["Some thing"; 1];
    | ^^^^^^^^^^^^^^^^^^ doesn't have a size known at compile-time
@@ -8,13 +8,13 @@ LL | static mut S: [i8] = ["Some thing"; 1];
    = note: statics and constants must have a statically known size
 
 error[E0308]: mismatched types
-  --> $DIR/static-by-value-slice.rs:5:23
+  --> $DIR/static-by-value-slice.rs:8:23
    |
 LL | static mut S: [i8] = ["Some thing"; 1];
    |                       ^^^^^^^^^^^^ expected `i8`, found `&str`
 
 error[E0308]: mismatched types
-  --> $DIR/static-by-value-slice.rs:5:22
+  --> $DIR/static-by-value-slice.rs:8:22
    |
 LL | static mut S: [i8] = ["Some thing"; 1];
    |               ----   ^^^^^^^^^^^^^^^^^ expected `[i8]`, found `[i8; 1]`
@@ -22,7 +22,7 @@ LL | static mut S: [i8] = ["Some thing"; 1];
    |               expected because of the type of the static
 
 error[E0133]: use of mutable static is unsafe and requires unsafe function or block
-  --> $DIR/static-by-value-slice.rs:11:16
+  --> $DIR/static-by-value-slice.rs:14:16
    |
 LL |     assert_eq!(S, [0; 1]);
    |                ^ use of mutable static

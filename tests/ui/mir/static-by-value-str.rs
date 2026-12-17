@@ -1,6 +1,9 @@
 //! Regression test for #139872
 //! KnownPanicsLint used to assert ABI compatibility in the interpreter,
-//! which ICEs with unsized statics.
+//! which ICEs with unsized statics. This also caused an ICE during MIR
+//! optimizations, which is why we're using `--emit=link`.
+
+//@ compile-flags: --emit=link
 
 enum E {
     V16(u16),
