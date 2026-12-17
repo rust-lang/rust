@@ -1004,7 +1004,7 @@ impl Session {
     /// Calculates the flavor of LTO to use for this compilation.
     pub fn lto(&self) -> config::Lto {
         // If our target has codegen requirements ignore the command line
-        if self.target.requires_lto {
+        if self.target.obj_is_bitcode {
             return config::Lto::Fat;
         }
 
@@ -1079,7 +1079,7 @@ impl Session {
     pub fn linker_plugin_lto(&self) -> config::LinkerPluginLto {
         match &self.opts.cg.linker_plugin_lto {
             // Force-enable lto if the target requires it
-            None | Some(config::LinkerPluginLto::Disabled) if self.target.requires_lto => {
+            None | Some(config::LinkerPluginLto::Disabled) if self.target.obj_is_bitcode => {
                 config::LinkerPluginLto::LinkerPluginAuto
             }
             Some(lto) => lto.clone(),
@@ -1761,7 +1761,7 @@ fn validate_commandline_args_with_session_available(sess: &Session) {
 
     // Check if target requires lto
     if sess.opts.cg.linker_plugin_lto == Some(config::LinkerPluginLto::Disabled) {
-        if sess.target.requires_lto {
+        if sess.target.obj_is_bitcode {
             sess.dcx().emit_warn(diagnostics::TargetRequiresLinkerPluginLto {
                 target_triple: &sess.opts.target_triple,
             });

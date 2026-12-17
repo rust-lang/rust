@@ -131,7 +131,7 @@ impl CodegenBackend for CraneliftCodegenBackend {
     fn init(&mut self, sess: &EarlySession) -> (CodegenBackendInit, TargetConfig) {
         use rustc_session::config::{InstrumentCoverage, LtoCli};
 
-        match (sess.target.requires_lto, sess.early_lto()) {
+        match (sess.target.obj_is_bitcode, sess.early_lto()) {
             (true, _) | (false, LtoCli::Yes | LtoCli::Fat | LtoCli::NoParam | LtoCli::Thin) => {
                 sess.dcx().fatal("LTO is not supported by rustc_codegen_cranelift")
             }

@@ -243,7 +243,7 @@ impl CodegenBackend for LlvmCodegenBackend {
                     sess.dcx().emit_warn(crate::diagnostics::TpdeSerialFrontend);
                 }
 
-                if sess.target.requires_lto
+                if sess.target.obj_is_bitcode
                     || !matches!(sess.early_lto(), LtoCli::No | LtoCli::Unspecified)
                 {
                     sess.dcx().emit_fatal(crate::diagnostics::TpdeLtoUsed);
