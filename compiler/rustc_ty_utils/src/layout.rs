@@ -523,19 +523,20 @@ fn layout_of_uncached<'tcx>(
                 .ok_or_else(|| error(cx, LayoutError::Unknown(ty)))?;
 
             let element = cx.layout_of(element)?;
-            map_layout(cx.calc.layout_of_array_like(&element, Some(count)))?
+            map_layout(cx.calc.layout_of_array_like(element, Some(count)))?
         }
         ty::Slice(element) => {
             let element = cx.layout_of(element)?;
-            map_layout(cx.calc.layout_of_array_like(&element, None).map(|mut layout| {
+            map_layout(cx.calc.layout_of_array_like(element, None).map(|mut layout| {
                 // a randomly chosen value to distinguish slices
                 layout.randomization_seed = Hash64::new(0x2dcba99c39784102);
                 layout
             }))?
         }
         ty::Str => {
-            let element = scalar(Int(I8, Signedness::Unsigned));
-            map_layout(cx.calc.layout_of_array_like(&element, None).map(|mut layout| {
+            let element =
+                TyAndLayout { layout: scalar(Int(I8, Signedness::Unsigned)), ty: tcx.types.u8 };
+            map_layout(cx.calc.layout_of_array_like(element, None).map(|mut layout| {
                 // another random value
                 layout.randomization_seed = Hash64::new(0xc1325f37d127be22);
                 layout
