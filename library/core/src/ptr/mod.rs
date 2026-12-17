@@ -2143,7 +2143,7 @@ pub const unsafe fn write_unaligned<T>(dst: *mut T, src: T) {
 ///
 /// ```
 /// let x = 12;
-/// let y = &x as *const i32;
+/// let y = &raw const x;
 ///
 /// unsafe {
 ///     assert_eq!(std::ptr::read_volatile(y), 12);
@@ -2156,11 +2156,11 @@ pub const unsafe fn write_unaligned<T>(dst: *mut T, src: T) {
 /// #[repr(packed)]
 /// struct Align1<T>(T);
 ///
-/// let mut buf = [1u8; 4];
+/// let mut buf = 42u32.to_ne_bytes();
 /// unsafe {
 ///     let ptr = buf.as_mut_ptr().cast::<Align1<u32>>();
 ///     let val = std::ptr::read_volatile(ptr).0;
-///     assert_eq!(val, 0x01010101);
+///     assert_eq!(val, 42);
 /// }
 /// ```
 #[inline(always)]
@@ -2261,12 +2261,11 @@ pub const unsafe fn read_volatile<T>(src: *const T) -> T {
 ///
 /// ```
 /// let mut x = 0;
-/// let y = &mut x as *mut i32;
-/// let z = 12;
+/// let y = &raw mut x;
 ///
 /// unsafe {
-///     std::ptr::write_volatile(y, z);
-///     assert_eq!(std::ptr::read_volatile(y), 12);
+///     std::ptr::write_volatile(y, 12);
+///     assert_eq!(x, 12);
 /// }
 /// ```
 ///
@@ -2279,9 +2278,9 @@ pub const unsafe fn read_volatile<T>(src: *const T) -> T {
 /// let mut buf = [0u8; 4];
 /// unsafe {
 ///     let ptr = buf.as_mut_ptr().cast::<Align1<u32>>();
-///     std::ptr::write_volatile(ptr, Align1(0xabababab));
-///     let val = std::ptr::read_volatile(ptr).0;
-///     assert_eq!(val, 0xabababab);
+///     std::ptr::write_volatile(ptr, Align1(42));
+///     let val = u32::from_ne_bytes(buf);
+///     assert_eq!(val, 42);
 /// }
 /// ```
 #[inline(always)]
