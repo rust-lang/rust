@@ -23,6 +23,27 @@ pub(crate) struct RustcLegacyConstGenericsOnly {
 }
 
 #[derive(Diagnostic)]
+#[diag("this attribute can only be applied to an `extern crate` item")]
+#[note(
+    "read <https://doc.rust-lang.org/unstable-book/language-features/doc-masked.html> for more information"
+)]
+pub(crate) struct DocMaskedOnlyExternCrate {
+    #[label("only applicable on `extern crate` items")]
+    pub attr_span: Span,
+    #[label("not an `extern crate` item")]
+    pub item_span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag("this attribute cannot be applied to an `extern crate self` item")]
+pub(crate) struct DocMaskedNotExternCrateSelf {
+    #[label("not applicable on `extern crate self` items")]
+    pub attr_span: Span,
+    #[label("`extern crate self` defined here")]
+    pub item_span: Span,
+}
+
+#[derive(Diagnostic)]
 #[diag("#[rustc_legacy_const_generics] must have one index for each generic parameter")]
 pub(crate) struct RustcLegacyConstGenericsIndex {
     #[primary_span]
