@@ -62,17 +62,17 @@ pub(super) fn inferred_outlives_crate(
     let clauses = crate_inferred_clauses
         .iter()
         .map(|(&def_id, clauses)| {
-            let clauses = clauses.as_ref().skip_binder().iter().filter_map(
+            let clauses = clauses.as_ref().skip_binder().iter().map(
                 |(&ty::OutlivesClause(arg1, region2), &span)| match arg1.kind() {
-                    GenericArgKind::Type(ty1) => Some((
+                    GenericArgKind::Type(ty1) => (
                         ty::ClauseKind::TypeOutlives(ty::OutlivesClause(ty1, region2)).upcast(tcx),
                         span,
-                    )),
-                    GenericArgKind::Lifetime(region1) => Some((
+                    ),
+                    GenericArgKind::Lifetime(region1) => (
                         ty::ClauseKind::RegionOutlives(ty::OutlivesClause(region1, region2))
                             .upcast(tcx),
                         span,
-                    )),
+                    ),
                     GenericArgKind::Const(_) => bug!(),
                 },
             );

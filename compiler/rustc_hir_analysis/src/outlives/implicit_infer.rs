@@ -290,18 +290,6 @@ fn insert_required_outlives_clauses_to_be_wf<'tcx>(
                 );
             }
 
-            ty::Alias(_, ty::AliasTy { kind: ty::Free { def_id }, args, .. }) => {
-                check_inferred_clauses(tcx, def_id, args, crate_inferred_clauses, required_clauses);
-                check_explicit_clauses(
-                    tcx,
-                    def_id,
-                    args.as_slice(),
-                    required_clauses,
-                    crate_explicit_clauses,
-                    IgnoreClausesReferencingSelf::No,
-                );
-            }
-
             ty::Dynamic(obj, ..) if let Some(principal_trait_ref) = obj.principal() => {
                 let args = principal_trait_ref
                     .with_self_ty(tcx, tcx.types.trait_object_dummy_self)
@@ -323,6 +311,18 @@ fn insert_required_outlives_clauses_to_be_wf<'tcx>(
                     required_clauses,
                     crate_explicit_clauses,
                     IgnoreClausesReferencingSelf::Yes,
+                );
+            }
+
+            ty::Alias(_, ty::AliasTy { kind: ty::Free { def_id }, args, .. }) => {
+                check_inferred_clauses(tcx, def_id, args, crate_inferred_clauses, required_clauses);
+                check_explicit_clauses(
+                    tcx,
+                    def_id,
+                    args.as_slice(),
+                    required_clauses,
+                    crate_explicit_clauses,
+                    IgnoreClausesReferencingSelf::No,
                 );
             }
 
