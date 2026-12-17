@@ -137,7 +137,7 @@ impl<'tcx> LateLintPass<'tcx> for OpaqueHiddenInferredBound {
                 // replace them with the term we're assigning to the associated
                 // type in our opaque type.
                 let proj_replacer = &mut BottomUpFolder {
-                    tcx: cx.tcx,
+                    cx: cx.tcx,
                     ty_op: |ty| if ty == proj_ty { proj_term } else { ty },
                     lt_op: |lt| lt,
                     ct_op: |ct| ct,

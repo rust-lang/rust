@@ -40,7 +40,7 @@ impl<'tcx> InferCtxt<'tcx> {
 
         let mut obligations = PredicateObligations::new();
         let value = value.fold_with(&mut BottomUpFolder {
-            tcx: self.tcx,
+            cx: self.tcx,
             lt_op: |lt| lt,
             ct_op: |ct| ct,
             ty_op: |ty| match ty.kind() {
@@ -327,7 +327,7 @@ impl<'tcx> InferCtxt<'tcx> {
 
         let replace_opaques_in = |clause: ty::Clause<'tcx>, goals: &mut Vec<_>| {
             clause.fold_with(&mut BottomUpFolder {
-                tcx,
+                cx: tcx,
                 ty_op: |ty| match ty.kind() {
                     // We can't normalize associated types from `rustc_infer`,
                     // but we can eagerly register inference variables for them.

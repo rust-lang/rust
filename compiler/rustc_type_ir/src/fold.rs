@@ -57,8 +57,8 @@ use tracing::{debug, instrument};
 use crate::inherent::*;
 use crate::visit::{TypeVisitable, TypeVisitableExt as _};
 use crate::{
-    self as ty, Binder, BoundVarIndexKind, ClauseKind, Const, Flags, Interner, ProjectionClause,
-    Region, TypeSuperVisitable,
+    self as ty, Binder, BoundVarIndexKind, ClauseKind, Const, Flags, InferCtxtLike, Interner,
+    ProjectionClause, Region, TypeSuperVisitable,
 };
 
 /// This trait is implemented for every type that can be folded,
@@ -907,4 +907,99 @@ impl<I: Interner> TypeFolder<I> for RigidnessFolder<I> {
     fn fold_clauses(&mut self, c: I::Clauses) -> I::Clauses {
         if self.mode.needs_change(&c) { c.super_fold_with(self) } else { c }
     }
+}
+
+pub struct BottomUpFolder<I: Interner, F, G, H>
+where
+    F: FnMut(I::Ty) -> I::Ty,
+    G: FnMut(Region<I>) -> Region<I>,
+    H: FnMut(Const<I>) -> Const<I>,
+{
+    pub cx: I,
+    pub ty_op: F,
+    pub lt_op: G,
+    pub ct_op: H,
+}
+
+impl<I: Interner, F, G, H> TypeFolder<I> for BottomUpFolder<I, F, G, H>
+where
+    F: FnMut(I::Ty) -> I::Ty,
+    G: FnMut(Region<I>) -> Region<I>,
+    H: FnMut(Const<I>) -> Const<I>,
+{
+    fn cx(&self) -> I {
+        self.cx
+    }
+
+    fn fold_ty(&mut self, ty: I::Ty) -> I::Ty {
+        let t = ty.super_fold_with(self);
+        (self.ty_op)(t)
+    }
+
+    fn fold_region(&mut self, r: Region<I>) -> Region<I> {
+        // This one is a little different, because `super_fold_with` is not
+        // implemented on non-recursive `Region`.
+        (self.lt_op)(r)
+    }
+
+    fn fold_const(&mut self, ct: Const<I>) -> Const<I> {
+        let ct = ct.super_fold_with(self);
+        (self.ct_op)(ct)
+    }
+}
+
+pub enum ReplaceRegions {
+    Yes,
+    No,
+}
+
+pub fn replace_infer_and_non_rigid_alias_with_error<
+    I: Interner,
+    Infcx: InferCtxtLike<Interner = I>,
+    T,
+>(
+    infcx: &Infcx,
+    value: T,
+    guar: I::ErrorGuaranteed,
+    replace_regions: ReplaceRegions,
+) -> T
+where
+    T: TypeFoldable<I>,
+{
+    let cx = infcx.cx();
+    value.fold_with(&mut BottomUpFolder {
+        cx,
+        ty_op: |ty| {
+            let ty = infcx.shallow_resolve(ty);
+            match ty.kind() {
+                ty::Infer(ty::TyVar(_) | ty::IntVar(_) | ty::FloatVar(_)) => {
+                    Ty::new_error(cx, guar)
+                }
+                ty::Alias(ty::IsRigid::No, _) if cx.next_trait_solver_globally() => {
+                    Ty::new_error(cx, guar)
+                }
+                _ => ty,
+            }
+        },
+        lt_op: |lt| match replace_regions {
+            // We can't resolve regions using lexical resolution here since
+            // that's private. It probably doesn't matter since we already
+            // got more severe error.
+            ReplaceRegions::Yes => match lt.kind() {
+                ty::ReVar(_) => ty::Region::new_error(cx, guar),
+                _ => lt,
+            },
+            ReplaceRegions::No => lt,
+        },
+        ct_op: |ct| {
+            let ct = infcx.shallow_resolve_const(ct);
+            match ct.kind() {
+                ty::ConstKind::Infer(ty::InferConst::Var(_)) => ty::Const::new_error(cx, guar),
+                ty::ConstKind::Alias(ty::IsRigid::No, _) if cx.next_trait_solver_globally() => {
+                    ty::Const::new_error(cx, guar)
+                }
+                _ => ct,
+            }
+        },
+    })
 }
