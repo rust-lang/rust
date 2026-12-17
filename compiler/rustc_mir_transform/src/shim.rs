@@ -170,6 +170,7 @@ fn make_shim<'tcx>(tcx: TyCtxt<'tcx>, shim: ty::ShimKind<'tcx>) -> Body<'tcx> {
                     &abort_unwinding_calls::AbortUnwindingCalls,
                     &add_call_guards::CriticalCallEdges,
                     &simplify::SimplifyCfg::MakeShim,
+                    &crate::coroutine::AwaitDesugar,
                     &crate::coroutine::StateTransform,
                 ],
                 Some(MirPhase::Runtime(RuntimePhase::PostCleanup)),

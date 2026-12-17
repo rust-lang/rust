@@ -140,7 +140,7 @@ declare_passes! {
     pub mod cleanup_post_borrowck : CleanupPostBorrowck;
 
     mod copy_prop : CopyProp;
-    mod coroutine : StateTransform;
+    mod coroutine : StateTransform, AwaitDesugar;
     mod coverage : InstrumentCoverage;
     mod ctfe_limit : CtfeLimit;
     mod dataflow_const_prop : DataflowConstProp;
@@ -709,6 +709,7 @@ fn run_runtime_lowering_passes<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
         &add_moves_for_packed_drops::AddMovesForPackedDrops,
         &erase_deref_temps::EraseDerefTemps,
         &elaborate_box_derefs::ElaborateBoxDerefs,
+        &coroutine::AwaitDesugar,
         &coroutine::StateTransform,
         &Lint(known_panics_lint::KnownPanicsLint),
     ];

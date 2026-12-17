@@ -889,7 +889,37 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 resume.unit()
             }
 
-            ExprKind::Await { value, kind } => this.await_desugar(destination, block, value, kind),
+            ExprKind::Await { value, kind: _ } => {
+                let awaitee = unpack!(
+                    block = this.as_operand(
+                        block,
+                        this.local_temp_lifetime(),
+                        value,
+                        LocalInfo::Boring,
+                        NeedsTemporary::No
+                    )
+                );
+                let awaitee_place = awaitee.place().unwrap();
+
+                // Note that the name of this binding must not be changed to something else because
+                // debuggers and debugger extensions expect it to be called `__awaitee`. They use
+                // this name to identify what is being awaited by a suspended async functions.
+                this.var_debug_info.push(VarDebugInfo {
+                    name: sym::__awaitee,
+                    source_info,
+                    composite: None,
+                    value: VarDebugInfoContents::Place(awaitee_place),
+                    argument_index: None,
+                });
+
+                let resume = this.cfg.start_new_block();
+                this.cfg.terminate(
+                    block,
+                    source_info,
+                    TerminatorKind::Await { value: awaitee, resume, resume_arg: destination },
+                );
+                resume.unit()
+            }
 
             // these are the cases that are more naturally handled by some other mode
             ExprKind::Unary { .. }

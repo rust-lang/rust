@@ -50,10 +50,12 @@
 //! For coroutines with state 1 (returned) and state 2 (poisoned) it does nothing.
 //! Otherwise it drops all the values in scope at the last suspension point.
 
+mod await_desugar;
 mod by_move_body;
 mod drop;
 mod layout;
 
+pub(super) use await_desugar::AwaitDesugar;
 pub(super) use by_move_body::coroutine_by_move_body_def_id;
 use drop::{
     create_coroutine_drop_shim, create_coroutine_drop_shim_async,
