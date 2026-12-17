@@ -106,6 +106,8 @@ fn main() {
             target_arch = "x86_64",
             target_arch = "s390x",
             target_arch = "powerpc64",
+            target_arch = "aarch64",
+            target_arch = "arm64ec",
         ))]
         {
             use std::num::Complex;
@@ -192,6 +194,7 @@ fn main() {
                     target_arch = "x86_64",
                     target_arch = "s390x",
                     target_arch = "powerpc64",
+                    target_arch = "aarch64",
                 ))]
                 {
                     use std::num::Complex;

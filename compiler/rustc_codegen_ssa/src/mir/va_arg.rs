@@ -241,7 +241,11 @@ fn emit_aapcs_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         let nreg = layout.size.bytes().div_ceil(8);
         (gr_offs, gr_top, nreg * 8)
     } else {
-        let nreg = layout.size.bytes().div_ceil(16);
+        // Complex<{float}> always uses two registers.
+        let nreg = match layout.complex_float(bx) {
+            Some(_) => 2,
+            None => layout.size.bytes().div_ceil(16),
+        };
         (vr_offs, vr_top, nreg * 16)
     };
 
@@ -271,15 +275,38 @@ fn emit_aapcs_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     let top_type = bx.type_ptr();
     let top = bx.load(top_type, reg_top, dl.pointer_align());
 
+    let mut phi = bx.new_phi();
+
     // reg_value = *(@top + reg_off_v);
     let mut reg_addr = bx.ptradd(top, reg_off_v);
-    if bx.sess().target.endian == Endian::Big && layout.size.bytes() != slot_size {
-        // On big-endian systems the value is right-aligned in its slot.
-        let offset = bx.const_i32((slot_size - layout.size.bytes()) as i32);
-        reg_addr = bx.ptradd(reg_addr, offset);
+
+    if let Some(float) = layout.complex_float(bx) {
+        let component = layout.field(bx, 0);
+        let component_ty = bx.backend_type(component);
+
+        // On big-endian systems the value is right-aligned in its 16-byte slot.
+        let offset = match bx.sess().target.endian {
+            Endian::Big => 16 - float.size().bytes(),
+            Endian::Little => 0,
+        };
+
+        let lo_addr = bx.ptradd(reg_addr, bx.const_usize(offset));
+        let hi_addr = bx.ptradd(reg_addr, bx.const_usize(16 + offset));
+        let reg_lo = bx.load(component_ty, lo_addr, component.align);
+        let reg_hi = bx.load(component_ty, hi_addr, component.align);
+
+        let tmp = PlaceRef::alloca(bx, layout);
+        OperandValue::Pair(reg_lo, reg_hi).store(bx, tmp);
+
+        bx.br_with_phi(end, [(&mut phi, tmp.val.llval)]);
+    } else {
+        if bx.sess().target.endian == Endian::Big && layout.size.bytes() != slot_size {
+            // On big-endian systems the value is right-aligned in its slot.
+            let offset = bx.const_i32((slot_size - layout.size.bytes()) as i32);
+            reg_addr = bx.ptradd(reg_addr, offset);
+        }
+        bx.br_with_phi(end, [(&mut phi, reg_addr)]);
     }
-    let mut phi = bx.new_phi();
-    bx.br_with_phi(end, [(&mut phi, reg_addr)]);
 
     // On Stack block
     bx.switch_to_block(on_stack);
@@ -291,8 +318,8 @@ fn emit_aapcs_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
         SlotSize::Bytes8,
         AllowHigherAlign::Yes,
         match bx.sess().target.endian {
-            Endian::Big => ForceRightAdjust::Yes,
-            Endian::Little => ForceRightAdjust::No,
+            Endian::Big if !layout.is_complex_number(bx) => ForceRightAdjust::Yes,
+            _ => ForceRightAdjust::No,
         },
     );
     bx.br_with_phi(end, [(&mut phi, stack_place.llval)]);
