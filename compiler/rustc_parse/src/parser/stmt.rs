@@ -3,10 +3,10 @@ use std::mem;
 use std::ops::Bound;
 
 use ast::Label;
+use rustc_ast::classify::{self, TrailingBrace};
+use rustc_ast::parser::AssocOp;
 use rustc_ast::token::{self, Delimiter, InvisibleOrigin, MetaVarKind, TokenKind};
 use rustc_ast::tokenstream::TokenTree;
-use rustc_ast::util::classify::{self, TrailingBrace};
-use rustc_ast::util::parser::AssocOp;
 use rustc_ast::visit::{Visitor, walk_expr};
 use rustc_ast::{
     self as ast, AttrStyle, AttrVec, Block, BlockCheckMode, DUMMY_NODE_ID, Expr, ExprKind,

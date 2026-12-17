@@ -1,8 +1,7 @@
 use rustc_ast as ast;
 use rustc_ast::ast::*;
-use rustc_ast::token::{self, InvisibleOrigin, MetaVarKind, TokenKind};
+use rustc_ast::token::{self, Case, InvisibleOrigin, MetaVarKind, TokenKind};
 use rustc_ast::tokenstream::TokenTree;
-use rustc_ast::util::case::Case;
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, PResult};
 use rustc_lint_defs::builtin::VARARGS_WITHOUT_PATTERN;
