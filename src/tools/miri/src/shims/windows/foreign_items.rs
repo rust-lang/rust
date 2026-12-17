@@ -1,5 +1,4 @@
 use std::ffi::OsStr;
-use std::path::{self, Path, PathBuf};
 use std::{io, iter, str};
 
 use rustc_abi::{Align, Size};
@@ -25,111 +24,6 @@ pub fn is_dyn_sym(name: &str) -> bool {
     )
 }
 
-#[cfg(windows)]
-fn win_get_full_path_name<'tcx>(path: &Path) -> InterpResult<'tcx, io::Result<PathBuf>> {
-    // We are on Windows so we can simply let the host do this.
-    interp_ok(path::absolute(path))
-}
-
-#[cfg(unix)]
-#[expect(clippy::get_first, clippy::arithmetic_side_effects)]
-fn win_get_full_path_name<'tcx>(path: &Path) -> InterpResult<'tcx, io::Result<PathBuf>> {
-    use std::sync::LazyLock;
-
-    use rustc_data_structures::fx::FxHashSet;
-
-    // We are on Unix, so we need to implement parts of the logic ourselves. `path` will use `/`
-    // separators, and the result should also use `/`.
-    // See <https://chrisdenton.github.io/omnipath/Overview.html#absolute-win32-paths> for more
-    // information about Windows paths.
-    // This does not handle all corner cases correctly, see
-    // <https://github.com/rust-lang/miri/pull/4262#issuecomment-2792168853> for more cursed
-    // examples.
-    let bytes = path.as_os_str().as_encoded_bytes();
-    // If it starts with `//./` or `//?/` then this is a magic special path, we just leave it
-    // unchanged.
-    if bytes.get(0).copied() == Some(b'/')
-        && bytes.get(1).copied() == Some(b'/')
-        && matches!(bytes.get(2), Some(b'.' | b'?'))
-        && bytes.get(3).copied() == Some(b'/')
-    {
-        return interp_ok(Ok(path.into()));
-    };
-    let is_unc = bytes.starts_with(b"//");
-    // Special treatment for Windows' magic filenames: they are treated as being relative to `//./`.
-    static MAGIC_FILENAMES: LazyLock<FxHashSet<&'static str>> = LazyLock::new(|| {
-        FxHashSet::from_iter([
-            "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
-            "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-        ])
-    });
-    if str::from_utf8(bytes).is_ok_and(|s| MAGIC_FILENAMES.contains(&*s.to_ascii_uppercase())) {
-        let mut result: Vec<u8> = b"//./".into();
-        result.extend(bytes);
-        return interp_ok(Ok(bytes_to_os_str(&result)?.into()));
-    }
-    // Otherwise we try to do something kind of close to what Windows does, but this is probably not
-    // right in all cases.
-    let mut result: Vec<&[u8]> = vec![]; // will be a vector of components, joined by `/`.
-    let mut bytes = bytes; // the remaining bytes to process
-    let mut stop = false;
-    while !stop {
-        // Find next component, and advance `bytes`.
-        let mut component = match bytes.iter().position(|&b| b == b'/') {
-            Some(pos) => {
-                let (component, tail) = bytes.split_at(pos);
-                bytes = &tail[1..]; // remove the `/`.
-                component
-            }
-            None => {
-                // There's no more `/`.
-                stop = true;
-                let component = bytes;
-                bytes = &[];
-                component
-            }
-        };
-        // `NUL` and only `NUL` also gets changed to be relative to `//./` later in the path.
-        // (This changed with Windows 11; previously, all magic filenames behaved like this.)
-        // Also, this does not apply to UNC paths.
-        if !is_unc && component.eq_ignore_ascii_case(b"NUL") {
-            let mut result: Vec<u8> = b"//./".into();
-            result.extend(component);
-            return interp_ok(Ok(bytes_to_os_str(&result)?.into()));
-        }
-        // Deal with `..` -- Windows handles this entirely syntactically.
-        if component == b".." {
-            // Remove previous component, unless we are at the "root" already, then just ignore the `..`.
-            let is_root = {
-                // Paths like `/C:`.
-                result.len() == 2 && matches!(result[0], []) && matches!(result[1], [_, b':'])
-            } || {
-                // Paths like `//server/share`
-                result.len() == 4 && matches!(result[0], []) && matches!(result[1], [])
-            };
-            if !is_root {
-                result.pop();
-            }
-            continue;
-        }
-        // Preserve this component.
-        // Strip trailing `.`, but preserve trailing `..`. But not for UNC paths!
-        let len = component.len();
-        if !is_unc && len >= 2 && component[len - 1] == b'.' && component[len - 2] != b'.' {
-            component = &component[..len - 1];
-        }
-        // Add this component to output.
-        result.push(component);
-    }
-    // Drive letters must be followed by a `/`.
-    if result.len() == 2 && matches!(result[0], []) && matches!(result[1], [_, b':']) {
-        result.push(&[]);
-    }
-    // Let the host `absolute` function do working-dir handling.
-    let result = result.join(&b'/');
-    interp_ok(path::absolute(bytes_to_os_str(&result)?))
-}
-
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     fn emulate_foreign_item_inner(
@@ -150,217 +44,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // BOOL = i32
         // BOOLEAN = u8
         match link_name.as_str() {
-            // File related shims
-            "NtWriteFile" => {
-                let [
-                    handle,
-                    event,
-                    apc_routine,
-                    apc_context,
-                    io_status_block,
-                    buf,
-                    n,
-                    byte_offset,
-                    key,
-                ] = &ecx.check_shim_sig(
-                    shim_sig!(
-                        extern "system" fn(
-                            winapi::HANDLE,
-                            winapi::HANDLE,
-                            *_,
-                            *_,
-                            *winapi::IO_STATUS_BLOCK,
-                            *_,
-                            u32,
-                            *_,
-                            *_,
-                        ) -> i32
-                    ),
-                    (link_name, abi, args),
-                )?;
-                ecx.NtWriteFile(
-                    handle,
-                    event,
-                    apc_routine,
-                    apc_context,
-                    io_status_block,
-                    buf,
-                    n,
-                    byte_offset,
-                    key,
-                    dest,
-                )?;
-            }
-            "NtReadFile" => {
-                let [
-                    handle,
-                    event,
-                    apc_routine,
-                    apc_context,
-                    io_status_block,
-                    buf,
-                    n,
-                    byte_offset,
-                    key,
-                ] = &ecx.check_shim_sig(
-                    shim_sig!(
-                        extern "system" fn(
-                            winapi::HANDLE,
-                            winapi::HANDLE,
-                            *_,
-                            *_,
-                            *winapi::IO_STATUS_BLOCK,
-                            *_,
-                            u32,
-                            *_,
-                            *_,
-                        ) -> i32
-                    ),
-                    (link_name, abi, args),
-                )?;
-                ecx.NtReadFile(
-                    handle,
-                    event,
-                    apc_routine,
-                    apc_context,
-                    io_status_block,
-                    buf,
-                    n,
-                    byte_offset,
-                    key,
-                    dest,
-                )?;
-            }
-            "GetFullPathNameW" => {
-                // FIXME: This does not have a direct test (#3179).
-                let [filename, size, buffer, filepart] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(*_, u32, *_, *_) -> u32),
-                    (link_name, abi, args),
-                )?;
-                ecx.check_no_isolation("`GetFullPathNameW`")?;
-
-                let filename = ecx.read_pointer(filename)?;
-                let size = ecx.read_scalar(size)?.to_u32()?;
-                let buffer = ecx.read_pointer(buffer)?;
-                let filepart = ecx.read_pointer(filepart)?;
-
-                if !ecx.ptr_is_null(filepart)? {
-                    throw_unsup_format!("GetFullPathNameW: non-null `lpFilePart` is not supported");
-                }
-
-                let filename = ecx.read_path_from_wide_str(filename)?;
-                let result = match win_get_full_path_name(&filename)? {
-                    Err(err) => {
-                        ecx.set_last_error(err)?;
-                        Scalar::from_u32(0) // return zero upon failure
-                    }
-                    Ok(abs_filename) => {
-                        Scalar::from_u32(helpers::windows_check_buffer_size(
-                            ecx.write_path_to_wide_str(&abs_filename, buffer, size.into())?,
-                        ))
-                        // This can in fact return 0. It is up to the caller to set last_error to 0
-                        // beforehand and check it afterwards to exclude that case.
-                    }
-                };
-                ecx.write_scalar(result, dest)?;
-            }
-            "CreateFileW" => {
-                let [
-                    file_name,
-                    desired_access,
-                    share_mode,
-                    security_attributes,
-                    creation_disposition,
-                    flags_and_attributes,
-                    template_file,
-                ] = &ecx.check_shim_sig(
-                    shim_sig!(
-                        extern "system" fn(
-                            *_,
-                            u32,
-                            u32,
-                            *_,
-                            u32,
-                            u32,
-                            winapi::HANDLE,
-                        ) -> winapi::HANDLE
-                    ),
-                    (link_name, abi, args),
-                )?;
-                let handle = ecx.CreateFileW(
-                    file_name,
-                    desired_access,
-                    share_mode,
-                    security_attributes,
-                    creation_disposition,
-                    flags_and_attributes,
-                    template_file,
-                )?;
-                ecx.write_scalar(handle.to_scalar(ecx), dest)?;
-            }
-            "GetFileInformationByHandle" => {
-                let [handle, info] = &ecx.check_shim_sig(
-                    shim_sig!(
-                        extern "system" fn(
-                            winapi::HANDLE,
-                            *winapi::BY_HANDLE_FILE_INFORMATION,
-                        ) -> winapi::BOOL
-                    ),
-                    (link_name, abi, args),
-                )?;
-                let res = ecx.GetFileInformationByHandle(handle, info)?;
-                ecx.write_scalar(res, dest)?;
-            }
-            "SetFileInformationByHandle" => {
-                let [handle, class, info, size] = &ecx.check_shim_sig(
-                    shim_sig!(
-                        extern "system" fn(
-                            winapi::HANDLE,
-                            winapi::FILE_INFO_BY_HANDLE_CLASS,
-                            *_,
-                            u32,
-                        ) -> winapi::BOOL
-                    ),
-                    (link_name, abi, args),
-                )?;
-                let res = ecx.SetFileInformationByHandle(handle, class, info, size)?;
-                ecx.write_scalar(res, dest)?;
-            }
-            "FlushFileBuffers" => {
-                let [handle] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(winapi::HANDLE) -> winapi::BOOL),
-                    (link_name, abi, args),
-                )?;
-                let res = ecx.FlushFileBuffers(handle)?;
-                ecx.write_scalar(res, dest)?;
-            }
-            "DeleteFileW" => {
-                let [file_name] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(*_) -> winapi::BOOL),
-                    (link_name, abi, args),
-                )?;
-                let res = ecx.DeleteFileW(file_name)?;
-                ecx.write_scalar(res, dest)?;
-            }
-            "SetFilePointerEx" => {
-                let [file, distance_to_move, new_file_pointer, move_method] = &ecx.check_shim_sig(
-                    // i64 is actually a LARGE_INTEGER union of {u32, i32} and {i64}
-                    shim_sig!(extern "system" fn(winapi::HANDLE, i64, *i64, u32) -> winapi::BOOL),
-                    (link_name, abi, args),
-                )?;
-                let res =
-                    ecx.SetFilePointerEx(file, distance_to_move, new_file_pointer, move_method)?;
-                ecx.write_scalar(res, dest)?;
-            }
-            "MoveFileExW" => {
-                let [existing_name, new_name, flags] = &ecx.check_shim_sig(
-                    shim_sig!(extern "system" fn(*_, *_, u32) -> winapi::BOOL),
-                    (link_name, abi, args),
-                )?;
-                let res = ecx.MoveFileExW(existing_name, new_name, flags)?;
-                ecx.write_scalar(res, dest)?;
-            }
-
             // Allocation
             "HeapAlloc" => {
                 // FIXME: This does not have a direct test (#3179).
@@ -1195,6 +878,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     }
 
     fn register_shims(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
+        // env.rs shims
         MiriInterpCx::register_GetEnvironmentVariableW(tcx, shims);
         MiriInterpCx::register_SetEnvironmentVariableW(tcx, shims);
         MiriInterpCx::register_GetEnvironmentStringsW(tcx, shims);
@@ -1204,5 +888,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         MiriInterpCx::register_GetCurrentProcessId(tcx, shims);
         MiriInterpCx::register_GetUserProfileDirectoryW(tcx, shims);
         MiriInterpCx::register_GetTempPathW(tcx, shims);
+
+        // fs.rs shims
+        MiriInterpCx::register_CreateFileW(tcx, shims);
+        MiriInterpCx::register_GetFileInformationByHandle(tcx, shims);
+        MiriInterpCx::register_SetFileInformationByHandle(tcx, shims);
+        MiriInterpCx::register_FlushFileBuffers(tcx, shims);
+        MiriInterpCx::register_MoveFileExW(tcx, shims);
+        MiriInterpCx::register_DeleteFileW(tcx, shims);
+        MiriInterpCx::register_NtWriteFile(tcx, shims);
+        MiriInterpCx::register_NtReadFile(tcx, shims);
+        MiriInterpCx::register_SetFilePointerEx(tcx, shims);
+        MiriInterpCx::register_GetFullPathNameW(tcx, shims);
     }
 }
