@@ -374,8 +374,35 @@ unsafe extern "C" fn read_complex_f16(ap: &mut VaList<'_>) -> Complex<f16> {
 }
 
 #[unsafe(no_mangle)]
-#[cfg(target_pointer_width = "64")]
 unsafe extern "C" fn read_complex_f32(ap: &mut VaList<'_>) -> Complex<f32> {
+    // PPC32-LABEL: read_complex_f32
+    // PPC32: mr 5, 3
+    // PPC32-NEXT: lbz 3, 0(3)
+    // PPC32-NEXT: addi 3, 3, 1
+    // PPC32-NEXT: rlwinm 4, 3, 0, 24, 30
+    // PPC32-NEXT: cmplwi 4, 6
+    // PPC32-NEXT: bgt 0, .LBB4_2
+    // PPC32-NEXT: lwz 4, 8(5)
+    // PPC32-NEXT: rlwinm 6, 3, 0, 0, 30
+    // PPC32-NEXT: rlwinm 3, 3, 2, 24, 28
+    // PPC32-NEXT: addi 6, 6, 2
+    // PPC32-NEXT: add 4, 4, 3
+    // PPC32-NEXT: lwz 3, 0(4)
+    // PPC32-NEXT: lwz 4, 4(4)
+    // PPC32-NEXT: stb 6, 0(5)
+    // PPC32-NEXT: blr
+    // PPC32-NEXT: .LBB4_2:
+    // PPC32-NEXT: lwz 3, 4(5)
+    // PPC32-NEXT: li 6, 8
+    // PPC32-NEXT: addi 3, 3, 7
+    // PPC32-NEXT: rlwinm 4, 3, 0, 0, 28
+    // PPC32-NEXT: addi 3, 4, 8
+    // PPC32-NEXT: stw 3, 4(5)
+    // PPC32-NEXT: lwz 3, 0(4)
+    // PPC32-NEXT: lwz 4, 4(4)
+    // PPC32-NEXT: stb 6, 0(5)
+    // PPC32-NEXT: blr
+    //
     // POWERPC64-LABEL: read_complex_f32
     // POWERPC64: ld 4, 0(3)
     // POWERPC64-NEXT: lfs 1, 4(4)
@@ -403,8 +430,30 @@ unsafe extern "C" fn read_complex_f32(ap: &mut VaList<'_>) -> Complex<f32> {
 }
 
 #[unsafe(no_mangle)]
-#[cfg(target_pointer_width = "64")]
 unsafe extern "C" fn read_complex_f64(ap: &mut VaList<'_>) -> Complex<f64> {
+    // PPC32-LABEL: read_complex_f64
+    // PPC32: mr 7, 3
+    // PPC32-NEXT: lbz 3, 0(3)
+    // PPC32-NEXT: cmplwi 3, 4
+    // PPC32-NEXT: bgt 0, .LBB5_2
+    // PPC32-NEXT: lwz 4, 8(7)
+    // PPC32-NEXT: rlwinm 5, 3, 2, 24, 29
+    // PPC32-NEXT: addi 8, 3, 4
+    // PPC32-NEXT: add 6, 4, 5
+    // PPC32-NEXT: b .LBB5_3
+    // PPC32-NEXT: .LBB5_2:
+    // PPC32-NEXT: lwz 6, 4(7)
+    // PPC32-NEXT: li 8, 8
+    // PPC32-NEXT: addi 3, 6, 16
+    // PPC32-NEXT: stw 3, 4(7)
+    // PPC32-NEXT: .LBB5_3:
+    // PPC32-NEXT: lwz 3, 0(6)
+    // PPC32-NEXT: lwz 4, 4(6)
+    // PPC32-NEXT: lwz 5, 8(6)
+    // PPC32-NEXT: lwz 6, 12(6)
+    // PPC32-NEXT: stb 8, 0(7)
+    // PPC32-NEXT: blr
+    //
     // POWERPC64-LABEL: read_complex_f64
     // POWERPC64: ld 4, 0(3)
     // POWERPC64-NEXT: lfd 1, 0(4)
@@ -461,8 +510,31 @@ unsafe extern "C" fn read_complex_f128(ap: &mut VaList<'_>) -> Complex<f128> {
 }
 
 #[unsafe(no_mangle)]
-#[cfg(target_pointer_width = "64")]
 unsafe extern "C" fn read_complex_ppcf128(ap: &mut VaList<'_>) -> Complex<ppcf128> {
+    // PPC32-LABEL: read_complex_ppcf128
+    // PPC32: mr 11, 3
+    // PPC32-NEXT: lbz 3, 0(3)
+    // PPC32-NEXT: cmplwi 3, 0
+    // PPC32-NEXT: beq 0, .LBB6_2
+    // PPC32-NEXT: lwz 10, 4(11)
+    // PPC32-NEXT: addi 3, 10, 32
+    // PPC32-NEXT: stw 3, 4(11)
+    // PPC32-NEXT: b .LBB6_3
+    // PPC32-NEXT: .LBB6_2:
+    // PPC32-NEXT: lwz 10, 8(11)
+    // PPC32-NEXT: .LBB6_3:
+    // PPC32-NEXT: lwz 3, 0(10)
+    // PPC32-NEXT: li 12, 8
+    // PPC32-NEXT: lwz 4, 4(10)
+    // PPC32-NEXT: lwz 5, 8(10)
+    // PPC32-NEXT: lwz 6, 12(10)
+    // PPC32-NEXT: lwz 7, 16(10)
+    // PPC32-NEXT: lwz 8, 20(10)
+    // PPC32-NEXT: lwz 9, 24(10)
+    // PPC32-NEXT: lwz 10, 28(10)
+    // PPC32-NEXT: stb 12, 0(11)
+    // PPC32-NEXT: blr
+    //
     // POWERPC64-LABEL: read_complex_ppcf128
     // POWERPC64: ld 4, 0(3)
     // POWERPC64-NEXT: lfd 1, 0(4)

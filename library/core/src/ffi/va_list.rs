@@ -430,9 +430,10 @@ cfg_select! {
             target_arch = "x86_64",
             target_arch = "aarch64",
             target_arch = "s390x",
+            target_arch = "powerpc",
             target_arch = "powerpc64",
             target_arch = "sparc",
-            target_arch = "sparc64"
+            target_arch = "sparc64",
         )
     ) => {
         #[unstable_feature_bound(complex_numbers)]
