@@ -32,7 +32,7 @@ cfg_select! {
         mod vexos;
         pub use self::vexos::*;
     }
-    target_os = "wasi" => {
+    any(target_os = "wasi", target_os = "web") => {
         mod wasi;
         pub use self::wasi::*;
     }
