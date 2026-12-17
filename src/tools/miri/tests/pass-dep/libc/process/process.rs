@@ -3,6 +3,7 @@
 //@run-native
 
 use std::ffi::CStr;
+use std::mem::MaybeUninit;
 use std::ptr;
 use std::thread::sleep;
 use std::time::Duration;
@@ -13,6 +14,9 @@ fn main() {
     test_path_wrong();
     test_envp_null();
     test_envp_empty();
+    test_file_actions_init_destroy();
+    test_attr_init_destroy();
+    test_file_actions_and_attr_unmodified();
 }
 
 // some valid default arguments
@@ -124,6 +128,58 @@ fn test_envp_empty() {
             /* envp */ envp.as_ptr(),
         );
         assert_eq!(ret, 0);
+    }
+    assert!(child_pid > 0);
+    sleep(Duration::from_millis(100));
+}
+
+fn test_file_actions_init_destroy() {
+    let mut file_actions = MaybeUninit::<libc::posix_spawn_file_actions_t>::uninit();
+    unsafe {
+        assert_eq!(libc::posix_spawn_file_actions_init(file_actions.as_mut_ptr()), 0);
+        assert_eq!(libc::posix_spawn_file_actions_destroy(file_actions.as_mut_ptr()), 0);
+        // It can be initialized again after being destroyed.
+        assert_eq!(libc::posix_spawn_file_actions_init(file_actions.as_mut_ptr()), 0);
+        assert_eq!(libc::posix_spawn_file_actions_destroy(file_actions.as_mut_ptr()), 0);
+    }
+}
+
+fn test_attr_init_destroy() {
+    let mut attr = MaybeUninit::<libc::posix_spawnattr_t>::uninit();
+    unsafe {
+        assert_eq!(libc::posix_spawnattr_init(attr.as_mut_ptr()), 0);
+        assert_eq!(libc::posix_spawnattr_destroy(attr.as_mut_ptr()), 0);
+        // It can be initialized again after being destroyed.
+        assert_eq!(libc::posix_spawnattr_init(attr.as_mut_ptr()), 0);
+        assert_eq!(libc::posix_spawnattr_destroy(attr.as_mut_ptr()), 0);
+    }
+}
+
+/// Objects that were initialized but not modified behave like null pointers.
+fn test_file_actions_and_attr_unmodified() {
+    let mut child_pid: libc::pid_t = 0;
+    let path = PATH;
+    let a0 = PATH;
+    let a1 = c"test_file_actions_and_attr_unmodified";
+    let argv: [*mut libc::c_char; 3] =
+        [a0.as_ptr() as *mut _, a1.as_ptr() as *mut _, ptr::null_mut()];
+    let mut file_actions = MaybeUninit::<libc::posix_spawn_file_actions_t>::uninit();
+    let mut attr = MaybeUninit::<libc::posix_spawnattr_t>::uninit();
+
+    unsafe {
+        assert_eq!(libc::posix_spawn_file_actions_init(file_actions.as_mut_ptr()), 0);
+        assert_eq!(libc::posix_spawnattr_init(attr.as_mut_ptr()), 0);
+        let ret = libc::posix_spawnp(
+            /* pid */ &mut child_pid,
+            /* path */ path.as_ptr(),
+            /* file_actions */ file_actions.as_ptr(),
+            /* attrp */ attr.as_ptr(),
+            /* argv */ argv.as_ptr(),
+            /* envp */ ptr::null(),
+        );
+        assert_eq!(ret, 0);
+        assert_eq!(libc::posix_spawn_file_actions_destroy(file_actions.as_mut_ptr()), 0);
+        assert_eq!(libc::posix_spawnattr_destroy(attr.as_mut_ptr()), 0);
     }
     assert!(child_pid > 0);
     sleep(Duration::from_millis(100));
