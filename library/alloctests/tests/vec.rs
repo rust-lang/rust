@@ -12,7 +12,7 @@ use std::mem::swap;
 use std::ops::Bound::*;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::vec::{Drain, IntoIter, PeekMut};
 use std::{assert_matches, hint};
 
@@ -3053,4 +3053,63 @@ fn const_heap_vec_macro() {
 
     assert_eq!(X, []);
     assert_eq!(Y, [1, 2, 3]);
+}
+
+#[test]
+fn vec_try_from_fn() {
+    #[derive(Debug, PartialEq)]
+    enum SomeError {
+        Foo,
+    }
+
+    let vec = Vec::try_from_fn(5, |i| Ok::<_, SomeError>(i));
+    assert_eq!(vec, Ok(vec![0, 1, 2, 3, 4]));
+
+    let another_vec = Vec::try_from_fn::<Result<(), _>, _>(2, |_| Err(SomeError::Foo));
+    assert_eq!(another_vec, Err(SomeError::Foo));
+}
+
+#[test]
+fn vec_try_from_fn_drops_inserted_elements_on_err() {
+    static DROP_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+    struct CountDrop;
+    impl Drop for CountDrop {
+        fn drop(&mut self) {
+            DROP_COUNTER.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    let _: Result<_, ()> = Vec::try_from_fn(4, |idx| {
+        if idx == 2 {
+            return Err(());
+        }
+        Ok(CountDrop)
+    });
+
+    assert_eq!(DROP_COUNTER.load(Ordering::SeqCst), 2);
+}
+
+#[cfg(not(panic = "abort"))]
+#[test]
+fn vec_try_from_fn_drops_inserted_elements_on_panic() {
+    static DROP_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+    struct CountDrop;
+    impl Drop for CountDrop {
+        fn drop(&mut self) {
+            DROP_COUNTER.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    let _ = catch_unwind(move || {
+        let _: Result<_, ()> = Vec::try_from_fn(4, |idx| {
+            if idx == 2 {
+                panic!("peek a boo");
+            }
+            Ok(CountDrop)
+        });
+    });
+
+    assert_eq!(DROP_COUNTER.load(Ordering::SeqCst), 2);
 }

@@ -107,6 +107,8 @@ use core::iter;
 use core::marker::{Destruct, Freeze, PhantomData};
 use core::mem::{self, Assume, ManuallyDrop, MaybeUninit, SizedTypeProperties, TransmuteFrom};
 use core::ops::{self, Index, IndexMut, Range, RangeBounds};
+#[cfg(not(no_global_oom_handling))]
+use core::ops::{Residual, Try};
 use core::ptr::{self, NonNull};
 use core::slice::{self, SliceIndex};
 use core::{cmp, fmt, hint, intrinsics, ub_checks};
@@ -762,6 +764,46 @@ impl<T> Vec<T> {
         F: FnMut(usize) -> T,
     {
         (0..length).map(f).collect()
+    }
+
+    /// Creates a `Vec<T>` where each element is produced by calling `f` with
+    /// that element's index while walking forward through the `Vec<T>`.
+    /// This `f` may `branch()` to its residual, short circuiting the function.
+    ///
+    /// The return type of this function depends on the return type of the closure.
+    /// If you return `Result<T, E>` from the closure, you’ll get a `Result<Vec<T>, E>`.
+    /// If you return `Option<T>` from the closure, you’ll get an `Option<Vec<T>>`.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// #![feature(vec_try_from_fn)]
+    ///
+    /// let vec: Result<Vec<u8>, _> = Vec::try_from_fn(5, |i| i.try_into());
+    /// assert_eq!(vec, Ok(vec![0, 1, 2, 3, 4]));
+    ///
+    /// let vec: Result<Vec<i8>, _> = Vec::try_from_fn(200, |i| i.try_into());
+    /// assert!(vec.is_err());
+    ///
+    /// let vec: Option<Vec<_>> = Vec::try_from_fn(4, |i| i.checked_add(100));
+    /// assert_eq!(vec, Some(vec![100, 101, 102, 103]));
+    ///
+    /// let vec: Option<Vec<_>> = Vec::try_from_fn(4, |i| i.checked_sub(100));
+    /// assert_eq!(vec, None);
+    /// ```
+    #[cfg(not(no_global_oom_handling))]
+    #[inline]
+    #[unstable(feature = "vec_try_from_fn", issue = "167978")]
+    pub fn try_from_fn<R, F>(length: usize, mut f: F) -> <R::Residual as Residual<Vec<T>>>::TryType
+    where
+        R: Try<Residual: Residual<Vec<T>>, Output = T>,
+        F: FnMut(usize) -> R,
+    {
+        let mut me = Vec::try_with_capacity(length).unwrap_or(Vec::new());
+        for i in 0..length {
+            me.push(f(i)?);
+        }
+        <_>::from_output(me)
     }
 
     /// Decomposes a `Vec<T>` into its raw components: `(pointer, length, capacity)`.
