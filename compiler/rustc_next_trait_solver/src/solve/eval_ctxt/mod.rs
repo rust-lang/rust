@@ -904,10 +904,16 @@ where
                 let (canonical_result, accessed_opaques) =
                     self.evaluate_in_search_graph(canonical_goal, step_kind);
 
+                let any_opaque_has_infer_as_hidden =
+                    if self.delegate.any_opaque_has_infer_as_hidden() {
+                        AnyOpaqueHasInferAsHidden::Yes
+                    } else {
+                        AnyOpaqueHasInferAsHidden::No
+                    };
                 let should_rerun = should_rerun_after_erased_canonicalization(
                     accessed_opaques,
                     self.typing_mode(),
-                    self.delegate.any_opaque_has_infer_as_hidden(),
+                    any_opaque_has_infer_as_hidden,
                 );
                 match should_rerun {
                     RerunDecision::Yes => debug!("rerunning in original typing mode"),
@@ -2120,6 +2126,12 @@ fn filter_irrelevant_region_constraints<D, I>(
     }
 }
 
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+enum AnyOpaqueHasInferAsHidden {
+    Yes,
+    No,
+}
+
 #[derive(Debug)]
 enum RerunDecision {
     Yes,
@@ -2131,11 +2143,11 @@ enum RerunDecision {
 fn should_rerun_after_erased_canonicalization<I: Interner>(
     AccessedOpaques { reason: _, rerun }: AccessedOpaques,
     original_typing_mode: TypingMode<I>,
-    any_opaque_has_infer_as_hidden: ty::AnyOpaqueHasInferAsHidden,
+    any_opaque_has_infer_as_hidden: AnyOpaqueHasInferAsHidden,
 ) -> RerunDecision {
     let rerun_if_any_opaque_has_infer_as_hidden = match any_opaque_has_infer_as_hidden {
-        ty::AnyOpaqueHasInferAsHidden::Yes => RerunDecision::Yes,
-        ty::AnyOpaqueHasInferAsHidden::No => RerunDecision::No,
+        AnyOpaqueHasInferAsHidden::Yes => RerunDecision::Yes,
+        AnyOpaqueHasInferAsHidden::No => RerunDecision::No,
     };
 
     match (rerun, original_typing_mode) {

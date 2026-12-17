@@ -12,7 +12,9 @@ use rustc_type_ir::solve::{
 use rustc_type_ir::{InferCtxtLike, Interner};
 
 use crate::delegate::SolverDelegate;
-use crate::solve::eval_ctxt::{RerunDecision, should_rerun_after_erased_canonicalization};
+use crate::solve::eval_ctxt::{
+    AnyOpaqueHasInferAsHidden, RerunDecision, should_rerun_after_erased_canonicalization,
+};
 use crate::solve::{GoalEvaluation, HasChanged};
 
 #[derive(Debug, Clone, Copy)]
@@ -85,10 +87,15 @@ where
             // and the current state of the opaque type storage is not different in a way that is
             // relevant, this stalled goal cannot make any progress and we set this variable to true.
             if delegate.opaque_types_storage_num_entries().needs_reevaluation(0) {
+                let any_opaque_has_infer_as_hidden = if delegate.any_opaque_has_infer_as_hidden() {
+                    AnyOpaqueHasInferAsHidden::Yes
+                } else {
+                    AnyOpaqueHasInferAsHidden::No
+                };
                 match should_rerun_after_erased_canonicalization(
                     accessed_opaques,
                     delegate.typing_mode_raw(),
-                    delegate.any_opaque_has_infer_as_hidden(),
+                    any_opaque_has_infer_as_hidden,
                 ) {
                     RerunDecision::Yes => {
                         return MayMakeProgress;
