@@ -12,7 +12,6 @@ use rustc_span::{DUMMY_SP, Ident, Span, bug, span_bug};
 use tracing::instrument;
 
 use super::{HirPlaceholderCollector, ItemCtxt, bad_placeholder};
-use crate::check::wfcheck::check_static_item;
 use crate::diagnostics::ParamInTyOfConstParam;
 use crate::hir_ty_lowering::HirTyLowerer;
 
@@ -162,15 +161,7 @@ pub(super) fn type_of(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::EarlyBinder<'_
                         "static variable",
                     )
                 } else {
-                    let ty = icx.lower_ty(ty);
-                    // MIR relies on references to statics being scalars.
-                    // Verify that here to avoid ill-formed MIR.
-                    // We skip the `Sync` check to avoid cycles for type-alias-impl-trait,
-                    // relying on the fact that non-Sync statics don't ICE the rest of the compiler.
-                    match check_static_item(tcx, def_id, ty, /* should_check_for_sync */ false) {
-                        Ok(()) => ty,
-                        Err(guar) => Ty::new_error(tcx, guar),
-                    }
+                    icx.lower_ty(ty)
                 }
             }
             ItemKind::Const(ident, _, ty, rhs) => {
@@ -228,17 +219,7 @@ pub(super) fn type_of(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::EarlyBinder<'_
             ForeignItemKind::Fn(_, _, _generics) => {
                 new_bound_fn_def(foreign_item.hir_id(), def_id.to_def_id())
             }
-            ForeignItemKind::Static(ty, _, _) => {
-                let ty = icx.lower_ty(ty);
-                // MIR relies on references to statics being scalars.
-                // Verify that here to avoid ill-formed MIR.
-                // We skip the `Sync` check to avoid cycles for type-alias-impl-trait,
-                // relying on the fact that non-Sync statics don't ICE the rest of the compiler.
-                match check_static_item(tcx, def_id, ty, /* should_check_for_sync */ false) {
-                    Ok(()) => ty,
-                    Err(guar) => Ty::new_error(tcx, guar),
-                }
-            }
+            ForeignItemKind::Static(ty, _, _) => icx.lower_ty(ty),
             ForeignItemKind::Type => Ty::new_foreign(tcx, def_id.to_def_id()),
         },
 
