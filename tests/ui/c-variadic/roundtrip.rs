@@ -101,7 +101,12 @@ fn main() {
         roundtrip!(f64, 3.14, 6.28);
         roundtrip!(c_double, 3.14, 6.28);
 
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64", target_arch = "s390x"))]
+        #[cfg(any(
+            target_arch = "x86",
+            target_arch = "x86_64",
+            target_arch = "s390x",
+            target_arch = "powerpc64",
+        ))]
         {
             use std::num::Complex;
 
@@ -183,7 +188,11 @@ fn main() {
             ) => {
                 roundtrip!(f128, -1.0, f128::MAX);
 
-                #[cfg(any(target_arch = "x86_64", target_arch = "s390x"))]
+                #[cfg(any(
+                    target_arch = "x86_64",
+                    target_arch = "s390x",
+                    target_arch = "powerpc64",
+                ))]
                 {
                     use std::num::Complex;
 
