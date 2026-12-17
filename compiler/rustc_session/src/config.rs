@@ -797,10 +797,12 @@ pub enum AssumptionsOnBinders {
     /// Do not deduce outlives assumptions when entering binders.
     #[default]
     Disabled,
-    /// Deduce outlives assumptions from every binder.
-    All,
+    /// Use the solver region constraints but do not deduce any assumptions.
+    Constraints,
     /// Deduce outlives assumptions only from coroutine-witness binders.
     MinCoroutines,
+    /// Deduce outlives assumptions from every binder.
+    All,
 }
 
 impl AssumptionsOnBinders {
