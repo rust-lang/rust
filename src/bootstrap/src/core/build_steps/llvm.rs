@@ -1590,7 +1590,7 @@ impl CommandLineStep for GpuLibc {
         let gpu_target = self.gpu_target;
 
         let out_dir = builder.offload_out(target).join(gpu_target);
-        let lib_dir = out_dir.join("lib").join(gpu_target);
+        let lib_dir = out_dir.join("lib");
         let files = vec![lib_dir.join("libc.a"), lib_dir.join("libm.a"), lib_dir.join("crt1.o")];
 
         if builder.config.dry_run() {
@@ -1663,7 +1663,6 @@ impl CommandLineStep for GpuLibc {
             .define("LLVM_LIBC_FULL_BUILD", "ON")
             .define("LLVM_DEFAULT_TARGET_TRIPLE", gpu_target)
             .define("LLVM_RUNTIMES_TARGET", gpu_target)
-            .define("LLVM_ENABLE_PER_TARGET_RUNTIME_DIR", "ON")
             .define("LLVM_ENABLE_ASSERTIONS", "ON")
             .define("LLVM_INCLUDE_TESTS", "OFF")
             .define("LLVM_ROOT", llvm_output.root_dir().join("build"))
