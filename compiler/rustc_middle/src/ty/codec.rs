@@ -31,7 +31,9 @@ impl<'tcx, E: TyEncoder<Interner = TyCtxt<'tcx>>> EncodableWithShorthand<E> for 
 
 impl<'tcx, E: TyEncoder<Interner = TyCtxt<'tcx>>> Encodable<E> for Ty<'tcx> {
     fn encode(&self, e: &mut E) {
-        rustc_type_ir::encode_with_shorthand(e, self, TyEncoder::type_shorthands);
+        if !e.encode_type_ref(*self) {
+            rustc_type_ir::encode_with_shorthand(e, self, TyEncoder::type_shorthands);
+        }
     }
 }
 
@@ -80,6 +82,9 @@ impl<'tcx, E: TyEncoder<Interner = TyCtxt<'tcx>>> Encodable<E> for ty::ParamEnv<
 impl<'tcx, D: TyDecoder<Interner = TyCtxt<'tcx>>> Decodable<D> for Ty<'tcx> {
     #[allow(rustc::usage_of_ty_tykind)]
     fn decode(decoder: &mut D) -> Ty<'tcx> {
+        if let Some(ty) = decoder.decode_type_ref() {
+            return ty;
+        }
         // Handle shorthands first, if we have a usize > 0x80.
         if decoder.positioned_at_shorthand() {
             let pos = decoder.read_usize();

@@ -2,6 +2,7 @@ use rustc_hir::def::CtorOf;
 use rustc_index::Idx;
 
 use crate::rmeta::decoder::MetaBlob;
+use crate::rmeta::link::{CellKind, CellValue};
 use crate::rmeta::remapped_def_id::RemappedRawDefId;
 use crate::rmeta::*;
 
@@ -59,11 +60,15 @@ pub(super) trait FixedSizeEncoding: IsDefault {
     /// Cannot use an associated `const BYTE_LEN: usize` instead due to const eval limitations.
     type ByteArray;
 
+    /// How the bytes have to be treated when they are moved to another metadata file.
+    const KIND: CellKind = CellKind::Byte;
+
     fn from_bytes(b: &Self::ByteArray) -> Self;
     fn write_to_bytes(self, b: &mut Self::ByteArray);
 }
 
 impl FixedSizeEncoding for u64 {
+    const KIND: CellKind = CellKind::U64;
     type ByteArray = [u8; 8];
 
     #[inline]
@@ -258,6 +263,7 @@ fixed_size_enum! {
 
 // We directly encode RawDefId because using a `LazyValue` would incur a 50% overhead in the worst case.
 impl FixedSizeEncoding for Option<RemappedRawDefId> {
+    const KIND: CellKind = CellKind::RawDefId;
     type ByteArray = [u8; 8];
 
     #[inline]
@@ -325,6 +331,7 @@ impl FixedSizeEncoding for bool {
 // generic `LazyValue<T>` impl, but in the general case we might not need / want
 // to fit every `usize` in `u32`.
 impl<T> FixedSizeEncoding for Option<LazyValue<T>> {
+    const KIND: CellKind = CellKind::Position;
     type ByteArray = [u8; 8];
 
     #[inline]
@@ -393,6 +400,7 @@ fn encode_interleaved<const N: usize, const M: usize>(a: [u8; M], b: [u8; M], de
 }
 
 impl<T> FixedSizeEncoding for LazyArray<T> {
+    const KIND: CellKind = CellKind::PositionAndLen;
     type ByteArray = [u8; 16];
 
     #[inline]
@@ -413,6 +421,7 @@ impl<T> FixedSizeEncoding for LazyArray<T> {
 }
 
 impl<T> FixedSizeEncoding for Option<LazyArray<T>> {
+    const KIND: CellKind = CellKind::PositionAndLen;
     type ByteArray = [u8; 16];
 
     #[inline]
@@ -477,6 +486,64 @@ impl<Ie: Idx, Id: Idx, const N: usize, T: FixedSizeEncoding<ByteArray = [u8; N]>
                 self.width = self.width.max(width);
             }
         }
+    }
+
+    /// The value that was set for `i`. Positions are relative to `base`.
+    pub(super) fn cell(&self, i: Ie, base: usize) -> CellValue {
+        let bytes = &self.blocks[i];
+        let u64_at = |bytes: &[u8]| u64::from_le_bytes(bytes.try_into().unwrap());
+        let split = || {
+            let (mut first, mut second) = (0u64, 0u64);
+            for i in 0..N / 2 {
+                first |= u64::from(bytes[2 * i]) << (8 * i);
+                second |= u64::from(bytes[2 * i + 1]) << (8 * i);
+            }
+            (first, u32::try_from(second).unwrap())
+        };
+        match T::KIND {
+            CellKind::Byte => {
+                assert_eq!(N, 1);
+                CellValue(u32::from(bytes[0]), 0)
+            }
+            CellKind::U64 => {
+                let value = u64_at(bytes);
+                CellValue(value as u32, (value >> 32) as u32)
+            }
+            CellKind::Position => CellValue((u64_at(bytes) as usize - base) as u32, 0),
+            CellKind::PositionAndLen => {
+                let (position, len) = split();
+                CellValue((position as usize - base) as u32, len)
+            }
+            CellKind::RawDefId => {
+                let (index, krate) = split();
+                CellValue(index as u32, krate)
+            }
+        }
+    }
+
+    /// The inverse of `cell`.
+    pub(super) fn set_cell(&mut self, i: Ie, value: CellValue, base: usize) {
+        let CellValue(first, second) = value;
+        let position = base as u64 + u64::from(first);
+        let mut bytes = [0; N];
+        let mut join = |first: u64, second: u32| {
+            for i in 0..N / 2 {
+                bytes[2 * i] = (first >> (8 * i)) as u8;
+                bytes[2 * i + 1] = (u64::from(second) >> (8 * i)) as u8;
+            }
+        };
+        match T::KIND {
+            CellKind::Byte => bytes[0] = first as u8,
+            CellKind::U64 => {
+                let value = u64::from(first) | u64::from(second) << 32;
+                bytes.copy_from_slice(&value.to_le_bytes());
+            }
+            CellKind::Position => bytes.copy_from_slice(&position.to_le_bytes()),
+            CellKind::PositionAndLen => join(position, second),
+            CellKind::RawDefId => join(u64::from(first), second),
+        }
+        *self.blocks.ensure_contains_elem(i, || [0; N]) = bytes;
+        self.width = self.width.max(N - trailing_zeros(&bytes));
     }
 
     pub(crate) fn encode(&self, buf: &mut FileEncoder) -> LazyTable<Ie, Id, T> {

@@ -20,6 +20,19 @@ pub trait TyEncoder: rustc_span::SpanEncoder {
         &mut self,
     ) -> &mut rustc_data_structures::fx::FxHashMap<ty::PredicateKind<Self::Interner>, usize>;
 
+    /// Encodes a reference to an entry of a separate type table. Returns `false` if the encoder
+    /// has no such table; the type is then encoded inline or as a shorthand.
+    #[inline]
+    fn encode_type_ref(&mut self, _: <Self::Interner as Interner>::Ty) -> bool {
+        false
+    }
+
+    /// Like `encode_type_ref`, for predicates.
+    #[inline]
+    fn encode_predicate_ref(&mut self, _: ty::PredicateKind<Self::Interner>) -> bool {
+        false
+    }
+
     fn encode_alloc_id(&mut self, alloc_id: &<Self::Interner as Interner>::AllocId);
 }
 
@@ -51,11 +64,29 @@ pub trait TyDecoder: rustc_span::SpanDecoder + InternerDecoder {
     where
         F: FnOnce(&mut Self) -> R;
 
+    /// The counterpart of `TyEncoder::encode_type_ref`.
+    #[inline]
+    fn decode_type_ref(&mut self) -> Option<<Self::Interner as Interner>::Ty> {
+        None
+    }
+
+    /// The counterpart of `TyEncoder::encode_predicate_ref`.
+    #[inline]
+    fn decode_predicate_ref(&mut self) -> Option<ty::PredicateKind<Self::Interner>> {
+        None
+    }
+
     fn positioned_at_shorthand(&self) -> bool {
         (self.peek_byte() & (SHORTHAND_OFFSET as u8)) != 0
     }
 
     fn decode_alloc_id(&mut self) -> <Self::Interner as Interner>::AllocId;
+
+    /// Reads the index of an allocation for `AllocDecodingSession`.
+    #[inline]
+    fn read_alloc_index(&mut self) -> u32 {
+        self.read_u32()
+    }
 }
 
 macro_rules! impl_binder_encode_decode {
@@ -185,7 +216,9 @@ where
     fn encode(&self, encoder: &mut E) {
         let kind = self.kind();
         kind.bound_vars().encode(encoder);
-        I::encode_with_shorthand(encoder, &kind.skip_binder(), TyEncoder::predicate_shorthands);
+        if !encoder.encode_predicate_ref(kind.skip_binder()) {
+            I::encode_with_shorthand(encoder, &kind.skip_binder(), TyEncoder::predicate_shorthands);
+        }
     }
 }
 
@@ -199,7 +232,9 @@ where
         // Bound vars are encoded separately from the predicate kind,
         // which may be a shorthand.
         let predicate_kind = ty::Binder::bind_with_vars(
-            if decoder.positioned_at_shorthand() {
+            if let Some(kind) = decoder.decode_predicate_ref() {
+                kind
+            } else if decoder.positioned_at_shorthand() {
                 let pos = decoder.read_usize();
                 assert!(pos >= SHORTHAND_OFFSET);
                 let shorthand = pos - SHORTHAND_OFFSET;

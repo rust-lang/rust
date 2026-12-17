@@ -2197,6 +2197,10 @@ impl fmt::Debug for SourceFile {
 pub struct StableSourceFileId(Hash128);
 
 impl StableSourceFileId {
+    pub fn to_le_bytes(self) -> [u8; 16] {
+        self.0.as_u128().to_le_bytes()
+    }
+
     fn from_filename_in_current_crate(filename: &FileName) -> Self {
         Self::from_filename_and_stable_crate_id(filename, None)
     }
