@@ -10,11 +10,12 @@ pub const CACHE_DELTA: u32 = 1 << 2;
 pub const RELATIVE_EXPN_HASH: u32 = 1 << 3;
 pub const MONO_ITEMS: u32 = 1 << 4;
 pub const ITEM_CHECKS: u32 = 1 << 5;
-pub const STATS: u32 = 1 << 6;
-pub const VERIFY: u32 = 1 << 7;
-pub const RED_CAUSE: u32 = 1 << 8;
-pub const COMPACT_CACHE: u32 = 1 << 9;
-pub const COMPACT_GRAPH: u32 = 1 << 10;
+pub const LINKED_METADATA: u32 = 1 << 6;
+pub const STATS: u32 = 1 << 7;
+pub const VERIFY: u32 = 1 << 8;
+pub const RED_CAUSE: u32 = 1 << 9;
+pub const COMPACT_CACHE: u32 = 1 << 10;
+pub const COMPACT_GRAPH: u32 = 1 << 11;
 
 static FLAGS: AtomicU32 = AtomicU32::new(0);
 
@@ -55,6 +56,11 @@ pub fn mono_items() -> bool {
 #[inline]
 pub fn item_checks() -> bool {
     enabled(ITEM_CHECKS)
+}
+
+#[inline]
+pub fn linked_metadata() -> bool {
+    enabled(LINKED_METADATA)
 }
 
 #[inline]

@@ -3066,6 +3066,12 @@ rustc_queries! {
     non_query CompileMonoItem
     /// Special task for emitting crate metadata.
     non_query Metadata
+    /// Special task for encoding the metadata of one definition.
+    non_query MetadataDef
+    /// Like `MetadataDef`, for its optimized MIR.
+    non_query MetadataMirOpt
+    /// Like `MetadataDef`, for its MIR for constant evaluation.
+    non_query MetadataMirConst
 }
 
 rustc_with_all_queries! { define_query_api! }

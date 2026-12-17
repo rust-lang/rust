@@ -36,6 +36,19 @@ pub trait TyEncoder<'tcx>: SpanEncoder {
 
     fn predicate_shorthands(&mut self) -> &mut FxHashMap<ty::PredicateKind<'tcx>, usize>;
 
+    /// Encodes a reference to an entry of a separate type table. Returns `false` if the encoder
+    /// has no such table; the type is then encoded inline or as a shorthand.
+    #[inline]
+    fn encode_type_ref(&mut self, _: Ty<'tcx>) -> bool {
+        false
+    }
+
+    /// Like `encode_type_ref`, for predicates.
+    #[inline]
+    fn encode_predicate_ref(&mut self, _: ty::PredicateKind<'tcx>) -> bool {
+        false
+    }
+
     fn encode_alloc_id(&mut self, alloc_id: &AllocId);
 }
 
@@ -52,11 +65,29 @@ pub trait TyDecoder<'tcx>:
     where
         F: FnOnce(&mut Self) -> R;
 
+    /// The counterpart of `TyEncoder::encode_type_ref`.
+    #[inline]
+    fn decode_type_ref(&mut self) -> Option<Ty<'tcx>> {
+        None
+    }
+
+    /// The counterpart of `TyEncoder::encode_predicate_ref`.
+    #[inline]
+    fn decode_predicate_ref(&mut self) -> Option<ty::PredicateKind<'tcx>> {
+        None
+    }
+
     fn positioned_at_shorthand(&self) -> bool {
         (self.peek_byte() & (SHORTHAND_OFFSET as u8)) != 0
     }
 
     fn decode_alloc_id(&mut self) -> AllocId;
+
+    /// Reads the index of an allocation for `AllocDecodingSession`.
+    #[inline]
+    fn read_alloc_index(&mut self) -> u32 {
+        self.read_u32()
+    }
 }
 
 pub trait EncodableWithShorthand<'tcx, E: TyEncoder<'tcx>>: Copy + Eq + Hash {
@@ -124,7 +155,9 @@ where
 
 impl<'tcx, E: TyEncoder<'tcx>> Encodable<E> for Ty<'tcx> {
     fn encode(&self, e: &mut E) {
-        encode_with_shorthand(e, self, TyEncoder::type_shorthands);
+        if !e.encode_type_ref(*self) {
+            encode_with_shorthand(e, self, TyEncoder::type_shorthands);
+        }
     }
 }
 
@@ -132,7 +165,9 @@ impl<'tcx, E: TyEncoder<'tcx>> Encodable<E> for ty::Predicate<'tcx> {
     fn encode(&self, e: &mut E) {
         let kind = self.kind();
         kind.bound_vars().encode(e);
-        encode_with_shorthand(e, &kind.skip_binder(), TyEncoder::predicate_shorthands);
+        if !e.encode_predicate_ref(kind.skip_binder()) {
+            encode_with_shorthand(e, &kind.skip_binder(), TyEncoder::predicate_shorthands);
+        }
     }
 }
 
@@ -187,6 +222,9 @@ impl<'tcx, E: TyEncoder<'tcx>> Encodable<E> for ty::ParamEnv<'tcx> {
 impl<'tcx, D: TyDecoder<'tcx>> Decodable<D> for Ty<'tcx> {
     #[allow(rustc::usage_of_ty_tykind)]
     fn decode(decoder: &mut D) -> Ty<'tcx> {
+        if let Some(ty) = decoder.decode_type_ref() {
+            return ty;
+        }
         // Handle shorthands first, if we have a usize > 0x80.
         if decoder.positioned_at_shorthand() {
             let pos = decoder.read_usize();
@@ -208,7 +246,9 @@ impl<'tcx, D: TyDecoder<'tcx>> Decodable<D> for ty::Predicate<'tcx> {
         let bound_vars = Decodable::decode(decoder);
         // Handle shorthands first, if we have a usize > 0x80.
         let predicate_kind = ty::Binder::bind_with_vars(
-            if decoder.positioned_at_shorthand() {
+            if let Some(kind) = decoder.decode_predicate_ref() {
+                kind
+            } else if decoder.positioned_at_shorthand() {
                 let pos = decoder.read_usize();
                 assert!(pos >= SHORTHAND_OFFSET);
                 let shorthand = pos - SHORTHAND_OFFSET;

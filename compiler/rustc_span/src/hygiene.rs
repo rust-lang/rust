@@ -148,6 +148,14 @@ impl<E> ContextOrd<E> for ExpnHash {
 }
 
 impl ExpnHash {
+    pub fn from_fingerprint(hash: Fingerprint) -> ExpnHash {
+        ExpnHash(hash)
+    }
+
+    pub fn as_fingerprint(self) -> Fingerprint {
+        self.0
+    }
+
     /// Returns the [StableCrateId] identifying the crate this [ExpnHash]
     /// originates from.
     #[inline]
@@ -1588,6 +1596,13 @@ impl HygieneEncodeContext {
     }
 }
 
+impl SyntaxContext {
+    /// The data that identifies this context.
+    pub fn key(self) -> SyntaxContextKey {
+        HygieneData::with(|data| data.syntax_context_data[self].key())
+    }
+}
+
 /// Additional information used to assist in decoding hygiene data
 #[derive(Default)]
 pub struct HygieneDecodeContext {
@@ -1686,6 +1701,16 @@ pub fn decode_syntax_context<D: Decoder>(
     decode_data: impl FnOnce(&mut D, DecodedSyntaxContext) -> SyntaxContextKey,
 ) -> SyntaxContext {
     let decoded_ctxt: DecodedSyntaxContext = Decodable::decode(d);
+    syntax_context_from_decoded(d, decoded_ctxt, context, decode_data)
+}
+
+/// Like `decode_syntax_context`, for a context whose number was already read.
+pub fn syntax_context_from_decoded<D>(
+    d: &mut D,
+    decoded_ctxt: DecodedSyntaxContext,
+    context: &HygieneDecodeContext,
+    decode_data: impl FnOnce(&mut D, DecodedSyntaxContext) -> SyntaxContextKey,
+) -> SyntaxContext {
     if decoded_ctxt.is_root() {
         trace!("decode_syntax_context: deserialized root");
         // The root is special

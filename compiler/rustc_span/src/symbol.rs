@@ -3163,6 +3163,11 @@ impl Symbol {
     pub fn is_predefined(index: u32) -> bool {
         index < PREDEFINED_SYMBOLS_COUNT
     }
+
+    /// The number of predefined symbols.
+    pub fn predefined_count() -> u32 {
+        PREDEFINED_SYMBOLS_COUNT
+    }
 }
 
 impl Ident {
