@@ -352,7 +352,7 @@ impl AttributeParser for LintParser {
             Allow(Target::ForLoop),
             Allow(Target::While),
             Allow(Target::Break),
-            Warn(Target::MacroCall),
+            Warn(Target::MacroCall), // #165441: regressions in `openssl`, `pyo3`, `ctor`
         ])
     };
     fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {

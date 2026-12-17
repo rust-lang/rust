@@ -1240,6 +1240,7 @@ impl<'a, 'ra, 'tcx> DefCollector<'a, 'ra, 'tcx> {
         for attr in attrs {
             if attr.has_name(sym::macro_escape) {
                 let inner_attribute = matches!(attr.style, ast::AttrStyle::Inner);
+                // Used by the `h2` and `wayland-protocols` crates
                 self.r.dcx().emit_warn(diagnostics::MacroExternDeprecated {
                     span: attr.span,
                     inner_attribute,
