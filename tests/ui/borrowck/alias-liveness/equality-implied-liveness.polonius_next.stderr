@@ -1,5 +1,5 @@
 error[E0597]: `value` does not live long enough
-  --> $DIR/equality-implied-liveness.rs:58:38
+  --> $DIR/equality-implied-liveness.rs:53:38
    |
 LL |     let value = 43u8;
    |         ----- binding `value` declared here
@@ -13,7 +13,7 @@ LL | }
    | - `value` dropped here while still borrowed
    |
 note: this call may capture more lifetimes than intended, because Rust 2024 has adjusted the `impl Trait` lifetime capture rules
-  --> $DIR/equality-implied-liveness.rs:61:54
+  --> $DIR/equality-implied-liveness.rs:56:54
    |
 LL |     make(((), Equal(&&(), &&())), long.clone()).swap(make(((), Equal(&&(), &&())), short));
    |                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -23,7 +23,7 @@ LL | ) -> impl Swap + 'b + use<'b, T> {
    |                     ++++++++++++
 
 error[E0597]: `value` does not live long enough
-  --> $DIR/equality-implied-liveness.rs:70:38
+  --> $DIR/equality-implied-liveness.rs:65:38
    |
 LL |     let value = 43u8;
    |         ----- binding `value` declared here
@@ -37,7 +37,7 @@ LL | }
    | - `value` dropped here while still borrowed
    |
 note: this call may capture more lifetimes than intended, because Rust 2024 has adjusted the `impl Trait` lifetime capture rules
-  --> $DIR/equality-implied-liveness.rs:73:49
+  --> $DIR/equality-implied-liveness.rs:68:49
    |
 LL |     make2(Equal(&&(), &&()), long.clone()).swap(make2(Equal(&&(), &&()), short));
    |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
