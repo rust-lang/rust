@@ -13,6 +13,7 @@ use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_data_structures::sync::{AtomicU64, Lock, WorkerLocal};
 use rustc_data_structures::unord::UnordMap;
 use rustc_errors::DiagInner;
+use rustc_hir::def::DefKind;
 use rustc_index::IndexVec;
 use rustc_macros::{Decodable, Encodable};
 use rustc_serialize::opaque::{FileEncodeResult, FileEncoder};
@@ -1843,6 +1844,50 @@ impl<'tcx> TyCtxt<'tcx> {
     }
 }
 
+/// Push mode: can this node of the previous session be executed before anything asked for it?
+///
+/// Most queries may only be executed once the dependencies that the asking query read before
+/// them are known to be unchanged. `const_conditions` of a function that is no longer `const`
+/// is a compiler bug for example, and so is `type_of` of an anonymous constant before the query
+/// that feeds it ran. Only list queries here that are valid for every definition that exists,
+/// or check that the current session is going to ask for the key.
+fn can_run_early(tcx: TyCtxt<'_>, node: &DepNode) -> bool {
+    match node.kind {
+        // Lookups in the results of name resolution.
+        DepKind::expn_that_defined
+        | DepKind::extern_mod_stmt_cnum
+        | DepKind::stripped_cfg_items
+        | DepKind::resolver_effective_visibilities
+        | DepKind::maybe_unused_trait_imports
+        | DepKind::all_local_trait_impls
+        | DepKind::local_trait_impls
+        | DepKind::macro_reachable_adts => true,
+        // Works for every kind of HIR owner. It creates definitions, so it is red in every session.
+        DepKind::resolve_bound_vars => node
+            .extract_def_id(tcx)
+            .and_then(|d| d.as_local())
+            .is_some_and(|d| tcx.opt_hir_owner_nodes(d).is_some()),
+        // The analysis asks for these for every body. Anonymous constants are left out because
+        // their type is fed, and other constants because they do not always have MIR.
+        DepKind::typeck_root | DepKind::thir_body | DepKind::mir_built => {
+            let Some(def_id) = node.extract_def_id(tcx).and_then(|d| d.as_local()) else {
+                return false;
+            };
+            let root = tcx.typeck_root_def_id_local(def_id);
+            let is_body = |d| tcx.hir_maybe_body_owned_by(d).is_some();
+            matches!(
+                tcx.def_kind(root),
+                DefKind::Fn | DefKind::AssocFn | DefKind::Static { nested: false, .. }
+            ) && is_body(root)
+                && (def_id == root
+                    || node.kind != DepKind::typeck_root
+                        && tcx.def_kind(def_id) == DefKind::Closure
+                        && is_body(def_id))
+        }
+        _ => false,
+    }
+}
+
 /// Reverse adjacency of the previous graph in CSR form: the dependents of node `i` are
 /// `dependents[offsets[i]..offsets[i + 1]]`.
 fn build_dependents(prev: &SerializedDepGraph) -> (Vec<u32>, Vec<u32>) {
@@ -1872,12 +1917,13 @@ impl DepGraph {
     /// Experimental push mode (`-Zincremental-push-dep-graph`). Called once the inputs are known
     /// (after lowering). Starts from the previous-session nodes that are red so far, and from
     /// inputs (`eval_always` nodes) that have not been executed yet, and walks forward along
-    /// reversed edges. Each dependent reached is re-executed and its result hash compared: if equal
-    /// it is green and propagation stops there, otherwise propagation continues through it. Nodes
-    /// that cannot be re-executed from their dep node (unrecoverable keys, anonymous nodes,
-    /// dependents of inputs not executed yet) are marked suspect and propagation continues
-    /// conservatively. Afterwards, every node not marked suspect is green by construction, and
-    /// `try_mark_green` answers for it without walking its dependencies.
+    /// reversed edges. A dependent that is valid to execute whatever changed (see
+    /// [`can_run_early`]) is re-executed and its result hash compared: if equal it is green and
+    /// propagation stops there, otherwise propagation continues through it. All other dependents
+    /// are only marked suspect and propagation continues through them. Afterwards, every node not
+    /// marked suspect is green by construction, and `try_mark_green` answers for it without walking
+    /// its dependencies. Suspect nodes are decided on demand, with their dependencies checked in
+    /// order, so a query is never executed for a key that nothing would ask it for any more.
     #[allow(rustc::potential_query_instability)] // stats output only, sorted
     pub fn push_propagate<'tcx>(&self, tcx: TyCtxt<'tcx>) {
         let Some(data) = &self.data else { return };
@@ -2039,7 +2085,8 @@ impl DepGraph {
                 && vtable.key_fingerprint_style.is_maybe_recoverable()
                 && !prev.edge_targets_from(di).any(|t| {
                     pending[t.as_usize()] && matches!(data.colors.get(t), DepNodeColor::Unknown)
-                });
+                })
+                && can_run_early(tcx, &node);
             if forceable {
                 let frame = MarkFrame { index: di, parent: None };
                 let t = std::time::Instant::now();
