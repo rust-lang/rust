@@ -21,8 +21,6 @@ fn vec_move(_1: Vec<impl Sized>) -> () {
         let _2: std::mem::ManuallyDrop<std::vec::Vec<impl Sized>>;
         let mut _3: *const std::alloc::Global;
         let mut _7: usize;
-        let mut _9: *mut impl Sized;
-        let mut _10: *const impl Sized;
         let mut _11: usize;
         let _28: &std::vec::Vec<impl Sized>;
         let mut _29: &std::mem::ManuallyDrop<std::vec::Vec<impl Sized>>;
@@ -50,19 +48,19 @@ fn vec_move(_1: Vec<impl Sized>) -> () {
                             scope 9 {
                                 debug cap => _19;
                             }
-                            scope 37 (inlined <ManuallyDrop<Vec<impl Sized>> as Deref>::deref) {
+                            scope 38 (inlined <ManuallyDrop<Vec<impl Sized>> as Deref>::deref) {
                                 debug self => _37;
                             }
-                            scope 38 (inlined alloc::raw_vec::RawVec::<impl Sized>::capacity) {
+                            scope 39 (inlined alloc::raw_vec::RawVec::<impl Sized>::capacity) {
                                 debug self => _36;
                                 let mut _38: &alloc::raw_vec::RawVecInner;
-                                scope 39 (inlined std::mem::size_of::<impl Sized>) {
+                                scope 40 (inlined std::mem::size_of::<impl Sized>) {
                                 }
-                                scope 40 (inlined alloc::raw_vec::RawVecInner::capacity) {
+                                scope 41 (inlined alloc::raw_vec::RawVecInner::capacity) {
                                     debug self => _38;
                                     debug elem_size => const <impl Sized as std::mem::SizedTypeProperties>::SIZE;
                                     let mut _20: core::num::niche_types::UsizeNoHighBit;
-                                    scope 41 (inlined core::num::niche_types::UsizeNoHighBit::as_inner) {
+                                    scope 42 (inlined core::num::niche_types::UsizeNoHighBit::as_inner) {
                                         debug self => _20;
                                     }
                                 }
@@ -119,6 +117,10 @@ fn vec_move(_1: Vec<impl Sized>) -> () {
                         scope 36 (inlined #[track_caller] std::ptr::mut_ptr::<impl *mut impl Sized>::add) {
                             debug self => _6;
                             debug count => _7;
+                            let mut _9: *const impl Sized;
+                            let mut _10: *const impl Sized;
+                            scope 37 (inlined #[track_caller] std::ptr::const_ptr::<impl *const impl Sized>::add) {
+                            }
                         }
                     }
                     scope 22 (inlined NonNull::<impl Sized>::as_ptr) {
@@ -163,10 +165,10 @@ fn vec_move(_1: Vec<impl Sized>) -> () {
 
     bb0: {
         StorageLive(_21);
-        StorageLive(_10);
         StorageLive(_19);
         StorageLive(_4);
         StorageLive(_16);
+        StorageLive(_10);
         StorageLive(_2);
         StorageAlloc(_2);
         _2 = ManuallyDrop::<Vec<impl Sized>> { value: copy _1 };
@@ -186,7 +188,6 @@ fn vec_move(_1: Vec<impl Sized>) -> () {
     }
 
     bb1: {
-        StorageLive(_9);
         StorageLive(_7);
         // DBG: _35 = &_2;
         // DBG: _34 = &(_2.0: std::vec::Vec<impl Sized>);
@@ -196,10 +197,11 @@ fn vec_move(_1: Vec<impl Sized>) -> () {
         _8 = Le(copy _7, const <impl Sized as std::mem::SizedTypeProperties>::MAX_SLICE_LEN);
         assume(move _8);
         StorageDead(_8);
-        _9 = Offset(copy _6, copy _7);
-        _10 = copy _9 as *const impl Sized (PtrToPtr);
-        StorageDead(_7);
+        StorageLive(_9);
+        _9 = copy _4 as *const impl Sized (Transmute);
+        _10 = Offset(copy _9, copy _7);
         StorageDead(_9);
+        StorageDead(_7);
         goto -> bb4;
     }
 
@@ -265,10 +267,10 @@ fn vec_move(_1: Vec<impl Sized>) -> () {
         StorageDead(_6);
         StorageDead(_5);
         StorageDead(_2);
+        StorageDead(_10);
         StorageDead(_16);
         StorageDead(_4);
         StorageDead(_19);
-        StorageDead(_10);
         StorageLive(_22);
         _22 = move _21;
         goto -> bb8;
