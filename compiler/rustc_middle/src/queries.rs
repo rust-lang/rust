@@ -60,6 +60,7 @@ use rustc_crate_store::{
     CrateDepKind, CrateSource, CrateSourceFlags, ExternCrate, ForeignModule, LinkagePreference,
     NativeLib,
 };
+use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_data_structures::sorted_map::SortedMap;
 use rustc_data_structures::steal::Steal;
@@ -2640,6 +2641,14 @@ rustc_queries! {
     query codegen_unit_list(_: ()) -> &'tcx [(Symbol, usize)] {
         desc { "listing the codegen units" }
         cache_on_disk
+    }
+
+    /// Experimental (`-Zincremental-mono-items`): the mono items that `exported_generic_symbols`
+    /// has for the local crate, as sorted keys of [`rustc_middle::mono::LazyMonoItems`].
+    query exported_generic_keys(_: ()) -> &'tcx Vec<Fingerprint> {
+        arena_cache
+        cache_on_disk
+        desc { "listing the exported generic mono items" }
     }
 
     query is_codegened_item(def_id: DefId) -> bool {

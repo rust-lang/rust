@@ -25,6 +25,7 @@ use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_hir::def_id::{CrateNum, DefIndex, LOCAL_CRATE, LocalDefId};
 use rustc_middle::dep_graph::{DepKind, DepNode};
 use rustc_middle::mir::interpret::{self, AllocId};
+use rustc_middle::mono::MonoItem;
 use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_serialize::opaque::FileEncoder;
 use rustc_serialize::{Encodable, Encoder};
@@ -49,13 +50,15 @@ const PREDICATES: usize = 1;
 const CONTEXTS: usize = 2;
 const EXPANSIONS: usize = 3;
 const ALLOCS: usize = 4;
-const ENTRY_TABLES: usize = 5;
+/// Exported generic symbols, by the key of the mono item. Nothing refers to them.
+const EXPORTS: usize = 5;
+const ENTRY_TABLES: usize = 6;
 // The other tables.
-const SYMBOLS: usize = 5;
-const SPANS: usize = 6;
+const SYMBOLS: usize = 6;
+const SPANS: usize = 7;
 /// Not a table, references to definitions are the number of the definition.
-const DEFS: usize = 7;
-const TABLES: usize = 8;
+const DEFS: usize = 8;
+const TABLES: usize = 9;
 
 pub(super) const SIDE_FILE_NAME: &str = "metadata.blocks";
 
@@ -100,15 +103,15 @@ struct Reloc {
 
 const ESCAPE: u16 = u16::MAX;
 
-/// Appends relocations in their compact form: the table in the low 3 bits, above them the
+/// Appends relocations in their compact form: the table in the low 4 bits, above them the
 /// distance from the previous relocation. `start` is where the block or entry starts.
 fn pack_relocs(out: &mut Vec<u16>, relocs: &[Reloc], start: u32) {
     let mut last = start;
     for reloc in relocs {
         let delta = reloc.pos - last;
         last = reloc.pos;
-        if delta < (1 << 13) - 1 {
-            out.push((delta as u16) << 3 | reloc.table as u16);
+        if delta < (1 << 12) - 1 {
+            out.push((delta as u16) << 4 | reloc.table as u16);
         } else {
             out.extend([ESCAPE, delta as u16, (delta >> 16) as u16, reloc.table as u16]);
         }
@@ -122,8 +125,8 @@ fn for_each_reloc(words: &[u16], mut f: impl FnMut(usize, usize)) {
     while i < words.len() {
         let word = words[i];
         if word != ESCAPE {
-            pos += (word >> 3) as usize;
-            f(pos, (word & 7) as usize);
+            pos += (word >> 4) as usize;
+            f(pos, (word & 15) as usize);
             i += 1;
         } else {
             pos += words[i + 1] as usize | (words[i + 2] as usize) << 16;
@@ -433,6 +436,8 @@ pub(super) struct Links<'tcx> {
     contexts: FxIndexSet<SyntaxContext>,
     expansions: FxIndexSet<ExpnId>,
     allocs: FxIndexSet<AllocId>,
+    /// Without those that the previous session has.
+    exports: Vec<(Fingerprint, MonoItem<'tcx>)>,
     /// `Symbol`s and `ByteSymbol`s.
     symbols: FxIndexSet<u32>,
     spans: FxIndexMap<Span, SpanEntry>,
@@ -473,6 +478,7 @@ impl<'tcx> Links<'tcx> {
             contexts: Default::default(),
             expansions: Default::default(),
             allocs: Default::default(),
+            exports: Vec::new(),
             symbols: Default::default(),
             spans: Default::default(),
             entries: FileEncoder::in_memory(),
@@ -811,6 +817,40 @@ impl<'tcx> EncodeContext<'tcx> {
 
     // ---- Entries
 
+    /// Adds the generic symbols that this crate exports. `keys` is sorted.
+    pub(super) fn link_exports(&mut self, keys: &[Fingerprint]) {
+        let mut missing: FxIndexSet<Fingerprint> = Default::default();
+        if let Some(old) = &mut self.links().old {
+            let files = Arc::clone(&old.files);
+            let old_len = files.tables.counts[EXPORTS];
+            let mut i = 0;
+            for &key in keys {
+                while i < old_len && files.side.key(EXPORTS, i) < key {
+                    i += 1;
+                }
+                if i < old_len && files.side.key(EXPORTS, i) == key {
+                    old.use_entry(EXPORTS, i as u32);
+                } else {
+                    missing.insert(key);
+                }
+            }
+        } else {
+            missing.extend(keys.iter().copied());
+        }
+        if missing.is_empty() {
+            return;
+        }
+        // The key says everything about the item, so there is no need to depend on the graph.
+        let tcx = self.tcx;
+        let exports: Vec<_> = tcx.dep_graph.with_ignore(|| {
+            let items = &tcx.mono_item_graph(()).items;
+            let nodes = items.keys().iter().enumerate().filter(|&(_, key)| missing.contains(key));
+            nodes.map(|(node, &key)| (key, items.get(node as u32))).collect()
+        });
+        assert_eq!(exports.len(), missing.len());
+        self.links().exports = exports;
+    }
+
     /// Encodes the table entries that were referenced so far, and those that they refer to.
     pub(super) fn encode_link_entries(&mut self) {
         fn swap<'tcx>(this: &mut EncodeContext<'tcx>, base: usize) -> usize {
@@ -862,6 +902,12 @@ impl<'tcx> EncodeContext<'tcx> {
                     ALLOCS,
                     |this| fingerprint(this.tcx, &alloc),
                     |this| interpret::specialized_encode_alloc_id(this, this.tcx, alloc),
+                );
+            } else if let Some(&(key, item)) = links.exports.get(next(EXPORTS)) {
+                self.new_entry(
+                    EXPORTS,
+                    |_| key,
+                    |this| item.exported_generic_symbol().encode(this),
                 );
             } else {
                 break;
@@ -1394,7 +1440,7 @@ impl SideBuilder {
         let mut hashes = vec![0; 16];
         hashes.extend_from_slice(&crates.to_le_bytes());
         let bytes = |words: Vec<u16>| words.iter().flat_map(|w| w.to_le_bytes()).collect();
-        let [types, predicates, contexts, expansions, allocs] = self.keys;
+        let [types, predicates, contexts, expansions, allocs, exports] = self.keys;
         let sections: [Vec<u8>; SECTIONS] = [
             hashes,
             self.defs,
@@ -1403,6 +1449,7 @@ impl SideBuilder {
             contexts,
             expansions,
             allocs,
+            exports,
             self.entry_reloc_starts,
             bytes(self.entry_relocs),
             self.blocks,
@@ -1529,6 +1576,10 @@ impl LinkTables {
 
     pub(super) fn alloc_positions(&self, data: &[u8]) -> Vec<u64> {
         (0..self.counts[ALLOCS] as u32).map(|i| self.entry_pos(data, ALLOCS, i) as u64).collect()
+    }
+
+    pub(super) fn export_positions(&self, data: &[u8]) -> impl Iterator<Item = usize> {
+        (0..self.counts[EXPORTS] as u32).map(move |i| self.entry_pos(data, EXPORTS, i))
     }
 
     /// The bytes of a name that is not predefined.

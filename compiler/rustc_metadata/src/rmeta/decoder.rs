@@ -1786,6 +1786,14 @@ impl CrateMetadata {
         &self,
         tcx: TyCtxt<'tcx>,
     ) -> &'tcx [(ExportedSymbol<'tcx>, SymbolExportInfo)] {
+        if let Some(links) = self.blob.links()
+            && let mut positions = links.export_positions(&self.blob).peekable()
+            && positions.peek().is_some()
+        {
+            return tcx.arena.alloc_from_iter(
+                positions.map(|pos| Decodable::decode(&mut (self, tcx).decoder(pos))),
+            );
+        }
         tcx.arena.alloc_from_iter(self.root.exported_generic_symbols.decode((self, tcx)))
     }
 

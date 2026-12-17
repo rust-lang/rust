@@ -17,13 +17,16 @@ use rustc_hir::def_id::{CrateNum, DefId, DefIdSet, DefPathHash, LOCAL_CRATE};
 use rustc_macros::{StableHash, TyDecodable, TyEncodable};
 use rustc_serialize::{Decodable, Encodable};
 use rustc_session::config::OptLevel;
-use rustc_span::{OrdSpan, Span, Symbol};
+use rustc_span::{OrdSpan, Span, Symbol, bug};
 use rustc_target::spec::SymbolVisibility;
 use tracing::debug;
 
 use crate::dep_graph::dep_node::{make_compile_codegen_unit, make_compile_mono_item};
 use crate::dep_graph::{DepKind, DepNode, WorkProduct, WorkProductId};
 use crate::middle::codegen_fn_attrs::CodegenFnAttrFlags;
+use crate::middle::exported_symbols::{
+    ExportedSymbol, SymbolExportInfo, SymbolExportKind, SymbolExportLevel,
+};
 use crate::query::on_disk_cache::{CacheDecoder, CacheEncoder, cache_delta_enabled};
 use crate::ty::codec::TyEncoder;
 use crate::ty::{self, GenericArgs, Instance, InstanceKind, ShimKind, SymbolName, Ty, TyCtxt};
@@ -318,6 +321,78 @@ impl<'tcx> MonoItem<'tcx> {
     }
 }
 
+impl<'tcx> MonoItem<'tcx> {
+    /// Whether downstream crates can use this instance instead of their own. This does not look at
+    /// the linkage and visibility.
+    pub fn is_exportable_generic(&self, tcx: TyCtxt<'tcx>) -> bool {
+        let MonoItem::Fn(instance) = *self else { return false };
+        // `inline(never)` functions are shared even without share-generics.
+        if !tcx.sess.opts.share_generics()
+            && tcx.codegen_fn_attrs(instance.def_id()).inline != InlineAttr::Never
+        {
+            return false;
+        }
+
+        // Types that downstream crates cannot name are a reason not to export an instance.
+        let is_local_to_current_crate = |ty: Ty<'tcx>| {
+            let root_def_id = match ty.peel_refs().kind() {
+                ty::Closure(def_id, _)
+                | ty::FnDef(def_id, _)
+                | ty::Coroutine(def_id, _)
+                | ty::CoroutineClosure(def_id, _)
+                | ty::CoroutineWitness(def_id, _) => def_id,
+                _ => return false,
+            };
+            root_def_id.as_local().is_some_and(|def_id| tcx.is_unreachable_local_definition(def_id))
+        };
+        let is_instantiable = |ty: Ty<'tcx>| {
+            ty.walk().all(|arg| arg.as_type().is_none_or(|ty| !is_local_to_current_crate(ty)))
+        };
+        let args = instance.args;
+        match instance.def {
+            InstanceKind::Item(def_id) => {
+                args.non_erasable_generics().next().is_some()
+                    && args.types().all(is_instantiable)
+                    && is_instantiable(tcx.type_of(def_id).skip_binder())
+            }
+            // The definition of drop glue is in libcore.
+            InstanceKind::Shim(ShimKind::DropGlue(_, Some(ty))) => match ty.kind() {
+                ty::Adt(_, args) | ty::Closure(_, args) => args.types().all(is_instantiable),
+                _ => true,
+            },
+            InstanceKind::Shim(ShimKind::AsyncDropGlueCtor(..) | ShimKind::AsyncDropGlue(..)) => {
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// How an item for which `is_exportable_generic` is true is exported.
+    pub fn exported_generic_symbol(&self) -> (ExportedSymbol<'tcx>, SymbolExportInfo) {
+        let MonoItem::Fn(instance) = *self else { bug!("{self:?} is not generic") };
+        let symbol = match instance.def {
+            InstanceKind::Item(def_id) => ExportedSymbol::Generic(def_id, instance.args),
+            InstanceKind::Shim(ShimKind::DropGlue(_, Some(ty))) => ExportedSymbol::DropGlue(ty),
+            InstanceKind::Shim(ShimKind::AsyncDropGlueCtor(_, ty)) => {
+                ExportedSymbol::AsyncDropGlueCtorShim(ty)
+            }
+            InstanceKind::Shim(ShimKind::AsyncDropGlue(def_id, ty)) => {
+                ExportedSymbol::AsyncDropGlue(def_id, ty)
+            }
+            _ => bug!("{self:?} is not an exported generic symbol"),
+        };
+        // `rustc_std_internal_symbol` is false, generic functions must not be marked with this
+        // attribute.
+        let info = SymbolExportInfo {
+            level: SymbolExportLevel::Rust,
+            kind: SymbolExportKind::Text,
+            used: false,
+            rustc_std_internal_symbol: false,
+        };
+        (symbol, info)
+    }
+}
+
 impl<'tcx> fmt::Display for MonoItem<'tcx> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
@@ -550,6 +625,11 @@ impl<'tcx> CodegenUnit<'tcx> {
             Some(lazy) => lazy.members.len(),
             None => self.items().len(),
         }
+    }
+
+    /// The items of a lazy unit, by their number in the mono item graph.
+    pub fn graph_nodes(&self) -> Option<&[(u32, MonoItemData)]> {
+        self.lazy_items.as_ref().map(|lazy| &lazy.members[..])
     }
 
     /// Calls `f` for the items that `filter` accepts, without decoding other items.
@@ -992,10 +1072,11 @@ impl<'tcx> MonoGraph<'tcx> {
                             can_be_internalized,
                             size_estimate,
                             symbol_hash,
+                            exportable_generic,
                         } = info;
                         cgu_name.map(&mut name_hash).hash(hasher);
                         (inlined, linkage, visibility, can_be_internalized).hash(hasher);
-                        (size_estimate, symbol_hash).hash(hasher);
+                        (size_estimate, symbol_hash, exportable_generic).hash(hasher);
                     }
                 },
                 |i, e| {
@@ -1193,6 +1274,8 @@ pub struct MonoItemPlacementInfo {
     pub size_estimate: usize,
     /// Hash of the symbol name. Never 0.
     pub symbol_hash: u64,
+    /// See `MonoItem::is_exportable_generic`. False for items without external linkage.
+    pub exportable_generic: bool,
 }
 
 impl MonoItemPlacementInfo {

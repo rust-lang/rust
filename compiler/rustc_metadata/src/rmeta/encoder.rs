@@ -838,7 +838,7 @@ impl<'tcx> EncodeContext<'tcx> {
             stat!("exported-symbols", || {
                 (
                     self.encode_exported_symbols(tcx.exported_non_generic_symbols(LOCAL_CRATE)),
-                    self.encode_exported_symbols(tcx.exported_generic_symbols(LOCAL_CRATE)),
+                    self.encode_exported_generic_symbols(),
                 )
             });
 
@@ -2580,6 +2580,23 @@ impl<'tcx> EncodeContext<'tcx> {
         self.lazy_array(exported_symbols.iter().cloned())
     }
 
+    fn encode_exported_generic_symbols(
+        &mut self,
+    ) -> LazyArray<(ExportedSymbol<'static>, SymbolExportInfo)> {
+        empty_proc_macro!(self);
+        let tcx = self.tcx;
+        if !exports_by_key(tcx) {
+            return self.encode_exported_symbols(tcx.exported_generic_symbols(LOCAL_CRATE));
+        }
+        let keys = tcx.exported_generic_keys(());
+        if rustc_data_structures::incr_experiments::verify() {
+            verify_exported_generic_keys(tcx, keys);
+        }
+        // They are in a link table instead.
+        self.link_exports(keys);
+        LazyArray::default()
+    }
+
     fn encode_dylib_dependency_formats(&mut self) -> LazyArray<Option<LinkagePreference>> {
         empty_proc_macro!(self);
         let formats = self.tcx.dependency_formats(());
@@ -2599,6 +2616,32 @@ impl<'tcx> EncodeContext<'tcx> {
 
 /// Used to prefetch queries which will be needed later by metadata encoding.
 /// Only a subset of the queries are actually prefetched to keep this code smaller.
+/// Whether exported generic symbols are encoded by the key of their mono item, so that the symbols
+/// of the previous session don't have to be looked at.
+fn exports_by_key(tcx: TyCtxt<'_>) -> bool {
+    link::enabled()
+        && tcx.mono_incr_enabled()
+        && tcx.sess.opts.output_types.should_codegen()
+        && tcx.sess.opts.unstable_opts.offload.is_empty()
+}
+
+fn verify_exported_generic_keys(tcx: TyCtxt<'_>, keys: &[Fingerprint]) {
+    tcx.dep_graph.with_ignore(|| {
+        let keys: FxIndexSet<_> = keys.iter().copied().collect();
+        let items = &tcx.mono_item_graph(()).items;
+        let mut symbols: Vec<_> = (0..items.len() as u32)
+            .filter(|&node| keys.contains(&items.key(node)))
+            .map(|node| format!("{:?}", items.get(node).exported_generic_symbol()))
+            .collect();
+        let expected = tcx.exported_generic_symbols(LOCAL_CRATE);
+        let mut expected: Vec<_> = expected.iter().map(|symbol| format!("{symbol:?}")).collect();
+        symbols.sort_unstable();
+        expected.sort_unstable();
+        assert!(symbols == expected, "the exported generic symbols differ");
+        eprintln!("mono graph: {} exported generic symbols verified", symbols.len());
+    })
+}
+
 fn prefetch_mir(tcx: TyCtxt<'_>) {
     if !tcx.sess.opts.output_types.should_codegen() {
         // We won't emit MIR, so don't prefetch it.
@@ -2805,7 +2848,11 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
             || prefetch_mir(tcx),
             || {
                 let _ = tcx.exported_non_generic_symbols(LOCAL_CRATE);
-                let _ = tcx.exported_generic_symbols(LOCAL_CRATE);
+                if exports_by_key(tcx) {
+                    let _ = tcx.exported_generic_keys(());
+                } else {
+                    let _ = tcx.exported_generic_symbols(LOCAL_CRATE);
+                }
             },
         );
     }

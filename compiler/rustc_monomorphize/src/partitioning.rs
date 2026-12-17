@@ -102,6 +102,7 @@ use std::path::{Path, PathBuf};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::{InlineAttr, Linkage};
 use rustc_data_structures::either::Either;
+use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::{FxHashSet, FxIndexMap, FxIndexSet};
 use rustc_data_structures::stable_hash::StableHasher;
 use rustc_data_structures::sync::{par_join, par_map};
@@ -342,6 +343,7 @@ fn mono_item_placement_info<'tcx>(
             can_be_internalized: false,
             size_estimate,
             symbol_hash,
+            exportable_generic: false,
         };
     }
     let can_export_generics = tcx.local_crate_exports_generics();
@@ -361,6 +363,8 @@ fn mono_item_placement_info<'tcx>(
         can_export_generics,
         always_export_generics,
     );
+    let exportable_generic =
+        can_export_generics && linkage == Linkage::External && item.is_exportable_generic(tcx);
     MonoItemPlacementInfo {
         inlined: false,
         cgu_name: Some(cgu_name),
@@ -369,6 +373,7 @@ fn mono_item_placement_info<'tcx>(
         can_be_internalized,
         size_estimate,
         symbol_hash,
+        exportable_generic,
     }
 }
 
@@ -1708,6 +1713,25 @@ fn collect_and_partition<'tcx>(
     MonoItemPartitions { all_mono_items: tcx.arena.alloc(mono_items), codegen_units }
 }
 
+fn exported_generic_keys(tcx: TyCtxt<'_>, (): ()) -> Vec<Fingerprint> {
+    // The placement info has the linkage before internalization, the units have the final one.
+    let units = tcx.mono_item_partitions().codegen_units;
+    let graph = tcx.mono_item_graph(());
+    let need_visibility = tcx.sess.target.dynamic_linking && !tcx.sess.target.only_cdylib;
+    let mut keys: Vec<Fingerprint> = Vec::new();
+    for unit in units {
+        let nodes = unit.graph_nodes().expect("the units are made from the graph");
+        keys.extend(nodes.iter().filter_map(|&(node, data)| {
+            (data.linkage == Linkage::External
+                && !(need_visibility && data.visibility == Visibility::Hidden)
+                && graph.info[node as usize].unwrap().exportable_generic)
+                .then(|| graph.items.key(node))
+        }));
+    }
+    keys.sort_unstable();
+    keys
+}
+
 /// Outputs stats about instantiation counts and estimated size, per `MonoItem`'s
 /// def, to a file in the given output directory.
 fn dump_mono_items_stats<'tcx>(
@@ -1793,6 +1817,7 @@ pub(crate) fn provide(providers: &mut Providers) {
         |tcx, def_id| tcx.mono_item_partitions().all_mono_items.contains(tcx, def_id);
 
     providers.queries.mono_item_partitions_incr = mono_item_partitions_incr;
+    providers.queries.exported_generic_keys = exported_generic_keys;
     providers.queries.max_codegen_units = |tcx, ()| tcx.sess.codegen_units().as_usize();
     providers.queries.codegen_unit_list = |tcx, ()| {
         let units = tcx.mono_item_partitions().codegen_units;
