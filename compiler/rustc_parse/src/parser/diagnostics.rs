@@ -2,8 +2,8 @@ use std::mem::take;
 use std::ops::{Deref, DerefMut};
 
 use ast::token::IdentKind;
+use rustc_ast::parser::{AssocOp, ExprPrecedence};
 use rustc_ast::token::{self, Lit, LitKind, Token, TokenKind};
-use rustc_ast::util::parser::{AssocOp, ExprPrecedence};
 use rustc_ast::{
     self as ast, AngleBracketedArg, AngleBracketedArgs, AnonConst, AttrVec, BinOpKind, BindingMode,
     Block, BlockCheckMode, Expr, ExprKind, GenericArg, GenericArgs, Generics, Item, ItemKind,

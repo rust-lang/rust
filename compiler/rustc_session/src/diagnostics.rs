@@ -1,6 +1,6 @@
 use std::num::{NonZero, ParseIntError};
 
-use rustc_ast::util::literal::LitError;
+use rustc_ast::literal::LitError;
 use rustc_errors::codes::*;
 use rustc_errors::{
     Diag, DiagCtxtHandle, DiagMessage, Diagnostic, ErrorGuaranteed, Level, MultiSpan, StashKey,
