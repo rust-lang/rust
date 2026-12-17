@@ -32,8 +32,8 @@ core::test_binder_constraints! {
 core::test_binder_constraints! {
     impl<'a, 'b, T: 'b> {
         forall<'w> {
+            //~^ ERROR the parameter type `T` may not live long enough
             exists<'x> {
-                //~^ ERROR cannot infer an appropriate lifetime
                 T: 'x,
                 'x: 'a,
             }

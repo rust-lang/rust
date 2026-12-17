@@ -67,7 +67,7 @@
 //!
 //! Likewise, manually deallocating the raw pointer acquired from a `Box` is only sound
 //! if the size of the pointee is non-zero, as zero-sized values may be represented by
-//! a pointer that is not [*currently allocated*] by that allocator. It is recommended to
+//! a pointer that did not come from that allocator. It is recommended to
 //! pair [`Box::into_raw_with_allocator`] with [`Box::from_raw_in`], rather than
 //! doing this.
 //!
@@ -178,7 +178,6 @@
 //! and it's best to avoid relying on this edition-dependent behavior if you wish to preserve
 //! compatibility with future versions of the compiler.
 //!
-//! [*currently allocated*]: Allocator#currently-allocated-memory
 //! [ucg#198]: https://github.com/rust-lang/unsafe-code-guidelines/issues/198
 //! [ucg#326]: https://github.com/rust-lang/unsafe-code-guidelines/issues/326
 //! [dereferencing]: core::ops::Deref
@@ -732,6 +731,32 @@ impl<T, A: Allocator> Box<T, A> {
     #[inline]
     pub fn into_inner(boxed: Self) -> T {
         *boxed
+    }
+
+    /// Consumes the `Box`, returning the wrapped value and the allocator.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// #![feature(box_into_inner_with_allocator)]
+    ///
+    /// let c = Box::new(5);
+    /// let (inner, a) = Box::into_inner_with_allocator(c);
+    ///
+    /// assert_eq!(inner, 5);
+    /// ```
+    #[unstable(feature = "box_into_inner_with_allocator", issue = "166276")]
+    #[inline]
+    pub fn into_inner_with_allocator(boxed: Self) -> (T, A) {
+        // SAFETY: Nonnull points to an unique allocation of an initialised `T`.
+        // We are however still responsible for the memory owned by the pointer,
+        // so we should drop it.
+        unsafe {
+            let (raw, alloc) = Box::into_non_null_with_allocator(boxed);
+            let inner = raw.read();
+            drop(Box::from_non_null_in(raw.cast_uninit(), &alloc));
+            (inner, alloc)
+        }
     }
 
     /// Consumes the `Box` without consuming its allocation, returning the wrapped value and a `Box`
