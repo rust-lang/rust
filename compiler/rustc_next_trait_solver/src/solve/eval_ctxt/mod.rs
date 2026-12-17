@@ -960,7 +960,7 @@ where
             GoalStalledOnOpaques::YesInFastPath => {
                 unreachable!("we are not in a fast-path")
             }
-            GoalStalledOnOpaques::Maybe { accessed_opaques: Some(_) }
+            GoalStalledOnOpaques::Maybe { accessed_opaques: AccessedOpaques::Yes { .. } }
             | GoalStalledOnOpaques::PropagateToParentInErased => {
                 assert!(
                     canonical_goal.canonical.value.predefined_opaques_in_body.is_empty(),
@@ -2155,8 +2155,6 @@ fn should_rerun_after_erased_canonicalization<I: Interner>(
     };
 
     match (rerun, original_typing_mode) {
-        // =============================
-        (RerunCondition::Never, _) => RerunDecision::No,
         // =============================
         (_, TypingMode::ErasedNotCoherence(MayBeErased)) => RerunDecision::EagerlyPropagateToParent,
         // =============================
