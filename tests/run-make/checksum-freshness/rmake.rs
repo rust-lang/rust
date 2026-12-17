@@ -4,7 +4,6 @@
 //@ needs-target-std
 use run_make_support::{rfs, rustc};
 
-// FIXME: handling of filenames with spaces
 fn main() {
     rustc()
         .input("my lib.rs")
