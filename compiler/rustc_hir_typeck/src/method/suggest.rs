@@ -592,7 +592,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             && adt_def.non_enum_variant().ctor_kind() == Some(CtorKind::Fn)
         {
             let def_path = tcx.def_path_str(adt_def.did());
-            err.span_suggestion(
+            err.span_suggestion_verbose(
                 sugg_span,
                 format!("to construct a value of type `{}`, use the explicit path", def_path),
                 def_path,
@@ -958,7 +958,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 && !span.in_external_macro(tcx.sess.source_map())
             {
                 let call_expr = self.tcx.hir_expect_expr(self.tcx.parent_hir_id(rcvr_expr.hir_id));
-                err.span_suggestion(
+                err.span_suggestion_verbose(
                     rcvr_expr.span.shrink_to_hi().to(call_expr.span.shrink_to_hi()),
                     format!("consider removing the `.{}()` call", item_ident.name),
                     "",
@@ -2906,7 +2906,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     err.multipart_suggestion(
                         format!(
                             "to call the {what} stored in `{item_name}`, \
-                            surround the field access with parentheses",
+                             surround the field access with parentheses",
                         ),
                         vec![
                             (expr_span.shrink_to_lo(), '('.to_string()),
@@ -2918,7 +2918,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     let call_expr = tcx.hir_expect_expr(tcx.parent_hir_id(expr.hir_id));
 
                     if let Some(span) = call_expr.span.trim_start(item_name.span) {
-                        err.span_suggestion(
+                        err.span_suggestion_verbose(
                             span,
                             "remove the arguments",
                             "",
@@ -3091,11 +3091,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     // If this is a floating point literal that ends with '.',
                     // get rid of it to stop this from becoming a member access.
                     let snippet = snippet.trim_suffix('.');
-                    err.span_suggestion(
+                    err.span_suggestion_verbose(
                         lit.span,
                         format!(
-                            "you must specify a concrete type for this numeric value, \
-                                         like `{concrete_type}`"
+                            "you must specify a concrete type for this numeric value, like \
+                             `{concrete_type}`"
                         ),
                         format!("{snippet}_{concrete_type}"),
                         Applicability::MaybeIncorrect,
@@ -3126,7 +3126,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                                 let type_span = ty
                                     .map(|ty| ty.span.with_lo(span.hi()))
                                     .unwrap_or(span.shrink_to_hi());
-                                err.span_suggestion(
+                                err.span_suggestion_verbose(
                                     // account for `let x: _ = 42;`
                                     //                   ^^^
                                     type_span,
@@ -3977,7 +3977,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         if let Some(span) =
             tcx.resolutions(()).confused_type_with_std_module.get(&ParentlessSpan::new(span))
         {
-            err.span_suggestion(
+            err.span_suggestion_verbose(
                 span.shrink_to_lo(),
                 "you are looking for the module in `std`, not the primitive type",
                 "std::",
