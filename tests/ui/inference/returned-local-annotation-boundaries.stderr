@@ -1,0 +1,101 @@
+error[E0282]: type annotations needed
+  --> $DIR/returned-local-annotation-boundaries.rs:9:9
+   |
+LL |     let value = Default::default();
+   |         ^^^^^
+LL |
+LL |     let _ = value.value;
+   |             ----- type must be known at this point
+   |
+help: consider giving `value` an explicit type
+   |
+LL |     let value: /* Type */ = Default::default();
+   |              ++++++++++++
+
+error[E0282]: type annotations needed
+  --> $DIR/returned-local-annotation-boundaries.rs:16:9
+   |
+LL |     let value = Default::default();
+   |         ^^^^^
+LL |
+LL |     let _ = value.field;
+   |             ----- type must be known at this point
+   |
+help: consider giving `value` an explicit type
+   |
+LL |     let value: /* Type */ = Default::default();
+   |              ++++++++++++
+
+error[E0282]: type annotations needed
+  --> $DIR/returned-local-annotation-boundaries.rs:24:13
+   |
+LL |         let value = Default::default();
+   |             ^^^^^
+LL |
+LL |         let _ = value.value;
+   |                 ----- type must be known at this point
+   |
+help: consider giving `value` an explicit type
+   |
+LL |         let value: /* Type */ = Default::default();
+   |                  ++++++++++++
+
+error[E0282]: type annotations needed for `({integer}, _)`
+  --> $DIR/returned-local-annotation-boundaries.rs:34:9
+   |
+LL |     let (mut value1, mut value2) = Default::default();
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^
+...
+LL |     value2.value = 100;
+   |     ------ type must be known at this point
+   |
+help: consider giving this pattern a type, where the placeholders `_` are specified
+   |
+LL |     let (mut value1, mut value2): ({integer}, _) = Default::default();
+   |                                 ++++++++++++++++
+
+error[E0282]: type annotations needed for `&_`
+  --> $DIR/returned-local-annotation-boundaries.rs:48:9
+   |
+LL |     let value = make();
+   |         ^^^^^
+LL |
+LL |     let _ = value.capacity();
+   |             ----- type must be known at this point
+   |
+help: consider giving `value` an explicit type, where the type for type parameter `T` is specified
+   |
+LL |     let value: &'static str = make();
+   |              ++++++++++++++
+
+error[E0282]: type annotations needed
+  --> $DIR/returned-local-annotation-boundaries.rs:61:9
+   |
+LL |     let value = Default::default();
+   |         ^^^^^
+LL |
+LL |     let _ = value.value;
+   |             ----- type must be known at this point
+   |
+help: consider giving `value` an explicit type
+   |
+LL |     let value: /* Type */ = Default::default();
+   |              ++++++++++++
+
+error[E0282]: type annotations needed
+  --> $DIR/returned-local-annotation-boundaries.rs:71:9
+   |
+LL |     let value = Default::default();
+   |         ^^^^^
+LL |
+LL |     let _ = value.value;
+   |             ----- type must be known at this point
+   |
+help: consider giving `value` an explicit type
+   |
+LL |     let value: /* Type */ = Default::default();
+   |              ++++++++++++
+
+error: aborting due to 7 previous errors
+
+For more information about this error, try `rustc --explain E0282`.
