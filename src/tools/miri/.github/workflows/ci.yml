@@ -69,6 +69,8 @@ jobs:
           persist-credentials: false
       - name: install multiarch
         if: ${{ matrix.multiarch != '' }}
+        env:
+          MULTIARCH: ${{ matrix.multiarch }}
         run: |
           set -x
           # s390x, ppc64el, riscv64 need Ubuntu Ports to be in the mirror list
@@ -81,8 +83,6 @@ jobs:
           done
           # Install needed packages
           sudo apt install $(echo "libatomic1: zlib1g-dev:" | sed "s/:/:${MULTIARCH}/g")
-        env:
-          MULTIARCH: ${{ matrix.multiarch }}
       - name: install qemu
         if: ${{ matrix.qemu }}
         run: sudo apt install qemu-user qemu-user-binfmt
@@ -94,6 +94,8 @@ jobs:
       # cause confusion.
       - name: install gcc-cross
         if: ${{ matrix.gcc_cross != '' }}
+        env:
+          GCC_CROSS: ${{ matrix.gcc_cross }}
         run: |
           sudo apt install gcc-${GCC_CROSS}
           echo "Setting environment variables:"
@@ -102,8 +104,6 @@ jobs:
           echo "CARGO_TARGET_${TARGET_UPPERCASE}_LINKER=${GCC_CROSS}-gcc" | tee -a $GITHUB_ENV
           echo "CARGO_HOST_${TARGET_UPPERCASE}_LINKER=${GCC_CROSS}-gcc" | tee -a $GITHUB_ENV
           echo "MIRI_TESTS_CROSS_COMPILED=1" | tee -a $GITHUB_ENV
-        env:
-          GCC_CROSS: ${{ matrix.gcc_cross }}
 
       # The main test job! We don't run this in qemu as that is quite slow,
       # so those targets only get the clippy check below.
@@ -235,13 +235,13 @@ jobs:
     steps:
       # Manually check the status of all dependencies. `if: failure()` does not work.
       - name: Conclusion
+        env:
+          JSON_NEEDS: ${{ toJson(needs) }}
         run: |
             # Print the dependent jobs to see them in the CI log
             jq -C <<< "${JSON_NEEDS}"
             # Check if all jobs that we depend on (in the needs array) were successful.
             jq --exit-status 'all(.result == "success")' <<< "${JSON_NEEDS}"
-        env:
-          JSON_NEEDS: ${{ toJson(needs) }}
 
   cron-rustc-pull:
     name: automatic pull from rustc
@@ -271,15 +271,18 @@ jobs:
         # look for the `GH_TOKEN` environment variable. It also sets up the git user
         # so that the new commits will be attributed to the app.
       - name: Setup `git` as ${{ steps.app-token.outputs.app-slug }} bot
+        env:
+            BOT_SLUG: ${{ steps.app-token.outputs.app-slug }}
+            GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
             user_id=$(gh api "/users/${BOT_SLUG}[bot]" --jq .id)
             git config --global user.name "${BOT_SLUG}[bot]"
             git config --global user.email "${user_id}+${BOT_SLUG}[bot]@users.noreply.github.com"
             gh auth setup-git
-        env:
-            BOT_SLUG: ${{ steps.app-token.outputs.app-slug }}
-            GH_TOKEN: ${{ steps.app-token.outputs.token }}
       - name: pull changes from rustc and create PR
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_EVENT_NAME: ${{ github.event_name }}
         run: |
           # Make it easier to see what happens.
           set -x
@@ -317,9 +320,6 @@ jobs:
           git switch -c $BRANCH
           git push -u origin $BRANCH
           gh pr create -B master --title 'Automatic Rustup' --body-file message.txt
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          GH_EVENT_NAME: ${{ github.event_name }}
 
   cron-fail-notify:
     name: cronjob failure notification
