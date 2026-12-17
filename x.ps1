@@ -20,7 +20,7 @@ function Invoke-Application($application, $arguments) {
     Exit $LASTEXITCODE
 }
 
-foreach ($python in "py", "python3", "python", "python2") {
+foreach ($python in "uv", "py", "python3", "python", "python2") {
     # NOTE: this only tests that the command exists in PATH, not that it's actually
     # executable. The latter is not possible in a portable way, see
     # https://github.com/PowerShell/PowerShell/issues/12625.
@@ -28,6 +28,8 @@ foreach ($python in "py", "python3", "python", "python2") {
         if ($python -eq "py") {
             # Use python3, not python2
             $xpy_args = @("-3") + $xpy_args
+        } elseif ($python -eq "uv") {
+            $xpy_args = @("run") + $xpy_args
         }
         Invoke-Application $python $xpy_args
     }

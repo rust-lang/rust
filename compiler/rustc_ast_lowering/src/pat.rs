@@ -334,7 +334,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
     }
 
     /// Construct a `Pat` with the `HirId` of `p.id` already lowered.
-    fn pat_with_node_id_of(
+    pub(crate) fn pat_with_node_id_of(
         &mut self,
         p: &Pat,
         kind: hir::PatKind<'hir>,

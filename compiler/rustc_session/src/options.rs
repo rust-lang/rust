@@ -1058,6 +1058,7 @@ pub mod parse {
             Some("y") | Some("yes") | Some("on") | Some("true") | None => AssumptionsOnBinders::All,
             Some("n") | Some("no") | Some("off") | Some("false") => AssumptionsOnBinders::Disabled,
             Some("min_coroutines") => AssumptionsOnBinders::MinCoroutines,
+            Some("constraints") => AssumptionsOnBinders::Constraints,
             Some(_) => return false,
         };
         true
@@ -2515,7 +2516,8 @@ options! {
     assumptions_on_binders: AssumptionsOnBinders = (AssumptionsOnBinders::Disabled,
         parse_assumptions_on_binders, [TRACKED],
         "allow deducing higher-ranked outlives assumptions from all binders (`for<'a>`), or only \
-         coroutine-witness binders with `min_coroutines`; implies `-Znext-solver=globally`"),
+         coroutine-witness binders with `min_coroutines`. Enable the new style constraints but not\
+         assumptions with `constraints`. This option implies `-Znext-solver=globally`"),
     async_panic: bool = (true, parse_bool, [TRACKED],
         "let async blocks and functions panic when polled after completion"),
     autodiff: Vec<crate::config::AutoDiff> = (Vec::new(), parse_autodiff, [TRACKED],
