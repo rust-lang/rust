@@ -26,17 +26,11 @@ impl AttributeParser for OnConstParser {
 
             if let AstTarget::Impl(impl_) = cx.ast_target
                 && impl_.of_trait.is_some()
-                && matches!(impl_.constness, Const::Yes(_))
+                && let Const::Yes(const_span) = impl_.constness
             {
-                let item_span = impl_
-                    .generics
-                    .where_clause
-                    .span
-                    .find_ancestor_inside(cx.target_span)
-                    .map_or(cx.target_span, |end| cx.target_span.with_hi(end.hi()));
                 cx.emit_lint(
                     MISPLACED_DIAGNOSTIC_ATTRIBUTES,
-                    DiagnosticOnConstOnlyForNonConstTraitImpls { item_span },
+                    DiagnosticOnConstOnlyForNonConstTraitImpls { item_span: const_span },
                     path_span,
                 );
             }

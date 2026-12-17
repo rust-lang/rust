@@ -21,8 +21,7 @@ impl MyTrait for Bar {}
 
 struct Baz<T>(T);
 
-// Duplicate attributes on a `const impl` with a `where` clause both lint,
-// and the label underlines the impl header through the `where` clause.
+// Duplicate attributes on a `const impl` both lint, pointing at `const`.
 #[diagnostic::on_const(message = "first")]
 //~^ WARN the `diagnostic::on_const` attribute can only be applied to non-const trait implementations [misplaced_diagnostic_attributes]
 #[diagnostic::on_const(message = "second")]

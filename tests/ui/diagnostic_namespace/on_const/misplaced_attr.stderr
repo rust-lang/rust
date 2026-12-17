@@ -20,7 +20,7 @@ LL | #[diagnostic::on_const(message = "tadaa", note = "boing")]
    |   ^^^^^^^^^^^^^^^^^^^^
 LL |
 LL | const impl PartialEq for Foo {
-   | ---------------------------- this is a const trait implementation
+   | ----- this is a const trait implementation
 
 error: the `diagnostic::on_const` attribute cannot be used on inherent impl blocks
   --> $DIR/misplaced_attr.rs:16:3

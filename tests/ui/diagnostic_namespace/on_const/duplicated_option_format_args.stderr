@@ -34,31 +34,27 @@ LL | #[diagnostic::on_const(message = "first", message = "second {Bad}")]
    |                        `message` is first declared here
 
 warning: the `diagnostic::on_const` attribute can only be applied to non-const trait implementations
-  --> $DIR/duplicated_option_format_args.rs:26:3
+  --> $DIR/duplicated_option_format_args.rs:25:3
    |
-LL |   #[diagnostic::on_const(message = "first")]
-   |     ^^^^^^^^^^^^^^^^^^^^
+LL | #[diagnostic::on_const(message = "first")]
+   |   ^^^^^^^^^^^^^^^^^^^^
 ...
-LL | / const impl<T> MyTrait for Baz<T>
-LL | | where
-LL | |     T: Copy,
-   | |____________- this is a const trait implementation
+LL | const impl<T> MyTrait for Baz<T>
+   | ----- this is a const trait implementation
    |
    = note: `#[warn(misplaced_diagnostic_attributes)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
 
 warning: the `diagnostic::on_const` attribute can only be applied to non-const trait implementations
-  --> $DIR/duplicated_option_format_args.rs:28:3
+  --> $DIR/duplicated_option_format_args.rs:27:3
    |
-LL |   #[diagnostic::on_const(message = "second")]
-   |     ^^^^^^^^^^^^^^^^^^^^
+LL | #[diagnostic::on_const(message = "second")]
+   |   ^^^^^^^^^^^^^^^^^^^^
 ...
-LL | / const impl<T> MyTrait for Baz<T>
-LL | | where
-LL | |     T: Copy,
-   | |____________- this is a const trait implementation
+LL | const impl<T> MyTrait for Baz<T>
+   | ----- this is a const trait implementation
 
 warning: `message` is ignored due to previous definition of `message`
-  --> $DIR/duplicated_option_format_args.rs:28:24
+  --> $DIR/duplicated_option_format_args.rs:27:24
    |
 LL | #[diagnostic::on_const(message = "first")]
    |                        ----------------- `message` is first declared here
