@@ -114,7 +114,7 @@ use rustc_middle::mono::{
     CodegenUnit, InstantiationMode, MonoItem, MonoItemData, MonoItemPartitions, Visibility,
 };
 use rustc_middle::ty::print::{characteristic_def_id_of_type, with_no_trimmed_paths};
-use rustc_middle::ty::{self, InstanceKind, ShimKind, TyCtxt, TyKind};
+use rustc_middle::ty::{self, InstanceKind, ShimKind, Ty, TyCtxt};
 use rustc_middle::util::Providers;
 use rustc_session::CodegenUnits;
 use rustc_session::config::{DumpMonoStatsFormat, SwitchWithOptPath};
@@ -631,15 +631,10 @@ fn characteristic_def_id_of_mono_item<'tcx>(
         MonoItem::Fn(instance) => {
             let def_id = match instance.def {
                 ty::InstanceKind::Item(def) => def,
+                // Drop glue of a type that contains a coroutine depends on that coroutine, so put
+                // it next to the coroutine, instead of into the shared fallback CGU.
                 ty::InstanceKind::Shim(ty::ShimKind::DropGlue(_, ty)) => {
-                    if let Some(ty) = ty {
-                        match ty.kind() {
-                            TyKind::Coroutine(def_id, _) => def_id,
-                            _ => return None,
-                        }
-                    } else {
-                        return None;
-                    }
+                    return ty.and_then(outermost_coroutine_def_id);
                 }
                 ty::InstanceKind::Intrinsic(..)
                 | ty::InstanceKind::LlvmIntrinsic(..)
@@ -679,7 +674,12 @@ fn characteristic_def_id_of_mono_item<'tcx>(
                 {
                     // Put `Drop::drop` into the same cgu as `drop_glue`
                     // since `drop_glue` is the only thing that can call it.
-                    return None;
+                    let impl_self_ty = tcx.instantiate_and_normalize_erasing_regions(
+                        instance.args,
+                        ty::TypingEnv::fully_monomorphized(),
+                        tcx.type_of(impl_def_id),
+                    );
+                    return outermost_coroutine_def_id(impl_self_ty);
                 }
 
                 // This is a method within an impl, find out what the self-type is:
@@ -698,6 +698,16 @@ fn characteristic_def_id_of_mono_item<'tcx>(
         MonoItem::Static(def_id) => Some(def_id),
         MonoItem::GlobalAsm(item_id) => Some(item_id.owner_id.to_def_id()),
     }
+}
+
+/// Finds the outermost coroutine mentioned anywhere in `ty`, e.g. the body of `foo` in
+/// `Pin<Box<{async fn body of foo()}>>`.
+fn outermost_coroutine_def_id(ty: Ty<'_>) -> Option<DefId> {
+    // `walk` visits types in pre-order, so a coroutine is found before anything nested in it.
+    ty.walk().find_map(|arg| match arg.as_type()?.kind() {
+        ty::Coroutine(def_id, _) => Some(def_id),
+        _ => None,
+    })
 }
 
 fn compute_codegen_unit_name(
