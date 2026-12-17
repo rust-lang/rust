@@ -451,10 +451,7 @@ impl<'tcx> ProofTreeVisitor<'tcx> for BestObligation<'tcx> {
             source: CandidateSource::Impl(impl_def_id),
             result: _,
         } = candidate.kind()
-            && tcx.do_not_recommend_impl(
-                impl_def_id,
-                rustc_attr_ir::diagnostic::DoNotRecommendPosition::Message,
-            )
+            && tcx.do_not_recommend_hide_message(impl_def_id)
         {
             trace!("#[diagnostic::do_not_recommend] -> exit");
             return ControlFlow::Break(self.obligation.clone());

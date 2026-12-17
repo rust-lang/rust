@@ -44,7 +44,7 @@ fn needs_d<T: D>() {}
 trait E {}
 
 #[diagnostic::do_not_recommend(whatever = "bar", position = "message")]
-//~^ WARNING malformed `#[diagnostic::do_not_recommend]` attribute
+//~^ WARNING malformed `diagnostic::do_not_recommend` attribute
 //~| NOTE: invalid option found here
 //~| NOTE: `#[warn(malformed_diagnostic_attributes)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
 impl<T> E for T where T: Send {}
@@ -65,7 +65,7 @@ fn needs_f<T: F>() {}
 trait G {}
 
 #[diagnostic::do_not_recommend(position = "message", whatever)]
-//~^ WARNING malformed `#[diagnostic::do_not_recommend]` attribute
+//~^ WARNING malformed `diagnostic::do_not_recommend` attribute
 //~| NOTE: invalid option found here
 impl<T> G for T where T: Send {}
 

@@ -3,9 +3,7 @@
 //@ ignore-compare-mode-next-solver (explicit revisions)
 //@[next] compile-flags: -Znext-solver
 extern crate foreign_blanket_impl_position;
-use foreign_blanket_impl_position::{
-    DoNotMentionThis, DoNotMentionThis2, ForeignType, ForeignType2,
-};
+use foreign_blanket_impl_position::{DoNotMentionThis, ForeignType, ForeignType2, MaybeMentionMe};
 
 pub struct LocalType<T>(pub T);
 
@@ -29,7 +27,7 @@ fn main() {
     {
         let f = ForeignType2(42_u8);
         let _ = Clone::clone(&f);
-        //~^ERROR the trait bound `u8: DoNotMentionThis2` is not satisfied [E0277]
+        //~^ERROR the trait bound `u8: MaybeMentionMe` is not satisfied [E0277]
 
         let _ = f.clone();
         //~^ERROR  the method `clone` exists for struct `ForeignType2<u8>`, but its trait bounds were not satisfied [E0599]

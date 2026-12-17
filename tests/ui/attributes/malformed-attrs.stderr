@@ -961,7 +961,7 @@ LL | #[diagnostic::on_unimplemented = 1]
    |
    = help: only `message`, `note` and `label` are allowed as options
 
-warning: malformed `#[diagnostic::do_not_recommend]` attribute
+warning: malformed `diagnostic::do_not_recommend` attribute
   --> $DIR/malformed-attrs.rs:150:1
    |
 LL | #[diagnostic::do_not_recommend()]

@@ -81,15 +81,15 @@ fn check_e(a: impl E) {}
 trait F {}
 
 #[diagnostic::do_not_recommend(whatever = "foo", position = "suggestion")]
-//~^ WARNING malformed `#[diagnostic::do_not_recommend]` attribute
+//~^ WARNING malformed `diagnostic::do_not_recommend` attribute
 impl<T1> F for (T1,) {}
 
 #[diagnostic::do_not_recommend(whatever = "foo", position = "suggestion")]
-//~^ WARNING malformed `#[diagnostic::do_not_recommend]` attribute
+//~^ WARNING malformed `diagnostic::do_not_recommend` attribute
 impl<T1, T2> F for (T1, T2) {}
 
 #[diagnostic::do_not_recommend(whatever = "foo", position = "suggestion")]
-//~^ WARNING malformed `#[diagnostic::do_not_recommend]` attribute
+//~^ WARNING malformed `diagnostic::do_not_recommend` attribute
 impl<T1, T2, T3> F for (T1, T2, T3) {}
 
 impl F for i32 {}
@@ -117,15 +117,15 @@ fn check_g(a: impl G) {}
 trait H {}
 
 #[diagnostic::do_not_recommend(whatever, position = "suggestion")]
-//~^ WARNING malformed `#[diagnostic::do_not_recommend]` attribute
+//~^ WARNING malformed `diagnostic::do_not_recommend` attribute
 impl<T1> H for (T1,) {}
 
 #[diagnostic::do_not_recommend(whatever, position = "suggestion")]
-//~^ WARNING malformed `#[diagnostic::do_not_recommend]` attribute
+//~^ WARNING malformed `diagnostic::do_not_recommend` attribute
 impl<T1, T2> H for (T1, T2) {}
 
 #[diagnostic::do_not_recommend(whatever, position = "suggestion")]
-//~^ WARNING malformed `#[diagnostic::do_not_recommend]` attribute
+//~^ WARNING malformed `diagnostic::do_not_recommend` attribute
 impl<T1, T2, T3> H for (T1, T2, T3) {}
 
 impl H for i32 {}

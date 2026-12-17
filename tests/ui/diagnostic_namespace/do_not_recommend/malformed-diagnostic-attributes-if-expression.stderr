@@ -1,4 +1,4 @@
-warning: malformed `#[diagnostic::do_not_recommend]` attribute
+warning: malformed `diagnostic::do_not_recommend` attribute
   --> $DIR/malformed-diagnostic-attributes-if-expression.rs:6:1
    |
 LL | #[diagnostic::do_not_recommend(if not_accepted)]
