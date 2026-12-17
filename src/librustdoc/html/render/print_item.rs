@@ -720,7 +720,7 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
                         &mut w,
                         format_args!(
                             "{count_consts} associated constant{plural_const} and \
-                         {count_fns} method{plural_method}",
+                             {count_fns} method{plural_method}",
                             plural_const = pluralize(count_consts),
                             plural_method = pluralize(count_fns),
                         ),
@@ -754,35 +754,7 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
 
                 if !required_fns.is_empty() {
                     writeln!(w, "    // Required method{}", pluralize(required_fns.len()))?;
-                }
-                for (pos, m) in required_fns.iter().enumerate() {
-                    render_assoc_item(
-                        m,
-                        AssocItemLink::Anchor(None),
-                        ItemType::Trait,
-                        4,
-                        Ending::NoNewline,
-                        RenderMode::Normal,
-                        cx,
-                    )
-                    .fmt(w)?;
-                    w.write_str(";\n")?;
-
-                    if pos < required_fns.len() - 1 {
-                        w.write_str("<span class=\"item-spacer\"></span>")?;
-                    }
-                }
-                if !required_fns.is_empty() && !provided_fns.is_empty() {
-                    w.write_str("\n")?;
-                }
-
-                if !provided_fns.is_empty() {
-                    writeln!(w, "    // Provided method{}", pluralize(provided_fns.len()))?;
-                }
-                for (pos, m) in provided_fns.iter().enumerate() {
-                    writeln!(
-                        w,
-                        "{} {{ ... }}",
+                    for (pos, m) in required_fns.iter().enumerate() {
                         render_assoc_item(
                             m,
                             AssocItemLink::Anchor(None),
@@ -792,10 +764,38 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
                             RenderMode::Normal,
                             cx,
                         )
-                    )?;
+                        .fmt(w)?;
+                        w.write_str(";\n")?;
 
-                    if pos < provided_fns.len() - 1 {
-                        w.write_str("<span class=\"item-spacer\"></span>")?;
+                        if pos < required_fns.len() - 1 {
+                            w.write_str("<span class=\"item-spacer\"></span>")?;
+                        }
+                    }
+                }
+
+                if !provided_fns.is_empty() {
+                    if !required_fns.is_empty() {
+                        w.write_str("\n")?;
+                    }
+                    writeln!(w, "    // Provided method{}", pluralize(provided_fns.len()))?;
+                    for (pos, m) in provided_fns.iter().enumerate() {
+                        writeln!(
+                            w,
+                            "{} {{ ... }}",
+                            render_assoc_item(
+                                m,
+                                AssocItemLink::Anchor(None),
+                                ItemType::Trait,
+                                4,
+                                Ending::NoNewline,
+                                RenderMode::Normal,
+                                cx,
+                            )
+                        )?;
+
+                        if pos < provided_fns.len() - 1 {
+                            w.write_str("<span class=\"item-spacer\"></span>")?;
+                        }
                     }
                 }
                 if toggle {
@@ -810,7 +810,9 @@ fn item_trait(cx: &Context<'_>, it: &clean::Item, t: &clean::Trait) -> impl fmt:
             let v2;
             write!(
                 w,
-                "<div class=\"impl-restriction\">ⓘ <i>This trait cannot be implemented outside <code>{}</code>.</i></div>",
+                "<div class=\"impl-restriction\">\
+                     ⓘ <i>This trait cannot be implemented outside <code>{}</code>.</i>\
+                 </div>",
                 if cx.cache.document_private {
                     v1 =
                         rustc_middle::ty::print::with_resolve_crate_name!(tcx.def_path_str(def_id));
