@@ -16,15 +16,6 @@ LL | const C_INNER: (*const u8, u8) = (None::<u8>, None::<u8>);
    = note: expected type `u8`
               found enum `Option<u8>`
 
-error: could not evaluate constant pattern
-  --> $DIR/unexpected-type-for-constructor.rs:13:9
-   |
-LL | const C_INNER: (*const u8, u8) = (None::<u8>, None::<u8>);
-   | ------------------------------ constant defined here
-...
-LL |         C_INNER => {}
-   |         ^^^^^^^ could not evaluate constant
-
-error: aborting due to 3 previous errors
+error: aborting due to 2 previous errors
 
 For more information about this error, try `rustc --explain E0308`.

@@ -8,7 +8,7 @@ use rustc_macros::StableHash;
 use crate::layout::{FieldIdx, VariantIdx};
 use crate::{
     Align, BackendRepr, FieldsShape, Float, HasDataLayout, Integer, LayoutData, Niche, Numeric,
-    PointeeInfo, Primitive, Size, Variants,
+    PointeeInfo, Primitive, Signedness, Size, Variants,
 };
 
 // Explicitly import `Float` to avoid ambiguity with `Primitive::Float`.
@@ -300,6 +300,8 @@ impl<'a, Ty> TyAndLayout<'a, Ty> {
         let mut found = None;
         for field_idx in 0..self.fields.count() {
             let field = self.field(cx, field_idx);
+            // FIXME: once repr(transparent) requires all irrelevant fields to have trivial ABI,
+            // check for non-trivial ABI here rather than for non-1-ZST.
             if field.is_1zst() {
                 continue;
             }
@@ -366,8 +368,8 @@ impl<'a, Ty> TyAndLayout<'a, Ty> {
         // one of the match branches.
         let primitive = scalar.primitive();
         match primitive {
-            Primitive::Bool => Some(Numeric::Int(Integer::I8, false)),
-            Primitive::Int(integer, is_signed) => Some(Numeric::Int(integer, is_signed)),
+            Primitive::Bool => Some(Numeric::Int(Integer::I8, Signedness::Unsigned)),
+            Primitive::Int(integer, signedness) => Some(Numeric::Int(integer, signedness)),
             Primitive::Float(
                 float @ (Float::F16 | Float::F32 | Float::F64 | Float::F128 | Float::PpcF128),
             ) => Some(Numeric::Float(float)),

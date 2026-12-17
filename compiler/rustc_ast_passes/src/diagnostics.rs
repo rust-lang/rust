@@ -177,6 +177,16 @@ pub(crate) struct CVarArgsAndSplat {
 }
 
 #[derive(Diagnostic)]
+#[diag(
+    "`const` parameters and `#[rustc_splat]` are not allowed in the same function argument list"
+)]
+#[help("remove `#[rustc_splat]` or make the `const` parameter a generic parameter")]
+pub(crate) struct ConstParamAndSplat {
+    #[primary_span]
+    pub spans: Vec<Span>,
+}
+
+#[derive(Diagnostic)]
 #[diag("`#[rustc_splat]` is not allowed on closure arguments")]
 #[help("remove `#[rustc_splat]` or turn the closure into a function")]
 pub(crate) struct SplatNotAllowedOnClosures {

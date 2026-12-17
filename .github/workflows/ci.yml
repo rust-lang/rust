@@ -41,6 +41,8 @@ env:
   TOOLSTATE_REPO: "https://github.com/rust-lang-nursery/rust-toolstate"
   # This will be empty in PR jobs.
   TOOLSTATE_REPO_ACCESS_TOKEN: ${{ secrets.TOOLSTATE_REPO_ACCESS_TOKEN }}
+  # Inhibit any kind of automatic rustup toolchain install.
+  RUSTUP_AUTO_INSTALL: 0
 jobs:
   # The job matrix for `calculate_matrix` is defined in src/ci/github-actions/jobs.yml.
   # It calculates which jobs should be executed, based on the data of the ${{ github }} context.
@@ -51,6 +53,7 @@ jobs:
     outputs:
       jobs: ${{ steps.jobs.outputs.jobs }}
       run_type: ${{ steps.jobs.outputs.run_type }}
+      fail_fast: ${{ steps.jobs.outputs.fail_fast }}
     steps:
       - name: Checkout the source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,10 +98,10 @@ jobs:
       CACHE_DOMAIN: ci-caches.rust-lang.org
     continue-on-error: ${{ matrix.continue_on_error || false }}
     strategy:
-      # If the user starts multiple jobs in a try build, let them all finish.
-      # Try builds are sometimes used to test several jobs at once, and it is useful to know which
-      # of them would succeed or not.
-      fail-fast: ${{ needs.calculate_matrix.outputs.run_type != 'try' }}
+      # If true, then the whole workflow fails immediately after the first job fails.
+      # This is true by default for PR and auto jobs.
+      # For try jobs, it defaults to false, but it can be overridden.
+      fail-fast: ${{ fromJSON(needs.calculate_matrix.outputs.fail_fast) }}
       matrix:
         # Check the `calculate_matrix` job to see how is the matrix defined.
         include: ${{ fromJSON(needs.calculate_matrix.outputs.jobs) }}
@@ -232,6 +235,17 @@ jobs:
           cd src/ci/citool
           CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=../../../build/citool cargo build --locked
 
+      # Explicitly uninstall homebrew rustup to prevent homebrew rustup proxy
+      # interference.
+      - name: uninstall homebrew rustup
+        if: runner.os == 'macOS'
+        run: |
+          for pkg in rustup rustup-init; do
+            if brew list --formula "$pkg" &>/dev/null; then
+              brew uninstall --ignore-dependencies "$pkg"
+            fi
+          done
+
       - name: run the build
         run: |
           set +e
@@ -271,7 +285,7 @@ jobs:
           retention-days: 5
 
       - name: assume artifact role
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: arn:aws:iam::890664054962:role/rustc-ci--rust-lang--rust--github
           aws-region: us-west-1

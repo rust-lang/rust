@@ -14,7 +14,7 @@ use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_data_structures::steal::Steal;
 use rustc_data_structures::sync::{DynSend, DynSync, try_par_for_each_in};
 use rustc_hir::def::{DefKind, Res};
-use rustc_hir::def_id::{DefId, LocalDefId, LocalDefIdMap, LocalModId};
+use rustc_hir::def_id::{DefId, LocalDefId, LocalDefIdMap, LocalModId, ModId};
 use rustc_hir::lints::DelayedLints;
 use rustc_hir::*;
 use rustc_macros::{Decodable, Encodable, StableHash};
@@ -78,6 +78,10 @@ impl ModuleItems {
 
     pub fn foreign_items(&self) -> impl Iterator<Item = ForeignItemId> {
         self.foreign_items.iter().copied()
+    }
+
+    pub fn body_owners(&self) -> impl Iterator<Item = LocalDefId> {
+        self.body_owners.iter().copied()
     }
 
     pub fn owners(&self) -> impl Iterator<Item = OwnerId> {
@@ -164,6 +168,16 @@ impl<'tcx> TyCtxt<'tcx> {
             }
         }
         LocalModId::new_unchecked(id)
+    }
+
+    pub fn parent_module_from_def_id_non_local(self, mut id: DefId) -> ModId {
+        while let Some(parent) = self.opt_parent(id) {
+            id = parent;
+            if self.def_kind(id) == DefKind::Mod {
+                break;
+            }
+        }
+        ModId::new_unchecked(id)
     }
 
     /// Returns `true` if this is a foreign item (i.e., linked via `extern { ... }`).
@@ -319,7 +333,8 @@ impl<'tcx> TyCtxt<'tcx> {
             | Node::Stmt(_)
             | Node::Item(Item { kind: ItemKind::Const(..) | ItemKind::Static(..), .. })
             | Node::TraitItem(TraitItem { kind: TraitItemKind::Const(..), .. })
-            | Node::ImplItem(ImplItem { kind: ImplItemKind::Const(..), .. }) => true,
+            | Node::ImplItem(ImplItem { kind: ImplItemKind::Const(..), .. })
+            | Node::Pat(Pat { kind: PatKind::Guard(..), .. }) => true,
 
             Node::TyPat(_) | Node::Pat(_) => {
                 self.dcx().span_delayed_bug(expr.span, "place expr not allowed in pattern");

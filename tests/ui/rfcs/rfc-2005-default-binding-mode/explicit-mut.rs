@@ -26,3 +26,7 @@ fn main() {
         None => {},
     };
 }
+
+//@ reference: patterns.ident.binding.nested-references
+//@ reference: patterns.ident.binding.ref
+//@ reference: patterns.ident.binding.ref-mut

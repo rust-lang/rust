@@ -135,12 +135,7 @@ fn response_no_constraints<I: Interner>(
     certainty: Certainty,
 ) -> (QueryResult<I>, AccessedOpaques) {
     (
-        Ok(response_no_constraints_raw(
-            cx,
-            input.canonical.max_universe,
-            input.canonical.var_kinds,
-            certainty,
-        )),
+        Ok(response_no_constraints_raw(cx, input.canonical.var_kinds, certainty)),
         AccessedOpaques::default(),
     )
 }

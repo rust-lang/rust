@@ -118,6 +118,10 @@ impl<'tcx> rustc_errors::IntoDiagArg for Predicate<'tcx> {
             rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(pred))
         })
     }
+    fn full_string(self) -> rustc_errors::DiagArgValue {
+        let pred = self.to_string();
+        rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(pred))
+    }
 }
 
 impl<'tcx> rustc_errors::IntoDiagArg for Clause<'tcx> {
@@ -126,6 +130,10 @@ impl<'tcx> rustc_errors::IntoDiagArg for Clause<'tcx> {
             let clause = tcx.short_string(tcx.lift(self), path);
             rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(clause))
         })
+    }
+    fn full_string(self) -> rustc_errors::DiagArgValue {
+        let clause = self.to_string();
+        rustc_errors::DiagArgValue::Str(std::borrow::Cow::Owned(clause))
     }
 }
 

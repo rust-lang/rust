@@ -11,13 +11,15 @@ impl NoArgsAttributeParser for NonExhaustiveParser {
     const PATH: &[Symbol] = &[sym::non_exhaustive];
     const ON_DUPLICATE: OnDuplicate = OnDuplicate::Warn;
     const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
+        // tidy-alphabetical-start
         Allow(Target::Enum),
         Allow(Target::Struct),
         Allow(Target::Variant),
-        Warn(Target::Field),
         Warn(Target::Arm),
+        Warn(Target::Field),
+        Warn(Target::MacroCall), // #158816: 600+ regressions from crossterm 0.18..=0.21
         Warn(Target::MacroDef),
-        Warn(Target::MacroCall),
+        // tidy-alphabetical-end
     ]);
     const STABILITY: AttributeStability = AttributeStability::Stable;
     const CREATE: fn(Span) -> AttributeKind = AttributeKind::NonExhaustive;

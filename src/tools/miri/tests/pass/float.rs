@@ -1421,6 +1421,7 @@ fn libm() {
     assert_eq!(f64::INFINITY.erfc(), 0.0);
 }
 
+#[expect(deprecated)] // the fast operations are deprecated
 fn test_fast() {
     use std::intrinsics::{fadd_fast, fdiv_fast, fmul_fast, frem_fast, fsub_fast};
 
@@ -1562,6 +1563,7 @@ fn test_fmuladd() {
     test_operations_f64(1.1, 1.2, 1.3);
 }
 
+#[expect(deprecated)] // the fast operations are deprecated
 fn test_non_determinism() {
     use std::intrinsics::{
         fadd_algebraic, fadd_fast, fdiv_algebraic, fdiv_fast, fmul_algebraic, fmul_fast,

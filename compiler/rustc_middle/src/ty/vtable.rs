@@ -91,7 +91,7 @@ pub(super) fn vtable_allocation_provider<'tcx>(
         let trait_ref = poly_trait_ref.with_self_ty(tcx, ty);
         let trait_ref = tcx.erase_and_anonymize_regions(trait_ref);
 
-        tcx.vtable_entries(trait_ref)
+        tcx.vtable_entries(trait_ref).unwrap_or_else(|guar| guar.raise_fatal())
     } else {
         TyCtxt::COMMON_VTABLE_ENTRIES
     };
@@ -142,9 +142,16 @@ pub(super) fn vtable_allocation_provider<'tcx>(
             }
             VtblEntry::TraitVPtr(trait_ref) => {
                 let super_trait_ref = ty::ExistentialTraitRef::erase_self_ty(tcx, trait_ref);
-                let supertrait_alloc_id = tcx.vtable_allocation((ty, Some(super_trait_ref)));
-                let vptr = Pointer::from(supertrait_alloc_id);
-                Scalar::from_pointer(vptr, &tcx)
+                // NOTE: we only consider the principal trait here, projections and auto traits are lost.
+                // The principal trait is all codegen needs.
+                //
+                // Const-eval and Miri never interact with these vtables, they are not observable
+                // from the program, merely an implementation detail of `dyn trait`.
+                let dyn_ty = tcx.mk_poly_existential_predicates(&[ty::Binder::dummy(
+                    ty::ExistentialPredicate::Trait(super_trait_ref),
+                )]);
+                let vtable_alloc = tcx.reserve_and_set_vtable_alloc(ty, dyn_ty, CTFE_ALLOC_SALT);
+                Scalar::from_pointer(Pointer::from(vtable_alloc), &tcx)
             }
         };
         vtable

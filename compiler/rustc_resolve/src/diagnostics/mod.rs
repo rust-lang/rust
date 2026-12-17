@@ -1401,12 +1401,14 @@ pub(crate) struct FoundItemConfigureOut {
 
 pub(crate) enum ItemWas {
     BehindFeature { feature: Symbol, span: Span },
+    BehindMultipleFeatures { features: Vec<(Symbol, Span)>, span: Span },
     CfgOut { span: Span },
 }
 
 impl Subdiagnostic for FoundItemConfigureOut {
     fn add_to_diag(self, diag: &mut Diag<'_>) {
         let mut multispan: MultiSpan = self.span.into();
+        let mut notes = Vec::new();
         match self.item_was {
             ItemWas::BehindFeature { feature, span } => {
                 let value = feature.into_diag_arg(&mut None);
@@ -1415,11 +1417,25 @@ impl Subdiagnostic for FoundItemConfigureOut {
                     .format();
                 multispan.push_span_label(span, msg);
             }
+            ItemWas::BehindMultipleFeatures { features, span } => {
+                let msg = msg!("the item is gated behind multiple features");
+                multispan.push_span_label(span, msg);
+                for (feature, span) in features {
+                    let value = feature.into_diag_arg(&mut None);
+                    let msg = msg!("the item is gated behind the `{$feature}` feature")
+                        .arg("feature", value)
+                        .format();
+                    notes.push((span, msg));
+                }
+            }
             ItemWas::CfgOut { span } => {
                 multispan.push_span_label(span, msg!("the item is gated here"));
             }
         }
         diag.span_note(multispan, msg!("found an item that was configured out"));
+        for (span, msg) in notes {
+            diag.span_note(span, msg);
+        }
     }
 }
 

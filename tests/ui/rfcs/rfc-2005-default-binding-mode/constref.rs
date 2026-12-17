@@ -38,3 +38,5 @@ pub fn main() {
     assert!(const_ref());
     assert!(associated_const_ref());
 }
+
+//@ reference: patterns.ident.binding.non-reference

@@ -1,9 +1,9 @@
 use std::ops::RangeFull;
 use std::{fmt, iter};
 
-use crate::Size;
 #[cfg(feature = "nightly")]
 use crate::StableHash;
+use crate::{Signedness, Size};
 
 /// Inclusive wrap-around range of valid values, that is, if
 /// start > end, it represents `start..=MAX`, followed by `0..=end`.
@@ -22,7 +22,7 @@ pub struct WrappingRange {
 }
 
 impl WrappingRange {
-    pub(crate) fn debug_as(&self, size: Size, is_signed: bool) -> impl fmt::Debug {
+    pub(crate) fn debug_as(&self, size: Size, signedness: Signedness) -> impl fmt::Debug {
         let range = *self;
         fmt::from_fn(move |f| {
             if range == WrappingRange::full(size) {
@@ -34,7 +34,7 @@ impl WrappingRange {
                 // you needed because the problem is that despite being *a* full
                 // range it's not *the* canonical one you expected it was.
                 f.write_str("..")
-            } else if is_signed {
+            } else if signedness.is_signed() {
                 let start = size.sign_extend(range.start);
                 let end = size.sign_extend(range.end);
                 if start > end {

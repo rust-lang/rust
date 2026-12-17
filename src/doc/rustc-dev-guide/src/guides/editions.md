@@ -181,9 +181,7 @@ declare_lint! {
     pub KEYWORD_IDENTS,
     Allow,
     "detects edition keywords being used as an identifier",
-    @future_incompatible = FutureIncompatibleInfo {
-        reason: fcw!(EditionError 2018 "slug-of-edition-guide-page")
-    };
+    @future_incompatible = edition_error(Edition2018, "slug-of-edition-guide-page"),
 }
 ```
 
@@ -240,7 +238,7 @@ declare_lint! {
     pub SOME_LINT_NAME,
     Allow,
     "my lint description",
-    @edition Edition2024 => Warn;
+    @edition Edition2024 => Warn,
 }
 ```
 
@@ -292,7 +290,7 @@ declare_lint! {
     pub SOME_LINT_NAME,
     Allow,
     "my cool lint",
-    @feature_gate = sym::my_feature_name;
+    @feature_gate = my_feature_name,
 }
 ```
 

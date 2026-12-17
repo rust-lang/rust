@@ -480,12 +480,14 @@ mod c {
         // Optionally, link against a prebuilt llvm compiler-rt containing the builtins
         // library. Only the builtins library is required. On many platforms, this is
         // available as a library named libclang_rt.builtins.a.
+        println!("cargo::rerun-if-env-changed=LLVM_COMPILER_RT_LIB");
         let link_against_prebuilt_rt = env::var_os("LLVM_COMPILER_RT_LIB").is_some();
 
         // When compiling the C code we require the user to tell us where the
         // source code is, and this is largely done so when we're compiling as
         // part of rust-lang/rust we can use the same llvm-project repository as
         // rust-lang/rust.
+        println!("cargo::rerun-if-env-changed=RUST_COMPILER_RT_ROOT");
         let root = match env::var_os("RUST_COMPILER_RT_ROOT") {
             Some(s) => PathBuf::from(s),
             // If a prebuild libcompiler-rt is provided, set a valid
@@ -502,10 +504,11 @@ mod c {
             panic!("RUST_COMPILER_RT_ROOT={} does not exist", root.display());
         }
 
-        // Support deterministic builds by remapping the __FILE__ prefix if the
-        // compiler supports it.  This fixes the nondeterminism caused by the
-        // use of that macro in lib/builtins/int_util.h in compiler-rt.
-        build.flag_if_supported(&format!("-ffile-prefix-map={}=.", root.display()));
+        // Cargo's trim-paths mappings do not cover external compiler-rt sources.
+        // Remap their source paths independently of Cargo's configuration.
+        build.source_root(&root);
+        build.remap_source_path(&root, ".");
+        build.reproducible_codeview(true);
 
         let src_dir = root.join("lib/builtins");
         let mut added_sources = HashSet::new();

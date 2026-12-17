@@ -361,7 +361,8 @@ fn from_clean_item(item: &clean::Item, renderer: &JsonRenderer<'_>) -> ItemEnum 
         ItemKind::Import(i) => ItemEnum::Use(i.into_json(renderer)),
         ItemKind::Struct(s) => ItemEnum::Struct(s.into_json(renderer)),
         ItemKind::Union(u) => ItemEnum::Union(u.into_json(renderer)),
-        ItemKind::StructField(f) => ItemEnum::StructField(f.into_json(renderer)),
+        // FIXME(unsafe_fields): expose field safety in JSON
+        ItemKind::StructField(f) => ItemEnum::StructField(f.type_.into_json(renderer)),
         ItemKind::Enum(e) => ItemEnum::Enum(e.into_json(renderer)),
         ItemKind::Variant(v) => ItemEnum::Variant(v.into_json(renderer)),
         ItemKind::Function(f) | ItemKind::ForeignFunction(f, _) => ItemEnum::Function(Function {
@@ -1263,19 +1264,20 @@ fn repr_attr(tcx: TyCtxt<'_>, def_id: DefId) -> Attribute {
 fn format_integer_type(it: rustc_abi::IntegerType) -> String {
     use rustc_abi::Integer::*;
     use rustc_abi::IntegerType::*;
+    use rustc_abi::Signedness::*;
     match it {
-        Pointer(true) => "isize",
-        Pointer(false) => "usize",
-        Fixed(I8, true) => "i8",
-        Fixed(I8, false) => "u8",
-        Fixed(I16, true) => "i16",
-        Fixed(I16, false) => "u16",
-        Fixed(I32, true) => "i32",
-        Fixed(I32, false) => "u32",
-        Fixed(I64, true) => "i64",
-        Fixed(I64, false) => "u64",
-        Fixed(I128, true) => "i128",
-        Fixed(I128, false) => "u128",
+        Pointer(Signed) => "isize",
+        Pointer(Unsigned) => "usize",
+        Fixed(I8, Signed) => "i8",
+        Fixed(I8, Unsigned) => "u8",
+        Fixed(I16, Signed) => "i16",
+        Fixed(I16, Unsigned) => "u16",
+        Fixed(I32, Signed) => "i32",
+        Fixed(I32, Unsigned) => "u32",
+        Fixed(I64, Signed) => "i64",
+        Fixed(I64, Unsigned) => "u64",
+        Fixed(I128, Signed) => "i128",
+        Fixed(I128, Unsigned) => "u128",
     }
     .to_owned()
 }

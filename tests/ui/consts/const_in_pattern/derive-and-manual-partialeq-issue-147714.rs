@@ -29,3 +29,6 @@ fn main() {
         println!("equal");
     }
 }
+
+//@ reference: patterns.const.aggregate
+//@ reference: patterns.const.exhaustive

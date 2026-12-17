@@ -68,7 +68,7 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for TransformTy<'tcx> {
 
             // Don't transform the type of the array length and keep it as `usize`.
             // This is required for `try_to_target_usize` to work correctly.
-            &ty::Array(inner, len) => {
+            ty::Array(inner, len) => {
                 let inner = self.fold_ty(inner);
                 Ty::new_array_with_const_len(self.tcx, inner, len)
             }
@@ -137,7 +137,7 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for TransformTy<'tcx> {
             ty::Adt(..) if t.is_c_void(self.tcx) => self.tcx.types.unit,
 
             ty::Adt(adt_def, args) => {
-                if adt_def.repr().transparent() && adt_def.is_struct() && !self.parents.contains(&t)
+                if adt_def.repr().transparent() && !adt_def.is_enum() && !self.parents.contains(&t)
                 {
                     // Don't transform repr(transparent) types with an user-defined CFI encoding to
                     // preserve the user-defined CFI encoding.
@@ -158,7 +158,7 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for TransformTy<'tcx> {
                     if let Some(field) = field {
                         let ty0 = self.tcx.normalize_erasing_regions(
                             ty::TypingEnv::fully_monomorphized(),
-                            field.ty(self.tcx, *args),
+                            field.ty(self.tcx, args),
                         );
                         // Generalize any repr(transparent) user-defined type that is either a
                         // pointer or reference, and either references itself or any other type that
@@ -213,7 +213,7 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for TransformTy<'tcx> {
 
             ty::FnPtr(..) => {
                 if self.options.contains(TransformTyOptions::GENERALIZE_POINTERS) {
-                    Ty::new_imm_ptr(self.tcx, self.tcx.types.unit)
+                    Ty::new_mut_ptr(self.tcx, self.tcx.types.unit)
                 } else {
                     t.super_fold_with(self)
                 }
@@ -788,7 +788,7 @@ fn transform_virtual_call<'tcx>(tcx: TyCtxt<'tcx>, mut instance: Instance<'tcx>)
 /// // VTableShim for it in the vtable is transformed into <dyn FnOnce() as FnOnce()>::call_once.
 /// ```
 fn transform_vtable_shim<'tcx>(tcx: TyCtxt<'tcx>, mut instance: Instance<'tcx>) -> Instance<'tcx> {
-    // VTableShims are only created for trait methods (see Instance::expect_resolve_for_vtable),
+    // VTableShims are only created for trait methods (see Instance::resolve_for_vtable),
     // so they always have a defining trait.
     let trait_id = tcx.trait_of_assoc(instance.def_id()).unwrap_or_else(|| {
         bug!("transform_vtable_shim: couldn't get defining trait of `{:?}`", instance.def_id())

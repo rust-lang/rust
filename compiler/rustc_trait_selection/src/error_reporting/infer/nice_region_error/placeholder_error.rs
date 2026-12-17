@@ -31,7 +31,7 @@ impl<'tcx, T> IntoDiagArg for Highlighted<'tcx, T>
 where
     T: for<'a> Print<FmtPrinter<'a, 'tcx>> + Copy,
 {
-    fn into_diag_arg(self, _: &mut Option<std::path::PathBuf>) -> rustc_errors::DiagArgValue {
+    fn full_string(self) -> rustc_errors::DiagArgValue {
         rustc_errors::DiagArgValue::Str(self.to_string().into())
     }
 }
@@ -356,10 +356,10 @@ impl<'tcx> NiceRegionError<'_, 'tcx> {
         });
 
         let actual_self_ty_has_vid =
-            self.tcx().any_free_region_meets(&actual_trait_ref.self_ty(), |r| Some(r) == vid);
+            self.tcx().any_free_region_meets(actual_trait_ref.self_ty(), |r| Some(r) == vid);
 
         let expected_self_ty_has_vid =
-            self.tcx().any_free_region_meets(&expected_trait_ref.self_ty(), |r| Some(r) == vid);
+            self.tcx().any_free_region_meets(expected_trait_ref.self_ty(), |r| Some(r) == vid);
 
         let any_self_ty_has_vid = actual_self_ty_has_vid || expected_self_ty_has_vid;
 
@@ -427,7 +427,7 @@ impl<'tcx> NiceRegionError<'_, 'tcx> {
                     if let ty::Coroutine(def_id, _) | ty::CoroutineWitness(def_id, _) =
                         self_ty.kind()
                     {
-                        coroutine_def_id = Some(*def_id);
+                        coroutine_def_id = Some(def_id);
                         break;
                     }
 
@@ -454,7 +454,7 @@ impl<'tcx> NiceRegionError<'_, 'tcx> {
         let mut types = expected_args.types();
         if let _ = types.next()
             && let Some(expected_input_tys) = types.next() // fallible `expected_args.type_at(1)`
-            && let ty::Tuple(input_tys) = *expected_input_tys.kind()
+            && let ty::Tuple(input_tys) = expected_input_tys.kind()
         {
             self.cx.check_closure_lifetime_mismatch(
                 &mut err,

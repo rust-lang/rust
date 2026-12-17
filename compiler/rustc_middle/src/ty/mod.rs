@@ -26,7 +26,8 @@ pub use generic_args::{GenericArgKind, TermKind, *};
 pub use generics::*;
 pub use intrinsic::{Intrinsic, IntrinsicDef};
 use rustc_abi::{
-    Align, FieldIdx, Integer, IntegerType, ReprFlags, ReprOptions, ScalableElt, Size, VariantIdx,
+    Align, FieldIdx, Integer, IntegerType, ReprFlags, ReprOptions, ScalableElt, Signedness, Size,
+    VariantIdx,
 };
 use rustc_ast::{self as ast};
 pub use rustc_ast_ir::{Movability, Mutability, try_visit};
@@ -529,7 +530,7 @@ impl<'tcx> rustc_type_ir::inherent::IntoKind for Ty<'tcx> {
     type Kind = TyKind<'tcx>;
 
     fn kind(self) -> TyKind<'tcx> {
-        *self.kind()
+        self.kind()
     }
 }
 
@@ -698,7 +699,7 @@ impl<'tcx> Term<'tcx> {
 
     pub fn to_alias_term(self) -> Option<AliasTerm<'tcx>> {
         match self.kind() {
-            TermKind::Ty(ty) => match *ty.kind() {
+            TermKind::Ty(ty) => match ty.kind() {
                 ty::Alias(_, alias_ty) => Some(alias_ty.into()),
                 _ => None,
             },
@@ -1595,6 +1596,10 @@ impl VariantDef {
     pub fn has_unsafe_fields(&self) -> bool {
         self.fields.iter().any(|x| x.safety.is_unsafe())
     }
+
+    pub fn find_field_by(&self, f: impl Fn(&FieldDef) -> bool) -> Option<(FieldIdx, &FieldDef)> {
+        self.fields.iter_enumerated().find(|(_, def)| f(def))
+    }
 }
 
 impl PartialEq for VariantDef {
@@ -1814,20 +1819,40 @@ impl<'tcx> TyCtxt<'tcx> {
                     attr::ReprInt(i) => {
                         size = Some(match i {
                             attr::IntType::SignedInt(x) => match x {
-                                ast::IntTy::Isize => IntegerType::Pointer(true),
-                                ast::IntTy::I8 => IntegerType::Fixed(Integer::I8, true),
-                                ast::IntTy::I16 => IntegerType::Fixed(Integer::I16, true),
-                                ast::IntTy::I32 => IntegerType::Fixed(Integer::I32, true),
-                                ast::IntTy::I64 => IntegerType::Fixed(Integer::I64, true),
-                                ast::IntTy::I128 => IntegerType::Fixed(Integer::I128, true),
+                                ast::IntTy::Isize => IntegerType::Pointer(Signedness::Signed),
+                                ast::IntTy::I8 => {
+                                    IntegerType::Fixed(Integer::I8, Signedness::Signed)
+                                }
+                                ast::IntTy::I16 => {
+                                    IntegerType::Fixed(Integer::I16, Signedness::Signed)
+                                }
+                                ast::IntTy::I32 => {
+                                    IntegerType::Fixed(Integer::I32, Signedness::Signed)
+                                }
+                                ast::IntTy::I64 => {
+                                    IntegerType::Fixed(Integer::I64, Signedness::Signed)
+                                }
+                                ast::IntTy::I128 => {
+                                    IntegerType::Fixed(Integer::I128, Signedness::Signed)
+                                }
                             },
                             attr::IntType::UnsignedInt(x) => match x {
-                                ast::UintTy::Usize => IntegerType::Pointer(false),
-                                ast::UintTy::U8 => IntegerType::Fixed(Integer::I8, false),
-                                ast::UintTy::U16 => IntegerType::Fixed(Integer::I16, false),
-                                ast::UintTy::U32 => IntegerType::Fixed(Integer::I32, false),
-                                ast::UintTy::U64 => IntegerType::Fixed(Integer::I64, false),
-                                ast::UintTy::U128 => IntegerType::Fixed(Integer::I128, false),
+                                ast::UintTy::Usize => IntegerType::Pointer(Signedness::Unsigned),
+                                ast::UintTy::U8 => {
+                                    IntegerType::Fixed(Integer::I8, Signedness::Unsigned)
+                                }
+                                ast::UintTy::U16 => {
+                                    IntegerType::Fixed(Integer::I16, Signedness::Unsigned)
+                                }
+                                ast::UintTy::U32 => {
+                                    IntegerType::Fixed(Integer::I32, Signedness::Unsigned)
+                                }
+                                ast::UintTy::U64 => {
+                                    IntegerType::Fixed(Integer::I64, Signedness::Unsigned)
+                                }
+                                ast::UintTy::U128 => {
+                                    IntegerType::Fixed(Integer::I128, Signedness::Unsigned)
+                                }
                             },
                         });
                         ReprFlags::empty()
@@ -2132,7 +2157,7 @@ impl<'tcx> TyCtxt<'tcx> {
             // If we have a `Coroutine` that comes from an coroutine-closure,
             // then it may be a by-move or by-ref body.
             let ty::Coroutine(_, identity_args) =
-                *self.type_of(def_id).instantiate_identity().skip_norm_wip().kind()
+                self.type_of(def_id).instantiate_identity().skip_norm_wip().kind()
             else {
                 unreachable!();
             };
@@ -2365,13 +2390,13 @@ impl<'tcx> TyCtxt<'tcx> {
         self,
         mut ident: Ident,
         scope: DefId,
-        mod_id: LocalModId,
+        mod_id: impl Into<ModId>,
     ) -> (Ident, ModId) {
         let scope = ident
             .span
             .normalize_to_macros_2_0_and_adjust(self.expn_that_defined(scope))
             .and_then(|actual_expansion| actual_expansion.expn_data().parent_module)
-            .unwrap_or(mod_id.to_mod_id());
+            .unwrap_or(mod_id.into());
         (ident, scope)
     }
 
@@ -2565,6 +2590,8 @@ pub fn provide(providers: &mut Providers) {
     super::util::bug::provide(providers);
     *providers = Providers {
         trait_impls_of: trait_def::trait_impls_of_provider,
+        trait_impl_trivially_ground_self_tys:
+            trait_def::trait_impl_trivially_ground_self_tys_provider,
         incoherent_impls: trait_def::incoherent_impls_provider,
         trait_impls_in_crate: trait_def::trait_impls_in_crate_provider,
         traits: trait_def::traits_provider,

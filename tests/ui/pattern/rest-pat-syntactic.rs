@@ -64,3 +64,5 @@ fn rest_patterns() {
         => {}
     }
 }
+
+//@ reference: patterns.rest.syntax

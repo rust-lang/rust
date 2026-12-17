@@ -39,7 +39,7 @@ pub(super) fn hints(
     let descended_closure = sema.descend_node_into_attributes(closure.clone()).pop()?;
     let ty = sema.type_of_expr(&ast::Expr::ClosureExpr(descended_closure.clone()))?.adjusted();
     let callable = ty.as_callable(sema.db)?;
-    let ty = callable.return_type();
+    let ty = callable.return_type(sema.db);
     if arrow.is_none() && ty.is_unit() {
         return None;
     }

@@ -88,7 +88,8 @@ use hir_ide::{
     mir_pretty::{MirBodyPretty as _, MirEvalErrorPretty as _},
     next_solver::{
         AliasTy, AnyImplId, ClauseKind, DbInterner, EarlyBinder, ErrorGuaranteed, FnSig,
-        GenericArg, GenericArgs, ParamEnv, PolyFnSig, Region, SolverDefId, Ty, TyKind, TypingMode,
+        GenericArg, GenericArgs, ParamEnv, PolyFnSig, Region, SolverDefId, Ty, TyKind, TypingEnv,
+        TypingMode,
         infer::{DbInternerInferExt, InferCtxt},
     },
     traits::{self, structurally_normalize_ty},
@@ -199,9 +200,9 @@ pub use {
     hir_ide::{
         CastError, PointerCast, attach_db, attach_db_allow_change,
         consteval::ConstEvalError,
+        db::DropGlue,
         diagnostics::UnsafetyReason,
         display::{ClosureStyle, DisplayTarget, HirDisplay, HirDisplayError, HirWrite},
-        drop::DropGlue,
         dyn_compatibility::{AssocConstViolation, MethodViolation},
         impl_hir_database,
         layout::LayoutError,
@@ -600,6 +601,18 @@ impl Module {
             .map(|module_id| Module { id: *module_id })
             .collect::<Vec<_>>();
         children.into_iter()
+    }
+
+    /// Returns source files brought into this module by item-position `include!` calls.
+    pub fn included_files(
+        self,
+        db: &dyn HirDatabase,
+    ) -> impl Iterator<Item = EditionedFileId> + '_ {
+        hir_def::include_macro_invoc(db, self.id.krate(db))
+            .get(&self.id)
+            .into_iter()
+            .flatten()
+            .map(|&(_, file_id)| file_id)
     }
 
     /// Finds a parent module.
@@ -5371,7 +5384,7 @@ impl<'db> Type<'db> {
         self.as_adt()
             .and_then(|a| {
                 // Lifetimes do not need edition-specific handling as they cannot be escaped.
-                a.lifetime(db).map(|lt| lt.name.display_no_db(Edition::Edition2015).to_smolstr())
+                a.lifetime(db).map(|lt| lt.name.display(db, Edition::Edition2015).to_smolstr())
             })
             .into_iter()
             // add the type and const parameters
@@ -5805,9 +5818,12 @@ impl<'db> Type<'db> {
 
     pub fn drop_glue(&self, db: &'db dyn HirDatabase) -> DropGlue {
         let env = self.param_env(db);
-        let interner = DbInterner::new_with(db, env.krate);
-        let infcx = interner.infer_ctxt().build(TypingMode::PostAnalysis);
-        hir_ide::drop::has_drop_glue(&infcx, self.ty.skip_binder(), env.param_env)
+        let env = TypingEnv {
+            typing_mode: TypingMode::PostAnalysis,
+            krate: env.krate,
+            param_env: env.param_env,
+        };
+        db.has_drop_glue(self.ty.skip_binder(), env)
     }
 }
 
@@ -5862,8 +5878,8 @@ pub enum CallableKind<'db> {
 }
 
 impl<'db> Callable<'db> {
-    fn erased_sig(&self) -> FnSig<'db> {
-        DbInterner::conjure().instantiate_bound_regions_with_erased(self.sig)
+    fn erased_sig(&self, db: &'db dyn HirDatabase) -> FnSig<'db> {
+        DbInterner::new_no_crate(db).instantiate_bound_regions_with_erased(self.sig)
     }
 
     pub fn kind(&self) -> CallableKind<'db> {
@@ -5906,14 +5922,14 @@ impl<'db> Callable<'db> {
             return None;
         }
         let func = self.as_function()?;
-        Some((func.self_param(db)?, self.ty.derived(self.erased_sig().inputs()[0])))
+        Some((func.self_param(db)?, self.ty.derived(self.erased_sig(db).inputs()[0])))
     }
     pub fn n_params(&self) -> usize {
         self.sig.skip_binder().inputs_and_output.inputs().len()
             - if self.is_bound_method { 1 } else { 0 }
     }
-    pub fn params(&self) -> Vec<Param<'db>> {
-        self.erased_sig()
+    pub fn params(&self, db: &'db dyn HirDatabase) -> Vec<Param<'db>> {
+        self.erased_sig(db)
             .inputs()
             .iter()
             .enumerate()
@@ -5922,8 +5938,8 @@ impl<'db> Callable<'db> {
             .map(|(idx, ty)| Param { func: self.callee.clone(), idx, ty })
             .collect()
     }
-    pub fn return_type(&self) -> Type<'db> {
-        self.ty.derived(self.erased_sig().output())
+    pub fn return_type(&self, db: &'db dyn HirDatabase) -> Type<'db> {
+        self.ty.derived(self.erased_sig(db).output())
     }
     pub fn sig(&self) -> impl Eq {
         &self.sig

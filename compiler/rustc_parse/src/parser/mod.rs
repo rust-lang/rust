@@ -669,8 +669,8 @@ impl<'a> Parser<'a> {
             let res = match res {
                 Ok(res) => res,
                 Err(err) => {
-                    // This can occur in unusual error cases, e.g. #139445.
-                    err.delay_as_bug();
+                    // This can occur in unusual error cases, e.g. #139445 and #166849.
+                    err.emit();
                     return None;
                 }
             };

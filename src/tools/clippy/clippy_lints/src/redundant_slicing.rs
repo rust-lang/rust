@@ -1,6 +1,5 @@
 use clippy_utils::diagnostics::span_lint_and_then;
 use clippy_utils::get_parent_expr;
-use clippy_utils::res::MaybeDef as _;
 use clippy_utils::source::snippet_with_context;
 use clippy_utils::ty::peel_and_count_ty_refs;
 use rustc_ast::util::parser::ExprPrecedence;
@@ -84,7 +83,7 @@ impl<'tcx> LateLintPass<'tcx> for RedundantSlicing {
             && cx
                 .typeck_results()
                 .expr_ty_adjusted(range)
-                .is_lang_item(cx, LangItem::RangeFull)
+                .is_lang_item(cx.tcx, LangItem::RangeFull)
         {
             let (expr_ty, expr_ref_count, _) = peel_and_count_ty_refs(cx.typeck_results().expr_ty(expr));
             let (indexed_ty, indexed_ref_count, _) = peel_and_count_ty_refs(cx.typeck_results().expr_ty(indexed));

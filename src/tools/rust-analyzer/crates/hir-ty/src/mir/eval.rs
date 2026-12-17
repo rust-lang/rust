@@ -3166,7 +3166,7 @@ impl From<bool> for IsSigned {
 }
 
 pub fn pad16(it: &[u8], is_signed: IsSigned) -> [u8; 16] {
-    let is_negative = is_signed == IsSigned::Yes && it.last().unwrap_or(&0) > &127;
+    let is_negative = is_signed == IsSigned::Yes && it.last().is_some_and(|n| *n > 127);
     let mut res = [if is_negative { 255 } else { 0 }; 16];
     res[..it.len()].copy_from_slice(it);
     res

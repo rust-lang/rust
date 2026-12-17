@@ -20,7 +20,6 @@
 #![feature(float_erf)]
 #![feature(map_try_insert)]
 #![feature(try_blocks)]
-#![feature(integer_casts)]
 #![feature(io_error_more)]
 #![feature(io_error_inprogress)]
 #![feature(io_error_input_output_error)]

@@ -39,7 +39,7 @@ impl AttributeParser for OnConstParser {
         Allow(Target::Impl { of_trait: true }),
     ]);
 
-    fn finalize(self, _cx: &FinalizeContext<'_, '_>) -> Option<AttributeKind> {
+    fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if let Some(path_span) = self.path_span {
             Some(AttributeKind::OnConst {
                 span: path_span,

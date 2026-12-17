@@ -38,7 +38,7 @@ fn resolve_instance_raw<'tcx>(
 
             let shim = if ty.needs_drop(tcx, typing_env) {
                 debug!(" => nontrivial drop glue");
-                match *ty.kind() {
+                match ty.kind() {
                     ty::Coroutine(coroutine_def_id, ..) => {
                         // FIXME: sync drop of coroutine with async drop (generate both versions?)
                         // Currently just ignored
@@ -68,7 +68,7 @@ fn resolve_instance_raw<'tcx>(
             let ty = args.type_at(0);
 
             if ty.needs_async_drop(tcx, typing_env) {
-                match *ty.kind() {
+                match ty.kind() {
                     ty::Closure(..)
                     | ty::CoroutineClosure(..)
                     | ty::Coroutine(..)
@@ -156,20 +156,7 @@ fn resolve_associated_item<'tcx>(
                 // Non-specializable items are always projectable.
                 true
             } else {
-                // Only reveal a specializable default if we're past type-checking
-                // and the obligation is monomorphic, otherwise passes such as
-                // transmute checking and polymorphic MIR optimizations could
-                // get a result which isn't correct for all monomorphizations.
-                match typing_env.typing_mode().assert_not_erased() {
-                    ty::TypingMode::Coherence
-                    | ty::TypingMode::Typeck { .. }
-                    | ty::TypingMode::PostTypeckThroughBorrowck { .. }
-                    | ty::TypingMode::Reflection
-                    | ty::TypingMode::PostBorrowck { .. } => false,
-                    ty::TypingMode::PostAnalysis | ty::TypingMode::Codegen => {
-                        !trait_ref.still_further_specializable()
-                    }
-                }
+                as_normalized_as_typing_mode_permits(typing_env, trait_ref)
             };
             if !eligible {
                 return Ok(None);
@@ -251,7 +238,7 @@ fn resolve_associated_item<'tcx>(
                 return Ok(Some(ty::Instance::new_raw(trait_item_id, rcvr_args)));
             }
 
-            if trait_ref.has_non_region_infer() || trait_ref.has_non_region_param() {
+            if !as_normalized_as_typing_mode_permits(typing_env, trait_ref) {
                 // We only resolve totally substituted vtable entries.
                 None
             } else {
@@ -368,7 +355,7 @@ fn resolve_associated_item<'tcx>(
                         tcx.item_name(trait_item_id)
                     )
                 }
-                match *rcvr_args.type_at(0).kind() {
+                match rcvr_args.type_at(0).kind() {
                     ty::Closure(closure_def_id, args) => {
                         Some(Instance::resolve_closure(tcx, closure_def_id, args, target_kind))
                     }
@@ -406,7 +393,7 @@ fn resolve_associated_item<'tcx>(
                 }
             } else if let Some(target_kind) = tcx.async_fn_trait_kind_from_def_id(trait_ref.def_id)
             {
-                match *rcvr_args.type_at(0).kind() {
+                match rcvr_args.type_at(0).kind() {
                     ty::CoroutineClosure(coroutine_closure_def_id, args) => {
                         if target_kind == ClosureKind::FnOnce
                             && args.as_coroutine_closure().kind() != ClosureKind::FnOnce
@@ -469,6 +456,26 @@ fn resolve_associated_item<'tcx>(
         traits::ImplSource::Param(..)
         | traits::ImplSource::Builtin(BuiltinImplSource::TraitUpcasting { .. }, _) => None,
     })
+}
+
+/// Only reveal a specializable default if we're past type-checking
+/// and the obligation is monomorphic, otherwise passes such as
+/// transmute checking and polymorphic MIR optimizations could
+/// get a result which isn't correct for all monomorphizations.
+fn as_normalized_as_typing_mode_permits(
+    typing_env: ty::TypingEnv<'_>,
+    trait_ref: ty::TraitRef<'_>,
+) -> bool {
+    match typing_env.typing_mode().assert_not_erased() {
+        ty::TypingMode::Coherence
+        | ty::TypingMode::Typeck { .. }
+        | ty::TypingMode::PostTypeckThroughBorrowck { .. }
+        | ty::TypingMode::Reflection
+        | ty::TypingMode::PostBorrowck { .. } => false,
+        ty::TypingMode::PostAnalysis | ty::TypingMode::Codegen => {
+            !trait_ref.still_further_specializable()
+        }
+    }
 }
 
 pub(crate) fn provide(providers: &mut Providers) {

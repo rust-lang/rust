@@ -21,6 +21,7 @@ use crate::solve::assembly::structural_traits::{self, AsyncCallableRelevantTypes
 use crate::solve::assembly::{
     self, AllowInferenceConstraints, AssembleCandidatesFrom, Candidate, FailedCandidateInfo,
 };
+use crate::solve::eval_ctxt::ForallBinderKind;
 use crate::solve::inspect::ProbeKind;
 use crate::solve::{
     BuiltinImplSource, CandidateSource, Certainty, EvalCtxt, Goal, GoalSource, MaybeCause,
@@ -347,9 +348,7 @@ where
             ty::FnDef(_, _) | ty::FnPtr(_, _) => Some(true),
             ty::Closure(_, args) => {
                 let resolved_upvars = args.as_closure().tupled_upvars_ty();
-                if let ty::Tuple(upvars) = resolved_upvars.kind()
-                    && upvars.is_empty()
-                {
+                if resolved_upvars.is_unit() {
                     Some(true)
                 } else if resolved_upvars.is_ty_var() {
                     return ecx.forced_ambiguity(MaybeInfo::AMBIGUOUS);
@@ -384,9 +383,7 @@ where
             ty::FnDef(_, _) => Some(true),
             ty::Closure(_, args) => {
                 let resolved_upvars = args.as_closure().tupled_upvars_ty();
-                if let ty::Tuple(upvars) = resolved_upvars.kind()
-                    && upvars.is_empty()
-                {
+                if resolved_upvars.is_unit() {
                     Some(true)
                 } else if resolved_upvars.is_ty_var() {
                     return ecx.forced_ambiguity(MaybeInfo::AMBIGUOUS);
@@ -1174,6 +1171,7 @@ where
                     ecx.enter_forall_with_assumptions(
                         target_projection,
                         param_env,
+                        ForallBinderKind::Other,
                         |ecx, target_projection| {
                             let source_projection =
                                 ecx.instantiate_binder_with_infer(source_projection);
@@ -1202,6 +1200,7 @@ where
                         ecx.enter_forall_with_assumptions(
                             target_principal,
                             param_env,
+                            ForallBinderKind::Other,
                             |ecx, target_principal| {
                                 let source_principal =
                                     ecx.instantiate_binder_with_infer(source_principal);
@@ -1238,6 +1237,7 @@ where
                         ecx.enter_forall_with_assumptions(
                             target_projection,
                             param_env,
+                            ForallBinderKind::Other,
                             |ecx, target_projection| {
                                 let source_projection = ecx.instantiate_binder_with_infer(matching);
                                 ecx.eq(param_env, source_projection, target_projection)?;
@@ -1426,9 +1426,12 @@ where
         let self_ty = goal.predicate.self_ty();
         let check_impls = || {
             let mut disqualifying_impl = None;
-            self.cx().for_each_relevant_impl(goal.predicate.trait_ref, |impl_def_id| {
-                disqualifying_impl = Some(impl_def_id);
-            });
+            self.cx().for_each_impl_reject_via_simplified_self_ty(
+                goal.predicate.trait_ref,
+                |impl_def_id| {
+                    disqualifying_impl = Some(impl_def_id);
+                },
+            );
             if let Some(def_id) = disqualifying_impl {
                 trace!(?def_id, ?goal, "disqualified auto-trait implementation");
                 // No need to actually consider the candidate here,
@@ -1549,9 +1552,11 @@ where
         ) -> Result<ty::Binder<I, Vec<I::Ty>>, NoSolution>,
     ) -> Result<Candidate<I>, NoSolutionOrRerunNonErased> {
         self.probe_trait_candidate(source).enter(|ecx| {
+            let self_ty = goal.predicate.self_ty();
             let goals = ecx.enter_forall_with_assumptions(
-                constituent_tys(ecx, goal.predicate.self_ty())?,
+                constituent_tys(ecx, self_ty)?,
                 goal.param_env,
+                ForallBinderKind::for_self_ty::<I>(self_ty),
                 |ecx, tys| {
                     tys.into_iter()
                         .map(|ty| {

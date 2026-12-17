@@ -1693,9 +1693,9 @@ impl<'tcx> EncodeContext<'tcx> {
                     .type_alias_is_checked(local_id, tcx.type_alias_is_checked(def_id));
 
                 if tcx.type_alias_is_checked(def_id) {
-                    self.table_writer().args_known_to_outlive_alias_params(
+                    self.table_writer().live_args_for_alias_params(
                         local_id,
-                        tcx.args_known_to_outlive_alias_params(def_id),
+                        tcx.live_args_for_alias_params(def_id),
                     );
                 }
             }
@@ -1710,24 +1710,24 @@ impl<'tcx> EncodeContext<'tcx> {
                         tcx.explicit_implied_const_bounds(def_id).skip_binder(),
                     );
                 }
-                self.table_writer().args_known_to_outlive_alias_params(
-                    local_id,
-                    tcx.args_known_to_outlive_alias_params(def_id),
-                );
+                self.table_writer()
+                    .live_args_for_alias_params(local_id, tcx.live_args_for_alias_params(def_id));
+                self.table_writer()
+                    .captured_args_for_opaque(local_id, tcx.captured_args_for_opaque(def_id));
             }
             if let DefKind::AssocTy = def_kind {
                 let assoc_item = tcx.associated_item(def_id);
                 match assoc_item.container {
                     ty::AssocContainer::Trait => {
-                        self.table_writer().args_known_to_outlive_alias_params(
+                        self.table_writer().live_args_for_alias_params(
                             local_id,
-                            tcx.args_known_to_outlive_alias_params(def_id),
+                            tcx.live_args_for_alias_params(def_id),
                         );
                     }
                     ty::AssocContainer::InherentImpl => {
-                        self.table_writer().args_known_to_outlive_alias_params(
+                        self.table_writer().live_args_for_alias_params(
                             local_id,
-                            tcx.args_known_to_outlive_alias_params(def_id),
+                            tcx.live_args_for_alias_params(def_id),
                         );
                     }
                     ty::AssocContainer::TraitImpl(_) => {}
@@ -1956,21 +1956,21 @@ impl<'tcx> EncodeContext<'tcx> {
 
             debug!("EntryBuilder::encode_mir({:?})", def_id);
             if encode_opt {
-                self.table_writer().optimized_mir(def_id, tcx.optimized_mir(def_id));
+                let mir = tcx.optimized_mir(def_id);
+                self.table_writer().optimized_mir(def_id, mir);
 
                 self.table_writer()
                     .cross_crate_inlinable(def_id, tcx.cross_crate_inlinable(def_id));
+
+                // Normally we'd encode tcx.body_is_nounwind(def_id), but since the implementation
+                // of that query is so simple we can repeat its implementation here to generate
+                // fewer dep graph edges.
+                self.table_writer().body_is_nounwind(def_id, !mir.can_unwind());
 
                 self.table_writer().closure_saved_names_of_captured_variables(
                     def_id,
                     tcx.closure_saved_names_of_captured_variables(def_id),
                 );
-
-                if tcx.is_coroutine(def_id.to_def_id())
-                    && let Some(witnesses) = tcx.mir_coroutine_witnesses(def_id)
-                {
-                    self.table_writer().mir_coroutine_witnesses(def_id, witnesses);
-                }
             }
             let mut is_trivial = false;
             if encode_const {

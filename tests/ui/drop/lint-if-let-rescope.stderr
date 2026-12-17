@@ -218,23 +218,121 @@ LL +     while (match droppy().get() { Some(_value) => { false } _ => { true }})
 error: `if let` assigns a shorter lifetime since Edition 2024
   --> $DIR/lint-if-let-rescope.rs:97:8
    |
-LL |     if let Some(_value) = Some((droppy(), ()).1) {} else {}
+LL |     if let Some(_value) = Some((droppy(), ()).1) {
    |        ^^^^^^^^^^^^^^^^^^^^^^^^--------------^^^
    |                                |
    |                                this value has a significant drop implementation which may observe a major change in drop order and requires your discretion
    |
 help: the value is now dropped here in Edition 2024
-  --> $DIR/lint-if-let-rescope.rs:97:51
+  --> $DIR/lint-if-let-rescope.rs:101:5
    |
-LL |     if let Some(_value) = Some((droppy(), ()).1) {} else {}
-   |                                                   ^
+LL |     } else {
+   |     ^
    = warning: this changes meaning in Rust 2024
    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html>
 help: a `match` with a single arm can preserve the drop order up to Edition 2021
    |
-LL -     if let Some(_value) = Some((droppy(), ()).1) {} else {}
-LL +     match Some((droppy(), ()).1) { Some(_value) => {} _ => {}}
+LL ~     match Some((droppy(), ()).1) { Some(_value) => {
+LL |
+LL |
+LL |
+LL ~     } _ => {
+LL |
+LL ~     }}
    |
 
-error: aborting due to 8 previous errors
+error: `if let` assigns a shorter lifetime since Edition 2024
+  --> $DIR/lint-if-let-rescope.rs:118:8
+   |
+LL |     if let Some(_value) = Some(&droppy()) {
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^--------^
+   |                                 |
+   |                                 this value has a significant drop implementation which may observe a major change in drop order and requires your discretion
+   |
+note: value invokes this custom destructor
+  --> $DIR/lint-if-let-rescope.rs:11:1
+   |
+LL | impl Drop for Droppy {
+   | ^^^^^^^^^^^^^^^^^^^^
+help: the value is now dropped here in Edition 2024
+  --> $DIR/lint-if-let-rescope.rs:122:5
+   |
+LL |     } else {
+   |     ^
+   = warning: this changes meaning in Rust 2024
+   = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html>
+help: a `match` with a single arm can preserve the drop order up to Edition 2021
+   |
+LL ~     match Some(&droppy()) { Some(_value) => {
+LL |
+LL |
+LL |
+LL ~     } _ => {
+LL |
+LL ~     }}
+   |
+
+error: `if let` assigns a shorter lifetime since Edition 2024
+  --> $DIR/lint-if-let-rescope.rs:126:8
+   |
+LL |     if let Some(_value) = Some(&&droppy()) {
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^--------^
+   |                                  |
+   |                                  this value has a significant drop implementation which may observe a major change in drop order and requires your discretion
+   |
+note: value invokes this custom destructor
+  --> $DIR/lint-if-let-rescope.rs:11:1
+   |
+LL | impl Drop for Droppy {
+   | ^^^^^^^^^^^^^^^^^^^^
+help: the value is now dropped here in Edition 2024
+  --> $DIR/lint-if-let-rescope.rs:130:5
+   |
+LL |     } else {
+   |     ^
+   = warning: this changes meaning in Rust 2024
+   = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html>
+help: a `match` with a single arm can preserve the drop order up to Edition 2021
+   |
+LL ~     match Some(&&droppy()) { Some(_value) => {
+LL |
+LL |
+LL |
+LL ~     } _ => {
+LL |
+LL ~     }}
+   |
+
+error: `if let` assigns a shorter lifetime since Edition 2024
+  --> $DIR/lint-if-let-rescope.rs:134:8
+   |
+LL |     if let Some(_value) = Some(&&&droppy()) {
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^--------^
+   |                                   |
+   |                                   this value has a significant drop implementation which may observe a major change in drop order and requires your discretion
+   |
+note: value invokes this custom destructor
+  --> $DIR/lint-if-let-rescope.rs:11:1
+   |
+LL | impl Drop for Droppy {
+   | ^^^^^^^^^^^^^^^^^^^^
+help: the value is now dropped here in Edition 2024
+  --> $DIR/lint-if-let-rescope.rs:138:5
+   |
+LL |     } else {
+   |     ^
+   = warning: this changes meaning in Rust 2024
+   = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html>
+help: a `match` with a single arm can preserve the drop order up to Edition 2021
+   |
+LL ~     match Some(&&&droppy()) { Some(_value) => {
+LL |
+LL |
+LL |
+LL ~     } _ => {
+LL |
+LL ~     }}
+   |
+
+error: aborting due to 11 previous errors
 

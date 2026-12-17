@@ -185,7 +185,7 @@ fn visit_implementation_of_const_param_ty(checker: &Checker<'_>) -> Result<(), E
     }
 
     if !tcx.features().adt_const_params() {
-        match *self_type.kind() {
+        match self_type.kind() {
             ty::Adt(adt, _) if adt.is_struct() => {
                 let struct_vis = tcx.visibility(adt.did());
                 for variant in adt.variants() {
@@ -303,7 +303,7 @@ fn visit_implementation_of_dispatch_from_dyn(checker: &Checker<'_>) -> Result<()
     // Check `CoercePointee` impl is WF -- if not, then there's no reason to report
     // redundant errors for `DispatchFromDyn`. This is best effort, though.
     let mut res = Ok(());
-    tcx.for_each_relevant_impl(
+    tcx.for_each_impl_reject_via_simplified_self_ty(
         tcx.require_lang_item(LangItem::CoerceUnsized, span),
         source,
         |impl_def_id| {
@@ -328,7 +328,7 @@ fn visit_implementation_of_dispatch_from_dyn(checker: &Checker<'_>) -> Result<()
     // in the compiler (in particular, all the call ABI logic) will treat them as repr(transparent)
     // even if they do not carry that attribute.
     match (source.kind(), target.kind()) {
-        (&ty::Pat(_, pat_a), &ty::Pat(_, pat_b)) => {
+        (ty::Pat(_, pat_a), ty::Pat(_, pat_b)) => {
             if pat_a != pat_b {
                 return Err(tcx.dcx().emit_err(diagnostics::CoerceSamePatKind {
                     span,
@@ -340,13 +340,13 @@ fn visit_implementation_of_dispatch_from_dyn(checker: &Checker<'_>) -> Result<()
             Ok(())
         }
 
-        (&ty::Ref(r_a, _, mutbl_a), ty::Ref(r_b, _, mutbl_b))
-            if r_a == *r_b && mutbl_a == *mutbl_b =>
+        (ty::Ref(r_a, _, mutbl_a), ty::Ref(r_b, _, mutbl_b))
+            if r_a == r_b && mutbl_a == mutbl_b =>
         {
             Ok(())
         }
-        (&ty::RawPtr(_, a_mutbl), &ty::RawPtr(_, b_mutbl)) if a_mutbl == b_mutbl => Ok(()),
-        (&ty::Adt(def_a, args_a), &ty::Adt(def_b, args_b))
+        (ty::RawPtr(_, a_mutbl), ty::RawPtr(_, b_mutbl)) if a_mutbl == b_mutbl => Ok(()),
+        (ty::Adt(def_a, args_a), ty::Adt(def_b, args_b))
             if def_a.is_struct() && def_b.is_struct() =>
         {
             if def_a != def_b {
@@ -485,7 +485,7 @@ pub(crate) fn reborrow_info<'tcx>(
     assert!(!source.has_escaping_bound_vars());
 
     let (def, args) = match source.kind() {
-        &ty::Adt(def, args) if def.is_struct() => (def, args),
+        ty::Adt(def, args) if def.is_struct() || def.is_enum() => (def, args),
         _ => {
             // Note: reusing error here as it takes trait_name as argument.
             return Err(tcx
@@ -494,44 +494,46 @@ pub(crate) fn reborrow_info<'tcx>(
         }
     };
 
-    let data_fields = collect_reborrow_data_fields(tcx, def, args);
-
     let lifetimes_count = generic_lifetime_params_count(args.as_slice());
     if lifetimes_count == 0 {
         return Err(tcx.dcx().emit_err(diagnostics::ReborrowNoLifetimes { span, trait_name }));
     }
-    if data_fields.is_empty() {
-        return Ok(());
-    }
 
     let ocx = ObligationCtxt::new_with_diagnostics(&infcx);
-    // We've found some data fields. They must all be either be Copy or Reborrow.
-    for mut field in data_fields {
-        field.ty.error_reported()?;
-        field.ty = ocx
-            .deeply_normalize(
-                &traits::ObligationCause::misc(field.span, impl_did),
-                param_env,
-                Unnormalized::new_wip(field.ty),
-            )
-            .map_err(|errors| infcx.err_ctxt().report_fulfillment_errors(errors))?;
-        if !field_is_static_mut_ref(field.declared_ty)
-            && field_type_is_reborrow(
-                tcx,
-                &infcx,
-                reborrow_trait,
-                impl_did,
-                param_env,
-                field.ty,
-                field.span,
-            )
-        {
-            // Field implements Reborrow, check remaining fields.
+    for variant in def.variants() {
+        let data_fields = collect_reborrow_data_fields(tcx, variant, args);
+        if data_fields.is_empty() {
             continue;
         }
 
-        // Field does not implement Reborrow: it must be Copy.
-        assert_field_type_is_copy(tcx, &infcx, impl_did, param_env, field.ty, field.span)?;
+        // We've found some data fields. They must all be either be Copy or Reborrow.
+        for mut field in data_fields {
+            field.ty.error_reported()?;
+            field.ty = ocx
+                .deeply_normalize(
+                    &traits::ObligationCause::misc(field.span, impl_did),
+                    param_env,
+                    Unnormalized::new_wip(field.ty),
+                )
+                .map_err(|errors| infcx.err_ctxt().report_fulfillment_errors(errors))?;
+            if !field_is_static_mut_ref(field.declared_ty)
+                && field_type_is_reborrow(
+                    tcx,
+                    &infcx,
+                    reborrow_trait,
+                    impl_did,
+                    param_env,
+                    field.ty,
+                    field.span,
+                )
+            {
+                // Field implements Reborrow, check remaining fields.
+                continue;
+            }
+
+            // Field does not implement Reborrow: it must be Copy.
+            assert_field_type_is_copy(tcx, &infcx, impl_did, param_env, field.ty, field.span)?;
+        }
     }
 
     if let Some(did) = def.destructor(tcx).map(|dtor| dtor.did) {
@@ -569,11 +571,10 @@ struct ReborrowDataField<'tcx> {
 
 fn collect_reborrow_data_fields<'tcx>(
     tcx: TyCtxt<'tcx>,
-    def: ty::AdtDef<'tcx>,
+    def: &'tcx ty::VariantDef,
     args: ty::GenericArgs<'tcx>,
 ) -> Vec<ReborrowDataField<'tcx>> {
-    def.non_enum_variant()
-        .fields
+    def.fields
         .iter()
         .filter_map(|field| {
             let ty = field.ty(tcx, args).skip_norm_wip();
@@ -715,7 +716,7 @@ pub(crate) fn coerce_unsized_info<'tcx>(
         (mt_a.ty, mt_b.ty, unsize_trait, None, span)
     };
     let (source, target, trait_def_id, kind, field_span) = match (source.kind(), target.kind()) {
-        (&ty::Pat(ty_a, pat_a), &ty::Pat(ty_b, pat_b)) => {
+        (ty::Pat(ty_a, pat_a), ty::Pat(ty_b, pat_b)) => {
             if pat_a != pat_b {
                 return Err(tcx.dcx().emit_err(diagnostics::CoerceSamePatKind {
                     span,
@@ -727,7 +728,7 @@ pub(crate) fn coerce_unsized_info<'tcx>(
             (ty_a, ty_b, coerce_unsized_trait, None, span)
         }
 
-        (&ty::Ref(r_a, ty_a, mutbl_a), &ty::Ref(r_b, ty_b, mutbl_b)) => {
+        (ty::Ref(r_a, ty_a, mutbl_a), ty::Ref(r_b, ty_b, mutbl_b)) => {
             infcx.sub_regions(
                 SubregionOrigin::RelateObjectBound(span),
                 r_b,
@@ -739,14 +740,14 @@ pub(crate) fn coerce_unsized_info<'tcx>(
             check_mutbl(mt_a, mt_b, &|ty| Ty::new_imm_ref(tcx, r_b, ty))
         }
 
-        (&ty::Ref(_, ty_a, mutbl_a), &ty::RawPtr(ty_b, mutbl_b))
-        | (&ty::RawPtr(ty_a, mutbl_a), &ty::RawPtr(ty_b, mutbl_b)) => {
+        (ty::Ref(_, ty_a, mutbl_a), ty::RawPtr(ty_b, mutbl_b))
+        | (ty::RawPtr(ty_a, mutbl_a), ty::RawPtr(ty_b, mutbl_b)) => {
             let mt_a = ty::TypeAndMut { ty: ty_a, mutbl: mutbl_a };
             let mt_b = ty::TypeAndMut { ty: ty_b, mutbl: mutbl_b };
             check_mutbl(mt_a, mt_b, &|ty| Ty::new_imm_ptr(tcx, ty))
         }
 
-        (&ty::Adt(def_a, args_a), &ty::Adt(def_b, args_b))
+        (ty::Adt(def_a, args_a), ty::Adt(def_b, args_b))
             if def_a.is_struct() && def_b.is_struct() =>
         {
             if def_a != def_b {

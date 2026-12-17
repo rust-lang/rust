@@ -1,7 +1,6 @@
 // ignore-tidy-file-filelength
 
 use std::borrow::Cow;
-use std::path::PathBuf;
 
 use rustc_ast::token::{self, InvisibleOrigin, MetaVarKind, Token};
 use rustc_ast_pretty::pprust;
@@ -3813,6 +3812,14 @@ pub(crate) struct ExpectedLabelFoundIdent {
 }
 
 #[derive(Diagnostic)]
+#[diag("expected a label, found {$token}")]
+pub(crate) struct ExpectedLabel {
+    #[primary_span]
+    pub span: Span,
+    pub token: String,
+}
+
+#[derive(Diagnostic)]
 #[diag("{$article} {$descr} cannot be `default`")]
 #[note("only associated `fn`, `const`, and `type` items can be `default`")]
 pub(crate) struct InappropriateDefault {
@@ -3896,32 +3903,14 @@ pub(crate) struct MacroNameRemoveBang {
 }
 
 #[derive(Diagnostic)]
-#[diag("can't qualify macro_rules invocation with `{$vis}`")]
-pub(crate) struct MacroRulesVisibility<'a> {
+#[diag("can't qualify {$subject} with `{$vis}`")]
+pub(crate) struct DisallowedVisibility<'a> {
     #[primary_span]
-    #[suggestion(
-        "try exporting the macro",
-        code = "#[macro_export]",
-        applicability = "maybe-incorrect",
-        style = "verbose"
-    )]
     pub span: Span,
+    pub subject: &'static str,
     pub vis: &'a str,
-}
-
-#[derive(Diagnostic)]
-#[diag("can't qualify macro invocation with `pub`")]
-#[help("try adjusting the macro to put `{$vis}` inside the invocation")]
-pub(crate) struct MacroInvocationVisibility<'a> {
-    #[primary_span]
-    #[suggestion(
-        "remove the visibility",
-        code = "",
-        applicability = "machine-applicable",
-        style = "verbose"
-    )]
-    pub span: Span,
-    pub vis: &'a str,
+    #[suggestion("remove the visibility", code = "", style = "verbose")]
+    pub suggest_removal: Option<Span>,
 }
 
 #[derive(Diagnostic)]
@@ -4050,13 +4039,13 @@ pub(crate) enum Case {
 }
 
 impl IntoDiagArg for Case {
-    fn into_diag_arg(self, path: &mut Option<PathBuf>) -> DiagArgValue {
+    fn full_string(self) -> DiagArgValue {
         match self {
             Case::Upper => "uppercase",
             Case::Lower => "lowercase",
             Case::Mixed => "the correct case",
         }
-        .into_diag_arg(path)
+        .full_string()
     }
 }
 
@@ -4469,6 +4458,18 @@ pub(crate) struct MisspelledKw {
     #[primary_span]
     pub span: Span,
     pub is_incorrect_case: bool,
+}
+
+#[derive(Debug, rustc_macros::Subdiagnostic)]
+#[suggestion(
+    "write `else if` to add another condition",
+    applicability = "machine-applicable",
+    code = "else if",
+    style = "verbose"
+)]
+pub(crate) struct ElseIfTypo {
+    #[primary_span]
+    pub span: Span,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

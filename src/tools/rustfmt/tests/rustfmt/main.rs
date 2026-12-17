@@ -3,7 +3,7 @@
 use std::env;
 use std::fs::File;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use rustfmt_config_proc_macro::{nightly_only_test, rustfmt_only_ci_test, stable_only_test};
@@ -135,8 +135,9 @@ fn print_config_writes_to_file() {
     assert_eq!(exit_code, 0);
 }
 
+#[nightly_only_test]
 fn this_file() -> String {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let p = p.join("tests/rustfmt/main.rs");
     p.into_os_string().into_string().expect("assumes UTF-8 path")
 }
@@ -376,6 +377,11 @@ fn rustfmt_emits_error_on_line_overflow_true() {
 #[allow(non_snake_case)]
 fn dont_emit_ICE() {
     let file_args_pairs = [
+        ("tests/target/cfg_if/bare-if-ice-5413.rs", vec![]),
+        (
+            "tests/target/crash-on-enum-generics/issue_6052.rs",
+            vec!["--config=error_on_line_overflow=false"],
+        ),
         ("tests/target/issue_5728.rs", vec![]),
         ("tests/target/issue_5729.rs", vec![]),
         ("tests/target/issue-5885.rs", vec![]),
@@ -583,8 +589,8 @@ fn rustfmt_allow_not_a_dir_errors() {
     assert_eq!(exit_code, 0);
 }
 
-// FIXME(cfg_select): ungate when `cfg_select!` formatting can be enabled on stable.
-#[nightly_only_test]
+// On nightly we'll try to parse `cfg_select! {}`, but on stable rustfmt won't
+// format macros with braces. This doesn't need a `#[nightly_only_test]` annotation.
 #[test]
 fn cfg_select_parser_recovery_ice_7087() {
     // See also https://github.com/rust-lang/rustfmt/issues/7087

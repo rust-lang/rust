@@ -1,0 +1,23 @@
+error: `const` parameters and `#[rustc_splat]` are not allowed in the same function argument list
+  --> $DIR/splat-after-const-param.rs:3:11
+   |
+LL | fn middle(const N: usize, #[rustc_splat] 1: u32) {}
+   |           ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^
+   |
+   = help: remove `#[rustc_splat]` or make the `const` parameter a generic parameter
+
+error[E0005]: refutable pattern in function argument
+  --> $DIR/splat-after-const-param.rs:3:42
+   |
+LL | fn middle(const N: usize, #[rustc_splat] 1: u32) {}
+   |                                          ^ patterns `0_u32` and `2_u32..=u32::MAX` not covered
+   |
+   = note: the matched value is of type `u32`
+help: alternatively, you could prepend the pattern with an underscore to define a new named variable; identifiers cannot begin with digits
+   |
+LL | fn middle(const N: usize, #[rustc_splat] _1: u32) {}
+   |                                          +
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0005`.
