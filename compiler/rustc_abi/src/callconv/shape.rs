@@ -78,6 +78,8 @@ pub enum AbiFields {
     },
     Union {
         members: Box<[AbiShape]>,
+        /// Index in `members` of the field that determines a transparent union's ABI.
+        transparent_member: Option<usize>,
     },
     Array {
         element: Box<AbiShape>,
@@ -209,7 +211,8 @@ impl AbiShape {
         if matches!(layout.variants, Variants::Multiple { .. }) {
             return Self::lower_variants(cx, layout);
         }
-        Self::from_aggregate_layout(layout, AbiFields::new(cx, layout))
+        let fields = AbiFields::new(cx, layout, transparent_field.map(|(index, _)| index));
+        Self::from_aggregate_layout(layout, fields)
     }
 
     fn lower_variants<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
@@ -249,7 +252,7 @@ impl AbiShape {
         if !is_enum {
             // Coroutines also have variant layouts. Their shared fields can overlap fields
             // in the state layouts, so include the shared prefix as another union member.
-            members.push(Self::from_aggregate_layout(layout, AbiFields::new(cx, layout)));
+            members.push(Self::from_aggregate_layout(layout, AbiFields::new(cx, layout, None)));
         }
         for (index, variant) in variants.iter_enumerated() {
             if variant.is_uninhabited() {
@@ -289,7 +292,8 @@ impl AbiShape {
             });
         }
 
-        let union = AbiFields::Union { members: members.into_boxed_slice() };
+        let union =
+            AbiFields::Union { members: members.into_boxed_slice(), transparent_member: None };
         let fields = if let Some((offset, size, align)) = payload {
             AbiFields::structure(Box::new([
                 tag,
@@ -352,7 +356,20 @@ impl AbiShape {
                 })?
                 .shape
                 .scalar_primitive(),
-            Self::Aggregate { size, fields: AbiFields::Union { members }, .. } => {
+            Self::Aggregate {
+                size,
+                fields: AbiFields::Union { members, transparent_member },
+                ..
+            } => {
+                if let Some(index) = transparent_member {
+                    let member = members.get(*index).unwrap_or_else(|| {
+                        bug!("ABI shape references an undefined field");
+                    });
+                    if member.fixed_size() != Some(*size) {
+                        return None;
+                    }
+                    return member.scalar_primitive().map(AbiPrimitive::for_union);
+                }
                 let mut members = members.iter().filter_map(|member| {
                     let member_size = member.fixed_size();
                     (member_size != Some(Size::ZERO)).then(|| {
@@ -411,22 +428,35 @@ impl AbiFields {
             Self::Struct { fields, .. } => {
                 fields.iter().any(|field| field.shape.contains_float_scalar())
             }
-            Self::Union { members } => members.iter().any(AbiShape::contains_float_scalar),
+            Self::Union { members, .. } => members.iter().any(AbiShape::contains_float_scalar),
             Self::Array { element, len, .. } => *len != 0 && element.contains_float_scalar(),
         }
     }
 
-    fn new<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(cx: &C, layout: TyAndLayout<'a, Ty>) -> Self {
+    fn new<'a, Ty: TyAbiInterface<'a, C> + Copy, C>(
+        cx: &C,
+        layout: TyAndLayout<'a, Ty>,
+        transparent_field: Option<FieldIdx>,
+    ) -> Self {
         match &layout.fields {
             // Scalars are handled by `AbiShape::new`.
             FieldsShape::Primitive => unreachable!(),
-            FieldsShape::Union(count) => Self::Union {
-                members: (0..count.get())
-                    .map(|i| layout.field(cx, i))
-                    .filter(|field| !field.has_trivial_abi())
-                    .map(|field| AbiShape::new(cx, field))
-                    .collect(),
-            },
+            FieldsShape::Union(count) => {
+                let mut members = Vec::new();
+                let mut transparent_member = None;
+                for i in 0..count.get() {
+                    let field = layout.field(cx, i);
+                    if field.has_trivial_abi() {
+                        continue;
+                    }
+                    // Account for omitted fields such as the unit in `MaybeUninit<T>`.
+                    if transparent_field == Some(FieldIdx::from_usize(i)) {
+                        transparent_member = Some(members.len());
+                    }
+                    members.push(AbiShape::new(cx, field));
+                }
+                Self::Union { members: members.into_boxed_slice(), transparent_member }
+            }
             FieldsShape::Array { count, .. } => Self::Array {
                 // Arrays of trivial elements have trivial ABI themselves.
                 element: Box::new(AbiShape::new(cx, layout.field(cx, 0))),
@@ -488,7 +518,7 @@ impl AbiFields {
                     extent += field.shape.fixed_size().ok_or(Heterogeneous)?;
                 }
             }
-            Self::Union { members } => {
+            Self::Union { members, .. } => {
                 for member in members {
                     if member.is_1zst() {
                         continue;
