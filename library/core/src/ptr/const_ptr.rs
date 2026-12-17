@@ -1,5 +1,6 @@
 use super::*;
 use crate::cmp::Ordering::{Equal, Greater, Less};
+use crate::hint;
 use crate::intrinsics::const_eval_select;
 use crate::mem::{self, SizedTypeProperties};
 use crate::slice::{self, SliceIndex};
@@ -960,10 +961,14 @@ impl<T: PointeeSized> *const T {
             // Pointer arithmetic does nothing when the pointee is a ZST.
             self
         } else {
-            // SAFETY: the caller must uphold the safety contract for `offset`.
-            // Because the pointee is *not* a ZST, that means that `count` is
-            // at most `isize::MAX`, and thus the negation cannot overflow.
-            unsafe { intrinsics::offset(self, intrinsics::unchecked_sub(0, count as isize)) }
+            // SAFETY: Because the pointee is *not* a ZST, that means that `count` is at most
+            // `isize::MAX`, and thus the cast cannot overflow.
+            // FIXME(const-hack): use `isize::try_from(count).unwrap_unchecked()`.
+            unsafe { hint::assert_unchecked(count <= isize::MAX as usize) };
+            let count = count as isize;
+            // SAFETY: Similar to above, the negation cannot overflow.
+            // The caller must uphold the safety contract for `offset`.
+            unsafe { intrinsics::offset(self, intrinsics::unchecked_sub(0, count)) }
         }
     }
 
