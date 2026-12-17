@@ -645,7 +645,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                             None,
                             DiscardParams::No,
                         ),
-                        this.lower_fn_params(fdec),
+                        this.lower_bodyless_fn_params(fdec),
                     )
                 });
 
@@ -861,7 +861,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
             AssocItemKind::Fn(Fn { sig, ident, generics, body: None, define_opaque, .. }) => {
                 // FIXME(contracts): Deny contract here since it won't apply to
                 // any impl method or callees.
-                let params = self.lower_fn_params(&sig.decl);
+                let params = self.lower_bodyless_fn_params(&sig.decl);
                 let (generics, sig) = self.lower_method_sig(
                     generics,
                     sig,
@@ -1251,15 +1251,31 @@ impl<'hir> LoweringContext<'_, 'hir> {
         body_id
     }
 
-    pub(super) fn lower_param(&mut self, param: &Param) -> hir::Param<'hir> {
+    pub(super) fn lower_param(&mut self, param: &Param, is_bodyless: bool) -> hir::Param<'hir> {
         let hir_id = self.lower_node_id(param.id);
+        let ty_span = self.lower_span(param.ty.span);
+        let span = self.lower_span(param.span);
+
         self.lower_attrs(hir_id, &param.attrs, param.span, AstTarget::Param(param));
-        hir::Param {
-            hir_id,
-            pat: self.lower_pat(&param.pat),
-            ty_span: self.lower_span(param.ty.span),
-            span: self.lower_span(param.span),
-        }
+        let pat = if is_bodyless
+            && !matches!(
+                param.pat.kind,
+                PatKind::Missing | PatKind::Ident(_, _, None) | PatKind::Wild
+            ) {
+            let pat_hir_id = self.lower_node_id(param.pat.id);
+            let guar = self.dcx().span_delayed_bug(
+                param.pat.span,
+                "non-missing/ident/wild param pat must trigger an error",
+            );
+            self.arena.alloc(self.pat_with_node_id_of(
+                &param.pat,
+                hir::PatKind::Err(guar),
+                pat_hir_id,
+            ))
+        } else {
+            self.lower_pat(&param.pat)
+        };
+        hir::Param { hir_id, pat, ty_span, span }
     }
 
     pub(super) fn lower_fn_body(
@@ -1273,9 +1289,8 @@ impl<'hir> LoweringContext<'_, 'hir> {
                 decl.inputs
                     .iter()
                     .filter(|param| !param.is_const_param())
-                    .map(|x| this.lower_param(x)),
+                    .map(|x| this.lower_param(x, false)),
             );
-
             // Optionally lower the fn contract
             if let Some(contract) = contract {
                 (params, this.lower_contract(body, contract))
@@ -1421,7 +1436,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
         for (index, parameter) in
             decl.inputs.iter().filter(|param| !param.is_const_param()).enumerate()
         {
-            let parameter = self.lower_param(parameter);
+            let parameter = self.lower_param(parameter, false);
             let span = parameter.pat.span;
 
             // Check if this is a binding pattern, if so, we can optimize and avoid adding a
