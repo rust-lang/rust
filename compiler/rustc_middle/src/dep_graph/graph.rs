@@ -24,7 +24,7 @@ use tracing::instrument;
 use {super::debug::EdgeFilter, std::env};
 
 use super::edges::{ReadsRecorder, SMALL_READS_MAX, TaskReads};
-use super::retained::RetainedDepGraph;
+use super::retained::RetainedDepGraphRecorder;
 use super::serialized::{GraphEncoder, SerializedDepGraph, SerializedDepNodeIndex};
 use super::{DepKind, DepNode, WorkProductId, read_deps, with_deps};
 use crate::ich::StableHashState;
@@ -74,6 +74,7 @@ impl Drop for DepGraph {
 }
 
 rustc_index::newtype_index! {
+    #[orderable]
     pub struct DepNodeIndex {}
 }
 
@@ -251,11 +252,11 @@ impl DepGraph {
         self.data.is_some()
     }
 
-    /// Returns a clone of the in-memory retained dep graph, if it is being built
+    /// Returns a clone of the retained dep graph recording, if there is one
     /// (i.e. `-Zquery-dep-graph` is set). Cloning rather than exposing the lock keeps
     /// callers from holding it while forcing queries, which would deadlock against a
     /// reentrant `record` under the parallel frontend.
-    pub fn retained_dep_graph(&self) -> Option<RetainedDepGraph> {
+    pub fn retained_dep_graph(&self) -> Option<RetainedDepGraphRecorder> {
         self.data.as_ref().and_then(|data| data.current.encoder.retained_dep_graph())
     }
 
