@@ -1818,6 +1818,7 @@ pub fn provide(providers: &mut Providers) {
         interface_refs,
         check_private_in_public,
         check_mod_privacy,
+        is_exported_definition: |tcx, def_id| tcx.effective_visibilities(()).is_exported(def_id),
         ..*providers
     };
 }

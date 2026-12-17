@@ -589,44 +589,39 @@ macro_rules! define_tables {
             }
         }
 
-        // Tables are numbered for `link::Cell`, the optional ones start at 128.
+        // Tables are numbered for linked metadata, the optional ones start at 128.
         impl TableBuilders {
-            fn cell_kind(table: u8) -> link::CellKind {
-                const DEFAULTED: &[link::CellKind] =
-                    &[$(<$T1 as table::FixedSizeEncoding>::KIND,)+];
-                const OPTIONAL: &[link::CellKind] =
-                    &[$(<Option<$T2> as table::FixedSizeEncoding>::KIND,)+];
-                if table < 128 {
-                    DEFAULTED[table as usize]
-                } else {
-                    OPTIONAL[table as usize - 128]
-                }
+            fn expect_reuse(&mut self) {
+                $(self.$name1.expect_reuse();)+
+                $(self.$name2.expect_reuse();)+
             }
 
-            fn set_cell(
-                &mut self,
-                table: u8,
-                def: RemappedLocalDefId,
-                value: link::CellValue,
-                base: usize,
-            ) {
-                const DEFAULTED: &[fn(
-                    &mut TableBuilders,
-                    RemappedLocalDefId,
-                    link::CellValue,
-                    usize,
-                )] = &[$(|this, def, value, base| this.$name1.set_cell(def, value, base),)+];
-                const OPTIONAL: &[fn(
-                    &mut TableBuilders,
-                    RemappedLocalDefId,
-                    link::CellValue,
-                    usize,
-                )] = &[$(|this, def, value, base| this.$name2.set_cell(def, value, base),)+];
-                if table < 128 {
-                    DEFAULTED[table as usize](self, def, value, base)
-                } else {
-                    OPTIONAL[table as usize - 128](self, def, value, base)
-                }
+            fn reuse(&mut self, old: &link::OldTables<'_>) {
+                $(self.$name1.reuse(${index()}, old);)+
+                $(self.$name2.reuse(128 + ${index()}, old);)+
+            }
+        }
+
+        impl LazyTables {
+            /// Number, position, width and length of every table.
+            fn places(&self) -> Vec<[u32; 4]> {
+                let place = |table: u8, position: NonZero<usize>, width: usize, len: usize| {
+                    [table as u32, position.get() as u32, width as u32, len as u32]
+                };
+                vec![
+                    $(place(
+                        ${index()},
+                        self.$name1.position,
+                        self.$name1.width_and_sparse,
+                        self.$name1.len,
+                    ),)+
+                    $(place(
+                        128 + ${index()},
+                        self.$name2.position,
+                        self.$name2.width_and_sparse,
+                        self.$name2.len,
+                    ),)+
+                ]
             }
         }
 
@@ -641,16 +636,10 @@ macro_rules! define_tables {
                     let encoded = <$T1 as EncodeFrom<'tcx, T>>::encode_from(self.encoder, v);
                     let idx = self.encoder.local_defs_remapping.map_local_def_id(i);
                     let value: $T1 = encoded;
-                    if let Some(base) = self.encoder.recording()
-                        && !IsDefault::is_default(&value)
-                    {
-                        self.encoder.tables.$name1.set(idx, value);
-                        let value = self.encoder.tables.$name1.cell(idx, base);
-                        let def = idx.index.as_u32();
-                        self.encoder.record_cell(link::Cell { table: ${index()}, def, value });
-                    } else {
-                        self.encoder.tables.$name1.set(idx, value);
+                    if !IsDefault::is_default(&value) {
+                        self.encoder.record_cell(${index()}, idx.index.as_u32());
                     }
+                    self.encoder.tables.$name1.set(idx, value);
                 }
             )+
             $(
@@ -663,16 +652,10 @@ macro_rules! define_tables {
                     let encoded = <$T2 as EncodeFrom<'tcx, T>>::encode_from(self.encoder, v);
                     let idx = self.encoder.local_defs_remapping.map_local_def_id(i);
                     let value: Option<$T2> = Some(encoded);
-                    if let Some(base) = self.encoder.recording()
-                        && !IsDefault::is_default(&value)
-                    {
-                        self.encoder.tables.$name2.set(idx, value);
-                        let value = self.encoder.tables.$name2.cell(idx, base);
-                        let def = idx.index.as_u32();
-                        self.encoder.record_cell(link::Cell { table: 128 + ${index()}, def, value });
-                    } else {
-                        self.encoder.tables.$name2.set(idx, value);
+                    if !IsDefault::is_default(&value) {
+                        self.encoder.record_cell(128 + ${index()}, idx.index.as_u32());
                     }
+                    self.encoder.tables.$name2.set(idx, value);
                 }
             )+
         }

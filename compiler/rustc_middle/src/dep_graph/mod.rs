@@ -8,8 +8,8 @@ use tracing::instrument;
 pub use self::dep_node::{DepKind, DepKindVTable, DepNode, WorkProductId, dep_kind_from_label};
 pub use self::dep_node_key::DepNodeKey;
 pub use self::graph::{
-    DepGraph, DepGraphData, DepNodeColor, DepNodeIndex, QuerySideEffect, TaskDepsRef, WorkProduct,
-    WorkProductMap, hash_result,
+    DepGraph, DepGraphData, DepNodeColor, DepNodeIndex, Phases, QuerySideEffect, TaskDepsRef,
+    WorkProduct, WorkProductMap, hash_result,
 };
 use self::graph::{MarkFrame, print_markframe_trace};
 pub use self::retained::RetainedDepGraph;
