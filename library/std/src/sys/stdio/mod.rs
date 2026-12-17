@@ -1,7 +1,13 @@
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 cfg_select! {
-    any(target_family = "unix", target_os = "hermit", target_os = "wasi", target_os = "web", target_os = "qurt") => {
+    any(
+        target_family = "unix",
+        target_os = "hermit",
+        target_os = "wasi",
+        target_os = "web",
+        target_os = "qurt"
+    ) => {
         mod unix;
         pub use unix::*;
     }
