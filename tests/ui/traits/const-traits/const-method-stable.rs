@@ -1,6 +1,7 @@
 //@ revisions: const_op const_trait_impl both none
 //@ act-as-stable
-//@ normalize-stderr: "dev release channel" -> "nightly release channel"
+//@ normalize-stderr: "dev release channel" -> "stable release channel"
+//@ normalize-stderr: "nightly release channel" -> "stable release channel"
 // Issue #106089.
 #![cfg_attr(any(const_op, both), feature(const_ops))]
 //[const_op,both]~^ ERROR: `#![feature]` may not be used
