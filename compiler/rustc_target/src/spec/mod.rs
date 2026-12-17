@@ -1715,6 +1715,9 @@ supported_targets! {
 
     ("aarch64-unknown-serenity", aarch64_unknown_serenity),
     ("x86_64-unknown-serenity", x86_64_unknown_serenity),
+
+    ("aarch64-unknown-cosmo", aarch64_unknown_cosmo),
+    ("x86_64-unknown-cosmo", x86_64_unknown_cosmo),
 }
 
 /// Cow-Vec-Str: Cow<'static, [Cow<'static, str>]>
@@ -1858,6 +1861,7 @@ crate::target_spec_enum! {
         Aix = "aix",
         AmdHsa = "amdhsa",
         Android = "android",
+        Cosmopolitan = "cosmo",
         Cuda = "cuda",
         Cygwin = "cygwin",
         Dragonfly = "dragonfly",
@@ -3064,23 +3068,6 @@ impl Target {
         let cfg_windows = self.families.iter().any(|f| f == "windows");
 
         match self.arch {
-            Arch::AArch64
-            | Arch::Arm
-            | Arch::CSky
-            | Arch::Hexagon
-            | Arch::Msp430
-            | Arch::PowerPC
-            | Arch::PowerPC64
-            | Arch::RiscV32
-            | Arch::RiscV64
-            | Arch::S390x
-            | Arch::Xtensa => {
-                if cfg_windows || matches!(self.os, Os::Vita | Os::Uefi) || self.is_like_darwin {
-                    sym::i8
-                } else {
-                    sym::u8
-                }
-            }
             Arch::AmdGpu
             | Arch::Arm64EC
             | Arch::Avr
@@ -3101,6 +3088,25 @@ impl Target {
             | Arch::X86
             | Arch::X86_64
             | Arch::Other(_) => sym::i8,
+
+            _ if cfg_windows
+                || self.is_like_darwin
+                || matches!(self.os, Os::Cosmopolitan | Os::Uefi | Os::Vita) =>
+            {
+                sym::i8
+            }
+
+            Arch::AArch64
+            | Arch::Arm
+            | Arch::CSky
+            | Arch::Hexagon
+            | Arch::Msp430
+            | Arch::PowerPC
+            | Arch::PowerPC64
+            | Arch::RiscV32
+            | Arch::RiscV64
+            | Arch::S390x
+            | Arch::Xtensa => sym::u8,
         }
     }
 

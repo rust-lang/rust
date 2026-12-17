@@ -31,6 +31,9 @@
 //@ revisions: aarch64_oe_linux_gnu
 //@ [aarch64_oe_linux_gnu] compile-flags: --target aarch64-oe-linux-gnu
 //@ [aarch64_oe_linux_gnu] needs-llvm-components: aarch64
+//@ revisions: aarch64_unknown_cosmo
+//@ [aarch64_unknown_cosmo] compile-flags: --target aarch64-unknown-cosmo
+//@ [aarch64_unknown_cosmo] needs-llvm-components: aarch64
 //@ revisions: aarch64_unknown_freebsd
 //@ [aarch64_unknown_freebsd] compile-flags: --target aarch64-unknown-freebsd
 //@ [aarch64_unknown_freebsd] needs-llvm-components: aarch64
@@ -799,6 +802,9 @@
 //@ revisions: x86_64_unknown_none
 //@ [x86_64_unknown_none] compile-flags: --target x86_64-unknown-none
 //@ [x86_64_unknown_none] needs-llvm-components: x86
+//@ revisions: x86_64_unknown_cosmo
+//@ [x86_64_unknown_cosmo] compile-flags: --target x86_64-unknown-cosmo
+//@ [x86_64_unknown_cosmo] needs-llvm-components: x86
 //@ revisions: i686_unknown_none
 //@ [i686_unknown_none] compile-flags: --target i686-unknown-none
 //@ [i686_unknown_none] needs-llvm-components: x86
