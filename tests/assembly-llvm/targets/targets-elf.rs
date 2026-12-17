@@ -799,6 +799,9 @@
 //@ revisions: x86_64_unknown_none
 //@ [x86_64_unknown_none] compile-flags: --target x86_64-unknown-none
 //@ [x86_64_unknown_none] needs-llvm-components: x86
+//@ revisions: x86_64_unknown_cosmo
+//@ [x86_64_unknown_cosmo] compile-flags: --target x86_64-unknown-cosmo
+//@ [x86_64_unknown_cosmo] needs-llvm-components: x86
 //@ revisions: i686_unknown_none
 //@ [i686_unknown_none] compile-flags: --target i686-unknown-none
 //@ [i686_unknown_none] needs-llvm-components: x86
