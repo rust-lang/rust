@@ -740,3 +740,7 @@ pub(crate) struct ResolveRelativePath {
     pub span: Span,
     pub path: String,
 }
+
+#[derive(Diagnostic)]
+#[diag("`-Zoffload=LibOffload` requires using `-Zoffload=Host`")]
+pub(crate) struct CannotUseLibOffloadWithoutHost;
