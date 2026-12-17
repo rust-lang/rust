@@ -11,8 +11,6 @@
 #![allow(unused_features)] // c_variadic_int128 is only used on 64-bit targets.
 
 use std::ffi::*;
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-use std::num::Complex;
 
 // In rustc we implement `va_arg` for the callee reading from a VaList, but still rely on LLVM
 // for exactly how to pass c-variadic arguments and for constructing the VaList. Here we test
@@ -103,8 +101,10 @@ fn main() {
         roundtrip!(f64, 3.14, 6.28);
         roundtrip!(c_double, 3.14, 6.28);
 
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64", target_arch = "s390x"))]
         {
+            use std::num::Complex;
+
             roundtrip_complex!(
                 Complex<f32>,
                 Complex::new(3.14, 6.28),
@@ -183,12 +183,16 @@ fn main() {
             ) => {
                 roundtrip!(f128, -1.0, f128::MAX);
 
-                #[cfg(target_arch = "x86_64")]
-                roundtrip_complex!(
-                    Complex<f128>,
-                    Complex::new(3.14, 6.28),
-                    Complex::new(f128::INFINITY, 1.0)
-                );
+                #[cfg(any(target_arch = "x86_64", target_arch = "s390x"))]
+                {
+                    use std::num::Complex;
+
+                    roundtrip_complex!(
+                        Complex<f128>,
+                        Complex::new(3.14, 6.28),
+                        Complex::new(f128::INFINITY, 1.0)
+                    );
+                }
             }
             _ => { /* unsupported */ }
         }
