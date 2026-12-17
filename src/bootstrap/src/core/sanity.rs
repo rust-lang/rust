@@ -41,6 +41,7 @@ const STAGE0_MISSING_TARGETS: &[&str] = &[
     "arm64ec-pc-windows-gnullvm",
     "armv7-vega-linux-gnueabihf",
     "x86_64-vega-linux-gnu",
+    "x86_64-unknown-cosmo",
 ];
 
 /// Minimum version threshold for libstdc++ required when using prebuilt LLVM
