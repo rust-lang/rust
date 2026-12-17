@@ -370,7 +370,7 @@ fn bcb_filtered_successors<'a, 'tcx>(terminator: &'a Terminator<'tcx>) -> Covera
 
         // A yield terminator has exactly 1 successor, but should not be chained,
         // because its resume edge has a different execution count.
-        Yield { resume, .. } => {
+        Yield { resume, .. } | Await { resume, .. } => {
             is_yield = true;
             slice::from_ref(resume)
         }

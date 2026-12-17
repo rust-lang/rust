@@ -646,7 +646,8 @@ impl<'a, 'tcx> TOFinder<'a, 'tcx> {
             // Disallowed during optimizations.
             TerminatorKind::FalseEdge { .. }
             | TerminatorKind::FalseUnwind { .. }
-            | TerminatorKind::Yield { .. } => bug!("{term:?} invalid"),
+            | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. } => bug!("{term:?} invalid"),
             // Cannot reason about inline asm.
             TerminatorKind::InlineAsm { .. } => {
                 state.active.clear();

@@ -972,6 +972,7 @@ impl<'tcx> TerminatorKind<'tcx> {
                 write!(fmt, "terminate({})", reason.as_short_str())
             }
             Yield { value, resume_arg, .. } => write!(fmt, "{resume_arg:?} = yield({value:?})"),
+            Await { value, resume_arg, .. } => write!(fmt, "{resume_arg:?} = await({value:?})"),
             Unreachable => write!(fmt, "unreachable"),
             Drop { place, .. } => write!(fmt, "drop({place:?})"),
             Call { func, args, destination, .. } => {
@@ -1083,6 +1084,7 @@ impl<'tcx> TerminatorKind<'tcx> {
             Call { target: None, unwind: _, .. } => vec![],
             Yield { drop: Some(_), .. } => vec!["resume".into(), "drop".into()],
             Yield { drop: None, .. } => vec!["resume".into()],
+            Await { .. } => vec!["resume".into()],
             Drop { unwind: UnwindAction::Cleanup(_), drop: Some(_), .. } => {
                 vec!["return".into(), "unwind".into(), "drop".into()]
             }

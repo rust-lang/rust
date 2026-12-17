@@ -366,7 +366,7 @@ fn check_terminator<'tcx>(
             Ok(())
         },
         TerminatorKind::SwitchInt { discr, targets: _ } => check_operand(cx, discr, span, body, msrv),
-        TerminatorKind::CoroutineDrop | TerminatorKind::Yield { .. } => {
+        TerminatorKind::CoroutineDrop | TerminatorKind::Yield { .. } | TerminatorKind::Await { .. } => {
             Err((span, "const fn coroutines are unstable".into()))
         },
         TerminatorKind::Call {

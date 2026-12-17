@@ -935,6 +935,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
             | mir::TerminatorKind::Unreachable => {}
             mir::TerminatorKind::CoroutineDrop
             | mir::TerminatorKind::Yield { .. }
+            | mir::TerminatorKind::Await { .. }
             | mir::TerminatorKind::FalseEdge { .. }
             | mir::TerminatorKind::FalseUnwind { .. } => bug!(),
         }

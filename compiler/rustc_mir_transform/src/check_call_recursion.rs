@@ -230,7 +230,8 @@ impl<'mir, 'tcx, C: TerminatorClassifier<'tcx>> TriColorVisitor<BasicBlocks<'tcx
             | TerminatorKind::UnwindResume
             | TerminatorKind::Return
             | TerminatorKind::Unreachable
-            | TerminatorKind::Yield { .. } => ControlFlow::Break(NonRecursive),
+            | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. } => ControlFlow::Break(NonRecursive),
 
             // A InlineAsm without targets (diverging and contains no labels)
             // is treated as non-recursing.

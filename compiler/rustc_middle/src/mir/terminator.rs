@@ -472,6 +472,7 @@ impl<'tcx> TerminatorKind<'tcx> {
             TerminatorKind::TailCall { .. } => "TailCall",
             TerminatorKind::Assert { .. } => "Assert",
             TerminatorKind::Yield { .. } => "Yield",
+            TerminatorKind::Await { .. } => "Await",
             TerminatorKind::CoroutineDrop => "CoroutineDrop",
             TerminatorKind::FalseEdge { .. } => "FalseEdge",
             TerminatorKind::FalseUnwind { .. } => "FalseUnwind",
@@ -540,6 +541,7 @@ mod helper {
                 | Call { target: None, unwind: UnwindAction::Cleanup(ref t), .. }
                 | Call { target: Some(ref t), unwind: _, .. }
                 | Yield { resume: ref t, drop: None, .. }
+                | Await { resume: ref t, .. }
                 | Drop { target: ref t, unwind: _, .. }
                 | Assert { target: ref t, unwind: _, .. }
                 | FalseUnwind { real_target: ref t, unwind: _ } => {
@@ -593,6 +595,9 @@ mod helper {
                         f(d)
                     }
                 }
+                Await { resume, .. } => {
+                    f(resume);
+                }
                 Assert { target, unwind, .. } | FalseUnwind { real_target: target, unwind } => {
                     f(target);
                     if let UnwindAction::Cleanup(u) = unwind {
@@ -642,6 +647,7 @@ impl<'tcx> TerminatorKind<'tcx> {
             | TerminatorKind::Unreachable
             | TerminatorKind::CoroutineDrop
             | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. }
             | TerminatorKind::SwitchInt { .. }
             | TerminatorKind::FalseEdge { .. } => None,
             TerminatorKind::Call { ref unwind, .. }
@@ -663,6 +669,7 @@ impl<'tcx> TerminatorKind<'tcx> {
             | TerminatorKind::Unreachable
             | TerminatorKind::CoroutineDrop
             | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. }
             | TerminatorKind::SwitchInt { .. }
             | TerminatorKind::FalseEdge { .. } => None,
             TerminatorKind::Call { ref mut unwind, .. }
@@ -712,9 +719,10 @@ pub enum TerminatorEdges<'mir, 'tcx> {
 }
 
 /// List of places that are written to after a successful (non-unwind) return
-/// from a `Call`, `Yield` or `InlineAsm`.
+/// from a `Await`, `Call`, `Yield` or `InlineAsm`.
 #[derive(Copy, Clone, Debug)]
 pub enum CallReturnPlaces<'a, 'tcx> {
+    Await(Place<'tcx>),
     Call(Place<'tcx>),
     Yield(Place<'tcx>),
     InlineAsm(&'a [InlineAsmOperand<'tcx>]),
@@ -723,7 +731,7 @@ pub enum CallReturnPlaces<'a, 'tcx> {
 impl<'tcx> CallReturnPlaces<'_, 'tcx> {
     pub fn for_each(&self, mut f: impl FnMut(Place<'tcx>)) {
         match *self {
-            Self::Call(place) | Self::Yield(place) => f(place),
+            Self::Await(place) | Self::Call(place) | Self::Yield(place) => f(place),
             Self::InlineAsm(operands) => {
                 for op in operands {
                     match *op {
@@ -778,6 +786,12 @@ impl<'tcx> TerminatorKind<'tcx> {
                     place: CallReturnPlaces::Yield(resume_arg),
                 }
             }
+
+            Await { resume: target, resume_arg, value: _ } => TerminatorEdges::AssignOnReturn {
+                return_: [target].into(),
+                cleanup: None,
+                place: CallReturnPlaces::Await(resume_arg),
+            },
 
             Call { unwind, destination, target, func: _, args: _, fn_span: _, call_source: _ } => {
                 TerminatorEdges::AssignOnReturn {

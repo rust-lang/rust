@@ -199,7 +199,7 @@ impl<'tcx> Analysis<'tcx> for ConstAnalysis<'_, 'tcx> {
                 TerminatorKind::Drop { place, .. } => {
                     state.flood_with(place.as_ref(), &self.map, FlatSet::<Scalar>::BOTTOM);
                 }
-                TerminatorKind::Yield { .. } => {
+                TerminatorKind::Yield { .. } | TerminatorKind::Await { .. } => {
                     // They would have an effect, but are not allowed in this phase.
                     bug!("encountered disallowed terminator");
                 }

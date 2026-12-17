@@ -1573,6 +1573,7 @@ impl DefUse {
             PlaceContext::MutatingUse(
                 MutatingUseContext::Call
                 | MutatingUseContext::Yield
+                | MutatingUseContext::Await
                 | MutatingUseContext::AsmOutput,
             ) => is_indirect.then_some(DefUse::Use),
 

@@ -947,6 +947,14 @@ impl<'tcx> Visitor<'tcx> for Checker<'_, 'tcx> {
                 ));
             }
 
+            TerminatorKind::Await { .. } => {
+                self.check_op(ops::Coroutine(
+                    self.tcx
+                        .coroutine_kind(self.body.source.def_id())
+                        .expect("Only expected to have an await in a coroutine"),
+                ));
+            }
+
             TerminatorKind::CoroutineDrop => {
                 span_bug!(
                     self.body.source_info(location).span,

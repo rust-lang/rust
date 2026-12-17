@@ -741,6 +741,22 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         block.unit()
     }
 
+    /// Exits a scope without popping it, which should have region scope `region_scope`,
+    /// adding any drops onto the end of `block` that are needed.
+    /// This is not a replacement of `pop_scope`, but can be used if multiple exit points are present.
+    pub(crate) fn exit_scope(
+        &mut self,
+        region_scope: region::Scope,
+        mut block: BasicBlock,
+    ) -> BlockAnd<()> {
+        debug!("exit_scope({:?}, {:?})", region_scope, block);
+
+        assert_eq!(self.scopes.topmost(), region_scope);
+        block = self.leave_top_scope(block);
+
+        block.unit()
+    }
+
     /// Sets up the drops for breaking from `block` to `target`.
     pub(crate) fn break_scope(
         &mut self,
@@ -1497,6 +1513,19 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         self.schedule_drop(span, region_scope, local, DropKind::Value);
     }
 
+    /// Indicates that `place` should be dropped on exit from `region_scope` and then be marked `StorageDead` on exit from `region_scope`.
+    ///
+    /// `place` must not be the return place, or a function parameter.
+    pub(crate) fn schedule_drop_storage_value(
+        &mut self,
+        span: Span,
+        region_scope: region::Scope,
+        local: Local,
+    ) {
+        self.schedule_drop_storage(span, region_scope, local);
+        self.schedule_drop_value(span, region_scope, local);
+    }
+
     /// Schedule emission of a backwards incompatible drop lint hint.
     /// Applicable only to temporary values for now.
     #[instrument(level = "debug", skip(self))]
@@ -2173,6 +2202,7 @@ impl<'tcx> DropTreeBuilder<'tcx> for Unwind {
             | TerminatorKind::TailCall { .. }
             | TerminatorKind::Unreachable
             | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. }
             | TerminatorKind::CoroutineDrop
             | TerminatorKind::FalseEdge { .. } => {
                 span_bug!(term.source_info.span, "cannot unwind from {:?}", term.kind)

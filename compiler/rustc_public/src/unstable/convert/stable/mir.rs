@@ -804,6 +804,7 @@ impl<'tcx> Stable<'tcx> for mir::TerminatorKind<'tcx> {
                 unwind: unwind.stable(tables, cx),
             },
             mir::TerminatorKind::Yield { .. }
+            | mir::TerminatorKind::Await { .. }
             | mir::TerminatorKind::CoroutineDrop
             | mir::TerminatorKind::FalseEdge { .. }
             | mir::TerminatorKind::FalseUnwind { .. } => unreachable!(),

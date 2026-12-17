@@ -456,7 +456,7 @@ fn complete_block_expr_semicolon(
         // `for`
         ExprKind::DropTemps(_) => true,
         // `?` and `.await`
-        ExprKind::Match(_, _, MatchSource::TryDesugar(_) | MatchSource::AwaitDesugar) => false,
+        ExprKind::Match(_, _, MatchSource::TryDesugar(_)) | ExprKind::Await(..) => false,
 
         _ => is_block_like(body),
     };

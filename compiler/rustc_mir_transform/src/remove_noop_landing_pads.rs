@@ -143,6 +143,7 @@ impl RemoveNoopLandingPads {
             }
             TerminatorKind::CoroutineDrop
             | TerminatorKind::Yield { .. }
+            | TerminatorKind::Await { .. }
             | TerminatorKind::Return
             | TerminatorKind::UnwindTerminate(_)
             | TerminatorKind::Unreachable

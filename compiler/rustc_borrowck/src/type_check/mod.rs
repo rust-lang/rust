@@ -868,9 +868,16 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                     }
                 }
             }
-            TerminatorKind::Yield { value, resume_arg, .. } => {
+            TerminatorKind::Yield { value, resume_arg, .. }
+            | TerminatorKind::Await { value, resume_arg, .. } => {
+                let kind_name = if matches!(term.kind, TerminatorKind::Yield { .. }) {
+                    "yield"
+                } else {
+                    "await"
+                };
+
                 match self.body.yield_ty() {
-                    None => span_mirbug!(self, term, "yield in non-coroutine"),
+                    None => span_mirbug!(self, term, "{kind_name} in non-coroutine"),
                     Some(ty) => {
                         let value_ty = value.ty(self.body, tcx);
                         if let Err(terr) = self.sub_types(
@@ -882,7 +889,7 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                             span_mirbug!(
                                 self,
                                 term,
-                                "type of yield value is {:?}, but the yield type is {:?}: {:?}",
+                                "type of {kind_name} value is {:?}, but the yield type is {:?}: {:?}",
                                 value_ty,
                                 ty,
                                 terr
@@ -892,7 +899,7 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                 }
 
                 match self.body.resume_ty() {
-                    None => span_mirbug!(self, term, "yield in non-coroutine"),
+                    None => span_mirbug!(self, term, "{kind_name} in non-coroutine"),
                     Some(ty) => {
                         let resume_ty = resume_arg.ty(self.body, tcx);
                         if let Err(terr) = self.sub_types(
@@ -2112,6 +2119,12 @@ impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
                 if let Some(drop) = drop {
                     self.assert_iscleanup(block_data, drop, is_cleanup);
                 }
+            }
+            TerminatorKind::Await { resume, .. } => {
+                if is_cleanup {
+                    span_mirbug!(self, block_data, "await in cleanup block")
+                }
+                self.assert_iscleanup(block_data, resume, is_cleanup);
             }
             TerminatorKind::Unreachable => {}
             TerminatorKind::Drop { target, unwind, drop, .. } => {

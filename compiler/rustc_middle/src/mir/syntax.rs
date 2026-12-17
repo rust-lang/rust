@@ -925,6 +925,20 @@ pub enum TerminatorKind<'tcx> {
         drop: Option<BasicBlock>,
     },
 
+    /// Marks a future to await.
+    ///
+    /// This can be seen as a higher level [Self::Yield], except the poll loop hasn't been desugared yet.
+    ///
+    /// Not permitted in bodies that are not coroutine bodies, or after await lowering.
+    Await {
+        /// The future to await.
+        value: Operand<'tcx>,
+        /// Where to resume to.
+        resume: BasicBlock,
+        /// The place to store the resume argument in.
+        resume_arg: Place<'tcx>,
+    },
+
     /// Indicates the end of dropping a coroutine.
     ///
     /// Semantically just a `return` (from the coroutines drop glue). Only permitted in the same situations

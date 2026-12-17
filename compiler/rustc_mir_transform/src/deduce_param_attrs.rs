@@ -64,6 +64,7 @@ impl<'tcx> Visitor<'tcx> for DeduceParamAttrs {
             PlaceContext::MutatingUse(
                   MutatingUseContext::Call
                 | MutatingUseContext::Yield
+                | MutatingUseContext::Await
                 | MutatingUseContext::Drop
                 | MutatingUseContext::Borrow
                 | MutatingUseContext::RawBorrow) => {
