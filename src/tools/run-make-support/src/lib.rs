@@ -83,7 +83,7 @@ pub use crate::external_deps::c_build::{
 pub use crate::external_deps::c_cxx_compiler::{
     Cc, Gcc, cc, cxx, extra_c_flags, extra_cxx_flags, extra_linker_flags, gcc,
 };
-pub use crate::external_deps::cargo::cargo;
+pub use crate::external_deps::cargo::{cargo, use_vendored_sources};
 pub use crate::external_deps::clang::{Clang, clang};
 pub use crate::external_deps::htmldocck::htmldocck;
 pub use crate::external_deps::llvm::{
@@ -100,8 +100,8 @@ pub use crate::external_deps::rustdoc::{Rustdoc, bare_rustdoc, rustdoc};
 // Path-related helpers.
 pub use crate::path_helpers::{
     build_root, cwd, filename_contains, filename_not_in_denylist, has_extension, has_prefix,
-    has_suffix, not_contains, path, recursive_find_files, shallow_find_directories,
-    shallow_find_files, source_root,
+    has_suffix, library_vendor_dir, not_contains, path, recursive_find_files,
+    shallow_find_directories, shallow_find_files, source_root,
 };
 // Convenience helpers for running binaries and other commands.
 pub use crate::run::{cmd, run, run_fail, run_fail_with_args, run_with_args};
