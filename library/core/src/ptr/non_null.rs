@@ -201,6 +201,44 @@ impl<T: Sized> NonNull<T> {
     pub const fn cast_array<const N: usize>(self) -> NonNull<[T; N]> {
         self.cast()
     }
+
+    /// Casts from a type to its maybe-uninitialized version.
+    #[must_use]
+    #[inline(always)]
+    #[unstable(feature = "cast_maybe_uninit", issue = "145036")]
+    pub const fn cast_uninit(self) -> NonNull<MaybeUninit<T>> {
+        self.cast()
+    }
+
+    /// Creates a non-null raw slice from a thin pointer and a length.
+    ///
+    /// The `len` argument is the number of **elements**, not the number of bytes.
+    ///
+    /// See [`ptr::slice_from_raw_parts`] for more information.
+    ///
+    /// [`ptr::slice_from_raw_parts`]: crate::ptr::slice_from_raw_parts
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use std::ptr::NonNull;
+    ///
+    /// // create a slice pointer when starting out with a pointer to the first element
+    /// let mut x = [5, 6, 7];
+    /// let nonnull_pointer = NonNull::new(x.as_mut_ptr()).unwrap();
+    /// let slice = nonnull_pointer.cast_slice(3);
+    /// assert_eq!(unsafe { slice.as_ref()[2] }, 7);
+    /// ```
+    ///
+    /// (Note that this example artificially demonstrates a use of this method,
+    /// but `let slice = NonNull::from(&x[..]);` would be a better way to write code like this.)
+    #[inline]
+    #[must_use]
+    #[stable(feature = "ptr_cast_slice", since = "1.101.0")]
+    #[rustc_const_stable(feature = "ptr_cast_slice", since = "1.101.0")]
+    pub const fn cast_slice(self, len: usize) -> NonNull<[T]> {
+        NonNull::slice_from_raw_parts(self, len)
+    }
 }
 
 impl<T: PointeeSized> NonNull<T> {
@@ -1356,45 +1394,6 @@ impl<T: PointeeSized> NonNull<T> {
     }
 }
 
-impl<T> NonNull<T> {
-    /// Casts from a type to its maybe-uninitialized version.
-    #[must_use]
-    #[inline(always)]
-    #[unstable(feature = "cast_maybe_uninit", issue = "145036")]
-    pub const fn cast_uninit(self) -> NonNull<MaybeUninit<T>> {
-        self.cast()
-    }
-
-    /// Creates a non-null raw slice from a thin pointer and a length.
-    ///
-    /// The `len` argument is the number of **elements**, not the number of bytes.
-    ///
-    /// See [`ptr::slice_from_raw_parts`] for more information.
-    ///
-    /// [`ptr::slice_from_raw_parts`]: crate::ptr::slice_from_raw_parts
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use std::ptr::NonNull;
-    ///
-    /// // create a slice pointer when starting out with a pointer to the first element
-    /// let mut x = [5, 6, 7];
-    /// let nonnull_pointer = NonNull::new(x.as_mut_ptr()).unwrap();
-    /// let slice = nonnull_pointer.cast_slice(3);
-    /// assert_eq!(unsafe { slice.as_ref()[2] }, 7);
-    /// ```
-    ///
-    /// (Note that this example artificially demonstrates a use of this method,
-    /// but `let slice = NonNull::from(&x[..]);` would be a better way to write code like this.)
-    #[inline]
-    #[must_use]
-    #[stable(feature = "ptr_cast_slice", since = "1.101.0")]
-    #[rustc_const_stable(feature = "ptr_cast_slice", since = "1.101.0")]
-    pub const fn cast_slice(self, len: usize) -> NonNull<[T]> {
-        NonNull::slice_from_raw_parts(self, len)
-    }
-}
 impl<T> NonNull<MaybeUninit<T>> {
     /// Casts from a maybe-uninitialized type to its initialized version.
     ///
