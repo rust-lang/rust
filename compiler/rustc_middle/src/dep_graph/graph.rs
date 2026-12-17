@@ -2076,6 +2076,7 @@ impl DepGraph {
                     | DepKind::codegen_unit_list
                     | DepKind::codegen_unit
                     | DepKind::exported_generic_symbols
+                    | DepKind::exported_generic_keys
             );
             let forceable = has_red_dep
                 && !late

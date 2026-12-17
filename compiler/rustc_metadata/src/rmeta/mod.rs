@@ -71,7 +71,7 @@ pub(crate) fn rustc_version(cfg_version: &'static str) -> String {
 /// Metadata encoding version.
 /// N.B., increment this if you change the format of metadata such that
 /// the rustc version can't be found to compare with `rustc_version()`.
-const METADATA_VERSION: u8 = 13;
+const METADATA_VERSION: u8 = 14;
 
 /// Metadata header which includes `METADATA_VERSION`.
 ///
