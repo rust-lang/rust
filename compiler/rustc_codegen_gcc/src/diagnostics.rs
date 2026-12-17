@@ -31,6 +31,13 @@ pub(crate) struct LtoNotAvailable;
 pub(crate) struct ThinLtoWithoutLto;
 
 #[derive(Diagnostic)]
+#[diag("libgccjit failed to compile `{$path}`: {$gcc_err}")]
+pub(crate) struct CompileFailed<'a> {
+    pub path: &'a str,
+    pub gcc_err: String,
+}
+
+#[derive(Diagnostic)]
 #[diag("asm contains a NUL byte")]
 pub(crate) struct NulBytesInAsm {
     #[primary_span]

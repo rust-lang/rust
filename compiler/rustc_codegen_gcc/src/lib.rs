@@ -284,12 +284,15 @@ impl CodegenBackend for GccCodegenBackend {
             gcc_util::add_pic_option(&check_context, sess.relocation_model());
             let _int128_ty = check_context.new_c_type(CType::UInt128t);
             // NOTE: we cannot just call compile() as this would require other files than libgccjit.so.
-            check_context.compile_to_file(
-                gccjit::OutputKind::Assembler,
-                temp_file.to_str().expect("path to str"),
-            );
-            let target_info =
-                TargetInfo { supports_128bit_integers: check_context.get_last_error() == Ok(None) };
+            // The compilation fails without 128-bit integers, which is the answer, not an error.
+            #[allow(clippy::disallowed_methods)]
+            let supports_128bit_integers = check_context
+                .compile_to_file(
+                    gccjit::OutputKind::Assembler,
+                    temp_file.to_str().expect("path to str"),
+                )
+                .is_ok();
+            let target_info = TargetInfo { supports_128bit_integers };
             self.config = Some(BackendConfig {
                 target_info: Arc::new(IntoDynSyncSend(target_info)),
                 lto_supported: false,
