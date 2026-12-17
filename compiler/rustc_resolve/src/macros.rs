@@ -712,7 +712,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             _ => panic!("expected `DefKind::Macro` or `Res::NonMacroAttr`"),
         };
 
-        self.check_stability_and_deprecation(&ext, path, node_id);
+        self.check_stability_and_deprecation(&ext, path, node_id, res);
 
         let unexpected_res = if !ext.macro_kinds().contains(kind.into()) {
             Some((kind.article(), kind.descr_expected()))
@@ -1114,25 +1114,29 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         ext: &SyntaxExtension,
         path: &ast::Path,
         node_id: NodeId,
+        res: Res,
     ) {
         let span = path.span;
         if let Some(stability) = &ext.stability
             && let StabilityLevel::Unstable { reason, issue, implied_by, .. } = stability.level
         {
-            let feature = stability.feature;
+            let is_cross_crate = res.opt_def_id().is_some_and(|def_id| !def_id.is_local());
 
-            let is_allowed =
-                |feature| self.features.enabled(feature) || span.allows_unstable(feature);
-            let allowed_by_implication = implied_by.is_some_and(|feature| is_allowed(feature));
-            if !is_allowed(feature) && !allowed_by_implication {
-                stability::report_unstable(
-                    self.tcx.sess,
-                    feature,
-                    reason.to_opt_reason(),
-                    issue,
-                    span,
-                    stability::UnstableKind::Regular,
-                );
+            if is_cross_crate {
+                let feature = stability.feature;
+                let is_allowed =
+                    |feature| self.features.enabled(feature) || span.allows_unstable(feature);
+                let allowed_by_implication = implied_by.is_some_and(|feature| is_allowed(feature));
+                if !is_allowed(feature) && !allowed_by_implication {
+                    stability::report_unstable(
+                        self.tcx.sess,
+                        feature,
+                        reason.to_opt_reason(),
+                        issue,
+                        span,
+                        stability::UnstableKind::Regular,
+                    );
+                }
             }
         }
         if let Some(depr) = &ext.deprecation {
