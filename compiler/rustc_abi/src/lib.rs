@@ -2628,7 +2628,8 @@ impl<FieldIdx: Idx> VariantLayout<FieldIdx> {
         self.field_offsets.len() > 0
     }
 
-    pub fn last_field_in_memory_order(&self) -> Option<FieldIdx> {
+    #[cfg(feature = "nightly")]
+    fn last_field_in_memory_order(&self) -> Option<FieldIdx> {
         self.fields_in_memory_order.get(self.fields_in_memory_order.last_index()?).copied()
     }
 }

@@ -1,6 +1,4 @@
-use std::iter;
-
-use rustc_abi::{BackendRepr, TagEncoding, Variants, WrappingRange};
+use rustc_abi::{BackendRepr, Size, WrappingRange};
 use rustc_ast as ast;
 use rustc_ast::util::parser::ExprPrecedence;
 use rustc_attr_ir::find_attr;
@@ -1028,58 +1026,28 @@ impl<'tcx> LateLintPass<'tcx> for VariantSizeDifferences {
             let t = cx.tcx.type_of(it.owner_id).instantiate_identity().skip_norm_wip();
             let ty = cx.tcx.erase_and_anonymize_regions(t);
             let Ok(layout) = cx.layout_of(ty) else { return };
-            let Variants::Multiple { tag_encoding: TagEncoding::Direct, tag, variants, .. } =
-                &layout.variants
-            else {
+            let Some(variants) = layout.variant_sizes_without_trailing_padding(cx) else {
                 return;
             };
 
-            let tag_size = tag.size(&cx.tcx).bytes();
-
-            debug!(
-                "enum `{}` is {} bytes large with layout:\n{:#?}",
-                t,
-                layout.size.bytes(),
-                layout
-            );
-
             let (largest, slargest, largest_index) =
-                iter::zip(enum_definition.variants, variants.iter_enumerated())
-                    .map(|(variant, (idx, variant_layout))| {
-                        let bytes = variant_layout.last_field_in_memory_order().map_or_default(
-                            |field_idx| {
-                                let size =
-                                    layout.for_variant(cx, idx).field(cx, field_idx.index()).size;
-                                // The last field (in memory order) plus its size make up the size of the variant.
-                                // Everything behind it is padding.
-                                // Subtract the size of the enum tag so diagnostics only report the part that can be modified.
-                                (size + variant_layout.field_offsets[field_idx])
-                                    .bytes()
-                                    .saturating_sub(tag_size)
-                            },
-                        );
-
-                        debug!("- variant `{}` is {} bytes large", variant.ident, bytes);
-                        bytes
-                    })
-                    .enumerate()
-                    .fold((0, 0, 0), |(l, s, li), (idx, size)| {
-                        if size > l {
-                            (size, l, idx)
-                        } else if size > s {
-                            (l, size, li)
-                        } else {
-                            (l, s, li)
-                        }
-                    });
+                variants.fold((Size::ZERO, Size::ZERO, 0), |(l, s, li), (idx, size, _)| {
+                    if size > l {
+                        (size, l, idx.as_usize())
+                    } else if size > s {
+                        (l, size, li)
+                    } else {
+                        (l, s, li)
+                    }
+                });
 
             // We only warn if the largest variant is at least thrice as large as
             // the second-largest.
-            if largest > slargest * 3 && slargest > 0 {
+            if largest > slargest * 3 && slargest > Size::ZERO {
                 cx.emit_span_lint(
                     VARIANT_SIZE_DIFFERENCES,
                     enum_definition.variants[largest_index].span,
-                    VariantSizeDifferencesDiag { largest },
+                    VariantSizeDifferencesDiag { largest: largest.bytes() },
                 );
             }
         }
