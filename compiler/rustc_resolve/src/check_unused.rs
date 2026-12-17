@@ -426,6 +426,19 @@ impl Resolver<'_, '_> {
         let tcx = self.tcx;
         let mut maybe_unused_extern_crates = FxHashMap::default();
 
+        // If there were errors, don’t report unused lints.
+        // This is an over-approximation of the condition we actually care about, which is,
+        // were there syntax or name resolution errors that might cause code to be *falsely*
+        // counted as unused?
+        //
+        // This is the same condition as found in `rustc_interface::passes::full_analysis()`,
+        // which has the same effect for `dead_code` lints. Note that if this condition is
+        // refined, it must still be false whenever that condition is false, or `#[expect(unused)]`
+        // will misbehave.
+        if tcx.dcx().has_errors_excluding_lint_errors().is_some() {
+            return;
+        }
+
         for import in self.potentially_unused_imports.iter() {
             match import.kind {
                 _ if import.vis.is_public()
