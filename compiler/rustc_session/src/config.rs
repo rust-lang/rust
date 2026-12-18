@@ -31,6 +31,7 @@ use rustc_target::spec::{
     FramePointer, LinkSelfContainedComponents, LinkerFeatures, PanicStrategy, SplitDebuginfo,
     Target, TargetTuple,
 };
+use serde::{Deserialize, Serialize};
 use tracing::debug;
 
 pub use crate::config::cfg::{Cfg, CheckCfg, ExpectedValues};
@@ -909,7 +910,18 @@ impl Input {
     }
 }
 
-#[derive(Clone, Hash, Debug, StableHash, PartialEq, Eq, Encodable, Decodable)]
+#[derive(
+    Clone,
+    Hash,
+    Debug,
+    StableHash,
+    PartialEq,
+    Eq,
+    Encodable,
+    Decodable,
+    Serialize,
+    Deserialize
+)]
 pub enum OutFileName {
     Real(PathBuf),
     Stdout,
@@ -3657,7 +3669,7 @@ impl MirIncludeSpans {
     }
 }
 
-#[derive(Copy, Clone)]
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub enum DaemonOption {
     /// Try to connect to an existing daemon if there is one, otherwise host a new one
     HostOrConnect,

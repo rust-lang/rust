@@ -11,13 +11,14 @@ use rustc_errors::emitter::HumanReadableErrorType;
 use rustc_lint_defs::Level;
 use rustc_session::config::{
     AnnotateMoves, AssumptionsOnBinders, AutoDiff, BranchProtection, CFGuard, Cfg,
-    CodegenRetagOptions, CoverageLevel, CoverageOptions, DebugInfo, DumpMonoStatsFormat,
-    ExternEntry, ExternLocation, Externs, FmtDebug, FunctionReturn, IncrementalStateAssertion,
-    InliningThreshold, Input, InstrumentCoverage, InstrumentMcount, InstrumentMcountOpts,
-    InstrumentXRay, LinkSelfContained, LinkerPluginLto, LlvmTpde, LocationDetail, LtoCli,
-    MirIncludeSpans, NextSolverConfig, Offload, Options, OutFileName, PAuthKey, PacRet, Passes,
-    PatchableFunctionEntry, Polonius, ProcMacroExecutionStrategy, Strip, SwitchWithOptPath,
-    SymbolManglingVersion, WasiExecModel, build_session_options, rustc_optgroups,
+    CodegenRetagOptions, CoverageLevel, CoverageOptions, DaemonOption, DebugInfo,
+    DumpMonoStatsFormat, ExternEntry, ExternLocation, Externs, FmtDebug, FunctionReturn,
+    IncrementalStateAssertion, InliningThreshold, Input, InstrumentCoverage, InstrumentMcount,
+    InstrumentMcountOpts, InstrumentXRay, LinkSelfContained, LinkerPluginLto, LlvmTpde,
+    LocationDetail, LtoCli, MirIncludeSpans, NextSolverConfig, Offload, Options, OutFileName,
+    PAuthKey, PacRet, Passes, PatchableFunctionEntry, Polonius, ProcMacroExecutionStrategy, Strip,
+    SwitchWithOptPath, SymbolManglingVersion, WasiExecModel, build_session_options,
+    rustc_optgroups,
 };
 use rustc_session::output::{ErrorOutputType, OutputType, OutputTypes};
 use rustc_session::search_paths::SearchPath;
@@ -730,7 +731,7 @@ fn test_unstable_options_tracking_hash() {
     // tidy-alphabetical-start
     untracked!(assert_incr_state, Some(IncrementalStateAssertion::Loaded));
     untracked!(codegen_source_order, true);
-    untracked!(daemon, true);
+    untracked!(daemon, Some(DaemonOption::HostOrConnect));
     untracked!(deduplicate_diagnostics, false);
     untracked!(dump_dep_graph, true);
     untracked!(dump_mir, Some(String::from("abc")));
