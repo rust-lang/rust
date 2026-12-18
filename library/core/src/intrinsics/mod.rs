@@ -2757,6 +2757,53 @@ pub const fn overflow_checks() -> bool {
     cfg!(overflow_checks)
 }
 
+/// Creates a fresh abstract allocation as a child of the allocation `ptr` points to.
+/// The returned pointer has the same address as `ptr`, but its provenance
+/// belongs to the fresh allocation. The new allocation is uninitialized,
+/// except if `zeroed` is set in which case it will be filled with zeros.
+/// The equivalent region of memory in the parent allocation may not be accessed
+/// for as long as the abstract allocation exists.
+///
+/// # Safety
+/// The caller must ensure that:
+///
+/// - The `ptr` argument has to be a pointer to some live allocation.
+/// - It must be dereferenceable for `size` bytes and aligned to `align`.
+/// - The `size` argument has to be non-zero.
+/// - The `align` argument must be a power of two.
+/// - If `zeroed` is true, the memory `ptr` points to must be zeroed.
+#[rustc_intrinsic]
+pub const unsafe fn abstract_allocator_child_alloc(
+    ptr: *mut u8,
+    size: usize,
+    align: usize,
+    zeroed: bool,
+) -> *mut u8 {
+    // Miri overrides this function. Runtime code just returns the `ptr` argument for now.
+    ptr
+}
+/// Destroys an abstract child allocation. The returned pointer has the same
+/// address as `ptr`, but its provenance is that of the parent allocation that the
+/// abstract allocation points to. This makes the underlying
+/// memory in the parent allocation accessible again. The bytes that used
+/// to be covered by the custom allocation are now all uninitialized.
+/// Future accesses with the child allocation's provenance are UB.
+///
+/// # Safety
+/// The caller must ensure that:
+///
+/// - The `ptr` argument is a pointer to some live allocation, created by `abstract_allocator_child_alloc`.
+/// - The `size` and `align` match those passed to `abstract_allocator_child_alloc`.
+#[rustc_intrinsic]
+pub const unsafe fn abstract_allocator_child_dealloc(
+    ptr: *mut u8,
+    size: usize,
+    align: usize,
+) -> *mut u8 {
+    // Miri overrides this function. Runtime code just returns the `ptr` argument for now.
+    ptr
+}
+
 /// Allocates a block of memory at compile time.
 /// At runtime, just returns a null pointer.
 ///
