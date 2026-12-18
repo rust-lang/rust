@@ -27,13 +27,15 @@ fn should_recurse<'tcx>(tcx: TyCtxt<'tcx>, callee: ty::Instance<'tcx>) -> bool {
         // These have MIR and if that MIR is inlined, instantiated and then inlining is run
         // again, a function item can end up getting inlined. Thus we'll be able to cause
         // a cycle that way
-        InstanceKind::Shim(ShimKind::VTable(_))
-        | InstanceKind::Shim(ShimKind::Reify(..))
-        | InstanceKind::Shim(ShimKind::FnPtr(..))
-        | InstanceKind::Shim(ShimKind::ClosureOnce { .. })
-        | InstanceKind::Shim(ShimKind::ConstructCoroutineInClosure { .. })
-        | InstanceKind::Shim(ShimKind::ThreadLocal { .. })
-        | InstanceKind::Shim(ShimKind::Clone(..)) => {}
+        InstanceKind::Shim(
+            ShimKind::VTable(_)
+            | ShimKind::Reify(..)
+            | ShimKind::FnPtr(..)
+            | ShimKind::ClosureOnce { .. }
+            | ShimKind::ConstructCoroutineInClosure { .. }
+            | ShimKind::ThreadLocal(..)
+            | ShimKind::Clone(..),
+        ) => {}
 
         // This shim does not call any other functions, thus there can be no recursion.
         InstanceKind::Shim(
@@ -46,10 +48,12 @@ fn should_recurse<'tcx>(tcx: TyCtxt<'tcx>, callee: ty::Instance<'tcx>) -> bool {
         // FIXME: A not fully instantiated drop shim can cause ICEs if one attempts to
         // have its MIR built. Likely oli-obk just screwed up the `ParamEnv`s, so this
         // needs some more analysis.
-        InstanceKind::Shim(ShimKind::DropGlue(..))
-        | InstanceKind::Shim(ShimKind::FutureDropPoll(..))
-        | InstanceKind::Shim(ShimKind::AsyncDropGlue(..))
-        | InstanceKind::Shim(ShimKind::AsyncDropGlueCtor(..)) => {
+        InstanceKind::Shim(
+            ShimKind::DropGlue(..)
+            | ShimKind::FutureDropPoll(..)
+            | ShimKind::AsyncDropGlue(..)
+            | ShimKind::AsyncDropGlueCtor(..),
+        ) => {
             if callee.has_param() {
                 return false;
             }
