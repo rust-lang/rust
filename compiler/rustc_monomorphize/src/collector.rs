@@ -1414,21 +1414,11 @@ fn visit_mentioned_item<'tcx>(
 ) {
     match *item {
         MentionedItem::Fn(ty) => {
-            if let ty::FnDef(def_id, args) = ty.kind() {
-                let args = args.no_bound_vars().unwrap();
-                let instance = Instance::expect_resolve(
-                    tcx,
-                    ty::TypingEnv::fully_monomorphized(),
-                    def_id,
-                    args,
-                    span,
-                );
-                // `visit_instance_use` was written for "used" item collection but works just as well
-                // for "mentioned" item collection.
-                // We can set `is_direct_call`; that just means we'll skip a bunch of shims that anyway
-                // can't have their own failing constants.
-                visit_instance_use(tcx, instance, /*is_direct_call*/ true, span, output);
-            }
+            // `visit_instance_use` was written for "used" item collection but works just as well
+            // for "mentioned" item collection.
+            // We can set `is_direct_call`; that just means we'll skip a bunch of shims that anyway
+            // can't have their own failing constants.
+            visit_fn_use(tcx, ty, /*is_direct_call*/ true, span, output);
         }
         MentionedItem::Drop(ty) => {
             visit_drop_use(tcx, ty, /*is_direct_call*/ true, span, output);
