@@ -73,6 +73,7 @@ fn compile(code: String, output: PathBuf, sysroot: Sysroot, linker: Option<&Path
         extra_symbols: Vec::new(),
         make_codegen_backend: None,
         using_internal_features: &rustc_driver::USING_INTERNAL_FEATURES,
+        exits_after_compiling: false,
     };
 
     interface::run_compiler(config, |compiler| {

@@ -233,6 +233,7 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
         extra_symbols: Vec::new(),
         make_codegen_backend: None,
         using_internal_features: &USING_INTERNAL_FEATURES,
+        exits_after_compiling: true,
     };
 
     callbacks.config(&mut config);

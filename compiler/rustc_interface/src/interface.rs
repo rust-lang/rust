@@ -41,6 +41,9 @@ pub struct Compiler {
 
     /// A reference to the current `GlobalCtxt` which we pass on to `GlobalCtxt`.
     pub(crate) current_gcx: CurrentGcx,
+
+    /// See [`Config::exits_after_compiling`].
+    pub(crate) exits_after_compiling: bool,
 }
 
 /// Converts strings provided as `--cfg [cfgspec]` into a `Cfg`.
@@ -372,6 +375,10 @@ pub struct Config {
     /// enabled. Makes it so that "please report a bug" is hidden, as ICEs with
     /// internal features are wontfix, and they are usually the cause of the ICEs.
     pub using_internal_features: &'static std::sync::atomic::AtomicBool,
+
+    /// The process exits soon after the compilation, so the memory of the global context does not
+    /// need to be freed.
+    pub exits_after_compiling: bool,
 }
 
 // JUSTIFICATION: before session exists, only config
@@ -503,6 +510,7 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
                 codegen_backend,
                 override_queries: config.override_queries,
                 current_gcx,
+                exits_after_compiling: config.exits_after_compiling,
             };
 
             // There are two paths out of `f`.
