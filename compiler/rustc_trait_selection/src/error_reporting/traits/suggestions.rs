@@ -6625,6 +6625,18 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             _ => {}
         };
 
+        // A function parameter that takes `T` by value needs `T: Sized`, so `T: ?Sized` would not
+        // help here.
+        if !self.tcx.features().unsized_fn_params()
+            && let Some(decl) = node.fn_decl()
+            && decl.inputs.iter().any(|ty| {
+                matches!(ty.kind, hir::TyKind::Path(hir::QPath::Resolved(None, path))
+                    if path.res == Res::Def(DefKind::TyParam, param.def_id.to_def_id()))
+            })
+        {
+            return;
+        }
+
         // Didn't add an indirection suggestion, so add a general suggestion to relax `Sized`.
         let (span, separator, open_paren_sp) =
             if let Some((s, open_paren_sp)) = generics.bounds_span_for_suggestions(param.def_id) {
