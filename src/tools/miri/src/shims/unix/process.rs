@@ -6,6 +6,48 @@ use std::vec::Vec;
 use crate::shims::os_str::{PathConversion, bytes_to_os_str};
 use crate::*;
 
+// FIXME: add support for file_actions
+/// Represents the `posix_spawn_file_actions_t file_actions` argument passed to `posix_spawn`.
+struct PosixSpawnFileActions {}
+
+impl MetaObj for PosixSpawnFileActions {}
+
+/// Returns the file actions data stored at the address that `file_actions_ptr` points to.
+fn file_actions_get_data<'tcx, 'a>(
+    ecx: &'a mut MiriInterpCx<'tcx>,
+    file_actions_ptr: &OpTy<'tcx>,
+) -> InterpResult<'tcx, &'a mut PosixSpawnFileActions>
+where
+    'tcx: 'a,
+{
+    let file_actions = ecx.deref_pointer(file_actions_ptr)?;
+    ecx.get_or_insert_meta(&file_actions, |_ecx| {
+        throw_ub_format!(
+            "`posix_spawn_file_actions_t` has not been initialized or has been tampered with"
+        )
+    })
+}
+
+// FIXME: add support for attributes.
+/// Represents the `posix_spawnattr_t attrp` argument passed to `posix_spawn`.
+struct PosixSpawnAttr {}
+
+impl MetaObj for PosixSpawnAttr {}
+
+/// Returns the spawn attribute data stored at the address that `attr_ptr` points to.
+fn spawnattr_get_data<'tcx, 'a>(
+    ecx: &'a mut MiriInterpCx<'tcx>,
+    attr_ptr: &OpTy<'tcx>,
+) -> InterpResult<'tcx, &'a mut PosixSpawnAttr>
+where
+    'tcx: 'a,
+{
+    let attr = ecx.deref_pointer(attr_ptr)?;
+    ecx.get_or_insert_meta(&attr, |_ecx| {
+        throw_ub_format!("`posix_spawnattr_t` has not been initialized or has been tampered with")
+    })
+}
+
 impl<'tcx> EvalContextExtPrivate<'tcx> for crate::MiriInterpCx<'tcx> {}
 trait EvalContextExtPrivate<'tcx>: crate::MiriInterpCxExt<'tcx> {
     /// Read a null-terminated array of pointers to C strings.
@@ -63,6 +105,62 @@ trait EvalContextExtPrivate<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
+    fn posix_spawn_file_actions_init(
+        &mut self,
+        file_actions_op: &OpTy<'tcx>,
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+        let file_actions = ecx.deref_pointer(file_actions_op)?;
+        if ecx.try_get_meta::<PosixSpawnFileActions>(file_actions.ptr()).is_ok() {
+            throw_ub_format!("`posix_spawn_file_actions_t` has already been initialized");
+        }
+        ecx.insert_meta(&file_actions, Box::new(PosixSpawnFileActions {}))?;
+        ecx.write_int(0, dest)
+    }
+
+    fn posix_spawn_file_actions_destroy(
+        &mut self,
+        file_actions_op: &OpTy<'tcx>,
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+        let file_actions = ecx.deref_pointer(file_actions_op)?;
+        ecx.remove_meta::<PosixSpawnFileActions>(&file_actions)?.ok_or_else(|| {
+            err_ub_format!(
+                "`posix_spawn_file_actions_t` has not been initialized or has been tampered with"
+            )
+        })?;
+        ecx.write_int(0, dest)
+    }
+
+    fn posix_spawnattr_init(
+        &mut self,
+        attr_op: &OpTy<'tcx>,
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+        let attr = ecx.deref_pointer(attr_op)?;
+        if ecx.try_get_meta::<PosixSpawnAttr>(attr.ptr()).is_ok() {
+            throw_ub_format!("`posix_spawnattr_t` has already been initialized");
+        }
+        ecx.insert_meta(&attr, Box::new(PosixSpawnAttr {}))?;
+        ecx.write_int(0, dest)
+    }
+
+    fn posix_spawnattr_destroy(
+        &mut self,
+        attr_op: &OpTy<'tcx>,
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+        let attr = ecx.deref_pointer(attr_op)?;
+        ecx.remove_meta::<PosixSpawnAttr>(&attr)?.ok_or_else(|| {
+            err_ub_format!("`posix_spawnattr_t` has not been initialized or has been tampered with")
+        })?;
+        ecx.write_int(0, dest)
+    }
+
     fn posix_spawnp(
         &mut self,
         pid: &OpTy<'tcx>,
@@ -78,16 +176,15 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // Read Arguments
         let pid_place = ecx.deref_pointer(pid)?;
         let path = ecx.read_pointer(path)?;
-        let file_actions = ecx.read_pointer(file_actions)?;
-        let attrp = ecx.read_pointer(attrp)?;
         let argv = ecx.read_pointer(argv)?;
         let envp = ecx.read_pointer(envp)?;
 
-        // validate arguments
-        if !ecx.ptr_is_null(file_actions)? || !ecx.ptr_is_null(attrp)? {
-            throw_unsup_format!(
-                "posix_spawn is only supported with file_actions and attrp set to NULL"
-            );
+        // FIXME: add support for both file_actions and attributes.
+        if !ecx.ptr_is_null(ecx.read_pointer(file_actions)?)? {
+            let PosixSpawnFileActions {} = file_actions_get_data(ecx, file_actions)?;
+        }
+        if !ecx.ptr_is_null(ecx.read_pointer(attrp)?)? {
+            let PosixSpawnAttr {} = spawnattr_get_data(ecx, attrp)?;
         }
 
         // Read Strings: path, argv, envp

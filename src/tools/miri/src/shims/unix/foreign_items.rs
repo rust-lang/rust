@@ -146,6 +146,50 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 )?;
                 ecx.posix_spawnp(pid, path, file_actions, attrp, argv, envp, dest)?;
             }
+            "posix_spawn_file_actions_init" => {
+                ecx.check_target_os(
+                    &[Os::Linux, Os::MacOs, Os::Solaris, Os::Illumos, Os::FreeBsd, Os::NetBsd],
+                    link_name,
+                )?;
+                let [file_actions] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::posix_spawn_file_actions_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.posix_spawn_file_actions_init(file_actions, dest)?;
+            }
+            "posix_spawn_file_actions_destroy" => {
+                ecx.check_target_os(
+                    &[Os::Linux, Os::MacOs, Os::Solaris, Os::Illumos, Os::FreeBsd, Os::NetBsd],
+                    link_name,
+                )?;
+                let [file_actions] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::posix_spawn_file_actions_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.posix_spawn_file_actions_destroy(file_actions, dest)?;
+            }
+            "posix_spawnattr_init" => {
+                ecx.check_target_os(
+                    &[Os::Linux, Os::MacOs, Os::Solaris, Os::Illumos, Os::FreeBsd, Os::NetBsd],
+                    link_name,
+                )?;
+                let [attr] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::posix_spawnattr_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.posix_spawnattr_init(attr, dest)?;
+            }
+            "posix_spawnattr_destroy" => {
+                ecx.check_target_os(
+                    &[Os::Linux, Os::MacOs, Os::Solaris, Os::Illumos, Os::FreeBsd, Os::NetBsd],
+                    link_name,
+                )?;
+                let [attr] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::posix_spawnattr_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.posix_spawnattr_destroy(attr, dest)?;
+            }
             // Environment related shims
             "getenv" => {
                 let [name] = &ecx
