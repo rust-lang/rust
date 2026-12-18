@@ -2,7 +2,8 @@ use rustc_infer::infer::InferCtxt;
 use rustc_infer::infer::at::At;
 use rustc_infer::traits::solve::Goal;
 use rustc_infer::traits::{
-    FromSolverError, Normalized, Obligation, PredicateObligations, TraitEngine, TraitErrors,
+    FromSolverError, Normalized, Obligation, PredicateObligation, PredicateObligations,
+    TraitEngine, TraitErrors,
 };
 use rustc_middle::traits::ObligationCause;
 use rustc_middle::ty::{
@@ -10,10 +11,11 @@ use rustc_middle::ty::{
     UniverseIndex, Unnormalized,
 };
 use rustc_next_trait_solver::normalize::{NormalizationFolder, NormalizationWasAmbiguous};
-use thin_vec::ThinVec;
+use rustc_next_trait_solver::solve::SolverDelegateEvalExt;
+use thin_vec::{ThinVec, thin_vec};
 
 use super::{FulfillmentCtxt, NextSolverError};
-use crate::solve::SolverDelegate;
+use crate::solve::{Certainty, SolverDelegate};
 use crate::traits::{BoundVarReplacer, ScrubbedTraitError};
 
 /// Normalize a value, deferring ambiguity and errors to fulfillment.
@@ -21,7 +23,7 @@ pub fn normalize<'tcx, T>(at: At<'_, 'tcx>, value: Unnormalized<'tcx, T>) -> Nor
 where
     T: TypeFoldable<TyCtxt<'tcx>>,
 {
-    match normalize_with_universes::<_, ScrubbedTraitError<'_>>(at, value.clone(), vec![]) {
+    match normalize_with_universes(at, value.clone(), vec![]) {
         Ok(normalized) => normalized,
         Err(_) => {
             let mut replacer =
@@ -40,14 +42,13 @@ where
 ///   - has_escaping_bound_vars: return the original alias.
 ///   - otherwise: return the normalized result. It can be (partially) inferred
 ///     even if the evaluation result is ambiguous.
-fn normalize_with_universes<'tcx, T, E>(
+fn normalize_with_universes<'tcx, T>(
     at: At<'_, 'tcx>,
     value: Unnormalized<'tcx, T>,
     universes: Vec<Option<UniverseIndex>>,
-) -> Result<Normalized<'tcx, T>, ThinVec<E>>
+) -> Result<Normalized<'tcx, T>, PredicateObligation<'tcx>>
 where
     T: TypeFoldable<TyCtxt<'tcx>>,
-    E: FromSolverError<'tcx, NextSolverError<'tcx>>,
 {
     let infcx = at.infcx;
     let value = value.skip_normalization();
@@ -57,30 +58,53 @@ where
         return Ok(Normalized { value, obligations: Default::default() });
     }
 
-    let mut obligations = ThinVec::new();
+    let mut stalled_goals = vec![];
     let mut folder = NormalizationFolder::new(infcx, universes, |alias_term| {
         let delegate = <&SolverDelegate<'tcx>>::from(infcx);
         let infer_term = delegate.next_term_var_of_alias_kind(alias_term, at.cause.span);
         let predicate = ty::ProjectionClause { projection_term: alias_term, term: infer_term };
-        let obligation = Obligation::new(infcx.tcx, at.cause.clone(), at.param_env, predicate);
-        let mut fulfill_cx = FulfillmentCtxt::new(infcx);
-        fulfill_cx.register_predicate_obligation(infcx, obligation);
-        match fulfill_cx.try_evaluate_obligations(infcx) {
-            TraitErrors::HasErrors(errors) => return Err(errors),
-            TraitErrors::NoErrors => {}
-        }
-
+        let goal = Goal::new(infcx.tcx, at.param_env, predicate);
+        let result = match delegate.evaluate_root_goal(goal, at.cause.span, None) {
+            Ok(result) => result,
+            Err(_) => {
+                return Err(Obligation::new(
+                    infcx.tcx,
+                    at.cause.clone(),
+                    goal.param_env,
+                    goal.predicate,
+                ));
+            }
+        };
+        let goal = result.goal;
         let normalized = infcx.deeply_resolve_ignoring_regions(infer_term);
-        let pending = fulfill_cx.pending_obligations();
-        let normalization_was_ambiguous = if pending.is_empty() {
-            NormalizationWasAmbiguous::No
-        } else {
-            obligations.extend(pending);
-            NormalizationWasAmbiguous::Yes
+        let normalization_was_ambiguous = match result.certainty {
+            Certainty::Yes => {
+                // Whenever we prove a goal which contains an infer var, we register it
+                // as a potentially region dependent goal in fulfillment, but since we
+                // directly evaluate projection goals here we have to register it manually.
+                // We could use `FulfillmentCtxt` instead but that's bad for the perf.
+                if infcx.in_hir_typeck {
+                    infcx.push_hir_typeck_potentially_region_dependent_goal(Obligation::new(
+                        infcx.tcx,
+                        at.cause.clone(),
+                        goal.param_env,
+                        goal.predicate,
+                    ));
+                }
+                NormalizationWasAmbiguous::No
+            }
+            Certainty::Maybe { .. } => {
+                stalled_goals.push(goal);
+                NormalizationWasAmbiguous::Yes
+            }
         };
         Ok((normalized, normalization_was_ambiguous))
     });
     let value = value.try_fold_with(&mut folder)?;
+    let obligations = stalled_goals
+        .into_iter()
+        .map(|goal| Obligation::new(infcx.tcx, at.cause.clone(), goal.param_env, goal.predicate))
+        .collect();
     Ok(Normalized { value, obligations })
 }
 
@@ -226,7 +250,10 @@ where
     T: TypeFoldable<TyCtxt<'tcx>>,
     E: FromSolverError<'tcx, NextSolverError<'tcx>>,
 {
-    let Normalized { value, obligations } = normalize_with_universes::<_, E>(at, value, universes)?;
+    let Normalized { value, obligations } = normalize_with_universes(at, value, universes)
+        .map_err(|obligation| {
+            thin_vec![E::from_solver_error(at.infcx, NextSolverError::TrueError(obligation))]
+        })?;
 
     if obligations.is_empty() {
         Ok((value, vec![]))
