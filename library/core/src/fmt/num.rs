@@ -497,14 +497,49 @@ macro_rules! impl_Exp {
                     }
                 }
                 #[cfg(not(feature = "optimize_for_size"))] {
-                    // Write digits per two at a time with a lookup table.
-                    for i in fraction_range.clone().skip(1).rev().step_by(2) {
-                        let pair = (remain % 100) as usize;
-                        remain /= 100;
-                        buf[i - 1].write(DECIMAL_PAIRS[pair * 2 + 0]);
-                        buf[i - 0].write(DECIMAL_PAIRS[pair * 2 + 1]);
+                    if $T::BITS == 128 {
+                        let mut end = fraction_range.end;
+                        // 8-digit steps to reduce the number of 128-bit divisions.
+                        while end >= fraction_range.start + 8 {
+                            let block = (remain % 100_000_000) as u64;
+                            remain /= 100_000_000;
+                            // SAFETY: `buf` has enough space and `quad` is less than 10_000.
+                            unsafe {
+                                write_quad(&mut buf[end - 4..end], block % 10_000);
+                                write_quad(&mut buf[end -8 .. end - 4], block / 10_000);
+                            }
+                            end -= 8;
+                        }
+                        // Convert `remain` to `u64` to avoid 128-bit divisions.
+                        let mut rest = remain as u64;
+                        while end >= fraction_range.start + 4 {
+                            let block = rest % 10_000;
+                            rest /= 10_000;
+                            // SAFETY: `buf` has enough space and `block` is less than 10_000.
+                            unsafe {
+                                write_quad(&mut buf[end - 4..end], block)
+                            };
+                            end -= 4;
+                        }
+                        // Write a pair if two or three digits remain.
+                        if coef_prec & 2 != 0 {
+                            let pair = (rest % 100) as usize;
+                            rest /= 100;
+                            buf[end - 2].write(DECIMAL_PAIRS[pair * 2 + 0]);
+                            buf[end - 1].write(DECIMAL_PAIRS[pair * 2 + 1]);
+                        }
+                        remain = rest as $T;
+                    }else {
+                        // Write digits per two at a time with a lookup table.
+                        for i in fraction_range.clone().skip(1).rev().step_by(2) {
+                            let pair = (remain % 100) as usize;
+                            remain /= 100;
+                            buf[i - 1].write(DECIMAL_PAIRS[pair * 2 + 0]);
+                            buf[i - 0].write(DECIMAL_PAIRS[pair * 2 + 1]);
+                        }
                     }
-                    // An odd number of digits leave one digit remaining.
+
+                    // An odd number of digits leaves one digit remaining.
                     if coef_prec & 1 != 0 {
                         let digit = (remain % 10) as usize;
                         remain /= 10;
