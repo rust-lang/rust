@@ -896,7 +896,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 {
                     err.subdiagnostic(ExprParenthesesNeeded::surrounding(stmt.span, an, op));
                 } else {
-                    err.span_suggestion(
+                    err.span_suggestion_short(
                         expression.span.shrink_to_hi(),
                         "consider using a semicolon here",
                         ";",

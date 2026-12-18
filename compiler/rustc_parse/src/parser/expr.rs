@@ -3565,7 +3565,7 @@ impl<'a> Parser<'a> {
                     } else {
                         e.span_label(pth.span, "while parsing this struct");
                         if peek.is_some() {
-                            e.span_suggestion(
+                            e.span_suggestion_short(
                                 self.prev_token.span.shrink_to_hi(),
                                 "try adding a comma",
                                 ",",

@@ -2422,7 +2422,7 @@ impl<'a> Parser<'a> {
                 {
                     // This is likely another field, TokenKind::Pound is used for `#[..]`
                     // attribute for next field. Emit the diagnostic and continue parsing.
-                    err.span_suggestion(
+                    err.span_suggestion_short(
                         sp,
                         "try adding a comma",
                         ",",

@@ -2424,7 +2424,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                 return;
             };
 
-            err.span_suggestion(
+            err.span_suggestion_verbose(
                 swap_call.span,
                 "use `.swap()` to swap elements at the specified indices instead",
                 format!("{obj_str}.swap({index1_str}, {index2_str})"),

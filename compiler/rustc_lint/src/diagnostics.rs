@@ -1675,7 +1675,7 @@ impl Subdiagnostic for NonSnakeCaseDiagSub {
                 diag.help(msg!("convert the identifier to snake case: `{$sc}`"));
             }
             NonSnakeCaseDiagSub::ConvertSuggestion { span, suggestion } => {
-                diag.span_suggestion(
+                diag.span_suggestion_short(
                     span,
                     msg!("convert the identifier to snake case"),
                     suggestion,
@@ -1683,7 +1683,7 @@ impl Subdiagnostic for NonSnakeCaseDiagSub {
                 );
             }
             NonSnakeCaseDiagSub::RenameOrConvertSuggestion { span, suggestion } => {
-                diag.span_suggestion(
+                diag.span_suggestion_short(
                     span,
                     msg!("rename the identifier or convert it to a snake case raw identifier"),
                     suggestion,
