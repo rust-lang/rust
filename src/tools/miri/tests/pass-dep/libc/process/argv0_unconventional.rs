@@ -1,4 +1,5 @@
 //@ignore-target: windows android # No posix_spawnp
+//@ignore-target: solaris # `std::process::Command::spawn` implemented without `posix_spawnp`, might have a reason
 //@compile-flags: -Zmiri-disable-isolation
 //@revisions: windows_host unix_host
 //@[windows_host] only-host: windows
