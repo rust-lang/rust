@@ -25,7 +25,7 @@ use rustc_middle::middle::codegen_fn_attrs::{CodegenFnAttrs, SanitizerFnAttrs};
 use rustc_middle::mono::Visibility;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::{DebugInfo, Offload};
-use rustc_span::Symbol;
+use rustc_span::{SourceFileHash, StableSourceFileId, Symbol};
 use rustc_target::spec::SanitizerSet;
 
 use crate::builder::Builder;
@@ -69,12 +69,30 @@ pub(crate) fn compile_codegen_unit(
     let start_time = Instant::now();
 
     let dep_node = tcx.codegen_unit(cgu_name).codegen_dep_node(tcx);
+    // With `-Zincremental-patch-lines`, the positions that the codegen unit reads are not
+    // tracked, but saved and checked by the next session.
+    let patch_lines = rustc_codegen_ssa::back::line_patch::enabled(tcx.sess);
+    let mut files = Vec::new();
+    let mut defs = Default::default();
     let (module, _) = tcx.dep_graph.with_task(
         dep_node,
         tcx,
-        || module_codegen(tcx, cgu_name, bitcode_needed),
+        || {
+            if patch_lines {
+                let (module, read) = dep_graph::deferred_positions::collect(|| {
+                    module_codegen(tcx, cgu_name, bitcode_needed, &mut files)
+                });
+                defs = read;
+                module
+            } else {
+                module_codegen(tcx, cgu_name, bitcode_needed, &mut files)
+            }
+        },
         Some(dep_graph::hash_result),
     );
+    if patch_lines {
+        rustc_codegen_ssa::back::line_patch::write_positions(tcx, cgu_name.as_str(), &defs, &files);
+    }
     let time_to_codegen = start_time.elapsed();
 
     // We assume that the cost to run LLVM on a CGU is proportional to
@@ -85,6 +103,7 @@ pub(crate) fn compile_codegen_unit(
         tcx: TyCtxt<'_>,
         cgu_name: Symbol,
         needs_bitcode: bool,
+        files: &mut Vec<(StableSourceFileId, SourceFileHash)>,
     ) -> ModuleCodegen<ModuleLlvm> {
         let cgu = tcx.codegen_unit(cgu_name);
         let _prof_timer =
@@ -224,6 +243,9 @@ pub(crate) fn compile_codegen_unit(
 
             // Finalize debuginfo
             if cx.sess().opts.debuginfo != DebugInfo::None {
+                if let Some(dbg_cx) = &cx.dbg_cx {
+                    files.extend(dbg_cx.created_file_ids.borrow().iter().copied());
+                }
                 cx.debuginfo_finalize();
             }
         });

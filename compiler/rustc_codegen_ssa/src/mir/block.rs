@@ -11,7 +11,7 @@ use rustc_attr_ir::UnrollAttr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::packed::Pu128;
 use rustc_lint_defs::builtin::TAIL_CALL_TRACK_CALLER;
-use rustc_middle::mir::interpret::{CTFE_ALLOC_SALT, Scalar};
+use rustc_middle::mir::interpret::{CTFE_ALLOC_SALT, GlobalAlloc, Scalar};
 use rustc_middle::mir::{self, AssertKind, InlineAsmMacro, SwitchTargets, UnwindTerminateReason};
 use rustc_middle::ty::layout::{HasTyCtxt, LayoutOf, TyAndLayout, ValidityRequirement};
 use rustc_middle::ty::print::{with_no_trimmed_paths, with_no_visible_paths};
@@ -2198,6 +2198,19 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
     ) -> OperandRef<'tcx, Bx::Value> {
         self.mir.caller_location_span(source_info, self.caller_location, bx.tcx(), |span: Span| {
             let const_loc = bx.tcx().span_as_caller_location(span);
+            // `-Zincremental-patch-lines` patches the line of the constant, so it must be a
+            // global of its own that the patcher can find.
+            if crate::back::line_patch::enabled(bx.tcx().sess)
+                && let mir::ConstValue::Scalar(Scalar::Ptr(ptr, _)) = const_loc
+                && let (prov, offset) = ptr.prov_and_relative_offset()
+                && offset == Size::ZERO
+                && let GlobalAlloc::Memory(alloc) = bx.tcx().global_alloc(prov.alloc_id())
+            {
+                let layout = bx.layout_of(bx.tcx().caller_location_ty());
+                let llval =
+                    bx.cx().static_addr_of(alloc, Some(crate::back::line_patch::CALLER_LOCATION));
+                return OperandRef::from_immediate_or_packed_pair(bx, llval, layout);
+            }
             OperandRef::from_const(bx, const_loc, bx.tcx().caller_location_ty())
         })
     }

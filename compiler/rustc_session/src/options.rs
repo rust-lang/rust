@@ -2722,6 +2722,9 @@ options! {
     incremental_mono_items: bool = (true, parse_bool, [TRACKED],
         "update the mono item graph and codegen units of the previous session instead of \
         collecting and partitioning from scratch (default: yes)"),
+    incremental_patch_lines: bool = (true, parse_bool, [TRACKED],
+        "patch the line numbers in the object files of codegen units whose code only moved, \
+        instead of compiling them again (default: yes)"),
     incremental_phases: bool = (false, parse_bool, [UNTRACKED],
         "print when the parts of red propagation and metadata encoding start and end \
         (default: no)"),
