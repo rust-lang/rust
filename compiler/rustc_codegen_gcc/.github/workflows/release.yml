@@ -49,10 +49,10 @@ jobs:
       timeout-minutes: 20
       run: |
         sudo apt-get update
-        sudo apt-get install ninja-build ripgrep llvm-tools llvm
+        sudo apt-get install ninja-build ripgrep llvm-tools llvm strace
 
     - name: Download artifact
-      run: curl -LO https://github.com/rust-lang/gcc/releases/latest/download/gcc-15.deb
+      run: curl --fail -LO "https://github.com/rust-lang/gcc/releases/download/master-$(cat libgccjit.version)/gcc-15.deb"
 
     - name: Setup path to libgccjit
       run: |
@@ -95,6 +95,18 @@ jobs:
       env:
         MATRIX_COMMANDS: ${{ matrix.commands }}
 
+    - name: Fat LTO target CPU
+      run: |
+        # GCC can preserve per-function target options even if the final LTO driver lost -march.
+        # The final lto1 invocation uses -fno-use-linker-plugin.
+        CHANNEL=release strace -f -z -e trace=execve -s 4096 -o lto-cpu.trace \
+          ./y.sh rustc -Copt-level=2 -Clto=fat -Ctarget-cpu=haswell --emit=obj tests/run/float.rs -o lto-cpu.o
+        if ! grep -F '/lto1",' lto-cpu.trace | grep -F '"-fno-use-linker-plugin"' | grep -Fq '"-march=haswell"'; then
+          echo "Expected -march=haswell in the final fat LTO invocation"
+          grep -F '/lto1",' lto-cpu.trace
+          exit 1
+        fi
+
     - name: LTO unwinding test
       run: |
         # With LTO, GCC's interprocedural passes also see std's cleanups and resumes.
@@ -122,11 +134,18 @@ jobs:
         ar rcs libadd.a add.o
         popd
 
-        CHANNEL="release" CG_RUSTFLAGS="-L native=. -Clinker-plugin-lto -Clinker=gcc" ./y.sh cargo build --release --manifest-path tests/cross_lang_lto/Cargo.toml
+        # A pointer declared in both C and Rust must not trigger -Wlto-type-mismatch:
+        # data pointers are emitted as void pointers, like LLVM's opaque pointers.
+        CHANNEL="release" CG_RUSTFLAGS="-L native=. -Clinker-plugin-lto -Clinker=gcc -Clink-arg=-Werror=lto-type-mismatch" ./y.sh cargo build --release --manifest-path tests/cross_lang_lto/Cargo.toml
         call_found=$(objdump -dj .text tests/cross_lang_lto/target/release/cross_lang_lto | grep -c "call .*my_add" ) ||:
         if [ $call_found -gt 0 ]; then
           echo "ERROR: call my_add found in asm"
           echo "Test is done with cross-language LTO enabled, hence inlining should occur across object files"
+          exit 1
+        fi
+        output=$(tests/cross_lang_lto/target/release/cross_lang_lto)
+        if [ "$output" != "42 42" ]; then
+          echo "ERROR: unexpected output: $output"
           exit 1
         fi
 
