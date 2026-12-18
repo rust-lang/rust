@@ -303,7 +303,7 @@ struct ResolvedPat<'tcx> {
 
 #[derive(Clone, Copy, Debug)]
 enum ResolvedPatKind<'tcx> {
-    Path { res: Res, pat_res: Res, segments: &'tcx [hir::PathSegment<'tcx>] },
+    Path { res: Res, pat_res: Res, segments: &'tcx [hir::PathSegment<'tcx>], can_be_ident: bool },
     Struct { variant: &'tcx VariantDef },
     TupleStruct { res: Res, variant: &'tcx VariantDef },
 }
@@ -1615,6 +1615,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
 
         let (res, opt_ty, segments) =
             self.resolve_ty_and_res_fully_qualified_call(qpath, path_id, span);
+        let can_be_ident = segments.len() == 1 && matches!(qpath, hir::QPath::Resolved(..));
         match res {
             Res::Err => {
                 let e =
@@ -1667,7 +1668,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         // Find the type of the path pattern, for later checking.
         let (pat_ty, pat_res) =
             self.instantiate_value_path(segments, opt_ty, res, span, span, path_id, None);
-        Ok(ResolvedPat { ty: pat_ty, kind: ResolvedPatKind::Path { res, pat_res, segments } })
+        Ok(ResolvedPat {
+            ty: pat_ty,
+            kind: ResolvedPatKind::Path { res, pat_res, segments, can_be_ident },
+        })
     }
 
     fn check_pat_path(
@@ -1721,7 +1725,8 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         pat_span: Span,
         resolved_pat: &ResolvedPat<'tcx>,
     ) {
-        let ResolvedPatKind::Path { res, pat_res, segments } = resolved_pat.kind else {
+        let ResolvedPatKind::Path { res, pat_res, segments, can_be_ident } = resolved_pat.kind
+        else {
             span_bug!(pat_span, "unexpected resolution for path pattern: {resolved_pat:?}");
         };
 
@@ -1734,6 +1739,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             }
         };
         if let [hir::PathSegment { ident, args: None, .. }] = segments
+            && can_be_ident
             && e.suggestions.len() == 0
         {
             e.span_label(span, format!("{} defined here", res.descr()));
