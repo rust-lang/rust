@@ -1544,6 +1544,33 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 )?;
                 ecx.write_int(0, dest)?;
             }
+            "sigemptyset" if ecx.frame_in_std() => {
+                let [set] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::sigset_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                // Initialize `set` with `0`.
+                let set_place = ecx.deref_pointer(set)?;
+                // Return success.
+                ecx.write_int(0, &set_place)?;
+                ecx.write_int(0, dest)?;
+            }
+            "sigaddset" if ecx.frame_in_std() => {
+                let [_, _] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::sigset_t, i32) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.write_int(0, dest)?;
+            }
+            "posix_spawnattr_setsigdefault" if ecx.frame_in_std() => {
+                // We don't support changing signal handlers, so child processes
+                // will anyway inherit the default signal handler.
+                let [_, _] = &ecx.check_shim_sig(
+                    shim_sig!(extern "C" fn(*libc::posix_spawnattr_t, *libc::sigset_t) -> i32),
+                    (link_name, abi, args),
+                )?;
+                ecx.write_int(0, dest)?;
+            }
 
             "getpwuid_r" | "__posix_getpwuid_r" if ecx.frame_in_std() => {
                 // getpwuid_r is the standard name, __posix_getpwuid_r is used on solarish
