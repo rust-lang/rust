@@ -1,9 +1,3 @@
-error: couldn't read $DIR/../foo.random: $FILE_NOT_FOUND_MSG (os error $FILE_NOT_FOUND_CODE)
-  --> $DIR/invalid-debugger-visualizer-option.rs:5:24
-   |
-LL | #![debugger_visualizer(natvis_file = "../foo.random")]
-   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
 error[E0539]: malformed `debugger_visualizer` attribute input
   --> $DIR/invalid-debugger-visualizer-option.rs:4:4
    |
@@ -18,6 +12,12 @@ help: must be of the form
 LL - #![debugger_visualizer(random_file = "../foo.random")]
 LL + #![debugger_visualizer(natvis_file = "...", gdb_script_file = "...")]
    |
+
+error: couldn't read $DIR/../foo.random: $FILE_NOT_FOUND_MSG (os error $FILE_NOT_FOUND_CODE)
+  --> $DIR/invalid-debugger-visualizer-option.rs:5:24
+   |
+LL | #![debugger_visualizer(natvis_file = "../foo.random")]
+   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: aborting due to 2 previous errors
 

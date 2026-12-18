@@ -57,6 +57,11 @@ impl ModuleItems {
         self.free_items.iter().copied()
     }
 
+    /// The modules, in visitor order.
+    pub fn submodules(&self) -> impl Iterator<Item = LocalModId> {
+        self.submodules.iter().copied()
+    }
+
     pub fn trait_items(&self) -> impl Iterator<Item = TraitItemId> {
         self.trait_items.iter().copied()
     }
