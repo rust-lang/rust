@@ -340,6 +340,19 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
     ) -> Result<Vec<(Res, Option<DefId>)>, UnresolvedPath<'path>> {
         let tcx = self.cx.tcx;
 
+        match parse_path(&self.psess, path_str) {
+            Ok(path) => {
+                let candidates =
+                    self.resolve_type_relative_path(&path, ns, disambiguator, item_id, module_id);
+                if !candidates.is_empty() {
+                    return Ok(candidates.into_iter().map(|(res, did)| (res, Some(did))).collect());
+                }
+            }
+            Err(()) => {
+                tcx.dcx().span_err(tcx.def_span(item_id), format!("failed to parse `{path_str}`"));
+            }
+        }
+
         if let Some(res) = self.resolve_path(path_str, ns, item_id, module_id) {
             return Ok(match res {
                 Res::Def(
@@ -357,14 +370,6 @@ impl<'a, 'tcx> LinkCollector<'a, 'tcx> {
                 partial_res: None,
                 unresolved: path_str.into(),
             });
-        }
-
-        if let Ok(path) = parse_path(&self.psess, path_str) {
-            let candidates =
-                self.resolve_type_relative_path(&path, ns, disambiguator, item_id, module_id);
-            if !candidates.is_empty() {
-                return Ok(candidates.into_iter().map(|(res, did)| (res, Some(did))).collect());
-            }
         }
 
         // Try to resolve a primitive's associated item.
