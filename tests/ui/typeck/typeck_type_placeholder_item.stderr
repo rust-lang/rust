@@ -244,7 +244,12 @@ error: missing type for `static` item
   --> $DIR/typeck_type_placeholder_item.rs:74:13
    |
 LL |     static A = 42;
-   |             ^ help: provide a type for the static variable: `: i32`
+   |             ^
+   |
+help: provide a type for the static variable
+   |
+LL |     static A: i32 = 42;
+   |             +++++
 
 error[E0121]: the placeholder `_` is not allowed within types on item signatures for static variables
   --> $DIR/typeck_type_placeholder_item.rs:76:15
