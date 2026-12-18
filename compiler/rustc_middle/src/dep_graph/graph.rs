@@ -2350,7 +2350,7 @@ impl DepGraphData {
                 changes.edges.len(),
                 counts.len(),
                 dropped.len(),
-                store.delta_record_count,
+                store.records.len(),
                 store.delta_records.len() >> 10,
                 store.dropped.len(),
             );
