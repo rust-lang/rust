@@ -22,6 +22,7 @@
 #![feature(diagnostic_on_unknown)]
 #![feature(lock_value_accessors)]
 #![feature(map_try_insert)]
+#![feature(mapped_lock_guards)]
 #![feature(negative_impls)]
 #![feature(nonpoison_rwlock)]
 #![feature(read_buf)]

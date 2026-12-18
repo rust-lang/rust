@@ -24,6 +24,7 @@
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hash};
+use std::sync::nonpoison::{RwLockReadGuard, RwLockWriteGuard};
 
 pub use parking_lot::{
     MappedRwLockReadGuard as MappedReadGuard, MappedRwLockWriteGuard as MappedWriteGuard,
@@ -170,12 +171,12 @@ impl<K: Eq + Hash, V: Eq, S: BuildHasher> HashMapExt<K, V> for HashMap<K, V, S> 
 }
 
 #[derive(Debug, Default)]
-pub struct RwLock<T>(parking_lot::RwLock<T>);
+pub struct RwLock<T>(std::sync::nonpoison::RwLock<T>);
 
 impl<T> RwLock<T> {
     #[inline(always)]
     pub fn new(inner: T) -> Self {
-        RwLock(parking_lot::RwLock::new(inner))
+        RwLock(std::sync::nonpoison::RwLock::new(inner))
     }
 
     #[inline(always)]
@@ -189,7 +190,7 @@ impl<T> RwLock<T> {
     }
 
     #[inline(always)]
-    pub fn read(&self) -> ReadGuard<'_, T> {
+    pub fn read(&self) -> RwLockReadGuard<'_, T> {
         if ERROR_CHECKING {
             self.0.try_read().expect("lock was already held")
         } else {
@@ -198,12 +199,12 @@ impl<T> RwLock<T> {
     }
 
     #[inline(always)]
-    pub fn try_write(&self) -> Result<WriteGuard<'_, T>, ()> {
-        self.0.try_write().ok_or(())
+    pub fn try_write(&self) -> Result<RwLockWriteGuard<'_, T>, ()> {
+        self.0.try_write().map_err(|_| ())
     }
 
     #[inline(always)]
-    pub fn write(&self) -> WriteGuard<'_, T> {
+    pub fn write(&self) -> RwLockWriteGuard<'_, T> {
         if ERROR_CHECKING {
             self.0.try_write().expect("lock was already held")
         } else {
@@ -213,13 +214,13 @@ impl<T> RwLock<T> {
 
     #[inline(always)]
     #[track_caller]
-    pub fn borrow(&self) -> ReadGuard<'_, T> {
+    pub fn borrow(&self) -> RwLockReadGuard<'_, T> {
         self.read()
     }
 
     #[inline(always)]
     #[track_caller]
-    pub fn borrow_mut(&self) -> WriteGuard<'_, T> {
+    pub fn borrow_mut(&self) -> RwLockWriteGuard<'_, T> {
         self.write()
     }
 }
