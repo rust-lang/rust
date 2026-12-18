@@ -40,6 +40,7 @@ use rustc_feature::find_gated_cfg;
 // `rust_index` isn't used in this crate's code, but it must be named in the
 // `Cargo.toml` for the `rustc_randomized_layouts` feature.
 use rustc_index as _;
+use rustc_interface::interface::Compiler;
 use rustc_interface::passes::collect_crate_types;
 use rustc_interface::util::{self, get_codegen_backend};
 use rustc_interface::{Linker, create_and_enter_global_ctxt, interface, passes};
@@ -244,119 +245,129 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
     let registered_lints = config.register_lints.is_some();
 
     interface::run_compiler(config, |compiler| {
-        let sess = &compiler.sess;
-        let codegen_backend = &*compiler.codegen_backend;
-
-        // This implements `-Whelp`. It should be handled very early, like
-        // `--help`/`-Zhelp`/`-Chelp`. This is the earliest it can run, because
-        // it must happen after lints are registered, during session creation.
-        if sess.opts.describe_lints {
-            describe_lints(sess, registered_lints);
-            return;
-        }
-
-        // We have now handled all help options, exit
-        if help_only {
-            return;
-        }
-
-        if print_crate_info(codegen_backend, sess, has_input) == Compilation::Stop {
-            return;
-        }
-
-        if !has_input {
-            sess.dcx().fatal("no input filename given"); // this is fatal
-        }
-
-        if !sess.opts.unstable_opts.ls.is_empty() {
-            list_metadata(sess, &*codegen_backend.metadata_loader());
-            return;
-        }
-
-        if sess.opts.unstable_opts.link_only {
-            process_rlink(sess, compiler);
-            return;
-        }
-
-        // Parse the crate root source code (doesn't parse submodules yet)
-        // Everything else is parsed during macro expansion.
-        let mut krate = passes::parse(sess);
-
-        // If pretty printing is requested: Figure out the representation, print it and exit
-        if let Some(pp_mode) = sess.opts.pretty {
-            if pp_mode.needs_ast_map() {
-                create_and_enter_global_ctxt(compiler, krate, |tcx| {
-                    tcx.ensure_ok().early_lint_checks(());
-                    pretty::print(sess, pp_mode, pretty::PrintExtra::NeedsAstMap { tcx });
-                    passes::write_dep_info(tcx);
-                });
-            } else {
-                pretty::print(sess, pp_mode, pretty::PrintExtra::AfterParsing { krate: &krate });
-            }
-            trace!("finished pretty-printing");
-            return;
-        }
-
-        if callbacks.after_crate_root_parsing(compiler, &mut krate) == Compilation::Stop {
-            return;
-        }
-
-        if sess.opts.unstable_opts.parse_crate_root_only {
-            return;
-        }
-
-        let linker = create_and_enter_global_ctxt(compiler, krate, |tcx| {
-            // Make sure name resolution and macro expansion is run.
-            let _ = tcx.resolver_for_lowering();
-
-            if callbacks.after_expansion(compiler, tcx) == Compilation::Stop {
-                return None;
-            }
-
-            passes::write_dep_info(tcx);
-
-            passes::write_interface(tcx);
-
-            if sess.opts.output_types.contains_key(&OutputType::DepInfo)
-                && sess.opts.output_types.len() == 1
-            {
-                return None;
-            }
-
-            if sess.opts.unstable_opts.no_analysis {
-                return None;
-            }
-
-            rustc_interface::passes::full_analysis(tcx);
-
-            if callbacks.after_analysis(compiler, tcx) == Compilation::Stop {
-                return None;
-            }
-
-            if sess.opts.output_types.contains_key(&OutputType::Mir) {
-                if let Err(error) = pretty::emit_mir(tcx) {
-                    tcx.dcx().emit_fatal(CantEmitMIR { error });
-                }
-            }
-
-            let metadata = passes::finish_and_emit_metadata(tcx);
-            let linker = Linker::codegen_and_build_linker(tcx, codegen_backend, metadata);
-
-            if let Some(metrics_dir) = &sess.opts.unstable_opts.metrics_dir {
-                dump_feature_usage_metrics(tcx, metrics_dir);
-            }
-
-            tcx.report_unused_features();
-
-            Some(linker)
-        });
-
-        // Linking is done outside the `compiler.enter()` so that the
-        // `GlobalCtxt` within `Queries` can be freed as early as possible.
-        if let (Some(linker), incr_comp_session) = linker {
-            linker.link(sess, incr_comp_session, codegen_backend);
-        }
+        compiler_entrypoint_body(compiler, callbacks, registered_lints, help_only, has_input)
     })
+}
+
+fn compiler_entrypoint_body(
+    compiler: &Compiler,
+    callbacks: &mut (dyn Callbacks + Send),
+    registered_lints: bool,
+    help_only: bool,
+    has_input: bool,
+) {
+    let sess = &compiler.sess;
+    let codegen_backend = &*compiler.codegen_backend;
+
+    // This implements `-Whelp`. It should be handled very early, like
+    // `--help`/`-Zhelp`/`-Chelp`. This is the earliest it can run, because
+    // it must happen after lints are registered, during session creation.
+    if sess.opts.describe_lints {
+        describe_lints(sess, registered_lints);
+        return;
+    }
+
+    // We have now handled all help options, exit
+    if help_only {
+        return;
+    }
+
+    if print_crate_info(codegen_backend, sess, has_input) == Compilation::Stop {
+        return;
+    }
+
+    if !has_input {
+        sess.dcx().fatal("no input filename given"); // this is fatal
+    }
+
+    if !sess.opts.unstable_opts.ls.is_empty() {
+        list_metadata(sess, &*codegen_backend.metadata_loader());
+        return;
+    }
+
+    if sess.opts.unstable_opts.link_only {
+        process_rlink(sess, compiler);
+        return;
+    }
+
+    // Parse the crate root source code (doesn't parse submodules yet)
+    // Everything else is parsed during macro expansion.
+    let mut krate = passes::parse(sess);
+
+    // If pretty printing is requested: Figure out the representation, print it and exit
+    if let Some(pp_mode) = sess.opts.pretty {
+        if pp_mode.needs_ast_map() {
+            create_and_enter_global_ctxt(compiler, krate, |tcx| {
+                tcx.ensure_ok().early_lint_checks(());
+                pretty::print(sess, pp_mode, pretty::PrintExtra::NeedsAstMap { tcx });
+                passes::write_dep_info(tcx);
+            });
+        } else {
+            pretty::print(sess, pp_mode, pretty::PrintExtra::AfterParsing { krate: &krate });
+        }
+        trace!("finished pretty-printing");
+        return;
+    }
+
+    if callbacks.after_crate_root_parsing(compiler, &mut krate) == Compilation::Stop {
+        return;
+    }
+
+    if sess.opts.unstable_opts.parse_crate_root_only {
+        return;
+    }
+
+    let linker = create_and_enter_global_ctxt(compiler, krate, |tcx| {
+        // Make sure name resolution and macro expansion is run.
+        let _ = tcx.resolver_for_lowering();
+
+        if callbacks.after_expansion(compiler, tcx) == Compilation::Stop {
+            return None;
+        }
+
+        passes::write_dep_info(tcx);
+
+        passes::write_interface(tcx);
+
+        if sess.opts.output_types.contains_key(&OutputType::DepInfo)
+            && sess.opts.output_types.len() == 1
+        {
+            return None;
+        }
+
+        if sess.opts.unstable_opts.no_analysis {
+            return None;
+        }
+
+        rustc_interface::passes::full_analysis(tcx);
+
+        if callbacks.after_analysis(compiler, tcx) == Compilation::Stop {
+            return None;
+        }
+
+        if sess.opts.output_types.contains_key(&OutputType::Mir) {
+            if let Err(error) = pretty::emit_mir(tcx) {
+                tcx.dcx().emit_fatal(CantEmitMIR { error });
+            }
+        }
+
+        let metadata = passes::finish_and_emit_metadata(tcx);
+        let linker = Linker::codegen_and_build_linker(tcx, codegen_backend, metadata);
+
+        if let Some(metrics_dir) = &sess.opts.unstable_opts.metrics_dir {
+            dump_feature_usage_metrics(tcx, metrics_dir);
+        }
+
+        tcx.report_unused_features();
+
+        Some(linker)
+    });
+
+    // Linking is done outside the `compiler.enter()` so that the
+    // `GlobalCtxt` within `Queries` can be freed as early as possible.
+    if let (Some(linker), incr_comp_session) = linker {
+        linker.link(sess, incr_comp_session, codegen_backend);
+    }
 }
 
 fn dump_feature_usage_metrics(tcx: TyCtxt<'_>, metrics_dir: &Path) {
