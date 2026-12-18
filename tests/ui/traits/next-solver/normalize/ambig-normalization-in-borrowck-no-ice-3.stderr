@@ -1,0 +1,25 @@
+error: unconstrained opaque type
+  --> $DIR/ambig-normalization-in-borrowck-no-ice-3.rs:13:18
+   |
+LL | type MyClosure = impl AsyncFnOnce<()>;
+   |                  ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `MyClosure` must be used in combination with a concrete type within the same crate
+
+error: `become` is not allowed in closures
+  --> $DIR/ambig-normalization-in-borrowck-no-ice-3.rs:21:9
+   |
+LL |         become self()
+   |         ^^^^^^^^^^^^^
+
+error[E0118]: no nominal type found for inherent implementation
+  --> $DIR/ambig-normalization-in-borrowck-no-ice-3.rs:18:1
+   |
+LL | impl MyClosure {
+   | ^^^^^^^^^^^^^^ impl requires a nominal type
+   |
+   = note: either implement a trait on it or create a newtype to wrap it instead
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0118`.
