@@ -3,6 +3,7 @@
 //! type, and vice versa.
 
 use std::hash::{BuildHasher, Hash, Hasher};
+use std::sync::nonpoison::RwLock;
 use std::{fmt, str};
 
 use rustc_arena::DroplessArena;
@@ -2806,6 +2807,13 @@ impl Symbol {
         })
     }
 
+    #[inline]
+    pub fn get_hash(&self) -> u64 {
+        with_session_globals(|session_globals| {
+            session_globals.symbol_interner.get_hash(self.0.as_usize())
+        })
+    }
+
     pub fn as_u32(self) -> u32 {
         self.0.as_u32()
     }
@@ -2860,7 +2868,7 @@ impl fmt::Display for Symbol {
 impl StableHash for Symbol {
     #[inline]
     fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
-        self.as_str().stable_hash(hcx, hasher);
+        self.get_hash().stable_hash(hcx, hasher);
     }
 }
 
@@ -2898,6 +2906,13 @@ impl ByteSymbol {
         })
     }
 
+    #[inline]
+    pub fn get_hash(&self) -> u64 {
+        with_session_globals(|session_globals| {
+            session_globals.symbol_interner.get_hash(self.0.as_usize())
+        })
+    }
+
     pub fn as_u32(self) -> u32 {
         self.0.as_u32()
     }
@@ -2912,7 +2927,7 @@ impl fmt::Debug for ByteSymbol {
 impl StableHash for ByteSymbol {
     #[inline]
     fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
-        self.as_byte_str().stable_hash(hcx, hasher);
+        self.get_hash().stable_hash(hcx, hasher);
     }
 }
 
@@ -2920,7 +2935,7 @@ impl StableHash for ByteSymbol {
 // string with identical contents (e.g. "foo" and b"foo") are both interned,
 // only one copy will be stored and the resulting `Symbol` and `ByteSymbol`
 // will have the same index.
-pub(crate) struct Interner(Lock<InternerInner>);
+pub(crate) struct Interner(Lock<InternerInner>, RwLock<Vec<u64>>);
 
 // The `&'static [u8]`s in this type actually point into the arena.
 //
@@ -2954,13 +2969,15 @@ impl Interner {
         let hasher = FxBuildHasher::default();
 
         let mut byte_strs: Vec<&'static [u8]> = Vec::with_capacity(size_hint);
+        let mut hashes = Vec::with_capacity(size_hint);
 
         for v in values {
-            match indices.entry(hasher.hash_one(&v), |&(s, _)| s == v, |&(s, _)| hasher.hash_one(s))
-            {
+            let hash = hasher.hash_one(&v);
+            match indices.entry(hash, |&(s, _)| s == v, |&(s, _)| hasher.hash_one(s)) {
                 Entry::Occupied(v) => conflicting_values.push(v.get().0),
                 Entry::Vacant(view) => {
                     view.insert((v, byte_strs.len() as u32));
+                    hashes.push(hash);
                     byte_strs.push(v);
                 }
             }
@@ -2973,7 +2990,10 @@ impl Interner {
             )
         }
 
-        Interner(Lock::new(InternerInner { arena: Default::default(), indices, byte_strs }))
+        Interner(
+            Lock::new(InternerInner { arena: Default::default(), indices, byte_strs }),
+            RwLock::new(hashes),
+        )
     }
 
     fn intern_str(&self, str: &str) -> Symbol {
@@ -3004,6 +3024,7 @@ impl Interner {
                     let byte_str: &'static [u8] = unsafe { &*(byte_str as *const [u8]) };
                     let idx = inner.byte_strs.len() as u32;
                     view.insert((byte_str, idx));
+                    self.1.with_mut(|hashes| hashes.push(hash_of_byte_str));
                     inner.byte_strs.push(byte_str);
                     idx
                 }
@@ -3014,6 +3035,7 @@ impl Interner {
     /// Get the symbol as a string.
     ///
     /// [`Symbol::as_str()`] should be used in preference to this function.
+    #[inline]
     fn get_str(&self, symbol: Symbol) -> &str {
         let byte_str = self.get_inner(symbol.0.as_usize());
         // SAFETY: known to be a UTF8 string because it's a `Symbol`.
@@ -3023,12 +3045,19 @@ impl Interner {
     /// Get the symbol as a string.
     ///
     /// [`ByteSymbol::as_byte_str()`] should be used in preference to this function.
+    #[inline]
     fn get_byte_str(&self, symbol: ByteSymbol) -> &[u8] {
         self.get_inner(symbol.0.as_usize())
     }
 
+    #[inline]
     fn get_inner(&self, index: usize) -> &[u8] {
         self.0.with_lock(|inner| inner.byte_strs[index])
+    }
+
+    #[inline]
+    fn get_hash(&self, index: usize) -> u64 {
+        self.1.with(|hashes| hashes[index])
     }
 }
 
