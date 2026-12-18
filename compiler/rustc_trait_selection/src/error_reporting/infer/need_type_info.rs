@@ -1652,11 +1652,16 @@ impl<'a, 'tcx> Visitor<'tcx> for FindInferSourceVisitor<'a, 'tcx> {
             // segment. This leads to ICE's when emitting `multipart_suggestion`.
             && tcx.hir_opt_delegation_sig_id(expr.hir_id.owner.def_id).is_none()
         {
+            let method = path.ident.span;
             let successor =
-                method_args.get(0).map_or_else(|| (")", span.hi()), |arg| (", ", arg.span.lo()));
+                method_args.first().map_or_else(|| (")", span.hi()), |arg| (", ", arg.span.lo()));
+            // Macros can reorder tokens while preserving their call-site spans.
+            if !(receiver.span.hi() < method.lo() && method.hi() < successor.1) {
+                return;
+            }
             let args = self.tecx.deeply_resolve_ignoring_regions(args);
             self.update_infer_source(InferSource {
-                span: path.ident.span,
+                span: method,
                 kind: InferSourceKind::FullyQualifiedMethodCall {
                     receiver,
                     successor,
