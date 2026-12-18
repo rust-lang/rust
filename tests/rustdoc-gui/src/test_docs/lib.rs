@@ -85,6 +85,17 @@ impl Foo {
     ///
     /// <div id="doc-warning-2" class="warning">this is a warning</div>
     pub fn warning2() {}
+
+    /// Checking that an ignored example inside a warning keeps its tooltip aligned.
+    ///
+    /// <div id="doc-warning-3" class="warning">
+    ///
+    /// ```ignore
+    /// ignored
+    /// ```
+    ///
+    /// </div>
+    pub fn warning3() {}
 }
 
 /// <a href="#implementations"><code id="trait-impl-link-in-summary">A collapsible trait impl with a link</code></a>

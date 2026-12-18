@@ -29,6 +29,9 @@ define-function: (
         store-position: ("#doc-warning-2", {"y": warn_div_y})
         store-position: ("#doc-warning-2::before", {"y": warn_y})
         assert: |warn_y| == |warn_div_y| + |default_y_pos|
+        store-position: ("#doc-warning-3::before", {"x": warning_icon_x})
+        store-position: ("#doc-warning-3 .example-wrap.ignore .tooltip", {"x": example_tooltip_x})
+        assert: |warning_icon_x| == |example_tooltip_x|
     },
 )
 
