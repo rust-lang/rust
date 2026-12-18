@@ -142,7 +142,7 @@ impl<'a> Parser<'a> {
                 self.prev_token.span,
                 "found single colon before projection in qualified path",
             )
-            .with_span_suggestion(
+            .with_span_suggestion_short(
                 self.prev_token.span,
                 "use double colon",
                 "::",

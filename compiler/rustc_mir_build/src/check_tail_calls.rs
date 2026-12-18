@@ -215,7 +215,7 @@ impl<'tcx> TailCallCkVisitor<'_, 'tcx> {
             .dcx()
             .struct_span_err(value.span, "`become` does not support operators")
             .with_note("using `become` on a builtin operator is not useful")
-            .with_span_suggestion(
+            .with_span_suggestion_verbose(
                 value.span.until(expr.span),
                 "try using `return` instead",
                 "return ",
@@ -274,7 +274,7 @@ impl<'tcx> TailCallCkVisitor<'_, 'tcx> {
             .dcx()
             .struct_span_err(value.span, "`become` requires a function call")
             .with_span_note(value.span, "not a function call")
-            .with_span_suggestion(
+            .with_span_suggestion_verbose(
                 value.span.until(expr.span),
                 "try using `return` instead",
                 "return ",
