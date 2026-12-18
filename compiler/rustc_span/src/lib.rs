@@ -754,6 +754,30 @@ impl Span {
     pub fn with_hi(self, hi: BytePos) -> Span {
         self.data().with_hi(hi)
     }
+    /// The data of a span that is only used relative to itself, like its last character: it does
+    /// not depend on the position of the definition that the span is relative to.
+    pub fn data_relative(self) -> SpanData {
+        let data = self.data_untracked();
+        if data.parent.is_none() {
+            let _ = self.data();
+        }
+        data
+    }
+    /// The data of two spans that are only compared or combined with each other: it does not
+    /// depend on the position of the definition that both are relative to.
+    pub fn data_relative_pair(self, other: Span) -> (SpanData, SpanData) {
+        let (a, b) = (self.data_untracked(), other.data_untracked());
+        if a.parent.is_none() || a.parent != b.parent {
+            let _ = (self.data(), other.data());
+        }
+        (a, b)
+    }
+    /// `self.with_hi(other.hi())`, which does not depend on the position of the definition that
+    /// both spans are relative to.
+    pub fn with_hi_of(self, other: Span) -> Span {
+        let (a, b) = self.data_relative_pair(other);
+        a.with_hi(b.hi)
+    }
     #[inline]
     pub fn with_ctxt(self, ctxt: SyntaxContext) -> Span {
         self.map_ctxt(|_| ctxt)
@@ -1150,7 +1174,12 @@ impl Span {
         a_orig: Span,
         b_orig: Span,
     ) -> Result<(SpanData, SpanData, Option<LocalDefId>), Span> {
-        let (a, b) = (a_orig.data(), b_orig.data());
+        // Spans relative to the same definition keep their order when it moves, so combining
+        // them does not depend on its position.
+        let (a, b) = (a_orig.data_untracked(), b_orig.data_untracked());
+        if a.parent.is_none() || a.parent != b.parent {
+            let _ = (a_orig.data(), b_orig.data());
+        }
         if a.ctxt == b.ctxt {
             return Ok((a, b, if a.parent == b.parent { a.parent } else { None }));
         }

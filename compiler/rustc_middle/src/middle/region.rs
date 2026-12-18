@@ -191,12 +191,13 @@ impl Scope {
             // doc-comment for this method)
             && let Node::Block(blk) = tcx.hir_node(hir_id)
         {
-            let stmt_span = blk.stmts[first_statement_index.index()].span;
+            let (block, stmt) =
+                span.data_relative_pair(blk.stmts[first_statement_index.index()].span);
 
             // To avoid issues with macro-generated spans, the span
             // of the statement must be nested in that of the block.
-            if span.lo() <= stmt_span.lo() && stmt_span.lo() <= span.hi() {
-                return span.with_lo(stmt_span.lo());
+            if block.lo <= stmt.lo && stmt.lo <= block.hi {
+                return block.with_lo(stmt.lo);
             }
         }
         span
