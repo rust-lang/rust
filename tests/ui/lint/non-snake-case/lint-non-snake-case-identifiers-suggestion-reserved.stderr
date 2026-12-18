@@ -62,7 +62,7 @@ error: variable `Super` should have a snake case name
   --> $DIR/lint-non-snake-case-identifiers-suggestion-reserved.rs:16:9
    |
 LL |     let Super: usize = 0;
-   |         ^^^^^ help: rename the identifier
+   |         ^^^^^ rename the identifier
    |
    = note: `super` cannot be used as a raw identifier
 
