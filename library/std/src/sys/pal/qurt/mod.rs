@@ -4,8 +4,6 @@ use crate::io;
 
 #[path = "../unix/conf.rs"]
 pub mod conf;
-#[path = "../unix/stack_overflow/mod.rs"]
-pub mod stack_overflow;
 #[path = "../unix/sync/mod.rs"]
 pub mod sync;
 #[path = "../unix/time.rs"]
