@@ -257,6 +257,54 @@ impl fmt::Display for AllocError {
 /// Implementors must also uphold the overall `Allocator` contract described in the previous
 /// sections.
 ///
+/// # Examples
+///
+/// Generally, a type with field `UnsafeCell<[MaybeUninit<u8>; N]>`  can not soundly implement
+/// `Allocator` by returning pointers into this field. Such a type must only implement the
+/// trait with a level of indirection. This is because the allocator value could be moved while
+/// allocated memory blocks exist. After such a move, however, any use of pointers into the
+/// allocator are language UB. This conflicts with the trait requirements as the allocator
+/// has never reclaimed ownership over these blocks (under any of the above rules) but some
+/// returned allocations are no longer owned by the caller.
+///
+/// ```rust,ignore (unsound vs. conflicting impls)
+/// # use core::alloc::Allocator;
+/// use core::{cell::UnsafeCell, mem::MaybeUninit};
+///
+/// pub struct SimpleBump<const N: usize> {
+///     memory: UnsafeCell<[MaybeUninit<u8>; N]>,
+///     used: usize,
+/// }
+///
+/// // UNSOUND:
+/// unsafe impl<const N: usize> Allocator for SimpleBump<N> {}
+///
+/// // Possible:
+/// unsafe impl<const N: usize> Allocator for &'_ SimpleBump<N> {}
+/// ```
+///
+/// Conflicts also arise when using unique references, for instance `&mut SimpleBump<N>` and
+/// `Box<SimpleBump<N>>`, as the indirection in the allocator implementation. The language property
+/// of these two types enforces unique ownership over the pointee, which includes the field `memory`,
+/// whenever its values are moved or used. Their uniqueness invalidates other pointers into the
+/// pointee's memory upon such use, including those returned as allocated memory. This again contradicts
+/// the contract of `Allocator`. See [`UnsafePinned`] for a discussion on opting out of these aliasing
+/// rules.
+///
+/// ## Unsound use with pinning
+///
+/// Storing an allocator's backing memory inside a `Pin` does *not* fully resolve the aliasing problems
+/// discussed and pinning is, in many cases, the wrong tool to address the previous unsoundness concerns.
+/// The (only) assurance provided by the `Pin` type is that the memory region of the allocator value is
+/// not reused before its `Drop` implementation is ran. This allows the reasoning that the allocator
+/// regained ownership of all allocated memory blocks before the arena's memory is reused, without
+/// having to encode this expiration with a borrow-checker lifetime in the type.
+///
+/// This, however, is not a mechanism for upholding the ownership of allocations at other times in the
+/// value lifecycle. Especially, types such as `Pin<Box<SimpleBump<N>>>` still violate the aliasing
+/// requirements laid out in the previous section. A use of this value still invalidates pointers into
+/// `memory` via the uniqueness assertion introduced by `Box`.
+///
 /// [`allocate`]: Allocator::allocate
 /// [`allocate_zeroed`]: Allocator::allocate_zeroed
 /// [`dealloc`]: ../../alloc/alloc/fn.dealloc.html
@@ -268,6 +316,7 @@ impl fmt::Display for AllocError {
 /// [`layout.size()`]: Layout::size
 /// [*ownership*]: #memory-ownership
 /// [`shrink`]: Allocator::shrink
+/// [`UnsafePinned`]: core::pin::UnsafePinned
 #[stable(feature = "allocator_api", since = "1.100.0")]
 #[rustc_const_unstable(feature = "const_heap", issue = "79597")]
 pub const unsafe trait Allocator {
