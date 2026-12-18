@@ -4,6 +4,7 @@ use crate::os::raw::{c_char, c_uint, c_void};
 
 pub const SOLID_NET_ERR_BASE: c_int = -2000;
 pub const EINPROGRESS: c_int = SOLID_NET_ERR_BASE - libc::EINPROGRESS;
+pub const EMSGSIZE: c_int = SOLID_NET_ERR_BASE - libc::EMSGSIZE;
 
 pub const AF_INET6: i32 = 10;
 pub const AF_INET: i32 = 2;
