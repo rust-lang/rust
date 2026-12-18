@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::iter;
 
 use bumpalo::Bump;
@@ -234,226 +235,248 @@ pub fn codegen_mir<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
     let start_llbb = Bx::append_block(cx, llfn, "start");
     let mut start_bx = Bx::build(cx, start_llbb);
 
-    let arena = Bump::new();
-    if mir::traversal::mono_reachable(&mir, tcx, instance, &arena).any(|(bb, block)| {
-        (block.is_cleanup && !nop_landing_pads.contains(bb))
-            || matches!(block.terminator.unwind(), Some(mir::UnwindAction::Terminate(_)))
-    }) {
-        start_bx.set_personality_fn(cx.eh_personality());
+    thread_local! {
+        static ARENA: RefCell<Bump> = RefCell::new(Bump::new());
     }
 
-    let cleanup_kinds = base::wants_new_eh_instructions(&tcx.sess.target)
-        .then(|| analyze::cleanup_kinds(&mir, &nop_landing_pads));
+    ARENA.with(|arena_root| {
+        let arena_borrow = arena_root.borrow();
+        let arena: &Bump = &arena_borrow;
 
-    let mut cached_llbbs: IndexVec<mir::BasicBlock, CachedLlbb<Bx::BasicBlock>, _> =
-        IndexVec::new_in(&arena);
-    mir.basic_blocks
-        .indices()
-        .map(
-            |bb| {
-                if bb == mir::START_BLOCK { CachedLlbb::Some(start_llbb) } else { CachedLlbb::None }
-            },
-        )
-        .collect_into(&mut cached_llbbs);
-
-    let mut fx = FunctionCx {
-        instance,
-        mir,
-        llfn,
-        fn_abi,
-        cx,
-        personality_slot: None,
-        cached_llbbs,
-        unreachable_block: None,
-        terminate_blocks: IndexVec::from_elem_in(None, &mir.basic_blocks, &arena),
-        cleanup_kinds,
-        landing_pads: IndexVec::from_elem_in(None, &mir.basic_blocks, &arena),
-        funclets: IndexVec::from_fn_n_in(|_| None, mir.basic_blocks.len(), &arena),
-        cold_blocks: find_cold_blocks(tcx, mir, &arena),
-        locals: locals::Locals::empty_in(&arena),
-        debug_context: None,
-        per_local_var_debug_info: None,
-        caller_location: None,
-        nop_landing_pads,
-    };
-
-    // It may seem like we should iterate over `required_consts` to ensure they all successfully
-    // evaluate; however, the `MirUsedCollector` already did that during the collection phase of
-    // monomorphization, and if there is an error during collection then codegen never starts -- so
-    // we don't have to do it again.
-
-    fx.fill_function_debug_context(&mut start_bx, &arena);
-
-    let (per_local_var_debug_info, consts_debug_info) =
-        fx.compute_per_local_var_debug_info(&mut start_bx, &arena).unzip();
-    fx.per_local_var_debug_info = per_local_var_debug_info;
-
-    // `traversal_order` initially contains every block reachable through `mono_successors`. This
-    // is an overestimate of the blocks that are actually reachable in practice.
-    let mut traversal_order =
-        traversal::mono_reachable_reverse_postorder(mir, tcx, instance, &arena);
-
-    // Filter out blocks that won't be codegen'd because of nop_landing_pads optimization.
-    // FIXME: We might want to integrate the nop_landing_pads analysis into mono reachability.
-    //
-    // Note: the main loop below would also filter these out via the `CachedLlbb::None` handling.
-    // We filter here in advance because `non_ssa_locals` benefits from a smaller
-    // `traversal_order`.
-    let in_traversal_order = {
-        let mut reachable = DenseBitSet::new_empty_in(mir.basic_blocks.len(), &arena);
-        let mut to_visit = Vec::with_capacity_in(1, &arena);
-        to_visit.push(mir::START_BLOCK);
-        while let Some(next) = to_visit.pop() {
-            if !reachable.insert(next) {
-                continue;
-            }
-
-            let block = &mir.basic_blocks[next];
-            let successors = block.mono_successors(tcx, instance);
-
-            if let Some(mir::UnwindAction::Cleanup(target)) = block.terminator.unwind()
-                && fx.nop_landing_pads.contains(*target)
-            {
-                // This edge will not be followed when we codegen, so skip generating it here.
-                //
-                // It's guaranteed that the cleanup block (`target`) occurs only in
-                // UnwindAction::Cleanup(...) -- i.e., we can't incorrectly filter too much here --
-                // because cleanup transitions must happen via UnwindAction::Cleanup.
-                to_visit.extend(successors.filter(|s| s != target));
-            } else {
-                to_visit.extend(successors);
-            }
+        if mir::traversal::mono_reachable(&mir, tcx, instance, arena).any(|(bb, block)| {
+            (block.is_cleanup && !nop_landing_pads.contains(bb))
+                || matches!(block.terminator.unwind(), Some(mir::UnwindAction::Terminate(_)))
+        }) {
+            start_bx.set_personality_fn(cx.eh_personality());
         }
 
-        // At this point `reachable` is a subset of `traversal_order`, and we can filter
-        // `traversal_order` further using `reachable`. After the filtering the two contain
-        // identical basic blocks (`traversal_order` being an ordered list, `reachable` being a
-        // bitset).
-        traversal_order.retain(|bb| reachable.contains(*bb));
+        let cleanup_kinds = base::wants_new_eh_instructions(&tcx.sess.target)
+            .then(|| analyze::cleanup_kinds(&mir, &nop_landing_pads));
 
-        reachable
-    };
+        let mut cached_llbbs: IndexVec<mir::BasicBlock, CachedLlbb<Bx::BasicBlock>, _> =
+            IndexVec::new_in(arena);
+        mir.basic_blocks
+            .indices()
+            .map(|bb| {
+                if bb == mir::START_BLOCK { CachedLlbb::Some(start_llbb) } else { CachedLlbb::None }
+            })
+            .collect_into(&mut cached_llbbs);
 
-    let memory_locals = analyze::non_ssa_locals(&fx, &traversal_order, &arena);
-
-    // Allocate variable and temp allocas
-    let local_values = {
-        let args = arg_local_refs(&mut start_bx, &mut fx, &memory_locals, &arena);
-
-        let mut allocate_local = |local: Local| {
-            let decl = &mir.local_decls[local];
-            let layout = start_bx.layout_of(fx.monomorphize(decl.ty));
-            assert!(!layout.ty.has_erasable_regions());
-
-            if local == mir::RETURN_PLACE {
-                match fx.fn_abi.ret.mode {
-                    PassMode::Indirect { .. } => {
-                        debug!("alloc: {:?} (return place) -> place", local);
-                        let llretptr = start_bx.get_param(0);
-                        return LocalRef::Place(PlaceRef::new_sized(llretptr, layout));
-                    }
-                    PassMode::Cast { ref cast, .. } => {
-                        debug!("alloc: {:?} (return place) -> place", local);
-                        let size = cast.size(&start_bx).max(layout.size);
-                        return LocalRef::Place(PlaceRef::alloca_size(&mut start_bx, size, layout));
-                    }
-                    PassMode::IndirectUnsized { .. } => bug!("unsized returns are not supported"),
-                    _ => {}
-                };
-            }
-
-            if memory_locals.contains(local) {
-                debug!("alloc: {:?} -> place", local);
-                if layout.is_unsized() {
-                    LocalRef::UnsizedPlace(PlaceRef::alloca_unsized_indirect(&mut start_bx, layout))
-                } else {
-                    LocalRef::Place(PlaceRef::alloca(&mut start_bx, layout))
-                }
-            } else {
-                debug!("alloc: {:?} -> operand", local);
-                LocalRef::new_operand(layout)
-            }
+        let mut fx = FunctionCx {
+            instance,
+            mir,
+            llfn,
+            fn_abi,
+            cx,
+            personality_slot: None,
+            cached_llbbs,
+            unreachable_block: None,
+            terminate_blocks: IndexVec::from_elem_in(None, &mir.basic_blocks, arena),
+            cleanup_kinds,
+            landing_pads: IndexVec::from_elem_in(None, &mir.basic_blocks, arena),
+            funclets: IndexVec::from_fn_n_in(|_| None, mir.basic_blocks.len(), arena),
+            cold_blocks: find_cold_blocks(tcx, mir, arena),
+            locals: locals::Locals::empty_in(arena),
+            debug_context: None,
+            per_local_var_debug_info: None,
+            caller_location: None,
+            nop_landing_pads,
         };
 
-        let retptr = allocate_local(mir::RETURN_PLACE);
-        let mut local_values = Vec::new_in(&arena);
-        iter::once(retptr)
-            .chain(args.into_iter())
-            .chain(mir.vars_and_temps_iter().map(allocate_local))
-            .collect_into(&mut local_values);
-        local_values
-    };
-    fx.initialize_locals(local_values);
+        // It may seem like we should iterate over `required_consts` to ensure they all successfully
+        // evaluate; however, the `MirUsedCollector` already did that during the collection phase of
+        // monomorphization, and if there is an error during collection then codegen never starts -- so
+        // we don't have to do it again.
 
-    // Apply debuginfo to the newly allocated locals.
-    fx.debug_introduce_locals(&mut start_bx, consts_debug_info.unwrap_or(Vec::new_in(&arena)));
+        fx.fill_function_debug_context(&mut start_bx, arena);
 
-    // The builders will be created separately for each basic block at `codegen_block`.
-    // So drop the builder of `start_llbb` to avoid having two at the same time.
-    drop(start_bx);
+        let (per_local_var_debug_info, consts_debug_info) =
+            fx.compute_per_local_var_debug_info(&mut start_bx, arena).unzip();
+        fx.per_local_var_debug_info = per_local_var_debug_info;
 
-    // Despite the filtering above, `traversal_order` is still an overestimate of the reachable
-    // blocks, and codegen ignores some edges. An incomplete list of examples:
-    // - For calls that can't unwind, the unwind edge is ignored.
-    // - For drops of types with no drop glue, the unwind edge is ignored.
-    // - For two-target `SwitchInt`s with an unreachable `otherwise`, the `otherwise` block is
-    //   ignored.
-    // - Any blocks that are only reachable via blocks reachable from these ignored edges will also
-    //   be skipped.
-    //
-    // Therefore, if we reach a block that is still `CachedLlbb::None` it has no known predecessors
-    // and we don't need to generate anything for it. However, in very rare cases we can have
-    // irreducible control flow such that we find out a block does have predecessors after we dealt
-    // with it. So we have this outer loop to catch such cases, and iterate until we reach a
-    // fixpoint.
-    let mut unreached_blocks = DenseBitSet::new_filled_in(mir.basic_blocks.len(), &arena);
-    loop {
-        let mut did_something = false;
-        for &bb in traversal_order.iter() {
-            match fx.cached_llbbs[bb] {
-                // The block has no predecessors so far: skip.
-                CachedLlbb::None => {}
+        // `traversal_order` initially contains every block reachable through `mono_successors`. This
+        // is an overestimate of the blocks that are actually reachable in practice.
+        let mut traversal_order =
+            traversal::mono_reachable_reverse_postorder(mir, tcx, instance, arena);
 
-                // The block has already been codegen'd as part of its predecessor due to the
-                // successor-merging: skip.
-                CachedLlbb::Skip => {}
+        // Filter out blocks that won't be codegen'd because of nop_landing_pads optimization.
+        // FIXME: We might want to integrate the nop_landing_pads analysis into mono reachability.
+        //
+        // Note: the main loop below would also filter these out via the `CachedLlbb::None` handling.
+        // We filter here in advance because `non_ssa_locals` benefits from a smaller
+        // `traversal_order`.
+        let in_traversal_order = {
+            let mut reachable = DenseBitSet::new_empty_in(mir.basic_blocks.len(), arena);
+            let mut to_visit = Vec::with_capacity_in(1, arena);
+            to_visit.push(mir::START_BLOCK);
+            while let Some(next) = to_visit.pop() {
+                if !reachable.insert(next) {
+                    continue;
+                }
 
-                // The block has at least one predecessor.
-                CachedLlbb::Some(llbb) => {
-                    if unreached_blocks.contains(bb) {
-                        // We haven't already codegen'd this block.
-                        fx.codegen_block(bb, llbb);
-                        unreached_blocks.remove(bb);
-                        did_something = true;
+                let block = &mir.basic_blocks[next];
+                let successors = block.mono_successors(tcx, instance);
+
+                if let Some(mir::UnwindAction::Cleanup(target)) = block.terminator.unwind()
+                    && fx.nop_landing_pads.contains(*target)
+                {
+                    // This edge will not be followed when we codegen, so skip generating it here.
+                    //
+                    // It's guaranteed that the cleanup block (`target`) occurs only in
+                    // UnwindAction::Cleanup(...) -- i.e., we can't incorrectly filter too much here --
+                    // because cleanup transitions must happen via UnwindAction::Cleanup.
+                    to_visit.extend(successors.filter(|s| s != target));
+                } else {
+                    to_visit.extend(successors);
+                }
+            }
+
+            // At this point `reachable` is a subset of `traversal_order`, and we can filter
+            // `traversal_order` further using `reachable`. After the filtering the two contain
+            // identical basic blocks (`traversal_order` being an ordered list, `reachable` being a
+            // bitset).
+            traversal_order.retain(|bb| reachable.contains(*bb));
+
+            reachable
+        };
+
+        let memory_locals = analyze::non_ssa_locals(&fx, &traversal_order, arena);
+
+        // Allocate variable and temp allocas
+        let local_values = {
+            let args = arg_local_refs(&mut start_bx, &mut fx, &memory_locals, arena);
+
+            let mut allocate_local = |local: Local| {
+                let decl = &mir.local_decls[local];
+                let layout = start_bx.layout_of(fx.monomorphize(decl.ty));
+                assert!(!layout.ty.has_erasable_regions());
+
+                if local == mir::RETURN_PLACE {
+                    match fx.fn_abi.ret.mode {
+                        PassMode::Indirect { .. } => {
+                            debug!("alloc: {:?} (return place) -> place", local);
+                            let llretptr = start_bx.get_param(0);
+                            return LocalRef::Place(PlaceRef::new_sized(llretptr, layout));
+                        }
+                        PassMode::Cast { ref cast, .. } => {
+                            debug!("alloc: {:?} (return place) -> place", local);
+                            let size = cast.size(&start_bx).max(layout.size);
+                            return LocalRef::Place(PlaceRef::alloca_size(
+                                &mut start_bx,
+                                size,
+                                layout,
+                            ));
+                        }
+                        PassMode::IndirectUnsized { .. } => {
+                            bug!("unsized returns are not supported")
+                        }
+                        _ => {}
+                    };
+                }
+
+                if memory_locals.contains(local) {
+                    debug!("alloc: {:?} -> place", local);
+                    if layout.is_unsized() {
+                        LocalRef::UnsizedPlace(PlaceRef::alloca_unsized_indirect(
+                            &mut start_bx,
+                            layout,
+                        ))
+                    } else {
+                        LocalRef::Place(PlaceRef::alloca(&mut start_bx, layout))
+                    }
+                } else {
+                    debug!("alloc: {:?} -> operand", local);
+                    LocalRef::new_operand(layout)
+                }
+            };
+
+            let retptr = allocate_local(mir::RETURN_PLACE);
+            let mut local_values = Vec::new_in(arena);
+            iter::once(retptr)
+                .chain(args.into_iter())
+                .chain(mir.vars_and_temps_iter().map(allocate_local))
+                .collect_into(&mut local_values);
+            local_values
+        };
+        fx.initialize_locals(local_values);
+
+        // Apply debuginfo to the newly allocated locals.
+        fx.debug_introduce_locals(&mut start_bx, consts_debug_info.unwrap_or(Vec::new_in(arena)));
+
+        // The builders will be created separately for each basic block at `codegen_block`.
+        // So drop the builder of `start_llbb` to avoid having two at the same time.
+        drop(start_bx);
+
+        // Despite the filtering above, `traversal_order` is still an overestimate of the reachable
+        // blocks, and codegen ignores some edges. An incomplete list of examples:
+        // - For calls that can't unwind, the unwind edge is ignored.
+        // - For drops of types with no drop glue, the unwind edge is ignored.
+        // - For two-target `SwitchInt`s with an unreachable `otherwise`, the `otherwise` block is
+        //   ignored.
+        // - Any blocks that are only reachable via blocks reachable from these ignored edges will also
+        //   be skipped.
+        //
+        // Therefore, if we reach a block that is still `CachedLlbb::None` it has no known predecessors
+        // and we don't need to generate anything for it. However, in very rare cases we can have
+        // irreducible control flow such that we find out a block does have predecessors after we dealt
+        // with it. So we have this outer loop to catch such cases, and iterate until we reach a
+        // fixpoint.
+        let mut unreached_blocks = DenseBitSet::new_filled_in(mir.basic_blocks.len(), arena);
+        loop {
+            let mut did_something = false;
+            for &bb in traversal_order.iter() {
+                match fx.cached_llbbs[bb] {
+                    // The block has no predecessors so far: skip.
+                    CachedLlbb::None => {}
+
+                    // The block has already been codegen'd as part of its predecessor due to the
+                    // successor-merging: skip.
+                    CachedLlbb::Skip => {}
+
+                    // The block has at least one predecessor.
+                    CachedLlbb::Some(llbb) => {
+                        if unreached_blocks.contains(bb) {
+                            // We haven't already codegen'd this block.
+                            fx.codegen_block(bb, llbb);
+                            unreached_blocks.remove(bb);
+                            did_something = true;
+                        }
                     }
                 }
             }
-        }
-        if !did_something {
-            break;
-        }
-    }
-
-    // Furthermore, `unreached_blocks` also contains some blocks that are *referenced* but are
-    // *unreachable*. For these we need to generate a block but it can simply contain
-    // `unreachable`.
-    for bb in unreached_blocks.iter() {
-        match fx.cached_llbbs[bb] {
-            CachedLlbb::None | CachedLlbb::Skip => {}
-            CachedLlbb::Some(llbb) => {
-                // This holds because the `loop` above should have generated code for every `Some`
-                // block in `traversal_order`.
-                assert!(!in_traversal_order.contains(bb));
-
-                // FIXME: These unreachable blocks are occasionally targets for a SwitchInt
-                // terminator, but the reimplementation of the mono-reachable simplification in
-                // SwitchInt lowering sometimes misses cases that
-                // mono_reachable_reverse_postorder manages to figure out. The solution is to
-                // do something like post-mono GVN. But for now we have this hack.
-                fx.codegen_block_as_unreachable(llbb);
+            if !did_something {
+                break;
             }
         }
-    }
+
+        // Furthermore, `unreached_blocks` also contains some blocks that are *referenced* but are
+        // *unreachable*. For these we need to generate a block but it can simply contain
+        // `unreachable`.
+        for bb in unreached_blocks.iter() {
+            match fx.cached_llbbs[bb] {
+                CachedLlbb::None | CachedLlbb::Skip => {}
+                CachedLlbb::Some(llbb) => {
+                    // This holds because the `loop` above should have generated code for every `Some`
+                    // block in `traversal_order`.
+                    assert!(!in_traversal_order.contains(bb));
+
+                    // FIXME: These unreachable blocks are occasionally targets for a SwitchInt
+                    // terminator, but the reimplementation of the mono-reachable simplification in
+                    // SwitchInt lowering sometimes misses cases that
+                    // mono_reachable_reverse_postorder manages to figure out. The solution is to
+                    // do something like post-mono GVN. But for now we have this hack.
+                    fx.codegen_block_as_unreachable(llbb);
+                }
+            }
+        }
+        drop(unreached_blocks);
+        drop(traversal_order);
+        drop(in_traversal_order);
+        drop(memory_locals);
+        drop(fx);
+        drop(arena_borrow);
+        arena_root.borrow_mut().reset();
+    })
 }
 
 /// Replace `clone` calls that come from `use` statements with direct copies if possible.
