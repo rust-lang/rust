@@ -1043,22 +1043,36 @@ pub fn create_and_enter_global_ctxt<T, F: for<'tcx> FnOnce(TyCtxt<'tcx>) -> T>(
     // Similarly, by creating `arena` here and passing in `&arena`, that reference has the type
     // `&'tcx WorkerLocal<Arena<'tcx>>`, also with one lifetime. And likewise for `hir_arena`.
 
-    let gcx_cell = OnceLock::new();
-    let arena = WorkerLocal::new(|_| Arena::default());
-    let hir_arena = WorkerLocal::new(|_| rustc_hir::Arena::default());
+    //
+    // When the process exits after the compilation, they are leaked instead: freeing all of it
+    // takes a noticeable amount of time, and nothing in them has to be dropped, everything that has
+    // to be written was written by `TyCtxt::finish`.
+    let (gcx_slot, arena_slot, hir_arena_slot);
+    let (gcx_cell, arena, hir_arena) = if compiler.exits_after_compiling {
+        (
+            &*Box::leak(Box::new(OnceLock::new())),
+            &*Box::leak(Box::new(WorkerLocal::new(|_| Arena::default()))),
+            &*Box::leak(Box::new(WorkerLocal::new(|_| rustc_hir::Arena::default()))),
+        )
+    } else {
+        gcx_slot = OnceLock::new();
+        arena_slot = WorkerLocal::new(|_| Arena::default());
+        hir_arena_slot = WorkerLocal::new(|_| rustc_hir::Arena::default());
+        (&gcx_slot, &arena_slot, &hir_arena_slot)
+    };
 
     let res = TyCtxt::create_global_ctxt(
-        &gcx_cell,
+        gcx_cell,
         &compiler.sess,
         crate_types,
         stable_crate_id,
-        &arena,
-        &hir_arena,
+        arena,
+        hir_arena,
         untracked,
         incr_comp_session.as_ref(),
         dep_graph,
         rustc_query_impl::query_system(
-            &arena,
+            arena,
             providers.queries,
             providers.extern_queries,
             query_result_on_disk_cache,
