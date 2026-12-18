@@ -308,10 +308,11 @@ impl<'tcx> InstanceKind<'tcx> {
     pub fn requires_inline(&self, tcx: TyCtxt<'tcx>) -> bool {
         use rustc_hir::definitions::DefPathData;
         match *self {
-            InstanceKind::Item(def_id) => matches!(
-                tcx.def_key(def_id).disambiguated_data.data,
-                DefPathData::Ctor | DefPathData::Closure
-            ),
+            InstanceKind::Item(def_id) => {
+                matches!(tcx.def_key(def_id).disambiguated_data.data, DefPathData::Ctor)
+                    || (matches!(tcx.def_key(def_id).disambiguated_data.data, DefPathData::Closure)
+                        && tcx.cross_crate_inlinable(def_id))
+            }
             InstanceKind::Shim(shim) => shim.requires_inline(),
             InstanceKind::Virtual(..)
             | InstanceKind::Intrinsic(..)
