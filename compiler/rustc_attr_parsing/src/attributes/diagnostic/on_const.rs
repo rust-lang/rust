@@ -1,8 +1,12 @@
+use rustc_ast::Const;
 use rustc_attr_ir::diagnostic::Directive;
 use rustc_feature::AttributeStability;
+use rustc_lint_defs::builtin::MISPLACED_DIAGNOSTIC_ATTRIBUTES;
 
 use crate::attributes::diagnostic::*;
 use crate::attributes::prelude::*;
+use crate::diagnostics::DiagnosticOnConstOnlyForNonConstTraitImpls;
+
 #[derive(Default)]
 pub(crate) struct OnConstParser {
     path_span: Option<Span>,
@@ -20,6 +24,17 @@ impl AttributeParser for OnConstParser {
             let path_span = cx.attr_path.span;
             this.path_span = Some(path_span);
 
+            if let AstTarget::Impl(impl_) = cx.ast_target
+                && impl_.of_trait.is_some()
+                && let Const::Yes(const_span) = impl_.constness
+            {
+                cx.emit_lint(
+                    MISPLACED_DIAGNOSTIC_ATTRIBUTES,
+                    DiagnosticOnConstOnlyForNonConstTraitImpls { item_span: const_span },
+                    path_span,
+                );
+            }
+
             let mode = Mode::DiagnosticOnConst;
 
             let Some(items) = parse_list(cx, args, mode) else { return };
@@ -32,12 +47,9 @@ impl AttributeParser for OnConstParser {
     )];
 
     // "Allowed" on all targets; noop on anything but non-const trait impls;
-    // this linted on in parser.
-    const ALLOWED_TARGETS: AllowedTargets<'_> = AllowedTargets::AllowList(&[
-        // FIXME(mejrs) no constness field on `Target`,
-        // so non-constness is still checked in check_attr.rs
-        Allow(Target::Impl { of_trait: true }),
-    ]);
+    // this is linted on in the parser.
+    const ALLOWED_TARGETS: AllowedTargets<'_> =
+        AllowedTargets::AllowList(&[Allow(Target::Impl { of_trait: true })]);
 
     fn finalize(self, _cx: &mut FinalizeContext<'_, '_>) -> Option<AttributeKind> {
         if let Some(path_span) = self.path_span {
