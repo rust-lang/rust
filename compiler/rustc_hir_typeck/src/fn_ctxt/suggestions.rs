@@ -388,7 +388,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                                     }
                                 }
                                 let annotation_span = ty.span;
-                                err.span_suggestion(
+                                err.span_suggestion_verbose(
                                     annotation_span.with_hi(annotation_span.lo()),
                                     "alternatively, consider changing the type annotation",
                                     suggest_annotation,
@@ -729,7 +729,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         };
 
         let suggestion = format!("impl Fn({inputs_str}){output_str}");
-        err.span_suggestion(
+        err.span_suggestion_verbose(
             ret_ty.span,
             "change the return type to return a type-erased closure instead",
             suggestion,
@@ -821,7 +821,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         },
                         method,
                     )) if recv_ty.opt_def_id() == pin_did && method.ident.name == sym::new => {
-                        err.span_suggestion(
+                        err.span_suggestion_verbose(
                             fn_name.span,
                             "use `Box::pin` to pin and box this expression",
                             "Box::pin",
@@ -1304,7 +1304,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             return;
         }
 
-        err.span_suggestion(
+        err.span_suggestion_verbose(
             fn_return.span(),
             "consider using an impl return type",
             format!("impl {all_bounds_str}"),
@@ -1943,7 +1943,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let null_path_str = with_no_trimmed_paths!(self.tcx.def_path_str(null_did));
 
         // We have satisfied all requirements to provide a suggestion. Emit it.
-        err.span_suggestion(
+        err.span_suggestion_verbose(
             span,
             format!("if you meant to create a null pointer, use `{null_path_str}()`"),
             null_path_str + "()",

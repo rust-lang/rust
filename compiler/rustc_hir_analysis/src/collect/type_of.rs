@@ -500,7 +500,7 @@ fn infer_placeholder_type<'tcx>(
                 }
 
                 if let Some(ty) = ty.make_suggestable(tcx, false, None) {
-                    err.span_suggestion(
+                    err.span_suggestion_verbose(
                         ty_span,
                         format!("provide a type for the {kind}"),
                         with_types_for_suggestion!(format!("{colon} {ty}")),
