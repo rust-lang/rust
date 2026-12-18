@@ -197,18 +197,7 @@ impl<'tcx> PlaceTy<'tcx> {
         tcx: TyCtxt<'tcx>,
         elem: ProjectionElem<'tcx, V, Ty<'tcx>>,
     ) -> PlaceTy<'tcx> {
-        self.projection_ty_core(
-            tcx,
-            &elem,
-            |_, _, _, ty| ty,
-            |ty| ty,
-            |ty, fields| {
-                let ty::Adt(def, args) = ty.kind() else {
-                    bug!("malformed viewed field set: {ty:?}");
-                };
-                Ty::new_view(tcx, def, args, fields)
-            },
-        )
+        self.projection_ty_core(tcx, &elem, |_, _, _, ty| ty, |ty| ty)
     }
 
     /// `place_ty.projection_ty_core(tcx, elem, |...| { ... })`
@@ -218,7 +207,7 @@ impl<'tcx> PlaceTy<'tcx> {
     /// (which should be trivial when `T` = `Ty`).
     #[instrument(
         level = "debug",
-        skip(tcx, handle_field, handle_opaque_cast_and_subtype, handle_view),
+        skip(tcx, handle_field, handle_opaque_cast_and_subtype),
         ret
     )]
     pub fn projection_ty_core<V, T>(
@@ -227,7 +216,6 @@ impl<'tcx> PlaceTy<'tcx> {
         elem: &ProjectionElem<'tcx, V, T>,
         mut handle_field: impl FnMut(Ty<'tcx>, Option<VariantIdx>, FieldIdx, T) -> Ty<'tcx>,
         mut handle_opaque_cast_and_subtype: impl FnMut(T) -> Ty<'tcx>,
-        mut handle_view: impl FnMut(Ty<'tcx>, &List<FieldIdx>) -> Ty<'tcx>,
     ) -> PlaceTy<'tcx>
     where
         V: Debug,
@@ -276,7 +264,14 @@ impl<'tcx> PlaceTy<'tcx> {
 
             ProjectionElem::Wrap(kind) => PlaceTy::from_ty(kind.wrap_type(tcx, self.ty)),
 
-            ProjectionElem::View(ty) => PlaceTy::from_ty(handle_view(self.ty, ty)),
+            ProjectionElem::View(fields) => {
+                let (def, args) = match self.ty.kind() {
+                    ty::Adt(def, args) => (def, args),
+                    _ => bug!("view projection on a non-ADT: {:?}", self.ty),
+                };
+
+                PlaceTy::from_ty(Ty::new_view(tcx, def, args, fields))
+            }
         }
     }
 }

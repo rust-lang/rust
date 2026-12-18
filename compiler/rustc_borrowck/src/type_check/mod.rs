@@ -470,7 +470,6 @@ impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
                     )
                 },
                 |_| unreachable!(),
-                |_, _| unimplemented!(),
             );
             curr_projected_ty = projected_ty;
         }
