@@ -99,8 +99,10 @@ pub struct OnDiskCache {
     // compilation session.
     foreign_expn_data: UnhashMap<ExpnHash, u32>,
 
-    /// Where the footer starts, which is where an appended delta goes.
+    /// Where the footer starts.
     footer_pos: usize,
+    /// See `Footer::depth`.
+    footer_depth: u32,
     /// The end of the data when the file was last written from scratch.
     base_len: usize,
 
@@ -137,7 +139,18 @@ struct Footer {
     foreign_expn_data: UnhashMap<ExpnHash, u32>,
     // See `OnDiskCache.base_len`
     base_len: u64,
+    /// If not zero, this footer only has what changed since the footer at this position: the
+    /// values that it removes from the index of that footer, and new entries in every table.
+    previous_footer: u64,
+    /// The number of footers before this one that it builds on.
+    depth: u32,
+    removed_values: Vec<SerializedDepNodeIndex>,
+    removed_side_effects: Vec<SerializedDepNodeIndex>,
 }
+
+/// After this many footers that only have what changed, a complete one is written, so that loading
+/// does not have to go through too many of them.
+const MAX_FOOTER_DEPTH: u32 = 16;
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, Encodable, Decodable)]
 struct SourceFileIndex(u32);
@@ -195,6 +208,7 @@ impl OnDiskCache {
     ///
     /// The serialized cache has some basic integrity checks, if those checks indicate that the
     /// on-disk data is corrupt, an error is returned.
+    #[allow(rustc::potential_query_instability)] // only fills maps
     pub fn new(sess: &Session, data: Mmap, start_pos: usize) -> Result<Self, ()> {
         assert!(sess.opts.incremental.is_some());
 
@@ -206,22 +220,58 @@ impl OnDiskCache {
             .with_position(decoder.len() - IntEncodedWithFixedSize::ENCODED_SIZE, |decoder| {
                 IntEncodedWithFixedSize::decode(decoder).0 as usize
             });
-        // Decode the file footer, which contains all the lookup tables, etc.
-        let footer: Footer =
-            decoder.with_position(footer_pos, |decoder| decode_tagged(decoder, TAG_FILE_FOOTER));
+        // Decode the file footer, which contains all the lookup tables, etc., and the footers that
+        // it builds on.
+        let mut footers: Vec<Footer> = vec![
+            decoder.with_position(footer_pos, |decoder| decode_tagged(decoder, TAG_FILE_FOOTER)),
+        ];
+        while let pos @ 1.. = footers.last().unwrap().previous_footer {
+            footers
+                .push(decoder.with_position(pos as usize, |decoder| {
+                    decode_tagged(decoder, TAG_FILE_FOOTER)
+                }));
+        }
+        let footer_depth = footers[0].depth;
+        let mut layers = footers.into_iter().rev();
+        let base = layers.next().unwrap();
+        let mut file_index_to_stable_id = base.file_index_to_stable_id;
+        let mut query_values_index: FxHashMap<_, _> = base.query_values_index.into_iter().collect();
+        let mut side_effects_index: FxHashMap<_, _> = base.side_effects_index.into_iter().collect();
+        let mut interpret_alloc_index = base.interpret_alloc_index;
+        let mut syntax_contexts = base.syntax_contexts;
+        let mut expn_data = base.expn_data;
+        let mut foreign_expn_data = base.foreign_expn_data;
+        let mut base_len = base.base_len;
+        for layer in layers {
+            for i in &layer.removed_values {
+                query_values_index.remove(i);
+            }
+            for i in &layer.removed_side_effects {
+                side_effects_index.remove(i);
+            }
+            query_values_index.extend(layer.query_values_index);
+            side_effects_index.extend(layer.side_effects_index);
+            file_index_to_stable_id.extend(layer.file_index_to_stable_id);
+            interpret_alloc_index.extend(layer.interpret_alloc_index);
+            syntax_contexts.extend(layer.syntax_contexts);
+            expn_data.extend(layer.expn_data);
+            foreign_expn_data.extend(layer.foreign_expn_data);
+            base_len = layer.base_len;
+        }
 
         Ok(Self {
             serialized_data: RwLock::new(Some(data)),
-            file_index_to_stable_id: footer.file_index_to_stable_id,
+            file_index_to_stable_id,
             file_index_to_file: Default::default(),
-            query_values_index: footer.query_values_index.into_iter().collect(),
-            side_effects_index: footer.side_effects_index.into_iter().collect(),
-            alloc_decoding_state: AllocDecodingState::new(footer.interpret_alloc_index),
-            syntax_contexts: footer.syntax_contexts,
-            expn_data: footer.expn_data,
-            foreign_expn_data: footer.foreign_expn_data,
+            query_values_index,
+            side_effects_index,
+            alloc_decoding_state: AllocDecodingState::new(interpret_alloc_index),
+            syntax_contexts,
+            expn_data,
+            foreign_expn_data,
             footer_pos,
-            base_len: footer.base_len as usize,
+            footer_depth,
+            base_len: base_len as usize,
             write_mono_graph: AtomicBool::new(false),
             kept: Default::default(),
             hygiene_context: Default::default(),
@@ -240,6 +290,7 @@ impl OnDiskCache {
             expn_data: UnhashMap::default(),
             foreign_expn_data: UnhashMap::default(),
             footer_pos: 0,
+            footer_depth: 0,
             base_len: 0,
             write_mono_graph: AtomicBool::new(false),
             kept: Default::default(),
@@ -253,13 +304,12 @@ impl OnDiskCache {
         *self.serialized_data.write() = None;
     }
 
-    /// The position to append at, if this session should only append to the previous cache file.
+    /// The position to append at, if this session should only append to the previous cache file:
+    /// its end, so that its footers stay valid for the footer of this session to build on.
     pub fn append_position(&self, tcx: TyCtxt<'_>) -> Option<usize> {
-        (cache_delta_enabled(tcx)
-            && self.serialized_data.read().is_some()
-            && self.footer_pos <= MAX_APPENDED_LEN
-            && !compaction_requested("cache"))
-        .then_some(self.footer_pos)
+        let len = self.serialized_data.read().as_ref()?.len();
+        (cache_delta_enabled(tcx) && len <= MAX_APPENDED_LEN && !compaction_requested("cache"))
+            .then_some(len)
     }
 
     pub fn set_write_mono_graph(&self) {
@@ -301,6 +351,26 @@ impl OnDiskCache {
 
     fn is_valid(&self, tcx: TyCtxt<'_>, index: SerializedDepNodeIndex) -> bool {
         tcx.dep_graph.prev_value_is_valid(index) || self.kept.lock().contains(&index)
+    }
+
+    /// Checks that the values that a footer that only has what changed removes from the index are
+    /// those that `is_valid` rejects.
+    #[allow(rustc::potential_query_instability)] // sorted
+    fn verify_removed(
+        &self,
+        tcx: TyCtxt<'_>,
+        removed_values: &[SerializedDepNodeIndex],
+        removed_side_effects: &[SerializedDepNodeIndex],
+    ) {
+        for (index, removed) in [
+            (&self.query_values_index, removed_values),
+            (&self.side_effects_index, removed_side_effects),
+        ] {
+            let mut expected: Vec<_> =
+                index.keys().copied().filter(|&i| !self.is_valid(tcx, i)).collect();
+            expected.sort_unstable_by_key(|i| i.as_u32());
+            assert_eq!(expected, removed, "removed cache entries");
+        }
     }
 
     pub(crate) fn has_query_value(&self, index: SerializedDepNodeIndex) -> bool {
@@ -455,7 +525,32 @@ impl OnDiskCache {
             let mut side_effects_index = mem::take(&mut encoder.side_effects_index);
             file_index_to_stable_id.extend(mem::take(&mut encoder.late_files));
             let (new_values, new_effects) = (query_values_index.len(), side_effects_index.len());
-            if let Some(old) = old {
+            // Only write what changed, if the old footers are not too many, and if it is known
+            // which old values are no longer valid without checking each of them.
+            let layer = old.filter(|old| old.footer_depth < MAX_FOOTER_DEPTH).and_then(|old| {
+                tcx.dep_graph.prev_nodes_with_invalid_values().map(|invalid| (old, invalid))
+            });
+            let (mut removed_values, mut removed_side_effects) = (Vec::new(), Vec::new());
+            if let Some((old, invalid)) = &layer {
+                let kept = old.kept.lock();
+                for &i in invalid {
+                    if kept.contains(&i) {
+                        continue;
+                    }
+                    if old.query_values_index.contains_key(&i) {
+                        removed_values.push(i);
+                    }
+                    if old.side_effects_index.contains_key(&i) {
+                        removed_side_effects.push(i);
+                    }
+                }
+                drop(kept);
+                removed_values.sort_unstable_by_key(|i| i.as_u32());
+                removed_side_effects.sort_unstable_by_key(|i| i.as_u32());
+                if cfg!(debug_assertions) || rustc_data_structures::incr_experiments::verify() {
+                    old.verify_removed(tcx, &removed_values, &removed_side_effects);
+                }
+            } else if let Some(old) = old {
                 // Keep what is still valid. Values that were encoded again are not (see
                 // `CacheEncoder::is_kept`), so there are no duplicates.
                 let keep = |&(i, _): &(SerializedDepNodeIndex, AbsoluteBytePos)| {
@@ -480,7 +575,10 @@ impl OnDiskCache {
                 }
             }
             let total_values = query_values_index.len();
+            let removed = removed_values.len() + removed_side_effects.len();
             let base_len = old.map_or(footer_pos, |o| o.base_len as u64);
+            let previous_footer = layer.as_ref().map_or(0, |(old, _)| old.footer_pos as u64);
+            let depth = layer.as_ref().map_or(0, |(old, _)| old.footer_depth + 1);
             encoder.encode_tagged(
                 TAG_FILE_FOOTER,
                 &Footer {
@@ -492,12 +590,17 @@ impl OnDiskCache {
                     expn_data,
                     foreign_expn_data,
                     base_len,
+                    previous_footer,
+                    depth,
+                    removed_values,
+                    removed_side_effects,
                 },
             );
             if rustc_data_structures::incr_experiments::stats() {
                 eprintln!(
                     "CACHE-DELTA {}: {new_values} values and {new_effects} side effects written, {} KB; \
-                     {total_values} values in the index, footer {} KB; data {} KB, base {} KB; {:?}",
+                     {total_values} values in the index, footer {} KB (depth {depth}, {removed} \
+                     removed); data {} KB, base {} KB; {:?}",
                     if append { "append" } else { "full" },
                     (footer_pos as usize - start_pos) >> 10,
                     (encoder.position() - footer_pos as usize) >> 10,

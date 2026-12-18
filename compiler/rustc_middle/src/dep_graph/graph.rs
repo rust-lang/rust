@@ -1565,6 +1565,28 @@ impl DepGraph {
         }
     }
 
+    /// Push mode, after [`Self::push_finish`]: the previous-session nodes for which
+    /// [`Self::prev_value_is_valid`] is false, in no particular order. `None` if that is not known.
+    pub fn prev_nodes_with_invalid_values(&self) -> Option<Vec<SerializedDepNodeIndex>> {
+        let data = self.data.as_ref()?;
+        let dropped = data.delta_dropped.get()?;
+        let prev = &*data.previous;
+        let unknown = |i| matches!(data.colors.get(i), DepNodeColor::Unknown);
+        let mut invalid: Vec<_> = (0..prev.index_space_len())
+            .map(SerializedDepNodeIndex::from_usize)
+            .filter(|&i| matches!(data.colors.get(i), DepNodeColor::Red))
+            .collect();
+        invalid.extend(prev.nodes_of_kind(DepKind::Null).filter(|&i| unknown(i)));
+        #[allow(rustc::potential_query_instability)] // the order does not matter
+        invalid.extend(
+            dropped
+                .iter()
+                .map(|&i| SerializedDepNodeIndex::from_u32(i))
+                .filter(|&i| unknown(i) && prev.index_to_node(i).kind != DepKind::Null),
+        );
+        Some(invalid)
+    }
+
     pub(crate) fn valid_prev_nodes_of_kind(
         &self,
         kind: DepKind,
