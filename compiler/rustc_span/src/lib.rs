@@ -20,6 +20,7 @@
 #![feature(core_io_borrowed_buf)]
 #![feature(decl_macro)]
 #![feature(diagnostic_on_unknown)]
+#![feature(lock_value_accessors)]
 #![feature(map_try_insert)]
 #![feature(negative_impls)]
 #![feature(nonpoison_rwlock)]
