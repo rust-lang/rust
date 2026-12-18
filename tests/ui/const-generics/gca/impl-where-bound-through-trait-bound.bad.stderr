@@ -1,0 +1,22 @@
+error[E0080]: evaluation panicked: N must not be zero
+  --> $DIR/impl-where-bound-through-trait-bound.rs:13:5
+   |
+LL | const CHECK<const N: usize>: usize = {
+LL |     assert!(N > 0, "N must not be zero");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `CHECK::<0>` failed here
+
+note: erroneous constant encountered
+  --> $DIR/impl-where-bound-through-trait-bound.rs:21:43
+   |
+LL | impl<const N: usize> Trait for S<N> where [(); CHECK::<N>]: {}
+   |                                           ^^^^^^^^^^^^^^^^
+
+note: the above error was encountered while instantiating `fn S::<0>::f`
+  --> $DIR/impl-where-bound-through-trait-bound.rs:33:5
+   |
+LL |     S::<N>::f()
+   |     ^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0080`.
