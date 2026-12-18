@@ -2375,7 +2375,7 @@ declare_lint! {
     pub AMBIGUOUS_ASSOCIATED_ITEMS,
     Deny,
     "ambiguous associated items",
-    @future_incompatible = future_release_error(57644, ReportInDeps::No),
+    @future_incompatible = future_release_error(57644, ReportInDeps::Yes),
 }
 
 declare_lint! {
