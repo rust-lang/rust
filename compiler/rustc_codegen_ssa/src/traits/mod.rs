@@ -43,7 +43,7 @@ pub use self::debuginfo::{DebugInfoBuilderMethods, DebugInfoCodegenMethods};
 pub use self::declare::PreDefineCodegenMethods;
 pub use self::intrinsic::IntrinsicCallBuilderMethods;
 pub use self::misc::MiscCodegenMethods;
-pub use self::statics::{StaticBuilderMethods, StaticCodegenMethods};
+pub use self::statics::{StaticBuilderMethods, StaticCodegenMethods, UsedCodegenMethods};
 pub use self::type_::{
     ArgAbiBuilderMethods, BaseTypeCodegenMethods, DerivedTypeCodegenMethods,
     LayoutTypeCodegenMethods, TypeCodegenMethods, TypeMembershipCodegenMethods,

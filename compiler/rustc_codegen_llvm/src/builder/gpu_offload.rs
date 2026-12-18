@@ -7,7 +7,7 @@ use rustc_codegen_ssa::MemFlags;
 use rustc_codegen_ssa::mir::operand::{OperandRef, OperandValue};
 use rustc_codegen_ssa::mir::place::PlaceValue;
 use rustc_codegen_ssa::traits::{
-    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, ReturnSlot,
+    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, ReturnSlot, UsedCodegenMethods,
 };
 use rustc_middle::ty::offload_meta::{MappingFlags, OffloadMetadata, OffloadSize};
 use rustc_span::bug;
@@ -496,7 +496,7 @@ pub(crate) fn gen_define_handling<'ll>(
     let c_section_name = CString::new("llvm_offload_entries").unwrap();
     llvm::set_section(offload_entry, &c_section_name);
 
-    cx.add_compiler_used_global(offload_entry);
+    cx.mark_compiler_used_global(offload_entry);
 
     let result = OffloadKernelGlobals {
         offload_sizes,
