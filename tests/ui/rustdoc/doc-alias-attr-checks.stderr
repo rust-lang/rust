@@ -1,0 +1,122 @@
+error: `#[doc(alias = "my_fn"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:9:15
+   |
+LL | #[doc(alias = "my_fn")]
+   |               ^^^^^^^
+
+error: `#[doc(alias = "Renamed"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:12:15
+   |
+LL | #[doc(alias = "Renamed")]
+   |               ^^^^^^^^^
+
+error: `#[doc(alias = "MyTrait"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:26:15
+   |
+LL | #[doc(alias = "MyTrait")]
+   |               ^^^^^^^^^
+
+error: `#[doc(alias = "MyEnum"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:35:15
+   |
+LL | #[doc(alias = "MyEnum")]
+   |               ^^^^^^^^
+
+error: `#[doc(alias = "MyVariant"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:37:19
+   |
+LL |     #[doc(alias = "MyVariant")]
+   |                   ^^^^^^^^^^^
+
+error: `#[doc(alias = "my_field"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:42:19
+   |
+LL |     #[doc(alias = "my_field")]
+   |                   ^^^^^^^^^^
+
+error: `#[doc(alias = "MY_CONST"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:51:15
+   |
+LL | #[doc(alias = "MY_CONST")]
+   |               ^^^^^^^^^^
+
+error: `#[doc(alias = "MY_STATIC"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:54:15
+   |
+LL | #[doc(alias = "MY_STATIC")]
+   |               ^^^^^^^^^^^
+
+error: `#[doc(alias = "MyAlias"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:57:15
+   |
+LL | #[doc(alias = "MyAlias")]
+   |               ^^^^^^^^^
+
+error: `#[doc(alias = "my_mod"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:60:15
+   |
+LL | #[doc(alias = "my_mod")]
+   |               ^^^^^^^^
+
+error: `#[doc(alias = "my_macro"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:63:15
+   |
+LL | #[doc(alias = "my_macro")]
+   |               ^^^^^^^^^^
+
+error: `#[doc(alias = "...")]` isn't allowed on closure
+  --> $DIR/doc-alias-attr-checks.rs:70:28
+   |
+LL |     let _c = #[doc(alias = "closure")] || {};
+   |                            ^^^^^^^^^
+
+error: `#[doc(alias = "...")]` isn't allowed on expression
+  --> $DIR/doc-alias-attr-checks.rs:73:19
+   |
+LL |     #[doc(alias = "loop")]
+   |                   ^^^^^^
+
+error: `#[doc(alias = "...")]` isn't allowed on expression
+  --> $DIR/doc-alias-attr-checks.rs:76:23
+   |
+LL |         #[doc(alias = "break")]
+   |                       ^^^^^^^
+
+error: `#[doc(alias = "...")]` isn't allowed on expression
+  --> $DIR/doc-alias-attr-checks.rs:81:19
+   |
+LL |     #[doc(alias = "while")]
+   |                   ^^^^^^^
+
+error: `#[doc(alias = "...")]` isn't allowed on expression
+  --> $DIR/doc-alias-attr-checks.rs:85:19
+   |
+LL |     #[doc(alias = "for")]
+   |                   ^^^^^
+
+error: `#[doc(alias = "AssocTy"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:28:19
+   |
+LL |     #[doc(alias = "AssocTy")]
+   |                   ^^^^^^^^^
+
+error: `#[doc(alias = "ASSOC_CONST"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:31:19
+   |
+LL |     #[doc(alias = "ASSOC_CONST")]
+   |                   ^^^^^^^^^^^^^
+
+error: `#[doc(alias = "my_method"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:47:19
+   |
+LL |     #[doc(alias = "my_method")]
+   |                   ^^^^^^^^^^^
+
+error: `#[doc(alias = "inner_mod"]` is the same as the item's name
+  --> $DIR/doc-alias-attr-checks.rs:16:19
+   |
+LL |     #[doc(alias = "inner_mod")]
+   |                   ^^^^^^^^^^^
+
+error: aborting due to 20 previous errors
+
