@@ -1,3 +1,9 @@
+error: `#[doc(alias = "...")]` isn't allowed on where predicate
+  --> $DIR/where-doc.rs:7:15
+   |
+LL | #[doc(alias = ":(")]
+   |               ^^^^
+
 error: the `doc` attribute cannot be used on where predicates
   --> $DIR/where-doc.rs:7:3
    |
@@ -67,12 +73,6 @@ LL |
 LL | ():,
    |
    = help: the `doc` attribute can be applied to associated consts, associated types, constants, crates, data types, enum variants, extern crates, foreign statics, functions, impl blocks, macro defs, modules, statics, struct fields, trait aliases, traits, type aliases, and use statements
-
-error: `#[doc(alias = "...")]` isn't allowed on where predicate
-  --> $DIR/where-doc.rs:7:15
-   |
-LL | #[doc(alias = ":(")]
-   |               ^^^^
 
 error: aborting due to 8 previous errors
 

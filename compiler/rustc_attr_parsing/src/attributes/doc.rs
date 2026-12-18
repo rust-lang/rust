@@ -1,5 +1,6 @@
 use rustc_ast::ast::{
-    AngleBracketedArg, AttrStyle, GenericArg, GenericArgs, LitKind, MetaItemLit, Path, Ty, TyKind,
+    AngleBracketedArg, AttrStyle, ConstBlockItem, GenericArg, GenericArgs, LitKind, MetaItemLit,
+    Path, Ty, TyKind, UseTreeKind,
 };
 use rustc_attr_ir::target::{AssocCtxt, AstTarget, ConstTypeAstTarget, MethodKind, Target};
 use rustc_attr_ir::{
@@ -18,9 +19,9 @@ use crate::DuplicateAttribute;
 use crate::attributes::doc_comment::DOC_TARGETS;
 use crate::context::{AcceptContext, FinalizeContext};
 use crate::diagnostics::{
-    DocAliasBadChar, DocAliasDuplicated, DocAliasEmpty, DocAliasMalformed, DocAliasStartEnd,
-    DocAttrNotCrateLevel, DocAttrNotTraitLevel, DocAttributeNotAttribute,
-    DocAutoCfgExpectsHideOrShow, DocAutoCfgHideShowExpectsList,
+    DocAliasBadChar, DocAliasBadLocation, DocAliasDuplicated, DocAliasEmpty, DocAliasMalformed,
+    DocAliasNotAnAlias, DocAliasStartEnd, DocAttrNotCrateLevel, DocAttrNotTraitLevel,
+    DocAttributeNotAttribute, DocAutoCfgExpectsHideOrShow, DocAutoCfgHideShowExpectsList,
     DocAutoCfgHideShowNoIdentBeforeValues, DocAutoCfgHideShowUnexpectedItem,
     DocAutoCfgHideShowUnexpectedItemAfterValues, DocAutoCfgHideShowValuesMix,
     DocAutoCfgWrongLiteral, DocFakeVariadicNotValid, DocFakeVariadicOnlyImpl, DocInlineConflict,
@@ -104,6 +105,113 @@ fn check_fake_variadic(cx: &mut AcceptContext<'_, '_>, span: Span) {
             .is_some_and(|ty| matches!(&ty.kind, TyKind::Tup(tys) if tys.len() == 1));
     if !is_valid {
         cx.emit_err(DocFakeVariadicNotValid { span });
+    }
+}
+
+fn check_alias_value(cx: &mut AcceptContext<'_, '_>, alias: Symbol, span: Span) -> bool {
+    if let Some(location) = match cx.target {
+        Target::AssocTy(AssocCtxt::Impl { .. }) => Some("type alias in implementation block"),
+        Target::AssocConst(AssocCtxt::Impl { of_trait: true }) => {
+            Some("associated constant in trait implementation block")
+        }
+        // we check the validity of params elsewhere
+        Target::Param => return false,
+        Target::Expression
+        | Target::Statement
+        | Target::Arm
+        | Target::ForeignMod
+        | Target::Closure
+        | Target::Impl { .. }
+        | Target::WherePredicate
+        | Target::Loop
+        | Target::ForLoop
+        | Target::While
+        | Target::Break => Some(cx.target.name()),
+        Target::AssocTy(AssocCtxt::Trait)
+        | Target::AssocConst(AssocCtxt::Trait | AssocCtxt::Impl { of_trait: false })
+        | Target::ExternCrate
+        | Target::Use
+        | Target::Static
+        | Target::Const
+        | Target::Fn
+        | Target::Mod
+        | Target::GlobalAsm
+        | Target::TyAlias
+        | Target::Enum
+        | Target::Variant
+        | Target::Struct
+        | Target::Field
+        | Target::Union
+        | Target::Trait
+        | Target::TraitAlias
+        | Target::Method(..)
+        | Target::ForeignFn
+        | Target::ForeignStatic
+        | Target::ForeignTy
+        | Target::TypeParam
+        | Target::LifetimeParam
+        | Target::ConstParam
+        | Target::MacroDef
+        | Target::PatField
+        | Target::ExprField
+        | Target::Crate
+        | Target::MacroCall
+        | Target::Delegation { .. } => None,
+    } {
+        cx.emit_err(DocAliasBadLocation { span, location });
+        return false;
+    }
+
+    if ast_target_name(cx.ast_target) == Some(alias) {
+        cx.emit_err(DocAliasNotAnAlias { span, attr_str: alias });
+        return false;
+    }
+
+    true
+}
+
+fn ast_target_name(target: AstTarget<'_>) -> Option<Symbol> {
+    match target {
+        AstTarget::AssocConst(c, _) | AstTarget::Const(ConstTypeAstTarget::ConstItem(c)) => {
+            Some(c.ident.name)
+        }
+        AstTarget::Const(ConstTypeAstTarget::ConstBlockItem(_)) => Some(ConstBlockItem::IDENT.name),
+        AstTarget::Method(f, _) | AstTarget::Fn(f) | AstTarget::ForeignFn(f) => Some(f.ident.name),
+        AstTarget::AssocTy(t, _) | AstTarget::TyAlias(t) | AstTarget::ForeignTy(t) => {
+            Some(t.ident.name)
+        }
+        AstTarget::Static(s) | AstTarget::ForeignStatic(s) => Some(s.ident.name),
+        AstTarget::ExternCrate(_, ident)
+        | AstTarget::Mod(_, ident, _)
+        | AstTarget::Enum(ident, _, _)
+        | AstTarget::Struct(ident, _, _)
+        | AstTarget::Union(ident, _, _)
+        | AstTarget::MacroDef(ident, _) => Some(ident.name),
+        AstTarget::Use(use_tree) => match use_tree.kind {
+            UseTreeKind::Simple(Some(rename)) => Some(rename.name),
+            UseTreeKind::Simple(None) => use_tree.prefix.segments.last().map(|s| s.ident.name),
+            UseTreeKind::Glob(_) | UseTreeKind::Nested { .. } => None,
+        },
+        AstTarget::Trait(t) => Some(t.ident.name),
+        AstTarget::TraitAlias(t) => Some(t.ident.name),
+        AstTarget::Variant(v) => Some(v.ident.name),
+        AstTarget::Field(f) => f.ident.map(|i| i.name),
+        AstTarget::GenericParam(p) => Some(p.ident.name),
+        AstTarget::ExprField(f) => Some(f.ident.name),
+        AstTarget::Delegation { .. }
+        | AstTarget::MacroCall
+        | AstTarget::ForeignMod(_)
+        | AstTarget::GlobalAsm(_)
+        | AstTarget::Impl(_)
+        | AstTarget::Closure(_)
+        | AstTarget::Expression(_)
+        | AstTarget::Arm(_)
+        | AstTarget::Crate(_)
+        | AstTarget::Param(_)
+        | AstTarget::PatField(_)
+        | AstTarget::Statement(_)
+        | AstTarget::WherePredicate(_)
+        | AstTarget::None(_) => None,
     }
 }
 
@@ -401,6 +509,9 @@ impl DocParser {
             return;
         }
         if !check_attr_not_crate_level(cx, span, sym::alias) {
+            return;
+        }
+        if !check_alias_value(cx, alias, span) {
             return;
         }
 

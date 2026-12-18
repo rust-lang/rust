@@ -71,18 +71,18 @@ pub fn bad_expr_locations() {
     //~^ ERROR `#[doc(alias = "...")]` isn't allowed on closure
 
     #[doc(alias = "loop")]
-    //~^ ERROR `#[doc(alias = "...")]` isn't allowed on expression
+    //~^ ERROR `#[doc(alias = "...")]` isn't allowed on loop
     loop {
         #[doc(alias = "break")]
-        //~^ ERROR `#[doc(alias = "...")]` isn't allowed on expression
+        //~^ ERROR `#[doc(alias = "...")]` isn't allowed on break expression
         break;
     }
 
     #[doc(alias = "while")]
-    //~^ ERROR `#[doc(alias = "...")]` isn't allowed on expression
+    //~^ ERROR `#[doc(alias = "...")]` isn't allowed on while loop
     while false {}
 
     #[doc(alias = "for")]
-    //~^ ERROR `#[doc(alias = "...")]` isn't allowed on expression
+    //~^ ERROR `#[doc(alias = "...")]` isn't allowed on for loop
     for _ in 0..1 {}
 }

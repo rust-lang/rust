@@ -36,7 +36,7 @@ use rustc_middle::traits::ObligationCause;
 use rustc_middle::ty::error::{ExpectedFound, TypeError};
 use rustc_middle::ty::{self, TyCtxt, TypingMode, Unnormalized, Variance};
 use rustc_span::edition::Edition;
-use rustc_span::{DUMMY_SP, Ident, Span, Symbol, bug, span_bug, sym};
+use rustc_span::{DUMMY_SP, Ident, Span, bug, span_bug, sym};
 use rustc_structures::CrateType;
 use rustc_trait_selection::error_reporting::InferCtxtErrorExt;
 use rustc_trait_selection::infer::{TyCtxtInferExt, ValuePairs};
@@ -182,7 +182,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
                 self.check_proc_macro(hir_id, target, ProcMacroKind::Derive)
             }
             AttributeKind::MayDangle(attr_span) => self.check_may_dangle(hir_id, *attr_span),
-            AttributeKind::Doc(attr) => self.check_doc_attrs(attr, hir_id, target),
+            AttributeKind::Doc(attr) => self.check_doc_attrs(attr, hir_id),
             AttributeKind::EiiImpl(eii_impl) => self.check_eii_impl(eii_impl),
             AttributeKind::RustcMustImplementOneOf { attr_span, fn_names } => {
                 self.check_rustc_must_implement_one_of(*attr_span, fn_names, hir_id, target)
@@ -612,78 +612,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
         }
     }
 
-    fn check_doc_alias_value(&self, span: Span, hir_id: HirId, target: Target, alias: Symbol) {
-        if let Some(location) = match target {
-            Target::AssocTy(_) => {
-                if let DefKind::Impl { .. } =
-                    self.tcx.def_kind(self.tcx.local_parent(hir_id.owner.def_id))
-                {
-                    Some("type alias in implementation block")
-                } else {
-                    None
-                }
-            }
-            Target::AssocConst(_) => {
-                let parent_def_id = self.tcx.hir_get_parent_item(hir_id).def_id;
-                let containing_item = self.tcx.hir_expect_item(parent_def_id);
-                // We can't link to trait impl's consts.
-                let err = "associated constant in trait implementation block";
-                match containing_item.kind {
-                    ItemKind::Impl(hir::Impl { of_trait: Some(_), .. }) => Some(err),
-                    _ => None,
-                }
-            }
-            // we check the validity of params elsewhere
-            Target::Param => return,
-            Target::Expression
-            | Target::Statement
-            | Target::Arm
-            | Target::ForeignMod
-            | Target::Closure
-            | Target::Impl { .. }
-            | Target::WherePredicate => Some(target.name()),
-            Target::ExternCrate
-            | Target::Use
-            | Target::Static
-            | Target::Const
-            | Target::Fn
-            | Target::Mod
-            | Target::GlobalAsm
-            | Target::TyAlias
-            | Target::Enum
-            | Target::Variant
-            | Target::Struct
-            | Target::Field
-            | Target::Union
-            | Target::Trait
-            | Target::TraitAlias
-            | Target::Method(..)
-            | Target::ForeignFn
-            | Target::ForeignStatic
-            | Target::ForeignTy
-            | Target::TypeParam
-            | Target::LifetimeParam
-            | Target::ConstParam
-            | Target::MacroDef
-            | Target::PatField
-            | Target::ExprField
-            | Target::Crate
-            | Target::MacroCall
-            | Target::Delegation { .. }
-            | Target::Loop
-            | Target::ForLoop
-            | Target::While
-            | Target::Break => None,
-        } {
-            self.tcx.dcx().emit_err(diagnostics::DocAliasBadLocation { span, location });
-            return;
-        }
-        if self.tcx.hir_opt_name(hir_id) == Some(alias) {
-            self.tcx.dcx().emit_err(diagnostics::DocAliasNotAnAlias { span, attr_str: alias });
-            return;
-        }
-    }
-
     fn check_doc_search_unbox(&self, span: Span, hir_id: HirId) {
         let hir::Node::Item(item) = self.tcx.hir_node(hir_id) else {
             self.dcx().emit_err(diagnostics::DocSearchUnboxInvalid { span });
@@ -705,10 +633,11 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
     }
 
     /// Runs various checks on `#[doc]` attributes.
-    fn check_doc_attrs(&self, attr: &DocAttribute, hir_id: HirId, target: Target) {
+    fn check_doc_attrs(&self, attr: &DocAttribute, hir_id: HirId) {
         let DocAttribute {
             first_span: _,
-            aliases,
+            // already checked in attr_parsing
+            aliases: _,
             // valid pretty much anywhere, not checked here?
             // FIXME: should we?
             hidden: _,
@@ -749,10 +678,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             // already checked in attr_parsing
             attribute: _,
         } = attr;
-
-        for (alias, span) in aliases {
-            self.check_doc_alias_value(*span, hir_id, target, *alias);
-        }
 
         if let Some(span) = search_unbox {
             self.check_doc_search_unbox(*span, hir_id);
