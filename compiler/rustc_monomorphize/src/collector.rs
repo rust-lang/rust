@@ -967,23 +967,13 @@ fn visit_fn_use<'tcx>(
     source: Span,
     output: &mut MonoItems<'tcx>,
 ) {
+    let typing_env = ty::TypingEnv::fully_monomorphized();
     if let ty::FnDef(def_id, args) = ty.kind() {
         let args = args.no_bound_vars().unwrap();
         let instance = if is_direct_call {
-            ty::Instance::expect_resolve(
-                tcx,
-                ty::TypingEnv::fully_monomorphized(),
-                def_id,
-                args,
-                source,
-            )
+            ty::Instance::expect_resolve(tcx, typing_env, def_id, args, source)
         } else {
-            match ty::Instance::resolve_for_fn_ptr(
-                tcx,
-                ty::TypingEnv::fully_monomorphized(),
-                def_id,
-                args,
-            ) {
+            match ty::Instance::resolve_for_fn_ptr(tcx, typing_env, def_id, args) {
                 Some(instance) => instance,
                 _ => bug!("failed to resolve instance for {ty}"),
             }
