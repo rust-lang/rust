@@ -215,8 +215,6 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
     let has_input = input.is_some();
     let (odir, ofile) = make_output(&matches);
 
-    drop(default_early_dcx);
-
     let mut config = interface::Config {
         opts: sopts,
         crate_cfg: matches.opt_strs("cfg"),
@@ -238,15 +236,27 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
 
     callbacks.config(&mut config);
 
-    if config.opts.unstable_opts.daemon.is_some() {
-        rustc_daemon::invoke_daemon(&config);
+    if let Some(daemon_cmd) = config.opts.unstable_opts.daemon {
+        rustc_daemon::run(
+            daemon_cmd,
+            config,
+            &args,
+            &mut default_early_dcx,
+            &USING_INTERNAL_FEATURES,
+            |config| {
+                interface::run_compiler(config, |compiler| {
+                    compiler_entrypoint_body(compiler, callbacks, false, false, true)
+                })
+            },
+        );
+        return;
     }
+    drop(default_early_dcx);
 
     let registered_lints = config.register_lints.is_some();
-
     interface::run_compiler(config, |compiler| {
         compiler_entrypoint_body(compiler, callbacks, registered_lints, help_only, has_input)
-    })
+    });
 }
 
 fn compiler_entrypoint_body(
