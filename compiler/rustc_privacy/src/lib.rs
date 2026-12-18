@@ -761,6 +761,11 @@ impl ReachEverythingInTheInterfaceVisitor<'_, '_> {
         self
     }
 
+    fn hidden_ty_from_typechk(&mut self) -> &mut Self {
+        self.visit(self.ev.tcx.type_of_opaque_hir_typeck(self.item_def_id).instantiate_identity().skip_norm_wip());
+        self
+    }
+
     fn trait_ref(&mut self) -> &mut Self {
         self.visit_trait(
             self.ev.tcx.impl_trait_ref(self.item_def_id).instantiate_identity().skip_norm_wip(),
@@ -1831,7 +1836,13 @@ fn effective_visibilities(tcx: TyCtxt<'_>, (): ()) -> &EffectiveVisibilities {
                 // in the reachability pass (`middle/reachable.rs`). Types are marked as link-time
                 // reachable if they are returned via `impl Trait`, even from private functions.
                 let pub_ev = EffectiveVisibility::from_vis(ty::Visibility::Public);
-                visitor.reach_through_impl_trait(opaque.def_id, pub_ev).generics().clauses().ty();
+                let mut asdf = visitor.reach_through_impl_trait(opaque.def_id, pub_ev);
+                asdf.generics().clauses();
+                if matches!(opaque.origin, hir::OpaqueTyOrigin::TyAlias {..})  {
+                    asdf.ty();
+                } else  {
+                    asdf.hidden_ty_from_typechk();
+                }
             }
         }
 
