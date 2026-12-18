@@ -38,7 +38,6 @@
 #![feature(decl_macro)]
 #![feature(default_field_values)]
 #![feature(deref_patterns)]
-#![feature(discriminant_kind)]
 #![feature(extern_types)]
 #![feature(file_buffered)]
 #![feature(gen_blocks)]

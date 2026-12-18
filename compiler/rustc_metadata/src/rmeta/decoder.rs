@@ -399,7 +399,7 @@ impl<'a> BlobDecodeContext<'a> {
     }
 }
 
-impl<'a, 'tcx> TyDecoder<'tcx> for MetadataDecodeContext<'a, 'tcx> {
+impl<'a, 'tcx> TyDecoder for MetadataDecodeContext<'a, 'tcx> {
     const CLEAR_CROSS_CRATE: bool = true;
 
     fn cached_ty_for_shorthand<F>(&mut self, shorthand: usize, or_insert_with: F) -> Ty<'tcx>

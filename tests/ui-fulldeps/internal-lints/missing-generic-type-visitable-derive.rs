@@ -7,7 +7,7 @@
 extern crate rustc_type_ir;
 extern crate rustc_type_ir_macros;
 
-use rustc_type_ir::{GenericTypeVisitable, TypeVisitable};
+use rustc_type_ir::{Clause, GenericTypeVisitable, TypeVisitable};
 use rustc_type_ir::{Interner, TypeVisitor, VisitorResult};
 use rustc_type_ir_macros::{GenericTypeVisitable, TypeVisitable_Generic};
 use std::{fmt::Debug, hash::Hash};
@@ -37,7 +37,7 @@ enum EnumDerivesRegular {}
 // Same but the type is generic, over the interner
 
 #[derive(TypeVisitable_Generic)]
-struct GenericOverIDerivesRegular<I: Interner>(I::Clause);
+struct GenericOverIDerivesRegular<I: Interner>(Clause<I>);
 //~^ ERROR missing `#[derive(GenericTypeVisitable)]` on a type which implements `TypeVisitable`
 
 // manually hand-rolled `#[derive_where(Debug; I: Interner)]`
