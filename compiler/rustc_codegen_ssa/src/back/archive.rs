@@ -18,7 +18,7 @@ use rustc_fs_util::TempDirBuilder;
 use rustc_metadata::EncodedMetadata;
 use rustc_session::Session;
 use rustc_span::Symbol;
-use rustc_target::spec::Arch;
+use rustc_target::spec::{Arch, BinaryFormat, SplitDebuginfo};
 use tracing::trace;
 
 use super::metadata::{create_compressed_metadata_file, create_wrapper_file, search_for_section};
@@ -169,15 +169,14 @@ pub trait ArchiveBuilderBuilder {
         for entry in archive.members() {
             let entry = entry
                 .map_err(|e| ExtractBundledLibsError::ReadEntry { rlib, error: Box::new(e) })?;
-            let data = entry
-                .data(&*archive_map)
-                .map_err(|e| ExtractBundledLibsError::ArchiveMember { rlib, error: Box::new(e) })?;
-            let name = std::str::from_utf8(entry.name())
+            let name = std::str::from_utf8(member_file_name(entry.name(), entry.is_thin()))
                 .map_err(|e| ExtractBundledLibsError::ConvertName { rlib, error: Box::new(e) })?;
             if !bundled_lib_file_names.contains(&Symbol::intern(name)) {
                 continue; // We need to extract only native libraries.
             }
-            let data = search_for_section(rlib, data, ".bundled_lib").map_err(|e| {
+            let data = read_member_data(rlib, &archive_map, &entry)
+                .map_err(|e| ExtractBundledLibsError::ArchiveMember { rlib, error: Box::new(e) })?;
+            let data = search_for_section(rlib, &data, ".bundled_lib").map_err(|e| {
                 ExtractBundledLibsError::ExtractSection { rlib, error: Box::<dyn Error>::from(e) }
             })?;
             std::fs::write(&outdir.join(&name), data)
@@ -342,6 +341,41 @@ const MEMBER_ALIGNMENT: u64 = 4096;
 /// Smaller members are not aligned: copying them costs less than the padding.
 const MIN_ALIGNED_MEMBER_SIZE: u64 = 4 * MEMBER_ALIGNMENT;
 
+/// The directory next to a thin rlib that holds its members, see
+/// `-Zincremental-thin-rlib`. Members of thin archives are named by their path relative to the
+/// archive.
+fn thin_members_dir(archive: &Path) -> PathBuf {
+    let mut name = archive.file_name().unwrap_or_default().to_owned();
+    name.push("-objs");
+    archive.with_file_name(name)
+}
+
+/// The name that a member was added with: members of thin archives are named by their path.
+pub fn member_file_name(name: &[u8], thin: bool) -> &[u8] {
+    if thin { name.rsplit(|&b| b == b'/').next().unwrap_or(name) } else { name }
+}
+
+/// The file that holds the data of a member of a thin archive.
+pub fn thin_member_path(archive: &Path, name: &[u8]) -> PathBuf {
+    archive.parent().unwrap_or(Path::new("")).join(String::from_utf8_lossy(name).as_ref())
+}
+
+/// The data of an archive member, which is in its own file if the archive is thin.
+pub fn read_member_data<'a>(
+    archive: &Path,
+    archive_data: &'a [u8],
+    member: &object::read::archive::ArchiveMember<'a>,
+) -> io::Result<Cow<'a, [u8]>> {
+    if member.is_thin() {
+        fs::read(thin_member_path(archive, member.name())).map(Cow::Owned)
+    } else {
+        member
+            .data(archive_data)
+            .map(Cow::Borrowed)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))
+    }
+}
+
 fn target_archive_format_to_object_kind(format: &str) -> Option<ObjectArchiveKind> {
     match format {
         "gnu" => Some(ObjectArchiveKind::Gnu),
@@ -401,6 +435,7 @@ pub struct ArArchiveBuilder<'a> {
 
     src_archives: Vec<(PathBuf, Mmap)>,
     align_members: bool,
+    thin_members: bool,
     // Don't use an `HashMap` here, as the order is important. `lib.rmeta` needs
     // to be at the end of an archive in some cases for linkers to not get confused.
     entries: Vec<(Vec<u8>, ArchiveEntry)>,
@@ -433,6 +468,7 @@ impl<'a> ArArchiveBuilder<'a> {
             object_reader,
             src_archives: vec![],
             align_members: false,
+            thin_members: false,
             entries: vec![],
         }
     }
@@ -537,8 +573,9 @@ impl<'a> ArchiveBuilder for ArArchiveBuilder<'a> {
 
         for entry in archive.members() {
             let entry = entry.map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
-            let file_name = String::from_utf8(entry.name().to_vec())
-                .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+            let file_name =
+                String::from_utf8(member_file_name(entry.name(), entry.is_thin()).to_vec())
+                    .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
             let kind = if metadata_link
                 .as_ref()
                 .is_some_and(|m| m.rust_object_files.iter().any(|f| f == &file_name))
@@ -553,8 +590,7 @@ impl<'a> ArchiveBuilder for ArArchiveBuilder<'a> {
             };
             if !drop {
                 let source = if entry.is_thin() {
-                    let member_path = archive_path.parent().unwrap().join(Path::new(&file_name));
-                    ArchiveEntrySource::File(member_path)
+                    ArchiveEntrySource::File(thin_member_path(&archive_path, entry.name()))
                 } else {
                     ArchiveEntrySource::Archive { archive_index, file_range: entry.file_range() }
                 };
@@ -575,8 +611,13 @@ impl<'a> ArchiveBuilder for ArArchiveBuilder<'a> {
     }
 
     fn align_members(&mut self) {
-        self.align_members = self.sess.opts.incremental.is_some()
-            && self.sess.opts.unstable_opts.incremental_aligned_rlib;
+        let incremental = self.sess.opts.incremental.is_some();
+        self.align_members = incremental && self.sess.opts.unstable_opts.incremental_aligned_rlib;
+        // thorin reads the objects of rlibs for packed split debuginfo.
+        self.thin_members = incremental
+            && self.sess.opts.unstable_opts.incremental_thin_rlib
+            && self.sess.target.binary_format == BinaryFormat::Elf
+            && self.sess.split_debuginfo() != SplitDebuginfo::Packed;
     }
 
     /// Combine the provided files, rlibs, and native libraries into a single
@@ -604,6 +645,15 @@ impl<'a> ArArchiveBuilder<'a> {
                 self.sess.dcx().emit_fatal(UnknownArchiveKind { kind });
             }
         };
+
+        if self.thin_members
+            && symbols.is_none()
+            && archive_kind == ArchiveKind::Gnu
+            && self.src_archives.is_empty()
+            && let Some(any_entries) = self.build_thin(output)?
+        {
+            return Ok(any_entries);
+        }
 
         if self.align_members
             && symbols.is_none()
@@ -765,6 +815,131 @@ impl<'a> ArArchiveBuilder<'a> {
 }
 
 impl<'a> ArArchiveBuilder<'a> {
+    /// Writes a GNU thin archive: its members are hard links to the files they come from, in a
+    /// directory next to the archive, like the `.rmeta` file of incremental builds. Files of
+    /// earlier members are removed. Returns `None` if the archive needs a 64-bit symbol table.
+    fn build_thin(&self, output: &Path) -> io::Result<Option<bool>> {
+        let dir = thin_members_dir(output);
+        let dir_name = dir.file_name().unwrap().to_str().unwrap().to_owned();
+        fs::create_dir_all(&dir)
+            .map_err(|err| io_error_context(&format!("failed to create {}", dir.display()), err))?;
+        let mut members = Vec::with_capacity(self.entries.len());
+        let mut names = FxHashSet::default();
+        for (name, entry) in &self.entries {
+            let ArchiveEntrySource::File(path) = &entry.source else { unreachable!() };
+            let name = std::str::from_utf8(name).map_err(io::Error::other)?;
+            if !names.insert(name) {
+                // Two members with the same name can't both be files in the directory.
+                return Ok(None);
+            }
+            let dest = dir.join(name);
+            if !same_file(path, &dest) {
+                // Replace the file, never write to it: the old archive may be in use.
+                let tmp = dir.join(format!(".{name}.tmp"));
+                let _ = fs::remove_file(&tmp);
+                if fs::hard_link(path, &tmp).is_err() {
+                    fs::copy(path, &tmp).map_err(|err| {
+                        io_error_context(&format!("failed to copy {}", path.display()), err)
+                    })?;
+                }
+                fs::rename(&tmp, &dest)?;
+            }
+            let file = File::open(&dest)?;
+            let size = file.metadata()?.len();
+            members.push((format!("{dir_name}/{name}"), dest, file, size));
+        }
+
+        let mut symbol_names = Vec::new();
+        let mut symbol_counts = Vec::with_capacity(members.len());
+        for (_, path, file, size) in &members {
+            let mut count = 0u32;
+            if *size > 0 {
+                // SAFETY: the files are not modified while the archive is written.
+                let data = unsafe { Mmap::map(file.try_clone()?) }.map_err(|err| {
+                    io_error_context(&format!("failed to map object file {}", path.display()), err)
+                })?;
+                (self.object_reader.get_symbols)(&data, &mut |name| {
+                    symbol_names.extend_from_slice(name);
+                    symbol_names.push(0);
+                    count += 1;
+                    Ok(())
+                })?;
+            }
+            symbol_counts.push(count);
+        }
+        let symbol_count: u32 = symbol_counts.iter().sum();
+
+        // All names of thin members are in the long name table.
+        let mut long_names = Vec::new();
+        let mut name_offsets = Vec::with_capacity(members.len());
+        for (name, ..) in &members {
+            name_offsets.push(long_names.len());
+            long_names.extend_from_slice(name.as_bytes());
+            long_names.extend_from_slice(b"/\n");
+        }
+        let even = |n: u64| n + (n & 1);
+        let symbol_table_size = 4 + 4 * u64::from(symbol_count) + symbol_names.len() as u64;
+        let first_member = 8 + 60 + even(symbol_table_size) + 60 + even(long_names.len() as u64);
+        if first_member + 60 * members.len() as u64 > u64::from(u32::MAX) {
+            return Ok(None);
+        }
+
+        let header = |out: &mut Vec<u8>, name: &str, size: u64| {
+            write!(out, "{name:<16}{:<12}{:<6}{:<6}{:<8o}{size:<10}`\n", 0, 0, 0, 0o644).unwrap();
+        };
+        let pad = |out: &mut Vec<u8>| {
+            if out.len() % 2 != 0 {
+                out.push(b'\n');
+            }
+        };
+        let mut out = Vec::with_capacity(first_member as usize + 60 * members.len());
+        out.extend_from_slice(b"!<thin>\n");
+        header(&mut out, "/", symbol_table_size);
+        out.extend_from_slice(&symbol_count.to_be_bytes());
+        for (i, &count) in symbol_counts.iter().enumerate() {
+            let offset = (first_member + 60 * i as u64) as u32;
+            for _ in 0..count {
+                out.extend_from_slice(&offset.to_be_bytes());
+            }
+        }
+        out.extend_from_slice(&symbol_names);
+        pad(&mut out);
+        header(&mut out, "//", long_names.len() as u64);
+        out.extend_from_slice(&long_names);
+        pad(&mut out);
+        debug_assert_eq!(out.len() as u64, first_member);
+        for ((.., size), offset) in members.iter().zip(&name_offsets) {
+            header(&mut out, &format!("/{offset}"), *size);
+        }
+
+        // See `build_inner` for why the archive is written to a temporary directory first.
+        let archive_tmpdir = TempDirBuilder::new()
+            .suffix(".temp-archive")
+            .tempdir_in(output.parent().unwrap_or_else(|| Path::new("")))
+            .map_err(|err| {
+                io_error_context("couldn't create a directory for the temp file", err)
+            })?;
+        let archive_tmpfile_path = archive_tmpdir.path().join("tmp.a");
+        fs::write(&archive_tmpfile_path, &out)
+            .map_err(|err| io_error_context("couldn't write the temp file", err))?;
+        fs::rename(&archive_tmpfile_path, output)
+            .map_err(|err| io_error_context("failed to rename archive file", err))?;
+        archive_tmpdir
+            .close()
+            .map_err(|err| io_error_context("failed to remove temporary directory", err))?;
+
+        // Remove the files of members of earlier builds.
+        if let Ok(read_dir) = fs::read_dir(&dir) {
+            for entry in read_dir.flatten() {
+                let name = entry.file_name();
+                if !name.to_str().is_some_and(|name| names.contains(name)) {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+        }
+        Ok(Some(!members.is_empty()))
+    }
+
     /// Writes a GNU archive whose large members start at page boundaries, with members named
     /// [`ALIGNMENT_MEMBER_NAME`] filling the gaps, and copies their contents with
     /// `copy_file_range`, which shares the extents of the source files on filesystems that support
@@ -918,4 +1093,21 @@ const ALIGNMENT_MEMBER_NAME_FIELD: &str = "rust.align/";
 
 fn io_error_context(context: &str, err: io::Error) -> io::Error {
     io::Error::new(io::ErrorKind::Other, format!("{context}: {err}"))
+}
+
+/// Whether two paths are the same file.
+fn same_file(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (fs::metadata(a), fs::metadata(b)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (a, b);
+        false
+    }
 }

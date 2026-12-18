@@ -7,6 +7,7 @@ use std::{io, iter, slice};
 
 use object::read::archive::ArchiveFile;
 use object::{Object, ObjectSection};
+use rustc_codegen_ssa::back::archive::{member_file_name, thin_member_path};
 use rustc_codegen_ssa::back::lto::{SerializedModule, ThinModule, ThinShared};
 use rustc_codegen_ssa::back::rmeta_link;
 use rustc_codegen_ssa::back::write::{
@@ -104,17 +105,24 @@ fn prepare_lto(
         let obj_files = archive
             .members()
             .filter_map(|child| {
-                child
-                    .ok()
-                    .and_then(|c| std::str::from_utf8(c.name()).ok().map(|name| (name.trim(), c)))
+                child.ok().and_then(|c| {
+                    let name = member_file_name(c.name(), c.is_thin());
+                    std::str::from_utf8(name).ok().map(|name| (name.trim(), c))
+                })
             })
             .filter(|&(name, _)| metadata_link.rust_object_files.iter().any(|f| f == name));
         for (name, child) in obj_files {
             info!("adding bitcode from {}", name);
-            match get_bitcode_slice_from_object_data(
-                child.data(&*archive_data).expect("corrupt rlib"),
-                cgcx,
-            ) {
+            // The members of thin rlibs are files of their own.
+            let thin_data;
+            let data = if child.is_thin() {
+                thin_data = std::fs::read(thin_member_path(path, child.name()))
+                    .expect("couldn't read rlib member");
+                &thin_data[..]
+            } else {
+                child.data(&*archive_data).expect("corrupt rlib")
+            };
+            match get_bitcode_slice_from_object_data(data, cgcx) {
                 Ok(data) => {
                     let module = SerializedModule::FromRlib(data.to_vec());
                     upstream_modules.push((module, CString::new(name).unwrap()));
