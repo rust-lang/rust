@@ -1510,7 +1510,7 @@ declare_lint! {
     pub PATTERNS_IN_FNS_WITHOUT_BODY,
     Deny,
     "patterns in functions without body were erroneously allowed",
-    @future_incompatible = future_release_error(35203, ReportInDeps::No),
+    @future_incompatible = future_release_error(35203, ReportInDeps::Yes),
 }
 
 declare_lint! {
