@@ -8,7 +8,6 @@
 use std::cell::Cell;
 use std::slice;
 
-use rustc_attr_ir::diagnostic::Directive;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::lint::LintCheck;
 use rustc_attr_ir::target::{AssocCtxt, MethodKind, Target};
@@ -24,12 +23,10 @@ use rustc_hir::def::DefKind;
 use rustc_hir::def_id::LocalModId;
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{
-    self as hir, CRATE_HIR_ID, ForeignItem, GenericParam, GenericParamKind, HirId, Item, ItemKind,
-    Mod, Node, ParamName, TraitItem,
+    self as hir, CRATE_HIR_ID, ForeignItem, GenericParam, HirId, Item, ItemKind, Mod, Node,
+    TraitItem,
 };
-use rustc_lint_defs::builtin::{
-    MALFORMED_DIAGNOSTIC_FORMAT_LITERALS, REPEATED_REPRS, UNUSED_ATTRIBUTES,
-};
+use rustc_lint_defs::builtin::{REPEATED_REPRS, UNUSED_ATTRIBUTES};
 use rustc_middle::hir::nested_filter;
 use rustc_middle::query::Providers;
 use rustc_middle::traits::ObligationCause;
@@ -187,9 +184,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::RustcMustImplementOneOf { attr_span, fn_names } => {
                 self.check_rustc_must_implement_one_of(*attr_span, fn_names, hir_id, target)
             }
-            AttributeKind::OnUnimplemented { directive } => {
-                self.check_diagnostic_on_unimplemented(hir_id, directive.as_deref())
-            }
             AttributeKind::RustcAssertVariance { span: attr_span, kind } => {
                 self.check_rustc_assert_variance(span, *attr_span, hir_id, target, *kind);
             }
@@ -264,6 +258,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::OnConst { .. } => (),
             AttributeKind::OnMove { .. } => (),
             AttributeKind::OnTypeError { .. } => (),
+            AttributeKind::OnUnimplemented { .. } => (),
             AttributeKind::OnUnknown { .. } => (),
             AttributeKind::OnUnmatchedArgs { .. } => (),
             AttributeKind::Opaque => (),
@@ -573,42 +568,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
                 ty,
                 reason,
             });
-        }
-    }
-
-    /// Checks use of generic formatting parameters in `#[diagnostic::on_unimplemented]`
-    fn check_diagnostic_on_unimplemented(&self, hir_id: HirId, directive: Option<&Directive>) {
-        if let Some(directive) = directive {
-            if let Node::Item(Item {
-                kind: ItemKind::Trait { ident: trait_name, generics, .. },
-                ..
-            }) = self.tcx.hir_node(hir_id)
-            {
-                directive.visit_params(&mut |argument_name, span| {
-                    let has_generic = generics.params.iter().any(|p| {
-                        if !matches!(p.kind, GenericParamKind::Lifetime { .. })
-                            && let ParamName::Plain(name) = p.name
-                            && name.name == argument_name
-                        {
-                            true
-                        } else {
-                            false
-                        }
-                    });
-                    if !has_generic {
-                        self.tcx.emit_node_span_lint(
-                            MALFORMED_DIAGNOSTIC_FORMAT_LITERALS,
-                            hir_id,
-                            span,
-                            diagnostics::UnknownFormatParameterForOnUnimplementedAttr {
-                                argument_name,
-                                trait_name: *trait_name,
-                                help: !directive.is_rustc_attr,
-                            },
-                        )
-                    }
-                })
-            }
         }
     }
 

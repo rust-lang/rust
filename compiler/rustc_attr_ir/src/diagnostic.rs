@@ -24,34 +24,6 @@ pub struct Directive {
 }
 
 impl Directive {
-    /// Visit all the generic arguments used in the attribute, to see whether they are actually a
-    /// generic of the item. If not then `visit` must issue a diagnostic.
-    ///
-    /// For `#[diagnostic::on_move]`, `#[diagnostic::on_type_error]`, and `#[diagnostic::on_const]`
-    /// generic parameters are validated during attribute parsing using the item's AST generics. For
-    /// the other attributes we later call this function in `check_attr`.
-    pub fn visit_params(&self, visit: &mut impl FnMut(Symbol, Span)) {
-        for (filter, subcommand) in &self.filters {
-            filter.visit_params(visit);
-            subcommand.visit_params(visit);
-        }
-
-        if let Some((_, message)) = &self.message {
-            message.visit_params(visit);
-        }
-        if let Some((_, label)) = &self.label {
-            label.visit_params(visit);
-        }
-
-        for note in &self.notes {
-            note.visit_params(visit);
-        }
-
-        if let Some((_, parent_label)) = &self.parent_label {
-            parent_label.visit_params(visit);
-        }
-    }
-
     pub fn eval(
         &self,
         filter_options: Option<&FilterOptions>,
@@ -168,14 +140,6 @@ impl FormatString {
         }
         ret
     }
-
-    fn visit_params(&self, visit: &mut impl FnMut(Symbol, Span)) {
-        for piece in &self.pieces {
-            if let Piece::Arg(FormatArg::GenericParam { generic_param, span }) = piece {
-                visit(*generic_param, *span);
-            }
-        }
-    }
 }
 
 /// Arguments to fill a [FormatString] with.
@@ -274,10 +238,6 @@ impl Filter {
             }
         })
     }
-
-    pub fn visit_params(&self, visit: &mut impl FnMut(Symbol, Span)) {
-        self.pred.visit_params(self.span, visit);
-    }
 }
 
 /// Predicate(s) in `#[rustc_on_unimplemented]`'s `on` filter. See [`Filter`].
@@ -308,17 +268,6 @@ impl Predicate {
             Predicate::Any(preds) => preds.into_iter().any(|pred| pred.eval(eval)),
         }
     }
-
-    pub fn visit_params(&self, span: Span, visit: &mut impl FnMut(Symbol, Span)) {
-        match self {
-            Predicate::Flag(_) => {}
-            Predicate::Match(nv) => nv.visit_params(span, visit),
-            Predicate::Not(not) => not.visit_params(span, visit),
-            Predicate::All(preds) | Predicate::Any(preds) => {
-                preds.iter().for_each(|pred| pred.visit_params(span, visit))
-            }
-        }
-    }
 }
 
 /// Represents a `MetaWord` in an `on`-filter.
@@ -344,15 +293,6 @@ pub struct NameValue {
     /// in which case it just contains a single string piece.
     /// But if it is something like `"&[{A}]"` then it must be formatted later.
     pub value: FilterFormatString,
-}
-
-impl NameValue {
-    pub fn visit_params(&self, span: Span, visit: &mut impl FnMut(Symbol, Span)) {
-        if let Name::GenericArg(arg) = self.name {
-            visit(arg, span);
-        }
-        self.value.visit_params(span, visit);
-    }
 }
 
 /// The valid names of the `on` filter.
@@ -398,13 +338,6 @@ impl FilterFormatString {
         }
 
         ret
-    }
-    pub fn visit_params(&self, span: Span, visit: &mut impl FnMut(Symbol, Span)) {
-        for piece in &self.pieces {
-            if let LitOrArg::Arg(arg) = piece {
-                visit(*arg, span);
-            }
-        }
     }
 }
 

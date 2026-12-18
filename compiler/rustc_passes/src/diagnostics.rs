@@ -829,16 +829,6 @@ pub(crate) struct FunctionNotFoundInTrait {
 }
 
 #[derive(Diagnostic)]
-#[diag("there is no parameter `{$argument_name}` on trait `{$trait_name}`")]
-pub(crate) struct UnknownFormatParameterForOnUnimplementedAttr {
-    pub argument_name: Symbol,
-    pub trait_name: Ident,
-    // `false` if we're in rustc_on_unimplemented, since its syntax is a lot more complex.
-    #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
-    pub help: bool,
-}
-
-#[derive(Diagnostic)]
 #[diag("unused target expression is specified for glob or list delegation")]
 pub(crate) struct GlobOrListDelegationUnusedTargetExpr {
     #[primary_span]

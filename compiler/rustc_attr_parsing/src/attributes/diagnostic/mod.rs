@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use rustc_ast::{GenericParamKind, PathSegment};
+use rustc_ast::{GenericParamKind, Generics, PathSegment};
 use rustc_attr_ir::diagnostic::{
     Directive, Filter, FilterFormatString, Flag, FormatArg, FormatString, LitOrArg, Name,
     NameValue, Piece, Predicate,
@@ -434,7 +434,7 @@ fn parse_directive_items<'p>(
                         continue;
                     };
 
-                    let filter = parse_filter(filter);
+                    let filter = parse_filter(filter, cx.ast_target);
 
                     if items.len() < 2 {
                         // Something like `#[rustc_on_unimplemented(on(.., /* nothing */))]`
@@ -443,7 +443,10 @@ fn parse_directive_items<'p>(
                     }
 
                     match filter {
-                        Ok(filter) => {
+                        Ok((filter, warnings)) => {
+                            for (span, warning) in warnings {
+                                cx.emit_lint(MALFORMED_DIAGNOSTIC_FORMAT_LITERALS, warning, span);
+                            }
                             let directive =
                                 or_malformed!(parse_directive_items(cx, mode, iter, false)?);
                             filters.push((filter, directive));
@@ -568,10 +571,18 @@ fn parse_arg(
 
             // Generic parameters.
             (
-                Mode::DiagnosticOnMove | Mode::DiagnosticOnTypeError | Mode::DiagnosticOnConst,
+                Mode::RustcOnUnimplemented
+                | Mode::DiagnosticOnUnimplemented
+                | Mode::DiagnosticOnMove
+                | Mode::DiagnosticOnTypeError
+                | Mode::DiagnosticOnConst,
                 generic_param,
             ) => {
                 let generics = match (mode, ast_target) {
+                    (
+                        Mode::RustcOnUnimplemented | Mode::DiagnosticOnUnimplemented,
+                        AstTarget::Trait(trait_),
+                    ) => Some(&trait_.generics),
                     (
                         Mode::DiagnosticOnMove | Mode::DiagnosticOnTypeError,
                         AstTarget::Struct(_, generics, _)
@@ -586,21 +597,25 @@ fn parse_arg(
                     _ => None,
                 };
                 if let Some(generics) = generics {
-                    let has_generic = generics.params.iter().any(|param| {
-                        !matches!(param.kind, GenericParamKind::Lifetime)
-                            && param.ident.name == generic_param
-                    });
-                    if has_generic {
+                    if has_generic_param(generics, generic_param) {
                         FormatArg::GenericParam { generic_param, span }
                     } else {
-                        let warning = match mode {
-                            Mode::DiagnosticOnMove => {
+                        let warning = match (mode, ast_target) {
+                            (
+                                Mode::RustcOnUnimplemented | Mode::DiagnosticOnUnimplemented,
+                                AstTarget::Trait(trait_),
+                            ) => FormatWarning::UnknownOnUnimplementedParam {
+                                argument_name: generic_param,
+                                trait_name: trait_.ident,
+                                help: matches!(mode, Mode::DiagnosticOnUnimplemented),
+                            },
+                            (Mode::DiagnosticOnMove, _) => {
                                 FormatWarning::UnknownOnMoveParam { name: generic_param }
                             }
-                            Mode::DiagnosticOnTypeError => {
+                            (Mode::DiagnosticOnTypeError, _) => {
                                 FormatWarning::UnknownOnTypeErrorParam { name: generic_param }
                             }
-                            Mode::DiagnosticOnConst => {
+                            (Mode::DiagnosticOnConst, _) => {
                                 FormatWarning::UnknownOnConstParam { name: generic_param }
                             }
                             _ => unreachable!(),
@@ -612,14 +627,6 @@ fn parse_arg(
                     // Other targets are already linted on by target checking.
                     FormatArg::GenericParam { generic_param, span }
                 }
-            }
-
-            // FIXME(mejrs) unfortunately, all the "special" symbols above might fall through,
-            // but at this time we are not aware of what generic parameters the trait actually has.
-            // If we find `ItemContext` or something we have to assume that's a generic parameter.
-            // We lint against that in `check_attr.rs` though.
-            (Mode::RustcOnUnimplemented | Mode::DiagnosticOnUnimplemented, generic_param) => {
-                FormatArg::GenericParam { generic_param, span }
             }
 
             // Generics are explicitly not allowed, we print those back as is.
@@ -670,13 +677,48 @@ fn slice_span(input: Span, Range { start, end }: Range<usize>, is_source_literal
     if is_source_literal { input.from_inner(InnerSpan { start, end }) } else { input }
 }
 
-pub(crate) fn parse_filter(input: &MetaItemOrLitParser) -> Result<Filter, InvalidOnClause> {
-    let span = input.span();
-    let pred = parse_predicate(input)?;
-    Ok(Filter { span, pred })
+fn has_generic_param(generics: &Generics, name: Symbol) -> bool {
+    generics
+        .params
+        .iter()
+        .any(|param| !matches!(param.kind, GenericParamKind::Lifetime) && param.ident.name == name)
 }
 
-fn parse_predicate(input: &MetaItemOrLitParser) -> Result<Predicate, InvalidOnClause> {
+fn check_trait_generic_param(
+    ast_target: AstTarget<'_>,
+    argument_name: Symbol,
+    span: Span,
+    warnings: &mut Vec<(Span, FormatWarning)>,
+) {
+    if let AstTarget::Trait(trait_) = ast_target
+        && !has_generic_param(&trait_.generics, argument_name)
+    {
+        warnings.push((
+            span,
+            FormatWarning::UnknownOnUnimplementedParam {
+                argument_name,
+                trait_name: trait_.ident,
+                help: false,
+            },
+        ));
+    }
+}
+
+pub(crate) fn parse_filter(
+    input: &MetaItemOrLitParser,
+    ast_target: AstTarget<'_>,
+) -> Result<(Filter, Vec<(Span, FormatWarning)>), InvalidOnClause> {
+    let span = input.span();
+    let mut warnings = Vec::new();
+    let pred = parse_predicate(input, ast_target, &mut warnings)?;
+    Ok((Filter { span, pred }, warnings))
+}
+
+fn parse_predicate(
+    input: &MetaItemOrLitParser,
+    ast_target: AstTarget<'_>,
+    warnings: &mut Vec<(Span, FormatWarning)>,
+) -> Result<Predicate, InvalidOnClause> {
     let Some(meta_item) = input.meta_item() else {
         return Err(InvalidOnClause::UnsupportedLiteral { span: input.span() });
     };
@@ -690,11 +732,11 @@ fn parse_predicate(input: &MetaItemOrLitParser) -> Result<Predicate, InvalidOnCl
 
     match meta_item.args() {
         ArgParser::List(mis) => match predicate.name {
-            sym::any => Ok(Predicate::Any(parse_predicate_sequence(mis)?)),
-            sym::all => Ok(Predicate::All(parse_predicate_sequence(mis)?)),
+            sym::any => Ok(Predicate::Any(parse_predicate_sequence(mis, ast_target, warnings)?)),
+            sym::all => Ok(Predicate::All(parse_predicate_sequence(mis, ast_target, warnings)?)),
             sym::not => {
                 if let Some(single) = mis.as_single() {
-                    Ok(Predicate::Not(Box::new(parse_predicate(single)?)))
+                    Ok(Predicate::Not(Box::new(parse_predicate(single, ast_target, warnings)?)))
                 } else {
                     Err(InvalidOnClause::ExpectedOnePredInNot { span: mis.span })
                 }
@@ -708,7 +750,10 @@ fn parse_predicate(input: &MetaItemOrLitParser) -> Result<Predicate, InvalidOnCl
                 return Err(InvalidOnClause::UnsupportedLiteral { span: p.args_span() });
             };
             let name = parse_name(predicate.name);
-            let value = parse_filter_format(value.name);
+            if let Name::GenericArg(arg) = name {
+                check_trait_generic_param(ast_target, arg, input.span(), warnings);
+            }
+            let value = parse_filter_format(value.name, input.span(), ast_target, warnings);
             let kv = NameValue { name, value };
             Ok(Predicate::Match(kv))
         }
@@ -721,8 +766,10 @@ fn parse_predicate(input: &MetaItemOrLitParser) -> Result<Predicate, InvalidOnCl
 
 fn parse_predicate_sequence(
     sequence: &MetaItemListParser,
+    ast_target: AstTarget<'_>,
+    warnings: &mut Vec<(Span, FormatWarning)>,
 ) -> Result<ThinVec<Predicate>, InvalidOnClause> {
-    sequence.mixed().map(parse_predicate).collect()
+    sequence.mixed().map(|item| parse_predicate(item, ast_target, warnings)).collect()
 }
 
 fn parse_flag(Ident { name, span }: Ident) -> Result<Flag, InvalidOnClause> {
@@ -743,7 +790,12 @@ fn parse_name(name: Symbol) -> Name {
     }
 }
 
-fn parse_filter_format(input: Symbol) -> FilterFormatString {
+fn parse_filter_format(
+    input: Symbol,
+    span: Span,
+    ast_target: AstTarget<'_>,
+    warnings: &mut Vec<(Span, FormatWarning)>,
+) -> FilterFormatString {
     let pieces = Parser::new(input.as_str(), None, None, false, ParseMode::Diagnostic)
         .map(|p| match p {
             RpfPiece::Lit(s) => LitOrArg::Lit(Symbol::intern(s)),
@@ -760,7 +812,11 @@ fn parse_filter_format(input: Symbol) -> FilterFormatString {
                     arg @ ("integer" | "integral" | "float" | "union" | "enum" | "struct"),
                 ) => LitOrArg::Lit(Symbol::intern(&format!("{{{arg}}}"))),
 
-                Position::ArgumentNamed(arg) => LitOrArg::Arg(Symbol::intern(arg)),
+                Position::ArgumentNamed(arg) => {
+                    let arg = Symbol::intern(arg);
+                    check_trait_generic_param(ast_target, arg, span, warnings);
+                    LitOrArg::Arg(arg)
+                }
                 Position::ArgumentImplicitlyIs(_) => LitOrArg::Lit(sym::empty_braces),
                 Position::ArgumentIs(idx) => LitOrArg::Lit(Symbol::intern(&format!("{{{idx}}}"))),
             },

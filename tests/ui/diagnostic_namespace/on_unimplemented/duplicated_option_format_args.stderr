@@ -1,22 +1,11 @@
-warning: there is no parameter `BadKey` on trait `Baz`
-  --> $DIR/duplicated_option_format_args.rs:18:8
+warning: there is no parameter `Bad` on trait `Foo`
+  --> $DIR/duplicated_option_format_args.rs:7:51
    |
-LL |     on(all(BadKey = "x", Self = "&[{BadVal}]"), message = "{BadMsg}"),
-   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | #[diagnostic::on_unimplemented(message = "second {Bad}")]
+   |                                                   ^^^
    |
+   = help: expect either a generic argument name or `{Self}` as format argument
    = note: `#[warn(malformed_diagnostic_format_literals)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
-
-warning: there is no parameter `BadVal` on trait `Baz`
-  --> $DIR/duplicated_option_format_args.rs:18:8
-   |
-LL |     on(all(BadKey = "x", Self = "&[{BadVal}]"), message = "{BadMsg}"),
-   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-warning: there is no parameter `BadMsg` on trait `Baz`
-  --> $DIR/duplicated_option_format_args.rs:18:61
-   |
-LL |     on(all(BadKey = "x", Self = "&[{BadVal}]"), message = "{BadMsg}"),
-   |                                                             ^^^^^^
 
 warning: `message` is ignored due to previous definition of `message`
   --> $DIR/duplicated_option_format_args.rs:7:32
@@ -28,21 +17,53 @@ LL | #[diagnostic::on_unimplemented(message = "second {Bad}")]
    |
    = note: `#[warn(malformed_diagnostic_attributes)]` (part of `#[warn(unknown_or_malformed_diagnostic_attributes)]`) on by default
 
+warning: there is no parameter `Bad` on trait `Bar`
+  --> $DIR/duplicated_option_format_args.rs:12:70
+   |
+LL | #[diagnostic::on_unimplemented(message = "first", message = "second {Bad}")]
+   |                                                                      ^^^
+   |
+   = help: expect either a generic argument name or `{Self}` as format argument
+
 warning: `message` is ignored due to previous definition of `message`
-  --> $DIR/duplicated_option_format_args.rs:11:51
+  --> $DIR/duplicated_option_format_args.rs:12:51
    |
 LL | #[diagnostic::on_unimplemented(message = "first", message = "second {Bad}")]
    |                                -----------------  ^^^^^^^^^^^^^^^^^^^^^^^^ `message` is later redundantly declared here
    |                                |
    |                                `message` is first declared here
 
+warning: there is no parameter `BadKey` on trait `Baz`
+  --> $DIR/duplicated_option_format_args.rs:20:12
+   |
+LL |     on(all(BadKey = "x", Self = "&[{BadVal}]"), message = "{BadMsg}"),
+   |            ^^^^^^^^^^^^
+
+warning: there is no parameter `BadVal` on trait `Baz`
+  --> $DIR/duplicated_option_format_args.rs:20:26
+   |
+LL |     on(all(BadKey = "x", Self = "&[{BadVal}]"), message = "{BadMsg}"),
+   |                          ^^^^^^^^^^^^^^^^^^^^
+
+warning: there is no parameter `BadMsg` on trait `Baz`
+  --> $DIR/duplicated_option_format_args.rs:20:61
+   |
+LL |     on(all(BadKey = "x", Self = "&[{BadVal}]"), message = "{BadMsg}"),
+   |                                                             ^^^^^^
+
+warning: there is no parameter `BadParent` on trait `Baz`
+  --> $DIR/duplicated_option_format_args.rs:25:29
+   |
+LL |     parent_label = "second {BadParent}",
+   |                             ^^^^^^^^^
+
 warning: `parent_label` is ignored due to previous definition of `parent_label`
-  --> $DIR/duplicated_option_format_args.rs:23:5
+  --> $DIR/duplicated_option_format_args.rs:25:5
    |
 LL |     parent_label = "first",
    |                    ------- `parent_label` is first declared here
 LL |     parent_label = "second {BadParent}",
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `parent_label` is later redundantly declared here
 
-warning: 6 warnings emitted
+warning: 9 warnings emitted
 
