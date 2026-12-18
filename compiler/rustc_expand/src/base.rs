@@ -21,7 +21,7 @@ use rustc_session::Session;
 use rustc_session::parse::ParseSess;
 use rustc_span::def_id::{CrateNum, DefId, LocalDefId, ModId};
 use rustc_span::edition::Edition;
-use rustc_span::hygiene::{AstPass, ExpnData, ExpnKind, LocalExpnId, MacroKind};
+use rustc_span::hygiene::{AstPass, ExpnData, ExpnId, ExpnKind, LocalExpnId, MacroKind};
 use rustc_span::source_map::SourceMap;
 use rustc_span::{DUMMY_SP, Ident, Span, Symbol};
 use rustc_structures::{CollapseMacroDebuginfo, Limit};
@@ -1207,6 +1207,10 @@ pub struct ExtCtxt<'a> {
     /// `-Zmacro-stats` data.
     pub macro_stats: FxHashMap<(Symbol, MacroKind), MacroStat>,
     pub nb_macro_errors: usize,
+    /// The expansions of `line!()` and `column!()` that produced a literal because they were
+    /// expanded eagerly, with the intrinsic that computes the value later. `concat!` uses it to
+    /// leave the number to THIR.
+    pub late_positions: FxHashMap<ExpnId, Symbol>,
 }
 
 impl<'a> ExtCtxt<'a> {
@@ -1238,6 +1242,7 @@ impl<'a> ExtCtxt<'a> {
             buffered_early_lint: vec![],
             macro_stats: Default::default(),
             nb_macro_errors: 0,
+            late_positions: Default::default(),
         }
     }
 

@@ -18,7 +18,7 @@ use rustc_parse::parser::{AllowConstBlockItems, ForceCollect};
 use rustc_parse::{new_parser_from_file, unwrap_or_emit_fatal, utf8_error};
 use rustc_session::parse::ParseSess;
 use rustc_span::source_map::SourceMap;
-use rustc_span::{ByteSymbol, Pos, Span, Symbol};
+use rustc_span::{ByteSymbol, Pos, Span, Symbol, sym};
 use smallvec::SmallVec;
 
 use crate::diagnostics;
@@ -38,7 +38,7 @@ pub(crate) fn expand_line(
     let topmost = cx.expansion_cause().unwrap_or(sp);
     let loc = cx.source_map().lookup_char_pos(topmost.lo());
 
-    ExpandResult::Ready(MacEager::expr(cx.expr_u32(topmost, loc.line as u32)))
+    ExpandResult::Ready(late_position(cx, sp, topmost, loc.line as u32, sym::source_line))
 }
 
 /// Expand `column!()` to the current column number.
@@ -53,7 +53,57 @@ pub(crate) fn expand_column(
     let topmost = cx.expansion_cause().unwrap_or(sp);
     let loc = cx.source_map().lookup_char_pos(topmost.lo());
 
-    ExpandResult::Ready(MacEager::expr(cx.expr_u32(topmost, loc.col.to_usize() as u32 + 1)))
+    let col = loc.col.to_usize() as u32 + 1;
+    ExpandResult::Ready(late_position(cx, sp, topmost, col, sym::source_column))
+}
+
+/// The result of `line!()` and `column!()`. As an expression it is a call to an intrinsic that is
+/// replaced by the number when the body is lowered to THIR, like the location of a panic. So the
+/// HIR only holds the span of the macro call, and does not change when the code moves. Patterns
+/// and macros that expand their arguments eagerly, like `concat!`, need the literal.
+fn late_position(
+    cx: &mut ExtCtxt<'_>,
+    sp: Span,
+    topmost: Span,
+    value: u32,
+    intrinsic: Symbol,
+) -> Box<dyn MacResult> {
+    if !late_position_available(cx) {
+        return MacEager::expr(cx.expr_u32(topmost, value));
+    }
+    if cx.force_mode {
+        // Expanded eagerly by a macro that needs a literal. The span of the literal is that of
+        // the macro call, so that `concat!` can find out where it came from.
+        cx.late_positions.insert(cx.current_expansion.id.to_expn_id(), intrinsic);
+        return MacEager::expr(cx.expr_u32(sp, value));
+    }
+    let lit = cx.expr_u32(topmost, value);
+    let path = cx.std_path(sp, &[sym::intrinsics, intrinsic]);
+    let call = cx.expr_call_global(sp, path, thin_vec::ThinVec::new());
+    Box::new(LatePosition { call, lit })
+}
+
+/// The intrinsics are in core, so only the macros of core can use them.
+pub(crate) fn late_position_available(cx: &ExtCtxt<'_>) -> bool {
+    rustc_data_structures::incr_experiments::late_line_column()
+        && cx.current_expansion.id.expn_data().macro_def_id.is_some_and(|def_id| {
+            if def_id.is_local() { cx.ecfg.crate_name == sym::core } else { true }
+        })
+}
+
+struct LatePosition {
+    call: Box<ast::Expr>,
+    lit: Box<ast::Expr>,
+}
+
+impl MacResult for LatePosition {
+    fn make_expr(self: Box<Self>) -> Option<Box<ast::Expr>> {
+        Some(self.call)
+    }
+
+    fn make_pat(self: Box<Self>) -> Option<Box<ast::Pat>> {
+        MacEager::expr(self.lit).make_pat()
+    }
 }
 
 /// Expand `file!()` to the current filename.
@@ -69,8 +119,12 @@ pub(crate) fn expand_file(
     let file = cx.source_map().lookup_source_file(topmost.lo());
 
     use rustc_span::RemapPathScopeComponents;
+    // The span is only for diagnostics. With the late `line!()`, the one of the macro call is
+    // used, because it does not move with the outermost call.
+    let span =
+        if rustc_data_structures::incr_experiments::late_line_column() { sp } else { topmost };
     ExpandResult::Ready(MacEager::expr(cx.expr_str(
-        topmost,
+        span,
         Symbol::intern(&file.name.display(RemapPathScopeComponents::MACRO).to_string_lossy()),
     )))
 }

@@ -2,7 +2,7 @@ use rustc_ast::tokenstream::TokenStream;
 use rustc_ast::{ExprKind, LitKind, UnOp};
 use rustc_expand::base::{DummyResult, ExpandResult, ExtCtxt, MacEager, MacroExpanderResult};
 use rustc_session::diagnostics::report_lit_error;
-use rustc_span::Symbol;
+use rustc_span::{Symbol, sym};
 
 use crate::diagnostics;
 use crate::util::get_exprs_from_tts;
@@ -20,6 +20,9 @@ pub(crate) fn expand_concat(
         Err(guar) => return ExpandResult::Ready(DummyResult::any(sp, guar)),
     };
     let mut accumulator = String::new();
+    // Parts between the numbers of `line!()` and `column!()` that are left to THIR.
+    let mut late_parts = vec![];
+    let late = !cx.force_mode && crate::source_util::late_position_available(cx);
     let mut missing_literal = vec![];
     let mut guar = None;
     for e in es {
@@ -32,7 +35,13 @@ pub(crate) fn expand_concat(
                     accumulator.push(c);
                 }
                 Ok(LitKind::Int(i, _)) => {
-                    accumulator.push_str(&i.to_string());
+                    match late_position(cx, e.span, i.get()).filter(|_| late) {
+                        Some(intrinsic) => late_parts.push((
+                            std::mem::take(&mut accumulator),
+                            u8::from(intrinsic == sym::source_column),
+                        )),
+                        None => accumulator.push_str(&i.to_string()),
+                    }
                 }
                 Ok(LitKind::Bool(b)) => {
                     accumulator.push_str(&b.to_string());
@@ -79,8 +88,31 @@ pub(crate) fn expand_concat(
         DummyResult::any(sp, guar)
     } else if let Some(guar) = guar {
         DummyResult::any(sp, guar)
+    } else if !late_parts.is_empty() {
+        // `source_concat(template)`, replaced by the string before the MIR is optimized.
+        let sp = cx.with_def_site_ctxt(sp);
+        let escape = |s: &str| s.replace('\0', "\0\0");
+        let mut template = String::new();
+        for (part, kind) in late_parts {
+            template.push_str(&escape(&part));
+            template.push_str(if kind == 0 { "\0L" } else { "\0C" });
+        }
+        template.push_str(&escape(&accumulator));
+        let path = cx.std_path(sp, &[sym::intrinsics, sym::source_concat]);
+        let args = thin_vec::thin_vec![cx.expr_str(sp, Symbol::intern(&template))];
+        MacEager::expr(cx.expr_call_global(sp, path, args))
     } else {
         let sp = cx.with_def_site_ctxt(sp);
         MacEager::expr(cx.expr_str(sp, Symbol::intern(&accumulator)))
     })
+}
+
+/// Whether `span` is the literal of an eagerly expanded `line!()` or `column!()` whose value
+/// THIR computes the same from the outermost call of this `concat!`. Returns the intrinsic.
+fn late_position(cx: &ExtCtxt<'_>, span: rustc_span::Span, value: u128) -> Option<Symbol> {
+    let intrinsic = *cx.late_positions.get(&span.ctxt().outer_expn())?;
+    let topmost = cx.expansion_cause()?;
+    let loc = cx.source_map().lookup_char_pos(topmost.lo());
+    let here = if intrinsic == sym::source_line { loc.line } else { loc.col.0 + 1 };
+    (here as u128 == value).then_some(intrinsic)
 }
