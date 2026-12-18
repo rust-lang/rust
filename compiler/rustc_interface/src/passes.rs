@@ -1152,6 +1152,8 @@ fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
     // This is needed since the `hir_id_validator::check_crate` call above is not guaranteed
     // to use `hir_crate_items`.
     tcx.ensure_done().hir_crate_items(());
+    // Reports unreadable visualizer files even if compilation stops before they are needed.
+    tcx.ensure_done().debugger_visualizers(LOCAL_CRATE);
 
     tcx.untracked().definitions.write().commit_end_of_determinism();
 
