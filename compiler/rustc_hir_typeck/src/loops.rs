@@ -280,21 +280,26 @@ impl<'hir> Visitor<'hir> for CheckLoopVisitor<'hir> {
                     }
                 }
 
-                let sp_lo = if let Ok(snippet) = self.tcx.sess.source_map().span_to_snippet(e.span)
-                    && let Some(break_pos) = snippet.find("break")
-                {
-                    e.span.with_lo(e.span.lo() + BytePos((break_pos + "break".len()) as u32))
-                } else {
-                    e.span.with_lo(e.span.lo() + BytePos("break".len() as u32))
-                };
-                let label_sp = match break_destination.label {
-                    Some(label) => sp_lo.with_hi(label.ident.span.hi()),
-                    None => sp_lo.shrink_to_lo(),
+                // Only computed for a diagnostic: reading the position of `e.span` would make the
+                // result depend on where the function is.
+                let tcx = self.tcx;
+                let label_sp = || {
+                    let sp_lo = if let Ok(snippet) = tcx.sess.source_map().span_to_snippet(e.span)
+                        && let Some(break_pos) = snippet.find("break")
+                    {
+                        e.span.with_lo(e.span.lo() + BytePos((break_pos + "break".len()) as u32))
+                    } else {
+                        e.span.with_lo(e.span.lo() + BytePos("break".len() as u32))
+                    };
+                    match break_destination.label {
+                        Some(label) => sp_lo.with_hi(label.ident.span.hi()),
+                        None => sp_lo.shrink_to_lo(),
+                    }
                 };
                 self.require_break_cx(
                     BreakContextKind::Break,
                     e.span,
-                    label_sp,
+                    &label_sp,
                     self.cx_stack.len() - 1,
                 );
             }
@@ -321,7 +326,7 @@ impl<'hir> Visitor<'hir> for CheckLoopVisitor<'hir> {
                 self.require_break_cx(
                     BreakContextKind::Continue,
                     e.span,
-                    e.span,
+                    &|| e.span,
                     self.cx_stack.len() - 1,
                 )
             }
@@ -344,7 +349,7 @@ impl<'hir> CheckLoopVisitor<'hir> {
         &mut self,
         br_cx_kind: BreakContextKind,
         span: Span,
-        break_span: Span,
+        break_span: &dyn std::ops::Fn() -> Span,
         cx_pos: usize,
     ) {
         match self.cx_stack[cx_pos] {
@@ -377,7 +382,8 @@ impl<'hir> CheckLoopVisitor<'hir> {
             }
             UnlabeledBlock { label_span, wrap_end }
                 if br_cx_kind == BreakContextKind::Break
-                    && label_span.ctxt() == break_span.ctxt() =>
+                    // `break_span` has the context of `span`.
+                    && label_span.ctxt() == span.ctxt() =>
             {
                 let block =
                     self.block_breaks.entry(OrdSpan(label_span)).or_insert_with(|| BlockInfo {
@@ -387,7 +393,7 @@ impl<'hir> CheckLoopVisitor<'hir> {
                         wrap_end,
                     });
                 block.spans.push(span);
-                block.suggs.push(break_span);
+                block.suggs.push(break_span());
             }
             UnlabeledIfBlock(_) if br_cx_kind == BreakContextKind::Break => {
                 self.require_break_cx(br_cx_kind, span, break_span, cx_pos - 1);

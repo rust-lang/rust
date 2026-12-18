@@ -458,9 +458,10 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         // all the arm blocks will rejoin here
         let end_block = self.cfg.start_new_block();
 
-        let end_brace = self.source_info(
-            outer_source_info.span.with_lo(outer_source_info.span.hi() - BytePos::from_usize(1)),
-        );
+        let end_brace = self.source_info({
+            let span = outer_source_info.span.data_relative();
+            span.with_lo(span.hi - BytePos::from_usize(1))
+        });
         for arm_block in arm_end_blocks {
             let statements = self.cfg.statements(arm_block);
             let last_location = statements.last().map(|s| s.source_info);
