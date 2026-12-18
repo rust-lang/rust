@@ -1314,6 +1314,9 @@ pub struct MonoGraphSlot {
     /// session can try to mark it green without rehashing the key. `None` for statics and
     /// `global_asm!`, whose edges are not cached by a query and are always recomputed.
     pub dep_fingerprint: Option<Fingerprint>,
+    /// The index of that dep node, as a guess for the next session, see
+    /// [`crate::dep_graph::DepGraph::try_mark_green_at`]. `u32::MAX` if not known.
+    pub dep_index: u32,
     /// Used items, in the order the collector found them.
     pub used: Vec<u32>,
     /// Mentioned items, in the order the collector found them (before filtering out items that
