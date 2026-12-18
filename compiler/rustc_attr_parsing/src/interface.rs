@@ -416,8 +416,17 @@ impl<'sess> AttributeParser<'sess> {
                             debug_assert!(BUILTIN_ATTRIBUTE_SET.contains(part));
                         }
 
+                        // The arguments are parsed from the AST, so their spans are lowered first, to
+                        // be relative to the owner like the other spans of the HIR.
+                        let lowered_args;
+                        let item_args = if attr_span != attr.span {
+                            lowered_args = lower_attr_args_spans(&n.item.args, lower_span);
+                            &lowered_args
+                        } else {
+                            &n.item.args
+                        };
                         let Some(args) = ArgParser::from_attr_args(
-                            &n.item.args,
+                            item_args,
                             parts,
                             &self.sess.psess,
                             self.should_emit,
@@ -695,6 +704,57 @@ impl<'sess> AttributeParser<'sess> {
                 };
                 AttrArgs::Eq { eq_span: lower_span(*eq_span), expr: lit }
             }
+        }
+    }
+}
+
+/// `args` with all spans passed through `lower_span`.
+fn lower_attr_args_spans(
+    args: &ast::AttrArgs,
+    lower_span: impl Copy + Fn(Span) -> Span,
+) -> ast::AttrArgs {
+    use rustc_ast::token::{Token, TokenKind};
+    use rustc_ast::tokenstream::{DelimSpan, TokenStream, TokenTree};
+    fn lower_stream(stream: &TokenStream, lower_span: impl Copy + Fn(Span) -> Span) -> TokenStream {
+        TokenStream::new(
+            stream
+                .iter()
+                .map(|tree| match tree {
+                    TokenTree::Token(token, spacing) => {
+                        let kind = match token.kind {
+                            TokenKind::NtIdent(ident, raw) => TokenKind::NtIdent(
+                                Ident::new(ident.name, lower_span(ident.span)),
+                                raw,
+                            ),
+                            TokenKind::NtLifetime(ident, raw) => TokenKind::NtLifetime(
+                                Ident::new(ident.name, lower_span(ident.span)),
+                                raw,
+                            ),
+                            ref kind => kind.clone(),
+                        };
+                        TokenTree::Token(Token::new(kind, lower_span(token.span)), *spacing)
+                    }
+                    TokenTree::Delimited(dspan, spacing, delim, inner) => TokenTree::Delimited(
+                        DelimSpan::from_pair(lower_span(dspan.open), lower_span(dspan.close)),
+                        *spacing,
+                        *delim,
+                        lower_stream(inner, lower_span),
+                    ),
+                })
+                .collect(),
+        )
+    }
+    match args {
+        ast::AttrArgs::Empty => ast::AttrArgs::Empty,
+        ast::AttrArgs::Delimited(d) => ast::AttrArgs::Delimited(ast::DelimArgs {
+            dspan: DelimSpan::from_pair(lower_span(d.dspan.open), lower_span(d.dspan.close)),
+            delim: d.delim,
+            tokens: lower_stream(&d.tokens, lower_span),
+        }),
+        ast::AttrArgs::Eq { eq_span, expr } => {
+            let mut expr = expr.clone();
+            expr.span = lower_span(expr.span);
+            ast::AttrArgs::Eq { eq_span: lower_span(*eq_span), expr }
         }
     }
 }
