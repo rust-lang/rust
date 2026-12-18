@@ -1808,6 +1808,7 @@ impl<'v> RootCollector<'_, 'v> {
             self.tcx.dcx().emit_fatal(diagnostics::StartNotFound);
         };
         let main_ret_ty = self.tcx.fn_sig(main_def_id).no_bound_vars().unwrap().output();
+        let typing_env = ty::TypingEnv::fully_monomorphized();
 
         // Given that `main()` has no arguments,
         // then its return type cannot have
@@ -1815,13 +1816,13 @@ impl<'v> RootCollector<'_, 'v> {
         // regions must appear in the argument
         // listing.
         let main_ret_ty = self.tcx.normalize_erasing_regions(
-            ty::TypingEnv::fully_monomorphized(),
+            typing_env,
             Unnormalized::new_wip(main_ret_ty.no_bound_vars().unwrap()),
         );
 
         let start_instance = Instance::expect_resolve(
             self.tcx,
-            ty::TypingEnv::fully_monomorphized(),
+            typing_env,
             start_def_id,
             self.tcx.mk_args(&[main_ret_ty.into()]),
             DUMMY_SP,
