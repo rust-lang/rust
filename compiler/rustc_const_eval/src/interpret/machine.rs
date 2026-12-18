@@ -581,12 +581,6 @@ pub trait Machine<'tcx>: Sized {
         ecx.write_uninit(mplace)
     }
 
-    /// Called immediately before a new stack frame gets pushed.
-    fn init_frame(
-        ecx: &mut InterpCx<'tcx, Self>,
-        frame: Frame<'tcx, Self::Provenance>,
-    ) -> InterpResult<'tcx, Frame<'tcx, Self::Provenance, Self::FrameExtra>>;
-
     /// Borrow the current thread's stack.
     fn stack<'a>(
         ecx: &'a InterpCx<'tcx, Self>,
@@ -597,7 +591,13 @@ pub trait Machine<'tcx>: Sized {
         ecx: &'a mut InterpCx<'tcx, Self>,
     ) -> &'a mut Vec<Frame<'tcx, Self::Provenance, Self::FrameExtra>>;
 
-    /// Called immediately after a stack frame got pushed and its locals got initialized.
+    /// Called immediately before a new stack frame gets pushed.
+    fn before_stack_push(
+        ecx: &mut InterpCx<'tcx, Self>,
+        frame: Frame<'tcx, Self::Provenance>,
+    ) -> InterpResult<'tcx, Frame<'tcx, Self::Provenance, Self::FrameExtra>>;
+
+    /// Called immediately after a stack frame got pushed, but before its arguments got initialized.
     fn after_stack_push(_ecx: &mut InterpCx<'tcx, Self>) -> InterpResult<'tcx> {
         interp_ok(())
     }
