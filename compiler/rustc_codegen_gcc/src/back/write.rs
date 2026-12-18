@@ -11,9 +11,22 @@ use rustc_log::tracing::debug;
 use rustc_session::output::OutputType;
 use rustc_target::spec::SplitDebuginfo;
 
-use crate::diagnostics::CopyBitcode;
-use crate::gcc_util::add_pic_option;
+use crate::diagnostics::{CompileFailed, CopyBitcode};
+use crate::gcc_util::{add_pic_option, default_target_options};
 use crate::{GccContext, LtoMode};
+
+/// Compiles `context` to `path` and turns a libgccjit failure into a rustc error.
+pub(crate) fn compile_to_file(
+    context: &Context<'_>,
+    kind: OutputKind,
+    path: &str,
+    dcx: DiagCtxtHandle<'_>,
+) {
+    #[expect(clippy::disallowed_methods)]
+    if let Err(gcc_err) = context.compile_to_file(kind, path) {
+        dcx.emit_fatal(CompileFailed { path, gcc_err });
+    }
+}
 
 pub(crate) fn codegen(
     cgcx: &CodegenContext,
@@ -21,13 +34,13 @@ pub(crate) fn codegen(
     dcx: DiagCtxtHandle<'_>,
     module: ModuleCodegen<GccContext>,
     config: &ModuleConfig,
+    lto_cpu_option: Option<&str>,
 ) -> CompiledModule {
     let _timer = prof.generic_activity_with_arg("GCC_module_codegen", &*module.name);
     {
         let context = &module.module_llvm.context;
 
         let lto_mode = module.module_llvm.lto_mode;
-        let lto_supported = module.module_llvm.lto_supported;
 
         let bc_out = cgcx.output_filenames.temp_path_for_cgu(OutputType::Bitcode, &module.name);
         let obj_out = cgcx.output_filenames.temp_path_for_cgu(OutputType::Object, &module.name);
@@ -48,25 +61,20 @@ pub(crate) fn codegen(
             if config.emit_bc || config.emit_obj == EmitObj::Bitcode {
                 let _timer = prof
                     .generic_activity_with_arg("GCC_module_codegen_emit_bitcode", &*module.name);
-                if lto_supported {
-                    context.add_command_line_option("-flto=auto");
-                    context.add_command_line_option("-flto-partition=one");
-                }
-                context
-                    .compile_to_file(OutputKind::ObjectFile, bc_out.to_str().expect("path to str"));
+                module.module_llvm.add_lto_options();
+                let path = bc_out.to_str().expect("path to str");
+                compile_to_file(context, OutputKind::ObjectFile, path, dcx);
             }
 
             if config.emit_obj == EmitObj::ObjectCode(BitcodeSection::Full) {
                 let _timer = prof
                     .generic_activity_with_arg("GCC_module_codegen_embed_bitcode", &*module.name);
-                if lto_supported {
-                    context.add_command_line_option("-flto=auto");
-                    context.add_command_line_option("-flto-partition=one");
+                if module.module_llvm.add_lto_options() {
                     context.add_command_line_option("-ffat-lto-objects");
                 }
                 // FIXME(antoyo): Send -plugin/usr/lib/gcc/x86_64-pc-linux-gnu/11.1.0/liblto_plugin.so to linker (this should be done when specifying the appropriate rustc cli argument).
-                context
-                    .compile_to_file(OutputKind::ObjectFile, bc_out.to_str().expect("path to str"));
+                let path = bc_out.to_str().expect("path to str");
+                compile_to_file(context, OutputKind::ObjectFile, path, dcx);
             }
         }
 
@@ -83,7 +91,12 @@ pub(crate) fn codegen(
             let _timer =
                 prof.generic_activity_with_arg("GCC_module_codegen_emit_asm", &*module.name);
             let path = cgcx.output_filenames.temp_path_for_cgu(OutputType::Assembly, &module.name);
-            context.compile_to_file(OutputKind::Assembler, path.to_str().expect("path to str"));
+            compile_to_file(
+                context,
+                OutputKind::Assembler,
+                path.to_str().expect("path to str"),
+                dcx,
+            );
             Some(path)
         } else {
             None
@@ -115,11 +128,8 @@ pub(crate) fn codegen(
                 }
                 if lto_mode != LtoMode::None {
                     let fat_lto = lto_mode == LtoMode::Fat;
-                    // We need to check if we're doing LTO since this code is also used for the
-                    // dummy ThinLTO implementation to combine the object files.
                     if fat_lto {
-                        context.add_command_line_option("-flto=auto");
-                        context.add_command_line_option("-flto-partition=one");
+                        module.module_llvm.add_lto_options();
 
                         // NOTE: without -fuse-linker-plugin, we get the following error:
                         // lto1: internal compiler error: decompressed stream: Destination buffer is too small
@@ -147,13 +157,19 @@ pub(crate) fn codegen(
                         context.add_driver_option("-Wno-lto-type-mismatch");
                         // NOTE: this doesn't actually generate an executable. With the above
                         // flags, it combines the .o files together in another .o.
-                        context.compile_to_file(OutputKind::Executable, &lto_path);
+                        compile_to_file(context, OutputKind::Executable, &lto_path, dcx);
 
                         let context = Context::default();
-                        if cgcx.target_arch == "x86" || cgcx.target_arch == "x86_64" {
-                            // NOTE: it seems we need to use add_driver_option instead of
-                            // add_command_line_option here because we use the LTO frontend via gcc.
-                            context.add_driver_option("-masm=intel");
+                        // The LTO frontend receives these options through the GCC driver.
+                        let Ok(arch) = cgcx.target_arch.parse();
+                        for &option in default_target_options(&arch) {
+                            context.add_driver_option(option);
+                        }
+
+                        // This driver runs the LTO frontend in a fresh context. Without the CPU
+                        // option it can select the CPU GCC was configured for.
+                        if let Some(option) = lto_cpu_option {
+                            context.add_driver_option(option);
                         }
 
                         // NOTE: these two options are needed to invoke LTO to produce an object file.
@@ -164,17 +180,15 @@ pub(crate) fn codegen(
                         add_pic_option(&context, module.module_llvm.relocation_model);
                         context.add_driver_option(lto_path);
 
-                        context.compile_to_file(OutputKind::ObjectFile, path);
+                        compile_to_file(&context, OutputKind::ObjectFile, path, dcx);
                     } else {
                         // NOTE: this doesn't actually generate an executable. With the above
                         // flags, it combines the .o files together in another .o.
-                        context.compile_to_file(OutputKind::Executable, path);
+                        compile_to_file(context, OutputKind::Executable, path, dcx);
                     }
                 } else {
-                    context.compile_to_file(
-                        OutputKind::ObjectFile,
-                        obj_out.to_str().expect("path to str"),
-                    );
+                    let path = obj_out.to_str().expect("path to str");
+                    compile_to_file(context, OutputKind::ObjectFile, path, dcx);
                 }
 
                 Some(obj_out)

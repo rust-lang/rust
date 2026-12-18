@@ -76,14 +76,14 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
         self.type_ptr_to_ext(self.type_i8(), address_space)
     }
 
-    pub fn type_pointee_for_align(&self, align: Align) -> Type<'gcc> {
-        // FIXME(eddyb) We could find a better approximation if ity.align < align.
-        let ity = Integer::approximate_align(self, align);
-        self.type_from_integer(ity)
-    }
-
     pub fn type_vector(&self, ty: Type<'gcc>, len: u64) -> Type<'gcc> {
         self.context.new_vector_type(ty, len)
+    }
+
+    /// Call only for a floating-point operand or SIMD lane. Without native f16,
+    /// `type_f16` stores its bits in a u16, which also represents Rust integers.
+    pub(crate) fn is_emulated_f16(&self, ty: Type<'gcc>) -> bool {
+        self.type_f16().is_compatible_with(self.u16_type) && ty.is_compatible_with(self.u16_type)
     }
 
     pub fn type_float_from_ty(&self, t: ty::FloatTy) -> Type<'gcc> {

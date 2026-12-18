@@ -55,7 +55,16 @@ pub(crate) unsafe fn codegen(
         let from_name = mangle_internal_symbol(tcx, &global_fn_name(method.name));
         let to_name = mangle_internal_symbol(tcx, &default_fn_name(method.name));
 
-        create_wrapper_function(tcx, context, &from_name, Some(&to_name), &types, output);
+        let no_return = matches!(method.output, AllocatorTy::Never);
+        create_wrapper_function(
+            tcx,
+            context,
+            &from_name,
+            Some(&to_name),
+            &types,
+            output,
+            no_return,
+        );
     }
 
     create_wrapper_function(
@@ -65,6 +74,7 @@ pub(crate) unsafe fn codegen(
         None,
         &[],
         None,
+        false,
     );
 }
 
@@ -75,6 +85,7 @@ fn create_wrapper_function(
     to_name: Option<&str>,
     types: &[Type<'_>],
     output: Option<Type<'_>>,
+    #[cfg_attr(not(feature = "master"), expect(unused_variables))] no_return: bool,
 ) {
     let void = context.new_type::<()>();
 
@@ -96,6 +107,10 @@ fn create_wrapper_function(
     func.add_attribute(FnAttribute::Visibility(symbol_visibility_to_gcc(
         tcx.sess.default_visibility(),
     )));
+    #[cfg(feature = "master")]
+    if no_return {
+        func.add_attribute(FnAttribute::NoReturn);
+    }
 
     if tcx.sess.must_emit_unwind_tables() {
         // FIXME(antoyo): emit unwind tables.
@@ -119,6 +134,10 @@ fn create_wrapper_function(
         );
         #[cfg(feature = "master")]
         callee.add_attribute(FnAttribute::Visibility(gccjit::Visibility::Hidden));
+        #[cfg(feature = "master")]
+        if no_return {
+            callee.add_attribute(FnAttribute::NoReturn);
+        }
 
         let args = args
             .iter()
