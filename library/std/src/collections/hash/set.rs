@@ -363,6 +363,12 @@ impl<T, S, A: Allocator> HashSet<T, S, A> {
     /// An iterator visiting all elements in arbitrary order.
     /// The iterator element type is `&'a T`.
     ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash set instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
+    ///
     /// # Examples
     ///
     /// ```
@@ -432,6 +438,12 @@ impl<T, S, A: Allocator> HashSet<T, S, A> {
     /// drops the remaining elements. The returned iterator keeps a mutable
     /// borrow on the set to optimize its implementation.
     ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash set instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
+    ///
     /// # Examples
     ///
     /// ```
@@ -463,6 +475,12 @@ impl<T, S, A: Allocator> HashSet<T, S, A> {
     /// If the returned `ExtractIf` is not exhausted, e.g. because it is dropped without iterating
     /// or the iteration short-circuits, then the remaining elements will be retained.
     /// Use [`retain`] with a negated predicate if you do not need the returned iterator.
+    ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash set instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
     ///
     /// [`retain`]: HashSet::retain
     ///
@@ -498,6 +516,12 @@ impl<T, S, A: Allocator> HashSet<T, S, A> {
     ///
     /// In other words, remove all elements `e` for which `f(&e)` returns `false`.
     /// The elements are visited in unsorted (and unspecified) order.
+    ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash set instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
     ///
     /// # Examples
     ///
@@ -664,6 +688,12 @@ where
     /// Visits the values representing the difference,
     /// i.e., the values that are in `self` but not in `other`.
     ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash set instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
+    ///
     /// # Examples
     ///
     /// ```
@@ -693,6 +723,12 @@ where
 
     /// Visits the values representing the symmetric difference,
     /// i.e., the values that are in `self` or in `other` but not in both.
+    ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash set instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
     ///
     /// # Examples
     ///
@@ -731,6 +767,12 @@ where
     /// are not compared by its `Eq` implementation, and may hold different
     /// value between the two equal copies of `T` in the two sets.
     ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash set instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
+    ///
     /// # Examples
     ///
     /// ```
@@ -759,6 +801,12 @@ where
 
     /// Visits the values representing the union,
     /// i.e., all the values in `self` or `other`, without duplicates.
+    ///
+    /// By default, the iteration order is non-deterministic and cannot be
+    /// relied upon: because upon hash set instantiation the hasher state is
+    /// randomly seeded from a per-thread randomness source initialized from the
+    /// host (`S = RandomState`), the order will differ even between identically
+    /// constructed maps and identical program runs.
     ///
     /// # Examples
     ///
