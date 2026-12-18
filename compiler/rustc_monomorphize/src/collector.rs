@@ -245,6 +245,13 @@ pub(crate) enum MonoItemCollectionStrategy {
     Lazy,
 }
 
+/// If an item is called right where it is used, or only has its address taken.
+#[derive(PartialEq, Eq, Debug)]
+enum DirectCall {
+    Yes,
+    No,
+}
+
 /// The state that is shared across the concurrent threads that are doing collection.
 struct SharedState<'tcx> {
     /// Items that have been or are currently being recursively collected.
@@ -435,7 +442,7 @@ fn collect_items_rec<'tcx>(
                 // Nested statics have no type.
                 if !nested {
                     let ty = instance.ty(tcx, ty::TypingEnv::fully_monomorphized());
-                    visit_drop_use(tcx, ty, true, starting_item.span, &mut used_items);
+                    visit_drop_use(tcx, ty, DirectCall::Yes, starting_item.span, &mut used_items);
                 }
 
                 if let Ok(alloc) = tcx.eval_static_initializer(def_id) {
@@ -517,7 +524,7 @@ fn collect_items_rec<'tcx>(
                         }
                         hir::InlineAsmOperand::SymFn { expr } => {
                             let fn_ty = tcx.typeck(item_id.owner_id).expr_ty(expr);
-                            visit_fn_use(tcx, fn_ty, false, *op_sp, &mut used_items);
+                            visit_fn_use(tcx, fn_ty, DirectCall::No, *op_sp, &mut used_items);
                         }
                         hir::InlineAsmOperand::SymStatic { path: _, def_id } => {
                             let instance = Instance::mono(tcx, def_id);
@@ -776,7 +783,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                 // *Before* monomorphizing, record that we already handled this mention.
                 self.used_mentioned_items.insert(MentionedItem::Fn(fn_ty));
                 let fn_ty = self.monomorphize(fn_ty);
-                visit_fn_use(self.tcx, fn_ty, false, span, self.used_items);
+                visit_fn_use(self.tcx, fn_ty, DirectCall::No, span, self.used_items);
             }
             mir::Rvalue::Cast(
                 mir::CastKind::PointerCoercion(PointerCoercion::ClosureFnPointer(_), _),
@@ -844,7 +851,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                 // because we later call them as such, to prevent issues with ABI incompatibility.
                 // Ideally we'd replace such tail calls with normal call + return, but this requires
                 // post-mono MIR optimizations, which we don't yet have.
-                let force_indirect_call =
+                let is_direct_call =
                     if matches!(terminator.kind, mir::TerminatorKind::TailCall { .. })
                         && let ty::FnDef(def_id, args) = callee_ty.kind()
                         && let instance = ty::Instance::expect_resolve(
@@ -856,18 +863,12 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                         )
                         && instance.def.requires_caller_location(self.tcx)
                     {
-                        true
+                        DirectCall::No
                     } else {
-                        false
+                        DirectCall::Yes
                     };
 
-                visit_fn_use(
-                    self.tcx,
-                    callee_ty,
-                    !force_indirect_call,
-                    source,
-                    &mut self.used_items,
-                );
+                visit_fn_use(self.tcx, callee_ty, is_direct_call, source, &mut self.used_items);
 
                 if let ty::FnDef(def_id, _) = callee_ty.kind()
                     && self.tcx.is_rustc_intrinsic(def_id, rustc_span::sym::offload)
@@ -875,7 +876,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                 {
                     let kernel_ty = kernel.node.ty(self.body, self.tcx);
                     let kernel_ty = self.monomorphize(kernel_ty);
-                    visit_fn_use(self.tcx, kernel_ty, false, source, &mut self.used_items);
+                    visit_fn_use(self.tcx, kernel_ty, DirectCall::No, source, &mut self.used_items);
                 }
             }
             mir::TerminatorKind::Drop { ref place, .. } => {
@@ -883,7 +884,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                 // *Before* monomorphizing, record that we already handled this mention.
                 self.used_mentioned_items.insert(MentionedItem::Drop(ty));
                 let ty = self.monomorphize(ty);
-                visit_drop_use(self.tcx, ty, true, source, self.used_items);
+                visit_drop_use(self.tcx, ty, DirectCall::Yes, source, self.used_items);
             }
             mir::TerminatorKind::InlineAsm { ref operands, .. } => {
                 for op in operands {
@@ -893,7 +894,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                             // *Before* monomorphizing, record that we already handled this mention.
                             self.used_mentioned_items.insert(MentionedItem::Fn(fn_ty));
                             let fn_ty = self.monomorphize(fn_ty);
-                            visit_fn_use(self.tcx, fn_ty, false, source, self.used_items);
+                            visit_fn_use(self.tcx, fn_ty, DirectCall::No, source, self.used_items);
                         }
                         mir::InlineAsmOperand::SymStatic { def_id } => {
                             let instance = Instance::mono(self.tcx, def_id);
@@ -951,7 +952,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
 fn visit_drop_use<'tcx>(
     tcx: TyCtxt<'tcx>,
     ty: Ty<'tcx>,
-    is_direct_call: bool,
+    is_direct_call: DirectCall,
     source: Span,
     output: &mut MonoItems<'tcx>,
 ) {
@@ -964,21 +965,22 @@ fn visit_drop_use<'tcx>(
 fn visit_fn_use<'tcx>(
     tcx: TyCtxt<'tcx>,
     ty: Ty<'tcx>,
-    is_direct_call: bool,
+    is_direct_call: DirectCall,
     source: Span,
     output: &mut MonoItems<'tcx>,
 ) {
     let typing_env = ty::TypingEnv::fully_monomorphized();
     if let ty::FnDef(def_id, args) = ty.kind() {
         let args = args.no_bound_vars().unwrap();
-        let instance = if is_direct_call {
-            ty::Instance::expect_resolve(tcx, typing_env, def_id, args, source)
-        } else {
-            match ty::Instance::resolve_for_fn_ptr(tcx, typing_env, def_id, args) {
+        let instance = match is_direct_call {
+            DirectCall::Yes => ty::Instance::expect_resolve(tcx, typing_env, def_id, args, source),
+            DirectCall::No => match ty::Instance::resolve_for_fn_ptr(tcx, typing_env, def_id, args)
+            {
                 Some(instance) => instance,
                 _ => bug!("failed to resolve instance for {ty}"),
-            }
+            },
         };
+
         visit_instance_use(tcx, instance, is_direct_call, source, output);
     }
 }
@@ -986,7 +988,7 @@ fn visit_fn_use<'tcx>(
 fn visit_instance_use<'tcx>(
     tcx: TyCtxt<'tcx>,
     instance: ty::Instance<'tcx>,
-    is_direct_call: bool,
+    is_direct_call: DirectCall,
     source: Span,
     output: &mut MonoItems<'tcx>,
 ) {
@@ -1035,7 +1037,7 @@ fn visit_instance_use<'tcx>(
         ty::InstanceKind::Virtual(..)
         | ty::InstanceKind::Intrinsic(_)
         | ty::InstanceKind::LlvmIntrinsic(_) => {
-            if !is_direct_call {
+            if is_direct_call == DirectCall::No {
                 bug!("{:?} being reified", instance);
             }
         }
@@ -1047,7 +1049,7 @@ fn visit_instance_use<'tcx>(
             //
             // Note that we also optimize away the call to visit_instance_use in vtable construction
             // (see create_mono_items_for_vtable_methods).
-            if !is_direct_call {
+            if is_direct_call == DirectCall::No {
                 output.push(create_fn_mono_item(tcx, instance, source));
             }
         }
@@ -1278,7 +1280,7 @@ fn create_mono_items_for_vtable_methods<'tcx>(
     // This matches the check in vtable_allocation_provider in middle/ty/vtable.rs,
     // if we don't need drop we're not adding an actual pointer to the vtable.
     if impl_ty.needs_drop(tcx, ty::TypingEnv::fully_monomorphized()) {
-        visit_drop_use(tcx, impl_ty, false, source, output);
+        visit_drop_use(tcx, impl_ty, DirectCall::No, source, output);
     }
 }
 
@@ -1420,10 +1422,10 @@ fn visit_mentioned_item<'tcx>(
             // for "mentioned" item collection.
             // We can set `is_direct_call`; that just means we'll skip a bunch of shims that anyway
             // can't have their own failing constants.
-            visit_fn_use(tcx, ty, /*is_direct_call*/ true, span, output);
+            visit_fn_use(tcx, ty, DirectCall::Yes, span, output);
         }
         MentionedItem::Drop(ty) => {
-            visit_drop_use(tcx, ty, /*is_direct_call*/ true, span, output);
+            visit_drop_use(tcx, ty, DirectCall::Yes, span, output);
         }
         MentionedItem::UnsizeCast { source_ty, target_ty } => {
             let (source_ty, target_ty) =
@@ -1629,7 +1631,7 @@ impl<'v> RootCollector<'_, 'v> {
                         .instantiate(self.tcx, id_args)
                         .skip_norm_wip();
                     assert!(!ty.has_non_region_param());
-                    visit_drop_use(self.tcx, ty, true, DUMMY_SP, self.output);
+                    visit_drop_use(self.tcx, ty, DirectCall::Yes, DUMMY_SP, self.output);
                 }
             }
             DefKind::GlobalAsm => {
