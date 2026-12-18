@@ -79,7 +79,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
                                 if let Some(init_span) =
                                     init.span.find_ancestor_inside_same_ctxt(local.span) =>
                             {
-                                local.span.with_hi(init_span.hi())
+                                local.span.with_hi_of(init_span)
                             }
                             Some(_) | None => local.span,
                         };
