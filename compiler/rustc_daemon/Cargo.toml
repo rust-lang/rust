@@ -6,4 +6,12 @@ edition = "2024"
 [dependencies]
 # tidy-alphabetical-start
 rustc_interface = { path = "../rustc_interface" }
+rustc_session = { path = "../rustc_session" }
+serde = { version = "1.0.125", features = ["derive"] }
+# FIXME: we use serde_json rather than `Encodable`/`Decodable` because json is easier to inspect and debug
+# we should switch to encodable/decodable in the future, if this becomes a performance concern
+serde_json = "1.0.59"
 # tidy-alphabetical-end
+
+[target.'cfg(unix)'.dependencies]
+nix = "0.32"
