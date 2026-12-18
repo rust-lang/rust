@@ -2737,6 +2737,9 @@ options! {
     incremental_red_cause: bool = (false, parse_bool, [UNTRACKED],
         "print which dependency kept a node of the previous session from being green \
         (default: no)"),
+    incremental_thin_rlib: bool = (true, parse_bool, [UNTRACKED],
+        "in incremental builds for ELF targets, write rlibs as thin archives whose members are hard \
+        links in a directory next to them, instead of copying the object files (default: yes)"),
     incremental_verify_ich: bool = (false, parse_bool, [UNTRACKED],
         "verify extended properties for incr. comp. (default: no):
         - hashes of green query instances

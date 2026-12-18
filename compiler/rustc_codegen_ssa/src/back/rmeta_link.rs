@@ -56,12 +56,12 @@ pub fn read(
 ) -> Option<RmetaLink> {
     for entry in archive.members() {
         let entry = entry.ok()?;
-        if entry.name() == FILENAME.as_bytes() {
-            let data = entry.data(archive_data).ok()?;
+        if super::archive::member_file_name(entry.name(), entry.is_thin()) == FILENAME.as_bytes() {
+            let data = super::archive::read_member_data(rlib_path, archive_data, &entry).ok()?;
             let section_data = if is_like_aix {
-                get_metadata_xcoff(rlib_path, data).ok()?
+                get_metadata_xcoff(rlib_path, &data).ok()?
             } else {
-                search_for_section(rlib_path, data, SECTION).ok()?
+                search_for_section(rlib_path, &data, SECTION).ok()?
             };
             return RmetaLink::decode(section_data);
         }
