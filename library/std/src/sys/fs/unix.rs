@@ -429,7 +429,6 @@ struct dirent64_min {
         target_os = "aix",
         target_os = "nto",
         target_os = "qnx",
-        target_os = "qurt",
         target_os = "vita",
     )))]
     d_type: u8,
