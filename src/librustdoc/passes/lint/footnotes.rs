@@ -73,7 +73,7 @@ pub(crate) fn visit_item(cx: &DocContext<'_>, item: &Item, hir_id: HirId, dox: &
             ref_span,
             DiagDecorator(|lint| {
                 lint.primary_message("no footnote definition matching this footnote");
-                lint.span_suggestion(
+                lint.span_suggestion_verbose(
                     ref_span.shrink_to_lo(),
                     "if it should not be a footnote, escape it",
                     "\\",

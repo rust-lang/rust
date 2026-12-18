@@ -157,7 +157,7 @@ pub fn compute_applicable_impls_for_diagnostics<'tcx>(
         {
             let kind = clause.kind();
             if let ty::ClauseKind::Trait(trait_pred) = kind.skip_binder()
-                && param_env_candidate_may_apply(kind.rebind(trait_pred))
+                && infcx.probe(|_| param_env_candidate_may_apply(kind.rebind(trait_pred)))
             {
                 if kind.rebind(trait_pred.trait_ref)
                     == ty::Binder::dummy(ty::TraitRef::identity(tcx, trait_pred.def_id()))
