@@ -28,3 +28,5 @@ fn is_zero(x: Wrapper<usize>) -> bool {
 fn main() {
     let _ = is_zero(Wrapper(42));
 }
+
+//@ reference: patterns.const.generic

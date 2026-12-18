@@ -44,7 +44,7 @@ pub(super) fn check(
     //        and the constant integer is in the allowed set of target dependent sizes
     //        (the ptr size could be chosen to be the same as the constant size)
 
-    if cast_from.is_signed() || !cast_to.is_signed() {
+    if cast_from.signedness().is_signed() || cast_to.signedness().is_unsigned() {
         return;
     }
 

@@ -215,7 +215,7 @@ pub(crate) fn vtables<'tcx>(tcx: TyCtxt<'tcx>) {
                     );
                     continue;
                 };
-                let ty::Dynamic(data, _) = *ty.kind() else {
+                let ty::Dynamic(data, _) = ty.kind() else {
                     tcx.dcx().span_err(attr_span, "`rustc_dump_vtable` to type alias of dyn type");
                     continue;
                 };
@@ -224,7 +224,7 @@ pub(crate) fn vtables<'tcx>(tcx: TyCtxt<'tcx>) {
                         tcx.instantiate_bound_regions_with_erased(principal).with_self_ty(tcx, ty),
                     )
                 } else {
-                    TyCtxt::COMMON_VTABLE_ENTRIES
+                    Ok(TyCtxt::COMMON_VTABLE_ENTRIES)
                 }
             }
             _ => {
@@ -234,6 +234,10 @@ pub(crate) fn vtables<'tcx>(tcx: TyCtxt<'tcx>) {
                 );
                 continue;
             }
+        };
+
+        let Ok(vtable_entries) = vtable_entries else {
+            continue;
         };
 
         tcx.dcx().span_err(tcx.def_span(def_id), format!("vtable entries: {vtable_entries:#?}"));

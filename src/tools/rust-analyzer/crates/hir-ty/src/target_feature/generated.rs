@@ -11,6 +11,19 @@ pub(super) enum Stability {
 use Stability::*;
 
 type ImpliedFeatures = &'static [&'static str];
+
+// Shims because those appear out of line in the feature list. If this becomes more common we'll need to update the generator.
+const NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY: Stability = Stability::InternalOnly {
+    reason: "unsupported compute capability",
+    hard_error: true,
+    target_modifier: false,
+};
+
+const NVPTX_UNSUPPORTED_PTX_VERSION: Stability = Stability::InternalOnly {
+    reason: "unsupported PTX version",
+    hard_error: true,
+    target_modifier: false,
+};
 static ARM_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
     // tidy-alphabetical-start
     ("aclass", Unstable(sym::arm_target_feature), &[]),
@@ -506,25 +519,62 @@ const MIPS_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
 ];
 const NVPTX_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
     // tidy-alphabetical-start
+    ("sm_20", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
+    ("sm_21", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
+    ("sm_30", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
+    ("sm_32", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
+    ("sm_35", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
+    ("sm_37", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
+    ("sm_50", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
+    ("sm_52", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
+    ("sm_53", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
+    ("sm_60", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
+    ("sm_61", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
+    ("sm_62", NVPTX_UNSUPPORTED_COMPUTE_CAPABILITY, &[]),
     ("sm_70", Unstable(sym::nvptx_target_feature), &[]),
     ("sm_72", Unstable(sym::nvptx_target_feature), &["sm_70"]),
     ("sm_75", Unstable(sym::nvptx_target_feature), &["sm_72"]),
     ("sm_80", Unstable(sym::nvptx_target_feature), &["sm_75"]),
     ("sm_86", Unstable(sym::nvptx_target_feature), &["sm_80"]),
     ("sm_87", Unstable(sym::nvptx_target_feature), &["sm_86"]),
-    ("sm_89", Unstable(sym::nvptx_target_feature), &["sm_87"]),
+    ("sm_88", Unstable(sym::nvptx_target_feature), &["sm_87"]),
+    ("sm_89", Unstable(sym::nvptx_target_feature), &["sm_88"]),
     ("sm_90", Unstable(sym::nvptx_target_feature), &["sm_89"]),
     ("sm_90a", Unstable(sym::nvptx_target_feature), &["sm_90"]),
     // tidy-alphabetical-end
     // tidy-alphabetical-start
     ("sm_100", Unstable(sym::nvptx_target_feature), &["sm_90"]),
-    ("sm_100a", Unstable(sym::nvptx_target_feature), &["sm_100"]),
+    ("sm_100a", Unstable(sym::nvptx_target_feature), &["sm_100f"]),
+    ("sm_100f", Unstable(sym::nvptx_target_feature), &["sm_100"]),
     ("sm_101", Unstable(sym::nvptx_target_feature), &["sm_100"]),
-    ("sm_101a", Unstable(sym::nvptx_target_feature), &["sm_101"]),
-    ("sm_120", Unstable(sym::nvptx_target_feature), &["sm_101"]),
-    ("sm_120a", Unstable(sym::nvptx_target_feature), &["sm_120"]),
+    ("sm_101a", Unstable(sym::nvptx_target_feature), &["sm_101f"]),
+    ("sm_101f", Unstable(sym::nvptx_target_feature), &["sm_101"]),
+    ("sm_103", Unstable(sym::nvptx_target_feature), &["sm_100"]),
+    ("sm_103a", Unstable(sym::nvptx_target_feature), &["sm_103f"]),
+    ("sm_103f", Unstable(sym::nvptx_target_feature), &["sm_103", "sm_100f"]),
+    ("sm_110", Unstable(sym::nvptx_target_feature), &["sm_103"]),
+    ("sm_110a", Unstable(sym::nvptx_target_feature), &["sm_110f"]),
+    ("sm_110f", Unstable(sym::nvptx_target_feature), &["sm_110"]),
+    ("sm_120", Unstable(sym::nvptx_target_feature), &["sm_110"]),
+    ("sm_120a", Unstable(sym::nvptx_target_feature), &["sm_120f"]),
+    ("sm_120f", Unstable(sym::nvptx_target_feature), &["sm_120"]),
+    ("sm_121", Unstable(sym::nvptx_target_feature), &["sm_120"]),
+    ("sm_121a", Unstable(sym::nvptx_target_feature), &["sm_121f"]),
+    ("sm_121f", Unstable(sym::nvptx_target_feature), &["sm_121", "sm_120f"]),
     // tidy-alphabetical-end
     // tidy-alphabetical-start
+    ("ptx32", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
+    ("ptx40", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
+    ("ptx41", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
+    ("ptx42", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
+    ("ptx43", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
+    ("ptx50", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
+    ("ptx60", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
+    ("ptx61", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
+    ("ptx62", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
+    ("ptx63", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
+    ("ptx64", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
+    ("ptx65", NVPTX_UNSUPPORTED_PTX_VERSION, &[]),
     ("ptx70", Unstable(sym::nvptx_target_feature), &[]),
     ("ptx71", Unstable(sym::nvptx_target_feature), &["ptx70"]),
     ("ptx72", Unstable(sym::nvptx_target_feature), &["ptx71"]),
@@ -542,6 +592,11 @@ const NVPTX_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
     ("ptx85", Unstable(sym::nvptx_target_feature), &["ptx84"]),
     ("ptx86", Unstable(sym::nvptx_target_feature), &["ptx85"]),
     ("ptx87", Unstable(sym::nvptx_target_feature), &["ptx86"]),
+    ("ptx88", Unstable(sym::nvptx_target_feature), &["ptx87"]),
+    ("ptx90", Unstable(sym::nvptx_target_feature), &["ptx88"]),
+    ("ptx91", Unstable(sym::nvptx_target_feature), &["ptx90"]),
+    ("ptx92", Unstable(sym::nvptx_target_feature), &["ptx91"]),
+    ("ptx93", Unstable(sym::nvptx_target_feature), &["ptx92"]),
     // tidy-alphabetical-end
 ];
 static RISCV_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[

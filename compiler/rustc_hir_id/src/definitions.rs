@@ -8,7 +8,6 @@ use std::fmt::{self, Write};
 use std::hash::Hash;
 
 use rustc_data_structures::fx::FxHashMap;
-use rustc_data_structures::sorted_map::SortedMap;
 use rustc_data_structures::stable_hash::StableHasher;
 use rustc_hashes::Hash64;
 use rustc_index::IndexVec;
@@ -61,7 +60,7 @@ pub struct DefPathToIndexMap {
     /// hash (which does not change between compiler invocations) mapping. We use it for relatively small number
     /// of definitions, so the majority of them would be stored in `DefPathHashMap`, which makes insertion
     /// and serialization costs of `SortedMap` acceptable.
-    pub after_parallel_alloc: Option<SortedMap<Hash64, LocalDefId>>,
+    pub after_parallel_alloc: Option<FxHashMap<Hash64, LocalDefId>>,
 }
 
 impl DefPathToIndexMap {

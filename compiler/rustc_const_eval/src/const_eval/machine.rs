@@ -490,9 +490,8 @@ impl<'tcx> interpret::Machine<'tcx> for CompileTimeMachine<'tcx> {
         let do_fallback = |ecx: &mut InterpCx<'tcx, Self>| {
             // We haven't handled the intrinsic, let's see if we can use a fallback body.
             if ecx.tcx.intrinsic(instance.def_id()).unwrap().must_be_overridden {
-                throw_unsup_format!(
-                    "intrinsic `{intrinsic_name}` is not supported at compile-time"
-                );
+                let path = ecx.tcx.def_path_str(instance.def_id());
+                throw_unsup_format!("intrinsic `{path}` is not supported at compile-time");
             }
             return interp_ok(Some(ty::Instance {
                 def: ty::InstanceKind::Item(instance.def_id()),
@@ -719,7 +718,7 @@ impl<'tcx> interpret::Machine<'tcx> for CompileTimeMachine<'tcx> {
         // the analysis for which destructors may be invoked relies on `&impl Freeze` references not
         // being able to change what gets dropped.
         if let ty::Ref(_, ty, mutbl) = val.layout.ty.kind()
-            && *mutbl == Mutability::Not
+            && mutbl == Mutability::Not
             && val.to_scalar_and_meta().0.to_pointer(ecx).provenance.is_some_and(|p| !p.immutable())
         {
             // That next check is expensive, that's why we have all the guards above.

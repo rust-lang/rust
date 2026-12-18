@@ -67,7 +67,7 @@ unsafe extern "llvm-intrinsic" {
     fn arm_smlawt(a: i32, b: i32, c: i32) -> i32;
 }
 
-/// Insert a SMULBB instruction
+/// Inserts a SMULBB instruction.
 ///
 /// Returns the equivalent of a\[0\] * b\[0\]
 /// where \[0\] is the lower 16 bits and \[1\] is the upper 16 bits.
@@ -78,7 +78,7 @@ pub unsafe fn __smulbb(a: i32, b: i32) -> i32 {
     arm_smulbb(a, b)
 }
 
-/// Insert a SMULTB instruction
+/// Inserts a SMULTB instruction.
 ///
 /// Returns the equivalent of a\[0\] * b\[1\]
 /// where \[0\] is the lower 16 bits and \[1\] is the upper 16 bits.
@@ -89,7 +89,7 @@ pub unsafe fn __smultb(a: i32, b: i32) -> i32 {
     arm_smultb(a, b)
 }
 
-/// Insert a SMULTB instruction
+/// Inserts a SMULTB instruction.
 ///
 /// Returns the equivalent of a\[1\] * b\[0\]
 /// where \[0\] is the lower 16 bits and \[1\] is the upper 16 bits.
@@ -100,7 +100,7 @@ pub unsafe fn __smulbt(a: i32, b: i32) -> i32 {
     arm_smulbt(a, b)
 }
 
-/// Insert a SMULTT instruction
+/// Inserts a SMULTT instruction,
 ///
 /// Returns the equivalent of a\[1\] * b\[1\]
 /// where \[0\] is the lower 16 bits and \[1\] is the upper 16 bits.
@@ -111,7 +111,7 @@ pub unsafe fn __smultt(a: i32, b: i32) -> i32 {
     arm_smultt(a, b)
 }
 
-/// Insert a SMULWB instruction
+/// Inserts a SMULWB instruction.
 ///
 /// Multiplies the 32-bit signed first operand with the low halfword
 /// (as a 16-bit signed integer) of the second operand.
@@ -123,7 +123,7 @@ pub unsafe fn __smulwb(a: i32, b: i32) -> i32 {
     arm_smulwb(a, b)
 }
 
-/// Insert a SMULWT instruction
+/// Inserts a SMULWT instruction.
 ///
 /// Multiplies the 32-bit signed first operand with the high halfword
 /// (as a 16-bit signed integer) of the second operand.
@@ -135,7 +135,7 @@ pub unsafe fn __smulwt(a: i32, b: i32) -> i32 {
     arm_smulwt(a, b)
 }
 
-/// Signed saturating addition
+/// Signed saturating addition.
 ///
 /// Returns the 32-bit saturating signed equivalent of a + b.
 /// Sets the Q flag if saturation occurs.
@@ -146,7 +146,7 @@ pub unsafe fn __qadd(a: i32, b: i32) -> i32 {
     arm_qadd(a, b)
 }
 
-/// Signed saturating subtraction
+/// Signed saturating subtraction.
 ///
 /// Returns the 32-bit saturating signed equivalent of a - b.
 /// Sets the Q flag if saturation occurs.
@@ -157,7 +157,7 @@ pub unsafe fn __qsub(a: i32, b: i32) -> i32 {
     arm_qsub(a, b)
 }
 
-/// Insert a QADD instruction
+/// Inserts a QADD instruction.
 ///
 /// Returns the 32-bit saturating signed equivalent of a + a
 /// Sets the Q flag if saturation occurs.
@@ -168,7 +168,7 @@ pub unsafe fn __qdbl(a: i32) -> i32 {
     arm_qadd(a, a)
 }
 
-/// Insert a SMLABB instruction
+/// Inserts a SMLABB instruction.
 ///
 /// Returns the equivalent of a\[0\] * b\[0\] + c
 /// where \[0\] is the lower 16 bits and \[1\] is the upper 16 bits.
@@ -180,7 +180,7 @@ pub unsafe fn __smlabb(a: i32, b: i32, c: i32) -> i32 {
     arm_smlabb(a, b, c)
 }
 
-/// Insert a SMLABT instruction
+/// Inserts a SMLABT instruction.
 ///
 /// Returns the equivalent of a\[0\] * b\[1\] + c
 /// where \[0\] is the lower 16 bits and \[1\] is the upper 16 bits.
@@ -192,7 +192,7 @@ pub unsafe fn __smlabt(a: i32, b: i32, c: i32) -> i32 {
     arm_smlabt(a, b, c)
 }
 
-/// Insert a SMLATB instruction
+/// Inserts a SMLATB instruction.
 ///
 /// Returns the equivalent of a\[1\] * b\[0\] + c
 /// where \[0\] is the lower 16 bits and \[1\] is the upper 16 bits.
@@ -204,7 +204,7 @@ pub unsafe fn __smlatb(a: i32, b: i32, c: i32) -> i32 {
     arm_smlatb(a, b, c)
 }
 
-/// Insert a SMLATT instruction
+/// Insert a SMLATT instruction.
 ///
 /// Returns the equivalent of a\[1\] * b\[1\] + c
 /// where \[0\] is the lower 16 bits and \[1\] is the upper 16 bits.
@@ -216,7 +216,7 @@ pub unsafe fn __smlatt(a: i32, b: i32, c: i32) -> i32 {
     arm_smlatt(a, b, c)
 }
 
-/// Insert a SMLAWB instruction
+/// Inserts a SMLAWB instruction.
 ///
 /// Returns the equivalent of (a * b\[0\] + (c << 16)) >> 16
 /// where \[0\] is the lower 16 bits and \[1\] is the upper 16 bits.
@@ -228,7 +228,7 @@ pub unsafe fn __smlawb(a: i32, b: i32, c: i32) -> i32 {
     arm_smlawb(a, b, c)
 }
 
-/// Insert a SMLAWT instruction
+/// Inserts a SMLAWT instruction.
 ///
 /// Returns the equivalent of (a * b\[1\] + (c << 16)) >> 16
 /// where \[0\] is the lower 16 bits and \[1\] is the upper 16 bits.

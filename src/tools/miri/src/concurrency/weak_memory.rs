@@ -503,7 +503,7 @@ pub(super) trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         init: Scalar,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
-        let (alloc_id, base_offset, ..) = ecx.ptr_get_alloc_id(place.ptr(), 0)?;
+        let (alloc_id, base_offset, ..) = ecx.ptr_get_alloc_id(place.ptr())?;
         if let (
             crate::AllocExtra {
                 data_race: AllocDataRaceHandler::Vclocks(data_race_clocks, Some(alloc_buffers)),
@@ -553,7 +553,7 @@ pub(super) trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             if let Some(global) = ecx.machine.data_race.as_vclocks_ref()
                 && global.race_detecting()
             {
-                let (alloc_id, base_offset, ..) = ecx.ptr_get_alloc_id(place.ptr(), 0)?;
+                let (alloc_id, base_offset, ..) = ecx.ptr_get_alloc_id(place.ptr())?;
                 if let Some(alloc_buffers) =
                     ecx.get_alloc_extra(alloc_id)?.data_race.as_weak_memory_ref()
                 {
@@ -607,7 +607,7 @@ pub(super) trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         init: Option<Scalar>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
-        let (alloc_id, base_offset, ..) = ecx.ptr_get_alloc_id(dest.ptr(), 0)?;
+        let (alloc_id, base_offset, ..) = ecx.ptr_get_alloc_id(dest.ptr())?;
         if let (
             crate::AllocExtra {
                 data_race: AllocDataRaceHandler::Vclocks(data_race_clocks, Some(alloc_buffers)),
@@ -656,7 +656,7 @@ pub(super) trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 global.sc_read(&ecx.machine.threads);
             }
             let size = place.layout.size;
-            let (alloc_id, base_offset, ..) = ecx.ptr_get_alloc_id(place.ptr(), 0)?;
+            let (alloc_id, base_offset, ..) = ecx.ptr_get_alloc_id(place.ptr())?;
             if let Some(alloc_buffers) =
                 ecx.get_alloc_extra(alloc_id)?.data_race.as_weak_memory_ref()
             {

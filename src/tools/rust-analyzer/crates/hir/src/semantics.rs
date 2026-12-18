@@ -1887,7 +1887,7 @@ impl<'db> SemanticsImpl<'db> {
                     self.type_of_expr(&closure.into())?
                         .original
                         .as_callable(self.db)?
-                        .return_type(),
+                        .return_type(self.db),
                 )
             } else if let Some(function) = ast::Fn::cast(parent) {
                 Some(self.to_def(&function)?.ret_type(self.db))

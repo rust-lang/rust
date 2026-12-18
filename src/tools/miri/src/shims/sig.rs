@@ -1,6 +1,6 @@
 //! Everything related to checking the signature of shim invocations.
 
-use rustc_abi::ExternAbi;
+use rustc_abi::{ExternAbi, Signedness};
 use rustc_middle::ty::{Binder, FnSig, FnSigKind, Ty};
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
@@ -385,7 +385,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                         caller_ty = caller_gave.layout.ty,
                     );
                 }
-                VarArgCompatible::CastIntTo { source_is_signed } => {
+                VarArgCompatible::CastIntTo { source_signedness } => {
                     // Check that the value can be represented in the target type: when read as
                     // a signed integer, it must be non-negative.
                     let size = caller_gave.layout.size;
@@ -396,10 +396,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                             argument #{n} has value `{value}_{caller_ty}` which cannot be represented in expected type `{callee_expected}`",
                             n = varargs.already_gone.strict_add(n).strict_add(1),
                             caller_ty = caller_gave.layout.ty,
-                            value = if source_is_signed {
-                                scalar.to_int(size)?.to_string()
-                            } else {
-                                scalar.to_uint(size)?.to_string()
+                            value = match source_signedness {
+                                Signedness::Signed => scalar.to_int(size)?.to_string(),
+                                Signedness::Unsigned => scalar.to_uint(size)?.to_string(),
                             }
                         )
                     }

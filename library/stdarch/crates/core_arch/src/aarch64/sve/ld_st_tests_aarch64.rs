@@ -8,12 +8,14 @@
 // ```
 #![allow(unused)]
 use super::*;
+#[cfg(target_has_reliable_f16b)]
 use core::num::f16b as bfloat16_t;
 use std::boxed::Box;
 use std::convert::{TryFrom, TryInto};
 use std::sync::LazyLock;
 use std::vec::Vec;
 use stdarch_test::simd_test;
+#[cfg(target_has_reliable_f16b)]
 static BFLOAT16_T_DATA: LazyLock<[bfloat16_t; 128 * 5]> = LazyLock::new(|| {
     (0..128 * 5)
         .map(|i| bfloat16_t::from_bits(i as u16))
@@ -21,6 +23,7 @@ static BFLOAT16_T_DATA: LazyLock<[bfloat16_t; 128 * 5]> = LazyLock::new(|| {
         .try_into()
         .expect("BF16 data incorrectly initialised")
 });
+#[cfg(target_has_reliable_f16b)]
 #[target_feature(enable = "sve,bf16")]
 fn assert_vector_matches_bfloat16_t(
     vector: svbfloat16_t,
@@ -209,6 +212,7 @@ unsafe fn test_svld1_f64_with_svst1_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svld1_bf16_with_svst1_bf16() {
     let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
@@ -1280,6 +1284,7 @@ unsafe fn test_svld1_vnum_f64_with_svst1_vnum_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svld1_vnum_bf16_with_svst1_vnum_bf16() {
     let len = svcnth() as usize;
@@ -1534,6 +1539,7 @@ unsafe fn test_svld1ro_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,f64mm,bf16")]
 unsafe fn test_svld1ro_bf16() {
     if svcntb() < 32 {
@@ -1847,6 +1853,7 @@ unsafe fn test_svld1rq_f64() {
     let defined = svrdffr();
     assert_vector_matches_f64(loaded, svdupq_n_f64(0usize as f64, 1usize as f64), defined);
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svld1rq_bf16() {
     let ptr = BFLOAT16_T_DATA.as_ptr();
@@ -5230,6 +5237,7 @@ unsafe fn test_svld2_f64_with_svst2_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svld2_bf16_with_svst2_bf16() {
     let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
@@ -5567,6 +5575,7 @@ unsafe fn test_svld2_vnum_f64_with_svst2_vnum_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svld2_vnum_bf16_with_svst2_vnum_bf16() {
     let len = svcnth() as usize;
@@ -6007,6 +6016,7 @@ unsafe fn test_svld3_f64_with_svst3_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svld3_bf16_with_svst3_bf16() {
     let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
@@ -6440,6 +6450,7 @@ unsafe fn test_svld3_vnum_f64_with_svst3_vnum_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svld3_vnum_bf16_with_svst3_vnum_bf16() {
     let len = svcnth() as usize;
@@ -7012,6 +7023,7 @@ unsafe fn test_svld4_f64_with_svst4_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svld4_bf16_with_svst4_bf16() {
     let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
@@ -7541,6 +7553,7 @@ unsafe fn test_svld4_vnum_f64_with_svst4_vnum_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svld4_vnum_bf16_with_svst4_vnum_bf16() {
     let len = svcnth() as usize;
@@ -8131,6 +8144,7 @@ unsafe fn test_svldff1_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svldff1_bf16() {
     let ptr = BFLOAT16_T_DATA.as_ptr();
@@ -8927,6 +8941,7 @@ unsafe fn test_svldff1_vnum_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svldff1_vnum_bf16() {
     let ptr = BFLOAT16_T_DATA.as_ptr();
@@ -11468,6 +11483,7 @@ unsafe fn test_svldnf1_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svldnf1_bf16() {
     let ptr = BFLOAT16_T_DATA.as_ptr();
@@ -11628,6 +11644,7 @@ unsafe fn test_svldnf1_vnum_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svldnf1_vnum_bf16() {
     let ptr = BFLOAT16_T_DATA.as_ptr();
@@ -12547,6 +12564,7 @@ unsafe fn test_svldnt1_f64_with_svstnt1_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svldnt1_bf16_with_svstnt1_bf16() {
     let mut storage = [core::num::f16b::from_bits(0 as u16); 640usize];
@@ -12766,6 +12784,7 @@ unsafe fn test_svldnt1_vnum_f64_with_svstnt1_vnum_f64() {
         defined,
     );
 }
+#[cfg(target_has_reliable_f16b)]
 #[simd_test(enable = "sve,bf16")]
 unsafe fn test_svldnt1_vnum_bf16_with_svstnt1_vnum_bf16() {
     let len = svcnth() as usize;

@@ -45,3 +45,7 @@ fn main() {
         _ => { }
     }
 }
+
+//@ reference: patterns.const.aggregate
+//@ reference: patterns.const.exhaustive
+//@ reference: patterns.const.ref

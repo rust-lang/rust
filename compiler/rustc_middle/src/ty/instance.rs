@@ -488,12 +488,12 @@ fn resolve_async_drop_poll<'tcx>(mut cor_ty: Ty<'tcx>) -> Instance<'tcx> {
     let ty::Coroutine(poll_def_id, proxy_args) = first_cor.kind() else {
         bug!();
     };
-    let poll_def_id = *poll_def_id;
+    let poll_def_id = poll_def_id;
     let mut child_ty = cor_ty;
     loop {
         if let ty::Coroutine(child_def, child_args) = child_ty.kind() {
             cor_ty = child_ty;
-            if *child_def == poll_def_id {
+            if child_def == poll_def_id {
                 child_ty = child_args.first().unwrap().expect_ty();
                 continue;
             } else {
@@ -503,7 +503,7 @@ fn resolve_async_drop_poll<'tcx>(mut cor_ty: Ty<'tcx>) -> Instance<'tcx> {
                         first_cor,
                         cor_ty,
                     )),
-                    args: *proxy_args,
+                    args: proxy_args,
                 };
             }
         } else {
@@ -517,12 +517,12 @@ fn resolve_async_drop_poll<'tcx>(mut cor_ty: Ty<'tcx>) -> Instance<'tcx> {
                         first_cor,
                         cor_ty,
                     )),
-                    args: *proxy_args,
+                    args: proxy_args,
                 };
             } else {
                 return Instance {
                     def: ty::InstanceKind::Shim(ShimKind::AsyncDropGlue(poll_def_id, cor_ty)),
-                    args: *child_args,
+                    args: child_args,
                 };
             }
         }
@@ -723,13 +723,13 @@ impl<'tcx> Instance<'tcx> {
         })
     }
 
-    pub fn expect_resolve_for_vtable(
+    pub fn resolve_for_vtable(
         tcx: TyCtxt<'tcx>,
         typing_env: ty::TypingEnv<'tcx>,
         def_id: DefId,
         args: GenericArgs<'tcx>,
         span: Span,
-    ) -> Instance<'tcx> {
+    ) -> Result<Instance<'tcx>, ErrorGuaranteed> {
         debug!("resolve_for_vtable(def_id={:?}, args={:?})", def_id, args);
         let fn_sig = tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip();
         let is_vtable_shim = !fn_sig.inputs().skip_binder().is_empty()
@@ -738,10 +738,14 @@ impl<'tcx> Instance<'tcx> {
 
         if is_vtable_shim {
             debug!(" => associated item with unsizeable self: Self");
-            return Instance { def: InstanceKind::Shim(ShimKind::VTable(def_id)), args };
+            return Ok(Instance { def: InstanceKind::Shim(ShimKind::VTable(def_id)), args });
         }
 
-        let mut resolved = Instance::expect_resolve(tcx, typing_env, def_id, args, span);
+        let mut resolved = match Instance::try_resolve(tcx, typing_env, def_id, args) {
+            Ok(Some(instance)) => instance,
+            Err(guar) => return Err(guar),
+            Ok(None) => Instance::expect_resolve(tcx, typing_env, def_id, args, span),
+        };
 
         let reason = tcx.sess.is_sanitizer_kcfi_enabled().then_some(ReifyReason::Vtable);
         match resolved.def {
@@ -801,7 +805,7 @@ impl<'tcx> Instance<'tcx> {
             _ => {}
         }
 
-        resolved
+        Ok(resolved)
     }
 
     pub fn resolve_closure(
@@ -888,7 +892,7 @@ impl<'tcx> Instance<'tcx> {
         trait_id: DefId,
         rcvr_args: ty::GenericArgs<'tcx>,
     ) -> Option<Instance<'tcx>> {
-        let ty::Coroutine(coroutine_def_id, args) = *rcvr_args.type_at(0).kind() else {
+        let ty::Coroutine(coroutine_def_id, args) = rcvr_args.type_at(0).kind() else {
             return None;
         };
         let coroutine_kind = tcx.coroutine_kind(coroutine_def_id).unwrap();
@@ -922,7 +926,7 @@ impl<'tcx> Instance<'tcx> {
             if tcx.is_async_drop_in_place_coroutine(coroutine_def_id) {
                 return Some(resolve_async_drop_poll(rcvr_args.type_at(0)));
             }
-            let ty::Coroutine(_, id_args) = *tcx.type_of(coroutine_def_id).skip_binder().kind()
+            let ty::Coroutine(_, id_args) = tcx.type_of(coroutine_def_id).skip_binder().kind()
             else {
                 bug!()
             };

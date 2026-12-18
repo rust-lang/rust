@@ -1,5 +1,13 @@
+error[E0532]: cannot match against a tuple struct which contains private fields
+  --> $DIR/struct.rs:26:9
+   |
+LL |     let TupleStruct(a, b) = ts;
+   |         ^^^^^^^^^^^
+   |
+   = note: a struct named `TupleStruct` exists in another namespace
+
 error[E0423]: cannot find value `UnitStruct` in this scope
-  --> $DIR/struct.rs:29:14
+  --> $DIR/struct.rs:35:14
    |
 LL |     let us = UnitStruct;
    |              ^^^^^^^^^^ constructor is not visible here due to private fields
@@ -16,12 +24,29 @@ note: the tuple struct constructor `TupleStruct` is defined here
   --> $DIR/auxiliary/structs.rs:12:1
    |
 LL | #[non_exhaustive]
-   | ----------------- cannot be constructed because it is `#[non_exhaustive]`
 LL | pub struct TupleStruct(pub u16, pub u16);
-   | ^^^^^^^^^^^^^^^^^^^^^^
+   | ^^^^^^^^^^^^^^^^^^^^^^ cannot be constructed because it is `#[non_exhaustive]`
+
+error[E0603]: tuple struct constructor `TupleStruct` is private
+  --> $DIR/struct.rs:29:18
+   |
+LL |     let structs::TupleStruct(c, d) = ts;
+   |                  ^^^^^^^^^^^ private tuple struct constructor
+   |
+note: the tuple struct constructor `TupleStruct` is defined here
+  --> $DIR/auxiliary/structs.rs:12:1
+   |
+LL | #[non_exhaustive]
+LL | pub struct TupleStruct(pub u16, pub u16);
+   | ^^^^^^^^^^^^^^^^^^^^^^ cannot be matched against because it is `#[non_exhaustive]`
+help: you can use the pattern with the struct-literal syntax ignoring unnamed fields
+   |
+LL -     let structs::TupleStruct(c, d) = ts;
+LL +     let structs::TupleStruct { 0: c, 1: d, .. } = ts;
+   |
 
 error[E0603]: unit struct `UnitStruct` is private
-  --> $DIR/struct.rs:32:32
+  --> $DIR/struct.rs:38:32
    |
 LL |     let us_explicit = structs::UnitStruct;
    |                                ^^^^^^^^^^ private unit struct
@@ -30,9 +55,25 @@ note: the unit struct `UnitStruct` is defined here
   --> $DIR/auxiliary/structs.rs:9:1
    |
 LL | #[non_exhaustive]
-   | ----------------- cannot be constructed because it is `#[non_exhaustive]`
 LL | pub struct UnitStruct;
-   | ^^^^^^^^^^^^^^^^^^^^^
+   | ^^^^^^^^^^^^^^^^^^^^^ cannot be constructed because it is `#[non_exhaustive]`
+
+error[E0603]: unit struct `UnitStruct` is private
+  --> $DIR/struct.rs:43:18
+   |
+LL |     let structs::UnitStruct = us;
+   |                  ^^^^^^^^^^ private unit struct
+   |
+note: the unit struct `UnitStruct` is defined here
+  --> $DIR/auxiliary/structs.rs:9:1
+   |
+LL | #[non_exhaustive]
+LL | pub struct UnitStruct;
+   | ^^^^^^^^^^^^^^^^^^^^^ cannot be matched against because it is `#[non_exhaustive]`
+help: you can use the pattern by explicitly ignoring the fields
+   |
+LL |     let structs::UnitStruct { .. } = us;
+   |                             ++++++
 
 error[E0639]: cannot create non-exhaustive struct using struct expression
   --> $DIR/struct.rs:7:14
@@ -72,7 +113,7 @@ LL |     let ts = TupleStruct(640, 480);
    = note: a struct named `TupleStruct` exists in another namespace
 
 error[E0638]: `..` required with struct marked as non-exhaustive
-  --> $DIR/struct.rs:26:9
+  --> $DIR/struct.rs:32:9
    |
 LL |     let TupleStruct { 0: first_field, 1: second_field } = ts;
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -83,7 +124,7 @@ LL |     let TupleStruct { 0: first_field, 1: second_field , .. } = ts;
    |                                                       ++++
 
 error[E0638]: `..` required with struct marked as non-exhaustive
-  --> $DIR/struct.rs:35:9
+  --> $DIR/struct.rs:46:9
    |
 LL |     let UnitStruct { } = us;
    |         ^^^^^^^^^^^^^^
@@ -93,7 +134,7 @@ help: add `..` at the end of the field list to ignore all other fields
 LL |     let UnitStruct { .. } = us;
    |                      ++
 
-error: aborting due to 9 previous errors
+error: aborting due to 12 previous errors
 
-Some errors have detailed explanations: E0423, E0603, E0638, E0639.
+Some errors have detailed explanations: E0423, E0532, E0603, E0638, E0639.
 For more information about an error, try `rustc --explain E0423`.

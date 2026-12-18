@@ -271,6 +271,8 @@ pub struct Body<'tcx> {
     ///
     /// This is soundness-critical, we make a guarantee that all consts syntactically mentioned in a
     /// function have successfully evaluated if the function ever gets executed at runtime.
+    ///
+    /// With gca_const_items this also holds the consts named in the function's where clauses.
     pub required_consts: Option<Vec<ConstOperand<'tcx>>>,
 
     /// Further items that were mentioned in this function and hence *may* become monomorphized,
@@ -312,15 +314,6 @@ pub struct Body<'tcx> {
     pub injection_phase: Option<MirPhase>,
 
     pub tainted_by_errors: Option<ErrorGuaranteed>,
-
-    /// Coverage information collected at the THIR/MIR boundary during MIR
-    /// building, to be used by the `InstrumentCoverage` pass.
-    ///
-    /// Only present if coverage is enabled and this function is eligible.
-    /// Boxed to limit space overhead in non-coverage builds.
-    #[type_foldable(identity)]
-    #[type_visitable(ignore)]
-    pub coverage_early_info: Option<Box<coverage::CoverageEarlyInfo>>,
 
     /// Per-function coverage information added by the `InstrumentCoverage`
     /// pass, to be used in conjunction with the coverage statements injected
@@ -372,7 +365,6 @@ impl<'tcx> Body<'tcx> {
             is_polymorphic: false,
             injection_phase: None,
             tainted_by_errors,
-            coverage_early_info: None,
             coverage_mir_info: None,
         };
         body.is_polymorphic = body.has_non_region_param();
@@ -403,7 +395,6 @@ impl<'tcx> Body<'tcx> {
             is_polymorphic: false,
             injection_phase: None,
             tainted_by_errors: None,
-            coverage_early_info: None,
             coverage_mir_info: None,
         };
         body.is_polymorphic = body.has_non_region_param();
@@ -748,6 +739,21 @@ impl<'tcx> Body<'tcx> {
             Some(l) => l,
             None => panic!("mentioned_items for {:?} have not yet been set", self.source.def_id()),
         }
+    }
+
+    pub fn can_unwind(&self) -> bool {
+        // If we don't find an unwinding terminator, the function cannot unwind.
+        self.basic_blocks.iter().any(|block| {
+            // Tail calls unwind if the callee unwinds, so we have to defensively assume that the
+            // callee can unwind.
+            if let TerminatorKind::TailCall { .. } = block.terminator.kind {
+                return true;
+            }
+            match block.terminator.unwind() {
+                Some(UnwindAction::Cleanup(_) | UnwindAction::Continue) => true,
+                None | Some(UnwindAction::Unreachable | UnwindAction::Terminate(_)) => false,
+            }
+        })
     }
 }
 
@@ -1677,7 +1683,7 @@ pub fn find_self_call<'tcx>(
     if let Terminator { kind: TerminatorKind::Call { func, args, .. }, .. } =
         &body[block].terminator
         && let Operand::Constant(ConstOperand { const_, .. }) = func
-        && let ty::FnDef(def_id, fn_args) = *const_.ty().kind()
+        && let ty::FnDef(def_id, fn_args) = const_.ty().kind()
         && let Some(item) = tcx.opt_associated_item(def_id)
         && item.is_method()
         && let [Spanned { node: Operand::Move(self_place) | Operand::Copy(self_place), .. }, ..] =

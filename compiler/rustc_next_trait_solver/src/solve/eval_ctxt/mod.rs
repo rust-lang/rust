@@ -3,7 +3,7 @@ use std::ops::ControlFlow;
 
 use rustc_type_ir::data_structures::HashSet;
 use rustc_type_ir::inherent::*;
-use rustc_type_ir::region_constraint::RegionConstraint;
+use rustc_type_ir::region_constraint::{Assumptions, RegionConstraint};
 use rustc_type_ir::relate::Relate;
 use rustc_type_ir::relate::solver_relating::RelateExt;
 use rustc_type_ir::search_graph::{
@@ -25,10 +25,8 @@ use thin_vec::ThinVec;
 use tracing::{Level, debug, instrument, trace, warn};
 
 use super::has_only_region_constraints;
-use crate::canonical::{
-    canonicalize_goal, canonicalize_response, instantiate_and_apply_query_response,
-    response_no_constraints_raw,
-};
+use crate::canonical::canonicalizer::Canonicalizer;
+use crate::canonical::{instantiate_and_apply_query_response, response_no_constraints_raw};
 use crate::coherence;
 use crate::delegate::SolverDelegate;
 use crate::normalize::{NormalizationFolder, NormalizationWasAmbiguous};
@@ -50,6 +48,22 @@ use crate::solve::{
 pub mod fast_path;
 mod probe;
 mod solver_region_constraints;
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(super) enum ForallBinderKind {
+    Other,
+    CoroutineWitness,
+}
+
+impl ForallBinderKind {
+    pub(super) fn for_self_ty<I: Interner>(self_ty: I::Ty) -> Self {
+        if matches!(self_ty.kind(), ty::CoroutineWitness(..)) {
+            Self::CoroutineWitness
+        } else {
+            Self::Other
+        }
+    }
+}
 
 /// The kind of goal we're currently proving.
 ///
@@ -129,16 +143,6 @@ where
     current_goal_kind: CurrentGoalKind,
     pub(super) var_values: I::GenericArgs,
 
-    /// The highest universe index nameable by the caller.
-    ///
-    /// When we enter a new binder inside of the query we create new universes
-    /// which the caller cannot name. We have to be careful with variables from
-    /// these new universes when creating the query response.
-    ///
-    /// Both because these new universes can prevent us from reaching a fixpoint
-    /// if we have a coinductive cycle and because that's the only way we can return
-    /// new placeholders to the caller.
-    pub(super) max_input_universe: ty::UniverseIndex,
     /// The opaque types from the canonical input. We only need to return opaque types
     /// which have been added to the storage while evaluating this goal.
     pub(super) initial_opaque_types_storage_num_entries:
@@ -467,7 +471,6 @@ where
 
             // Only relevant when canonicalizing the response,
             // which we don't do within this evaluation context.
-            max_input_universe: ty::UniverseIndex::ROOT,
             initial_opaque_types_storage_num_entries: Default::default(),
             var_kinds: Default::default(),
             var_values: Default::default(),
@@ -528,12 +531,12 @@ where
             assert!(delegate.clone_opaque_types_lookup_table().is_empty());
         }
 
+        debug_assert_eq!(canonical_input.canonical.max_universe, ty::UniverseIndex::ROOT);
         let mut ecx = EvalCtxt {
             delegate,
             var_kinds: canonical_input.canonical.var_kinds,
             var_values,
             current_goal_kind: CurrentGoalKind::from_query_input(cx, input),
-            max_input_universe: canonical_input.canonical.max_universe,
             initial_opaque_types_storage_num_entries,
             search_graph,
             nested_goals: Default::default(),
@@ -544,7 +547,7 @@ where
         };
 
         let result = f(&mut ecx, input.goal);
-        ecx.inspect.probe_final_state(ecx.delegate, ecx.max_input_universe);
+        ecx.inspect.probe_final_state(ecx.delegate);
         proof_tree_builder.finish_evaluation_step(ecx.inspect);
 
         if canonical_input.typing_mode.0.is_erased_not_coherence() {
@@ -608,15 +611,14 @@ where
             opaque_types,
             normalization_nested_goals,
         } = &*external_constraints;
-        let b_no_regions = canonicalize_response(
+        let b_no_regions = Canonicalizer::canonicalize_response(
             delegate,
-            ty::UniverseIndex::ROOT,
             Response {
                 certainty,
                 var_values,
                 var_values_is_identity,
                 external_constraints: self.cx().mk_external_constraints(ExternalConstraintsData {
-                    region_constraints: match cx.assumptions_on_binders() {
+                    region_constraints: match cx.assumptions_on_binders_any() {
                         true => ExternalRegionConstraints::NextGen(RegionConstraint::new_true()),
                         false => ExternalRegionConstraints::Old(vec![]),
                     },
@@ -860,7 +862,7 @@ where
             } else {
                 debug!("trying without opaques: {goal:?}");
 
-                let (orig_values, canonical_goal) = canonicalize_goal(
+                let (orig_values, canonical_goal) = Canonicalizer::canonicalize_goal(
                     self.delegate,
                     goal,
                     &[],
@@ -900,7 +902,7 @@ where
             }
 
             let (orig_values, canonical_goal) =
-                canonicalize_goal(self.delegate, goal, &opaque_types, typing_mode);
+                Canonicalizer::canonicalize_goal(self.delegate, goal, &opaque_types, typing_mode);
 
             let (canonical_result, accessed_opaques) =
                 self.evaluate_in_search_graph(canonical_goal, step_kind);
@@ -1025,7 +1027,7 @@ where
     ) -> QueryResultOrRerunNonErased<I> {
         let Goal { param_env, predicate } = goal;
         let kind = predicate.kind();
-        self.enter_forall_with_assumptions(kind, param_env, |ecx, kind| {
+        self.enter_forall_with_assumptions(kind, param_env, ForallBinderKind::Other, |ecx, kind| {
             Ok(match kind {
                 ty::PredicateKind::Clause(ty::ClauseKind::Trait(predicate)) => {
                     ecx.compute_trait_goal(Goal { param_env, predicate }).map(|(r, _via)| r)?
@@ -1138,7 +1140,7 @@ where
 
     /// Record impl args in the proof tree for later access by `InspectCandidate`.
     pub(crate) fn record_impl_args(&mut self, impl_args: I::GenericArgs) {
-        self.inspect.record_impl_args(self.delegate, self.max_input_universe, impl_args)
+        self.inspect.record_impl_args(self.delegate, impl_args)
     }
 
     pub(super) fn cx(&self) -> I {
@@ -1153,7 +1155,7 @@ where
     ) -> Result<(), NoSolutionOrRerunNonErased> {
         goal.predicate =
             self.normalize(goal.param_env, ty::Unnormalized::new_wip(goal.predicate))?;
-        self.inspect.add_goal(self.delegate, self.max_input_universe, source, goal);
+        self.inspect.add_goal(self.delegate, source, goal);
 
         if let Some(GoalEvaluation { goal, certainty, has_changed: _, stalled_on }) =
             compute_goal_fast_path(self.delegate, goal, self.origin_span)
@@ -1429,20 +1431,32 @@ where
         &mut self,
         value: ty::Binder<I, T>,
         param_env: I::ParamEnv,
+        binder_kind: ForallBinderKind,
         f: impl FnOnce(&mut Self, T) -> U,
     ) -> U {
+        let prev_u = self.delegate.universe();
         self.delegate.enter_forall_without_assumptions(value, |value| {
             // Invariant: we shouldn't insert empty assumptions if assumptions computation fails.
             // When handling placeholder constraints, we rely on vacancies to force ambiguity.
             let u = self.delegate.universe();
-            if self.cx().assumptions_on_binders()
-                && let Some(assumptions) = self.region_assumptions_for_placeholders_in_universe(
-                    value.clone(),
-                    u,
-                    param_env,
-                )
-            {
-                self.delegate.insert_placeholder_assumptions(u, assumptions);
+            if u != prev_u {
+                // Minimal coroutine mode only computes assumptions for coroutine witness binders;
+                // non-coroutine binders get empty assumptions so they propagate constraints to the
+                // root without triggering the missing-assumptions ambiguity check.
+                if self.cx().assumptions_on_binders_full()
+                    || (self.cx().assumptions_on_binders_min_coroutines()
+                        && binder_kind == ForallBinderKind::CoroutineWitness)
+                {
+                    if let Some(assumptions) = self.region_assumptions_for_placeholders_in_universe(
+                        value.clone(),
+                        u,
+                        param_env,
+                    ) {
+                        self.delegate.insert_placeholder_assumptions(u, assumptions);
+                    }
+                } else if self.cx().assumptions_on_binders_min_coroutines() {
+                    self.delegate.insert_placeholder_assumptions(u, Assumptions::empty());
+                }
             }
 
             f(self, value)
@@ -1559,6 +1573,10 @@ where
         expected_term: I::Term,
         alias_const: ty::AliasConst<I>,
     ) -> QueryResultOrRerunNonErased<I> {
+        // It's invalid to call CTFE on an item whose clauses don't hold (causes ICEs). Debug assert
+        // that the caller has checked the added clauses.
+        std::debug_assert_matches!(self.try_evaluate_added_goals(), Ok(_));
+
         let alias_const = self.deeply_resolve_ignoring_regions(alias_const);
         let cx = self.cx();
 
@@ -1771,15 +1789,16 @@ where
             previous call to `try_evaluate_added_goals!`"
         );
 
-        let goals_certainty = match self.delegate.cx().assumptions_on_binders() {
+        let goals_certainty = match self.delegate.cx().assumptions_on_binders_any() {
             true => {
                 let certainty = self.eagerly_handle_placeholders()?;
                 certainty.and(goals_certainty)
             }
             false => {
                 // We only check for leaks from universes which were entered inside
-                // of the query.
-                self.delegate.leak_check(self.max_input_universe).map_err(|NoSolution| {
+                // of the query. Query inputs are always canonicalized in the root
+                // universe, so these are all universes above the root.
+                self.delegate.leak_check(ty::UniverseIndex::ROOT).map_err(|NoSolution| {
                     trace!("failed the leak check");
                     NoSolution
                 })?;
@@ -1853,9 +1872,8 @@ where
 
         filter_irrelevant_region_constraints(self.delegate, var_values, &mut external_constraints);
 
-        let mut canonical = canonicalize_response(
+        let mut canonical = Canonicalizer::canonicalize_response(
             self.delegate,
-            self.max_input_universe,
             Response {
                 certainty,
                 var_values,
@@ -1876,12 +1894,7 @@ where
         &self,
         maybe: MaybeInfo,
     ) -> CanonicalResponse<I> {
-        response_no_constraints_raw(
-            self.cx(),
-            self.max_input_universe,
-            self.var_kinds,
-            Certainty::Maybe(maybe),
-        )
+        response_no_constraints_raw(self.cx(), self.var_kinds, Certainty::Maybe(maybe))
     }
 
     /// Computes the region constraints and *new* opaque types registered when
@@ -1905,7 +1918,7 @@ where
         // region constraints from an ambiguous nested goal. This is tested in both
         // `tests/ui/higher-ranked/leak-check/leak-check-in-selection-5-ambig.rs` and
         // `tests/ui/higher-ranked/leak-check/leak-check-in-selection-6-ambig-unify.rs`.
-        let region_constraints = if self.cx().assumptions_on_binders() {
+        let region_constraints = if self.cx().assumptions_on_binders_any() {
             ExternalRegionConstraints::NextGen(if let Certainty::Yes = certainty {
                 let constraint = self.delegate.get_solver_region_constraint();
                 constraint
@@ -1953,7 +1966,7 @@ where
             let pred = ty::ProjectionClause { projection_term: alias_term, term: infer_term };
             let goal = Goal::new(self.cx(), param_env, pred);
             let source = GoalSource::Normalization;
-            self.inspect.add_goal(self.delegate, self.max_input_universe, source, goal);
+            self.inspect.add_goal(self.delegate, source, goal);
             let GoalEvaluation { goal, certainty, has_changed: _, stalled_on } =
                 self.evaluate_goal(source, goal, None)?;
             let normalization_was_ambiguous = match certainty {
@@ -2160,7 +2173,7 @@ pub(super) fn evaluate_root_goal_for_proof_tree<D: SolverDelegate<Interner = I>,
     let typing_mode = delegate.typing_mode_raw().assert_not_erased();
 
     let (orig_values, canonical_goal) =
-        canonicalize_goal(delegate, goal, &opaque_types, typing_mode.into());
+        Canonicalizer::canonicalize_goal(delegate, goal, &opaque_types, typing_mode.into());
 
     let (canonical_result, final_revision, required_depth) =
         delegate.cx().evaluate_root_goal_for_proof_tree_raw(canonical_goal, root_depth);

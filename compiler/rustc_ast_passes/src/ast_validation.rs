@@ -82,7 +82,7 @@ impl SplatSemantic {
 
 enum TraitOrImpl {
     Trait { vis: Span, constness: Const },
-    TraitImpl { constness: Const, polarity: ImplPolarity, trait_ref_span: Span },
+    TraitImpl { constness: Const, polarity: ImplPolarity, span: Span },
     Impl { constness: Const },
 }
 
@@ -329,11 +329,11 @@ impl<'a> AstValidator<'a> {
             && let TraitOrImpl::TraitImpl {
                 constness: Const::No,
                 polarity: ImplPolarity::Positive,
-                trait_ref_span,
+                span: impl_span,
                 ..
             } = parent
         {
-            Some(trait_ref_span.shrink_to_lo())
+            Some(impl_span.shrink_to_lo())
         } else {
             None
         };
@@ -493,6 +493,20 @@ impl<'a> AstValidator<'a> {
                 let mut splatted_spans = splatted_spans();
                 splatted_spans.push(c_variadic_span);
                 self.dcx().emit_err(diagnostics::CVarArgsAndSplat { spans: splatted_spans });
+            }
+
+            let const_param_spans = fn_decl
+                .inputs
+                .iter()
+                .filter(|param| param.is_const_param())
+                .map(|param| param.span);
+            let mut const_param_and_splat_spans: Vec<Span> = splatted_spans();
+            let splat_span_count = const_param_and_splat_spans.len();
+            const_param_and_splat_spans.extend(const_param_spans);
+            if const_param_and_splat_spans.len() > splat_span_count {
+                self.dcx().emit_err(diagnostics::ConstParamAndSplat {
+                    spans: const_param_and_splat_spans,
+                });
             }
 
             // Splatting is not allowed on closures, or some function ABIs.
@@ -1452,7 +1466,7 @@ impl Visitor<'_> for AstValidator<'_> {
                     Some(TraitOrImpl::TraitImpl {
                         constness: *constness,
                         polarity: *polarity,
-                        trait_ref_span: t.path.span,
+                        span: item.span,
                     }),
                     |this| {
                         walk_list!(

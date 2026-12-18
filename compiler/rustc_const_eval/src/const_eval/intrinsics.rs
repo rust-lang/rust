@@ -67,7 +67,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
                 // If an allocation is created in an another const,
                 // we don't deallocate it.
-                let (alloc_id, _, _) = self.ptr_get_alloc_id(ptr, 0)?;
+                let (alloc_id, _, _) = self.ptr_get_alloc_id(ptr)?;
                 let is_allocated_in_another_const = matches!(
                     self.tcx.try_get_global_alloc(alloc_id),
                     Some(interpret::GlobalAlloc::Memory(_))
@@ -147,7 +147,7 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
 
                 let (ty, variant, field) = if let ty::Adt(def, args) = frt_ty.kind()
                     && let Some(FieldInfo { base, variant_idx, field_idx, .. }) =
-                        def.field_representing_type_info(self.tcx.tcx, *args)
+                        def.field_representing_type_info(self.tcx.tcx, args)
                 {
                     (base, variant_idx, field_idx)
                 } else {

@@ -35,7 +35,7 @@ pub(super) fn hints(
     };
     let function_name = function_name.as_ref().map(|it| it.as_str());
     let hints = callable
-        .params()
+        .params(sema.db)
         .into_iter()
         .zip(arg_list.args_maybe_empty())
         .filter_map(|(p, arg)| {
@@ -94,7 +94,7 @@ pub(super) fn hints(
     // Show hint for the next expected (missing) argument if enabled
     if config.parameter_hints_for_missing_arguments {
         let provided_args_count = arg_list.args().count();
-        let params = callable.params();
+        let params = callable.params(sema.db);
         let total_params = params.len();
 
         if provided_args_count < total_params

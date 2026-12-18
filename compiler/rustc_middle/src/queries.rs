@@ -1607,7 +1607,7 @@ rustc_queries! {
     }
 
     query vtable_entries(key: ty::TraitRef<'tcx>)
-                        -> &'tcx [ty::VtblEntry<'tcx>] {
+                        -> Result<&'tcx [ty::VtblEntry<'tcx>], ErrorGuaranteed> {
         desc { "finding all vtable entries for trait `{}`", tcx.def_path_str(key.def_id) }
     }
 
@@ -1648,6 +1648,23 @@ rustc_queries! {
     query trait_impls_of(trait_id: DefId) -> &'tcx ty::trait_def::TraitImpls {
         arena_cache
         desc { "finding trait impls of `{}`", tcx.def_path_str(trait_id) }
+    }
+
+    /// Given a trait `trait_id`, for the given simplified type `simp`, return a list with one
+    /// pair element per trait impl. The first value in the pair is the trait impl `DefId`. The
+    /// second value in the pair is `Some(self_ty)` if that trait impl's `self_ty` is a
+    /// trivially ground type, or `None` otherwise.
+    ///
+    /// The length and order of the list matches that for the `simp` entry within
+    /// `trait_impls_of(trait_id)`.
+    query trait_impl_trivially_ground_self_tys((trait_id, simp): (DefId, SimplifiedType))
+        -> &'tcx [(DefId, Option<Ty<'tcx>>)]
+    {
+        desc {
+            "finding trivially ground self tys for trait impls of `{}` that match `{:?}`",
+            tcx.def_path_str(trait_id),
+            simp
+        }
     }
 
     query specialization_graph_of(trait_id: DefId) -> Result<&'tcx specialization_graph::Graph, ErrorGuaranteed> {
@@ -2194,9 +2211,20 @@ rustc_queries! {
     /// outlive it given only the alias's declared where-clauses. Used for liveness:
     /// these are the only args whose regions the underlying type of the alias
     /// could capture while satisfying an outlives bound on that param.
-    query args_known_to_outlive_alias_params(def_id: DefId) -> &'tcx Vec<(usize, rustc_index::bit_set::DenseBitSet<u32>)> {
+    query live_args_for_alias_params(def_id: DefId) -> &'tcx Vec<(usize, rustc_index::bit_set::DenseBitSet<u32>)> {
         arena_cache
         desc { "computing the args known to outlive each region param of alias `{}`", tcx.def_path_str(def_id) }
+        separate_provide_extern
+    }
+
+    // For each arg of an opaque, returns the set of regions that are captured.
+    // This will be all of type and const args (which are currently always captured),
+    // as well as all self args (which are all regions) and the parent regions they
+    // correspond to. This is slightly different than simply looking variances: there,
+    // *all* parent regions are counted as `Bivariant`, whether or not they are captured.
+    query captured_args_for_opaque(def_id: DefId) -> &'tcx rustc_index::bit_set::DenseBitSet<u32> {
+        arena_cache
+        desc { "computing the captured args of opaque `{}`", tcx.def_path_str(def_id) }
         separate_provide_extern
     }
 
@@ -2798,6 +2826,13 @@ rustc_queries! {
 
     query cross_crate_inlinable(def_id: DefId) -> bool {
         desc { "whether the item should be made inlinable across crates" }
+        separate_provide_extern
+    }
+
+    /// Check whether the MIR body for the given DefId is known to not unwind.
+    /// Knowing that a call won't unwind lets us omit some unwind handling in codegen.
+    query body_is_nounwind(def_id: DefId) -> bool {
+        desc { "checking the item's body for unwinding" }
         separate_provide_extern
     }
 

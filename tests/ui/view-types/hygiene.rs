@@ -1,11 +1,4 @@
-//@ revisions: old next
-//@ ignore-compare-mode-next-solver (explicit revisions)
-//@[old] run-pass
-//@[next] compile-flags: -Znext-solver
-//@[next] known-bug: trait-system-refactor-initiative#314
-//@[next] failure-status: 101
-//@[next] dont-check-compiler-stderr
-//@[next] build-fail
+//@ run-pass
 //@ aux-build: hygiene.rs
 
 #![feature(view_types, decl_macro)]

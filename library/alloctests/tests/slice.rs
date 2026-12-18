@@ -930,6 +930,27 @@ fn test_split_iterators_size_hint() {
 }
 
 #[test]
+fn test_split_iterators_size_hint_zst_max_len() {
+    // A ZST slice can have length `usize::MAX`, so the maximum number of
+    // subslices, `len + 1`, does not fit in a `usize`.
+    let mut v = [(); usize::MAX];
+    let p = |_: &()| true;
+
+    assert_eq!(v.split(p).size_hint(), (1, None));
+    assert_eq!(v.split_mut(p).size_hint(), (1, None));
+    assert_eq!(v.rsplit(p).size_hint(), (1, None));
+    assert_eq!(v.rsplit_mut(p).size_hint(), (1, None));
+    assert_eq!(v.splitn(5, p).size_hint(), (1, Some(5)));
+    assert_eq!(v.splitn_mut(5, p).size_hint(), (1, Some(5)));
+    assert_eq!(v.rsplitn(5, p).size_hint(), (1, Some(5)));
+    assert_eq!(v.rsplitn_mut(5, p).size_hint(), (1, Some(5)));
+
+    // `split_inclusive` yields at most `len` subslices, which does fit.
+    assert_eq!(v.split_inclusive(p).size_hint(), (1, Some(usize::MAX)));
+    assert_eq!(v.split_inclusive_mut(p).size_hint(), (1, Some(usize::MAX)));
+}
+
+#[test]
 fn test_windows_iterator() {
     let v = &[1, 2, 3, 4];
 

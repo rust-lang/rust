@@ -21,8 +21,8 @@ use rustc_lint_defs::builtin::{
     UNFULFILLED_LINT_EXPECTATIONS, UNKNOWN_LINTS, UNUSED_ATTRIBUTES,
 };
 use rustc_lint_defs::{
-    CheckLintNameResult, Level, Lint, LintExpectationId, LintId, LintName, StableLintExpectationId,
-    UnstableLintExpectationId,
+    CheckLintNameResult, Level, Lint, LintExpectationId, LintId, LintName, ReportInDeps,
+    StableLintExpectationId, UnstableLintExpectationId,
 };
 use rustc_middle::hir::nested_filter;
 use rustc_middle::lint::{
@@ -31,7 +31,7 @@ use rustc_middle::lint::{
 };
 use rustc_middle::query::Providers;
 use rustc_middle::ty::{RegisteredTools, TyCtxt};
-use rustc_session::Session;
+use rustc_session::{DynLintStore, Session};
 use rustc_span::def_id::CRATE_MOD_ID;
 use rustc_span::{AttrId, DUMMY_SP, Span, Symbol, sym};
 use tracing::{debug, instrument};
@@ -125,8 +125,9 @@ fn skippable_lints(tcx: TyCtxt<'_>, (): ()) -> UnordSet<LintId> {
         .into_iter()
         .filter(|lint| {
             // Lints that show up in future-compat reports must always be run.
-            let has_future_breakage =
-                lint.future_incompatible.is_some_and(|fut| fut.report_in_deps);
+            let has_future_breakage = lint
+                .future_incompatible
+                .is_some_and(|fut| matches!(fut.reason.report_in_deps(), ReportInDeps::Yes));
             !has_future_breakage && !lint.eval_always
         })
         .filter(|lint| {

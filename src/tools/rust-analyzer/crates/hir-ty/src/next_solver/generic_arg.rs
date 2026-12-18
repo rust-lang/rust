@@ -398,7 +398,9 @@ impl<'db> IntoKind for GenericArg<'db> {
     }
 }
 
-impl<'db, V> GenericTypeVisitable<V> for GenericArg<'db>
+// SAFETY: `GenericArg` is an optimized representation -- we get to the actual
+// fields by calling `.kind()`
+unsafe impl<'db, V> GenericTypeVisitable<V> for GenericArg<'db>
 where
     GenericArgKind<'db>: GenericTypeVisitable<V>,
 {
@@ -407,7 +409,9 @@ where
     }
 }
 
-impl<'db, V> GenericTypeVisitable<V> for Term<'db>
+// SAFETY: `Term` is an optimized representation -- we get to the actual
+// fields by calling `.kind()`
+unsafe impl<'db, V> GenericTypeVisitable<V> for Term<'db>
 where
     TermKind<'db>: GenericTypeVisitable<V>,
 {
@@ -728,19 +732,19 @@ impl<'db> rustc_type_ir::inherent::GenericArgs<DbInterner<'db>> for GenericArgs<
     fn type_at(self, i: usize) -> <DbInterner<'db> as rustc_type_ir::Interner>::Ty {
         self.get(i)
             .and_then(|g| g.as_type())
-            .unwrap_or_else(|| Ty::new_error(DbInterner::conjure(), ErrorGuaranteed))
+            .unwrap_or_else(|| crate::next_solver::default_types().types.error)
     }
 
     fn region_at(self, i: usize) -> <DbInterner<'db> as rustc_type_ir::Interner>::Region {
         self.get(i)
             .and_then(|g| g.as_region())
-            .unwrap_or_else(|| Region::error(DbInterner::conjure()))
+            .unwrap_or_else(|| crate::next_solver::default_types().regions.error)
     }
 
     fn const_at(self, i: usize) -> <DbInterner<'db> as rustc_type_ir::Interner>::Const {
         self.get(i)
             .and_then(|g| g.as_const())
-            .unwrap_or_else(|| Const::error(DbInterner::conjure()))
+            .unwrap_or_else(|| crate::next_solver::default_types().consts.error)
     }
 
     fn split_closure_args(self) -> rustc_type_ir::ClosureArgsParts<DbInterner<'db>> {

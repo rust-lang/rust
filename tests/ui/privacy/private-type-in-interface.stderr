@@ -4,23 +4,11 @@ error: type `Priv` is private
 LL | fn f(_: m::Alias) {}
    |         ^^^^^^^^ private type
 
-error: type `Priv` is private
-  --> $DIR/private-type-in-interface.rs:16:6
-   |
-LL | fn f(_: m::Alias) {}
-   |      ^ private type
-
 error: type `ext::Priv` is private
   --> $DIR/private-type-in-interface.rs:18:13
    |
 LL | fn f_ext(_: ext::Alias) {}
    |             ^^^^^^^^^^ private type
-
-error: type `ext::Priv` is private
-  --> $DIR/private-type-in-interface.rs:18:10
-   |
-LL | fn f_ext(_: ext::Alias) {}
-   |          ^ private type
 
 error: type `Priv` is private
   --> $DIR/private-type-in-interface.rs:22:6
@@ -51,6 +39,18 @@ error: type `ext::Priv` is private
    |
 LL | fn g_ext() -> impl Tr2<ext::Alias> { 0 }
    |               ^^^^^^^^^^^^^^^^^^^^ private type
+
+error: type `Priv` is private
+  --> $DIR/private-type-in-interface.rs:16:6
+   |
+LL | fn f(_: m::Alias) {}
+   |      ^ private type
+
+error: type `ext::Priv` is private
+  --> $DIR/private-type-in-interface.rs:18:10
+   |
+LL | fn f_ext(_: ext::Alias) {}
+   |          ^ private type
 
 error: aborting due to 9 previous errors
 

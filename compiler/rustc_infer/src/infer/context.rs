@@ -191,11 +191,14 @@ impl<'tcx> rustc_type_ir::InferCtxtLike for InferCtxt<'tcx> {
         value: ty::Binder<'tcx, T>,
         f: impl FnOnce(T) -> U,
     ) -> U {
+        let prev_u = self.universe();
         self.enter_forall(value, |value| {
             let u = self.universe();
-            self.placeholder_assumptions_for_next_solver
-                .borrow_mut()
-                .insert(u, rustc_type_ir::region_constraint::Assumptions::empty());
+            if u != prev_u && self.tcx.assumptions_on_binders_any() {
+                self.placeholder_assumptions_for_next_solver
+                    .borrow_mut()
+                    .insert(u, rustc_type_ir::region_constraint::Assumptions::empty());
+            }
             f(value)
         })
     }
@@ -456,7 +459,7 @@ impl<'a, 'tcx> ty::TypeFolder<TyCtxt<'tcx>> for LowerUniverseFolder<'a, 'tcx> {
 
         let folded = match t.kind() {
             ty::Infer(ty::TyVar(vid)) => {
-                let vid = self.infcx.root_var(*vid);
+                let vid = self.infcx.root_var(vid);
                 let probe = self.infcx.inner.borrow_mut().type_variables().probe(vid);
                 match probe {
                     TypeVariableValue::Known { value: u } => u.super_fold_with(self),

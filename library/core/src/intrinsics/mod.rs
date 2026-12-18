@@ -508,7 +508,7 @@ pub const unsafe fn atomic_singlethreadfence<const ORD: AtomicOrdering>();
 /// The `LOCALITY` argument is a temporal locality specifier ranging from (0) - no locality,
 /// to (3) - extremely local keep in cache.
 ///
-/// This intrinsic does not have a stable counterpart.
+/// The public version of this intrinsic is [`core::hint::prefetch_read`].
 #[rustc_intrinsic]
 #[rustc_nounwind]
 #[miri::intrinsic_fallback_is_spec]
@@ -525,7 +525,7 @@ pub const fn prefetch_read_data<T, const LOCALITY: i32>(data: *const T) {
 /// The `LOCALITY` argument is a temporal locality specifier ranging from (0) - no locality,
 /// to (3) - extremely local keep in cache.
 ///
-/// This intrinsic does not have a stable counterpart.
+/// The public version of this intrinsic is [`core::hint::prefetch_write`].
 #[rustc_intrinsic]
 #[rustc_nounwind]
 #[miri::intrinsic_fallback_is_spec]
@@ -542,7 +542,7 @@ pub const fn prefetch_write_data<T, const LOCALITY: i32>(data: *const T) {
 /// The `LOCALITY` argument is a temporal locality specifier ranging from (0) - no locality,
 /// to (3) - extremely local keep in cache.
 ///
-/// This intrinsic does not have a stable counterpart.
+/// The public version of this intrinsic is [`core::hint::prefetch_read_instruction`].
 #[rustc_intrinsic]
 #[rustc_nounwind]
 #[miri::intrinsic_fallback_is_spec]
@@ -559,7 +559,7 @@ pub const fn prefetch_read_instruction<T, const LOCALITY: i32>(data: *const T) {
 /// The `LOCALITY` argument is a temporal locality specifier ranging from (0) - no locality,
 /// to (3) - extremely local keep in cache.
 ///
-/// This intrinsic does not have a stable counterpart.
+/// This intrinsic does not have a public counterpart.
 #[rustc_intrinsic]
 #[rustc_nounwind]
 #[miri::intrinsic_fallback_is_spec]
@@ -693,7 +693,7 @@ pub const fn cold_path() {}
 /// Therefore, implementations must not require the user to uphold
 /// any safety invariants.
 ///
-/// This intrinsic does not have a stable counterpart.
+/// The public counterpart for this intrinsic is [`core::hint::likely`].
 #[rustc_nounwind]
 #[inline(always)]
 pub const fn likely(b: bool) -> bool {
@@ -715,7 +715,7 @@ pub const fn likely(b: bool) -> bool {
 /// Therefore, implementations must not require the user to uphold
 /// any safety invariants.
 ///
-/// This intrinsic does not have a stable counterpart.
+/// The public counterpart for this intrinsic is [`core::hint::unlikely`].
 #[rustc_nounwind]
 #[inline(always)]
 pub const fn unlikely(b: bool) -> bool {
@@ -1689,6 +1689,10 @@ intrinsic_dispatch_on_type! {
 /// This intrinsic does not have a stable counterpart.
 #[rustc_intrinsic]
 #[rustc_nounwind]
+#[deprecated(
+    since = "CURRENT_RUSTC_VERSION",
+    note = "will be removed; use stable `algebraic_add` instead"
+)]
 pub unsafe fn fadd_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 
 /// Float subtraction that allows optimizations based on algebraic rules.
@@ -1697,6 +1701,10 @@ pub unsafe fn fadd_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 /// This intrinsic does not have a stable counterpart.
 #[rustc_intrinsic]
 #[rustc_nounwind]
+#[deprecated(
+    since = "CURRENT_RUSTC_VERSION",
+    note = "will be removed; use stable `algebraic_sub` instead"
+)]
 pub unsafe fn fsub_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 
 /// Float multiplication that allows optimizations based on algebraic rules.
@@ -1705,6 +1713,10 @@ pub unsafe fn fsub_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 /// This intrinsic does not have a stable counterpart.
 #[rustc_intrinsic]
 #[rustc_nounwind]
+#[deprecated(
+    since = "CURRENT_RUSTC_VERSION",
+    note = "will be removed; use stable `algebraic_mul` instead"
+)]
 pub unsafe fn fmul_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 
 /// Float division that allows optimizations based on algebraic rules.
@@ -1713,6 +1725,10 @@ pub unsafe fn fmul_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 /// This intrinsic does not have a stable counterpart.
 #[rustc_intrinsic]
 #[rustc_nounwind]
+#[deprecated(
+    since = "CURRENT_RUSTC_VERSION",
+    note = "will be removed; use stable `algebraic_div` instead"
+)]
 pub unsafe fn fdiv_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 
 /// Float remainder that allows optimizations based on algebraic rules.
@@ -1721,6 +1737,10 @@ pub unsafe fn fdiv_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 /// This intrinsic does not have a stable counterpart.
 #[rustc_intrinsic]
 #[rustc_nounwind]
+#[deprecated(
+    since = "CURRENT_RUSTC_VERSION",
+    note = "will be removed; use stable `algebraic_rem` instead"
+)]
 pub unsafe fn frem_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 
 /// Converts with LLVM’s fptoui/fptosi, which may return undef for values out of range
@@ -1859,7 +1879,7 @@ pub const fn ctlz<T: Copy>(x: T) -> u32;
 /// Like `ctlz`, but extra-unsafe as it returns `undef` when
 /// given an `x` with value `0`.
 ///
-/// This intrinsic does not have a stable counterpart.
+/// The public version of this intrinsic is available via [`core::num::NonZero::leading_zeros`].
 ///
 /// # Examples
 ///
@@ -1922,7 +1942,7 @@ pub const fn cttz<T: Copy>(x: T) -> u32;
 /// Like `cttz`, but extra-unsafe as it returns `undef` when
 /// given an `x` with value `0`.
 ///
-/// This intrinsic does not have a stable counterpart.
+/// The public version of this intrinsic is available via [`core::num::NonZero::trailing_zeros`].
 ///
 /// # Examples
 ///
@@ -2078,7 +2098,8 @@ pub const fn carrying_mul_add<T: [const] fallback::CarryingMulAdd<Unsigned = U>,
 /// Performs an exact division, resulting in undefined behavior where
 /// `x % y != 0` or `y == 0` or `x == T::MIN && y == -1`
 ///
-/// This intrinsic does not have a stable counterpart.
+/// The public version of this intrinsic is `unchecked_div_exact`. For example,
+/// [`u32::unchecked_div_exact`]
 #[rustc_intrinsic_const_stable_indirect]
 #[rustc_nounwind]
 #[rustc_intrinsic]

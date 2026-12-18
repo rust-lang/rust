@@ -247,7 +247,7 @@ impl<'tcx> AdtDef<'tcx> {
             ty::Adt(base_def, base_args) => {
                 let variant = base_def.variant(variant_idx);
                 let field = &variant.fields[field_idx];
-                let ty = field.ty(tcx, *base_args).skip_norm_wip();
+                let ty = field.ty(tcx, base_args).skip_norm_wip();
                 (ty, base_def.is_enum().then_some(variant.name), field.name)
             }
             ty::Tuple(tys) => {
@@ -270,6 +270,13 @@ impl<'tcx> AdtDef<'tcx> {
             _ => panic!(),
         };
         Some(FieldInfo { base, ty, variant, variant_idx, name, field_idx })
+    }
+
+    pub fn find_variant_by(
+        self,
+        f: impl Fn(&VariantDef) -> bool,
+    ) -> Option<(VariantIdx, &'tcx VariantDef)> {
+        self.variants().iter_enumerated().find(|(_, variant_def)| f(variant_def))
     }
 }
 

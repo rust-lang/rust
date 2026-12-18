@@ -8,3 +8,6 @@ fn main() {
         _ => {}
     }
 }
+
+//@ reference: patterns.range.constraint-nonempty
+//@ reference: patterns.range.literal-value

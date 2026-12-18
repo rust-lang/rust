@@ -812,7 +812,7 @@ pub const DEFAULT_LINTS: &[Lint] = &[
     },
     Lint {
         label: "map_unit_fn",
-        description: r##"`Iterator::map` call that discard the iterator's values"##,
+        description: r##"`Iterator::map` call that discards the iterator's values"##,
         default_severity: Severity::Warning,
         warn_since: None,
         deny_since: None,
@@ -2660,22 +2660,6 @@ The tracking issue for this feature is: [#154601]
 The tracking issue for this feature is: [#130338]
 
 [#130338]: https://github.com/rust-lang/rust/issues/130338
-
-------------------------
-"##,
-        default_severity: Severity::Allow,
-        warn_since: None,
-        deny_since: None,
-    },
-    Lint {
-        label: "acceptfilter",
-        description: r##"# `acceptfilter`
-
-
-
-The tracking issue for this feature is: [#121891]
-
-[#121891]: https://github.com/rust-lang/rust/issues/121891
 
 ------------------------
 "##,
@@ -4627,6 +4611,20 @@ The tracking issue for this feature is: [#69099]
 The tracking issue for this feature is: [#64797]
 
 [#64797]: https://github.com/rust-lang/rust/issues/64797
+
+------------------------
+"##,
+        default_severity: Severity::Allow,
+        warn_since: None,
+        deny_since: None,
+    },
+    Lint {
+        label: "cfg_c_types",
+        description: r##"# `cfg_c_types`
+
+Allows `cfg(target_c_int = "...")`.
+
+This feature has no tracking issue, and is therefore likely internal to the compiler, not being intended for general use.
 
 ------------------------
 "##,
@@ -8921,6 +8919,22 @@ The tracking issue for this feature is: [#130804]
         deny_since: None,
     },
     Lint {
+        label: "file_nonblocking",
+        description: r##"# `file_nonblocking`
+
+
+
+The tracking issue for this feature is: [#166775]
+
+[#166775]: https://github.com/rust-lang/rust/issues/166775
+
+------------------------
+"##,
+        default_severity: Severity::Allow,
+        warn_since: None,
+        deny_since: None,
+    },
+    Lint {
         label: "final_associated_functions",
         description: r##"# `final_associated_functions`
 
@@ -11099,6 +11113,22 @@ The tracking issue for this feature is: [#139166]
 The tracking issue for this feature is: [#101288]
 
 [#101288]: https://github.com/rust-lang/rust/issues/101288
+
+------------------------
+"##,
+        default_severity: Severity::Allow,
+        warn_since: None,
+        deny_since: None,
+    },
+    Lint {
+        label: "is_ok_err_or",
+        description: r##"# `is_ok_err_or`
+
+
+
+The tracking issue for this feature is: [#166740]
+
+[#166740]: https://github.com/rust-lang/rust/issues/166740
 
 ------------------------
 "##,
@@ -13336,6 +13366,22 @@ The tracking issue for this feature is: [#69780]
 The tracking issue for this feature is: [#143674]
 
 [#143674]: https://github.com/rust-lang/rust/issues/143674
+
+------------------------
+"##,
+        default_severity: Severity::Allow,
+        warn_since: None,
+        deny_since: None,
+    },
+    Lint {
+        label: "open_options_nofollow",
+        description: r##"# `open_options_nofollow`
+
+
+
+The tracking issue for this feature is: [#166352]
+
+[#166352]: https://github.com/rust-lang/rust/issues/166352
 
 ------------------------
 "##,
@@ -16385,6 +16431,22 @@ This feature has no tracking issue, and is therefore likely internal to the comp
         deny_since: None,
     },
     Lint {
+        label: "temporary_rescoping",
+        description: r##"# `temporary_rescoping`
+
+
+
+The tracking issue for this feature is: [#167166]
+
+[#167166]: https://github.com/rust-lang/rust/issues/167166
+
+------------------------
+"##,
+        default_severity: Severity::Allow,
+        warn_since: None,
+        deny_since: None,
+    },
+    Lint {
         label: "test",
         description: r##"# `test`
 
@@ -18597,22 +18659,6 @@ The tracking issue for this feature is: [#141010]
         description: r##"# `windows_stdio`
 
 This feature is internal to the Rust compiler and is not intended for general use.
-
-------------------------
-"##,
-        default_severity: Severity::Allow,
-        warn_since: None,
-        deny_since: None,
-    },
-    Lint {
-        label: "windows_unix_domain_sockets",
-        description: r##"# `windows_unix_domain_sockets`
-
-
-
-The tracking issue for this feature is: [#150487]
-
-[#150487]: https://github.com/rust-lang/rust/issues/150487
 
 ------------------------
 "##,

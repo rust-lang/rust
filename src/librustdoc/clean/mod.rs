@@ -125,15 +125,26 @@ pub(crate) fn clean_doc_module<'tcx>(
             match import {
                 hir::Node::Item(hir::Item { kind: hir::ItemKind::Use(tree), .. })
                 | hir::Node::NestedUseTree(tree) => {
-                    let hir::UsePath { segments, span, .. } = *tree.prefix;
+                    let hir::UsePath { span, .. } = *tree.prefix;
+                    let import_hir_id = cx.tcx.local_def_id_to_hir_id(*import_id);
+                    let mut segments = Vec::new();
+                    if !import_hir_id.is_owner() {
+                        let owner = cx.tcx.hir_expect_item(import_hir_id.owner.def_id);
+                        if let hir::ItemKind::Use(root) = owner.kind {
+                            // We generate the complete `use` path to (closer) match how it looks
+                            // in the code.
+                            nested_use_tree_prefix(&root, import_hir_id, &mut segments);
+                        }
+                    }
+                    segments.extend(tree.prefix.segments.iter());
                     let path = hir::UsePath {
-                        segments,
+                        segments: &segments,
                         res: PerNS { value_ns: Some(*res), type_ns: None, macro_ns: None },
                         span,
                     };
                     clean_use_statement(
                         *import_id,
-                        cx.tcx.local_def_id_to_hir_id(*import_id),
+                        import_hir_id,
                         tree.prefix.span,
                         Some(name),
                         &path,
@@ -1422,7 +1433,7 @@ pub(crate) fn clean_middle_assoc_item(assoc_item: &ty::AssocItem, cx: &mut DocCo
                     .skip_binder();
                 if self_param_ty == self_ty {
                     decl.inputs[0].type_ = SelfTy;
-                } else if let ty::Ref(_, ty, _) = *self_param_ty.kind()
+                } else if let ty::Ref(_, ty, _) = self_param_ty.kind()
                     && ty == self_ty
                 {
                     match decl.inputs[0].type_ {
@@ -2135,7 +2146,7 @@ pub(crate) fn clean_middle_ty<'tcx>(
     container: Option<ContainerTy<'_, 'tcx>>,
 ) -> Type {
     let bound_ty = normalize(cx, bound_ty).unwrap_or(bound_ty);
-    match *bound_ty.skip_binder().kind() {
+    match bound_ty.skip_binder().kind() {
         ty::Never => Primitive(PrimitiveType::Never),
         ty::Bool => Primitive(PrimitiveType::Bool),
         ty::Char => Primitive(PrimitiveType::Char),
@@ -2487,6 +2498,7 @@ pub(crate) fn clean_field<'tcx>(field: &hir::FieldDef<'tcx>, cx: &mut DocContext
         field.def_id.to_def_id(),
         field.ident.name,
         clean_ty(field.ty, cx),
+        field.safety,
         cx.tcx,
     )
 }
@@ -2501,6 +2513,7 @@ pub(crate) fn clean_middle_field(field: &ty::FieldDef, cx: &mut DocContext<'_>) 
             Some(field.did),
             None,
         ),
+        field.safety,
         cx.tcx,
     )
 }
@@ -2508,10 +2521,16 @@ pub(crate) fn clean_middle_field(field: &ty::FieldDef, cx: &mut DocContext<'_>) 
 pub(crate) fn clean_field_with_def_id(
     def_id: DefId,
     name: Symbol,
-    ty: Type,
+    type_: Type,
+    safety: hir::Safety,
     tcx: TyCtxt<'_>,
 ) -> Item {
-    Item::from_def_id_and_parts(def_id, Some(name), ItemKind::StructField(ty), tcx)
+    Item::from_def_id_and_parts(
+        def_id,
+        Some(name),
+        ItemKind::StructField(StructField { type_, safety }),
+        tcx,
+    )
 }
 
 pub(crate) fn clean_variant_def(variant: &ty::VariantDef, cx: &mut DocContext<'_>) -> Item {
@@ -2540,7 +2559,7 @@ pub(crate) fn clean_variant_def(variant: &ty::VariantDef, cx: &mut DocContext<'_
 
 pub(crate) fn clean_variant_def_with_args<'tcx>(
     variant: &ty::VariantDef,
-    args: &ty::GenericArgs<'tcx>,
+    args: ty::GenericArgs<'tcx>,
     cx: &mut DocContext<'tcx>,
 ) -> Item {
     let discriminant = match variant.discr {
@@ -2575,6 +2594,7 @@ pub(crate) fn clean_variant_def_with_args<'tcx>(
                         field.did,
                         field.name,
                         clean_middle_ty(ty::Binder::dummy(ty), cx, Some(field.did), None),
+                        field.safety,
                         cx.tcx,
                     )
                 })
@@ -2600,6 +2620,7 @@ pub(crate) fn clean_variant_def_with_args<'tcx>(
                         field.did,
                         field.name,
                         clean_middle_ty(ty::Binder::dummy(ty), cx, Some(field.did), None),
+                        field.safety,
                         cx.tcx,
                     )
                 })
@@ -2642,16 +2663,12 @@ fn clean_path<'tcx>(path: &hir::Path<'_>, cx: &mut DocContext<'tcx>) -> Path {
         segments: path.segments.iter().map(|x| clean_path_segment(x, cx)).collect(),
     };
     // It's possible to have `use x::self;`. To prevent rustdoc to display "self" as the name,
-    // we need to check if the path ends with `self` and remove it. To be noted: if the path is
-    // `x::self`, the first item is always removed and only the `self` is present. In such cases,
-    // we need to replace `self` with the resolution name instead.
+    // we need to check if the path ends with `self` and remove it.
+    // If the path consists only of `self`, then it referring to the module itself, e.g. in
+    // `pub use self as name`. In this case, we want to keep it as-is.
     if path.segments.last().is_some_and(|last| last.name == kw::SelfLower) {
         if path.segments.len() > 1 {
             path.segments.pop();
-        } else if let Some(def_id) = path.res.opt_def_id()
-            && let Some(name) = cx.tcx.opt_item_name(def_id)
-        {
-            path.segments.last_mut().unwrap().name = name;
         }
     }
     path
@@ -3166,6 +3183,28 @@ fn clean_extern_crate<'tcx>(
         ItemKind::ExternCrate { src: orig_name },
         cx.tcx,
     )]
+}
+
+/// If the import is a nested one (ends with `::{ ... }`), we want to keep all its segments. So
+/// this function iterates it each nested entry until finding target. If we didn't find it, we
+/// remove the segments "parent" (`tree.prefix.segments`, `a::b` in `a::b::{self}`) we added and
+/// check the next one. And so on recursively (to handle `a::{b::{self}, c}` cases).
+fn nested_use_tree_prefix<'hir>(
+    tree: &hir::UseTree<'hir>,
+    target: HirId,
+    segments: &mut Vec<hir::PathSegment<'hir>>,
+) -> bool {
+    let hir::UseKind::Nested { items } = tree.kind else { return false };
+    let len = segments.len();
+    segments.extend(tree.prefix.segments.iter());
+    for (item, hir_id, _) in items {
+        if *hir_id == target || nested_use_tree_prefix(item, target, segments) {
+            return true;
+        }
+    }
+    // `target` not found, we remove the segments we added for this `use` path.
+    segments.truncate(len);
+    false
 }
 
 fn clean_use_statement<'tcx>(

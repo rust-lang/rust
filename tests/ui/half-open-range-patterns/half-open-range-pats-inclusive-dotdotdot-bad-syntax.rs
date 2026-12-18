@@ -29,3 +29,5 @@ fn syntax2() {
 
     mac!(0);
 }
+
+//@ reference: patterns.range.syntax

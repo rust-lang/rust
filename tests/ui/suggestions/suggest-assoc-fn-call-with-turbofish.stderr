@@ -11,6 +11,8 @@ LL |     x.self_ty_ref_hello();
 note: the candidate is defined in an impl for the type `GenericAssocMethod<T>`
   --> $DIR/suggest-assoc-fn-call-with-turbofish.rs:8:5
    |
+LL | impl<T> GenericAssocMethod<T> {
+...
 LL |     fn self_ty_ref_hello(_: &Self) {}
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 help: use associated function syntax instead
@@ -32,6 +34,8 @@ LL |     x.self_ty_hello();
 note: the candidate is defined in an impl for the type `GenericAssocMethod<T>`
   --> $DIR/suggest-assoc-fn-call-with-turbofish.rs:7:5
    |
+LL | impl<T> GenericAssocMethod<T> {
+LL |     fn default_hello() {}
 LL |     fn self_ty_hello(_: Self) {}
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 help: use associated function syntax instead
@@ -53,6 +57,7 @@ LL |     y.default_hello();
 note: the candidate is defined in an impl for the type `GenericAssocMethod<T>`
   --> $DIR/suggest-assoc-fn-call-with-turbofish.rs:6:5
    |
+LL | impl<T> GenericAssocMethod<T> {
 LL |     fn default_hello() {}
    |     ^^^^^^^^^^^^^^^^^^
 help: use associated function syntax instead
@@ -74,6 +79,8 @@ LL |     y.self_ty_ref_hello();
 note: the candidate is defined in an impl for the type `GenericAssocMethod<T>`
   --> $DIR/suggest-assoc-fn-call-with-turbofish.rs:8:5
    |
+LL | impl<T> GenericAssocMethod<T> {
+...
 LL |     fn self_ty_ref_hello(_: &Self) {}
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 help: use associated function syntax instead
@@ -95,6 +102,8 @@ LL |     y.self_ty_hello();
 note: the candidate is defined in an impl for the type `GenericAssocMethod<T>`
   --> $DIR/suggest-assoc-fn-call-with-turbofish.rs:7:5
    |
+LL | impl<T> GenericAssocMethod<T> {
+LL |     fn default_hello() {}
 LL |     fn self_ty_hello(_: Self) {}
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 help: use associated function syntax instead

@@ -44,3 +44,5 @@ fn main() {
         _ => {}
     }
 }
+
+//@ reference: patterns.path.unqualified

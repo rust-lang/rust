@@ -1,7 +1,7 @@
 //! Renderer for function calls.
 
 use hir::{AsAssocItem, HirDisplay, db::HirDatabase};
-use ide_db::{SnippetCap, SymbolKind};
+use ide_db::{SnippetCap, SymbolKind, documentation::HasDocs};
 use itertools::Itertools;
 use stdx::{format_to, to_lower_snake_case};
 use syntax::{AstNode, SmolStr, ToSmolStr, format_smolstr};
@@ -147,7 +147,7 @@ fn render(
     } else {
         detail(ctx.completion, func)
     };
-    item.set_documentation(ctx.docs(func))
+    item.set_documentation(func.docs(db))
         .set_deprecated(ctx.is_deprecated(func, func.as_assoc_item(db)))
         .detail(detail)
         .lookup_by(name.as_str().to_smolstr());
@@ -174,7 +174,7 @@ fn render(
             if let Some(actm) = assoc_item
                 && let Some(trt) = actm.container_or_implemented_trait(db)
             {
-                item.trait_name(trt.name(db).display_no_db(ctx.completion.edition).to_smolstr());
+                item.trait_name(trt.name(db).display(db, ctx.completion.edition).to_smolstr());
             }
         }
     }
@@ -244,7 +244,7 @@ pub(super) fn add_call_parens<'b>(
                 params.iter().enumerate().format_with(", ", |(index, param), f| {
                     match param.name(ctx.db) {
                         Some(n) => {
-                            let smol_str = n.display_no_db(ctx.edition).to_smolstr();
+                            let smol_str = n.display(ctx.db, ctx.edition).to_smolstr();
                             let text = smol_str.as_str().trim_start_matches('_');
                             let ref_ = ref_of_param(
                                 ctx,
@@ -410,8 +410,8 @@ fn params<'db>(
         && let Some(expected) = &ctx.expected.func
         && let Some(completed) = func.ty(ctx.db).as_callable(ctx.db)
         && expected.n_params() == completed.n_params()
-        && ctx.rebase_ty(&expected.return_type()).could_unify_with(ctx.db, ret_type)
-        && !completed.return_type().impls_fnonce(ctx.db)
+        && ctx.rebase_ty(&expected.return_type(ctx.db)).could_unify_with(ctx.db, ret_type)
+        && !completed.return_type(ctx.db).impls_fnonce(ctx.db)
     {
         cov_mark::hit!(no_call_parens_if_ty_with_fn_bounds);
         return None;

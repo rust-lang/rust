@@ -183,7 +183,8 @@ macro_rules! interned_slice {
         }
 
 
-        impl<'db, V: $crate::next_solver::interner::WorldExposer>
+        // SAFETY: manual impl is required in order to handle interned type
+        unsafe impl<'db, V: $crate::next_solver::interner::WorldExposer>
             rustc_type_ir::GenericTypeVisitable<V> for $name<'db>
         {
             #[inline]
@@ -360,17 +361,6 @@ unsafe impl Send for DbInterner<'_> {}
 unsafe impl Sync for DbInterner<'_> {}
 
 impl<'db> DbInterner<'db> {
-    // FIXME(next-solver): remove this method
-    #[doc(hidden)]
-    pub fn conjure() -> DbInterner<'db> {
-        // Here we can not reinit the cache since we do that when we attach the db.
-        crate::with_attached_db(|db| DbInterner {
-            db: unsafe { std::mem::transmute::<&dyn HirDatabase, &'db dyn HirDatabase>(db) },
-            krate: None,
-            lang_items: None,
-        })
-    }
-
     /// Creates a new interner without an active crate. Good only for interning things, not for trait solving etc..
     /// As a rule of thumb, when you create an `InferCtxt`, you need to provide the crate (and the block).
     ///
@@ -434,6 +424,15 @@ interned_slice!(
 );
 
 pub type BoundVariableKind<'db> = rustc_type_ir::BoundVariableKind<DbInterner<'db>>;
+
+impl<'db> rustc_type_ir::inherent::BoundVarKinds<DbInterner<'db>> for BoundVarKinds<'db> {
+    fn from_vars(
+        _cx: DbInterner<'db>,
+        iter: impl IntoIterator<Item = BoundVariableKind<'db>>,
+    ) -> Self {
+        Self::new_from_iter(iter)
+    }
+}
 
 interned_slice!(
     CanonicalVarsStorage,
@@ -656,7 +655,7 @@ impl<'db> inherent::AdtDef<DbInterner<'db>> for AdtDef {
     }
 
     fn destructor(self, interner: DbInterner<'db>) -> Option<AdtDestructorKind> {
-        crate::drop::destructor(interner.db, self.def_id()).map(|_| AdtDestructorKind::NotConst)
+        interner.db.destructor(self.def_id()).map(|_| AdtDestructorKind::NotConst)
     }
 
     fn field_representing_type_info(
@@ -815,7 +814,8 @@ impl<'db> rustc_type_ir::TypeVisitable<DbInterner<'db>> for Pattern<'db> {
     }
 }
 
-impl<'db, V: WorldExposer> rustc_type_ir::GenericTypeVisitable<V> for Pattern<'db> {
+// SAFETY: manual impl is required in order to handle interned type
+unsafe impl<'db, V: WorldExposer> rustc_type_ir::GenericTypeVisitable<V> for Pattern<'db> {
     fn generic_visit_with(&self, visitor: &mut V) {
         if visitor.on_interned(self.interned).is_continue() {
             self.kind().generic_visit_with(visitor);
@@ -1223,6 +1223,11 @@ impl<'db> Interner for DbInterner<'db> {
         Features
     }
 
+    fn assumptions_on_binders(self) -> bool {
+        // FIXME(-Zassumptions-on-binders)
+        false
+    }
+
     fn fn_sig(
         self,
         def_id: Self::FunctionId,
@@ -1264,7 +1269,7 @@ impl<'db> Interner for DbInterner<'db> {
 
     fn generics_require_sized_self(self, def_id: Self::DefId) -> bool {
         match GenericDefId::try_from(def_id) {
-            Ok(def_id) => crate::dyn_compatibility::generics_require_sized_self(self.db, def_id),
+            Ok(def_id) => self.db.generics_require_sized_self(def_id),
             Err(_) => false,
         }
     }
@@ -1445,6 +1450,14 @@ impl<'db> Interner for DbInterner<'db> {
     ) -> R {
         let krate = self.krate.expect("trait solving requires setting `DbInterner::krate`");
         let trait_block = trait_def_id.0.loc(self.db).container.block(self.db);
+        let mut in_self_and_deps = None;
+        let mut in_self_and_deps = || {
+            in_self_and_deps
+                .get_or_insert_with(|| {
+                    TraitImpls::for_crate_and_deps_for_trait(self.db, krate, trait_def_id.0)
+                })
+                .clone()
+        };
         let mut consider_impls_for_simplified_type = |simp: SimplifiedType<'_>| {
             let type_block = simp.def().and_then(|def_id| {
                 let module = match def_id {
@@ -1470,7 +1483,7 @@ impl<'db> Interner for DbInterner<'db> {
             });
             TraitImpls::for_each_crate_and_block_trait_and_type(
                 self.db,
-                krate,
+                in_self_and_deps(),
                 type_block,
                 trait_block,
                 &mut |impls| {
@@ -1582,7 +1595,13 @@ impl<'db> Interner for DbInterner<'db> {
             | TyKind::Bound(_, _) => panic!("unexpected self type: {self_ty:?}"),
         }
 
-        self.for_each_blanket_impl(trait_def_id, f)
+        TraitImpls::for_each_blanket_impl(
+            self.db,
+            trait_def_id.0,
+            trait_block,
+            in_self_and_deps,
+            |impl_| f(impl_.into()),
+        )
     }
 
     fn for_each_blanket_impl<R: VisitorResult>(
@@ -1595,12 +1614,13 @@ impl<'db> Interner for DbInterner<'db> {
         };
         let block = trait_def_id.0.loc(self.db).container.block(self.db);
 
-        TraitImpls::for_each_crate_and_block(self.db, krate, block, &mut |impls| {
-            for &impl_ in impls.blanket_impls(trait_def_id.0) {
-                try_visit!(f(impl_.into()));
-            }
-            R::output()
-        })
+        TraitImpls::for_each_blanket_impl(
+            self.db,
+            trait_def_id.0,
+            block,
+            || TraitImpls::for_crate_and_deps_for_trait(self.db, krate, trait_def_id.0),
+            |impl_| f(impl_.into()),
+        )
     }
 
     fn has_item_definition(self, _def_id: Self::ImplOrTraitAssocTermId) -> bool {
@@ -1656,7 +1676,7 @@ impl<'db> Interner for DbInterner<'db> {
     }
 
     fn trait_is_dyn_compatible(self, trait_: Self::TraitId) -> bool {
-        crate::dyn_compatibility::dyn_compatibility_violations(self.db(), trait_.0).is_none()
+        self.db.trait_is_dyn_compatible(trait_.0)
     }
 
     fn trait_is_fundamental(self, trait_: Self::TraitId) -> bool {
@@ -1945,7 +1965,7 @@ impl<'db> Interner for DbInterner<'db> {
             // No builtin derive allow specialization currently.
             return false;
         };
-        crate::specialization::specializes(self.db, specializing_impl_def_id, parent_impl_def_id)
+        self.db.specializes(specializing_impl_def_id, parent_impl_def_id)
     }
 
     fn next_trait_solver_globally(self) -> bool {
@@ -2165,7 +2185,9 @@ macro_rules! TrivialTypeTraversalImpls {
                 }
             }
 
-            impl<V> rustc_type_ir::GenericTypeVisitable<V> for $ty {
+            // SAFETY: the type doesn't contain interned data, and so the impl
+            // can be a no-op
+            unsafe impl<V> rustc_type_ir::GenericTypeVisitable<V> for $ty {
                 #[inline]
                 fn generic_visit_with(&self, _visitor: &mut V) {}
             }

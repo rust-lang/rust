@@ -40,3 +40,6 @@ fn main() {
         _ => {},
     }
 }
+
+//@ reference: patterns.const.aggregate
+//@ reference: patterns.const.builtin-aggregate

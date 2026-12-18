@@ -2294,7 +2294,7 @@ impl Config {
         };
 
         projects
-            .iter()
+            .into_iter()
             .filter_map(|linked_project| match linked_project {
                 ManifestOrProjectJson::Manifest(it) => {
                     let path = self.root_path.join(it);
@@ -2306,10 +2306,10 @@ impl Config {
                 ManifestOrProjectJson::DiscoveredProjectJson { data, buildfile } => {
                     let root_path = buildfile.parent().expect("Unable to get parent of buildfile");
 
-                    Some(ProjectJson::new(None, root_path, data.clone()).into())
+                    Some(ProjectJson::new(None, root_path, data).into())
                 }
                 ManifestOrProjectJson::ProjectJson(it) => {
-                    Some(ProjectJson::new(None, &self.root_path, it.clone()).into())
+                    Some(ProjectJson::new(None, &self.root_path, it).into())
                 }
             })
             .collect()

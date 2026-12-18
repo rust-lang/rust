@@ -76,6 +76,7 @@ const BASE_SYSROOT_SUITE: &[TestCase] = &[
     ),
     TestCase::jit_bin("jit.std_example", "example/std_example.rs", "arg"),
     TestCase::build_bin_and_run("aot.std_example", "example/std_example.rs", &["arg"]),
+    TestCase::build_bin_and_run("aot.abi_cast", "example/abi_cast.rs", &[]),
     TestCase::build_bin_and_run("aot.dst_field_align", "example/dst-field-align.rs", &[]),
     TestCase::build_bin_and_run(
         "aot.subslice-patterns-const-eval",
@@ -106,6 +107,44 @@ const BASE_SYSROOT_SUITE: &[TestCase] = &[
             !combined.contains("internal compiler error") && !combined.contains("panicked at"),
             "expected graceful error, not ICE:\n{combined}"
         );
+    }),
+    TestCase::custom("aot.tls_conflicting_declarations", &|runner| {
+        let variants: &[(&str, bool)] = if runner.target_compiler.target.contains("windows") {
+            // The other variants are rejected earlier on Windows with a duplicate-symbol error,
+            // before reaching the TLS declaration check.
+            &[("plain", true)]
+        } else {
+            &[("plain", true), ("matching", false), ("reverse", true)]
+        };
+
+        for &(variant, expect_conflict) in variants {
+            let mut cmd = runner.rustc_command([
+                "example/tls-conflicting-declarations.rs",
+                "--emit=obj",
+                "--check-cfg=cfg(matching)",
+                "--check-cfg=cfg(reverse)",
+            ]);
+            if variant != "plain" {
+                cmd.arg("--cfg").arg(variant);
+            }
+
+            let output = cmd.output().unwrap();
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let has_conflict = stderr.contains(
+                "conflicting thread-local and non-thread-local declarations for `EXPORTED`",
+            );
+
+            assert_eq!(has_conflict, expect_conflict, "{variant}: unexpected stderr:\n{stderr}");
+            assert_eq!(
+                output.status.success(),
+                !expect_conflict,
+                "{variant}: unexpected compilation status:\n{stderr}"
+            );
+            assert!(
+                !stderr.contains("internal compiler error") && !stderr.contains("panicked at"),
+                "{variant}: compiler ICE'd:\n{stderr}"
+            );
+        }
     }),
     TestCase::build_bin_and_run("aot.issue-72793", "example/issue-72793.rs", &[]),
     TestCase::build_bin("aot.issue-59326", "example/issue-59326.rs"),
@@ -155,9 +194,9 @@ static RAND: CargoProject = CargoProject::new(RAND_REPO.source_dir(), "rand_targ
 pub(crate) static REGEX_REPO: GitRepo = GitRepo::github(
     "rust-lang",
     "regex",
-    "061ee815ef2c44101dba7b0b124600fcb03c1912",
+    "94ac45b2a6e7b1c30927feb5b66c5ded5b7ad447",
     &[],
-    "dc26aefbeeac03ca",
+    "662fcd75f841fb21",
     "regex",
 );
 
@@ -276,17 +315,22 @@ const EXTENDED_SYSROOT_SUITE: &[TestCase] = &[
 
         PORTABLE_SIMD.clean(&runner.dirs);
 
-        let build_cmd = PORTABLE_SIMD.build(&runner.target_compiler, &runner.dirs);
-        // FIXME uncomment once examples work: https://github.com/rust-lang/portable-simd/issues/470
-        //build_cmd.arg("--all-targets");
-        spawn_and_wait(build_cmd);
-
         if runner.is_native {
             let mut test_cmd = PORTABLE_SIMD.test(&runner.target_compiler, &runner.dirs);
-            // FIXME remove --tests once examples work: https://github.com/rust-lang/portable-simd/issues/470
+            if !runner.target_compiler.target.contains("windows-gnu") {
+                test_cmd.arg("--features=proptest/f16");
+            }
             // FIXME missing arm64 intrinsics for swizzle_dyn
-            test_cmd.arg("-q").arg("--tests").arg("--").arg("--skip").arg("swizzle_dyn");
+            test_cmd.arg("-q").arg("--").arg("--skip").arg("swizzle_dyn");
             spawn_and_wait(test_cmd);
+        } else {
+            eprintln!("Cross-Compiling: Not running tests");
+            let mut build_cmd = PORTABLE_SIMD.build(&runner.target_compiler, &runner.dirs);
+            if !runner.target_compiler.target.contains("windows-gnu") {
+                build_cmd.arg("--features=proptest/f16");
+            }
+            build_cmd.arg("--all-targets");
+            spawn_and_wait(build_cmd);
         }
     }),
     TestCase::custom("test.stdarch-core", &|runner| {

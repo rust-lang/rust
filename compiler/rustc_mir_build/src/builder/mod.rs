@@ -22,8 +22,6 @@
 
 use itertools::{Either, Itertools};
 use rustc_abi::{ExternAbi, FieldIdx};
-use rustc_apfloat::Float;
-use rustc_apfloat::ieee::{Double, Half, Quad, Single};
 use rustc_attr_ir::find_attr;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::sorted_map::SortedIndexMultiMap;
@@ -39,7 +37,7 @@ use rustc_middle::hir::place::PlaceBase as HirPlaceBase;
 use rustc_middle::middle::region;
 use rustc_middle::mir::*;
 use rustc_middle::thir::{self, ExprId, LocalVarId, Param, ParamId, PatKind, Thir};
-use rustc_middle::ty::{self, ScalarInt, Ty, TyCtxt, TypeVisitableExt, TypingMode};
+use rustc_middle::ty::{self, Ty, TyCtxt, TypeVisitableExt, TypingMode};
 use rustc_span::{Span, Symbol, bug, span_bug};
 
 use crate::builder::expr::as_place::PlaceBuilder;
@@ -233,10 +231,6 @@ struct Builder<'a, 'tcx> {
     // the root (most of them do) and saves us from retracing many sub-paths
     // many times, and rechecking many nodes.
     lint_level_roots_cache: GrowableBitSet<hir::ItemLocalId>,
-
-    /// Collects additional coverage information during MIR building.
-    /// Only present if coverage is enabled and this function is eligible.
-    coverage_info: Option<coverageinfo::CoverageInfoBuilder>,
 }
 
 type CaptureMap<'tcx> = SortedIndexMultiMap<usize, ItemLocalId, Capture<'tcx>>;
@@ -746,7 +740,7 @@ fn construct_error(tcx: TyCtxt<'_>, def_id: LocalDefId, guar: ErrorGuaranteed) -
                             tcx,
                             args.parent_args(),
                             args.kind_ty(),
-                            tcx.coroutine_for_closure(*did),
+                            tcx.coroutine_for_closure(did),
                             Ty::new_error(tcx, guar),
                         ),
                         None,
@@ -940,7 +934,6 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             unit_temp: None,
             var_debug_info: vec![],
             lint_level_roots_cache: GrowableBitSet::new_empty(),
-            coverage_info: coverageinfo::CoverageInfoBuilder::new_if_enabled(tcx, def),
         };
 
         assert_eq!(builder.cfg.start_new_block(), START_BLOCK);
@@ -952,7 +945,7 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
 
     #[allow(dead_code)]
     fn dump_for_debugging(&self) {
-        let mut body = Body::new(
+        let body = Body::new(
             MirSource::item(self.def_id.to_def_id()),
             self.cfg.clone().into_basic_blocks(),
             self.source_scopes.clone(),
@@ -964,14 +957,13 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             self.coroutine.clone(),
             None,
         );
-        body.coverage_early_info = self.coverage_info.as_ref().map(|b| b.as_done());
 
         let writer = pretty::MirWriter::new(self.tcx);
         writer.write_mir_fn(&body, &mut std::io::stdout()).unwrap();
     }
 
     fn finish(self) -> Body<'tcx> {
-        let mut body = Body::new(
+        let body = Body::new(
             MirSource::item(self.def_id.to_def_id()),
             self.cfg.into_basic_blocks(),
             self.source_scopes,
@@ -983,26 +975,33 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
             self.coroutine,
             None,
         );
-        body.coverage_early_info = self.coverage_info.map(|b| b.into_done());
 
         body
     }
 
     fn insert_upvar_arg(&mut self) {
-        let Some(closure_arg) = self.local_decls.get(ty::CAPTURE_STRUCT_LOCAL) else { return };
+        // The first argument of a non-closure body may also have a closure type, e.g. a TAIT
+        // whose hidden type is a closure, so we can't rely on its type alone.
+        if !self.tcx.is_closure_like(self.def_id.to_def_id()) {
+            return;
+        }
+
+        let Some(closure_arg) = self.local_decls.get(ty::CAPTURE_STRUCT_LOCAL) else {
+            bug!("missing closure environment argument for {:?}", self.def_id);
+        };
 
         let mut closure_ty = closure_arg.ty;
         let mut closure_env_projs = vec![];
         if let ty::Ref(_, ty, _) = closure_ty.kind() {
             closure_env_projs.push(ProjectionElem::Deref);
-            closure_ty = *ty;
+            closure_ty = ty;
         }
 
         let upvar_args = match closure_ty.kind() {
-            ty::Closure(_, args) => ty::UpvarArgs::Closure(*args),
-            ty::Coroutine(_, args) => ty::UpvarArgs::Coroutine(*args),
-            ty::CoroutineClosure(_, args) => ty::UpvarArgs::CoroutineClosure(*args),
-            _ => return,
+            ty::Closure(_, args) => ty::UpvarArgs::Closure(args),
+            ty::Coroutine(_, args) => ty::UpvarArgs::Coroutine(args),
+            ty::CoroutineClosure(_, args) => ty::UpvarArgs::CoroutineClosure(args),
+            _ => bug!("unexpected closure type: {closure_ty}"),
         };
 
         // In analyze_closure() in upvar.rs we gathered a list of upvars used by an
@@ -1207,82 +1206,6 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 self.unit_temp = Some(tmp);
                 tmp
             }
-        }
-    }
-}
-
-fn parse_float_into_constval(num: Symbol, float_ty: ty::FloatTy, neg: bool) -> Option<ConstValue> {
-    parse_float_into_scalar(num, float_ty, neg).map(|s| ConstValue::Scalar(s.into()))
-}
-
-pub(crate) fn parse_float_into_scalar(
-    num: Symbol,
-    float_ty: ty::FloatTy,
-    neg: bool,
-) -> Option<ScalarInt> {
-    let num = num.as_str();
-    match float_ty {
-        // FIXME(f16_f128): When available, compare to the library parser as with `f32` and `f64`
-        ty::FloatTy::F16 => {
-            let mut f = num.parse::<Half>().ok()?;
-            if neg {
-                f = -f;
-            }
-            Some(ScalarInt::from(f))
-        }
-        ty::FloatTy::F32 => {
-            let Ok(rust_f) = num.parse::<f32>() else { return None };
-            let mut f = num
-                .parse::<Single>()
-                .unwrap_or_else(|e| panic!("apfloat::ieee::Single failed to parse `{num}`: {e:?}"));
-
-            assert!(
-                u128::from(rust_f.to_bits()) == f.to_bits(),
-                "apfloat::ieee::Single gave different result for `{}`: \
-                 {}({:#x}) vs Rust's {}({:#x})",
-                rust_f,
-                f,
-                f.to_bits(),
-                Single::from_bits(rust_f.to_bits().into()),
-                rust_f.to_bits()
-            );
-
-            if neg {
-                f = -f;
-            }
-
-            Some(ScalarInt::from(f))
-        }
-        ty::FloatTy::F64 => {
-            let Ok(rust_f) = num.parse::<f64>() else { return None };
-            let mut f = num
-                .parse::<Double>()
-                .unwrap_or_else(|e| panic!("apfloat::ieee::Double failed to parse `{num}`: {e:?}"));
-
-            assert!(
-                u128::from(rust_f.to_bits()) == f.to_bits(),
-                "apfloat::ieee::Double gave different result for `{}`: \
-                 {}({:#x}) vs Rust's {}({:#x})",
-                rust_f,
-                f,
-                f.to_bits(),
-                Double::from_bits(rust_f.to_bits().into()),
-                rust_f.to_bits()
-            );
-
-            if neg {
-                f = -f;
-            }
-
-            Some(ScalarInt::from(f))
-        }
-        // FIXME(f16_f128): When available, compare to the library parser as with `f32` and `f64`
-        ty::FloatTy::F128 => {
-            let mut f = num.parse::<Quad>().ok()?;
-            if neg {
-                f = -f;
-            }
-            Some(ScalarInt::from(f))
         }
     }
 }

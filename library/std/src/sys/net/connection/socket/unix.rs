@@ -363,7 +363,35 @@ impl Socket {
     }
 
     pub fn write_vectored(&self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
-        self.0.write_vectored(bufs)
+        cfg_select! {
+            all(
+                any(
+                    target_os = "linux",
+                    target_os = "android",
+                    target_os = "hurd",
+                    target_os = "dragonfly",
+                    target_os = "freebsd",
+                    target_os = "openbsd",
+                    target_os = "netbsd",
+                    target_os = "solaris",
+                    target_os = "illumos",
+                    target_os = "haiku",
+                    target_os = "nto",
+                    target_os = "qnx",
+                    target_os = "cygwin",
+                ),
+                // FIXME(https://github.com/rust-lang/miri/issues/5762): sendmsg does not work in Miri
+                not(miri),
+            ) => {
+                let mut msg: libc::msghdr = unsafe { mem::zeroed() };
+                msg.msg_iov = bufs.as_ptr() as *mut libc::iovec;
+                msg.msg_iovlen = cmp::min(bufs.len(), crate::sys::fd::max_iov()) as _;
+                let ret =
+                    cvt(unsafe { libc::sendmsg(self.as_raw_fd(), &msg, libc::MSG_NOSIGNAL) })?;
+                Ok(ret as usize)
+            }
+            _ => self.0.write_vectored(bufs),
+        }
     }
 
     #[inline]
@@ -373,7 +401,7 @@ impl Socket {
 
     #[cfg(any(target_os = "android", target_os = "linux", target_os = "cygwin"))]
     pub fn send_msg(&self, msg: &mut libc::msghdr) -> io::Result<usize> {
-        let n = cvt(unsafe { libc::sendmsg(self.as_raw_fd(), msg, 0) })?;
+        let n = cvt(unsafe { libc::sendmsg(self.as_raw_fd(), msg, libc::MSG_NOSIGNAL) })?;
         Ok(n as usize)
     }
 
@@ -488,39 +516,6 @@ impl Socket {
     pub fn defer_accept(&self) -> io::Result<Option<Duration>> {
         let raw: c_int = unsafe { getsockopt(self, libc::IPPROTO_TCP, libc::TCP_DEFER_ACCEPT)? };
         Ok((raw != 0).then(|| Duration::from_secs(raw as u64)))
-    }
-
-    #[cfg(any(target_os = "freebsd", target_os = "netbsd"))]
-    pub fn set_acceptfilter(&self, name: &CStr) -> io::Result<()> {
-        if !name.to_bytes().is_empty() {
-            const AF_NAME_MAX: usize = 16;
-            let mut buf = [0; AF_NAME_MAX];
-            for (src, dst) in name.to_bytes().iter().zip(&mut buf[..AF_NAME_MAX - 1]) {
-                *dst = *src as libc::c_char;
-            }
-            let mut arg: libc::accept_filter_arg = unsafe { mem::zeroed() };
-            arg.af_name = buf;
-            unsafe { setsockopt(self, libc::SOL_SOCKET, libc::SO_ACCEPTFILTER, &mut arg) }
-        } else {
-            unsafe {
-                setsockopt(
-                    self,
-                    libc::SOL_SOCKET,
-                    libc::SO_ACCEPTFILTER,
-                    core::ptr::null_mut() as *mut c_void,
-                )
-            }
-        }
-    }
-
-    #[cfg(any(target_os = "freebsd", target_os = "netbsd"))]
-    pub fn acceptfilter(&self) -> io::Result<&CStr> {
-        let arg: libc::accept_filter_arg =
-            unsafe { getsockopt(self, libc::SOL_SOCKET, libc::SO_ACCEPTFILTER)? };
-        let s: &[u8] =
-            unsafe { core::slice::from_raw_parts(arg.af_name.as_ptr() as *const u8, 16) };
-        let name = CStr::from_bytes_with_nul(s).unwrap();
-        Ok(name)
     }
 
     #[cfg(any(target_os = "solaris", target_os = "illumos"))]

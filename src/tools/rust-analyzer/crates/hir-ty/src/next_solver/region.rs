@@ -20,6 +20,15 @@ use super::{SolverDefId, interner::DbInterner};
 pub type RegionKind<'db> = rustc_type_ir::RegionKind<DbInterner<'db>>;
 pub type RegionConstraint<'db> = rustc_type_ir::RegionConstraint<DbInterner<'db>>;
 
+/// shim for [`rustc_type_ir::region_constraint`]
+pub mod region_constraint {
+    use super::DbInterner;
+
+    pub type Assumptions<'db> = rustc_type_ir::region_constraint::Assumptions<DbInterner<'db>>;
+    pub type RegionConstraint<'db> =
+        rustc_type_ir::region_constraint::RegionConstraint<DbInterner<'db>>;
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Region<'db> {
     pub(super) interned: InternedRef<'db, RegionInterned>,
@@ -66,7 +75,10 @@ impl<'db> Region<'db> {
     }
 
     pub fn new_var(interner: DbInterner<'db>, v: RegionVid) -> Region<'db> {
-        Region::new(interner, RegionKind::ReVar(v))
+        let Some(region) = interner.preinterned_region_var(v) else {
+            return Region::new(interner, RegionKind::ReVar(v));
+        };
+        region
     }
 
     pub fn new_erased(interner: DbInterner<'db>) -> Region<'db> {
@@ -283,13 +295,16 @@ impl<'db> rustc_type_ir::inherent::Region<DbInterner<'db>> for Region<'db> {
     }
 
     fn new_canonical_bound(interner: DbInterner<'db>, var: rustc_type_ir::BoundVar) -> Self {
-        Region::new(
-            interner,
-            RegionKind::ReBound(
-                BoundVarIndexKind::Canonical,
-                BoundRegion { var, kind: BoundRegionKind::Anon },
-            ),
-        )
+        let Some(region) = interner.preinterned_canonical_bound_region(var) else {
+            return Region::new(
+                interner,
+                RegionKind::ReBound(
+                    BoundVarIndexKind::Canonical,
+                    BoundRegion { var, kind: BoundRegionKind::Anon },
+                ),
+            );
+        };
+        region
     }
 
     fn new_static(interner: DbInterner<'db>) -> Self {
@@ -301,7 +316,8 @@ impl<'db> rustc_type_ir::inherent::Region<DbInterner<'db>> for Region<'db> {
     }
 }
 
-impl<'db, V: super::WorldExposer> GenericTypeVisitable<V> for Region<'db> {
+// SAFETY: manual impl is required in order to handle interned type
+unsafe impl<'db, V: super::WorldExposer> GenericTypeVisitable<V> for Region<'db> {
     fn generic_visit_with(&self, visitor: &mut V) {
         if visitor.on_interned(self.interned).is_continue() {
             self.kind().generic_visit_with(visitor);

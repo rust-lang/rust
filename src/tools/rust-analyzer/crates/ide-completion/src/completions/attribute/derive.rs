@@ -62,7 +62,7 @@ pub(crate) fn complete_derive_path(
                     _ => return acc.add_macro(ctx, path_ctx, mac, name),
                 };
 
-                let name_ = name.display_no_db(ctx.edition).to_smolstr();
+                let name_ = name.display(ctx.db, ctx.edition).to_smolstr();
                 let find = DEFAULT_DERIVE_DEPENDENCIES
                     .iter()
                     .find(|derive_completion| derive_completion.label == name_);
@@ -73,7 +73,7 @@ pub(crate) fn complete_derive_path(
                         components.extend(derive_completion.dependencies.iter().filter(
                             |&&dependency| {
                                 !existing_derives.iter().map(|it| it.name(ctx.db)).any(|it| {
-                                    it.display_no_db(ctx.edition).to_smolstr() == dependency
+                                    it.display(ctx.db, ctx.edition).to_smolstr() == dependency
                                 })
                             },
                         ));

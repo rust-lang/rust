@@ -18,7 +18,7 @@ pub(crate) fn maybe_codegen<'tcx>(
         return None;
     }
 
-    let is_signed = type_sign(lhs.layout().ty);
+    let signedness = type_signedness(lhs.layout().ty);
 
     match bin_op {
         BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor => None,
@@ -26,11 +26,11 @@ pub(crate) fn maybe_codegen<'tcx>(
         BinOp::Mul | BinOp::MulUnchecked => None,
         BinOp::Offset => unreachable!("offset should only be used on pointers, not 128bit ints"),
         BinOp::Div | BinOp::Rem => {
-            let name = match (bin_op, is_signed) {
-                (BinOp::Div, false) => "__udivti3",
-                (BinOp::Div, true) => "__divti3",
-                (BinOp::Rem, false) => "__umodti3",
-                (BinOp::Rem, true) => "__modti3",
+            let name = match (bin_op, signedness) {
+                (BinOp::Div, Signedness::Unsigned) => "__udivti3",
+                (BinOp::Div, Signedness::Signed) => "__divti3",
+                (BinOp::Rem, Signedness::Unsigned) => "__umodti3",
+                (BinOp::Rem, Signedness::Signed) => "__modti3",
                 _ => unreachable!(),
             };
             let args = [lhs.load_scalar(fx), rhs.load_scalar(fx)];
@@ -61,7 +61,7 @@ pub(crate) fn maybe_codegen_mul_checked<'tcx>(
         return None;
     }
 
-    let is_signed = type_sign(lhs.layout().ty);
+    let signedness = type_signedness(lhs.layout().ty);
     let oflow_out_place = CPlace::new_stack_slot(fx, fx.layout_of(fx.tcx.types.i32));
     let param_types = vec![
         AbiParam::new(types::I128),
@@ -70,14 +70,17 @@ pub(crate) fn maybe_codegen_mul_checked<'tcx>(
     ];
     let args = [lhs.load_scalar(fx), rhs.load_scalar(fx), oflow_out_place.to_ptr().get_addr(fx)];
     let ret = fx.lib_call(
-        if is_signed { "__rust_i128_mulo" } else { "__rust_u128_mulo" },
+        match signedness {
+            Signedness::Signed => "__rust_i128_mulo",
+            Signedness::Unsigned => "__rust_u128_mulo",
+        },
         param_types,
         vec![AbiParam::new(types::I128)],
         &args,
     );
     let mul = ret[0];
     let oflow = oflow_out_place.to_cvalue(fx).load_scalar(fx);
-    let oflow = clif_intcast(fx, oflow, types::I8, false);
+    let oflow = clif_intcast(fx, oflow, types::I8, Signedness::Unsigned);
     let layout = fx.layout_of(Ty::new_tup(fx.tcx, &[lhs.layout().ty, fx.tcx.types.bool]));
     Some(CValue::by_val_pair(mul, oflow, layout))
 }
