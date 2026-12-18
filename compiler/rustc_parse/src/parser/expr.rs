@@ -3565,12 +3565,28 @@ impl<'a> Parser<'a> {
                     } else {
                         e.span_label(pth.span, "while parsing this struct");
                         if peek.is_some() {
-                            e.span_suggestion_short(
-                                self.prev_token.span.shrink_to_hi(),
-                                "try adding a comma",
-                                ",",
-                                Applicability::MachineApplicable,
-                            );
+                            let valid_field = |t: &Token| {
+                                [token::Comma, token::CloseBrace, token::Colon].contains(&t.kind)
+                            };
+
+                            if self.token == token::Semi
+                                && self.look_ahead(1, |t| t.is_ident())
+                                && self.look_ahead(2, valid_field)
+                            {
+                                e.span_suggestion_short(
+                                    self.token.span,
+                                    "use a comma instead",
+                                    ",",
+                                    Applicability::MachineApplicable,
+                                );
+                            } else if self.token.is_ident() && self.look_ahead(1, valid_field) {
+                                e.span_suggestion_short(
+                                    self.prev_token.span.shrink_to_hi(),
+                                    "try adding a comma",
+                                    ",",
+                                    Applicability::MachineApplicable,
+                                );
+                            }
                         }
                     }
                     if !recover {
