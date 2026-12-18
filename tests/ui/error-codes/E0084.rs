@@ -3,3 +3,5 @@ enum Foo {}
 
 fn main() {
 }
+
+//@ reference: layout.repr.primitive.constraint

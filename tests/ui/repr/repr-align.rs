@@ -31,3 +31,5 @@ enum E3 { A, B }
 enum E4 { A, B }
 
 fn main() {}
+
+//@ reference: layout.repr.alignment.constraint-alignment

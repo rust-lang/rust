@@ -6,7 +6,7 @@ LL |     #[expect(unused_variables)]
 LL |
 LL |     trigger_unused_variables_macro!();
    |
-   = help: the `expect` attribute can be applied to associated consts, associated types, break expressions, const parameters, constants, crates, data types, enum variants, extern crates, for loops, foreign modules, foreign statics, function params, functions, global asms, impl blocks, lifetime parameters, loops, macro defs, match arms, modules, pattern fields, statics, struct fields, trait aliases, traits, type aliases, type parameters, use statements, and while loops
+   = help: the `expect` attribute can be applied to associated consts, associated types, const parameters, constants, crates, data types, enum variants, expressions, extern crates, foreign modules, foreign statics, function params, functions, global asms, impl blocks, lifetime parameters, macro defs, match arms, modules, pattern fields, statics, struct fields, trait aliases, traits, type aliases, type parameters, and use statements
    = note: attributes on a macro invocation apply to the invocation itself and are not forwarded to its expansion
    = note: requested on the command line with `-W unused-attributes`
 
