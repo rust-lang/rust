@@ -2001,7 +2001,7 @@ pub(crate) struct FnTraitMissingParen {
 impl Subdiagnostic for FnTraitMissingParen {
     fn add_to_diag(self, diag: &mut Diag<'_>) {
         diag.span_label(self.span, msg!("`Fn` bounds require arguments in parentheses"));
-        diag.span_suggestion_short(
+        diag.span_suggestion_label(
             self.span.shrink_to_hi(),
             msg!("try adding parentheses"),
             "()",

@@ -1795,7 +1795,7 @@ impl<'a> Diagnostic<'a> for AttributeParseError<'_> {
         match &self.reason {
             AttributeParseErrorReason::ExpectedStringLiteral { byte_string } => {
                 if let Some(start_point_span) = byte_string {
-                    diag.span_suggestion_short(
+                    diag.span_suggestion_label(
                         *start_point_span,
                         "consider removing the prefix",
                         "",

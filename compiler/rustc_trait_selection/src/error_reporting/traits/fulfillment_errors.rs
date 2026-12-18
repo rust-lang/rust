@@ -1426,7 +1426,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     .must_apply_modulo_regions()
             {
                 suggested = true;
-                err.span_suggestion_short(
+                err.span_suggestion_label(
                     stmt.span.with_lo(expr.span.hi()),
                     "remove this semicolon",
                     String::new(),

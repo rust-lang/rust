@@ -1250,7 +1250,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             );
 
             if let Some(span) = and_pat_span {
-                err.span_suggestion_short(
+                err.span_suggestion_label(
                     span,
                     "replace this `&` with `&mut`",
                     "&mut ",
@@ -2414,7 +2414,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                                 self.field_ty(field.span, field_def, args),
                             ) => {}
                         _ => {
-                            err.span_suggestion_short(
+                            err.span_suggestion_label(
                                 pat_field.ident.span,
                                 format!(
                                     "`{}` has a field named `{}`",

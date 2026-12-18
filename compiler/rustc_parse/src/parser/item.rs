@@ -93,7 +93,7 @@ impl<'a> Parser<'a> {
                     if is_let_mut {
                         err.help("consider using `static` and a `Mutex` instead of `let mut`");
                     } else if let_has_ident {
-                        err.span_suggestion_short(
+                        err.span_suggestion_label(
                             self.token.span,
                             "consider using `static` or `const` instead of `let`",
                             "static",
@@ -2365,7 +2365,7 @@ impl<'a> Parser<'a> {
                 let sp = self.prev_token.span;
                 let mut err =
                     self.dcx().struct_span_err(sp, format!("{adt_ty} fields are separated by `,`"));
-                err.span_suggestion_short(
+                err.span_suggestion_label(
                     sp,
                     "replace `;` with `,`",
                     ",",
@@ -2454,7 +2454,7 @@ impl<'a> Parser<'a> {
             if eq_typo || semi_typo {
                 self.bump();
                 // Gracefully handle small typos.
-                err.with_span_suggestion_short(
+                err.with_span_suggestion_label(
                     self.prev_token.span,
                     "field names and their types are separated with `:`",
                     ":",

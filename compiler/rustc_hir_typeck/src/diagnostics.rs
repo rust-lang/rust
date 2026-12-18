@@ -1281,7 +1281,7 @@ pub(crate) fn maybe_emit_plus_equals_diagnostic<'a>(
 
         err.span_label(assign_op.span, "cannot use `+=` in a let chain");
 
-        err.span_suggestion_short(
+        err.span_suggestion_label(
             assign_op.span,
             "you might have meant to compare with `==` instead of assigning with `+=`",
             "==",

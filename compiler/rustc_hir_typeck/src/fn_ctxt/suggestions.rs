@@ -51,7 +51,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
     pub(in super::super) fn suggest_semicolon_at_end(&self, span: Span, err: &mut Diag<'_>) {
         // This suggestion is incorrect for
         // fn foo() -> bool { match () { () => true } || match () { () => true } }
-        err.span_suggestion_short(
+        err.span_suggestion_label(
             span.shrink_to_hi(),
             "consider using a semicolon here",
             ";",
@@ -3922,7 +3922,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             // empty suggestions.
             && stmt.span.hi() != tail_expr.span.hi()
         {
-            err.span_suggestion_short(
+            err.span_suggestion_label(
                 stmt.span.with_lo(tail_expr.span.hi()),
                 "remove this semicolon",
                 "",

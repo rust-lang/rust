@@ -946,7 +946,7 @@ impl<'a> Parser<'a> {
                                     // Parsed successfully, therefore most probably the code only
                                     // misses a separator.
                                     expect_err
-                                        .with_span_suggestion_short(
+                                        .with_span_suggestion_label(
                                             sp,
                                             format!("missing `{token_str}`"),
                                             token_str,

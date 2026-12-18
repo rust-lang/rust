@@ -2827,7 +2827,7 @@ impl<'a> Parser<'a> {
     ) -> PResult<'a, Box<Expr>> {
         if let Err(mut e) = self.expect(exp!(OpenBrace)) {
             if self.token == token::Semi {
-                e.span_suggestion_short(
+                e.span_suggestion_label(
                     match_span,
                     "try removing this `match`",
                     "",
@@ -3062,7 +3062,7 @@ impl<'a> Parser<'a> {
                                     //   |      - ^^ self.token.span
                                     //   |      |
                                     //   |      parsed until here as `"y" & X`
-                                    err.span_suggestion_short(
+                                    err.span_suggestion_label(
                                         arm_start_span.shrink_to_hi(),
                                         "missing a comma here to end this `match` arm",
                                         ",",
@@ -3078,7 +3078,7 @@ impl<'a> Parser<'a> {
                                     if let Ok(res) = sm.span_to_snippet(comma_span)
                                         && (res == "." || res == "/")
                                     {
-                                        err.span_suggestion_short(
+                                        err.span_suggestion_label(
                                             comma_span,
                                             "you might have meant to write a `,` to end this `match` arm",
                                             ",",

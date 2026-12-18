@@ -3644,7 +3644,7 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
                     && tcx.is_diagnostic_item(sym::to_owned_method, def_id)
                     && let Some(to_owned_ident) = expr.method_ident()
                 {
-                    err.span_suggestion_short(
+                    err.span_suggestion_label(
                         to_owned_ident.span.shrink_to_lo(),
                         "try using `.into_owned()` if you meant to convert a `Cow<'_, T>` to an owned `T`",
                         "in",

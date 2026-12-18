@@ -1371,7 +1371,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         if !matches!(tail_expr.kind, hir::ExprKind::Err(_))
             && self.predicate_must_hold_modulo_regions(&new_obligation)
         {
-            err.span_suggestion_short(
+            err.span_suggestion_label(
                 stmt.span.with_lo(tail_expr.span.hi()),
                 "remove this semicolon",
                 "",

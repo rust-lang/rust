@@ -525,7 +525,7 @@ impl<'a> Parser<'a> {
         if let Some(ident) = self.prev_token.non_raw_ident()
             && let "def" | "fun" | "func" | "function" = ident.name.as_str()
         {
-            err.span_suggestion_short(
+            err.span_suggestion_label(
                 self.prev_token.span,
                 format!("write `fn` instead of `{}` to declare a function", ident.name),
                 "fn",
@@ -575,7 +575,7 @@ impl<'a> Parser<'a> {
         if self.prev_token.is_ident_named(sym::public)
             && (self.token.can_begin_item() || self.token == TokenKind::OpenParen)
         {
-            err.span_suggestion_short(
+            err.span_suggestion_label(
                 self.prev_token.span,
                 "write `pub` instead of `public` to make the item public",
                 "pub",
