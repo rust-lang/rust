@@ -1,0 +1,25 @@
+error[E0283]: type annotations needed
+  --> $DIR/reordered-method-spans-issue-149021.rs:25:11
+   |
+LL |     call!(into(), value);
+   |           ^^^^ cannot infer type for type parameter `T` declared on the trait `Into`
+   |
+note: multiple `impl`s satisfying `X: Into<_>` found
+  --> $DIR/reordered-method-spans-issue-149021.rs:12:1
+   |
+LL | impl Into<String> for X {
+   | ^^^^^^^^^^^^^^^^^^^^^^^
+   = note: and another `impl` found in the `core` crate:
+           - impl<T, U> Into<U> for T
+             where U: From<T>;
+
+error[E0282]: type annotations needed
+  --> $DIR/reordered-method-spans-issue-149021.rs:30:20
+   |
+LL |     call!(0, value.convert);
+   |                    ^^^^^^^ cannot infer type for type parameter `T` declared on the trait `Convert`
+
+error: aborting due to 2 previous errors
+
+Some errors have detailed explanations: E0282, E0283.
+For more information about an error, try `rustc --explain E0282`.
