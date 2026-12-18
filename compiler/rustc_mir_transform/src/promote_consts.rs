@@ -23,7 +23,7 @@ use rustc_middle::mir;
 use rustc_middle::mir::visit::{MutVisitor, MutatingUseContext, PlaceContext, Visitor};
 use rustc_middle::mir::*;
 use rustc_middle::ty::{self, GenericArgs, List, Ty, TyCtxt, TypeVisitableExt};
-use rustc_span::{Span, Spanned, bug, span_bug};
+use rustc_span::{Span, Spanned, bug, span_bug, sym};
 use tracing::{debug, instrument};
 
 use crate::PassPolicy;
@@ -661,6 +661,18 @@ impl<'tcx> Validator<'_, 'tcx> {
         let fn_ty = callee.ty(self.body, self.tcx);
         if let ty::FnDef(def_id, _) = fn_ty.kind() {
             if self.tcx.is_promotable_const_fn(def_id) {
+                return Ok(());
+            }
+            // `line!()`, `column!()` and `concat!` with them were literals before they became
+            // these intrinsics, which are constants too.
+            if let Some(intrinsic) = self.tcx.intrinsic(def_id)
+                && matches!(
+                    intrinsic.name,
+                    ty::Intrinsic::Rustc(
+                        sym::source_line | sym::source_column | sym::source_concat
+                    )
+                )
+            {
                 return Ok(());
             }
         }

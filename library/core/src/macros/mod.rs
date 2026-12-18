@@ -1158,6 +1158,7 @@ pub(crate) mod builtin {
     #[rustc_builtin_macro]
     #[rustc_diagnostic_item = "macro_concat"]
     #[macro_export]
+    #[allow_internal_unstable(core_intrinsics)]
     macro_rules! concat {
         ($($e:expr),* $(,)?) => {{ /* compiler built-in */ }};
     }
@@ -1183,6 +1184,7 @@ pub(crate) mod builtin {
     #[stable(feature = "rust1", since = "1.0.0")]
     #[rustc_builtin_macro]
     #[macro_export]
+    #[allow_internal_unstable(core_intrinsics)]
     macro_rules! line {
         () => {
             /* compiler built-in */
@@ -1222,6 +1224,7 @@ pub(crate) mod builtin {
     #[stable(feature = "rust1", since = "1.0.0")]
     #[rustc_builtin_macro]
     #[macro_export]
+    #[allow_internal_unstable(core_intrinsics)]
     macro_rules! column {
         () => {
             /* compiler built-in */

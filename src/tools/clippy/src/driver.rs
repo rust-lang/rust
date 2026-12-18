@@ -178,6 +178,9 @@ impl rustc_driver::Callbacks for ClippyCallbacks {
 
         // Disable flattening and inlining of format_args!(), so the HIR matches with the AST.
         config.opts.unstable_opts.flatten_format_args = false;
+
+        // Lints look at the source of literals from `file!()`, which needs the span of the outermost macro call.
+        config.opts.unstable_opts.late_line_column = false;
     }
 }
 
