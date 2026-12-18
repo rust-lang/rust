@@ -601,19 +601,27 @@ pub fn phase_runner(mut binary_args: Args, phase: RunnerPhase) {
         cmd.arg("--sysroot").arg(env::var_os("MIRI_SYSROOT").unwrap());
     }
     // Forward rustc arguments.
-    // We need to remove `--error-format` as cargo specifies that to be JSON,
+    // When invoked by cargo, we need to remove `--error-format` as cargo specifies that to be JSON,
     // but when we run here, cargo does not interpret the JSON any more. `--json`
     // then also needs to be dropped.
+    // When invoked by rustdoc, these flags come from rustdoc rather than cargo (e.g.
+    // `--error-format short` as two separate arguments), and `phase_rustc` already forwards them
+    // unchanged, so keep them here too.
     // We also need to remove `--force-warn=unused_crate_dependencies` as cargo is not there to
     // process the output.
     for arg in info.args {
-        if let Some(suffix) = arg.strip_prefix("--error-format") {
-            assert!(suffix.starts_with('='));
-            // Drop this argument.
-        } else if let Some(suffix) = arg.strip_prefix("--json") {
-            assert!(suffix.starts_with('='));
-            // Drop this argument.
-        } else if arg == "--force-warn=unused_crate_dependencies" {
+        if phase == RunnerPhase::Cargo {
+            if let Some(suffix) = arg.strip_prefix("--error-format") {
+                assert!(suffix.starts_with('='));
+                // Drop this argument.
+                continue;
+            } else if let Some(suffix) = arg.strip_prefix("--json") {
+                assert!(suffix.starts_with('='));
+                // Drop this argument.
+                continue;
+            }
+        }
+        if arg == "--force-warn=unused_crate_dependencies" {
             // Drop this argument.
         } else {
             cmd.arg(arg);
