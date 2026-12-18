@@ -939,7 +939,8 @@ impl<'tcx> TyCtxt<'tcx> {
     pub fn hir_span(self, hir_id: HirId) -> Span {
         fn until_within(outer: Span, end: Span) -> Span {
             if let Some(end) = end.find_ancestor_inside(outer) {
-                outer.with_hi(end.hi())
+                // Relative to the definition, so that the span does not change when it moves.
+                outer.with_hi_of(end)
             } else {
                 outer
             }
