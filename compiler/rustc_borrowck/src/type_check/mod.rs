@@ -807,14 +807,13 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                 // don't have to check it twice.
                 //
                 // See #91068 for an example.
-                self.prove_clauses(
-                    unnormalized_sig
-                        .inputs_and_output
-                        .iter()
-                        .map(|ty| ty::ClauseKind::WellFormed(ty.into())),
-                    term_location.to_locations(),
-                    ConstraintCategory::Boring,
-                );
+                for ty in unnormalized_sig.inputs_and_output.iter() {
+                    self.prove_well_formed(
+                        ty.into(),
+                        term_location.to_locations(),
+                        ConstraintCategory::Boring,
+                    );
+                }
 
                 let sig = match self
                     .deeply_normalize(ty::Unnormalized::new_wip(unnormalized_sig), term_location)
@@ -829,13 +828,13 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                 // with built-in `Fn` implementations, since the impl may not be
                 // well-formed itself.
                 if sig != unnormalized_sig {
-                    self.prove_clauses(
-                        sig.inputs_and_output
-                            .iter()
-                            .map(|ty| ty::ClauseKind::WellFormed(ty.into())),
-                        term_location.to_locations(),
-                        ConstraintCategory::Boring,
-                    );
+                    for ty in sig.inputs_and_output.iter() {
+                        self.prove_well_formed(
+                            ty.into(),
+                            term_location.to_locations(),
+                            ConstraintCategory::Boring,
+                        );
+                    }
                 }
 
                 self.check_call_dest(term, &sig, destination, is_diverging, term_location);
@@ -987,8 +986,8 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
 
             Rvalue::Repeat(operand, len) => {
                 let array_ty = rvalue.ty(self.body.local_decls(), tcx);
-                self.prove_clause(
-                    ty::ClauseKind::WellFormed(array_ty.into()),
+                self.prove_well_formed(
+                    array_ty.into(),
                     Locations::Single(location),
                     ConstraintCategory::Boring,
                 );
@@ -1073,8 +1072,8 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                                 src_sig,
                             );
                             let src_ty = Ty::new_fn_ptr(self.tcx(), ty::Binder::dummy(src_sig));
-                            self.prove_clause(
-                                ty::ClauseKind::WellFormed(src_ty.into()),
+                            self.prove_well_formed(
+                                src_ty.into(),
                                 location.to_locations(),
                                 ConstraintCategory::Cast {
                                     is_raw_ptr_dyn_type_cast: false,
@@ -1111,8 +1110,8 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                         // well-formed, because we don't enforce that via the WF of FnDef
                         // types normally. This should be removed when we improve the tracking
                         // of implied bounds of fn signatures.
-                        self.prove_clause(
-                            ty::ClauseKind::WellFormed(src_ty.into()),
+                        self.prove_well_formed(
+                            src_ty.into(),
                             location.to_locations(),
                             ConstraintCategory::Cast {
                                 is_raw_ptr_dyn_type_cast: false,
@@ -1835,11 +1834,9 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
                 );
 
                 assert_eq!(tcx.trait_impl_of_assoc(def_id), None);
-                self.prove_clauses(
-                    args.terms().map(ty::ClauseKind::WellFormed),
-                    locations,
-                    ConstraintCategory::Boring,
-                );
+                for term in args.terms() {
+                    self.prove_well_formed(term, locations, ConstraintCategory::Boring);
+                }
             }
         }
     }
@@ -1942,6 +1939,48 @@ impl<'a, 'tcx> Visitor<'tcx> for TypeChecker<'a, 'tcx> {
 }
 
 impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
+    fn prove_well_formed(
+        &mut self,
+        term: ty::Term<'tcx>,
+        locations: Locations,
+        category: ConstraintCategory<'tcx>,
+    ) {
+        self.prove_clause(ty::ClauseKind::WellFormed(term), locations, category);
+
+        // Opaques can have implied bounds from their parents. Due to the
+        // higher-ranked `Send` bug, we can't add these implied bounds to the
+        // opaques directly (see #167796). So, we add them *here*, so that
+        // we at least consider them when proving that the alias is WF in MIR
+        // (which will mean that we register any subsequent outlives bounds in
+        // the correct place for borrowck, which motivates this change).
+
+        if !term.has_aliases() {
+            return;
+        }
+        let tcx = self.tcx();
+        for arg in term.walk() {
+            let Some(ty) = arg.as_type() else { continue };
+            let ty::Alias(_, alias) = ty.kind() else { continue };
+            let opaque_def_id = match alias.kind {
+                ty::Opaque { def_id } => def_id,
+                ty::Projection { def_id }
+                    if let Some(ty::ImplTraitInTraitData::Trait { opaque_def_id, .. }) =
+                        tcx.opt_rpitit_info(def_id) =>
+                {
+                    opaque_def_id
+                }
+                _ => continue,
+            };
+            for &(clause, _) in tcx.opaque_inferred_outlives_of(opaque_def_id) {
+                let clause = ty::EarlyBinder::bind(tcx, clause).instantiate(tcx, alias.args);
+                if !clause.has_escaping_bound_vars() {
+                    let clause = self.normalize_with_category(clause, locations, category);
+                    self.prove_clause(clause, locations, category);
+                }
+            }
+        }
+    }
+
     fn check_call_dest(
         &mut self,
         term: &Terminator<'tcx>,

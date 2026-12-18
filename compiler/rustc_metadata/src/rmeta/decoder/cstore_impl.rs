@@ -233,6 +233,7 @@ provide! { tcx, def_id, other, cdata,
     explicit_clauses_of => { table }
     generics_of => { table }
     inferred_outlives_of => { table_defaulted_array }
+    opaque_inferred_outlives_of => { table_defaulted_array }
     explicit_super_clauses_of => { table_defaulted_array }
     explicit_implied_clauses_of => { table_defaulted_array }
     type_of => { table }
