@@ -1287,6 +1287,27 @@ impl DepGraph {
     ) -> Option<(SerializedDepNodeIndex, DepNodeIndex)> {
         self.data()?.try_mark_green(tcx, dep_node)
     }
+
+    /// Like [`Self::try_mark_green`], with `hint` as a guess of the index of `dep_node` in the
+    /// previous session, which saves looking it up if it is right. Nodes keep their index from one
+    /// session to the next in push mode, see [`Self::keeps_prev_indices`].
+    pub fn try_mark_green_at<'tcx>(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        dep_node: &DepNode,
+        hint: u32,
+    ) -> Option<(SerializedDepNodeIndex, DepNodeIndex)> {
+        let data = self.data()?;
+        let prev = &data.previous;
+        if (hint as usize) < prev.index_space_len()
+            && let prev_index = SerializedDepNodeIndex::from_u32(hint)
+            && prev.index_to_node(prev_index) == dep_node
+        {
+            data.try_mark_prev_green(tcx, prev_index)
+        } else {
+            data.try_mark_green(tcx, dep_node)
+        }
+    }
 }
 
 impl DepGraphData {
@@ -1306,7 +1327,15 @@ impl DepGraphData {
         let prev_index = self.previous.node_to_index_opt(dep_node)?;
 
         debug_assert_eq!(self.previous.index_to_node(prev_index), dep_node);
+        self.try_mark_prev_green(tcx, prev_index)
+    }
 
+    /// The part of [`Self::try_mark_green`] after the node was found in the previous session.
+    fn try_mark_prev_green<'tcx>(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        prev_index: SerializedDepNodeIndex,
+    ) -> Option<(SerializedDepNodeIndex, DepNodeIndex)> {
         match self.colors.get(prev_index) {
             DepNodeColor::Green(dep_node_index) => Some((prev_index, dep_node_index)),
             DepNodeColor::Red => None,
