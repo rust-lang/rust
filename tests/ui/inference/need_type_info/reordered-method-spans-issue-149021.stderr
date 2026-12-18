@@ -1,0 +1,36 @@
+error[E0283]: type annotations needed
+  --> $DIR/reordered-method-spans-issue-149021.rs:25:11
+   |
+LL |     call!(into(), value);
+   |           ^^^^
+   |
+note: multiple `impl`s satisfying `X: Into<_>` found
+  --> $DIR/reordered-method-spans-issue-149021.rs:12:1
+   |
+LL | impl Into<String> for X {
+   | ^^^^^^^^^^^^^^^^^^^^^^^
+   = note: and another `impl` found in the `core` crate:
+           - impl<T, U> Into<U> for T
+             where U: From<T>;
+help: try using a fully qualified path to specify the expected types
+   |
+LL -     call!(into(), value);
+LL +     call!(into())<X as Into<T>>::into(value);
+   |
+
+error[E0282]: type annotations needed
+  --> $DIR/reordered-method-spans-issue-149021.rs:30:20
+   |
+LL |     call!(0, value.convert);
+   |                    ^^^^^^^
+   |
+help: try using a fully qualified path to specify the expected types
+   |
+LL -     call!(0, value.convert);
+LL +     call!(, <X as Convert<T>>::convert(&value.convert);
+   |
+
+error: aborting due to 2 previous errors
+
+Some errors have detailed explanations: E0282, E0283.
+For more information about an error, try `rustc --explain E0282`.
