@@ -2697,6 +2697,9 @@ options! {
         "do not display the source code block in diagnostics for files in the directory"),
     implicit_sysroot_deps: bool = (true, parse_bool, [TRACKED],
         "allows rust to search sysroot for a crate's dependencies (default: yes)"),
+    incremental_aligned_rlib: bool = (true, parse_bool, [UNTRACKED],
+        "in incremental builds, start the members of rlibs at page boundaries, so that their \
+        contents can be shared with the object files on filesystems that support it (default: yes)"),
     incremental_cache_delta: bool = (true, parse_bool, [TRACKED],
         "append new and changed query results to a copy of the previous result cache instead of \
         writing it from scratch; needs `-Zincremental-dep-graph-delta` (default: yes)"),
