@@ -202,7 +202,7 @@ impl<'gcc, 'tcx> StaticCodegenMethods for CodegenCx<'gcc, 'tcx> {
 impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     /// Need to have the `SHF_GNU_RETAIN` flag, so needs to use the `retain` attribute instead of
     /// `used`. This is used by `#[used(linker)]`.
-    pub fn add_retained_global(&mut self, global: LValue<'gcc>) {
+    pub fn add_retained_global(&self, global: LValue<'gcc>) {
         // We need to add the `used` C attribute in any case.
         self.add_used_global(global);
         #[cfg(feature = "master")]
@@ -210,9 +210,20 @@ impl<'gcc, 'tcx> CodegenCx<'gcc, 'tcx> {
     }
 
     /// This is used by `#[used(compiler)]` and `#[used]`.
-    pub fn add_used_global(&mut self, _global: LValue<'gcc>) {
+    pub fn add_used_global(&self, _global: LValue<'gcc>) {
         #[cfg(feature = "master")]
         _global.add_attribute(VarAttribute::Used);
+    }
+
+    /// Marks static definitions as used, ignores static declarations.
+    pub fn add_used_static(&self, def_id: DefId) {
+        // GCC warns when applying the `used` attribute to static declarations, so skip them.
+        let defined_in_current_codegen_unit =
+            self.codegen_unit.items().contains_key(&MonoItem::Static(def_id));
+
+        if defined_in_current_codegen_unit {
+            self.add_used_global(self.get_static(def_id));
+        }
     }
 
     // No need to have the `SHF_GNU_RETAIN` flag, so `used` attribute is ok.
