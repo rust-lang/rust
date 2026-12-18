@@ -1,7 +1,7 @@
+#![cfg_attr(bootstrap, feature(once_cell_get_mut))]
 // tidy-alphabetical-start
 #![feature(file_buffered)]
 #![feature(impl_trait_in_assoc_type)]
-#![feature(once_cell_get_mut)]
 #![feature(register_tool)]
 #![register_tool(lint)]
 // tidy-alphabetical-end
