@@ -21,7 +21,7 @@ use rustc_span::Symbol;
 use rustc_target::spec::Arch;
 use tracing::trace;
 
-use super::metadata::{create_compressed_metadata_file, search_for_section};
+use super::metadata::{create_compressed_metadata_file, create_wrapper_file, search_for_section};
 use super::rmeta_link::{self, RmetaLinkCache};
 use super::symbol_edit::{apply_edits, collect_internal_names};
 use crate::common;
@@ -327,7 +327,20 @@ pub trait ArchiveBuilder {
     fn add_archive(&mut self, archive: &Path, kind: AddArchiveKind<'_>) -> io::Result<()>;
 
     fn build(self: Box<Self>, output: &Path, symbols: Option<ArchiveSymbols>) -> bool;
+
+    /// In incremental builds, start the data of large members at page boundaries if possible, see
+    /// [`ALIGNMENT_MEMBER_NAME`].
+    fn align_members(&mut self) {}
 }
+
+/// The name of the members that only align the data of the member after them to a page boundary,
+/// so that it can be copied by sharing the extents of the file that it comes from. They are valid
+/// object files without symbols, so that linkers accept them, and are skipped when the members of
+/// an rlib are copied.
+pub const ALIGNMENT_MEMBER_NAME: &str = "rust.align";
+const MEMBER_ALIGNMENT: u64 = 4096;
+/// Smaller members are not aligned: copying them costs less than the padding.
+const MIN_ALIGNED_MEMBER_SIZE: u64 = 4 * MEMBER_ALIGNMENT;
 
 fn target_archive_format_to_object_kind(format: &str) -> Option<ObjectArchiveKind> {
     match format {
@@ -387,6 +400,7 @@ pub struct ArArchiveBuilder<'a> {
     object_reader: &'static ObjectReader,
 
     src_archives: Vec<(PathBuf, Mmap)>,
+    align_members: bool,
     // Don't use an `HashMap` here, as the order is important. `lib.rmeta` needs
     // to be at the end of an archive in some cases for linkers to not get confused.
     entries: Vec<(Vec<u8>, ArchiveEntry)>,
@@ -414,7 +428,13 @@ struct ArchiveEntry {
 
 impl<'a> ArArchiveBuilder<'a> {
     pub fn new(sess: &'a Session, object_reader: &'static ObjectReader) -> ArArchiveBuilder<'a> {
-        ArArchiveBuilder { sess, object_reader, src_archives: vec![], entries: vec![] }
+        ArArchiveBuilder {
+            sess,
+            object_reader,
+            src_archives: vec![],
+            align_members: false,
+            entries: vec![],
+        }
     }
 }
 
@@ -528,7 +548,7 @@ impl<'a> ArchiveBuilder for ArArchiveBuilder<'a> {
                 ArchiveEntryKind::Other
             };
             let drop = match skip {
-                Some(skip) => skip(&file_name, kind),
+                Some(skip) => file_name == ALIGNMENT_MEMBER_NAME || skip(&file_name, kind),
                 None => false,
             };
             if !drop {
@@ -552,6 +572,11 @@ impl<'a> ArchiveBuilder for ArArchiveBuilder<'a> {
             file.file_name().unwrap().to_str().unwrap().to_string().into_bytes(),
             ArchiveEntry { source: ArchiveEntrySource::File(file.to_owned()), kind },
         ));
+    }
+
+    fn align_members(&mut self) {
+        self.align_members = self.sess.opts.incremental.is_some()
+            && self.sess.opts.unstable_opts.incremental_aligned_rlib;
     }
 
     /// Combine the provided files, rlibs, and native libraries into a single
@@ -579,6 +604,15 @@ impl<'a> ArArchiveBuilder<'a> {
                 self.sess.dcx().emit_fatal(UnknownArchiveKind { kind });
             }
         };
+
+        if self.align_members
+            && symbols.is_none()
+            && archive_kind == ArchiveKind::Gnu
+            && self.src_archives.is_empty()
+            && let Some(any_entries) = self.build_aligned(output)?
+        {
+            return Ok(any_entries);
+        }
 
         // Collect all internally-defined symbol names across every Rust object file.
         // This set is needed because rename must also apply to *undefined* references
@@ -729,6 +763,158 @@ impl<'a> ArArchiveBuilder<'a> {
         Ok(any_entries)
     }
 }
+
+impl<'a> ArArchiveBuilder<'a> {
+    /// Writes a GNU archive whose large members start at page boundaries, with members named
+    /// [`ALIGNMENT_MEMBER_NAME`] filling the gaps, and copies their contents with
+    /// `copy_file_range`, which shares the extents of the source files on filesystems that support
+    /// it. The layout does not depend on the filesystem. Returns `None` if the archive needs a
+    /// 64-bit symbol table.
+    fn build_aligned(&self, output: &Path) -> io::Result<Option<bool>> {
+        let mut members = Vec::with_capacity(self.entries.len());
+        for (name, entry) in &self.entries {
+            let ArchiveEntrySource::File(path) = &entry.source else { unreachable!() };
+            let file = File::open(path).map_err(|err| {
+                io_error_context(&format!("failed to open object file {}", path.display()), err)
+            })?;
+            let size = file.metadata()?.len();
+            members.push((name.as_slice(), path, file, size));
+        }
+
+        // The symbols of each member.
+        let mut symbol_names = Vec::new();
+        let mut symbol_counts = Vec::with_capacity(members.len());
+        for (_, path, file, size) in &members {
+            let mut count = 0u32;
+            if *size > 0 {
+                // SAFETY: the object files are not modified while the archive is written.
+                let data = unsafe { Mmap::map(file.try_clone()?) }.map_err(|err| {
+                    io_error_context(&format!("failed to map object file {}", path.display()), err)
+                })?;
+                (self.object_reader.get_symbols)(&data, &mut |name| {
+                    symbol_names.extend_from_slice(name);
+                    symbol_names.push(0);
+                    count += 1;
+                    Ok(())
+                })?;
+            }
+            symbol_counts.push(count);
+        }
+        let symbol_count: u32 = symbol_counts.iter().sum();
+
+        let mut long_names = Vec::new();
+        let mut name_fields = Vec::with_capacity(members.len());
+        for (name, ..) in &members {
+            if name.len() > 15 || name.contains(&b'/') {
+                name_fields.push(format!("/{}", long_names.len()));
+                long_names.extend_from_slice(name);
+                long_names.extend_from_slice(b"/\n");
+            } else {
+                name_fields.push(format!("{}/", std::str::from_utf8(name).unwrap()));
+            }
+        }
+        let (padding_object, _) = create_wrapper_file(self.sess, ".rust.align".to_string(), &[]);
+        let padding_object_size = padding_object.len() as u64;
+
+        // The layout: the offset of each member header, and of the alignment member before it.
+        let even = |n: u64| n + (n & 1);
+        let symbol_table_size = 4 + 4 * u64::from(symbol_count) + symbol_names.len() as u64;
+        let mut pos = 8 + 60 + even(symbol_table_size);
+        if !long_names.is_empty() {
+            pos += 60 + even(long_names.len() as u64);
+        }
+        let mut layout = Vec::with_capacity(members.len());
+        for (.., size) in &members {
+            let mut padding = None;
+            if *size >= MIN_ALIGNED_MEMBER_SIZE && (pos + 60) % MEMBER_ALIGNMENT != 0 {
+                let mut padding_size =
+                    (MEMBER_ALIGNMENT - (pos + 120) % MEMBER_ALIGNMENT) % MEMBER_ALIGNMENT;
+                while padding_size < padding_object_size {
+                    padding_size += MEMBER_ALIGNMENT;
+                }
+                padding = Some(padding_size);
+                pos += 60 + padding_size;
+            }
+            layout.push((padding, pos));
+            pos += 60 + even(*size);
+        }
+        if pos > u64::from(u32::MAX) {
+            return Ok(None);
+        }
+
+        let header = |out: &mut Vec<u8>, name: &str, size: u64| {
+            write!(out, "{name:<16}{:<12}{:<6}{:<6}{:<8o}{size:<10}`\n", 0, 0, 0, 0o644).unwrap();
+        };
+        let pad = |out: &mut Vec<u8>| {
+            if out.len() % 2 != 0 {
+                out.push(b'\n');
+            }
+        };
+        let mut out = b"!<arch>\n".to_vec();
+        header(&mut out, "/", symbol_table_size);
+        out.extend_from_slice(&symbol_count.to_be_bytes());
+        for ((_, offset), &count) in layout.iter().zip(&symbol_counts) {
+            for _ in 0..count {
+                out.extend_from_slice(&(*offset as u32).to_be_bytes());
+            }
+        }
+        out.extend_from_slice(&symbol_names);
+        pad(&mut out);
+        if !long_names.is_empty() {
+            header(&mut out, "//", long_names.len() as u64);
+            out.extend_from_slice(&long_names);
+            pad(&mut out);
+        }
+
+        // See `build_inner` for why the archive is written to a temporary directory first.
+        let archive_tmpdir = TempDirBuilder::new()
+            .suffix(".temp-archive")
+            .tempdir_in(output.parent().unwrap_or_else(|| Path::new("")))
+            .map_err(|err| {
+                io_error_context("couldn't create a directory for the temp file", err)
+            })?;
+        let archive_tmpfile_path = archive_tmpdir.path().join("tmp.a");
+        let mut archive = File::create_new(&archive_tmpfile_path)
+            .map_err(|err| io_error_context("couldn't create the temp file", err))?;
+        for ((_, path, file, size), ((padding, offset), name_field)) in
+            members.iter().zip(layout.iter().zip(&name_fields))
+        {
+            if let Some(padding_size) = *padding {
+                header(&mut out, ALIGNMENT_MEMBER_NAME_FIELD, padding_size);
+                out.extend_from_slice(&padding_object);
+                out.resize(out.len() + (padding_size - padding_object_size) as usize, 0);
+            }
+            header(&mut out, name_field, *size);
+            if *size < MIN_ALIGNED_MEMBER_SIZE {
+                let mut file = file;
+                io::Read::read_to_end(&mut file, &mut out)?;
+            } else {
+                archive.write_all(&out)?;
+                out.clear();
+                let mut file = file;
+                let copied = io::copy(&mut file, &mut archive).map_err(|err| {
+                    io_error_context(&format!("failed to copy {}", path.display()), err)
+                })?;
+                if copied != *size {
+                    return Err(io::Error::other(format!("{} changed", path.display())));
+                }
+            }
+            pad(&mut out);
+            debug_assert!(*offset > 0);
+        }
+        archive.write_all(&out)?;
+        drop(archive);
+
+        fs::rename(&archive_tmpfile_path, output)
+            .map_err(|err| io_error_context("failed to rename archive file", err))?;
+        archive_tmpdir
+            .close()
+            .map_err(|err| io_error_context("failed to remove temporary directory", err))?;
+        Ok(Some(!members.is_empty()))
+    }
+}
+
+const ALIGNMENT_MEMBER_NAME_FIELD: &str = "rust.align/";
 
 fn io_error_context(context: &str, err: io::Error) -> io::Error {
     io::Error::new(io::ErrorKind::Other, format!("{context}: {err}"))
