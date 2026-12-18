@@ -1,0 +1,24 @@
+error: expected one of: `*`, `+`, or `?`
+  --> $DIR/missing-repetition-token.rs:2:37
+   |
+LL |     ( $first:expr $(, $rest:expr ) $(,)? ) => {
+   |                                     ^^^
+
+error: `$first:expr` may be followed by `?`, which is not allowed for `expr` fragments
+  --> $DIR/missing-repetition-token.rs:2:40
+   |
+LL |     ( $first:expr $(, $rest:expr ) $(,)? ) => {
+   |                                        ^ not allowed after `expr` fragments
+   |
+   = note: allowed there are: `=>`, `,` or `;`
+
+error: `$rest:expr` is followed by `?`, which is not allowed for `expr` fragments
+  --> $DIR/missing-repetition-token.rs:2:40
+   |
+LL |     ( $first:expr $(, $rest:expr ) $(,)? ) => {
+   |                                        ^ not allowed after `expr` fragments
+   |
+   = note: allowed there are: `=>`, `,` or `;`
+
+error: aborting due to 3 previous errors
+
