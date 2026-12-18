@@ -48,8 +48,8 @@ use rustc_structures::{CrateType, Limit};
 use rustc_type_ir::TyKind::*;
 pub use rustc_type_ir::lift::Lift;
 use rustc_type_ir::{
-    CollectAndApply, IncludeSizedImplicitBounds, PlaceholderType, TypeFlags, WithCachedTypeInfo,
-    elaborate, search_graph,
+    CollectAndApply, FieldInfo, IncludeSizedImplicitBounds, PlaceholderType, TypeFlags,
+    WithCachedTypeInfo, elaborate, search_graph,
 };
 use tracing::{debug, instrument};
 
@@ -2610,27 +2610,49 @@ impl<'tcx> TyCtxt<'tcx> {
         if cfg!(debug_assertions) {
             let base_ty = Ty::new_adt(self, base_def, base_args);
 
-            let ty::Tuple(fields) = fields.kind() else {
-                bug!("incompatible encoded viewed fields type: {fields:?}");
+            let mut idxs = fields
+                .encoded_field_set(self)
+                .map(|field| {
+                    assert!(field.variant.is_none(), "view types don't exist on enums");
+                    let ident = field.name;
+                    let ty = field.ty;
+                    assert_eq!(
+                        field.base, base_ty,
+                        "viewed field `{ty}{ident}` does not refer to the base type: {base_ty}",
+                    );
+                    field
+                })
+                .collect::<Vec<_>>();
+
+            let pretty_field_names = |idxs: Vec<FieldInfo<_>>| {
+                fmt::from_fn(move |f| {
+                    let pretty_fields = idxs
+                        .iter()
+                        .map(|field| {
+                            fmt::from_fn(|f| {
+                                let FieldInfo { base, name, field_idx, .. } = field;
+                                write!(f, "{base}.{name} (field {field_idx:?})",)
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    write!(f, "{pretty_fields:?}")
+                })
             };
 
-            for field in fields {
-                let frt_args = match field.kind() {
-                    ty::Adt(def, args)
-                        if def.flags().contains(ty::AdtFlags::IS_FIELD_REPRESENTING_TYPE) =>
-                    {
-                        args
-                    }
-                    _ => bug!("malformed encoded viewed field type: {field:?}"),
-                };
-
-                let referred_ty = frt_args[0].as_type().expect("first FRT arg is type");
-
-                assert_eq!(
-                    referred_ty, base_ty,
-                    "viewed field ({referred_ty:?}) does not refer to the base type ({base_ty:?})"
-                );
-            }
+            assert!(
+                idxs.is_sorted_by_key(|f| f.field_idx),
+                "encoded field set is not sorted by field index: `{}`",
+                pretty_field_names(idxs),
+            );
+            let pre_dedup_len = idxs.len();
+            idxs.dedup_by_key(|f| f.field_idx);
+            let post_dedup_len = idxs.len();
+            assert_eq!(
+                pre_dedup_len,
+                post_dedup_len,
+                "encoded field set has duplicates: `{}`",
+                pretty_field_names(idxs),
+            );
         }
     }
 
