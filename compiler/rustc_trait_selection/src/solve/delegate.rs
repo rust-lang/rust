@@ -5,7 +5,6 @@ use std::ops::{ControlFlow, Deref};
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_hir::CRATE_HIR_ID;
-use rustc_hir::def::Namespace;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE};
 use rustc_infer::infer::canonical::query_response::make_query_region_constraints;
 use rustc_infer::infer::canonical::{
@@ -19,7 +18,6 @@ use rustc_infer::traits::solve::{
 use rustc_lint_defs::builtin::RECURSION_DEPTH_EXCEEDING_LIMIT;
 use rustc_middle::traits::query::NoSolution;
 use rustc_middle::traits::solve::MaybeInfo;
-use rustc_middle::ty::print::{FmtPrinter, Print};
 use rustc_middle::ty::transmute::Answer;
 use rustc_middle::ty::{
     self, CanonicalizerState, MayBeErased, Region, Ty, TyCtxt, TypeFlags, TypeFoldable,
@@ -27,7 +25,6 @@ use rustc_middle::ty::{
 };
 use rustc_next_trait_solver::solve::{GoalStalledOn, GoalStalledOnOpaques, TyOrConstInferVar};
 use rustc_span::{DUMMY_SP, Span};
-use rustc_structures::Limit;
 use rustc_transmute::TransmuteTypeEnv;
 use thin_vec::{ThinVec, thin_vec};
 
@@ -546,45 +543,29 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
                 // We do this in the decorator as that avoids the work
                 // if we don't actually emit the lint.
                 let goal = self.deeply_resolve_ignoring_regions(goal);
-                let recursion_limit = if let Some(specified_limit) = tcx.next_solver_overflow_fcw_limit()
-                {
-                    // Double default limit allows us to see the whole chain.
-                    usize::min(specified_limit, tcx.recursion_limit().0 * 2)
-                } else {
-                    usize::min(16, tcx.recursion_limit().0)
-                };
-                let mut visitor = OverflowedGoalChain {
-                    span,
-                    predicates: vec![],
-                    recursion_limit,
-                };
+                let recursion_limit =
+                    if let Some(specified_limit) = tcx.next_solver_overflow_fcw_limit() {
+                        // Double default limit allows us to see the whole chain.
+                        usize::min(specified_limit, tcx.recursion_limit().0 * 2)
+                    } else {
+                        usize::min(16, tcx.recursion_limit().0)
+                    };
+                let mut visitor = OverflowedGoalChain { span, predicates: vec![], recursion_limit };
 
                 let _ = self.with_disabled_next_solver_overflow_fcw(|| {
                     self.visit_proof_tree(goal, &mut visitor)
                 });
 
-                // FIXME: share this with overflow error in fulfillment instead of duplicating.
-                let pred_str = |pred: ty::Predicate<'tcx>| {
-                    let s = pred.to_string();
-                    if s.len() > 80 {
-                        let mut p: FmtPrinter<'_, '_> =
-                            FmtPrinter::new_with_limit(tcx, Namespace::TypeNS, Limit(10));
-                        pred.print(&mut p).unwrap();
-                        p.into_buffer()
-                    } else {
-                        s
-                    }
-                };
-                diag.primary_message(format!(
-                    "overflow evaluating the requirement `{}`",
-                    pred_str(goal.predicate),
-                ));
+                let pred = self.tcx.short_string(goal.predicate, diag.long_ty_path());
+                diag.primary_message(format!("overflow evaluating the requirement `{pred}`"));
                 for p in visitor.predicates.into_iter().skip(1) {
-                    diag.note(format!("which requires `{}`", pred_str(p)));
+                    let p = self.tcx.short_string(p, diag.long_ty_path());
+                    diag.note(format!("which requires `{p}`"));
                 }
                 diag.note("and so on...");
                 diag.help(
-                    "consider adding a manual `impl` of auto traits like `Send` for intermediate types, if auto traits are involved",
+                    "consider adding a manual `impl` of auto traits like `Send` for intermediate \
+                     types, if auto traits are involved",
                 );
                 diag.help(format!(
                     "or consider increasing the recursion limit by adding a \
@@ -592,7 +573,10 @@ impl<'tcx> rustc_next_trait_solver::delegate::SolverDelegate for SolverDelegate<
                     tcx.recursion_limit() * 2,
                     tcx.crate_name(LOCAL_CRATE),
                 ));
-                diag.note("this lint is attached to the whole crate and can't be disabled on a per-function basis");
+                diag.note(
+                    "this lint is attached to the whole crate and can't be disabled on a \
+                     per-function basis",
+                );
             }),
         )
     }
