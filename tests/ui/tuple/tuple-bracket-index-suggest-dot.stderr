@@ -2,9 +2,13 @@ error[E0608]: cannot index into a value of type `({integer}, {integer}, {integer
   --> $DIR/tuple-bracket-index-suggest-dot.rs:8:16
    |
 LL |     let _ = tup[0];
-   |                ^^^ help: to access tuple element `0`, use: `.0`
+   |                ^^^
    |
-   = help: tuples are indexed with a dot and a literal index: `tuple.0`, `tuple.1`, etc.
+help: tuples are indexed with a dot and a literal index
+   |
+LL -     let _ = tup[0];
+LL +     let _ = tup.0;
+   |
 
 error[E0608]: cannot index into a value of type `({integer}, {integer}, {integer})`
   --> $DIR/tuple-bracket-index-suggest-dot.rs:13:16

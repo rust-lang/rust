@@ -2,9 +2,13 @@ error[E0608]: cannot index into a value of type `({integer},)`
   --> $DIR/suggestion-non-ascii.rs:3:24
    |
 LL |     println!("☃{}", tup[0]);
-   |                        ^^^ help: to access tuple element `0`, use: `.0`
+   |                        ^^^
    |
-   = help: tuples are indexed with a dot and a literal index: `tuple.0`, `tuple.1`, etc.
+help: tuples are indexed with a dot and a literal index
+   |
+LL -     println!("☃{}", tup[0]);
+LL +     println!("☃{}", tup.0);
+   |
 
 error: aborting due to 1 previous error
 
