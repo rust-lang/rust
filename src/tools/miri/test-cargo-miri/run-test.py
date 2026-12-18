@@ -184,6 +184,10 @@ def test_cargo_miri_test():
             "test.workspace.stdout.ref", "test.workspace.stderr.ref",
             env={'MIRIFLAGS': "-Zmiri-disable-isolation"},
         )
+    test("cargo miri test (short message format)",
+        cargo_miri("test") + ["--message-format", "short"],
+        "test.default.stdout.ref", "test.empty.ref",
+    )
     test("`cargo miri test` (custom target dir)",
         cargo_miri("test") + ["--target-dir=custom-test"],
         "test.default.stdout.ref", "test.empty.ref",
