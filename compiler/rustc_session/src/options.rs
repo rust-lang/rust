@@ -2776,6 +2776,9 @@ options! {
     large_data_threshold: Option<u64> = (None, parse_opt_number, [TRACKED],
         "set the threshold for objects to be stored in a \"large data\" section \
          (only effective with -Ccode-model=medium, default: 65536)"),
+    late_line_column: bool = (true, parse_bool, [TRACKED],
+        "compute the values of `line!()` and `column!()` after type checking, so that the HIR does \
+        not change when the code moves (default: yes)"),
     layout_seed: Option<u64> = (None, parse_opt_number, [TRACKED],
         "seed layout randomization"),
     link_directives: bool = (true, parse_bool, [TRACKED],

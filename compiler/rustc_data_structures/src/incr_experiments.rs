@@ -17,6 +17,7 @@ pub const RED_CAUSE: u32 = 1 << 9;
 pub const PHASES: u32 = 1 << 10;
 pub const COMPACT_CACHE: u32 = 1 << 11;
 pub const COMPACT_GRAPH: u32 = 1 << 12;
+pub const LATE_LINE_COLUMN: u32 = 1 << 13;
 
 static FLAGS: AtomicU32 = AtomicU32::new(0);
 
@@ -92,4 +93,9 @@ pub fn compact_cache() -> bool {
 #[inline]
 pub fn compact_graph() -> bool {
     enabled(COMPACT_GRAPH)
+}
+
+#[inline]
+pub fn late_line_column() -> bool {
+    enabled(LATE_LINE_COLUMN)
 }

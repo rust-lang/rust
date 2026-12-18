@@ -148,6 +148,9 @@ fn intrinsic_operation_unsafety(tcx: TyCtxt<'_>, intrinsic_id: LocalDefId) -> hi
         | sym::sin
         | sym::size_of
         | sym::size_of_type_id
+        | sym::source_column
+        | sym::source_concat
+        | sym::source_line
         | sym::sqrt
         | sym::sub_with_overflow
         | sym::three_way_compare
@@ -272,6 +275,8 @@ pub(crate) fn check_intrinsic_type(
         sym::field_offset => (1, 0, vec![], tcx.types.usize),
         sym::rustc_peek => (1, 0, vec![param(0)], param(0)),
         sym::caller_location => (0, 0, vec![], tcx.caller_location_ty()),
+        sym::source_line | sym::source_column => (0, 0, vec![], tcx.types.u32),
+        sym::source_concat => (0, 0, vec![Ty::new_static_str(tcx)], Ty::new_static_str(tcx)),
         sym::gpu_launch_sized_workgroup_mem => (1, 0, vec![], Ty::new_mut_ptr(tcx, param(0))),
         sym::assert_inhabited | sym::assert_zero_valid | sym::assert_mem_uninitialized_valid => {
             (1, 0, vec![], tcx.types.unit)
