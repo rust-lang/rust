@@ -242,9 +242,6 @@ pub fn setup_dep_graph(
         base_id = id;
     }
     encoder.emit_raw_bytes(&u64::to_le_bytes(base_id));
-    if base_id != 0 {
-        encoder.emit_raw_bytes(prev_graph.delta_records());
-    }
 
     (
         DepGraph::new(sess, prev_graph, prev_work_products, encoder, Some(store_config)),

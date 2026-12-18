@@ -51,7 +51,7 @@ use std::{iter, mem};
 mod tests;
 
 use rustc_data_structures::fingerprint::{Fingerprint, PackedFingerprint};
-use rustc_data_structures::fx::FxHashMap;
+use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_data_structures::hash_table::{Entry, HashTable};
 use rustc_data_structures::outline;
 use rustc_data_structures::profiling::SelfProfilerRef;
@@ -511,6 +511,7 @@ impl SerializedDepGraph {
 
         let mut data_len = base.edge_data_len;
         let records_start = d.position();
+        let mut records = Vec::with_capacity(record_count);
         let (mut old, mut new) = (Vec::new(), Vec::new());
         let read_edges = |data: &[u8], header: EdgeHeader, out: &mut Vec<u32>| {
             out.clear();
@@ -521,7 +522,9 @@ impl SerializedDepGraph {
                 out.push(raw & mask);
             }
         };
+        // There is at most one record per node, so their order does not matter.
         for _ in 0..record_count {
+            let record_start = d.position();
             let node_header = SerializedNodeHeader { bytes: d.read_array() };
             let index = node_header.index();
             let i = index.as_usize();
@@ -531,6 +534,9 @@ impl SerializedDepGraph {
             let header = node_header.edges_header(data_len, num_edges);
             base.edge_data[data_len..][..bytes.len()].copy_from_slice(bytes);
             data_len += bytes.len();
+            let record_end = d.position();
+            records
+                .push((index.as_u32(), record_start - records_start..record_end - records_start));
 
             if base.nodes[i].kind == DepKind::Null {
                 old.clear();
@@ -549,7 +555,7 @@ impl SerializedDepGraph {
         store.delta_records = d.with_position(records_start, |d| {
             d.read_raw_bytes(records_end - records_start).to_vec()
         });
-        store.delta_record_count = record_count;
+        store.records = records;
 
         let dropped = d.read_u32();
         for _ in 0..dropped {
@@ -560,7 +566,7 @@ impl SerializedDepGraph {
             store.dropped.push(i);
         }
         let session_count = d.read_u64();
-        store.compute_extra_roots(node_max);
+        store.compute_extra_roots(node_max, |i| base.nodes[i as usize].kind != DepKind::Null);
 
         let kinds = base
             .kinds
@@ -585,11 +591,6 @@ impl SerializedDepGraph {
         let store = self.store.as_ref()?;
         (store::delta_enabled() && !store.needs_compaction(self.index_space_len()))
             .then_some(store.base_id)
-    }
-
-    /// The encoded nodes of the previous delta, which the new delta starts with.
-    pub fn delta_records(&self) -> &[u8] {
-        self.store.as_ref().map_or(&[], |s| &s.delta_records)
     }
 }
 
@@ -814,6 +815,9 @@ struct EncoderState {
     store_config: Option<StoreConfig>,
     /// Delta mode: the nodes written in this session with their edges, flattened.
     changes: Lock<Changes>,
+    /// Delta mode: the previous-session nodes that were written in this session. A node that was
+    /// executed again with the same result and edges is not.
+    rewritten: Lock<FxHashSet<u32>>,
     /// Push mode: previous-session nodes that were colored red.
     red_log: Lock<Vec<u32>>,
     /// Delta mode: the nodes dropped in this session.
@@ -843,6 +847,7 @@ impl EncoderState {
             delta: identity && previous.delta_base_id().is_some(),
             store_config,
             changes: Default::default(),
+            rewritten: Default::default(),
             red_log: Default::default(),
             drops: Default::default(),
             previous,
@@ -942,6 +947,9 @@ impl EncoderState {
 
     /// Delta mode: remembers the edges of a node that is written to the delta.
     fn log_change(&self, index: DepNodeIndex, edges: &[DepNodeIndex]) {
+        if index.as_u32() < self.identity_base {
+            self.rewritten.lock().insert(index.as_u32());
+        }
         let mut changes = self.changes.lock();
         changes.nodes.push((index.as_u32(), edges.len() as u32));
         changes.edges.extend(edges.iter().map(|e| e.as_u32()));
@@ -1021,10 +1029,25 @@ impl EncoderState {
 
         if self.delta {
             let store = self.previous.store.as_ref().unwrap();
-            node_count += store.delta_record_count;
             let drops = self.drops.lock();
-            ((store.dropped.len() + drops.len()) as u32).encode(&mut encoder);
-            for i in store.dropped.iter().chain(drops.iter()) {
+            // The records of the previous delta that are still valid. Those of nodes that were
+            // written again or that do not exist anymore would otherwise pile up.
+            let rewritten = self.rewritten.lock();
+            let is_kept = |i: u32| !rewritten.contains(&i) && drops.binary_search(&i).is_err();
+            for (_, range) in store.records.iter().filter(|(i, _)| is_kept(*i)) {
+                encoder.emit_raw_bytes(&store.delta_records[range.clone()]);
+                node_count += 1;
+            }
+            // A node that was added by a delta is gone without its record.
+            let dropped: Vec<u32> = store
+                .dropped
+                .iter()
+                .chain(drops.iter())
+                .copied()
+                .filter(|&i| store.is_in_base(i))
+                .collect();
+            (dropped.len() as u32).encode(&mut encoder);
+            for i in dropped {
                 i.encode(&mut encoder);
             }
         } else {

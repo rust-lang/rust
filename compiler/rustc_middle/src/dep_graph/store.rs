@@ -15,6 +15,7 @@
 use std::fs::File;
 use std::io::{self, Seek, SeekFrom, Write};
 use std::mem::size_of;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
@@ -40,8 +41,9 @@ const MAGIC: u64 = u64::from_le_bytes(*b"DGBASE01");
 const PAGE: usize = 4096;
 const INDEX_SLACK: usize = 4 << 20;
 const EDGE_SLACK: usize = 512 << 20;
-/// Write a new base once the delta is larger than this.
-const MAX_DELTA_BYTES: usize = 24 << 20;
+/// Normally a new base is only written when the user asks for it. This keeps the delta below what
+/// is reserved for it (`EDGE_SLACK`).
+const MAX_DELTA_BYTES: usize = 256 << 20;
 
 const _: () = assert!(size_of::<DepNode>() == 18);
 const _: () = assert!(size_of::<EdgeHeader>() == 16);
@@ -63,7 +65,8 @@ pub(super) struct DepGraphStore {
     extra_roots: Vec<u32>,
     pub(super) dropped: Vec<u32>,
     pub(super) delta_records: Vec<u8>,
-    pub(super) delta_record_count: usize,
+    /// The node and the range in `delta_records` of every record.
+    pub(super) records: Vec<(u32, Range<usize>)>,
 }
 
 /// The mutable (copy-on-write) sections of a mapped base.
@@ -82,7 +85,7 @@ impl DepGraphStore {
     pub(super) fn needs_compaction(&self, index_space_len: usize) -> bool {
         self.delta_records.len() > MAX_DELTA_BYTES
             || index_space_len > self.base_len + INDEX_SLACK / 2
-            || rustc_data_structures::incr_experiments::compact_graph()
+            || crate::query::on_disk_cache::compaction_requested("graph")
     }
 
     #[inline]
@@ -133,6 +136,10 @@ impl DepGraphStore {
         }
     }
 
+    pub(super) fn is_in_base(&self, i: u32) -> bool {
+        (i as usize) < self.base_len
+    }
+
     /// Nodes that nothing depends on.
     pub(super) fn roots(&self) -> impl Iterator<Item = u32> {
         self.base_roots.iter().chain(&self.extra_roots).copied().filter(|&i| self.ref_count(i) == 0)
@@ -160,10 +167,14 @@ impl DepGraphStore {
 
     /// Called once the delta has been applied.
     #[allow(rustc::potential_query_instability)] // sorted
-    pub(super) fn compute_extra_roots(&mut self, index_space_len: usize) {
+    pub(super) fn compute_extra_roots(
+        &mut self,
+        index_space_len: usize,
+        exists: impl Fn(u32) -> bool,
+    ) {
         let mut roots: Vec<u32> = (self.base_len..index_space_len)
             .map(|i| i as u32)
-            .filter(|&i| self.ref_count(i) == 0)
+            .filter(|&i| exists(i) && self.ref_count(i) == 0)
             .collect();
         roots.extend(self.count_delta.keys().copied().filter(|&i| {
             (i as usize) < self.base_len && self.base_count(i) != 0 && self.ref_count(i) == 0
