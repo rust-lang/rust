@@ -70,7 +70,7 @@ pub(crate) struct AssertMissingComma {
         "try adding a comma",
         code = ", ",
         applicability = "maybe-incorrect",
-        style = "short"
+        style = "label"
     )]
     pub(crate) comma: Span,
 }

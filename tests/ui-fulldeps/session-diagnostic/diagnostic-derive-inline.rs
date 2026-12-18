@@ -207,8 +207,8 @@ struct LabelOnNonSpan {
 #[diag("this is an example message", code = E0123)]
 struct Suggest {
     #[suggestion("with a suggestion", code = "This is the suggested code")]
-    #[suggestion("with a suggestion", code = "This is the suggested code", style = "normal")]
     #[suggestion("with a suggestion", code = "This is the suggested code", style = "short")]
+    #[suggestion("with a suggestion", code = "This is the suggested code", style = "label")]
     #[suggestion("with a suggestion", code = "This is the suggested code", style = "hidden")]
     #[suggestion("with a suggestion", code = "This is the suggested code", style = "verbose")]
     suggestion: (Span, Applicability),

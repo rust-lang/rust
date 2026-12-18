@@ -487,8 +487,8 @@ pub(super) fn build_suggestion_code(
 /// Possible styles for suggestion subdiagnostics.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum SuggestionKind {
-    Normal,
     Short,
+    Label,
     Hidden,
     Verbose,
     ToolOnly,
@@ -499,8 +499,8 @@ impl FromStr for SuggestionKind {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "normal" => Ok(SuggestionKind::Normal),
             "short" => Ok(SuggestionKind::Short),
+            "label" => Ok(SuggestionKind::Label),
             "hidden" => Ok(SuggestionKind::Hidden),
             "verbose" => Ok(SuggestionKind::Verbose),
             "tool-only" => Ok(SuggestionKind::ToolOnly),
@@ -512,8 +512,8 @@ impl FromStr for SuggestionKind {
 impl fmt::Display for SuggestionKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SuggestionKind::Normal => write!(f, "normal"),
             SuggestionKind::Short => write!(f, "short"),
+            SuggestionKind::Label => write!(f, "label"),
             SuggestionKind::Hidden => write!(f, "hidden"),
             SuggestionKind::Verbose => write!(f, "verbose"),
             SuggestionKind::ToolOnly => write!(f, "tool-only"),
@@ -524,10 +524,10 @@ impl fmt::Display for SuggestionKind {
 impl SuggestionKind {
     pub(crate) fn to_suggestion_style(&self) -> TokenStream {
         match self {
-            SuggestionKind::Normal => {
+            SuggestionKind::Short => {
                 quote! { rustc_errors::SuggestionStyle::ShowCode }
             }
-            SuggestionKind::Short => {
+            SuggestionKind::Label => {
                 quote! { rustc_errors::SuggestionStyle::HideCodeInline }
             }
             SuggestionKind::Hidden => {
@@ -608,13 +608,13 @@ impl SubdiagnosticVariant {
             "help_once" => SubdiagnosticKind::HelpOnce,
             "warning" => SubdiagnosticKind::Warn,
             "suggestion" => SubdiagnosticKind::Suggestion {
-                suggestion_kind: SuggestionKind::Normal,
+                suggestion_kind: SuggestionKind::Short,
                 applicability: None,
                 code_field: new_code_ident(),
                 code_init: TokenStream::new(),
             },
             "multipart_suggestion" => SubdiagnosticKind::MultipartSuggestion {
-                suggestion_kind: SuggestionKind::Normal,
+                suggestion_kind: SuggestionKind::Short,
                 applicability: None,
             },
             _ => {
@@ -726,7 +726,7 @@ impl SubdiagnosticVariant {
                             span_err(value.span().unwrap(), "invalid suggestion style")
                                 .help("valid styles are `normal`, `short`, `hidden`, `verbose` and `tool-only`")
                                 .emit();
-                            SuggestionKind::Normal
+                            SuggestionKind::Short
                         });
 
                         suggestion_kind.set_once(value, span);

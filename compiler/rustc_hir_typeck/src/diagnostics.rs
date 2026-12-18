@@ -207,7 +207,7 @@ pub(crate) enum ExplicitDestructorCallSugg {
         applicability = "maybe-incorrect"
     )]
     Empty(#[primary_span] Span),
-    #[multipart_suggestion("consider using `drop` function", style = "short")]
+    #[multipart_suggestion("consider using `drop` function", style = "label")]
     Snippet {
         #[suggestion_part(code = "drop(")]
         lo: Span,

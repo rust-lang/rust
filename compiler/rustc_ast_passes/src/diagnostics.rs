@@ -1226,7 +1226,7 @@ pub(crate) struct RequiresRustAbi {
 pub(crate) struct UnusedVisibility {
     #[suggestion(
         "remove the qualifier",
-        style = "short",
+        style = "label",
         code = "",
         applicability = "machine-applicable"
     )]
@@ -1312,7 +1312,7 @@ pub(crate) struct AbiCustomMustBeNaked {
         "convert this to an `#[unsafe(naked)]` function",
         applicability = "maybe-incorrect",
         code = "#[unsafe(naked)]\n",
-        style = "short"
+        style = "label"
     )]
     pub naked_span: Span,
 }
@@ -1327,7 +1327,7 @@ pub(crate) struct AbiCustomCannotBeCold {
         "remove the `#[cold]` attribute",
         applicability = "maybe-incorrect",
         code = "",
-        style = "short"
+        style = "label"
     )]
     pub cold_span: Span,
 

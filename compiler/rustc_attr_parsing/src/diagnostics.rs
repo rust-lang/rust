@@ -293,7 +293,7 @@ pub(crate) struct DocUnknownInclude {
 pub(crate) struct DocUnknownSpotlight {
     #[suggestion(
         "use `notable_trait` instead",
-        style = "short",
+        style = "label",
         applicability = "machine-applicable",
         code = "notable_trait"
     )]
@@ -2261,7 +2261,7 @@ pub(crate) struct ExpectedComma {
         "try adding `,` here",
         code = ",",
         applicability = "maybe-incorrect",
-        style = "short"
+        style = "label"
     )]
     pub span: Span,
     #[subdiagnostic]
@@ -2269,7 +2269,7 @@ pub(crate) struct ExpectedComma {
 }
 
 #[derive(Subdiagnostic)]
-#[suggestion("try adding `,` here", code = ",", applicability = "maybe-incorrect", style = "short")]
+#[suggestion("try adding `,` here", code = ",", applicability = "maybe-incorrect", style = "label")]
 pub(crate) struct AdditionalCommaSuggestion {
     #[primary_span]
     pub span: Span,

@@ -504,7 +504,7 @@ pub(crate) struct LowercaseSelf {
         "try using `Self`",
         code = "Self",
         applicability = "maybe-incorrect",
-        style = "short"
+        style = "label"
     )]
     pub(crate) span: Span,
 }
@@ -518,7 +518,7 @@ pub(crate) struct BindingInNeverPattern {
         "use a wildcard `_` instead",
         code = "_",
         applicability = "machine-applicable",
-        style = "short"
+        style = "label"
     )]
     pub(crate) span: Span,
 }

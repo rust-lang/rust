@@ -76,7 +76,7 @@ pub(crate) struct BuiltinNoMangleGeneric {
     // fix may be to monomorphize source by hand
     #[suggestion(
         "remove this attribute",
-        style = "short",
+        style = "label",
         code = "",
         applicability = "maybe-incorrect"
     )]
@@ -90,7 +90,7 @@ pub(crate) struct BuiltinEllipsisInclusiveRangePatterns {
     pub span: Span,
     #[suggestion(
         "use `..=` for an inclusive range",
-        style = "short",
+        style = "label",
         code = "{replace}",
         applicability = "machine-applicable"
     )]
@@ -220,7 +220,7 @@ pub(crate) struct ImplicitUnsafeAutorefsSuggestion {
 pub(crate) struct BuiltinWhileTrue {
     #[suggestion(
         "use `loop`",
-        style = "short",
+        style = "label",
         code = "{replace}",
         applicability = "machine-applicable"
     )]
@@ -514,7 +514,7 @@ pub(crate) enum BuiltinEllipsisInclusiveRangePatternsLint {
     NonParenthesise {
         #[suggestion(
             "use `..=` for an inclusive range",
-            style = "short",
+            style = "label",
             code = "..=",
             applicability = "machine-applicable"
         )]
