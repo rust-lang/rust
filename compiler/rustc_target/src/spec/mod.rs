@@ -336,7 +336,18 @@ impl LinkerFlavor {
     }
 
     pub fn with_cli_hints(self, cli: LinkerFlavorCli) -> LinkerFlavor {
-        self.with_hints(LinkerFlavor::infer_cli_hints(cli))
+        match (self, cli) {
+            (
+                LinkerFlavor::Bpf,
+                LinkerFlavorCli::Gnu(Cc::No, Lld::Yes) | LinkerFlavorCli::Lld(LldFlavor::Ld),
+            ) => LinkerFlavor::Gnu(Cc::No, Lld::Yes),
+            _ => self.with_hints(LinkerFlavor::infer_cli_hints(cli)),
+        }
+    }
+
+    pub fn bpf_uses_lld(self, cli: LinkerFlavorCli) -> bool {
+        matches!(self, LinkerFlavor::Bpf)
+            && matches!(self.with_cli_hints(cli), LinkerFlavor::Gnu(Cc::No, Lld::Yes))
     }
 
     pub fn with_linker_hints(self, linker_stem: &str) -> LinkerFlavor {
@@ -358,6 +369,7 @@ impl LinkerFlavor {
                 | (LinkerFlavor::Msvc(..), LinkerFlavorCli::Msvc(..))
                 | (LinkerFlavor::EmCc, LinkerFlavorCli::EmCc)
                 | (LinkerFlavor::Bpf, LinkerFlavorCli::Bpf)
+                | (LinkerFlavor::Bpf, LinkerFlavorCli::Gnu(Cc::No, Lld::Yes))
                 | (LinkerFlavor::Llbc, LinkerFlavorCli::Llbc) => return true,
                 _ => {}
             }
@@ -2764,6 +2776,12 @@ impl TargetOptions {
             args.clear();
             for (flavor, args_json) in args_json {
                 let linker_flavor = self.linker_flavor.with_cli_hints(*flavor);
+                // BPF keeps its `ld.lld` args under that flavor alone, see
+                // `base::bpf`, so skip the GNU `ld` copy made below.
+                if self.linker_flavor == LinkerFlavor::Bpf {
+                    args.entry(linker_flavor).or_insert_with(|| args_json.clone());
+                    continue;
+                }
                 // Normalize to no lld to avoid asserts.
                 let linker_flavor = match linker_flavor {
                     LinkerFlavor::Gnu(cc, _) => LinkerFlavor::Gnu(cc, Lld::No),
