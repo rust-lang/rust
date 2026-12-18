@@ -2,8 +2,12 @@
 use crate::{BackendRepr, FieldsShape, Size, TyAbiInterface, TyAndLayout, Variants};
 
 mod reg;
+#[cfg(feature = "nightly")]
+mod shape;
 
 pub use reg::{Reg, RegKind};
+#[cfg(feature = "nightly")]
+pub use shape::{AbiFloat, AbiPrimitive, AbiShape, AbiType};
 
 /// Return value from the `homogeneous_aggregate` test function.
 #[derive(Copy, Clone, Debug)]

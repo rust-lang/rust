@@ -43,3 +43,71 @@ fn pass_f32_pair_Rust(x: (f32, f32)) -> (f32, f32) {
 fn pass_f64_pair_Rust(x: (f64, f64)) -> (f64, f64) {
     x
 }
+
+// CHECK-LABEL: define{{.*}} i64 @pass_f32_u32_Rust(i64
+#[no_mangle]
+fn pass_f32_u32_Rust(x: (f32, u32)) -> (f32, u32) {
+    x
+}
+
+// CHECK-LABEL: define{{.*}} void @pass_f64_u64_Rust(ptr
+// CHECK-SAME: sret([16 x i8]){{.*}} %{{[^,]+}}, ptr
+#[no_mangle]
+fn pass_f64_u64_Rust(x: (f64, u64)) -> (f64, u64) {
+    x
+}
+
+// CHECK-LABEL: define{{.*}} { i32, i32 } @pass_u32_pair_Rust(i32{{[^,]*}}, i32
+#[no_mangle]
+fn pass_u32_pair_Rust(x: (u32, u32)) -> (u32, u32) {
+    x
+}
+
+#[repr(transparent)]
+pub struct WrappedPair((f32, u32));
+
+// CHECK-LABEL: define{{.*}} i64 @pass_wrapped_pair_Rust(i64
+#[no_mangle]
+fn pass_wrapped_pair_Rust(x: WrappedPair) -> WrappedPair {
+    x
+}
+
+#[repr(C)]
+pub struct RecordPair((f32, u32));
+
+// CHECK-LABEL: define{{.*}} i64 @pass_record_pair_Rust(i64
+#[no_mangle]
+fn pass_record_pair_Rust(x: RecordPair) -> RecordPair {
+    x
+}
+
+pub enum MaybeFloat {
+    None,
+    Some(bool, f32),
+}
+
+// CHECK-LABEL: define{{.*}} i64 @pass_maybe_float_Rust(i64
+#[no_mangle]
+fn pass_maybe_float_Rust(x: MaybeFloat) -> MaybeFloat {
+    x
+}
+
+pub struct ScalarWrapper(f64);
+
+// CHECK-LABEL: define{{.*}} i64 @pass_scalar_wrapper_Rust(i64
+#[no_mangle]
+fn pass_scalar_wrapper_Rust(x: ScalarWrapper) -> ScalarWrapper {
+    x
+}
+
+#[repr(u32)]
+pub enum TaggedFloat {
+    None,
+    Some(f32),
+}
+
+// CHECK-LABEL: define{{.*}} i64 @pass_tagged_float_Rust(i64
+#[no_mangle]
+fn pass_tagged_float_Rust(x: TaggedFloat) -> TaggedFloat {
+    x
+}
