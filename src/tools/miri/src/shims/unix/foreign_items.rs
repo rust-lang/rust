@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
-use std::str;
 use std::time::Duration;
+use std::{iter, str};
 
 use rustc_abi::Size;
 use rustc_middle::ty::{Ty, TyCtxt};
@@ -1549,10 +1549,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     shim_sig!(extern "C" fn(*libc::sigset_t) -> i32),
                     (link_name, abi, args),
                 )?;
-                // Initialize `set` with `0`.
                 let set_place = ecx.deref_pointer(set)?;
+                // Initialize `set` with `0`.
+                ecx.write_bytes_ptr(
+                    set_place.ptr(),
+                    iter::repeat_n(0u8, set_place.layout.size.bytes_usize()),
+                )?;
                 // Return success.
-                ecx.write_int(0, &set_place)?;
                 ecx.write_int(0, dest)?;
             }
             "sigaddset" if ecx.frame_in_std() => {
