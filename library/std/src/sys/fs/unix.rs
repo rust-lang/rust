@@ -1028,7 +1028,7 @@ impl Iterator for ReadDir {
 /// So we check file flags instead which live on the file descriptor and not the underlying file.
 /// The downside is that it costs an extra syscall, so we only do it for debug.
 #[inline]
-#[cfg_attr(target_os = "qurt", allow(dead_code))]
+#[cfg_attr(target_os = "qurt", expect(dead_code))]
 pub(crate) fn debug_assert_fd_is_open(fd: RawFd) {
     use crate::sys::io::errno;
 
