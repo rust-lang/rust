@@ -73,7 +73,7 @@ use rustc_middle::queries::Providers;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::diagnostics::add_feature_diagnostics;
 use rustc_span::symbol::{Ident, Symbol, kw, sym};
-use rustc_span::{DUMMY_SP, DesugaringKind, Span, span_bug};
+use rustc_span::{BytePos, DUMMY_SP, DesugaringKind, Span, span_bug};
 use smallvec::{SmallVec, smallvec};
 use thin_vec::ThinVec;
 use tracing::{debug, instrument, trace};
@@ -179,6 +179,9 @@ struct PerOwnerLoweringState<'a, 'hir> {
     /// Collect items that were created by lowering the current owner.
     children: LocalDefIdMap<HirId>,
 
+    /// See `SpanLowerer::anchors`.
+    span_anchors: &'hir [(BytePos, BytePos, LocalDefId)],
+
     // -- Transient --
     impl_trait_defs: Vec<hir::GenericParam<'hir>>,
     impl_trait_bounds: Vec<hir::WherePredicate<'hir>>,
@@ -186,7 +189,7 @@ struct PerOwnerLoweringState<'a, 'hir> {
 }
 
 impl<'a, 'hir> PerOwnerLoweringState<'a, 'hir> {
-    fn new(resolver: &'a ResolverAstLowering<'hir>, owner: NodeId) -> Self {
+    fn new(tcx: TyCtxt<'hir>, resolver: &'a ResolverAstLowering<'hir>, owner: NodeId) -> Self {
         let owner = &resolver.owners[&owner];
 
         let disambiguator = resolver
@@ -210,6 +213,7 @@ impl<'a, 'hir> PerOwnerLoweringState<'a, 'hir> {
             trait_map: Default::default(),
             delayed_lints: Vec::new(),
             children: LocalDefIdMap::default(),
+            span_anchors: span_anchors(tcx, owner.def_id),
             impl_trait_defs: Vec::new(),
             impl_trait_bounds: Vec::new(),
             const_defs: Vec::new(),
@@ -354,7 +358,7 @@ impl<'a, 'hir> LoweringContext<'a, 'hir> {
         Self {
             tcx,
             resolver,
-            curr_owner: PerOwnerLoweringState::new(resolver, owner),
+            curr_owner: PerOwnerLoweringState::new(tcx, resolver, owner),
             arena: tcx.hir_arena,
 
             contract_ensures: None,
@@ -397,20 +401,71 @@ impl<'a, 'hir> LoweringContext<'a, 'hir> {
     }
 }
 
-struct SpanLowerer {
+#[derive(Clone, Copy)]
+struct SpanLowerer<'hir> {
     is_incremental: bool,
     def_id: LocalDefId,
+    /// The source file of the owner and of its ancestors in other files, with the closest
+    /// definition in each.
+    anchors: &'hir [(BytePos, BytePos, LocalDefId)],
 }
 
-impl SpanLowerer {
+impl<'hir> SpanLowerer<'hir> {
     fn lower(&self, span: Span) -> Span {
         if self.is_incremental {
-            span.with_parent(Some(self.def_id))
+            // A span is relative to the closest enclosing definition in the same file. Items that
+            // a macro of another file generates have spans in the file of the macro call too.
+            let parent = match self.anchors {
+                [(lo, hi, _), rest @ ..] if !rest.is_empty() => {
+                    let pos = span.data_untracked().lo;
+                    if *lo <= pos && pos < *hi {
+                        self.def_id
+                    } else {
+                        rest.iter()
+                            .find(|(lo, hi, _)| *lo <= pos && pos < *hi)
+                            .map_or(self.def_id, |a| a.2)
+                    }
+                }
+                _ => self.def_id,
+            };
+            span.with_parent(Some(parent))
         } else {
             // Do not make spans relative when not using incremental compilation.
             span
         }
     }
+}
+
+/// The files of `def_id` and its ancestors, each with the closest definition in it. Empty when
+/// all of them are in one file.
+fn span_anchors<'hir>(
+    tcx: TyCtxt<'hir>,
+    def_id: LocalDefId,
+) -> &'hir [(BytePos, BytePos, LocalDefId)] {
+    if tcx.sess.opts.incremental.is_none()
+        || !rustc_data_structures::incr_experiments::relative_expn_hash()
+    {
+        return &[];
+    }
+    let sm = tcx.sess.source_map();
+    let mut anchors: Vec<(BytePos, BytePos, LocalDefId)> = Vec::new();
+    let mut next = Some(def_id);
+    while let Some(def_id) = next {
+        next = tcx.opt_local_parent(def_id);
+        let Some(span) = tcx.untracked().source_span.get(def_id) else { continue };
+        let span = span.data_untracked();
+        if span.lo == span.hi && span.lo.0 == 0 {
+            continue;
+        }
+        let file = sm.lookup_source_file(span.lo);
+        if !anchors.iter().any(|a| a.0 == file.start_pos) {
+            anchors.push((file.start_pos, file.end_position(), def_id));
+        }
+    }
+    if anchors.len() < 2 || anchors[0].2 != def_id {
+        return &[];
+    }
+    tcx.hir_arena.alloc_slice(&anchors)
 }
 
 #[extension(trait ResolverAstLoweringExt<'tcx>)]
@@ -869,9 +924,11 @@ impl<'hir> LoweringContext<'_, 'hir> {
             self.tcx.hir_def_key(self.local_def_id(node_id)),
         );
 
+        // The span of the definition is relative to its owner, like the spans of the HIR, so that
+        // it does not change when the owner moves.
         let def_id = self
             .tcx
-            .at(span)
+            .at(self.lower_span(span))
             .create_def(parent, name, def_kind, None, &mut self.curr_owner.disambiguator)
             .def_id();
 
@@ -1064,10 +1121,11 @@ impl<'hir> LoweringContext<'_, 'hir> {
         })
     }
 
-    fn span_lowerer(&self) -> SpanLowerer {
+    fn span_lowerer(&self) -> SpanLowerer<'hir> {
         SpanLowerer {
             is_incremental: self.tcx.sess.opts.incremental.is_some(),
             def_id: self.curr_owner.owner_id().def_id,
+            anchors: self.curr_owner.span_anchors,
         }
     }
 
