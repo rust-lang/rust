@@ -111,6 +111,8 @@ pub(crate) struct FullCx<'ll, 'tcx> {
 
     /// Cache of emitted const globals (value -> global)
     pub const_globals: RefCell<FxHashMap<Value<'ll>, Value<'ll>>>,
+    /// The globals of `core::panic::Location` constants (`-Zincremental-patch-lines`).
+    pub caller_location_globals: RefCell<FxHashMap<Value<'ll>, Value<'ll>>>,
 
     /// Cache of globally unique names for const operands to global assembly (value -> name)
     pub global_asm_symbols: RefCell<FxHashMap<Value<'ll>, String>>,
@@ -730,6 +732,7 @@ impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
                 vtables: Default::default(),
                 const_str_cache: Default::default(),
                 const_globals: Default::default(),
+                caller_location_globals: Default::default(),
                 global_asm_symbols: Default::default(),
                 statics_to_rauw: RefCell::new(Vec::new()),
                 used_statics: Vec::new(),

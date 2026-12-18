@@ -20,6 +20,7 @@ pub use crate::ty::print::with_reduced_queries;
 use crate::ty::{self, TyCtxt};
 
 mod debug;
+pub mod deferred_positions;
 pub(crate) mod dep_node;
 mod dep_node_key;
 mod edges;

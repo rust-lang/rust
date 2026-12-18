@@ -27,7 +27,7 @@ fn track_span_parent(def_id: rustc_span::def_id::LocalDefId) {
                 TaskDepsRef::Allow(..) => true,
                 TaskDepsRef::EvalAlways | TaskDepsRef::Ignore | TaskDepsRef::Forbid => false,
             };
-            if tracks_deps {
+            if tracks_deps && !rustc_middle::dep_graph::deferred_positions::record(icx, def_id) {
                 let _span = icx.tcx.source_span(def_id);
                 // Sanity check: relative span's parent must be an absolute span.
                 debug_assert_eq!(_span.parent(), None);

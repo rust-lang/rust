@@ -38,6 +38,7 @@ use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
 use tracing::{debug, info};
 
 use crate::assert_module_sources::CguReuse;
+use crate::back::line_patch;
 use crate::back::link::are_upstream_rust_objects_already_included;
 use crate::back::write::{
     ComputedLtoType, ModuleConfig, OngoingCodegen, compute_per_cgu_lto_type, start_async_codegen,
@@ -50,7 +51,7 @@ use crate::mir::place::PlaceRef;
 use crate::traits::*;
 use crate::{
     CachedModuleCodegen, CodegenLintLevelSpecs, CrateInfo, EiiLinkageImplInfo, EiiLinkageInfo,
-    ModuleCodegen, ModuleKind, diagnostics, meth, mir,
+    ModuleCodegen, ModuleKind, WorkProduct, diagnostics, meth, mir,
 };
 
 pub(crate) fn bin_op_to_icmp_predicate(op: BinOp, signedness: Signedness) -> IntPredicate {
@@ -802,6 +803,7 @@ pub fn codegen_crate<
     let cgu_reuse = tcx.sess.time("find_cgu_reuse", || {
         codegen_units.iter().map(|cgu| determine_cgu_reuse(tcx, cgu)).collect::<Vec<_>>()
     });
+    let (cgu_reuse, mut patched_work_products): (Vec<_>, Vec<_>) = cgu_reuse.into_iter().unzip();
 
     crate::assert_module_sources::assert_module_sources(tcx, &|cgu_reuse_tracker| {
         for (i, cgu) in codegen_units.iter().enumerate() {
@@ -890,12 +892,12 @@ pub fn codegen_crate<
                 tcx.dcx().abort_if_errors();
             }
             CguReuse::PostLto => {
+                let source = patched_work_products[i]
+                    .take()
+                    .unwrap_or_else(|| cgu.previous_work_product(tcx));
                 submit_post_lto_module_to_llvm(
                     &ongoing_codegen.coordinator,
-                    CachedModuleCodegen {
-                        name: cgu.name().to_string(),
-                        source: cgu.previous_work_product(tcx),
-                    },
+                    CachedModuleCodegen { name: cgu.name().to_string(), source },
                 );
             }
         }
@@ -1223,18 +1225,38 @@ impl CrateInfo {
     }
 }
 
-pub fn determine_cgu_reuse<'tcx>(tcx: TyCtxt<'tcx>, cgu: &CodegenUnit<'tcx>) -> CguReuse {
+/// Whether the codegen unit can be reused, and the work product to use if its object file was
+/// patched (`-Zincremental-patch-lines`).
+pub fn determine_cgu_reuse<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    cgu: &CodegenUnit<'tcx>,
+) -> (CguReuse, Option<WorkProduct>) {
     if !tcx.dep_graph.is_fully_enabled()
         || tcx.sess.opts.unstable_opts.disable_incr_comp_backend_caching
     {
-        return CguReuse::No;
+        return (CguReuse::No, None);
     }
 
     let work_product_id = &cgu.work_product_id();
-    if tcx.dep_graph.previous_work_product(work_product_id).is_none() {
+    let Some(work_product) = tcx.dep_graph.previous_work_product(work_product_id) else {
         // We don't have anything cached for this CGU. This can happen
         // if the CGU did not exist in the previous session.
-        return CguReuse::No;
+        return (CguReuse::No, None);
+    };
+
+    // The positions that the codegen unit read are not tracked; check them first.
+    let mut patched = None;
+    if line_patch::enabled(tcx.sess) {
+        match line_patch::check(tcx, &work_product) {
+            line_patch::Reuse::Unchanged => {}
+            line_patch::Reuse::Patched(work_product) => patched = Some(work_product),
+            line_patch::Reuse::Recompile(why) => {
+                if tcx.sess.opts.unstable_opts.incremental_info {
+                    eprintln!("[incremental] cannot patch lines of {}: {why}", cgu.name());
+                }
+                return (CguReuse::No, None);
+            }
+        }
     }
 
     // Try to mark the CGU as green. If it we can do so, it means that nothing
@@ -1260,10 +1282,10 @@ pub fn determine_cgu_reuse<'tcx>(tcx: TyCtxt<'tcx>, cgu: &CodegenUnit<'tcx>) -> 
             tcx.sess.opts.cg.linker_plugin_lto.enabled(),
             tcx.crate_types(),
         ) {
-            ComputedLtoType::No => CguReuse::PostLto,
-            _ => CguReuse::PreLto,
+            ComputedLtoType::No => (CguReuse::PostLto, patched),
+            _ => (CguReuse::PreLto, None),
         }
     } else {
-        CguReuse::No
+        (CguReuse::No, None)
     }
 }
