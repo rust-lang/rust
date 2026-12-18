@@ -161,6 +161,7 @@ pub fn leading_labeled_expr(mut expr: &ast::Expr) -> bool {
             | UnsafeBinderCast(..)
             | Gca(..)
             | Rescope(..)
+            | ViewProjection(..)
             | Err(..)
             | Dummy => return false,
         }
@@ -248,6 +249,7 @@ pub fn expr_trailing_brace(mut expr: &ast::Expr) -> Option<TrailingBrace<'_>> {
             | UnsafeBinderCast(..)
             | Gca(..)
             | Rescope(..)
+            | ViewProjection(..)
             | Err(_)
             | Dummy => {
                 break None;
