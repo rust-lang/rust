@@ -286,7 +286,7 @@ impl<'tcx> TypeckResults<'tcx> {
 
     pub fn type_dependent_def(&self, id: HirId) -> Option<(DefKind, DefId)> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.type_dependent_defs.get(&id.local_id).cloned().and_then(|r| r.ok())
+        self.type_dependent_defs.get(&id.local_id).copied().and_then(|r| r.ok())
     }
 
     pub fn type_dependent_def_id(&self, id: HirId) -> Option<DefId> {
@@ -307,7 +307,7 @@ impl<'tcx> TypeckResults<'tcx> {
 
     pub fn splatted_def(&self, id: HirId) -> Option<SplattedDef<'tcx>> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.splatted_defs.get(&id.local_id).cloned().and_then(|r| r.ok())
+        self.splatted_defs.get(&id.local_id).copied().and_then(|r| r.ok())
     }
 
     pub fn splatted_defs_mut(
@@ -325,11 +325,11 @@ impl<'tcx> TypeckResults<'tcx> {
     }
 
     pub fn field_index(&self, id: HirId) -> FieldIdx {
-        self.field_indices().get(id).cloned().expect("no index for a field")
+        self.field_indices().get(id).copied().expect("no index for a field")
     }
 
     pub fn opt_field_index(&self, id: HirId) -> Option<FieldIdx> {
-        self.field_indices().get(id).cloned()
+        self.field_indices().get(id).copied()
     }
 
     pub fn user_provided_types(&self) -> LocalTableInContext<'_, CanonicalUserType<'tcx>> {
@@ -358,7 +358,7 @@ impl<'tcx> TypeckResults<'tcx> {
 
     pub fn node_type_opt(&self, id: HirId) -> Option<Ty<'tcx>> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.node_types.get(&id.local_id).cloned()
+        self.node_types.get(&id.local_id).copied()
     }
 
     pub fn node_args_mut(&mut self) -> LocalTableInContextMut<'_, GenericArgs<'tcx>> {
@@ -367,12 +367,12 @@ impl<'tcx> TypeckResults<'tcx> {
 
     pub fn node_args(&self, id: HirId) -> GenericArgs<'tcx> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.node_args.get(&id.local_id).cloned().unwrap_or_else(|| GenericArgs::empty())
+        self.node_args.get(&id.local_id).copied().unwrap_or_else(|| GenericArgs::empty())
     }
 
     pub fn node_args_opt(&self, id: HirId) -> Option<GenericArgs<'tcx>> {
         validate_hir_id_for_typeck_results(self.hir_owner, id);
-        self.node_args.get(&id.local_id).cloned()
+        self.node_args.get(&id.local_id).copied()
     }
 
     /// Returns the type of a pattern as a monotype. Like [`expr_ty`], this function

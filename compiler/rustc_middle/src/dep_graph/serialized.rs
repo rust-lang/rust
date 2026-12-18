@@ -798,7 +798,7 @@ impl EncoderState {
             self.file.lock().as_mut().unwrap().emit_raw_bytes(&data);
 
             LocalEncoderResult {
-                kind_stats: local.kind_stats.clone(),
+                kind_stats: mem::take(&mut local.kind_stats),
                 node_max: local.next_node_index,
                 node_count: local.node_count,
                 edge_count: local.edge_count,
