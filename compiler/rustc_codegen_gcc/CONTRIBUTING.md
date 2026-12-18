@@ -109,6 +109,21 @@ Full list of debugging options can be found in the [README](Readme.md#env-vars).
 4. Update documentation as needed
 5. Submit a PR with a description of your changes
 
+### LLM Policy
+
+Since we have limited review capacity, we ask contributors who use LLMs for code to follow these rules:
+
+ * First-time contributors using LLMs should contact [antoyo on Zulip](https://rust-lang.zulipchat.com/#user/404242) before opening their first pull request to explain why they want to contribute to rustc_codegen_gcc.
+ * Contributors using LLMs should have at most one open PR at a time.
+ * Mention in the PR description that an LLM was used and for which parts of the work.
+
+If those rules are not followed, we give ourselves the right to close the PR right away.
+If you feel you did follow these rules and your PR was closed by mistake, please contact [antoyo on Zulip](https://rust-lang.zulipchat.com/#user/404242).
+
+These rules only apply to PRs submitted to rust-lang/rustc_codegen_gcc; changes sent to rust-lang/rust should follow the [LLM policy of the Rust project](https://forge.rust-lang.org/policies/llm-usage.html).
+
+These rules are subject to change, so please come back and read them from time to time.
+
 ### Code Style Guidelines
 
 - Follow Rust standard coding conventions
