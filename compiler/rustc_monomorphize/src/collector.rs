@@ -1548,22 +1548,17 @@ fn collect_roots(tcx: TyCtxt<'_>, mode: MonoItemCollectionStrategy) -> Vec<MonoI
 
         debug!("collect_roots: entry_fn = {:?}", entry_fn);
 
-        let mut collector = RootCollector { tcx, strategy: mode, entry_fn, output: &mut roots };
-
         let crate_items = tcx.hir_crate_items(());
-
-        for id in crate_items.free_items() {
-            collector.process_item(id);
+        let defs = crate_items
+            .free_items()
+            .map(|id| id.owner_id.def_id)
+            .chain(crate_items.impl_items().map(|id| id.owner_id.def_id))
+            .chain(crate_items.nested_bodies());
+        for def_id in defs {
+            roots.extend(tcx.mono_roots_of(def_id).iter().copied());
         }
 
-        for id in crate_items.impl_items() {
-            collector.process_impl_item(id);
-        }
-
-        for id in crate_items.nested_bodies() {
-            collector.process_nested_body(id);
-        }
-
+        let mut collector = RootCollector { tcx, strategy: mode, entry_fn, output: &mut roots };
         collector.push_extra_entry_roots();
     }
 
@@ -2008,6 +2003,8 @@ struct GraphCollector<'tcx> {
     edges_changed: FxHashSet<u32>,
     /// Anything that is stored in the graph changed.
     changed: bool,
+    /// Dep nodes keep their index in the next session, so slots can remember it.
+    keeps_indices: bool,
     reused: usize,
     computed: usize,
 }
@@ -2049,8 +2046,15 @@ impl<'tcx> GraphCollector<'tcx> {
         {
             let dep_node =
                 DepNode { kind: DepKind::items_of_instance, key_fingerprint: fingerprint.into() };
-            if let Some((_, index)) = self.tcx.dep_graph.try_mark_green(self.tcx, &dep_node) {
+            let hint = self.graph.slots[slot as usize].dep_index;
+            if let Some((_, index)) =
+                self.tcx.dep_graph.try_mark_green_at(self.tcx, &dep_node, hint)
+            {
                 self.tcx.dep_graph.read_index(index);
+                if self.keeps_indices && hint != index.as_u32() {
+                    self.graph.slots[slot as usize].dep_index = index.as_u32();
+                    self.changed = true;
+                }
                 self.reused += 1;
                 self.work.push(slot);
                 return;
@@ -2066,13 +2070,20 @@ impl<'tcx> GraphCollector<'tcx> {
             self.recursion_limit,
             mode,
         );
-        let dep_fingerprint = match item {
+        let (dep_fingerprint, dep_index) = match item {
             MonoItem::Fn(instance) => {
                 let dep_node =
                     DepNode::construct(self.tcx, DepKind::items_of_instance, &(instance, mode));
-                Some(Fingerprint::from(dep_node.key_fingerprint))
+                // Nodes that are new in this session get their index in the next one.
+                let index = self
+                    .tcx
+                    .dep_graph
+                    .prev_index_of(&dep_node)
+                    .filter(|_| self.keeps_indices)
+                    .map_or(u32::MAX, |i| i.as_u32());
+                (Some(Fingerprint::from(dep_node.key_fingerprint)), index)
             }
-            MonoItem::Static(_) | MonoItem::GlobalAsm(_) => None,
+            MonoItem::Static(_) | MonoItem::GlobalAsm(_) => (None, u32::MAX),
         };
         let used: Vec<(u32, Span)> =
             used.into_iter().map(|i| (self.node(i.node), i.span)).collect();
@@ -2082,6 +2093,7 @@ impl<'tcx> GraphCollector<'tcx> {
             node,
             mode,
             dep_fingerprint,
+            dep_index,
             used: used.iter().map(|i| i.0).collect(),
             mentioned: mentioned.iter().map(|i| i.0).collect(),
         };
@@ -2179,6 +2191,7 @@ pub(crate) fn collect_crate_mono_graph<'tcx>(
         deferred: Vec::new(),
         edges_changed: FxHashSet::default(),
         changed: false,
+        keeps_indices: tcx.dep_graph.keeps_prev_indices(),
         reused: 0,
         computed: 0,
     };
@@ -2397,6 +2410,30 @@ fn load_prev_mono_graph<'tcx>(tcx: TyCtxt<'tcx>) -> Option<MonoGraph<'tcx>> {
     }
 }
 
+/// The roots that `def_id` adds, which is an item, an impl item or a nested body. A query, so that
+/// the roots of items that did not change are loaded instead of computed again.
+fn mono_roots_of<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> &'tcx [Spanned<MonoItem<'tcx>>] {
+    let strategy = if tcx.sess.link_dead_code() {
+        MonoItemCollectionStrategy::Eager
+    } else {
+        MonoItemCollectionStrategy::Lazy
+    };
+    let mut roots = MonoItems::new();
+    let mut collector =
+        RootCollector { tcx, strategy, entry_fn: tcx.entry_fn(()), output: &mut roots };
+    match tcx.def_kind(def_id) {
+        DefKind::AssocFn | DefKind::AssocConst { .. } | DefKind::AssocTy => {
+            if matches!(tcx.def_kind(tcx.local_parent(def_id)), DefKind::Impl { .. }) {
+                collector.process_impl_item(hir::ImplItemId { owner_id: hir::OwnerId { def_id } });
+            }
+        }
+        DefKind::Closure => collector.process_nested_body(def_id),
+        _ if tcx.is_typeck_child(def_id.to_def_id()) => collector.process_nested_body(def_id),
+        _ => collector.process_item(hir::ItemId { owner_id: hir::OwnerId { def_id } }),
+    }
+    tcx.arena.alloc_from_iter(roots)
+}
+
 fn mono_item_graph<'tcx>(tcx: TyCtxt<'tcx>, (): ()) -> MonoGraph<'tcx> {
     let strategy = if tcx.sess.link_dead_code() {
         MonoItemCollectionStrategy::Eager
@@ -2411,4 +2448,5 @@ pub(crate) fn provide(providers: &mut Providers) {
     providers.hooks.should_codegen_locally = should_codegen_locally;
     providers.queries.items_of_instance = items_of_instance;
     providers.queries.mono_item_graph = mono_item_graph;
+    providers.queries.mono_roots_of = mono_roots_of;
 }

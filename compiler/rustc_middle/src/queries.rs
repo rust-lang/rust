@@ -2982,6 +2982,12 @@ rustc_queries! {
         cache_on_disk
     }
 
+    /// The roots of mono item collection that come from one item, impl item or nested body.
+    query mono_roots_of(key: LocalDefId) -> &'tcx [Spanned<MonoItem<'tcx>>] {
+        desc { "collecting the mono item roots of `{}`", tcx.def_path_str(key) }
+        cache_on_disk
+    }
+
     query size_estimate(key: ty::Instance<'tcx>) -> usize {
         desc { "estimating codegen size of `{}`", key }
         cache_on_disk
