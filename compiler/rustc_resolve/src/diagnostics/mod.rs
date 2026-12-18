@@ -1360,7 +1360,12 @@ pub(crate) struct NoteAndRefersToTheItemDefinedHere<'a> {
 }
 
 #[derive(Subdiagnostic)]
-#[suggestion("remove unnecessary import", code = "", applicability = "maybe-incorrect")]
+#[suggestion(
+    "remove unnecessary import",
+    code = "",
+    applicability = "maybe-incorrect",
+    style = "label"
+)]
 pub(crate) struct RemoveUnnecessaryImport {
     #[primary_span]
     pub(crate) span: Span,
@@ -1620,7 +1625,12 @@ impl<'a> Diagnostic<'a> for Ambiguity {
 #[derive(Diagnostic)]
 #[diag("lifetime parameter `{$ident}` never used")]
 pub(crate) struct UnusedLifetime {
-    #[suggestion("elide the unused lifetime", code = "", applicability = "machine-applicable")]
+    #[suggestion(
+        "elide the unused lifetime",
+        code = "",
+        applicability = "machine-applicable",
+        style = "label"
+    )]
     pub deletion_span: Option<Span>,
 
     pub ident: Ident,

@@ -125,7 +125,12 @@ pub(crate) enum UnusedNote {
 #[derive(Diagnostic)]
 #[diag("unused attribute")]
 pub(crate) struct Unused {
-    #[suggestion("remove this attribute", code = "", applicability = "machine-applicable")]
+    #[suggestion(
+        "remove this attribute",
+        code = "",
+        applicability = "machine-applicable",
+        style = "label"
+    )]
     pub attr_span: Span,
     #[subdiagnostic]
     pub note: UnusedNote,

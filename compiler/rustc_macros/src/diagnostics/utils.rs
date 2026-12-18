@@ -609,11 +609,13 @@ impl SubdiagnosticVariant {
             "warning" => SubdiagnosticKind::Warn,
             "suggestion" => SubdiagnosticKind::Suggestion {
                 suggestion_kind: SuggestionKind::Short,
+                // suggestion_kind: SuggestionKind::Verbose,
                 applicability: None,
                 code_field: new_code_ident(),
                 code_init: TokenStream::new(),
             },
             "multipart_suggestion" => SubdiagnosticKind::MultipartSuggestion {
+                // suggestion_kind: SuggestionKind::Verbose,
                 suggestion_kind: SuggestionKind::Short,
                 applicability: None,
             },
@@ -727,6 +729,7 @@ impl SubdiagnosticVariant {
                                 .help("valid styles are `normal`, `short`, `hidden`, `verbose` and `tool-only`")
                                 .emit();
                             SuggestionKind::Short
+                            // SuggestionKind::Verbose
                         });
 
                         suggestion_kind.set_once(value, span);

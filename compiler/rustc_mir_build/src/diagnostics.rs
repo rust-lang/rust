@@ -773,7 +773,12 @@ pub(crate) struct UnreachablePatternInner<'tcx> {
     pub(crate) covered_by_one: Option<Span>,
     #[note("multiple earlier patterns match some of the same values")]
     pub(crate) covered_by_many: Option<MultiSpan>,
-    #[suggestion("remove the match arm", code = "", applicability = "machine-applicable")]
+    #[suggestion(
+        "remove the match arm",
+        code = "",
+        applicability = "machine-applicable",
+        style = "label"
+    )]
     pub(crate) suggest_remove: Option<Span>,
     #[note(
         "`#[non_exhaustive]` does not affect exhaustiveness checking within the defining crate"

@@ -22,7 +22,7 @@ warning: this method call resolves to `<&Box<[T]> as IntoIterator>::into_iter` (
   --> $DIR/into-iter-on-boxed-slices-lint.rs:13:29
    |
 LL |     Box::new(boxed.clone()).into_iter();
-   |                             ^^^^^^^^^ help: use `.iter()` instead of `.into_iter()` to avoid ambiguity: `iter`
+   |                             ^^^^^^^^^ help: use `.iter()` instead of `.into_iter()` to avoid ambiguity
    |
    = warning: this changes meaning in Rust 2024
    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/intoiterator-box-slice.html>
@@ -31,7 +31,7 @@ warning: this method call resolves to `<&Box<[T]> as IntoIterator>::into_iter` (
   --> $DIR/into-iter-on-boxed-slices-lint.rs:16:39
    |
 LL |     Box::new(Box::new(boxed.clone())).into_iter();
-   |                                       ^^^^^^^^^ help: use `.iter()` instead of `.into_iter()` to avoid ambiguity: `iter`
+   |                                       ^^^^^^^^^ help: use `.iter()` instead of `.into_iter()` to avoid ambiguity
    |
    = warning: this changes meaning in Rust 2024
    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/intoiterator-box-slice.html>

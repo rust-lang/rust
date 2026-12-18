@@ -266,7 +266,8 @@ pub(crate) struct AssocConstWithoutBody {
     #[suggestion(
         "provide a definition for the constant",
         code = " = <expr>;",
-        applicability = "has-placeholders"
+        applicability = "has-placeholders",
+        style = "verbose"
     )]
     pub replace_span: Span,
 }
@@ -279,7 +280,8 @@ pub(crate) struct AssocFnWithoutBody {
     #[suggestion(
         "provide a definition for the function",
         code = " {{ <body> }}",
-        applicability = "has-placeholders"
+        applicability = "has-placeholders",
+        style = "verbose"
     )]
     pub replace_span: Span,
 }
@@ -292,7 +294,8 @@ pub(crate) struct AssocTypeWithoutBody {
     #[suggestion(
         "provide a definition for the type",
         code = " = <type>;",
-        applicability = "has-placeholders"
+        applicability = "has-placeholders",
+        style = "verbose"
     )]
     pub replace_span: Span,
 }
@@ -305,7 +308,8 @@ pub(crate) struct ConstWithoutBody {
     #[suggestion(
         "provide a definition for the constant",
         code = " = <expr>;",
-        applicability = "has-placeholders"
+        applicability = "has-placeholders",
+        style = "verbose"
     )]
     pub replace_span: Span,
 }
@@ -318,7 +322,8 @@ pub(crate) struct StaticWithoutBody {
     #[suggestion(
         "provide a definition for the static",
         code = " = <expr>;",
-        applicability = "has-placeholders"
+        applicability = "has-placeholders",
+        style = "verbose"
     )]
     pub replace_span: Span,
 }
@@ -331,7 +336,8 @@ pub(crate) struct TyAliasWithoutBody {
     #[suggestion(
         "provide a definition for the type",
         code = " = <type>;",
-        applicability = "has-placeholders"
+        applicability = "has-placeholders",
+        style = "verbose"
     )]
     pub replace_span: Span,
 }
@@ -344,7 +350,8 @@ pub(crate) struct FnWithoutBody {
     #[suggestion(
         "provide a definition for the function",
         code = " {{ <body> }}",
-        applicability = "has-placeholders"
+        applicability = "has-placeholders",
+        style = "verbose"
     )]
     pub replace_span: Span,
     #[subdiagnostic]
@@ -479,7 +486,12 @@ pub(crate) struct FnBodyInExtern {
 #[diag("functions in `extern` blocks cannot have `{$kw}` qualifier")]
 pub(crate) struct FnQualifierInExtern {
     #[primary_span]
-    #[suggestion("remove the `{$kw}` qualifier", code = "", applicability = "maybe-incorrect")]
+    #[suggestion(
+        "remove the `{$kw}` qualifier",
+        code = "",
+        applicability = "maybe-incorrect",
+        style = "label"
+    )]
     pub span: Span,
     #[label("in this `extern` block")]
     pub block: Span,
@@ -822,7 +834,12 @@ pub(crate) struct WhereClauseBeforeTypeAlias {
 
 #[derive(Subdiagnostic)]
 pub(crate) enum WhereClauseBeforeTypeAliasSugg {
-    #[suggestion("remove this `where`", applicability = "machine-applicable", code = "")]
+    #[suggestion(
+        "remove this `where`",
+        applicability = "machine-applicable",
+        code = "",
+        style = "label"
+    )]
     Remove {
         #[primary_span]
         span: Span,
@@ -1282,7 +1299,12 @@ pub(crate) enum DeprecatedWhereClauseLocationSugg {
 
         sugg: String,
     },
-    #[suggestion("remove this `where`", code = "", applicability = "machine-applicable")]
+    #[suggestion(
+        "remove this `where`",
+        code = "",
+        applicability = "machine-applicable",
+        style = "label"
+    )]
     RemoveWhere {
         #[primary_span]
         span: Span,

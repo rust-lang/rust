@@ -8,9 +8,13 @@ error: free function without a body
   --> $DIR/ice-const-generic-function-return-ty.rs:2:1
    |
 LL | fn return_ty() -> impl Into<<() as Reexported;
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^-
-   |                                              |
-   |                                              help: provide a definition for the function: `{ <body> }`
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: provide a definition for the function
+   |
+LL - fn return_ty() -> impl Into<<() as Reexported;
+LL + fn return_ty() -> impl Into<<() as Reexported { <body> }
+   |
 
 error: aborting due to 2 previous errors
 

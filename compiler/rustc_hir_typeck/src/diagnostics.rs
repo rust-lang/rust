@@ -150,7 +150,8 @@ pub(crate) enum AddReturnTypeSuggestion {
     #[suggestion(
         "try adding a return type",
         code = " -> {found}",
-        applicability = "machine-applicable"
+        applicability = "machine-applicable",
+        style = "short"
     )]
     Add {
         #[primary_span]
@@ -160,7 +161,8 @@ pub(crate) enum AddReturnTypeSuggestion {
     #[suggestion(
         "a return type might be missing here",
         code = " -> _",
-        applicability = "has-placeholders"
+        applicability = "has-placeholders",
+        style = "short"
     )]
     MissingHere {
         #[primary_span]
@@ -1347,7 +1349,8 @@ pub(crate) struct FloatLiteralF32Fallback {
     #[suggestion(
         "explicitly specify the type as `f32`",
         code = "{literal}_f32",
-        applicability = "machine-applicable"
+        applicability = "machine-applicable",
+        style = "verbose"
     )]
     pub span: Option<Span>,
 }

@@ -159,7 +159,12 @@ pub(crate) struct AllocCannotThreadLocal {
     #[primary_span]
     pub(crate) span: Span,
     #[label("marked `#[thread_local]` here")]
-    #[suggestion("remove this attribute", code = "", applicability = "maybe-incorrect")]
+    #[suggestion(
+        "remove this attribute",
+        code = "",
+        applicability = "maybe-incorrect",
+        style = "label"
+    )]
     pub(crate) attr: Span,
 }
 
@@ -375,7 +380,12 @@ pub(crate) enum BadDeriveLitHelp {
 #[derive(Diagnostic)]
 #[diag("traits in `#[derive(...)]` don't accept arguments")]
 pub(crate) struct DerivePathArgsList {
-    #[suggestion("remove the arguments", code = "", applicability = "machine-applicable")]
+    #[suggestion(
+        "remove the arguments",
+        code = "",
+        applicability = "machine-applicable",
+        style = "verbose"
+    )]
     #[primary_span]
     pub(crate) span: Span,
 }
@@ -383,7 +393,12 @@ pub(crate) struct DerivePathArgsList {
 #[derive(Diagnostic)]
 #[diag("traits in `#[derive(...)]` don't accept values")]
 pub(crate) struct DerivePathArgsValue {
-    #[suggestion("remove the value", code = "", applicability = "machine-applicable")]
+    #[suggestion(
+        "remove the value",
+        code = "",
+        applicability = "machine-applicable",
+        style = "verbose"
+    )]
     #[primary_span]
     pub(crate) span: Span,
 }

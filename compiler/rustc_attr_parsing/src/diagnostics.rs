@@ -209,7 +209,8 @@ pub(crate) struct EmptyAttributeList {
             *[other] remove this attribute
         }",
         code = "",
-        applicability = "machine-applicable"
+        applicability = "machine-applicable",
+        style = "label"
     )]
     pub attr_span: Span,
     pub attr_path: String,
@@ -404,7 +405,12 @@ pub(crate) struct UnknownCrateTypes {
 }
 
 #[derive(Subdiagnostic)]
-#[suggestion("did you mean", code = r#""{snippet}""#, applicability = "maybe-incorrect")]
+#[suggestion(
+    "there is a similarly named crate type",
+    code = r#""{snippet}""#,
+    applicability = "maybe-incorrect",
+    style = "verbose"
+)]
 pub(crate) struct UnknownCrateTypesSuggestion {
     #[primary_span]
     pub span: Span,
@@ -733,7 +739,8 @@ pub(crate) mod unexpected_cfg_name {
     #[suggestion(
         "found config with similar value",
         applicability = "maybe-incorrect",
-        code = "{code}"
+        code = "{code}",
+        style = "verbose"
     )]
     pub(crate) struct FoundWithSimilarValue {
         #[primary_span]
@@ -841,7 +848,8 @@ pub(crate) mod unexpected_cfg_value {
         #[suggestion(
             "specify a config value",
             code = r#" = "{first_possibility}""#,
-            applicability = "maybe-incorrect"
+            applicability = "maybe-incorrect",
+            style = "verbose"
         )]
         SpecifyValue {
             #[primary_span]
@@ -851,7 +859,12 @@ pub(crate) mod unexpected_cfg_value {
     }
 
     #[derive(Subdiagnostic)]
-    #[suggestion("remove the value", code = "", applicability = "maybe-incorrect")]
+    #[suggestion(
+        "remove the value",
+        code = "",
+        applicability = "maybe-incorrect",
+        style = "verbose"
+    )]
     pub(crate) struct RemoveValueSuggestion {
         #[primary_span]
         pub span: Span,
@@ -1413,7 +1426,12 @@ pub(crate) struct UnknownVersionLiteral {
 #[diag("duplicate `{$name}` attributes")]
 pub struct DuplicateAttribute {
     #[primary_span]
-    #[suggestion("remove this attribute", code = "", applicability = "unspecified")]
+    #[suggestion(
+        "remove this attribute",
+        code = "",
+        applicability = "unspecified",
+        style = "label"
+    )]
     pub this: Span,
     #[note("attribute also specified here")]
     pub other: Span,
@@ -1536,8 +1554,9 @@ pub(crate) struct InvalidTarget {
 #[derive(Subdiagnostic)]
 pub(crate) enum InvalidTargetHelp {
     #[multipart_suggestion(
-        "did you mean to use `#[export_name]`?",
-        applicability = "maybe-incorrect"
+        "you might have meant to use `#[export_name]`",
+        applicability = "maybe-incorrect",
+        style = "label"
     )]
     UseExportName {
         #[suggestion_part(code = "unsafe(")]
@@ -2338,7 +2357,12 @@ pub(crate) enum UnusedNote {
 #[derive(Diagnostic)]
 #[diag("unused attribute")]
 pub(crate) struct Unused {
-    #[suggestion("remove this attribute", code = "", applicability = "machine-applicable")]
+    #[suggestion(
+        "remove this attribute",
+        code = "",
+        applicability = "machine-applicable",
+        style = "label"
+    )]
     pub attr_span: Span,
     #[subdiagnostic]
     pub note: UnusedNote,
@@ -2432,7 +2456,12 @@ pub(crate) struct RenamedLint {
 
 #[derive(Subdiagnostic)]
 pub enum RenamedLintSuggestion {
-    #[suggestion("use the new name", code = "{replacement}", applicability = "machine-applicable")]
+    #[suggestion(
+        "use the new name",
+        code = "{replacement}",
+        applicability = "machine-applicable",
+        style = "short"
+    )]
     WithSpan {
         #[primary_span]
         suggestion: Span,

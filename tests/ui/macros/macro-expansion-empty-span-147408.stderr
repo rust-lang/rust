@@ -24,7 +24,7 @@ warning: this method call resolves to `<&[T; N] as IntoIterator>::into_iter` (du
 LL |     macro_rules! mac {
 ...
 LL |             $e.into_iter()
-   |                ^^^^^^^^^ help: use `.iter()` instead of `.into_iter()` to avoid ambiguity: `iter`
+   |                ^^^^^^^^^ help: use `.iter()` instead of `.into_iter()` to avoid ambiguity
 ...
 LL |     for _ in mac!(into_iter [1, 2]) {}
    |              ---------------------- in this macro invocation
