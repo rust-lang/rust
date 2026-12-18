@@ -1860,6 +1860,11 @@ pre.rust .doccomment {
 	line-height: 1;
 }
 
+/* Keep code-example tooltips aligned with the warning icon when nested in a warning block. */
+.content .docblock .warning .example-wrap .tooltip {
+	left: -43px;
+}
+
 .example-wrap.compile_fail .tooltip,
 .example-wrap.should_panic .tooltip,
 .example-wrap.ignore .tooltip {
