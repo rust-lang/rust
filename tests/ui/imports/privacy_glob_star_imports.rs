@@ -1,12 +1,13 @@
 //@ needs-rustc-debug-assertions
-//@ known-bug: #163295
-//@ failure-status: 101
+//! Regression test for #163295
+//@ check-pass
 
 #![allow(hidden_glob_reexports)]
 
 mod foo {
     pub struct Foo;
 }
+#[rustfmt::skip]
 use foo::{*};
 pub use foo::*;
 
