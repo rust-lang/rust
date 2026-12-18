@@ -22,6 +22,6 @@ fn foo() {
 }
 
 static POOL: Task<Foo> = todo!();
-//~^ ERROR: evaluation panicked
+//~^ ERROR: cycle detected when checking that `POOL` is well-formed
 
 fn main() {}

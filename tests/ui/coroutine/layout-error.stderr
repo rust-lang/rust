@@ -4,6 +4,39 @@ error[E0425]: cannot find value `Foo` in this scope
 LL |         let a = Foo;
    |                 ^^^ not found in this scope
 
-error: aborting due to 1 previous error
+error[E0391]: cycle detected when checking that `POOL` is well-formed
+  --> $DIR/layout-error.rs:34:1
+   |
+LL | static POOL: Task<F> = Task::new();
+   | ^^^^^^^^^^^^^^^^^^^^
+   |
+note: ...which requires computing layout of `Task<F>`...
+  --> $DIR/layout-error.rs:9:1
+   |
+LL | pub struct Task<F: Future>(F);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: ...which requires normalizing `Task<F>`...
+note: ...which requires computing type of `F::{opaque#0}`...
+  --> $DIR/layout-error.rs:19:14
+   |
+LL | pub type F = impl Future;
+   |              ^^^^^^^^^^^
+   = note: ...which requires computing type of opaque `F::{opaque#0}`...
+note: ...which requires borrow-checking `foo`...
+  --> $DIR/layout-error.rs:22:1
+   |
+LL | / fn foo()
+LL | | where
+LL | |     F:,
+   | |_______^
+   = note: ...which requires promoting constants in MIR for `foo`...
+   = note: ...which requires checking if `foo` contains FFI-unwind calls...
+   = note: ...which requires building MIR for `foo`...
+   = note: ...which again requires checking that `POOL` is well-formed, completing the cycle
+   = note: cycle used when checking that types are well-formed
+   = note: for more information, see <https://rustc-dev-guide.rust-lang.org/overview.html#queries> and <https://rustc-dev-guide.rust-lang.org/query.html>
 
-For more information about this error, try `rustc --explain E0425`.
+error: aborting due to 2 previous errors
+
+Some errors have detailed explanations: E0391, E0425.
+For more information about an error, try `rustc --explain E0391`.
