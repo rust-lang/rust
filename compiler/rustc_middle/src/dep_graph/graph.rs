@@ -179,6 +179,10 @@ pub struct DepGraphData {
     /// [`DepGraph::push_refine`].
     refined: OnceLock<Suspects>,
 
+    /// Replaces `refined` once red has been propagated before codegen, see
+    /// [`DepGraph::push_refine_codegen`].
+    codegen_refined: OnceLock<Suspects>,
+
     /// Delta mode: previous-session nodes dropped by [`DepGraph::push_finish`].
     delta_dropped: OnceLock<FxHashSet<u32>>,
 }
@@ -298,6 +302,7 @@ impl DepGraph {
                     read_recorder_pool: Lock::new(Vec::new()),
                     push: OnceLock::new(),
                     refined: OnceLock::new(),
+                    codegen_refined: OnceLock::new(),
                     delta_dropped: OnceLock::new(),
                 })),
                 virtual_dep_node_index: Arc::new(AtomicU32::new(0)),
@@ -340,6 +345,7 @@ impl DepGraph {
                 read_recorder_pool: Lock::new(Vec::new()),
                 push: OnceLock::new(),
                 refined: OnceLock::new(),
+                codegen_refined: OnceLock::new(),
                 delta_dropped: OnceLock::new(),
             })),
             virtual_dep_node_index: Arc::new(AtomicU32::new(0)),
@@ -981,7 +987,61 @@ impl DepGraphData {
 
     #[inline]
     fn suspects(&self) -> Option<&Suspects> {
-        self.refined.get().or_else(|| self.push.get().map(|push| &push.suspects))
+        self.codegen_refined
+            .get()
+            .or_else(|| self.refined.get())
+            .or_else(|| self.push.get().map(|push| &push.suspects))
+    }
+
+    /// Push mode: the nodes of `base` that depend on something red, on a node in `red` or on an
+    /// input that was not executed yet, without proven green nodes in between. Nothing is executed.
+    fn propagate_red<'a>(
+        &self,
+        tcx: TyCtxt<'_>,
+        base: &Suspects,
+        red: impl Iterator<Item = &'a u32>,
+    ) -> Suspects {
+        let prev = &*self.previous;
+        let idx = SerializedDepNodeIndex::from_u32;
+        let deps = Dependents::new(prev);
+        let mut is_suspect = vec![false; prev.index_space_len()];
+        let mut list: Vec<u32> = Vec::new();
+        let unknown = |i: u32| matches!(self.colors.get(idx(i)), DepNodeColor::Unknown);
+
+        let add_dependents = |i: u32, is_suspect: &mut Vec<bool>, list: &mut Vec<u32>| {
+            let is_suspect = Cell::from_mut(&mut is_suspect[..]).as_slice_of_cells();
+            deps.for_each(
+                prev,
+                i as usize,
+                |d| is_suspect[d].get() || !base.is_suspect[d],
+                |d| {
+                    if unknown(d as u32) {
+                        is_suspect[d].set(true);
+                        list.push(d as u32);
+                    }
+                },
+            )
+        };
+        // The always-red node is a seed too.
+        add_dependents(1, &mut is_suspect, &mut list);
+        for &i in red {
+            add_dependents(i, &mut is_suspect, &mut list);
+        }
+        for &i in &base.list {
+            if tcx.is_eval_always(prev.index_to_node(idx(i)).kind)
+                && unknown(i)
+                && !is_suspect[i as usize]
+            {
+                is_suspect[i as usize] = true;
+                list.push(i);
+            }
+        }
+        let mut next = 0;
+        while let Some(&i) = list.get(next) {
+            next += 1;
+            add_dependents(i, &mut is_suspect, &mut list);
+        }
+        Suspects { is_suspect, list }
     }
 
     /// Push mode: marks a node that is green by construction as green, without looking at its
@@ -2268,58 +2328,66 @@ impl DepGraph {
         }
         let start = std::time::Instant::now();
         let mut phases = Phases::start();
-        let prev = &*data.previous;
-        let idx = SerializedDepNodeIndex::from_u32;
-        let deps = Dependents::new(prev);
-        let mut is_suspect = vec![false; prev.index_space_len()];
-        let mut list: Vec<u32> = Vec::new();
-        let unknown = |i: u32| matches!(data.colors.get(idx(i)), DepNodeColor::Unknown);
-
-        let add_dependents = |i: u32, is_suspect: &mut Vec<bool>, list: &mut Vec<u32>| {
-            let is_suspect = Cell::from_mut(&mut is_suspect[..]).as_slice_of_cells();
-            deps.for_each(
-                prev,
-                i as usize,
-                |d| is_suspect[d].get() || !push.suspects.is_suspect[d],
-                |d| {
-                    if unknown(d as u32) {
-                        is_suspect[d].set(true);
-                        list.push(d as u32);
-                    }
-                },
-            )
-        };
-        // The always-red node is a seed too.
-        add_dependents(1, &mut is_suspect, &mut list);
         let later = data.current.encoder.take_red_log();
-        for &i in push.red.iter().chain(&later) {
-            add_dependents(i, &mut is_suspect, &mut list);
-        }
-        for &i in &push.suspects.list {
-            if tcx.is_eval_always(prev.index_to_node(idx(i)).kind)
-                && unknown(i)
-                && !is_suspect[i as usize]
-            {
-                is_suspect[i as usize] = true;
-                list.push(i);
-            }
-        }
-        let mut next = 0;
-        while let Some(&i) = list.get(next) {
-            next += 1;
-            add_dependents(i, &mut is_suspect, &mut list);
-        }
+        let red = push.red.len() + later.len();
+        let suspects = data.propagate_red(tcx, &push.suspects, push.red.iter().chain(&later));
         if push_stats_enabled() {
             eprintln!(
-                "PUSH-DG refine: {:?}; red {}, suspects {} -> {}",
+                "PUSH-DG refine: {:?}; red {red}, suspects {} -> {}",
                 start.elapsed(),
-                push.red.len() + later.len(),
                 push.suspects.list.len(),
-                list.len(),
+                suspects.list.len(),
             );
         }
-        let _ = data.refined.set(Suspects { is_suspect, list });
+        let _ = data.refined.set(suspects);
         phases.done("second push");
+    }
+
+    /// Experimental push mode: propagates red a third time before codegen decides which codegen
+    /// units to reuse. `is_codegened_item` is decided first: it is valid for every definition, and
+    /// the codegen units depend on it for every item that they contain. Afterwards a codegen unit
+    /// that nothing red reaches is green by construction, and its dependencies are not walked.
+    pub fn push_refine_codegen(&self, tcx: TyCtxt<'_>) {
+        let Some(data) = &self.data else { return };
+        let (Some(push), Some(refined)) = (data.push.get(), data.refined.get()) else { return };
+        if data.codegen_refined.get().is_some() {
+            return;
+        }
+        let start = std::time::Instant::now();
+        let prev = &*data.previous;
+        let idx = SerializedDepNodeIndex::from_u32;
+        for &i in &refined.list {
+            let node = prev.index_to_node(idx(i));
+            if node.kind == DepKind::is_codegened_item
+                && matches!(data.colors.get(idx(i)), DepNodeColor::Unknown)
+                && data.try_mark_green(tcx, node).is_none()
+                && matches!(data.colors.get(idx(i)), DepNodeColor::Unknown)
+            {
+                let frame = MarkFrame { index: idx(i), parent: None };
+                tcx.try_force_from_dep_node(*node, idx(i), &frame);
+            }
+        }
+        // Everything that turned red was a suspect of the first propagation.
+        data.current.encoder.take_red_log();
+        let red: Vec<u32> = push
+            .suspects
+            .list
+            .iter()
+            .copied()
+            .filter(|&i| matches!(data.colors.get(idx(i)), DepNodeColor::Red))
+            .chain(push.red.iter().copied())
+            .collect();
+        let suspects = data.propagate_red(tcx, refined, red.iter());
+        if push_stats_enabled() {
+            eprintln!(
+                "PUSH-DG codegen refine: {:?}; red {}, suspects {} -> {}",
+                start.elapsed(),
+                red.len(),
+                refined.list.len(),
+                suspects.list.len(),
+            );
+        }
+        let _ = data.codegen_refined.set(suspects);
     }
 
     /// Whether red was propagated in this session.

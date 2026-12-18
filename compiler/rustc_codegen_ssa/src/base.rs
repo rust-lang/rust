@@ -801,6 +801,7 @@ pub fn codegen_crate<
 
     // Calculate the CGU reuse
     let cgu_reuse = tcx.sess.time("find_cgu_reuse", || {
+        tcx.dep_graph.push_refine_codegen(tcx);
         codegen_units.iter().map(|cgu| determine_cgu_reuse(tcx, cgu)).collect::<Vec<_>>()
     });
     let (cgu_reuse, mut patched_work_products): (Vec<_>, Vec<_>) = cgu_reuse.into_iter().unzip();
