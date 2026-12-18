@@ -2618,7 +2618,7 @@ declare_lint! {
     /// [issue #76200]: https://github.com/rust-lang/rust/issues/76200
     pub CONST_EVALUATABLE_UNCHECKED,
     Warn,
-    "detects a generic constant is used in a type without a emitting a warning",
+    "detects a generic constant that is used in a type",
     @future_incompatible = future_release_error(76200, ReportInDeps::No),
 }
 
