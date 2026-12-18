@@ -341,6 +341,7 @@ pub(crate) fn create_config(
         make_codegen_backend: None,
         ice_file: None,
         using_internal_features: &USING_INTERNAL_FEATURES,
+        exits_after_compiling: false,
     }
 }
 
