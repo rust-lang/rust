@@ -55,6 +55,34 @@ fn load_metadata_with(
 impl MetadataLoader for DefaultMetadataLoader {
     fn get_rlib_metadata(&self, target: &Target, path: &Path) -> Result<OwnedSlice, String> {
         debug!("getting rlib metadata for {}", path.display());
+        // The metadata member of a thin rlib is a file of its own.
+        let thin_member = load_metadata_with(path, |data| {
+            let archive = object::read::archive::ArchiveFile::parse(&*data)
+                .map_err(|e| format!("failed to parse rlib '{}': {}", path.display(), e))?;
+            if !archive.is_thin() {
+                return Ok(&[]);
+            }
+            for entry in archive.members() {
+                let entry = entry
+                    .map_err(|e| format!("failed to parse rlib '{}': {}", path.display(), e))?;
+                if super::archive::member_file_name(entry.name(), true)
+                    == METADATA_FILENAME.as_bytes()
+                {
+                    return Ok(entry.name());
+                }
+            }
+            Err(format!("metadata not found in rlib '{}'", path.display()))
+        })?;
+        if !thin_member.is_empty() {
+            let member_path = super::archive::thin_member_path(path, &thin_member);
+            return load_metadata_with(&member_path, |data| {
+                if target.is_like_aix {
+                    get_metadata_xcoff(&member_path, data)
+                } else {
+                    search_for_section(&member_path, data, ".rmeta")
+                }
+            });
+        }
         load_metadata_with(path, |data| {
             let archive = object::read::archive::ArchiveFile::parse(&*data)
                 .map_err(|e| format!("failed to parse rlib '{}': {}", path.display(), e))?;
