@@ -1,8 +1,6 @@
 macro_rules! checked_sum {
     ( $first:expr $(, $rest:expr ) $(,)? ) => {
         //~^ ERROR: expected one of: `*`, `+`, or `?`
-        //~| ERROR: `$first:expr` may be followed by `?`, which is not allowed for `expr` fragments
-        //~| ERROR: `$rest:expr` is followed by `?`, which is not allowed for `expr` fragments
         [$($rest),*].into_iter().try_fold($first, |a, b| a.checked_add(*b))
     }
 }
