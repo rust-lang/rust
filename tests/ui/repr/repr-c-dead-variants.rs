@@ -63,3 +63,5 @@ enum DeadBranchHasOtherField { //~ ERROR layout_of
     Variant1(Void, Align8U64),
     Variant2(u8),
 }
+
+//@ reference: layout.repr.c.adt.fields

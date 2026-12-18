@@ -47,3 +47,6 @@ fn main() {
     test_size_contains_all_types();
     test_size_modulo_align();
 }
+
+//@ reference: layout.properties.size
+//@ reference: layout.repr.rust.struct

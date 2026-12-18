@@ -41,3 +41,5 @@ enum E2 { A, B }
 enum E3 { A, B }
 
 fn main() {}
+
+//@ reference: layout.repr.attribute

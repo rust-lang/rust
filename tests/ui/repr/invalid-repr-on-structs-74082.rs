@@ -8,3 +8,5 @@ struct Foo;
 struct Bar;
 
 fn main() {}
+
+//@ reference: layout.repr.primitive.constraint

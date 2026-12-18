@@ -41,3 +41,6 @@ extern "C" {
 }
 
 fn main() { }
+
+//@ reference: layout.repr.c.intro
+//@ reference: layout.repr.rust.unspecified
