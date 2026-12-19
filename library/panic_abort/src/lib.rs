@@ -11,6 +11,7 @@
 #![feature(std_internals)]
 #![feature(staged_api)]
 #![feature(rustc_attrs)]
+#![cfg_attr(target_os = "android", feature(sanitize))]
 #![allow(internal_features)]
 
 #[cfg(target_os = "android")]
