@@ -1,6 +1,7 @@
 // tidy-alphabetical-start
 #![cfg_attr(any(target_arch = "powerpc", target_arch = "powerpc64"), feature(powerpc_ppcf128))]
 #![cfg_attr(any(target_arch = "powerpc", target_arch = "powerpc64"), feature(stdarch_powerpc))]
+#![cfg_attr(any(target_arch = "x86", target_arch = "x86_64"), feature(x87_f80))]
 #![feature(cfg_overflow_checks)]
 #![feature(cfg_target_has_reliable_f16_f128)]
 #![feature(clamp_magnitude)]
@@ -96,6 +97,8 @@ mod ops;
 #[cfg(any(target_arch = "powerpc", target_arch = "powerpc64"))]
 mod ppcf128;
 mod wrapping;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+mod x87_f80;
 
 use floats::{assert_biteq, float_test};
 

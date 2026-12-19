@@ -3,7 +3,7 @@ use std::mem::discriminant;
 #[cfg(feature = "master")]
 use gccjit::{CType, TypeAttribute};
 use gccjit::{RValue, Struct, Type};
-use rustc_abi::{AddressSpace, Align, Float, Integer, Size};
+use rustc_abi::{AddressSpace, Align, BackendRepr, Float, Integer, Primitive, Size};
 use rustc_codegen_ssa::traits::{
     BaseTypeCodegenMethods, DerivedTypeCodegenMethods, TypeMembershipCodegenMethods,
 };
@@ -417,7 +417,14 @@ pub fn struct_fields<'gcc, 'tcx>(
         assert_eq!(offset.align_to(padding_align) + padding, target_offset);
         result.push(cx.type_padding_filler(padding, padding_align));
 
-        result.push(field.gcc_type(cx));
+        if let BackendRepr::Scalar(scalar) = field.backend_repr
+            && scalar.primitive() == Primitive::Float(rustc_abi::Float::X87F80)
+        {
+            result.push(cx.type_padding_filler(field.size, field.align));
+        } else {
+            result.push(field.gcc_type(cx));
+        }
+
         offset = target_offset + field.size;
         prev_effective_align = effective_field_align;
     }
