@@ -59,35 +59,6 @@ pub unsafe fn cleanup() {
     winsock::cleanup();
 }
 
-pub fn unrolled_find_u16s(needle: u16, haystack: &[u16]) -> Option<usize> {
-    let ptr = haystack.as_ptr();
-    let mut start = haystack;
-
-    // For performance reasons unfold the loop eight times.
-    while start.len() >= 8 {
-        macro_rules! if_return {
-            ($($n:literal,)+) => {
-                $(
-                    if start[$n] == needle {
-                        return Some(((&start[$n] as *const u16).addr() - ptr.addr()) / 2);
-                    }
-                )+
-            }
-        }
-
-        if_return!(0, 1, 2, 3, 4, 5, 6, 7,);
-
-        start = &start[8..];
-    }
-
-    for c in start {
-        if *c == needle {
-            return Some(((c as *const u16).addr() - ptr.addr()) / 2);
-        }
-    }
-    None
-}
-
 pub fn to_u16s<S: AsRef<OsStr>>(s: S) -> io::Result<Vec<u16>> {
     fn inner(s: &OsStr) -> io::Result<Vec<u16>> {
         if s.as_encoded_bytes().contains(&0) {
@@ -196,14 +167,6 @@ where
 
 pub fn os2path(s: &[u16]) -> PathBuf {
     PathBuf::from(OsString::from_wide(s))
-}
-
-pub fn truncate_utf16_at_nul(v: &[u16]) -> &[u16] {
-    match unrolled_find_u16s(0, v) {
-        // don't include the 0
-        Some(i) => &v[..i],
-        None => v,
-    }
 }
 
 pub fn ensure_no_nuls<T: AsRef<OsStr>>(s: T) -> io::Result<T> {
