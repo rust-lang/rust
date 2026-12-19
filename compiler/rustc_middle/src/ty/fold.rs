@@ -3,49 +3,7 @@ use rustc_hir::def_id::DefId;
 use rustc_span::bug;
 use rustc_type_ir::{BoundVarReplacerDelegate, FnMutDelegate};
 
-use crate::ty::{self, Binder, BoundTy, Ty, TyCtxt, TypeFoldable, TypeFolder, TypeSuperFoldable};
-
-///////////////////////////////////////////////////////////////////////////
-// Some sample folders
-
-pub struct BottomUpFolder<'tcx, F, G, H>
-where
-    F: FnMut(Ty<'tcx>) -> Ty<'tcx>,
-    G: FnMut(ty::Region<'tcx>) -> ty::Region<'tcx>,
-    H: FnMut(ty::Const<'tcx>) -> ty::Const<'tcx>,
-{
-    pub tcx: TyCtxt<'tcx>,
-    pub ty_op: F,
-    pub lt_op: G,
-    pub ct_op: H,
-}
-
-impl<'tcx, F, G, H> TypeFolder<TyCtxt<'tcx>> for BottomUpFolder<'tcx, F, G, H>
-where
-    F: FnMut(Ty<'tcx>) -> Ty<'tcx>,
-    G: FnMut(ty::Region<'tcx>) -> ty::Region<'tcx>,
-    H: FnMut(ty::Const<'tcx>) -> ty::Const<'tcx>,
-{
-    fn cx(&self) -> TyCtxt<'tcx> {
-        self.tcx
-    }
-
-    fn fold_ty(&mut self, ty: Ty<'tcx>) -> Ty<'tcx> {
-        let t = ty.super_fold_with(self);
-        (self.ty_op)(t)
-    }
-
-    fn fold_region(&mut self, r: ty::Region<'tcx>) -> ty::Region<'tcx> {
-        // This one is a little different, because `super_fold_with` is not
-        // implemented on non-recursive `Region`.
-        (self.lt_op)(r)
-    }
-
-    fn fold_const(&mut self, ct: ty::Const<'tcx>) -> ty::Const<'tcx> {
-        let ct = ct.super_fold_with(self);
-        (self.ct_op)(ct)
-    }
-}
+use crate::ty::{self, Binder, BoundTy, Ty, TyCtxt, TypeFoldable};
 
 impl<'tcx> TyCtxt<'tcx> {
     /// Replaces all regions bound by the given `Binder` with the

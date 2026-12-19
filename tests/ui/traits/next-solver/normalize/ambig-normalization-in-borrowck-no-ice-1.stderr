@@ -1,0 +1,9 @@
+error[E0284]: type annotations needed: cannot satisfy `<&() as Trait>::Assoc == <&() as Trait>::Assoc`
+  --> $DIR/ambig-normalization-in-borrowck-no-ice-1.rs:23:6
+   |
+LL |     &ambig.a;
+   |      ^^^^^^^ cannot satisfy `<&() as Trait>::Assoc == <&() as Trait>::Assoc`
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0284`.

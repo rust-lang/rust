@@ -1102,7 +1102,7 @@ fn replace_dummy_self_with_error<'tcx, T: TypeFoldable<TyCtxt<'tcx>>>(
     guar: ErrorGuaranteed,
 ) -> T {
     t.fold_with(&mut BottomUpFolder {
-        tcx,
+        cx: tcx,
         ty_op: |ty| {
             if ty == tcx.types.trait_object_dummy_self { Ty::new_error(tcx, guar) } else { ty }
         },

@@ -352,7 +352,7 @@ fn check_opaque_meets_bounds<'tcx>(
         .map(Unnormalized::skip_norm_wip)
     {
         let predicate = predicate.fold_with(&mut BottomUpFolder {
-            tcx,
+            cx: tcx,
             ty_op: |ty| if ty == opaque_ty { hidden_ty } else { ty },
             lt_op: |lt| lt,
             ct_op: |ct| ct,
