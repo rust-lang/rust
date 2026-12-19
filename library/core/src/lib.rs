@@ -86,7 +86,6 @@
 // Library features:
 // tidy-alphabetical-start
 #![feature(byte_str_internals)]
-#![feature(io_const_error)]
 #![feature(panic_internals)]
 #![feature(pattern_types)]
 #![feature(ub_checks)]
