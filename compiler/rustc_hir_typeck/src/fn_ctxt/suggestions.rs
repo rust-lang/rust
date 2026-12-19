@@ -3577,6 +3577,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         .ok()
                         .map(|src| (expr, src))
                 });
+                let mut applicability = Applicability::MachineApplicable;
                 let (msg, suggestion) = if let (Some((lhs_expr, lhs_src)), false) =
                     (lhs_expr_and_src, exp_to_found_is_fallible)
                 {
@@ -3589,6 +3590,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     ];
                     (msg, suggestion)
                 } else {
+                    // Before Rust 2021, `TryInto` may need an explicit import.
+                    if !self.tcx.sess.at_least_rust_2021() {
+                        applicability = Applicability::MaybeIncorrect;
+                    }
                     let msg =
                         format!("{} and panic if the converted value doesn't fit", msg.clone());
                     let mut suggestion = sugg.clone();
@@ -3598,7 +3603,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     ));
                     (msg, suggestion)
                 };
-                err.multipart_suggestion(msg, suggestion, Applicability::MachineApplicable);
+                err.multipart_suggestion(msg, suggestion, applicability);
             };
 
         let suggest_to_change_suffix_or_into =
