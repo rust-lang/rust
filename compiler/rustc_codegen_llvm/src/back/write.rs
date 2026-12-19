@@ -1013,7 +1013,15 @@ pub(crate) fn codegen(
                         "LLVM_module_codegen_make_bitcode",
                         &*module.name,
                     );
-                    ModuleBuffer::new(llmod, cgcx.lto != Lto::Fat)
+                    // No summary in bitcode objects. With a ThinLTO summary, `lld` with
+                    // `--lto-emit-llvm` writes each module to the same file, overwriting the
+                    // others. With a full LTO summary, `lld` drops functions that ThinLTO
+                    // renamed, since their callers use a different GUID.
+                    if cgcx.target_obj_is_bitcode {
+                        ModuleBuffer::without_summary(llmod)
+                    } else {
+                        ModuleBuffer::new(llmod, cgcx.lto != Lto::Fat)
+                    }
                 };
                 let data = thin.data();
                 let _timer = prof

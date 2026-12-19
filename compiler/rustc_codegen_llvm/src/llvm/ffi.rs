@@ -2627,6 +2627,7 @@ unsafe extern "C" {
     pub(crate) fn LLVMRustModuleSerialize<'ll>(
         M: Module<'ll>,
         is_thin: bool,
+        emit_summary: bool,
     ) -> &'static mut Buffer;
     pub(crate) fn LLVMRustCreateThinLTOData(
         Modules: *const ThinLTOModule,

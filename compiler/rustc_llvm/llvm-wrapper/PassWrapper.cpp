@@ -1638,8 +1638,8 @@ extern "C" bool LLVMRustPrepareThinLTOImport(const LLVMRustThinLTOData *Data,
   return true;
 }
 
-extern "C" LLVMRustBuffer *LLVMRustModuleSerialize(LLVMModuleRef M,
-                                                   bool is_thin) {
+extern "C" LLVMRustBuffer *
+LLVMRustModuleSerialize(LLVMModuleRef M, bool is_thin, bool emit_summary) {
   auto Ret = std::make_unique<LLVMRustBuffer>();
   {
     auto OS = raw_string_ostream(Ret->data);
@@ -1669,9 +1669,10 @@ extern "C" LLVMRustBuffer *LLVMRustModuleSerialize(LLVMModuleRef M,
       if (is_thin) {
         MPM.addPass(ThinLTOBitcodeWriterPass(OS, nullptr));
       } else {
-        forceFullLTOSummary(unwrap(M));
+        if (emit_summary)
+          forceFullLTOSummary(unwrap(M));
         MPM.addPass(BitcodeWriterPass(OS, /*ShouldPreserveUseListOrder=*/false,
-                                      /*EmitSummaryIndex=*/true));
+                                      /*EmitSummaryIndex=*/emit_summary));
       }
       MPM.run(*unwrap(M), MAM);
     }
