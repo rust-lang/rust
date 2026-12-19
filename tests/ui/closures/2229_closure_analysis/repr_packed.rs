@@ -7,18 +7,21 @@
 // but we don't, since we don't want capturing to change when field types change alignment.
 fn test_alignment_not_affected() {
     #[repr(packed)]
-    struct Foo { x: u8, y: u8 }
+    struct Foo {
+        x: u8,
+        y: u8,
+    }
 
     let mut foo = Foo { x: 0, y: 0 };
 
     let mut c = #[rustc_capture_analysis]
     || {
-    //~^ ERROR: First Pass analysis includes:
-    //~| ERROR: Min Capture analysis includes:
+        //~^ ERROR: First Pass analysis includes:
+        //~| ERROR: Min Capture analysis includes:
         let z1: &u8 = &foo.x;
-        //~^ NOTE: Capturing foo[] -> Immutable
+        //~^ NOTE: Capturing foo[(0, 0)] -> Immutable
         let z2: &mut u8 = &mut foo.y;
-        //~^ NOTE: Capturing foo[] -> Mutable
+        //~^ NOTE: Capturing foo[(1, 0)] -> Mutable
         //~| NOTE: Min Capture foo[] -> Mutable
 
         *z2 = 42;
@@ -35,20 +38,22 @@ fn test_alignment_not_affected() {
 // rather capture `foo` entirely.
 fn test_alignment_affected() {
     #[repr(packed)]
-    struct Foo { x: String, y: u16 }
+    struct Foo {
+        x: String,
+        y: u16,
+    }
 
     let mut foo = Foo { x: String::new(), y: 0 };
 
     let mut c = #[rustc_capture_analysis]
     || {
-    //~^ ERROR: First Pass analysis includes:
-    //~| ERROR: Min Capture analysis includes:
+        //~^ ERROR: First Pass analysis includes:
+        //~| ERROR: Min Capture analysis includes:
         let z1: &String = &foo.x;
-        //~^ NOTE: Capturing foo[] -> Immutable
+        //~^ NOTE: Capturing foo[(0, 0)] -> Immutable
         let z2: &mut u16 = &mut foo.y;
-        //~^ NOTE: Capturing foo[] -> Mutable
+        //~^ NOTE: Capturing foo[(1, 0)] -> Mutable
         //~| NOTE: Min Capture foo[] -> Mutable
-
 
         *z2 = 42;
 
@@ -68,16 +73,18 @@ fn test_alignment_affected() {
 // might get moved into the closure.
 fn test_truncation_when_ref_and_move() {
     #[repr(packed)]
-    struct Foo { x: String }
+    struct Foo {
+        x: String,
+    }
 
     let mut foo = Foo { x: String::new() };
 
     let c = #[rustc_capture_analysis]
     || {
-    //~^ ERROR: First Pass analysis includes:
-    //~| ERROR: Min Capture analysis includes:
+        //~^ ERROR: First Pass analysis includes:
+        //~| ERROR: Min Capture analysis includes:
         println!("{}", foo.x);
-        //~^ NOTE: Capturing foo[] -> Immutable
+        //~^ NOTE: Capturing foo[(0, 0)] -> Immutable
         //~| NOTE: Min Capture foo[] -> ByValue
         //~| NOTE: foo[] used here
         let _z = foo.x;
@@ -88,8 +95,29 @@ fn test_truncation_when_ref_and_move() {
     c();
 }
 
+/// When the capture path includes a dereference after the packed field projection,
+/// we can capture a reference just fine.
+fn test_no_truncation_with_deref() {
+    #[repr(packed)]
+    struct Foo {
+        x: &'static u32,
+    };
+
+    let mut foo = Foo { x: &42 };
+
+    let c = #[rustc_capture_analysis]
+    || {
+        //~^ ERROR: First Pass analysis includes:
+        //~| ERROR: Min Capture analysis includes:
+        println!("{}", &*foo.x);
+        //~^ NOTE: Capturing foo[(0, 0),Deref] -> Immutable
+        //~| NOTE: Min Capture foo[(0, 0),Deref] -> Immutable
+    };
+}
+
 fn main() {
     test_truncation_when_ref_and_move();
     test_alignment_affected();
     test_alignment_not_affected();
+    test_no_truncation_with_deref();
 }
