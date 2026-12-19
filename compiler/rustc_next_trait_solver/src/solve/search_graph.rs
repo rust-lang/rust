@@ -134,8 +134,5 @@ fn response_no_constraints<I: Interner>(
     input: I::CanonicalInput,
     certainty: Certainty,
 ) -> (QueryResult<I>, AccessedOpaques) {
-    (
-        Ok(response_no_constraints_raw(cx, input.canonical.var_kinds, certainty)),
-        AccessedOpaques::default(),
-    )
+    (Ok(response_no_constraints_raw(cx, input.canonical.var_kinds, certainty)), AccessedOpaques::No)
 }

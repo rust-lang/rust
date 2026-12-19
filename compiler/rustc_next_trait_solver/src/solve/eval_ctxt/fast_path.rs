@@ -7,13 +7,15 @@
 
 use rustc_type_ir::inherent::*;
 use rustc_type_ir::solve::{
-    Certainty, ComputeGoalFastPathOutcome, Goal, GoalStalledOn, GoalStalledOnOpaques, MaybeInfo,
-    SucceededInErased,
+    AccessedOpaques, Certainty, ComputeGoalFastPathOutcome, Goal, GoalStalledOn,
+    GoalStalledOnOpaques, MaybeInfo,
 };
 use rustc_type_ir::{InferCtxtLike, Interner};
 
 use crate::delegate::SolverDelegate;
-use crate::solve::eval_ctxt::{RerunDecision, should_rerun_after_erased_canonicalization};
+use crate::solve::eval_ctxt::{
+    AnyOpaqueHasInferAsHidden, RerunDecision, should_rerun_after_erased_canonicalization,
+};
 use crate::solve::{GoalEvaluation, HasChanged};
 
 #[derive(Debug, Clone, Copy)]
@@ -29,7 +31,7 @@ pub(super) enum RerunStalled {
 #[inline(never)]
 pub(super) fn rerunning_stalled_goal_may_make_progress<D, I>(
     delegate: &D,
-    stalled_on: Option<&GoalStalledOn>,
+    stalled_on: Option<&GoalStalledOn<I>>,
 ) -> RerunStalled
 where
     D: SolverDelegate<Interner = I>,
@@ -42,7 +44,7 @@ where
 #[inline(always)]
 pub(super) fn inlined_rerunning_stalled_goal_may_make_progress<D, I>(
     delegate: &D,
-    stalled_on: Option<&GoalStalledOn>,
+    stalled_on: Option<&GoalStalledOn<I>>,
 ) -> RerunStalled
 where
     D: SolverDelegate<Interner = I>,
@@ -56,7 +58,7 @@ where
     }
 
     // If the goal isn't stalled, we should definitely run it.
-    let Some(&GoalStalledOn { ref opaques, ref stalled_vars, ref sub_roots, stalled_maybe_info }) =
+    let Some(&GoalStalledOn { opaques, ref stalled_vars, ref sub_roots, stalled_maybe_info }) =
         stalled_on
     else {
         return MayMakeProgress;
@@ -75,43 +77,51 @@ where
     }
 
     match opaques {
-        GoalStalledOnOpaques::No => {}
-        &GoalStalledOnOpaques::Yes {
-            num_opaques_in_storage,
-            ref previously_succeeded_in_erased,
+        GoalStalledOnOpaques::YesInFastPath => {
+            if delegate.opaque_types_storage_num_entries().needs_reevaluation(0) {
+                return MayMakeProgress;
+            }
+        }
+        GoalStalledOnOpaques::Maybe { accessed_opaques: AccessedOpaques::No } => {
+            // `AccessedOpaque::No` always returns `RerunDecision::No`.
+        }
+        GoalStalledOnOpaques::Maybe {
+            accessed_opaques: accessed_opaques @ AccessedOpaques::Yes { .. },
         } => {
+            // If the stalled goal successfully evaluated while erasing opaque types,
+            // and the current state of the opaque type storage is not different in a way that is
+            // relevant, this stalled goal cannot make any progress and we set this variable to true.
+            if delegate.opaque_types_storage_num_entries().needs_reevaluation(0) {
+                let any_opaque_has_infer_as_hidden = if delegate.any_opaque_has_infer_as_hidden() {
+                    AnyOpaqueHasInferAsHidden::Yes
+                } else {
+                    AnyOpaqueHasInferAsHidden::No
+                };
+                match should_rerun_after_erased_canonicalization(
+                    accessed_opaques,
+                    delegate.typing_mode_raw(),
+                    any_opaque_has_infer_as_hidden,
+                ) {
+                    RerunDecision::Yes => {
+                        return MayMakeProgress;
+                    }
+                    RerunDecision::EagerlyPropagateToParent => {
+                        unreachable!("we never retry stalled queries if the parent was erased")
+                    }
+                    RerunDecision::No => {}
+                }
+            }
+        }
+        // If we're propagating up, we should never retry the goal.
+        GoalStalledOnOpaques::PropagateToParentInErased => {}
+        GoalStalledOnOpaques::Yes { canonical_goal } => {
             // If any opaques changed in the opaque type storage,
             // rerunning might make progress so we should rerun.
             if delegate
                 .opaque_types_storage_num_entries()
-                .needs_reevaluation(num_opaques_in_storage)
+                .needs_reevaluation(canonical_goal.canonical.value.predefined_opaques_in_body.len())
             {
-                // Unless this goal previously succeeded in erased mode.
-                // If the stalled goal successfully evaluated while erasing opaque types,
-                // and the current state of the opaque type storage is not different in a way that is
-                // relevant, this stalled goal cannot make any progress and we set this variable to true.
-                let mut previous_erased_run_is_still_valid = false;
-
-                if let &SucceededInErased::Yes { accessed_opaques } = previously_succeeded_in_erased
-                {
-                    match should_rerun_after_erased_canonicalization(
-                        accessed_opaques,
-                        delegate.typing_mode_raw(),
-                        &delegate.clone_opaque_types_lookup_table(),
-                    ) {
-                        RerunDecision::Yes => {}
-                        RerunDecision::EagerlyPropagateToParent => {
-                            unreachable!("we never retry stalled queries if the parent was erased")
-                        }
-                        RerunDecision::No => {
-                            previous_erased_run_is_still_valid = true;
-                        }
-                    }
-                }
-
-                if !previous_erased_run_is_still_valid {
-                    return MayMakeProgress;
-                }
+                return MayMakeProgress;
             }
         }
     }
