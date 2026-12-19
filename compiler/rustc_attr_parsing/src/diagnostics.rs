@@ -559,6 +559,15 @@ pub(crate) enum FormatWarning {
         r#"expect either a generic argument name, {"`{this}`"}, {"`{expected}`"} or {"`{found}`"} as format argument"#
     )]
     UnknownOnTypeErrorParam { name: Symbol },
+
+    #[diag("there is no parameter `{$argument_name}` on trait `{$trait_name}`")]
+    UnknownOnUnimplementedParam {
+        argument_name: Symbol,
+        trait_name: Ident,
+        // `false` if we're in rustc_on_unimplemented, since its syntax is a lot more complex.
+        #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
+        help: bool,
+    },
 }
 
 #[derive(Subdiagnostic)]
