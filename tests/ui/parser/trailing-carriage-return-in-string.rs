@@ -12,3 +12,6 @@ fn main() {
     //~| HELP this is an isolated carriage return
 
 }
+
+//@ reference: lex.token.literal.str.linefeed
+//@ reference: lex.token.literal.str.syntax

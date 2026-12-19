@@ -97,3 +97,5 @@ fn main() {
     //~| WARNING parsed as a reserved token in Rust 2024 and onward [rust_2024_guarded_string_incompatible_syntax]
     //~| WARNING hard error in Rust 2024
 }
+
+//@ reference: lex.token.reserved-guards.edition2024

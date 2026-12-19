@@ -33,3 +33,5 @@ pub fn main() {
     assert!("Hello World" != "Hello \0World");
     assert!("Hello World" != "Hello World\0");
 }
+
+//@ reference: lex.token.literal.char-escape.null

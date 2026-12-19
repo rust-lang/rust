@@ -4,3 +4,5 @@ fn main() {
     let z = "\xe2"; //~ ERROR out of range hex escape
     let a = b"\x00e2";  // ok because byte literal
 }
+
+//@ reference: lex.token.literal.char-escape.ascii

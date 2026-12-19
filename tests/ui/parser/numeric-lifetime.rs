@@ -6,3 +6,5 @@ fn main() {
     let x: usize = "";
     //~^ ERROR mismatched types
 }
+
+//@ reference: lex.token.life.syntax

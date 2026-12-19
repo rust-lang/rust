@@ -78,3 +78,7 @@ fn main() {
     //~| WARNING parsed as a guarded string literal in Rust 2024 and onward [rust_2024_guarded_string_incompatible_syntax]
     //~| WARNING hard error in Rust 2024
 }
+
+//@ reference: lex.token.reserved-guards.edition2024
+//@ reference: lex.token.reserved-guards.pounds
+//@ reference: lex.token.reserved-guards.string-literal
