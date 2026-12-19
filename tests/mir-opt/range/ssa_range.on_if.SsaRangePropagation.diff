@@ -23,7 +23,7 @@
           _4 = copy _1;
           nop;
           StorageLive(_6);
-          _6 = &(*_2);
+          _6 = copy _2;
           StorageAlloc(_5);
           _5 = PtrMetadata(copy _2);
           StorageDead(_6);
