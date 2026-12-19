@@ -425,6 +425,10 @@ where
         self.delegate.typing_mode_raw()
     }
 
+    pub(super) fn bail_for_errors(&self) -> bool {
+        self.delegate.bail_for_errors()
+    }
+
     /// Computes the `PathKind` for the step from the current goal to the
     /// nested goal. See #136824 for a more detailed reasoning for this why we care about
     /// the step from a goal to its nested goals.

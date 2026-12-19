@@ -268,9 +268,6 @@ where
     /// If the predicate contained an error, we want to avoid emitting unnecessary trait
     /// errors but still want to emit errors for other trait goals. We have some special
     /// handling for this case.
-    ///
-    /// Trait goals always hold while projection goals never do. This is a bit arbitrary
-    /// but prevents incorrect normalization while hiding any trait errors.
     fn consider_error_guaranteed_candidate(
         ecx: &mut EvalCtxt<'_, D>,
         goal: Goal<I, Self>,
@@ -663,7 +660,11 @@ where
         // `EvalCtxt::disqualify_auto_trait_candidate_due_to_possible_impl` in
         // `solve::trait_goals` instead.
         let result = if let ty::Error(guar) = goal.predicate.self_ty().kind() {
-            G::consider_error_guaranteed_candidate(self, goal, guar)
+            if self.bail_for_errors() {
+                Err(NoSolution.into())
+            } else {
+                G::consider_error_guaranteed_candidate(self, goal, guar)
+            }
         } else if cx.trait_is_auto(trait_def_id) {
             G::consider_auto_trait_candidate(self, goal)
         } else if cx.trait_is_alias(trait_def_id) {
