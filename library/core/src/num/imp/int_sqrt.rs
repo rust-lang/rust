@@ -206,9 +206,19 @@ macro_rules! last_stage {
 
         let lo = $n & LOWER_HALF_1_BITS;
         let numerator = (($r as $ty) << QUARTER_BITS) | (lo >> QUARTER_BITS);
-        let denominator = ($s as $ty) << 1;
 
-        let q = numerator / denominator;
+        // AArch64 has no instruction for 128-bit integer division.
+        // Since `numerator` fits in 65 bits, shift it right by one and
+        // use 64-bit division. This preserves the quotient because
+        // `floor(numerator / (2 * s)) == floor((numerator >> 1) / s)`.
+        let q = if cfg!(target_arch = "aarch64") && <$ty>::BITS == 128 {
+            let numerator = (numerator >> 1) as u64;
+            let denominator = $s as u64;
+            (numerator / denominator) as $ty
+        } else {
+            let denominator = ($s as $ty) << 1;
+            numerator / denominator
+        };
         let mut s = ($s << QUARTER_BITS) as $ty + q;
         let (s_squared, overflow) = s.overflowing_mul(s);
         if overflow || s_squared > $n {
