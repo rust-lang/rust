@@ -155,7 +155,14 @@ impl Target {
                             "mixing MSVC and non-MSVC linker flavors"
                         );
                     }
-                    LinkerFlavor::EmCc | LinkerFlavor::Bpf | LinkerFlavor::Llbc => {
+                    LinkerFlavor::Bpf => {
+                        check_matches!(
+                            flavor,
+                            LinkerFlavor::Bpf | LinkerFlavor::Gnu(Cc::No, Lld::Yes),
+                            "BPF link args must use the `bpf` or `gnu-lld` flavor"
+                        )
+                    }
+                    LinkerFlavor::EmCc | LinkerFlavor::Llbc => {
                         check_eq!(flavor, self.linker_flavor, "mixing different linker flavors")
                     }
                 }
@@ -184,12 +191,15 @@ impl Target {
             }
 
             // Check that link args for lld and non-lld versions of flavors are consistent.
+            // BPF only supports `ld.lld`, so it has no GNU `ld` args to compare.
             for cc in [Cc::No, Cc::Yes] {
-                check_eq!(
-                    args.get(&LinkerFlavor::Gnu(cc, Lld::No)),
-                    args.get(&LinkerFlavor::Gnu(cc, Lld::Yes)),
-                    "link args for lld and non-lld versions of flavors are not consistent",
-                );
+                if self.linker_flavor != LinkerFlavor::Bpf {
+                    check_eq!(
+                        args.get(&LinkerFlavor::Gnu(cc, Lld::No)),
+                        args.get(&LinkerFlavor::Gnu(cc, Lld::Yes)),
+                        "link args for lld and non-lld versions of flavors are not consistent",
+                    );
+                }
                 check_eq!(
                     args.get(&LinkerFlavor::Darwin(cc, Lld::No)),
                     args.get(&LinkerFlavor::Darwin(cc, Lld::Yes)),

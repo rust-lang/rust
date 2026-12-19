@@ -1010,6 +1010,12 @@ impl Session {
             return config::Lto::Fat;
         }
 
+        // BPF linked by `ld.lld` is merged into one module; see `base::bpf`.
+        if self.opts.cg.linker_flavor.is_some_and(|cli| self.target.linker_flavor.bpf_uses_lld(cli))
+        {
+            return config::Lto::Fat;
+        }
+
         // If the user specified something, return that. If they only said `-C
         // lto` and we've for whatever reason forced off ThinLTO via the CLI,
         // then ensure we can't use a ThinLTO.

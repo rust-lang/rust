@@ -2,18 +2,37 @@ use std::collections::BTreeMap;
 
 use rustc_abi::Endian;
 
-use crate::spec::{LinkerFlavor, MergeFunctions, PanicStrategy, TargetOptions};
+use crate::spec::{Cc, LinkArgs, LinkerFlavor, Lld, MergeFunctions, PanicStrategy, TargetOptions};
+
+fn lld_args(args: &[&'static str]) -> LinkArgs {
+    let args = args.iter().map(|&arg| arg.into()).collect();
+    LinkArgs::from([(LinkerFlavor::Gnu(Cc::No, Lld::Yes), args)])
+}
 
 pub(crate) fn opts(endian: Endian) -> TargetOptions {
     TargetOptions {
         allow_asm: true,
         endian,
+        // `bpf-linker` is the default. `-C linker-flavor=ld.lld` (or the
+        // unstable `gnu-lld`) selects `ld.lld` instead; the link args below
+        // only apply then. BPF support in `ld.lld` requires LLVM 24 or later.
+        //
+        // That path also forces fat LTO (see `Session::lto`). With `-r`,
+        // `ld.lld` keeps every global symbol, so it cannot internalize or drop
+        // unused code. Merging all crates into one module in rustc lets LLVM
+        // do both, so the object and its `.BTF`/`.BTF.ext` only hold what the
+        // program uses.
         linker_flavor: LinkerFlavor::Bpf,
+        // libbpf loads relocatable objects. With `-r` there is no entry point,
+        // so `--gc-sections` would discard every program section.
+        pre_link_args: lld_args(&["-r"]),
+        post_link_args: lld_args(&["--no-gc-sections"]),
         atomic_cas: false,
         dynamic_linking: true,
         no_builtins: true,
         panic_strategy: PanicStrategy::Abort,
-        position_independent_executables: true,
+        // `-pie` cannot be combined with `-r` on the `ld.lld` path.
+        position_independent_executables: false,
         // Disable MergeFunctions since:
         // - older kernels don't support bpf-to-bpf calls
         // - on newer kernels, userspace still needs to relocate before calling
