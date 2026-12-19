@@ -267,6 +267,31 @@ impl Socket {
         Ok(raw != 0)
     }
 
+    // https://github.com/hermit-os/kernel/issues/2879
+    pub fn set_keepalive_idle_time(&self, _: Duration) -> io::Result<()> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
+    }
+
+    pub fn keepalive_idle_time(&self) -> io::Result<Duration> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
+    }
+
+    pub fn set_keepalive_interval(&self, _: Duration) -> io::Result<()> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
+    }
+
+    pub fn keepalive_interval(&self) -> io::Result<Duration> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
+    }
+
+    pub fn set_keepalive_retries(&self, _: u32) -> io::Result<()> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
+    }
+
+    pub fn keepalive_retries(&self) -> io::Result<u32> {
+        Err(io::const_error!(io::ErrorKind::Unsupported, "unsupported"))
+    }
+
     pub fn set_nodelay(&self, nodelay: bool) -> io::Result<()> {
         let value: i32 = if nodelay { 1 } else { 0 };
         unsafe { setsockopt(self, netc::IPPROTO_TCP, netc::TCP_NODELAY, value) }

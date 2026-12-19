@@ -868,6 +868,46 @@ fn keepalive() {
 }
 
 #[test]
+#[cfg_attr(
+    any(
+        skip_unsupported_miri_tests,
+        target_os = "haiku",
+        target_os = "hermit",
+        target_os = "motor",
+        target_os = "openbsd",
+        target_os = "solid_asp3",
+        target_os = "uefi",
+        target_env = "nto70",
+        target_env = "nto71",
+        target_env = "sgx",
+    ),
+    ignore
+)]
+fn keepalive_options() {
+    let listener = t!(TcpListener::bind(LOCALHOST_IP4));
+    let stream = t!(TcpStream::connect(t!(listener.local_addr())));
+
+    let d1 = Duration::from_secs(60);
+    let d2 = Duration::from_secs(42);
+
+    // Set both before checking either, to catch copy-paste errors in implementations.
+    t!(stream.set_keepalive_idle_time(d1));
+    t!(stream.set_keepalive_interval(d2));
+    assert_eq!(d1, t!(stream.keepalive_idle_time()));
+    assert_eq!(d2, t!(stream.keepalive_interval()));
+
+    t!(stream.set_keepalive_idle_time(d2));
+    t!(stream.set_keepalive_interval(d1));
+    assert_eq!(d2, t!(stream.keepalive_idle_time()));
+    assert_eq!(d1, t!(stream.keepalive_interval()));
+
+    t!(stream.set_keepalive_retries(12));
+    assert_eq!(12, t!(stream.keepalive_retries()));
+    t!(stream.set_keepalive_retries(2));
+    assert_eq!(2, t!(stream.keepalive_retries()));
+}
+
+#[test]
 #[cfg_attr(target_env = "sgx", ignore)]
 fn nodelay() {
     let listener = t!(TcpListener::bind(LOCALHOST_IP4));
