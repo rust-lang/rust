@@ -45,8 +45,7 @@ This is the **tracking issue** for the `YOUR_LINT_NAME_HERE` future-compatibilit
 ### Steps
 
 - [ ] Implement the lint
-- [ ] Raise lint level to deny
-- [ ] Change the lint to report in dependencies
+- [ ] Raise lint level to deny and change the lint to report in dependencies
 - [ ] Switch to a hard error
 
 ### Implementation history
