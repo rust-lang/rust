@@ -1,5 +1,6 @@
 use rustc_attr_ir::InstructionSetAttr;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexSet};
+use rustc_data_structures::smallvec::SmallVec;
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId};
@@ -12,7 +13,6 @@ use rustc_session::diagnostics::feature_err;
 use rustc_span::{Span, Symbol, edit_distance, sym};
 use rustc_target::spec::{Arch, SanitizerSet, Target};
 use rustc_target::target_features::{RUSTC_SPECIFIC_FEATURES, Stability};
-use smallvec::SmallVec;
 
 use crate::diagnostics::{CrossArchFeatureNote, FeatureNotValid, FeatureNotValidHint};
 use crate::{diagnostics, target_features};
@@ -272,7 +272,8 @@ fn parse_rust_feature_list<'a>(
 /// features (which will be stored in `sess.rust_target_features`).
 ///
 /// `to_backend_features` converts a Rust feature name into a list of backend feature names; this is
-/// used for diagnostic purposes only.
+/// used for diagnostic purposes only. The boolean is `true` iff the backend feature is the inverse
+/// of the Rust feature.
 ///
 /// `target_base_has_feature` should check whether the given feature (a Rust feature name!) is
 /// enabled in the "base" target machine, i.e., without applying `-Ctarget-feature` (this is what
@@ -283,7 +284,7 @@ fn parse_rust_feature_list<'a>(
 /// We do not have to worry about RUSTC_SPECIFIC_FEATURES here, those are handled elsewhere.
 pub fn rust_target_features<'a, const N: usize>(
     sess: &EarlySession,
-    to_backend_features: impl Fn(&'a str) -> SmallVec<[&'a str; N]>,
+    to_backend_features: impl Fn(&'a str) -> SmallVec<[(&'a str, bool); N]>,
     mut target_base_has_feature: impl FnMut(&str) -> bool,
 ) -> UnordSet<Symbol> {
     let features_map = sess.target.existing_rust_target_features_map();
@@ -329,19 +330,24 @@ pub fn rust_target_features<'a, const N: usize>(
                     let rust_feature = sess.target.existing_rust_target_features().iter().find_map(
                         |&(rust_feature, _, _)| {
                             let backend_features = to_backend_features(rust_feature);
-                            if backend_features.contains(&base_feature)
-                                && !backend_features.contains(&rust_feature)
+                            if let Some((_, inverted)) =
+                                backend_features.iter().find(|(f, _)| *f == base_feature)
+                                && !backend_features.iter().any(|(f, _)| *f == rust_feature)
                             {
-                                Some(rust_feature)
+                                Some((rust_feature, *inverted))
                             } else {
                                 None
                             }
                         },
                     );
-                    let unknown_feature = if let Some(rust_feature) = rust_feature {
+                    let unknown_feature = if let Some((rust_feature, inverted)) = rust_feature {
+                        let enable_disable = if enable != inverted { "+" } else { "-" };
                         diagnostics::UnknownCTargetFeature {
                             feature: base_feature,
-                            rust_feature: diagnostics::PossibleFeature::Some { rust_feature },
+                            rust_feature: diagnostics::PossibleFeature::Some {
+                                enable_disable,
+                                rust_feature,
+                            },
                         }
                     } else {
                         diagnostics::UnknownCTargetFeature {
