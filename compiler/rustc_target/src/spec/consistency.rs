@@ -290,14 +290,6 @@ impl Target {
             }
         }
 
-        // Check crt static stuff
-        if self.crt_static_default || self.crt_static_allows_dylibs {
-            check!(
-                self.crt_static_respected,
-                "static CRT can be enabled but `crt_static_respected` is not set"
-            );
-        }
-
         // Ensure built-in targets don't use the `Other` variants.
         if kind == TargetKind::Builtin {
             check!(

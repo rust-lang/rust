@@ -658,6 +658,7 @@ fn human_readable_target_os(os: Symbol) -> Option<&'static str> {
         Aix => "AIX",
         AmdHsa => "AMD HSA",
         Android => "Android",
+        Cosmopolitan => "Cosmopolitan libc",
         Cuda => "CUDA",
         Cygwin => "Cygwin",
         Dragonfly => "DragonFly BSD",
