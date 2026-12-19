@@ -110,7 +110,7 @@ impl<'a> Parser<'a> {
         let pat = self.parse_pat_no_top_guard(expected, rc, ra, rt)?;
 
         if self.eat_keyword(exp!(If)) {
-            let guard = if let Some(guard) = self.eat_metavar_guard() {
+            let guard = if let Some(guard) = self.eat_metavar_guard()? {
                 guard
             } else {
                 let leading_if_span = self.prev_token.span;
@@ -694,25 +694,27 @@ impl<'a> Parser<'a> {
         PatVisitor { parser: self, stmt, arm: None, field: None }.visit_stmt(stmt);
     }
 
-    fn eat_metavar_pat(&mut self) -> Option<Pat> {
-        // Must try both kinds of pattern nonterminals.
-        if let Some(pat) = self.eat_metavar_seq_with_matcher(
-            |mv_kind| matches!(mv_kind, MetaVarKind::Pat(PatParam { .. })),
-            |this| this.parse_pat_no_top_alt(None, None),
-        ) {
-            Some(pat)
-        } else if let Some(pat) = self.eat_metavar_seq(MetaVarKind::Pat(PatWithOr), |this| {
-            this.parse_pat_no_top_guard(
-                None,
-                RecoverComma::No,
-                RecoverColon::No,
-                CommaRecoveryMode::EitherTupleOrPipe,
-            )
-        }) {
-            Some(pat)
-        } else {
-            None
-        }
+    fn eat_metavar_pat(&mut self) -> PResult<'a, Option<Pat>> {
+        Ok(
+            // Must try both kinds of pattern nonterminals.
+            if let Some(pat) = self.eat_metavar_seq_with_matcher(
+                |mv_kind| matches!(mv_kind, MetaVarKind::Pat(PatParam { .. })),
+                |this| this.parse_pat_no_top_alt(None, None),
+            )? {
+                Some(pat)
+            } else if let Some(pat) = self.eat_metavar_seq(MetaVarKind::Pat(PatWithOr), |this| {
+                this.parse_pat_no_top_guard(
+                    None,
+                    RecoverComma::No,
+                    RecoverColon::No,
+                    CommaRecoveryMode::EitherTupleOrPipe,
+                )
+            })? {
+                Some(pat)
+            } else {
+                None
+            },
+        )
     }
 
     /// Parses a pattern, with a setting whether modern range patterns (e.g., `a..=b`, `a..b` are
@@ -725,7 +727,7 @@ impl<'a> Parser<'a> {
     ) -> PResult<'a, Pat> {
         maybe_recover_from_interpolated_ty_qpath!(self, true);
 
-        if let Some(pat) = self.eat_metavar_pat() {
+        if let Some(pat) = self.eat_metavar_pat()? {
             return Ok(pat);
         }
 

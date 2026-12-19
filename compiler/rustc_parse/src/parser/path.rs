@@ -203,7 +203,7 @@ impl<'a> Parser<'a> {
         };
 
         if let Some(path) =
-            self.eat_metavar_seq(MetaVarKind::Path, |this| this.parse_path(PathStyle::Type))
+            self.eat_metavar_seq(MetaVarKind::Path, |this| this.parse_path(PathStyle::Type))?
         {
             return Ok(reject_generics_if_mod_style(self, path));
         }
@@ -212,7 +212,7 @@ impl<'a> Parser<'a> {
         // of reparsing it as a `ty` and then extracting the path.
         if let Some(path) = self.eat_metavar_seq(MetaVarKind::Ty { is_path: true }, |this| {
             this.parse_path(PathStyle::Type)
-        }) {
+        })? {
             return Ok(reject_generics_if_mod_style(self, path));
         }
 
