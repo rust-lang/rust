@@ -33,19 +33,24 @@
 //! fn baz() { foo(); }
 //! ```
 
+use std::cell::LazyCell;
 use std::env;
 use std::fs::{self, File};
 use std::io::Write;
 
 use rustc_attr_ir::{Attribute, AttributeKind};
 use rustc_data_structures::fx::FxIndexSet;
-use rustc_data_structures::graph::linked_graph::{Direction, INCOMING, NodeIndex, OUTGOING};
+use rustc_data_structures::graph::iterate::DepthFirstSearch;
+use rustc_data_structures::graph::reversed::ReversedGraph;
+use rustc_data_structures::graph::{DirectedGraph, Successors};
 use rustc_graphviz::{self as dot, FillColor, Style};
 use rustc_hir as hir;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LocalDefId};
 use rustc_hir::intravisit::{self, Visitor};
+use rustc_index::IndexVec;
 use rustc_middle::dep_graph::{
-    DepGraph, DepKind, DepNode, DepNodeColor, DepNodeFilter, EdgeFilter, RetainedDepGraph,
+    DepGraph, DepKind, DepNode, DepNodeColor, DepNodeFilter, DepNodeIndex, EdgeFilter,
+    RetainedDepGraph,
 };
 use rustc_middle::hir::nested_filter;
 use rustc_middle::ty::{TyCtxt, tls};
@@ -59,10 +64,13 @@ pub(crate) fn assert_dep_graph(tcx: TyCtxt<'_>) {
     tcx.dep_graph.with_ignore(|| {
         // Clone the retained dep graph once and share it between the graph dump and the path
         // checks below, rather than locking and cloning it separately for each.
-        let retained_dep_graph = tcx.dep_graph.retained_dep_graph();
+        let recording = tcx.dep_graph.retained_dep_graph();
+        let retained_dep_graph = LazyCell::new(|| recording.map(|r| r.build()));
 
-        if tcx.sess.opts.unstable_opts.dump_dep_graph {
-            dump_graph(&tcx.dep_graph);
+        if tcx.sess.opts.unstable_opts.dump_dep_graph
+            && let Some(retained) = &*retained_dep_graph
+        {
+            dump_graph(&tcx.dep_graph, retained);
         }
 
         if !tcx.sess.opts.unstable_opts.query_dep_graph {
@@ -95,8 +103,7 @@ pub(crate) fn assert_dep_graph(tcx: TyCtxt<'_>) {
             );
         }
 
-        // Check paths.
-        check_paths(tcx, retained_dep_graph.as_ref(), &if_this_changed, &then_this_would_need);
+        check_paths(tcx, &retained_dep_graph, &if_this_changed, &then_this_would_need);
     })
 }
 
@@ -179,7 +186,10 @@ impl<'tcx> Visitor<'tcx> for IfThisChanged<'tcx> {
 
 fn check_paths<'tcx>(
     tcx: TyCtxt<'tcx>,
-    retained_dep_graph: Option<&RetainedDepGraph>,
+    retained_dep_graph: &LazyCell<
+        Option<RetainedDepGraph>,
+        impl FnOnce() -> Option<RetainedDepGraph>,
+    >,
     if_this_changed: &Sources,
     then_this_would_need: &Targets,
 ) {
@@ -189,7 +199,7 @@ fn check_paths<'tcx>(
         }
         return;
     }
-    let Some(query) = retained_dep_graph else { return };
+    let Some(query) = LazyCell::force(retained_dep_graph).as_ref() else { return };
     for &(_, source_def_id, ref source_dep_node) in if_this_changed {
         let dependents = query.transitive_predecessors(source_dep_node);
         for &(target_span, ref target_pass, _, ref target_dep_node) in then_this_would_need {
@@ -206,11 +216,7 @@ fn check_paths<'tcx>(
     }
 }
 
-fn dump_graph(dep_graph: &DepGraph) {
-    let Some(retained) = &dep_graph.retained_dep_graph() else {
-        return;
-    };
-
+fn dump_graph(dep_graph: &DepGraph, retained: &RetainedDepGraph) {
     let path: String = env::var("RUST_DEP_GRAPH").unwrap_or_else(|_| "dep_graph".to_string());
 
     let nodes = match env::var("RUST_DEP_GRAPH_FILTER") {
@@ -338,10 +344,10 @@ fn filter_nodes<'g>(
         if let Some(targets) = targets {
             walk_between(graph, sources, targets)
         } else {
-            walk_nodes(graph, sources, OUTGOING)
+            walk_nodes(graph, sources, &graph.inner)
         }
     } else if let Some(targets) = targets {
-        walk_nodes(graph, targets, INCOMING)
+        walk_nodes(graph, targets, ReversedGraph::new(&graph.inner))
     } else {
         graph.nodes().into_iter().collect()
     }
@@ -350,25 +356,14 @@ fn filter_nodes<'g>(
 fn walk_nodes<'g>(
     graph: &'g RetainedDepGraph,
     starts: &FxIndexSet<&'g DepNode>,
-    direction: Direction,
+    edges: impl Successors<Node = DepNodeIndex>,
 ) -> FxIndexSet<&'g DepNode> {
-    let mut set = FxIndexSet::default();
+    let mut search = DepthFirstSearch::new(edges);
     for &start in starts {
-        debug!("walk_nodes: start={:?} outgoing?={:?}", start, direction == OUTGOING);
-        if set.insert(start) {
-            let mut stack = vec![graph.indices[start]];
-            while let Some(index) = stack.pop() {
-                for (_, edge) in graph.inner.adjacent_edges(index, direction) {
-                    let neighbor_index = edge.source_or_target(direction);
-                    let neighbor = graph.inner.node_data(neighbor_index);
-                    if set.insert(neighbor) {
-                        stack.push(neighbor_index);
-                    }
-                }
-            }
-        }
+        debug!("walk_nodes: start={:?}", start);
+        search.push_start_node(graph.indices[start]);
     }
-    set
+    search.map(|index| graph.node_data(index)).collect()
 }
 
 fn walk_between<'g>(
@@ -389,10 +384,10 @@ fn walk_between<'g>(
         Excluded,
     }
 
-    let mut node_states = vec![State::Undecided; graph.inner.len_nodes()];
+    let mut node_states = IndexVec::from_elem_n(State::Undecided, graph.inner.num_nodes());
 
     for &target in targets {
-        node_states[graph.indices[target].0] = State::Included;
+        node_states[graph.indices[target]] = State::Included;
     }
 
     for source in sources.iter().map(|&n| graph.indices[n]) {
@@ -402,14 +397,15 @@ fn walk_between<'g>(
     return graph
         .nodes()
         .into_iter()
-        .filter(|&n| {
-            let index = graph.indices[n];
-            node_states[index.0] == State::Included
-        })
+        .filter(|&n| node_states[graph.indices[n]] == State::Included)
         .collect();
 
-    fn recurse(graph: &RetainedDepGraph, node_states: &mut [State], node: NodeIndex) -> bool {
-        match node_states[node.0] {
+    fn recurse(
+        graph: &RetainedDepGraph,
+        node_states: &mut IndexVec<DepNodeIndex, State>,
+        node: DepNodeIndex,
+    ) -> bool {
+        match node_states[node] {
             // known to reach a target
             State::Included => return true,
 
@@ -422,20 +418,20 @@ fn walk_between<'g>(
             State::Undecided => {}
         }
 
-        node_states[node.0] = State::Deciding;
+        node_states[node] = State::Deciding;
 
-        for neighbor_index in graph.inner.successor_nodes(node) {
+        for &neighbor_index in graph.inner.successors(node) {
             if recurse(graph, node_states, neighbor_index) {
-                node_states[node.0] = State::Included;
+                node_states[node] = State::Included;
             }
         }
 
         // if we didn't find a path to target, then set to excluded
-        if node_states[node.0] == State::Deciding {
-            node_states[node.0] = State::Excluded;
+        if node_states[node] == State::Deciding {
+            node_states[node] = State::Excluded;
             false
         } else {
-            assert!(node_states[node.0] == State::Included);
+            assert!(node_states[node] == State::Included);
             true
         }
     }
