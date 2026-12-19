@@ -1,0 +1,32 @@
+error: expected non-macro attribute, found attribute macro `derive`
+  --> $DIR/forbid-invalid-attributes.rs:3:7
+   |
+LL |     #[derive(Debug)]io,#[derive(aaa)]fs,
+   |       ^^^^^^ not a non-macro attribute
+
+error: expected non-macro attribute, found attribute macro `derive`
+  --> $DIR/forbid-invalid-attributes.rs:3:26
+   |
+LL |     #[derive(Debug)]io,#[derive(aaa)]fs,
+   |                          ^^^^^^ not a non-macro attribute
+
+error: the `inline` attribute cannot be used on use statements
+  --> $DIR/forbid-invalid-attributes.rs:6:33
+   |
+LL |     #[cfg(true)]collections::{#[inline]HashMap,#[cold]HashSet}
+   |                                 ^^^^^^
+   |
+   = help: the `inline` attribute can only be applied to functions
+
+warning: the `cold` attribute cannot be used on use statements
+  --> $DIR/forbid-invalid-attributes.rs:6:50
+   |
+LL |     #[cfg(true)]collections::{#[inline]HashMap,#[cold]HashSet}
+   |                                                  ^^^^
+   |
+   = help: the `cold` attribute can only be applied to functions
+   = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+   = note: requested on the command line with `-W unused-attributes`
+
+error: aborting due to 3 previous errors; 1 warning emitted
+

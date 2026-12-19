@@ -602,4 +602,27 @@ impl<'a, 'ra, 'tcx> visit::Visitor<'a> for DefCollector<'a, 'ra, 'tcx> {
             }
         }
     }
+
+    fn visit_annotatable_use_tree(&mut self, node: &'a AnnotatableUseTree) -> Self::Result {
+        if node.is_placeholder {
+            self.visit_macro_invoc(node.id);
+            self.visit_invoc(node.id);
+        } else {
+            if let Some(data) = self.r.local_use_tree_map.remove(&self.parent_scope.expansion) {
+                let feed = self.create_def(node.id, None, DefKind::Use, node.inner.span());
+                self.brg_visit_annotatable_use_tree(
+                    &data.item,
+                    &node.inner,
+                    node.id,
+                    &data.prefix,
+                    true,
+                    false,
+                    data.vis,
+                    data.root_span,
+                    feed,
+                );
+            }
+            visit::walk_annotatable_use_tree(self, node)
+        }
+    }
 }
