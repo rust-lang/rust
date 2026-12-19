@@ -561,8 +561,6 @@ declare_features! (
     (incomplete, forget_trait, "1.101.0", Some(165370)),
     /// Allows impls for the Freeze trait.
     (internal, freeze_impls, "1.78.0", Some(121675)),
-    /// Frontmatter `---` blocks for use by external tools.
-    (unstable, frontmatter, "1.88.0", Some(136889)),
     /// Allow function args to be const generics
     (incomplete, function_arg_const_generics, "1.101.0", Some(163261)),
     /// Allows using ADTs in directly represented generic const args.
