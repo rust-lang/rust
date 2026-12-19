@@ -3292,11 +3292,8 @@ impl<'hir> AssocItemConstraintKind<'hir> {
     }
 }
 
-/// An uninhabited enum used to make `Infer` variants on [`Ty`] and [`ConstArg`] be
-/// unreachable. Zero-Variant enums are guaranteed to have the same layout as the never
-/// type.
-#[derive(Debug, Clone, Copy, StableHash)]
-pub enum AmbigArg {}
+/// `Infer` variants on [`Ty`] and [`ConstArg`] are impossible and thus never.
+pub type AmbigArg = !;
 
 /// Represents a type in the `HIR`.
 ///

@@ -1,6 +1,5 @@
 pub mod inspect;
 
-use std::convert::Infallible;
 use std::fmt::Debug;
 use std::hash::Hash;
 
@@ -244,7 +243,7 @@ impl AccessedOpaques {
         self.rerun.should_bail()
     }
 
-    pub fn rerun_always(&mut self, reason: RerunReason) -> Result<Infallible, RerunNonErased> {
+    pub fn rerun_always(&mut self, reason: RerunReason) -> Result<!, RerunNonErased> {
         debug!("set rerun always");
         match self.update(AccessedOpaques { reason: Some(reason), rerun: RerunCondition::Always }) {
             Ok(_) => unreachable!(),

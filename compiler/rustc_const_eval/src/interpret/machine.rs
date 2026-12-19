@@ -734,7 +734,7 @@ pub macro compile_time_machine(<$tcx: lifetime>) {
         _target: Option<mir::BasicBlock>,
         _unwind: mir::UnwindAction,
     ) -> InterpResult<$tcx> {
-        match fn_val {}
+        fn_val
     }
 
     #[inline(always)]

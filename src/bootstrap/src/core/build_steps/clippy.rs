@@ -652,6 +652,7 @@ impl CommandLineStep for CI {
                 "clippy::to_string_in_format_args".into(),
                 "clippy::unconditional_recursion".into(),
                 "clippy::mem_replace_with_default".into(),
+                "clippy::empty_enums".into(),
             ],
             forbid: vec![],
         };
