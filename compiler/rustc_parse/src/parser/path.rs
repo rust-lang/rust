@@ -1001,7 +1001,10 @@ impl<'a> Parser<'a> {
             }
 
             match self.parse_ty() {
-                Ok(ty) => GenericArg::Type(ty),
+                Ok(mut ty) => {
+                    self.recover_dyn_bounds_in_braces(&mut ty);
+                    GenericArg::Type(ty)
+                }
                 Err(err) => {
                     if let Some(snapshot) = snapshot
                         && let Some(expr) =
