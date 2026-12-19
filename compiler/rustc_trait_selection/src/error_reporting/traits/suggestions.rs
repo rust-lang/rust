@@ -1371,7 +1371,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         if !matches!(tail_expr.kind, hir::ExprKind::Err(_))
             && self.predicate_must_hold_modulo_regions(&new_obligation)
         {
-            err.span_suggestion_short(
+            err.span_suggestion_label(
                 stmt.span.with_lo(tail_expr.span.hi()),
                 "remove this semicolon",
                 "",
@@ -2643,7 +2643,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 trait_pred.print_modifiers_and_trait_path()
             ),
         );
-        err.span_suggestion(
+        err.span_suggestion_label(
             self.tcx.sess.source_map().end_point(stmt.span),
             "remove this semicolon",
             "",
@@ -5008,7 +5008,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     && let Ok(snippet) = tcx.sess.source_map().span_to_snippet(span)
                     && span != expr.span
                 {
-                    err.span_suggestion(
+                    err.span_suggestion_verbose(
                         span,
                         "`!` can be coerced to any type; consider casting it to a concrete type that implements the trait",
                         format!("{snippet} as /* Type */"),

@@ -448,7 +448,7 @@ impl<'tcx> TypeErrCtxt<'_, 'tcx> {
                     Applicability::HasPlaceholders,
                 );
             } else {
-                diag.span_suggestion_short(
+                diag.span_suggestion_label(
                     span_semi,
                     "remove this semicolon to return this value",
                     "",

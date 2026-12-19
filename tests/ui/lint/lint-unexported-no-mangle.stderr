@@ -31,19 +31,26 @@ error: const items should never be `#[no_mangle]`
   --> $DIR/lint-unexported-no-mangle.rs:9:1
    |
 LL | const FOO: u64 = 1;
-   | ------^^^^^^^^^^^^^
-   | |
-   | help: try a static value: `pub static`
+   | ^^^^^^^^^^^^^^^^^^^
    |
    = note: requested on the command line with `-F no-mangle-const-items`
+help: try a static value
+   |
+LL - const FOO: u64 = 1;
+LL + pub static FOO: u64 = 1;
+   |
 
 error: const items should never be `#[no_mangle]`
   --> $DIR/lint-unexported-no-mangle.rs:12:1
    |
 LL | pub const PUB_FOO: u64 = 1;
-   | ----------^^^^^^^^^^^^^^^^^
-   | |
-   | help: try a static value: `pub static`
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: try a static value
+   |
+LL - pub const PUB_FOO: u64 = 1;
+LL + pub static PUB_FOO: u64 = 1;
+   |
 
 error: aborting due to 2 previous errors; 6 warnings emitted
 
