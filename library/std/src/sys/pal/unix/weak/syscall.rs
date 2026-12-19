@@ -1,3 +1,4 @@
+use super::super::raw_syscall;
 use super::weak;
 
 pub(crate) macro syscall {
@@ -12,7 +13,7 @@ pub(crate) macro syscall {
             if let Some(fun) = $name.get() {
                 unsafe { fun($($param),*) }
             } else {
-                unsafe { libc::syscall(libc::${concat(SYS_, $name)}, $($param),*) as $ret }
+                unsafe { raw_syscall!(libc::${concat(SYS_, $name)}, $($param),*) as $ret }
             }
         }
     )

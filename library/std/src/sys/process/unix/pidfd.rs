@@ -18,7 +18,7 @@ impl PidFd {
     #[cfg(any(test, target_env = "gnu", target_env = "musl"))]
     pub fn current_process() -> io::Result<PidFd> {
         let pid = crate::process::id();
-        let pidfd = cvt(unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) })?;
+        let pidfd = cvt(unsafe { crate::sys::raw_syscall!(libc::SYS_pidfd_open, pid, 0u32) })?;
         Ok(unsafe { PidFd::from_raw_fd(pidfd as RawFd) })
     }
 
@@ -84,12 +84,12 @@ impl PidFd {
 
     pub fn send_signal(&self, signal: i32) -> io::Result<()> {
         cvt(unsafe {
-            libc::syscall(
+            crate::sys::raw_syscall!(
                 libc::SYS_pidfd_send_signal,
                 self.0.as_raw_fd(),
                 signal,
                 crate::ptr::null::<()>(),
-                0,
+                0u32,
             )
         })
         .map(drop)
@@ -99,7 +99,7 @@ impl PidFd {
         // since kernel 6.9
         // https://lore.kernel.org/all/20240210-chihuahua-hinzog-3945b6abd44a@brauner/
         cvt(unsafe {
-            libc::syscall(
+            crate::sys::raw_syscall!(
                 libc::SYS_pidfd_send_signal,
                 self.0.as_raw_fd(),
                 signal,
