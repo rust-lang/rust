@@ -18,14 +18,7 @@ pub(crate) fn partition<T, F>(v: &mut [T], pivot: usize, is_less: &mut F) -> usi
 where
     F: FnMut(&T, &T) -> bool,
 {
-    let len = v.len();
-
-    // Allows for panic-free code-gen by proving this property to the compiler.
-    if len == 0 {
-        return 0;
-    }
-
-    if pivot >= len {
+    if pivot >= v.len() {
         intrinsics::abort_immediate();
     }
 
@@ -34,30 +27,53 @@ where
         // Place the pivot at the beginning of slice.
         v.swap_unchecked(0, pivot);
     }
-    let (pivot, v_without_pivot) = v.split_at_mut(1);
+
+    partition_with_sorted_prefix(v, 1, is_less)
+}
+
+/// Like [`partition`], but with `v[sorted_len / 2]` as the pivot, where `v[..sorted_len]` must be
+/// sorted and non-empty. The prefix isn't compared with the pivot: both partitions start with half
+/// of it, so the left one may also contain elements equal to the pivot. Returns the pivot's new
+/// position.
+pub(crate) fn partition_with_sorted_prefix<T, F>(
+    v: &mut [T],
+    sorted_len: usize,
+    is_less: &mut F,
+) -> usize
+where
+    F: FnMut(&T, &T) -> bool,
+{
+    let len = v.len();
+
+    if sorted_len == 0 || sorted_len > len {
+        intrinsics::abort_immediate();
+    }
+
+    let pivot_pos = sorted_len / 2;
+    let (sorted_prefix, rest) = v.split_at_mut(sorted_len);
 
     // Assuming that Rust generates noalias LLVM IR we can be sure that a partition function
     // signature of the form `(v: &mut [T], pivot: &T)` guarantees that pivot and v can't alias.
     // Having this guarantee is crucial for optimizations. It's possible to copy the pivot value
     // into a stack value, but this creates issues for types with interior mutability mandating
     // a drop guard.
-    let pivot = &mut pivot[0];
+    let pivot = &mut sorted_prefix[pivot_pos];
 
     // This construct is used to limit the LLVM IR generated, which saves large amounts of
     // compile-time by only instantiating the code that is needed. Idea by Frank Steffahn.
-    let num_lt = (const { inst_partition::<T, F>() })(v_without_pivot, pivot, is_less);
+    let num_lt = (const { inst_partition::<T, F>() })(rest, pivot, is_less);
 
-    if num_lt >= len {
+    if num_lt > rest.len() {
         intrinsics::abort_immediate();
     }
 
-    // SAFETY: We checked that `num_lt` is in-bounds.
-    unsafe {
-        // Place the pivot between the two partitions.
-        v.swap_unchecked(0, num_lt);
+    // Move the pivot and the rest of the prefix between the two partitions.
+    for i in (pivot_pos..sorted_len).rev() {
+        // SAFETY: We checked that `i + num_lt < sorted_len + num_lt <= len`.
+        unsafe { v.swap_unchecked(i, i + num_lt) };
     }
 
-    num_lt
+    pivot_pos + num_lt
 }
 
 const fn inst_partition<T, F: FnMut(&T, &T) -> bool>() -> fn(&mut [T], &T, &mut F) -> usize {

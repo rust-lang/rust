@@ -1,4 +1,5 @@
-//! This module contains a branchless heapsort as fallback for unstable quicksort.
+//! This module contains a branchless heapsort, used by the unstable sort when optimizing for size
+//! or on 16-bit targets.
 
 use crate::{cmp, intrinsics, ptr};
 
