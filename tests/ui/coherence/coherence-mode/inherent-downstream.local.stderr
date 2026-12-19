@@ -1,17 +1,17 @@
 error[E0599]: no method named `added` found for struct `Key` in the current scope
-  --> $DIR/inherent-downstream.rs:11:33
+  --> $DIR/inherent-downstream.rs:17:33
    |
 LL |     assert_eq!(domain_base::Key.added(), 1);
    |                                 ^^^^^ method not found in `Key`
 
 error[E0599]: no method named `distinct` found for struct `domain_base::Generic<T>` in the current scope
-  --> $DIR/inherent-downstream.rs:13:42
+  --> $DIR/inherent-downstream.rs:19:42
    |
 LL |     assert_eq!(domain_base::Generic(3u8).distinct(), 3);
    |                                          ^^^^^^^^ method not found in `domain_base::Generic<u8>`
 
 error[E0599]: no method named `distinct` found for struct `domain_base::Generic<T>` in the current scope
-  --> $DIR/inherent-downstream.rs:15:43
+  --> $DIR/inherent-downstream.rs:21:43
    |
 LL |     assert_eq!(domain_base::Generic(4u16).distinct(), 4);
    |                                           ^^^^^^^^ method not found in `domain_base::Generic<u16>`

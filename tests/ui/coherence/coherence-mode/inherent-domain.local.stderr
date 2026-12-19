@@ -1,5 +1,5 @@
 error[E0116]: cannot define inherent `impl` for a type outside of the crate where the type is defined
-  --> $DIR/inherent-domain.rs:13:1
+  --> $DIR/inherent-domain.rs:15:1
    |
 LL | impl DomainType {
    | ^^^^^^^^^^^^^^^ impl for type defined outside of crate

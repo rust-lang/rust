@@ -1,17 +1,23 @@
 //@ compile-flags: -Zcoherence-mode=crate
 //@ revisions: local domain global
-//@ aux-build: domain_base.rs
+//@[local] aux-build: domain_base.rs
+//@[domain] aux-build: inherent_extension.rs
+//@[global] aux-build: inherent_extension.rs
+//@[domain] run-pass
+//@[global] run-pass
 
-// Without the extension crate, only methods from the defining crate are available.
+// We should be able to use inherent impls from non-local crates in the same coherence domain.
 
 extern crate domain_base;
+#[cfg(not(local))]
+extern crate inherent_extension;
 
 fn main() {
     assert_eq!(domain_base::Key.existing(), 0);
     assert_eq!(domain_base::Key.added(), 1);
-    //~^ ERROR no method named `added`
+    //[local]~^ ERROR no method named `added`
     assert_eq!(domain_base::Generic(3u8).distinct(), 3);
-    //~^ ERROR no method named `distinct`
+    //[local]~^ ERROR no method named `distinct`
     assert_eq!(domain_base::Generic(4u16).distinct(), 4);
-    //~^ ERROR no method named `distinct`
+    //[local]~^ ERROR no method named `distinct`
 }
