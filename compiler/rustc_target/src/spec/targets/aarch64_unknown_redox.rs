@@ -1,10 +1,13 @@
-use crate::spec::{Arch, StackProbeType, StdSupport, Target, TargetMetadata, base};
+use rustc_abi::Signedness;
+
+use crate::spec::{Arch, CTypes, StackProbeType, StdSupport, Target, TargetMetadata, base};
 
 pub(crate) fn target() -> Target {
     let mut base = base::redox::opts();
     base.max_atomic_width = Some(128);
     base.stack_probes = StackProbeType::Inline;
     base.features = "+v8a".into();
+    base.c_types = CTypes::lp64(Signedness::Unsigned);
 
     Target {
         llvm_target: "aarch64-unknown-redox".into(),

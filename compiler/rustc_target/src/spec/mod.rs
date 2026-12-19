@@ -47,8 +47,8 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use rustc_abi::{
-    Align, CVariadicStatus, CanonAbi, Endian, ExternAbi, Integer, Size, TargetDataLayout,
-    TargetDataLayoutError,
+    Align, CVariadicStatus, CanonAbi, Endian, ExternAbi, Float, Integer, Signedness, Size,
+    TargetDataLayout, TargetDataLayoutError,
 };
 use rustc_data_structures::fx::FxIndexSet;
 use rustc_error_messages::{DiagArgValue, IntoDiagArg, into_diag_arg_using_display};
@@ -2116,7 +2116,7 @@ impl Target {
         let c_enum_min_size = match self.c_enum_min_bits {
             Some(bits) => Integer::from_size(Size::from_bits(bits))
                 .map_err(|err| TargetDataLayoutError::InvalidBitsSize { err })?,
-            None => self.c_int,
+            None => self.c_types.c_int,
         };
         let dl = TargetDataLayout::parse_from_llvm_data_layout_string(
             &self.data_layout,
@@ -2259,8 +2259,8 @@ type StaticCow<T> = Cow<'static, T>;
 pub struct TargetOptions {
     /// Used as the `target_endian` `cfg` variable. Defaults to little endian.
     pub endian: Endian = Endian::Little,
-    /// The integer type of `c_int`. Defaults to `Integer::I32`.
-    pub c_int: Integer = Integer::I32,
+    /// Information about C types (that map to `c_int`, `c_float`, etc.) for the target.
+    pub c_types: CTypes = CTypes::FALLBACK,
     /// OS name to use for conditional compilation (`target_os`). Defaults to [`Os::None`].
     /// [`Os::None`] implies a bare metal target without `std` library.
     /// A couple of targets having `std` also use [`Os::Unknown`] as their `os` value,
@@ -2692,6 +2692,93 @@ pub struct TargetOptions {
     small_data_threshold_support: SmallDataThresholdSupport = SmallDataThresholdSupport::DefaultForArch,
 }
 
+/// Information about C types for the target.
+///
+/// Defines what Rust types FFI types like `c_int` and `c_float` map to,
+/// and what the sign of `c_char` is.
+///
+/// Default field values are used for fields that have the same value across all targets
+/// rust (currently) supports.
+///
+/// Target specifications should not rely on a default, but explicitly set the correct types.
+/// Helpers like [`Self::lp64`] (which covers most Unix systems) make this more ergonomic.
+#[derive(PartialEq, Clone, Debug)]
+pub struct CTypes {
+    pub c_char: Signedness,
+    pub c_short: Integer = Integer::I16,
+    pub c_int: Integer,
+    pub c_long: Integer,
+    pub c_longlong: Integer = Integer::I64,
+
+    pub c_float: Float = Float::F32,
+    pub c_double: Float,
+}
+
+impl CTypes {
+    /// A default used to initialize [`TargetOptions`]. Target specifications should not rely on
+    /// this fallback being a correct default, but should set the correct types explicitly.
+    /// Helpers like [`Self::lp64`] (which covers most Unix systems) make this more ergonomic.
+    pub(crate) const FALLBACK: Self = Self {
+        c_char: Signedness::Unsigned,
+        c_int: Integer::I32,
+        c_long: Integer::I32,
+
+        c_double: Float::F64,
+
+        ..
+    };
+
+    /// Used by most Unix systems.
+    pub(crate) const fn lp64(c_char: Signedness) -> Self {
+        Self {
+            c_char,
+
+            c_short: Integer::I16,
+            c_int: Integer::I32,
+            c_long: Integer::I64,
+
+            c_double: Float::F64,
+
+            ..
+        }
+    }
+
+    /// Used by many 32-bit systems.
+    pub(crate) const fn ilp32(c_char: Signedness) -> Self {
+        Self {
+            c_char,
+
+            c_short: Integer::I16,
+            c_int: Integer::I32,
+            c_long: Integer::I32,
+
+            c_double: Float::F64,
+
+            ..
+        }
+    }
+
+    /// Used by Windows.
+    pub(crate) const fn llp64() -> Self {
+        Self { c_long: Integer::I32, ..Self::lp64(Signedness::Signed) }
+    }
+
+    /// Used by 16-bit systems.
+    pub(crate) const fn ip16(c_char: Signedness) -> Self {
+        Self {
+            c_char,
+
+            c_short: Integer::I16,
+            c_int: Integer::I16,
+            c_long: Integer::I32,
+
+            c_double: Float::F64,
+
+            ..
+        }
+    }
+}
+
 /// Add arguments for the given flavor and also for its "twin" flavors
 /// that have a compatible command line interface.
 fn add_link_args_iter(
@@ -3056,68 +3143,5 @@ impl Target {
 
     pub fn vendor_symbol(&self) -> Symbol {
         Symbol::intern(&self.vendor)
-    }
-
-    pub fn infer_c_char(&self) -> Symbol {
-        let cfg_windows = self.families.iter().any(|f| f == "windows");
-
-        match self.arch {
-            Arch::AArch64
-            | Arch::Arm
-            | Arch::CSky
-            | Arch::Hexagon
-            | Arch::Msp430
-            | Arch::PowerPC
-            | Arch::PowerPC64
-            | Arch::RiscV32
-            | Arch::RiscV64
-            | Arch::S390x
-            | Arch::Xtensa => {
-                if cfg_windows || self.os == Os::Vita || self.is_like_darwin {
-                    sym::i8
-                } else {
-                    sym::u8
-                }
-            }
-            Arch::AmdGpu
-            | Arch::Arm64EC
-            | Arch::Avr
-            | Arch::Bpf
-            | Arch::LoongArch32
-            | Arch::LoongArch64
-            | Arch::M68k
-            | Arch::Mips
-            | Arch::Mips32r6
-            | Arch::Mips64
-            | Arch::Mips64r6
-            | Arch::Nvptx64
-            | Arch::Sparc
-            | Arch::Sparc64
-            | Arch::SpirV
-            | Arch::Wasm32
-            | Arch::Wasm64
-            | Arch::X86
-            | Arch::X86_64
-            | Arch::Other(_) => sym::i8,
-        }
-    }
-
-    pub fn infer_c_long(&self) -> Symbol {
-        let cfg_windows = self.families.iter().any(|f| f == "windows");
-
-        if self.pointer_width == 64 && !cfg_windows {
-            sym::i64
-        } else if self.arch == Arch::Wasm32 && self.os == Os::Linux {
-            sym::i64
-        } else {
-            sym::i32
-        }
-    }
-
-    pub fn infer_c_double(&self) -> Symbol {
-        match self.arch {
-            Arch::Avr => sym::f32,
-            _ => sym::f64,
-        }
     }
 }

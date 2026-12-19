@@ -3,9 +3,11 @@ use std::fmt::{Display, from_fn};
 use std::num::ParseIntError;
 use std::str::FromStr;
 
+use rustc_abi::Signedness;
+
 use crate::spec::{
-    BinaryFormat, Cc, CfgAbi, DebuginfoKind, Env, FloatAbi, FramePointer, LinkerFlavor, Lld, Os,
-    RustcAbi, SplitDebuginfo, StackProbeType, StaticCow, Target, TargetOptions, cvs,
+    BinaryFormat, CTypes, Cc, CfgAbi, DebuginfoKind, Env, FloatAbi, FramePointer, LinkerFlavor,
+    Lld, Os, RustcAbi, SplitDebuginfo, StackProbeType, StaticCow, Target, TargetOptions, cvs,
 };
 
 #[cfg(test)]
@@ -137,6 +139,14 @@ pub(crate) fn base(
         env: env.target_env(),
         cfg_abi: env.target_abi(),
         cpu: arch.target_cpu(env).into(),
+        c_types: match arch {
+            Arch::Armv7k | Arch::Armv7s | Arch::Arm64_32 | Arch::I386 | Arch::I686 => {
+                CTypes::ilp32(Signedness::Signed)
+            }
+            Arch::Arm64 | Arch::Arm64e | Arch::X86_64 | Arch::X86_64h => {
+                CTypes::lp64(Signedness::Signed)
+            }
+        },
         link_env_remove,
         vendor: "apple".into(),
         linker_flavor: LinkerFlavor::Darwin(Cc::Yes, Lld::No),

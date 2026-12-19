@@ -10,11 +10,16 @@
 //! This target is more or less managed by the Rust and WebAssembly Working
 //! Group nowadays at <https://github.com/rustwasm>.
 
-use crate::spec::{Arch, Cc, LinkerFlavor, Os, StdCrate, StdSupport, Target, TargetMetadata, base};
+use rustc_abi::Signedness;
+
+use crate::spec::{
+    Arch, CTypes, Cc, LinkerFlavor, Os, StdCrate, StdSupport, Target, TargetMetadata, base,
+};
 
 pub(crate) fn target() -> Target {
     let mut options = base::wasm::options();
     options.os = Os::Unknown;
+    options.c_types = CTypes::ilp32(Signedness::Signed);
 
     options.add_pre_link_args(
         LinkerFlavor::WasmLld(Cc::No),
