@@ -1,5 +1,10 @@
 #![allow(missing_debug_implementations)]
-#![unstable(feature = "fmt_internals", reason = "internal to format_args!", issue = "none")]
+#![unstable(
+    feature = "fmt_internals",
+    reason = "internal to format_args!",
+    issue = "none",
+    internal
+)]
 
 //! All types and methods in this file are used by the compiler in
 //! the expansion/lowering of format_args!().

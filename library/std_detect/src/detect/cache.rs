@@ -72,14 +72,14 @@ impl Initializer {
 /// Local cache of loaded `CACHE` slots to avoid redundant atomic loads when
 /// testing multiple features in a single `is_*_feature_detected!` invocation.
 #[doc(hidden)]
-#[unstable(feature = "stdarch_internal", issue = "none")]
+#[unstable(feature = "stdarch_internal", issue = "none", internal)]
 pub struct LocalCache([usize; 3]);
 
 impl LocalCache {
     /// Creates an uninitialized local cache.
     #[inline]
     #[doc(hidden)]
-    #[unstable(feature = "stdarch_internal", issue = "none")]
+    #[unstable(feature = "stdarch_internal", issue = "none", internal)]
     pub const fn uninitialized() -> Self {
         LocalCache([0; 3])
     }

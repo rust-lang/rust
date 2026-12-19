@@ -5,7 +5,12 @@ use crate::{cmp, fmt, mem};
 // Forwarding implementations
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 impl<T> SizeHint for &mut T {
     #[inline]
     fn lower_bound(&self) -> usize {
@@ -87,7 +92,12 @@ impl<S: Seek + ?Sized> Seek for &mut S {
 // In-memory buffer implementations
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 impl SizeHint for &[u8] {
     #[inline]
     fn lower_bound(&self) -> usize {

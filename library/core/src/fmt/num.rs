@@ -178,7 +178,8 @@ macro_rules! impl_Display {
             #[unstable(
                 feature = "fmt_internals",
                 reason = "specialized method meant to only be used by `SpecToString` implementation",
-                issue = "none"
+                issue = "none",
+                internal
             )]
             pub unsafe fn _fmt<'a>(self, buf: &'a mut [MaybeUninit::<u8>]) -> &'a str {
                 // SAFETY: `buf` will always be big enough to contain all digits.
@@ -667,7 +668,8 @@ impl u128 {
     #[unstable(
         feature = "fmt_internals",
         reason = "specialized method meant to only be used by `SpecToString` implementation",
-        issue = "none"
+        issue = "none",
+        internal
     )]
     pub unsafe fn _fmt<'a>(self, buf: &'a mut [MaybeUninit<u8>]) -> &'a str {
         // SAFETY: `buf` will always be big enough to contain all digits.

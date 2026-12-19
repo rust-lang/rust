@@ -876,7 +876,7 @@ where
 }
 
 #[cfg(not(no_global_oom_handling))]
-#[unstable(issue = "none", feature = "std_internals")]
+#[unstable(issue = "none", feature = "std_internals", internal)]
 impl<T> sort::stable::BufGuard<T> for Vec<T> {
     fn with_capacity(capacity: usize) -> Self {
         Vec::with_capacity(capacity)

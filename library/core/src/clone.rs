@@ -453,7 +453,8 @@ impl_use_cloned! {
 #[unstable(
     feature = "derive_clone_copy_internals",
     reason = "deriving hack, should not be public",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 pub struct AssertParamIsClone<T: Clone + PointeeSized> {
     _field: crate::marker::PhantomData<T>,
@@ -463,7 +464,8 @@ pub struct AssertParamIsClone<T: Clone + PointeeSized> {
 #[unstable(
     feature = "derive_clone_copy_internals",
     reason = "deriving hack, should not be public",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 pub struct AssertParamIsCopy<T: Copy + PointeeSized> {
     _field: crate::marker::PhantomData<T>,

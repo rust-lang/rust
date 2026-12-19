@@ -20,7 +20,8 @@ pub use core::num::Wrapping;
 #[unstable(
     feature = "nonzero_internals",
     reason = "implementation detail which may disappear or be replaced at any time",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 pub use core::num::ZeroablePrimitive;
 #[unstable(feature = "f16b", issue = "160630")]

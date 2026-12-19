@@ -19,19 +19,19 @@ cfg_select! {
         all(target_family = "wasm", not(target_os = "wasi")),
         all(target_vendor = "fortanix", target_env = "sgx")
     ) => {
-        #[unstable(issue = "none", feature = "std_internals")]
+        #[unstable(issue = "none", feature = "std_internals", internal)]
         pub mod darwin {}
 
-        #[unstable(issue = "none", feature = "std_internals")]
+        #[unstable(issue = "none", feature = "std_internals", internal)]
         pub mod unix {}
 
-        #[unstable(issue = "none", feature = "std_internals")]
+        #[unstable(issue = "none", feature = "std_internals", internal)]
         pub mod linux {}
 
-        #[unstable(issue = "none", feature = "std_internals")]
+        #[unstable(issue = "none", feature = "std_internals", internal)]
         pub mod wasi {}
 
-        #[unstable(issue = "none", feature = "std_internals")]
+        #[unstable(issue = "none", feature = "std_internals", internal)]
         pub mod windows {}
     }
     _ => {

@@ -234,7 +234,7 @@ phantom_type! {
 }
 
 mod private_items {
-    #[unstable(feature = "std_internals", issue = "none")]
+    #[unstable(feature = "std_internals", issue = "none", internal)]
     pub trait PrivateItems {
         const VALUE: Self;
     }

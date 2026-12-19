@@ -3,7 +3,12 @@ mod specialization;
 
 use self::generic::generic_copy;
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub use self::specialization::SpecCopy;
 use self::specialization::SpecCopyInner;
 use crate::io::{Read, Result, Write};
@@ -21,7 +26,12 @@ use crate::io::{Read, Result, Write};
 /// copy routine, the specialized function will return `Fallback(0)`.
 #[derive(Debug)]
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub enum CopyState {
     Ended(u64),
     Fallback(u64),

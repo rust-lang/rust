@@ -37,7 +37,12 @@ use crate::{fmt, intrinsics, process, thread};
 //
 // If this is causing problems we can also modify those codegen tests to use a crate type like
 // cdylib which doesn't export "Rust" symbols to downstream linkage units.
-#[unstable(feature = "libstd_sys_internals", reason = "used by the panic! macro", issue = "none")]
+#[unstable(
+    feature = "libstd_sys_internals",
+    reason = "used by the panic! macro",
+    issue = "none",
+    internal
+)]
 #[doc(hidden)]
 #[allow(dead_code)]
 #[used(compiler)]
@@ -705,7 +710,12 @@ pub(crate) fn panic_handler(info: &core::panic::PanicInfo<'_>) -> ! {
 /// This is the entry point of panicking for the non-format-string variants of
 /// panic!() and assert!(). In particular, this is the only entry point that supports
 /// arbitrary payloads, not just format strings.
-#[unstable(feature = "libstd_sys_internals", reason = "used by the panic! macro", issue = "none")]
+#[unstable(
+    feature = "libstd_sys_internals",
+    reason = "used by the panic! macro",
+    issue = "none",
+    internal
+)]
 #[cfg_attr(not(any(test, doctest)), lang = "begin_panic")]
 // lang item for CTFE panic support
 // never inline unless panic=immediate-abort to avoid code

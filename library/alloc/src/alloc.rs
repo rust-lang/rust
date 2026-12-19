@@ -692,7 +692,7 @@ pub const fn handle_alloc_error(layout: Layout) -> ! {
 
 #[cfg(not(no_global_oom_handling))]
 #[doc(hidden)]
-#[unstable(feature = "alloc_internals", issue = "none")]
+#[unstable(feature = "alloc_internals", issue = "none", internal)]
 pub mod __alloc_error_handler {
     // called via generated `__rust_alloc_error_handler` if there is no
     // `#[alloc_error_handler]`.

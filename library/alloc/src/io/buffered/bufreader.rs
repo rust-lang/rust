@@ -82,7 +82,12 @@ impl<R: Read> BufReader<R> {
     /// Attempts to allocate an internal buffer, _then_ calls the provided function
     /// to retrieve the inner reader `R`.
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(
+        feature = "core_io_internals",
+        reason = "exposed only for libstd",
+        issue = "none",
+        internal
+    )]
     #[inline]
     pub fn try_new_with(f: impl FnOnce() -> io::Result<R>) -> io::Result<Self> {
         let buf = Buffer::try_with_capacity(DEFAULT_BUF_SIZE)?;
@@ -289,7 +294,12 @@ impl<R: ?Sized> BufReader<R> {
     /// Invalidates all data in the internal buffer.
     #[inline]
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(
+        feature = "core_io_internals",
+        reason = "exposed only for libstd",
+        issue = "none",
+        internal
+    )]
     pub fn discard_buffer(&mut self) {
         self.buf.discard_buffer()
     }
@@ -298,7 +308,12 @@ impl<R: ?Sized> BufReader<R> {
 // This is only used by a test which asserts that the initialization-tracking is correct.
 impl<R: ?Sized> BufReader<R> {
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(
+        feature = "core_io_internals",
+        reason = "exposed only for libstd",
+        issue = "none",
+        internal
+    )]
     pub fn initialized(&self) -> bool {
         self.buf.initialized()
     }
@@ -329,7 +344,12 @@ impl<R: ?Sized + Seek> BufReader<R> {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 impl<R> SpecReadByte for BufReader<R>
 where
     Self: Read,
@@ -612,7 +632,12 @@ impl<R: ?Sized + Seek> Seek for BufReader<R> {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 impl<T: ?Sized> SizeHint for BufReader<T> {
     #[inline]
     fn lower_bound(&self) -> usize {

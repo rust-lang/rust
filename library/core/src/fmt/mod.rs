@@ -38,7 +38,7 @@ pub enum Alignment {
 
 #[stable(feature = "int_format_into", since = "1.98.0")]
 pub use num_buffer::NumBuffer;
-#[unstable(feature = "fmt_internals", issue = "none")]
+#[unstable(feature = "fmt_internals", issue = "none", internal)]
 pub use num_buffer::NumBufferTrait;
 
 #[stable(feature = "debug_builders", since = "1.2.0")]
@@ -538,7 +538,7 @@ impl FormattingOptions {
 
     /// Recreate a format specifier like `-<04x` matching these options. Public only for testing.
     #[doc(hidden)]
-    #[unstable(feature = "fmt_internals", issue = "none")]
+    #[unstable(feature = "fmt_internals", issue = "none", internal)]
     pub fn write_fmt_specifier(&self, f: &mut Formatter<'_>, str_escape: bool) -> Result {
         let fill = self.get_fill();
         if fill != ' ' {
@@ -788,7 +788,7 @@ pub struct Arguments<'a> {
 /// Used by the format_args!() macro to create a fmt::Arguments object.
 #[doc(hidden)]
 #[rustc_diagnostic_item = "FmtArgumentsNew"]
-#[unstable(feature = "fmt_internals", issue = "none")]
+#[unstable(feature = "fmt_internals", issue = "none", internal)]
 impl<'a> Arguments<'a> {
     // SAFETY: The caller must ensure that the provided template and args encode a valid
     // fmt::Arguments, as documented above.
@@ -811,7 +811,7 @@ impl<'a> Arguments<'a> {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "fmt_internals", issue = "none")]
+#[unstable(feature = "fmt_internals", issue = "none", internal)]
 impl<'a> Arguments<'a> {
     /// Estimates the length of the formatted text.
     ///
@@ -956,7 +956,12 @@ impl<'a> Arguments<'a> {
     }
 
     /// Same as [`Arguments::as_str`], but will only return `Some(s)` if it can be determined at compile time.
-    #[unstable(feature = "fmt_internals", reason = "internal to standard library", issue = "none")]
+    #[unstable(
+        feature = "fmt_internals",
+        reason = "internal to standard library",
+        issue = "none",
+        internal
+    )]
     #[must_use]
     #[inline]
     #[doc(hidden)]

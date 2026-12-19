@@ -2,7 +2,7 @@
 
 mod traits;
 
-#[unstable(feature = "byte_str_internals", issue = "none")]
+#[unstable(feature = "byte_str_internals", issue = "none", internal)]
 pub use traits::{impl_partial_eq, impl_partial_eq_n, impl_partial_eq_ord};
 
 use crate::borrow::{Borrow, BorrowMut};
@@ -94,9 +94,9 @@ impl ByteStr {
     }
 
     #[doc(hidden)]
-    #[unstable(feature = "byte_str_internals", issue = "none")]
+    #[unstable(feature = "byte_str_internals", issue = "none", internal)]
     #[inline]
-    #[rustc_const_unstable(feature = "byte_str_internals", issue = "none")]
+    #[rustc_const_unstable(feature = "byte_str_internals", issue = "none", internal)]
     pub const fn from_bytes(slice: &[u8]) -> &Self {
         // SAFETY: `ByteStr` is a transparent wrapper around `[u8]`, so we can turn a reference to
         // the wrapped type into a reference to the wrapper type.
@@ -104,9 +104,9 @@ impl ByteStr {
     }
 
     #[doc(hidden)]
-    #[unstable(feature = "byte_str_internals", issue = "none")]
+    #[unstable(feature = "byte_str_internals", issue = "none", internal)]
     #[inline]
-    #[rustc_const_unstable(feature = "byte_str_internals", issue = "none")]
+    #[rustc_const_unstable(feature = "byte_str_internals", issue = "none", internal)]
     pub const fn from_bytes_mut(slice: &mut [u8]) -> &mut Self {
         // SAFETY: `ByteStr` is a transparent wrapper around `[u8]`, so we can turn a reference to
         // the wrapped type into a reference to the wrapper type.
@@ -114,17 +114,17 @@ impl ByteStr {
     }
 
     #[doc(hidden)]
-    #[unstable(feature = "byte_str_internals", issue = "none")]
+    #[unstable(feature = "byte_str_internals", issue = "none", internal)]
     #[inline]
-    #[rustc_const_unstable(feature = "byte_str_internals", issue = "none")]
+    #[rustc_const_unstable(feature = "byte_str_internals", issue = "none", internal)]
     pub const fn as_bytes(&self) -> &[u8] {
         &self.0
     }
 
     #[doc(hidden)]
-    #[unstable(feature = "byte_str_internals", issue = "none")]
+    #[unstable(feature = "byte_str_internals", issue = "none", internal)]
     #[inline]
-    #[rustc_const_unstable(feature = "byte_str_internals", issue = "none")]
+    #[rustc_const_unstable(feature = "byte_str_internals", issue = "none", internal)]
     pub const fn as_bytes_mut(&mut self) -> &mut [u8] {
         &mut self.0
     }

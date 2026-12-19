@@ -1,6 +1,6 @@
 //! Thread local storage
 
-#![unstable(feature = "thread_local_internals", issue = "none")]
+#![unstable(feature = "thread_local_internals", issue = "none", internal)]
 
 use crate::cell::{Cell, RefCell};
 use crate::error::Error;
@@ -146,7 +146,7 @@ impl<T: 'static> fmt::Debug for LocalKey<T> {
 
 #[doc(hidden)]
 #[allow_internal_unstable(thread_local_internals)]
-#[unstable(feature = "thread_local_internals", issue = "none")]
+#[unstable(feature = "thread_local_internals", issue = "none", internal)]
 #[rustc_macro_transparency = "semiopaque"]
 pub macro thread_local_process_attrs {
 
@@ -397,7 +397,8 @@ impl<T: 'static> LocalKey<T> {
     #[unstable(
         feature = "thread_local_internals",
         reason = "recently added to create a key",
-        issue = "none"
+        issue = "none",
+        internal
     )]
     pub const unsafe fn new(inner: fn(Option<&mut Option<T>>) -> *const T) -> LocalKey<T> {
         LocalKey { inner }

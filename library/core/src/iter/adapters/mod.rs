@@ -30,7 +30,7 @@ mod zip;
 
 #[unstable(feature = "iter_array_chunks", issue = "100450")]
 pub use self::array_chunks::ArrayChunks;
-#[unstable(feature = "std_internals", issue = "none")]
+#[unstable(feature = "std_internals", issue = "none", internal)]
 pub use self::by_ref_sized::ByRefSized;
 #[stable(feature = "iter_chain", since = "1.91.0")]
 pub use self::chain::chain;

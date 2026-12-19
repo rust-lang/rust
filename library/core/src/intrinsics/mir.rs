@@ -289,7 +289,8 @@
 #![unstable(
     feature = "custom_mir",
     reason = "MIR is an implementation detail and extremely unstable",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 #![allow(unused_variables, non_snake_case, missing_debug_implementations, missing_docs)]
 

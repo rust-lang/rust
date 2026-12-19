@@ -1711,13 +1711,13 @@ mod helper {
     ///
     /// See <https://github.com/rust-lang/rust/issues/85099> for the issue this fixes.
     #[repr(transparent)]
-    #[unstable(feature = "pin_derefmut_internals", issue = "none")]
+    #[unstable(feature = "pin_derefmut_internals", issue = "none", internal)]
     #[allow(missing_debug_implementations)]
     pub struct PinHelper<Ptr> {
         pointer: Ptr,
     }
 
-    #[unstable(feature = "pin_derefmut_internals", issue = "none")]
+    #[unstable(feature = "pin_derefmut_internals", issue = "none", internal)]
     #[rustc_const_unstable(feature = "const_convert", issue = "143773")]
     #[rustc_diagnostic_item = "PinDerefMutHelper"]
     pub const trait PinDerefMutHelper {
@@ -1725,7 +1725,7 @@ mod helper {
         fn deref_mut(&mut self) -> &mut Self::Target;
     }
 
-    #[unstable(feature = "pin_derefmut_internals", issue = "none")]
+    #[unstable(feature = "pin_derefmut_internals", issue = "none", internal)]
     #[rustc_const_unstable(feature = "const_convert", issue = "143773")]
     const impl<Ptr: [const] super::DerefMut> PinDerefMutHelper for PinHelper<Ptr>
     where
@@ -2193,7 +2193,7 @@ pub macro pin($value:expr $(,)?) {
 
 /// Helper for `pin!` to enforce its type signature.
 /// See <https://github.com/rust-lang/rust/issues/153438>.
-#[unstable(feature = "pin_macro_internals", issue = "none")]
+#[unstable(feature = "pin_macro_internals", issue = "none", internal)]
 #[doc(hidden)]
 #[expect(missing_debug_implementations, reason = "this type is only used by the `pin!` macro")]
 #[rustc_diagnostic_item = "PinMacroHelper"]
@@ -2207,7 +2207,7 @@ pub struct PinMacroHelper<T> {
 /// # Safety
 /// Calling this function has the same safety requirements as calling
 /// `Pin::new_unchecked` on `&mut pinned.value`
-#[unstable(feature = "pin_macro_internals", issue = "none")]
+#[unstable(feature = "pin_macro_internals", issue = "none", internal)]
 #[doc(hidden)]
 #[inline]
 pub const unsafe fn pin_new_unchecked_in_helper<'a, T>(

@@ -1,5 +1,5 @@
 #![doc(hidden)]
-#![unstable(feature = "std_internals", issue = "none")]
+#![unstable(feature = "std_internals", issue = "none", internal)]
 
 use core::any::Any;
 use core::fmt::Display;

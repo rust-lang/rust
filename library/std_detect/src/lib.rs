@@ -12,7 +12,7 @@
 //! * `loongarch`: [`is_loongarch_feature_detected`]
 //! * `s390x`: [`is_s390x_feature_detected`]
 
-#![unstable(feature = "stdarch_internal", issue = "none")]
+#![unstable(feature = "stdarch_internal", issue = "none", internal)]
 #![feature(staged_api, doc_cfg, allow_internal_unstable)]
 #![deny(rust_2018_idioms)]
 #![allow(clippy::shadow_reuse)]
@@ -29,5 +29,5 @@ extern crate std;
 extern crate alloc;
 
 #[doc(hidden)]
-#[unstable(feature = "stdarch_internal", issue = "none")]
+#[unstable(feature = "stdarch_internal", issue = "none", internal)]
 pub mod detect;

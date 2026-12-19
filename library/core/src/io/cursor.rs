@@ -210,7 +210,12 @@ impl<T> Cursor<T> {
     }
 
     #[doc(hidden)]
-    #[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+    #[unstable(
+        feature = "core_io_internals",
+        reason = "exposed only for libstd",
+        issue = "none",
+        internal
+    )]
     #[inline]
     pub const fn into_parts_mut(&mut self) -> (&mut u64, &mut T) {
         (&mut self.pos, &mut self.inner)
@@ -299,7 +304,12 @@ where
 /// Exported for `Cursor<Box<[u8], A>>`'s implementation of [`Write`].
 #[inline]
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub fn slice_write(pos_mut: &mut u64, slice: &mut [u8], buf: &[u8]) -> io::Result<usize> {
     let pos = cmp::min(*pos_mut, slice.len() as u64);
     let dst = &mut slice[(pos as usize)..];
@@ -313,7 +323,12 @@ pub fn slice_write(pos_mut: &mut u64, slice: &mut [u8], buf: &[u8]) -> io::Resul
 /// Exported for `Cursor<Box<[u8], A>>`'s implementation of [`Write`].
 #[inline]
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub fn slice_write_vectored(
     pos_mut: &mut u64,
     slice: &mut [u8],
@@ -334,7 +349,12 @@ pub fn slice_write_vectored(
 /// Exported for `Cursor<Box<[u8], A>>`'s implementation of [`Write`].
 #[inline]
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub fn slice_write_all(pos_mut: &mut u64, slice: &mut [u8], buf: &[u8]) -> io::Result<()> {
     let n = slice_write(pos_mut, slice, buf)?;
     if n < buf.len() { Err(io::Error::WRITE_ALL_EOF) } else { Ok(()) }
@@ -344,7 +364,12 @@ pub fn slice_write_all(pos_mut: &mut u64, slice: &mut [u8], buf: &[u8]) -> io::R
 /// Exported for `Cursor<Box<[u8], A>>`'s implementation of [`Write`].
 #[inline]
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub fn slice_write_all_vectored(
     pos_mut: &mut u64,
     slice: &mut [u8],
@@ -475,7 +500,12 @@ where
 ///
 /// Methods are identical in purpose and meaning to their `Write` namesakes.
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub trait WriteThroughCursor: Sized {
     fn write(this: &mut Cursor<Self>, buf: &[u8]) -> io::Result<usize>;
     fn write_vectored(this: &mut Cursor<Self>, bufs: &[IoSlice<'_>]) -> io::Result<usize>;

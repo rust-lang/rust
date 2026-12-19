@@ -271,7 +271,7 @@ mod private {
 #[stable(feature = "never_type", since = "1.100.0")]
 impl Error for ! {}
 
-#[unstable(feature = "error_type_id_internal", issue = "none")]
+#[unstable(feature = "error_type_id_internal", issue = "none", internal)]
 #[doc(hidden)]
 pub fn error_type_id<E: ?Sized + Error + 'static>(err: &E) -> TypeId {
     E::type_id(err, private::Internal)

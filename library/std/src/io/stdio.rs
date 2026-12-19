@@ -64,7 +64,7 @@ struct StderrRaw(stdio::Stderr);
 /// handles is **not** available to raw handles returned from this function.
 ///
 /// The returned handle has no external synchronization or buffering.
-#[unstable(feature = "libstd_sys_internals", issue = "none")]
+#[unstable(feature = "libstd_sys_internals", issue = "none", internal)]
 const fn stdin_raw() -> StdinRaw {
     StdinRaw(stdio::Stdin::new())
 }
@@ -78,7 +78,7 @@ const fn stdin_raw() -> StdinRaw {
 ///
 /// The returned handle has no external synchronization or buffering layered on
 /// top.
-#[unstable(feature = "libstd_sys_internals", issue = "none")]
+#[unstable(feature = "libstd_sys_internals", issue = "none", internal)]
 const fn stdout_raw() -> StdoutRaw {
     StdoutRaw(stdio::Stdout::new())
 }
@@ -90,7 +90,7 @@ const fn stdout_raw() -> StdoutRaw {
 ///
 /// The returned handle has no external synchronization or buffering layered on
 /// top.
-#[unstable(feature = "libstd_sys_internals", issue = "none")]
+#[unstable(feature = "libstd_sys_internals", issue = "none", internal)]
 const fn stderr_raw() -> StderrRaw {
     StderrRaw(stdio::Stderr::new())
 }
@@ -536,7 +536,12 @@ impl Read for StdinLock<'_> {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 impl SpecReadByte for StdinLock<'_> {
     #[inline]
     fn spec_read_byte(&mut self) -> Option<io::Result<u8>> {
@@ -1254,7 +1259,8 @@ impl_is_terminal!(File, Stdin, StdinLock<'_>, Stdout, StdoutLock<'_>, Stderr, St
 #[unstable(
     feature = "print_internals",
     reason = "implementation detail which may disappear or be replaced at any time",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 #[doc(hidden)]
 #[cfg(not(test))]
@@ -1265,7 +1271,8 @@ pub fn _print(args: fmt::Arguments<'_>) {
 #[unstable(
     feature = "print_internals",
     reason = "implementation detail which may disappear or be replaced at any time",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 #[doc(hidden)]
 #[cfg(not(test))]
