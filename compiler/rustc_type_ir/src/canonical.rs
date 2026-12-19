@@ -308,7 +308,7 @@ pub struct CanonicalizerState<I: Interner> {
     /// This means in case two type variables have the same sub relations root,
     /// we set the `sub_root` of the second variable to the position of the first.
     /// Otherwise the `sub_root` of each type variable is just its own position.
-    pub sub_root_lookup_table: SsoHashMap<ty::TyVid, usize>,
+    pub sub_root_lookup_table: SsoHashMap<ty::TyVid, usize, 16>,
 
     /// We can simply cache based on the ty itself, because we use
     /// `ty::BoundVarIndexKind::Canonical`.

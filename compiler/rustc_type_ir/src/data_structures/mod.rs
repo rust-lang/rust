@@ -14,7 +14,11 @@ mod impl_ {
 
 #[cfg(not(feature = "nightly"))]
 mod impl_ {
-    pub use std::collections::{HashMap as SsoHashMap, HashSet as SsoHashSet};
+    #[allow(clippy::extra_unused_type_parameters)]
+    pub type SsoHashMap<K, V, const N: usize> = std::collections::HashMap<K, V>;
+
+    #[allow(clippy::extra_unused_type_parameters)]
+    pub type SsoHashSet<V, const N: usize> = std::collections::HashSet<V>;
 }
 
 pub use delayed_map::{DelayedMap, DelayedSet};
