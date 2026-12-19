@@ -86,6 +86,8 @@ unsafe extern "C" fn signal_handler(
 }
 
 static PAGE_SIZE: Atomic<usize> = AtomicUsize::new(0);
+#[cfg(target_os = "freebsd")]
+static FREEBSD_GUARD_PAGE_COUNT: Atomic<usize> = AtomicUsize::new(0);
 // Store a pointer to the allocation for the main thread's altstack so that
 // tools like valgrind don't complain about a leaked unreachable allocation.
 //
@@ -95,10 +97,27 @@ static PAGE_SIZE: Atomic<usize> = AtomicUsize::new(0);
 static MAIN_ALTSTACK: Atomic<*mut libc::c_void> = AtomicPtr::new(ptr::null_mut());
 static NEED_ALTSTACK: Atomic<bool> = AtomicBool::new(false);
 
+#[cfg(target_os = "freebsd")]
+fn get_freebsd_guard_page() -> usize {
+    let mut guard: usize = 0;
+    let mut size = size_of_val(&guard);
+    // The number of guard pages is tunable and controlled by the
+    // security.bsd.stack_guard_page sysctl. By default it is 1,
+    // checking once is enough since it is a boot time config value.
+    let oid = c"security.bsd.stack_guard_page";
+    let r = unsafe {
+        libc::sysctlbyname(oid.as_ptr(), (&raw mut guard).cast(), &raw mut size, ptr::null_mut(), 0)
+    };
+    let pages = if r == 0 { guard } else { 1 };
+    pages
+}
+
 /// # Safety
 /// Must be called only once, on the main thread, during program startup.
 pub unsafe fn init() {
     PAGE_SIZE.store(conf::page_size(), Ordering::Relaxed);
+    #[cfg(target_os = "freebsd")]
+    FREEBSD_GUARD_PAGE_COUNT.store(get_freebsd_guard_page(), Ordering::Relaxed);
 
     // SAFETY:
     // This is only called on the main thread, and since it is still early
@@ -483,17 +502,7 @@ fn install_main_guard_freebsd(page_size: usize) -> Option<Range<usize>> {
     let stackptr = stack_start_aligned(page_size)?;
     let guardaddr = stackptr.addr();
 
-    // The number of guard pages is tunable and controlled by the
-    // security.bsd.stack_guard_page sysctl. By default it is 1,
-    // checking once is enough since it is a boot time config value.
-    let mut guard: usize = 0;
-    let mut size = size_of_val(&guard);
-    let oid = c"security.bsd.stack_guard_page";
-    let r = unsafe {
-        libc::sysctlbyname(oid.as_ptr(), (&raw mut guard).cast(), &raw mut size, ptr::null_mut(), 0)
-    };
-    let pages = if r == 0 { guard } else { 1 };
-
+    let pages = FREEBSD_GUARD_PAGE_COUNT.load(Ordering::Relaxed);
     Some(guardaddr..guardaddr + pages * page_size)
 }
 
@@ -633,7 +642,16 @@ fn current_guard() -> Option<Range<usize>> {
         assert_eq!(unsafe { libc::pthread_attr_getstack(attr.get(), &mut stackptr, &mut size) }, 0);
 
         let stackaddr = stackptr.addr();
-        ret = if cfg!(any(target_os = "freebsd", target_os = "netbsd", target_os = "hurd")) {
+
+        #[cfg(target_os = "freebsd")]
+        let guard_pages = FREEBSD_GUARD_PAGE_COUNT.load(Ordering::Relaxed);
+        #[cfg(not(target_os = "freebsd"))]
+        let guard_pages = 0;
+
+        ret = if cfg!(target_os = "freebsd") {
+            let page_size = PAGE_SIZE.load(Ordering::Relaxed);
+            Some(stackaddr - guardsize..stackaddr + guard_pages * page_size)
+        } else if cfg!(any(target_os = "netbsd", target_os = "hurd")) {
             Some(stackaddr - guardsize..stackaddr)
         } else if cfg!(all(target_os = "linux", target_env = "musl")) {
             Some(stackaddr - guardsize..stackaddr)
