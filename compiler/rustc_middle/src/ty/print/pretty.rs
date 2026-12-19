@@ -3,7 +3,7 @@ use std::fmt::{self, Write as _};
 use std::iter;
 use std::ops::{Deref, DerefMut};
 
-use rustc_abi::{ExternAbi, Size};
+use rustc_abi::{ExternAbi, FIRST_VARIANT, Size};
 use rustc_apfloat::Float;
 use rustc_apfloat::ieee::{Double, Half, Quad, Single};
 use rustc_attr_ir::lang_items::LangItem;
@@ -1056,38 +1056,34 @@ pub trait PrettyPrinter<'tcx>: Printer<'tcx> + fmt::Write {
                 write!(self, "view_type!(")?;
                 self.print_def_path(def.did(), args)?;
                 write!(self, ".{{")?;
-                match fields.kind() {
-                    ty::Tuple(fields) => {
-                        let mut first = true;
-                        if !fields.is_empty() {
-                            write!(self, " ")?;
-                        }
-                        for field in fields.iter() {
-                            if first {
-                                first = false;
-                            } else {
-                                write!(self, ", ")?;
-                            }
 
-                            match field.kind() {
-                                ty::Adt(def_, args_)
-                                    if let Some(FieldInfo { variant, name, .. }) =
-                                        def_.field_representing_type_info(self.tcx(), args_) =>
-                                {
-                                    // sanity check: view types on enums are not a thing.
-                                    debug_assert!(variant.is_none());
-                                    write!(self, "{name}")?;
-                                }
-                                _ => self.print_type(field)?,
-                            }
-                        }
-                        if !fields.is_empty() {
-                            write!(self, " ")?;
-                        }
+                if fields.is_ty_or_numeric_infer() {
+                    // we haven't resolved the field set yet.
+                    write!(self, " ")?;
+                    fields.print(self)?;
+                    write!(self, " ")?;
+                } else {
+                    let mut fields = fields.encoded_field_set(self.tcx()).peekable();
+
+                    if fields.peek().is_some() {
+                        write!(self, " ")?;
                     }
-
-                    _ => self.print_type(fields)?,
+                    let mut first = true;
+                    for field in fields {
+                        if first {
+                            first = false;
+                        } else {
+                            write!(self, ", ")?;
+                        }
+                        // sanity check: view types on enums are not a thing.
+                        debug_assert!(field.variant_idx == FIRST_VARIANT);
+                        write!(self, "{}", field.name)?;
+                    }
+                    if !first {
+                        write!(self, " ")?;
+                    }
                 }
+
                 write!(self, "}})")?;
             }
         }

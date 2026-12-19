@@ -68,7 +68,7 @@ jobs:
 
     - name: Download artifact
       if: matrix.libgccjit_version.gcc != 'libgccjit12.so'
-      run: curl -LO https://github.com/rust-lang/gcc/releases/latest/download/gcc-15.deb
+      run: curl --fail -LO "https://github.com/rust-lang/gcc/releases/download/master-$(cat libgccjit.version)/gcc-15.deb"
 
     - name: Setup path to libgccjit
       if: matrix.libgccjit_version.gcc != 'libgccjit12.so'

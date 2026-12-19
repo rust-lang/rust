@@ -176,7 +176,7 @@ impl AttributeKind {
             RustcNoImplicitBounds => No,
             RustcNoMirInline => Yes,
             RustcNoWritable => Yes,
-            RustcNonConstTraitMethod => No, // should be reported via other queries like `constness`
+            RustcNonConstTraitMethod(_) => No, // should be reported via other queries like `constness`
             RustcNonnullOptimizationGuaranteed => Yes,
             RustcNounwind => No,
             RustcObjcClass { .. } => No,
@@ -396,7 +396,7 @@ impl AttributeKind {
             RustcNoImplicitBounds => false,
             RustcNoMirInline => false,
             RustcNoWritable => false,
-            RustcNonConstTraitMethod => false,
+            RustcNonConstTraitMethod(_) => false,
             RustcNonnullOptimizationGuaranteed => false,
             RustcNounwind => false,
             RustcObjcClass { .. } => false,

@@ -33,3 +33,6 @@ fn main() {
         assert_eq!(li.QuadPart, li_c.QuadPart);
     }
 }
+
+//@ reference: layout.repr.c.union.intro
+//@ reference: layout.repr.c.union.size-align

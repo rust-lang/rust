@@ -17,3 +17,5 @@ pub enum Aligned2 { //~ ERROR: layout_of
     Zero = 0,
     One = 1,
 }
+
+//@ reference: layout.repr.alignment.enum

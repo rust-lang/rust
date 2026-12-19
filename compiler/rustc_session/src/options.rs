@@ -909,7 +909,7 @@ mod desc {
         "a comma-separated list of strings, with elements beginning with + or -";
     pub(crate) const parse_pointer_authentication_list_with_polarity: &str = "a comma-separated list of options, each of the form `+<name>` or `-<name>`, where `<name>` is one of: `aarch64-jump-table-hardening`, `auth-traps`, `calls`, `elf-got`, `function-pointer-type-discrimination`, `indirect-gotos`, `init-fini`, `init-fini-address-discrimination`, `intrinsics`, `return-addresses`, `typeinfo-vt-ptr-discrimination`, `vt-ptr-addr-discrimination` or `vt-ptr-type-discrimination`";
     pub(crate) const parse_autodiff: &str = "a comma separated list of settings: `Enable`, `PrintSteps`, `PrintTA`, `PrintTAFn`, `PrintAA`, `PrintPerf`, `PrintModBefore`, `PrintModAfter`, `PrintModFinal`, `PrintPasses`, `NoPostopt`, `LooseTypes`, `Inline`, `NoTT`";
-    pub(crate) const parse_offload: &str = "a comma separated list of settings: `Host`, `HostMetadata=<Absolute-Path>`, `DeviceImage=<Absolute-Path>`, `Device` (empty manifest) or `Device=<Absolute-Path>`";
+    pub(crate) const parse_offload: &str = "a comma separated list of settings: `Host`, `LibOffload`, `HostMetadata=<Absolute-Path>`, `DeviceImage=<Absolute-Path>`, `Device` (empty manifest) or `Device=<Absolute-Path>`";
     pub(crate) const parse_comma_list: &str = "a comma-separated list of strings";
     pub(crate) const parse_opt_comma_list: &str = parse_comma_list;
     pub(crate) const parse_number: &str = "a number";
@@ -1058,6 +1058,7 @@ pub mod parse {
             Some("y") | Some("yes") | Some("on") | Some("true") | None => AssumptionsOnBinders::All,
             Some("n") | Some("no") | Some("off") | Some("false") => AssumptionsOnBinders::Disabled,
             Some("min_coroutines") => AssumptionsOnBinders::MinCoroutines,
+            Some("constraints") => AssumptionsOnBinders::Constraints,
             Some(_) => return false,
         };
         true
@@ -1637,6 +1638,13 @@ pub mod parse {
                         Offload::DeviceImage(p.to_string())
                     } else {
                         return false;
+                    }
+                }
+                "LibOffload" => {
+                    if let Some(_) = arg {
+                        return false;
+                    } else {
+                        Offload::LibOffload
                     }
                 }
                 _ => {
@@ -2508,7 +2516,8 @@ options! {
     assumptions_on_binders: AssumptionsOnBinders = (AssumptionsOnBinders::Disabled,
         parse_assumptions_on_binders, [TRACKED],
         "allow deducing higher-ranked outlives assumptions from all binders (`for<'a>`), or only \
-         coroutine-witness binders with `min_coroutines`; implies `-Znext-solver=globally`"),
+         coroutine-witness binders with `min_coroutines`. Enable the new style constraints but not\
+         assumptions with `constraints`. This option implies `-Znext-solver=globally`"),
     async_panic: bool = (true, parse_bool, [TRACKED],
         "let async blocks and functions panic when polled after completion"),
     autodiff: Vec<crate::config::AutoDiff> = (Vec::new(), parse_autodiff, [TRACKED],
@@ -2563,6 +2572,8 @@ options! {
         "inject the given attribute in the crate"),
     cross_crate_inline_threshold: InliningThreshold = (InliningThreshold::Sometimes(100), parse_inlining_threshold, [TRACKED],
         "threshold to allow cross crate inlining of functions"),
+    debug_info_const_items: bool = (false, parse_bool, [TRACKED],
+        "emit debug information for const items (default: no)"),
     debug_info_type_line_numbers: bool = (false, parse_bool, [TRACKED],
         "emit type and line information for additional data types (default: no)"),
     debuginfo_compression: DebugInfoCompression = (DebugInfoCompression::None, parse_debuginfo_compression, [TRACKED],
@@ -2848,10 +2859,7 @@ options! {
     normalize_docs: bool = (false, parse_bool, [TRACKED],
         "normalize associated items in rustdoc when generating documentation"),
     offload: Vec<crate::config::Offload> = (Vec::new(), parse_offload, [TRACKED],
-        "a list of offload flags to enable
-        Mandatory setting:
-        `=Enable`
-        Currently the only option available"),
+        "configure GPU offloading for host and device compilation"),
     on_broken_pipe: OnBrokenPipe = (OnBrokenPipe::Default, parse_on_broken_pipe, [TRACKED],
         "behavior of std::io::ErrorKind::BrokenPipe (SIGPIPE)"),
     osx_rpath_install_name: bool = (false, parse_bool, [TRACKED],

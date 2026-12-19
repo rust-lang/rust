@@ -25,3 +25,5 @@ struct Cat;
 
 #[repr(align(65536))] //[msp430]~ ERROR alignment larger than `isize::MAX` bytes (32767 for the current target) [E0589]
 struct BigCat;
+
+//@ reference: layout.repr.alignment.constraint-alignment

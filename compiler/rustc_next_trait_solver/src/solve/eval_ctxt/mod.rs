@@ -758,10 +758,8 @@ where
                             | ty::FnDef(..)
                             | ty::Closure(..)
                             | ty::CoroutineClosure(..)
-                            | ty::Coroutine(..) => LowerAvailableDepth::Yes,
-
-                            // FIXME(scrabsha)
-                            ty::View(..) => unimplemented!(),
+                            | ty::Coroutine(..)
+                            | ty::View(..) => LowerAvailableDepth::Yes,
                         }
                     } else {
                         LowerAvailableDepth::Yes

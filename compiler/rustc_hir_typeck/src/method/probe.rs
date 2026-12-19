@@ -989,10 +989,8 @@ impl<'a, 'tcx> ProbeContext<'a, 'tcx> {
             | ty::Infer(..)
             | ty::Pat(..)
             | ty::Placeholder(..)
-            | ty::UnsafeBinder(..) => {}
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
+            | ty::UnsafeBinder(..)
+            | ty::View(..) => {}
         }
     }
 
@@ -1937,7 +1935,7 @@ impl<'tcx> Pick<'tcx> {
                         ty::AssocContainer::Trait,
                     ) => {
                         let def_id = this.item.container_id(tcx);
-                        lint.span_suggestion(
+                        lint.span_suggestion_verbose(
                             span,
                             "use the fully qualified path to the associated const",
                             format!("<{} as {}>::{}", this.self_ty, tcx.def_path_str(def_id), name),

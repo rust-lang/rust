@@ -1,0 +1,80 @@
+error: implementation of `FnOnce` is not general enough
+  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+   |
+LL |     Box::new(move |req| h.handle(req))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `FnOnce` is not general enough
+   |
+   = note: closure with signature `fn(&'2 mut Request<'_, '_>) -> _` must implement `FnOnce<(&'1 mut Request<'_, '_>,)>`, for any lifetime `'1`...
+   = note: ...but it actually implements `FnOnce<(&'2 mut Request<'_, '_>,)>`, for some specific lifetime `'2`
+help: consider adding an explicit type annotation to the closure's argument
+   |
+LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
+   |                       ++++++++++++++++++++++
+
+error: implementation of `FnOnce` is not general enough
+  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+   |
+LL |     Box::new(move |req| h.handle(req))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `FnOnce` is not general enough
+   |
+   = note: closure with signature `fn(&mut Request<'2, '_>) -> _` must implement `FnOnce<(&mut Request<'1, '_>,)>`, for any lifetime `'1`...
+   = note: ...but it actually implements `FnOnce<(&mut Request<'2, '_>,)>`, for some specific lifetime `'2`
+help: consider adding an explicit type annotation to the closure's argument
+   |
+LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
+   |                       ++++++++++++++++++++++
+
+error: implementation of `FnOnce` is not general enough
+  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+   |
+LL |     Box::new(move |req| h.handle(req))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `FnOnce` is not general enough
+   |
+   = note: closure with signature `fn(&mut Request<'_, '2>) -> _` must implement `FnOnce<(&mut Request<'_, '1>,)>`, for any lifetime `'1`...
+   = note: ...but it actually implements `FnOnce<(&mut Request<'_, '2>,)>`, for some specific lifetime `'2`
+help: consider adding an explicit type annotation to the closure's argument
+   |
+LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
+   |                       ++++++++++++++++++++++
+
+error: implementation of `Fn` is not general enough
+  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+   |
+LL |     Box::new(move |req| h.handle(req))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `Fn` is not general enough
+   |
+   = note: closure with signature `fn(&'2 mut Request<'_, '_>) -> _` must implement `Fn<(&'1 mut Request<'_, '_>,)>`, for any lifetime `'1`...
+   = note: ...but it actually implements `Fn<(&'2 mut Request<'_, '_>,)>`, for some specific lifetime `'2`
+help: consider adding an explicit type annotation to the closure's argument
+   |
+LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
+   |                       ++++++++++++++++++++++
+
+error: implementation of `Fn` is not general enough
+  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+   |
+LL |     Box::new(move |req| h.handle(req))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `Fn` is not general enough
+   |
+   = note: closure with signature `fn(&mut Request<'2, '_>) -> _` must implement `Fn<(&mut Request<'1, '_>,)>`, for any lifetime `'1`...
+   = note: ...but it actually implements `Fn<(&mut Request<'2, '_>,)>`, for some specific lifetime `'2`
+help: consider adding an explicit type annotation to the closure's argument
+   |
+LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
+   |                       ++++++++++++++++++++++
+
+error: implementation of `Fn` is not general enough
+  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+   |
+LL |     Box::new(move |req| h.handle(req))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `Fn` is not general enough
+   |
+   = note: closure with signature `fn(&mut Request<'_, '2>) -> _` must implement `Fn<(&mut Request<'_, '1>,)>`, for any lifetime `'1`...
+   = note: ...but it actually implements `Fn<(&mut Request<'_, '2>,)>`, for some specific lifetime `'2`
+help: consider adding an explicit type annotation to the closure's argument
+   |
+LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
+   |                       ++++++++++++++++++++++
+
+error: aborting due to 6 previous errors
+

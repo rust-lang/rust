@@ -24,11 +24,11 @@ use crate::diagnostics::{
     DocAutoCfgHideShowNoIdentBeforeValues, DocAutoCfgHideShowUnexpectedItem,
     DocAutoCfgHideShowUnexpectedItemAfterValues, DocAutoCfgHideShowValuesMix,
     DocAutoCfgWrongLiteral, DocFakeVariadicNotValid, DocFakeVariadicOnlyImpl, DocInlineConflict,
-    DocInlineOnlyUse, DocKeywordAttributeNotAnonConst, DocKeywordNotKeyword, DocTestLiteral,
-    DocTestTakesList, DocTestUnknown, DocUnknownAny, DocUnknownInclude, DocUnknownPasses,
-    DocUnknownPlugins, DocUnknownSpotlight, DuplicateNotableTraitColor, ExpectedNameValue,
-    ExpectedNoArgs, IllFormedAttributeInput, InvalidNotableTraitAttr, InvalidNotableTraitColor,
-    MalformedDoc,
+    DocInlineOnlyUse, DocKeywordAttributeNotAnonConst, DocKeywordNotKeyword,
+    DocMaskedNotExternCrateSelf, DocMaskedOnlyExternCrate, DocTestLiteral, DocTestTakesList,
+    DocTestUnknown, DocUnknownAny, DocUnknownInclude, DocUnknownPasses, DocUnknownPlugins,
+    DocUnknownSpotlight, DuplicateNotableTraitColor, ExpectedNameValue, ExpectedNoArgs,
+    IllFormedAttributeInput, InvalidNotableTraitAttr, InvalidNotableTraitColor, MalformedDoc,
 };
 use crate::parser::{
     ArgParser, MetaItemListParser, MetaItemOrLitParser, MetaItemParser, OwnedPathParser,
@@ -69,6 +69,26 @@ fn check_attr_not_crate_level(
         return false;
     }
     true
+}
+
+fn check_doc_masked(cx: &mut AcceptContext<'_, '_>, span: Span) {
+    let i_span = cx.target_span;
+    if cx.shared.target != Target::ExternCrate {
+        cx.emit_lint(
+            INVALID_DOC_ATTRIBUTES,
+            DocMaskedOnlyExternCrate { attr_span: span, item_span: i_span },
+            span,
+        );
+        return;
+    }
+
+    if matches!(cx.ast_target, AstTarget::ExternCrate(Some(kw::SelfLower), _)) {
+        cx.emit_lint(
+            INVALID_DOC_ATTRIBUTES,
+            DocMaskedNotExternCrateSelf { attr_span: span, item_span: i_span },
+            span,
+        );
+    }
 }
 
 fn check_fake_variadic(cx: &mut AcceptContext<'_, '_>, span: Span) {
@@ -772,7 +792,8 @@ impl DocParser {
             Some(sym::no_inline) => self.parse_inline(cx, path, args, DocInline::NoInline),
             Some(sym::masked) => {
                 gated!(doc_masked);
-                no_args!(masked)
+                no_args!(masked);
+                check_doc_masked(cx, path.span());
             }
             Some(sym::cfg) => {
                 gated!(doc_cfg);

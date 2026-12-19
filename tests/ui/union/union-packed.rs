@@ -1,5 +1,4 @@
 //@ run-pass
-//@ reference: layout.repr.alignment.intro
 
 #![allow(dead_code)]
 #![allow(non_snake_case)]
@@ -170,3 +169,9 @@ mod hybrid {
         assert_eq!(size_of::<S2C>(), 6);
     }
 }
+
+//@ reference: layout.repr.align-packed
+//@ reference: layout.repr.alignment.intro
+//@ reference: layout.repr.alignment.packed
+//@ reference: layout.repr.alignment.packed-fields
+//@ reference: layout.repr.alignment.packed-padding

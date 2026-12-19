@@ -14,8 +14,8 @@ use super::dedup_sorted_iter::DedupSortedIter;
 use super::navigate::{LazyLeafRange, LeafRange};
 use super::node::ForceResult::*;
 use super::node::{self, Handle, NodeRef, Root, marker};
-use super::search::SearchBound;
 use super::search::SearchResult::*;
+use super::search::{SearchBound, validate_range};
 use super::set_val::SetValZST;
 use crate::alloc::{AllocatorClone, Global};
 use crate::vec::Vec;
@@ -1452,6 +1452,7 @@ impl<K, V, A: AllocatorClone> BTreeMap<K, V, A> {
         if let Some(root) = &self.root {
             Range { inner: root.reborrow().range_search(range) }
         } else {
+            validate_range::<T, V>(&range);
             Range { inner: LeafRange::none() }
         }
     }
@@ -1492,6 +1493,7 @@ impl<K, V, A: AllocatorClone> BTreeMap<K, V, A> {
         if let Some(root) = &mut self.root {
             RangeMut { inner: root.borrow_valmut().range_search(range), _marker: PhantomData }
         } else {
+            validate_range::<T, V>(&range);
             RangeMut { inner: LeafRange::none(), _marker: PhantomData }
         }
     }

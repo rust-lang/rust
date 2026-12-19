@@ -730,19 +730,33 @@ where
                 }
                 self.stack.push(def_id);
 
-                let mut capturable = tcx.live_args_for_alias_from_outlives_bounds(kind).clone();
-                for clause in param_env.caller_bounds().non_trait_clauses().iter() {
-                    let Some(outlives) = clause.as_type_outlives_clause() else {
-                        continue;
-                    };
-                    // Just treat these as rigid, because we care about syntactic equality
-                    capturable.intersect(&live_args_for_outlives_clause(
-                        tcx,
-                        def_id,
-                        ty::set_aliases_to_rigid(tcx, ty),
-                        ty::set_aliases_to_rigid(tcx, outlives),
-                    ));
-                }
+                let mut capturable = param_env
+                    .caller_bounds()
+                    .non_trait_clauses()
+                    .iter()
+                    .filter_map(|clause| clause.as_type_outlives_clause())
+                    .map(|outlives| {
+                        // Just treat these as rigid, because we care about syntactic equality
+                        live_args_for_outlives_clause(
+                            tcx,
+                            def_id,
+                            ty::set_aliases_to_rigid(tcx, ty),
+                            ty::set_aliases_to_rigid(tcx, outlives),
+                        )
+                    })
+                    .reduce(|mut capturable, live_args| {
+                        capturable.intersect(&live_args);
+                        capturable
+                    });
+
+                let from_bounds = tcx.live_args_for_alias_from_outlives_bounds(kind);
+                let capturable = if let Some(capturable) = capturable.as_mut() {
+                    capturable.intersect(from_bounds);
+                    &*capturable
+                } else {
+                    &from_bounds
+                };
+
                 tracing::debug!(?capturable);
 
                 // Skip lifetime parameters that are not captured, since they do

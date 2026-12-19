@@ -1330,7 +1330,9 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         let ObligationCauseCode::QuestionMark = obligation.cause.code().peel_derives() else {
             return (false, false);
         };
-        let self_ty = trait_pred.skip_binder().self_ty();
+        let Some(self_ty) = trait_pred.self_ty().no_bound_vars() else {
+            return (false, false);
+        };
         let found_ty = trait_pred.skip_binder().trait_ref.args.get(1).and_then(|a| a.as_type());
         let noted_missing_impl =
             self.note_missing_impl_for_question_mark(err, self_ty, found_ty, trait_pred);

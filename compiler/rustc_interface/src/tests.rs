@@ -829,6 +829,7 @@ fn test_unstable_options_tracking_hash() {
     );
     tracked!(crate_attr, vec!["abc".to_string()]);
     tracked!(cross_crate_inline_threshold, InliningThreshold::Always);
+    tracked!(debug_info_const_items, true);
     tracked!(debug_info_type_line_numbers, true);
     tracked!(debuginfo_for_profiling, true);
     tracked!(default_visibility, Some(rustc_target::spec::SymbolVisibility::Hidden));
@@ -977,6 +978,12 @@ fn test_assumptions_on_binders_enables_next_solver_globally() {
         optgroups().parse(&["-Zassumptions-on-binders=min_coroutines".to_string()]).unwrap();
     let opts = build_session_options(&mut early_dcx, &matches, false);
     assert_eq!(opts.unstable_opts.assumptions_on_binders, AssumptionsOnBinders::MinCoroutines);
+    assert_eq!(opts.unstable_opts.next_solver, globally);
+
+    // The constraints mode also requires the next solver globally.
+    let matches = optgroups().parse(&["-Zassumptions-on-binders=constraints".to_string()]).unwrap();
+    let opts = build_session_options(&mut early_dcx, &matches, false);
+    assert_eq!(opts.unstable_opts.assumptions_on_binders, AssumptionsOnBinders::Constraints);
     assert_eq!(opts.unstable_opts.next_solver, globally);
 
     // `-Zassumptions-on-binders` overrides `-Znext-solver=no` regardless of order, since

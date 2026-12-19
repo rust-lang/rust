@@ -10,33 +10,19 @@ error: higher-ranked lifetime bound could not be satisfied
 LL |         forall<'w> where 'b: 'w {
    |         ^^^^^^
 
-error[E0803]: cannot infer an appropriate lifetime for lifetime parameter `'x` in generic type due to conflicting requirements
-  --> $DIR/retains-unsatisfied-constraints.rs:35:20
-   |
-LL |             exists<'x> {
-   |                    ^^
-   |
-note: first, the lifetime cannot outlive the lifetime `'b` as defined here...
-  --> $DIR/retains-unsatisfied-constraints.rs:33:14
-   |
-LL |     impl<'a, 'b, T: 'b> {
-   |              ^^
-note: ...so that a higher-ranked lifetime bound can be satisfied
+error[E0309]: the parameter type `T` may not live long enough
   --> $DIR/retains-unsatisfied-constraints.rs:34:9
    |
-LL |         forall<'w> {
-   |         ^^^^^^
-note: but, the lifetime must be valid for the lifetime `'a` as defined here...
-  --> $DIR/retains-unsatisfied-constraints.rs:33:10
-   |
 LL |     impl<'a, 'b, T: 'b> {
-   |          ^^
-note: ...so that a higher-ranked lifetime bound can be satisfied
-  --> $DIR/retains-unsatisfied-constraints.rs:34:9
-   |
+   |          -- the parameter type `T` must be valid for the lifetime `'a` as defined here...
 LL |         forall<'w> {
-   |         ^^^^^^
+   |         ^^^^^^ ...so that a higher-ranked lifetime bound can be satisfied
+   |
+help: consider adding an explicit lifetime bound
+   |
+LL |     impl<'a, 'b, T: 'b + 'a> {
+   |                        ++++
 
 error: aborting due to 3 previous errors
 
-For more information about this error, try `rustc --explain E0803`.
+For more information about this error, try `rustc --explain E0309`.

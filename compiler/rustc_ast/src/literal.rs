@@ -16,20 +16,34 @@ use crate::token::{self, Token};
 pub fn escape_string_symbol(symbol: Symbol) -> Symbol {
     let s = symbol.as_str();
 
-    fn requires_escape(b: &u8) -> bool {
-        match *b {
-            b'\\' | b'\'' | b'"' => true,
-            b'\x20'..=b'\x7e' => false,
-            _ => true,
-        }
+    #[inline]
+    fn requires_escape(&b: &u8) -> bool {
+        // Use of `|` rather than `||` helps with auto-vectorization.
+        (b < b'\x20') | (b > b'\x7e') | (b == b'\\') | (b == b'\'') | (b == b'"')
     }
 
-    // Fast-path: if we don't need escaping, just return the original symbol
-    let Some(position) = s.as_bytes().iter().position(requires_escape) else {
+    // Step 1: Process chunks in bulk. Written to be auto-vectorizable, similar to `slice_contains`
+    // in `library/core/src/slice/cmp.rs`. If all goes well, the generated code will determine "are
+    // there any bytes requiring an escape in this chunk?" in parallel. On x86-64, at the time of
+    // writing, 64 byte chunks give slightly better perf than 32 byte chunks, and much better perf
+    // than 16 byte chunks.
+    let bytes = s.as_bytes();
+    let mut offset = 0;
+    for chunk in bytes.chunks_exact(64) {
+        if chunk.iter().fold(false, |acc, b| acc | requires_escape(b)) {
+            break;
+        }
+        offset += chunk.len();
+    }
+
+    // Step 2: Finish up. Byte-by-byte search of either (a) the first chunk that required an
+    // escape, or (b) the final partial chunk.
+    let Some(i) = bytes[offset..].iter().position(requires_escape) else {
         return symbol;
     };
+    let position = offset + i;
 
-    // At this point we know that we need to escape something in `suffix`
+    // At this point we know that we need to escape something in `suffix`.
     let (prefix, suffix) = s.split_at(position);
 
     // We set the capacity to the original size + 1, because the resulting string will be at least
@@ -105,7 +119,7 @@ impl LitKind {
                 let s = symbol.as_str();
                 // Vanilla strings are so common we optimize for the common case where no chars
                 // requiring special behaviour are present.
-                let symbol = if s.contains('\\') {
+                let symbol = if memchr::memchr(b'\\', s.as_bytes()).is_some() {
                     let mut buf = String::with_capacity(s.len());
                     // Force-inlining here is aggressive but the closure is
                     // called on every char in the string, so it can be hot in

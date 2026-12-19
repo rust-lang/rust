@@ -1693,12 +1693,7 @@ impl Subdiagnostic for NonSnakeCaseDiagSub {
             NonSnakeCaseDiagSub::SuggestionAndNote { sc, span } => {
                 diag.arg("sc", sc);
                 diag.note(msg!("`{$sc}` cannot be used as a raw identifier"));
-                diag.span_suggestion(
-                    span,
-                    msg!("rename the identifier"),
-                    "",
-                    Applicability::MaybeIncorrect,
-                );
+                diag.span_label(span, "rename the identifier");
             }
         }
     }

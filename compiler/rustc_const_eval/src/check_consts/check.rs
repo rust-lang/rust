@@ -220,6 +220,10 @@ impl<'mir, 'tcx> Checker<'mir, 'tcx> {
         self.qualifs.in_return_place(self.ccx, self.error_emitted)
     }
 
+    pub fn error_emitted(&self) -> Option<ErrorGuaranteed> {
+        self.error_emitted
+    }
+
     /// Emits an error if an expression cannot be evaluated in the current context.
     pub fn check_op(&mut self, op: impl NonConstOp<'tcx>) {
         self.check_op_spanned(op, self.span);

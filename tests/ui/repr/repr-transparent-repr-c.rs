@@ -25,3 +25,5 @@ pub struct T7(T1, [Sized; 0]); // still wrong, even when the repr(C) is hidden i
 //~^ ERROR needs at most one non-trivial field
 
 fn main() {}
+
+//@ reference: layout.repr.transparent.constraint-field

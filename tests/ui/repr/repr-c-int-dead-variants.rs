@@ -36,3 +36,5 @@ enum DeadBranchHasOtherFieldU8 { //~ ERROR layout_of
 }
 
 fn main() {}
+
+//@ reference: layout.repr.primitive-c

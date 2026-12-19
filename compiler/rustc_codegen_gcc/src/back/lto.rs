@@ -31,11 +31,12 @@ use rustc_data_structures::memmap::Mmap;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle};
 use rustc_log::tracing::info;
 use rustc_session::Session;
+use rustc_session::config::LtoCli;
 use tempfile::{TempDir, tempdir};
 
-use crate::back::write::{codegen, save_temp_bitcode};
-use crate::diagnostics::LtoBitcodeFromRlib;
-use crate::gcc_util::new_context;
+use crate::back::write::{codegen, compile_to_file, save_temp_bitcode};
+use crate::diagnostics::{LtoBitcodeFromRlib, LtoNotAvailable, ThinLtoWithoutLto};
+use crate::gcc_util::{new_context, target_cpu_option};
 use crate::{GccCodegenBackend, GccContext, LtoMode, SyncContext, to_gcc_opt_level};
 
 struct LtoData {
@@ -180,6 +181,16 @@ fn fat_lto(
         })
         .max();
 
+    // ThinLTO is best effort, so a missing `lto1` only skips it; explicit fat LTO cannot be skipped.
+    let lto_supported = in_memory.iter().all(|module| module.module_llvm.lto_supported);
+    if !lto_supported {
+        if sess.early_lto() == LtoCli::Thin && !sess.target.requires_lto {
+            dcx.emit_warn(ThinLtoWithoutLto);
+        } else {
+            dcx.emit_fatal(LtoNotAvailable);
+        }
+    }
+
     // If we found a costliest module, we're good to go. Otherwise all our
     // inputs were serialized which could happen in the case, for example, that
     // all our inputs were incrementally reread from the cache and we're just
@@ -192,7 +203,7 @@ fn fat_lto(
             GccContext {
                 context: Arc::new(SyncContext::new(new_context(sess))),
                 relocation_model: sess.relocation_model(),
-                lto_supported: true,
+                lto_supported,
                 lto_mode: LtoMode::None,
                 temp_dir: None,
             },
@@ -210,9 +221,8 @@ fn fat_lto(
             let config = &cgcx.module_config;
             // NOTE: we need to set the optimization level here in order for LTO to do its job.
             context.set_optimization_level(to_gcc_opt_level(config.opt_level));
-            context.add_command_line_option("-flto=auto");
-            context.add_command_line_option("-flto-partition=one");
-            context.compile_to_file(OutputKind::ObjectFile, path);
+            module.module_llvm.add_lto_options();
+            compile_to_file(context, OutputKind::ObjectFile, path, dcx);
             let buffer = ModuleBuffer::new(PathBuf::from(path));
             let llmod_id = CString::new(&module.name[..]).unwrap();
             serialized_modules.push((SerializedModule::Local(buffer), llmod_id));
@@ -231,7 +241,8 @@ fn fat_lto(
             info!("linking {:?}", name);
             match bc_decoded {
                 SerializedModule::Local(ref module_buffer) => {
-                    module.module_llvm.lto_mode = LtoMode::Fat;
+                    module.module_llvm.lto_mode =
+                        if lto_supported { LtoMode::Fat } else { LtoMode::CombineOnly };
                     module
                         .module_llvm
                         .context
@@ -262,7 +273,8 @@ fn fat_lto(
     // of now.
     module.module_llvm.temp_dir = Some(tmp_path);
 
-    codegen(cgcx, &sess.prof, dcx, module, &cgcx.module_config)
+    let cpu_option = target_cpu_option(sess);
+    codegen(cgcx, &sess.prof, dcx, module, &cgcx.module_config, cpu_option.as_deref())
 }
 
 pub struct ModuleBuffer(PathBuf);

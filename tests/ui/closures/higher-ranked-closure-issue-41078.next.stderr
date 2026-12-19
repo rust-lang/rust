@@ -1,0 +1,32 @@
+error[E0277]: expected `Fn(&mut Request<'_, '_>)` signature, found `{closure@$DIR/higher-ranked-closure-issue-41078.rs:25:14: 25:24}`
+  --> $DIR/higher-ranked-closure-issue-41078.rs:25:5
+   |
+LL |     Box::new(move |req| h.handle(req))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Fn(&mut Request<'_, '_>)` signature, found `{closure@$DIR/higher-ranked-closure-issue-41078.rs:25:14: 25:24}`
+   |
+help: the trait `for<'a, 'b, 'c> Fn(&'a mut Request<'b, 'c>)` is not implemented for closure `{closure@$DIR/higher-ranked-closure-issue-41078.rs:25:14: 25:24}`
+  --> $DIR/higher-ranked-closure-issue-41078.rs:25:14
+   |
+LL |     Box::new(move |req| h.handle(req))
+   |              ^^^^^^^^^^
+   = note: expected type with signature `for<'a, 'b, 'c> fn(&'a mut Request<'b, 'c>)`
+           found closure with signature `fn(&mut Request<'_, '_>)`
+note: required for `{closure@$DIR/higher-ranked-closure-issue-41078.rs:25:14: 25:24}` to implement `Handler`
+  --> $DIR/higher-ranked-closure-issue-41078.rs:18:9
+   |
+LL | impl<F> Handler for F where F: Send + Sync + 'static + Fn(&mut Request) -> Result<(),()> {
+   |         ^^^^^^^     ^                                  --------------------------------- unsatisfied trait bound introduced here
+note: required because it's used within this closure
+  --> $DIR/higher-ranked-closure-issue-41078.rs:25:14
+   |
+LL |     Box::new(move |req| h.handle(req))
+   |              ^^^^^^^^^^
+   = note: required for the cast from `Box<{closure@$DIR/higher-ranked-closure-issue-41078.rs:25:14: 25:24}>` to `Box<(dyn Handler + 'static)>`
+help: consider adding an explicit type annotation to the closure's argument
+   |
+LL |     Box::new(move |req: &mut Request<'_, '_>| h.handle(req))
+   |                       ++++++++++++++++++++++
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0277`.
