@@ -2835,9 +2835,9 @@ declare_lint! {
     /// The `Self` type alias should not be reachable because nested items are not associated with
     /// the scope of the parameters from the parent item.
     pub SELF_CONSTRUCTOR_FROM_OUTER_ITEM,
-    Warn,
+    Deny,
     "detect unsupported use of `Self` from outer item",
-    @future_incompatible = future_release_error(124186, ReportInDeps::No),
+    @future_incompatible = future_release_error(124186, ReportInDeps::Yes),
 }
 
 declare_lint! {
