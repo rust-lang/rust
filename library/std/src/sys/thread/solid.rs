@@ -190,6 +190,10 @@ impl Thread {
         Ok(Self { p_inner, task: new_task })
     }
 
+    pub fn is_finished(&self) -> Option<bool> {
+        None
+    }
+
     pub fn join(self) {
         // Safety: `ThreadInner` is alive at this point
         let inner = unsafe { self.p_inner.as_ref() };

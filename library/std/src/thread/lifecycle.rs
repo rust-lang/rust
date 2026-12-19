@@ -213,7 +213,7 @@ pub(super) struct JoinInner<'scope, T> {
 
 impl<'scope, T> JoinInner<'scope, T> {
     pub(super) fn is_finished(&self) -> bool {
-        Arc::strong_count(&self.packet) == 1
+        Arc::strong_count(&self.packet) == 1 && self.native.is_finished().unwrap_or(true)
     }
 
     pub(super) fn thread(&self) -> &Thread {
