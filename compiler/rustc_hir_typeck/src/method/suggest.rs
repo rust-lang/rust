@@ -2420,8 +2420,11 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 for inherent_method in
                     self.tcx.associated_items(inherent_impl_did).in_definition_order()
                 {
-                    if let Some(confusables) = find_attr!(self.tcx, inherent_method.def_id, RustcConfusables{confusables} => confusables)
-                        && confusables.contains(&item_name.name)
+                    if let Some(confusables) = find_attr!(
+                        self.tcx,
+                        inherent_method.def_id,
+                        RustcConfusables { confusables } => confusables
+                    ) && confusables.contains(&item_name.name)
                         && inherent_method.is_fn()
                     {
                         let args =
@@ -2481,9 +2484,16 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         sources: &mut Vec<CandidateSource>,
         sugg_span: Option<Span>,
     ) {
+        let key = |id: DefId| {
+            let span = self.tcx.def_span(id);
+            (
+                self.tcx.sess.source_map().lookup_source_file_idx(span.lo()),
+                self.tcx.sess.source_map().lookup_byte_offset(span.lo()).pos,
+            )
+        };
         sources.sort_by_key(|source| match *source {
-            CandidateSource::Trait(id) => (0, self.tcx.def_path_str(id)),
-            CandidateSource::Impl(id) => (1, self.tcx.def_path_str(id)),
+            CandidateSource::Trait(id) => (0, key(id)),
+            CandidateSource::Impl(id) => (1, key(id)),
         });
         sources.dedup();
         // Dynamic limit to avoid hiding just one candidate, which is silly.
@@ -2502,31 +2512,24 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         continue;
                     };
 
-                    let note_span = if item.def_id.is_local() {
-                        let assoc_span = self.tcx.def_span(item.def_id);
-                        let mut span: MultiSpan = assoc_span.into();
-                        let parent_span = self.tcx.def_span(self.tcx.parent(item.def_id));
-                        let impl_span = self.tcx.def_span(impl_did);
-                        if impl_span != parent_span {
-                            span.push_span_context(parent_span);
-                            span.push_span_label(
-                                impl_span,
-                                "the trait is implemented for the type here",
-                            );
-                            span.push_span_label(
-                                assoc_span,
-                                "the associated item is provided by the trait here",
-                            );
-                        } else {
-                            span.push_span_context(parent_span);
-                            span.push_span_context(impl_span);
-                        }
-                        Some(span)
-                    } else if impl_did.is_local() {
-                        Some(self.tcx.def_span(impl_did).into())
+                    let assoc_span = self.tcx.def_span(item.def_id);
+                    let parent_span = self.tcx.def_span(self.tcx.parent(item.def_id));
+                    let impl_span = self.tcx.def_span(impl_did);
+                    let mut note_span: MultiSpan = assoc_span.into();
+                    if impl_span != parent_span {
+                        note_span.push_span_context(parent_span);
+                        note_span.push_span_label(
+                            impl_span,
+                            "the trait is implemented for the type here",
+                        );
+                        note_span.push_span_label(
+                            assoc_span,
+                            "the associated item is provided by the trait here",
+                        );
                     } else {
-                        None
-                    };
+                        note_span.push_span_context(parent_span);
+                        note_span.push_span_context(impl_span);
+                    }
 
                     let impl_ty =
                         self.tcx.at(span).type_of(impl_did).instantiate_identity().skip_norm_wip();
@@ -2541,30 +2544,51 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         }
                     };
 
+                    let mut suggest = true;
+                    let unstable = match self.tcx.lookup_stability(item.def_id) {
+                        Some(attr) if attr.level.is_unstable() => {
+                            if let Some(span) = find_attr!(
+                                self.tcx,
+                                item.def_id,
+                                Stability { span, .. } => *span
+                            )
+                            .or(find_attr!(
+                                    self.tcx,
+                                    self.tcx.parent(item.def_id),
+                                    Stability { span, .. } => *span))
+                            .or(find_attr!(
+                                    self.tcx,
+                                    impl_did,
+                                    Stability { span, .. } => *span))
+                            {
+                                note_span
+                                    .push_span_label(span, "item is marked as `unstable` here");
+                            }
+                            suggest = self.tcx.sess.is_nightly_build();
+                            "unstable "
+                        }
+                        _ => "",
+                    };
                     let (note_str, idx) = if sources.len() > 1 {
                         (
                             format!(
-                                "candidate #{} is defined in an impl{} for the type `{}`",
+                                "{unstable}candidate #{} is defined in an impl{insertion} for the \
+                                 type `{impl_ty}`",
                                 idx + 1,
-                                insertion,
-                                impl_ty,
                             ),
                             Some(idx + 1),
                         )
                     } else {
                         (
                             format!(
-                                "the candidate is defined in an impl{insertion} for the type `{impl_ty}`",
+                                "the {unstable}candidate is defined in an impl{insertion} for the \
+                                 type `{impl_ty}`",
                             ),
                             None,
                         )
                     };
-                    if let Some(note_span) = note_span {
-                        // We have a span pointing to the method. Show note with snippet.
-                        err.span_note(note_span, note_str);
-                    } else {
-                        err.note(note_str);
-                    }
+                    err.span_note(note_span, note_str);
+
                     if let Some(sugg_span) = sugg_span
                         && let Some(trait_ref) = self.tcx.impl_opt_trait_ref(impl_did)
                         && let Some(sugg) = print_disambiguation_help(
@@ -2583,6 +2607,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             sugg_span,
                             item,
                         )
+                        && suggest
                     {
                         suggs.push(sugg);
                     }
@@ -2592,9 +2617,39 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     let mut item_span: MultiSpan = self.tcx.def_span(item.def_id).into();
                     item_span.push_span_context(self.tcx.def_span(trait_did));
 
+                    let mut suggest = true;
+                    let unstable_trait = match self.tcx.lookup_stability(trait_did) {
+                        Some(attr) if attr.level.is_unstable() => "unstable ",
+                        _ => "",
+                    };
+                    let unstable = match self.tcx.lookup_stability(item.def_id) {
+                        Some(attr) if attr.level.is_unstable() => {
+                            if let Some(span) = find_attr!(
+                                self.tcx,
+                                item.def_id,
+                                Stability { span, .. } => *span
+                            )
+                            .or(find_attr!(
+                                self.tcx,
+                                self.tcx.parent(item.def_id),
+                                Stability { span, .. } => *span
+                            ))
+                            .or(find_attr!(
+                                self.tcx,
+                                trait_did,
+                                Stability { span, .. } => *span
+                            )) {
+                                item_span
+                                    .push_span_label(span, "item is marked as `unstable` here");
+                            }
+                            suggest = self.tcx.sess.is_nightly_build();
+                            "unstable "
+                        }
+                        _ => "",
+                    };
                     let idx = if sources.len() > 1 {
                         let msg = format!(
-                            "candidate #{} is defined in the trait `{}`",
+                            "{unstable}candidate #{} is defined in the {unstable_trait}trait `{}`",
                             idx + 1,
                             self.tcx.def_path_str(trait_did)
                         );
@@ -2602,7 +2657,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         Some(idx + 1)
                     } else {
                         let msg = format!(
-                            "the candidate is defined in the trait `{}`",
+                            "the {unstable}candidate is defined in the {unstable_trait}trait `{}`",
                             self.tcx.def_path_str(trait_did)
                         );
                         err.span_note(item_span, msg);
@@ -2624,6 +2679,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             sugg_span,
                             item,
                         )
+                        && suggest
                     {
                         suggs.push(sugg);
                     }
@@ -4923,8 +4979,12 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                                 false,
                             );
                         }
+                        let unstable = match self.tcx.lookup_stability(trait_info.def_id) {
+                            Some(attr) if attr.level.is_unstable() => "unstable ",
+                            _ => "",
+                        };
                         msg.push_str(&format!(
-                            "\ncandidate #{}: `{}`",
+                            "\n{unstable}candidate #{}: `{}`",
                             i + 1,
                             self.tcx.def_path_str(trait_info.def_id),
                         ));
@@ -5172,15 +5232,19 @@ fn print_disambiguation_help<'tcx>(
             .collect::<Vec<_>>()
             .join(", ");
 
+            let unstable = match tcx.lookup_stability(item.def_id) {
+                Some(attr) if attr.level.is_unstable() => "unstable ",
+                _ => "",
+            };
             let args = format!("({}{})", rcvr_ref, args);
             err.span_suggestion_verbose(
                 span,
                 format!(
                     "disambiguate the {def_kind_descr} for {}",
                     if let Some(candidate) = candidate_idx {
-                        format!("candidate #{candidate}")
+                        format!("{unstable}candidate #{candidate}")
                     } else {
-                        "the candidate".to_string()
+                        format!("the {unstable}candidate")
                     },
                 ),
                 format!("{trait_ref}::{item_name}{args}"),
