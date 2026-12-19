@@ -797,3 +797,13 @@ fn read_binary_file_handles_lying_stat() {
     let bin = RealFileLoader.read_binary_file(kernel_max).unwrap();
     assert_eq!(&real[..], &bin[..]);
 }
+
+// Regression test for #167686: valid UTF-8 must not consume SourceMap byte positions.
+#[test]
+fn binary_loading_does_not_register_a_source_file() {
+    let sm = SourceMap::new(FilePathMapping::empty());
+    let path = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src/source_map.rs"));
+    sm.load_binary_file(path).unwrap();
+
+    assert_eq!(sm.files().len(), 0);
+}
