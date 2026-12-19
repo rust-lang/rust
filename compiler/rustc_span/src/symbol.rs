@@ -1341,6 +1341,7 @@ symbols! {
         masked,
         match_beginning_vert,
         match_default_bindings,
+        max_slice_len,
         maximum,
         maximum_number_nsz,
         may_dangle,
