@@ -55,7 +55,7 @@ use crate::{fmt, io, net, sys};
 /// Raw file descriptors.
 pub type RawFd = i32;
 
-// The max of this is -2, in two's complement. -1 is `SOLID_NET_INVALID_FD`.
+// `SOLID_NET_INVALID_FD` is -1.
 type ValidRawFd = core::num::niche_types::NotAllOnes<RawFd>;
 
 /// A borrowed SOLID Sockets file descriptor.
