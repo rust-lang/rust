@@ -28,6 +28,10 @@ cfg_select! {
         mod trusty;
         pub use self::trusty::*;
     }
+    target_os = "ps3" => {
+        mod ps3;
+        pub use self::ps3::*;
+    }
     target_os = "vexos" => {
         mod vexos;
         pub use self::vexos::*;

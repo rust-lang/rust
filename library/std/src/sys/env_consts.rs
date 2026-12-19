@@ -257,6 +257,17 @@ pub mod os {
     pub const EXE_EXTENSION: &str = "";
 }
 
+#[cfg(target_os = "ps3")]
+pub mod os {
+    pub const FAMILY: &str = "";
+    pub const OS: &str = "ps3";
+    pub const DLL_PREFIX: &str = "lib";
+    pub const DLL_SUFFIX: &str = ".sprx";
+    pub const DLL_EXTENSION: &str = "sprx";
+    pub const EXE_SUFFIX: &str = ".ELF";
+    pub const EXE_EXTENSION: &str = "ELF";
+}
+
 #[cfg(target_os = "redox")]
 pub mod os {
     pub const FAMILY: &str = "unix";

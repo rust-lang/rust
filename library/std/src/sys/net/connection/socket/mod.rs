@@ -19,6 +19,10 @@ cfg_select! {
         mod hermit;
         pub use hermit::*;
     }
+    target_os = "ps3" => {
+        mod ps3;
+        pub use ps3::*;
+    }
     target_os = "solid_asp3" => {
         mod solid;
         pub use solid::*;
@@ -52,7 +56,7 @@ use netc as c;
 // so we need to clamp to i32::MAX.
 const MAX_SEND_LEN: usize = cfg_select! {
     any(target_vendor = "apple", target_os = "nto", target_os = "qnx") => c_int::MAX as usize,
-    target_os = "windows" => i32::MAX as usize,
+    any(target_os = "windows", target_os = "ps3") => i32::MAX as usize,
     _ => libc::ssize_t::MAX as usize,
 };
 
@@ -126,6 +130,7 @@ cfg_select! {
         target_os = "illumos",
         target_os = "nto",
         target_os = "qnx",
+        target_os = "ps3",
     ) => {
         use crate::ffi::c_uchar;
         type IpV4MultiCastType = c_uchar;
@@ -444,11 +449,13 @@ impl TcpStream {
         Ok(TcpStream { inner: sock })
     }
 
+    #[cfg_attr(target_os = "ps3", allow(dead_code))]
     #[inline]
     pub fn socket(&self) -> &Socket {
         &self.inner
     }
 
+    #[cfg_attr(target_os = "ps3", allow(dead_code))]
     pub fn into_socket(self) -> Socket {
         self.inner
     }
@@ -670,11 +677,13 @@ impl TcpListener {
         }
     }
 
+    #[cfg_attr(target_os = "ps3", allow(dead_code))]
     #[inline]
     pub fn socket(&self) -> &Socket {
         &self.inner
     }
 
+    #[cfg_attr(target_os = "ps3", allow(dead_code))]
     pub fn into_socket(self) -> Socket {
         self.inner
     }
@@ -788,11 +797,13 @@ impl UdpSocket {
         }
     }
 
+    #[cfg_attr(target_os = "ps3", allow(dead_code))]
     #[inline]
     pub fn socket(&self) -> &Socket {
         &self.inner
     }
 
+    #[cfg_attr(target_os = "ps3", allow(dead_code))]
     pub fn into_socket(self) -> Socket {
         self.inner
     }

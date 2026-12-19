@@ -12,6 +12,7 @@
     target_os = "wasi",
     target_os = "web",
     target_os = "xous",
+    target_os = "ps3",
 ))]
 mod common;
 
@@ -47,6 +48,10 @@ cfg_select! {
     any(target_os = "wasi", target_os = "web") => {
         mod wasi;
         pub use wasi::*;
+    }
+    target_os = "ps3" => {
+        mod ps3;
+        pub use ps3::*;
     }
     target_os = "xous" => {
         mod xous;
