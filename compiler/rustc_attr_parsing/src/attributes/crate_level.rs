@@ -723,7 +723,7 @@ impl CombineAttributeParser for FeatureParser {
 
         if list.is_empty() {
             let attr_span = cx.attr_span;
-            cx.adcx().warn_empty_attribute(attr_span);
+            cx.adcx().warn_empty_attribute(attr_span, None);
         }
 
         let mut res = Vec::new();
@@ -768,7 +768,7 @@ fn parse_register_tool(
 
     if list.is_empty() {
         let attr_span = cx.attr_span;
-        cx.adcx().warn_empty_attribute(attr_span);
+        cx.adcx().warn_empty_attribute(attr_span, None);
     }
 
     for elem in list.mixed() {

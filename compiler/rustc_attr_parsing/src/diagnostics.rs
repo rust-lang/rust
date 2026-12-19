@@ -196,12 +196,6 @@ struct IllFormedAttributeInputHelp {
 
 #[derive(Diagnostic)]
 #[diag("unused attribute")]
-#[note(
-    "{$valid_without_list ->
-        [true] using `{$attr_path}` with an empty list is equivalent to not using a list at all
-        *[other] using `{$attr_path}` with an empty list has no effect
-    }"
-)]
 pub(crate) struct EmptyAttributeList {
     #[suggestion(
         "{$valid_without_list ->
@@ -214,6 +208,21 @@ pub(crate) struct EmptyAttributeList {
     pub attr_span: Span,
     pub attr_path: String,
     pub valid_without_list: bool,
+    #[subdiagnostic]
+    pub note: EmptyAttributeListNote,
+}
+
+#[derive(Subdiagnostic)]
+pub(crate) enum EmptyAttributeListNote {
+    #[note(
+        "{$valid_without_list ->
+        [true] using `{$attr_path}` with an empty list is equivalent to not using a list at all
+        *[other] using `{$attr_path}` with an empty list has no effect
+    }"
+    )]
+    Default { attr_path: String, valid_without_list: bool },
+    #[note("attribute `{$name}` without any lints has no effect")]
+    Lints { name: Symbol },
 }
 
 #[derive(Diagnostic)]
@@ -2325,23 +2334,6 @@ pub(crate) enum MalformedLintAttributeInputHelp {
     },
     #[help("for example, write `#[{$kind}(dead_code)]` for `dead_code`")]
     Other { kind: Symbol },
-}
-
-#[derive(Subdiagnostic)]
-pub(crate) enum UnusedNote {
-    #[note("attribute `{$name}` with an empty list has no effect")]
-    EmptyList { name: Symbol },
-    #[note("attribute `{$name}` without any lints has no effect")]
-    NoLints { name: Symbol },
-}
-
-#[derive(Diagnostic)]
-#[diag("unused attribute")]
-pub(crate) struct Unused {
-    #[suggestion("remove this attribute", code = "", applicability = "machine-applicable")]
-    pub attr_span: Span,
-    #[subdiagnostic]
-    pub note: UnusedNote,
 }
 
 #[derive(Diagnostic)]
