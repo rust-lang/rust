@@ -66,14 +66,14 @@ fn test_splitpoint() {
 fn test_partial_eq() {
     let mut root1 = NodeRef::new_leaf(Global);
     root1.borrow_mut().push(1, ());
-    let mut root1 = NodeRef::new_internal(root1.forget_type(), Global).forget_type();
+    let mut root1 = NodeRef::new_internal(root1.forget_type(), Global);
     let root2 = Root::new(Global);
-    root1.reborrow().assert_back_pointers();
+    root1.forget_type_ref().reborrow().assert_back_pointers();
     root2.reborrow().assert_back_pointers();
 
-    let leaf_edge_1a = root1.reborrow().first_leaf_edge().forget_node_type();
-    let leaf_edge_1b = root1.reborrow().last_leaf_edge().forget_node_type();
-    let top_edge_1 = root1.reborrow().first_edge();
+    let leaf_edge_1a = root1.forget_type_ref().reborrow().first_leaf_edge().forget_node_type();
+    let leaf_edge_1b = root1.forget_type_ref().reborrow().last_leaf_edge().forget_node_type();
+    let top_edge_1 = root1.forget_type_ref().reborrow().first_edge();
     let top_edge_2 = root2.reborrow().first_edge();
 
     assert!(leaf_edge_1a == leaf_edge_1a);
@@ -84,7 +84,7 @@ fn test_partial_eq() {
     assert!(top_edge_1 != top_edge_2);
 
     root1.pop_internal_level(Global);
-    unsafe { root1.into_dying().deallocate_and_ascend(Global) };
+    unsafe { root1.forget_type().into_dying().deallocate_and_ascend(Global) };
     unsafe { root2.into_dying().deallocate_and_ascend(Global) };
 }
 

@@ -72,7 +72,8 @@ impl<K, V> Root<K, V> {
     /// Removes empty levels on the top, but keeps an empty leaf if the entire tree is empty.
     pub(super) fn fix_top<A: AllocatorClone>(&mut self, alloc: A) {
         while self.height() > 0 && self.len() == 0 {
-            self.pop_internal_level(alloc.clone());
+            // SAFETY: self.height > 0.
+            unsafe { self.cast_to_internal_unchecked_mut() }.pop_internal_level(alloc.clone());
         }
     }
 

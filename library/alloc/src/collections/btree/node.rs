@@ -251,6 +251,29 @@ impl<K, V> NodeRef<marker::Owned, K, V, marker::Internal> {
         this.borrow_mut().correct_all_childrens_parent_links();
         this
     }
+
+    /// Removes the internal root node, using its first child as the new root node.
+    /// As it is intended only to be called when the root node has only one child,
+    /// no cleanup is done on any of the keys, values and other children.
+    /// This decreases the height by 1 and is the opposite of `push_internal_level`.
+    ///
+    /// Does not invalidate any handles or references pointing into the subtree
+    /// rooted at the first child of `self`.
+    pub(super) fn pop_internal_level<A: AllocatorClone>(&mut self, alloc: A) {
+        let top = self.node;
+
+        let mut internal_self = self.borrow_mut();
+        let internal_node = internal_self.as_internal_mut();
+        // SAFETY: the first edge is always initialized.
+        self.node = unsafe { internal_node.edges[0].assume_init_read() };
+        self.height -= 1;
+        self.forget_type_mut().clear_parent_link();
+
+        // ignore-tidy-undocumented-unsafe
+        unsafe {
+            alloc.deallocate(top.cast(), Layout::new::<InternalNode<K, V>>());
+        }
+    }
 }
 
 impl<BorrowType, K, V> NodeRef<BorrowType, K, V, marker::Internal> {
@@ -660,34 +683,6 @@ impl<K, V> NodeRef<marker::Owned, K, V, marker::LeafOrInternal> {
         // `self.borrow_mut()`, except that we just forgot we're internal now:
         NodeRef { height: self.height, node: self.node, _marker: PhantomData }
     }
-
-    /// Removes the internal root node, using its first child as the new root node.
-    /// As it is intended only to be called when the root node has only one child,
-    /// no cleanup is done on any of the keys, values and other children.
-    /// This decreases the height by 1 and is the opposite of `push_internal_level`.
-    ///
-    /// Does not invalidate any handles or references pointing into the subtree
-    /// rooted at the first child of `self`.
-    ///
-    /// Panics if there is no internal level, i.e., if the root node is a leaf.
-    pub(super) fn pop_internal_level<A: AllocatorClone>(&mut self, alloc: A) {
-        assert!(self.height > 0);
-
-        let top = self.node;
-
-        // SAFETY: we asserted to be internal.
-        let mut internal_self = unsafe { self.borrow_mut().cast_to_internal_unchecked() };
-        let internal_node = internal_self.as_internal_mut();
-        // SAFETY: the first edge is always initialized.
-        self.node = unsafe { internal_node.edges[0].assume_init_read() };
-        self.height -= 1;
-        self.clear_parent_link();
-
-        // ignore-tidy-undocumented-unsafe
-        unsafe {
-            alloc.deallocate(top.cast(), Layout::new::<InternalNode<K, V>>());
-        }
-    }
 }
 
 impl<K, V, Type> NodeRef<marker::Owned, K, V, Type> {
@@ -777,6 +772,24 @@ impl<BorrowType, K, V> NodeRef<BorrowType, K, V, marker::Internal> {
     pub(super) fn forget_type(self) -> NodeRef<BorrowType, K, V, marker::LeafOrInternal> {
         NodeRef { height: self.height, node: self.node, _marker: PhantomData }
     }
+
+    // Only used by test code currently.
+    #[cfg(test)]
+    fn forget_type_ref(&self) -> &NodeRef<BorrowType, K, V, marker::LeafOrInternal> {
+        let ptr = NonNull::from_ref(self).cast();
+        // SAFETY: marker is a ZST. The types have the same internal representation.
+        // Furthermore, `marker::LeafOrInternal` is weaker than `marker::Internal`.
+        unsafe { ptr.as_ref() }
+    }
+
+    pub(super) fn forget_type_mut(
+        &mut self,
+    ) -> &mut NodeRef<BorrowType, K, V, marker::LeafOrInternal> {
+        let mut ptr = NonNull::from_mut(self).cast();
+        // SAFETY: marker is a ZST. The types have the same internal representation.
+        // Furthermore, `marker::LeafOrInternal` is weaker than `marker::Internal`.
+        unsafe { ptr.as_mut() }
+    }
 }
 
 impl<BorrowType, K, V> NodeRef<BorrowType, K, V, marker::LeafOrInternal> {
@@ -803,19 +816,29 @@ impl<BorrowType, K, V> NodeRef<BorrowType, K, V, marker::LeafOrInternal> {
     }
 }
 
-impl<'a, K, V> NodeRef<marker::Mut<'a>, K, V, marker::LeafOrInternal> {
+impl<BorrowType, K, V> NodeRef<BorrowType, K, V, marker::LeafOrInternal> {
     /// Unsafely asserts to the compiler the static information that this node is a `Leaf`.
-    pub(super) unsafe fn cast_to_leaf_unchecked(
-        self,
-    ) -> NodeRef<marker::Mut<'a>, K, V, marker::Leaf> {
+    pub(super) unsafe fn cast_to_leaf_unchecked(self) -> NodeRef<BorrowType, K, V, marker::Leaf> {
         debug_assert!(self.height == 0);
         NodeRef { height: self.height, node: self.node, _marker: PhantomData }
     }
 
     /// Unsafely asserts to the compiler the static information that this node is an `Internal`.
-    unsafe fn cast_to_internal_unchecked(self) -> NodeRef<marker::Mut<'a>, K, V, marker::Internal> {
+    unsafe fn cast_to_internal_unchecked(self) -> NodeRef<BorrowType, K, V, marker::Internal> {
         debug_assert!(self.height > 0);
         NodeRef { height: self.height, node: self.node, _marker: PhantomData }
+    }
+
+    /// Unsafely asserts to the compiler the static information that this node is an `Internal`.
+    ///
+    /// # Safety
+    /// `self` must be an internal node. e.g. `self.height > 0`.
+    pub(super) unsafe fn cast_to_internal_unchecked_mut(
+        &mut self,
+    ) -> &mut NodeRef<BorrowType, K, V, marker::Internal> {
+        debug_assert!(self.height > 0);
+        // SAFETY: caller guarantees node is internal
+        unsafe { NonNull::from_mut(self).cast().as_mut() }
     }
 }
 
