@@ -4,8 +4,10 @@
 #![feature(yield_expr)]
 enum Foo {
     Bar = (
-        #[coroutine]
-        || yield,
+        std::mem::forget(
+            #[coroutine]
+            || yield,
+        ),
         2,
     )
         .1,

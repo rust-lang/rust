@@ -11,9 +11,9 @@ use rustc_index::bit_set::BitMatrix;
 use tracing::debug;
 
 use crate::{
-    Align, BackendLaneCount, BackendRepr, FieldsShape, HasDataLayout, IndexSlice, IndexVec,
-    Integer, LayoutData, NicheOptimizations, NumScalableVectors, Primitive, ReprOptions, Scalar,
-    Signedness, Size, StructKind, TargetDataLayout, Variants, WrappingRange,
+    Align, BackendLaneCount, BackendRepr, ExposeNiches, FieldsShape, HasDataLayout, IndexSlice,
+    IndexVec, Integer, LayoutData, NumScalableVectors, Primitive, ReprOptions, Scalar, Signedness,
+    Size, StructKind, TargetDataLayout, Variants, WrappingRange,
 };
 
 mod coroutine;
@@ -244,6 +244,7 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
     /// fields may be shared between multiple variants (see the [`coroutine`] module for details).
     pub fn layout_of_coroutine<'a, F, VariantIdx, FieldIdx, LocalIdx>(
         &self,
+        expose_niches: ExposeNiches,
         local_layouts: &IndexSlice<LocalIdx, F>,
         prefix_layouts: IndexVec<FieldIdx, F>,
         variant_fields: &IndexSlice<VariantIdx, IndexVec<FieldIdx, LocalIdx>>,
@@ -258,6 +259,7 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
     {
         coroutine::layout(
             self,
+            expose_niches,
             local_layouts,
             prefix_layouts,
             variant_fields,
@@ -276,6 +278,7 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
         fields: &IndexSlice<FieldIdx, F>,
         repr: &ReprOptions,
         kind: StructKind,
+        expose_niches: ExposeNiches,
     ) -> LayoutCalculatorResult<FieldIdx, VariantIdx, F>
     where
         FieldIdx: Idx,
@@ -283,17 +286,17 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
         F: Deref<Target = &'a LayoutData<FieldIdx, VariantIdx>> + fmt::Debug + Copy,
     {
         let dl = self.cx.data_layout();
-        let layout = self.layout_of_univariant_biased(fields, repr, kind, NicheBias::Start);
+        let mut layout = self.layout_of_univariant_biased(fields, repr, kind, NicheBias::Start)?;
         // Enums prefer niches close to the beginning or the end of the variants so that other
         // (smaller) data-carrying variants can be packed into the space after/before the niche.
         // If the default field ordering does not give us a niche at the front then we do a second
         // run and bias niches to the right and then check which one is closer to one of the
         // struct's edges.
-        if let Ok(layout) = &layout
-            // Don't try to calculate an end-biased layout for unsizable structs,
-            // otherwise we could end up with different layouts for
-            // Foo<Type> and Foo<dyn Trait> which would break unsizing.
-            && !matches!(kind, StructKind::MaybeUnsized)
+        if
+        // Don't try to calculate an end-biased layout for unsizable structs,
+        // otherwise we could end up with different layouts for
+        // Foo<Type> and Foo<dyn Trait> which would break unsizing.
+        !matches!(kind, StructKind::MaybeUnsized)
             && let Some(niche) = layout.largest_niche
             && let head_space = niche.offset.bytes()
             && let niche_len = niche.value.size(dl).bytes()
@@ -330,15 +333,42 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
                 alt_tail_space,
                 layout.fields.count(),
                 prefer_alt_layout,
-                self.format_field_niches(layout, fields),
+                self.format_field_niches(&layout, fields),
                 self.format_field_niches(&alt_layout, fields),
             );
 
             if prefer_alt_layout {
-                return Ok(alt_layout);
+                layout = alt_layout;
             }
         }
-        layout
+
+        if expose_niches == ExposeNiches::Disabled {
+            let hide_niches = |scalar: &mut _| match scalar {
+                Scalar::Initialized { value, valid_range } => {
+                    // FIXME: things still seem to work if you let Bool stay here, but that
+                    // creates bool is 0..=255 which is not well formed and probably sketchy.
+                    if *value == Primitive::Bool {
+                        *value = Primitive::Int(Integer::I8, Signedness::Unsigned);
+                    }
+                    *valid_range = WrappingRange::full(value.size(dl));
+                }
+                // Already doesn't have any niches
+                Scalar::Union { .. } => {}
+            };
+            match &mut layout.backend_repr {
+                BackendRepr::Scalar(scalar) => hide_niches(scalar),
+                BackendRepr::ScalarPair { a, b, b_offset: _ } => {
+                    hide_niches(a);
+                    hide_niches(b);
+                }
+                BackendRepr::SimdVector { element, .. }
+                | BackendRepr::SimdScalableVector { element, .. } => hide_niches(element),
+                BackendRepr::Memory { sized: _ } => {}
+            }
+            layout.largest_niche = None;
+        }
+
+        Ok(layout)
     }
 
     pub fn layout_of_struct_or_enum<'a, FieldIdx, VariantIdx, F>(
@@ -346,7 +376,7 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
         repr: &ReprOptions,
         variants: &IndexSlice<VariantIdx, IndexVec<FieldIdx, F>>,
         is_enum: bool,
-        niche_optimizations: NicheOptimizations,
+        expose_niches: ExposeNiches,
         discr_range_of_repr: impl Fn(RangeFrom<i128>, RangeToInclusive<u128>) -> (Integer, Signedness),
         discriminants: impl Iterator<Item = (VariantIdx, u128)>,
         always_sized: bool,
@@ -383,7 +413,7 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
                 variants,
                 present_first,
                 is_enum,
-                niche_optimizations,
+                expose_niches,
                 always_sized,
             )
         } else {
@@ -546,7 +576,7 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
         variants: &IndexSlice<VariantIdx, IndexVec<FieldIdx, F>>,
         variant_idx: VariantIdx,
         is_enum: bool,
-        niche_optimizations: NicheOptimizations,
+        expose_niches: ExposeNiches,
         always_sized: bool,
     ) -> LayoutCalculatorResult<FieldIdx, VariantIdx, F>
     where
@@ -554,7 +584,6 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
         VariantIdx: Idx,
         F: Deref<Target = &'a LayoutData<FieldIdx, VariantIdx>> + fmt::Debug + Copy,
     {
-        let dl = self.cx.data_layout();
         let v = variant_idx;
         let kind = if is_enum || variants[v].is_empty() || always_sized {
             StructKind::AlwaysSized
@@ -562,35 +591,8 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
             StructKind::MaybeUnsized
         };
 
-        let mut st = self.layout_of_univariant(&variants[v], repr, kind)?;
+        let mut st = self.layout_of_univariant(&variants[v], repr, kind, expose_niches)?;
         st.variants = Variants::Single { index: v };
-
-        if niche_optimizations == NicheOptimizations::Disabled {
-            let hide_niches = |scalar: &mut _| match scalar {
-                Scalar::Initialized { value, valid_range } => {
-                    // FIXME: things still seem to work if you let Bool stay here, but that
-                    // creates bool is 0..=255 which is not well formed and probably sketchy.
-                    if *value == Primitive::Bool {
-                        *value = Primitive::Int(Integer::I8, Signedness::Unsigned);
-                    }
-                    *valid_range = WrappingRange::full(value.size(dl));
-                }
-                // Already doesn't have any niches
-                Scalar::Union { .. } => {}
-            };
-            match &mut st.backend_repr {
-                BackendRepr::Scalar(scalar) => hide_niches(scalar),
-                BackendRepr::ScalarPair { a, b, b_offset: _ } => {
-                    hide_niches(a);
-                    hide_niches(b);
-                }
-                BackendRepr::SimdVector { element, .. }
-                | BackendRepr::SimdScalableVector { element, .. } => hide_niches(element),
-                BackendRepr::Memory { sized: _ } => {}
-            }
-            st.largest_niche = None;
-            return Ok(st);
-        }
 
         Ok(st)
     }

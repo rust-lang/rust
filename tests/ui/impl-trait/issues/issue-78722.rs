@@ -10,7 +10,7 @@ struct Bug {
             //~^ ERROR to be a future that resolves to `u8`, but it resolves to `()`
             async {}
         }
-        let f: F = async { 1 };
+        let f: F = async { 1 }; //~ERROR: cannot be evaluated at compile-time
         //~^ ERROR `async` blocks are not allowed in constants
         1
     }],

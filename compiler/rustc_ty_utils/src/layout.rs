@@ -3,8 +3,8 @@ use std::range::{RangeFrom, RangeToInclusive};
 use rustc_abi::Integer::{I8, I32};
 use rustc_abi::Primitive::{self, Float, Int, Pointer};
 use rustc_abi::{
-    self as abi, AddressSpace, BackendRepr, FIRST_VARIANT, FieldIdx, FieldsShape, HasDataLayout,
-    Layout, LayoutCalculatorError, LayoutData, Niche, NicheOptimizations, ReprOptions, Scalar,
+    self as abi, AddressSpace, BackendRepr, ExposeNiches, FIRST_VARIANT, FieldIdx, FieldsShape,
+    HasDataLayout, Layout, LayoutCalculatorError, LayoutData, Niche, ReprOptions, Scalar,
     Signedness, Size, StructKind, TagEncoding, VariantIdx, Variants, WrappingRange,
 };
 use rustc_attr_ir::find_attr;
@@ -230,10 +230,15 @@ fn layout_of_uncached<'tcx>(
     };
     let scalar = |value: Primitive| tcx.mk_layout(LayoutData::scalar(cx, scalar_unit(value)));
 
+    // UnsafeCell and UnsafePinned both disable niche optimizations
+    let expose_niches = match ty.is_like_unsafe_cell(tcx) || ty.is_like_unsafe_pinned(tcx) {
+        true => ExposeNiches::Disabled,
+        false => ExposeNiches::Enabled,
+    };
     let univariant = |tys: &[Ty<'tcx>], kind| {
         let fields = tys.iter().map(|ty| cx.layout_of(*ty)).try_collect::<IndexVec<_, _>>()?;
         let repr = ReprOptions::default();
-        map_layout(cx.calc.layout_of_univariant(&fields, &repr, kind))
+        map_layout(cx.calc.layout_of_univariant(&fields, &repr, kind, expose_niches))
     };
     debug_assert!(!ty.has_non_region_infer());
 
@@ -587,6 +592,7 @@ fn layout_of_uncached<'tcx>(
             let layout = cx
                 .calc
                 .layout_of_coroutine(
+                    expose_niches,
                     &local_layouts,
                     prefix_layouts,
                     &info.variant_fields,
@@ -725,12 +731,6 @@ fn layout_of_uncached<'tcx>(
                 return map_layout(cx.calc.layout_of_union(&def.repr(), &variants));
             }
 
-            // UnsafeCell and UnsafePinned both disable niche optimizations
-            let niche_optimizations = match def.is_unsafe_cell() || def.is_unsafe_pinned() {
-                true => NicheOptimizations::Disabled,
-                false => NicheOptimizations::Enabled,
-            };
-
             let discr_range_of_repr = |min: RangeFrom<i128>, max: RangeToInclusive<u128>| {
                 abi::Integer::discr_range_of_repr(tcx, ty, &def.repr(), min.start, max.last)
             };
@@ -771,7 +771,7 @@ fn layout_of_uncached<'tcx>(
                     &def.repr(),
                     &variants,
                     def.is_enum(),
-                    niche_optimizations,
+                    expose_niches,
                     discr_range_of_repr,
                     discriminants_iter(),
                     !maybe_unsized,
@@ -800,7 +800,7 @@ fn layout_of_uncached<'tcx>(
                     &def.repr(),
                     &variants,
                     def.is_enum(),
-                    niche_optimizations,
+                    expose_niches,
                     discr_range_of_repr,
                     discriminants_iter(),
                     !maybe_unsized,
