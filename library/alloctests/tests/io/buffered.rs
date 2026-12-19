@@ -1229,3 +1229,32 @@ fn bufwriter_aliasing() {
     let w = BufWriter::new(Box::new(c));
     let _ = w.into_parts();
 }
+
+struct AlwaysError;
+
+impl Read for AlwaysError {
+    fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::other("some error"))
+    }
+}
+
+#[test]
+fn buf_reader_read_to_string_167870() {
+    let make_read = || b"x".chain(AlwaysError);
+
+    let mut buf = String::new();
+    _ = make_read().read_to_string(&mut buf);
+    assert_eq!(buf, "x");
+
+    let mut buf = String::new();
+    _ = BufReader::new(make_read()).read_to_string(&mut buf);
+    assert_eq!(buf, "x");
+
+    let mut buf = String::from("prefix:");
+    _ = make_read().read_to_string(&mut buf);
+    assert_eq!(buf, "prefix:x");
+
+    let mut buf = String::from("prefix:");
+    _ = BufReader::new(make_read()).read_to_string(&mut buf);
+    assert_eq!(buf, "prefix:x");
+}

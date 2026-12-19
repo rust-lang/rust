@@ -455,27 +455,27 @@ impl<R: ?Sized + Read> Read for BufReader<R> {
             // bytes but also modify existing bytes and render them invalid. On the other hand,
             // if `buf` is empty then by definition any writes must be appends and
             // `append_to_string` will validate all of the new bytes.
-            // ignore-tidy-undocumented-unsafe
+            //
+            // SAFETY: The existing part is empty.
             unsafe { crate::io::append_to_string(buf, |b| self.read_to_end(b)) }
         } else {
             // We cannot append our byte buffer directly onto the `buf` String as there could
             // be an incomplete UTF-8 sequence that has only been partially read. We must read
-            // everything into a side buffer first and then call `from_utf8` on the complete
-            // buffer.
-            let mut bytes = Vec::new();
-            self.read_to_end(&mut bytes)?;
-            let string = crate::str::from_utf8(&bytes).map_err(|_| io::Error::INVALID_UTF8)?;
+            // everything into a side buffer first.
+            let mut string = String::new();
+            // SAFETY: The existing part is empty.
+            let ret = unsafe { crate::io::append_to_string(&mut string, |b| self.read_to_end(b)) };
 
             cfg_select! {
                 no_global_oom_handling => {
-                    buf.try_push_str(string)?;
+                    buf.try_push_str(&string)?;
                 }
                 _ => {
-                    buf.push_str(string);
+                    buf.push_str(&string);
                 }
             }
 
-            Ok(string.len())
+            ret
         }
     }
 }
