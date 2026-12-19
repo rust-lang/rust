@@ -17,6 +17,7 @@
 #![feature(no_core, rustc_attrs, abi_vectorcall)]
 #![no_core]
 #![crate_type = "lib"]
+#![allow(unsupported_calling_conventions)]
 
 extern crate minicore;
 use minicore::*;
