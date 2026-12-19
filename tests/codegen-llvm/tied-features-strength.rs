@@ -1,6 +1,6 @@
 // ignore-tidy-linelength
 //@ add-minicore
-//@ revisions: ENABLE_SVE DISABLE_SVE DISABLE_NEON ENABLE_NEON
+//@ revisions: ENABLE_SVE DISABLE_SVE DISABLE_NEON ENABLE_NEON ENABLE_SVE_EXT DISABLE_SVE_EXT
 //@ compile-flags: --crate-type=rlib
 //@ needs-llvm-components: aarch64
 
@@ -29,6 +29,22 @@
 //@ [ENABLE_NEON] compile-flags: --target=aarch64-unknown-linux-gnu
 //@ [ENABLE_NEON] compile-flags: -C target-feature=+neon -Copt-level=0
 // ENABLE_NEON: attributes #0 = { {{.*}} "target-features"="{{((\+outline-atomics,?)|(\+v8a,?)|(\+fp-armv8,?)|(\+neon,?))*}}" }
+
+// Rust made sve2-* extensions require sve2
+//@ [ENABLE_SVE_EXT] compile-flags: --target=aarch64-unknown-linux-gnu -Copt-level=0
+//@ [ENABLE_SVE_EXT] compile-flags: -C target-feature=+sve2-aes,+sve2-sha3,+sve2-sm4,+sve2-bitperm
+// ENABLE_SVE_EXT: attributes #0
+// ENABLE_SVE_EXT-SAME: +sve2
+// ENABLE_SVE_EXT-SAME: +sve-aes
+// ENABLE_SVE_EXT-SAME: +sve-sha3
+// ENABLE_SVE_EXT-SAME: +sve-sm4
+// ENABLE_SVE_EXT-SAME: +sve-bitperm
+
+// However, disabling sve2-* does not disable sve2.
+//@ [DISABLE_SVE_EXT] compile-flags: --target=aarch64-unknown-linux-gnu -Copt-level=0
+//@ [DISABLE_SVE_EXT] compile-flags: -C target-feature=-sve2-aes,-sve2-sha3,-sve2-sm4,-sve2-bitperm
+// DISABLE_SVE_EXT: attributes #0 = { {{.*}}"target-features"="{{[^"]*}}-sve-aes,-sve-sha3,-sve-sm4,-sve-bitperm"
+// DISABLE_SVE_EXT-NOT: sve2
 
 #![feature(no_core, lang_items)]
 #![no_core]

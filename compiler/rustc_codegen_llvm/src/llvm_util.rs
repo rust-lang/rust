@@ -277,6 +277,22 @@ pub(crate) fn to_llvm_features<'a>(target: &Target, s: &'a str) -> Option<LLVMFe
                 "paca" => Some(LLVMFeature::new("pauth")),
                 "pacg" => Some(LLVMFeature::new("pauth")),
                 "flagm2" => Some(LLVMFeature::new("altnzcv")),
+                "sve2-aes" => Some(LLVMFeature::with_dependencies(
+                    "sve-aes",
+                    smallvec![TargetFeatureFoldStrength::EnableOnly("sve2")],
+                )),
+                "sve2-sha3" => Some(LLVMFeature::with_dependencies(
+                    "sve-sha3",
+                    smallvec![TargetFeatureFoldStrength::EnableOnly("sve2")],
+                )),
+                "sve2-bitperm" => Some(LLVMFeature::with_dependencies(
+                    "sve-bitperm",
+                    smallvec![TargetFeatureFoldStrength::EnableOnly("sve2")],
+                )),
+                "sve2-sm4" => Some(LLVMFeature::with_dependencies(
+                    "sve-sm4",
+                    smallvec![TargetFeatureFoldStrength::EnableOnly("sve2")],
+                )),
                 // Rust ties fp and neon together.
                 "neon" => Some(LLVMFeature::with_dependencies(
                     "neon",
