@@ -20,8 +20,8 @@ use rustc_type_ir::TyKind::*;
 use rustc_type_ir::solve::SizedTraitKind;
 use rustc_type_ir::walk::TypeWalker;
 use rustc_type_ir::{
-    self as ir, BoundVar, CallerBoundsIterator, CollectAndApply, MayBeErased, TypeVisitableExt,
-    elaborate,
+    self as ir, BoundVar, CallerBoundsIterator, CollectAndApply, FieldInfo, MayBeErased,
+    TypeVisitableExt, elaborate,
 };
 use tracing::instrument;
 use ty::util::IntTypeExt;
@@ -1615,6 +1615,27 @@ impl<'tcx> Ty<'tcx> {
         }
     }
 
+    /// Returns an iterator over the fields encoded in this type. Panics if the
+    /// type is not an encoded field set or if one of the fields is not
+    /// correctly encoded.
+    pub fn encoded_field_set(
+        self,
+        tcx: TyCtxt<'tcx>,
+    ) -> impl Iterator<Item = FieldInfo<TyCtxt<'tcx>>> {
+        let Tuple(fields) = self.kind() else {
+            bug!("`encoded_field_set` called on a non-tuple: {self:?}")
+        };
+
+        fields.iter().map(move |field| match field.kind() {
+            Adt(def, args)
+                if let Some(field_infos) = def.field_representing_type_info(tcx, args) =>
+            {
+                field_infos
+            }
+            _ => bug!("encoded field is not an FRT: {field}"),
+        })
+    }
+
     /// Returns the type of `ty[i]`.
     pub fn builtin_index(self) -> Option<Ty<'tcx>> {
         match self.kind() {
@@ -2100,7 +2121,7 @@ impl<'tcx> Ty<'tcx> {
             ty::Bool | ty::Char | ty::Never => true,
 
             // These aren't even `Clone`
-            ty::Str | ty::Slice(..) | ty::Foreign(..) | ty::Dynamic(..) => false,
+            ty::Str | ty::Slice(..) | ty::Foreign(..) | ty::Dynamic(..) | ty::View(..) => false,
 
             ty::Infer(ty::InferTy::FloatVar(_) | ty::InferTy::IntVar(_))
             | ty::Int(..)
@@ -2143,9 +2164,6 @@ impl<'tcx> Ty<'tcx> {
             ty::Param(..) | ty::Placeholder(..) | ty::Bound(..) | ty::Infer(..) | ty::Error(..) => {
                 false
             }
-
-            // FIXME(scrabsha)
-            ty::View(..) => unimplemented!(),
         }
     }
 

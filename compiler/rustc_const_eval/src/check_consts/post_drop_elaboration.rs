@@ -2,7 +2,7 @@ use rustc_attr_ir::find_attr;
 use rustc_middle::mir::visit::Visitor;
 use rustc_middle::mir::{self, BasicBlock, Location};
 use rustc_middle::ty::TyCtxt;
-use rustc_span::sym;
+use rustc_span::{ErrorGuaranteed, sym};
 use tracing::trace;
 
 use super::ConstCx;
@@ -29,18 +29,21 @@ pub fn checking_enabled(ccx: &ConstCx<'_, '_>) -> bool {
 ///
 /// This is separate from the rest of the const checking logic because it must run after drop
 /// elaboration.
-pub fn check_live_drops<'tcx>(tcx: TyCtxt<'tcx>, body: &mir::Body<'tcx>) {
+pub fn check_live_drops<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    body: &mir::Body<'tcx>,
+) -> Option<ErrorGuaranteed> {
     let ccx = ConstCx::new(tcx, body);
     if ccx.const_kind.is_none() {
-        return;
+        return None;
     }
 
     if find_attr!(tcx, body.source.def_id(), RustcDoNotConstCheck) {
-        return;
+        return None;
     }
 
     if !checking_enabled(&ccx) {
-        return;
+        return None;
     }
 
     // I know it's not great to be creating a new const checker, but I'd
@@ -49,6 +52,7 @@ pub fn check_live_drops<'tcx>(tcx: TyCtxt<'tcx>, body: &mir::Body<'tcx>) {
     let mut visitor = CheckLiveDrops { checker: Checker::new(&ccx) };
 
     visitor.visit_body(body);
+    visitor.checker.error_emitted()
 }
 
 struct CheckLiveDrops<'mir, 'tcx> {

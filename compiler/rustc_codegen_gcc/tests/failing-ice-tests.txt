@@ -2,7 +2,6 @@ tests/ui/treat-err-as-bug/span_delayed_bug.rs
 tests/ui/treat-err-as-bug/err.rs
 tests/ui/simd/not-out-of-bounds.rs
 tests/ui/simd/monomorphize-shuffle-index.rs
-tests/ui/simd/masked-load-store-build-fail.rs
 tests/ui/simd/intrinsic/generic-shuffle.rs
 tests/ui/simd/intrinsic/generic-elements.rs
 tests/ui/simd/intrinsic/generic-cast.rs
@@ -12,7 +11,6 @@ tests/ui/panics/default-backtrace-ice.rs
 tests/ui/mir/lint/storage-live.rs
 tests/ui/higher-ranked/trait-bounds/future.rs
 tests/ui/consts/const-eval/const-eval-query-stack.rs
-tests/ui/simd/masked-load-store.rs
 tests/ui/simd/issue-39720.rs
 tests/ui/simd/intrinsic/ptr-cast.rs
 tests/ui/sepcomp/sepcomp-statics.rs

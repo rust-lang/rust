@@ -428,6 +428,14 @@ pub(crate) fn allowed_targets_applied(
     const IMPL_LIKE: &[Target] =
         &[Target::Impl { of_trait: false }, Target::Impl { of_trait: true }];
     const ADT_LIKE: &[Target] = &[Target::Struct, Target::Enum, Target::Union];
+    const EXPR_LIKE: &[Target] = &[
+        Target::Expression,
+        Target::While,
+        Target::ForLoop,
+        Target::Loop,
+        Target::Closure,
+        Target::Break,
+    ];
 
     let mut added_fake_targets = Vec::new();
     filter_targets(
@@ -447,6 +455,7 @@ pub(crate) fn allowed_targets_applied(
     filter_targets(&mut allowed_targets, METHOD_LIKE, "methods", target, &mut added_fake_targets);
     filter_targets(&mut allowed_targets, IMPL_LIKE, "impl blocks", target, &mut added_fake_targets);
     filter_targets(&mut allowed_targets, ADT_LIKE, "data types", target, &mut added_fake_targets);
+    filter_targets(&mut allowed_targets, EXPR_LIKE, "expressions", target, &mut added_fake_targets);
 
     let mut target_strings: Vec<_> = added_fake_targets
         .iter()

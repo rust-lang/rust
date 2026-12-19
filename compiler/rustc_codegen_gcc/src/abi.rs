@@ -271,11 +271,17 @@ impl<'gcc, 'tcx> FnAbiGccExt<'gcc, 'tcx> for FnAbi<'tcx, Ty<'tcx>> {
         }
 
         #[cfg(feature = "master")]
-        let fn_attrs = if non_null_args.is_empty() {
+        let mut fn_attrs = if non_null_args.is_empty() {
             Vec::new()
         } else {
             vec![FnAttribute::NonNull(non_null_args)]
         };
+        // Without it, GCC keeps an edge out of every call, and the paths merging after those calls
+        // stop the locals of different paths from sharing stack slots.
+        #[cfg(feature = "master")]
+        if self.ret.layout.is_uninhabited() {
+            fn_attrs.push(FnAttribute::NoReturn);
+        }
 
         FnAbiGcc {
             return_type,

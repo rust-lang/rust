@@ -3,9 +3,11 @@
 // Run-time:
 //   status: 0
 
-#![feature(portable_simd)]
+#![feature(portable_simd, core_intrinsics)]
+#![allow(internal_features)]
 
 use std::hint::black_box;
+use std::intrinsics::simd::{simd_gather, simd_scatter};
 use std::simd::prelude::*;
 
 fn test_saturating_add() {
@@ -101,6 +103,46 @@ fn test_masked_scatter() {
     assert_eq!(val, 4);
 }
 
+// Gather and scatter must also accept unsigned mask elements.
+// `Mask` only allows signed element types, so these tests
+// call the intrinsics directly instead of going through `gather_select_ptr`.
+fn test_unsigned_masked_gather() {
+    let val = 42u8;
+    let default = u8x4::splat(5);
+    let ptrs: Simd<*const u8, 4> =
+        Simd::from_array([std::ptr::null(), &raw const val, &raw const val, &raw const val]);
+    let mask = u8x4::from_array([0, !0, 0, !0]);
+    let vals = unsafe { simd_gather(default, black_box(ptrs), black_box(mask)) };
+    assert_eq!(vals, u8x4::from_array([5, 42, 5, 42]));
+
+    // The elements of the mask (`u32`) are wider than the values (`u8`).
+    let mask = u32x4::from_array([0, !0, 0, !0]);
+    let vals = unsafe { simd_gather(default, black_box(ptrs), black_box(mask)) };
+    assert_eq!(vals, u8x4::from_array([5, 42, 5, 42]));
+}
+
+fn test_unsigned_masked_scatter() {
+    let mut val1 = 0u8;
+    let mut val2 = 0u8;
+    let vals = u8x4::from_array([1, 2, 3, 4]);
+    let ptrs: Simd<*mut u8, 4> =
+        Simd::from_array([std::ptr::null_mut(), &raw mut val1, &raw mut val1, &raw mut val2]);
+    let mask = u8x4::from_array([0, !0, 0, !0]);
+    unsafe { simd_scatter(vals, black_box(ptrs), black_box(mask)) };
+    assert_eq!(val1, 2);
+    assert_eq!(val2, 4);
+
+    // The elements of the mask (`u32`) are wider than the values (`u8`).
+    let mask = u32x4::from_array([0, !0, 0, !0]);
+    let mut val1 = 0u8;
+    let mut val2 = 0u8;
+    let ptrs: Simd<*mut u8, 4> =
+        Simd::from_array([std::ptr::null_mut(), &raw mut val1, &raw mut val1, &raw mut val2]);
+    unsafe { simd_scatter(vals, black_box(ptrs), black_box(mask)) };
+    assert_eq!(val1, 2);
+    assert_eq!(val2, 4);
+}
+
 fn main() {
     test_saturating_add();
     test_saturating_sub();
@@ -108,4 +150,6 @@ fn main() {
     test_arith_offset();
     test_masked_gather();
     test_masked_scatter();
+    test_unsigned_masked_gather();
+    test_unsigned_masked_scatter();
 }

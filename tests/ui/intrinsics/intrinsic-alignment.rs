@@ -56,3 +56,5 @@ mod m {
 fn main() {
     m::main();
 }
+
+//@ reference: layout.primitive.platform-specific-alignment

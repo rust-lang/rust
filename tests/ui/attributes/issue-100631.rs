@@ -8,3 +8,5 @@
 enum Foo {}
 
 fn main() {}
+
+//@ reference: layout.repr.c.constraint

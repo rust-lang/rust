@@ -238,3 +238,10 @@ pub fn main() {
     assert_eq!(mem::align_of_val(&*large), 0x10000);
     assert!(is_aligned_to(&*large, 0x10000));
 }
+
+//@ reference: layout.array
+//@ reference: layout.properties.align
+//@ reference: layout.repr.alignment.align
+//@ reference: layout.repr.c.struct.align
+//@ reference: layout.repr.c.struct.size-field-offset
+//@ reference: layout.repr.inter-field

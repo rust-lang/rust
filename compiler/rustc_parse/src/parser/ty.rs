@@ -1,5 +1,4 @@
-use rustc_ast::token::{self, IdentKind, MetaVarKind, Token, TokenKind};
-use rustc_ast::util::case::Case;
+use rustc_ast::token::{self, Case, IdentKind, MetaVarKind, Token, TokenKind};
 use rustc_ast::{
     self as ast, BoundAsyncness, BoundConstness, BoundPolarity, DUMMY_NODE_ID, FnPtrTy, FnRetTy,
     GenericBound, GenericBounds, GenericParam, Generics, Lifetime, MacCall, Mutability, Path,

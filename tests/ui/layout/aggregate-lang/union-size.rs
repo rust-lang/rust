@@ -44,3 +44,5 @@ fn main() {
     test_size_contains_all_fields();
     test_size_modulo_align();
 }
+
+//@ reference: layout.properties.size

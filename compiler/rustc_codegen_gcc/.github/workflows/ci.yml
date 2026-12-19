@@ -83,7 +83,7 @@ jobs:
       run: sudo apt-get install libcairo2-dev libpango1.0-dev libfontconfig1-dev libfreetype-dev libharfbuzz-dev libxml2-dev libglib2.0-dev
 
     - name: Download artifact
-      run: curl -LO https://github.com/rust-lang/gcc/releases/latest/download/${LIBGCCJIT_GCC}${ASSET_NAME_SUFFIX}.deb
+      run: curl --fail -LO "https://github.com/rust-lang/gcc/releases/download/master-$(cat libgccjit.version)/${LIBGCCJIT_GCC}${ASSET_NAME_SUFFIX}.deb"
       env:
         ASSET_NAME_SUFFIX: ${{ matrix.os.asset_name_suffix }}
         LIBGCCJIT_GCC: ${{ matrix.libgccjit_version.gcc }}
@@ -215,6 +215,35 @@ jobs:
           cd build_system
           cargo test
 
+  # The `download-gccjit` libgccjit comes without its GCC install, so it cannot find `lto1`,
+  # like the one rustup distributes.
+  lto_unavailable:
+    runs-on: ubuntu-26.04
+    # Far above the expected duration, while a hang cannot run until GitHub's 6-hour limit.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # `rustup show` installs from rust-toolchain.toml
+      - name: Setup rust toolchain
+        run: rustup show
+
+      - name: Setup rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Use the downloaded libgccjit
+        run: echo 'download-gccjit = true' > config.toml
+
+      - name: Build
+        run: |
+          ./y.sh prepare --only-libcore
+          ./y.sh build --sysroot
+
+      - name: Test LTO requests without lto1
+        run: ./y.sh test --lto-unavailable-tests
+
   lint_workflows:
     runs-on: ubuntu-26.04
     steps:
@@ -242,7 +271,7 @@ jobs:
   # Summary job for the merge queue.
   # ALL THE PREVIOUS JOBS NEED TO BE ADDED TO THE `needs` SECTION OF THIS JOB!
   success:
-    needs: [build, duplicates, build_system, lint_workflows]
+    needs: [build, duplicates, build_system, lto_unavailable, lint_workflows]
     # We need to ensure this job does *not* get skipped if its dependencies fail,
     # because a skipped job is considered a success by GitHub. So we have to
     # overwrite `if:`. We use `!cancelled()` to ensure the job does still not get run

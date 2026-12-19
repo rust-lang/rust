@@ -47,3 +47,5 @@ int main(void)
 ```
 */
 const _: [(); EXPECTED] = [(); ACTUAL];
+
+//@ reference: layout.repr.c.enum.size-align

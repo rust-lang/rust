@@ -23,6 +23,27 @@ pub(crate) struct RustcLegacyConstGenericsOnly {
 }
 
 #[derive(Diagnostic)]
+#[diag("this attribute can only be applied to an `extern crate` item")]
+#[note(
+    "read <https://doc.rust-lang.org/unstable-book/language-features/doc-masked.html> for more information"
+)]
+pub(crate) struct DocMaskedOnlyExternCrate {
+    #[label("only applicable on `extern crate` items")]
+    pub attr_span: Span,
+    #[label("not an `extern crate` item")]
+    pub item_span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag("this attribute cannot be applied to an `extern crate self` item")]
+pub(crate) struct DocMaskedNotExternCrateSelf {
+    #[label("not applicable on `extern crate self` items")]
+    pub attr_span: Span,
+    #[label("`extern crate self` defined here")]
+    pub item_span: Span,
+}
+
+#[derive(Diagnostic)]
 #[diag("#[rustc_legacy_const_generics] must have one index for each generic parameter")]
 pub(crate) struct RustcLegacyConstGenericsIndex {
     #[primary_span]
@@ -480,6 +501,15 @@ pub(crate) struct NonMetaItemDiagnosticAttribute;
 
 #[derive(Diagnostic)]
 #[diag(
+    "the `diagnostic::on_const` attribute can only be applied to non-const trait implementations"
+)]
+pub(crate) struct DiagnosticOnConstOnlyForNonConstTraitImpls {
+    #[label("this is a const trait implementation")]
+    pub item_span: Span,
+}
+
+#[derive(Diagnostic)]
+#[diag(
     "`#[diagnostic::on_type_error]` only supports exactly one ADT generic parameter, but found `{$count}`"
 )]
 pub(crate) struct OnTypeErrorNotExactlyOneGeneric {
@@ -515,6 +545,10 @@ pub(crate) enum FormatWarning {
         attr: &'static str,
         allowed: &'static str,
     },
+
+    #[diag("unknown parameter `{$name}`")]
+    #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]
+    UnknownOnConstParam { name: Symbol },
 
     #[diag("unknown parameter `{$name}`")]
     #[help(r#"expect either a generic argument name or {"`{Self}`"} as format argument"#)]

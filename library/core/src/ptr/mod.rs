@@ -1600,9 +1600,11 @@ pub const unsafe fn replace<T>(dst: *mut T, src: T) -> T {
             ) => ub_checks::maybe_is_aligned_and_not_null(addr, align, is_zst)
         );
         if T::IS_ZST {
-            // If `T` is a ZST, `dst` is allowed to be null. However, we also don't have to actually
-            // do anything since there isn't actually any data to be copied anyway. All values of
-            // type `T` are bit-identical, so we can just return `src` here.
+            // If `T` is a ZST, `dst` is allowed to be null. We therefore cannot create a reference
+            // and call `mem::replace`. We still want full language UB though, so we need to
+            // ensure `dst` is aligned. We therefore do a load and then forget the result.
+            mem::forget(dst.read());
+            // All values of type `T` are bit-identical, so we can just return `src` here.
             return src;
         }
         mem::replace(&mut *dst, src)
@@ -2143,10 +2145,24 @@ pub const unsafe fn write_unaligned<T>(dst: *mut T, src: T) {
 ///
 /// ```
 /// let x = 12;
-/// let y = &x as *const i32;
+/// let y = &raw const x;
 ///
 /// unsafe {
 ///     assert_eq!(std::ptr::read_volatile(y), 12);
+/// }
+/// ```
+///
+/// Unaligned reads are possible by wrapping the type in a packed struct:
+///
+/// ```
+/// #[repr(packed)]
+/// struct Align1<T>(T);
+///
+/// let mut buf = 42u32.to_ne_bytes();
+/// unsafe {
+///     let ptr = buf.as_mut_ptr().cast::<Align1<u32>>();
+///     let val = std::ptr::read_volatile(ptr).0;
+///     assert_eq!(val, 42);
 /// }
 /// ```
 #[inline(always)]
@@ -2247,12 +2263,26 @@ pub const unsafe fn read_volatile<T>(src: *const T) -> T {
 ///
 /// ```
 /// let mut x = 0;
-/// let y = &mut x as *mut i32;
-/// let z = 12;
+/// let y = &raw mut x;
 ///
 /// unsafe {
-///     std::ptr::write_volatile(y, z);
-///     assert_eq!(std::ptr::read_volatile(y), 12);
+///     std::ptr::write_volatile(y, 12);
+///     assert_eq!(x, 12);
+/// }
+/// ```
+///
+/// Unaligned writes are possible by wrapping the type in a packed struct:
+///
+/// ```
+/// #[repr(packed)]
+/// struct Align1<T>(T);
+///
+/// let mut buf = [0u8; 4];
+/// unsafe {
+///     let ptr = buf.as_mut_ptr().cast::<Align1<u32>>();
+///     std::ptr::write_volatile(ptr, Align1(42));
+///     let val = u32::from_ne_bytes(buf);
+///     assert_eq!(val, 42);
 /// }
 /// ```
 #[inline(always)]

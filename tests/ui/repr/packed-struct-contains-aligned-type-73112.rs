@@ -12,3 +12,5 @@ fn main() {
         page_table: PageTable,
     }
 }
+
+//@ reference: layout.repr.alignment.constraint-exclusive

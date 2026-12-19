@@ -1,4 +1,4 @@
-use rustc_ast::util::parser::ExprPrecedence;
+use rustc_ast::parser::ExprPrecedence;
 use rustc_hir as hir;
 use rustc_lint_defs::{declare_lint, declare_lint_pass};
 use rustc_middle::ty::Ty;

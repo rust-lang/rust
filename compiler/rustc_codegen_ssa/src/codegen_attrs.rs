@@ -555,7 +555,7 @@ fn check_result(
             .map(|features| (features.name.as_str(), true))
             .collect(),
     ) {
-        let span = find_attr!(tcx, did, TargetFeature{attr_span: span, ..} => *span)
+        let span = find_attr!(tcx, did, TargetFeature {attr_span: span, ..} => *span)
             .unwrap_or_else(|| tcx.def_span(did));
 
         tcx.dcx().emit_err(diagnostics::TargetFeatureDisableOrEnable {

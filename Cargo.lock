@@ -802,10 +802,12 @@ dependencies = [
  "clap",
  "colored",
  "diff",
+ "expect-test",
  "glob",
  "home",
  "indexmap",
  "libc",
+ "memchr",
  "miow",
  "miropt-test-tools",
  "rayon",
@@ -4598,6 +4600,7 @@ name = "rustc_parse"
 version = "0.0.0"
 dependencies = [
  "bitflags",
+ "memchr",
  "rustc-literal-escaper",
  "rustc_ast",
  "rustc_ast_pretty",
@@ -4839,6 +4842,7 @@ dependencies = [
  "indexmap",
  "itoa",
  "md-5",
+ "memchr",
  "rustc_arena",
  "rustc_data_structures",
  "rustc_hashes",

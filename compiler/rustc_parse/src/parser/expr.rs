@@ -6,16 +6,15 @@ use core::ops::{Bound, ControlFlow};
 use ast::mut_visit::{self, MutVisitor};
 use ast::token::IdentKind;
 use ast::{ForLoopKind, MatchKind, Pat, Path, PathSegment, Recovered};
-use rustc_ast::token::{self, Delimiter, InvisibleOrigin, MetaVarKind, Token, TokenKind};
-use rustc_ast::util::case::Case;
-use rustc_ast::util::classify;
-use rustc_ast::util::parser::{AssocOp, ExprPrecedence, Fixity, prec_let_scrutinee_needs_par};
+use rustc_ast::parser::{AssocOp, ExprPrecedence, Fixity, prec_let_scrutinee_needs_par};
+use rustc_ast::token::{self, Case, Delimiter, InvisibleOrigin, MetaVarKind, Token, TokenKind};
 use rustc_ast::visit::{Visitor, walk_expr};
 use rustc_ast::{
     self as ast, AnonConst, Arm, AssignOp, AssignOpKind, AttrStyle, AttrVec, BinOp, BinOpKind,
     BlockCheckMode, CaptureBy, ClosureBinder, CoroutineKind, DUMMY_NODE_ID, Expr, ExprField,
     ExprKind, FnDecl, FnRetTy, ForLoop, Guard, Label, MacCall, MetaItemLit, Movability, Param,
     RangeLimits, RescopeKind, StmtKind, Ty, TyKind, UnOp, UnsafeBinderCastKind, YieldKind,
+    classify,
 };
 use rustc_ast_pretty::pprust;
 use rustc_errors::{Applicability, Diag, PResult, StashKey, Subdiagnostic};
@@ -1740,6 +1739,7 @@ impl<'a> Parser<'a> {
                 kw::UnwrapBinder => {
                     |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Unwrap)
                 }
+                kw::ViewProjection => |this| this.parse_expr_view_projection(),
                 kw::WrapBinder => {
                     |this| this.parse_expr_unsafe_binder_cast(UnsafeBinderCastKind::Wrap)
                 }
@@ -1773,6 +1773,14 @@ impl<'a> Parser<'a> {
         self.expect(exp!(FatArrow))?;
         let expr = self.parse_expr()?;
         Ok(ExprKind::Rescope(kind, label, expr))
+    }
+
+    fn parse_expr_view_projection(&mut self) -> PResult<'a, ExprKind> {
+        let expr = self.parse_expr_path_start()?;
+        self.expect(exp!(Dot))?;
+        let (fields, _) = self
+            .parse_delim_comma_seq(exp!(OpenBrace), exp!(CloseBrace), |p| p.parse_field_name())?;
+        Ok(ExprKind::ViewProjection(expr, fields))
     }
 
     /// Returns a string literal if the next token is a string literal.
@@ -4079,6 +4087,9 @@ impl MutVisitor for CondChecker<'_> {
             | ExprKind::Dummy => {
                 // These would forbid any let expressions they contain already.
             }
+
+            // FIXME(scrabsha):
+            ExprKind::ViewProjection(..) => unimplemented!(),
         }
         self.depth -= 1;
     }

@@ -379,3 +379,6 @@ test_nonnull!(nonnull_unsized, NonNull<dyn Any>);
 test_nonnull!(non_zero, NonZero<i32>);
 
 fn main() {}
+
+//@ reference: layout.pointer.intro
+//@ reference: layout.repr.transparent.layout-abi
