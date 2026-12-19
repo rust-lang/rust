@@ -90,6 +90,8 @@ mod none_specified_type {
         //~^ iter_on_empty_collections
         None::<()>.into_iter();
         //~^ iter_on_empty_collections
+        Option::<()>::None.into_iter();
+        //~^ iter_on_empty_collections
         let v: Vec<&i32> = None::<i32>.iter().collect();
         //~^ iter_on_empty_collections
         let v: Vec<&mut i32> = None::<i32>.iter_mut().collect();

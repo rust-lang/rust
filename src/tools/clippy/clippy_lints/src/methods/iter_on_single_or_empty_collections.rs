@@ -7,7 +7,7 @@ use clippy_utils::ty::{ExprFnSig, expr_sig, ty_sig};
 use clippy_utils::{as_some_expr, get_expr_use_or_unification_node, sym};
 use rustc_attr_ir::LangItem::OptionNone;
 use rustc_errors::Applicability;
-use rustc_hir::{AmbigArg, Expr, ExprKind, GenericArg, GenericArgs, HirId, Node, Path, Ty};
+use rustc_hir::{AmbigArg, Expr, ExprKind, GenericArg, HirId, Node, Path, Ty};
 use rustc_lint::{LateContext, std_or_core};
 use rustc_middle::ty::Binder;
 use rustc_span::Symbol;
@@ -71,20 +71,18 @@ pub(super) fn check<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>, method
     let replacement_type = match recv.kind {
         ExprKind::Array([]) => ReplacementType::Empty(None),
         ExprKind::Array([e]) => ReplacementType::Once(e),
-        _ if let (_, Some(Path { res, segments, .. })) = recv.opt_res_path()
+        _ if let (_, Some(&Path { res, segments, .. })) = recv.opt_res_path()
             && res.ctor_parent(cx).is_lang_item(cx, OptionNone) =>
         {
             ReplacementType::Empty(
-                if let Some(last_segment) = segments.last()
-                    && let Some(GenericArgs {
-                        args: [GenericArg::Type(ty)],
-                        ..
-                    }) = last_segment.args
-                {
-                    Some(*ty)
-                } else {
-                    None
-                },
+                // take type from `Option::<T>::None` or `None::<T>`
+                segments.iter().rev().take(2).find_map(|segment| {
+                    if let &[GenericArg::Type(ty)] = segment.args().args {
+                        Some(ty)
+                    } else {
+                        None
+                    }
+                }),
             )
         },
         _ if let Some(arg) = as_some_expr(cx, recv) => ReplacementType::Once(arg),
