@@ -662,7 +662,13 @@ impl Command {
                     // successfully launch the program, but erroneously return
                     // ENOENT when used with posix_spawn_file_actions_addchdir_np
                     // which was introduced in macOS 10.15.
-                    if self.get_program_kind() == ProgramKind::Relative {
+                    let program_kind = self.get_program_kind();
+                    if program_kind == ProgramKind::Relative
+                        || (program_kind == ProgramKind::PathLookup
+                            && crate::env::var_os("PATH").is_some_and(|path| {
+                                crate::env::split_paths(&path).any(|dir| !dir.is_absolute())
+                            }))
+                    {
                         return Ok(None);
                     }
                 }
