@@ -1,6 +1,7 @@
 use std::collections::hash_map::Entry;
 
 use rustc_type_ir::inherent::*;
+use rustc_type_ir::predicates::Predicate;
 use rustc_type_ir::solve::{Goal, QueryInput};
 use rustc_type_ir::{
     self as ty, Canonical, CanonicalParamEnvCacheEntry, CanonicalVarKind, CanonicalizerState,
@@ -118,7 +119,7 @@ impl<'a, D: SolverDelegate<Interner = I>, I: Interner> Canonicalizer<'a, D, I> {
     /// variable in the future by changing the way we detect global where-bounds.
     pub(crate) fn canonicalize_goal(
         delegate: &'a D,
-        goal: Goal<I, I::Predicate>,
+        goal: Goal<I, Predicate<I>>,
         opaque_types: &[(ty::OpaqueTypeKey<I>, I::Ty)],
         typing_mode: TypingMode<I>,
     ) -> (Vec<I::GenericArg>, I::CanonicalInput) {
