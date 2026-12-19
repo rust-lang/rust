@@ -1,0 +1,51 @@
+error[E0606]: casting `&for<'a> fn(&'a usize) -> usize {heap_size}` as `*const for<'a> fn(&'a usize) -> usize` is invalid
+  --> $DIR/fn-item-ref-to-raw-fn-ptr-issue-28959.rs:10:5
+   |
+LL |     (&heap_size as *const fn(&usize) -> usize)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a reference to a function item cannot be cast directly to a raw pointer to a function pointer
+help: cast the function item to a function pointer before taking a reference
+   |
+LL |     (&(heap_size as fn(&usize) -> usize) as *const fn(&usize) -> usize)
+   |       +          +++++++++++++++++++++++
+
+error[E0606]: casting `&fn() {foo}` as `*const fn()` is invalid
+  --> $DIR/fn-item-ref-to-raw-fn-ptr-issue-28959.rs:23:13
+   |
+LL |     let _ = &foo as *const fn();
+   |             ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a reference to a function item cannot be cast directly to a raw pointer to a function pointer
+help: cast the function item to a function pointer before taking a reference
+   |
+LL |     let _ = &(foo as fn()) as *const fn();
+   |              +    ++++++++
+
+error[E0606]: casting `&fn(u32) {generic::<u32>}` as `*const fn(u32)` is invalid
+  --> $DIR/fn-item-ref-to-raw-fn-ptr-issue-28959.rs:25:13
+   |
+LL |     let _ = &generic::<u32> as *const fn(u32);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a reference to a function item cannot be cast directly to a raw pointer to a function pointer
+help: cast the function item to a function pointer before taking a reference
+   |
+LL |     let _ = &(generic::<u32> as fn(u32)) as *const fn(u32);
+   |              +               +++++++++++
+
+error[E0606]: casting `&for<'a> fn(&'a u32) {S::method}` as `*const for<'a> fn(&'a u32)` is invalid
+  --> $DIR/fn-item-ref-to-raw-fn-ptr-issue-28959.rs:27:13
+   |
+LL |     let _ = &<S>::method as *const for<'a> fn(&'a u32);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a reference to a function item cannot be cast directly to a raw pointer to a function pointer
+help: cast the function item to a function pointer before taking a reference
+   |
+LL |     let _ = &(<S>::method as for<'a> fn(&'a u32)) as *const for<'a> fn(&'a u32);
+   |              +            +++++++++++++++++++++++
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0606`.
