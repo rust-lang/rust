@@ -114,8 +114,8 @@ pub type FxHashMap<K, V> = HashMap<K, V>; // re-export for use in src/librustdoc
 // will instead cause conflicts. See #94591 for more. (This paragraph and the "Latest feature" line
 // are deliberately not in a doc comment, because they need not be in public docs.)
 //
-// Latest feature: Make `Stability` work with non-self-describing formats
-pub const FORMAT_VERSION: u32 = 61;
+// Latest feature: Add `Static::is_extern`.
+pub const FORMAT_VERSION: u32 = 62;
 
 /// The root of the emitted JSON blob.
 ///
@@ -1847,6 +1847,17 @@ pub struct Static {
     /// static mut D: i32 = 0; // safe
     /// ```
     pub is_unsafe: bool,
+
+    /// Is the static declared in an `extern` block?
+    ///
+    /// ```rust
+    /// unsafe extern "C" {
+    ///     safe static FOREIGN: u64; // `is_extern` is `true`
+    /// }
+    ///
+    /// static LOCAL: u64 = 0;        // `is_extern` is `false`
+    /// ```
+    pub is_extern: bool,
 }
 
 /// A primitive type declaration. Declarations of this kind can only come from the core library.
