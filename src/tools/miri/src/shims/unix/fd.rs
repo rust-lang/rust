@@ -469,15 +469,24 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         )
     }
 
+    declare_shim! {
+        name: readv,
+        sig: extern "C" fn(i32, *libc::iovec, i32) -> isize,
+        call: |ecx, args, dest| ecx.readv(args, /* offset */ None, dest),
+    }
+    declare_shim! {
+        name: preadv,
+        sig: extern "C" fn(i32, *libc::iovec, i32, libc::off_t) -> isize,
+        available_on: |tcx| tcx.sess.target.os != Os::Solaris,
+        call: |ecx, [args @ .., offset], dest| ecx.readv(args, Some(offset), dest),
+    }
     /// Vectored reads are implemented by first reading bytes from `fd`
     /// into a temporary buffer which has the combined size of all buffers in
     /// `iov`. After that we split the bytes of the combined buffer into the
     /// buffers of `iov`. This ensures that the vectored read occurs atomically.
     fn readv(
         &mut self,
-        fd: &OpTy<'tcx>,
-        iov: &OpTy<'tcx>,
-        iovcnt: &OpTy<'tcx>,
+        [fd, iov, iovcnt]: [&OpTy<'tcx>; 3],
         offset: Option<&OpTy<'tcx>>,
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
@@ -488,16 +497,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let iovcnt = ecx.read_scalar(iovcnt)?.to_i32()?;
 
         // `readv` is the same as `preadv` without an offset.
-        let offset = if let Some(offset) = offset {
-            if matches!(ecx.tcx.sess.target.os, Os::Solaris) {
-                throw_unsup_format!(
-                    "preadv: vectored reads with offsets aren't supported on Solaris"
-                )
-            }
-            Some(ecx.read_int::<i64>(offset)?)
-        } else {
-            None
-        };
+        let offset =
+            if let Some(offset) = offset { Some(ecx.read_int::<i64>(offset)?) } else { None };
 
         let Ok(iovcnt) = u64::try_from(iovcnt) else {
             return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
@@ -579,14 +580,23 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         )
     }
 
+    declare_shim! {
+        name: writev,
+        sig: extern "C" fn(i32, *libc::iovec, i32) -> isize,
+        call: |ecx, args, dest| ecx.writev(args, /* offset */ None, dest),
+    }
+    declare_shim! {
+        name: pwritev,
+        sig: extern "C" fn(i32, *libc::iovec, i32, libc::off_t) -> isize,
+        available_on: |tcx| tcx.sess.target.os != Os::Solaris,
+        call: |ecx, [args @ .., offset], dest| ecx.writev(args, Some(offset), dest),
+    }
     /// Vectored writes are implemented by first writing the bytes from all
     /// buffers of `iov` into a combined temporary buffer and then writing this
     /// combined buffer into `fd`. This ensures that the vectored write occurs atomically.
     fn writev(
         &mut self,
-        fd: &OpTy<'tcx>,
-        iov: &OpTy<'tcx>,
-        iovcnt: &OpTy<'tcx>,
+        [fd, iov, iovcnt]: [&OpTy<'tcx>; 3],
         offset: Option<&OpTy<'tcx>>,
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
@@ -596,16 +606,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let iov = ecx.deref_pointer(iov)?;
         let iovcnt = ecx.read_scalar(iovcnt)?.to_i32()?;
         // `writev` is the same as `pwritev` without an offset.
-        let offset = if let Some(offset) = offset {
-            if matches!(ecx.tcx.sess.target.os, Os::Solaris) {
-                throw_unsup_format!(
-                    "pwritev: vectored writes with offsets aren't supported on Solaris"
-                )
-            }
-            Some(ecx.read_int::<i64>(offset)?)
-        } else {
-            None
-        };
+        let offset =
+            if let Some(offset) = offset { Some(ecx.read_int::<i64>(offset)?) } else { None };
 
         let Ok(iovcnt) = u64::try_from(iovcnt) else {
             return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
