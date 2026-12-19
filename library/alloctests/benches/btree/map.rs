@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ops::RangeBounds;
 
-use rand::Rng;
+use rand::RngExt;
 use rand::distr::{Distribution, Uniform};
 use rand::seq::SliceRandom;
 use test::{Bencher, black_box};

@@ -1,7 +1,7 @@
 //! Tests for the join code.
 
 use rand::distr::StandardUniform;
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use rand_xorshift::XorShiftRng;
 
 use super::*;

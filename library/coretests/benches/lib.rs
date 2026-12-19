@@ -29,7 +29,7 @@ mod slice;
 mod str;
 mod tuple;
 
-/// Returns a `rand::Rng` seeded with a consistent seed.
+/// Returns a `rand::RngExt` seeded with a consistent seed.
 ///
 /// This is done to avoid introducing nondeterminism in benchmark results.
 fn bench_rng() -> rand_xorshift::XorShiftRng {

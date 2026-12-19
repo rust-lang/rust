@@ -9,7 +9,7 @@ use std::sync::{
 };
 use std::{hint, mem, thread};
 
-use rand::Rng;
+use rand::RngExt;
 
 #[derive(Eq, PartialEq, Debug)]
 struct NonCopy(i32);
