@@ -1,2 +1,6 @@
+warning: using -Zllvm-tpde without the parallel frontend will have little effect on compile times
+   |
+   = note: try passing --jobs-frontend=<N> to rustc
+
 error: using -Zllvm-tpde with LTO enabled is not supported
 

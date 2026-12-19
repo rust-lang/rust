@@ -2,5 +2,9 @@ warning: using -Zllvm-tpde with optimization levels higher than 1 is not recomme
    |
    = note: compilation with TPDE at higher opt levels is more likely to fail, and to have worse runtime performance than LLVM even if it succeeds
 
-warning: 1 warning emitted
+warning: using -Zllvm-tpde without the parallel frontend will have little effect on compile times
+   |
+   = note: try passing --jobs-frontend=<N> to rustc
+
+warning: 2 warnings emitted
 
