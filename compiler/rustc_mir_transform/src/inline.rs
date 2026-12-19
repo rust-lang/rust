@@ -745,8 +745,7 @@ fn check_mir_is_available<'tcx, I: Inliner<'tcx>>(
             debug!("still needs substitution");
             return Err("implementation limitation -- HACK for dropping polymorphic type");
         }
-        InstanceKind::Shim(ShimKind::AsyncDropGlue(_, ty))
-        | InstanceKind::Shim(ShimKind::AsyncDropGlueCtor(_, ty)) => {
+        InstanceKind::Shim(ShimKind::AsyncDropGlue(_, ty) | ShimKind::AsyncDropGlueCtor(_, ty)) => {
             return if ty.still_further_specializable() {
                 Err("still needs substitution")
             } else {
@@ -765,18 +764,20 @@ fn check_mir_is_available<'tcx, I: Inliner<'tcx>>(
         // not get any optimizations run on it. Any subsequent inlining may cause cycles, but we
         // do not need to catch this here, we can wait until the inliner decides to continue
         // inlining a second time.
-        InstanceKind::Shim(ShimKind::VTable(_))
-        | InstanceKind::Shim(ShimKind::Reify(..))
-        | InstanceKind::Shim(ShimKind::FnPtr(..))
-        | InstanceKind::Shim(ShimKind::ClosureOnce { .. })
-        | InstanceKind::Shim(ShimKind::ConstructCoroutineInClosure { .. })
-        | InstanceKind::Shim(ShimKind::DropGlue(..))
-        | InstanceKind::Shim(ShimKind::Clone(..))
-        | InstanceKind::Shim(ShimKind::ThreadLocal(..))
-        | InstanceKind::Shim(ShimKind::FnAddrAsPtr(..))
-        | InstanceKind::Shim(ShimKind::FnStaticInstance(..))
-        | InstanceKind::Shim(ShimKind::FnStaticAsPtr(..))
-        | InstanceKind::Shim(ShimKind::FnPtrFromPtr(..)) => return Ok(()),
+        InstanceKind::Shim(
+            ShimKind::VTable(_)
+            | ShimKind::Reify(..)
+            | ShimKind::FnPtr(..)
+            | ShimKind::ClosureOnce { .. }
+            | ShimKind::ConstructCoroutineInClosure { .. }
+            | ShimKind::DropGlue(..)
+            | ShimKind::Clone(..)
+            | ShimKind::ThreadLocal(..)
+            | ShimKind::FnAddrAsPtr(..)
+            | ShimKind::FnStaticInstance(..)
+            | ShimKind::FnStaticAsPtr(..)
+            | ShimKind::FnPtrFromPtr(..),
+        ) => return Ok(()),
     }
 
     if inliner.tcx().is_constructor(callee_def_id) {
@@ -1370,8 +1371,9 @@ fn try_instance_mir<'tcx>(
     tcx: TyCtxt<'tcx>,
     instance: InstanceKind<'tcx>,
 ) -> Result<&'tcx Body<'tcx>, &'static str> {
-    if let ty::InstanceKind::Shim(ty::ShimKind::DropGlue(_, Some(ty)))
-    | ty::InstanceKind::Shim(ty::ShimKind::AsyncDropGlueCtor(_, ty)) = instance
+    if let ty::InstanceKind::Shim(
+        ty::ShimKind::DropGlue(_, Some(ty)) | ty::ShimKind::AsyncDropGlueCtor(_, ty),
+    ) = instance
         && let ty::Adt(def, args) = ty.kind()
     {
         let fields = def.all_fields();
