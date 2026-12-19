@@ -196,7 +196,7 @@ fn main() -> ExitCode {
 
     rustc_driver::init_rustc_env_logger(&early_dcx);
 
-    rustc_driver::install_ice_hook(BUG_REPORT_URL, |dcx| {
+    rustc_driver::install_ice_hook(BUG_REPORT_URL, Some(rustc_driver::DEFAULT_LLM_POLICY_URL), |dcx| {
         dcx.note(concat!("Clippy version: ", env!("PKG_VERSION_STR")));
     });
 

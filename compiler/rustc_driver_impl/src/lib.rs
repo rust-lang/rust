@@ -116,6 +116,8 @@ pub const EXIT_FAILURE: i32 = 1;
 
 pub const DEFAULT_BUG_REPORT_URL: &str = "https://github.com/rust-lang/rust/issues/new\
     ?labels=C-bug%2C+I-ICE%2C+T-compiler&template=ice.md";
+pub const DEFAULT_LLM_POLICY_URL: &str =
+    "https://forge.rust-lang.org/policies/llm-usage.html#-banned";
 
 pub trait Callbacks {
     /// Called before creating the compiler instance
@@ -1464,11 +1466,17 @@ pub static USING_INTERNAL_FEATURES: AtomicBool = AtomicBool::new(false);
 /// a context where *the thread is currently panicking*, so it must not panic or the process will
 /// abort.
 ///
+/// If you disallow LLM-generated issues, pass `Some` with a link to that policy.
+///
 /// If you have no extra info to report, pass the empty closure `|_| ()` as the argument to
 /// extra_info.
 ///
 /// A custom rustc driver can skip calling this to set up a custom ICE hook.
-pub fn install_ice_hook(bug_report_url: &'static str, extra_info: fn(DiagCtxtHandle<'_>)) {
+pub fn install_ice_hook(
+    bug_report_url: &'static str,
+    llm_policy_url: Option<&'static str>,
+    extra_info: fn(DiagCtxtHandle<'_>),
+) {
     // If the user has not explicitly overridden "RUST_BACKTRACE", then produce
     // full backtraces. When a compiler ICE happens, we want to gather
     // as much information as possible to present in the issue opened
@@ -1536,7 +1544,7 @@ pub fn install_ice_hook(bug_report_url: &'static str, extra_info: fn(DiagCtxtHan
             }
 
             // Print the ICE message
-            report_ice(info, bug_report_url, extra_info, &USING_INTERNAL_FEATURES);
+            report_ice(info, bug_report_url, llm_policy_url, extra_info, &USING_INTERNAL_FEATURES);
         },
     ));
 }
@@ -1550,6 +1558,7 @@ pub fn install_ice_hook(bug_report_url: &'static str, extra_info: fn(DiagCtxtHan
 fn report_ice(
     info: &panic::PanicHookInfo<'_>,
     bug_report_url: &str,
+    llm_policy_url: Option<&str>,
     extra_info: fn(DiagCtxtHandle<'_>),
     using_internal_features: &AtomicBool,
 ) {
@@ -1572,7 +1581,9 @@ fn report_ice(
     if using_internal_features.load(std::sync::atomic::Ordering::Relaxed) {
         dcx.emit_note(diagnostics::IceBugReportInternalFeature);
     } else {
-        dcx.emit_note(diagnostics::IceBugReport { bug_report_url });
+        let llm_policy =
+            llm_policy_url.map(|llm_policy_url| diagnostics::LLMPolicyNote { llm_policy_url });
+        dcx.emit_note(diagnostics::IceBugReport { bug_report_url, llm_policy });
 
         // Only emit update nightly hint for users on nightly builds.
         if rustc_feature::UnstableFeatures::from_environment(None).is_nightly_build() {
@@ -1696,7 +1707,7 @@ pub fn main() -> ExitCode {
     init_rustc_env_logger(&early_dcx);
     signal_handler::install();
     let mut callbacks = TimePassesCallbacks::default();
-    install_ice_hook(DEFAULT_BUG_REPORT_URL, |_| ());
+    install_ice_hook(DEFAULT_BUG_REPORT_URL, Some(DEFAULT_LLM_POLICY_URL), |_| ());
     install_ctrlc_handler();
 
     let exit_code =
