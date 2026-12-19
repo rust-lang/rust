@@ -80,15 +80,14 @@ impl LintParser {
                                 let lint_name =
                                     LintName { tool: tool.map(|tool| tool.name), name: lint_name };
 
-                                let (lint_ids, lint_name_normalized) = if let Some(res) =
+                                let Some((lint_ids, lint_name_normalized)) =
                                     LintParser::check_lint_name(
                                         lint_name,
                                         tool.map(|tool| tool.span),
                                         p.span(),
                                         cx,
-                                    ) {
-                                    res
-                                } else {
+                                    )
+                                else {
                                     // Discard lint attributes with unknown lints in them
                                     continue;
                                 };
