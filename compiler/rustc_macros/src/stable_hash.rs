@@ -109,14 +109,16 @@ fn stable_hash_discriminant(s: &mut synstructure::Structure<'_>) -> proc_macro2:
 
                 // Use the smallest discriminant possible, as it's measurably faster than usize.
                 1..=256 => {
-                    for (discriminant, variant) in (0u8..).zip(s.variants()) {
+                    // Order of iterators in the `zip` is important,
+                    // to avoid overflow when `n_variants == 256`
+                    for (variant, discriminant) in s.variants().iter().zip(0u8..) {
                         let pat = variant.pat();
                         quote! { #pat => #discriminant.stable_hash(__hcx, __hasher), }
                             .to_tokens(&mut match_arms);
                     }
                 }
                 257..=65536 => {
-                    for (discriminant, variant) in (0u16..).zip(s.variants()) {
+                    for (variant, discriminant) in s.variants().iter().zip(0u16..) {
                         let pat = variant.pat();
                         quote! { #pat => #discriminant.stable_hash(__hcx, __hasher), }
                             .to_tokens(&mut match_arms);
