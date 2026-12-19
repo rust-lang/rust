@@ -1001,6 +1001,14 @@ impl<'tcx> ThirBuildCx<'tcx> {
 
                 ExprKind::Repeat { value: self.mirror_expr(v), count }
             }
+            hir::ExprKind::RepeatUse(v, _) => {
+                let ty = self.typeck_results.expr_ty(expr);
+                let ty::Array(_, count) = ty.kind() else {
+                    span_bug!(expr.span, "unexpected repeat expr ty: {:?}", ty);
+                };
+
+                ExprKind::RepeatUse { value: self.mirror_expr(v), count }
+            }
             hir::ExprKind::Ret(v) => ExprKind::Return { value: v.map(|v| self.mirror_expr(v)) },
             hir::ExprKind::Become(call) => ExprKind::Become { value: self.mirror_expr(call) },
             hir::ExprKind::Break(dest, ref value) => {
