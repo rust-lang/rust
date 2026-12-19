@@ -2221,7 +2221,21 @@ impl<B: WriteBackendMethods> PendingLto<B> {
             LtoModules::FatLto { cgcx, needs_fat_lto } => {
                 let tm_factory = self.backend.target_machine_factory(sess);
 
-                CompiledModules {
+                let bitcode_files = if sess.opts.cg.save_temps {
+                    vec![]
+                } else {
+                    needs_fat_lto
+                        .iter()
+                        .flat_map(|input| match input {
+                            FatLtoInput::Serialized { bitcode_path, .. } => {
+                                Some(bitcode_path.clone())
+                            }
+                            FatLtoInput::InMemory(_) => None,
+                        })
+                        .collect()
+                };
+
+                let compiled_modules = CompiledModules {
                     modules: vec![do_fat_lto(
                         sess,
                         &cgcx,
@@ -2232,10 +2246,31 @@ impl<B: WriteBackendMethods> PendingLto<B> {
                         needs_fat_lto,
                     )],
                     allocator_module: None,
+                };
+
+                for bitcode_path in bitcode_files {
+                    ensure_removed(sess.dcx(), &bitcode_path);
                 }
+
+                compiled_modules
             }
             LtoModules::ThinLto { cgcx, needs_thin_lto, allocator_module } => {
                 let tm_factory = self.backend.target_machine_factory(sess);
+
+                let bitcode_files = if sess.opts.cg.save_temps {
+                    vec![]
+                } else {
+                    needs_thin_lto
+                        .iter()
+                        .flat_map(|input| match input {
+                            ThinLtoInput::Green { bitcode_path, .. }
+                            | ThinLtoInput::Red { path: Some(bitcode_path), .. } => {
+                                Some(bitcode_path.clone())
+                            }
+                            ThinLtoInput::Red { path: None, .. } => None,
+                        })
+                        .collect()
+                };
 
                 let compiled_modules = CompiledModules {
                     modules: do_thin_lto::<B>(
@@ -2251,6 +2286,10 @@ impl<B: WriteBackendMethods> PendingLto<B> {
                     ),
                     allocator_module,
                 };
+
+                for bitcode_path in bitcode_files {
+                    ensure_removed(sess.dcx(), &bitcode_path);
+                }
 
                 if let Some(incr_comp_session) = incr_comp_session {
                     copy_all_cgu_workproducts_to_incr_comp_cache_dir(
