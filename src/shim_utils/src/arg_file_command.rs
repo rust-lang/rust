@@ -30,6 +30,13 @@ impl ArgFileCommand {
         self
     }
 
+    // like arg, but not added to argfile, so RUSTC_WRAPPER_REAL with sccache
+    // can run this, otherwise wrong path be placed into argfile
+    pub fn direct_arg<S: AsRef<OsStr>>(&mut self, arg: S) -> &mut Self {
+        self.command.arg(arg);
+        self
+    }
+
     pub fn args<I, S>(&mut self, args: I) -> &mut Self
     where
         I: IntoIterator<Item = S>,
