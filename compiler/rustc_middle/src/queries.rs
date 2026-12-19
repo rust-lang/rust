@@ -1923,6 +1923,11 @@ rustc_queries! {
         separate_provide_extern
     }
 
+    query coherence_domain(cnum: CrateNum) -> Option<Symbol> {
+        desc { "getting the coherence domain of a crate" }
+        separate_provide_extern
+    }
+
     query specializes(_: (DefId, DefId)) -> bool {
         desc { "computing whether impls specialize one another" }
     }
