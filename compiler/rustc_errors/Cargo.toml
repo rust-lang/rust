@@ -21,6 +21,7 @@ rustc_serialize = { path = "../rustc_serialize" }
 rustc_span = { path = "../rustc_span" }
 serde = { version = "1.0.125", features = ["derive"] }
 serde_json = "1.0.59"
+tempfile = "3.20"
 termize = "0.2"
 tracing = "0.1"
 # tidy-alphabetical-end

@@ -1,14 +1,15 @@
 use std::borrow::Cow;
 use std::fmt::{self, Debug};
-use std::hash::Hash;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::{self, BufWriter, Write};
 use std::ops::{Deref, DerefMut};
 use std::panic;
-use std::path::PathBuf;
+use std::path::Path;
 use std::thread::panicking;
 
 use rustc_ast::attr::version::RustcVersion;
 use rustc_data_structures::stable_hash::StableHasher;
-use rustc_error_messages::{DiagArgMap, DiagArgName, IntoDiagArg};
+use rustc_error_messages::{DiagArgMap, DiagArgName, IntoDiagArg, LongTypes};
 use rustc_hashes::Hash128;
 use rustc_lint_defs::Applicability;
 use rustc_macros::{Decodable, Encodable};
@@ -22,6 +23,38 @@ use crate::{
     MultiSpan, StashKey, Style, Sublevel, Substitution, SubstitutionPart, SuggestionStyle,
     Suggestions,
 };
+
+/// Publish the complete long-type file atomically. Concurrent compiler
+/// invocations may produce the same filename for identical contents.
+fn write_long_types(path: &Path, types: &[String]) -> io::Result<()> {
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let mut file = {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            // Match ordinary file creation permissions, subject to the process umask.
+            tempfile::Builder::new()
+                .permissions(std::fs::Permissions::from_mode(0o666))
+                .tempfile_in(parent)?
+        }
+        #[cfg(not(unix))]
+        {
+            tempfile::NamedTempFile::new_in(parent)?
+        }
+    };
+
+    {
+        let mut writer = BufWriter::new(file.as_file_mut());
+        for ty in types {
+            writeln!(writer, "{ty}")?;
+        }
+        writer.flush()?;
+    }
+
+    file.persist(path).map_err(|err| err.error)?;
+    Ok(())
+}
 
 /// Trait implemented by error types. This is rarely implemented manually. Instead, use
 /// `#[derive(Diagnostic)]` -- see [rustc_macros::Diagnostic].
@@ -197,7 +230,7 @@ pub struct DiagInner {
     pub suggestions: Suggestions,
     pub args: DiagArgMap,
     pub is_lint: Option<IsLint>,
-    pub long_ty_path: Option<PathBuf>,
+    pub long_ty_path: LongTypes,
     /// With `-Ztrack_diagnostics` enabled,
     /// we print where in rustc this error was emitted.
     pub emitted_at: DiagLocation,
@@ -1148,39 +1181,49 @@ impl<'a> Diag<'a> {
     /// `cancel`, etc. Afterwards, `drop` is the only code that will be run on
     /// `self`.
     fn take_diag(&mut self) -> DiagInner {
-        if let Some(path) = &self.long_ty_path {
-            self.note(format!(
-                "the full name for the type has been written to '{}'",
-                path.display()
-            ));
-            self.note("consider using `--verbose` to print the full type name to the console");
+        if let Some(info) = self.long_ty_path.take() {
+            let mut hasher = DefaultHasher::new();
+            info.types.hash(&mut hasher);
+            let hash = hasher.finish();
+
+            let mut path = info.path;
+            path.set_extension(format!("long-type-{hash}.txt"));
+
+            match write_long_types(&path, &info.types) {
+                Ok(()) => {
+                    self.note(format!(
+                        "the full name for the type has been written to '{}'",
+                        path.display()
+                    ));
+                    self.note(
+                        "consider using `--verbose` to print the full type name to the console",
+                    );
+                }
+                Err(_) => {
+                    self.note("could not write the full type names to disk");
+                    for ty in info.types {
+                        self.note(ty);
+                    }
+                }
+            }
         }
         *self.diag.take().unwrap()
     }
 
-    /// This method allows us to access the path of the file where "long types" are written to.
+    /// Returns the full type representations collected for this diagnostic.
     ///
-    /// When calling `Diag::emit`, as part of that we will check if a `long_ty_path` has been set,
-    /// and if it has been then we add a note mentioning the file where the "long types" were
-    /// written to.
+    /// When shortening a type, pass this to `tcx.short_string()` so that all
+    /// shortened types belonging to the diagnostic are collected together.
+    /// The file is written when the diagnostic is finalized.
     ///
-    /// When calling `tcx.short_string()` after a `Diag` is constructed, the preferred way of doing
-    /// so is `tcx.short_string(ty, diag.long_ty_path())`. The diagnostic itself is the one that
-    /// keeps the existence of a "long type" anywhere in the diagnostic, so the note telling the
-    /// user where we wrote the file to is only printed once at most, *and* it makes it much harder
-    /// to forget to set it.
-    ///
-    /// If the diagnostic hasn't been created before a "short ty string" is created, then you should
-    /// ensure that this method is called to set it `*diag.long_ty_path() = path`.
-    ///
-    /// As a rule of thumb, if you see or add at least one `tcx.short_string()` call anywhere, in a
-    /// scope, `diag.long_ty_path()` should be called once somewhere close by.
-    pub fn long_ty_path(&mut self) -> &mut Option<PathBuf> {
+    /// If types are shortened before the diagnostic is constructed, collect
+    /// them separately and transfer them using `with_long_ty_path()`.
+    pub fn long_ty_path(&mut self) -> &mut LongTypes {
         &mut self.long_ty_path
     }
 
-    pub fn with_long_ty_path(mut self, long_ty_path: Option<PathBuf>) -> Self {
-        self.long_ty_path = long_ty_path;
+    pub fn with_long_ty_path(mut self, long_types: LongTypes) -> Self {
+        self.long_ty_path = long_types;
         self
     }
 
