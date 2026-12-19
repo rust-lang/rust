@@ -1,4 +1,5 @@
 #![crate_name = "foo"]
+#![feature(const_destruct, const_trait_impl)]
 
 pub trait Eq {}
 pub trait Eq2 {}
@@ -30,3 +31,13 @@ pub fn empty<'a, T>()
         T:,
         'a:,
 {}
+
+//@ count foo/fn.nothing.html '//div[@class="where"]' 0
+pub fn nothing() {}
+
+//@ count foo/fn.regular.html '//div[@class="where"]' 1
+pub fn regular<T>() where T: Send {}
+
+// This test can be removed when maybe-const bounds are stabilized.
+//@ count foo/fn.drop.html '//div[@class="where"]' 0
+pub const fn drop<T>(_x: T) where T: [const] std::marker::Destruct {}
