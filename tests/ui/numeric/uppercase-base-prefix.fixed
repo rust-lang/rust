@@ -75,3 +75,9 @@ fn main() {
     //~| HELP try making the prefix lowercase
     //~| SUGGESTION 0b10101010u8
 }
+
+//@ reference: expr.literal.int.radix
+//@ reference: expr.literal.int.suffix
+//@ reference: lex.token.literal.int.kind-bin
+//@ reference: lex.token.literal.int.kind-hex
+//@ reference: lex.token.literal.int.kind-oct

@@ -12,3 +12,5 @@ fn main() {
     m1!(r#"abc"##);
     m2!(r#"abc"#);
 }
+
+//@ reference: lex.token.literal.str-raw.body

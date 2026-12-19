@@ -18,3 +18,7 @@ pub fn main() {
     correct_s.push_str("{20}");
     assert_eq!(s, correct_s);
 }
+
+//@ reference: expr.literal.escape.unicode
+//@ reference: expr.literal.string.escape
+//@ reference: lex.token.literal.char-escape.unicode

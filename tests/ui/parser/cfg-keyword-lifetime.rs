@@ -13,3 +13,6 @@ macro_invocation! {
 }
 
 fn main() {}
+
+//@ reference: lex.token.life.intro
+//@ reference: lex.token.life.syntax
