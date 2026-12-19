@@ -1,0 +1,8 @@
+error: expected expression, found `,`
+  --> $DIR/dead-code-syntax-error.rs:4:5
+   |
+LL |     ,foo();
+   |     ^ expected expression
+
+error: aborting due to 1 previous error
+

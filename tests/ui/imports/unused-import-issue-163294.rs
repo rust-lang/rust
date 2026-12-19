@@ -4,6 +4,5 @@
 
 pub use core as _;
 //~^ ERROR unresolved import `core`
-//~^^ ERROR unused import: `core as _`
 
 fn main() {}

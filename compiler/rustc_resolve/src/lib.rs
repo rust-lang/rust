@@ -2129,10 +2129,10 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             let (use_items, use_injections) =
                 self.tcx.sess.time("late_resolve_crate", || self.late_resolve_crate(krate));
             self.tcx.sess.time("resolve_main", || self.resolve_main());
-            self.tcx.sess.time("resolve_check_unused", || self.check_unused(use_items));
             self.tcx
                 .sess
                 .time("resolve_report_errors", || self.report_errors(krate, use_injections));
+            self.tcx.sess.time("resolve_check_unused", || self.check_unused(use_items));
             self.tcx
                 .sess
                 .time("resolve_postprocess", || self.cstore_mut().postprocess(self.tcx, krate));

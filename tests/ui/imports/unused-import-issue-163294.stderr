@@ -6,18 +6,6 @@ LL | pub use core as _;
    |         |
    |         no `core` in the root
 
-error: unused import: `core as _`
-  --> $DIR/unused-import-issue-163294.rs:5:9
-   |
-LL | pub use core as _;
-   |         ^^^^^^^^^
-   |
-note: the lint level is defined here
-  --> $DIR/unused-import-issue-163294.rs:3:9
-   |
-LL | #![deny(unused_imports)]
-   |         ^^^^^^^^^^^^^^
-
-error: aborting due to 2 previous errors
+error: aborting due to 1 previous error
 
 For more information about this error, try `rustc --explain E0432`.
