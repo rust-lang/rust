@@ -1,3 +1,5 @@
+// ignore-tidy-file-filelength
+
 mod raw_dylib;
 
 use std::collections::BTreeSet;
@@ -1600,6 +1602,8 @@ fn link_natively(
         }
     }
 
+    linker::bpf_codegen(sess, codegen_backend, out_filename);
+
     let strip = sess.opts.cg.strip;
 
     if sess.target.is_like_darwin {
@@ -1993,6 +1997,10 @@ pub fn linker_and_flavor(sess: &Session) -> (PathBuf, LinkerFlavor) {
         } else {
             flavor
         }
+    }
+
+    if let Some(bpf_lld) = sess.bpf_lld() {
+        return (bpf_lld.to_path_buf(), LinkerFlavor::Gnu(Cc::No, Lld::Yes));
     }
 
     let features = sess.opts.cg.linker_features;

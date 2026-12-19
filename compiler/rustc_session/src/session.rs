@@ -1,10 +1,10 @@
 use std::any::Any;
 use std::ops::{Deref, DerefMut};
 use std::path::Component::Prefix;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
+use std::sync::{Arc, OnceLock};
 use std::{env, io};
 
 use rustc_abi::PackCoroutineLayout;
@@ -29,9 +29,9 @@ use rustc_span::{RealFileName, Span, Symbol};
 use rustc_structures::{CrateType, Limit};
 use rustc_target::asm::InlineAsmArch;
 use rustc_target::spec::{
-    Arch, CfgAbi, CodeModel, DebuginfoKind, MergeFunctions, Os, PanicStrategy, RelocModel,
-    RelroLevel, SanitizerSet, SmallDataThresholdSupport, SplitDebuginfo, StackProtector,
-    SymbolVisibility, Target, TargetTuple, TlsModel, apple,
+    Arch, CfgAbi, CodeModel, DebuginfoKind, LinkerFeatures, LinkerFlavor, MergeFunctions, Os,
+    PanicStrategy, RelocModel, RelroLevel, SanitizerSet, SmallDataThresholdSupport, SplitDebuginfo,
+    StackProtector, SymbolVisibility, Target, TargetTuple, TlsModel, apple,
 };
 
 use crate::code_stats::CodeStats;
@@ -562,6 +562,8 @@ pub struct Session {
     /// Whether the test harness removed a user-written `#[rustc_main]` attribute
     /// while generating the synthetic test entry point.
     pub removed_rustc_main_attr: AtomicBool,
+
+    bpf_lld: OnceLock<PathBuf>,
 
     /// Config specifying targets' pointer authentication preference.
     pub pointer_auth_config: Option<PointerAuthConfig>,
@@ -1281,6 +1283,27 @@ impl Session {
         self.opts.edition
     }
 
+    /// `rust-lld` is used when `-C linker-features=+lld` is given, unless
+    /// `-C linker` or `-C linker-flavor` is given too. It is taken from the
+    /// sysroot, or looked up in `PATH` if the sysroot has none.
+    pub fn bpf_lld(&self) -> Option<&Path> {
+        if self.target.linker_flavor != LinkerFlavor::Bpf
+            || self.opts.cg.linker.is_some()
+            || self.opts.cg.linker_flavor.is_some()
+            || !self.opts.cg.linker_features.enabled.contains(LinkerFeatures::LLD)
+        {
+            return None;
+        }
+        Some(self.bpf_lld.get_or_init(|| {
+            let name = format!("rust-lld{}", std::env::consts::EXE_SUFFIX);
+            self.get_tools_search_paths(false)
+                .into_iter()
+                .map(|dir| dir.join(&name))
+                .find(|path| path.is_file())
+                .unwrap_or_else(|| name.into())
+        }))
+    }
+
     pub fn link_dead_code(&self) -> bool {
         self.opts.cg.link_dead_code.unwrap_or(false)
     }
@@ -1549,6 +1572,7 @@ pub fn build_session(
         thin_lto_supported,
         mir_opt_bisect_eval_count: AtomicUsize::new(0),
         removed_rustc_main_attr: AtomicBool::new(false),
+        bpf_lld: OnceLock::new(),
         pointer_auth_config,
         sanitizers,
     };
