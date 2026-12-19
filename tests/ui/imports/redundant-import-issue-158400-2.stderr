@@ -1,0 +1,17 @@
+error: the item `None` is imported redundantly
+  --> $DIR/auxiliary/aux-issue-158400.rs:1:5
+   |
+LL | use std::option::Option::None;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+  --> $SRC_DIR/std/src/prelude/mod.rs:LL:COL
+   |
+   = note: the item `None` is already defined here
+note: the lint level is defined here
+  --> $DIR/redundant-import-issue-158400-2.rs:2:9
+   |
+LL | #![deny(redundant_imports)]
+   |         ^^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
