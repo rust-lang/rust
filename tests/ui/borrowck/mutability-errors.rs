@@ -80,3 +80,5 @@ fn imm_static() {
 }
 
 fn main() {}
+
+//@ reference: expr.deref.mut

@@ -10,3 +10,5 @@ fn main() {
     assert!(TRUE);
     assert!(!FALSE);
 }
+
+//@ reference: expr.bool-logic.conditional-evaluation

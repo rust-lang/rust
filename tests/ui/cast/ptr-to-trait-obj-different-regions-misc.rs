@@ -47,3 +47,5 @@ fn extend_to_static<'a>(ptr: *const dyn Trait<'a>) {
 }
 
 fn main() {}
+
+//@ reference: expr.as.pointer.unsized.trait

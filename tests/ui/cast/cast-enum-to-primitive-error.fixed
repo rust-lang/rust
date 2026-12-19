@@ -25,3 +25,5 @@ fn main() {
     //~^ ERROR non-primitive cast: `NonNullary` as `isize` [E0605]
     //~| HELP consider using the `From` trait instead
 }
+
+//@ reference: expr.as.enum.discriminant

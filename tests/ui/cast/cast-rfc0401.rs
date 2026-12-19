@@ -167,3 +167,12 @@ fn main()
     assert!(foo as *const u32 != first);
 }
 fn foo() { }
+
+//@ reference: expr.as.bool-char-as-int
+//@ reference: expr.as.coercions
+//@ reference: expr.as.enum.discriminant
+//@ reference: expr.as.numeric.int-same-size
+//@ reference: expr.as.numeric.int-truncation
+//@ reference: expr.as.pointer.unsized.slice
+//@ reference: expr.as.pointer.unsized.unchanged
+//@ reference: expr.as.u8-as-char

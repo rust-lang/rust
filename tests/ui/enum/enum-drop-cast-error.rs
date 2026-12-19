@@ -17,3 +17,5 @@ fn main() {
     let i = e as u32;
     //~^ ERROR cannot cast enum `E` into integer `u32` because it implements `Drop`
 }
+
+//@ reference: expr.as.enum.no-drop

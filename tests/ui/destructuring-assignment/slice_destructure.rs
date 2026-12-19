@@ -13,3 +13,6 @@ fn main() {
   [c, ..] = [5, 6, 6];
   assert_eq!(c, 5);
 }
+
+//@ reference: expr.assign.destructure.assignee
+//@ reference: expr.assign.destructure.discard-value

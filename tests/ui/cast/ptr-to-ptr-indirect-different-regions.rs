@@ -13,3 +13,5 @@ fn bar<'a>(a: *mut MyWrap<(dyn Trait + 'a)>) -> *mut MyWrap<(dyn Trait + 'static
 }
 
 fn main() {}
+
+//@ reference: expr.as.pointer.unsized.compound

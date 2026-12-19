@@ -28,3 +28,5 @@ pub fn main() {
     let brw = &foo.baz; //~ERROR reference to field of packed struct is unaligned
     assert_eq!(*brw, 2);
 }
+
+//@ reference: expr.borrow.raw.invalid-ref

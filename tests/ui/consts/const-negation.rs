@@ -31,3 +31,5 @@ fn main() {
         _ => {}
     }
 }
+
+//@ reference: expr.as.numeric.int-extension

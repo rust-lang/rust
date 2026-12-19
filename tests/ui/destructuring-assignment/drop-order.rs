@@ -41,3 +41,5 @@ fn main() {
     }
     DROP_ORDER.with(|d| assert_eq!(&*d.borrow(), &expected_drop_order));
 }
+
+//@ reference: expr.assign.destructure.assignee

@@ -42,3 +42,5 @@ fn main() {
     <Alias::<isize> as Test>::test() = TupleStruct(0, 0);
     //~^ ERROR invalid left-hand side of assignment
 }
+
+//@ reference: expr.assign.destructure.assignee

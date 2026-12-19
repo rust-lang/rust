@@ -29,3 +29,5 @@ fn main() {
     let ascribe_field_ref = &raw const type_ascribe!(PAIR.0, i32);  //~ ERROR cannot take address
     let ascribe_index_ref = &raw mut type_ascribe!(ARRAY[0], i32);  //~ ERROR cannot take address
 }
+
+//@ reference: expr.borrow.raw.place

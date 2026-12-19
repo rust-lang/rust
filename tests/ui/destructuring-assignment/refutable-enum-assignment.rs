@@ -9,3 +9,5 @@ fn main() {
     Foo::One = Foo::One;
     //~^ ERROR refutable pattern in assignment
 }
+
+//@ reference: expr.assign.destructure.irrefutable

@@ -9,3 +9,5 @@ use std::num::NonZero;
 fn main() {
     let _x = -NonZero::new(i8::MIN).unwrap();
 }
+
+//@ reference: expr.operator.int-overflow.unary-neg
