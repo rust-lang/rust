@@ -494,7 +494,7 @@ pub use helper::*;
 
 mod helper {
     use super::*;
-    pub type Successors<'a> = impl DoubleEndedIterator<Item = BasicBlock> + 'a;
+    pub type Successors<'a> = impl DoubleEndedIterator<Item = BasicBlock> + 'a + Clone;
 
     // Note: this method ensures all paths below produce an iterator with the same concrete type.
     #[inline]
