@@ -124,15 +124,15 @@ pub(crate) fn create_target_machine(tcx: TyCtxt<'_>, mod_name: &str) -> OwnedTar
     target_machine_factory(tcx.sess, tcx.sess.opts.optimize)(tcx.dcx(), config)
 }
 
-// `s` and `z` are the same codegen level; what tells LLVM that they are size builds is the
-// per-function attribute, not this setting.
 fn to_llvm_opt_level(cfg: config::OptLevel) -> llvm::CodeGenOptLevel {
     use self::config::OptLevel::*;
     match cfg {
         No => llvm::CodeGenOptLevel::None,
         Less => llvm::CodeGenOptLevel::Less,
-        More | Size | SizeMin => llvm::CodeGenOptLevel::Default,
+        More => llvm::CodeGenOptLevel::Default,
         Aggressive => llvm::CodeGenOptLevel::Aggressive,
+        Size => llvm::CodeGenOptLevel::Default,
+        SizeMin => llvm::CodeGenOptLevel::Default,
     }
 }
 
@@ -599,7 +599,8 @@ pub(crate) unsafe fn llvm_optimize<'ll>(
         vectorize_slp = false;
         vectorize_loop = false;
     } else {
-        unroll_loops = opt_level.objective() != config::OptimizationObjective::Size;
+        unroll_loops =
+            opt_level != config::OptLevel::Size && opt_level != config::OptLevel::SizeMin;
         merge_functions = config.merge_functions;
         vectorize_slp = config.vectorize_slp;
         vectorize_loop = config.vectorize_loop;
