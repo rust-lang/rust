@@ -46,13 +46,11 @@ impl<'ecx, T: EarlyLintPass> EarlyContextAndPass<'ecx, T> {
     /// Merge the lints specified by any lint attributes into the
     /// current lint context, call the provided function, then reset the
     /// lints in effect to their previous state.
-    fn with_lint_attrs<F>(&mut self, id: ast::NodeId, attrs: &'_ [ast::Attribute], f: F)
+    fn with_lint_attrs<F>(&mut self, attrs: &'_ [ast::Attribute], f: F)
     where
         F: FnOnce(&mut Self),
     {
-        let is_crate_node = id == ast::CRATE_NODE_ID;
-        debug!(?id);
-        let push = self.context.builder.push(attrs, is_crate_node);
+        let push = self.context.builder.push(attrs);
 
         debug!("early context: enter_attrs({:?})", attrs);
         lint_callback!(self, check_attributes, attrs);
@@ -69,7 +67,7 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
     }
 
     fn visit_param(&mut self, param: &'ast ast::Param) {
-        self.with_lint_attrs(param.id, &param.attrs, |cx| {
+        self.with_lint_attrs(&param.attrs, |cx| {
             lint_callback!(cx, check_param, param);
             ast_visit::walk_param(cx, param);
         });
@@ -79,7 +77,7 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
         let prev = self.context.in_external_macro_item;
         self.context.in_external_macro_item |=
             it.span.in_external_macro(self.context.sess().source_map());
-        self.with_lint_attrs(it.id, &it.attrs, |cx| {
+        self.with_lint_attrs(&it.attrs, |cx| {
             lint_callback!(cx, check_item, it);
             ast_visit::walk_item(cx, it);
             lint_callback!(cx, check_item_post, it);
@@ -88,7 +86,7 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
     }
 
     fn visit_foreign_item(&mut self, it: &'ast ast::ForeignItem) {
-        self.with_lint_attrs(it.id, &it.attrs, |cx| {
+        self.with_lint_attrs(&it.attrs, |cx| {
             ast_visit::walk_item(cx, it);
         })
     }
@@ -100,13 +98,13 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
     }
 
     fn visit_pat_field(&mut self, field: &'ast ast::PatField) {
-        self.with_lint_attrs(field.id, &field.attrs, |cx| {
+        self.with_lint_attrs(&field.attrs, |cx| {
             ast_visit::walk_pat_field(cx, field);
         });
     }
 
     fn visit_expr(&mut self, e: &'ast ast::Expr) {
-        self.with_lint_attrs(e.id, &e.attrs, |cx| {
+        self.with_lint_attrs(&e.attrs, |cx| {
             lint_callback!(cx, check_expr, e);
             ast_visit::walk_expr(cx, e);
             lint_callback!(cx, check_expr_post, e);
@@ -114,7 +112,7 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
     }
 
     fn visit_expr_field(&mut self, f: &'ast ast::ExprField) {
-        self.with_lint_attrs(f.id, &f.attrs, |cx| {
+        self.with_lint_attrs(&f.attrs, |cx| {
             ast_visit::walk_expr_field(cx, f);
         })
     }
@@ -128,7 +126,7 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
         //
         // Note that statements get their attributes from
         // the AST struct that they wrap (e.g. an item)
-        self.with_lint_attrs(s.id, s.attrs(), |cx| {
+        self.with_lint_attrs(s.attrs(), |cx| {
             lint_callback!(cx, check_stmt, s);
             ast_visit::walk_stmt(cx, s);
         });
@@ -140,13 +138,13 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
     }
 
     fn visit_field_def(&mut self, s: &'ast ast::FieldDef) {
-        self.with_lint_attrs(s.id, &s.attrs, |cx| {
+        self.with_lint_attrs(&s.attrs, |cx| {
             ast_visit::walk_field_def(cx, s);
         })
     }
 
     fn visit_variant(&mut self, v: &'ast ast::Variant) {
-        self.with_lint_attrs(v.id, &v.attrs, |cx| {
+        self.with_lint_attrs(&v.attrs, |cx| {
             lint_callback!(cx, check_variant, v);
             ast_visit::walk_variant(cx, v);
         })
@@ -162,7 +160,7 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
     }
 
     fn visit_local(&mut self, l: &'ast ast::Local) {
-        self.with_lint_attrs(l.id, &l.attrs, |cx| {
+        self.with_lint_attrs(&l.attrs, |cx| {
             lint_callback!(cx, check_local, l);
             ast_visit::walk_local(cx, l);
         })
@@ -174,7 +172,7 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
     }
 
     fn visit_arm(&mut self, a: &'ast ast::Arm) {
-        self.with_lint_attrs(a.id, &a.attrs, |cx| {
+        self.with_lint_attrs(&a.attrs, |cx| {
             lint_callback!(cx, check_arm, a);
             ast_visit::walk_arm(cx, a);
         })
@@ -191,7 +189,7 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
     }
 
     fn visit_generic_param(&mut self, param: &'ast ast::GenericParam) {
-        self.with_lint_attrs(param.id, &param.attrs, |cx| {
+        self.with_lint_attrs(&param.attrs, |cx| {
             lint_callback!(cx, check_generic_param, param);
             ast_visit::walk_generic_param(cx, param);
         });
@@ -214,7 +212,7 @@ impl<'ast, 'ecx, T: EarlyLintPass> ast_visit::Visitor<'ast> for EarlyContextAndP
     }
 
     fn visit_assoc_item(&mut self, item: &'ast ast::AssocItem, ctxt: ast_visit::AssocCtxt) {
-        self.with_lint_attrs(item.id, &item.attrs, |cx| {
+        self.with_lint_attrs(&item.attrs, |cx| {
             match ctxt {
                 ast_visit::AssocCtxt::Trait => {
                     lint_callback!(cx, check_trait_item, item);
@@ -286,20 +284,14 @@ crate::early_lint_methods!(impl_early_lint_pass, []);
 /// This trait generalizes over those nodes.
 pub enum EarlyCheckNode<'a> {
     CrateRoot(&'a ast::Crate, &'a [ast::Attribute]),
-    LoadedMod(ast::NodeId, &'a [ast::Attribute], &'a [Box<ast::Item>]),
+    LoadedMod(&'a [ast::Attribute], &'a [Box<ast::Item>]),
 }
 
 impl<'a> EarlyCheckNode<'a> {
-    fn id(&self) -> ast::NodeId {
-        match self {
-            EarlyCheckNode::CrateRoot(_crate, _attrs) => ast::CRATE_NODE_ID,
-            EarlyCheckNode::LoadedMod(id, _attrs, _items) => *id,
-        }
-    }
     fn attrs(&self) -> &'a [ast::Attribute] {
         match self {
             EarlyCheckNode::CrateRoot(_crate, attrs) => attrs,
-            EarlyCheckNode::LoadedMod(_id, attrs, _items) => attrs,
+            EarlyCheckNode::LoadedMod(attrs, _items) => attrs,
         }
     }
     fn check<'ecx, T: EarlyLintPass>(&self, cx: &mut EarlyContextAndPass<'ecx, T>) {
@@ -309,7 +301,7 @@ impl<'a> EarlyCheckNode<'a> {
                 ast_visit::walk_crate(cx, crate_);
                 lint_callback!(cx, check_crate_post, crate_);
             }
-            EarlyCheckNode::LoadedMod(_id, attrs, items) => {
+            EarlyCheckNode::LoadedMod(attrs, items) => {
                 walk_list!(cx, visit_attribute, *attrs);
                 walk_list!(cx, visit_item, *items);
             }
@@ -385,6 +377,6 @@ fn run_pass<'a, 'ecx, T: EarlyLintPass>(
     pass: T,
 ) -> EarlyContext<'ecx> {
     let mut cx = EarlyContextAndPass { context, pass };
-    cx.with_lint_attrs(check_node.id(), check_node.attrs(), |cx| check_node.check(cx));
+    cx.with_lint_attrs(check_node.attrs(), |cx| check_node.check(cx));
     cx.context
 }
