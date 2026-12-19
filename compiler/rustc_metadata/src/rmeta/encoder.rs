@@ -1019,6 +1019,8 @@ fn should_encode_attrs(def_kind: DefKind) -> bool {
         | DefKind::Field
         | DefKind::ConstParam
         | DefKind::Impl { .. } => true,
+        // In order to find stability attributes on type parameters in diagnostics.
+        DefKind::TyParam => true,
         // Encoding attrs for `Use` items allows `#[doc(hidden)]` on re-exports
         // to be read cross-crate, which is needed for diagnostic path selection
         // in `visible_parent_map`. See #153477.
@@ -1029,8 +1031,7 @@ fn should_encode_attrs(def_kind: DefKind) -> bool {
         // or maintenance issue for us.
         DefKind::Closure => true,
         DefKind::SyntheticCoroutineBody => false,
-        DefKind::TyParam
-        | DefKind::Ctor(..)
+        DefKind::Ctor(..)
         | DefKind::ExternCrate
         | DefKind::ForeignMod
         | DefKind::AnonConst

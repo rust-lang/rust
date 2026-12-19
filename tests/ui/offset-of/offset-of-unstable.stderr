@@ -6,6 +6,13 @@ LL |         Unstable,
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/offset-of-staged-api.rs:5:1
+   |
+LL | #[unstable(feature = "unstable_test_feature", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub struct Unstable {
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/offset-of-unstable.rs:21:9
@@ -15,6 +22,13 @@ LL |         UnstableWithStableFieldType,
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/offset-of-staged-api.rs:29:1
+   |
+LL | #[unstable(feature = "unstable_test_feature", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub struct UnstableWithStableFieldType {
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/offset-of-unstable.rs:26:9
@@ -24,6 +38,13 @@ LL |         UnstableWithStableFieldType,
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/offset-of-staged-api.rs:29:1
+   |
+LL | #[unstable(feature = "unstable_test_feature", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub struct UnstableWithStableFieldType {
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/offset-of-unstable.rs:10:5
@@ -37,6 +58,13 @@ LL | |     );
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/offset-of-staged-api.rs:7:5
+   |
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub unstable: u8,
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/offset-of-unstable.rs:16:5
@@ -46,6 +74,13 @@ LL |     offset_of!(StableWithUnstableField, unstable);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/offset-of-staged-api.rs:19:5
+   |
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub unstable: u8,
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/offset-of-unstable.rs:18:5
@@ -55,6 +90,13 @@ LL |     offset_of!(StableWithUnstableFieldType, stable.unstable);
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/offset-of-staged-api.rs:7:5
+   |
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub unstable: u8,
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/offset-of-unstable.rs:19:5
@@ -68,6 +110,13 @@ LL | |     );
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/offset-of-staged-api.rs:31:5
+   |
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub unstable: Stable,
+   |
 
 error[E0658]: use of unstable library feature `unstable_test_feature`
   --> $DIR/offset-of-unstable.rs:24:5
@@ -81,6 +130,13 @@ LL | |     );
    |
    = help: add `#![feature(unstable_test_feature)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/offset-of-staged-api.rs:31:5
+   |
+LL |     #[unstable(feature = "unstable_test_feature", issue = "none")]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL |     pub unstable: Stable,
+   |
 
 error: aborting due to 8 previous errors
 

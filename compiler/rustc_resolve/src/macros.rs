@@ -9,7 +9,7 @@ use rustc_ast_pretty::pprust;
 use rustc_attr_ir::{Attribute, AttributeKind, CfgEntry, StabilityLevel, StrippedCfgItem};
 use rustc_attr_parsing::{AttributeParser, PREDEFINED_TOOLS};
 use rustc_data_structures::sync::RwLock;
-use rustc_errors::{Applicability, StashKey};
+use rustc_errors::{Applicability, MultiSpan, StashKey};
 use rustc_expand::base::{
     Annotatable, DeriveResolution, Indeterminate, ResolverExpand, SyntaxExtension,
     SyntaxExtensionKind,
@@ -1116,7 +1116,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         node_id: NodeId,
     ) {
         let span = path.span;
-        if let Some(stability) = &ext.stability
+        if let Some((stability, stab_span)) = &ext.stability
             && let StabilityLevel::Unstable { reason, issue, implied_by, .. } = stability.level
         {
             let feature = stability.feature;
@@ -1125,13 +1125,15 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 |feature| self.features.enabled(feature) || span.allows_unstable(feature);
             let allowed_by_implication = implied_by.is_some_and(|feature| is_allowed(feature));
             if !is_allowed(feature) && !allowed_by_implication {
-                stability::report_unstable(
-                    self.tcx.sess,
+                let mut stab_span: MultiSpan = (*stab_span).into();
+                stab_span.push_span_context(ext.span);
+                self.tcx.report_unstable(
                     feature,
                     reason.to_opt_reason(),
                     issue,
                     span,
                     stability::UnstableKind::Regular,
+                    stab_span,
                 );
             }
         }

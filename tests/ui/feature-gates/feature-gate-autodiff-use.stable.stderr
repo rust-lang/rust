@@ -1,10 +1,12 @@
 error[E0658]: use of unstable library feature `autodiff`
-  --> $DIR/feature-gate-autodiff-use.rs:16:3
+  --> $DIR/feature-gate-autodiff-use.rs:17:3
    |
 LL | #[autodiff_reverse(dfoo)]
    |   ^^^^^^^^^^^^^^^^
    |
    = note: see issue #124509 <https://github.com/rust-lang/rust/issues/124509> for more information
+note: marked as unstable here
+  --> $SRC_DIR/core/src/macros/mod.rs:LL:COL
 
 error[E0658]: use of unstable library feature `autodiff`
   --> $DIR/feature-gate-autodiff-use.rs:9:5
@@ -13,6 +15,8 @@ LL | use std::autodiff::autodiff_reverse;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: see issue #124509 <https://github.com/rust-lang/rust/issues/124509> for more information
+note: marked as unstable here
+  --> $SRC_DIR/core/src/macros/mod.rs:LL:COL
 
 error: aborting due to 2 previous errors
 

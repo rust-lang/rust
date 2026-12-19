@@ -7,6 +7,8 @@ LL |         scope!('a => 0);
    = note: see issue #167166 <https://github.com/rust-lang/rust/issues/167166> for more information
    = help: add `#![feature(temporary_rescoping)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/temporary_rescoping.rs:LL:COL
 
 error[E0658]: use of unstable library feature `temporary_rescoping`
   --> $DIR/feature-gate-temporary_rescoping.rs:12:9
@@ -17,6 +19,8 @@ LL |         extend!('a => 0);
    = note: see issue #167166 <https://github.com/rust-lang/rust/issues/167166> for more information
    = help: add `#![feature(temporary_rescoping)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/temporary_rescoping.rs:LL:COL
 
 error: FIXME: rescoping operators are not implemented
   --> $DIR/feature-gate-temporary_rescoping.rs:9:9
@@ -39,6 +43,8 @@ LL | use std::temporary_rescoping;
    = note: see issue #167166 <https://github.com/rust-lang/rust/issues/167166> for more information
    = help: add `#![feature(temporary_rescoping)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/lib.rs:LL:COL
 
 error[E0658]: use of unstable library feature `temporary_rescoping`
   --> $DIR/feature-gate-temporary_rescoping.rs:3:27
@@ -49,6 +55,8 @@ LL | use temporary_rescoping::{scope, extend};
    = note: see issue #167166 <https://github.com/rust-lang/rust/issues/167166> for more information
    = help: add `#![feature(temporary_rescoping)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/temporary_rescoping.rs:LL:COL
 
 error[E0658]: use of unstable library feature `temporary_rescoping`
   --> $DIR/feature-gate-temporary_rescoping.rs:3:34
@@ -59,6 +67,8 @@ LL | use temporary_rescoping::{scope, extend};
    = note: see issue #167166 <https://github.com/rust-lang/rust/issues/167166> for more information
    = help: add `#![feature(temporary_rescoping)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $SRC_DIR/core/src/temporary_rescoping.rs:LL:COL
 
 error: aborting due to 7 previous errors
 

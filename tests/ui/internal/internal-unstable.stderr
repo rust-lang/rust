@@ -38,6 +38,13 @@ LL |     pass_through_allow!(internal_unstable::unstable());
    |
    = help: add `#![feature(function)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/internal_unstable.rs:4:1
+   |
+LL | #[unstable(feature = "function", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub fn unstable() {}
+   |
 
 error[E0658]: use of unstable library feature `function`
   --> $DIR/internal-unstable.rs:51:27
@@ -47,6 +54,13 @@ LL |     pass_through_noallow!(internal_unstable::unstable());
    |
    = help: add `#![feature(function)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/internal_unstable.rs:4:1
+   |
+LL | #[unstable(feature = "function", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub fn unstable() {}
+   |
 
 error[E0658]: use of unstable library feature `function`
   --> $DIR/internal-unstable.rs:55:22
@@ -56,6 +70,13 @@ LL |     println!("{:?}", internal_unstable::unstable());
    |
    = help: add `#![feature(function)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/internal_unstable.rs:4:1
+   |
+LL | #[unstable(feature = "function", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub fn unstable() {}
+   |
 
 error[E0658]: use of unstable library feature `function`
   --> $DIR/internal-unstable.rs:57:10
@@ -65,6 +86,13 @@ LL |     bar!(internal_unstable::unstable());
    |
    = help: add `#![feature(function)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/internal_unstable.rs:4:1
+   |
+LL | #[unstable(feature = "function", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub fn unstable() {}
+   |
 
 error[E0658]: use of unstable library feature `function`
   --> $DIR/internal-unstable.rs:19:9
@@ -84,6 +112,13 @@ LL |       bar!(internal_unstable::unstable());
    |
    = help: add `#![feature(function)]` to the crate attributes to enable
    = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+note: marked as unstable here
+  --> $DIR/auxiliary/internal_unstable.rs:4:1
+   |
+LL | #[unstable(feature = "function", issue = "none")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | pub fn unstable() {}
+   |
 
 error: aborting due to 9 previous errors
 
