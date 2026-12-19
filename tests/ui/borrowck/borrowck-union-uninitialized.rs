@@ -11,6 +11,7 @@ fn main() {
         let mut s: S;
         let mut u: U;
         s.a = 0; //~ ERROR E0381
+        //~^ ERROR E0658
         u.a = 0; //~ ERROR E0381
         let sa = s.a;
         let ua = u.a;

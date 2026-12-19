@@ -30,6 +30,7 @@ use rustc_middle::ty::{
     suggest_constraining_type_params,
 };
 use rustc_mir_dataflow::move_paths::{Init, InitLocation, MoveOutIndex, MovePathIndex};
+use rustc_session::diagnostics::feature_err;
 use rustc_span::def_id::{DefId, LocalDefId};
 use rustc_span::hygiene::DesugaringKind;
 use rustc_span::{BytePos, ExpnKind, Ident, MacroKind, Span, Symbol, bug, kw, sym};
@@ -916,13 +917,52 @@ impl<'diag, 'tcx> MirBorrowckCtxt<'_, 'diag, 'tcx> {
         );
         use_spans.var_path_only_subdiag(&mut err, desired_action);
 
+        let partial_init_locals = tcx.features().partial_init_locals();
         if let InitializationRequiringAction::PartialAssignment
         | InitializationRequiringAction::Assignment = desired_action
         {
-            err.help(
+            err.help(if partial_init_locals {
+                "fully initialize the binding with a default value and mutate it, \
+                 or use `std::mem::MaybeUninit`"
+            } else {
                 "partial initialization isn't supported, fully initialize the binding with a \
-                 default value and mutate it, or use `std::mem::MaybeUninit`",
-            );
+                 default value and mutate it, or use `std::mem::MaybeUninit`"
+            });
+        }
+        if matches!(desired_action, InitializationRequiringAction::PartialAssignment)
+            && !partial_init_locals
+        {
+            let start = moved_place.projection.len();
+            let typing_env = self.body.typing_env(tcx);
+            let module = tcx.parent_module_from_def_id(self.mir_def_id());
+            let can_partial_init = start <= used_place.projection.len()
+                && used_place.iter_projections().skip(start).all(|(prefix, elem)| {
+                    matches!(elem, ProjectionElem::Field(..))
+                        && tcx
+                            .ty_can_partial_init_locals(
+                                typing_env,
+                                prefix.ty(self.body, tcx).ty,
+                                module,
+                            )
+                            .is_some()
+                })
+                && tcx
+                    .ty_can_partial_init_locals(
+                        typing_env,
+                        used_place.ty(self.body, tcx).ty,
+                        module,
+                    )
+                    .is_some();
+            if can_partial_init {
+                feature_err(
+                    tcx.sess,
+                    sym::partial_init_locals,
+                    span,
+                    "#![feature(partial_init_locals)] might be able to \
+                     enable the initialization here",
+                )
+                .emit();
+            }
         }
         err.span_label(span, format!("{path} {used} here but it {isnt_initialized}"));
 

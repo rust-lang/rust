@@ -1625,6 +1625,7 @@ symbols! {
         parent_label,
         partial_cmp,
         partial_eq,
+        partial_init_locals,
         partial_ord,
         pass_by_value,
         passes,

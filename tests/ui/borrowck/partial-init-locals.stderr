@@ -1,0 +1,320 @@
+error[E0381]: partially assigned binding `s` isn't fully initialized
+  --> $DIR/partial-init-locals.rs:78:5
+   |
+LL |     let mut s: inner::HasPriv;
+   |         ----- binding declared here but left uninitialized
+LL |     s.vis = 10;
+   |     ^^^^^^^^^^ `s` partially assigned here but it isn't fully initialized
+   |
+   = help: fully initialize the binding with a default value and mutate it, or use `std::mem::MaybeUninit`
+
+error[E0381]: partially assigned binding `pair` isn't fully initialized
+  --> $DIR/partial-init-locals.rs:83:5
+   |
+LL |     let mut pair: partial_init_non_exhaustive::Pair;
+   |         -------- binding declared here but left uninitialized
+LL |     pair.a = String::from("left");
+   |     ^^^^^^ `pair` partially assigned here but it isn't fully initialized
+   |
+   = help: fully initialize the binding with a default value and mutate it, or use `std::mem::MaybeUninit`
+
+error[E0594]: cannot assign to `single.0`, as `single` is not declared as mutable
+  --> $DIR/partial-init-locals.rs:88:5
+   |
+LL |     single.0 = 1;
+   |     ^^^^^^^^^^^^ cannot assign
+   |
+help: consider changing this to be mutable
+   |
+LL |     let mut single: Single;
+   |         +++
+
+error[E0594]: cannot assign to `pair.0`, as `pair` is not declared as mutable
+  --> $DIR/partial-init-locals.rs:93:5
+   |
+LL |     pair.0 = 1;
+   |     ^^^^^^^^^^ cannot assign
+   |
+help: consider changing this to be mutable
+   |
+LL |     let mut pair: (i32, i32);
+   |         +++
+
+error[E0594]: cannot assign to `pair.1`, as `pair` is not declared as mutable
+  --> $DIR/partial-init-locals.rs:94:5
+   |
+LL |     pair.1 = 2;
+   |     ^^^^^^^^^^ cannot assign
+   |
+help: consider changing this to be mutable
+   |
+LL |     let mut pair: (i32, i32);
+   |         +++
+
+error[E0384]: cannot assign twice to immutable variable `pair`
+  --> $DIR/partial-init-locals.rs:95:5
+   |
+LL |     pair.0 = 1;
+   |     ---------- first assignment to `pair`
+LL |     pair.1 = 2;
+LL |     pair = (3, 4);
+   |     ^^^^^^^^^^^^^ cannot assign twice to immutable variable
+   |
+help: consider making this binding mutable
+   |
+LL |     let mut pair: (i32, i32);
+   |         +++
+
+error[E0381]: used binding `boxed` isn't initialized on any path leading to this point
+  --> $DIR/partial-init-locals.rs:100:5
+   |
+LL |     let boxed: Box<i32>;
+   |         ----- binding declared here but left uninitialized
+LL |     *boxed = 1;
+   |     ^^^^^^^^^^ `boxed` used here but it isn't initialized on any path leading to this point
+   |
+help: consider assigning a value
+   |
+LL |     let boxed: Box<i32> = Box::new(42);
+   |                         ++++++++++++++
+
+error[E0381]: assigned binding `drop_mut` isn't fully initialized
+  --> $DIR/partial-init-locals.rs:106:5
+   |
+LL |     let mut drop_mut: DropWrap;
+   |         ------------ binding declared here but left uninitialized
+LL |     drop_mut.0.0.0 = 1;
+   |     ^^^^^^^^^^^^^^^^^^ `drop_mut` assigned here but it isn't fully initialized
+   |
+   = help: fully initialize the binding with a default value and mutate it, or use `std::mem::MaybeUninit`
+
+error[E0381]: assigned binding `drop_imm` isn't fully initialized
+  --> $DIR/partial-init-locals.rs:109:5
+   |
+LL |     let drop_imm: DropWrap;
+   |         -------- binding declared here but left uninitialized
+LL |     drop_imm.0.0.0 = 1;
+   |     ^^^^^^^^^^^^^^^^^^ `drop_imm` assigned here but it isn't fully initialized
+   |
+   = help: fully initialize the binding with a default value and mutate it, or use `std::mem::MaybeUninit`
+
+error[E0594]: cannot assign to `drop_imm.0.0.0`, as `drop_imm` is not declared as mutable
+  --> $DIR/partial-init-locals.rs:109:5
+   |
+LL |     drop_imm.0.0.0 = 1;
+   |     ^^^^^^^^^^^^^^^^^^ cannot assign
+   |
+help: consider changing this to be mutable
+   |
+LL |     let mut drop_imm: DropWrap;
+   |         +++
+
+error[E0381]: partially assigned binding `u` isn't fully initialized
+  --> $DIR/partial-init-locals.rs:116:9
+   |
+LL |         let mut u: MyUnion;
+   |             ----- binding declared here but left uninitialized
+LL |         u.a = 1;
+   |         ^^^^^^^ `u` partially assigned here but it isn't fully initialized
+   |
+   = help: fully initialize the binding with a default value and mutate it, or use `std::mem::MaybeUninit`
+
+error[E0381]: partially assigned binding `pair` isn't fully initialized
+  --> $DIR/partial-init-locals.rs:119:9
+   |
+LL |         let mut pair: (MyUnion, i32);
+   |             -------- binding declared here but left uninitialized
+LL |         pair.0.a = 1;
+   |         ^^^^^^^^^^^^ `pair.0` partially assigned here but it isn't fully initialized
+   |
+   = help: fully initialize the binding with a default value and mutate it, or use `std::mem::MaybeUninit`
+
+error[E0133]: use of unsafe field is unsafe and requires unsafe block
+  --> $DIR/partial-init-locals.rs:136:5
+   |
+LL |     bad.secret = 2;
+   |     ^^^^^^^^^^ use of unsafe field
+   |
+   = note: unsafe fields may carry library invariants
+
+error[E0493]: destructor of `(DropLeaf, u32)` cannot be evaluated at compile-time
+  --> $DIR/partial-init-locals.rs:140:9
+   |
+LL |     let mut pair: (DropLeaf, u32);
+   |         ^^^^^^^^ the destructor for this type cannot be evaluated in constant functions
+LL |     pair.0 = DropLeaf;
+LL | }
+   | - value is dropped here
+
+error[E0596]: cannot borrow `*x.0` as mutable, as it is behind a `&` reference
+  --> $DIR/partial-init-locals.rs:147:5
+   |
+LL |     &mut *x.0
+   |     ^^^^^^^^^ cannot borrow as mutable
+
+error[E0596]: cannot borrow `*s.inner.0` as mutable, as it is behind a `&` reference
+  --> $DIR/partial-init-locals.rs:158:5
+   |
+LL |     &mut *s.inner.0
+   |     ^^^^^^^^^^^^^^^ cannot borrow as mutable
+
+error[E0505]: cannot move out of `text` because it is borrowed
+  --> $DIR/partial-init-locals.rs:171:10
+   |
+LL |     let mut text = String::new();
+   |         -------- binding `text` declared here
+LL |     let mut pair: (DropGuard<'_>, i32);
+LL |     pair.0 = DropGuard(&mut text);
+   |                        --------- borrow of `text` occurs here
+LL |     drop(text);
+   |          ^^^^ move out of `text` occurs here
+LL | }
+   | - borrow might be used here, when `pair` is dropped and runs the destructor for type `(DropGuard<'_>, i32)`
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+LL |     pair.0 = DropGuard(&mut text.clone());
+   |                                 ++++++++
+
+error[E0381]: partially assigned binding `pair` isn't fully initialized
+  --> $DIR/partial-init-locals.rs:176:5
+   |
+LL |     let mut pair: (inner::HasPriv, i32);
+   |         -------- binding declared here but left uninitialized
+LL |     pair.0.vis = 5;
+   |     ^^^^^^^^^^^^^^ `pair.0` partially assigned here but it isn't fully initialized
+   |
+   = help: fully initialize the binding with a default value and mutate it, or use `std::mem::MaybeUninit`
+
+error[E0381]: partially assigned binding `cond_pair` isn't fully initialized
+  --> $DIR/partial-init-locals.rs:182:5
+   |
+LL |     let mut cond_pair: (inner::HasPriv, i32);
+   |         ------------- binding declared here but left uninitialized
+LL |     if cond {
+   |        ---- if this `if` condition is `false`, `cond_pair` is not initialized
+LL |         cond_pair.0 = inner::make_inner();
+LL |     }
+   |      - an `else` arm might be missing here, initializing `cond_pair`
+LL |     cond_pair.0.vis = 5;
+   |     ^^^^^^^^^^^^^^^^^^^ `cond_pair.0` partially assigned here but it isn't fully initialized
+   |
+   = help: fully initialize the binding with a default value and mutate it, or use `std::mem::MaybeUninit`
+   = note: when checking initialization, the compiler describes possible control-flow paths without evaluating whether branch conditions can actually have the values shown
+
+error[E0594]: cannot assign to `imm_pair.0`, as `imm_pair` is not declared as mutable
+  --> $DIR/partial-init-locals.rs:185:5
+   |
+LL |     imm_pair.0 = inner::make_inner();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot assign
+   |
+help: consider changing this to be mutable
+   |
+LL |     let mut imm_pair: (inner::HasPriv, i32);
+   |         +++
+
+error[E0594]: cannot assign to `imm_pair.0.vis`, as `imm_pair` is not declared as mutable
+  --> $DIR/partial-init-locals.rs:186:5
+   |
+LL |     imm_pair.0.vis = 5;
+   |     ^^^^^^^^^^^^^^^^^^ cannot assign
+   |
+help: consider changing this to be mutable
+   |
+LL |     let mut imm_pair: (inner::HasPriv, i32);
+   |         +++
+
+error[E0382]: assign to part of moved value: `moved_outer.0.inner`
+  --> $DIR/partial-init-locals.rs:191:5
+   |
+LL |     let _moved = moved_outer.0.inner;
+   |                  ------------------- value moved here
+LL |     moved_outer.0.inner.vis = 5;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ value partially assigned here after move
+   |
+   = note: move occurs because `moved_outer.0.inner` has type `HasPriv`, which does not implement the `Copy` trait
+
+error[E0381]: partially assigned binding `non_exhaustive_pair` isn't fully initialized
+  --> $DIR/partial-init-locals.rs:194:5
+   |
+LL |     let mut non_exhaustive_pair: (partial_init_non_exhaustive::Pair, i32);
+   |         ----------------------- binding declared here but left uninitialized
+LL |     non_exhaustive_pair.0.a = String::from("left");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ `non_exhaustive_pair.0` partially assigned here but it isn't fully initialized
+   |
+   = help: fully initialize the binding with a default value and mutate it, or use `std::mem::MaybeUninit`
+
+error[E0382]: assign to part of moved value: `moved_priv_pair.0`
+  --> $DIR/partial-init-locals.rs:199:5
+   |
+LL |     let _moved_priv = moved_priv_pair.0;
+   |                       ----------------- value moved here
+LL |     moved_priv_pair.0.vis = 5;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ value partially assigned here after move
+   |
+   = note: move occurs because `moved_priv_pair.0` has type `HasPriv`, which does not implement the `Copy` trait
+
+error[E0381]: partially assigned binding `priv_union` isn't fully initialized
+  --> $DIR/partial-init-locals.rs:206:5
+   |
+LL |     let mut priv_union: inner::HasPrivUnion;
+   |         -------------- binding declared here but left uninitialized
+LL |     if cond {
+   |        ---- if this `if` condition is `false`, `priv_union` is not initialized
+...
+LL |     }
+   |      - an `else` arm might be missing here, initializing `priv_union`
+LL |     priv_union.0.a = 1;
+   |     ^^^^^^^^^^^^^^^^^^ `priv_union` partially assigned here but it isn't fully initialized
+   |
+   = help: fully initialize the binding with a default value and mutate it, or use `std::mem::MaybeUninit`
+   = note: when checking initialization, the compiler describes possible control-flow paths without evaluating whether branch conditions can actually have the values shown
+
+error[E0382]: assign to part of moved value: `*boxed`
+  --> $DIR/partial-init-locals.rs:212:5
+   |
+LL |     let _moved = *boxed;
+   |                  ------ value moved here
+LL |     (*boxed).vis = 5;
+   |     ^^^^^^^^^^^^^^^^ value partially assigned here after move
+   |
+   = note: move occurs because `*boxed` has type `HasPriv`, which does not implement the `Copy` trait
+
+error[E0382]: assign to part of moved value: `outer`
+  --> $DIR/partial-init-locals.rs:220:5
+   |
+LL |     let mut outer = inner::make_outer();
+   |         --------- move occurs because `outer` has type `OuterPriv`, which does not implement the `Copy` trait
+...
+LL |     let _second = outer;
+   |                   ----- value moved here
+LL |     outer.inner.vis = 1;
+   |     ^^^^^^^^^^^^^^^^^^^ value partially assigned here after move
+   |
+note: if `OuterPriv` implemented `Clone`, you could clone the value
+  --> $DIR/partial-init-locals.rs:29:5
+   |
+LL |     pub struct OuterPriv {
+   |     ^^^^^^^^^^^^^^^^^^^^ consider implementing `Clone` for this type
+...
+LL |     let _second = outer;
+   |                   ----- you could clone this value
+
+error[E0381]: used binding `pair.1` isn't initialized
+  --> $DIR/partial-init-locals.rs:235:17
+   |
+LL |     let mut pair: (i32, i32);
+   |         -------- binding declared here but left uninitialized
+LL |     pair.0 = 123;
+LL |     let weird = pair.1;
+   |                 ^^^^^^ `pair.1` used here but it isn't initialized
+   |
+help: consider assigning a value
+   |
+LL |     let mut pair: (i32, i32) = 42;
+   |                              ++++
+
+error: aborting due to 28 previous errors
+
+Some errors have detailed explanations: E0133, E0381, E0382, E0384, E0493, E0505, E0594, E0596.
+For more information about an error, try `rustc --explain E0133`.
