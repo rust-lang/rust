@@ -164,7 +164,7 @@ where
                 // normalizing foreign opaques. Currently we don't do so because that would greatly
                 // worsen the compilation time of `wg-grammar`.
                 if def_id.as_local().is_some() {
-                    match self.opaque_accesses.rerun_always(RerunReason::NormalizeOpaqueType)? {}
+                    self.opaque_accesses.rerun_always(RerunReason::NormalizeOpaqueType)? as !
                 } else {
                     self.opaque_accesses
                         .rerun_if_in_post_analysis(RerunReason::NormalizeOpaqueTypeRemoteCrate)?;

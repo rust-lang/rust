@@ -853,7 +853,7 @@ where
 
             if skip_erased_attempt {
                 if typing_mode.is_erased_not_coherence() {
-                    match self.opaque_accesses.rerun_always(RerunReason::SkipErasedAttempt)? {}
+                    self.opaque_accesses.rerun_always(RerunReason::SkipErasedAttempt)? as !
                 } else {
                     debug!("running in original typing mode");
                 }
@@ -1584,7 +1584,7 @@ where
         if self.typing_mode().is_erased_not_coherence()
             && (alias_const.has_opaque_types() || is_gce)
         {
-            match self.opaque_accesses.rerun_always(RerunReason::EvaluateConst)? {}
+            self.opaque_accesses.rerun_always(RerunReason::EvaluateConst)? as !
         }
 
         let evaluated_const = if is_gce {
@@ -1742,7 +1742,7 @@ where
         symbol: I::Symbol,
     ) -> Result<bool, RerunNonErased> {
         if self.typing_mode().is_erased_not_coherence() {
-            match self.opaque_accesses.rerun_always(RerunReason::MayUseUnstableFeature)? {}
+            self.opaque_accesses.rerun_always(RerunReason::MayUseUnstableFeature)? as !
         }
 
         Ok(may_use_unstable_feature(&**self.delegate, param_env, symbol))
