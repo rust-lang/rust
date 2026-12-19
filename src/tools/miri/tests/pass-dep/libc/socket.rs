@@ -30,6 +30,7 @@ cfg_select! {
 fn main() {
     test_create_close();
     test_create_close_with_protocol();
+    test_cloexec();
 
     test_bind_ipv4();
     test_bind_ipv4_invalid_addr_len();
@@ -64,10 +65,10 @@ fn main() {
 fn test_create_close() {
     let sockfd = unsafe { errno_result(libc::socket(libc::AF_INET, SOCKET_TYPE, 0)).unwrap() };
 
-    let flags = unsafe { errno_result(libc::fcntl(sockfd, libc::F_GETFL, 0)).unwrap() };
+    let flags = unsafe { errno_result(libc::fcntl(sockfd, libc::F_GETFL)).unwrap() };
 
-    // Ensure that socket is initially blocking.
-    assert_eq!(flags & libc::O_NONBLOCK, 0);
+    // Ensure that socket is initially blocking: libc::O_NONBLOCK is not set.
+    assert_eq!(flags, libc::O_RDWR);
 
     unsafe { errno_check(libc::close(sockfd)) };
 }
@@ -78,12 +79,55 @@ fn test_create_close_with_protocol() {
     let sockfd =
         unsafe { errno_result(libc::socket(libc::AF_INET, SOCKET_TYPE, SOCKET_PROTOCOL)).unwrap() };
 
-    let flags = unsafe { errno_result(libc::fcntl(sockfd, libc::F_GETFL, 0)).unwrap() };
+    let flags = unsafe { errno_result(libc::fcntl(sockfd, libc::F_GETFL)).unwrap() };
 
     // Ensure that socket is initially blocking.
     assert_eq!(flags & libc::O_NONBLOCK, 0);
 
     unsafe { errno_check(libc::close(sockfd)) };
+}
+
+/// Test handling the CLOEXEC flag.
+fn test_cloexec() {
+    unsafe {
+        let fd1 = errno_result(libc::socket(libc::AF_INET, SOCKET_TYPE, 0)).unwrap();
+        let fd2 = cfg_select! {
+            target_vendor = "apple" => {{
+                // no SOCK_CLOEXEC on macOS
+                let fd = errno_result(libc::socket(libc::AF_INET, SOCKET_TYPE, 0)).unwrap();
+                errno_check(libc::ioctl(fd, libc::FIOCLEX));
+                fd
+            }}
+            _ =>
+                errno_result(libc::socket(libc::AF_INET, SOCKET_TYPE | libc::SOCK_CLOEXEC, 0))
+                    .unwrap(),
+        };
+
+        assert_eq!(errno_result(libc::fcntl(fd1, libc::F_GETFD)).unwrap(), 0);
+        assert_eq!(errno_result(libc::fcntl(fd2, libc::F_GETFD)).unwrap(), libc::FD_CLOEXEC);
+
+        // Toggle flag via SETFD.
+        errno_check(libc::fcntl(fd1, libc::F_SETFD, libc::FD_CLOEXEC));
+        assert_eq!(errno_result(libc::fcntl(fd1, libc::F_GETFD)).unwrap(), libc::FD_CLOEXEC);
+        errno_check(libc::fcntl(fd2, libc::F_SETFD, 0));
+        assert_eq!(errno_result(libc::fcntl(fd2, libc::F_GETFD)).unwrap(), 0);
+
+        // Duplicate does not inherit flag.
+        let fd1_dup = errno_result(libc::dup(fd1)).unwrap();
+        assert_eq!(errno_result(libc::fcntl(fd1_dup, libc::F_GETFD)).unwrap(), 0);
+        errno_check(libc::close(fd1_dup));
+
+        // Toogle flag via ioctl. Not supported on Solarish.
+        if !cfg!(any(target_os = "illumos", target_os = "solaris")) {
+            errno_check(libc::ioctl(fd1, libc::FIONCLEX));
+            assert_eq!(errno_result(libc::fcntl(fd1, libc::F_GETFD)).unwrap(), 0);
+            errno_check(libc::ioctl(fd2, libc::FIOCLEX));
+            assert_eq!(errno_result(libc::fcntl(fd2, libc::F_GETFD)).unwrap(), libc::FD_CLOEXEC);
+        }
+
+        errno_check(libc::close(fd1));
+        errno_check(libc::close(fd2));
+    }
 }
 
 /// Test binding a newly created socket to an IPv4 address.
