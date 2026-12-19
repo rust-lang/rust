@@ -1078,6 +1078,9 @@ const SPARC_FEATURES: &[(&str, Stability, ImpliedFeatures)] = &[
     // FIXME: It's unclear what this feature means when `v8plus` is disabled on 32-bit SPARC. See
     // the discussion around https://github.com/rust-lang/rust/pull/160949#discussion_r3806194355.
     ("v9", Unstable(sym::sparc_target_feature), &[]),
+    ("vis", Unstable(sym::sparc_target_feature), &["v9"]),
+    ("vis2", Unstable(sym::sparc_target_feature), &["v9", "vis"]),
+    ("vis3", Unstable(sym::sparc_target_feature), &["v9", "vis2"]),
     // tidy-alphabetical-end
 ];
 
