@@ -13,4 +13,6 @@ error: Argument to option 'emit' missing
                                * mir - CRATE_NAME.mir
                                * obj - CRATE_NAME.o
                                * thin-link-bitcode - CRATE_NAME.indexing.o
+                               * validation - CRATE_NAME.validation.rmeta
+                               * full-analysis - CRATE_NAME.full-analysis.rmeta
 

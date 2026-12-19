@@ -93,7 +93,8 @@ pub fn validate_crate_name(sess: &Session, crate_name: Symbol, span: Option<Span
 }
 
 pub fn filename_for_metadata(sess: &Session, outputs: &OutputFilenames) -> OutFileName {
-    let out_filename = outputs.path(OutputType::Metadata);
+    let output_type = sess.opts.output_types.metadata_output_type();
+    let out_filename = outputs.path(output_type);
     if let OutFileName::Real(ref path) = out_filename {
         check_file_is_writeable(path, sess);
     }
@@ -181,6 +182,8 @@ macro_rules! define_output_types {
             }
         ),* $(,)?
     ) => {
+        /// **WARNING: Do not use this struct's `Ord` trait**, it's only there for compatibilities with [`BTreeMap`].
+        /// But relying in an output type order for any behaviour that is not for hashing or making trees is very unwise.
         #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord, StableHash)]
         #[derive(Encodable, Decodable)]
         pub enum OutputType {
@@ -345,6 +348,8 @@ define_output_types! {
         is_text: false,
         compatible_with_cgus_and_single_output: false
     },
+
+    // Unstable-only output types:
     #[doc = "This is the summary or index data part of the ThinLTO bitcode."]
     ThinLinkBitcode => {
         shorthand: "thin-link-bitcode",
@@ -353,6 +358,22 @@ define_output_types! {
         default_filename: "CRATE_NAME.indexing.o",
         is_text: false,
         compatible_with_cgus_and_single_output: false
+    },
+    Validation => {
+        shorthand: "validation",
+        extension: "validation.rmeta",
+        description: "Generates metadata and exits after doing only validation and required analysis",
+        default_filename: "CRATE_NAME.validation.rmeta",
+        is_text: false,
+        compatible_with_cgus_and_single_output: true
+    },
+    FullAnalysis => {
+        shorthand: "full-analysis",
+        extension: "full-analysis.rmeta",
+        description: "Generates metadata and exits after doing all analysis",
+        default_filename: "CRATE_NAME.full-analysis.rmeta",
+        is_text: false,
+        compatible_with_cgus_and_single_output: true
     },
 }
 
@@ -439,7 +460,10 @@ impl OutputTypes {
             | OutputType::Mir
             | OutputType::Object
             | OutputType::Exe => true,
-            OutputType::Metadata | OutputType::DepInfo => false,
+            OutputType::Metadata
+            | OutputType::DepInfo
+            | OutputType::Validation
+            | OutputType::FullAnalysis => false,
         })
     }
 
@@ -453,8 +477,67 @@ impl OutputTypes {
             | OutputType::Mir
             | OutputType::Metadata
             | OutputType::Object
+            | OutputType::Validation
+            | OutputType::FullAnalysis
             | OutputType::DepInfo => false,
             OutputType::Exe => true,
         })
+    }
+
+    pub fn needs_full_analysis(&self) -> bool {
+        self.0.keys().any(|k| match *k {
+            OutputType::Validation | OutputType::DepInfo => false,
+            OutputType::Exe
+            | OutputType::Bitcode
+            | OutputType::Object
+            | OutputType::Mir
+            | OutputType::Assembly
+            | OutputType::ThinLinkBitcode
+            | OutputType::LlvmAssembly
+            // FIXME: Metadata does not technically need it,
+            // this is just to keep behaviour
+            | OutputType::Metadata
+            | OutputType::FullAnalysis => true,
+        })
+    }
+
+    pub fn needs_required_analysis(&self) -> bool {
+        self.0.keys().any(|k| match *k {
+            OutputType::DepInfo => false,
+            OutputType::Exe
+            | OutputType::Bitcode
+            | OutputType::Object
+            | OutputType::Assembly
+            | OutputType::ThinLinkBitcode
+            | OutputType::LlvmAssembly
+            | OutputType::Mir
+            | OutputType::FullAnalysis
+            | OutputType::Validation
+            // FIXME: Metadata does not technically need it,
+            // this is just to keep behaviour
+            | OutputType::Metadata => true,
+        })
+    }
+
+    pub fn metadata_output_type(&self) -> OutputType {
+        if self.iter().any(|(k, _s)| matches!(k, OutputType::FullAnalysis)) {
+            OutputType::FullAnalysis
+        } else if self.iter().any(|(k, _s)| matches!(k, OutputType::Validation)) {
+            OutputType::Validation
+        } else {
+            OutputType::Metadata
+        }
+    }
+
+    pub fn needs_metadata(&self) -> bool {
+        self.iter().any(|(k, _)| matches!(*k, OutputType::Metadata))
+    }
+
+    pub fn needs_mir(&self) -> bool {
+        self.0.keys().any(|k| k == &OutputType::Mir)
+    }
+
+    pub fn all<F: Fn(&OutputType) -> bool>(&self, f: F) -> bool {
+        self.iter().map(|e| e.0).all(f)
     }
 }

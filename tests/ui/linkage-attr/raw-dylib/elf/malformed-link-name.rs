@@ -1,6 +1,8 @@
 //@ only-elf
 //@ needs-dynamic-linking
 //@ check-fail
+//@ compile-flags: --emit=link
+
 
 #![feature(raw_dylib_elf)]
 #![allow(incomplete_features)]
