@@ -6,7 +6,7 @@ use std::cell::OnceCell;
 use std::ffi::CStr;
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr;
 
 use rustc_ast::expand::allocator::AllocatorMethod;
@@ -503,8 +503,12 @@ impl CodegenBackend for LlvmCodegenBackend {
             crate_info,
             metadata,
             outputs,
-            self.name(),
+            self,
         );
+    }
+
+    fn compile_bitcode_to_object(&self, sess: &Session, bitcode: &[u8], output: &Path) {
+        back::write::compile_bitcode_to_object(sess, bitcode, output)
     }
 }
 

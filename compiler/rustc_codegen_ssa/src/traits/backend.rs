@@ -1,5 +1,6 @@
 use std::any::Any;
 use std::hash::Hash;
+use std::path::Path;
 
 use rustc_ast::expand::allocator::AllocatorMethod;
 use rustc_data_structures::sync::{DynSend, DynSync};
@@ -35,7 +36,17 @@ pub trait BackendTypes {
     type DIVariable: Copy;
 }
 
-pub trait CodegenBackend {
+pub trait AsDynCodegenBackend {
+    fn as_dyn(&self) -> &dyn CodegenBackend;
+}
+
+impl<T: CodegenBackend> AsDynCodegenBackend for T {
+    fn as_dyn(&self) -> &dyn CodegenBackend {
+        self
+    }
+}
+
+pub trait CodegenBackend: AsDynCodegenBackend {
     fn name(&self) -> &'static str;
 
     fn init(&mut self, _sess: &EarlySession) -> (CodegenBackendInit, TargetConfig) {
@@ -139,8 +150,12 @@ pub trait CodegenBackend {
             crate_info,
             metadata,
             outputs,
-            self.name(),
+            self.as_dyn(),
         );
+    }
+
+    fn compile_bitcode_to_object(&self, sess: &Session, _bitcode: &[u8], _output: &Path) {
+        sess.dcx().emit_fatal(crate::diagnostics::BpfLldNeedsLlvm)
     }
 }
 

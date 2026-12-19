@@ -562,6 +562,10 @@ pub(crate) struct StrippingDebugInfoFailed<'a> {
 }
 
 #[derive(Diagnostic)]
+#[diag("linking BPF with `rust-lld` requires the LLVM codegen backend")]
+pub(crate) struct BpfLldNeedsLlvm;
+
+#[derive(Diagnostic)]
 #[diag("unable to run `{$util}`: {$error}")]
 pub(crate) struct UnableToRun<'a> {
     pub util: &'a str,

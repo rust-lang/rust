@@ -101,6 +101,60 @@ fn write_output_file<'ll>(
     result.into_result().unwrap_or_else(|()| llvm_err(dcx, LlvmError::WriteOutput { path: output }))
 }
 
+pub(crate) fn compile_bitcode_to_object(sess: &Session, bitcode: &[u8], output: &Path) {
+    let dcx = sess.dcx();
+    let config = TargetMachineFactoryConfig { split_dwarf_file: None, output_obj_file: None };
+    let tm = target_machine_factory(sess, sess.opts.optimize)(dcx, config);
+    unsafe {
+        let llcx_raw = llvm::LLVMContextCreate();
+        let llcx = llvm::wrap_llcx(llcx_raw);
+        // LLVM's default handler exits the process on errors, so report them through `sess`.
+        let old_handler = llvm::LLVMRustContextTakeDiagnosticHandler(llcx);
+        llvm::LLVMRustContextConfigureDiagnosticHandler(
+            llcx,
+            linked_bitcode_diagnostic,
+            ptr::from_ref(sess).cast_mut().cast(),
+            false,
+            ptr::null(),
+            0,
+            ptr::null(),
+            false,
+        );
+        let llmod = crate::back::lto::parse_module(llcx, c"bpf", bitcode, dcx);
+        write_output_file(
+            dcx,
+            tm.raw(),
+            false,
+            llmod,
+            output,
+            None,
+            llvm::FileType::ObjectFile,
+            &sess.prof,
+            sess.verify_llvm_ir(),
+        );
+        llvm::LLVMRustContextSetDiagnosticHandler(llcx, old_handler);
+        drop(tm);
+        llvm::LLVMContextDispose(llcx_raw);
+    }
+    dcx.abort_if_errors();
+}
+
+unsafe extern "C" fn linked_bitcode_diagnostic(info: &DiagnosticInfo, sess: *mut c_void) {
+    let sess = unsafe { &*sess.cast::<Session>() };
+    let message =
+        llvm::build_string(|s| unsafe { llvm::LLVMRustWriteDiagnosticInfoToString(info, s) })
+            .expect("non-UTF8 diagnostic");
+    match info.severity() {
+        llvm::DiagnosticSeverity::Error => {
+            sess.dcx().emit_err(FromLlvmDiag { message });
+        }
+        llvm::DiagnosticSeverity::Warning => {
+            sess.dcx().emit_warn(FromLlvmDiag { message });
+        }
+        _ => {}
+    }
+}
+
 pub(crate) fn create_informational_target_machine(sess: &Session) -> OwnedTargetMachine {
     let config = TargetMachineFactoryConfig { split_dwarf_file: None, output_obj_file: None };
     target_machine_factory(sess, config::OptLevel::No)(sess.dcx(), config)
