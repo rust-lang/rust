@@ -8,7 +8,7 @@ use rustc_hir::{self as hir, AmbigArg, HirId};
 use rustc_middle::ty::print::{with_forced_trimmed_paths, with_types_for_suggestion};
 use rustc_middle::ty::util::IntTypeExt;
 use rustc_middle::ty::{self, DefiningScopeKind, IsSuggestable, Ty, TyCtxt, TypeVisitableExt};
-use rustc_span::{DUMMY_SP, Ident, Span, bug, span_bug};
+use rustc_span::{DUMMY_SP, Span, bug, span_bug};
 use tracing::instrument;
 
 use super::{HirPlaceholderCollector, ItemCtxt, bad_placeholder};
@@ -107,7 +107,7 @@ pub(super) fn type_of(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::EarlyBinder<'_
                             hir_body_id,
                             ty.span,
                             rhs.span(tcx),
-                            item.ident,
+                            item.generics.span.shrink_to_hi(),
                             "associated constant",
                         )
                     })
@@ -133,7 +133,7 @@ pub(super) fn type_of(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::EarlyBinder<'_
                         hir_body_id,
                         ty.span,
                         rhs.span(tcx),
-                        item.ident,
+                        item.generics.span.shrink_to_hi(),
                         "associated constant",
                     )
                 } else {
@@ -158,7 +158,7 @@ pub(super) fn type_of(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::EarlyBinder<'_
                         Some(body_id.hir_id),
                         ty.span,
                         tcx.hir_body(body_id).value.span,
-                        ident,
+                        ident.span.shrink_to_hi(),
                         "static variable",
                     )
                 } else {
@@ -173,7 +173,7 @@ pub(super) fn type_of(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::EarlyBinder<'_
                     }
                 }
             }
-            ItemKind::Const(ident, _, ty, rhs) => {
+            ItemKind::Const(_, generics, ty, rhs) => {
                 if ty.is_suggestable_infer_ty() {
                     let hir_body_id = match rhs {
                         ConstItemRhs::Body(body) => Some(body.hir_id),
@@ -185,7 +185,7 @@ pub(super) fn type_of(tcx: TyCtxt<'_>, def_id: LocalDefId) -> ty::EarlyBinder<'_
                         hir_body_id,
                         ty.span,
                         rhs.span(tcx),
-                        ident,
+                        generics.span.shrink_to_hi(),
                         "constant",
                     )
                 } else {
@@ -452,7 +452,7 @@ fn infer_placeholder_type<'tcx>(
     hir_body_id: Option<HirId>,
     ty_span: Span,
     body_span: Span,
-    item_ident: Ident,
+    generics_or_ident_span: Span,
     kind: &'static str,
 ) -> Ty<'tcx> {
     let tcx = cx.tcx();
@@ -491,7 +491,7 @@ fn infer_placeholder_type<'tcx>(
             }
             if !ty.references_error() {
                 // Only suggest adding `:` if it was missing (and suggested by parsing diagnostic).
-                let colon = if ty_span == item_ident.span.shrink_to_hi() { ":" } else { "" };
+                let colon = if ty_span == generics_or_ident_span { ":" } else { "" };
 
                 // The parser provided a sub-optimal `HasPlaceholders` suggestion for the type.
                 // We are typeck and have the real type, so remove that and suggest the actual type.
