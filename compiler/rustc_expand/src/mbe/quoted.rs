@@ -471,14 +471,7 @@ fn parse_sep_and_kleene_op(
     } else {
         // No Kleene op found -- error
 
-        let span = if parser.token.kind.is_close_delim_or_eof() {
-            span
-        } else if parser.token.kind.open_delim().is_some() {
-            parser.parse_token_tree().span()
-        } else {
-            parser.bump(); // skip potential separator
-            parser.parse_token_tree().span()
-        };
+        let span = if parser.token.kind.is_close_delim_or_eof() { span } else { parser.token.span };
 
         sess.dcx().span_err(span, "expected one of: `*`, `+`, or `?`");
 
