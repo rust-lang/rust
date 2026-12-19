@@ -7,6 +7,7 @@ The tracking issue for this feature is: [#93335]
 ------------------------
 
 This feature tracks `asm!` and `global_asm!` support for the following architectures:
+- Alpha
 - NVPTX
 - Hexagon
 - MIPS32r2 and MIPS64r2
@@ -22,8 +23,10 @@ This feature tracks `asm!` and `global_asm!` support for the following architect
 
 ## Register classes
 
-| Architecture | Register class | Registers                          | LLVM constraint code |
+| Architecture | Register class | Registers                          | Backend constraint code |
 | ------------ | -------------- | ---------------------------------- | -------------------- |
+| Alpha        | `reg`          | `$[0-14]`, `$[16-27]`               | `r` (GCC)            |
+| Alpha        | `freg`         | `$f[0-30]`                         | `f` (GCC)            |
 | MIPS         | `reg`          | `$[2-25]`                          | `r`                  |
 | MIPS         | `freg`         | `$f[0-31]`                         | `f`                  |
 | NVPTX        | `reg16`        | None\*                             | `h`                  |
@@ -61,6 +64,8 @@ This feature tracks `asm!` and `global_asm!` support for the following architect
 
 | Architecture | Register class                  | Target feature | Allowed types                           |
 | ------------ | ------------------------------- | -------------- | --------------------------------------- |
+| Alpha        | `reg`                           | None           | `i8`, `i16`, `i32`, `i64`               |
+| Alpha        | `freg`                          | None           | `f32`, `f64`                            |
 | MIPS32       | `reg`                           | None           | `i8`, `i16`, `i32`, `f32`               |
 | MIPS32       | `freg`                          | None           | `f32`, `f64`                            |
 | MIPS64       | `reg`                           | None           | `i8`, `i16`, `i32`, `i64`, `f32`, `f64` |
@@ -91,6 +96,14 @@ This feature tracks `asm!` and `global_asm!` support for the following architect
 
 | Architecture | Base register | Aliases   |
 | ------------ | ------------- | --------- |
+| Alpha        | `$0`          | `v0`      |
+| Alpha        | `$[1-8]`      | `t[0-7]`  |
+| Alpha        | `$[9-14]`     | `s[0-5]`  |
+| Alpha        | `$[16-21]`    | `a[0-5]`  |
+| Alpha        | `$[22-25]`    | `t[8-11]` |
+| Alpha        | `$26`         | `ra`      |
+| Alpha        | `$27`         | `pv`      |
+| Alpha        | `$f[0-30]`    | `f[0-30]` |
 | Hexagon      | `r29`         | `sp`      |
 | Hexagon      | `r30`         | `fr`      |
 | Hexagon      | `r31`         | `lr`      |
@@ -135,6 +148,11 @@ This feature tracks `asm!` and `global_asm!` support for the following architect
 | All          | `sp`, `r14`/`o6` (SPARC)                | The stack pointer must be restored to its original value at the end of an asm code block.                                                                                           |
 | All          | `fr` (Hexagon) `$fp` (MIPS), `Y` (AVR), `r4` (MSP430), `a6` (M68k), `r30`/`i6` (SPARC) | The frame pointer cannot be used as an input or output.                                                             |
 | All          | `r19` (Hexagon) | These are used internally by LLVM as "base pointer" for functions with complex stack frames.                                                                              |
+| Alpha        | `$15`/`fp`/`s6`                         | Frame pointer. |
+| Alpha        | `$28`/`at`                              | Assembler temporary register. |
+| Alpha        | `$29`/`gp`                              | Global pointer. |
+| Alpha        | `$30`/`sp`                              | Stack pointer. |
+| Alpha        | `$31`/`zero`, `$f31`/`f31`               | Integer and floating-point zero registers. |
 | MIPS         | `$0` or `$zero`                         | This is a constant zero register which can't be modified.                                                                                                                           |
 | MIPS         | `$1` or `$at`                           | Reserved for assembler.                                                                                                                                                             |
 | MIPS         | `$26`/`$k0`, `$27`/`$k1`                | OS-reserved registers.                                                                                                                                                              |
@@ -162,8 +180,10 @@ This feature tracks `asm!` and `global_asm!` support for the following architect
 
 ## Template modifiers
 
-| Architecture | Register class | Modifier | Example output | LLVM modifier |
+| Architecture | Register class | Modifier | Example output | Backend modifier |
 | ------------ | -------------- | -------- | -------------- | ------------- |
+| Alpha        | `reg`          | None     | `$0`           | None          |
+| Alpha        | `freg`         | None     | `$f0`          | None          |
 | MIPS         | `reg`          | None     | `$2`           | None          |
 | MIPS         | `freg`         | None     | `$f0`          | None          |
 | NVPTX        | `reg16`        | None     | `rs0`          | None          |
