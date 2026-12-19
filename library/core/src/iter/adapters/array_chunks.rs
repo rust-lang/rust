@@ -226,12 +226,10 @@ where
         // Use a while loop because (0..len).step_by(N) doesn't optimize well.
         while inner_len - i >= N {
             let chunk = crate::array::from_fn(|local| {
+                let idx = i + local;
                 // SAFETY: The method consumes the iterator and the loop condition ensures that
                 // all accesses are in bounds and only happen once.
-                unsafe {
-                    let idx = i + local;
-                    self.iter.__iterator_get_unchecked(idx)
-                }
+                unsafe { self.iter.__iterator_get_unchecked(idx) }
             });
             accum = f(accum, chunk);
             i += N;

@@ -164,12 +164,17 @@ impl System {
     fn alloc_impl(&self, layout: Layout, zeroed: bool) -> Result<NonNull<[u8]>, AllocError> {
         match layout.size() {
             0 => Ok(layout.dangling_ptr().cast_slice(0)),
-            // SAFETY: `layout` is non-zero in size,
-            size => unsafe {
-                let raw_ptr = if zeroed { imp::alloc_zeroed(layout) } else { imp::alloc(layout) };
+            size => {
+                let raw_ptr = if zeroed {
+                    // SAFETY: `layout` is non-zero in size.
+                    unsafe { imp::alloc_zeroed(layout) }
+                } else {
+                    // SAFETY: `layout` is non-zero in size.
+                    unsafe { imp::alloc(layout) }
+                };
                 let ptr = NonNull::new(raw_ptr).ok_or(AllocError)?;
                 Ok(ptr.cast_slice(size))
-            },
+            }
         }
     }
 
@@ -280,11 +285,13 @@ unsafe impl Allocator for System {
         );
 
         match new_layout.size() {
-            // SAFETY: conditions must be upheld by the caller
-            0 => unsafe {
-                Allocator::deallocate(self, ptr, old_layout);
+            0 => {
+                // SAFETY: conditions must be upheld by the caller.
+                unsafe {
+                    Allocator::deallocate(self, ptr, old_layout);
+                }
                 Ok(new_layout.dangling_ptr().cast_slice(0))
-            },
+            }
 
             // SAFETY: `new_size` is non-zero. Other conditions must be upheld by the caller
             new_size if old_layout.align() == new_layout.align() => unsafe {

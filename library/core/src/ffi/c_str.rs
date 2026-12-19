@@ -831,14 +831,13 @@ impl Iterator for Bytes<'_> {
         // the pointer is non-null and valid. This lets us safely dereference
         // it and assume that adding 1 will create a new, non-null, valid
         // pointer.
-        unsafe {
-            let ret = self.ptr.read();
-            if ret == 0 {
-                None
-            } else {
-                self.ptr = self.ptr.add(1);
-                Some(ret)
-            }
+        let ret: u8 = unsafe { self.ptr.read() };
+        if ret == 0 {
+            None
+        } else {
+            // SAFETY: see above
+            self.ptr = unsafe { self.ptr.add(1) };
+            Some(ret)
         }
     }
 
@@ -849,8 +848,9 @@ impl Iterator for Bytes<'_> {
 
     #[inline]
     fn count(self) -> usize {
+        let ptr = self.ptr.as_ptr().cast::<c_char>();
         // SAFETY: We always hold a valid pointer to a C string
-        unsafe { strlen(self.ptr.as_ptr().cast()) }.as_inner()
+        unsafe { strlen(ptr) }.as_inner()
     }
 }
 

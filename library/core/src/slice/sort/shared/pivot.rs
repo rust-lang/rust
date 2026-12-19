@@ -40,8 +40,8 @@ pub fn choose_pivot<T, F: FnMut(&T, &T) -> bool>(v: &[T], is_less: &mut F) -> us
     // SAFETY: preconditions must have been met for offset_from_unsigned()
     unsafe {
         hint::assert_unchecked(index < v.len());
-        index
     }
+    index
 }
 
 /// Calculates an approximate median of 3 elements from sections a, b, c, or

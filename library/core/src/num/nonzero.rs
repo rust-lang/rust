@@ -511,20 +511,16 @@ where
     #[inline]
     #[track_caller]
     pub const unsafe fn new_unchecked(n: T) -> Self {
-        match Self::new(n) {
-            Some(n) => n,
-            None => {
-                // SAFETY: The caller guarantees that `n` is non-zero, so this is unreachable.
-                unsafe {
-                    ub_checks::assert_unsafe_precondition!(
-                        check_language_ub,
-                        "NonZero::new_unchecked requires the argument to be non-zero",
-                        () => false,
-                    );
-                    intrinsics::unreachable()
-                }
-            }
-        }
+        if let Some(n) = Self::new(n) {
+            return n;
+        };
+        ub_checks::assert_unsafe_precondition!(
+            check_language_ub,
+            "NonZero::new_unchecked requires the argument to be non-zero",
+            () => false,
+        );
+        // SAFETY: The caller guarantees that `n` is non-zero, so this is unreachable.
+        unsafe { intrinsics::unreachable() }
     }
 
     /// Converts a reference to a non-zero mutable reference
@@ -533,11 +529,11 @@ where
     #[must_use]
     #[inline]
     pub fn from_mut(n: &mut T) -> Option<&mut Self> {
+        let ptr: *mut Option<NonZero<T>> = ptr::from_mut(n).cast();
+
         // SAFETY: Memory layout optimization guarantees that `Option<NonZero<T>>` has
         //         the same layout and size as `T`, with `0` representing `None`.
-        let opt_n = unsafe { &mut *(ptr::from_mut(n).cast::<Option<Self>>()) };
-
-        opt_n.as_mut()
+        unsafe { &mut *ptr }.as_mut()
     }
 
     /// Converts a mutable reference to a non-zero mutable reference
@@ -552,39 +548,37 @@ where
     #[inline]
     #[track_caller]
     pub unsafe fn from_mut_unchecked(n: &mut T) -> &mut Self {
-        match Self::from_mut(n) {
-            Some(n) => n,
-            None => {
-                // SAFETY: The caller guarantees that `n` references a value that is non-zero, so this is unreachable.
-                unsafe {
-                    ub_checks::assert_unsafe_precondition!(
-                        check_library_ub,
-                        "NonZero::from_mut_unchecked requires the argument to dereference as non-zero",
-                        () => false,
-                    );
-                    intrinsics::unreachable()
-                }
-            }
-        }
+        if let Some(n) = Self::from_mut(n) {
+            return n;
+        };
+        ub_checks::assert_unsafe_precondition!(
+            check_library_ub,
+            "NonZero::from_mut_unchecked requires the argument to dereference as non-zero",
+            () => false,
+        );
+        // SAFETY: The caller guarantees that `n` references a value that is non-zero, so this is unreachable.
+        unsafe { intrinsics::unreachable() }
     }
 
     /// Implementation of `From<&NonZero<T>> for &T`.
     #[must_use]
     #[inline]
     fn as_ref(&self) -> &T {
-        // SAFETY: `repr(transparent)` ensures that `NonZero<T>` has same layout as `T`
-        unsafe { &*(ptr::from_ref(self).cast::<T>()) }
+        let ptr: *const T = ptr::from_ref(self).cast();
+
+        // SAFETY: `repr(transparent)` ensures that `NonZero<T>` has same layout as `T`.
+        unsafe { &*ptr }
     }
 
     /// Implementation of `TryFrom<&T> for &NonZero<T>`.
     #[must_use]
     #[inline]
     fn from_ref(n: &T) -> Option<&Self> {
+        let ptr: *const Option<NonZero<T>> = ptr::from_ref(n).cast();
+
         // SAFETY: Memory layout optimization guarantees that `Option<NonZero<T>>` has
         //         the same layout and size as `T`, with `0` representing `None`.
-        let opt_n = unsafe { &*(ptr::from_ref(n).cast::<Option<Self>>()) };
-
-        opt_n.as_ref()
+        unsafe { &*ptr }.as_ref()
     }
 
     /// Implementation of `TryFrom<&[T]> for &[NonZero<T>]`.
@@ -593,7 +587,7 @@ where
     fn from_slice(n: &[T]) -> Option<&[Self]> {
         if n.iter().all(|x| NonZero::new(*x).is_some()) {
             // SAFETY: We explicitly checked that all elements are nonzero, and because of `repr(transparent)`
-            //   the layout remains unchanged
+            //         the layout remains unchanged.
             Some(unsafe { slice::from_raw_parts(n.as_ptr().cast::<NonZero<T>>(), n.len()) })
         } else {
             None
