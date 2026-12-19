@@ -88,14 +88,14 @@ extern "C" fn pass_complex_f128(c: &Complex<f128>) {
     // CHECK-LABEL: pass_complex_f128
     //
     // SPARC: save %sp, -128, %sp
-    // SPARC-NEXT: ldd [%i0+8], %f0
-    // SPARC-NEXT: ldd [%i0], %f4
-    // SPARC-NEXT: ldd [%i0+24], %f2
-    // SPARC-NEXT: ldd [%i0+16], %f8
-    // SPARC-NEXT: std %f0, [%fp+-24]
-    // SPARC-NEXT: std %f4, [%fp+-32]
-    // SPARC-NEXT: std %f2, [%fp+-8]
-    // SPARC-NEXT: std %f8, [%fp+-16]
+    // SPARC-NEXT: ldd [%i0+8], [[FREG0:%f[0-9]+]]
+    // SPARC-NEXT: ldd [%i0], [[FREG2:%f[0-9]+]]
+    // SPARC-NEXT: ldd [%i0+24], [[FREG4:%f[0-9]+]]
+    // SPARC-NEXT: ldd [%i0+16], [[FREG6:%f[0-9]+]]
+    // SPARC-NEXT: std [[FREG0]], [%fp+-24]
+    // SPARC-NEXT: std [[FREG2]], [%fp+-32]
+    // SPARC-NEXT: std [[FREG4]], [%fp+-8]
+    // SPARC-NEXT: std [[FREG6]], [%fp+-16]
     // SPARC-NEXT: mov 42, %o1
     // SPARC-NEXT: add %fp, -32, %o2
     // SPARC-NEXT: call sink
@@ -104,16 +104,16 @@ extern "C" fn pass_complex_f128(c: &Complex<f128>) {
     // SPARC-NEXT: restore
     //
     // SPARC64: save %sp, -208, %sp
-    // SPARC64-NEXT: ldd [%i0], %f0
-    // SPARC64-NEXT: ldd [%i0+8], %f4
-    // SPARC64-NEXT: ldd [%i0+16], %f8
-    // SPARC64-NEXT: ldd [%i0+24], %f6
+    // SPARC64-NEXT: ldd [%i0], [[FREG0:%f[0-9]+]]
+    // SPARC64-NEXT: ldd [%i0+8], [[FREG2:%f[0-9]+]]
+    // SPARC64-NEXT: ldd [%i0+16], [[FREG4:%f[0-9]+]]
+    // SPARC64-NEXT: ldd [%i0+24], [[FREG6:%f[0-9]+]]
     // SPARC64-NEXT: add %fp, 2015, %o2
     // SPARC64-NEXT: or %o2, 8, %i0
-    // SPARC64-NEXT: std %f4, [%i0]
-    // SPARC64-NEXT: std %f0, [%fp+2015]
-    // SPARC64-NEXT: std %f6, [%fp+2039]
-    // SPARC64-NEXT: std %f8, [%fp+2031]
+    // SPARC64-NEXT: std [[FREG2]], [%i0]
+    // SPARC64-NEXT: std [[FREG0]], [%fp+2015]
+    // SPARC64-NEXT: std [[FREG6]], [%fp+2039]
+    // SPARC64-NEXT: std [[FREG4]], [%fp+2031]
     // SPARC64-NEXT: mov 42, %o1
     // SPARC64-NEXT: call sink
     // SPARC64-NEXT: mov %g0, %o0
