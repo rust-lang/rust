@@ -1,4 +1,4 @@
-use crate::AttributeKind;
+use crate::{AttributeKind, LangItem};
 
 #[derive(PartialEq)]
 pub enum EncodeCrossCrate {
@@ -263,7 +263,7 @@ impl AttributeKind {
             Inline(..) => false,
             InstructionSet(..) => false,
             InstrumentFn(..) => false,
-            Lang(item, _) => item.link_name().is_some(),
+            Lang(item, _) => *item == LangItem::EhPersonality,
             Link(..) => false,
             LinkName { .. } => false,
             LinkOrdinal { .. } => false,

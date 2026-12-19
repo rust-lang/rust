@@ -1,5 +1,5 @@
 use rustc_attr_ir::{
-    CoverageAttrKind, InstrumentFnAttr, OptimizeAttr, RtsanSetting, UsedBy, find_attr,
+    CoverageAttrKind, InstrumentFnAttr, LangItem, OptimizeAttr, RtsanSetting, UsedBy, find_attr,
 };
 use rustc_feature::AttributeStability;
 use rustc_session::diagnostics::feature_err;
@@ -426,14 +426,14 @@ impl NoArgsAttributeParser for TrackCallerParser {
     fn finalize_check(cx: &mut FinalizeCheckContext<'_, '_>, attr_span: Span) {
         match cx.target {
             Target::Fn => {
-                // `#[track_caller]` is not valid on weak lang items because they are called via
-                // `extern` declarations and `#[track_caller]` would alter their ABI.
-                if let Some(item) = find_attr!(cx.parsed_attrs, Lang(item, _) => item)
-                    && item.is_weak()
+                // `#[track_caller]` is not valid on eh_personality because it is called
+                // directly by the compiler and `#[track_caller]` would alter its ABI.
+                if let Some(()) =
+                    find_attr!(cx.parsed_attrs, Lang(LangItem::EhPersonality, _) => ())
                 {
                     cx.emit_err(TrackCallerOnLangItem {
                         attr_span,
-                        name: item.name(),
+                        name: sym::eh_personality,
                         sig_span: cx.target_span,
                     });
                 }
@@ -691,13 +691,9 @@ impl CombineAttributeParser for TargetFeatureParser {
         // `#[target_feature]` is incompatible with lang item functions,
         // except on WASM where calling target-feature functions is safe (see #84988).
         if !cx.sess().target.is_like_wasm && !cx.sess().opts.actually_rustdoc {
-            // `#[panic_handler]` is checked first so it takes priority in the diagnostic.
-            let lang_kind = cx
-                .all_attrs
-                .iter()
-                .find_map(|a| [sym::panic_handler, sym::lang].into_iter().find(|&s| a.word_is(s)));
-            if let Some(kind) = lang_kind {
-                cx.emit_err(TargetFeatureOnLangItem { attr_span, kind, item_span: cx.target_span });
+            let is_lang_item = cx.all_attrs.iter().any(|a| a.word_is(sym::lang));
+            if is_lang_item {
+                cx.emit_err(TargetFeatureOnLangItem { attr_span, item_span: cx.target_span });
             }
         }
     }
