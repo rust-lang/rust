@@ -8,6 +8,7 @@
 
 mod converts;
 mod count;
+mod dfa;
 mod error;
 mod iter;
 mod traits;
@@ -30,6 +31,9 @@ pub use converts::{from_raw_parts, from_raw_parts_mut};
 pub use converts::{from_utf8, from_utf8_unchecked};
 #[stable(feature = "str_mut_extras", since = "1.20.0")]
 pub use converts::{from_utf8_mut, from_utf8_unchecked_mut};
+#[unstable(feature = "str_internals", issue = "none")]
+#[doc(hidden)]
+pub use dfa::Utf8Dfa;
 #[stable(feature = "rust1", since = "1.0.0")]
 pub use error::{ParseBoolError, Utf8Error};
 #[stable(feature = "encode_utf16", since = "1.8.0")]

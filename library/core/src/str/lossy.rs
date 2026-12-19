@@ -1,6 +1,7 @@
 use super::char::EscapeDebugExtArgs;
+use super::dfa::Utf8Dfa;
 use super::from_utf8_unchecked;
-use super::validations::utf8_char_width;
+use super::validations::run_utf8_validation;
 use crate::fmt;
 use crate::fmt::{Formatter, Write};
 use crate::iter::FusedIterator;
@@ -43,7 +44,7 @@ impl [u8] {
     /// ```
     #[stable(feature = "utf8_chunks", since = "1.79.0")]
     pub fn utf8_chunks(&self) -> Utf8Chunks<'_> {
-        Utf8Chunks { source: self }
+        Utf8Chunks { source: self, dfa_len: 0 }
     }
 }
 
@@ -184,6 +185,8 @@ impl fmt::Debug for Debug<'_> {
 #[derive(Clone)]
 pub struct Utf8Chunks<'a> {
     source: &'a [u8],
+    /// How many bytes at the start of the next chunk to process with the DFA.
+    dfa_len: usize,
 }
 
 impl<'a> Utf8Chunks<'a> {
@@ -194,94 +197,59 @@ impl<'a> Utf8Chunks<'a> {
     }
 }
 
+/// Returns the lengths of the valid and the invalid part of the first chunk of
+/// `bytes`, given that its first `start` bytes are valid UTF-8 and end at a
+/// codepoint boundary. Out of line, so that [`Utf8Chunks::next`] stays small
+/// enough to inline.
+#[inline(never)]
+fn bulk_chunk_lens(bytes: &[u8], start: usize) -> (usize, usize) {
+    match run_utf8_validation(&bytes[start..]) {
+        Ok(_) => (bytes.len(), 0),
+        // Without an error length the input ends in an incomplete codepoint.
+        Err(e) => {
+            let valid_len = start + e.valid_up_to;
+            (valid_len, e.error_len.map_or(bytes.len() - valid_len, usize::from))
+        }
+    }
+}
+
 #[stable(feature = "utf8_chunks", since = "1.79.0")]
 impl<'a> Iterator for Utf8Chunks<'a> {
     type Item = Utf8Chunk<'a>;
 
+    #[inline]
     fn next(&mut self) -> Option<Utf8Chunk<'a>> {
         if self.source.is_empty() {
             return None;
         }
 
-        const TAG_CONT_U8: u8 = 128;
-        fn safe_get(xs: &[u8], i: usize) -> u8 {
-            *xs.get(i).unwrap_or(&0)
-        }
+        let len = self.source.len();
+        let head = &self.source[..len.min(self.dfa_len)];
+        let mut dfa = Utf8Dfa::new();
+        let rest = dfa.step_until_error(head);
+        let incomplete_len = dfa.incomplete_codepoint_prefix_len();
+        let valid_len = head.len() - rest.len() - incomplete_len;
+        let (valid_len, invalid_len) = if !rest.is_empty() {
+            // The invalid sequence is the incomplete codepoint before the
+            // failing byte, or, if there is none, that byte itself.
+            (valid_len, incomplete_len.max(1))
+        } else if head.len() == len {
+            // The input ends in a complete or an incomplete codepoint.
+            (valid_len, incomplete_len)
+        } else {
+            bulk_chunk_lens(self.source, valid_len)
+        };
 
-        let mut i = 0;
-        let mut valid_up_to = 0;
-        while let Some(byte) = self.source.get(i).copied() {
-            i += 1;
+        let (valid, rest) = self.source.split_at(valid_len);
+        let (invalid, rest) = rest.split_at(invalid_len);
+        self.source = rest;
 
-            if byte < 128 {
-                // This could be a `1 => ...` case in the match below, but for
-                // the common case of all-ASCII inputs, we bypass loading the
-                // sizeable UTF8_CHAR_WIDTH table into cache.
-            } else {
-                let w = utf8_char_width(byte);
-
-                match w {
-                    2 => {
-                        if safe_get(self.source, i) & 192 != TAG_CONT_U8 {
-                            break;
-                        }
-                        i += 1;
-                    }
-                    3 => {
-                        match (byte, safe_get(self.source, i)) {
-                            (0xE0, 0xA0..=0xBF) => (),
-                            (0xE1..=0xEC, 0x80..=0xBF) => (),
-                            (0xED, 0x80..=0x9F) => (),
-                            (0xEE..=0xEF, 0x80..=0xBF) => (),
-                            _ => break,
-                        }
-                        i += 1;
-                        if safe_get(self.source, i) & 192 != TAG_CONT_U8 {
-                            break;
-                        }
-                        i += 1;
-                    }
-                    4 => {
-                        match (byte, safe_get(self.source, i)) {
-                            (0xF0, 0x90..=0xBF) => (),
-                            (0xF1..=0xF3, 0x80..=0xBF) => (),
-                            (0xF4, 0x80..=0x8F) => (),
-                            _ => break,
-                        }
-                        i += 1;
-                        if safe_get(self.source, i) & 192 != TAG_CONT_U8 {
-                            break;
-                        }
-                        i += 1;
-                        if safe_get(self.source, i) & 192 != TAG_CONT_U8 {
-                            break;
-                        }
-                        i += 1;
-                    }
-                    _ => break,
-                }
-            }
-
-            valid_up_to = i;
-        }
-
-        // SAFETY: `i <= self.source.len()` because it is only ever incremented
-        // via `i += 1` and in between every single one of those increments, `i`
-        // is compared against `self.source.len()`. That happens either
-        // literally by `i < self.source.len()` in the while-loop's condition,
-        // or indirectly by `safe_get(self.source, i) & 192 != TAG_CONT_U8`. The
-        // loop is terminated as soon as the latest `i += 1` has made `i` no
-        // longer less than `self.source.len()`, which means it'll be at most
-        // equal to `self.source.len()`.
-        let (inspected, remaining) = unsafe { self.source.split_at_unchecked(i) };
-        self.source = remaining;
-
-        // SAFETY: `valid_up_to <= i` because it is only ever assigned via
-        // `valid_up_to = i` and `i` only increases.
-        let (valid, invalid) = unsafe { inspected.split_at_unchecked(valid_up_to) };
+        // On the next iteration start with the inline DFA, since errors are
+        // often clustered.
+        self.dfa_len = 32;
 
         Some(Utf8Chunk {
-            // SAFETY: All bytes up to `valid_up_to` are valid UTF-8.
+            // SAFETY: All bytes up to `valid_len` are valid UTF-8.
             valid: unsafe { from_utf8_unchecked(valid) },
             invalid,
         })

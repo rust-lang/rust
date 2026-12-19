@@ -111,6 +111,10 @@ fn test_from_utf8_lossy() {
         String::from_utf8_lossy(xs),
         String::from("\u{FFFD}\u{FFFD}\u{FFFD}foo\u{FFFD}\u{FFFD}\u{FFFD}bar").into_cow()
     );
+
+    // an incomplete codepoint at the end
+    let xs = b"ab\xF0\x9F\x98";
+    assert_eq!(String::from_utf8_lossy(xs), String::from("ab\u{FFFD}").into_cow());
 }
 
 #[test]
