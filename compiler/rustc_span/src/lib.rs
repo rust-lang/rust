@@ -25,7 +25,6 @@
 #![feature(read_buf)]
 #![feature(register_tool)]
 #![feature(rustc_attrs)]
-#![feature(trait_alias)]
 #![register_tool(lint)]
 // tidy-alphabetical-end
 
