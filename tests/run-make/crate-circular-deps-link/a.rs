@@ -25,14 +25,3 @@ fn __rust_foreign_exception() -> ! {
 fn __rust_cross_instance_exception() -> ! {
     loop {}
 }
-
-#[lang = "eh_personality"]
-fn eh_personality(
-    _version: i32,
-    _actions: i32,
-    _exception_class: u64,
-    _exception_object: *mut (),
-    _context: *mut (),
-) -> i32 {
-    loop {}
-}
