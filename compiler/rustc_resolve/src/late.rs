@@ -5,7 +5,6 @@
 //!
 //! If you wonder why there's no `early.rs`, that's because it's split into three files -
 //! `build_reduced_graph.rs`, `macros.rs` and `imports.rs`.
-
 use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::debug_assert_matches;
@@ -29,6 +28,7 @@ use rustc_errors::{
 use rustc_hir::def::Namespace::{self, *};
 use rustc_hir::def::{CtorKind, DefKind, NonMacroAttrKind, PerNS};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE, LocalDefId};
+use rustc_hir::definitions::PerParentDisambiguatorsMap;
 use rustc_hir::{MissingLifetimeKind, PrimTy};
 use rustc_lint_defs::builtin::{ELIDED_LIFETIMES_IN_PATHS, UNUSED_LABELS};
 use rustc_middle::middle::resolve::{
@@ -2285,7 +2285,20 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
 
         // Leave the responsibility to create the `LocalDefId` to lowering.
         let param = self.r.next_node_id();
-        let res = LifetimeRes::Fresh { param, kind };
+        let parent = self.r.current_owner.def_id;
+        let def_id = self
+            .r
+            .tcx
+            .create_def(
+                parent,
+                Some(kw::UnderscoreLifetime),
+                DefKind::LifetimeParam,
+                None,
+                &mut self.r.disambiguators.get_or_create(parent),
+            )
+            .def_id();
+
+        let res = LifetimeRes::Fresh { kind, def_id };
         self.record_lifetime_def(param, res);
 
         // Record the created lifetime parameter so lowering can pick it up and add it to HIR.
