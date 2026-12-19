@@ -44,6 +44,10 @@ cfg_select! {
         mod vexos;
         use vexos as imp;
     }
+    target_os = "qtee" => {
+        mod qtee;
+        use qtee as imp;
+    }
     _ => {
         mod unsupported;
         use unsupported as imp;

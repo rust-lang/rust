@@ -2,6 +2,8 @@
 
 use core::ffi::{c_int, c_void};
 
+#[cfg(target_os = "qtee")]
+pub use unwinding::abi;
 // Use the unwinding crate as unwinder on Xous
 #[cfg(target_os = "xous")]
 pub use unwinding::custom_eh_frame_finder::{

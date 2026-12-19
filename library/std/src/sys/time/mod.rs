@@ -25,6 +25,10 @@ cfg_select! {
         mod unix;
         use unix as imp;
     }
+    target_os = "qtee" => {
+        mod qtee;
+        use qtee as imp;
+    }
     target_os = "vexos" => {
         mod vexos;
         #[expect(unused)]
