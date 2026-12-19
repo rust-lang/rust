@@ -619,6 +619,7 @@ fn main() -> anyhow::Result<()> {
             "rust-analyzer",
             "rustc-src",
             "rustc-src-gpl",
+            "rustc-src-slim",
             "extended",
             "clippy",
             "miri",

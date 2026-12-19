@@ -1011,6 +1011,7 @@ impl<'a> Builder<'a> {
                 // To work around this, create the Tarball after building all the tools.
                 dist::PlainSourceTarball,
                 dist::PlainSourceTarballGpl,
+                dist::PlainSourceTarballSlim,
                 dist::BuildManifest,
                 dist::ReproducibleArtifacts,
                 dist::GccDev,
