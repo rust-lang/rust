@@ -18,7 +18,6 @@ use rustc_attr_parsing::eval_config_entry;
 use rustc_data_structures::fx::{FxHashSet, FxIndexSet};
 use rustc_data_structures::jobserver;
 use rustc_data_structures::memmap::Mmap;
-use rustc_data_structures::temp_dir::MaybeTempDir;
 use rustc_errors::DiagCtxtHandle;
 use rustc_fs_util::{TempDirBuilder, fix_windows_verbatim_for_gcc, try_canonicalize};
 use rustc_hir::def_id::{CrateNum, LOCAL_CRATE};
@@ -50,6 +49,7 @@ use rustc_target::spec::{
     LinkSelfContainedDefault, LinkerFeatures, LinkerFlavor, LinkerFlavorCli, Lld, Os, RelocModel,
     RelroLevel, SanitizerSet, SplitDebuginfo,
 };
+use tempfile::TempDir;
 use tracing::{debug, info, warn};
 
 use super::archive::{
@@ -344,13 +344,13 @@ pub fn link_binary(
 
         if outputs.outputs.should_link() {
             let output = out_filename(sess, crate_type, outputs, crate_info.local_crate_name);
-            let tmpdir = TempDirBuilder::new()
+            let mut tmpdir = TempDirBuilder::new()
                 .prefix("rustc")
                 .tempdir_in(output.parent().unwrap_or_else(|| Path::new(".")))
                 .unwrap_or_else(|error| {
                     sess.dcx().emit_fatal(diagnostics::CreateTempDir { error })
                 });
-            let path = MaybeTempDir::new(tmpdir, sess.opts.cg.save_temps);
+            tmpdir.disable_cleanup(sess.opts.cg.save_temps);
 
             let crate_name = format!("{}", crate_info.local_crate_name);
             let out_filename = output.file_for_writing(outputs, OutputType::Exe, &crate_name);
@@ -365,7 +365,7 @@ pub fn link_binary(
                         &crate_info,
                         &metadata,
                         RlibFlavor::Normal,
-                        &path,
+                        &tmpdir,
                     )
                     .build(&out_filename, None);
                 }
@@ -378,7 +378,7 @@ pub fn link_binary(
                         &crate_info,
                         &metadata,
                         &out_filename,
-                        &path,
+                        &tmpdir,
                     );
                 }
                 _ => {
@@ -391,7 +391,7 @@ pub fn link_binary(
                         &compiled_modules,
                         &crate_info,
                         &metadata,
-                        path.as_ref(),
+                        tmpdir.as_ref(),
                         outputs,
                         codegen_backend,
                     );
@@ -547,7 +547,7 @@ fn link_rlib<'a>(
     crate_info: &CrateInfo,
     metadata: &EncodedMetadata,
     flavor: RlibFlavor,
-    tmpdir: &MaybeTempDir,
+    tmpdir: &TempDir,
 ) -> Box<dyn ArchiveBuilder + 'a> {
     let mut ab = archive_builder_builder.new_archive_builder(sess);
 
@@ -757,7 +757,7 @@ fn link_staticlib(
     crate_info: &CrateInfo,
     metadata: &EncodedMetadata,
     out_filename: &Path,
-    tempdir: &MaybeTempDir,
+    tempdir: &TempDir,
 ) {
     info!("preparing staticlib to {:?}", out_filename);
     let mut ab = link_rlib(
