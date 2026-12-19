@@ -38,7 +38,7 @@ declare_lint! {
     Warn,
     "detect single-argument panic!() invocations in which the argument is not a format string",
     @future_incompatible = edition_semantics_change(Edition2021, "panic-macro-consistency").dont_explain_reason(),
-    report_in_external_macro,
+    @in_external_macro = Report,
 }
 
 declare_lint_pass!(NonPanicFmt => [NON_FMT_PANICS]);
