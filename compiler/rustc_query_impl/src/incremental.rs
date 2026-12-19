@@ -36,11 +36,31 @@ fn encode_query_values_inner<'tcx, C, V>(
     let _timer = tcx.prof.generic_activity_with_arg("encode_query_results_for", query.name);
 
     assert!(all_inactive(&query.state));
+
+    if C::HAS_STABLE_ORDER {
+        query.cache.for_each(&mut |key, value, dep_node| {
+            if query.will_cache_on_disk_for_key(*key) {
+                encoder.encode_query_value::<V>(dep_node, &erase::restore_val::<V>(*value));
+            }
+        });
+        return;
+    }
+
+    let len = query.cache.len();
+    let mut values = Vec::with_capacity(len);
+    let mut order = Vec::with_capacity(len);
     query.cache.for_each(&mut |key, value, dep_node| {
         if query.will_cache_on_disk_for_key(*key) {
-            encoder.encode_query_value::<V>(dep_node, &erase::restore_val::<V>(*value));
+            order.push((dep_node, values.len() as u32));
+            values.push(*value);
         }
     });
+    assert!(values.len() <= u32::MAX.try_into().unwrap());
+    order.sort_unstable_by(|a, b| a.0.as_u32().cmp(&b.0.as_u32()));
+    for (dep_node, index) in order {
+        let value = &values[index as usize];
+        encoder.encode_query_value::<V>(dep_node, &erase::restore_val::<V>(*value));
+    }
 }
 
 pub(crate) fn verify_query_key_hashes<'tcx>(tcx: TyCtxt<'tcx>) {
