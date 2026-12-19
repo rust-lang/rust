@@ -10,7 +10,7 @@
 //@ revisions: target_has_atomic_load_store_ target_thread_local_ relocation_model_
 //@ revisions: target_has_threads_
 //@ revisions: target_c_int_ target_c_char_ target_c_short_ target_c_long_ target_c_longlong_
-//@ revisions: target_c_float_ target_c_double_
+//@ revisions: target_c_float_ target_c_double_ target_c_longdouble_
 //@ revisions: fmt_debug_
 //@ revisions: reliable_f16_ reliable_f16_math_ reliable_f128_ reliable_f128_math_
 
@@ -45,6 +45,7 @@
 //@ [target_c_longlong_]compile-flags: --cfg target_c_longlong="i64"
 //@ [target_c_float_]compile-flags: --cfg target_c_float="f32"
 //@ [target_c_double_]compile-flags: --cfg target_c_double="f64"
+//@ [target_c_longdouble_]compile-flags: --cfg target_c_longdouble="f128"
 //@ [target_thread_local_]compile-flags: --cfg target_thread_local
 //@ [relocation_model_]compile-flags: --cfg relocation_model="a"
 //@ [fmt_debug_]compile-flags: --cfg fmt_debug="shallow"
