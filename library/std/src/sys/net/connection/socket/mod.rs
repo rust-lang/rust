@@ -229,12 +229,16 @@ fn addr_family(addr: &SocketAddr) -> c_int {
 /// Converts the C socket address stored in `storage` to a Rust `SocketAddr`.
 ///
 /// # Safety
-/// * `storage` must contain a valid C socket address whose length is no larger
-///   than `len`.
+/// * the first `len` bytes of `storage` must be initialized, or all of it if
+///   `len` is larger than a `sockaddr_storage`. `len` may be zero.
 unsafe fn socket_addr_from_c(
     storage: *const c::sockaddr_storage,
     len: usize,
 ) -> io::Result<SocketAddr> {
+    if len < mem::offset_of!(c::sockaddr_storage, ss_family) + size_of::<c::sa_family_t>() {
+        return Err(io::const_error!(ErrorKind::InvalidInput, "invalid argument"));
+    }
+
     match (*storage).ss_family as c_int {
         c::AF_INET => {
             assert!(len >= size_of::<c::sockaddr_in>());
@@ -684,8 +688,9 @@ impl TcpListener {
     }
 
     pub fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
-        // The `accept` function will fill in the storage with the address,
-        // so we don't need to zero it here.
+        // `accept` reports in `len` how much of the storage it filled in.
+        // `socket_addr_from_c` will read no further than that, so we don't need
+        // to zero it here.
         // reference: https://linux.die.net/man/2/accept4
         let mut storage = MaybeUninit::<c::sockaddr_storage>::uninit();
         let mut len = size_of::<c::sockaddr_storage>() as c::socklen_t;
