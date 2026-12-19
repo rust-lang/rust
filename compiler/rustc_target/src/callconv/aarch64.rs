@@ -76,7 +76,7 @@ fn softfloat_float_abi<Ty>(target: &Target, arg: &mut ArgAbi<'_, Ty>) {
 }
 
 #[tracing::instrument(skip(cx), level = "debug")]
-fn classify_ret<'a, Ty, C>(cx: &C, ret: &mut ArgAbi<'a, Ty>, kind: AbiKind)
+fn classify_ret<'a, Ty, C>(cx: &C, ret: &mut ArgAbi<'a, Ty>, kind: AbiKind, is_c_variadic: bool)
 where
     Ty: TyAbiInterface<'a, C> + Copy,
     C: HasDataLayout + HasTargetSpec,
@@ -95,7 +95,9 @@ where
         softfloat_float_abi(cx.target_spec(), ret);
         return;
     }
-    if let Some(uniform) = is_homogeneous_aggregate(cx, ret) {
+    if let Some(uniform) = is_homogeneous_aggregate(cx, ret)
+        && !(is_c_variadic && cx.target_spec().llvm_target.starts_with("arm64_32"))
+    {
         ret.cast_to(uniform);
         return;
     }
@@ -109,7 +111,7 @@ where
 }
 
 #[tracing::instrument(skip(cx), level = "debug")]
-fn classify_arg<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>, kind: AbiKind)
+fn classify_arg<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>, kind: AbiKind, is_c_variadic: bool)
 where
     Ty: TyAbiInterface<'a, C> + Copy,
     C: HasDataLayout + HasTargetSpec,
@@ -133,7 +135,9 @@ where
 
         return;
     }
-    if let Some(uniform) = is_homogeneous_aggregate(cx, arg) {
+    if !(kind == AbiKind::Win64 && is_c_variadic)
+        && let Some(uniform) = is_homogeneous_aggregate(cx, arg)
+    {
         arg.cast_to(uniform);
         return;
     }
@@ -160,6 +164,7 @@ where
 
 pub(crate) struct AArch64CallConv {
     kind: AbiKind,
+    is_c_variadic: bool,
 }
 
 impl<'a, Ty, C> ComputeCallConv<'a, Ty, C> for AArch64CallConv
@@ -167,7 +172,7 @@ where
     Ty: TyAbiInterface<'a, C> + Copy,
     C: HasDataLayout + HasTargetSpec,
 {
-    fn new(cx: &C, _conv: CanonAbi, _c_variadic: bool) -> Self {
+    fn new(cx: &C, _conv: CanonAbi, is_c_variadic: bool) -> Self {
         let kind = if cx.target_spec().is_like_darwin {
             AbiKind::DarwinPCS
         } else if cx.target_spec().is_like_windows {
@@ -175,11 +180,11 @@ where
         } else {
             AbiKind::AAPCS
         };
-        AArch64CallConv { kind }
+        AArch64CallConv { kind, is_c_variadic }
     }
 
     fn compute_ret_abi(&mut self, cx: &C, ret: &mut ArgAbi<'a, Ty>) {
-        classify_ret(cx, ret, self.kind);
+        classify_ret(cx, ret, self.kind, self.is_c_variadic);
     }
 
     fn compute_arg_abi(&mut self, cx: &C, arg: &mut ArgAbi<'a, Ty>, is_vararg: bool) {
@@ -194,7 +199,7 @@ where
             }
         }
 
-        classify_arg(cx, arg, self.kind);
+        classify_arg(cx, arg, self.kind, self.is_c_variadic);
     }
 }
 
