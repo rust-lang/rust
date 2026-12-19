@@ -2571,6 +2571,13 @@ unsafe extern "C" {
         syms: *const *const c_char,
         len: size_t,
     );
+    pub(crate) fn LLVMRustPruneBPFLinkedModule<'ll>(
+        M: Module<'ll>,
+        Exports: *const *const c_char,
+        NumExports: size_t,
+        Libcalls: *const *const c_char,
+        NumLibcalls: size_t,
+    );
     pub(crate) fn LLVMRustRunFatLtoCleanup<'ll>(M: Module<'ll>);
 
     pub(crate) fn LLVMRustWriteTwineToString(T: &Twine, s: &RustString);

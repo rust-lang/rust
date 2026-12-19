@@ -1602,7 +1602,7 @@ fn link_natively(
         }
     }
 
-    linker::bpf_codegen(sess, codegen_backend, out_filename);
+    linker::bpf_codegen(sess, codegen_backend, crate_info, crate_type, out_filename);
 
     let strip = sess.opts.cg.strip;
 

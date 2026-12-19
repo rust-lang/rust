@@ -12,7 +12,7 @@ use rustc_codegen_ssa::back::write::{
 };
 use rustc_codegen_ssa::base::wants_wasm_eh;
 use rustc_codegen_ssa::traits::*;
-use rustc_codegen_ssa::{CompiledModule, ModuleCodegen, ModuleKind};
+use rustc_codegen_ssa::{CompiledModule, ModuleCodegen, ModuleKind, SymbolExport};
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_data_structures::small_c_str::SmallCStr;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle, Level};
@@ -101,7 +101,24 @@ fn write_output_file<'ll>(
     result.into_result().unwrap_or_else(|()| llvm_err(dcx, LlvmError::WriteOutput { path: output }))
 }
 
-pub(crate) fn compile_bitcode_to_object(sess: &Session, bitcode: &[u8], output: &Path) {
+// Calls that BPF code generation may create. `compiler_builtins` defines them.
+const BPF_LIBCALLS: [&CStr; 8] = [
+    c"memcpy",
+    c"memset",
+    c"memmove",
+    c"__multi3",
+    c"__divti3",
+    c"__modti3",
+    c"__udivti3",
+    c"__umodti3",
+];
+
+pub(crate) fn compile_bitcode_to_object(
+    sess: &Session,
+    bitcode: &[u8],
+    exports: &[SymbolExport],
+    output: &Path,
+) {
     let dcx = sess.dcx();
     let config = TargetMachineFactoryConfig { split_dwarf_file: None, output_obj_file: None };
     let tm = target_machine_factory(sess, sess.opts.optimize)(dcx, config);
@@ -133,6 +150,18 @@ pub(crate) fn compile_bitcode_to_object(sess: &Session, bitcode: &[u8], output: 
                 llvm_version: format!("{major}.{minor}.{patch}"),
             })
         };
+        // LTO keeps every library call that `compiler_builtins` defines, but BPF code generation
+        // fails on most of them, and only the BPF loader uses the object.
+        let exports: Vec<_> = exports.iter().map(|sym| SmallCStr::new(&sym.name)).collect();
+        let exports: Vec<_> = exports.iter().map(|sym| sym.as_ptr()).collect();
+        let libcalls = BPF_LIBCALLS.map(CStr::as_ptr);
+        llvm::LLVMRustPruneBPFLinkedModule(
+            llmod,
+            exports.as_ptr(),
+            exports.len(),
+            libcalls.as_ptr(),
+            libcalls.len(),
+        );
         write_output_file(
             dcx,
             tm.raw(),

@@ -17,8 +17,8 @@ use rustc_codegen_ssa::back::write::{
 };
 use rustc_codegen_ssa::traits::{CodegenBackend, ExtraBackendMethods, WriteBackendMethods};
 use rustc_codegen_ssa::{
-    CachedModuleCodegen, CompiledModule, CompiledModules, CrateInfo, ModuleCodegen, TargetConfig,
-    target_features,
+    CachedModuleCodegen, CompiledModule, CompiledModules, CrateInfo, ModuleCodegen, SymbolExport,
+    TargetConfig, target_features,
 };
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle};
@@ -507,8 +507,14 @@ impl CodegenBackend for LlvmCodegenBackend {
         );
     }
 
-    fn compile_bitcode_to_object(&self, sess: &Session, bitcode: &[u8], output: &Path) {
-        back::write::compile_bitcode_to_object(sess, bitcode, output)
+    fn compile_bitcode_to_object(
+        &self,
+        sess: &Session,
+        bitcode: &[u8],
+        exports: &[SymbolExport],
+        output: &Path,
+    ) {
+        back::write::compile_bitcode_to_object(sess, bitcode, exports, output)
     }
 }
 

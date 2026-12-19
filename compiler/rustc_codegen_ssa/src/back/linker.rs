@@ -27,7 +27,7 @@ use crate::back::link::{
 use crate::back::symbol_export::allocator_shim_symbols;
 use crate::base::needs_allocator_shim_for_linking;
 use crate::traits::CodegenBackend;
-use crate::{SymbolExport, diagnostics};
+use crate::{CrateInfo, SymbolExport, diagnostics};
 
 #[cfg(test)]
 mod tests;
@@ -2041,7 +2041,13 @@ impl<'a> Linker for BpfLldLinker<'a> {
     fn linker_plugin_lto(&mut self) {}
 }
 
-pub(crate) fn bpf_codegen(sess: &Session, codegen_backend: &dyn CodegenBackend, out: &Path) {
+pub(crate) fn bpf_codegen(
+    sess: &Session,
+    codegen_backend: &dyn CodegenBackend,
+    crate_info: &CrateInfo,
+    crate_type: CrateType,
+    out: &Path,
+) {
     if sess.bpf_lld().is_none() {
         return;
     }
@@ -2058,6 +2064,7 @@ pub(crate) fn bpf_codegen(sess: &Session, codegen_backend: &dyn CodegenBackend, 
     let remove_output = rustc_data_structures::defer(|| {
         let _ = fs::remove_file(out);
     });
-    codegen_backend.compile_bitcode_to_object(sess, &bitcode, out);
+    let exports = &crate_info.exported_symbols[&crate_type];
+    codegen_backend.compile_bitcode_to_object(sess, &bitcode, exports, out);
     remove_output.disable();
 }

@@ -17,7 +17,7 @@ use rustc_structures::CrateType;
 use super::CodegenObject;
 use crate::back::archive::ArArchiveBuilderBuilder;
 use crate::back::link::link_binary;
-use crate::{CompiledModules, CrateInfo, ModuleCodegen, TargetConfig};
+use crate::{CompiledModules, CrateInfo, ModuleCodegen, SymbolExport, TargetConfig};
 
 pub trait BackendTypes {
     type Function: CodegenObject;
@@ -154,7 +154,13 @@ pub trait CodegenBackend: AsDynCodegenBackend {
         );
     }
 
-    fn compile_bitcode_to_object(&self, sess: &Session, _bitcode: &[u8], _output: &Path) {
+    fn compile_bitcode_to_object(
+        &self,
+        sess: &Session,
+        _bitcode: &[u8],
+        _exports: &[SymbolExport],
+        _output: &Path,
+    ) {
         sess.dcx().emit_fatal(crate::diagnostics::BpfLldNeedsLlvm)
     }
 }
