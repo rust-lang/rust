@@ -31,9 +31,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     (link_name, abi, args),
                 )?;
                 let max_len = u64::MAX; // FreeBSD does not seem to have a limit.
-                let res = match ecx.pthread_setname_np(
+                let res = match ecx.pthread_setname_np_shared(
                     Some(thread),
-                    ecx.read_pointer(name)?,
+                    name,
                     max_len,
                     /* truncate */ false,
                 )? {
@@ -50,7 +50,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 // FreeBSD's pthread_getname_np uses strlcpy, which truncates the resulting value,
                 // but always adds a null terminator (except for zero-sized buffers).
                 // https://github.com/freebsd/freebsd-src/blob/c2d93a803acef634bd0eede6673aeea59e90c277/lib/libthr/thread/thr_info.c#L119-L144
-                let res = match ecx.pthread_getname_np(
+                let res = match ecx.pthread_getname_np_shared(
                     Some(thread),
                     ecx.read_pointer(name)?,
                     ecx.read_scalar(len)?,
@@ -61,12 +61,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     ThreadNameResult::NameTooLong => Scalar::from_u32(0),
                 };
                 ecx.write_scalar(res, dest)?;
-            }
-            "pthread_getthreadid_np" => {
-                let [] =
-                    &ecx.check_shim_sig(shim_sig!(extern "C" fn() -> i32), (link_name, abi, args))?;
-                let result = ecx.unix_gettid(link_name.as_str())?;
-                ecx.write_scalar(result, dest)?;
             }
 
             "cpuset_getaffinity" => {

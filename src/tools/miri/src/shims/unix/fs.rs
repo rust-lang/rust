@@ -1160,17 +1160,18 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(Scalar::from_i32(ecx.write_stat_buf(metadata, buf_op)?))
     }
 
+    declare_shim! {
+        name: statx,
+        sig: extern "C" fn(i32, *_, i32, u32, *libc::statx) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, args, dest| ecx.linux_statx(args, dest),
+    }
     fn linux_statx(
         &mut self,
-        dirfd_op: &OpTy<'tcx>,    // Should be an `int`
-        pathname_op: &OpTy<'tcx>, // Should be a `const char *`
-        flags_op: &OpTy<'tcx>,    // Should be an `int`
-        mask_op: &OpTy<'tcx>,     // Should be an `unsigned int`
-        statxbuf_op: &OpTy<'tcx>, // Should be a `struct statx *`
+        [dirfd_op, pathname_op, flags_op, mask_op, statxbuf_op]: [&OpTy<'tcx>; 5],
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
-        ecx.assert_target_os_is_linux_like("statx");
 
         let dirfd = ecx.read_scalar(dirfd_op)?.to_i32()?;
         let pathname_ptr = ecx.read_pointer(pathname_op)?;
@@ -1414,6 +1415,25 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(Scalar::from_i32(0))
     }
 
+    declare_shim! {
+        name: rename,
+        sig: extern "C" fn(*_, *_) -> i32,
+        call: |ecx, [oldpath, newpath], dest|
+            ecx.rename(/* oldfd */ None, oldpath, /* newfd */ None, newpath, /* flags */ None, dest)
+    }
+    declare_shim! {
+        name: renameat,
+        sig: extern "C" fn(i32, *_, i32, *_) -> i32,
+        call: |ecx, [oldfd, oldpath, newfd, newpath], dest|
+            ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, /* flags */ None, dest)
+    }
+    declare_shim! {
+        name: renameat2,
+        sig: extern "C" fn(i32, *_, i32, *_, u32) -> i32,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, [oldfd, oldpath, newfd, newpath, flags], dest|
+            ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, Some(flags), dest)
+    }
     fn rename(
         &mut self,
         oldfd: Option<&OpTy<'tcx>>,
@@ -1988,20 +2008,35 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(Scalar::from_i32(ecx.try_unwrap_io_result(io_result)?))
     }
 
+    declare_shim! {
+        name: futimens,
+        sig: extern "C" fn(i32, *libc::timespec) -> i32,
+    }
+    declare_shim! {
+        name: __futimens64,
+        // libc has no separate time64 type; its timespec uses 32-bit time_t here.
+        // (See https://github.com/rust-lang/libc/issues/3223.)
+        sig: extern "C" fn(i32, *std::sys::pal::time::__timespec64) -> i32,
+        // glibc only exposes this symbol on targets with a 32-bit time_t.
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android) &&
+            tcx.sess.target.env == Env::Gnu &&
+            matches!(tcx.sess.target.arch, Arch::X86 | Arch::Arm | Arch::Mips),
+        call: |ecx, args, dest| ecx.futimens(args, dest),
+    }
     /// `futimens(fd, times)`: set `fd`'s access/modification times. `times` is `[atime, mtime]`, or
     /// NULL to set both to now.
     fn futimens(
         &mut self,
-        fd_op: &OpTy<'tcx>,
-        times_op: &OpTy<'tcx>,
-    ) -> InterpResult<'tcx, Scalar> {
+        [fd_op, times_op]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         let fd_num = ecx.read_scalar(fd_op)?.to_i32()?;
         let times = ecx.deref_pointer(times_op)?;
 
         let Some(fd) = ecx.machine.fds.get(fd_num) else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EBADF"));
+            return ecx.set_errno_and_return_neg1(LibcError("EBADF"), dest);
         };
         let file = fd.downcast::<FileHandle>().ok_or_else(|| {
             err_unsup_format!("`futimens` is only supported on file-backed file descriptors")
@@ -2009,10 +2044,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         assert!(ecx.machine.communicate(), "isolation should have prevented even opening a file");
 
         let Some((access, modified)) = ecx.parse_utimens_times(&times)? else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
         };
         let result = file.file.set_times(host_file_times_from_updates(access, modified));
-        interp_ok(Scalar::from_i32(ecx.try_unwrap_io_result(result.map(|()| 0i32))?))
+        let scalar = Scalar::from_i32(ecx.try_unwrap_io_result(result.map(|()| 0i32))?);
+        ecx.write_scalar(scalar, dest)
     }
 
     /// `utimensat(dirfd, path, times, flags)`: like `futimens`, but for the file at `path`. With
@@ -2418,19 +2454,19 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         ecx.return_io_result_via_errno(res.map(|()| 0i32), dest)
     }
 
+    declare_shim! {
+        name: copy_file_range,
+        sig: extern "C" fn(i32, *libc::off_t, i32, *libc::off_t, libc::size_t, u32) -> libc::ssize_t,
+        available_on: |tcx| matches!(tcx.sess.target.os, Os::Linux | Os::Android),
+        call: |ecx, args, dest| ecx.linux_copy_file_range(args, dest),
+    }
     /// Only supports null offset pointers, i.e. copying from and advancing the file positions.
     fn linux_copy_file_range(
         &mut self,
-        fd_in_op: &OpTy<'tcx>,
-        off_in_op: &OpTy<'tcx>,
-        fd_out_op: &OpTy<'tcx>,
-        off_out_op: &OpTy<'tcx>,
-        len_op: &OpTy<'tcx>,
-        flags_op: &OpTy<'tcx>,
+        [fd_in_op, off_in_op, fd_out_op, off_out_op, len_op, flags_op]: [&OpTy<'tcx>; 6],
         dest: &MPlaceTy<'tcx>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
-        ecx.assert_target_os_is_linux_like("copy_file_range");
 
         let fd_in = ecx.read_scalar(fd_in_op)?.to_i32()?;
         let off_in = ecx.read_pointer(off_in_op)?;

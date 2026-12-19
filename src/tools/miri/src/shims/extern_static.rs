@@ -48,7 +48,11 @@ impl<'tcx> MiriMachine<'tcx> {
     /// Extern statics that are initialized with function pointers to the symbols of the same name.
     fn weak_fn_symbols(ecx: &mut MiriInterpCx<'tcx>, names: &[&str]) -> InterpResult<'tcx> {
         for name in names {
-            assert!(ecx.is_dyn_sym(name), "{name} is not a dynamic symbol");
+            let shim = ecx.machine.shims.get(Symbol::intern(name));
+            assert!(
+                ecx.is_dyn_sym(name) || matches!(shim, Some(ShimmedSymbol::Function(_))),
+                "{name} is not a dynamically invokable function"
+            );
             let ptr = ecx.fn_ptr(FnVal::Other(DynSym::from_str(name)));
             Self::add_weak_symbol(ecx, name, ptr.into())?;
         }
@@ -71,7 +75,9 @@ impl<'tcx> MiriMachine<'tcx> {
                     ecx,
                     &["copy_file_range", "getrandom", "gettid", "renameat2", "statx", "strlen"],
                 )?;
-                if ecx.is_dyn_sym("__futimens64") {
+                if let Some(ShimmedSymbol::Function(_)) =
+                    ecx.machine.shims.get(Symbol::intern("__futimens64"))
+                {
                     Self::weak_fn_symbols(ecx, &["__futimens64"])?;
                 }
                 if ecx.tcx.sess.target.env == Env::Gnu {

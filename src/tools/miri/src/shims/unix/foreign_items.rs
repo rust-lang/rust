@@ -8,12 +8,6 @@ use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
 use rustc_target::spec::{Env, Os, Target};
 
-use self::shims::unix::android::foreign_items as android;
-use self::shims::unix::freebsd::foreign_items as freebsd;
-use self::shims::unix::linux::foreign_items as linux;
-use self::shims::unix::macos::foreign_items as macos;
-use self::shims::unix::netbsd::foreign_items as netbsd;
-use self::shims::unix::solarish::foreign_items as solarish;
 use crate::shims::alloc::EvalContextExt as _;
 use crate::shims::cpu_affinity::EvalContextExt as _;
 use crate::shims::files::FD_LIMIT;
@@ -33,7 +27,7 @@ pub fn is_dyn_sym(name: &str, target: &Target) -> bool {
         "getentropy" | "getrandom" => true,
         // These are set up as a weak symbol in `init_extern_statics` (on Android), so we
         // allow them here too (they exist on all our Unix targets).
-        "futimens" | "utimensat" => true,
+        "utimensat" => true,
         // `preadv`/`pwritev` are set up as weak symbols in `init_extern_statics` (on Android,
         // where std uses them via `weak!` since bionic only gained them in API level 24), so
         // we allow them here too. They do not exist on Solaris.
@@ -41,12 +35,12 @@ pub fn is_dyn_sym(name: &str, target: &Target) -> bool {
         // Give specific OSes a chance to allow their symbols.
         _ =>
             match target.os {
-                Os::Android => android::is_dyn_sym(name),
-                Os::FreeBsd => freebsd::is_dyn_sym(name),
-                Os::Linux => linux::is_dyn_sym(name, target),
-                Os::MacOs => macos::is_dyn_sym(name),
-                Os::Solaris | Os::Illumos => solarish::is_dyn_sym(name),
-                Os::NetBsd => netbsd::is_dyn_sym(name),
+                Os::Android => android::foreign_items::is_dyn_sym(name),
+                Os::FreeBsd => freebsd::foreign_items::is_dyn_sym(name),
+                Os::Linux => linux::foreign_items::is_dyn_sym(name, target),
+                Os::MacOs => macos::foreign_items::is_dyn_sym(name),
+                Os::Solaris | Os::Illumos => solarish::foreign_items::is_dyn_sym(name),
+                Os::NetBsd => netbsd::foreign_items::is_dyn_sym(name),
                 _ => false,
             },
     }
@@ -504,20 +498,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.chmod(Some(dirfd), path, mode, Some(flags))?;
                 ecx.write_scalar(result, dest)?;
             }
-            "rename" => {
-                let [oldpath, newpath] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_, *_) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.rename(None, oldpath, None, newpath, None, dest)?;
-            }
-            "renameat" => {
-                let [oldfd, oldpath, newfd, newpath] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, i32, *_) -> i32),
-                    (link_name, abi, args),
-                )?;
-                ecx.rename(Some(oldfd), oldpath, Some(newfd), newpath, None, dest)?;
-            }
             "mkdir" => {
                 let [path, mode] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*_, libc::mode_t) -> i32),
@@ -595,14 +575,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let [fd] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(i32) -> i32), (link_name, abi, args))?;
                 let result = ecx.fdatasync(fd)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "futimens" => {
-                let [fd, times] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::timespec) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.futimens(fd, times)?;
                 ecx.write_scalar(result, dest)?;
             }
             "utimensat" => {
@@ -1619,27 +1591,27 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let target_os = &ecx.tcx.sess.target.os;
                 return match target_os {
                     Os::Android =>
-                        android::EvalContextExt::emulate_foreign_item_inner(
+                        android::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::FreeBsd =>
-                        freebsd::EvalContextExt::emulate_foreign_item_inner(
+                        freebsd::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::Linux =>
-                        linux::EvalContextExt::emulate_foreign_item_inner(
+                        linux::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::MacOs =>
-                        macos::EvalContextExt::emulate_foreign_item_inner(
+                        macos::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::Solaris | Os::Illumos =>
-                        solarish::EvalContextExt::emulate_foreign_item_inner(
+                        solarish::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     Os::NetBsd =>
-                        netbsd::EvalContextExt::emulate_foreign_item_inner(
+                        netbsd::foreign_items::EvalContextExt::emulate_foreign_item_inner(
                             ecx, link_name, abi, args, dest,
                         ),
                     _ => interp_ok(EmulateItemResult::NotSupported),
@@ -1656,5 +1628,26 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         MiriInterpCx::register_accept4(tcx, shims);
         MiriInterpCx::register_poll(tcx, shims);
         MiriInterpCx::register_eventfd(tcx, shims);
+        MiriInterpCx::register_copy_file_range(tcx, shims);
+        MiriInterpCx::register_statx(tcx, shims);
+        MiriInterpCx::register_rename(tcx, shims);
+        MiriInterpCx::register_renameat(tcx, shims);
+        MiriInterpCx::register_renameat2(tcx, shims);
+        MiriInterpCx::register_futimens(tcx, shims);
+        MiriInterpCx::register___futimens64(tcx, shims);
+
+        if matches!(tcx.sess.target.os, Os::Linux | Os::Android) {
+            linux_like::register_shims(tcx, shims);
+        }
+
+        match tcx.sess.target.os {
+            Os::Android => android::register_shims(tcx, shims),
+            Os::FreeBsd => freebsd::register_shims(tcx, shims),
+            Os::Linux => linux::register_shims(tcx, shims),
+            Os::MacOs => macos::register_shims(tcx, shims),
+            Os::Solaris | Os::Illumos => solarish::register_shims(tcx, shims),
+            Os::NetBsd => netbsd::register_shims(tcx, shims),
+            _ => {}
+        }
     }
 }
