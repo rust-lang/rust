@@ -591,6 +591,17 @@ fn check_file_style(base_path: &Path, check: &mut RunningCheck, file: &Path, con
             err(LLVM_UNREACHABLE_INFO);
         }
 
+        if trimmed.contains("libc::syscall(")
+            && !trimmed.starts_with("//")
+            && !is_test
+            && base_path.ends_with("library")
+            && file.strip_prefix(base_path).is_ok_and(|rel| {
+                rel.starts_with("std") && !rel.ends_with(Path::new("sys/pal/unix/syscall.rs"))
+            })
+        {
+            err("call `crate::sys::raw_syscall!` instead of `libc::syscall` directly");
+        }
+
         // For now only enforce in compiler
         let is_compiler = || file.components().any(|c| c.as_os_str() == "compiler");
 

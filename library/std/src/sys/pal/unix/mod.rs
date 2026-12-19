@@ -7,9 +7,14 @@ pub mod conf;
 pub mod fuchsia;
 pub mod stack_overflow;
 pub mod sync;
+#[cfg(any(target_os = "android", target_os = "linux"))]
+mod syscall;
 pub mod thread_parking;
 pub mod time;
 pub mod weak;
+
+#[cfg(any(target_os = "android", target_os = "linux"))]
+pub(crate) use syscall::raw_syscall;
 
 #[cfg(target_os = "espidf")]
 pub fn init(_argc: isize, _argv: *const *const u8, _sigpipe: u8) {}
