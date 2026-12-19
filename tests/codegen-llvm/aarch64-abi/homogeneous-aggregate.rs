@@ -95,3 +95,47 @@ pub struct Hfa4V2F64 {
 pub extern "C" fn test_hfa_4_f64x2(a: Hfa4V2F64) {
     hint::black_box(a);
 }
+
+// The element type of a vector does not matter for homogeneity.
+#[repr(C)]
+pub struct Hva2Mixed {
+    pub data: f32x4,
+    pub mask: i32x4,
+}
+
+// CHECK: define void @test_hva_2_mixed([2 x <4 x float>] %0)
+#[unsafe(no_mangle)]
+pub extern "C" fn test_hva_2_mixed(a: Hva2Mixed) {
+    hint::black_box(a);
+}
+
+// CHECK: define [2 x <4 x float>] @test_hva_2_mixed_ret([2 x <4 x float>] %0)
+#[unsafe(no_mangle)]
+pub extern "C" fn test_hva_2_mixed_ret(a: Hva2Mixed) -> Hva2Mixed {
+    a
+}
+
+// Vectors of the same size with different lane counts also form one unit.
+#[repr(C)]
+pub struct Hva2MixedLanes {
+    pub a: f32x4,
+    pub b: f64x2,
+}
+
+// CHECK: define void @test_hva_2_mixed_lanes([2 x <4 x float>] %0)
+#[unsafe(no_mangle)]
+pub extern "C" fn test_hva_2_mixed_lanes(a: Hva2MixedLanes) {
+    hint::black_box(a);
+}
+
+#[repr(C)]
+pub union HvaUnionMixed {
+    pub f: f32x4,
+    pub i: i32x4,
+}
+
+// CHECK: define void @test_hva_union_mixed([1 x <4 x float>] %0)
+#[unsafe(no_mangle)]
+pub extern "C" fn test_hva_union_mixed(a: HvaUnionMixed) {
+    hint::black_box(a);
+}
