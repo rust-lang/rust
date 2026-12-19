@@ -83,7 +83,7 @@ mod custom_option {
     }
 }
 
-mod issue18083 {
+mod none_specified_type {
 
     fn test<T>() {
         std::iter::empty::<T>();
