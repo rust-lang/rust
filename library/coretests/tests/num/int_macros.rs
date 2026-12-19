@@ -241,6 +241,13 @@ macro_rules! int_module {
                 assert_eq_const_safe!($T: (MIN + 1).saturating_neg(), MAX);
                 assert_eq_const_safe!($T: MIN.saturating_neg(), MAX);
             }
+
+            fn test_saturating_rem() {
+                assert_eq_const_safe!(core::num::Saturating<$T>: core::num::Saturating(MIN) % core::num::Saturating(-1 as $T), core::num::Saturating(0 as $T));
+                assert_eq_const_safe!(core::num::Saturating<$T>: core::num::Saturating(MIN) % core::num::Saturating(1 as $T), core::num::Saturating(0 as $T));
+                assert_eq_const_safe!(core::num::Saturating<$T>: core::num::Saturating(MAX) % core::num::Saturating(-1 as $T), core::num::Saturating(0 as $T));
+                assert_eq_const_safe!(core::num::Saturating<$T>: core::num::Saturating(5 as $T) % core::num::Saturating(2 as $T), core::num::Saturating(1 as $T));
+            }
         }
 
         #[test]
