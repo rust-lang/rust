@@ -431,3 +431,49 @@ fn test_step_by_fused() {
     assert_eq!(it.next(), None);
     assert_eq!(it.next(), None);
 }
+
+#[test]
+fn test_step_by_count() {
+    let v = [0u32; 20];
+    for len in 0..=v.len() {
+        for step in [1, 2, 3, 19, 20, 21, usize::MAX] {
+            let expected = len.div_ceil(step);
+            assert_eq!(v[..len].iter().step_by(step).count(), expected);
+            assert_eq!([(); 20][..len].iter().step_by(step).count(), expected);
+
+            let mut it = v[..len].iter().step_by(step);
+            it.next();
+            assert_eq!(it.clone().count(), expected.saturating_sub(1));
+            it.next_back();
+            assert_eq!(it.count(), expected.saturating_sub(2));
+        }
+    }
+}
+
+#[test]
+fn test_step_by_count_range() {
+    // Unsigned ranges have their `StepBy` fields rewritten by `SpecRangeSetup`, signed ones don't.
+    for (start, end) in [(0u8, 0), (0, 20), (5, 20), (0, u8::MAX)] {
+        for step in [1, 2, 3, 21, 256, usize::MAX] {
+            let expected = usize::from(end - start).div_ceil(step);
+            assert_eq!((start..end).step_by(step).count(), expected);
+            let new_range = core::range::Range::from(start..end);
+            assert_eq!(new_range.into_iter().step_by(step).count(), expected);
+
+            let mut it = (start..end).step_by(step);
+            it.next();
+            assert_eq!(it.count(), expected.saturating_sub(1));
+        }
+    }
+    assert_eq!((-10i8..10).step_by(3).count(), 7);
+    assert_eq!((isize::MIN..isize::MAX).step_by(1 << (usize::BITS - 1)).count(), 2);
+}
+
+#[test]
+fn test_step_by_count_side_effects() {
+    // `Map` may have side effects, so every element must still be visited.
+    let v = [0; 10];
+    let calls = core::cell::Cell::new(0);
+    assert_eq!(v.iter().map(|_| calls.set(calls.get() + 1)).step_by(3).count(), 4);
+    assert_eq!(calls.get(), 10);
+}
