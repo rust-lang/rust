@@ -159,6 +159,15 @@ impl<'tcx> MonoItem<'tcx> {
             return InstantiationMode::GloballyShared { may_conflict: false };
         }
 
+        // When we are doing whole-program collection, everything is instantiated once in a single
+        // crate, so we can just early return. We don't need to enable conflict prevention, because
+        // the semantics of the compiler flags is that all instances are compiled once.
+        if tcx.sess.opts.unstable_opts.whole_program_collection
+            && !tcx.is_compiler_builtins(LOCAL_CRATE)
+        {
+            return InstantiationMode::GloballyShared { may_conflict: false };
+        }
+
         // This is technically a heuristic even though it's in the "not a heuristic" part of
         // instantiation mode selection.
         // It is surely possible to untangle this; the root problem is that the way we instantiate

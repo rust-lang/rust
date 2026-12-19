@@ -126,6 +126,18 @@ pub(crate) fn exported_symbols_for_lto(
         symbols_below_threshold.extend(copy_symbols(cnum));
     }
 
+    if tcx.sess.opts.unstable_opts.whole_program_collection {
+        for &cnum in tcx.crates(()) {
+            for &(s, info) in tcx.exported_non_generic_symbols(cnum) {
+                if info.level == SymbolExportLevel::C || info.rustc_std_internal_symbol | info.used
+                {
+                    symbols_below_threshold
+                        .extend(symbol_export::symbol_names_for_lto(tcx, s, cnum));
+                }
+            }
+        }
+    }
+
     // Mark allocator shim symbols as exported only if they were generated.
     if export_threshold == SymbolExportLevel::Rust
         && let Some(kind) = allocator_kind_for_codegen(tcx)
