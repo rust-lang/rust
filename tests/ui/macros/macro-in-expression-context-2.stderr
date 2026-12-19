@@ -8,10 +8,11 @@ LL |         _ => { empty!() }
    |                ^^^^^^^^ expected expression
    |
    = note: the macro call doesn't expand to an expression, but it can expand to a statement
-help: add `;` to interpret the expansion as a statement
+help: return an expression from the macro expansion
    |
-LL |         _ => { empty!(); }
-   |                        +
+LL - macro_rules! empty { () => () }
+LL + macro_rules! empty { () => { /* expression */ } }
+   |
 
 error: aborting due to 1 previous error
 
