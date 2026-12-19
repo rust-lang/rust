@@ -576,6 +576,15 @@ pub(crate) struct BpfSaveLinkedBitcode<'a> {
 }
 
 #[derive(Diagnostic)]
+#[diag("crate `{$crate_name}` passes linker arguments, which may be meant for `bpf-linker`")]
+#[help(
+    "pass `-C linker=bpf-linker` to link with `bpf-linker`, or `-Z unstable-options -C linker-features=+lld` to pass them to `rust-lld`"
+)]
+pub(crate) struct BpfLldCrateLinkArgs {
+    pub crate_name: Symbol,
+}
+
+#[derive(Diagnostic)]
 #[diag("linking BPF with `rust-lld` requires the LLVM codegen backend")]
 pub(crate) struct BpfLldNeedsLlvm;
 

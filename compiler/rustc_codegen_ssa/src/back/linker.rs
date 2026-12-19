@@ -15,19 +15,20 @@ use rustc_middle::ty::{SymbolName, TyCtxt};
 use rustc_session::Session;
 use rustc_session::config::{self, DebugInfo, LinkerPluginLto, Lto, OptLevel, Strip};
 use rustc_span::bug;
-use rustc_structures::CrateType;
-use rustc_target::spec::{Arch, Cc, CfgAbi, LinkOutputKind, LinkerFlavor, Lld, Os};
+use rustc_structures::{CrateType, NativeLibKind};
+use rustc_target::spec::{Arch, Cc, CfgAbi, LinkOutputKind, LinkerFeatures, LinkerFlavor, Lld, Os};
 use tracing::{debug, warn};
 
 use super::command::Command;
 use super::symbol_export;
 use crate::back::link::{
-    find_native_static_library, try_find_native_dynamic_library, try_find_native_static_library,
+    find_native_static_library, relevant_lib, try_find_native_dynamic_library,
+    try_find_native_static_library,
 };
 use crate::back::symbol_export::allocator_shim_symbols;
 use crate::base::needs_allocator_shim_for_linking;
 use crate::traits::CodegenBackend;
-use crate::{CrateInfo, SymbolExport, diagnostics};
+use crate::{CrateInfo, NativeLib, SymbolExport, diagnostics};
 
 #[cfg(test)]
 mod tests;
@@ -53,7 +54,7 @@ pub(crate) fn get_linker<'a>(
     linker: &Path,
     flavor: LinkerFlavor,
     self_contained: bool,
-    target_cpu: &'a str,
+    crate_info: &'a CrateInfo,
     codegen_backend: &'static str,
 ) -> Box<dyn Linker + 'a> {
     let msvc_tool = find_msvc_tools::find_tool(sess.target.arch.desc(), "link.exe");
@@ -138,7 +139,9 @@ pub(crate) fn get_linker<'a>(
     // FIXME: Move `/LIBPATH` addition for uwp targets from the linker construction
     // to the linker args construction.
     assert!(cmd.get_args().is_empty() || sess.target.cfg_abi == CfgAbi::Uwp);
+    let target_cpu = &crate_info.target_cpu;
     if sess.bpf_lld().is_some() {
+        check_bpf_crate_link_args(sess, crate_info);
         return Box::new(BpfLldLinker { cmd, sess, target_cpu });
     }
 
@@ -2067,4 +2070,24 @@ pub(crate) fn bpf_codegen(
     let exports = &crate_info.exported_symbols[&crate_type];
     codegen_backend.compile_bitcode_to_object(sess, &bitcode, exports, out);
     remove_output.disable();
+}
+
+fn check_bpf_crate_link_args(sess: &Session, crate_info: &CrateInfo) {
+    // Linker arguments from the command line select `bpf-linker` instead. Those from crates are
+    // only known now, so ask for an explicit choice.
+    if sess.opts.cg.linker_features.enabled.contains(LinkerFeatures::LLD) {
+        return;
+    }
+    let is_link_arg =
+        |lib: &NativeLib| lib.kind == NativeLibKind::LinkArg && relevant_lib(sess, lib);
+    let crate_name = if crate_info.used_libraries.iter().any(is_link_arg) {
+        crate_info.local_crate_name
+    } else if let Some((cnum, _)) =
+        crate_info.native_libraries.iter().find(|(_, libs)| libs.iter().any(is_link_arg))
+    {
+        crate_info.crate_name[cnum]
+    } else {
+        return;
+    };
+    sess.dcx().emit_fatal(diagnostics::BpfLldCrateLinkArgs { crate_name });
 }

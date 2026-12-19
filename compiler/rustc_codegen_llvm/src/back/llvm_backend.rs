@@ -304,6 +304,7 @@ impl CodegenBackend for LlvmCodegenBackend {
             replaced_rustc_intrinsics: replaced_intrinsics,
             fallback_rustc_intrinsics: fallback_intrinsics,
             thin_lto_supported: true,
+            bpf_lld_supported: llvm_util::get_version() >= (24, 0, 0),
         };
 
         (init, config)

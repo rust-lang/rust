@@ -2980,7 +2980,7 @@ fn linker_with_args(
         path,
         flavor,
         self_contained_components.are_any_components_enabled(),
-        &crate_info.target_cpu,
+        crate_info,
         codegen_backend,
     );
     let link_output_kind = link_output_kind(sess, crate_type);
@@ -3878,7 +3878,7 @@ fn add_dynamic_crate(cmd: &mut dyn Linker, sess: &Session, cratepath: &Path) {
     cmd.link_dylib_by_path(&rehome_lib_path(sess, cratepath), true);
 }
 
-fn relevant_lib(sess: &Session, lib: &NativeLib) -> bool {
+pub(crate) fn relevant_lib(sess: &Session, lib: &NativeLib) -> bool {
     match lib.cfg {
         Some(ref cfg) => eval_config_entry(sess, cfg).as_bool(),
         None => true,
