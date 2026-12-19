@@ -1541,6 +1541,17 @@ impl<'rt, 'tcx, M: Machine<'tcx>> ValueVisitor<'tcx, M> for ValidityVisitor<'rt,
                 }
             }
             _ => {
+                if let ty::Coroutine(_, args) = val.layout.ty.kind()
+                    && let Some(upvar_ty) = args.as_coroutine().upvar_tys().iter().find(|ty| {
+                        !ty.is_opsem_inhabited(*self.ecx.tcx, self.ecx.typing_env)
+                    })
+                {
+                    throw_validation_failure!(
+                        self.path,
+                        format!("encountered a coroutine capturing uninhabited type `{upvar_ty}`")
+                    );
+                }
+
                 let old_may_dangle = self.may_dangle;
                 self.may_dangle |= val.layout.ty.is_like_maybe_dangling();
 

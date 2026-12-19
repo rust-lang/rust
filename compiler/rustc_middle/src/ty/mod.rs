@@ -2224,7 +2224,10 @@ impl<'tcx> TyCtxt<'tcx> {
                     variant_fields,
                     variant_source_info,
                     storage_conflicts: BitMatrix::new(0, 0),
-                    // FIXME(-Zpack-coroutine-layout): Stop ignoring the flag here.
+                    // Async drop shims read the pointer to the coroutine from field 0 of the
+                    // outer layout. Because this proxy coroutine has one upvar and no saved
+                    // locals, packing it is not worth the complexity. Keep
+                    // `PackCoroutineLayout::Classic` here.
                     pack: rustc_abi::PackCoroutineLayout::Classic,
                 };
                 return Ok(self.arena.alloc(proxy_layout));
