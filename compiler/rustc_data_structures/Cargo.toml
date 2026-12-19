@@ -55,7 +55,7 @@ libc = "0.2"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # tidy-alphabetical-start
-memmap2 = "0.2.1"
+memmap2 = "0.9.12"
 # tidy-alphabetical-end
 
 [target.'cfg(not(target_has_atomic = "64"))'.dependencies]

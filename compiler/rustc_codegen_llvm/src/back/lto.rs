@@ -94,10 +94,7 @@ fn prepare_lto(
     // with either fat or thin LTO
     let mut upstream_modules = Vec::new();
     for path in each_linked_rlib_for_lto {
-        let archive_data = unsafe {
-            Mmap::map(std::fs::File::open(path).expect("couldn't open rlib"))
-                .expect("couldn't map rlib")
-        };
+        let archive_data = Mmap::map(path).expect("couldn't map rlib");
         let archive = ArchiveFile::parse(&*archive_data).expect("wanted an rlib");
         let metadata_link =
             rmeta_link::read(&archive, &archive_data, path, cgcx.target_is_like_aix).unwrap();
