@@ -86,12 +86,12 @@ pub struct SocketAddrV4 {
 /// An IPv6 socket address.
 ///
 /// IPv6 socket addresses consist of an [`IPv6` address], a 16-bit port number, as well
-/// as fields containing the traffic class, the flow label, and a scope identifier
-/// (see [IETF RFC 2553, Section 3.3] for more details).
+/// as fields containing flow information and a scope identifier
+/// (see [IETF RFC 3493, Section 3.3] for more details).
 ///
 /// See [`SocketAddr`] for a type encompassing both IPv4 and IPv6 socket addresses.
 ///
-/// [IETF RFC 2553, Section 3.3]: https://tools.ietf.org/html/rfc2553#section-3.3
+/// [IETF RFC 3493, Section 3.3]: https://tools.ietf.org/html/rfc3493#section-3.3
 /// [`IPv6` address]: Ipv6Addr
 ///
 /// # Portability
@@ -454,10 +454,11 @@ impl SocketAddrV6 {
     /// Creates a new socket address from an [`IPv6` address], a 16-bit port number,
     /// and the `flowinfo` and `scope_id` fields.
     ///
-    /// For more information on the meaning and layout of the `flowinfo` and `scope_id`
-    /// parameters, see [IETF RFC 2553, Section 3.3].
+    /// For more information on the `flowinfo` and `scope_id` parameters, see
+    /// [IETF RFC 3493, Section 3.3]. The meaning and byte order of `flowinfo` depend on the
+    /// operating system. See [`SocketAddrV6::flowinfo`] for details.
     ///
-    /// [IETF RFC 2553, Section 3.3]: https://tools.ietf.org/html/rfc2553#section-3.3
+    /// [IETF RFC 3493, Section 3.3]: https://tools.ietf.org/html/rfc3493#section-3.3
     /// [`IPv6` address]: Ipv6Addr
     ///
     /// # Examples
@@ -550,14 +551,36 @@ impl SocketAddrV6 {
     /// Returns the flow information associated with this address.
     ///
     /// This information corresponds to the `sin6_flowinfo` field in C's `netinet/in.h`,
-    /// as specified in [IETF RFC 2553, Section 3.3].
-    /// It combines information about the flow label and the traffic class as specified
-    /// in [IETF RFC 2460], respectively [Section 6] and [Section 7].
+    /// as specified in [IETF RFC 3493, Section 3.3].
+    /// Historically, [IETF RFC 2553, Section 3.3] defined this field as a combination of the
+    /// flow label and the traffic class, as specified in [IETF RFC 2460], respectively
+    /// [Section 6] and [Section 7]. [IETF RFC 3493, Section 9] defers the complete definition to a
+    /// future specification.
     ///
+    /// [IETF RFC 3493, Section 3.3]: https://tools.ietf.org/html/rfc3493#section-3.3
+    /// [IETF RFC 3493, Section 9]: https://tools.ietf.org/html/rfc3493#section-9
     /// [IETF RFC 2553, Section 3.3]: https://tools.ietf.org/html/rfc2553#section-3.3
     /// [IETF RFC 2460]: https://tools.ietf.org/html/rfc2460
     /// [Section 6]: https://tools.ietf.org/html/rfc2460#section-6
     /// [Section 7]: https://tools.ietf.org/html/rfc2460#section-7
+    ///
+    /// # Portability
+    ///
+    /// The operating system defines the meaning and byte order of this value. When the standard
+    /// library passes the value to or from the operating system, it does not change the byte order.
+    ///
+    /// Store the value in the byte order that the operating system expects. If it expects
+    /// big-endian (network byte order), use [`u32::to_be`] to store the value and
+    /// [`u32::from_be`] to read it. If it expects little-endian, use [`u32::to_le`] and
+    /// [`u32::from_le`] instead. If it expects native-endian, do not convert the value.
+    ///
+    /// An operating system may ignore a nonzero value, use it only for some operations, or use it
+    /// only after the program sets a socket option.
+    ///
+    /// [IETF RFC 3493, Section 3.3] does not specify how this field maps to the contents of a
+    /// packet. Until its use is specified, the RFC advises applications to set the field to zero,
+    /// and to ignore the field in addresses that the system returns. Therefore, zero is currently
+    /// the only portable value.
     ///
     /// # Examples
     ///
@@ -577,7 +600,8 @@ impl SocketAddrV6 {
 
     /// Changes the flow information associated with this socket address.
     ///
-    /// See [`SocketAddrV6::flowinfo`]'s documentation for more details.
+    /// The operating system defines the meaning and byte order of this value.
+    /// See [`SocketAddrV6::flowinfo`] for details.
     ///
     /// # Examples
     ///
@@ -598,9 +622,9 @@ impl SocketAddrV6 {
     /// Returns the scope ID associated with this address.
     ///
     /// This information corresponds to the `sin6_scope_id` field in C's `netinet/in.h`,
-    /// as specified in [IETF RFC 2553, Section 3.3].
+    /// as specified in [IETF RFC 3493, Section 3.3].
     ///
-    /// [IETF RFC 2553, Section 3.3]: https://tools.ietf.org/html/rfc2553#section-3.3
+    /// [IETF RFC 3493, Section 3.3]: https://tools.ietf.org/html/rfc3493#section-3.3
     ///
     /// # Examples
     ///
