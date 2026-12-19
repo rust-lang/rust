@@ -13,7 +13,8 @@ use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::target::Target;
 use rustc_attr_ir::{DebuggerVisualizerType, EiiDecl, EiiImpl, find_attr};
 use rustc_crate_store::CrateSourceFlags;
-use rustc_data_structures::fx::{FxHashMap, FxIndexMap, FxIndexSet};
+use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
+use rustc_data_structures::jobserver;
 use rustc_data_structures::profiling::{get_resident_set_size, print_time_passes_entry};
 use rustc_data_structures::sync::{IntoDynSyncSend, par_map};
 use rustc_data_structures::unord::UnordMap;
@@ -809,61 +810,68 @@ pub fn codegen_crate<
     // on a single thread, leading to a staircase effect where the N LLVM
     // threads have to wait on the single codegen threads to generate work
     // for them. The parallel compiler does not have this restriction, so
-    // we can pre-load the LLVM queue in parallel before handing off
-    // coordination to the OnGoingCodegen scheduler.
+    // we can generate IR in parallel and hand those modules off to the scheduler.
     //
     // This likely is a temporary measure. Once we don't have to support the
     // non-parallel compiler anymore, we can compile CGUs end-to-end in
     // parallel and get rid of the complicated scheduling logic.
-    let mut pre_compiled_cgus = if let JobsMode::Parallel(threads) = tcx.sess.opts.jobs.frontend {
-        tcx.sess.time("compile_first_CGU_batch", || {
-            // Try to find one CGU to compile per thread.
-            let cgus: Vec<_> = cgu_reuse
-                .iter()
-                .enumerate()
-                .filter(|&(_, reuse)| reuse == &CguReuse::No)
-                .take(threads.get())
-                .collect();
+    let parallel_frontend = matches!(tcx.sess.opts.jobs.frontend, JobsMode::Parallel(..));
+    if parallel_frontend {
+        // Compile the found CGUs in parallel.
+        let start_time = Instant::now();
 
-            // Compile the found CGUs in parallel.
-            let start_time = Instant::now();
+        let coordinator_dyn = IntoDynSyncSend(&ongoing_codegen.coordinator);
+        let work_ctx = &ongoing_codegen.work_ctx;
 
-            let pre_compiled_cgus = par_map(cgus, |(i, _)| {
-                let module =
-                    backend.compile_codegen_unit(tcx, codegen_units[i].name(), bitcode_needed);
-                (i, IntoDynSyncSend(module))
-            });
+        let client = Some(jobserver::client());
 
-            total_codegen_time += start_time.elapsed();
-
-            pre_compiled_cgus
-        })
-    } else {
-        FxHashMap::default()
-    };
-
-    for (i, cgu) in codegen_units.iter().enumerate() {
-        ongoing_codegen.wait_for_signal_to_codegen_item();
-        ongoing_codegen.check_for_errors(tcx.sess);
-
-        let cgu_reuse = cgu_reuse[i];
-
-        match cgu_reuse {
-            CguReuse::No => {
-                let (module, cost) = if let Some(cgu) = pre_compiled_cgus.remove(&i) {
-                    cgu.0
-                } else {
-                    let start_time = Instant::now();
-                    let module = backend.compile_codegen_unit(tcx, cgu.name(), bitcode_needed);
-                    total_codegen_time += start_time.elapsed();
-                    module
-                };
+        let () = par_map(codegen_units.iter().zip(&cgu_reuse), |(cgu, cgu_reuse)| {
+            if *cgu_reuse == CguReuse::No {
+                let (module, cost) = backend.compile_codegen_unit(tcx, cgu.name(), bitcode_needed);
                 // This will unwind if there are errors, which triggers our `AbortCodegenOnDrop`
                 // guard. Unfortunately, just skipping the `submit_codegened_module_to_llvm` makes
                 // compilation hang on post-monomorphization errors.
                 tcx.dcx().abort_if_errors();
 
-                submit_codegened_module_to_llvm(&ongoing_codegen.coordinator, module, cost);
+                submit_codegened_module_to_llvm(
+                    *coordinator_dyn,
+                    work_ctx,
+                    module,
+                    cost,
+                    client.as_ref(),
+                );
+            }
+        });
+
+        total_codegen_time += start_time.elapsed();
+    }
+
+    for (cgu, cgu_reuse) in codegen_units.iter().zip(cgu_reuse) {
+        if parallel_frontend && cgu_reuse == CguReuse::No {
+            // We already generated this IR above
+            continue;
+        }
+
+        ongoing_codegen.wait_for_signal_to_codegen_item();
+        ongoing_codegen.check_for_errors(tcx.sess);
+
+        match cgu_reuse {
+            CguReuse::No => {
+                let start_time = Instant::now();
+                let (module, cost) = backend.compile_codegen_unit(tcx, cgu.name(), bitcode_needed);
+                total_codegen_time += start_time.elapsed();
+                // This will unwind if there are errors, which triggers our `AbortCodegenOnDrop`
+                // guard. Unfortunately, just skipping the `submit_codegened_module_to_llvm` makes
+                // compilation hang on post-monomorphization errors.
+                tcx.dcx().abort_if_errors();
+
+                submit_codegened_module_to_llvm(
+                    &ongoing_codegen.coordinator,
+                    &ongoing_codegen.work_ctx,
+                    module,
+                    cost,
+                    None,
+                );
             }
             CguReuse::PreLto => {
                 submit_pre_lto_module_to_llvm(
