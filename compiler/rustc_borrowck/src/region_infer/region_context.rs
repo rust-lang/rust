@@ -930,8 +930,7 @@ impl<'tcx> UnsolvedRegionInferenceContext<'tcx> {
             );
 
             let promoted = !holds
-                && propagated_outlives_requirements.as_mut().map_or(
-                    false,
+                && propagated_outlives_requirements.as_mut().is_some_and(
                     |propagated_outlives_requirements| {
                         self.try_promote_type_test(
                             infcx,
