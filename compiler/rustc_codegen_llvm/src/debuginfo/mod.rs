@@ -1,9 +1,9 @@
 #![doc = include_str!("doc.md")]
 
 use std::cell::{OnceCell, RefCell};
+use std::iter;
 use std::ops::Range;
 use std::sync::Arc;
-use std::{iter, ptr};
 
 use libc::c_uint;
 use metadata::create_subroutine_type;
@@ -37,11 +37,8 @@ use self::utils::{DIB, create_DIArray, debug_context, is_node_local_to_unit};
 use crate::builder::Builder;
 use crate::common::CodegenCx;
 use crate::debuginfo::di_builder::DIBuilderBox;
-use crate::llvm::debuginfo::{
-    DIArray, DIFile, DIFlags, DILexicalBlock, DILocation, DISPFlags, DIScope, DISubprogram,
-    DITemplateTypeParameter, DIType, DIVariable,
-};
-use crate::llvm::{self, Value};
+use crate::llvm::debuginfo::{DIFlags, DISPFlags};
+use crate::llvm::{self, Metadata, Value};
 
 mod di_builder;
 mod dwarf_const;
@@ -53,15 +50,15 @@ mod utils;
 /// A context object for maintaining all state needed by the debuginfo module.
 pub(crate) struct CodegenUnitDebugContext<'ll, 'tcx> {
     builder: DIBuilderBox<'ll>,
-    created_files: RefCell<UnordMap<Option<(StableSourceFileId, SourceFileHash)>, &'ll DIFile>>,
+    created_files: RefCell<UnordMap<Option<(StableSourceFileId, SourceFileHash)>, Metadata<'ll>>>,
     type_map: metadata::TypeMap<'ll, 'tcx>,
     adt_stack: RefCell<Vec<(DefId, GenericArgs<'tcx>)>>,
-    namespace_map: RefCell<DefIdMap<&'ll DIScope>>,
-    recursion_marker_type: OnceCell<&'ll DIType>,
+    namespace_map: RefCell<DefIdMap<Metadata<'ll>>>,
+    recursion_marker_type: OnceCell<Metadata<'ll>>,
 
     /// A cache that lets different functions (within this CGU) that contain the same inlined
     /// callee share a single `DISubprogram`.
-    inlined_function_scopes: RefCell<FxHashMap<Instance<'tcx>, &'ll DIScope>>,
+    inlined_function_scopes: RefCell<FxHashMap<Instance<'tcx>, Metadata<'ll>>>,
 
     /// Used alongside `inlined_function_scopes` to ensure that each `(subprogram, arg_index)` pair
     /// has just one `DILocalVariable`, which LLVM requires.
@@ -82,7 +79,7 @@ pub(crate) struct CodegenUnitDebugContext<'ll, 'tcx> {
     /// With `params_seen`, we create a `DILocalVariable` for `f1` and then `f2` and `f3` reuse it.
     /// (Though it's not guaranteed `f1` will come first.) That means they get a slightly wrong
     /// type in the debugger (e.g. `&[u8]` instead of `&mut [u8]` in `f2`).
-    params_seen: RefCell<FxHashMap<(&'ll DISubprogram, usize), &'ll DIVariable>>,
+    params_seen: RefCell<FxHashMap<(Metadata<'ll>, usize), Metadata<'ll>>>,
 }
 
 impl<'ll, 'tcx> CodegenUnitDebugContext<'ll, 'tcx> {
@@ -147,7 +144,7 @@ impl<'ll, 'tcx> CodegenUnitDebugContext<'ll, 'tcx> {
 }
 
 impl<'ll> Builder<'_, 'll, '_> {
-    pub(crate) fn get_dbg_loc(&self) -> Option<&'ll DILocation> {
+    pub(crate) fn get_dbg_loc(&self) -> Option<Metadata<'ll>> {
         unsafe { llvm::LLVMGetCurrentDebugLocation2(self.llbuilder()) }
     }
 }
@@ -158,13 +155,14 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         instance: Instance<'tcx>,
         fn_abi: &FnAbi<'tcx, Ty<'tcx>>,
         maybe_definition_llfn: Option<Value<'ll>>,
-    ) -> &'ll DIScope {
+    ) -> Metadata<'ll> {
         let tcx = self.tcx;
 
         // If `maybe_definition_llfn` is `None` then it's an inlined callee. Reuse the previously
         // generated scope for that callee, if there is one.
         if maybe_definition_llfn.is_none()
-            && let Some(scope) = debug_context(self).inlined_function_scopes.borrow().get(&instance)
+            && let Some(&scope) =
+                debug_context(self).inlined_function_scopes.borrow().get(&instance)
         {
             return scope;
         }
@@ -273,7 +271,7 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
             cx: &CodegenCx<'ll, 'tcx>,
             fn_abi: &FnAbi<'tcx, Ty<'tcx>>,
             span: Span,
-        ) -> Vec<Option<&'ll llvm::Metadata>> {
+        ) -> Vec<Option<Metadata<'ll>>> {
             if cx.sess().opts.debuginfo != DebugInfo::Full {
                 return vec![];
             }
@@ -327,7 +325,7 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
             cx: &CodegenCx<'ll, 'tcx>,
             generics: &ty::Generics,
             args: GenericArgs<'tcx>,
-        ) -> &'ll DIArray {
+        ) -> Metadata<'ll> {
             if args.terms().next().is_none() {
                 return create_DIArray(DIB(cx), &[]);
             }
@@ -371,7 +369,7 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         fn get_containing_scope<'ll, 'tcx>(
             cx: &CodegenCx<'ll, 'tcx>,
             instance: Instance<'tcx>,
-        ) -> (&'ll DIScope, bool) {
+        ) -> (Metadata<'ll>, bool) {
             // First, let's see if this is a method within an inherent impl. Because
             // if yes, we want to make the result subroutine DIE a child of the
             // subroutine's self-type.
@@ -416,8 +414,8 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
     fn dbg_create_lexical_block(
         &mut self,
         pos: BytePos,
-        parent_scope: &'ll DIScope,
-    ) -> &'ll DIScope {
+        parent_scope: Metadata<'ll>,
+    ) -> Metadata<'ll> {
         let loc = self.lookup_debug_loc(pos);
         let file_metadata = file_metadata(self, &loc.file);
         unsafe {
@@ -433,18 +431,18 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
 
     fn dbg_location_clone_with_discriminator(
         &mut self,
-        loc: &'ll DILocation,
+        loc: Metadata<'ll>,
         discriminator: u32,
-    ) -> Option<&'ll DILocation> {
+    ) -> Option<Metadata<'ll>> {
         unsafe { llvm::LLVMRustDILocationCloneWithBaseDiscriminator(loc, discriminator) }
     }
 
     fn dbg_loc(
         &mut self,
-        scope: &'ll DIScope,
-        inlined_at: Option<&'ll DILocation>,
+        scope: Metadata<'ll>,
+        inlined_at: Option<Metadata<'ll>>,
         span: Span,
-    ) -> &'ll DILocation {
+    ) -> Metadata<'ll> {
         let (line, col) = if span.is_dummy() {
             (0, 0)
         } else {
@@ -457,9 +455,9 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
 
     fn extend_scope_to_file(
         &mut self,
-        scope_metadata: &'ll DIScope,
+        scope_metadata: Metadata<'ll>,
         file: &rustc_span::SourceFile,
-    ) -> &'ll DILexicalBlock {
+    ) -> Metadata<'ll> {
         metadata::extend_scope_to_file(self, scope_metadata, file)
     }
 
@@ -469,17 +467,17 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         &mut self,
         variable_name: Symbol,
         variable_type: Ty<'tcx>,
-        scope_metadata: &'ll DIScope,
+        scope_metadata: Metadata<'ll>,
         variable_kind: VariableKind,
         span: Span,
-    ) -> &'ll DIVariable {
+    ) -> Metadata<'ll> {
         let mut opt_subprogram = None;
         match variable_kind {
             ArgumentVariable(arg_index) => {
                 // `scope_metadata` must be a local scope. The `params_seen` key must be a
                 // `DISubprogram`.
                 let subprogram = unsafe { llvm::LLVMRustGetDISubprogram(scope_metadata) };
-                if let Some(var) =
+                if let Some(&var) =
                     debug_context(self).params_seen.borrow().get(&(subprogram, arg_index))
                 {
                     return var;
@@ -541,8 +539,8 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
     // names (choose between `dbg`, `debug`, `debuginfo`, `debug_info` etc.).
     fn dbg_var_addr(
         &mut self,
-        dbg_var: &'ll DIVariable,
-        dbg_loc: &'ll DILocation,
+        dbg_var: Metadata<'ll>,
+        dbg_loc: Metadata<'ll>,
         variable_alloca: Self::Value,
         direct_offset: Size,
         indirect_offsets: &[Size],
@@ -588,8 +586,8 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
 
     fn dbg_var_value(
         &mut self,
-        dbg_var: &'ll DIVariable,
-        dbg_loc: &'ll DILocation,
+        dbg_var: Metadata<'ll>,
+        dbg_loc: Metadata<'ll>,
         value: Self::Value,
         direct_offset: Size,
         indirect_offsets: &[Size],
@@ -636,16 +634,12 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
         }
     }
 
-    fn set_dbg_loc(&mut self, dbg_loc: &'ll DILocation) {
-        unsafe {
-            llvm::LLVMSetCurrentDebugLocation2(self.llbuilder(), dbg_loc);
-        }
+    fn set_dbg_loc(&mut self, dbg_loc: Metadata<'ll>) {
+        unsafe { llvm::LLVMSetCurrentDebugLocation2(self.llbuilder(), Some(dbg_loc)) };
     }
 
     fn clear_dbg_loc(&mut self) {
-        unsafe {
-            llvm::LLVMSetCurrentDebugLocation2(self.llbuilder(), ptr::null());
-        }
+        unsafe { llvm::LLVMSetCurrentDebugLocation2(self.llbuilder(), None) };
     }
 
     fn insert_reference_to_gdb_debug_scripts_section_global(&mut self) {
@@ -772,8 +766,8 @@ impl<'ll> CodegenCx<'ll, '_> {
     fn create_template_type_parameter(
         &self,
         name: &str,
-        actual_type_metadata: &'ll DIType,
-    ) -> &'ll DITemplateTypeParameter {
+        actual_type_metadata: Metadata<'ll>,
+    ) -> Metadata<'ll> {
         unsafe {
             llvm::LLVMRustDIBuilderCreateTemplateTypeParameter(
                 DIB(self),

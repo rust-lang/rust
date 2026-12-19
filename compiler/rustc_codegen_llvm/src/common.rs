@@ -158,9 +158,9 @@ impl<'ll, CX: Borrow<SCx<'ll>>> BackendTypes for GenericCx<'ll, CX> {
     type Type = Type<'ll>;
     type FunctionSignature = FunctionSignature<'ll>;
 
-    type DIScope = &'ll llvm::debuginfo::DIScope;
-    type DILocation = &'ll llvm::debuginfo::DILocation;
-    type DIVariable = &'ll llvm::debuginfo::DIVariable;
+    type DIScope = llvm::Metadata<'ll>;
+    type DILocation = llvm::Metadata<'ll>;
+    type DIVariable = llvm::Metadata<'ll>;
 }
 
 impl<'ll, CX: Borrow<SCx<'ll>>> GenericCx<'ll, CX> {
