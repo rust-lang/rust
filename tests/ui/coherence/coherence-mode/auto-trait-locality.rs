@@ -12,7 +12,8 @@
 extern crate domain_base;
 
 impl !domain_base::Auto for domain_base::Key {}
-//~^ ERROR only traits defined
+//[local]~^ ERROR only traits defined
+//[domain,global]~^^ ERROR cross-crate traits with a default impl
 
 struct Local;
 impl !domain_base::Auto for Local {}

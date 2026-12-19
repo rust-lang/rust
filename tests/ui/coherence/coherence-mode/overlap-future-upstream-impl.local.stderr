@@ -1,5 +1,5 @@
 error[E0119]: conflicting implementations of trait `ByTrait` for type `u8`
-  --> $DIR/overlap-future-upstream-impl.rs:17:1
+  --> $DIR/overlap-future-upstream-impl.rs:19:1
    |
 LL | impl<T: DomainTrait> ByTrait for T {}
    | ---------------------------------- first implementation here
@@ -9,7 +9,7 @@ LL | impl ByTrait for u8 {}
    = note: upstream crates may add a new impl of trait `domain_base::DomainTrait` for type `u8` in future versions
 
 error[E0119]: conflicting implementations of trait `ByType` for type `DomainType`
-  --> $DIR/overlap-future-upstream-impl.rs:22:1
+  --> $DIR/overlap-future-upstream-impl.rs:24:1
    |
 LL | impl<T: std::fmt::Display> ByType for T {}
    | --------------------------------------- first implementation here

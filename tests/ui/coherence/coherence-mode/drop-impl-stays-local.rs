@@ -12,7 +12,7 @@ use domain_base::DomainType;
 
 impl Drop for DomainType {
     //~^ ERROR the `Drop` trait may only be implemented for local structs, enums, and unions
-    //~^^ ERROR only traits defined
+    //[local]~^^ ERROR only traits defined
     fn drop(&mut self) {}
 }
 

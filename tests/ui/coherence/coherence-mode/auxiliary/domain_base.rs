@@ -27,3 +27,7 @@ pub trait DomainTrait {}
 
 pub trait Existing {}
 impl Existing for u8 {}
+
+pub trait Value {
+    fn f(&self) -> u32;
+}

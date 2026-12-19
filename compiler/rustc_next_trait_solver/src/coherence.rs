@@ -94,7 +94,7 @@ where
 }
 
 pub fn trait_ref_is_local_or_fundamental<I: Interner>(tcx: I, trait_ref: ty::TraitRef<I>) -> bool {
-    trait_ref.def_id.is_local() || tcx.trait_is_fundamental(trait_ref.def_id)
+    tcx.is_coherence_local(trait_ref.def_id.into()) || tcx.trait_is_fundamental(trait_ref.def_id)
 }
 
 TrivialTypeTraversalImpls! { IsFirstInputType, }
@@ -296,9 +296,9 @@ where
         ControlFlow::Break(OrphanCheckEarlyExit::UncoveredTyParam(ty))
     }
 
-    fn def_id_is_local(&mut self, def_id: impl DefId<I>) -> bool {
+    fn def_id_is_local(&self, def_id: impl Into<I::DefId>) -> bool {
         match self.in_crate {
-            InCrate::Local { .. } => def_id.is_local(),
+            InCrate::Local { .. } => self.infcx.cx().is_coherence_local(def_id.into()),
             InCrate::Remote => false,
         }
     }
