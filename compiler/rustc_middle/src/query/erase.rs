@@ -182,6 +182,7 @@ impl_erasable_for_types_with_no_type_params! {
     &'_ str,
     (&'_ ty::CrateInherentImpls, Result<(), ErrorGuaranteed>),
     (),
+    !,
     (rustc_middle::ty::GenericArgs<'_>, rustc_middle::ty::GenericArgs<'_>),
     (traits::solve::QueryResult<'_>, &'_ traits::solve::inspect::Probe<TyCtxt<'_>>, ty::RequiredDepth),
     Option<&'_ OsStr>,

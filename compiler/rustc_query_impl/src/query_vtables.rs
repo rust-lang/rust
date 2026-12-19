@@ -205,7 +205,7 @@ macro_rules! define_queries {
                 }
 
                 /// Marker type that implements [`GetQueryVTable`] for this query.
-                pub(crate) enum VTableGetter {}
+                pub(crate) struct VTableGetter(!);
 
                 impl<'tcx> GetQueryVTable<'tcx> for VTableGetter {
                     type Cache = rustc_middle::queries::$name::Cache<'tcx>;

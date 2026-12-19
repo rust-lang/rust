@@ -24,8 +24,7 @@ mod private {
 }
 pub trait TypingModeErasedStatus: private::Sealed + Clone + Copy + Hash + fmt::Debug {}
 
-#[derive(Clone, Copy, Hash, Debug)]
-pub enum CantBeErased {}
+pub type CantBeErased = !;
 #[derive(Clone, Copy, Hash, Debug)]
 #[cfg_attr(
     feature = "nightly",

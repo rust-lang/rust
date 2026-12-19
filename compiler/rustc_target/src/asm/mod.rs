@@ -76,6 +76,7 @@ macro_rules! def_regs {
         #[allow(unreachable_code)]
         #[derive(Copy, Clone, rustc_macros::Encodable, rustc_macros::Decodable, Debug, Eq, PartialEq, PartialOrd, Hash, rustc_macros::StableHash)]
         #[allow(non_camel_case_types)]
+        #[allow(clippy::empty_enums)]
         pub enum $arch_reg {
             $($reg,)*
         }
