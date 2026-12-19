@@ -641,17 +641,35 @@ fn test_writev() {
     net::connect_ipv4(client_sockfd, addr).unwrap();
     let (peerfd, _) = net::accept_ipv4(server_sockfd).unwrap();
 
-    let mut write_buffer = TEST_BYTES.to_owned();
-    let (buffer1, buffer2) = write_buffer.split_at_mut(3);
+    let (buffer1, buffer2) = TEST_BYTES.split_at(3);
+
+    // A vectored write where the `iov` array is a nullptr and the `iovcnt` is zero
+    // should be a NOP and write zero bytes.
+    let res = unsafe { errno_result(libc::writev(client_sockfd, ptr::null(), 0 as libc::c_int)) };
+    if !cfg!(miri) && cfg!(target_os = "macos") {
+        // On native macOS it actually fails with EINVAL. Since this is not documented,
+        // we don't reflect this behavior in the shim.
+        let err = res.unwrap_err();
+        assert_os_err!(err, libc::EINVAL);
+    } else {
+        let num = res.unwrap();
+        assert_eq!(num, 0);
+    }
+
+    // A vectored write where the `iov` array is a nullptr but the `iovcnt` is non-zero
+    // should fail with EFAULT.
+    unsafe {
+        errno_check_err!(libc::writev(client_sockfd, ptr::null(), 10 as libc::c_int), libc::EFAULT)
+    }
 
     let iov = [
         libc::iovec { iov_base: ptr::null_mut::<libc::c_void>(), iov_len: 0 as libc::size_t },
         libc::iovec {
-            iov_base: buffer1.as_mut_ptr().cast::<libc::c_void>(),
+            iov_base: buffer1.as_ptr().cast::<libc::c_void>().cast_mut(),
             iov_len: buffer1.len() as libc::size_t,
         },
         libc::iovec {
-            iov_base: buffer2.as_mut_ptr().cast::<libc::c_void>(),
+            iov_base: buffer2.as_ptr().cast::<libc::c_void>().cast_mut(),
             iov_len: buffer2.len() as libc::size_t,
         },
     ];
