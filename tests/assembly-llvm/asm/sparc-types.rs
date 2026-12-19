@@ -13,7 +13,7 @@
 //@ compile-flags: --check-cfg=cfg(v9)
 
 #![deny(unexpected_cfgs)]
-#![feature(no_core, asm_experimental_arch, asm_nonnull_inputs, f128)]
+#![feature(no_core, asm_experimental_arch, f128)]
 #![crate_type = "rlib"]
 #![no_core]
 #![allow(asm_sub_register, non_camel_case_types)]
@@ -26,7 +26,6 @@ extern crate minicore;
 use minicore::*;
 
 type ptr = *const i32;
-type nonnull = NonNull<i32>;
 
 extern "C" {
     fn extern_func();
@@ -35,11 +34,14 @@ extern "C" {
 
 macro_rules! check {
     ($func:ident, $ty:ty, $class:ident, $mov:literal) => {
-        check!($func, $ty:$ty, $class, $mov);
-    };
-    ($func:ident, $in_ty:ty:$out_ty:ty, $class:ident, $mov:literal) => {
         #[unsafe(no_mangle)]
-        pub unsafe fn $func(x: $in_ty) -> $out_ty {
+        pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov," {}, {}"),
+                in($class) MaybeUninit::<$ty>::uninit(),
+                out($class) _uninit
+            );
             let y;
             asm!(concat!($mov," {}, {}"), in($class) x, out($class) y);
             y
@@ -51,6 +53,12 @@ macro_rules! check_reg {
     ($func:ident, $ty:ty, $reg:tt, $mov:literal) => {
         #[unsafe(no_mangle)]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " %", $reg, ", %", $reg),
+                in($reg) MaybeUninit::<$ty>::uninit(),
+                lateout($reg) _uninit
+            );
             let y;
             asm!(concat!($mov, " %", $reg, ", %", $reg), in($reg) x, lateout($reg) y);
             y
@@ -59,6 +67,12 @@ macro_rules! check_reg {
     ($func:ident, $ty:ty, $reg:tt, $asm_reg:tt, $mov:literal) => {
         #[unsafe(no_mangle)]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " %", $asm_reg, ", %", $asm_reg),
+                in($reg) MaybeUninit::<$ty>::uninit(),
+                lateout($reg) _uninit
+            );
             let y;
             asm!(concat!($mov, " %", $asm_reg, ", %", $asm_reg), in($reg) x, lateout($reg) y);
             y
@@ -116,12 +130,6 @@ check!(reg_i64, i64, reg, "mov");
 // CHECK-NEXT: !NO_APP
 check!(reg_ptr, ptr, reg, "mov");
 
-// CHECK-LABEL: reg_nonnull:
-// CHECK: !APP
-// CHECK-NEXT: mov %{{[goli]}}{{[0-9]+}}, %{{[goli]}}{{[0-9]+}}
-// CHECK-NEXT: !NO_APP
-check!(reg_nonnull, nonnull:ptr, reg, "mov");
-
 // CHECK-LABEL: o0_i8:
 // CHECK: !APP
 // CHECK-NEXT: mov %o0, %o0
@@ -139,6 +147,12 @@ check_reg!(o0_i16, i16, "o0", "mov");
 // CHECK-NEXT: mov %o0, %o0
 // CHECK-NEXT: !NO_APP
 check_reg!(o0_i32, i32, "o0", "mov");
+
+// CHECK-LABEL: o0_ptr:
+// CHECK: !APP
+// CHECK-NEXT: mov %o0, %o0
+// CHECK-NEXT: !NO_APP
+check_reg!(o0_ptr, ptr, "o0", "mov");
 
 // FIXME: should be allowed for sparcv8plus but not yet supported in LLVM
 // sparc64-LABEL: o0_i64:

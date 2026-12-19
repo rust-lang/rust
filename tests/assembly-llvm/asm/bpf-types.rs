@@ -17,6 +17,8 @@ macro_rules! check {
     ($func:ident $ty:ident $class:ident) => {
         #[no_mangle]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!("{} = {}", out($class) _uninit, in($class) MaybeUninit::<$ty>::uninit());
             let y;
             asm!("{} = {}", out($class) y, in($class) x);
             y
@@ -28,6 +30,12 @@ macro_rules! check_reg {
     ($func:ident $ty:ident $reg:tt) => {
         #[no_mangle]
         pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($reg, " = ", $reg),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!($reg, " = ", $reg), lateout($reg) y, in($reg) x);
             y
@@ -72,6 +80,12 @@ check!(reg_i32 i32 reg);
 // CHECK: #NO_APP
 check!(reg_i64 i64 reg);
 
+// CHECK-LABEL: reg_ptr:
+// CHECK: #APP
+// CHECK: r{{[0-9]+}} = r{{[0-9]+}}
+// CHECK: #NO_APP
+check!(reg_ptr ptr reg);
+
 // CHECK-LABEL: wreg_i8:
 // CHECK: #APP
 // CHECK: w{{[0-9]+}} = w{{[0-9]+}}
@@ -113,6 +127,12 @@ check_reg!(r0_i32 i32 "r0");
 // CHECK: r0 = r0
 // CHECK: #NO_APP
 check_reg!(r0_i64 i64 "r0");
+
+// CHECK-LABEL: r0_ptr:
+// CHECK: #APP
+// CHECK: r0 = r0
+// CHECK: #NO_APP
+check_reg!(r0_ptr ptr "r0");
 
 // CHECK-LABEL: w0_i8:
 // CHECK: #APP

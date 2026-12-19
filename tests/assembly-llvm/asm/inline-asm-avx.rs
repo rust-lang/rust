@@ -12,7 +12,9 @@ use std::simd::Simd;
 #[no_mangle]
 // CHECK-LABEL: convert:
 pub unsafe fn convert(a: *const f32) -> Simd<f32, 8> {
+    // CHECK: #APP
     // CHECK: vbroadcastss (%{{[er][a-ds0-9][xpi0-9]?}}), {{%ymm[0-7]}}
+    // CHECK: #NO_APP
     let b: Simd<f32, 8>;
     unsafe {
         asm!(

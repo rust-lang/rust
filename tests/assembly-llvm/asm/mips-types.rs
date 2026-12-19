@@ -66,7 +66,7 @@
 //@ min-llvm-version: 23
 
 #![deny(unexpected_cfgs)]
-#![feature(asm_nonnull_inputs, no_core, asm_experimental_arch, f16)]
+#![feature(no_core, asm_experimental_arch, f16)]
 #![crate_type = "rlib"]
 #![no_core]
 #![allow(asm_sub_register, non_camel_case_types, unused)]
@@ -96,7 +96,6 @@ compile_error!("mips64r6 cfg mismatch");
 compile_error!("msa cfg mismatch");
 
 type ptr = *const i32;
-type nonnull = NonNull<i32>;
 
 extern "C" {
     fn extern_func();
@@ -105,11 +104,14 @@ extern "C" {
 
 macro_rules! check {
     ($func:ident, $ty:ty, $class:ident, $mov:literal) => {
-        check!($func, $ty:$ty, $class, $mov);
-    };
-    ($func:ident, $in_ty:ty:$out_ty:ty, $class:ident, $mov:literal) => {
         #[unsafe(no_mangle)]
-        pub unsafe fn $func(x: $in_ty) -> $out_ty {
+        pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov," {}, {}"),
+                out($class) _uninit,
+                in($class) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!($mov," {}, {}"), out($class) y, in($class) x);
             y
@@ -119,11 +121,14 @@ macro_rules! check {
 
 macro_rules! check_reg {
     ($func:ident, $ty:ty, $reg:tt, $mov:literal) => {
-        check_reg!($func, $ty:$ty, $reg, $mov);
-    };
-    ($func:ident, $in_ty:ty:$out_ty:ty, $reg:tt, $mov:literal) => {
         #[unsafe(no_mangle)]
-        pub unsafe fn $func(x: $in_ty) -> $out_ty {
+        pub unsafe fn $func(x: $ty) -> $ty {
+            let _uninit: MaybeUninit<$ty>;
+            asm!(
+                concat!($mov, " ", $reg, ", ", $reg),
+                lateout($reg) _uninit,
+                in($reg) MaybeUninit::<$ty>::uninit()
+            );
             let y;
             asm!(concat!($mov, " ", $reg, ", ", $reg), lateout($reg) y, in($reg) x);
             y
@@ -243,12 +248,6 @@ check_reg!(f0_f64, f64, "$f0", "mov.d");
 // CHECK: #NO_APP
 check!(reg_ptr, ptr, reg, "move");
 
-// CHECK-LABEL: reg_nonnull:
-// CHECK: #APP
-// CHECK: move ${{[0-9]+}}, ${{[0-9]+}}
-// CHECK: #NO_APP
-check!(reg_nonnull, nonnull:ptr, reg, "move");
-
 // CHECK-LABEL: reg_i32:
 // CHECK: #APP
 // CHECK: move ${{[0-9]+}}, ${{[0-9]+}}
@@ -305,17 +304,18 @@ check!(reg_i64, i64, reg, "move");
 // CHECK: #NO_APP
 check_reg!(r8_ptr, ptr, "$8", "move");
 
-// CHECK-LABEL: r8_nonnull:
-// CHECK: #APP
-// CHECK: move $8, $8
-// CHECK: #NO_APP
-check_reg!(r8_nonnull, nonnull:ptr, "$8", "move");
-
 // CHECK-LABEL: r8_i32:
 // CHECK: #APP
 // CHECK: move $8, $8
 // CHECK: #NO_APP
 check_reg!(r8_i32, i32, "$8", "move");
+
+// mips64-LABEL: r8_i64:
+// mips64: #APP
+// mips64: move $8, $8
+// mips64: #NO_APP
+#[cfg(mips64)]
+check_reg!(r8_i64, i64, "$8", "move");
 
 // CHECK-LABEL: r8_f16:
 // CHECK: #APP
@@ -328,6 +328,13 @@ check_reg!(r8_f16, f16, "$8", "move");
 // CHECK: move $8, $8
 // CHECK: #NO_APP
 check_reg!(r8_f32, f32, "$8", "move");
+
+// mips64-LABEL: r8_f64:
+// mips64: #APP
+// mips64: move $8, $8
+// mips64: #NO_APP
+#[cfg(mips64)]
+check_reg!(r8_f64, f64, "$8", "move");
 
 // CHECK-LABEL: r8_i8:
 // CHECK: #APP
