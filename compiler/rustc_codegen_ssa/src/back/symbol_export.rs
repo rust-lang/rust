@@ -9,6 +9,7 @@ use rustc_data_structures::unord::UnordMap;
 use rustc_hir as hir;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{CrateNum, DefId, DefIdMap, LOCAL_CRATE, LocalDefId};
+use rustc_middle::dep_graph::hash_result;
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::middle::exported_symbols::{
     ExportedSymbol, SymbolExportInfo, SymbolExportKind, SymbolExportLevel,
@@ -496,7 +497,9 @@ fn exported_generic_symbols_provider_local<'tcx>(
     }
 
     // Sort so we get a stable incr. comp. hash.
-    symbols.sort_by_cached_key(|s| s.0.symbol_name_for_local_instance(tcx));
+    tcx.with_stable_hashing_context(|mut hcx| {
+        symbols.sort_by_cached_key(|s| hash_result(&mut hcx, s))
+    });
 
     tcx.arena.alloc_from_iter(symbols)
 }

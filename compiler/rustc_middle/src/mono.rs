@@ -128,6 +128,15 @@ impl<'tcx> MonoItem<'tcx> {
         }
     }
 
+    pub fn symbol_name_hash(&self, tcx: TyCtxt<'tcx>) -> Fingerprint {
+        let instance = match *self {
+            MonoItem::Fn(instance) => instance,
+            MonoItem::Static(def_id) => Instance::mono(tcx, def_id),
+            MonoItem::GlobalAsm(item_id) => Instance::mono(tcx, item_id.owner_id.to_def_id()),
+        };
+        tcx.fingerprint().symbol_name(instance)
+    }
+
     pub fn instantiation_mode(&self, tcx: TyCtxt<'tcx>) -> InstantiationMode {
         // The case handling here is written in the same style as cross_crate_inlinable, we first
         // handle the cases where we must use a particular instantiation mode, then cascade down

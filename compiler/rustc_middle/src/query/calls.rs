@@ -3,11 +3,11 @@
 
 use std::ops::Deref;
 
+use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_hir::def_id::LocalDefId;
 use rustc_span::{DUMMY_SP, ErrorGuaranteed, Span, bug};
 
-use crate::dep_graph;
-use crate::dep_graph::DepNodeKey;
+use crate::dep_graph::{self, DepNode, DepNodeKey};
 use crate::query::erase::{self, Erasable, Erased};
 use crate::query::{IntoQueryKey, QueryCache, QueryMode, QueryVTable};
 use crate::ty::{self, TyCtxt};
@@ -26,6 +26,40 @@ impl<'tcx> Deref for TyCtxtAt<'tcx> {
     }
 }
 
+#[derive(Copy, Clone)]
+#[must_use]
+pub struct TyCtxtFingerprint<'tcx> {
+    pub tcx: TyCtxt<'tcx>,
+}
+
+pub(crate) fn query_get_fingerprint<'tcx, C>(
+    tcx: TyCtxt<'tcx>,
+    query: &'tcx QueryVTable<'tcx, C>,
+    key: C::Key,
+) -> Fingerprint
+where
+    C: QueryCache,
+{
+    if let Some(data) = tcx.dep_graph.data()
+        && !query.eval_always
+        // no hashes will be cached in the first session. We would just pay for the overhead of
+        // all `try_mark_green` calls returning None
+        && data.session_count() != 0
+    {
+        let dep_node = DepNode::construct(tcx, query.dep_kind, &key);
+        if let Some((prev_index, _index)) = data.try_mark_green(tcx, &dep_node) {
+            // try_mark_green does not record a query dependency egde, we must ensure that it is present
+            query_ensure_ok(tcx, query, key);
+            return data.prev_value_fingerprint_of(prev_index);
+        }
+    }
+    let value = query_get_at(tcx, DUMMY_SP, query, key);
+    let hash_value_fn = query.hash_value_fn.expect("query has `no_hash`");
+    // FIXME: we should probably avoid re-running this and somehow get the fingerprint that was
+    // created inside `query_get_at` for the new dep graph, but that is never returned (and quite
+    // deep in the call chain)
+    tcx.with_stable_hashing_context(|mut hcx| hash_value_fn(&mut hcx, &value))
+}
 #[derive(Copy, Clone)]
 #[must_use]
 pub struct TyCtxtEnsureOk<'tcx> {
@@ -91,6 +125,12 @@ impl<'tcx> TyCtxt<'tcx> {
     #[inline(always)]
     pub fn ensure_ok(self) -> TyCtxtEnsureOk<'tcx> {
         TyCtxtEnsureOk { tcx: self }
+    }
+
+    /// Similar to `ensure_ok` but it also returns the [`Fingerprint`] of the query result,
+    /// which is its stable hash. Calling a `no_hash` query panics.
+    pub fn fingerprint(self) -> TyCtxtFingerprint<'tcx> {
+        TyCtxtFingerprint { tcx: self }
     }
 
     /// This is a variant of `ensure_ok` only usable with queries that return
