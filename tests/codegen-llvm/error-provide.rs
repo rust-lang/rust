@@ -38,6 +38,7 @@ impl std::error::Error for MyError {
 
         // CHECK-NEXT: start:
         // CHECK-NEXT: %[[SCRUTINEE:[^ ]+]] = load i128, ptr
+        // CHECK-NEXT: %[[DATA:[^ ]+]] = getelementptr
         // CHECK-NEXT: switch i128 %[[SCRUTINEE]], label %{{.*}} [
         // CHECK-COUNT-3: i128 {{.*}}, label %{{.*}}
         // CHECK-NEXT: ]

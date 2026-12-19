@@ -789,6 +789,14 @@ impl<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>> FunctionCx<'a, 'tcx, Bx> {
             const_cond = Some(expected);
         }
 
+        // This case can currently arise only from crates marked
+        // with #![rustc_preserve_ub_checks] and inlined from
+        // another crate while the current crate doesn't use optional
+        // UB checks.
+        if !bx.sess().ub_checks() && msg.is_optional_ub_check() {
+            const_cond = Some(expected);
+        }
+
         // Don't codegen the panic block if success if known.
         if const_cond == Some(expected) {
             return helper.funclet_br(self, bx, target, mergeable_succ, &[]);
