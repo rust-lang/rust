@@ -1,0 +1,8 @@
+error: expected one of: `*`, `+`, or `?`
+  --> $DIR/missing-kleene-op.rs:3:19
+   |
+LL |     ($($name:expr),) => {};
+   |                   ^
+
+error: aborting due to 1 previous error
+
