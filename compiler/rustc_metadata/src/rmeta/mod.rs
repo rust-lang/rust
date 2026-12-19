@@ -637,6 +637,7 @@ define_tables! {
     explicit_item_bounds: Table<LazyArray<(ty::Clause<'static>, Span)>>,
     explicit_item_self_bounds: Table<LazyArray<(ty::Clause<'static>, Span)>>,
     inferred_outlives_of: Table<LazyArray<(ty::Clause<'static>, Span)>>,
+    opaque_inferred_outlives_of: Table<LazyArray<(ty::Clause<'static>, Span)>>,
     explicit_super_clauses_of: Table<LazyArray<(ty::Clause<'static>, Span)>>,
     explicit_implied_clauses_of: Table<LazyArray<(ty::Clause<'static>, Span)>>,
     explicit_implied_const_bounds: Table<LazyArray<(ty::PolyTraitRef<'static>, Span)>>,

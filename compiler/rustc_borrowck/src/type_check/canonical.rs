@@ -156,17 +156,6 @@ impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
         }
     }
 
-    pub(super) fn prove_clauses(
-        &mut self,
-        clauses: impl IntoIterator<Item: Upcast<TyCtxt<'tcx>, ty::Clause<'tcx>> + std::fmt::Debug>,
-        locations: Locations,
-        category: ConstraintCategory<'tcx>,
-    ) {
-        for clause in clauses {
-            self.prove_clause(clause, locations, category);
-        }
-    }
-
     /// Proves and asserts that a predicate holds.
     /// Errors may be emitted that are only dependent on region constraints.
     /// However, errors that are not dependent on region constraints are emitted as a delayed bug,

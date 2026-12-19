@@ -846,6 +846,14 @@ rustc_queries! {
         feedable
     }
 
+    /// Additional outlives clauses for an opaque type, checked at MIR use sites.
+    /// Keeping these separate from `inferred_outlives_of` prevents them from
+    /// becoming obligations when normalizing an RPITIT under a witness binder.
+    query opaque_inferred_outlives_of(key: DefId) -> &'tcx [(ty::Clause<'tcx>, Span)] {
+        desc { "computing inferred outlives clauses of opaque type `{}`", tcx.def_path_str(key) }
+        separate_provide_extern
+    }
+
     /// Returns the explicitly user-written *super-clauses* of the trait given by `DefId`.
     ///
     /// These clauses are unelaborated and consequently don't contain transitive super-clauses.
@@ -1058,7 +1066,7 @@ rustc_queries! {
     ///
     /// <div class="warning">
     ///
-    /// **Do not call this query** directly, use [`Self::inferred_outlives_of`] instead.
+    /// Use [`Self::inferred_outlives_of`] or [`Self::opaque_inferred_outlives_of`] instead.
     ///
     /// </div>
     query inferred_outlives_crate(_: ()) -> &'tcx ty::CrateClausesMap<'tcx> {

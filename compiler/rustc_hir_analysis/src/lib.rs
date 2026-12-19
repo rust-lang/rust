@@ -133,6 +133,7 @@ pub fn provide(providers: &mut Providers) {
         diagnostic_hir_wf_check: hir_wf_check::diagnostic_hir_wf_check,
         inferred_outlives_crate: outlives::inferred_outlives_crate,
         inferred_outlives_of: outlives::inferred_outlives_of,
+        opaque_inferred_outlives_of: outlives::opaque_inferred_outlives_of,
         inherit_sig_for_delegation_item: delegation::inherit_sig_for_delegation_item,
         delegation_user_specified_args: delegation::delegation_user_specified_args,
         enforce_impl_non_lifetime_params_are_constrained:
