@@ -287,10 +287,13 @@ impl<K: Clone, V: Clone, A: AllocatorClone> Clone for BTreeMap<K, V, A> {
                             // We can't destructure subtree directly
                             // because BTreeMap implements Drop
                             let (subroot, sublength) = {
-                                let subtree = ManuallyDrop::new(subtree);
+                                let mut subtree = ManuallyDrop::new(subtree);
                                 // ignore-tidy-undocumented-unsafe
                                 let root = unsafe { ptr::read(&subtree.root) };
                                 let length = subtree.length;
+                                // Get rid of the allocator to avoid a leak.
+                                // SAFETY: We have an equivalent allocator in `out_tree`.
+                                unsafe { ManuallyDrop::drop(&mut subtree.alloc) }
                                 (root, length)
                             };
 

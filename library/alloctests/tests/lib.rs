@@ -8,6 +8,7 @@
 #![feature(binary_heap_into_iter_sorted)]
 #![feature(binary_heap_pop_if)]
 #![feature(borrowed_buf_init)]
+#![feature(btreemap_alloc)]
 #![feature(buf_read_has_data_left)]
 #![feature(byte_str)]
 #![feature(byte_str_to_string)]
@@ -72,6 +73,7 @@ mod arc;
 mod autotraits;
 mod borrow;
 mod boxed;
+mod btree;
 mod btree_set_hash;
 mod byte_str;
 mod c_str;
