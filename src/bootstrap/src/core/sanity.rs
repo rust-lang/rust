@@ -40,6 +40,8 @@ const STAGE0_MISSING_TARGETS: &[&str] = &[
     "aarch64-vega-linux-gnu",
     "arm64ec-pc-windows-gnullvm",
     "armv7-vega-linux-gnueabihf",
+    "thumbv8.1m.main-none-eabihf",
+    "thumbv8.1m.main-none-eabi",
     "x86_64-vega-linux-gnu",
 ];
 
