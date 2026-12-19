@@ -9,3 +9,5 @@
 #[link(name = "foo", kind = "raw-dylib", import_name_type = "unknown")]
 //~^ ERROR malformed
 extern "C" { }
+
+//@ reference: items.extern.attributes.link.import_name_type.values

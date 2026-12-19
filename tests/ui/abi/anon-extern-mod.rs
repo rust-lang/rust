@@ -10,3 +10,6 @@ pub fn main() {
         let _ = rust_get_test_int();
     }
 }
+
+//@ reference: items.extern.attributes.link.intro
+//@ reference: items.extern.fn.foreign-abi

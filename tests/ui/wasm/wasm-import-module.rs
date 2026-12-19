@@ -19,3 +19,5 @@ extern "C" {}
 extern "C" {}
 
 fn main() {}
+
+//@ reference: items.extern.attributes.link.wasm_import_module

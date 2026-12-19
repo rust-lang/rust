@@ -5,3 +5,5 @@ extern "C" {
 }
 
 pub fn main() {}
+
+//@ reference: items.extern.syntax

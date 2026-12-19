@@ -7,3 +7,5 @@ extern "C" {
 }
 
 fn main() {}
+
+//@ reference: items.extern.edition2024
