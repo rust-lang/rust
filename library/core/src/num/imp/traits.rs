@@ -4,7 +4,8 @@
 #![unstable(
     feature = "num_internals",
     reason = "internal routines only exposed for testing",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 
 use crate::num::FpCategory;

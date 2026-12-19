@@ -134,7 +134,12 @@ impl<R: Read + ?Sized, A: Allocator> Read for Box<R, A> {
     }
 }
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 impl<T> SizeHint for Box<T> {
     #[inline]
     fn lower_bound(&self) -> usize {

@@ -128,7 +128,7 @@ pub fn abort_on_unwind<F: FnOnce() -> R, R>(f: F) -> R {
 /// where the first message will be printed in const-eval,
 /// and the second message will be printed at runtime.
 // All uses of this macro are FIXME(const-hack).
-#[unstable(feature = "panic_internals", issue = "none")]
+#[unstable(feature = "panic_internals", issue = "none", internal)]
 #[doc(hidden)]
 pub macro const_panic {
     ($const_msg:literal, $runtime_msg:literal, $($arg:ident : $ty:ty = $val:expr),* $(,)?) => {{
@@ -165,7 +165,7 @@ pub macro const_panic {
 /// A version of `assert` that prints a non-formatting message in const contexts.
 ///
 /// See [`const_panic!`].
-#[unstable(feature = "panic_internals", issue = "none")]
+#[unstable(feature = "panic_internals", issue = "none", internal)]
 #[doc(hidden)]
 pub macro const_assert {
     ($condition: expr, $const_msg:literal, $runtime_msg:literal, $($arg:tt)*) => {{

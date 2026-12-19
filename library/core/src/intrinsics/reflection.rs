@@ -126,7 +126,7 @@ pub fn type_id_variant_reflected_attrs(
 ///
 /// [`TypeId`]: crate::any::TypeId
 #[rustc_intrinsic]
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[rustc_comptime]
 pub fn type_id_variant_docs(
     _base: crate::any::TypeId,
@@ -156,7 +156,7 @@ pub fn type_id_fields(_id: crate::any::TypeId, _variant_index: usize) -> usize;
 ///
 /// The more user-friendly version of this intrinsic is [`core::any::TypeId::name`].
 #[rustc_intrinsic]
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[rustc_comptime]
 pub fn type_id_name(_type_id: crate::any::TypeId) -> &'static str;
 
@@ -190,7 +190,7 @@ pub fn type_id_field_representing(
 ///
 /// [`FieldRepresentingType`]: crate::field::FieldRepresentingType
 #[rustc_intrinsic]
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[rustc_comptime]
 pub fn type_id_field_representing_outer_type_id(
     _frt_type_id: crate::any::TypeId,
@@ -202,7 +202,7 @@ pub fn type_id_field_representing_outer_type_id(
 ///
 /// [`FieldRepresentingType`]: crate::field::FieldRepresentingType
 #[rustc_intrinsic]
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[rustc_comptime]
 pub fn type_id_field_representing_field_offset(_frt_type_id: crate::any::TypeId) -> usize;
 
@@ -249,7 +249,7 @@ pub fn type_id_reflected_attrs(_type_id: crate::any::TypeId) -> &'static [&'stat
 ///
 /// The more user-friendly version of this intrinsic is [`core::any::TypeId::docs`].
 #[rustc_intrinsic]
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[rustc_comptime]
 pub fn type_id_docs(_type_id: crate::any::TypeId) -> &'static [&'static str];
 
@@ -258,13 +258,13 @@ pub fn type_id_docs(_type_id: crate::any::TypeId) -> &'static [&'static str];
 ///
 /// The more user-friendly version of this intrinsic is [`core::any::TypeId::fn_def_to_fn_ptr`].
 #[rustc_intrinsic]
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[rustc_comptime]
 pub fn type_id_fn_def_to_fn_ptr<P>(_type_id: crate::any::TypeId) -> Option<P>;
 
 /// Returns a `NonNull<Code>` to the function type `TypeId` represents. Returns `None` if `TypeId` is not a function item.
 #[rustc_intrinsic]
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[rustc_comptime]
 pub fn type_id_fn_def_to_code(
     _type_id: crate::any::TypeId,
@@ -275,7 +275,7 @@ pub fn type_id_fn_def_to_code(
 ///
 /// The more user-friendly version of this intrinsic is [`core::any::TypeId::get_impl_fn_ty`].
 #[rustc_intrinsic]
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[rustc_comptime]
 pub fn type_id_get_impl_fn_ty(
     _type_id: crate::any::TypeId,
@@ -287,7 +287,7 @@ pub fn type_id_get_impl_fn_ty(
 ///
 /// The more user-friendly version of this intrinsic is [`core::any::TypeId::get_impl_const`].
 #[rustc_intrinsic]
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[rustc_comptime]
 pub fn type_id_get_impl_const(
     _type_id: crate::any::TypeId,
@@ -302,7 +302,7 @@ pub fn type_id_get_impl_const(
 /// # Note
 /// The more user-friendly version of this intrinsic is [`core::any::TypeId::variant_getter`]
 #[rustc_intrinsic]
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[rustc_comptime]
 pub fn type_id_variant_getter(_type_id: crate::any::TypeId) -> unsafe fn(*const ()) -> VariantId;
 
@@ -314,6 +314,6 @@ pub fn type_id_variant_getter(_type_id: crate::any::TypeId) -> unsafe fn(*const 
 /// The user-friendly way to get the `VariantId` of an enum at runtime is using
 /// the function pointer returned by [`core::any::TypeId::variant_getter`].
 #[rustc_intrinsic]
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[rustc_comptime]
 pub fn type_id_variant_lookup_table<T>() -> &'static [<T as DiscriminantKind>::Discriminant];

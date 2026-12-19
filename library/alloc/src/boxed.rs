@@ -287,7 +287,7 @@ impl<T: ?Sized> Clone for BoxRaw<T> {
 impl<T: ?Sized> Copy for BoxRaw<T> {}
 
 #[expect(ineffective_unstable_trait_impl, reason = "See #164109")]
-#[unstable(feature = "box_internals", issue = "none")]
+#[unstable(feature = "box_internals", issue = "none", internal)]
 impl<T: ?Sized> From<BoxRaw<T>> for NonNull<T> {
     fn from(value: BoxRaw<T>) -> Self {
         value.as_non_null_ptr()
@@ -332,7 +332,7 @@ const fn box_new_uninit(layout: Layout) -> *mut u8 {
 ///
 /// This is unsafe, but has to be marked as safe or else we couldn't use it in `vec!`.
 #[doc(hidden)]
-#[unstable(feature = "liballoc_internals", issue = "none")]
+#[unstable(feature = "liballoc_internals", issue = "none", internal)]
 #[rustc_const_unstable(feature = "const_heap", issue = "79597")]
 #[inline(always)]
 #[cfg(not(no_global_oom_handling))]

@@ -168,5 +168,5 @@ pub use crate::macros::builtin::define_opaque;
 #[unstable(feature = "extern_item_impls", issue = "125418")]
 pub use crate::macros::builtin::{eii, unsafe_eii};
 
-#[unstable(feature = "eii_internals", issue = "none")]
+#[unstable(feature = "eii_internals", issue = "none", internal)]
 pub use crate::macros::builtin::eii_declaration;

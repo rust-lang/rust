@@ -34,7 +34,8 @@ macro_rules! sign_dependent_expr {
 #[unstable(
     feature = "num_internals",
     reason = "internal routines only exposed for testing",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 pub mod imp;
 
@@ -79,7 +80,8 @@ pub use nonzero::NonZero;
 #[unstable(
     feature = "nonzero_internals",
     reason = "implementation detail which may disappear or be replaced at any time",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 pub use nonzero::ZeroablePrimitive;
 #[stable(feature = "signed_nonzero", since = "1.34.0")]
@@ -1578,7 +1580,7 @@ pub enum FpCategory {
 /// is done at runtime.
 #[doc(hidden)]
 #[inline(always)]
-#[unstable(issue = "none", feature = "std_internals")]
+#[unstable(issue = "none", feature = "std_internals", internal)]
 pub const fn can_not_overflow<T>(radix: u32, is_signed_ty: bool, digits: &[u8]) -> bool {
     // Assume that `digits` represents a whole number N in base `radix`.
     // Then in infinite precision arithmetic (on whole numbers), we have:

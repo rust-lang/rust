@@ -1,4 +1,9 @@
-#![unstable(feature = "raw_vec_internals", reason = "unstable const warnings", issue = "none")]
+#![unstable(
+    feature = "raw_vec_internals",
+    reason = "unstable const warnings",
+    issue = "none",
+    internal
+)]
 #![cfg_attr(test, allow(dead_code))]
 
 // Note: This module is also included in the alloctests crate using #[path] to

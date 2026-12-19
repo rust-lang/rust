@@ -21,7 +21,8 @@ use crate::{fmt, hint, ptr, range, slice};
 #[unstable(
     feature = "slice_internals",
     issue = "none",
-    reason = "exposed from core to be reused in std; use the memchr crate"
+    reason = "exposed from core to be reused in std; use the memchr crate",
+    internal
 )]
 #[doc(hidden)]
 /// Pure Rust memchr implementation, taken from rust-memchr
@@ -30,7 +31,8 @@ pub mod memchr;
 #[unstable(
     feature = "slice_internals",
     issue = "none",
-    reason = "exposed from core to be reused in std;"
+    reason = "exposed from core to be reused in std;",
+    internal
 )]
 #[doc(hidden)]
 pub mod sort;
@@ -47,7 +49,7 @@ mod specialize;
 pub use ascii::EscapeAscii;
 #[unstable(feature = "u8_split_ascii_whitespace", issue = "147878")]
 pub use ascii::SplitAsciiWhitespace;
-#[unstable(feature = "str_internals", issue = "none")]
+#[unstable(feature = "str_internals", issue = "none", internal)]
 #[doc(hidden)]
 pub use ascii::is_ascii_simple;
 #[stable(feature = "slice_get_slice", since = "1.28.0")]

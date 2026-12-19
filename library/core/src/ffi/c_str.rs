@@ -756,7 +756,7 @@ const impl AsRef<CStr> for CStr {
 /// The pointer must point to a valid buffer that contains a NUL terminator. The NUL must be
 /// located within `isize::MAX` from `ptr`.
 #[inline]
-#[unstable(feature = "cstr_internals", issue = "none")]
+#[unstable(feature = "cstr_internals", issue = "none", internal)]
 #[rustc_allow_const_fn_unstable(const_eval_select)]
 const unsafe fn strlen(ptr: *const c_char) -> UsizeNoHighBitMinusOne {
     const_eval_select!(

@@ -1602,7 +1602,7 @@ pub struct EscapeDefault<'a> {
 impl<'a> EscapeDefault<'a> {
     /// Disassembles the iterator into its internal state.
     /// Used by alloc for an optimized to_string impl.
-    #[unstable(feature = "std_internals", issue = "none")]
+    #[unstable(feature = "std_internals", issue = "none", internal)]
     pub fn into_parts(
         self,
     ) -> (Option<impl Iterator<Item = char>>, Option<Chars<'a>>, Option<impl Iterator<Item = char>>)

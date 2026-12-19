@@ -256,7 +256,8 @@ use crate::{fmt, intrinsics};
 #[unstable(
     feature = "atomic_internals",
     reason = "implementation detail which may disappear or be replaced at any time",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 mod private {
     #[cfg(target_has_atomic_load_store = "8")]
@@ -294,7 +295,8 @@ mod private {
 #[unstable(
     feature = "atomic_internals",
     reason = "implementation detail which may disappear or be replaced at any time",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 pub impl(self) unsafe trait AtomicPrimitive: Sized + Copy {
     /// Temporary implementation detail.
@@ -309,7 +311,8 @@ macro impl_atomic_primitive {
         #[unstable(
             feature = "atomic_internals",
             reason = "implementation detail which may disappear or be replaced at any time",
-            issue = "none"
+            issue = "none",
+            internal
         )]
         #[cfg($cfg)]
         unsafe impl $(<$T>)? AtomicPrimitive for $Primitive {
@@ -4394,7 +4397,7 @@ const unsafe fn atomic_sub<T: Copy, U: Copy>(dst: *mut T, val: U, order: Orderin
 #[inline]
 #[cfg(target_has_atomic)]
 #[cfg_attr(miri, track_caller)] // even without panics, this helps for Miri backtraces
-#[unstable(feature = "core_intrinsics", issue = "none")]
+#[unstable(feature = "core_intrinsics", issue = "none", internal)]
 #[doc(hidden)]
 #[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
 pub const unsafe fn atomic_compare_exchange<T: Copy>(

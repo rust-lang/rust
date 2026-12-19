@@ -14,7 +14,8 @@ use crate::{cmp, ptr};
 #[unstable(
     feature = "hashmap_internals",
     issue = "none",
-    reason = "use `std::hash::DefaultHasher` instead"
+    reason = "use `std::hash::DefaultHasher` instead",
+    internal
 )]
 #[derive(Debug, Clone, Default)]
 #[doc(hidden)]
@@ -25,7 +26,7 @@ pub struct SipHasher13 {
 /// An implementation of SipHash 2-4.
 ///
 /// See: <https://github.com/veorq/SipHash>
-#[unstable(feature = "hashmap_internals", issue = "none")]
+#[unstable(feature = "hashmap_internals", issue = "none", internal)]
 #[derive(Debug, Clone, Default)]
 struct SipHasher24 {
     hasher: Hasher<Sip24Rounds>,
@@ -166,7 +167,7 @@ impl SipHasher {
 impl SipHasher13 {
     /// Creates a new `SipHasher13` with the two initial keys set to 0.
     #[inline]
-    #[unstable(feature = "hashmap_internals", issue = "none")]
+    #[unstable(feature = "hashmap_internals", issue = "none", internal)]
     #[rustc_const_unstable(feature = "const_default", issue = "143894")]
     pub const fn new() -> SipHasher13 {
         SipHasher13::new_with_keys(0, 0)
@@ -174,7 +175,7 @@ impl SipHasher13 {
 
     /// Creates a `SipHasher13` that is keyed off the provided keys.
     #[inline]
-    #[unstable(feature = "hashmap_internals", issue = "none")]
+    #[unstable(feature = "hashmap_internals", issue = "none", internal)]
     #[rustc_const_unstable(feature = "const_default", issue = "143894")]
     pub const fn new_with_keys(key0: u64, key1: u64) -> SipHasher13 {
         SipHasher13 { hasher: Hasher::new_with_keys(key0, key1) }
@@ -226,7 +227,7 @@ impl super::Hasher for SipHasher {
     }
 }
 
-#[unstable(feature = "hashmap_internals", issue = "none")]
+#[unstable(feature = "hashmap_internals", issue = "none", internal)]
 impl super::Hasher for SipHasher13 {
     #[inline]
     fn write(&mut self, msg: &[u8]) {

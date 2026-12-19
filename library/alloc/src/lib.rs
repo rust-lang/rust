@@ -285,7 +285,12 @@ pub mod vec;
 pub mod wtf8;
 
 #[doc(hidden)]
-#[unstable(feature = "liballoc_internals", issue = "none", reason = "implementation detail")]
+#[unstable(
+    feature = "liballoc_internals",
+    issue = "none",
+    reason = "implementation detail",
+    internal
+)]
 pub mod __export {
     pub use core::format_args;
     pub use core::hint::must_use;

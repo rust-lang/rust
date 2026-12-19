@@ -1,5 +1,5 @@
 //! Intrinsics that cannot be moved to `core` because they depend on `alloc` types.
-#![unstable(feature = "liballoc_internals", issue = "none")]
+#![unstable(feature = "liballoc_internals", issue = "none", internal)]
 
 use core::mem::MaybeUninit;
 

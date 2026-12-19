@@ -783,7 +783,12 @@ pub fn read_to_string<R: Read>(mut reader: R) -> Result<String> {
 /// Bare metal platforms usually have very small amounts of RAM
 /// (in the order of hundreds of KB)
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub const DEFAULT_BUF_SIZE: usize = cfg_select! {
     target_os = "espidf" => 512,
     _ => 8 * 1024,
@@ -842,7 +847,12 @@ where
 ///   at the same time, i.e. small reads suffer from syscall overhead, all reads incur costs proportional to buffer size (#110650)
 /// - also avoid <4 byte reads as this may split UTF-8 code points, which can be a problem for Windows console reads (#142847)
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub fn default_read_to_end<R: Read + ?Sized>(
     r: &mut R,
     buf: &mut Vec<u8>,
@@ -1005,7 +1015,12 @@ pub fn default_read_to_end<R: Read + ?Sized>(
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub fn default_read_to_string<R: Read + ?Sized>(
     r: &mut R,
     buf: &mut String,
@@ -1025,7 +1040,12 @@ pub fn default_read_to_string<R: Read + ?Sized>(
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub fn default_read_vectored<F>(read: F, bufs: &mut [IoSliceMut<'_>]) -> Result<usize>
 where
     F: FnOnce(&mut [u8]) -> Result<usize>,
@@ -1049,7 +1069,12 @@ pub(super) fn default_read_exact<R: Read + ?Sized>(this: &mut R, mut buf: &mut [
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub fn default_read_buf<F>(read: F, mut cursor: BorrowedCursor<'_, u8>) -> Result<()>
 where
     F: FnOnce(&mut [u8]) -> Result<usize>,
@@ -1080,7 +1105,7 @@ pub(super) fn default_read_buf_exact<R: Read + ?Sized>(
 }
 
 /// Trait for types that can be converted from a fixed-size byte array with a specified endianness
-#[unstable(feature = "read_le_be_internals", reason = "internals", issue = "none")]
+#[unstable(feature = "read_le_be_internals", reason = "internals", issue = "none", internal)]
 // Once we can use associated consts in the types of method parameters, rewrite this to have
 // `from_le_bytes` and `from_be_bytes` methods, move it to `core`, and make it public.
 pub impl(self) trait FromEndianBytes: Sized {
@@ -1093,7 +1118,7 @@ pub impl(self) trait FromEndianBytes: Sized {
 
 macro_rules! impl_from_endian_bytes {
     ($($t:ty),*$(,)?) => {$(
-        #[unstable(feature = "read_le_be_internals", reason = "internals", issue = "none")]
+        #[unstable(feature = "read_le_be_internals", reason = "internals", issue = "none", internal)]
         impl FromEndianBytes for $t {
             #[inline]
             fn read_le_from(r: &mut impl Read) -> Result<Self> {

@@ -3934,7 +3934,7 @@ pub fn from_elem<T: Clone>(elem: T, n: usize) -> Vec<T> {
 // would end up confusing Clippy.
 #[doc(hidden)]
 #[cfg(not(no_global_oom_handling))]
-#[unstable(feature = "liballoc_internals", issue = "none")]
+#[unstable(feature = "liballoc_internals", issue = "none", internal)]
 #[rustc_diagnostic_item = "vec_from_elem"]
 pub fn from_elem_global<T: Clone>(elem: T, n: usize) -> Vec<T> {
     Vec::repeat(elem, n)

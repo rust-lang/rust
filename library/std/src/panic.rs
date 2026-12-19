@@ -186,7 +186,8 @@ impl<'a> PanicHookInfo<'a> {
     #[unstable(
         feature = "panic_internals",
         reason = "internal details of the implementation of the `panic!` and related macros",
-        issue = "none"
+        issue = "none",
+        internal
     )]
     #[doc(hidden)]
     #[inline]

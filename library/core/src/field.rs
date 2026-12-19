@@ -5,7 +5,7 @@ use crate::hash::{Hash, Hasher};
 use crate::marker::PhantomData;
 
 /// Field Representing Type
-#[unstable(feature = "field_representing_type_raw", issue = "none")]
+#[unstable(feature = "field_representing_type_raw", issue = "none", internal)]
 #[lang = "field_representing_type"]
 #[fundamental]
 pub struct FieldRepresentingType<T: ?Sized, const VARIANT: u32, const FIELD: u32> {

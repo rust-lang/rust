@@ -46,7 +46,7 @@ impl hash::Hash for ByteStr {
 
 #[doc(hidden)]
 #[macro_export]
-#[unstable(feature = "byte_str_internals", issue = "none")]
+#[unstable(feature = "byte_str_internals", issue = "none", internal)]
 macro_rules! impl_partial_eq {
     ($lhs:ty, $rhs:ty) => {
         impl PartialEq<$rhs> for $lhs {
@@ -68,12 +68,12 @@ macro_rules! impl_partial_eq {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "byte_str_internals", issue = "none")]
+#[unstable(feature = "byte_str_internals", issue = "none", internal)]
 pub use impl_partial_eq;
 
 #[doc(hidden)]
 #[macro_export]
-#[unstable(feature = "byte_str_internals", issue = "none")]
+#[unstable(feature = "byte_str_internals", issue = "none", internal)]
 macro_rules! impl_partial_eq_ord {
     ($lhs:ty, $rhs:ty) => {
         $crate::byte_str::impl_partial_eq!($lhs, $rhs);
@@ -99,12 +99,12 @@ macro_rules! impl_partial_eq_ord {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "byte_str_internals", issue = "none")]
+#[unstable(feature = "byte_str_internals", issue = "none", internal)]
 pub use impl_partial_eq_ord;
 
 #[doc(hidden)]
 #[macro_export]
-#[unstable(feature = "byte_str_internals", issue = "none")]
+#[unstable(feature = "byte_str_internals", issue = "none", internal)]
 macro_rules! impl_partial_eq_n {
     ($lhs:ty, $rhs:ty) => {
         #[unstable(feature = "byte_str", issue = "134915")]
@@ -128,7 +128,7 @@ macro_rules! impl_partial_eq_n {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "byte_str_internals", issue = "none")]
+#[unstable(feature = "byte_str_internals", issue = "none", internal)]
 pub use impl_partial_eq_n;
 
 // PartialOrd with `[u8]` omitted to avoid inference failures

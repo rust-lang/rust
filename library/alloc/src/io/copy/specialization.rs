@@ -22,7 +22,12 @@ impl<R: SpecCopy> SpecCopyInner for R {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 #[rustc_specialization_trait]
 pub trait SpecCopy: Read {
     /// Attempt to copy from this reader to the provided writer using a specialized

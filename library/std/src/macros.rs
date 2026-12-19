@@ -389,7 +389,7 @@ macro_rules! dbg {
 #[doc(hidden)]
 #[macro_export]
 #[allow_internal_unstable(hash_map_internals)]
-#[unstable(feature = "hash_map_internals", issue = "none")]
+#[unstable(feature = "hash_map_internals", issue = "none", internal)]
 macro_rules! repetition_utils {
     (@count $($tokens:tt),*) => {{
         [$($crate::repetition_utils!(@replace $tokens => ())),*].len()

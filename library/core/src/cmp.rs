@@ -368,7 +368,7 @@ pub const trait Eq: [const] PartialEq<Self> + PointeeSized {
     // every component of a type implements `Eq` itself. It will be removed again soon.
     #[doc(hidden)]
     #[coverage(off)]
-    #[unstable(feature = "derive_eq_internals", issue = "none")]
+    #[unstable(feature = "derive_eq_internals", issue = "none", internal)]
     fn assert_fields_are_eq(&self) {}
 }
 
@@ -391,7 +391,8 @@ pub macro Eq($item:item) {
 #[unstable(
     feature = "derive_eq_internals",
     reason = "deriving hack, should not be public",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 pub struct AssertParamIsEq<T: Eq + PointeeSized> {
     _field: crate::marker::PhantomData<T>,
@@ -1958,12 +1959,12 @@ macro impl_tuples($($mac:ident,)+) {
 /// Cannot be an associated type as we require the empty tuple to implement this trait
 /// for all types `T`.
 #[diagnostic::on_unimplemented(message = "`{Self}` is not a homogeneous tuple")]
-#[unstable(feature = "cmp_splat_internals", issue = "160728")]
+#[unstable(feature = "cmp_splat_internals", issue = "160728", internal)]
 trait HomogeneousTuple<T>: crate::marker::Tuple {}
 
 /// Implements [`HomogeneousTuple`] for a provided tuple.
 macro impl_homogeneous_tuple($($x:ident,)*) {
-    #[unstable(feature = "cmp_splat_internals", issue = "160728")]
+    #[unstable(feature = "cmp_splat_internals", issue = "160728", internal)]
     impl<T> HomogeneousTuple<T> for ($(${ignore($x)}T,)*) { }
 }
 
@@ -2028,8 +2029,8 @@ pub const fn smallest<T: [const] Ord + [const] Destruct>(
 
 /// Implementation detail for [`smallest`].
 #[diagnostic::on_unimplemented(message = "`{Self}` is not a valid set of arguments for `smallest`")]
-#[unstable(feature = "cmp_splat_internals", issue = "160728")]
-#[rustc_const_unstable(feature = "cmp_splat_internals", issue = "160728")]
+#[unstable(feature = "cmp_splat_internals", issue = "160728", internal)]
+#[rustc_const_unstable(feature = "cmp_splat_internals", issue = "160728", internal)]
 const trait SmallestArgs<T>: HomogeneousTuple<T> {
     /// Reduces all elements of a homogeneous tuple to its smallest value.
     fn smallest(v1: T, args: Self) -> T;
@@ -2037,8 +2038,8 @@ const trait SmallestArgs<T>: HomogeneousTuple<T> {
 
 /// Implements [`SmallestArgs`] for a provided tuple if applicable.
 macro impl_smallest_args($($x:ident,)*) {
-    #[unstable(feature = "cmp_splat_internals", issue = "160728")]
-    #[rustc_const_unstable(feature = "cmp_splat_internals", issue = "160728")]
+    #[unstable(feature = "cmp_splat_internals", issue = "160728", internal)]
+    #[rustc_const_unstable(feature = "cmp_splat_internals", issue = "160728", internal)]
     const impl<T> SmallestArgs<T> for ($(${ignore($x)}T,)*)
     where
         T: [const] Destruct + [const] Ord,
@@ -2111,8 +2112,8 @@ pub const fn largest<T: [const] Ord + [const] Destruct>(
 
 /// Implementation detail for [`largest`].
 #[diagnostic::on_unimplemented(message = "`{Self}` is not a valid set of arguments for `largest`")]
-#[unstable(feature = "cmp_splat_internals", issue = "160728")]
-#[rustc_const_unstable(feature = "cmp_splat_internals", issue = "160728")]
+#[unstable(feature = "cmp_splat_internals", issue = "160728", internal)]
+#[rustc_const_unstable(feature = "cmp_splat_internals", issue = "160728", internal)]
 const trait LargestArgs<T>: HomogeneousTuple<T> {
     /// Reduces all elements of a homogeneous tuple to its largest value.
     fn largest(v1: T, args: Self) -> T;
@@ -2120,8 +2121,8 @@ const trait LargestArgs<T>: HomogeneousTuple<T> {
 
 /// Implements [`LargestArgs`] for a provided tuple if applicable.
 macro impl_largest_args($($x:ident,)*) {
-    #[unstable(feature = "cmp_splat_internals", issue = "160728")]
-    #[rustc_const_unstable(feature = "cmp_splat_internals", issue = "160728")]
+    #[unstable(feature = "cmp_splat_internals", issue = "160728", internal)]
+    #[rustc_const_unstable(feature = "cmp_splat_internals", issue = "160728", internal)]
     const impl<T> LargestArgs<T> for ($(${ignore($x)}T,)*)
     where
         T: [const] Destruct + [const] Ord,

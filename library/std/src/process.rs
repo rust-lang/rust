@@ -2323,7 +2323,8 @@ impl ExitCode {
     #[unstable(
         feature = "process_exitcode_internals",
         reason = "exposed only for libstd",
-        issue = "none"
+        issue = "none",
+        internal
     )]
     #[inline]
     #[doc(hidden)]

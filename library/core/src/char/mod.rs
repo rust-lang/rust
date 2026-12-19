@@ -35,9 +35,14 @@ pub use self::decode::{DecodeUtf16, DecodeUtf16Error};
 
 // perma-unstable re-exports
 #[rustfmt::skip]
-#[unstable(feature = "char_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(feature = "char_internals", reason = "exposed only for libstd", issue = "none", internal)]
 pub use self::methods::encode_utf16_raw; // perma-unstable
-#[unstable(feature = "char_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "char_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub use self::methods::{encode_utf8_raw, encode_utf8_raw_unchecked}; // perma-unstable
 
 #[rustfmt::skip]
@@ -454,14 +459,14 @@ macro_rules! casemappingiter_impls {
 
         // SAFETY: forwards to inner `array::IntoIter`
         #[doc(hidden)]
-        #[unstable(feature = "std_internals", issue = "none")]
+        #[unstable(feature = "std_internals", issue = "none", internal)]
         unsafe impl TrustedRandomAccessNoCoerce for $ITER_NAME {
             const MAY_HAVE_SIDE_EFFECT: bool = false;
         }
 
         // SAFETY: this iter has no subtypes/supertypes
         #[doc(hidden)]
-        #[unstable(feature = "std_internals", issue = "none")]
+        #[unstable(feature = "std_internals", issue = "none", internal)]
         unsafe impl TrustedRandomAccess for $ITER_NAME {}
 
         #[$displaystab]

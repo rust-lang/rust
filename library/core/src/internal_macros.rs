@@ -111,7 +111,7 @@ macro_rules! impl_fn_for_zst {
 
 /// Permanently unstable. Only used in internal rustc tests. Do not use.
 #[rustc_builtin_macro(test_binder_constraints)]
-#[unstable(feature = "test_binder_constraints", issue = "none")]
+#[unstable(feature = "test_binder_constraints", issue = "none", internal)]
 #[macro_export]
 macro_rules! test_binder_constraints {
     ($($arg:tt)*) => {

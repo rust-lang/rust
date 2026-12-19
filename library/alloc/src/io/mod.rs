@@ -188,7 +188,7 @@ mod util;
 
 #[unstable(feature = "raw_os_error_ty", issue = "107792")]
 pub use core::io::RawOsError;
-#[unstable(feature = "io_const_error_internals", issue = "none")]
+#[unstable(feature = "io_const_error_internals", issue = "none", internal)]
 pub use core::io::SimpleMessage;
 #[unstable(feature = "io_const_error", issue = "133448")]
 pub use core::io::const_error;
@@ -200,7 +200,12 @@ pub use core::io::{
     Sink, Take, Write, empty, repeat, sink,
 };
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub use core::io::{IoHandle, OsFunctions, default_write_vectored, stream_len_default};
 use core::io::{
     SizeHint, WriteThroughCursor, chain, slice_write, slice_write_all, slice_write_all_vectored,
@@ -218,7 +223,12 @@ pub use self::{
     util::{Bytes, Lines, Split},
 };
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub use self::{
     copy::{CopyState, SpecCopy},
     read::{

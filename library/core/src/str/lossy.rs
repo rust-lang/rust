@@ -107,10 +107,10 @@ impl<'a> Utf8Chunk<'a> {
 }
 
 #[must_use]
-#[unstable(feature = "str_internals", issue = "none")]
+#[unstable(feature = "str_internals", issue = "none", internal)]
 pub struct Debug<'a>(&'a [u8]);
 
-#[unstable(feature = "str_internals", issue = "none")]
+#[unstable(feature = "str_internals", issue = "none", internal)]
 impl fmt::Debug for Debug<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_char('"')?;
@@ -188,7 +188,7 @@ pub struct Utf8Chunks<'a> {
 
 impl<'a> Utf8Chunks<'a> {
     #[doc(hidden)]
-    #[unstable(feature = "str_internals", issue = "none")]
+    #[unstable(feature = "str_internals", issue = "none", internal)]
     pub fn debug(&self) -> Debug<'_> {
         Debug(self.source)
     }

@@ -70,7 +70,12 @@ use crate::sys::weak::syscall;
 mod tests;
 
 #[doc(hidden)]
-#[unstable(feature = "io_copy_internals", reason = "implementation detail", issue = "none")]
+#[unstable(
+    feature = "io_copy_internals",
+    reason = "implementation detail",
+    issue = "none",
+    internal
+)]
 impl io::SpecCopy for File {
     fn copy<R: Read + ?Sized, W: Write + ?Sized>(read: &mut R, write: &mut W) -> Result<CopyState> {
         SpecCopy::copy(Copier { read, write })
@@ -78,7 +83,12 @@ impl io::SpecCopy for File {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "io_copy_internals", reason = "implementation detail", issue = "none")]
+#[unstable(
+    feature = "io_copy_internals",
+    reason = "implementation detail",
+    issue = "none",
+    internal
+)]
 impl io::SpecCopy for &File {
     fn copy<R: Read + ?Sized, W: Write + ?Sized>(read: &mut R, write: &mut W) -> Result<CopyState> {
         SpecCopy::copy(Copier { read, write })
@@ -86,7 +96,12 @@ impl io::SpecCopy for &File {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "io_copy_internals", reason = "implementation detail", issue = "none")]
+#[unstable(
+    feature = "io_copy_internals",
+    reason = "implementation detail",
+    issue = "none",
+    internal
+)]
 impl io::SpecCopy for TcpStream {
     fn copy<R: Read + ?Sized, W: Write + ?Sized>(read: &mut R, write: &mut W) -> Result<CopyState> {
         SpecCopy::copy(Copier { read, write })
@@ -94,7 +109,12 @@ impl io::SpecCopy for TcpStream {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "io_copy_internals", reason = "implementation detail", issue = "none")]
+#[unstable(
+    feature = "io_copy_internals",
+    reason = "implementation detail",
+    issue = "none",
+    internal
+)]
 impl io::SpecCopy for &TcpStream {
     fn copy<R: Read + ?Sized, W: Write + ?Sized>(read: &mut R, write: &mut W) -> Result<CopyState> {
         SpecCopy::copy(Copier { read, write })
@@ -102,7 +122,12 @@ impl io::SpecCopy for &TcpStream {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "io_copy_internals", reason = "implementation detail", issue = "none")]
+#[unstable(
+    feature = "io_copy_internals",
+    reason = "implementation detail",
+    issue = "none",
+    internal
+)]
 impl io::SpecCopy for UnixStream {
     fn copy<R: Read + ?Sized, W: Write + ?Sized>(read: &mut R, write: &mut W) -> Result<CopyState> {
         SpecCopy::copy(Copier { read, write })
@@ -110,7 +135,12 @@ impl io::SpecCopy for UnixStream {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "io_copy_internals", reason = "implementation detail", issue = "none")]
+#[unstable(
+    feature = "io_copy_internals",
+    reason = "implementation detail",
+    issue = "none",
+    internal
+)]
 impl io::SpecCopy for &UnixStream {
     fn copy<R: Read + ?Sized, W: Write + ?Sized>(read: &mut R, write: &mut W) -> Result<CopyState> {
         SpecCopy::copy(Copier { read, write })
@@ -118,7 +148,12 @@ impl io::SpecCopy for &UnixStream {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "io_copy_internals", reason = "implementation detail", issue = "none")]
+#[unstable(
+    feature = "io_copy_internals",
+    reason = "implementation detail",
+    issue = "none",
+    internal
+)]
 impl io::SpecCopy for PipeReader {
     fn copy<R: Read + ?Sized, W: Write + ?Sized>(read: &mut R, write: &mut W) -> Result<CopyState> {
         SpecCopy::copy(Copier { read, write })
@@ -126,7 +161,12 @@ impl io::SpecCopy for PipeReader {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "io_copy_internals", reason = "implementation detail", issue = "none")]
+#[unstable(
+    feature = "io_copy_internals",
+    reason = "implementation detail",
+    issue = "none",
+    internal
+)]
 impl io::SpecCopy for &PipeReader {
     fn copy<R: Read + ?Sized, W: Write + ?Sized>(read: &mut R, write: &mut W) -> Result<CopyState> {
         SpecCopy::copy(Copier { read, write })
@@ -134,7 +174,12 @@ impl io::SpecCopy for &PipeReader {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "io_copy_internals", reason = "implementation detail", issue = "none")]
+#[unstable(
+    feature = "io_copy_internals",
+    reason = "implementation detail",
+    issue = "none",
+    internal
+)]
 impl io::SpecCopy for ChildStdout {
     fn copy<R: Read + ?Sized, W: Write + ?Sized>(read: &mut R, write: &mut W) -> Result<CopyState> {
         SpecCopy::copy(Copier { read, write })
@@ -142,7 +187,12 @@ impl io::SpecCopy for ChildStdout {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "io_copy_internals", reason = "implementation detail", issue = "none")]
+#[unstable(
+    feature = "io_copy_internals",
+    reason = "implementation detail",
+    issue = "none",
+    internal
+)]
 impl io::SpecCopy for ChildStderr {
     fn copy<R: Read + ?Sized, W: Write + ?Sized>(read: &mut R, write: &mut W) -> Result<CopyState> {
         SpecCopy::copy(Copier { read, write })
@@ -150,7 +200,12 @@ impl io::SpecCopy for ChildStderr {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "io_copy_internals", reason = "implementation detail", issue = "none")]
+#[unstable(
+    feature = "io_copy_internals",
+    reason = "implementation detail",
+    issue = "none",
+    internal
+)]
 impl io::SpecCopy for StdinLock<'_> {
     fn copy<R: Read + ?Sized, W: Write + ?Sized>(read: &mut R, write: &mut W) -> Result<CopyState> {
         SpecCopy::copy(Copier { read, write })

@@ -20,7 +20,8 @@
 #![unstable(
     feature = "thread_local_internals",
     reason = "internal details of the thread_local macro",
-    issue = "none"
+    issue = "none",
+    internal
 )]
 #![deny(
     clippy::arithmetic_side_effects,

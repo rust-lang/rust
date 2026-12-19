@@ -7,7 +7,7 @@
 
 #![allow(missing_debug_implementations)]
 #![doc(hidden)]
-#![unstable(feature = "generic_assert_internals", issue = "44838")]
+#![unstable(feature = "generic_assert_internals", issue = "44838", internal)]
 
 use crate::fmt::{Debug, Formatter};
 use crate::marker::PhantomData;
@@ -15,11 +15,11 @@ use crate::marker::PhantomData;
 // ***** TryCapture - Generic *****
 
 /// Marker used by [Capture]
-#[unstable(feature = "generic_assert_internals", issue = "44838")]
+#[unstable(feature = "generic_assert_internals", issue = "44838", internal)]
 pub struct TryCaptureWithoutDebug;
 
 /// Catches an arbitrary `E` and modifies `to` accordingly
-#[unstable(feature = "generic_assert_internals", issue = "44838")]
+#[unstable(feature = "generic_assert_internals", issue = "44838", internal)]
 pub trait TryCaptureGeneric<E, M> {
     /// Similar to [TryCapturePrintable] but generic to any `E`.
     fn try_capture(&self, to: &mut Capture<E, M>);
@@ -39,11 +39,11 @@ impl<E> Debug for Capture<E, TryCaptureWithoutDebug> {
 // ***** TryCapture - Printable *****
 
 /// Marker used by [Capture]
-#[unstable(feature = "generic_assert_internals", issue = "44838")]
+#[unstable(feature = "generic_assert_internals", issue = "44838", internal)]
 pub struct TryCaptureWithDebug;
 
 /// Catches an arbitrary `E: Printable` and modifies `to` accordingly
-#[unstable(feature = "generic_assert_internals", issue = "44838")]
+#[unstable(feature = "generic_assert_internals", issue = "44838", internal)]
 pub trait TryCapturePrintable<E, M> {
     /// Similar as [TryCaptureGeneric] but specialized to any `E: Printable`.
     fn try_capture(&self, to: &mut Capture<E, M>);
@@ -81,7 +81,7 @@ where
 /// * `E`: **E**lement that is going to be displayed.
 /// * `M`: **M**arker used to differentiate [Capture]s in regards to [Debug].
 //spellchecker:on
-#[unstable(feature = "generic_assert_internals", issue = "44838")]
+#[unstable(feature = "generic_assert_internals", issue = "44838", internal)]
 pub struct Capture<E, M> {
     // If None, then `E` does not implements [Printable] or `E` wasn't evaluated (`assert!( ... )`
     // short-circuited).
@@ -99,11 +99,11 @@ impl<M, T> Capture<M, T> {
 }
 
 /// Necessary for the implementations of `TryCapture*`
-#[unstable(feature = "generic_assert_internals", issue = "44838")]
+#[unstable(feature = "generic_assert_internals", issue = "44838", internal)]
 pub struct Wrapper<T>(pub T);
 
 /// Tells which elements can be copied and displayed
-#[unstable(feature = "generic_assert_internals", issue = "44838")]
+#[unstable(feature = "generic_assert_internals", issue = "44838", internal)]
 pub trait Printable: Copy + Debug {}
 
 impl<T> Printable for T where T: Copy + Debug {}

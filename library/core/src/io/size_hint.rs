@@ -9,7 +9,12 @@
 /// [`size_hint`](SizeHint::size_hint) is provided as a `final` method to enforce
 /// correctness.
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 pub trait SizeHint {
     /// Returns a lower bound on the number of elements this container-like item
     /// contains.
@@ -46,7 +51,12 @@ pub trait SizeHint {
 }
 
 #[doc(hidden)]
-#[unstable(feature = "core_io_internals", reason = "exposed only for libstd", issue = "none")]
+#[unstable(
+    feature = "core_io_internals",
+    reason = "exposed only for libstd",
+    issue = "none",
+    internal
+)]
 impl<T: ?Sized> SizeHint for T {
     #[inline]
     default fn lower_bound(&self) -> usize {

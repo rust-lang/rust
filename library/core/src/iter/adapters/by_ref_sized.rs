@@ -5,14 +5,14 @@ use crate::ops::{NeverShortCircuit, Try};
 ///
 /// Ideally this will no longer be required, eventually, but as can be seen in
 /// the benchmarks (as of Feb 2022 at least) `by_ref` can have performance cost.
-#[unstable(feature = "std_internals", issue = "none")]
+#[unstable(feature = "std_internals", issue = "none", internal)]
 #[derive(Debug)]
 pub struct ByRefSized<'a, I>(pub &'a mut I);
 
 // The following implementations use UFCS-style, rather than trusting autoderef,
 // to avoid accidentally calling the `&mut Iterator` implementations.
 
-#[unstable(feature = "std_internals", issue = "none")]
+#[unstable(feature = "std_internals", issue = "none", internal)]
 impl<I: Iterator> Iterator for ByRefSized<'_, I> {
     type Item = I::Item;
 
@@ -55,7 +55,7 @@ impl<I: Iterator> Iterator for ByRefSized<'_, I> {
     }
 }
 
-#[unstable(feature = "std_internals", issue = "none")]
+#[unstable(feature = "std_internals", issue = "none", internal)]
 impl<I: DoubleEndedIterator> DoubleEndedIterator for ByRefSized<'_, I> {
     #[inline]
     fn next_back(&mut self) -> Option<Self::Item> {

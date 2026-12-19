@@ -7,7 +7,7 @@
 /// for the purpose of doc builds, specifically doc builds in the stdarch repo.
 #[doc(hidden)]
 #[cfg_attr(any(target_arch = "powerpc", target_arch = "powerpc64"), lang = "ppcf128")]
-#[unstable(feature = "num_internals", issue = "none")]
+#[unstable(feature = "num_internals", issue = "none", internal)]
 #[allow(non_camel_case_types, dead_code)]
 #[derive(Debug, Clone, Copy)]
 pub struct ppcf128(u128);
