@@ -964,7 +964,7 @@ pub static DEFAULT_QUERY_PROVIDERS: LazyLock<Providers> = LazyLock::new(|| {
     rustc_ty_utils::provide(&mut providers.queries);
     rustc_metadata::provide(providers);
     rustc_lint::provide(&mut providers.queries);
-    rustc_symbol_mangling::provide(&mut providers.queries);
+    rustc_symbol_mangling::provide(providers);
     rustc_codegen_ssa::provide(providers);
     *providers
 });
