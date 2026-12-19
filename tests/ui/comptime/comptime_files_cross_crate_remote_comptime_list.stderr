@@ -1,0 +1,13 @@
+error: not allowed to read `../files/P`: not whitelisted
+  --> $DIR/auxiliary/foreign_assoc_const.rs:22:32
+   |
+LL |     pub const CONTENT: &[u8] = {
+   |     ------------------------ while evaluating this item
+...
+LL |         if let Some(content) = read_file(file) {
+   |                                ^^^^^^^^^^^^^^^
+   |
+   = help: pass -Zexperimental-comptime-files=<path> to the compiler to allow reading this file
+
+error: aborting due to 1 previous error
+
