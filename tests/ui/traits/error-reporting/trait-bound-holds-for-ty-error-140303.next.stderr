@@ -1,5 +1,5 @@
 error: free function without a body
-  --> $DIR/trait-bound-holds-for-ty-error-140303.rs:28:1
+  --> $DIR/trait-bound-holds-for-ty-error-140303.rs:25:1
    |
 LL | async fn c(); // kaboom
    | ^^^^^^^^^^^^-
