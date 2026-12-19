@@ -576,10 +576,8 @@ impl fmt::Debug for StdinLock<'_> {
 /// output stream. Access is also synchronized via a lock and explicit control
 /// over locking is available via the [`lock`] method.
 ///
-/// By default, the handle is line-buffered when connected to a terminal, meaning
-/// it flushes automatically when a newline (`\n`) is encountered. For immediate
-/// output, you can manually call the [`flush`] method. When the handle goes out
-/// of scope, the buffer is automatically flushed.
+/// The handle is [line-buffered](LineWriter),
+/// for immediate output you can manually call the [`flush`] method.
 ///
 /// Created by the [`io::stdout`] method.
 ///
@@ -610,10 +608,8 @@ pub struct Stdout {
 /// This handle implements the [`Write`] trait, and is constructed via
 /// the [`Stdout::lock`] method. See its documentation for more.
 ///
-/// By default, the handle is line-buffered when connected to a terminal, meaning
-/// it flushes automatically when a newline (`\n`) is encountered. For immediate
-/// output, you can manually call the [`flush`] method. When the handle goes out
-/// of scope, the buffer is automatically flushed.
+/// The handle is [line-buffered](LineWriter),
+/// for immediate output you can manually call the [`flush`] method.
 ///
 /// ### Note: Windows Portability Considerations
 ///
@@ -641,10 +637,8 @@ static STDOUT: OnceLock<ReentrantLock<RefCell<LineWriter<StdoutRaw>>>> = OnceLoc
 /// is synchronized via a mutex. If you need more explicit control over
 /// locking, see the [`Stdout::lock`] method.
 ///
-/// By default, the handle is line-buffered when connected to a terminal, meaning
-/// it flushes automatically when a newline (`\n`) is encountered. For immediate
-/// output, you can manually call the [`flush`] method. When the handle goes out
-/// of scope, the buffer is automatically flushed.
+/// The handle is [line-buffered](LineWriter),
+/// for immediate output you can manually call the [`flush`] method.
 ///
 /// ### Note: Windows Portability Considerations
 ///
