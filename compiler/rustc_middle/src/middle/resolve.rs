@@ -1,6 +1,8 @@
 //! This module contains types that carry name resolution results from `rustc_resolve` to a
 //! consumer in another crate (e.g. AST lowering, metadata, or a query).
 
+use std::range::RangeInclusive;
+
 use rustc_ast::node_id::NodeMap;
 use rustc_ast::{self as ast, NodeId};
 use rustc_attr_ir::{LanguageItems, StrippedCfgItem};
@@ -13,6 +15,7 @@ use rustc_hir::def_id::{CrateNum, DefId, LocalDefId, LocalDefIdMap, LocalModId, 
 use rustc_hir::definitions::PerParentDisambiguatorState;
 use rustc_hir::{MissingLifetimeKind, TraitCandidate};
 use rustc_macros::{StableHash, TyDecodable, TyEncodable};
+use rustc_span::edition::Edition;
 use rustc_span::{ExpnId, Ident, ParentlessSpan, Span, Symbol};
 use smallvec::SmallVec;
 
@@ -134,6 +137,23 @@ impl Reexport {
     }
 }
 
+/// A different item that a module child resolves to within an inclusive edition range.
+#[derive(Clone, Debug, TyEncodable, TyDecodable, StableHash)]
+pub struct EditionRedirect {
+    pub range: RangeInclusive<Edition>,
+    pub target: Res<!>,
+    pub reexport_chain: SmallVec<[Reexport; 2]>,
+}
+
+/// Edition redirects attached to a name in one namespace of a module.
+#[derive(Debug, TyEncodable, TyDecodable, StableHash)]
+pub struct ModuleEditionRedirects {
+    pub ident: Ident,
+    pub ns: Namespace,
+    /// Edition-dependent alternatives, sorted by their range.
+    pub redirects: Box<[EditionRedirect]>,
+}
+
 /// This structure is supposed to keep enough data to re-create `Decl`s for other crates
 /// during name resolution. Right now the bindings are not recreated entirely precisely so we may
 /// need to add more data in the future to correctly support macros 2.0, for example.
@@ -175,6 +195,7 @@ pub struct ResolverGlobalCtxt {
     pub extern_crate_map: UnordMap<LocalDefId, CrateNum>,
     pub maybe_unused_trait_imports: FxIndexSet<LocalDefId>,
     pub module_children: LocalDefIdMap<Vec<ModChild>>,
+    pub module_edition_redirects: LocalDefIdMap<Vec<ModuleEditionRedirects>>,
     pub ambig_module_children: LocalDefIdMap<Vec<AmbigModChild>>,
     pub glob_map: FxIndexMap<LocalDefId, FxIndexSet<Symbol>>,
     pub main_def: Option<MainDefinition>,

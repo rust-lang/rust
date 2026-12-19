@@ -1413,6 +1413,14 @@ impl CrateMetadata {
         }
     }
 
+    fn get_module_edition_redirects(
+        &self,
+        tcx: TyCtxt<'_>,
+        id: DefIndex,
+    ) -> impl Iterator<Item = ModuleEditionRedirects> {
+        self.root.tables.module_edition_redirects.get(self, id).decode((self, tcx))
+    }
+
     fn is_item_mir_available(&self, id: DefIndex) -> bool {
         self.root.tables.optimized_mir.get(self, id).is_some()
     }

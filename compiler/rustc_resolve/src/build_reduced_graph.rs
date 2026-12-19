@@ -37,10 +37,10 @@ use crate::imports::{ImportData, ImportKind, NameResolution, NameResolutionRef};
 use crate::macros::{MacroRulesDecl, MacroRulesScope, MacroRulesScopeRef};
 use crate::ref_mut::CmCell;
 use crate::{
-    BindingKey, Decl, DeclData, DeclKind, DelayedVisResolutionError, ExternModule,
-    ExternPreludeEntry, Finalize, IdentKey, LocalModule, Module, ModuleKind, ModuleOrUniformRoot,
-    ParentScope, PathResult, Res, ResolutionTable, Resolver, Segment, Used, VisResolutionError,
-    diagnostics,
+    BindingKey, Decl, DeclData, DeclKind, DelayedVisResolutionError, EditionRedirectDecl,
+    ExternModule, ExternPreludeEntry, Finalize, IdentKey, LocalModule, Module, ModuleKind,
+    ModuleOrUniformRoot, ParentScope, PathResult, Res, ResolutionTable, Resolver, Segment, Used,
+    VisResolutionError, diagnostics,
 };
 
 impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
@@ -360,6 +360,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 &mut resolutions,
             )
         }
+        self.attach_external_edition_redirects(module, &mut resolutions);
         resolutions
     }
 
@@ -411,12 +412,11 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 expansion,
                 parent_module: Some(parent.to_module()),
             });
-            let resolution = self.arenas.alloc_name_resolution(NameResolution {
-                non_glob_decl: Some(decl),
+            let resolution = self.arenas.alloc_name_resolution(NameResolution::new(
+                Some(decl),
+                Box::default(),
                 orig_ident_span,
-                single_imports: Default::default(),
-                ..
-            });
+            ));
 
             let key =
                 BindingKey::new_disambiguated(ident, ns, || (child_index + 1).try_into().unwrap());
@@ -473,6 +473,47 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             | Res::SelfCtor(..)
             | Res::OpenMod(..)
             | Res::Err => bug!("unexpected resolution: {:?}", res),
+        }
+    }
+
+    fn attach_external_edition_redirects(
+        &self,
+        module: ExternModule<'ra>,
+        resolutions: &mut ResolutionTable<'ra>,
+    ) {
+        for binding in self.cstore().module_edition_redirects_untracked(self.tcx, module.def_id()) {
+            let key = BindingKey::new(IdentKey::new(binding.ident), binding.ns);
+            let resolution = resolutions.get_mut(&key).unwrap();
+            let decl = resolution.borrow_checked(self).non_glob_decl().unwrap();
+            let edition_redirects = binding
+                .redirects
+                .iter()
+                .map(|redirect| {
+                    EditionRedirectDecl {
+                        range: redirect.range,
+                        // The redirect supplies the resolution and reexport chain, while the
+                        // original child supplies its visibility, span, and parent module.
+                        target: self.arenas.alloc_decl(DeclData {
+                            kind: DeclKind::Def(
+                                redirect.target.expect_non_local(),
+                                self.arenas.dropless.alloc_slice(&redirect.reexport_chain),
+                            ),
+                            ambiguity: CmCell::new(None),
+                            initial_vis: decl.vis(),
+                            ambiguity_vis_max: CmCell::new(None),
+                            ambiguity_vis_min: CmCell::new(None),
+                            span: decl.span,
+                            expansion: LocalExpnId::ROOT,
+                            parent_module: Some(module.to_module()),
+                        }),
+                    }
+                })
+                .collect::<Box<[_]>>();
+            *resolution = self.arenas.alloc_name_resolution(NameResolution::new(
+                Some(decl),
+                edition_redirects,
+                binding.ident.span,
+            ));
         }
     }
 }
@@ -568,10 +609,13 @@ impl<'a, 'ra, 'tcx> DefCollector<'a, 'ra, 'tcx> {
 
         self.r.indeterminate_imports.push((import, None, 0));
         match import.kind {
-            ImportKind::Single { target, .. } => {
+            ImportKind::Single { target, edition_redirect, .. } => {
                 // Don't add underscore imports to `single_imports`
                 // because they cannot define any usable names.
-                if target.name != kw::Underscore {
+                //
+                // Same with edition redirects: these redirects are attached to
+                // an existing name and don't introduce one themselves.
+                if target.name != kw::Underscore && edition_redirect.is_none() {
                     self.r.per_ns_mut(|this, ns| {
                         let key = BindingKey::new(IdentKey::new(target), ns);
                         this.resolution_or_default(current_module.to_module(), key, target.span)
@@ -729,11 +773,24 @@ impl<'a, 'ra, 'tcx> DefCollector<'a, 'ra, 'tcx> {
                     return;
                 }
 
+                let edition_redirect = if !nested
+                    && let Some(Attribute::Parsed(AttributeKind::RustcEditionRedirect(redirect))) =
+                        AttributeParser::parse_limited_sym(
+                            self.r.tcx.sess,
+                            &item.attrs,
+                            &[sym::rustc_edition_redirect],
+                        ) {
+                    Some(redirect)
+                } else {
+                    None
+                };
+
                 let kind = ImportKind::Single {
                     source: source.ident,
                     target: ident,
                     decls: Default::default(),
                     nested,
+                    edition_redirect,
                     id,
                     def_id: feed.def_id(),
                 };
@@ -1195,7 +1252,7 @@ impl<'a, 'ra, 'tcx> DefCollector<'a, 'ra, 'tcx> {
         if let Some(span) = import_all {
             let import = macro_use_import(self, span, false);
             self.r.potentially_unused_imports.push(import);
-            module.for_each_child_mut(self, |this, ident, _, ns, binding| {
+            module.for_each_child_redir_mut(self, span, |this, ident, _, ns, binding| {
                 if ns == MacroNS {
                     let import =
                         if this.r.is_accessible_from(binding.vis(), this.parent_scope.module) {
