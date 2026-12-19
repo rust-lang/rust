@@ -338,7 +338,7 @@
     }
    },
    "some_vec": {
-    "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>",
+    "type": "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >",
     "pretty_print": "Some(size=5)",
     "synthetic": "lldb_lookup.ClangEncodedEnumProvider",
     "summary": "lldb_lookup.ClangEncodedEnumSummaryProvider",
@@ -360,7 +360,7 @@
     ]
    },
    "some_empty_vec": {
-    "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>",
+    "type": "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >",
     "pretty_print": "Some(size=0)",
     "synthetic": "lldb_lookup.ClangEncodedEnumProvider",
     "summary": "lldb_lookup.ClangEncodedEnumSummaryProvider",
@@ -699,25 +699,25 @@
     }
    ]
   },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>": {
+  "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >": {
    "size": 24,
    "type_class": 16384,
    "fields": [
     {
      "name": "$variants$",
-     "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner",
+     "type": "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >::core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >$Inner",
      "offset": 0
     }
-   ]
-  },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::None<alloc::vec::Vec<int, alloc::alloc::Global> >": {
-   "size": 24,
-   "type_class": 16384,
+   ],
    "generic_params": [
     "alloc::vec::Vec<int, alloc::alloc::Global>"
    ]
   },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::Some<alloc::vec::Vec<int, alloc::alloc::Global> >": {
+  "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >::None": {
+   "size": 24,
+   "type_class": 16384
+  },
+  "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >::Some": {
    "size": 24,
    "type_class": 16384,
    "fields": [
@@ -726,28 +726,25 @@
      "type": "alloc::vec::Vec<int, alloc::alloc::Global>",
      "offset": 0
     }
-   ],
-   "generic_params": [
-    "alloc::vec::Vec<int, alloc::alloc::Global>"
    ]
   },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner": {
+  "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >::core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >$Inner": {
    "size": 24,
    "type_class": 65536,
    "fields": [
     {
      "name": "$variant$4294967295",
-     "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::None$Variant",
+     "type": "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >::core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >$Inner::None$Variant",
      "offset": 0
     },
     {
      "name": "$variant$",
-     "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::Some$Variant",
+     "type": "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >::core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >$Inner::Some$Variant",
      "offset": 0
     }
    ]
   },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::None$Variant": {
+  "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >::core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >$Inner::None$Variant": {
    "size": 16,
    "type_class": 16384,
    "fields": [
@@ -758,18 +755,18 @@
     },
     {
      "name": "value",
-     "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::None<alloc::vec::Vec<int, alloc::alloc::Global> >",
+     "type": "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >::None",
      "offset": 8
     }
    ]
   },
-  "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>$Inner::Some$Variant": {
+  "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >::core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >$Inner::Some$Variant": {
    "size": 24,
    "type_class": 16384,
    "fields": [
     {
      "name": "value",
-     "type": "core::option::Option<alloc::vec::Vec<i32, alloc::alloc::Global>>::Some<alloc::vec::Vec<int, alloc::alloc::Global> >",
+     "type": "core::option::Option<alloc::vec::Vec<int, alloc::alloc::Global> >::Some",
      "offset": 0
     }
    ]
