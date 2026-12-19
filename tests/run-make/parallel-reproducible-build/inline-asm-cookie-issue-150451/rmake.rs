@@ -10,12 +10,7 @@ use run_make_support::parallel::check_reproducibility;
 fn main() {
     check_reproducibility(
         "main",
-        &[
-            "--crate-type=lib",
-            "-Zthreads=3",
-            "-Clink-dead-code=true",
-            "-Copt-level=0",
-            "-Cembed-bitcode=true",
-        ],
+        3,
+        &["--crate-type=lib", "-Clink-dead-code=true", "-Copt-level=0", "-Cembed-bitcode=true"],
     );
 }

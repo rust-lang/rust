@@ -284,7 +284,7 @@ fn configure_and_expand(
 
     let crate_types = tcx.crate_types();
     let is_executable_crate = crate_types.contains(&CrateType::Executable);
-    let is_proc_macro_crate = crate_types.contains(&CrateType::ProcMacro);
+    let is_proc_macro_crate = tcx.is_proc_macro();
 
     if crate_types.len() > 1 {
         if is_executable_crate {

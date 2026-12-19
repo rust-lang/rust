@@ -5790,7 +5790,7 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
 
     fn is_invalid_proc_macro_item_for_doc(&self, did: DefId) -> bool {
         if !matches!(self.r.tcx.sess.opts.resolve_doc_links, ResolveDocLinks::ExportedMetadata)
-            || !self.r.tcx.crate_types().contains(&CrateType::ProcMacro)
+            || !self.r.tcx.is_proc_macro()
         {
             return false;
         }

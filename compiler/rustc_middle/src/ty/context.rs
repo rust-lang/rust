@@ -1620,6 +1620,11 @@ impl<'tcx> TyCtxt<'tcx> {
         Ok(TyCtxtFeed { key: num, tcx: self })
     }
 
+    #[inline]
+    pub fn is_proc_macro(self) -> bool {
+        self.crate_types().contains(&CrateType::ProcMacro)
+    }
+
     pub fn iter_local_def_id(self) -> impl Iterator<Item = LocalDefId> {
         // Depend on the `analysis` query to ensure compilation if finished.
         self.ensure_ok().required_analysis(());

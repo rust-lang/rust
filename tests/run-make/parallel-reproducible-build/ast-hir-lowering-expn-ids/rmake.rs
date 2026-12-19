@@ -10,8 +10,8 @@ use run_make_support::parallel::check_reproducibility;
 fn main() {
     check_reproducibility(
         "main",
+        30,
         &[
-            "-Zthreads=30",
             "--crate-type=lib",
             "--crate-name=test",
             "-Ccodegen-units=1",
