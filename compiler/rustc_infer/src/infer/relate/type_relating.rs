@@ -275,7 +275,7 @@ impl<'tcx> TypeRelation<TyCtxt<'tcx>> for TypeRelating<'_, 'tcx> {
                 // Note: this is a subtle algorithm. For a full explanation, please see
                 // the [rustc dev guide][rd]
                 //
-                // [rd]: https://rustc-dev-guide.rust-lang.org/borrow_check/region_inference/placeholders_and_universes.html
+                // [rd]: https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/placeholders-and-universes.html
                 ty::Covariant => {
                     infcx.enter_forall(b, |b| {
                         let a = infcx.instantiate_binder_with_fresh_vars(span, HigherRankedType, a);
