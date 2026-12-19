@@ -216,7 +216,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             AttributeKind::DebuggerVisualizer(..) => (),
             AttributeKind::DefaultLibAllocator => (),
             AttributeKind::Deprecated { .. } => (),
-            AttributeKind::DoNotRecommend => (),
+            AttributeKind::DoNotRecommend { .. } => (),
             AttributeKind::DocComment { .. } => (),
             AttributeKind::EiiDeclaration { .. } => (),
             AttributeKind::ExportName { .. } => (),
