@@ -10,6 +10,8 @@ use crate::slice::sort::shared::smallsort::insertion_sort_shift_left;
 use crate::{cfg_select, intrinsics, slice};
 
 pub(crate) mod heapsort;
+pub(crate) mod partition;
+#[cfg(not(any(feature = "optimize_for_size", target_pointer_width = "16")))]
 pub(crate) mod quicksort;
 
 /// Unstable sort called ipnsort by Lukas Bergdoll and Orson Peters.
