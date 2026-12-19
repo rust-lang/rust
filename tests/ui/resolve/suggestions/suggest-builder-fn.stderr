@@ -4,10 +4,13 @@ error[E0599]: no associated function or constant named `new` found for struct `T
 LL |    let _stream = TcpStream::new();
    |                             ^^^ associated function or constant not found in `TcpStream`
    |
-note: if you're trying to build a new `TcpStream` consider using one of the following associated functions:
-      TcpStream::connect
-      TcpStream::connect_timeout
+note: if you're trying to build a new `TcpStream` consider using one of the following associated functions
   --> $SRC_DIR/std/src/net/tcp.rs:LL:COL
+   |
+   = note: TcpStream::connect
+  ::: $SRC_DIR/std/src/net/tcp.rs:LL:COL
+   |
+   = note: TcpStream::connect_timeout
 
 error[E0599]: the associated function or constant `new` exists for struct `Foo<u8>`, but its trait bounds were not satisfied
   --> $DIR/suggest-builder-fn.rs:57:27
@@ -35,16 +38,18 @@ LL | struct Bar;
 LL |     let _bar = Bar::new();
    |                     ^^^ associated function or constant not found in `Bar`
    |
-note: if you're trying to build a new `Bar` consider using one of the following associated functions:
-      Bar::build
-      SomeMod::<impl Bar>::build_public
-  --> $DIR/suggest-builder-fn.rs:23:5
+note: if you're trying to build a new `Bar` consider using one of the following associated functions
+  --> $DIR/suggest-builder-fn.rs:23:8
    |
+LL | impl Bar {
+LL |     // Should be suggested
 LL |     fn build() -> Self {
-   |     ^^^^^^^^^^^^^^^^^^
+   |        ^^^^^ Bar::build
 ...
+LL |     impl Bar {
+LL |         // Public method. Should be suggested
 LL |         pub fn build_public() -> Self {
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                ^^^^^^^^^^^^ SomeMod::<impl Bar>::build_public
 
 error: aborting due to 3 previous errors
 

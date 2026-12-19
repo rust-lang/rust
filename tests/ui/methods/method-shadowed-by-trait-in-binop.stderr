@@ -30,7 +30,6 @@ LL |         let _ = *opt_target > 1;
    |
 note: `std::sync::MutexGuard<'_, RefCell<i32>>` does not implement `PartialOrd<{integer}>`
   --> $SRC_DIR/std/src/sync/poison/mutex.rs:LL:COL
-  ::: $SRC_DIR/std/src/sync/poison/mutex.rs:LL:COL
    |
    = note: `std::sync::MutexGuard<'_, RefCell<i32>>` is defined in another crate
 note: this returns `std::sync::MutexGuard<'_, RefCell<i32>>`

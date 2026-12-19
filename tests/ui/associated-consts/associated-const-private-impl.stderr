@@ -1,11 +1,15 @@
 error[E0624]: associated constant `ID` is private
   --> $DIR/associated-const-private-impl.rs:13:30
    |
-LL |             const ID: i32 = 1;
-   |             ------------- private associated constant defined here
-...
 LL |     assert_eq!(1, bar1::Foo::ID);
    |                              ^^ private associated constant
+   |
+note: private associated constant defined here
+  --> $DIR/associated-const-private-impl.rs:7:19
+   |
+LL |         impl Foo {
+LL |             const ID: i32 = 1;
+   |                   ^^
 
 error: aborting due to 1 previous error
 
