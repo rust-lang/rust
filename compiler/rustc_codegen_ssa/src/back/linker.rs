@@ -2048,6 +2048,12 @@ pub(crate) fn bpf_codegen(sess: &Session, codegen_backend: &dyn CodegenBackend, 
     let bitcode = fs::read(out).unwrap_or_else(|error| {
         sess.dcx().emit_fatal(diagnostics::BpfReadLinkedBitcode { path: out, error })
     });
+    if sess.opts.cg.save_temps {
+        let path = out.with_extension("linked.bc");
+        if let Err(error) = fs::write(&path, &bitcode) {
+            sess.dcx().emit_warn(diagnostics::BpfSaveLinkedBitcode { path: &path, error });
+        }
+    }
     // Don't leave the bitcode or a partial object behind if code generation fails.
     let remove_output = rustc_data_structures::defer(|| {
         let _ = fs::remove_file(out);

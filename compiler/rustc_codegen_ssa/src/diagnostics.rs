@@ -569,6 +569,13 @@ pub(crate) struct BpfReadLinkedBitcode<'a> {
 }
 
 #[derive(Diagnostic)]
+#[diag("failed to save the BPF bitcode linked by `rust-lld` to `{$path}`: {$error}")]
+pub(crate) struct BpfSaveLinkedBitcode<'a> {
+    pub path: &'a Path,
+    pub error: Error,
+}
+
+#[derive(Diagnostic)]
 #[diag("linking BPF with `rust-lld` requires the LLVM codegen backend")]
 pub(crate) struct BpfLldNeedsLlvm;
 

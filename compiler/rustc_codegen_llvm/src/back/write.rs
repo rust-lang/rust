@@ -36,8 +36,8 @@ use crate::builder::SBuilder;
 use crate::builder::gpu_offload::scalar_width;
 use crate::context::SimpleCx;
 use crate::diagnostics::{
-    CopyBitcode, FromLlvmDiag, FromLlvmOptimizationDiag, LlvmError, ParseTargetMachineConfig,
-    UnsupportedCompression, WithLlvmError, WriteBytecode,
+    BpfParseLinkedBitcode, CopyBitcode, FromLlvmDiag, FromLlvmOptimizationDiag, LlvmError,
+    ParseTargetMachineConfig, UnsupportedCompression, WithLlvmError, WriteBytecode,
 };
 use crate::llvm::diagnostic::OptimizationDiagnosticKind::*;
 use crate::llvm::{self, DiagnosticInfo, TpdeWrapper, TypeKind};
@@ -120,7 +120,19 @@ pub(crate) fn compile_bitcode_to_object(sess: &Session, bitcode: &[u8], output: 
             ptr::null(),
             false,
         );
-        let llmod = crate::back::lto::parse_module(llcx, c"bpf", bitcode, dcx);
+        let Some(llmod) = llvm::LLVMRustParseBitcodeForLTO(
+            llcx,
+            bitcode.as_ptr(),
+            bitcode.len(),
+            c"bpf".as_ptr(),
+        ) else {
+            let (major, minor, patch) = llvm_util::get_version();
+            dcx.emit_fatal(BpfParseLinkedBitcode {
+                lld: sess.bpf_lld().unwrap_or(Path::new("rust-lld")),
+                error: llvm::last_error().unwrap_or_default(),
+                llvm_version: format!("{major}.{minor}.{patch}"),
+            })
+        };
         write_output_file(
             dcx,
             tm.raw(),
