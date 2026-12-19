@@ -26,7 +26,7 @@ impl DebuggerVisualizerCollector<'_> {
                 };
 
                 match self.sess.source_map().load_binary_file(&file) {
-                    Ok((source, _)) => {
+                    Ok((source)) => {
                         self.visualizers.push(DebuggerVisualizerFile::new(
                             source,
                             visualizer_type,

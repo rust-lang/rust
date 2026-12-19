@@ -217,7 +217,7 @@ pub(crate) fn expand_include_str(
         Ok(res) => res,
         Err(guar) => return ExpandResult::Ready(DummyResult::any(sp, guar)),
     };
-    ExpandResult::Ready(match load_binary_file(cx, path.as_str().as_ref(), sp, path_span) {
+    ExpandResult::Ready(match load_binary_file(cx, path.as_str().as_ref(), sp, path_span, true) {
         Ok((bytes, bsp)) => match std::str::from_utf8(&bytes) {
             Ok(src) => {
                 let interned_src = Symbol::intern(src);
@@ -251,7 +251,7 @@ pub(crate) fn expand_include_bytes(
         Ok(res) => res,
         Err(guar) => return ExpandResult::Ready(DummyResult::any(sp, guar)),
     };
-    ExpandResult::Ready(match load_binary_file(cx, path.as_str().as_ref(), sp, path_span) {
+    ExpandResult::Ready(match load_binary_file(cx, path.as_str().as_ref(), sp, path_span, false) {
         Ok((bytes, _bsp)) => {
             // Don't care about getting the span for the raw bytes,
             // because the console can't really show them anyway.
@@ -268,6 +268,7 @@ fn load_binary_file(
     original_path: &Path,
     macro_span: Span,
     path_span: Span,
+    with_span: bool,
 ) -> Result<(Arc<[u8]>, Span), Box<dyn MacResult>> {
     let resolved_path = match cx.sess.resolve_path(original_path, macro_span) {
         Ok(path) => path,
@@ -276,7 +277,13 @@ fn load_binary_file(
             return Err(DummyResult::any(macro_span, guar));
         }
     };
-    match cx.source_map().load_binary_file(&resolved_path) {
+    let source_map = cx.source_map();
+    let loaded = if with_span {
+        source_map.load_binary_file_with_span(&resolved_path)
+    } else {
+        source_map.load_binary_file(&resolved_path).map(|bytes| (bytes, macro_span))
+    };
+    match loaded {
         Ok(data) => {
             cx.sess
                 .file_depinfo
