@@ -64,7 +64,7 @@ use rustc_session::Session;
 use tracing::{debug, instrument};
 
 use super::graph::{CurrentDepGraph, DepNodeColorMap, DesiredColor, TrySetColorResult};
-use super::retained::RetainedDepGraph;
+use super::retained::RetainedDepGraphRecorder;
 use super::{DepKind, DepNode, DepNodeIndex};
 
 // The maximum value of `SerializedDepNodeIndex` leaves the upper two bits
@@ -710,7 +710,7 @@ impl EncoderState {
         index: DepNodeIndex,
         edge_count: usize,
         edges: &[DepNodeIndex],
-        retained_graph: &Option<Lock<RetainedDepGraph>>,
+        retained_graph: &Option<Lock<RetainedDepGraphRecorder>>,
         local: &mut LocalEncoderState,
     ) {
         local.kind_stats[node.kind.as_usize()] += 1;
@@ -756,7 +756,7 @@ impl EncoderState {
         &self,
         index: DepNodeIndex,
         node: &NodeInfo<'_>,
-        retained_graph: &Option<Lock<RetainedDepGraph>>,
+        retained_graph: &Option<Lock<RetainedDepGraphRecorder>>,
         local: &mut LocalEncoderState,
     ) {
         node.encode(&mut local.encoder, index);
@@ -772,7 +772,7 @@ impl EncoderState {
         &self,
         index: DepNodeIndex,
         prev_index: SerializedDepNodeIndex,
-        retained_graph: &Option<Lock<RetainedDepGraph>>,
+        retained_graph: &Option<Lock<RetainedDepGraphRecorder>>,
         local: &mut LocalEncoderState,
         edges: &[DepNodeIndex],
     ) {
@@ -911,7 +911,7 @@ pub(crate) struct GraphEncoder {
     profiler: SelfProfilerRef,
     status: EncoderState,
     /// In-memory copy of the dep graph; only present if `-Zquery-dep-graph` is set.
-    retained_graph: Option<Lock<RetainedDepGraph>>,
+    retained_graph: Option<Lock<RetainedDepGraphRecorder>>,
 }
 
 impl GraphEncoder {
@@ -925,12 +925,12 @@ impl GraphEncoder {
             .opts
             .unstable_opts
             .query_dep_graph
-            .then(|| Lock::new(RetainedDepGraph::new(prev_index_space_len)));
+            .then(|| Lock::new(RetainedDepGraphRecorder::new(prev_index_space_len)));
         let status = EncoderState::new(encoder, sess.opts.unstable_opts.incremental_info, previous);
         GraphEncoder { status, retained_graph, profiler: sess.prof.clone() }
     }
 
-    pub(crate) fn retained_dep_graph(&self) -> Option<RetainedDepGraph> {
+    pub(crate) fn retained_dep_graph(&self) -> Option<RetainedDepGraphRecorder> {
         self.retained_graph.as_ref().map(|retained_graph| retained_graph.lock().clone())
     }
 
