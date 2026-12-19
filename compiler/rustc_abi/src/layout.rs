@@ -362,21 +362,33 @@ impl<Cx: HasDataLayout> LayoutCalculator<Cx> {
             });
             (present_variants.next(), present_variants.next())
         };
-        let present_first = match present_first {
-            Some(present_first) => present_first,
-            // Uninhabited because it has no variants, or only absent ones.
-            None if is_enum => {
-                return Ok(LayoutData::never_type());
+        let present_first = if present_first.is_none() {
+            if is_enum {
+                if repr.inhibit_enum_layout_opt() {
+                    None
+                } else {
+                    let mut ret = LayoutData::never_type();
+                    if let Some(align) = repr.align
+                        && align != Align::ONE
+                    {
+                        ret.align = align;
+                        ret.max_repr_align = Some(align);
+                        ret.trivial_abi = false;
+                    }
+                    return Ok(ret);
+                }
+            } else {
+                Some(VariantIdx::new(0))
             }
-            // If it's a struct, still compute a layout so that we can still compute the
-            // field offsets.
-            None => VariantIdx::new(0),
+        } else {
+            present_first
         };
 
         // take the struct path if it is an actual struct
-        if !is_enum ||
+        if let Some(present_first) = present_first
+            && (!is_enum ||
             // or for optimizing univariant enums
-            (present_second.is_none() && !repr.inhibit_enum_layout_opt())
+            (present_second.is_none() && !repr.inhibit_enum_layout_opt()))
         {
             self.layout_of_struct(
                 repr,

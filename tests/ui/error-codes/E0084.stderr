@@ -1,11 +1,19 @@
-error[E0084]: unsupported representation for zero-variant enum
+error[E0084]: zero-variant enums do not support `repr(C)`
   --> $DIR/E0084.rs:1:8
    |
-LL | #[repr(i32)]
-   |        ^^^
+LL | #[repr(C)]
+   |        ^
 LL | enum Foo {}
    | -------- zero-variant enum
 
-error: aborting due to 1 previous error
+error[E0084]: zero-variant enums with a primitive `repr` do not support `repr(align(…))`
+  --> $DIR/E0084.rs:4:12
+   |
+LL | #[repr(u8, align(1))]
+   |            ^^^^^^^^
+LL | enum Bar {}
+   | -------- zero-variant enum
+
+error: aborting due to 2 previous errors
 
 For more information about this error, try `rustc --explain E0084`.
