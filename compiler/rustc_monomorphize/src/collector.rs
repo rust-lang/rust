@@ -207,11 +207,12 @@
 
 use std::cell::OnceCell;
 use std::ops::ControlFlow;
+use std::sync::atomic::AtomicBool;
 
 use rustc_attr_ir::InlineAttr;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::FxIndexMap;
-use rustc_data_structures::sync::{Lock, par_for_each_in};
+use rustc_data_structures::sync::{Lock, is_dyn_thread_safe, par_for_each_in};
 use rustc_data_structures::unord::{UnordMap, UnordSet};
 use rustc_hir as hir;
 use rustc_hir::def::DefKind;
@@ -254,6 +255,8 @@ struct SharedState<'tcx> {
     mentioned: Lock<UnordSet<MonoItem<'tcx>>>,
     /// Which items are being used where, for better errors.
     usage_map: Lock<UsageMap<'tcx>>,
+    /// If we unwind on one thread, other threads should stop their work.
+    unwinded: AtomicBool,
 }
 
 pub(crate) struct UsageMap<'tcx> {
@@ -317,6 +320,10 @@ impl<'tcx> MonoItems<'tcx> {
 
     fn is_empty(&self) -> bool {
         self.items.is_empty()
+    }
+
+    fn len(&self) -> usize {
+        self.items.len()
     }
 
     fn push(&mut self, item: Spanned<MonoItem<'tcx>>) {
@@ -593,15 +600,54 @@ fn collect_items_rec<'tcx>(
     if mode == CollectionMode::MentionedItems {
         assert!(used_items.is_empty(), "'mentioned' collection should never encounter used items");
     } else {
-        for used_item in used_items {
-            collect_items_rec(
-                tcx,
-                used_item,
-                state,
-                recursion_depths,
-                recursion_limit,
-                CollectionMode::UsedItems,
-            );
+        // Parallelizing for > 1 used to show good wall-time improvements as well, but caused some
+        // Icount regressions without giving much wall-time improvements in some benchmarks.
+        // Checking >= 8 still gives enough parallelism, without the same icount cost.
+        if is_dyn_thread_safe() && used_items.len() >= 8 {
+            let used_items_vec: Vec<_> = used_items.into_iter().collect();
+            let next_depths: DefIdMap<usize> = recursion_depths
+                .items()
+                .filter_map(
+                    |(def_id, depth)| {
+                        if *depth > 0 { Some((*def_id, *depth)) } else { None }
+                    },
+                )
+                .collect();
+            par_for_each_in(&used_items_vec[..], |&used_item| {
+                if state.unwinded.load(std::sync::atomic::Ordering::Relaxed) {
+                    return;
+                }
+                struct Guard<'a> {
+                    unwinded: &'a AtomicBool,
+                }
+                impl Drop for Guard<'_> {
+                    fn drop(&mut self) {
+                        if std::thread::panicking() {
+                            self.unwinded.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                }
+                let _guard = Guard { unwinded: &state.unwinded };
+                collect_items_rec(
+                    tcx,
+                    used_item,
+                    state,
+                    &mut next_depths.clone(),
+                    recursion_limit,
+                    CollectionMode::UsedItems,
+                );
+            });
+        } else {
+            for used_item in used_items {
+                collect_items_rec(
+                    tcx,
+                    used_item,
+                    state,
+                    recursion_depths,
+                    recursion_limit,
+                    CollectionMode::UsedItems,
+                );
+            }
         }
     }
 
@@ -1933,6 +1979,7 @@ pub(crate) fn collect_crate_mono_items<'tcx>(
         visited: Lock::new(UnordSet::default()),
         mentioned: Lock::new(UnordSet::default()),
         usage_map: Lock::new(UsageMap::new()),
+        unwinded: AtomicBool::default(),
     };
     let recursion_limit = tcx.recursion_limit();
 
