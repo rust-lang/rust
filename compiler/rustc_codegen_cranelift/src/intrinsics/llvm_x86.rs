@@ -1554,6 +1554,43 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             );
         }
 
+        "llvm.x86.sse4a.extrq" | "llvm.x86.sse4a.insertq" => {
+            // AMD SSE4a extract/insert quadword. Two-operand instruction
+            // (extrq/insertq xmm0, xmm1); the value and the control/index
+            // operand map to InOut xmm0 (first arg) and In xmm1 (second
+            // arg). The upper quadword of the result is architecturally
+            // undefined, so verification compares the low quadword only.
+            // https://docs.amd.com/v/u/en-US/24594_3.37
+            let mnemonic = match intrinsic {
+                "llvm.x86.sse4a.extrq" => "extrq",
+                _ => "insertq",
+            };
+            intrinsic_args!(fx, args => (a, b); intrinsic);
+
+            let a = a.load_scalar(fx);
+            let b = b.load_scalar(fx);
+
+            codegen_inline_asm_inner(
+                fx,
+                &[InlineAsmTemplatePiece::String(
+                    format!("{mnemonic} xmm0, xmm1").into(),
+                )],
+                &[
+                    CInlineAsmOperand::InOut {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::xmm0)),
+                        _late: true,
+                        in_value: a,
+                        out_place: Some(ret),
+                    },
+                    CInlineAsmOperand::In {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::xmm1)),
+                        value: b,
+                    },
+                ],
+                InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+            );
+        }
+
         "llvm.x86.aesni.aeskeygenassist" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_aeskeygenassist_si128&ig_expand=261
             intrinsic_args!(fx, args => (a, _imm8); intrinsic);
