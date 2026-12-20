@@ -12,7 +12,7 @@ use rustc_hir::def::DefKind;
 use rustc_hir::def_id::CrateNum;
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::mir::interpret::AllocInit;
-use rustc_middle::ty::{Instance, Ty, TyCtxt};
+use rustc_middle::ty::{Instance, Ty};
 use rustc_middle::{mir, ty};
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
@@ -22,8 +22,8 @@ use super::alloc::EvalContextExt as _;
 use super::backtrace::EvalContextExt as _;
 use crate::concurrency::GenmcEvalContextExt as _;
 use crate::eval::{ExitType, ProgramExitHandler};
-use crate::helpers::{EvalContextExt as _, target_os_is_unix};
-use crate::shims::{ShimCall, ShimTable, ShimmedSymbol};
+use crate::helpers::EvalContextExt as _;
+use crate::shims::{ShimCall, ShimmedSymbol};
 use crate::*;
 
 /// Type of dynamic symbols (for `dlsym` et al)
@@ -103,8 +103,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     fn is_dyn_sym(&self, name: &str) -> bool {
         let ecx = self.eval_context_ref();
         match &ecx.tcx.sess.target.os {
-            _ if ecx.target_os_is_unix() =>
-                shims::unix::foreign_items::is_dyn_sym(name, &ecx.tcx.sess.target),
             Os::Windows => shims::windows::foreign_items::is_dyn_sym(name),
             _ => false,
         }
@@ -264,21 +262,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         interp_ok(instance)
     }
 
-    fn register_shims(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
-        MiriInterpCx::register_miri_start_unwind(tcx, shims);
+    declare_shim! {
+        name: strlen,
+        sig: extern "C" fn(*_) -> usize
+    }
+    fn strlen(&mut self, [ptr]: [&OpTy<'tcx>; 1], dest: &MPlaceTy<'tcx>) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
 
-        // Platform-specific shims
-        match &tcx.sess.target.os {
-            _ if target_os_is_unix(tcx) =>
-                <MiriInterpCx<'tcx> as shims::unix::foreign_items::EvalContextExt>::register_shims(
-                    tcx, shims,
-                ),
-            Os::Windows =>
-                <MiriInterpCx<'tcx> as shims::windows::foreign_items::EvalContextExt>::register_shims(
-                    tcx, shims,
-                ),
-            _ => {}
-        }
+        let ptr = ecx.read_pointer(ptr)?;
+        // This reads at least 1 byte, so we are already enforcing that this is a valid pointer.
+        let n = ecx.read_c_str(ptr)?.len();
+        ecx.write_scalar(Scalar::from_target_usize(u64::try_from(n).unwrap(), ecx), dest)
     }
 }
 
@@ -833,16 +827,6 @@ trait EvalContextExtPriv<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 } else {
                     ecx.write_int(0, dest)?;
                 }
-            }
-            "strlen" => {
-                let [ptr] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_) -> usize),
-                    (link_name, abi, args),
-                )?;
-                let ptr = ecx.read_pointer(ptr)?;
-                // This reads at least 1 byte, so we are already enforcing that this is a valid pointer.
-                let n = ecx.read_c_str(ptr)?.len();
-                ecx.write_scalar(Scalar::from_target_usize(u64::try_from(n).unwrap(), ecx), dest)?;
             }
             "strnlen" => {
                 let [ptr, num] = &ecx.check_shim_sig(

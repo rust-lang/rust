@@ -2051,15 +2051,17 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         ecx.write_scalar(scalar, dest)
     }
 
+    declare_shim! {
+        name: utimensat,
+        sig: extern "C" fn(i32, *_, *libc::timespec, i32) -> i32,
+    }
     /// `utimensat(dirfd, path, times, flags)`: like `futimens`, but for the file at `path`. With
     /// `AT_SYMLINK_NOFOLLOW`, a symlink at `path` is updated itself rather than its target.
     fn utimensat(
         &mut self,
-        dirfd_op: &OpTy<'tcx>,
-        path_op: &OpTy<'tcx>,
-        times_op: &OpTy<'tcx>,
-        flags_op: &OpTy<'tcx>,
-    ) -> InterpResult<'tcx, Scalar> {
+        [dirfd_op, path_op, times_op, flags_op]: [&OpTy<'tcx>; 4],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
 
         let dirfd = ecx.read_scalar(dirfd_op)?.to_i32()?;
@@ -2069,16 +2071,16 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         if let IsolatedOp::Reject(reject_with) = ecx.machine.isolated_op {
             ecx.reject_in_isolation("`utimensat`", reject_with)?;
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EACCES"));
+            return ecx.set_errno_and_return_neg1(LibcError("EACCES"), dest);
         }
 
         if ecx.ptr_is_null(path_ptr)? {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EFAULT"));
+            return ecx.set_errno_and_return_neg1(LibcError("EFAULT"), dest);
         }
         let path = ecx.read_path_from_c_str(path_ptr)?.into_owned();
         let dir = match ecx.get_dir(Some(dirfd), &path) {
             Ok(dir) => dir,
-            Err(err) => return ecx.set_errno_and_return_neg1_i32(err),
+            Err(err) => return ecx.set_errno_and_return_neg1(err, dest),
         };
         if dir.is_some() {
             throw_unsup_format!("`utimensat` with a directory handle is not supported");
@@ -2089,13 +2091,13 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         flags.check_empty("`utimensat`")?;
 
         let Some((access, modified)) = ecx.parse_utimens_times(&times)? else {
-            return ecx.set_errno_and_return_neg1_i32(LibcError("EINVAL"));
+            return ecx.set_errno_and_return_neg1(LibcError("EINVAL"), dest);
         };
         if matches!((access, modified), (TimeUpdate::Omit, TimeUpdate::Omit)) {
             // Nothing to do. Behavior in this case differs between platforms: Linux always
             // succeeds, macOS/FreeBSD check whether the file exists. POSIX arguably allows both.
             // We decide to follow Linux.
-            return interp_ok(Scalar::from_i32(0));
+            return ecx.write_int(0, dest);
         }
         let filetimes = host_file_times_from_updates(access, modified);
         let result = if symlink_nofollow_flag {
@@ -2103,7 +2105,9 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         } else {
             fs::set_times(path, filetimes)
         };
-        interp_ok(Scalar::from_i32(ecx.try_unwrap_io_result(result.map(|()| 0i32))?))
+
+        let result = ecx.try_unwrap_io_result(result.map(|()| 0i32))?;
+        ecx.write_int(result, dest)
     }
 
     fn linux_sync_file_range(

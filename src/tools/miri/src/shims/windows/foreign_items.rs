@@ -10,7 +10,6 @@ use rustc_target::spec::Env;
 
 use self::shims::windows::handle::{Handle, PseudoHandle};
 use crate::eval::{ExitType, ProgramExitHandler};
-use crate::shims::ShimTable;
 use crate::shims::os_str::bytes_to_os_str;
 use crate::shims::tls::TlsKey;
 use crate::shims::windows::*;
@@ -875,30 +874,5 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         interp_ok(EmulateItemResult::NeedsReturn)
-    }
-
-    fn register_shims(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
-        // env.rs shims
-        MiriInterpCx::register_GetEnvironmentVariableW(tcx, shims);
-        MiriInterpCx::register_SetEnvironmentVariableW(tcx, shims);
-        MiriInterpCx::register_GetEnvironmentStringsW(tcx, shims);
-        MiriInterpCx::register_FreeEnvironmentStringsW(tcx, shims);
-        MiriInterpCx::register_GetCurrentDirectoryW(tcx, shims);
-        MiriInterpCx::register_SetCurrentDirectoryW(tcx, shims);
-        MiriInterpCx::register_GetCurrentProcessId(tcx, shims);
-        MiriInterpCx::register_GetUserProfileDirectoryW(tcx, shims);
-        MiriInterpCx::register_GetTempPathW(tcx, shims);
-
-        // fs.rs shims
-        MiriInterpCx::register_CreateFileW(tcx, shims);
-        MiriInterpCx::register_GetFileInformationByHandle(tcx, shims);
-        MiriInterpCx::register_SetFileInformationByHandle(tcx, shims);
-        MiriInterpCx::register_FlushFileBuffers(tcx, shims);
-        MiriInterpCx::register_MoveFileExW(tcx, shims);
-        MiriInterpCx::register_DeleteFileW(tcx, shims);
-        MiriInterpCx::register_NtWriteFile(tcx, shims);
-        MiriInterpCx::register_NtReadFile(tcx, shims);
-        MiriInterpCx::register_SetFilePointerEx(tcx, shims);
-        MiriInterpCx::register_GetFullPathNameW(tcx, shims);
     }
 }

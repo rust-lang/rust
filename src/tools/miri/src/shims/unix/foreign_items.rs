@@ -3,48 +3,18 @@ use std::time::Duration;
 use std::{iter, str};
 
 use rustc_abi::Size;
-use rustc_middle::ty::{Ty, TyCtxt};
+use rustc_middle::ty::Ty;
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
-use rustc_target::spec::{Env, Os, Target};
+use rustc_target::spec::{Env, Os};
 
+use crate::shims::ShimmedSymbol;
 use crate::shims::alloc::EvalContextExt as _;
 use crate::shims::cpu_affinity::EvalContextExt as _;
 use crate::shims::files::FD_LIMIT;
 use crate::shims::tls::TlsKey;
 use crate::shims::unix::*;
-use crate::shims::{ShimTable, ShimmedSymbol};
 use crate::{shim_sig, *};
-
-pub fn is_dyn_sym(name: &str, target: &Target) -> bool {
-    match name {
-        // Used for (std and Miri) tests.
-        "strlen" => true,
-        // `signal` is set up as a weak symbol in `init_extern_statics` (on Android) so we might as
-        // well allow it in `dlsym`.
-        "signal" => true,
-        // needed at least on macOS to avoid file-based fallback in getrandom
-        "getentropy" | "getrandom" => true,
-        // These are set up as a weak symbol in `init_extern_statics` (on Android), so we
-        // allow them here too (they exist on all our Unix targets).
-        "utimensat" => true,
-        // `preadv`/`pwritev` are set up as weak symbols in `init_extern_statics` (on Android,
-        // where std uses them via `weak!` since bionic only gained them in API level 24), so
-        // we allow them here too. They do not exist on Solaris.
-        "preadv" | "pwritev" if !matches!(target.os, Os::Solaris) => true,
-        // Give specific OSes a chance to allow their symbols.
-        _ =>
-            match target.os {
-                Os::Android => android::foreign_items::is_dyn_sym(name),
-                Os::FreeBsd => freebsd::foreign_items::is_dyn_sym(name),
-                Os::Linux => linux::foreign_items::is_dyn_sym(name, target),
-                Os::MacOs => macos::foreign_items::is_dyn_sym(name),
-                Os::Solaris | Os::Illumos => solarish::foreign_items::is_dyn_sym(name),
-                Os::NetBsd => netbsd::foreign_items::is_dyn_sym(name),
-                _ => false,
-            },
-    }
-}
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
 pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
@@ -106,6 +76,81 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         } else {
             interp_ok(Scalar::from_i32(ecx.eval_libc_i32("ERANGE")))
         }
+    }
+
+    declare_shim! {
+        name: signal,
+        sig: extern "C" fn(i32, libc::sighandler_t) -> libc::sighandler_t,
+        only_in_std: true,
+    }
+    fn signal(
+        &mut self,
+        [_sig, _func]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        ecx.write_int(0, dest)
+    }
+
+    declare_shim! {
+        name: getentropy,
+        sig: extern "C" fn(*_, usize) -> i32,
+        // This function is non-standard but exists with the same signature and behavior on
+        // Linux, macOS, FreeBSD and Solaris/Illumos.
+        available_on: |tcx|
+            matches!(
+                tcx.sess.target.os,
+                Os::Linux | Os::MacOs | Os::FreeBsd | Os::Illumos | Os::Solaris | Os::Android
+            ),
+    }
+    fn getentropy(
+        &mut self,
+        [buf, bufsize]: [&OpTy<'tcx>; 2],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        let buf = ecx.read_pointer(buf)?;
+        let bufsize = ecx.read_target_usize(bufsize)?;
+
+        // getentropy sets errno to EIO when the buffer size exceeds 256 bytes.
+        // FreeBSD: https://man.freebsd.org/cgi/man.cgi?query=getentropy&sektion=3&format=html
+        // Linux: https://man7.org/linux/man-pages/man3/getentropy.3.html
+        // macOS: https://keith.github.io/xcode-man-pages/getentropy.2.html
+        // Solaris/Illumos: https://illumos.org/man/3C/getentropy
+        if bufsize > 256 {
+            ecx.set_errno_and_return_neg1(LibcError("EIO"), dest)
+        } else {
+            ecx.gen_random(buf, bufsize)?;
+            ecx.write_int(0, dest)
+        }
+    }
+
+    declare_shim! {
+        name: getrandom,
+        sig: extern "C" fn(*_, usize, u32) -> isize,
+        // This function is non-standard but exists with the same signature and behavior on
+        // Linux, FreeBSD and Solaris/Illumos.
+        available_on: |tcx|
+            matches!(
+                tcx.sess.target.os,
+                Os::Linux | Os::FreeBsd | Os::Illumos | Os::Solaris | Os::Android
+            ),
+    }
+    fn getrandom(
+        &mut self,
+        [ptr, len, flags]: [&OpTy<'tcx>; 3],
+        dest: &MPlaceTy<'tcx>,
+    ) -> InterpResult<'tcx> {
+        let ecx = self.eval_context_mut();
+
+        let ptr = ecx.read_pointer(ptr)?;
+        let len = ecx.read_target_usize(len)?;
+        let _flags = ecx.read_scalar(flags)?.to_i32()?;
+        // FIXME: We ignore the flags, just always use the same PRNG / host RNG.
+        ecx.gen_random(ptr, len)?;
+        ecx.write_scalar(Scalar::from_target_usize(len, ecx), dest)
     }
 
     fn emulate_foreign_item_inner(
@@ -281,20 +326,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 trace!("Called write({:?}, {:?}, {:?})", fd, buf, count);
                 ecx.write(fd, buf, count, None, dest)?;
             }
-            "readv" => {
-                let [fd, iov, iovcnt] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::iovec, i32) -> isize),
-                    (link_name, abi, args),
-                )?;
-                ecx.readv(fd, iov, iovcnt, None, dest)?;
-            }
-            "writev" => {
-                let [fd, iov, iovcnt] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::iovec, i32) -> isize),
-                    (link_name, abi, args),
-                )?;
-                ecx.writev(fd, iov, iovcnt, None, dest)?;
-            }
             "pread" => {
                 let [fd, buf, count, offset] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(i32, *_, usize, libc::off_t) -> isize),
@@ -317,20 +348,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let offset = ecx.read_int::<i64>(offset)?;
                 trace!("Called pwrite({:?}, {:?}, {:?}, {:?})", fd, buf, count, offset);
                 ecx.write(fd, buf, count, Some(offset), dest)?;
-            }
-            "preadv" => {
-                let [fd, iov, iovcnt, offset] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::iovec, i32, libc::off_t) -> isize),
-                    (link_name, abi, args),
-                )?;
-                ecx.readv(fd, iov, iovcnt, Some(offset), dest)?;
-            }
-            "pwritev" => {
-                let [fd, iov, iovcnt, offset] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *libc::iovec, i32, libc::off_t) -> isize),
-                    (link_name, abi, args),
-                )?;
-                ecx.writev(fd, iov, iovcnt, Some(offset), dest)?;
             }
 
             "close" => {
@@ -575,14 +592,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let [fd] = &ecx
                     .check_shim_sig(shim_sig!(extern "C" fn(i32) -> i32), (link_name, abi, args))?;
                 let result = ecx.fdatasync(fd)?;
-                ecx.write_scalar(result, dest)?;
-            }
-            "utimensat" => {
-                let [dirfd, path, times, flags] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, *_, *libc::timespec, i32) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let result = ecx.utimensat(dirfd, path, times, flags)?;
                 ecx.write_scalar(result, dest)?;
             }
             "readlink" => {
@@ -1353,52 +1362,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 let result = ecx.strerror_r(errnum, buf, buflen)?;
                 ecx.write_scalar(result, dest)?;
             }
-            "getentropy" => {
-                // This function is non-standard but exists with the same signature and behavior on
-                // Linux, macOS, FreeBSD and Solaris/Illumos.
-                ecx.check_target_os(
-                    &[Os::Linux, Os::MacOs, Os::FreeBsd, Os::Illumos, Os::Solaris, Os::Android],
-                    link_name,
-                )?;
-
-                let [buf, bufsize] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_, usize) -> i32),
-                    (link_name, abi, args),
-                )?;
-                let buf = ecx.read_pointer(buf)?;
-                let bufsize = ecx.read_target_usize(bufsize)?;
-
-                // getentropy sets errno to EIO when the buffer size exceeds 256 bytes.
-                // FreeBSD: https://man.freebsd.org/cgi/man.cgi?query=getentropy&sektion=3&format=html
-                // Linux: https://man7.org/linux/man-pages/man3/getentropy.3.html
-                // macOS: https://keith.github.io/xcode-man-pages/getentropy.2.html
-                // Solaris/Illumos: https://illumos.org/man/3C/getentropy
-                if bufsize > 256 {
-                    ecx.set_errno_and_return_neg1(LibcError("EIO"), dest)?;
-                } else {
-                    ecx.gen_random(buf, bufsize)?;
-                    ecx.write_int(0, dest)?;
-                }
-            }
-            "getrandom" => {
-                // This function is non-standard but exists with the same signature and behavior on
-                // Linux, FreeBSD and Solaris/Illumos.
-                ecx.check_target_os(
-                    &[Os::Linux, Os::FreeBsd, Os::Illumos, Os::Solaris, Os::Android],
-                    link_name,
-                )?;
-
-                let [ptr, len, flags] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(*_, usize, u32) -> isize),
-                    (link_name, abi, args),
-                )?;
-                let ptr = ecx.read_pointer(ptr)?;
-                let len = ecx.read_target_usize(len)?;
-                let _flags = ecx.read_scalar(flags)?.to_i32()?;
-                // We ignore the flags, just always use the same PRNG / host RNG.
-                ecx.gen_random(ptr, len)?;
-                ecx.write_scalar(Scalar::from_target_usize(len, ecx), dest)?;
-            }
             "arc4random_buf" => {
                 // This function is non-standard but exists with the same signature and
                 // same behavior (eg never fails) on FreeBSD and Solaris/Illumos.
@@ -1495,13 +1458,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_int(0, dest)?;
             }
 
-            "signal" if ecx.frame_in_std() => {
-                let [_, _] = &ecx.check_shim_sig(
-                    shim_sig!(extern "C" fn(i32, libc::sighandler_t) -> libc::sighandler_t),
-                    (link_name, abi, args),
-                )?;
-                ecx.write_int(0, dest)?;
-            }
             "sigaltstack" if ecx.frame_in_std() => {
                 let [_, _] = &ecx.check_shim_sig(
                     shim_sig!(extern "C" fn(*_, *_) -> i32),
@@ -1620,34 +1576,5 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         };
 
         interp_ok(EmulateItemResult::NeedsReturn)
-    }
-
-    fn register_shims(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
-        MiriInterpCx::register_fcntl(tcx, shims);
-        MiriInterpCx::register_accept(tcx, shims);
-        MiriInterpCx::register_accept4(tcx, shims);
-        MiriInterpCx::register_poll(tcx, shims);
-        MiriInterpCx::register_eventfd(tcx, shims);
-        MiriInterpCx::register_copy_file_range(tcx, shims);
-        MiriInterpCx::register_statx(tcx, shims);
-        MiriInterpCx::register_rename(tcx, shims);
-        MiriInterpCx::register_renameat(tcx, shims);
-        MiriInterpCx::register_renameat2(tcx, shims);
-        MiriInterpCx::register_futimens(tcx, shims);
-        MiriInterpCx::register___futimens64(tcx, shims);
-
-        if matches!(tcx.sess.target.os, Os::Linux | Os::Android) {
-            linux_like::register_shims(tcx, shims);
-        }
-
-        match tcx.sess.target.os {
-            Os::Android => android::register_shims(tcx, shims),
-            Os::FreeBsd => freebsd::register_shims(tcx, shims),
-            Os::Linux => linux::register_shims(tcx, shims),
-            Os::MacOs => macos::register_shims(tcx, shims),
-            Os::Solaris | Os::Illumos => solarish::register_shims(tcx, shims),
-            Os::NetBsd => netbsd::register_shims(tcx, shims),
-            _ => {}
-        }
     }
 }
