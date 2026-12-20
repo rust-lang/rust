@@ -49,7 +49,6 @@ pub mod hardwired {
             EXPORTED_PRIVATE_DEPENDENCIES,
             FFI_UNWIND_CALLS,
             FLOAT_LITERAL_F32_FALLBACK,
-            FORBIDDEN_LINT_GROUPS,
             FUNCTION_ITEM_REFERENCES,
             HIDDEN_GLOB_REEXPORTS,
             ILL_FORMED_ATTRIBUTE_INPUT,
@@ -167,44 +166,6 @@ pub mod hardwired {
             // tidy-alphabetical-end
         ]
     }
-}
-
-declare_lint! {
-    /// The `forbidden_lint_groups` lint detects violations of
-    /// `forbid` applied to a lint group. Due to a bug in the compiler,
-    /// these used to be overlooked entirely. They now generate a warning.
-    ///
-    /// ### Example
-    ///
-    /// ```rust
-    /// #![forbid(warnings)]
-    /// #![warn(bad_style)]
-    ///
-    /// fn main() {}
-    /// ```
-    ///
-    /// {{produces}}
-    ///
-    /// ### Recommended fix
-    ///
-    /// If your crate is using `#![forbid(warnings)]`,
-    /// we recommend that you change to `#![deny(warnings)]`.
-    ///
-    /// ### Explanation
-    ///
-    /// Due to a compiler bug, applying `forbid` to lint groups
-    /// previously had no effect. The bug is now fixed but instead of
-    /// enforcing `forbid` we issue this future-compatibility warning
-    /// to avoid breaking existing crates.
-    pub FORBIDDEN_LINT_GROUPS,
-    Warn,
-    "applying forbid to lint-groups",
-    @future_incompatible = future_release_error(81670, ReportInDeps::Yes),
-    // We exempt `FORBIDDEN_LINT_GROUPS` from `-Dwarnings` because it specifically
-    // triggers in cases (like #80988) where you have `forbid(warnings)`,
-    // and so if we turned that into an error, it'd defeat the purpose of the
-    // future compatibility warning.
-    ignore_deny_warnings,
 }
 
 declare_lint! {

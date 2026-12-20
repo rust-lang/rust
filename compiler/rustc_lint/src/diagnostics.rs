@@ -1396,18 +1396,6 @@ impl Subdiagnostic for NonBindingLetSub {
     }
 }
 
-// levels.rs
-#[derive(Diagnostic)]
-#[diag("{$lint_level}({$lint_name}) incompatible with previous forbid")]
-pub(crate) struct OverruledAttributeLint<'a> {
-    #[label("overruled by previous forbid")]
-    pub overruled: Span,
-    pub lint_level: &'a str,
-    pub lint_name: LintName,
-    #[subdiagnostic]
-    pub sub: OverruledAttributeSub,
-}
-
 #[derive(Diagnostic)]
 #[diag("lint name `{$lint_name}` is deprecated and may not have an effect in the future")]
 #[help("change it to {$replacement}")]
