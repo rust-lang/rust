@@ -5856,7 +5856,7 @@ declare_lint! {
     ///
     /// ### Explanation
     ///
-    /// See https://github.com/rust-lang/reference/pull/2434.
+    /// See <https://github.com/rust-lang/reference/pull/2434>.
     pub WASM_PROBLEMATIC_TARGET_FEATURE,
     Warn,
     "detects problematic usage of `#[target_feature]` on wasm platforms",
