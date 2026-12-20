@@ -2979,13 +2979,15 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
 
         let def_kind = self.r.tcx.def_kind(self.r.current_owner.def_id);
 
-        self.check_for_lang(
-            Target::from_ast_item(item),
-            self.r.current_owner.def_id,
-            &item.attrs,
-            item.span,
-            item.opt_generics(),
-        );
+        if !item.attrs.is_empty() {
+            self.check_for_lang(
+                Target::from_ast_item(item),
+                self.r.current_owner.def_id,
+                &item.attrs,
+                item.span,
+                item.opt_generics(),
+            )
+        };
 
         match &item.kind {
             ItemKind::TyAlias(TyAlias { generics, .. }) => {

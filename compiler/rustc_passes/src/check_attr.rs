@@ -648,7 +648,6 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             | Target::Const
             | Target::Fn
             | Target::Mod
-            | Target::GlobalAsm
             | Target::TyAlias
             | Target::Enum
             | Target::Variant
@@ -1196,8 +1195,10 @@ impl<'tcx> Visitor<'tcx> for CheckAttrVisitor<'tcx> {
             }
         }
 
-        let target = Target::from(item);
-        self.check_attributes(item.hir_id(), item.span, target, Some(item));
+        if !matches!(item.kind, ItemKind::GlobalAsm { .. }) {
+            let target = Target::from(item);
+            self.check_attributes(item.hir_id(), item.span, target, Some(item));
+        }
         intravisit::walk_item(self, item)
     }
 

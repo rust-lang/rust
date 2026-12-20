@@ -135,7 +135,6 @@ impl NoArgsAttributeParser for AutomaticallyDerivedParser {
         Warn(Target::ForeignFn),
         Warn(Target::ForeignMod),
         Warn(Target::ForeignStatic),
-        Warn(Target::GlobalAsm),
         Warn(Target::Impl { of_trait: false }), // #165441: regression in `serde_derive` with remote derives
         Warn(Target::LifetimeParam),
         Warn(Target::Loop),

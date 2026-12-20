@@ -311,7 +311,6 @@ impl AttributeParser for LintParser {
             Allow(Target::Closure),
             Allow(Target::Mod),
             Allow(Target::ForeignMod),
-            Allow(Target::GlobalAsm),
             Allow(Target::TyAlias),
             Allow(Target::Enum),
             Allow(Target::Variant),

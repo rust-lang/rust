@@ -73,7 +73,6 @@ impl SingleAttributeParser for DeprecatedParser {
         Warn(Target::ExternCrate),
         Warn(Target::ForLoop),
         Warn(Target::ForeignMod),
-        Warn(Target::GlobalAsm),
         Warn(Target::Impl { of_trait: true }),
         Warn(Target::LifetimeParam),
         Warn(Target::Loop),

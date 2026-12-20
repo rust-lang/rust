@@ -160,13 +160,17 @@ impl<'hir> LoweringContext<'_, 'hir> {
         let vis_span = self.lower_span(i.vis.span);
 
         let extra_hir_attributes = self.generate_extra_attrs_for_item_kind(i.id, &i.kind);
-        let attrs = self.lower_attrs_with_extra(
-            hir_id,
-            &i.attrs,
-            i.span,
-            AstTarget::from_ast_item(&i.kind),
-            &extra_hir_attributes,
-        );
+        let attrs = if !matches!(i.kind, ItemKind::GlobalAsm(..)) {
+            self.lower_attrs_with_extra(
+                hir_id,
+                &i.attrs,
+                i.span,
+                AstTarget::from_ast_item(&i.kind),
+                &extra_hir_attributes,
+            )
+        } else {
+            &[]
+        };
 
         let kind = self.lower_item_kind(i.span, i.id, hir_id, attrs, vis_span, &i.kind);
         let item = hir::Item {
