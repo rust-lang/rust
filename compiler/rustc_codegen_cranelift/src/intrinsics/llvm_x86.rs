@@ -503,7 +503,13 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
                 },
             );
         }
-        "llvm.x86.sse2.psra.w" => {
+        // PSRAW/VPSRAW (all widths): the shift count is a single value shared
+        // by all lanes — the low 64 bits of the count operand (Intel SDM; the
+        // VEX 256-bit forms take a 128-bit count operand, same rule). Counts
+        // >= the lane width sign-fill the result, which `umin` to width-1
+        // reproduces exactly. Verified on hardware (Project Ferrum B17).
+        "llvm.x86.sse2.psra.w" | "llvm.x86.sse2.psra.d"
+        | "llvm.x86.avx2.psra.w" | "llvm.x86.avx2.psra.d" => {
             intrinsic_args!(fx, args => (a, count); intrinsic);
 
             let count_lane = count.force_stack(fx).0.load(fx, types::I64, MemFlagsData::trusted());
@@ -514,6 +520,126 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             // FIXME use vector instructions when possible
             simd_for_each_lane(fx, a, ret, &|fx, _lane_ty, _res_lane_ty, a_lane| {
                 fx.bcx.ins().sshr(a_lane, saturated_count)
+            });
+        }
+        // PSLLW/PSLLD/PSLLQ, PSRLW/PSRLD/PSRLQ and the VEX 256-bit forms
+        // (VPSLL*/VPSRL* ymm, xmm): the shift count is a single value shared
+        // by all lanes — the low 64 bits of the count operand (Intel SDM;
+        // verified on hardware and against the SDM, Project Ferrum B17).
+        // Counts >= the lane width ZERO the result (unlike PSRAW, which
+        // sign-fills).
+        "llvm.x86.sse2.psll.w"
+        | "llvm.x86.sse2.psll.d"
+        | "llvm.x86.sse2.psll.q"
+        | "llvm.x86.sse2.psrl.w"
+        | "llvm.x86.sse2.psrl.d"
+        | "llvm.x86.sse2.psrl.q"
+        | "llvm.x86.avx2.psll.w"
+        | "llvm.x86.avx2.psll.d"
+        | "llvm.x86.avx2.psll.q"
+        | "llvm.x86.avx2.psrl.w"
+        | "llvm.x86.avx2.psrl.d"
+        | "llvm.x86.avx2.psrl.q" => {
+            intrinsic_args!(fx, args => (a, count); intrinsic);
+
+            let count_lane = count.force_stack(fx).0.load(fx, types::I64, MemFlagsData::trusted());
+            let lane_ty = fx.clif_type(a.layout().ty.simd_size_and_type(fx.tcx).1).unwrap();
+            let lane_bits = i64::from(lane_ty.bits());
+            let in_range = fx
+                .bcx
+                .ins()
+                .icmp_imm_u(IntCC::UnsignedLessThan, count_lane, lane_bits);
+            let max_i64 = fx.bcx.ins().iconst(types::I64, lane_bits - 1);
+            let safe_count = fx.bcx.ins().umin(count_lane, max_i64);
+            let is_sll = intrinsic.contains("psll");
+
+            // FIXME use vector instructions when possible
+            simd_for_each_lane(fx, a, ret, &|fx, lane_ty, _res_lane_ty, a_lane| {
+                let shifted = if is_sll {
+                    fx.bcx.ins().ishl(a_lane, safe_count)
+                } else {
+                    fx.bcx.ins().ushr(a_lane, safe_count)
+                };
+                let zero_ty = fx.clif_type(lane_ty).unwrap();
+                let zero = fx.bcx.ins().iconst(zero_ty, 0);
+                fx.bcx.ins().select(in_range, shifted, zero)
+            });
+        }
+        // VPSLLVD/VPSLLVQ, VPSRLVD/VPSRLVQ, VPSRAVD (128 and 256-bit forms):
+        // PER-LANE shift counts. Counts >= the lane width zero the result
+        // (VPSLLV*/VPSRLV*) or sign-fill it (VPSRAVD); negative counts behave
+        // as large unsigned values. Verified on hardware (Project Ferrum B17).
+        "llvm.x86.avx2.psllv.d"
+        | "llvm.x86.avx2.psllv.d.256"
+        | "llvm.x86.avx2.psllv.q"
+        | "llvm.x86.avx2.psllv.q.256"
+        | "llvm.x86.avx2.psrlv.d"
+        | "llvm.x86.avx2.psrlv.d.256"
+        | "llvm.x86.avx2.psrlv.q"
+        | "llvm.x86.avx2.psrlv.q.256"
+        | "llvm.x86.avx2.psrav.d"
+        | "llvm.x86.avx2.psrav.d.256" => {
+            intrinsic_args!(fx, args => (a, count); intrinsic);
+
+            let lane_rust_ty = a.layout().ty.simd_size_and_type(fx.tcx).1;
+            let lane_clif_ty = fx.clif_type(lane_rust_ty).unwrap();
+            let lane_bits = i64::from(lane_clif_ty.bits());
+            let max_count = fx.bcx.ins().iconst(lane_clif_ty, lane_bits - 1);
+            let is_psrav = intrinsic.contains("psrav");
+            let is_sll = intrinsic.contains("psll");
+
+            // FIXME use vector instructions when possible
+            simd_pair_for_each_lane(fx, a, count, ret, &|fx, _lane_ty, _res_lane_ty, a_lane, c_lane| {
+                // umin to width-1 reproduces sign-fill for VPSRAVD; for the
+                // zero-fill forms an explicit select is required.
+                let safe_count = fx.bcx.ins().umin(c_lane, max_count);
+                let shifted = if is_psrav {
+                    fx.bcx.ins().sshr(a_lane, safe_count)
+                } else if is_sll {
+                    fx.bcx.ins().ishl(a_lane, safe_count)
+                } else {
+                    fx.bcx.ins().ushr(a_lane, safe_count)
+                };
+                if is_psrav {
+                    shifted
+                } else {
+                    let in_range = fx.bcx.ins().icmp_imm_u(
+                        IntCC::UnsignedLessThan,
+                        c_lane,
+                        lane_bits,
+                    );
+                    let zero = fx.bcx.ins().iconst(lane_clif_ty, 0);
+                    fx.bcx.ins().select(in_range, shifted, zero)
+                }
+            });
+        }
+        // VPSIGNB/VPSIGNW/VPSIGND (AVX2) and the SSSE3 128-bit forms: per
+        // lane, the sign of `b` selects the result: positive -> a, negative
+        // -> -a (wrapping), zero -> 0. Verified on hardware, including
+        // i16::MIN/i32::MIN negation wrapping to themselves (Project Ferrum
+        // B17).
+        "llvm.x86.avx2.psign.b"
+        | "llvm.x86.avx2.psign.w"
+        | "llvm.x86.avx2.psign.d"
+        | "llvm.x86.ssse3.psign.b.128"
+        | "llvm.x86.ssse3.psign.w.128"
+        | "llvm.x86.ssse3.psign.d.128" => {
+            intrinsic_args!(fx, args => (a, b); intrinsic);
+
+            let lane_clif_ty = fx
+                .clif_type(a.layout().ty.simd_size_and_type(fx.tcx).1)
+                .unwrap();
+
+            // FIXME use vector instructions when possible
+            simd_pair_for_each_lane(fx, a, b, ret, &|fx, _lane_ty, _res_lane_ty, a_lane, b_lane| {
+                let neg_a = fx.bcx.ins().ineg(a_lane);
+                let b_positive =
+                    fx.bcx.ins().icmp_imm_s(IntCC::SignedGreaterThan, b_lane, 0);
+                let b_negative =
+                    fx.bcx.ins().icmp_imm_s(IntCC::SignedLessThan, b_lane, 0);
+                let zero = fx.bcx.ins().iconst(lane_clif_ty, 0);
+                let negated = fx.bcx.ins().select(b_negative, neg_a, zero);
+                fx.bcx.ins().select(b_positive, a_lane, negated)
             });
         }
         "llvm.x86.sse2.psad.bw" | "llvm.x86.avx2.psad.bw" => {
