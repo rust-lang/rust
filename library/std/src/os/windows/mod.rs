@@ -30,7 +30,7 @@
 pub mod ffi;
 pub mod fs;
 pub mod io;
-#[stable(feature = "windows_unix_domain_sockets", since = "CURRENT_RUSTC_VERSION")]
+#[stable(feature = "windows_unix_domain_sockets", since = "1.102.0")]
 pub mod net;
 pub mod process;
 pub mod raw;
