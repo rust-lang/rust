@@ -123,6 +123,8 @@ const BASE_SYSROOT_SUITE: &[TestCase] = &[
     TestCase::build_bin_and_run("aot.aesni-256-x86", "example/aesni-256-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.pclmulqdq-256-x86", "example/pclmulqdq-256-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.pcmpestri-x86", "example/pcmpestri-x86.rs", &[]),
+    TestCase::build_bin_and_run("aot.gfni-x86", "example/gfni-x86.rs", &[]),
+    TestCase::build_bin_and_run("aot.vnni-x86", "example/vnni-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.gen_block_iterate", "example/gen_block_iterate.rs", &[]),
     TestCase::build_bin_and_run("aot.raw-dylib", "example/raw-dylib.rs", &[]),
     TestCase::custom("test.sysroot", &|runner| {
