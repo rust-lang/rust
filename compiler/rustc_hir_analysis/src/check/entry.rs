@@ -5,9 +5,11 @@ use rustc_hir as hir;
 use rustc_hir::Node;
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::traits::TraitErrors;
+use rustc_lint_defs::builtin::WASM_PROBLEMATIC_TARGET_FEATURE;
+use rustc_macros::Diagnostic;
 use rustc_middle::ty::{self, TyCtxt, TypingMode, Unnormalized};
 use rustc_session::config::EntryFnType;
-use rustc_span::def_id::{CRATE_DEF_ID, DefId, LocalDefId};
+use rustc_span::def_id::{CRATE_DEF_ID, DefId, LocalDefId, LocalModId};
 use rustc_span::{ErrorGuaranteed, Span, span_bug};
 use rustc_trait_selection::error_reporting::InferCtxtErrorExt;
 use rustc_trait_selection::regions::InferCtxtRegionExt;
@@ -106,11 +108,27 @@ fn check_main_fn_ty(tcx: TyCtxt<'_>, main_def_id: DefId) -> Result<(), ErrorGuar
     }
 
     if !tcx.codegen_fn_attrs(main_def_id).target_features.is_empty()
-        // Calling functions with `#[target_feature]` is not unsafe on WASM, see #84988
-        && !tcx.sess.target.is_like_wasm
         && !tcx.sess.opts.actually_rustdoc
     {
-        return Err(tcx.dcx().emit_err(diagnostics::TargetFeatureOnMain { main: main_span }));
+        // Calling functions with `#[target_feature]` is not unsafe on WASM, see #84988
+        if tcx.sess.target.is_like_wasm {
+            #[derive(Diagnostic)]
+            #[diag("problematic `#[target_feature]` usage on the `main` function")]
+            struct WasmTargetFeatureOnMain;
+            // Point to the #[target_feature] attribute if it can be found, otherwise
+            // point to the main function
+            let target_span =
+                find_attr!(tcx, main_def_id, TargetFeature { attr_span, .. } => *attr_span)
+                    .unwrap_or(main_span);
+            tcx.emit_node_span_lint(
+                WASM_PROBLEMATIC_TARGET_FEATURE,
+                tcx.local_def_id_to_hir_id(LocalModId::new_unchecked(main_diagnostics_def_id)),
+                target_span,
+                WasmTargetFeatureOnMain,
+            );
+        } else {
+            return Err(tcx.dcx().emit_err(diagnostics::TargetFeatureOnMain { main: main_span }));
+        }
     }
 
     // Main should have no WC, so empty param env is OK here.

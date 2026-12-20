@@ -1,0 +1,38 @@
+error: `#[target_feature(..)]` cannot be applied to safe trait method
+  --> $DIR/wasm-matching-errors.rs:25:27
+   |
+LL |     #[cfg_attr(not(wasm), target_feature(enable = "adx"))]
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be applied to safe trait method
+LL |
+LL |     fn foo(&self) {}
+   |     ------------- not an `unsafe` function
+
+error[E0053]: method `foo` has an incompatible type for trait
+  --> $DIR/wasm-matching-errors.rs:27:5
+   |
+LL | impl A for B {
+...
+LL |     fn foo(&self) {}
+   |     ^^^^^^^^^^^^^ expected safe fn, found unsafe fn
+   |
+note: type in trait
+  --> $DIR/wasm-matching-errors.rs:9:5
+   |
+LL | trait A {
+LL |     fn foo(&self);
+   |     ^^^^^^^^^^^^^^
+   = note: expected signature `fn(&B)`
+              found signature `#[target_feature(..)] fn(&B)`
+
+error: `#[target_feature(..)]` cannot be applied to safe trait method
+  --> $DIR/wasm-matching-errors.rs:14:27
+   |
+LL |     #[cfg_attr(not(wasm), target_feature(enable = "adx"))]
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be applied to safe trait method
+LL |
+LL |     fn bar() {}
+   |     -------- not an `unsafe` function
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0053`.
