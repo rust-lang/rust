@@ -721,7 +721,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
             // Time related shims
             "GetSystemTimeAsFileTime" | "GetSystemTimePreciseAsFileTime" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [filetime] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(*winapi::FILETIME) -> ()),
                     (link_name, abi, args),
@@ -745,7 +744,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                 ecx.write_scalar(result, dest)?;
             }
             "Sleep" => {
-                // FIXME: This does not have a direct test (#3179).
                 let [timeout] = &ecx.check_shim_sig(
                     shim_sig!(extern "system" fn(u32) -> ()),
                     (link_name, abi, args),
