@@ -252,7 +252,14 @@ pub enum ValTreeKind<I: Interner> {
 
     /// A `core::any::TypeId` value, storing the underlying `Ty` directly so
     /// compile-time provenance and structural equality are preserved.
-    TypeId(I::Ty),
+    ///
+    /// The stored `Ty` is region-erased and treated as an opaque value (just
+    /// like `Leaf`), so type visitors and folders must not traverse into it.
+    TypeId(
+        #[type_visitable(ignore)]
+        #[type_foldable(identity)]
+        I::Ty,
+    ),
 }
 
 impl<I: Interner> ValTreeKind<I> {
