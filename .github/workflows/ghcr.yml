@@ -28,8 +28,7 @@ jobs:
     runs-on: ubuntu-26.04
     if: github.repository == 'rust-lang/rust'
     permissions:
-      # Needed to write to the ghcr.io registry
-      packages: write
+      packages: write # Needed to write to the ghcr.io registry
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
