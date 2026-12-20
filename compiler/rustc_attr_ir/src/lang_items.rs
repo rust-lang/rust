@@ -491,6 +491,10 @@ language_item_table! {
     DynTrait,                sym::DynTrait,            dyn_trait,                  Target::Struct,         GenericRequirement::None;
     VariantId,               sym::VariantId,           variant_id,                 Target::Struct,         GenericRequirement::None;
     VariantGetter,           sym::variant_getter,      variant_getter,             Target::Fn,             GenericRequirement::Exact(1);
+
+    // Type materializer
+    TypeMaterializer,        sym::type_materializer,         type_materializer,          Target::Struct,         GenericRequirement::None;
+    TypeMaterializerTrait,   sym::type_materializer_trait,   type_materializer_trait,    Target::Trait,          GenericRequirement::None;
 }
 
 /// The requirement imposed on the generics of a lang item

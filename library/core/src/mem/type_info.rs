@@ -1254,3 +1254,14 @@ impl FieldId {
         intrinsics::reflection::type_id_reflected_attrs(self.frt_type_id)
     }
 }
+
+#[lang = "type_materializer"]
+pub struct TypeMaterializer<const T: TypeId> {
+    _inner: ()
+}
+
+#[lang = "type_materializer_trait"]
+pub trait TypeMaterializerTrait<const T: TypeId> {
+    type Ty;
+}
+
