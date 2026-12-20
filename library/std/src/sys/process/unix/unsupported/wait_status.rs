@@ -2,7 +2,7 @@
 //!
 //! Separate module to facilitate testing against a real Unix implementation.
 
-use super::ExitStatusError;
+use super::{ExitCode, ExitStatusError};
 use crate::ffi::c_int;
 use crate::fmt;
 use crate::num::NonZero;
@@ -40,6 +40,12 @@ impl ExitStatus {
         // out-of-range values to be WIFEXITED, WIFSTOPPED, etc.
         let w = self.wait_status;
         if (w & 0x7f) == 0 { Some((w & 0xff00) >> 8) } else { None }
+    }
+
+    #[allow(unused)]
+    pub fn exit_code(self) -> Option<ExitCode> {
+        // The code is always at most 8 bits on Unix.
+        self.code().map(|c| ExitCode::from(c as u8))
     }
 
     #[allow(unused)]

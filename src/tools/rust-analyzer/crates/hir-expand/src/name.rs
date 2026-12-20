@@ -174,7 +174,6 @@ impl Name {
     /// Returns the text this name represents if it isn't a tuple field.
     ///
     /// Do not use this for user-facing text, use `display` instead to handle editions properly.
-    // FIXME: This should take a database argument to hide the interning
     #[inline]
     pub fn as_str(&self) -> &str {
         self.symbol.as_str()

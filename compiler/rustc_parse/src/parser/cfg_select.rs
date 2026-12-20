@@ -1,6 +1,5 @@
-use rustc_ast::token;
 use rustc_ast::tokenstream::{TokenStream, TokenTree};
-use rustc_ast::util::classify;
+use rustc_ast::{classify, token};
 use rustc_errors::PResult;
 
 use crate::exp;

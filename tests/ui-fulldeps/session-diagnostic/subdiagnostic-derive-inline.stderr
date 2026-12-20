@@ -425,13 +425,13 @@ LL |     #[suggestion_part(code = 3)]
 error: derive(Diagnostic): attribute specified multiple times
   --> $DIR/subdiagnostic-derive-inline.rs:739:1
    |
-LL | #[suggestion("example message", code = "", style = "hidden", style = "normal")]
+LL | #[suggestion("example message", code = "", style = "hidden", style = "short")]
    | ^
    |
 note: previously specified here
   --> $DIR/subdiagnostic-derive-inline.rs:739:1
    |
-LL | #[suggestion("example message", code = "", style = "hidden", style = "normal")]
+LL | #[suggestion("example message", code = "", style = "hidden", style = "short")]
    | ^
 
 error: derive(Diagnostic): `#[suggestion_hidden(...)]` is not a valid attribute
@@ -443,7 +443,7 @@ LL | #[suggestion_hidden("example message", code = "")]
 error: derive(Diagnostic): `#[suggestion_hidden(...)]` is not a valid attribute
   --> $DIR/subdiagnostic-derive-inline.rs:757:1
    |
-LL | #[suggestion_hidden("example message", code = "", style = "normal")]
+LL | #[suggestion_hidden("example message", code = "", style = "short")]
    | ^
 
 error: derive(Diagnostic): invalid suggestion style
@@ -550,7 +550,7 @@ LL | #[suggestion_hidden("example message", code = "")]
 error: cannot find attribute `suggestion_hidden` in this scope
   --> $DIR/subdiagnostic-derive-inline.rs:757:3
    |
-LL | #[suggestion_hidden("example message", code = "", style = "normal")]
+LL | #[suggestion_hidden("example message", code = "", style = "short")]
    |   ^^^^^^^^^^^^^^^^^
 
 error: aborting due to 84 previous errors

@@ -52,3 +52,5 @@ pub fn main() {
         rust_dbg_extern_empty_struct(x, empty, y);
     }
 }
+
+//@ reference: layout.repr.c.struct.size-field-offset

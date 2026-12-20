@@ -16,3 +16,5 @@ struct TransparentPlusAlign(u8);
 struct SeparateAttributes(*mut u8);
 
 fn main() {}
+
+//@ reference: layout.repr.transparent.constraint-exclusive

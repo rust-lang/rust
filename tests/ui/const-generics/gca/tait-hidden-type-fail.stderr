@@ -1,0 +1,16 @@
+error: type parameter `T` is part of concrete type but not used in parameter list for the `impl Trait` type alias
+  --> $DIR/tait-hidden-type-fail.rs:19:12
+   |
+LL |     let _: Opaque = [0u8; gca!(<T as Trait>::CONST)];
+   |            ^^^^^^
+
+error: type parameter `T` is part of concrete type but not used in parameter list for the `impl Trait` type alias
+  --> $DIR/tait-hidden-type-fail.rs:19:12
+   |
+LL |     let _: Opaque = [0u8; gca!(<T as Trait>::CONST)];
+   |            ^^^^^^
+   |
+   = note: duplicate diagnostic emitted due to `-Z deduplicate-diagnostics=no`
+
+error: aborting due to 2 previous errors
+

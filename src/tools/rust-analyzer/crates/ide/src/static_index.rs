@@ -179,6 +179,7 @@ impl<'a> StaticIndex<'a> {
         };
         let tokens = root.descendants_with_tokens().filter_map(|it| match it {
             syntax::NodeOrToken::Node(_) => None,
+            syntax::NodeOrToken::Token(it) if it.kind().is_trivia() => None,
             syntax::NodeOrToken::Token(it) => Some(it),
         });
         let hover_config = if self.include_hovers {
@@ -494,6 +495,21 @@ struct Point {
             VendoredLibrariesConfig::Included {
                 workspace_root: &VfsPath::new_virtual_path("/workspace".to_owned()),
             },
+        );
+    }
+
+    #[test]
+    fn operator_trivia_is_not_a_reference() {
+        check_all_ranges(
+            r#"
+//- minicore: add, builtin_impls
+fn f(a: i32, b: i32) -> i32 {
+// ^ ^  ^^^  ^  ^^^     ^^^
+    a + b
+  //^ ^ ^
+}
+"#,
+            VendoredLibrariesConfig::Excluded,
         );
     }
 

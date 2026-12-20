@@ -125,12 +125,11 @@ impl LintStoreExpand for LintStoreExpandImpl<'_> {
         sess: &Session,
         features: &Features,
         registered_lint_tools: &RegisteredTools,
-        node_id: ast::NodeId,
         attrs: &[ast::Attribute],
         items: &[Box<ast::Item>],
         name: Symbol,
     ) {
-        let check_node = EarlyCheckNode::LoadedMod(node_id, attrs, items);
+        let check_node = EarlyCheckNode::LoadedMod(attrs, items);
         pre_expansion_lint(sess, features, self.0, registered_lint_tools, check_node, name);
     }
 }

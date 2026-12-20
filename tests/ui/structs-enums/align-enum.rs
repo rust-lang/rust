@@ -52,3 +52,6 @@ fn main() {
     assert_eq!(mem::align_of::<AnotherAlign16>(), 16);
     assert_eq!(mem::size_of::<AnotherAlign16>(), 32);
 }
+
+//@ reference: layout.repr.alignment.align
+//@ reference: layout.repr.alignment.enum

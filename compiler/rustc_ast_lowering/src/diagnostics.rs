@@ -134,7 +134,12 @@ pub(crate) struct AwaitOnlyInAsyncFnAndBlocks {
 #[diag("a function cannot be both `comptime` and `const`")]
 pub(crate) struct ConstComptimeFn {
     #[primary_span]
-    #[suggestion("remove the `const`", applicability = "machine-applicable", code = "")]
+    #[suggestion(
+        "remove the `const`",
+        applicability = "machine-applicable",
+        code = "",
+        style = "label"
+    )]
     #[note("`const` implies the function can be called at runtime, too")]
     pub span: Span,
     #[label("`comptime` because of this")]

@@ -29,6 +29,8 @@ PRs with AI-written code and no pre-arranged reviewer will be closed, and modera
 
 If you do have a reviewer, say that in the PR description and also include `r? <reviewer>` to automatically assign them.
 
+If you are looking for a reviewer, you can post that in [the dedicated Zulip channel](https://rust-lang.zulipchat.com/#narrow/channel/185405-t-compiler.2Frust-analyzer/topic/Asking.20maintainers.20to.20review.20AI-written.20PRs/with/650736247). Note: we do not guarantee you will find one.
+
 **AI must not be used to author code for E-easy+E-has-instructions issues**.
 
 E-easy issues are usually easier for maintainers to just fix directly than write instructions for. When we write instructions for them, we do that because this provides an opportunity for newcomers to learn the codebase. Using AI to author the code for you annihilates this benefit.

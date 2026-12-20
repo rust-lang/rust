@@ -26,8 +26,8 @@ fn main() {
 }
 ```
 
-So basically, the `$(pat)?` matcher in the macro means "this pattern can occur
-0 or 1 times", similar to other regex syntaxes.
+So basically, the `$(pat)?` matcher in the macro means "this pattern can occur 0 or 1 times",
+similar to other regex syntaxes.
 
 There were a number of steps to go from an idea to stable Rust feature.
 Here is a quick list.
@@ -44,11 +44,11 @@ As I mentioned before, not all of these are needed for every type of contributio
 - **Implementation** Implement your idea unstably in the compiler.
   You can find the original implementation [here][impl1].
 - **Possibly iterate/refine** As the community gets experience with your
-  feature on the nightly compiler and in `std`, there may be additional
-  feedback about design choice that might be adjusted.
+  feature on the nightly compiler and in `std`,
+  there may be additional feedback about design choice that might be adjusted.
   This particular feature went [through][impl2] a [number][impl3] of [iterations][impl4].
-- **Stabilization** When your feature has baked enough, a Rust team member may
-  [propose to stabilize it][merge].
+- **Stabilization** When your feature has baked enough,
+  a Rust team member may [propose to stabilize it][merge].
   If there is consensus, this is done.
 - **Relax** Your feature is now a stable Rust feature!
 
@@ -80,8 +80,8 @@ You can find detailed instructions in the
 
 Before opening an RFC, you should do the research to "flesh out" your idea.
 Hastily-proposed RFCs tend not to be accepted.
-You should generally have a good description of the motivation, impact, disadvantages, and potential
-interactions with other features.
+You should generally have a good description of the motivation, impact, disadvantages,
+and potential interactions with other features.
 
 If that sounds like a lot of work, it's because it is.
 But no fear!
@@ -97,8 +97,8 @@ A lot of times an idea has already been considered and was either
 rejected or postponed to be tried again later.
 This can save you and everybody else some time)
 
-In the case of our example, a participant in the pre-RFC thread pointed out a
-syntax ambiguity and a potential resolution.
+In the case of our example,
+a participant in the pre-RFC thread pointed out a syntax ambiguity and a potential resolution.
 Also, the overall feedback seemed positive.
 In this case, the discussion converged pretty quickly, but for some
 ideas, a lot more discussion can happen (e.g. see [this RFC][nonascii] which
@@ -122,17 +122,17 @@ of three possible dispositions.
 This means that they want the other members of
 the appropriate teams to review and comment on the RFC.
 More discussion may ensue, which may result in more changes or unresolved questions being added.
-At some point, when everyone is satisfied, the RFC enters the FCP, which is the
-last chance for people to bring up objections.
+At some point, when everyone is satisfied, the RFC enters the FCP,
+which is the last chance for people to bring up objections.
 When the FCP is over, the disposition is adopted.
 Here are the three possible dispositions:
 
 - _Merge_: accept the feature.
   Here is the proposal to merge for our [`?` macro feature][rfcmerge].
-- _Close_: this feature in its current form is not a good fit for rust.
+- _Close_: this feature in its current form is not a good fit for Rust.
   Don't be discouraged if this happens to your RFC, and don't take it personally.
-  This is not a reflection on you, but rather a community decision that rust
-  will go a different direction.
+  This is not a reflection on you,
+  but rather a community decision that Rust will go a different direction.
 - _Postpone_: there is interest in going this direction but not at the moment.
   This happens most often because the appropriate Rust team doesn't have the
   bandwidth to shepherd the feature through the process to stabilization.
@@ -152,10 +152,10 @@ Here is the tracking issue on for our [`?` macro feature][tracking].
 
 An eRFC is a variant of the RFC process used for complex features where the high-level need
 is clear, but the design space is too large to settle on a detailed specification upfront.
-Instead of providing a final design, an eRFC outlines a high-level strategy to authorize
-a period of active experimentation.
-This allows the team to implement the feature behind
-a feature gate and gather practical data, which then informs a subsequent formal RFC for stabilization.
+Instead of providing a final design,
+an eRFC outlines a high-level strategy to authorize a period of active experimentation.
+This allows the team to implement the feature behind a feature gate and gather practical data,
+which then informs a subsequent formal RFC for stabilization.
 While this process was used for major features like coroutines ([see RFC 2033][rfc2033]),
 the explicit "eRFC" label is rarely used today.
 The project now generally prefers approving a standard
@@ -171,23 +171,24 @@ To make a change to the compiler, open a PR against the [rust-lang/rust] repo.
 
 [rust-lang/rust]: https://github.com/rust-lang/rust
 
-Depending on the feature/change/bug fix/improvement, implementation may be
-relatively-straightforward or it may be a major undertaking.
+Depending on the feature/change/bug fix/improvement,
+implementation may be relatively-straightforward,
+or it may be a major undertaking.
 You can always ask for help or mentorship from more experienced compiler devs.
 Also, you don't have to be the one to implement your feature;
 but keep in mind that if you don't, it might be a while before someone else does.
 
-For the `?` macro feature, I needed to go understand the relevant parts of
-macro expansion in the compiler.
+For the `?` macro feature,
+I needed to go understand the relevant parts of macro expansion in the compiler.
 Personally, I find that [improving the
-comments][comments] in the code is a helpful way of making sure I understand
-it, but you don't have to do that if you don't want to.
+comments][comments] in the code is a helpful way of making sure I understand it,
+but you don't have to do that if you don't want to.
 
 [comments]: https://github.com/rust-lang/rust/pull/47732
 
 I then [implemented][impl1] the original feature, as described in the RFC.
-When a new feature is implemented, it goes behind a _feature gate_, which means that
-you have to use `#![feature(my_feature_name)]` to use the feature.
+When a new feature is implemented, it goes behind a _feature gate_,
+which means that you have to use `#![feature(my_feature_name)]` to use the feature.
 The feature gate is removed when the feature is stabilized.
 
 **Most bug fixes and improvements** don't require a feature gate.
@@ -201,8 +202,8 @@ Thanks for your contribution :)
 
 ## Refining your implementation
 
-As people get experience with your new feature on nightly, slight changes may
-be proposed and unresolved questions may become resolved.
+As people get experience with your new feature on nightly,
+slight changes may be proposed and unresolved questions may become resolved.
 Updates/changes go through the same process for implementing any other changes, as described
 above (i.e. submit a PR, go through review, wait for `@bors`, etc).
 
@@ -211,8 +212,8 @@ Some changes may be major enough to require an FCP and some review by Rust team 
 For the `?` macro feature, we went through a few different iterations after the
 original implementation: [1][impl2], [2][impl3], [3][impl4].
 
-Along the way, we decided that `?` should not take a separator, which was
-previously an unresolved question listed in the RFC.
+Along the way, we decided that `?` should not take a separator,
+which was previously an unresolved question listed in the RFC.
 We also changed the disambiguation strategy: we decided to remove the ability to use `?` as a
 separator token for other repetition operators (e.g. `+` or `*`). However,
 since this was a breaking change, we decided to do it over an edition boundary.
@@ -221,8 +222,8 @@ from the original RFC required [another FCP](https://github.com/rust-lang/rust/i
 
 ## Stabilization
 
-Finally, after the feature had baked for a while on nightly, a language team member
-[moved to stabilize it][stabilizefcp].
+Finally, after the feature had baked for a while on nightly,
+a language team member [moved to stabilize it][stabilizefcp].
 
 [stabilizefcp]: https://github.com/rust-lang/rust/issues/48075#issuecomment-433177613
 
@@ -236,8 +237,8 @@ The stabilization report for our feature is [here][stabrep].
 
 [stabrep]: https://github.com/rust-lang/rust/issues/48075#issuecomment-433243048
 
-After this, [a PR is made][stab] to remove the feature gate, enabling the feature by
-default (on the 2018 edition).
+After this, [a PR is made][stab] to remove the feature gate,
+enabling the feature by default (on the 2018 edition).
 A note is added to the [Release notes][relnotes] about the feature.
 
 [stab]: https://github.com/rust-lang/rust/pull/56245

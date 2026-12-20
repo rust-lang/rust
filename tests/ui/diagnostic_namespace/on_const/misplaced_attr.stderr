@@ -1,18 +1,3 @@
-error: the `diagnostic::on_const` attribute can only be applied to non-const trait implementations
-  --> $DIR/misplaced_attr.rs:8:3
-   |
-LL | #[diagnostic::on_const(message = "tadaa", note = "boing")]
-   |   ^^^^^^^^^^^^^^^^^^^^
-LL |
-LL | const impl PartialEq for Foo {
-   | ---------------------------- this is a const trait implementation
-   |
-note: the lint level is defined here
-  --> $DIR/misplaced_attr.rs:2:9
-   |
-LL | #![deny(misplaced_diagnostic_attributes)]
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
 error: the `diagnostic::on_const` attribute cannot be used on structs
   --> $DIR/misplaced_attr.rs:4:3
    |
@@ -22,6 +7,20 @@ LL |
 LL | pub struct Foo;
    |
    = help: the `diagnostic::on_const` attribute can only be applied to trait impl blocks
+note: the lint level is defined here
+  --> $DIR/misplaced_attr.rs:2:9
+   |
+LL | #![deny(misplaced_diagnostic_attributes)]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: the `diagnostic::on_const` attribute can only be applied to non-const trait implementations
+  --> $DIR/misplaced_attr.rs:8:3
+   |
+LL | #[diagnostic::on_const(message = "tadaa", note = "boing")]
+   |   ^^^^^^^^^^^^^^^^^^^^
+LL |
+LL | const impl PartialEq for Foo {
+   | ----- this is a const trait implementation
 
 error: the `diagnostic::on_const` attribute cannot be used on inherent impl blocks
   --> $DIR/misplaced_attr.rs:16:3

@@ -20,3 +20,5 @@ pub enum OwO4 {
 #[repr(uwu)] //~ERROR: malformed `repr` attribute input
 #[doc(owo)]  //~ERROR: unknown `doc` attribute
 pub struct Owo5;
+
+//@ reference: layout.repr.kinds

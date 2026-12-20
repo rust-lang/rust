@@ -16,3 +16,5 @@ enum Bar {
 }
 
 fn main() {}
+
+//@ reference: layout.repr.primitive-c

@@ -205,12 +205,10 @@ impl<'sess> AttributeParser<'sess> {
         expected_safety: AttributeSafety,
     ) -> Option<T> {
         let attr_item = attr.get_normal_item();
-        let parts = attr_item.path.segments.iter().map(|seg| seg.ident.name).collect::<Vec<_>>();
-
         let path = AttrPath::from_ast(&attr_item.path, identity);
         let args = ArgParser::from_attr_args(
             &attr_item.args,
-            &parts,
+            &path.segments,
             &sess.psess,
             emit_errors,
             allow_expr_metavar,
@@ -395,11 +393,10 @@ impl<'sess> AttributeParser<'sess> {
                 ast::AttrKind::Normal(n) => {
                     attr_paths.push(PathParser(&n.item.path));
                     let attr_path = AttrPath::from_ast(&n.item.path, lower_span);
-                    let parts =
-                        n.item.path.segments.iter().map(|seg| seg.ident.name).collect::<Vec<_>>();
+                    let parts: &[Symbol] = &attr_path.segments;
                     let inner_span = lower_span(n.item.span);
 
-                    let accepter = ATTRIBUTE_PARSERS.accepters.get(parts.as_slice());
+                    let accepter = ATTRIBUTE_PARSERS.accepters.get(parts);
 
                     self.check_attribute_safety(
                         &attr_path,
@@ -415,13 +412,13 @@ impl<'sess> AttributeParser<'sess> {
 
                     if let Some(accept) = accepter {
                         self.check_attribute_stability(&attr_path, attr_span, accept.stability);
-                        if let [part] = parts.as_slice() {
+                        if let [part] = parts {
                             debug_assert!(BUILTIN_ATTRIBUTE_SET.contains(part));
                         }
 
                         let Some(args) = ArgParser::from_attr_args(
                             &n.item.args,
-                            &parts,
+                            parts,
                             &self.sess.psess,
                             self.should_emit,
                             AllowExprMetavar::No,
@@ -484,7 +481,7 @@ impl<'sess> AttributeParser<'sess> {
                             parsed_description: ParsedDescription::Attribute,
                             template: &accept.template,
                             attr_safety: n.item.unsafety,
-                            attr_path: attr_path.clone(),
+                            attr_path,
                             #[cfg(debug_assertions)]
                             has_target_been_checked: false,
                             attr_id: Some(HashIgnoredAttrId { attr_id: attr.id }),
@@ -498,9 +495,9 @@ impl<'sess> AttributeParser<'sess> {
                         if !cx.shared.has_lint_been_emitted.load(Ordering::Relaxed) {
                             cx.shared.cx.check_args_used(attr, &args)
                         }
-                    } else if let [sym::diagnostic, _unknown, ..] = &*parts {
+                    } else if let [sym::diagnostic, _unknown, ..] = parts {
                         self.unknown_diagnostic_attr(&n.item.path.segments[1], &mut emit_lint);
-                    } else if let [sym::lint, unknown, ..] = &*parts {
+                    } else if let [sym::lint, unknown, ..] = parts {
                         // Avoid cascading errors. If the `lint` tool has not been registered,
                         // we could be here in the `#[lint::attribute_macro] not found` case,
                         // which recovers with a `NonMacroAttr` res.
@@ -519,7 +516,7 @@ impl<'sess> AttributeParser<'sess> {
                         }
                     } else {
                         let attr = AttrItem {
-                            path: attr_path.clone(),
+                            path: attr_path,
                             args: self.lower_attr_args(&n.item.args, lower_span),
                             style: attr.style,
                             span: attr_span,
@@ -531,13 +528,13 @@ impl<'sess> AttributeParser<'sess> {
                             self.check_invalid_crate_level_attr_item(&attr, inner_span);
                         }
 
-                        let attr = match attr_path.segments.len() {
+                        let attr = match attr.path.segments.len() {
                             0 => unreachable!("no path for {attr:?}"),
                             1 => Attribute::DeriveHelper(Box::new(attr)),
                             _ => {
                                 if let Some(tools) = self.attr_tools
                                     && let Some(opts) =
-                                        tools.get(&Ident::with_dummy_span(attr_path.segments[0]))
+                                        tools.get(&Ident::with_dummy_span(attr.path.segments[0]))
                                 {
                                     Attribute::Tool { item: Box::new(attr), opts: opts.clone() }
                                 } else {

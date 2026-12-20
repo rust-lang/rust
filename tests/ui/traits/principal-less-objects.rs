@@ -40,3 +40,5 @@ fn main() {
     }
     assert_eq!(c.load(Ordering::Relaxed), 1);
 }
+
+//@ reference: layout.trait-object

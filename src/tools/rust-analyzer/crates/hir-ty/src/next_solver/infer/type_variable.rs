@@ -139,7 +139,7 @@ impl<'db> TypeVariableTable<'_, 'db> {
         self.sub_unification_table().probe_value(vid).span
     }
 
-    /// Records that `a == b`, depending on `dir`.
+    /// Records that `a == b`.
     ///
     /// Precondition: neither `a` nor `b` are known.
     pub(crate) fn equate(&mut self, a: TyVid, b: TyVid) {
@@ -174,6 +174,7 @@ impl<'db> TypeVariableTable<'_, 'db> {
         self.eq_relations().union_value(vid, TypeVariableValue::Known { value: ty });
     }
 
+    /// Creates a new type variable.
     pub(crate) fn new_var(&mut self, universe: UniverseIndex, span: Span) -> TyVid {
         let eq_key = self.eq_relations().new_key(TypeVariableValue::Unknown { universe });
 
@@ -223,6 +224,22 @@ impl<'db> TypeVariableTable<'_, 'db> {
         self.eq_relations().inlined_probe_value(vid)
     }
 
+    /// Retrieves the type to which `vid` has been instantiated, if
+    /// any, along with the root `vid`.
+    pub(crate) fn probe_with_root_vid(&mut self, vid: TyVid) -> (TyVid, TypeVariableValue<'db>) {
+        self.inlined_probe_with_root_vid(vid)
+    }
+
+    /// An always-inlined variant of `probe_with_root_vid`, for very hot call sites.
+    #[inline(always)]
+    pub(crate) fn inlined_probe_with_root_vid(
+        &mut self,
+        vid: TyVid,
+    ) -> (TyVid, TypeVariableValue<'db>) {
+        let (id, value) = self.eq_relations().inlined_probe_key_value(vid);
+        (id.vid, value)
+    }
+
     #[inline]
     fn eq_relations(&mut self) -> super::UnificationTable<'_, 'db, TyVidEqKey<'db>> {
         self.storage.eq_relations.with_log(self.undo_log)
@@ -239,16 +256,13 @@ impl<'db> TypeVariableTable<'_, 'db> {
         (range.clone(), iter_idx_range(range).map(|index| self.var_span(index)).collect())
     }
 
-    /// Returns indices of all variables that are not yet
-    /// instantiated.
-    pub(crate) fn unresolved_variables(&mut self) -> Vec<TyVid> {
+    /// Returns indices of all root variables that are not yet instantiated.
+    pub(crate) fn unresolved_root_variables(&mut self) -> Vec<TyVid> {
         (0..self.num_vars())
-            .filter_map(|i| {
-                let vid = TyVid::from_usize(i);
-                match self.probe(vid) {
-                    TypeVariableValue::Unknown { .. } => Some(vid),
-                    TypeVariableValue::Known { .. } => None,
-                }
+            .map(TyVid::from_usize)
+            .filter(|&vid| {
+                let (root, value) = self.probe_with_root_vid(vid);
+                root == vid && value.is_unknown()
             })
             .collect()
     }

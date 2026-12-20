@@ -11,8 +11,8 @@ This page describes how you can use these approaches when building `rustc` yours
 ## Link-time optimization
 
 Link-time optimization is a powerful compiler technique that can increase program performance.
-To enable (Thin-)LTO when building `rustc`, set the `rust.lto` config option to `"thin"`
-in `bootstrap.toml`:
+To enable (Thin-)LTO when building `rustc`,
+set the `rust.lto` config option to `"thin"` in `bootstrap.toml`:
 
 ```toml
 rust.lto = "thin"
@@ -31,8 +31,8 @@ Enabling LTO on Linux has [produced] speed-ups by up to 10%.
 ## Memory allocator
 
 Using a different memory allocator for `rustc` can provide significant performance benefits.
-If you want to enable the `jemalloc` allocator, you can set the `build.allocator` option to `jemalloc`
-in `bootstrap.toml`:
+If you want to enable the `jemalloc` allocator,
+you can set the `build.allocator` option to `jemalloc` in `bootstrap.toml`:
 
 ```toml
 build.allocator = "jemalloc"
@@ -62,8 +62,8 @@ you can set the `target_cpu` compiler option in `RUSTFLAGS`:
 RUSTFLAGS="-C target_cpu=x86-64-v3" ./x build ...
 ```
 
-If you also want to compile LLVM for a specific instruction set, you can set `llvm` flags
-in `bootstrap.toml`:
+If you also want to compile LLVM for a specific instruction set,
+you can set `llvm` flags in `bootstrap.toml`:
 
 ```toml
 llvm.cxxflags = "-march=x86-64-v3"
@@ -74,8 +74,8 @@ llvm.cflags = "-march=x86-64-v3"
 
 Applying profile-guided optimizations (or more generally, feedback-directed optimizations) can
 produce a large increase to `rustc` performance, by up to 15% ([1], [2]).
-However, these techniques
-are not simply enabled by a configuration option, but rather they require a complex build workflow
+However, these techniques are not simply enabled by a configuration option,
+but rather they require a complex build workflow
 that compiles `rustc` multiple times and profiles it on selected benchmarks.
 
 There is a tool called `opt-dist` that is used to optimize `rustc` with [PGO] (profile-guided
@@ -83,8 +83,8 @@ optimizations) and [BOLT] (a post-link binary optimizer) for builds distributed 
 You can examine the tool, which is located in `src/tools/opt-dist`, and build a custom PGO build
 workflow based on it, or try to use it directly.
 Note that the tool is currently quite hardcoded to
-the way we use it in Rust's continuous integration workflows, and it might require some custom
-changes to make it work in a different environment.
+the way we use it in Rust's continuous integration workflows,
+and it might require some custom changes to make it work in a different environment.
 
 [1]: https://blog.rust-lang.org/inside-rust/2020/11/11/exploring-pgo-for-the-rust-compiler.html#final-numbers-and-a-benchmarking-plot-twist
 [2]: https://github.com/rust-lang/rust/pull/96978
@@ -101,8 +101,8 @@ To use the tool, you will need to provide some external dependencies:
   the `llvm-bolt` and `merge-fdata` binaries have to be available in the toolchain.
 
 These dependencies are provided to `opt-dist` by an implementation of the [`Environment`] struct.
-It specifies directories where will the PGO/BOLT pipeline take place, and also external dependencies
-like Python or LLVM.
+It specifies directories where will the PGO/BOLT pipeline take place,
+and also external dependencies like Python or LLVM.
 
 Here is an example of how can `opt-dist` be used locally (outside of CI):
 

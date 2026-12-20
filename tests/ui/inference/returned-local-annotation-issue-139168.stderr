@@ -1,0 +1,73 @@
+error[E0282]: type annotations needed
+  --> $DIR/returned-local-annotation-issue-139168.rs:13:13
+   |
+LL |         let mut something = des();
+   |             ^^^^^^^^^^^^^
+LL |
+LL |         something.value = 100;
+   |         --------- type must be known at this point
+   |
+help: consider giving `something` an explicit type
+   |
+LL |         let mut something: Something = des();
+   |                          +++++++++++
+
+error[E0282]: type annotations needed for `BTreeMap<{integer}, _>`
+  --> $DIR/returned-local-annotation-issue-139168.rs:23:9
+   |
+LL |     let mut result = BTreeMap::new();
+   |         ^^^^^^^^^^
+LL |
+LL |     result.entry(1).or_default().push(1);
+   |     ---------------------------- type must be known at this point
+   |
+help: consider giving `result` an explicit type, where the type for type parameter `V` is specified
+   |
+LL |     let mut result: BTreeMap<i32, Vec<i32>> = BTreeMap::new();
+   |                   +++++++++++++++++++++++++
+
+error[E0282]: type annotations needed
+  --> $DIR/returned-local-annotation-issue-139168.rs:30:9
+   |
+LL |     let mut value = Default::default();
+   |         ^^^^^^^^^
+LL |
+LL |     value.value = 1;
+   |     ----- type must be known at this point
+   |
+help: consider giving `value` an explicit type
+   |
+LL |     let mut value: Something = Default::default();
+   |                  +++++++++++
+
+error[E0282]: type annotations needed
+  --> $DIR/returned-local-annotation-issue-139168.rs:37:9
+   |
+LL |     let mut value = Default::default();
+   |         ^^^^^^^^^
+LL |
+LL |     value.value = 1;
+   |     ----- type must be known at this point
+   |
+help: consider giving `value` an explicit type
+   |
+LL |     let mut value: Something = Default::default();
+   |                  +++++++++++
+
+error[E0282]: type annotations needed
+  --> $DIR/returned-local-annotation-issue-139168.rs:44:9
+   |
+LL |     let mut values = Default::default();
+   |         ^^^^^^^^^^
+LL |
+LL |     values.clear();
+   |     ------ type must be known at this point
+   |
+help: consider giving `values` an explicit type
+   |
+LL |     let mut values: Vec<T> = Default::default();
+   |                   ++++++++
+
+error: aborting due to 5 previous errors
+
+For more information about this error, try `rustc --explain E0282`.

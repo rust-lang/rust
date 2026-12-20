@@ -35,6 +35,10 @@ LL |     t.method()
    |       ^^^^^^^^
    |
    = note: calls in constants are limited to constant functions, tuple structs and tuple variants
+help: consider further restricting type parameter `T` with trait `Trait`
+   |
+LL | fn func<T: const TraitAlias + [const] Trait>(t: &T) {
+   |                             +++++++++++++++
 
 error: aborting due to 4 previous errors
 

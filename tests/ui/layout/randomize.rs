@@ -106,3 +106,9 @@ fn main() {
     // type coercion must not change the layout.
     assert_eq!(ptr::from_ref(&x.1).addr(), ptr::from_ref(&y.1).addr());
 }
+
+//@ reference: layout.guarantees
+//@ reference: layout.repr.rust.enum-empty-zst
+//@ reference: layout.repr.rust.enum-struct-like-zst
+//@ reference: layout.repr.rust.struct-zst
+//@ reference: layout.repr.rust.unspecified

@@ -83,6 +83,7 @@ pub fn decode_error_kind(errno: i32) -> io::ErrorKind {
         c::WSAEHOSTUNREACH => HostUnreachable,
         c::WSAENETDOWN => NetworkDown,
         c::WSAENETUNREACH => NetworkUnreachable,
+        c::WSAENOPROTOOPT => Unsupported,
         c::WSAEDQUOT => QuotaExceeded,
         c::WSAEMFILE => TooManyOpenFiles,
         // Not a perfect mapping but this error is only returned when writing to

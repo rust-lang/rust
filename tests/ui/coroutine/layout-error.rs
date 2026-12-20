@@ -32,5 +32,6 @@ where
 
 // Check that statics are inhabited computes they layout.
 static POOL: Task<F> = Task::new();
+//~^ ERROR: cycle detected when checking that `POOL` is well-formed
 
 fn main() {}

@@ -77,3 +77,7 @@ pub fn main() {
     check!(P2S3_Foo, 2, align_to(3 + mem::size_of::<P2_Foo>(), 2));
     check!(P2S7_Option, 2, align_to(7 + mem::size_of::<P2_Option>(), 2));
 }
+
+//@ reference: layout.repr.alignment.packed
+//@ reference: layout.repr.alignment.packed-fields
+//@ reference: layout.repr.alignment.packed-padding

@@ -1,6 +1,7 @@
 use tracing::{debug, instrument};
 
 use self::combine::{PredicateEmittingRelation, super_combine_consts, super_combine_tys};
+use crate::predicates::Predicate;
 use crate::region_constraint::{LeafRegionConstraint, NoSpan, RegionConstraint};
 use crate::relate::combine::combine_ty_args;
 pub use crate::relate::*;
@@ -15,10 +16,7 @@ pub trait RelateExt: InferCtxtLike {
         variance: ty::Variance,
         rhs: T,
         span: <Self::Interner as Interner>::Span,
-    ) -> Result<
-        Vec<Goal<Self::Interner, <Self::Interner as Interner>::Predicate>>,
-        TypeError<Self::Interner>,
-    >;
+    ) -> Result<Vec<Goal<Self::Interner, Predicate<Self::Interner>>>, TypeError<Self::Interner>>;
 }
 
 impl<Infcx: InferCtxtLike> RelateExt for Infcx {
@@ -29,10 +27,8 @@ impl<Infcx: InferCtxtLike> RelateExt for Infcx {
         variance: ty::Variance,
         rhs: T,
         span: <Self::Interner as Interner>::Span,
-    ) -> Result<
-        Vec<Goal<Self::Interner, <Self::Interner as Interner>::Predicate>>,
-        TypeError<Self::Interner>,
-    > {
+    ) -> Result<Vec<Goal<Self::Interner, Predicate<Self::Interner>>>, TypeError<Self::Interner>>
+    {
         let mut relate = SolverRelating::new(self, variance, param_env, span);
         relate.relate(lhs, rhs)?;
         Ok(relate.goals)
@@ -47,7 +43,7 @@ pub struct SolverRelating<'infcx, Infcx, I: Interner> {
     span: I::Span,
     // Mutable fields.
     ambient_variance: ty::Variance,
-    goals: Vec<Goal<I, I::Predicate>>,
+    goals: Vec<Goal<I, Predicate<I>>>,
 }
 
 impl<'infcx, Infcx, I> SolverRelating<'infcx, Infcx, I>
@@ -357,14 +353,14 @@ where
 
     fn register_predicates(
         &mut self,
-        obligations: impl IntoIterator<Item: ty::Upcast<I, I::Predicate>>,
+        obligations: impl IntoIterator<Item: ty::Upcast<I, Predicate<I>>>,
     ) {
         self.goals.extend(
             obligations.into_iter().map(|pred| Goal::new(self.infcx.cx(), self.param_env, pred)),
         );
     }
 
-    fn register_goals(&mut self, obligations: impl IntoIterator<Item = Goal<I, I::Predicate>>) {
+    fn register_goals(&mut self, obligations: impl IntoIterator<Item = Goal<I, Predicate<I>>>) {
         self.goals.extend(obligations);
     }
 }

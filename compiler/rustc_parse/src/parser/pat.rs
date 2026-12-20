@@ -1,9 +1,9 @@
 use std::ops::Bound;
 
 use rustc_ast::mut_visit::{self, MutVisitor};
+use rustc_ast::parser::ExprPrecedence;
 use rustc_ast::token::NtPatKind::*;
 use rustc_ast::token::{self, IdentKind, MetaVarKind, Token};
-use rustc_ast::util::parser::ExprPrecedence;
 use rustc_ast::visit::{self, Visitor};
 use rustc_ast::{
     self as ast, Arm, AttrVec, BindingMode, ByRef, Expr, ExprKind, Guard, LocalKind, MacCall,
@@ -1742,7 +1742,7 @@ impl<'a> Parser<'a> {
                 if self.token == token::CloseBrace {
                     // If the struct looks otherwise well formed, recover and continue.
                     if let Some(sp) = comma_sp {
-                        err.span_suggestion_short(
+                        err.span_suggestion_label(
                             sp,
                             "remove this comma",
                             "",

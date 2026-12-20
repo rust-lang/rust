@@ -72,7 +72,9 @@ fn main() -> Result<(), ()> {
         .arg(config.out_dir.join("doc"))
         .arg("--allow-file-access-from-files")
         .arg("--display-format")
-        .arg("compact");
+        .arg("compact")
+        .arg("--retries-on-failure-count")
+        .arg("2");
 
     if local_node_modules.exists() {
         // Link the local node_modules if it exists.

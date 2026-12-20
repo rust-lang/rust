@@ -2,7 +2,12 @@ error: missing type for `const` item
   --> $DIR/type_const-only-in-impl-omitted-type.rs:13:15
    |
 LL |     const NUM: = gca!(84);
-   |               ^ help: provide a type for the associated constant: `usize`
+   |               ^
+   |
+help: provide a type for the associated constant
+   |
+LL |     const NUM: usize = gca!(84);
+   |                +++++
 
 error: type annotations needed for the literal
   --> $DIR/type_const-only-in-impl-omitted-type.rs:13:23

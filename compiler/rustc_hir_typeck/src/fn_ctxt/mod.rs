@@ -195,6 +195,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             infcx: &self.infcx,
             param_env: Some(self.param_env),
             typeck_results: Some(self.typeck_results.borrow()),
+            local_types: Some(self.locals.borrow()),
             diverging_fallback_has_occurred: self.diverging_fallback_has_occurred.get(),
             autoderef_steps: Box::new(|ty| {
                 let mut autoderef = self.autoderef(DUMMY_SP, ty).silence_errors();

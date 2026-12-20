@@ -418,7 +418,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                     match scrut_ty {
                         Some(ty) if expected == ty => {
                             let source_map = self.tcx.sess.source_map();
-                            err.span_suggestion_short(
+                            err.span_suggestion_label(
                                 source_map.end_point(cause.span),
                                 "try removing this `?`",
                                 "",
@@ -457,7 +457,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                         match scrut_ty {
                             Some(ty) if expected == ty => {
                                 let source_map = self.tcx.sess.source_map();
-                                err.span_suggestion_short(
+                                err.span_suggestion_label(
                                     source_map.end_point(cause.span),
                                     "try removing this `?`",
                                     "",

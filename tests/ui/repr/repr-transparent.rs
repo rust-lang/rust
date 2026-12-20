@@ -97,3 +97,5 @@ union TooManyFields { //~ ERROR transparent union needs at most one non-trivial 
 }
 
 fn main() {}
+
+//@ reference: layout.repr.transparent.constraint-field

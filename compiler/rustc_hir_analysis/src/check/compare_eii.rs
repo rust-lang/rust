@@ -162,7 +162,7 @@ pub(crate) fn compare_eii_function_types<'tcx>(
 pub(crate) fn compare_eii_statics<'tcx>(
     tcx: TyCtxt<'tcx>,
     external_impl: LocalDefId,
-    external_impl_ty: Ty<'tcx>,
+    external_impl_ty: ty::Unnormalized<'tcx, Ty<'tcx>>,
     foreign_item: DefId,
     eii_name: Symbol,
     eii_attr_span: Span,
@@ -191,7 +191,7 @@ pub(crate) fn compare_eii_statics<'tcx>(
     // type would be more appropriate. In other places we have a `Vec<Span>`
     // corresponding to their `Vec<Predicate>`, but we don't have that here.
     // Fixing this would improve the output of test `issue-83765.rs`.
-    let result = ocx.sup(&cause, param_env, declaration_ty, external_impl_ty);
+    let result = ocx.sup(&cause, param_env, declaration_ty, external_impl_ty.skip_norm_wip());
 
     if let Err(terr) = result {
         debug!(?external_impl_ty, ?declaration_ty, ?terr, "sub_types failed");

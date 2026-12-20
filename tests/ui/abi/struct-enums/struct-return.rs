@@ -120,3 +120,5 @@ pub fn main() {
     test3();
     test4();
 }
+
+//@ reference: layout.repr.c.struct.size-field-offset

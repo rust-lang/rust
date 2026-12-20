@@ -57,7 +57,7 @@ impl<'a, 'b, 'tcx> Diagnostic<'a> for AmbiguousTraitMethodCall<'b, 'tcx> {
                 self_adjusted.push('>');
             }
 
-            lint.span_suggestion(
+            lint.span_suggestion_verbose(
                 self_expr_span,
                 "disambiguate the method call",
                 format!("({self_adjusted})"),
@@ -116,7 +116,7 @@ impl<'a, 'c, 'tcx, 'fnctx> Diagnostic<'a> for AmbiguousTraitMethod<'c, 'tcx, 'fn
                 string
             });
 
-            lint.span_suggestion(
+            lint.span_suggestion_verbose(
                 sp,
                 "disambiguate the associated function",
                 format!(
@@ -351,7 +351,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         }
                     }
                 }
-                lint.span_suggestion(
+                lint.span_suggestion_verbose(
                     span,
                     "disambiguate the associated function",
                     format!("<{} as {}>::{}", self_ty_name, trait_name, method_name),

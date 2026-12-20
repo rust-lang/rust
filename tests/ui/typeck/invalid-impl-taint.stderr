@@ -1,0 +1,56 @@
+error[E0119]: conflicting implementations of trait `From<A>` for type `A`
+  --> $DIR/invalid-impl-taint.rs:4:1
+   |
+LL | impl<T> From<T> for A where for<'any> &'any mut (): Clone {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: conflicting implementation in crate `core`:
+           - impl<T> From<T> for T;
+   = note: upstream crates may add a new impl of trait `std::clone::Clone` for type `&'any mut ()` in future versions
+
+error[E0277]: `?` couldn't convert the error: `for<'any> &'any mut (): Clone` is not satisfied
+  --> $DIR/invalid-impl-taint.rs:8:29
+   |
+LL |     || -> Result<_, A> { b()? }
+   |                             ^ the trait `for<'any> Clone` is not implemented for `&'any mut ()`
+   |
+   = note: the question mark operation (`?`) implicitly performs a conversion on the error value using the `From` trait
+   = note: `for<'any> Clone` is implemented for `&'any ()`, but not for `&'any mut ()`
+note: required for `A` to implement `From<!>`
+  --> $DIR/invalid-impl-taint.rs:4:9
+   |
+LL | impl<T> From<T> for A where for<'any> &'any mut (): Clone {}
+   |         ^^^^^^^     ^                               ----- unsatisfied trait bound introduced here
+
+error[E0308]: `?` operator has incompatible types
+  --> $DIR/invalid-impl-taint.rs:8:26
+   |
+LL |     || -> Result<_, A> { b()? }
+   |           ------------   ^^^^ expected `Result<_, A>`, found `()`
+   |           |
+   |           expected `Result<_, A>` because of return type
+   |
+   = note: `?` operator cannot convert from `()` to `Result<_, A>`
+   = note:   expected enum `Result<_, A>`
+           found unit type `()`
+help: try adding an expression at the end of the block
+   |
+LL ~     || -> Result<_, A> { b()?;
+LL ~     Ok(()) }
+   |
+
+error[E0308]: mismatched types
+  --> $DIR/invalid-impl-taint.rs:8:5
+   |
+LL | fn b() -> Result<(), std::convert::Infallible> {
+   |           ------------------------------------ expected `Result<(), !>` because of return type
+LL |     || -> Result<_, A> { b()? }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<(), !>`, found closure
+   |
+   = note: expected enum `Result<(), !>`
+           found closure `{closure@$DIR/invalid-impl-taint.rs:8:5: 8:23}`
+
+error: aborting due to 4 previous errors
+
+Some errors have detailed explanations: E0119, E0277, E0308.
+For more information about an error, try `rustc --explain E0119`.

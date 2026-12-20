@@ -41,3 +41,5 @@ fn main() {
     assert_thin::<Bar<A>>();
     assert_thin::<Bar<Bar<A>>>();
 }
+
+//@ reference: layout.pointer.unsized

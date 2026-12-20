@@ -31,3 +31,5 @@ fn main() {
     assert!(result.is_err(), "function should have panicked");
     assert!(correct, "function should have stored `true` into `correct`");
 }
+
+//@ reference: layout.repr.transparent.layout-abi

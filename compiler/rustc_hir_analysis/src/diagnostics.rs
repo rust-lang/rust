@@ -168,9 +168,10 @@ pub(crate) enum AssocItemNotFoundSugg<'a> {
         applicability: Applicability,
     },
     #[suggestion(
-        "`{$qself}` has the following associated {$assoc_kind}",
+        "`{$qself}` has associated {$assoc_kind} `{$suggested_name}`",
         code = "{suggested_name}",
-        applicability = "maybe-incorrect"
+        applicability = "maybe-incorrect",
+        style = "verbose"
     )]
     Other {
         #[primary_span]
@@ -1140,7 +1141,7 @@ pub(crate) enum LateBoundInApit {
     "this associated type has a `where Self: Sized` bound, and while the associated type can be specified, it cannot be used because trait objects are never `Sized`"
 )]
 pub(crate) struct UnusedAssociatedTypeBounds {
-    #[suggestion("remove this bound", code = "")]
+    #[suggestion("remove this bound", code = "", style = "label")]
     pub span: Span,
 }
 

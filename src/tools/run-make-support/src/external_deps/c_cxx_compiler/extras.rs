@@ -60,8 +60,8 @@ pub fn extra_cxx_flags() -> Vec<&'static str> {
         if is_windows_msvc() { vec![] } else { vec!["-lstdc++"] }
     } else {
         match &uname()[..] {
-            "Darwin" => vec!["-lc++"],
-            "FreeBSD" | "SunOS" | "OpenBSD" => vec![],
+            "Darwin" | "FreeBSD" => vec!["-lc++"],
+            "SunOS" | "OpenBSD" => vec![],
             _ => vec!["-lstdc++"],
         }
     }

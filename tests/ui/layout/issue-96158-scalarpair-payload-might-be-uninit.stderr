@@ -28,12 +28,6 @@ error: layout_of(MissingPayloadField) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(2 bytes),
-                       backend_repr: ScalarPair {
-                           a: bool is 0..=1,
-                           b: union u8,
-                           b_offset: Size(1 bytes),
-                       },
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -44,10 +38,6 @@ error: layout_of(MissingPayloadField) = Layout {
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(1 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -95,12 +85,6 @@ error: layout_of(CommonPayloadField) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(2 bytes),
-                       backend_repr: ScalarPair {
-                           a: bool is 0..=1,
-                           b: u8 is ..,
-                           b_offset: Size(1 bytes),
-                       },
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -111,12 +95,6 @@ error: layout_of(CommonPayloadField) = Layout {
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(2 bytes),
-                       backend_repr: ScalarPair {
-                           a: bool is 0..=1,
-                           b: u8 is ..,
-                           b_offset: Size(1 bytes),
-                       },
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -168,12 +146,6 @@ error: layout_of(CommonPayloadFieldIsMaybeUninit) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(2 bytes),
-                       backend_repr: ScalarPair {
-                           a: bool is 0..=1,
-                           b: union u8,
-                           b_offset: Size(1 bytes),
-                       },
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -184,12 +156,6 @@ error: layout_of(CommonPayloadFieldIsMaybeUninit) = Layout {
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(2 bytes),
-                       backend_repr: ScalarPair {
-                           a: bool is 0..=1,
-                           b: union u8,
-                           b_offset: Size(1 bytes),
-                       },
                        field_offsets: [
                            Size(1 bytes),
                        ],
@@ -245,12 +211,6 @@ error: layout_of(NicheFirst) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(2 bytes),
-                       backend_repr: ScalarPair {
-                           a: u8 is 0..=2,
-                           b: u8 is ..,
-                           b_offset: Size(1 bytes),
-                       },
                        field_offsets: [
                            Size(0 bytes),
                            Size(1 bytes),
@@ -269,20 +229,12 @@ error: layout_of(NicheFirst) = Layout {
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(0 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(0 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
@@ -334,12 +286,6 @@ error: layout_of(NicheSecond) = Layout {
                tag_field: 0,
                variants: [
                    VariantLayout {
-                       size: Size(2 bytes),
-                       backend_repr: ScalarPair {
-                           a: u8 is 0..=2,
-                           b: u8 is ..,
-                           b_offset: Size(1 bytes),
-                       },
                        field_offsets: [
                            Size(1 bytes),
                            Size(0 bytes),
@@ -358,20 +304,12 @@ error: layout_of(NicheSecond) = Layout {
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(0 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,
                        uninhabited: false,
                    },
                    VariantLayout {
-                       size: Size(0 bytes),
-                       backend_repr: Memory {
-                           sized: true,
-                       },
                        field_offsets: [],
                        fields_in_memory_order: [],
                        largest_niche: None,

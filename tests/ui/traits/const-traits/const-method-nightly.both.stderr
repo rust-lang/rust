@@ -1,0 +1,94 @@
+error: const `impl` for trait `Neg` which is not `const`
+  --> $DIR/const-method-nightly.rs:96:16
+   |
+LL |     const impl Neg for Foo {
+   |                ^^^ this trait is not `const`
+   |
+   = note: marking a trait with `const` ensures all default method bodies are `const`
+   = note: adding a non-const method body in the future would be a breaking change
+help: mark `Neg` as `const` to allow it to have `const` implementations
+   |
+LL |     const trait Neg {
+   |     +++++
+
+error[E0277]: the trait bound `b::Foo: const std::ops::Neg` is not satisfied
+  --> $DIR/const-method-nightly.rs:40:33
+   |
+LL |     pub const A: Foo = Neg::neg(Foo(1));
+   |                        -------- ^^^^^^
+   |                        |
+   |                        required by a bound introduced by this call
+   |
+help: make the `impl` of trait `Neg` `const`
+   |
+LL |     const impl Neg for Foo {
+   |     +++++
+
+error[E0277]: the trait bound `b::Foo: const std::ops::Neg` is not satisfied
+  --> $DIR/const-method-nightly.rs:43:24
+   |
+LL |     pub const B: Foo = -Foo(1);
+   |                        ^^^^^^^
+   |
+help: make the `impl` of trait `Neg` `const`
+   |
+LL |     const impl Neg for Foo {
+   |     +++++
+
+error[E0015]: cannot call non-const method `<c::Foo as c::Neg>::neg` in constants
+  --> $DIR/const-method-nightly.rs:63:24
+   |
+LL |     pub const A: Foo = Neg::neg(Foo(1));
+   |                        ^^^^^^^^^^^^^^^^
+   |
+note: method `neg` is not const because trait `Neg` is not const
+  --> $DIR/const-method-nightly.rs:49:5
+   |
+LL |     trait Neg {
+   |     ^^^^^^^^^ this trait is not const
+LL |         type Output;
+LL |         fn neg(self) -> Self::Output;
+   |         ----------------------------- this method is not const
+   = note: calls in constants are limited to constant functions, tuple structs and tuple variants
+help: consider making trait `Neg` const
+   |
+LL |     const trait Neg {
+   |     +++++
+
+error[E0277]: the trait bound `d::Foo: const d::Neg` is not satisfied
+  --> $DIR/const-method-nightly.rs:83:33
+   |
+LL |     pub const A: Foo = Neg::neg(Foo(1));
+   |                        -------- ^^^^^^
+   |                        |
+   |                        required by a bound introduced by this call
+   |
+help: make the `impl` of trait `Neg` `const`
+   |
+LL |     const impl Neg for Foo {
+   |     +++++
+
+error[E0015]: cannot call non-const method `<e::Foo as e::Neg>::neg` in constants
+  --> $DIR/const-method-nightly.rs:105:24
+   |
+LL |     pub const A: Foo = Neg::neg(Foo(1));
+   |                        ^^^^^^^^^^^^^^^^
+   |
+note: method `neg` is not const because trait `Neg` is not const
+  --> $DIR/const-method-nightly.rs:89:5
+   |
+LL |     trait Neg {
+   |     ^^^^^^^^^ this trait is not const
+LL |         type Output;
+LL |         fn neg(self) -> Self::Output;
+   |         ----------------------------- this method is not const
+   = note: calls in constants are limited to constant functions, tuple structs and tuple variants
+help: consider making trait `Neg` const
+   |
+LL |     const trait Neg {
+   |     +++++
+
+error: aborting due to 6 previous errors
+
+Some errors have detailed explanations: E0015, E0277.
+For more information about an error, try `rustc --explain E0015`.

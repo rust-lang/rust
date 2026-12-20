@@ -1,12 +1,11 @@
 use std::fmt::Write;
 
 use ast::{ForLoopKind, MatchKind};
-use rustc_ast::util::classify;
-use rustc_ast::util::literal::escape_byte_str_symbol;
-use rustc_ast::util::parser::{self, ExprPrecedence, Fixity};
+use rustc_ast::literal::escape_byte_str_symbol;
+use rustc_ast::parser::{self, ExprPrecedence, Fixity};
 use rustc_ast::{
     self as ast, BinOpKind, BlockCheckMode, FormatAlignment, FormatArgPosition, FormatArgsPiece,
-    FormatCount, FormatDebugHex, FormatSign, FormatTrait, YieldKind, token,
+    FormatCount, FormatDebugHex, FormatSign, FormatTrait, YieldKind, classify, token,
 };
 
 use crate::pp::Breaks::Inconsistent;
@@ -914,6 +913,9 @@ impl<'a> State<'a> {
                 self.print_expr(expr, FixupContext::default());
                 self.pclose()
             }
+
+            // FIXME(scrabsha):
+            ast::ExprKind::ViewProjection(..) => unimplemented!(),
         }
 
         self.ann.post(self, AnnNode::Expr(expr));

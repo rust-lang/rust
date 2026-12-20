@@ -506,6 +506,7 @@ dyn-compatibility/sized-2.rs
 dyn-compatibility/sized-3.rs
 dyn-compatibility/sized.rs
 dyn-compatibility/supertrait-mentions-GAT.rs
+dyn-compatibility/taint-const-eval.rs
 eii/static/subtype_wrong.rs
 ergonomic-clones/closure/fn-once.rs
 error-codes/E0059.rs

@@ -152,7 +152,7 @@ where
     }
 }
 
-fn classify_arg<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>, offset: &mut Size)
+fn classify_arg<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>, offset: &mut Size, is_vararg: bool)
 where
     Ty: TyAbiInterface<'a, C> + Copy,
     C: HasDataLayout,
@@ -197,12 +197,10 @@ where
             }
             Numeric::Float(Float::F32 | Float::F64) => {
                 // Only pass a Complex<f32>/Complex<f64> in FPRs when two argument slots are free.
-                if curr_offset.bytes() / slot.bytes() + 2 <= NUM_ARG_SLOTS {
+                // C-variadic arguments are never passed in FPRs.
+                if !is_vararg && curr_offset.bytes() / slot.bytes() + 2 <= NUM_ARG_SLOTS {
                     // Both components claim a slot, even a Complex<f32> which could fit in one
                     // slot.
-                    //
-                    // FIXME(complex_numbers): c-variadic arguments are passed in GPRs, so need a
-                    // special carve-out here and Complex<f32> is bitpacked into one 64-bit GPR.
                     *offset = curr_offset + slot * 2;
                     let unit = Reg { kind: RegKind::Float, size: component.size() };
                     let cast_target = CastTarget::from(Uniform::new(unit, size));
@@ -322,10 +320,10 @@ where
         }
     }
 
-    fn compute_arg_abi(&mut self, cx: &C, arg: &mut ArgAbi<'a, Ty>, _is_vararg: bool) {
+    fn compute_arg_abi(&mut self, cx: &C, arg: &mut ArgAbi<'a, Ty>, is_vararg: bool) {
         if !arg.layout.is_sized() {
             return;
         }
-        classify_arg(cx, arg, &mut self.offset);
+        classify_arg(cx, arg, &mut self.offset, is_vararg);
     }
 }

@@ -23,7 +23,7 @@ use crate::edition::Edition;
 use crate::errors::{Error, ErrorKind, load_errors};
 use crate::executor::TestVariant;
 use crate::output_capture::ConsoleOut;
-use crate::read2::{Truncated, read2_abbreviated};
+use crate::read2::Truncated;
 use crate::runtest::compute_diff::{DiffLine, diff_by_lines, make_diff, write_diff};
 use crate::util::{Utf8PathBufExt, add_dylib_path, static_regex};
 use crate::{discovery, json};
@@ -1559,25 +1559,7 @@ impl<'test> TestCx<'test> {
     }
 
     fn read2_abbreviated(&self, child: Child) -> (Output, Truncated) {
-        let mut filter_paths_from_len = Vec::new();
-        let mut add_path = |path: &Utf8Path| {
-            let path = path.to_string();
-            let windows = path.replace("\\", "\\\\");
-            if windows != path {
-                filter_paths_from_len.push(windows);
-            }
-            filter_paths_from_len.push(path);
-        };
-
-        // List of paths that will not be measured when determining whether the output is larger
-        // than the output truncation threshold.
-        //
-        // Note: avoid adding a subdirectory of an already filtered directory here, otherwise the
-        // same slice of text will be double counted and the truncation might not happen.
-        add_path(&self.config.src_test_suite_root);
-        add_path(&self.config.build_test_suite_root);
-
-        read2_abbreviated(child, &filter_paths_from_len).expect("failed to read output")
+        crate::read2::read2_abbreviated(child).expect("failed to read output")
     }
 
     fn compose_and_run(

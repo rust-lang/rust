@@ -606,9 +606,6 @@ impl Builder {
                 lookup = format_smolstr!("{lookup}{lookup_doc_aliases}");
             }
         }
-        if let Some(const_value) = self.const_value {
-            to_detail_left(format_args!(" = {}", const_value.trim()));
-        }
         if let Some(adds_text) = self.adds_text {
             to_detail_left(format_args!("(adds {})", adds_text.trim()));
         }
@@ -620,6 +617,9 @@ impl Builder {
             ));
         } else if let Some(trait_name) = self.trait_name {
             to_detail_left(format_args!("(as {trait_name})"));
+        }
+        if let Some(const_value) = self.const_value {
+            to_detail_left(format_args!(" = {}", const_value.trim()));
         }
 
         let text_edit = match self.text_edit {

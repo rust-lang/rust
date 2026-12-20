@@ -210,7 +210,7 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for ReverseMapper<'tcx> {
                 }
             }
 
-            _ => ct,
+            _ => ct.super_fold_with(self),
         }
     }
 }

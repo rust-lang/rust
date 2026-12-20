@@ -300,13 +300,6 @@ pub(crate) struct LongRunningWarn {
     pub item_span: Span,
 }
 
-#[derive(Subdiagnostic)]
-#[note("impl defined here, but it is not `const`")]
-pub(crate) struct NonConstImplNote {
-    #[primary_span]
-    pub span: Span,
-}
-
 #[derive(Clone)]
 pub(crate) struct FrameNote {
     pub span: Span,

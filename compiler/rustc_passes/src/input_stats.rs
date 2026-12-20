@@ -381,6 +381,7 @@ impl<'v> hir_visit::Visitor<'v> for StatCollector<'v> {
                 Repeat,
                 Yield,
                 UnsafeBinderCast,
+                ViewProjection,
                 Err
             ]
         );
@@ -670,7 +671,7 @@ impl<'v> ast_visit::Visitor<'v> for StatCollector<'v> {
                 If, While, ForLoop, Loop, Match, Closure, Block, Await, Move, Use, TryBlock, Assign,
                 AssignOp, Field, Index, Range, Underscore, Path, AddrOf, Break, Continue, Ret,
                 InlineAsm, FormatArgs, OffsetOf, RawHandle, MacCall, Struct, Repeat, Paren, Try,
-                Yield, Yeet, Become, IncludedBytes, Gen, UnsafeBinderCast, Gca, Rescope, Err, Dummy
+                Yield, Yeet, Become, IncludedBytes, Gen, UnsafeBinderCast, Gca, Rescope, ViewProjection, Err, Dummy
             ]
         );
         ast_visit::walk_expr(self, e)

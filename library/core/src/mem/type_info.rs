@@ -3,7 +3,7 @@
 
 use crate::any::TypeId;
 use crate::marker::{DiscriminantKind, PointeeSized};
-use crate::mem::Discriminant;
+use crate::mem::{Alignment, Discriminant};
 use crate::ops::Code;
 use crate::ptr::{DynMetadata, NonNull};
 use crate::{fmt, intrinsics};
@@ -390,6 +390,26 @@ impl TypeId {
     #[rustc_comptime]
     pub fn size(self) -> Option<usize> {
         intrinsics::reflection::type_id_size_of(self)
+    }
+
+    /// Returns the alignment of the type represented by this `TypeId`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// #![feature(type_info)]
+    /// use std::any::TypeId;
+    ///
+    /// assert_eq!(const { TypeId::of::<u32>().alignment().as_usize() }, 4);
+    /// assert_eq!(const { TypeId::of::<[u8; 16]>().alignment().as_usize() }, 1);
+    /// ```
+    #[unstable(feature = "type_info", issue = "146922")]
+    #[rustc_const_unstable(feature = "type_info", issue = "146922")]
+    #[rustc_comptime]
+    pub fn alignment(self) -> Alignment {
+        // SAFETY: we're getting an Align from the type system which is always a power of two
+        // already. We don't expect that to ever change.
+        unsafe { Alignment::new_unchecked(intrinsics::reflection::type_id_align_of(self)) }
     }
 
     /// Returns the number of variants of the type represented by this `TypeId`.

@@ -56,6 +56,7 @@ use crate::data_structures::IndexMap;
 use crate::fold::TypeSuperFoldable;
 use crate::inherent::*;
 use crate::outlives::{Component, push_outlives_components};
+use crate::predicates::Clause;
 use crate::relate::{Relate, RelateResult, TypeRelation, VarianceDiagInfo};
 use crate::visit::{TypeVisitable, TypeVisitableExt, TypeVisitor};
 use crate::{
@@ -117,7 +118,7 @@ impl<I: Interner> Assumptions<I> {
     /// exactly the clauses it passed in.
     pub fn new(
         infcx: &impl InferCtxtLike<Interner = I>,
-        clauses: impl IntoIterator<Item = I::Clause>,
+        clauses: impl IntoIterator<Item = Clause<I>>,
         region_outlives: TransitiveRelation<Region<I>>,
         universe: UniverseIndex,
     ) -> Self {
@@ -1088,8 +1089,9 @@ fn destructure_type_outlives_component<I: Interner, S: ConstraintSpan>(
 }
 
 /// Converts placeholder and environment-only alias constraints at the end of type checking,
-/// once the complete set of assumptions is known. `AliasOutlives` leaves are retained for
-/// lowering with the stable alias-outlives machinery.
+/// once the complete set of assumptions is known. `AliasOutlives` leaves (and
+/// `PlaceholderTyOutlives` leaves under `min_coroutines`) are retained for lowering with the
+/// stable `TypeOutlives` machinery.
 #[instrument(level = "debug", skip(infcx), ret)]
 pub fn destructure_type_outlives_constraints_in_root<
     Infcx: InferCtxtLike<Interner = I>,
@@ -1109,6 +1111,9 @@ pub fn destructure_type_outlives_constraints_in_root<
         for (c, span) in &and.0 {
             match c {
                 Ambiguity | RegionOutlives(..) | AliasOutlives(..) => {
+                    destructured_constraints.push(Or::new_leaf(c.clone(), span.clone()))
+                }
+                PlaceholderTyOutlives(..) if infcx.cx().assumptions_on_binders_min_coroutines() => {
                     destructured_constraints.push(Or::new_leaf(c.clone(), span.clone()))
                 }
                 PlaceholderTyOutlives(ty, r) => {

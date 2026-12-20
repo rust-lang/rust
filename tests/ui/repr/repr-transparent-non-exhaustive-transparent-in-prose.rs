@@ -22,3 +22,5 @@ struct TransparentWithManuallyDropZST {
 }
 
 fn main() {}
+
+//@ reference: layout.repr.transparent.constraint-field

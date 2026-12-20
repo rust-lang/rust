@@ -109,8 +109,8 @@ impl<'tcx> QueryRegionConstraints<'tcx> {
 
     pub fn extend(&mut self, other: &Self) {
         let QueryRegionConstraints { constraints, assumptions, solver_constraints } = other;
-        self.constraints.extend(constraints.iter().cloned());
-        self.assumptions.extend(assumptions.iter().cloned());
+        self.constraints.extend(constraints.iter());
+        self.assumptions.extend(assumptions.iter());
         if let Some(constraint) = solver_constraints {
             self.add_solver_constraints((**constraint).clone());
         }

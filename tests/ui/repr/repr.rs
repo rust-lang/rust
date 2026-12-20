@@ -11,3 +11,5 @@ struct _C {}
 struct _D {}
 
 fn main() {}
+
+//@ reference: layout.repr.attribute

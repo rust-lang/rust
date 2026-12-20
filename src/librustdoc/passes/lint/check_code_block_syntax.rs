@@ -74,7 +74,7 @@ fn check_rust_syntax(
                         format!("{explanation}: ```text"),
                     );
                 } else if empty_block {
-                    lint.span_suggestion(
+                    lint.span_suggestion_verbose(
                         span.from_inner(InnerSpan::new(0, 3)).shrink_to_hi(),
                         explanation,
                         "text",

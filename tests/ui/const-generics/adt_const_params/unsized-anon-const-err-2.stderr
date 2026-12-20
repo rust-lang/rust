@@ -2,9 +2,12 @@ error: free constant item without body
   --> $DIR/unsized-anon-const-err-2.rs:9:1
    |
 LL | const A: [u8];
-   | ^^^^^^^^^^^^^-
-   |              |
-   |              help: provide a definition for the constant: `= <expr>;`
+   | ^^^^^^^^^^^^^^
+   |
+help: provide a definition for the constant
+   |
+LL | const A: [u8] = <expr>;
+   |               ++++++++
 
 error[E0277]: the size for values of type `[u8]` cannot be known at compilation time
   --> $DIR/unsized-anon-const-err-2.rs:9:10

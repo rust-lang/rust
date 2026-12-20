@@ -2,7 +2,7 @@ warning: unused variable: `a`
   --> $DIR/unused_assignment.rs:18:5
    |
 LL |     a: (),
-   |     ^ help: try ignoring the field: `a: _`
+   |     ^
    |
 note: the lint level is defined here
   --> $DIR/unused_assignment.rs:11:9
@@ -10,6 +10,10 @@ note: the lint level is defined here
 LL | #![warn(unused)]
    |         ^^^^^^
    = note: `#[warn(unused_variables)]` implied by `#[warn(unused)]`
+help: try ignoring the field
+   |
+LL |     a: _: (),
+   |      +++
 
 warning: 1 warning emitted
 

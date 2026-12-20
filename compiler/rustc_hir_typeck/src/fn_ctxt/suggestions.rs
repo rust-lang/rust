@@ -4,7 +4,7 @@ use core::iter;
 
 use hir::def_id::LocalDefId;
 use itertools::Itertools;
-use rustc_ast::util::parser::ExprPrecedence;
+use rustc_ast::parser::ExprPrecedence;
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::packed::Pu128;
 use rustc_errors::{Applicability, Diag, MultiSpan, listify, msg};
@@ -51,7 +51,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
     pub(in super::super) fn suggest_semicolon_at_end(&self, span: Span, err: &mut Diag<'_>) {
         // This suggestion is incorrect for
         // fn foo() -> bool { match () { () => true } || match () { () => true } }
-        err.span_suggestion_short(
+        err.span_suggestion_label(
             span.shrink_to_hi(),
             "consider using a semicolon here",
             ";",
@@ -388,7 +388,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                                     }
                                 }
                                 let annotation_span = ty.span;
-                                err.span_suggestion(
+                                err.span_suggestion_verbose(
                                     annotation_span.with_hi(annotation_span.lo()),
                                     "alternatively, consider changing the type annotation",
                                     suggest_annotation,
@@ -729,7 +729,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         };
 
         let suggestion = format!("impl Fn({inputs_str}){output_str}");
-        err.span_suggestion(
+        err.span_suggestion_verbose(
             ret_ty.span,
             "change the return type to return a type-erased closure instead",
             suggestion,
@@ -821,7 +821,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         },
                         method,
                     )) if recv_ty.opt_def_id() == pin_did && method.ident.name == sym::new => {
-                        err.span_suggestion(
+                        err.span_suggestion_verbose(
                             fn_name.span,
                             "use `Box::pin` to pin and box this expression",
                             "Box::pin",
@@ -896,7 +896,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 {
                     err.subdiagnostic(ExprParenthesesNeeded::surrounding(stmt.span, an, op));
                 } else {
-                    err.span_suggestion(
+                    err.span_suggestion_short(
                         expression.span.shrink_to_hi(),
                         "consider using a semicolon here",
                         ";",
@@ -1304,7 +1304,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             return;
         }
 
-        err.span_suggestion(
+        err.span_suggestion_verbose(
             fn_return.span(),
             "consider using an impl return type",
             format!("impl {all_bounds_str}"),
@@ -1943,7 +1943,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         let null_path_str = with_no_trimmed_paths!(self.tcx.def_path_str(null_did));
 
         // We have satisfied all requirements to provide a suggestion. Emit it.
-        err.span_suggestion(
+        err.span_suggestion_verbose(
             span,
             format!("if you meant to create a null pointer, use `{null_path_str}()`"),
             null_path_str + "()",
@@ -3577,6 +3577,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         .ok()
                         .map(|src| (expr, src))
                 });
+                let mut applicability = Applicability::MachineApplicable;
                 let (msg, suggestion) = if let (Some((lhs_expr, lhs_src)), false) =
                     (lhs_expr_and_src, exp_to_found_is_fallible)
                 {
@@ -3589,6 +3590,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     ];
                     (msg, suggestion)
                 } else {
+                    // Before Rust 2021, `TryInto` may need an explicit import.
+                    if !self.tcx.sess.at_least_rust_2021() {
+                        applicability = Applicability::MaybeIncorrect;
+                    }
                     let msg =
                         format!("{} and panic if the converted value doesn't fit", msg.clone());
                     let mut suggestion = sugg.clone();
@@ -3598,7 +3603,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     ));
                     (msg, suggestion)
                 };
-                err.multipart_suggestion(msg, suggestion, Applicability::MachineApplicable);
+                err.multipart_suggestion(msg, suggestion, applicability);
             };
 
         let suggest_to_change_suffix_or_into =
@@ -3922,7 +3927,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             // empty suggestions.
             && stmt.span.hi() != tail_expr.span.hi()
         {
-            err.span_suggestion_short(
+            err.span_suggestion_label(
                 stmt.span.with_lo(tail_expr.span.hi()),
                 "remove this semicolon",
                 "",
@@ -3941,11 +3946,23 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         rhs_expr: &'tcx hir::Expr<'tcx>,
         lhs_expr: &'tcx hir::Expr<'tcx>,
     ) {
+        // An unsuffixed literal leaves an inference variable behind (`{integer}`/`{float}`). Check
+        // the swapped impl with the inference variable left intact first, so an impl for a
+        // non-default numeric type (e.g. `PartialEq<u8>`) is still found. Only when that is
+        // inconclusive do we fall back to the type the literal defaults to (`i32`/`f64`), which is
+        // needed for operands that stay ambiguous with raw inference variables (e.g. comparing
+        // `[{integer}; 3]` with `Vec<{integer}>`).
+        let swapped = self.deeply_resolve_ignoring_regions((rhs_ty, lhs_ty));
         if let Some(partial_eq_def_id) = self.infcx.tcx.lang_items().partial_eq_trait()
-            && self
-                .infcx
-                .type_implements_trait(partial_eq_def_id, [rhs_ty, lhs_ty], self.param_env)
-                .must_apply_modulo_regions()
+            // An error type satisfies every bound, which says nothing about a swap.
+            && !swapped.references_error()
+            && [swapped, self.resolve_numeric_literals_with_default(swapped)].into_iter().any(
+                |(self_ty, rhs_ty)| {
+                    self.infcx
+                        .type_implements_trait(partial_eq_def_id, [self_ty, rhs_ty], self.param_env)
+                        .must_apply_modulo_regions()
+                },
+            )
         {
             let sm = self.tcx.sess.source_map();
             // If the span of rhs_expr or lhs_expr is in an external macro,

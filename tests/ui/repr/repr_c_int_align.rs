@@ -44,3 +44,6 @@ fn main() {
         _ => assert!(false)
     };
 }
+
+//@ reference: layout.repr.primitive-c
+//@ reference: layout.repr.primitive.adt

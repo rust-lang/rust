@@ -263,7 +263,11 @@ pub(crate) struct UnusedVariable {
 
 #[derive(Subdiagnostic)]
 pub(crate) enum UnusedVariableSugg {
-    #[multipart_suggestion("try ignoring the field", applicability = "machine-applicable")]
+    #[multipart_suggestion(
+        "try ignoring the field",
+        applicability = "machine-applicable",
+        style = "verbose"
+    )]
     TryIgnore {
         #[suggestion_part(code = "{name}: _")]
         shorthands: Vec<Span>,
@@ -274,7 +278,8 @@ pub(crate) enum UnusedVariableSugg {
 
     #[multipart_suggestion(
         "if this is intentional, prefix it with an underscore",
-        applicability = "machine-applicable"
+        applicability = "machine-applicable",
+        style = "short"
     )]
     TryPrefix {
         #[suggestion_part(code = "_{name}")]

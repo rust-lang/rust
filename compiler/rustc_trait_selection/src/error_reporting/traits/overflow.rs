@@ -1,10 +1,6 @@
-use std::fmt;
-
 use rustc_errors::{Diag, E0275, ErrorGuaranteed, struct_span_code_err};
-use rustc_hir::def::Namespace;
 use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_infer::traits::{Obligation, PredicateObligation};
-use rustc_middle::ty::print::{FmtPrinter, Print};
 use rustc_middle::ty::{self, TyCtxt, Upcast};
 use rustc_span::Span;
 use rustc_structures::Limit;
@@ -55,28 +51,12 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
         span: Span,
         suggest_increasing_limit: bool,
     ) -> Diag<'a> {
-        fn with_short_path<'tcx, T>(tcx: TyCtxt<'tcx>, value: T) -> String
-        where
-            T: fmt::Display + for<'b> Print<FmtPrinter<'b, 'tcx>>,
-        {
-            let s = value.to_string();
-            if s.len() > 50 {
-                // We don't need to save the type to a file, we will be talking about this type already
-                // in a separate note when we explain the obligation, so it will be available that way.
-                let mut p: FmtPrinter<'_, '_> =
-                    FmtPrinter::new_with_limit(tcx, Namespace::TypeNS, Limit(6));
-                value.print(&mut p).unwrap();
-                p.into_buffer()
-            } else {
-                s
-            }
-        }
-
+        let mut path = None;
         let mut err = match cause {
             OverflowCause::DeeplyNormalize(alias_term) => {
                 let alias_term = self.deeply_resolve_ignoring_regions(alias_term);
                 let kind = alias_term.kind.descr();
-                let alias_str = with_short_path(self.tcx, alias_term);
+                let alias_str = self.tcx.short_string(alias_term, &mut path);
                 struct_span_code_err!(
                     self.dcx(),
                     span,
@@ -89,6 +69,8 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 match predicate.kind().skip_binder() {
                     ty::PredicateKind::Subtype(ty::SubtypePredicate { a, b, a_is_expected: _ })
                     | ty::PredicateKind::Coerce(ty::CoercePredicate { a, b }) => {
+                        let a = self.tcx.short_string(a, &mut path);
+                        let b = self.tcx.short_string(b, &mut path);
                         struct_span_code_err!(
                             self.dcx(),
                             span,
@@ -97,7 +79,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                         )
                     }
                     ty::PredicateKind::Clause(ty::ClauseKind::WellFormed(term)) => {
-                        let term = with_short_path(self.tcx, term);
+                        let term = self.tcx.short_string(term, &mut path);
                         struct_span_code_err!(
                             self.dcx(),
                             span,
@@ -106,7 +88,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                         )
                     }
                     _ => {
-                        let pred_str = with_short_path(self.tcx, predicate);
+                        let pred_str = self.tcx.short_string(predicate, &mut path);
                         struct_span_code_err!(
                             self.dcx(),
                             span,
@@ -117,6 +99,7 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
                 }
             }
         };
+        *err.long_ty_path() = path;
 
         if suggest_increasing_limit {
             suggest_new_overflow_limit(self.tcx, &mut err);

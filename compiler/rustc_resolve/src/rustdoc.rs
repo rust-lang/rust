@@ -9,8 +9,8 @@ use pulldown_cmark::{
 };
 use rustc_ast as ast;
 use rustc_ast::attr::AttributeExt;
+use rustc_ast::comments::beautify_doc_string;
 use rustc_ast::token::DocFragmentKind;
-use rustc_ast::util::comments::beautify_doc_string;
 use rustc_ast::{AttrKind, AttrStyle, join_path_syms};
 use rustc_attr_ir::{Attribute, AttributeKind, DocAttribute};
 use rustc_data_structures::fx::FxIndexMap;

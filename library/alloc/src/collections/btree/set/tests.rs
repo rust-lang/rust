@@ -833,6 +833,20 @@ fn from_array() {
     assert_eq!(set, unordered_duplicates);
 }
 
+#[test]
+#[should_panic(expected = "range start is greater than range end in BTreeSet")]
+fn test_range_backwards_empty() {
+    let _ = BTreeSet::<i32>::new().range((Included(5), Excluded(1)));
+}
+
+#[test]
+#[should_panic(expected = "range start and end are equal and excluded in BTreeSet")]
+fn test_range_equal_excluded_after_clear() {
+    let mut set = BTreeSet::from([7]);
+    set.clear();
+    let _ = set.range((Excluded(7), Excluded(7)));
+}
+
 #[should_panic(expected = "range start is greater than range end in BTreeSet")]
 #[test]
 fn test_range_panic_1() {

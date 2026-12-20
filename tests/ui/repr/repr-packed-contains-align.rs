@@ -64,3 +64,5 @@ struct SH(SARust); // inner type not `repr(C)`, no lint
 
 
 fn main() {}
+
+//@ reference: layout.repr.alignment.constraint-exclusive

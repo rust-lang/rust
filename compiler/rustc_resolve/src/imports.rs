@@ -695,6 +695,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             if let Some(binding) = resolution.determined_decl()
                 && (old_decl != Some(binding) || old_vis != Some(binding.vis()))
             {
+                resolution.orig_ident_span = orig_ident_span;
                 (binding, t)
             } else {
                 return t;

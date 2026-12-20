@@ -142,7 +142,7 @@ impl<'a> Parser<'a> {
                 self.prev_token.span,
                 "found single colon before projection in qualified path",
             )
-            .with_span_suggestion(
+            .with_span_suggestion_short(
                 self.prev_token.span,
                 "use double colon",
                 "::",
@@ -857,6 +857,10 @@ impl<'a> Parser<'a> {
         let span = ident.span.to(self.prev_token.span);
         let term = match arg {
             Some(GenericArg::Type(ty)) => ty.into(),
+            // The const argument was recovered from a parse error that was already reported.
+            Some(GenericArg::Const(c)) if let ast::ExprKind::Err(guar) = c.value.kind => {
+                self.mk_ty(c.value.span, ast::TyKind::Err(guar)).into()
+            }
             Some(GenericArg::Const(c)) => {
                 self.psess.gated_spans.gate(sym::associated_const_equality, span);
                 c.into()

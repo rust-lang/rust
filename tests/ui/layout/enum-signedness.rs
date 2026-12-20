@@ -111,3 +111,5 @@ enum Positive64BitC {
     //~^ ERROR: enum discriminant does not fit into C
     //~| WARN: previously accepted
 }
+
+//@ reference: layout.repr.c.enum.discriminant

@@ -15,14 +15,14 @@ use crate::ast::{
     Expr, ExprKind, LitKind, MetaItem, MetaItemInner, MetaItemKind, MetaItemLit, NormalAttr, Path,
     PathSegment, Safety, SyntheticAttr,
 };
+use crate::comments;
+use crate::literal::escape_string_symbol;
 use crate::token::{
     self, CommentKind, Delimiter, DocFragmentKind, InvisibleOrigin, MetaVarKind, Token,
 };
 use crate::tokenstream::{
     DelimSpacing, DelimSpan, LazyTokenStream, Spacing, TokenStream, TokenStreamIter, TokenTree,
 };
-use crate::util::comments;
-use crate::util::literal::escape_string_symbol;
 
 pub struct MarkedAttrs(GrowableBitSet<AttrId>);
 

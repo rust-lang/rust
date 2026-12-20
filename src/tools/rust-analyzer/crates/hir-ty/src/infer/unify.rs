@@ -4,7 +4,6 @@ use std::fmt;
 
 use base_db::Crate;
 use hir_def::{GenericParamId, TraitId};
-use rustc_hash::FxHashSet;
 use rustc_type_ir::{
     TyVid, TypeFoldable, TypeVisitableExt,
     inherent::{Const as _, GenericArg as _, IntoKind, Ty as _},
@@ -149,7 +148,7 @@ pub(crate) struct InferenceTable<'db> {
     pub(crate) param_env: ParamEnv<'db>,
     pub(crate) infer_ctxt: InferCtxt<'db>,
     pub(super) fulfillment_cx: FulfillmentCtxt<'db>,
-    pub(super) diverging_type_vars: FxHashSet<Ty<'db>>,
+    pub(super) diverging_type_vars: Vec<TyVid>,
     pub(super) trait_errors: Vec<NextSolverError<'db>>,
 }
 
@@ -170,7 +169,7 @@ impl<'db> InferenceTable<'db> {
             param_env: trait_env,
             fulfillment_cx: FulfillmentCtxt::new(&infer_ctxt),
             infer_ctxt,
-            diverging_type_vars: FxHashSet::default(),
+            diverging_type_vars: Vec::new(),
             trait_errors: Vec::new(),
         }
     }
@@ -288,8 +287,8 @@ impl<'db> InferenceTable<'db> {
         }
     }
 
-    pub(super) fn set_diverging(&mut self, ty: Ty<'db>) {
-        self.diverging_type_vars.insert(ty);
+    pub(super) fn mark_as_diverging(&mut self, vid: TyVid) {
+        self.diverging_type_vars.push(vid);
     }
 
     pub(crate) fn next_ty_var(&self, span: Span) -> Ty<'db> {
@@ -309,9 +308,9 @@ impl<'db> InferenceTable<'db> {
     }
 
     pub(crate) fn new_maybe_never_var(&mut self, span: Span) -> Ty<'db> {
-        let var = self.next_ty_var(span);
-        self.set_diverging(var);
-        var
+        let vid = self.infer_ctxt.next_ty_vid(span);
+        self.mark_as_diverging(vid);
+        Ty::new_var(self.interner(), vid)
     }
 
     pub(crate) fn next_region_var(&self, span: Span) -> Region<'db> {

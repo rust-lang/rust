@@ -4,7 +4,7 @@ use std::sync::mpsc::channel;
 use std::thread;
 use std::time::Duration;
 
-use super::nonpoison_and_poison_unwrap_test;
+use super::{nonpoison_and_poison_unwrap_test, run_while_unwinding};
 
 nonpoison_and_poison_unwrap_test!(
     name: smoke,
@@ -263,6 +263,8 @@ fn poison_wait_timeout_wait() {
     loop {
         let g = m.lock().unwrap();
         let (_g, no_timeout) = c.wait_timeout(g, Duration::from_millis(1)).unwrap();
+        assert!(m.try_lock().is_err());
+
         // spurious wakeups mean this isn't necessarily true
         // so execute test again, if not timeout
         if !no_timeout.timed_out() {
@@ -284,6 +286,8 @@ fn nonpoison_wait_timeout_wait() {
     loop {
         let mut g = m.lock();
         let no_timeout = c.wait_timeout(&mut g, Duration::from_millis(1));
+        assert!(m.try_lock().is_err());
+
         // spurious wakeups mean this isn't necessarily true
         // so execute test again, if not timeout
         if !no_timeout.timed_out() {
@@ -595,4 +599,86 @@ fn test_arc_condvar_poison() {
             Err(..) => break,
         }
     }
+}
+
+#[test]
+#[cfg_attr(not(panic = "unwind"), ignore = "test requires unwinding support")]
+#[cfg(not(any(target_os = "emscripten", target_os = "wasi")))]
+fn wait_while_reports_poison_on_reacquisition() {
+    use std::sync::poison::{Condvar, Mutex, TryLockError};
+
+    let mutex = Mutex::new(false);
+    let condvar = Condvar::new();
+    let guard = mutex.lock().unwrap();
+
+    thread::scope(|scope| {
+        // A thread can notify a waiter and then panic before releasing the mutex.
+        let worker = scope.spawn(|| {
+            let mut guard = mutex.lock().unwrap();
+            *guard = true;
+            condvar.notify_one();
+
+            panic!("spoke too soon");
+        });
+
+        let error = condvar
+            .wait_while(guard, |ready| {
+                // The worker holds the mutex from the time it sets `ready` until it panics.
+                // If the predicate sees `true`, `wait_while` called it again when it should
+                // have returned the poison error.
+                assert!(!*ready, "wait_while called the predicate after poisoning");
+                true
+            })
+            .unwrap_err();
+
+        assert!(**error.get_ref());
+        assert!(matches!(mutex.try_lock(), Err(TryLockError::WouldBlock)));
+        worker.join().unwrap_err();
+    });
+}
+
+#[test]
+#[cfg_attr(not(panic = "unwind"), ignore = "test requires unwinding support")]
+#[cfg(not(any(target_os = "emscripten", target_os = "wasi")))]
+fn wait_while_preserves_acquisition_during_unwind() {
+    use std::sync::poison::{Condvar, Mutex};
+
+    let mutex = Mutex::new(false);
+    let condvar = Condvar::new();
+
+    let guard = run_while_unwinding(|| mutex.lock()).unwrap();
+
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            *mutex.lock().unwrap() = true;
+            condvar.notify_one();
+        });
+
+        // The thread was already panicking when it acquired the guard, so dropping it during a
+        // second panic must leave the mutex unpoisoned. If `wait_while` recorded the panic state
+        // again between panics, the guard would incorrectly poison the mutex on drop.
+        let guard = condvar.wait_while(guard, |ready| !*ready).unwrap();
+        run_while_unwinding(|| drop(guard));
+    });
+
+    assert!(*mutex.try_lock().unwrap());
+}
+
+#[test]
+#[cfg_attr(not(panic = "unwind"), ignore = "test requires unwinding support")]
+#[cfg(not(any(target_os = "emscripten", target_os = "wasi")))]
+fn wait_timeout_during_unwind_poisons_on_drop() {
+    use std::sync::poison::{Condvar, Mutex, TryLockError};
+
+    let mutex = Mutex::new(());
+    let condvar = Condvar::new();
+    let guard = mutex.lock().unwrap();
+
+    // The panic started while the thread held the guard, so dropping it during unwinding must
+    // poison the mutex. If `wait_timeout` recorded the panic state again during the wait, the
+    // guard would incorrectly leave the mutex unpoisoned on drop.
+    let result = run_while_unwinding(|| condvar.wait_timeout(guard, Duration::ZERO).map(drop));
+    result.unwrap();
+
+    assert!(matches!(mutex.try_lock(), Err(TryLockError::Poisoned(_))));
 }

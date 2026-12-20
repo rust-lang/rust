@@ -79,7 +79,7 @@ trait CoerceDelegate<'db> {
     fn param_env(&self) -> ParamEnv<'db>;
     fn target_features(&self) -> (&TargetFeatures<'db>, TargetFeatureIsSafeInTarget);
 
-    fn set_diverging(&mut self, diverging_ty: Ty<'db>);
+    fn mark_as_diverging(&mut self, vid: TyVid);
 
     fn type_var_is_sized(&self, var: TyVid) -> bool;
 }
@@ -225,8 +225,8 @@ where
         // Coercing from `!` to any type is allowed:
         if a.is_never() {
             // If we're coercing into an inference var, mark it as possibly diverging.
-            if b.is_infer() {
-                self.delegate.set_diverging(b);
+            if let TyKind::Infer(InferTy::TyVar(b_id)) = b.kind() {
+                self.delegate.mark_as_diverging(b_id);
             }
 
             if self.coerce_never {
@@ -874,8 +874,8 @@ impl<'db> CoerceDelegate<'db> for InferenceCoercionDelegate<'_, 'db> {
     }
 
     #[inline]
-    fn set_diverging(&mut self, diverging_ty: Ty<'db>) {
-        self.0.table.set_diverging(diverging_ty);
+    fn mark_as_diverging(&mut self, vid: TyVid) {
+        self.0.table.mark_as_diverging(vid);
     }
 
     #[inline]
@@ -1434,7 +1434,7 @@ impl<'db> CoerceDelegate<'db> for HirCoercionDelegate<'_, 'db> {
     fn target_features(&self) -> (&TargetFeatures<'db>, TargetFeatureIsSafeInTarget) {
         (self.target_features, TargetFeatureIsSafeInTarget::No)
     }
-    fn set_diverging(&mut self, _diverging_ty: Ty<'db>) {}
+    fn mark_as_diverging(&mut self, _vid: TyVid) {}
     fn type_var_is_sized(&self, _var: TyVid) -> bool {
         false
     }

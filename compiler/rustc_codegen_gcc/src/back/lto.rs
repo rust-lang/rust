@@ -184,7 +184,7 @@ fn fat_lto(
     // ThinLTO is best effort, so a missing `lto1` only skips it; explicit fat LTO cannot be skipped.
     let lto_supported = in_memory.iter().all(|module| module.module_llvm.lto_supported);
     if !lto_supported {
-        if sess.opts.cg.lto == LtoCli::Thin && !sess.target.requires_lto {
+        if sess.early_lto() == LtoCli::Thin && !sess.target.requires_lto {
             dcx.emit_warn(ThinLtoWithoutLto);
         } else {
             dcx.emit_fatal(LtoNotAvailable);

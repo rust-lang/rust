@@ -22,6 +22,8 @@ pub struct TypeErrCtxt<'a, 'tcx> {
     pub param_env: Option<ty::ParamEnv<'tcx>>,
 
     pub typeck_results: Option<std::cell::Ref<'a, ty::TypeckResults<'tcx>>>,
+    /// Declaration types are available before their initializers finish type checking.
+    pub local_types: Option<std::cell::Ref<'a, rustc_hir::HirIdMap<Ty<'tcx>>>>,
     pub diverging_fallback_has_occurred: bool,
 
     pub autoderef_steps: Box<dyn Fn(Ty<'tcx>) -> Vec<(Ty<'tcx>, PredicateObligations<'tcx>)> + 'a>,
@@ -44,6 +46,7 @@ impl<'tcx> InferCtxt<'tcx> {
             infcx: self,
             param_env: None,
             typeck_results: None,
+            local_types: None,
             diverging_fallback_has_occurred: false,
             autoderef_steps: Box::new(|ty| {
                 debug_assert!(false, "shouldn't be using autoderef_steps outside of typeck");

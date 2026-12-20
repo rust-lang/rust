@@ -365,7 +365,47 @@ impl<'a, 'tcx> CastCheck<'tcx> {
                     .emit();
             }
             CastError::IllegalCast => {
-                make_invalid_casting_error(self.span, self.expr_ty, self.cast_ty, fcx).emit();
+                let mut err =
+                    make_invalid_casting_error(self.span, self.expr_ty, self.cast_ty, fcx);
+                // In `&foo as *const fn()`, the borrow happens before `foo` can be
+                // coerced to a function pointer, so it refers to the function item.
+                if let ty::Ref(_, item, _) = self.expr_ty.kind()
+                    && let ty::FnDef(def_id, _) = item.kind()
+                    && let ty::RawPtr(ptr, _) = self.cast_ty.kind()
+                    && ptr.is_fn_ptr()
+                {
+                    err.note(
+                        "a reference to a function item cannot be cast directly to a raw pointer \
+                         to a function pointer",
+                    );
+
+                    // In `&(foo as fn()) as *const fn()`, the shared borrow allows the
+                    // temporary function pointer to be promoted. A mutable borrow could
+                    // leave a dangling pointer, and a shared borrow cannot yield `*mut`.
+                    if let ExprKind::AddrOf(_, Mutability::Not, inner) = self.expr.kind
+                        && let ExprKind::Path(ref path) = inner.kind
+                        && let hir::Node::Expr(parent) = fcx.tcx.parent_hir_node(self.expr.hir_id)
+                        && let ExprKind::Cast(_, target) = parent.kind
+                        && let hir::TyKind::Ptr(pointee, Mutability::Not) = target.kind
+                        && ![self.span, self.expr.span, inner.span, target.span, pointee.span]
+                            .iter()
+                            .any(|span| span.from_expansion())
+                        && fcx.typeck_results.borrow().qpath_res(path, inner.hir_id).opt_def_id()
+                            == Some(def_id)
+                        && fcx.may_coerce(item, ptr)
+                        && let Ok(snippet) = fcx.tcx.sess.source_map().span_to_snippet(pointee.span)
+                    {
+                        err.multipart_suggestion(
+                            "cast the function item to a function pointer before taking a reference",
+                            vec![
+                                (inner.span.shrink_to_lo(), "(".into()),
+                                (inner.span.shrink_to_hi(), format!(" as {snippet})")),
+                            ],
+                            Applicability::MaybeIncorrect,
+                        );
+                    }
+                }
+                err.emit();
             }
             CastError::DifferingKinds { src_kind, dst_kind } => {
                 let mut err =

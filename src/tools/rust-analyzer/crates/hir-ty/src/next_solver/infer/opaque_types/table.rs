@@ -5,7 +5,7 @@ use std::ops::Deref;
 use ena::undo_log::UndoLogs;
 use tracing::instrument;
 
-use super::OpaqueHiddenType;
+use super::ProvisionalHiddenType;
 use crate::next_solver::{
     FxIndexMap, OpaqueTypeKey, Ty,
     infer::snapshot::undo_log::{InferCtxtUndoLogs, UndoLog},
@@ -13,8 +13,8 @@ use crate::next_solver::{
 
 #[derive(Default, Debug, Clone)]
 pub(crate) struct OpaqueTypeStorage<'db> {
-    opaque_types: FxIndexMap<OpaqueTypeKey<'db>, OpaqueHiddenType<'db>>,
-    duplicate_entries: Vec<(OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)>,
+    opaque_types: FxIndexMap<OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>>,
+    duplicate_entries: Vec<(OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)>,
 }
 
 /// The number of entries in the opaque type storage at a given point.
@@ -35,7 +35,11 @@ impl rustc_type_ir::inherent::OpaqueTypeStorageEntries for OpaqueTypeStorageEntr
 
 impl<'db> OpaqueTypeStorage<'db> {
     #[instrument(level = "debug")]
-    pub(crate) fn remove(&mut self, key: OpaqueTypeKey<'db>, prev: Option<OpaqueHiddenType<'db>>) {
+    pub(crate) fn remove(
+        &mut self,
+        key: OpaqueTypeKey<'db>,
+        prev: Option<ProvisionalHiddenType<'db>>,
+    ) {
         if let Some(prev) = prev {
             *self.opaque_types.get_mut(&key).unwrap() = prev;
         } else {
@@ -61,7 +65,7 @@ impl<'db> OpaqueTypeStorage<'db> {
 
     pub(crate) fn take_opaque_types(
         &mut self,
-    ) -> impl IntoIterator<Item = (OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)> + use<'db> {
+    ) -> impl IntoIterator<Item = (OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)> + use<'db> {
         let OpaqueTypeStorage { opaque_types, duplicate_entries } = self;
         std::mem::take(opaque_types).into_iter().chain(std::mem::take(duplicate_entries))
     }
@@ -76,7 +80,7 @@ impl<'db> OpaqueTypeStorage<'db> {
     pub(crate) fn opaque_types_added_since(
         &self,
         prev_entries: OpaqueTypeStorageEntries,
-    ) -> impl Iterator<Item = (OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)> {
+    ) -> impl Iterator<Item = (OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)> {
         self.opaque_types
             .iter()
             .skip(prev_entries.opaque_types)
@@ -91,7 +95,7 @@ impl<'db> OpaqueTypeStorage<'db> {
     /// to also consider duplicate entries.
     pub(crate) fn iter_lookup_table(
         &self,
-    ) -> impl Iterator<Item = (OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)> {
+    ) -> impl Iterator<Item = (OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)> {
         self.opaque_types.iter().map(|(k, v)| (*k, *v))
     }
 
@@ -102,13 +106,13 @@ impl<'db> OpaqueTypeStorage<'db> {
     /// accesses them.
     pub(crate) fn iter_duplicate_entries(
         &self,
-    ) -> impl Iterator<Item = (OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)> {
+    ) -> impl Iterator<Item = (OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)> {
         self.duplicate_entries.iter().copied()
     }
 
     pub(crate) fn iter_opaque_types(
         &self,
-    ) -> impl Iterator<Item = (OpaqueTypeKey<'db>, OpaqueHiddenType<'db>)> {
+    ) -> impl Iterator<Item = (OpaqueTypeKey<'db>, ProvisionalHiddenType<'db>)> {
         let OpaqueTypeStorage { opaque_types, duplicate_entries } = self;
         opaque_types.iter().map(|(k, v)| (*k, *v)).chain(duplicate_entries.iter().copied())
     }
@@ -139,7 +143,7 @@ impl<'a, 'db> OpaqueTypeTable<'a, 'db> {
     pub(crate) fn register(
         &mut self,
         key: OpaqueTypeKey<'db>,
-        hidden_type: OpaqueHiddenType<'db>,
+        hidden_type: ProvisionalHiddenType<'db>,
     ) -> Option<Ty<'db>> {
         if let Some(entry) = self.storage.opaque_types.get_mut(&key) {
             let prev = std::mem::replace(entry, hidden_type);
@@ -154,7 +158,7 @@ impl<'a, 'db> OpaqueTypeTable<'a, 'db> {
     pub(crate) fn add_duplicate(
         &mut self,
         key: OpaqueTypeKey<'db>,
-        hidden_type: OpaqueHiddenType<'db>,
+        hidden_type: ProvisionalHiddenType<'db>,
     ) {
         self.storage.duplicate_entries.push((key, hidden_type));
         self.undo_log.push(UndoLog::DuplicateOpaqueType);

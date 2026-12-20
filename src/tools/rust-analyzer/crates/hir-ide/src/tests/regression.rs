@@ -3225,3 +3225,16 @@ fn f() {
     "#,
     );
 }
+
+#[test]
+fn assoc_type_default_referencing_parent_lifetime_and_const_param() {
+    check_no_mismatches(
+        r#"
+trait Trait<'a, const N: usize> {
+    type Assoc<T = &'a (), const M: usize = N>;
+}
+
+fn f<T: Trait<'static, 1, Assoc = ()>>() {}
+    "#,
+    );
+}

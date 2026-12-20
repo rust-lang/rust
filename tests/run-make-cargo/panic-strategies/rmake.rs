@@ -3,7 +3,7 @@
 //@ needs-target-std
 
 use run_make_support::tempfile::TempDir;
-use run_make_support::{cargo, rfs};
+use run_make_support::{cargo, rfs, use_vendored_sources};
 
 fn main() {
     // This is a regression test to ensure that rustc doesn't load `panic_abort`
@@ -36,8 +36,9 @@ fn test(panic: &'static str) {
     if panic == "immediate-abort" {
         args.push("-Zpanic-immediate-abort");
     }
-    cargo()
-        .current_dir(dir.path())
+    let mut cmd = cargo();
+    use_vendored_sources(&mut cmd);
+    cmd.current_dir(dir.path())
         .args(&args)
         .env("RUSTC_BOOTSTRAP", "1")
         // Visual Studio 2022 requires that the LIB env var be set so it can

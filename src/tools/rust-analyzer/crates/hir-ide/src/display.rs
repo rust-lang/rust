@@ -54,13 +54,14 @@ use crate::{
     FieldType, GenericPredicates, ImplTraitId, MemoryMap, ParamEnvAndCrate, consteval,
     db::{GeneralConstId, HirDatabase},
     generics::{ProvenanceSplit, generics},
-    layout::Layout,
+    layout::{RustcFieldIdx, VariantLayout},
     mir::{IsSigned, pad16},
     next_solver::{
         AliasTy, Allocation, Clause, ClauseKind, Const, ConstKind, DbInterner,
-        ExistentialPredicate, FnSig, GenericArg, GenericArgKind, GenericArgs, ParamEnv, PolyFnSig,
-        Region, Term, TermId, TermKind, TraitPredicate, TraitRef, Ty, TyKind, TypingMode,
-        Unnormalized, ValTree,
+        ExistentialPredicate, FnSig, FreeConstAliasId, GeneralConstIdWrapper, GenericArg,
+        GenericArgKind, GenericArgs, InherentAssocConstId, ParamEnv, PolyFnSig, Region, Term,
+        TermId, TermKind, TraitAssocConstId, TraitPredicate, TraitRef, Ty, TyKind, TypingMode,
+        UnevaluatedConstKind, Unnormalized, ValTree,
         abi::Safety,
         infer::{DbInternerInferExt, traits::ObligationCause},
     },
@@ -768,9 +769,13 @@ impl<'db> HirDisplay<'db> for Const<'db> {
             }
             ConstKind::Value(value) => render_const_scalar_from_valtree(f, value.ty, value.value),
             ConstKind::Unevaluated(unev) => {
-                let c = unev.def.0;
-                let generic_def = match c {
-                    GeneralConstId::ConstId(id) => {
+                let generic_def = match unev.kind {
+                    UnevaluatedConstKind::Projection { def_id: TraitAssocConstId(id) }
+                    | UnevaluatedConstKind::Inherent { def_id: InherentAssocConstId(id) }
+                    | UnevaluatedConstKind::Free { def_id: FreeConstAliasId(id) }
+                    | UnevaluatedConstKind::Anon {
+                        def_id: GeneralConstIdWrapper(GeneralConstId::ConstId(id)),
+                    } => {
                         match &ConstSignature::of(f.db, id).name {
                             Some(name) => {
                                 f.start_location_link(id.into());
@@ -781,14 +786,18 @@ impl<'db> HirDisplay<'db> for Const<'db> {
                         }
                         Some(id.into())
                     }
-                    GeneralConstId::StaticId(id) => {
+                    UnevaluatedConstKind::Anon {
+                        def_id: GeneralConstIdWrapper(GeneralConstId::StaticId(id)),
+                    } => {
                         let name = &StaticSignature::of(f.db, id).name;
                         f.start_location_link(id.into());
                         write!(f, "{}", name.display(f.db, f.edition()))?;
                         f.end_location_link();
                         Some(id.into())
                     }
-                    GeneralConstId::AnonConstId(_) => {
+                    UnevaluatedConstKind::Anon {
+                        def_id: GeneralConstIdWrapper(GeneralConstId::AnonConstId(_)),
+                    } => {
                         f.write_str(if f.display_kind.is_source_code() { "_" } else { "{const}" })?;
                         None
                     }
@@ -999,7 +1008,7 @@ fn render_const_scalar_inner<'db>(
                         f,
                         field_types,
                         f.db.trait_environment(def.into()),
-                        &layout,
+                        &VariantLayout::from_layout((*layout).clone()),
                         args,
                         b,
                         memory_map,
@@ -1025,7 +1034,7 @@ fn render_const_scalar_inner<'db>(
                         f,
                         field_types,
                         f.db.trait_environment(def.into()),
-                        var_layout,
+                        &var_layout,
                         args,
                         b,
                         memory_map,
@@ -1230,14 +1239,14 @@ fn render_variant_after_name<'db>(
     f: &mut HirFormatter<'_, 'db>,
     field_types: &'db ArenaMap<LocalFieldId, FieldType>,
     param_env: ParamEnv<'db>,
-    layout: &Layout,
+    layout: &VariantLayout,
     args: GenericArgs<'db>,
     b: &[u8],
     memory_map: &MemoryMap<'db>,
 ) -> Result {
     let param_env = ParamEnvAndCrate { param_env, krate: f.krate() };
     let render_field = |f: &mut HirFormatter<'_, 'db>, id: LocalFieldId| {
-        let offset = layout.fields.offset(u32::from(id.into_raw()) as usize).bytes_usize();
+        let offset = layout.field_offsets[RustcFieldIdx(id)].bytes_usize();
         let ty = field_types[id].ty().instantiate(f.interner, args).skip_norm_wip();
         let Ok(layout) = f.db.layout_of_ty(ty.store(), param_env.store()) else {
             return f.write_str("<layout-error>");

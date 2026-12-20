@@ -20,9 +20,10 @@ struct Cli {
     /// Applies to lines that are to be split
     #[arg(long, default_value_t = 100)]
     line_length_limit: usize,
-    /// Hide compliant files... they are less important to display
+    /// Show compliant files...
+    /// they are less important to display, so are hidden by default
     #[arg(long, default_value_t = false)]
-    hide_compliant_files: bool,
+    show_compliant_files: bool,
 }
 
 static REGEX_IGNORE_END: LazyLock<Regex> =
@@ -69,10 +70,10 @@ fn main() -> Result<()> {
         }
     }
     if !compliant.is_empty() {
-        if cli.hide_compliant_files {
-            println!("{} files are compliant", compliant.len())
-        } else {
+        if cli.show_compliant_files {
             display("compliant", &compliant);
+        } else {
+            println!("{} files are compliant", compliant.len())
         }
     }
     if !made_compliant.is_empty() {

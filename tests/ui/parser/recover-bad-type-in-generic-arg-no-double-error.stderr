@@ -1,0 +1,8 @@
+error: expected type, found `,`
+  --> $DIR/recover-bad-type-in-generic-arg-no-double-error.rs:3:22
+   |
+LL | fn f(_: Vec<(&'static, u16)>) {}
+   |                      ^ expected type
+
+error: aborting due to 1 previous error
+

@@ -52,8 +52,8 @@ like the standard library (std) or the compiler (rustc).
 ## Contributing documentation
 
 Documentation improvements are very welcome.
-The source of `doc.rust-lang.org`
-is located in [`src/doc`] in the tree, and standard API documentation is generated
+The source of `doc.rust-lang.org` is located in [`src/doc`] in the tree,
+and standard API documentation is generated
 from the source code itself (e.g. [`library/std/src/lib.rs`][std-root]).
 Documentation pull requests function in the same way as other pull requests.
 
@@ -67,8 +67,7 @@ You can find documentation style guidelines in [RFC 1574].
 To build the standard library documentation, use `x doc --stage 1 library --open`.
 To build the documentation for a book (e.g. the unstable book), use `x doc src/doc/unstable-book`.
 Results should appear in `build/host/doc`, as well as automatically open in your default browser.
-See [Building Documentation](#building-documentation) for more
-information.
+See [Building Documentation](#building-documentation) for more information.
 
 You can also use `rustdoc` directly to check small fixes.
 For example, `rustdoc src/doc/reference.md` will render reference to `doc/reference.html`.

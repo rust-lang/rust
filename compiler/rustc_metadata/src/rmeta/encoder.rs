@@ -15,7 +15,6 @@ use rustc_data_structures::memmap::{Mmap, MmapMut};
 use rustc_data_structures::owned_slice::slice_owned;
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_data_structures::sync::{par_for_each_in, par_join};
-use rustc_data_structures::temp_dir::MaybeTempDir;
 use rustc_data_structures::thousands::usize_with_underscores;
 use rustc_hir as hir;
 use rustc_hir::def_id::{CRATE_DEF_ID, LOCAL_CRATE, LocalDefId, LocalDefIdSet};
@@ -46,6 +45,7 @@ use rustc_span::{
     StableSourceFileId, Symbol, SyntaxContext, bug, span_bug, sym,
 };
 use rustc_structures::CrateType;
+use tempfile::TempDir;
 use tracing::{debug, instrument, trace};
 use twox_hash::XxHash3_128;
 
@@ -427,7 +427,9 @@ impl<'tcx> Encodable<EncodeContext<'tcx>> for [u8] {
     }
 }
 
-impl<'tcx> TyEncoder<'tcx> for EncodeContext<'tcx> {
+impl<'tcx> TyEncoder for EncodeContext<'tcx> {
+    type Interner = TyCtxt<'tcx>;
+
     const CLEAR_CROSS_CRATE: bool = true;
 
     fn position(&self) -> usize {
@@ -2536,9 +2538,9 @@ pub struct EncodedMetadata {
     stub_metadata: Option<Vec<u8>>,
     // The path containing the metadata, to record as work product.
     path: Option<Box<Path>>,
-    // We need to carry MaybeTempDir to avoid deleting the temporary
+    // We need to carry TempDir to avoid deleting the temporary
     // directory while accessing the Mmap.
-    _temp_dir: Option<MaybeTempDir>,
+    _temp_dir: Option<TempDir>,
 }
 
 impl EncodedMetadata {
@@ -2546,7 +2548,7 @@ impl EncodedMetadata {
     pub fn from_path(
         path: PathBuf,
         stub_path: Option<PathBuf>,
-        temp_dir: Option<MaybeTempDir>,
+        temp_dir: Option<TempDir>,
     ) -> std::io::Result<Self> {
         let file = std::fs::File::open(&path)?;
         let file_metadata = file.metadata()?;
@@ -2945,19 +2947,26 @@ pub fn rendered_const<'tcx>(tcx: TyCtxt<'tcx>, body: &hir::Body<'_>, def_id: Loc
     // * underscores
     // * character escapes
     //
-    // However, for certain literal-producing macros (i.e. `include_*`),
+    // However, for certain literal-producing macros (i.e. `include_bytes`),
     // emitting a source snippet is clearer.
     //
     // FIXME: This passes through `-/*spacer*/0` verbatim.
     fn use_snippet_for_literal(tcx: TyCtxt<'_>, expr: &hir::Expr<'_>) -> bool {
         if !expr.span.from_expansion() {
+            return true;
+        }
+        let Some(def_id) = expr.span.ctxt().outer_expn_data().macro_def_id else {
+            return false;
+        };
+        if tcx.is_diagnostic_item(sym::include_bytes_macro, def_id)
+            && let hir::ExprKind::Lit(lit) = expr.kind
+            && let ast::LitKind::ByteStr(bytes, _) = lit.node
+            && let bytes = bytes.as_byte_str()
+            && (bytes.len() > 64 || str::from_utf8(bytes).is_err())
+        {
             true
         } else {
-            const UNEXPANDED_MACROS: &[Symbol] =
-                &[sym::include_bytes_macro, sym::include_str_macro];
-            expr.span.ctxt().outer_expn_data().macro_def_id.is_some_and(|def_id| {
-                UNEXPANDED_MACROS.iter().any(|&mac| tcx.is_diagnostic_item(mac, def_id))
-            })
+            false
         }
     }
 

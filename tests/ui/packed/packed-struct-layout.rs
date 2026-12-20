@@ -26,3 +26,5 @@ pub fn main() {
         assert_eq!(transd, [1, 0xff, 0, 0, 0xff]);
     }
 }
+
+//@ reference: layout.repr.alignment.packed-padding

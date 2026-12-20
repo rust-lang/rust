@@ -2,55 +2,102 @@ error: only `u8` can be cast into `char`
   --> $DIR/cast-char.rs:12:31
    |
 LL |     const VALID_LOW_1: char = 0x1000 as char; // 4096
-   |                               ^^^^^^^^^^^^^^ help: use a `char` literal instead: `'\u{1000}'`
+   |                               ^^^^^^^^^^^^^^
    |
 note: the lint level is defined here
   --> $DIR/cast-char.rs:1:9
    |
 LL | #![deny(overflowing_literals)]
    |         ^^^^^^^^^^^^^^^^^^^^
+help: use a `char` literal instead
+   |
+LL -     const VALID_LOW_1: char = 0x1000 as char; // 4096
+LL +     const VALID_LOW_1: char = '\u{1000}'; // 4096
+   |
 
 error: only `u8` can be cast into `char`
   --> $DIR/cast-char.rs:14:31
    |
 LL |     const VALID_LOW_2: char = 0xD7FF as char; // last valid in lower range
-   |                               ^^^^^^^^^^^^^^ help: use a `char` literal instead: `'\u{D7FF}'`
+   |                               ^^^^^^^^^^^^^^
+   |
+help: use a `char` literal instead
+   |
+LL -     const VALID_LOW_2: char = 0xD7FF as char; // last valid in lower range
+LL +     const VALID_LOW_2: char = '\u{D7FF}'; // last valid in lower range
+   |
 
 error: only `u8` can be cast into `char`
   --> $DIR/cast-char.rs:16:31
    |
 LL |     const VALID_LOW_3: char = 0x0500 as char; // cyrillic range
-   |                               ^^^^^^^^^^^^^^ help: use a `char` literal instead: `'\u{500}'`
+   |                               ^^^^^^^^^^^^^^
+   |
+help: use a `char` literal instead
+   |
+LL -     const VALID_LOW_3: char = 0x0500 as char; // cyrillic range
+LL +     const VALID_LOW_3: char = '\u{500}'; // cyrillic range
+   |
 
 error: only `u8` can be cast into `char`
   --> $DIR/cast-char.rs:20:32
    |
 LL |     const VALID_HIGH_1: char = 0xE000 as char; // first valid in upper range
-   |                                ^^^^^^^^^^^^^^ help: use a `char` literal instead: `'\u{E000}'`
+   |                                ^^^^^^^^^^^^^^
+   |
+help: use a `char` literal instead
+   |
+LL -     const VALID_HIGH_1: char = 0xE000 as char; // first valid in upper range
+LL +     const VALID_HIGH_1: char = '\u{E000}'; // first valid in upper range
+   |
 
 error: only `u8` can be cast into `char`
   --> $DIR/cast-char.rs:22:32
    |
 LL |     const VALID_HIGH_2: char = 0x1F888 as char; // 129160 - example from issue
-   |                                ^^^^^^^^^^^^^^^ help: use a `char` literal instead: `'\u{1F888}'`
+   |                                ^^^^^^^^^^^^^^^
+   |
+help: use a `char` literal instead
+   |
+LL -     const VALID_HIGH_2: char = 0x1F888 as char; // 129160 - example from issue
+LL +     const VALID_HIGH_2: char = '\u{1F888}'; // 129160 - example from issue
+   |
 
 error: only `u8` can be cast into `char`
   --> $DIR/cast-char.rs:24:32
    |
 LL |     const VALID_HIGH_3: char = 0x10FFFF as char; // maximum valid Unicode
-   |                                ^^^^^^^^^^^^^^^^ help: use a `char` literal instead: `'\u{10FFFF}'`
+   |                                ^^^^^^^^^^^^^^^^
+   |
+help: use a `char` literal instead
+   |
+LL -     const VALID_HIGH_3: char = 0x10FFFF as char; // maximum valid Unicode
+LL +     const VALID_HIGH_3: char = '\u{10FFFF}'; // maximum valid Unicode
+   |
 
 error: only `u8` can be cast into `char`
   --> $DIR/cast-char.rs:26:32
    |
 LL |     const VALID_HIGH_4: char = 0xFFFD as char; // replacement character
-   |                                ^^^^^^^^^^^^^^ help: use a `char` literal instead: `'\u{FFFD}'`
+   |                                ^^^^^^^^^^^^^^
+   |
+help: use a `char` literal instead
+   |
+LL -     const VALID_HIGH_4: char = 0xFFFD as char; // replacement character
+LL +     const VALID_HIGH_4: char = '\u{FFFD}'; // replacement character
+   |
 
 error: only `u8` can be cast into `char`
   --> $DIR/cast-char.rs:28:32
    |
 LL |     const VALID_HIGH_5: char = 0x1F600 as char; // emoji
-   |                                ^^^^^^^^^^^^^^^ help: use a `char` literal instead: `'\u{1F600}'`
+   |                                ^^^^^^^^^^^^^^^
+   |
+help: use a `char` literal instead
+   |
+LL -     const VALID_HIGH_5: char = 0x1F600 as char; // emoji
+LL +     const VALID_HIGH_5: char = '\u{1F600}'; // emoji
+   |
 
 error: surrogate values are not valid for `char`
   --> $DIR/cast-char.rs:34:39
@@ -112,19 +159,37 @@ error: only `u8` can be cast into `char`
   --> $DIR/cast-char.rs:52:30
    |
 LL |     const BOUNDARY_1: char = 0xD7FE as char; // valid, before surrogate
-   |                              ^^^^^^^^^^^^^^ help: use a `char` literal instead: `'\u{D7FE}'`
+   |                              ^^^^^^^^^^^^^^
+   |
+help: use a `char` literal instead
+   |
+LL -     const BOUNDARY_1: char = 0xD7FE as char; // valid, before surrogate
+LL +     const BOUNDARY_1: char = '\u{D7FE}'; // valid, before surrogate
+   |
 
 error: only `u8` can be cast into `char`
   --> $DIR/cast-char.rs:54:30
    |
 LL |     const BOUNDARY_2: char = 0xE001 as char; // valid, after surrogate
-   |                              ^^^^^^^^^^^^^^ help: use a `char` literal instead: `'\u{E001}'`
+   |                              ^^^^^^^^^^^^^^
+   |
+help: use a `char` literal instead
+   |
+LL -     const BOUNDARY_2: char = 0xE001 as char; // valid, after surrogate
+LL +     const BOUNDARY_2: char = '\u{E001}'; // valid, after surrogate
+   |
 
 error: only `u8` can be cast into `char`
   --> $DIR/cast-char.rs:56:30
    |
 LL |     const BOUNDARY_3: char = 0x10FFFE as char; // valid, near maximum
-   |                              ^^^^^^^^^^^^^^^^ help: use a `char` literal instead: `'\u{10FFFE}'`
+   |                              ^^^^^^^^^^^^^^^^
+   |
+help: use a `char` literal instead
+   |
+LL -     const BOUNDARY_3: char = 0x10FFFE as char; // valid, near maximum
+LL +     const BOUNDARY_3: char = '\u{10FFFE}'; // valid, near maximum
+   |
 
 error: aborting due to 18 previous errors
 

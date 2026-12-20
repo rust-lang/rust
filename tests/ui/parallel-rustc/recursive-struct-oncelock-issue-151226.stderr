@@ -9,6 +9,25 @@ help: insert some indirection (e.g., a `Box`, `Rc`, or `&`) to break the cycle
 LL | struct A<T>(Box<std::sync::OnceLock<Self>>);
    |             ++++                         +
 
-error: aborting due to 1 previous error
+error[E0391]: cycle detected when computing layout of `A<()>`
+  --> $DIR/recursive-struct-oncelock-issue-151226.rs:3:1
+   |
+LL | struct A<T>(std::sync::OnceLock<Self>);
+   | ^^^^^^^^^^^
+   |
+note: ...which requires computing layout of `std::sync::once_lock::OnceLock<A<()>>`...
+  --> $SRC_DIR/std/src/sync/once_lock.rs:LL:COL
+note: ...which requires computing layout of `core::cell::UnsafeCell<core::mem::maybe_uninit::MaybeUninit<A<()>>>`...
+  --> $SRC_DIR/core/src/cell.rs:LL:COL
+note: ...which requires computing layout of `core::mem::maybe_uninit::MaybeUninit<A<()>>`...
+  --> $SRC_DIR/core/src/mem/maybe_uninit.rs:LL:COL
+note: ...which requires computing layout of `core::mem::manually_drop::ManuallyDrop<A<()>>`...
+  --> $SRC_DIR/core/src/mem/manually_drop.rs:LL:COL
+   = note: ...which again requires computing layout of `A<()>`, completing the cycle
+   = note: cycle used when computing layout of `A<()>`
+   = note: for more information, see <https://rustc-dev-guide.rust-lang.org/overview.html#queries> and <https://rustc-dev-guide.rust-lang.org/query.html>
 
-For more information about this error, try `rustc --explain E0072`.
+error: aborting due to 2 previous errors
+
+Some errors have detailed explanations: E0072, E0391.
+For more information about an error, try `rustc --explain E0072`.

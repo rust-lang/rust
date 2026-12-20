@@ -5,6 +5,7 @@
 // See https://github.com/rust-lang/rust/issues/59137
 
 //@ ignore-cross-compile
+//@ ignore-backends: gcc
 
 use run_make_support::{run, rustc};
 

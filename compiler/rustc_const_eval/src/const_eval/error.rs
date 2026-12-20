@@ -22,7 +22,6 @@ use crate::interpret::{
 pub enum ConstEvalErrKind {
     ConstAccessesMutGlobal,
     ModifiedGlobal,
-    RecursiveStatic,
     AssertFailure(AssertKind<ConstInt>),
     Panic {
         msg: Symbol,
@@ -53,9 +52,6 @@ impl fmt::Display for ConstEvalErrKind {
             }
             Panic { msg, .. } => write!(f, "evaluation panicked: {msg}"),
             Abort => write!(f, "the program aborted execution"),
-            RecursiveStatic => {
-                write!(f, "encountered static that tried to access itself during initialization")
-            }
             AssertFailure(x) => write!(f, "{x}"),
             WriteThroughImmutablePointer => {
                 write!(

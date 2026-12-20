@@ -1,7 +1,7 @@
 use super::*;
 use crate::cmp::Ordering::{Equal, Greater, Less};
 use crate::intrinsics::const_eval_select;
-use crate::mem::{self, SizedTypeProperties};
+use crate::mem::{self};
 use crate::slice::{self, SliceIndex};
 
 impl<T: PointeeSized> *const T {
@@ -846,37 +846,8 @@ impl<T: PointeeSized> *const T {
     where
         T: Sized,
     {
-        #[cfg(debug_assertions)]
-        #[inline]
-        #[rustc_allow_const_fn_unstable(const_eval_select)]
-        const fn runtime_add_nowrap(this: *const (), count: usize, size: usize) -> bool {
-            const_eval_select!(
-                @capture { this: *const (), count: usize, size: usize } -> bool:
-                if const {
-                    true
-                } else {
-                    let Some(byte_offset) = count.checked_mul(size) else {
-                        return false;
-                    };
-                    let (_, overflow) = this.addr().overflowing_add(byte_offset);
-                    byte_offset <= (isize::MAX as usize) && !overflow
-                }
-            )
-        }
-
-        #[cfg(debug_assertions)] // Expensive, and doesn't catch much in the wild.
-        ub_checks::assert_unsafe_precondition!(
-            check_language_ub,
-            "ptr::add requires that the address calculation does not overflow",
-            (
-                this: *const () = self as *const (),
-                count: usize = count,
-                size: usize = size_of::<T>(),
-            ) => runtime_add_nowrap(this, count, size)
-        );
-
-        // SAFETY: the caller must uphold the safety contract for `offset`.
-        unsafe { intrinsics::offset(self, count) }
+        // SAFETY: the caller is upholding the safety requirements for `add`.
+        unsafe { (self as *mut T).add(count) as *const T }
     }
 
     /// Adds an unsigned offset in bytes to a pointer.
@@ -928,43 +899,8 @@ impl<T: PointeeSized> *const T {
     where
         T: Sized,
     {
-        #[cfg(debug_assertions)]
-        #[inline]
-        #[rustc_allow_const_fn_unstable(const_eval_select)]
-        const fn runtime_sub_nowrap(this: *const (), count: usize, size: usize) -> bool {
-            const_eval_select!(
-                @capture { this: *const (), count: usize, size: usize } -> bool:
-                if const {
-                    true
-                } else {
-                    let Some(byte_offset) = count.checked_mul(size) else {
-                        return false;
-                    };
-                    byte_offset <= (isize::MAX as usize) && this.addr() >= byte_offset
-                }
-            )
-        }
-
-        #[cfg(debug_assertions)] // Expensive, and doesn't catch much in the wild.
-        ub_checks::assert_unsafe_precondition!(
-            check_language_ub,
-            "ptr::sub requires that the address calculation does not overflow",
-            (
-                this: *const () = self as *const (),
-                count: usize = count,
-                size: usize = size_of::<T>(),
-            ) => runtime_sub_nowrap(this, count, size)
-        );
-
-        if T::IS_ZST {
-            // Pointer arithmetic does nothing when the pointee is a ZST.
-            self
-        } else {
-            // SAFETY: the caller must uphold the safety contract for `offset`.
-            // Because the pointee is *not* a ZST, that means that `count` is
-            // at most `isize::MAX`, and thus the negation cannot overflow.
-            unsafe { intrinsics::offset(self, intrinsics::unchecked_sub(0, count as isize)) }
-        }
+        // SAFETY: the caller is upholding the safety requirements for `sub`.
+        unsafe { (self as *mut T).sub(count) as *const T }
     }
 
     /// Subtracts an unsigned offset in bytes from a pointer.
