@@ -15,7 +15,6 @@ use rustc_data_structures::memmap::{Mmap, MmapMut};
 use rustc_data_structures::owned_slice::slice_owned;
 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
 use rustc_data_structures::sync::{par_for_each_in, par_join};
-use rustc_data_structures::temp_dir::MaybeTempDir;
 use rustc_data_structures::thousands::usize_with_underscores;
 use rustc_hir as hir;
 use rustc_hir::def_id::{CRATE_DEF_ID, LOCAL_CRATE, LocalDefId, LocalDefIdSet};
@@ -46,6 +45,7 @@ use rustc_span::{
     StableSourceFileId, Symbol, SyntaxContext, bug, span_bug, sym,
 };
 use rustc_structures::CrateType;
+use tempfile::TempDir;
 use tracing::{debug, instrument, trace};
 use twox_hash::XxHash3_128;
 
@@ -2536,9 +2536,9 @@ pub struct EncodedMetadata {
     stub_metadata: Option<Vec<u8>>,
     // The path containing the metadata, to record as work product.
     path: Option<Box<Path>>,
-    // We need to carry MaybeTempDir to avoid deleting the temporary
+    // We need to carry TempDir to avoid deleting the temporary
     // directory while accessing the Mmap.
-    _temp_dir: Option<MaybeTempDir>,
+    _temp_dir: Option<TempDir>,
 }
 
 impl EncodedMetadata {
@@ -2546,7 +2546,7 @@ impl EncodedMetadata {
     pub fn from_path(
         path: PathBuf,
         stub_path: Option<PathBuf>,
-        temp_dir: Option<MaybeTempDir>,
+        temp_dir: Option<TempDir>,
     ) -> std::io::Result<Self> {
         let file = std::fs::File::open(&path)?;
         let file_metadata = file.metadata()?;
