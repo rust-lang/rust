@@ -30,14 +30,30 @@ use rustc_data_structures::fx::FxHashMap;
 use rustc_middle::ty::{Ty, TyCtxt};
 use rustc_span::Symbol;
 use rustc_target::callconv::FnAbi;
+use rustc_target::spec::Os;
 
 pub use self::cpu_affinity::CpuAffinityMask;
 pub use self::files::{FdId, FdTable, FileDescription, FileDescriptionRef, WeakFileDescriptionRef};
+use self::foreign_items::EvalContextExt as _;
 #[cfg(all(feature = "native-lib", unix))]
 pub use self::native_lib::trace::{init_sv, register_retcode_sv};
 pub use self::unix::DirTable;
-use crate::shims::foreign_items::EvalContextExt;
+use self::unwind::EvalContextExt as _;
+use crate::helpers::target_os_is_unix;
 use crate::{MPlaceTy, MiriInterpCx, OpTy, StrictPointer, VisitProvenance};
+
+/// Populate the shims table with function shims.
+fn register_shims<'tcx>(tcx: TyCtxt<'tcx>, shims: &mut ShimTable<'tcx>) {
+    MiriInterpCx::register_miri_start_unwind(tcx, shims);
+    MiriInterpCx::register_strlen(tcx, shims);
+
+    // Platform-specific shims
+    match &tcx.sess.target.os {
+        _ if target_os_is_unix(tcx) => unix::register_shims(tcx, shims),
+        Os::Windows => windows::register_shims(tcx, shims),
+        _ => {}
+    }
+}
 
 /// What needs to be done after emulating an item (a shim or an intrinsic) is done.
 pub enum EmulateItemResult {
@@ -114,7 +130,7 @@ pub struct ShimTable<'tcx>(FxHashMap<Symbol, ShimmedSymbol<'tcx>>);
 impl<'tcx> ShimTable<'tcx> {
     pub fn new(tcx: TyCtxt<'tcx>) -> Self {
         let mut shims = ShimTable(FxHashMap::default());
-        MiriInterpCx::register_shims(tcx, &mut shims);
+        register_shims(tcx, &mut shims);
         shims
     }
 
