@@ -439,6 +439,155 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
                     .write_cvalue(fx, CValue::by_val(x_lane, lane_layout));
             }
         }
+        // ROUNDPS/ROUNDPD/ROUNDSS/ROUNDSD (SSE4.1) and VROUNDPS/VROUNDPD
+        // (AVX 256-bit): per-lane rounding selected by imm8[1:0] (00
+        // nearest-even, 01 floor, 10 ceiling, 11 truncate); imm8[2] (MC)
+        // selects the MXCSR rounding mode instead of the imm bits. NaN
+        // keeps its sign; inf/+-0 are preserved; the scalar forms round the
+        // second operand's lane 0 and keep the upper lanes from the first.
+        // Lowered with inline asm so the instruction itself implements
+        // MC/NaN/signed-zero exactly like hardware (Cranelift 0.135 has no
+        // rounding instructions). The 256-bit forms are split into two
+        // 128-bit halves that are rounded independently (VROUNDPS/VROUNDPD
+        // treat each 128-bit lane group independently, and Cranelift 0.135's
+        // inline-asm operand path rejects vectors wider than 128 bits - the
+        // x64 ABI rc_for_type). Verified on hardware (Project Ferrum B17,
+        // documentation/round-semantica.md).
+        "llvm.x86.sse41.round.pd"
+        | "llvm.x86.sse41.round.ps"
+        | "llvm.x86.sse41.round.sd"
+        | "llvm.x86.sse41.round.ss"
+        | "llvm.x86.avx.round.pd.256"
+        | "llvm.x86.avx.round.ps.256" => {
+            let scalar = intrinsic.ends_with(".ss") || intrinsic.ends_with(".sd");
+            let f32_form = intrinsic.contains(".ps") || intrinsic.ends_with(".ss");
+            let imm_node = &args[if scalar { 2 } else { 1 }].node;
+            let imm8 = if let Some(imm) =
+                crate::constant::mir_operand_get_const_val(fx, imm_node)
+            {
+                // o imediato do round chega como i32 (ScalarInt de 4 bytes)
+                imm.to_u32()
+            } else {
+                fx.tcx
+                    .dcx()
+                    .span_fatal(span, "rounding immediate is not a constant");
+            };
+
+            // Emite um round de 128 bits (vetor ou escalar) via inline asm.
+            fn emit_round_128<'tcx>(
+                fx: &mut FunctionCx<'_, '_, 'tcx>,
+                a: Value,
+                b: Option<Value>,
+                imm8: u32,
+                ret: CPlace<'tcx>,
+                scalar: bool,
+                f32_form: bool,
+            ) {
+                let (template, operands) = if scalar {
+                    let b = b.unwrap();
+                    let mnemonic = if f32_form { "roundss" } else { "roundsd" };
+                    (
+                        format!("{mnemonic} xmm0, xmm1, {imm8}"),
+                        vec![
+                            CInlineAsmOperand::InOut {
+                                reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                    X86InlineAsmReg::xmm0,
+                                )),
+                                _late: true,
+                                in_value: a,
+                                out_place: Some(ret),
+                            },
+                            CInlineAsmOperand::In {
+                                reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                    X86InlineAsmReg::xmm1,
+                                )),
+                                value: b,
+                            },
+                        ],
+                    )
+                } else {
+                    let mnemonic = if f32_form { "roundps" } else { "roundpd" };
+                    (
+                        format!("{mnemonic} xmm0, xmm0, {imm8}"),
+                        vec![CInlineAsmOperand::InOut {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm0,
+                            )),
+                            _late: true,
+                            in_value: a,
+                            out_place: Some(ret),
+                        }],
+                    )
+                };
+                codegen_inline_asm_inner(
+                    fx,
+                    &[InlineAsmTemplatePiece::String(template.into())],
+                    &operands,
+                    InlineAsmOptions::NOSTACK | InlineAsmOptions::NOMEM,
+                );
+            }
+
+            if scalar {
+                let a = codegen_operand(fx, &args[0].node).load_scalar(fx);
+                let b = codegen_operand(fx, &args[1].node).load_scalar(fx);
+                emit_round_128(fx, a, Some(b), imm8, ret, true, f32_form);
+            } else if intrinsic.ends_with(".256") {
+                // Divide o vetor de 256 bits em duas metades de 128 bits,
+                // arredonda cada uma separadamente e escreve direto em ret.
+                let (lane_count, lane_ty) = ret.layout().ty.simd_size_and_type(fx.tcx);
+                let half_lanes = lane_count / 2;
+                let half_clif_ty = fx
+                    .clif_type(lane_ty)
+                    .unwrap()
+                    .by(u32::try_from(half_lanes).unwrap())
+                    .unwrap();
+                // O lugar de cada metade usa o layout de i128 (16 bytes): a
+                // saida do inline asm e uma copia de 16 bytes de bits, e o
+                // loop de saida de call_inline_asm so aceita tipos que
+                // clif_type mapeia (arrays simples retornam None). i128 e um
+                // contêiner de 16 bytes adequado; a escrita e uma copia de
+                // bits identica.
+                let half_layout = fx.layout_of(fx.tcx.types.i128);
+                // Carrega as duas metades de 128 bits diretamente da memoria
+                // do argumento, evitando materializar o valor f32x8 de 256
+                // bits (o codegen de vetores > 128 bits esbarra em uma
+                // limitacao do Cranelift 0.135). O argumento de um intrinsic
+                // AVX 256-bit vive em memoria.
+                let a_cvalue = codegen_operand(fx, &args[0].node);
+                let (a_ptr, _) = a_cvalue
+                    .try_to_ptr()
+                    .expect("round 256-bit: o argumento deve estar em memoria");
+                let lo = a_ptr
+                    .offset_i64(fx, 0)
+                    .load(fx, half_clif_ty, MemFlagsData::trusted());
+                let hi = a_ptr
+                    .offset_i64(fx, 16)
+                    .load(fx, half_clif_ty, MemFlagsData::trusted());
+                let ret_ptr = ret.to_ptr();
+                let hi_ptr = ret_ptr.offset_i64(fx, 16);
+                emit_round_128(
+                    fx,
+                    lo,
+                    None,
+                    imm8,
+                    CPlace::for_ptr(ret_ptr, half_layout),
+                    false,
+                    f32_form,
+                );
+                emit_round_128(
+                    fx,
+                    hi,
+                    None,
+                    imm8,
+                    CPlace::for_ptr(hi_ptr, half_layout),
+                    false,
+                    f32_form,
+                );
+            } else {
+                let a = codegen_operand(fx, &args[0].node).load_scalar(fx);
+                emit_round_128(fx, a, None, imm8, ret, false, f32_form);
+            }
+        }
         "llvm.x86.ssse3.pshuf.b.128" | "llvm.x86.avx2.pshuf.b" => {
             let (a, b) = match args {
                 [a, b] => (a, b),

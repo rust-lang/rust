@@ -113,6 +113,7 @@ const BASE_SYSROOT_SUITE: &[TestCase] = &[
     TestCase::build_bin_and_run("aot.rdrand-rdtscp-x86", "example/rdrand-rdtscp-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.shifts-x86", "example/shifts-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.cmp-maxmin-x86", "example/cmp-maxmin-x86.rs", &[]),
+    TestCase::build_bin_and_run("aot.round-x86", "example/round-x86.rs", &[]),
     TestCase::build_bin_and_run("aot.gen_block_iterate", "example/gen_block_iterate.rs", &[]),
     TestCase::build_bin_and_run("aot.raw-dylib", "example/raw-dylib.rs", &[]),
     TestCase::custom("test.sysroot", &|runner| {
