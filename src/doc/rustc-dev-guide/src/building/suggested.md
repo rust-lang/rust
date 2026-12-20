@@ -352,7 +352,7 @@ Something like this:
 
 You can further enable the `--incremental` flag to save additional time in subsequent rebuilds:
 
-```bash
+```console
 ./x test tests/ui --incremental --test-args issue-1234
 ```
 
@@ -407,13 +407,13 @@ They will still be cloned multiple times.
 Given you are inside the root directory for your Rust repository,
 you can create a "linked working tree" in a new "rust2" directory by running the following command:
 
-```bash
+```console
 git worktree add ../rust2
 ```
 
 Creating a new worktree for a new branch based on `main` looks like:
 
-```bash
+```console
 git worktree add -b my-feature ../rust2 main
 ```
 
@@ -426,11 +426,11 @@ Several nix configurations are defined in `src/tools/nix-dev-shell`.
 If you're using direnv,
 you can create a symbolic link to `src/tools/nix-dev-shell/envrc-flake` or `src/tools/nix-dev-shell/envrc-shell`
 
-```bash
+```console
 ln -s ./src/tools/nix-dev-shell/envrc-flake ./.envrc # Use flake
 ```
 or
-```bash
+```console
 ln -s ./src/tools/nix-dev-shell/envrc-shell ./.envrc # Use nix-shell
 ```
 
