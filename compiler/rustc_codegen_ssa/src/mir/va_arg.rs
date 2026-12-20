@@ -250,8 +250,7 @@ fn emit_aapcs_va_arg<'a, 'tcx, Bx: BuilderMethods<'a, 'tcx>>(
 
     bx.switch_to_block(maybe_reg);
     if gr_type && layout.align.bytes() > 8 {
-        reg_off_v = bx.add(reg_off_v, bx.const_i32(15));
-        reg_off_v = bx.and(reg_off_v, bx.const_i32(-16));
+        reg_off_v = round_up_to_alignment(bx, reg_off_v, Align::SIXTEEN);
     }
     let new_reg_off_v = bx.add(reg_off_v, bx.const_i32(slot_size as i32));
 
