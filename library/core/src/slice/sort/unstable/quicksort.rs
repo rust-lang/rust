@@ -49,41 +49,43 @@ pub(crate) fn quicksort<'a, T, F>(
         } else {
             limit -= 1;
 
-            // Choose a pivot and try guessing whether the slice is already sorted.
+            // Choose a pivot and place it at the beginning of the slice, as a
+            // sorted prefix of one element.
             let pivot_pos = choose_pivot(v, is_less);
-
-            // Place the pivot at the beginning of the slice, as a sorted prefix of one element.
             v.swap(0, pivot_pos);
             sorted_len = 1;
-
-            // If the chosen pivot is equal to the predecessor, then it's the smallest element in
-            // the slice. Partition the slice into elements equal to and elements greater than the
-            // pivot. This case is usually hit when the slice contains many duplicate elements.
-            if let Some(p) = ancestor_pivot {
-                if !is_less(p, &v[0]) {
-                    let num_lt = partition_with_sorted_prefix(v, 1, &mut |a, b| !is_less(b, a));
-
-                    // Continue sorting elements greater than the pivot. We know that `num_lt`
-                    // contains the pivot. So we can continue after `num_lt`.
-                    v = &mut v[(num_lt + 1)..];
-                    ancestor_pivot = None;
-                    continue;
-                }
-            }
         }
 
+        if sorted_len > v.len() {
+            intrinsics::abort_immediate();
+        }
+
+        // If the chosen pivot is equal to the predecessor, then it's the smallest element in the
+        // slice. Partition the slice into elements equal to and elements greater than the pivot.
+        // This case is usually hit when the slice contains many duplicate elements.
+        // SAFETY: We checked that `sorted_len <= v.len()`, and `v` is non-empty.
+        let pivot = unsafe { v.get_unchecked(sorted_len / 2) };
+        let equal_left = ancestor_pivot.is_some_and(|ap| !is_less(ap, pivot));
+
         // Partition the slice.
-        let num_lt = partition_with_sorted_prefix(v, sorted_len, is_less);
-        // SAFETY: partition ensures that `num_lt` will be in-bounds.
-        unsafe { intrinsics::assume(num_lt < v.len()) };
+        let num_left = if equal_left {
+            partition_with_sorted_prefix(v, sorted_len, &mut |a, b| !is_less(b, a))
+        } else {
+            partition_with_sorted_prefix(v, sorted_len, is_less)
+        };
+        // SAFETY: partition ensures that `num_left` will be in-bounds.
+        unsafe { intrinsics::assume(num_left < v.len()) };
 
         // Split the slice into `left`, `pivot`, and `right`.
-        let (left, right) = v.split_at_mut(num_lt);
+        let (left, right) = v.split_at_mut(num_left);
         let (pivot, right) = right.split_at_mut(1);
         let pivot = &pivot[0];
 
-        // Recurse, testing shows no real benefit for recursing into the shorter side.
-        quicksort(left, ancestor_pivot, limit, sorted_len / 2, is_less);
+        // Recurse, unless `left` only contains elements equal to the pivot. Testing shows no real
+        // benefit for recursing into the shorter side.
+        if !equal_left {
+            quicksort(left, ancestor_pivot, limit, sorted_len / 2, is_less);
+        }
 
         // Continue with the right side.
         v = right;
