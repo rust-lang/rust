@@ -43,5 +43,35 @@ error: `iter` call on an empty collection
 LL |     for i in smth.as_ref().map_or([].iter(), |s| s.iter()).chain([].iter()) {
    |                                                                  ^^^^^^^^^ help: try: `std::iter::empty()`
 
-error: aborting due to 7 previous errors
+error: `into_iter` call on an empty collection
+  --> tests/ui/iter_on_empty_collections.rs:89:9
+   |
+LL |         None::<T>.into_iter();
+   |         ^^^^^^^^^^^^^^^^^^^^^ help: try: `std::iter::empty::<T>()`
+
+error: `into_iter` call on an empty collection
+  --> tests/ui/iter_on_empty_collections.rs:91:9
+   |
+LL |         None::<()>.into_iter();
+   |         ^^^^^^^^^^^^^^^^^^^^^^ help: try: `std::iter::empty::<()>()`
+
+error: `into_iter` call on an empty collection
+  --> tests/ui/iter_on_empty_collections.rs:93:9
+   |
+LL |         Option::<()>::None.into_iter();
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `std::iter::empty::<()>()`
+
+error: `iter` call on an empty collection
+  --> tests/ui/iter_on_empty_collections.rs:95:28
+   |
+LL |         let v: Vec<&i32> = None::<i32>.iter().collect();
+   |                            ^^^^^^^^^^^^^^^^^^ help: try: `std::iter::empty::<&i32>()`
+
+error: `iter_mut` call on an empty collection
+  --> tests/ui/iter_on_empty_collections.rs:97:32
+   |
+LL |         let v: Vec<&mut i32> = None::<i32>.iter_mut().collect();
+   |                                ^^^^^^^^^^^^^^^^^^^^^^ help: try: `std::iter::empty::<&mut i32>()`
+
+error: aborting due to 12 previous errors
 
