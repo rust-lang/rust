@@ -5843,7 +5843,7 @@ declare_lint! {
     ///
     /// ### Example
     ///
-    /// ```rust,no_run
+    /// ```rust,ignore (only an error for WASM)
     /// trait Foo {
     ///     fn foo(&self);
     ///
@@ -5852,7 +5852,19 @@ declare_lint! {
     /// }
     /// ```
     ///
-    /// {{produces}}
+    /// This will produce:
+    ///
+    /// ```test
+    /// warning: problematic `#[target_feature]` usage on a safe trait method
+    /// --> $DIR/example.rs:4:22
+    /// |
+    /// |     #[cfg_attr(wasm, target_feature(enable = "bulk-memory"))]
+    /// |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    /// |
+    /// = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    /// = note: for more information, see issue #167941 <https://github.com/rust-lang/rust/issues/167941>
+    /// = note: `#[warn(wasm_problematic_target_feature)]` (part of `#[warn(future_incompatible)]`) on by default
+    /// ```
     ///
     /// ### Explanation
     ///
