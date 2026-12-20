@@ -1881,6 +1881,68 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
                 InlineAsmOptions::NOSTACK | InlineAsmOptions::NOMEM,
             );
         }
+        // Scalar float-to-int conversions (Project Ferrum, backlog B17
+        // lote e). cvtss2si/cvttss2si read the low float of a __m128;
+        // cvtsd2si/cvttsd2si read the low double of a __m128d. All return
+        // i32 in eax. The `t` forms truncate toward zero; the others round
+        // per the MXCSR rounding mode. Out-of-range results yield the
+        // integer indefinite value (0x80000000), produced by the hardware
+        // instruction itself. Lowered with inline asm so the exact
+        // instruction (with its rounding/overflow behaviour) is used.
+        "llvm.x86.sse.cvtss2si"
+        | "llvm.x86.sse.cvttss2si"
+        | "llvm.x86.sse2.cvtsd2si"
+        | "llvm.x86.sse2.cvttsd2si" => {
+            let mnemonic = match intrinsic {
+                "llvm.x86.sse.cvtss2si" => "cvtss2si",
+                "llvm.x86.sse.cvttss2si" => "cvttss2si",
+                "llvm.x86.sse2.cvtsd2si" => "cvtsd2si",
+                _ => "cvttsd2si",
+            };
+            let a = codegen_operand(fx, &args[0].node).load_scalar(fx);
+            codegen_inline_asm_inner(
+                fx,
+                &[InlineAsmTemplatePiece::String(format!("{mnemonic} eax, xmm0").into())],
+                &[
+                    CInlineAsmOperand::In {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::xmm0)),
+                        value: a,
+                    },
+                    CInlineAsmOperand::Out {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::ax)),
+                        late: true,
+                        place: Some(ret),
+                    },
+                ],
+                InlineAsmOptions::NOSTACK | InlineAsmOptions::NOMEM,
+            );
+        }
+        // CVTSD2SS (Project Ferrum, backlog B17 lote e): convert the low
+        // double of the source (__m128d) to a single and place it in the
+        // low lane of the destination (__m128), preserving the upper
+        // lanes. `cvtsd2ss xmm0, xmm1`: xmm0 is dest (InOut), xmm1 is the
+        // source double (In).
+        "llvm.x86.sse2.cvtsd2ss" => {
+            let a = codegen_operand(fx, &args[0].node).load_scalar(fx);
+            let b = codegen_operand(fx, &args[1].node).load_scalar(fx);
+            codegen_inline_asm_inner(
+                fx,
+                &[InlineAsmTemplatePiece::String("cvtsd2ss xmm0, xmm1".into())],
+                &[
+                    CInlineAsmOperand::InOut {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::xmm0)),
+                        _late: true,
+                        in_value: a,
+                        out_place: Some(ret),
+                    },
+                    CInlineAsmOperand::In {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::xmm1)),
+                        value: b,
+                    },
+                ],
+                InlineAsmOptions::NOSTACK | InlineAsmOptions::NOMEM,
+            );
+        }
         "llvm.x86.vcvtps2ph.128" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_cvtps_ph
             intrinsic_args!(fx, args => (a, _imm8); intrinsic);
