@@ -1,7 +1,3 @@
-// Linking used to ICE with an unwrap on None when a sysroot crate had its
-// rmeta available but no rlib. It should fail with a regular error instead.
-// See https://github.com/rust-lang/rust/issues/166173
-
 use std::path::Path;
 
 use run_make_support::{rfs, rustc, target};
@@ -21,5 +17,6 @@ fn main() {
         .input("main.rs")
         .sysroot("fake-sysroot")
         .run_fail()
-        .assert_stderr_contains("could not find rlib for: `compiler_builtins`");
+        .assert_stderr_contains("could not find rlib for: `compiler_builtins`")
+        .assert_stderr_not_contains("internal compiler error");
 }
