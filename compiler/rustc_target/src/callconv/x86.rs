@@ -165,8 +165,6 @@ where
     C: HasDataLayout + HasTargetSpec,
 {
     let t = cx.target_spec();
-    let align_4 = Align::from_bytes(4).unwrap();
-    let align_16 = Align::from_bytes(16).unwrap();
 
     if arg.layout.is_x87_f80(cx) {
         // This branch and cast are not technically required, but it makes the IR more readable.
@@ -212,18 +210,18 @@ where
         // containing f128. E.g. `#[repr(C)] struct Foo(f128)` is not currently ABI-compatible
         // with GCC.
 
-        let byval_align = if arg.layout.align < align_4 {
+        let byval_align = if arg.layout.align < Align::FOUR {
             // (1.)
-            align_4
+            Align::FOUR
         } else if !t.is_like_darwin && arg.layout.complex_float(cx) == Some(Float::F128) {
             // GCC aligns `_Complex _Float128` to 16 bytes, like a scalar `f128`.
-            align_16
+            Align::SIXTEEN
         } else if t.is_like_darwin && contains_vector(cx, arg.layout) {
             // (3.)
-            align_16
+            Align::SIXTEEN
         } else {
             // (4.)
-            align_4
+            Align::FOUR
         };
 
         arg.pass_by_stack_offset(Some(byval_align));
