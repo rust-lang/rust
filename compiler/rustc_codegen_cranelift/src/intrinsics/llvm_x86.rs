@@ -7,6 +7,97 @@ use crate::inline_asm::{CInlineAsmOperand, codegen_inline_asm_inner};
 use crate::intrinsics::*;
 use crate::prelude::*;
 
+/// Maps the x86 compare immediate (the `_CMP_*` encoding, copied from
+/// stdarch) used by the `cmp.ps`/`cmp.pd`/`cmp.ss`/`cmp.sd` intrinsics to a
+/// Cranelift `FloatCC`. Shared by the vector and scalar compare arms.
+fn cmp_pred_to_float_cc(kind: i32) -> FloatCC {
+    /// Equal (ordered, non-signaling)
+    const _CMP_EQ_OQ: i32 = 0x00;
+    /// Less-than (ordered, signaling)
+    const _CMP_LT_OS: i32 = 0x01;
+    /// Less-than-or-equal (ordered, signaling)
+    const _CMP_LE_OS: i32 = 0x02;
+    /// Unordered (non-signaling)
+    const _CMP_UNORD_Q: i32 = 0x03;
+    /// Not-equal (unordered, non-signaling)
+    const _CMP_NEQ_UQ: i32 = 0x04;
+    /// Not-less-than (unordered, signaling)
+    const _CMP_NLT_US: i32 = 0x05;
+    /// Not-less-than-or-equal (unordered, signaling)
+    const _CMP_NLE_US: i32 = 0x06;
+    /// Ordered (non-signaling)
+    const _CMP_ORD_Q: i32 = 0x07;
+    /// Equal (unordered, non-signaling)
+    const _CMP_EQ_UQ: i32 = 0x08;
+    /// Not-greater-than-or-equal (unordered, signaling)
+    const _CMP_NGE_US: i32 = 0x09;
+    /// Not-greater-than (unordered, signaling)
+    const _CMP_NGT_US: i32 = 0x0a;
+    /// False (ordered, non-signaling)
+    const _CMP_FALSE_OQ: i32 = 0x0b;
+    /// Not-equal (ordered, non-signaling)
+    const _CMP_NEQ_OQ: i32 = 0x0c;
+    /// Greater-than-or-equal (ordered, signaling)
+    const _CMP_GE_OS: i32 = 0x0d;
+    /// Greater-than (ordered, signaling)
+    const _CMP_GT_OS: i32 = 0x0e;
+    /// True (unordered, non-signaling)
+    const _CMP_TRUE_UQ: i32 = 0x0f;
+    /// Equal (ordered, signaling)
+    const _CMP_EQ_OS: i32 = 0x10;
+    /// Less-than (ordered, non-signaling)
+    const _CMP_LT_OQ: i32 = 0x11;
+    /// Less-than-or-equal (ordered, non-signaling)
+    const _CMP_LE_OQ: i32 = 0x12;
+    /// Unordered (signaling)
+    const _CMP_UNORD_S: i32 = 0x13;
+    /// Not-equal (unordered, signaling)
+    const _CMP_NEQ_US: i32 = 0x14;
+    /// Not-less-than (unordered, non-signaling)
+    const _CMP_NLT_UQ: i32 = 0x15;
+    /// Not-less-than-or-equal (unordered, non-signaling)
+    const _CMP_NLE_UQ: i32 = 0x16;
+    /// Ordered (signaling)
+    const _CMP_ORD_S: i32 = 0x17;
+    /// Equal (unordered, signaling)
+    const _CMP_EQ_US: i32 = 0x18;
+    /// Not-greater-than-or-equal (unordered, non-signaling)
+    const _CMP_NGE_UQ: i32 = 0x19;
+    /// Not-greater-than (unordered, signaling)
+    const _CMP_NGT_UQ: i32 = 0x1a;
+    /// False (ordered, signaling)
+    const _CMP_FALSE_OS: i32 = 0x1b;
+    /// Not-equal (ordered, signaling)
+    const _CMP_NEQ_OS: i32 = 0x1c;
+    /// Greater-than-or-equal (ordered, non-signaling)
+    const _CMP_GE_OQ: i32 = 0x1d;
+    /// Greater-than (ordered, non-signaling)
+    const _CMP_GT_OQ: i32 = 0x1e;
+    /// True (unordered, signaling)
+    const _CMP_TRUE_US: i32 = 0x1f;
+
+    match kind {
+        _CMP_EQ_OQ | _CMP_EQ_OS => FloatCC::Equal,
+        _CMP_LT_OS | _CMP_LT_OQ => FloatCC::LessThan,
+        _CMP_LE_OS | _CMP_LE_OQ => FloatCC::LessThanOrEqual,
+        _CMP_UNORD_Q | _CMP_UNORD_S => FloatCC::Unordered,
+        _CMP_NEQ_UQ | _CMP_NEQ_US => FloatCC::NotEqual,
+        _CMP_NLT_US | _CMP_NLT_UQ => FloatCC::UnorderedOrGreaterThanOrEqual,
+        _CMP_NLE_US | _CMP_NLE_UQ => FloatCC::UnorderedOrGreaterThan,
+        _CMP_ORD_Q | _CMP_ORD_S => FloatCC::Ordered,
+        _CMP_EQ_UQ | _CMP_EQ_US => FloatCC::UnorderedOrEqual,
+        _CMP_NGE_US | _CMP_NGE_UQ => FloatCC::UnorderedOrLessThan,
+        _CMP_NGT_US | _CMP_NGT_UQ => FloatCC::UnorderedOrLessThanOrEqual,
+        _CMP_FALSE_OQ | _CMP_FALSE_OS => todo!(),
+        _CMP_NEQ_OQ | _CMP_NEQ_OS => FloatCC::OrderedNotEqual,
+        _CMP_GE_OS | _CMP_GE_OQ => FloatCC::GreaterThanOrEqual,
+        _CMP_GT_OS | _CMP_GT_OQ => FloatCC::GreaterThan,
+        _CMP_TRUE_UQ | _CMP_TRUE_US => todo!(),
+
+        kind => unreachable!("kind {:?}", kind),
+    }
+}
+
 pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
     fx: &mut FunctionCx<'_, '_, 'tcx>,
     intrinsic: &str,
@@ -173,136 +264,24 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             }
         }
 
-        "llvm.x86.sse.max.ps" => {
-            // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_max_ps&ig_expand=4357
-            intrinsic_args!(fx, args => (a, b); intrinsic);
-
-            simd_pair_for_each_lane(
-                fx,
-                a,
-                b,
-                ret,
-                &|fx, _lane_ty, _res_lane_ty, a_lane, b_lane| fx.bcx.ins().fmax(a_lane, b_lane),
-            );
-        }
-
-        "llvm.x86.sse.min.ps" => {
-            // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_min_ps&ig_expand=4489
-            intrinsic_args!(fx, args => (a, b); intrinsic);
-
-            simd_pair_for_each_lane(
-                fx,
-                a,
-                b,
-                ret,
-                &|fx, _lane_ty, _res_lane_ty, a_lane, b_lane| fx.bcx.ins().fmin(a_lane, b_lane),
-            );
-        }
-
-        "llvm.x86.sse.cmp.ps" | "llvm.x86.sse2.cmp.pd" => {
+        "llvm.x86.sse.cmp.ps" | "llvm.x86.sse2.cmp.pd"
+        | "llvm.x86.avx.cmp.pd.256" | "llvm.x86.avx.cmp.ps.256" => {
             let (x, y, kind) = match args {
                 [x, y, kind] => (x, y, kind),
                 _ => bug!("wrong number of args for intrinsic {intrinsic}"),
             };
             let x = codegen_operand(fx, &x.node);
             let y = codegen_operand(fx, &y.node);
-            let kind = if let Some(const_) = kind.node.constant() {
-                crate::constant::eval_mir_constant(fx, const_).0
-            } else {
-                unreachable!("{kind:?}")
-            };
-
-            let flt_cc = match kind
-                .try_to_bits(Size::from_bytes(1))
-                .unwrap_or_else(|| panic!("kind not scalar: {:?}", kind))
-                .try_into()
-                .unwrap()
+            let pred = if let Some(pred) =
+                crate::constant::mir_operand_get_const_val(fx, &kind.node)
             {
-                _CMP_EQ_OQ | _CMP_EQ_OS => FloatCC::Equal,
-                _CMP_LT_OS | _CMP_LT_OQ => FloatCC::LessThan,
-                _CMP_LE_OS | _CMP_LE_OQ => FloatCC::LessThanOrEqual,
-                _CMP_UNORD_Q | _CMP_UNORD_S => FloatCC::Unordered,
-                _CMP_NEQ_UQ | _CMP_NEQ_US => FloatCC::NotEqual,
-                _CMP_NLT_US | _CMP_NLT_UQ => FloatCC::UnorderedOrGreaterThanOrEqual,
-                _CMP_NLE_US | _CMP_NLE_UQ => FloatCC::UnorderedOrGreaterThan,
-                _CMP_ORD_Q | _CMP_ORD_S => FloatCC::Ordered,
-                _CMP_EQ_UQ | _CMP_EQ_US => FloatCC::UnorderedOrEqual,
-                _CMP_NGE_US | _CMP_NGE_UQ => FloatCC::UnorderedOrLessThan,
-                _CMP_NGT_US | _CMP_NGT_UQ => FloatCC::UnorderedOrLessThanOrEqual,
-                _CMP_FALSE_OQ | _CMP_FALSE_OS => todo!(),
-                _CMP_NEQ_OQ | _CMP_NEQ_OS => FloatCC::OrderedNotEqual,
-                _CMP_GE_OS | _CMP_GE_OQ => FloatCC::GreaterThanOrEqual,
-                _CMP_GT_OS | _CMP_GT_OQ => FloatCC::GreaterThan,
-                _CMP_TRUE_UQ | _CMP_TRUE_US => todo!(),
-
-                kind => unreachable!("kind {:?}", kind),
+                pred
+            } else {
+                fx.tcx
+                    .dcx()
+                    .span_fatal(span, "immediate argument for cmp is not a constant");
             };
-
-            // Copied from stdarch
-            /// Equal (ordered, non-signaling)
-            const _CMP_EQ_OQ: i32 = 0x00;
-            /// Less-than (ordered, signaling)
-            const _CMP_LT_OS: i32 = 0x01;
-            /// Less-than-or-equal (ordered, signaling)
-            const _CMP_LE_OS: i32 = 0x02;
-            /// Unordered (non-signaling)
-            const _CMP_UNORD_Q: i32 = 0x03;
-            /// Not-equal (unordered, non-signaling)
-            const _CMP_NEQ_UQ: i32 = 0x04;
-            /// Not-less-than (unordered, signaling)
-            const _CMP_NLT_US: i32 = 0x05;
-            /// Not-less-than-or-equal (unordered, signaling)
-            const _CMP_NLE_US: i32 = 0x06;
-            /// Ordered (non-signaling)
-            const _CMP_ORD_Q: i32 = 0x07;
-            /// Equal (unordered, non-signaling)
-            const _CMP_EQ_UQ: i32 = 0x08;
-            /// Not-greater-than-or-equal (unordered, signaling)
-            const _CMP_NGE_US: i32 = 0x09;
-            /// Not-greater-than (unordered, signaling)
-            const _CMP_NGT_US: i32 = 0x0a;
-            /// False (ordered, non-signaling)
-            const _CMP_FALSE_OQ: i32 = 0x0b;
-            /// Not-equal (ordered, non-signaling)
-            const _CMP_NEQ_OQ: i32 = 0x0c;
-            /// Greater-than-or-equal (ordered, signaling)
-            const _CMP_GE_OS: i32 = 0x0d;
-            /// Greater-than (ordered, signaling)
-            const _CMP_GT_OS: i32 = 0x0e;
-            /// True (unordered, non-signaling)
-            const _CMP_TRUE_UQ: i32 = 0x0f;
-            /// Equal (ordered, signaling)
-            const _CMP_EQ_OS: i32 = 0x10;
-            /// Less-than (ordered, non-signaling)
-            const _CMP_LT_OQ: i32 = 0x11;
-            /// Less-than-or-equal (ordered, non-signaling)
-            const _CMP_LE_OQ: i32 = 0x12;
-            /// Unordered (signaling)
-            const _CMP_UNORD_S: i32 = 0x13;
-            /// Not-equal (unordered, signaling)
-            const _CMP_NEQ_US: i32 = 0x14;
-            /// Not-less-than (unordered, non-signaling)
-            const _CMP_NLT_UQ: i32 = 0x15;
-            /// Not-less-than-or-equal (unordered, non-signaling)
-            const _CMP_NLE_UQ: i32 = 0x16;
-            /// Ordered (signaling)
-            const _CMP_ORD_S: i32 = 0x17;
-            /// Equal (unordered, signaling)
-            const _CMP_EQ_US: i32 = 0x18;
-            /// Not-greater-than-or-equal (unordered, non-signaling)
-            const _CMP_NGE_UQ: i32 = 0x19;
-            /// Not-greater-than (unordered, non-signaling)
-            const _CMP_NGT_UQ: i32 = 0x1a;
-            /// False (ordered, signaling)
-            const _CMP_FALSE_OS: i32 = 0x1b;
-            /// Not-equal (ordered, signaling)
-            const _CMP_NEQ_OS: i32 = 0x1c;
-            /// Greater-than-or-equal (ordered, non-signaling)
-            const _CMP_GE_OQ: i32 = 0x1d;
-            /// Greater-than (ordered, non-signaling)
-            const _CMP_GT_OQ: i32 = 0x1e;
-            /// True (unordered, signaling)
-            const _CMP_TRUE_US: i32 = 0x1f;
+            let flt_cc = cmp_pred_to_float_cc(pred.to_u8() as i32);
 
             simd_pair_for_each_lane(fx, x, y, ret, &|fx, lane_ty, res_lane_ty, x_lane, y_lane| {
                 let res_lane = match lane_ty.kind() {
@@ -311,6 +290,154 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
                 };
                 bool_to_zero_or_max_uint(fx, res_lane_ty, res_lane)
             });
+        }
+        // COMISS/COMISD and UCOMISS/UCOMISD (all six predicates, both
+        // widths): the returned i32 is the result of the corresponding
+        // quiet IEEE comparison (0/1); NaN makes the ordered predicates
+        // false and `neq` true. comi vs ucomi differ only in exception
+        // signalling (masked by default), never in the result. Verified on
+        // hardware (Project Ferrum B17).
+        "llvm.x86.sse2.comieq.sd"
+        | "llvm.x86.sse2.comilt.sd"
+        | "llvm.x86.sse2.comile.sd"
+        | "llvm.x86.sse2.comigt.sd"
+        | "llvm.x86.sse2.comige.sd"
+        | "llvm.x86.sse2.comineq.sd"
+        | "llvm.x86.sse2.ucomieq.sd"
+        | "llvm.x86.sse2.ucomilt.sd"
+        | "llvm.x86.sse2.ucomile.sd"
+        | "llvm.x86.sse2.ucomigt.sd"
+        | "llvm.x86.sse2.ucomige.sd"
+        | "llvm.x86.sse2.ucomineq.sd"
+        | "llvm.x86.sse.comieq.ss"
+        | "llvm.x86.sse.comilt.ss"
+        | "llvm.x86.sse.comile.ss"
+        | "llvm.x86.sse.comigt.ss"
+        | "llvm.x86.sse.comige.ss"
+        | "llvm.x86.sse.comineq.ss"
+        | "llvm.x86.sse.ucomieq.ss"
+        | "llvm.x86.sse.ucomilt.ss"
+        | "llvm.x86.sse.ucomile.ss"
+        | "llvm.x86.sse.ucomigt.ss"
+        | "llvm.x86.sse.ucomige.ss"
+        | "llvm.x86.sse.ucomineq.ss" => {
+            intrinsic_args!(fx, args => (a, b); intrinsic);
+
+            let flt_cc = if intrinsic.contains("neq") {
+                FloatCC::NotEqual
+            } else if intrinsic.contains("eq") {
+                FloatCC::Equal
+            } else if intrinsic.contains("lt") {
+                FloatCC::LessThan
+            } else if intrinsic.contains("le") {
+                FloatCC::LessThanOrEqual
+            } else if intrinsic.contains("gt") {
+                FloatCC::GreaterThan
+            } else {
+                FloatCC::GreaterThanOrEqual
+            };
+
+            let a_lane = a.value_lane(fx, 0).load_scalar(fx);
+            let b_lane = b.value_lane(fx, 0).load_scalar(fx);
+            let res = fx.bcx.ins().fcmp(flt_cc, a_lane, b_lane);
+            let res = CValue::by_val(
+                fx.bcx.ins().uextend(types::I32, res),
+                fx.layout_of(fx.tcx.types.i32),
+            );
+            ret.write_cvalue(fx, res);
+        }
+        // MAXPS/MAXPD/MAXSD/MAXSS/MINPS/MINPD/MINSD/MINSS and the VEX
+        // 256-bit forms:
+        // result lane = (a > b) ? a : b for max, (a < b) ? a : b for min,
+        // with ordered comparisons (NaN or equal operands yield `b`). For
+        // the scalar forms the upper lanes come from `a`. Verified on
+        // hardware (Project Ferrum B17).
+        //
+        // NOTE: the former `sse.max.ps`/`sse.min.ps` arms used Cranelift
+        // `fmax`/`fmin`, which propagate NaN; the hardware instructions
+        // (MAXPS/MAXPD/... per Intel SDM and verified on AMD EPYC 9355P)
+        // return `b` when `a` is NaN, e.g. MAXPS(NaN, 3.0) = 3.0. The
+        // differential test caught the divergence, so all forms are lowered
+        // here with the explicit compare+select rule.
+        // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_max_ps&ig_expand=4357
+        // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_min_ps&ig_expand=4489
+        "llvm.x86.sse.max.ps"
+        | "llvm.x86.sse.min.ps"
+        | "llvm.x86.sse2.max.pd"
+        | "llvm.x86.sse2.max.sd"
+        | "llvm.x86.sse2.min.pd"
+        | "llvm.x86.sse2.min.sd"
+        | "llvm.x86.sse.max.ss"
+        | "llvm.x86.sse.min.ss"
+        | "llvm.x86.avx.max.ps.256"
+        | "llvm.x86.avx.max.pd.256"
+        | "llvm.x86.avx.min.ps.256"
+        | "llvm.x86.avx.min.pd.256" => {
+            intrinsic_args!(fx, args => (a, b); intrinsic);
+
+            let flt_cc = if intrinsic.contains("max") {
+                FloatCC::GreaterThan
+            } else {
+                FloatCC::LessThan
+            };
+            let (lane_count, lane_ty) = a.layout().ty.simd_size_and_type(fx.tcx);
+            let scalar = intrinsic.ends_with(".sd") || intrinsic.ends_with(".ss");
+
+            if scalar {
+                let lane_layout = fx.layout_of(lane_ty);
+                let a0 = a.value_lane(fx, 0).load_scalar(fx);
+                let b0 = b.value_lane(fx, 0).load_scalar(fx);
+                let cond = fx.bcx.ins().fcmp(flt_cc, a0, b0);
+                let res0 = fx.bcx.ins().select(cond, a0, b0);
+                ret.place_lane(fx, 0)
+                    .write_cvalue(fx, CValue::by_val(res0, lane_layout));
+                for i in 1..lane_count {
+                    let a_lane = a.value_lane(fx, i).load_scalar(fx);
+                    ret.place_lane(fx, i)
+                        .write_cvalue(fx, CValue::by_val(a_lane, lane_layout));
+                }
+            } else {
+                // FIXME use vector instructions when possible
+                simd_pair_for_each_lane(fx, a, b, ret, &|fx, _lane_ty, _res_lane_ty, a_lane, b_lane| {
+                    let cond = fx.bcx.ins().fcmp(flt_cc, a_lane, b_lane);
+                    fx.bcx.ins().select(cond, a_lane, b_lane)
+                });
+            }
+        }
+        // Scalar CMPSS/CMPSD (all predicates): lane 0 gets the comparison
+        // mask (all-ones or 0); the upper lanes are copied from `a` (stdarch
+        // documentation). Shares the immediate mapping with the vector arm.
+        "llvm.x86.sse.cmp.ss" | "llvm.x86.sse2.cmp.sd" => {
+            let (x, y, kind) = match args {
+                [x, y, kind] => (x, y, kind),
+                _ => bug!("wrong number of args for intrinsic {intrinsic}"),
+            };
+            let x = codegen_operand(fx, &x.node);
+            let y = codegen_operand(fx, &y.node);
+            let pred = if let Some(pred) =
+                crate::constant::mir_operand_get_const_val(fx, &kind.node)
+            {
+                pred
+            } else {
+                fx.tcx
+                    .dcx()
+                    .span_fatal(span, "immediate argument for cmp is not a constant");
+            };
+            let flt_cc = cmp_pred_to_float_cc(pred.to_u8() as i32);
+
+            let (lane_count, lane_ty) = x.layout().ty.simd_size_and_type(fx.tcx);
+            let lane_layout = fx.layout_of(lane_ty);
+            let x0 = x.value_lane(fx, 0).load_scalar(fx);
+            let y0 = y.value_lane(fx, 0).load_scalar(fx);
+            let res = fx.bcx.ins().fcmp(flt_cc, x0, y0);
+            let mask = bool_to_zero_or_max_uint(fx, lane_ty, res);
+            ret.place_lane(fx, 0)
+                .write_cvalue(fx, CValue::by_val(mask, lane_layout));
+            for i in 1..lane_count {
+                let x_lane = x.value_lane(fx, i).load_scalar(fx);
+                ret.place_lane(fx, i)
+                    .write_cvalue(fx, CValue::by_val(x_lane, lane_layout));
+            }
         }
         "llvm.x86.ssse3.pshuf.b.128" | "llvm.x86.avx2.pshuf.b" => {
             let (a, b) = match args {
