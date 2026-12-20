@@ -1,6 +1,22 @@
 //@ needs-target-std
 
-use run_make_support::{cwd, htmldocck, path, rust_lib_name, rustc, rustdoc};
+// When `--read-doc-meta-dir` is used, followed by a plain call to rustdoc,
+// the resulting docs are merged appropriately.
+//
+// Test rustdoc's `--write-doc-meta-dir` / `--read-doc-meta-dir` feature.
+
+use run_make_support::{cwd, htmldocck, path, rfs, rust_lib_name, rustc, rustdoc};
+
+fn read_out_dir(out_dir: impl AsRef<std::path::Path>) -> Vec<String> {
+    let mut contents = rfs::read_dir(&out_dir)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .collect::<Vec<String>>();
+    contents.sort();
+    contents
+}
 
 fn main() {
     let out_dir = path("out");
@@ -13,6 +29,8 @@ fn main() {
         .arg("-Zunstable-options")
         .arg(format!("--write-doc-meta-dir=info/doc.parts/quebec.d"))
         .run();
+
+    assert_eq!(read_out_dir(&out_dir), vec!["quebec", "src",]);
 
     rustc()
         .input("tango.rs")
@@ -28,6 +46,8 @@ fn main() {
         .arg("-Zunstable-options")
         .arg(format!("--write-doc-meta-dir=info/doc.parts"))
         .run();
+
+    assert_eq!(read_out_dir(&out_dir), vec!["quebec", "src", "tango",]);
 
     rustdoc()
         .arg("-Zunstable-options")
