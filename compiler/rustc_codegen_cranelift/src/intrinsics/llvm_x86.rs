@@ -1689,6 +1689,104 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             );
         }
 
+        "llvm.x86.pclmulqdq.256" => {
+            // VPCLMULQDQ (256 bits): processa dois lanes de 128 bits
+            // independentes. Divide cada operando de 256 bits (a e round
+            // key) em duas metades de 128, aplica o pclmulqdq de 128 bits
+            // (com o imm8 compartilhado) a cada par e escreve direto em ret.
+            // Bit-exato porque os lanes são independentes (split D-010, dois
+            // operandos, mesma estratégia do aesni.256).
+            intrinsic_args!(fx, args => (_a, _round_key, _imm8); intrinsic);
+
+            let imm8 =
+                if let Some(imm8) = crate::constant::mir_operand_get_const_val(fx, &args[2].node) {
+                    imm8
+                } else {
+                    fx.tcx.dcx().span_fatal(
+                        span,
+                        "Index argument for `_mm256_clmulepi64_epi128` is not a constant",
+                    );
+                };
+            let imm8 = imm8.to_u8();
+
+            fn emit_pclmulqdq_128<'tcx>(
+                fx: &mut FunctionCx<'_, '_, 'tcx>,
+                a: Value,
+                key: Value,
+                imm8: u8,
+                out: CPlace<'tcx>,
+            ) {
+                codegen_inline_asm_inner(
+                    fx,
+                    &[InlineAsmTemplatePiece::String(
+                        format!("pclmulqdq xmm0, xmm1, {imm8}").into(),
+                    )],
+                    &[
+                        CInlineAsmOperand::InOut {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm0,
+                            )),
+                            _late: true,
+                            in_value: a,
+                            out_place: Some(out),
+                        },
+                        CInlineAsmOperand::In {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm1,
+                            )),
+                            value: key,
+                        },
+                    ],
+                    InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+                );
+            }
+
+            let (lane_count, lane_ty) = ret.layout().ty.simd_size_and_type(fx.tcx);
+            let half_lanes = lane_count / 2;
+            let half_clif_ty = fx
+                .clif_type(lane_ty)
+                .unwrap()
+                .by(u32::try_from(half_lanes).unwrap())
+                .unwrap();
+            let half_layout = fx.layout_of(fx.tcx.types.i128);
+
+            let a_cvalue = codegen_operand(fx, &args[0].node);
+            let (a_ptr, _) = a_cvalue
+                .try_to_ptr()
+                .expect("pclmulqdq 256-bit: o operando a deve estar em memoria");
+            let key_cvalue = codegen_operand(fx, &args[1].node);
+            let (key_ptr, _) = key_cvalue
+                .try_to_ptr()
+                .expect("pclmulqdq 256-bit: a round key deve estar em memoria");
+
+            let a_lo =
+                a_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let a_hi =
+                a_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let key_lo =
+                key_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let key_hi =
+                key_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+
+            let ret_ptr = ret.to_ptr();
+            let hi_ptr = ret_ptr.offset_i64(fx, 16);
+
+            emit_pclmulqdq_128(
+                fx,
+                a_lo,
+                key_lo,
+                imm8,
+                CPlace::for_ptr(ret_ptr, half_layout),
+            );
+            emit_pclmulqdq_128(
+                fx,
+                a_hi,
+                key_hi,
+                imm8,
+                CPlace::for_ptr(hi_ptr, half_layout),
+            );
+        }
+
         "llvm.x86.aesni.aeskeygenassist" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_aeskeygenassist_si128&ig_expand=261
             intrinsic_args!(fx, args => (a, _imm8); intrinsic);
