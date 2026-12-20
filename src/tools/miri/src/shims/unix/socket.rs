@@ -6,7 +6,7 @@ use rustc_abi::Size;
 use rustc_target::spec::Os;
 
 use crate::helpers::Flags;
-use crate::shims::files::FdNum;
+use crate::shims::files::{FdNum, FileDescriptorFlags};
 use crate::shims::unix::UnixFileDescription;
 use crate::shims::unix::socket_address::EvalContextExt as _;
 use crate::shims::unix::tcp_socket::TcpSocket;
@@ -48,7 +48,7 @@ pub trait UnixSocketFileDescription: UnixFileDescription {
     fn accept<'tcx>(
         self: FileDescriptionRef<Self>,
         _communicate_allowed: bool,
-        _is_client_sock_non_block: bool,
+        _flags: i32,
         _ecx: &mut MiriInterpCx<'tcx>,
         _finish: DynMachineCallback<'tcx, Result<(FdNum, SocketAddr), IoError>>,
     ) -> InterpResult<'tcx> {
@@ -241,6 +241,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         }
 
         let mut is_non_block = false;
+        let mut is_cloexec = false;
 
         // Interpret the flags, which are stored in the type.
         let mut flags = Flags(type_);
@@ -250,12 +251,8 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         ) {
             // SOCK_NONBLOCK and SOCK_CLOEXEC only exist on Linux, Android, FreeBSD,
             // Solaris, and Illumos targets.
-            if flags.take(ecx.eval_libc_i32("SOCK_NONBLOCK")) {
-                is_non_block = true;
-            }
-            if flags.take(ecx.eval_libc_i32("SOCK_CLOEXEC")) {
-                // We don't support `exec` so we can ignore this.
-            }
+            is_non_block = flags.take(ecx.eval_libc_i32("SOCK_NONBLOCK"));
+            is_cloexec = flags.take(ecx.eval_libc_i32("SOCK_CLOEXEC"));
         }
         // The remaining bits are the type.
         let type_ = flags.into_inner();
@@ -299,7 +296,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             Ok(fd) => fd,
             Err(e) => return ecx.set_errno_and_return_neg1_i32(e),
         };
-        let Some(fd_num) = ecx.machine.fds.insert(fd) else {
+        let Some(fd_num) = ecx.machine.fds.insert(fd, FileDescriptorFlags { is_cloexec }) else {
             return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
         };
         interp_ok(Scalar::from_i32(fd_num))
@@ -387,29 +384,10 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return ecx.set_errno_and_return_neg1(LibcError("ENOTSOCK"), dest);
         };
 
-        let mut is_client_sock_nonblock = false;
-
-        // Interpret the flags.
-        let mut flags = Flags(flags);
-        if matches!(
-            ecx.tcx.sess.target.os,
-            Os::Linux | Os::Android | Os::FreeBsd | Os::Solaris | Os::Illumos
-        ) {
-            // SOCK_NONBLOCK and SOCK_CLOEXEC only exist on Linux, Android, FreeBSD,
-            // Solaris, and Illumos targets.
-            if flags.take(ecx.eval_libc_i32("SOCK_NONBLOCK")) {
-                is_client_sock_nonblock = true;
-            }
-            if flags.take(ecx.eval_libc_i32("SOCK_CLOEXEC")) {
-                // We don't support `exec` so we can ignore this.
-            }
-        }
-        flags.check_empty("`accept4`")?;
-
         let dest = dest.clone();
         socket.accept(
             ecx.machine.communicate(),
-            is_client_sock_nonblock,
+            flags,
             ecx,
             callback!(
                 @capture<'tcx> {
@@ -610,13 +588,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         let mut is_non_block = false;
         if flags.take(ecx.eval_libc_i32("MSG_PEEK")) {
             is_peek = true;
-        }
-        if matches!(ecx.tcx.sess.target.os, Os::Linux | Os::Android | Os::FreeBsd | Os::Illumos) {
-            // MSG_CMSG_CLOEXEC only exists on Linux, Android, FreeBSD,
-            // and Illumos targets.
-            if flags.take(ecx.eval_libc_i32("MSG_CMSG_CLOEXEC")) {
-                // We don't support `exec` so we can ignore this.
-            }
         }
         if matches!(
             ecx.tcx.sess.target.os,

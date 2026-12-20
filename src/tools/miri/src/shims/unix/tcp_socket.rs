@@ -12,7 +12,9 @@ use rustc_middle::throw_unsup_format;
 use rustc_target::spec::Os;
 
 use crate::helpers::Flags;
-use crate::shims::files::{EvalContextExt as _, FdNum, FileDescription, FileDescriptionRef};
+use crate::shims::files::{
+    EvalContextExt as _, FdNum, FileDescription, FileDescriptionRef, FileDescriptorFlags,
+};
 use crate::shims::unix::UnixFileDescription;
 use crate::shims::unix::socket::{
     EvalContextExt, UnixSocketFileDescription, socket_action_deadline,
@@ -451,7 +453,7 @@ impl UnixSocketFileDescription for TcpSocket {
     fn accept<'tcx>(
         self: FileDescriptionRef<Self>,
         communicate_allowed: bool,
-        is_client_sock_non_block: bool,
+        flags: i32,
         ecx: &mut MiriInterpCx<'tcx>,
         finish: DynMachineCallback<'tcx, Result<(FdNum, SocketAddr), IoError>>,
     ) -> InterpResult<'tcx> {
@@ -466,7 +468,7 @@ impl UnixSocketFileDescription for TcpSocket {
         if self.is_non_block.get() {
             // We have a non-blocking socket and thus don't want to block until
             // we can accept an incoming connection.
-            let result = ecx.try_non_block_accept(&self, is_client_sock_non_block)?;
+            let result = ecx.try_non_block_accept(&self, flags)?;
             finish.call(ecx, result)
         } else {
             // The socket is in blocking mode and thus the accept call should block
@@ -482,7 +484,7 @@ impl UnixSocketFileDescription for TcpSocket {
                 )
             }
 
-            ecx.block_for_accept(self, is_client_sock_non_block, finish)
+            ecx.block_for_accept(self, flags, finish)
         }
     }
 
@@ -996,7 +998,7 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     fn block_for_accept(
         &mut self,
         socket: FileDescriptionRef<TcpSocket>,
-        is_client_sock_nonblock: bool,
+        flags: i32,
         finish: DynMachineCallback<'tcx, Result<(FdNum, SocketAddr), IoError>>,
     ) -> InterpResult<'tcx> {
         let ecx = self.eval_context_mut();
@@ -1009,7 +1011,7 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             /* deadline */ None,
             callback!(@capture<'tcx> {
                 socket: FileDescriptionRef<TcpSocket>,
-                is_client_sock_nonblock: bool,
+                flags: i32,
                 finish: DynMachineCallback<'tcx, Result<(FdNum, SocketAddr), IoError>>,
             } |ecx, kind: UnblockKind| {
                 // Remove the blocking I/O interest for unblocking this thread.
@@ -1021,11 +1023,11 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
                     UnblockKind::TimedOut => return finish.call(ecx, Err(LibcError("EWOULDBLOCK")))
                 }
 
-                match ecx.try_non_block_accept(&socket, is_client_sock_nonblock)? {
+                match ecx.try_non_block_accept(&socket, flags)? {
                     Ok((sockfd, addr)) => finish.call(ecx, Ok((sockfd, addr))),
                     Err(IoError::HostError(e)) if e.kind() == io::ErrorKind::WouldBlock => {
                         // We need to block the thread again as it would still block.
-                        ecx.block_for_accept(socket, is_client_sock_nonblock, finish)
+                        ecx.block_for_accept(socket, flags, finish)
                     }
                     Err(e) => finish.call(ecx, Err(e)),
                 }
@@ -1042,7 +1044,7 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
     fn try_non_block_accept(
         &mut self,
         socket: &FileDescriptionRef<TcpSocket>,
-        is_client_sock_nonblock: bool,
+        flags: i32,
     ) -> InterpResult<'tcx, Result<(FdNum, SocketAddr), IoError>> {
         let ecx = self.eval_context_mut();
 
@@ -1065,6 +1067,21 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             Err(e) => return interp_ok(Err(IoError::HostError(e))),
         };
 
+        // Interpret the flags.
+        let mut is_client_sock_nonblock = false;
+        let mut is_cloexec = false;
+        let mut flags = Flags(flags);
+        if matches!(
+            ecx.tcx.sess.target.os,
+            Os::Linux | Os::Android | Os::FreeBsd | Os::Solaris | Os::Illumos
+        ) {
+            // SOCK_NONBLOCK and SOCK_CLOEXEC only exist on Linux, Android, FreeBSD,
+            // Solaris, and Illumos targets.
+            is_client_sock_nonblock = flags.take(ecx.eval_libc_i32("SOCK_NONBLOCK"));
+            is_cloexec = flags.take(ecx.eval_libc_i32("SOCK_CLOEXEC"));
+        }
+        flags.check_empty("`accept4`")?;
+
         let family = match addr {
             SocketAddr::V4(_) => socket2::Domain::IPV4,
             SocketAddr::V6(_) => socket2::Domain::IPV6,
@@ -1086,7 +1103,7 @@ trait EvalContextPrivExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // Register the socket to the blocking I/O manager because
         // there is an associated host socket.
         ecx.machine.blocking_io.register(fd.clone());
-        let Some(sockfd) = ecx.machine.fds.insert(fd) else {
+        let Some(sockfd) = ecx.machine.fds.insert(fd, FileDescriptorFlags { is_cloexec }) else {
             return interp_ok(Err(LibcError("EMFILE")));
         };
         interp_ok(Ok((sockfd, addr)))

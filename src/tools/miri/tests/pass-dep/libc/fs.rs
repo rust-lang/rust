@@ -96,7 +96,7 @@ fn main() {
     test_utimensat();
     test_isatty();
     test_getfl();
-    test_ioctl();
+    test_cloexec();
     #[cfg(target_os = "linux")]
     test_statx();
     #[cfg(target_os = "linux")]
@@ -2297,7 +2297,7 @@ fn test_read_and_uninit() {
     }
 }
 
-fn test_ioctl() {
+fn test_cloexec() {
     let path = utils::prepare_with_content("miri_test_libc_ioctl.txt", &[]);
     let name = utils::into_c_string(path);
 

@@ -14,6 +14,7 @@
 #![feature(array_try_from_fn)]
 #![feature(clamp_to)]
 #![feature(rustc_private)]
+#![feature(default_field_values)]
 #![feature(dirfd)]
 #![feature(f16)]
 #![feature(float_gamma)]

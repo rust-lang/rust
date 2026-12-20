@@ -15,7 +15,8 @@ use crate::concurrency::VClock;
 use crate::concurrency::scheduler::DelayedCallbacks;
 use crate::helpers::{Flags, OptionExt};
 use crate::shims::files::{
-    EvalContextExt as _, FileDescription, FileDescriptionRef, WeakFileDescriptionRef,
+    EvalContextExt as _, FileDescription, FileDescriptionRef, FileDescriptorFlags,
+    WeakFileDescriptionRef,
 };
 use crate::shims::unix::UnixFileDescription;
 use crate::shims::unix::socket::UnixSocketFileDescription;
@@ -546,18 +547,15 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // Interpret the flags, which are stored in the type.
         let mut flags = Flags(type_);
         let mut is_sock_nonblock = false;
+        let mut is_cloexec = false;
         if matches!(
             ecx.tcx.sess.target.os,
             Os::Linux | Os::Android | Os::FreeBsd | Os::Solaris | Os::Illumos
         ) {
             // SOCK_NONBLOCK and SOCK_CLOEXEC only exist on Linux, Android, FreeBSD,
             // Solaris, and Illumos targets.
-            if flags.take(ecx.eval_libc_i32("SOCK_NONBLOCK")) {
-                is_sock_nonblock = true;
-            }
-            if flags.take(ecx.eval_libc_i32("SOCK_CLOEXEC")) {
-                // Miri does not support `exec` so we can ignore this.
-            }
+            is_sock_nonblock = flags.take(ecx.eval_libc_i32("SOCK_NONBLOCK"));
+            is_cloexec = flags.take(ecx.eval_libc_i32("SOCK_CLOEXEC"));
         }
         // The remaining bits are the type.
         let type_ = flags.into_inner();
@@ -614,10 +612,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         fd1.peer_fd.set(FileDescriptionRef::downgrade(&fd0)).unwrap();
 
         // Insert the file description to the fd table, generating the file descriptors.
-        let Some(sv0) = fds.insert(fd0) else {
+        let fd_flags = FileDescriptorFlags { is_cloexec };
+        let Some(sv0) = fds.insert(fd0, fd_flags) else {
             return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
         };
-        let Some(sv1) = fds.insert(fd1) else {
+        let Some(sv1) = fds.insert(fd1, fd_flags) else {
             ecx.close(sv0)?; // don't leak the first FD
             return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
         };
@@ -642,7 +641,7 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // Interpret the flags.
         let mut flags = Flags(flags);
         let is_nonblock = flags.take(ecx.eval_libc_i32("O_NONBLOCK"));
-        flags.take(ecx.eval_libc_i32("O_CLOEXEC")); // As usual we ignore CLOEXEC.
+        let is_cloexec = flags.take(ecx.eval_libc_i32("O_CLOEXEC"));
         flags.check_empty("`pipe2`")?;
 
         // Generate file descriptions.
@@ -676,10 +675,11 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         fd1.peer_fd.set(FileDescriptionRef::downgrade(&fd0)).unwrap();
 
         // Insert the file description to the fd table, generating the file descriptors.
-        let Some(pipefd0) = fds.insert(fd0) else {
+        let fd_flags = FileDescriptorFlags { is_cloexec };
+        let Some(pipefd0) = fds.insert(fd0, fd_flags) else {
             return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
         };
-        let Some(pipefd1) = fds.insert(fd1) else {
+        let Some(pipefd1) = fds.insert(fd1, fd_flags) else {
             ecx.close(pipefd0)?; // don't leak the first FD
             return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
         };
