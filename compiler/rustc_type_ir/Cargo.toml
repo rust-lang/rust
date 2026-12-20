@@ -24,7 +24,7 @@ rustc_type_ir_macros = { path = "../rustc_type_ir_macros" }
 smallvec = { version = "1.8.1", default-features = false, features = [
     "const_generics",
 ] }
-thin-vec = "0.2.21"
+thin-vec = { git = "https://github.com/panstromek/thin-vec.git", rev = "82d511402e8d99a6c9dda6bae572de7459c77e59" }
 tracing = "0.1"
 # tidy-alphabetical-end
 

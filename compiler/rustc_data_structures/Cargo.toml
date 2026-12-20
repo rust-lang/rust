@@ -29,7 +29,7 @@ smallvec = { version = "1.8.1", features = [
     "may_dangle",
 ] }
 tempfile = "3.2"
-thin-vec = "0.2.21"
+thin-vec = { git = "https://github.com/panstromek/thin-vec.git", rev = "82d511402e8d99a6c9dda6bae572de7459c77e59" }
 tracing = "0.1"
 # tidy-alphabetical-end
 

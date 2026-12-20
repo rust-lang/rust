@@ -8,7 +8,7 @@ edition = "2024"
 indexmap = "2.0.0"
 rustc_hashes = { path = "../rustc_hashes" }
 smallvec = { version = "1.8.1", features = ["union", "may_dangle"] }
-thin-vec = "0.2.21"
+thin-vec = { git = "https://github.com/panstromek/thin-vec.git", rev = "82d511402e8d99a6c9dda6bae572de7459c77e59" }
 # tidy-alphabetical-end
 
 [dev-dependencies]
