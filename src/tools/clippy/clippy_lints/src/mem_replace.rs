@@ -260,9 +260,9 @@ fn check_replace_with_default(
         && is_default_equivalent(cx, src)
         && !expr.span.in_external_macro(cx.tcx.sess.source_map())
         && let Some(top_crate) = std_or_core(cx)
-        && msrv.meets(cx, msrvs::MEM_TAKE)
         // Const contexts are not linted because `mem::take` is not const-stable yet.
         && !is_in_const_context(cx)
+        && msrv.meets(cx, msrvs::MEM_TAKE)
     {
         span_lint_and_then(
             cx,

@@ -141,5 +141,11 @@ error: replacing a value of type `T` with `T::default()`
 LL |     let replaced = std::mem::replace(dbg!(&mut text), String::default());
    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `std::mem::take` instead: `std::mem::take(dbg!(&mut text))`
 
-error: aborting due to 23 previous errors
+error: replacing a value of type `T` with `T::default()`
+  --> tests/ui/mem_replace_with_default.rs:162:13
+   |
+LL |     let _ = std::mem::replace(&mut watch, &mut []);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `std::mem::take` instead: `std::mem::take(&mut watch)`
+
+error: aborting due to 24 previous errors
 
