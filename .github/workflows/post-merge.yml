@@ -11,6 +11,8 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   analysis:
     runs-on: ubuntu-26.04

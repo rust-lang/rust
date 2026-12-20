@@ -20,6 +20,8 @@ on:
     # Run daily at midnight UTC
     - cron: '0 0 * * *'
 
+permissions: {}
+
 jobs:
   mirror:
     name: DockerHub mirror

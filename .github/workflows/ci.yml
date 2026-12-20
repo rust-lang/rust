@@ -18,10 +18,7 @@ on:
     branches:
       - "**"
 
-permissions:
-  contents: read
-  packages: write
-  id-token: write
+permissions: {}
 
 defaults:
   run:
