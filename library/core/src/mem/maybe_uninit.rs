@@ -1300,7 +1300,6 @@ impl<T> [MaybeUninit<T>] {
     /// # Examples
     ///
     /// ```
-    /// #![feature(maybe_uninit_fill)]
     /// use std::mem::MaybeUninit;
     ///
     /// let mut buf = [const { MaybeUninit::uninit() }; 10];
@@ -1308,7 +1307,7 @@ impl<T> [MaybeUninit<T>] {
     /// assert_eq!(initialized, &mut [1; 10]);
     /// ```
     #[doc(alias = "memset")]
-    #[unstable(feature = "maybe_uninit_fill", issue = "117428")]
+    #[stable(feature = "maybe_uninit_write_filled", since = "CURRENT_RUSTC_VERSION")]
     pub fn write_filled(&mut self, value: T) -> &mut [T]
     where
         T: Clone,
