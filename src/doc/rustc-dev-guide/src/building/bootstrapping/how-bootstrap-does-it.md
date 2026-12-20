@@ -1,7 +1,6 @@
 # How Bootstrap does it
 
-The core concept in Bootstrap is a build [`Step`],
- which are chained together by [`Builder::ensure`].
+The core concept in Bootstrap is a build [`Step`].
 [`Builder::ensure`] takes a [`Step`] as input,
 and runs the [`Step`] if and only if it has not already been run.
 Let's take a closer look at [`Step`].

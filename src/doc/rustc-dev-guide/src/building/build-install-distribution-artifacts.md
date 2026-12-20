@@ -18,8 +18,8 @@ If so, you want to run this command:
 ```
 
    Note: If you are testing out a modification to a compiler,
-   you might want to build the compiler (with `./x build`) then create a toolchain as
-   discussed in [here][create-rustup-toolchain].
+   you might want to build the compiler (with `./x build`),
+   then create a toolchain as discussed in [here][create-rustup-toolchain].
 
    For example, if the toolchain you created is called "foo",
    you would then invoke it with `rustc +foo ...` (where ... represents the rest of the arguments).

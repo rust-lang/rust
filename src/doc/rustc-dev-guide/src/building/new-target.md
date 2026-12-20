@@ -120,7 +120,7 @@ to the `rust.deny-warnings` setting in `bootstrap.toml`, the build may suddenly 
 To work around warnings, you may want to:
 - Modify the dependency to remove the warnings
 - Or for local development purposes,
-suppress the warnings by setting `rust.deny-warnings = false` in bootstrap.toml.
+  suppress the warnings by setting `rust.deny-warnings = false` in bootstrap.toml.
 
 [`libc`]: https://crates.io/crates/libc
 [`cc`]: https://crates.io/crates/cc

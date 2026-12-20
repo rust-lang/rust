@@ -32,7 +32,8 @@ This warning can be silenced by adding these lines to the project's `Cargo.toml`
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(bootstrap)'] }
 ```
 
-Now `#[cfg(bootstrap)]` can be used in the crate just like it can be in the compiler: when the bootstrap compiler is used,
+Now `#[cfg(bootstrap)]` can be used in the crate just like it can be in the compiler:
+when the bootstrap compiler is used,
 code annotated with `#[cfg(bootstrap)]` is compiled,
 otherwise code annotated with `#[cfg(not(bootstrap))]` is compiled.
 

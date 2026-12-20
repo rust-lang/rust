@@ -238,7 +238,7 @@ The **full** `rustc` build (what you get with `./x build
 
 - Build `rustc` with the stage1 compiler.
   - The resulting compiler here is called the "stage2" compiler,
-  which uses stage1 std from the previous command.
+    which uses stage1 std from the previous command.
 - Build `librustdoc` and a bunch of other things with the stage2 compiler.
 
 You almost never need to do this.
@@ -304,11 +304,11 @@ so the rustup toolchain will be updated whenever `x build` or `x test` are run f
 that toolchain/stage.
 
 **Note:** the toolchain we've built does not include `cargo`.
- In this case, `rustup` will fall back to using `cargo` from the installed `nightly`,
+In this case, `rustup` will fall back to using `cargo` from the installed `nightly`,
 `beta`, or `stable` toolchain (in that order).
- If you need to use unstable `cargo` flags,
+If you need to use unstable `cargo` flags,
 be sure to run `rustup install nightly` if you haven't already.
- See the
+See the
 [rustup documentation on custom toolchains](https://rust-lang.github.io/rustup/concepts/toolchains.html#custom-toolchains).
 
 **Note:** rust-analyzer and IntelliJ Rust plugin use a component called
