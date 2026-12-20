@@ -2289,6 +2289,8 @@ symbols! {
         type_kind,
         type_length_limit,
         type_macros,
+        type_materializer,
+        type_materializer_trait,
         type_name,
         type_privacy_lints,
         typed_swap_nonoverlapping,
