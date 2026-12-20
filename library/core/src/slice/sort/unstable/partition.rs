@@ -67,10 +67,18 @@ where
         intrinsics::abort_immediate();
     }
 
-    // Move the pivot and the rest of the prefix between the two partitions.
-    for i in (pivot_pos..sorted_len).rev() {
+    // Move the upper half of the prefix, starting at the pivot, past the left partition.
+    // This loop is written somewhat strangely to avoid vectorization, by putting
+    // cold_path() on the continue branch. Most callers use sorted_len == 1.
+    let mut i = sorted_len - 1;
+    loop {
         // SAFETY: We checked that `i + num_lt < sorted_len + num_lt <= len`.
         unsafe { v.swap_unchecked(i, i + num_lt) };
+        if i == pivot_pos {
+            break;
+        }
+        crate::hint::cold_path();
+        i -= 1;
     }
 
     pivot_pos + num_lt
