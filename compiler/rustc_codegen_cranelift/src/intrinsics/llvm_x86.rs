@@ -1591,6 +1591,104 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             );
         }
 
+        "llvm.x86.aesni.aesenc.256"
+        | "llvm.x86.aesni.aesdec.256"
+        | "llvm.x86.aesni.aesenclast.256"
+        | "llvm.x86.aesni.aesdeclast.256" => {
+            // VAESENC/VAESEDEC/VAESENCLAST/VAESDECLAST (256 bits): processam
+            // dois lanes de 128 bits independentes. Divide cada operando de
+            // 256 bits (estado e round key) em duas metades de 128, aplica a
+            // instrução AES de 128 bits a cada par e escreve direto em ret.
+            // Bit-exato porque os lanes são independentes (mesma estratégia
+            // do split 256-bit do round, D-010).
+            let mnemonic = match intrinsic {
+                "llvm.x86.aesni.aesenc.256" => "aesenc",
+                "llvm.x86.aesni.aesdec.256" => "aesdec",
+                "llvm.x86.aesni.aesenclast.256" => "aesenclast",
+                _ => "aesdeclast",
+            };
+            intrinsic_args!(fx, args => (_a, _round_key); intrinsic);
+
+            fn emit_aes_128<'tcx>(
+                fx: &mut FunctionCx<'_, '_, 'tcx>,
+                a: Value,
+                key: Value,
+                mnemonic: &str,
+                out: CPlace<'tcx>,
+            ) {
+                codegen_inline_asm_inner(
+                    fx,
+                    &[InlineAsmTemplatePiece::String(
+                        format!("{mnemonic} xmm0, xmm1").into(),
+                    )],
+                    &[
+                        CInlineAsmOperand::InOut {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm0,
+                            )),
+                            _late: true,
+                            in_value: a,
+                            out_place: Some(out),
+                        },
+                        CInlineAsmOperand::In {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm1,
+                            )),
+                            value: key,
+                        },
+                    ],
+                    InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+                );
+            }
+
+            let (lane_count, lane_ty) = ret.layout().ty.simd_size_and_type(fx.tcx);
+            let half_lanes = lane_count / 2;
+            let half_clif_ty = fx
+                .clif_type(lane_ty)
+                .unwrap()
+                .by(u32::try_from(half_lanes).unwrap())
+                .unwrap();
+            let half_layout = fx.layout_of(fx.tcx.types.i128);
+
+            // Carrega as metades de 128 bits direto da memoria de cada
+            // operando (evita materializar o vetor de 256 bits; D-010).
+            let a_cvalue = codegen_operand(fx, &args[0].node);
+            let (a_ptr, _) = a_cvalue
+                .try_to_ptr()
+                .expect("aesni 256-bit: o estado deve estar em memoria");
+            let key_cvalue = codegen_operand(fx, &args[1].node);
+            let (key_ptr, _) = key_cvalue
+                .try_to_ptr()
+                .expect("aesni 256-bit: a round key deve estar em memoria");
+
+            let a_lo =
+                a_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let a_hi =
+                a_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let key_lo =
+                key_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let key_hi =
+                key_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+
+            let ret_ptr = ret.to_ptr();
+            let hi_ptr = ret_ptr.offset_i64(fx, 16);
+
+            emit_aes_128(
+                fx,
+                a_lo,
+                key_lo,
+                mnemonic,
+                CPlace::for_ptr(ret_ptr, half_layout),
+            );
+            emit_aes_128(
+                fx,
+                a_hi,
+                key_hi,
+                mnemonic,
+                CPlace::for_ptr(hi_ptr, half_layout),
+            );
+        }
+
         "llvm.x86.aesni.aeskeygenassist" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_aeskeygenassist_si128&ig_expand=261
             intrinsic_args!(fx, args => (a, _imm8); intrinsic);
