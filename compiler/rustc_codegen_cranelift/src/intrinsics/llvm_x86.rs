@@ -2296,6 +2296,477 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             }
         }
 
+        // Semântica de flags PTEST/VTEST (Project Ferrum, lote avx). O
+        // LLVM baixa cada intrinsic para a instrução ptest/vtestps/vtestpd
+        // mais um set<cc> (X86ISelLowering.cpp, casos
+        // `x86_avx_vtest*`/`x86_sse41_ptest*`: COND_E/COND_B/COND_A para
+        // z/c/nzc). As regras dos flags diferem por família (docs stdarch
+        // de _mm256_testnzc_si256/_mm256_testz_pd etc.): a família inteira
+        // (PTEST) testa todos os bits — ZF = ((a & b) == 0),
+        // CF = ((~a & b) == 0); a família float (VTEST) testa o bit de
+        // sinal de cada elemento — ZF = 1 se o bit de sinal de cada
+        // elemento de (a & b) é zero, CF semelhantemente para (~a & b).
+        // z devolve ZF, c devolve CF, nzc devolve ZF=0 && CF=0. Emulado
+        // com operações escalares do Cranelift (padrão do arm
+        // `llvm.x86.avx.ptestz.256`), evitando inline asm: o GAS deste
+        // ambiente rejeita `vtestps` com imm8 e as formas .256 agregam
+        // flags entre lanes (não decomponível em split por metade).
+        // Semântica verificada via diferencial LLVM x Cranelift (uma regra
+        // única para as duas famílias divergia). Documentação:
+        // documentation/avx-lote-semantica.md.
+        "llvm.x86.sse41.ptestnzc"
+        | "llvm.x86.avx.ptestnzc.256"
+        | "llvm.x86.avx.vtestz.pd.256"
+        | "llvm.x86.avx.vtestz.ps.256"
+        | "llvm.x86.avx.vtestc.pd.256"
+        | "llvm.x86.avx.vtestc.ps.256"
+        | "llvm.x86.avx.vtestnzc.pd"
+        | "llvm.x86.avx.vtestnzc.ps"
+        | "llvm.x86.avx.vtestnzc.pd.256"
+        | "llvm.x86.avx.vtestnzc.ps.256" => {
+            intrinsic_args!(fx, args => (a, b); intrinsic);
+
+            // 0 = Z (vtestz), 1 = C (vtestc), 2 = NZC (ptestnzc/vtestnzc).
+            let kind = if intrinsic.contains("vtestz") {
+                0
+            } else if intrinsic.contains("vtestc") {
+                1
+            } else {
+                2
+            };
+
+            let (lane_count, lane_ty) = a.layout().ty.simd_size_and_type(fx.tcx);
+            let lane_clif = fx.clif_type(lane_ty).unwrap();
+            // Vista inteira das lanes (a semântica é bitwise).
+            let int_lane = match lane_clif {
+                types::F32 => types::I32,
+                types::F64 => types::I64,
+                other => other,
+            };
+            // A família float testa o bit de sinal de cada elemento; a
+            // inteira testa todos os bits.
+            let is_float = matches!(lane_clif, types::F32 | types::F64);
+            let sign_shift: i64 = if int_lane == types::I32 { 31 } else { 63 };
+
+            let mut prod_acc = None; // acumulação de (a & b)
+            let mut not_acc = None; // acumulação de (~a & b)
+            for i in 0..lane_count {
+                let ai = a.value_lane(fx, i).load_scalar(fx);
+                let bi = b.value_lane(fx, i).load_scalar(fx);
+                let ai = if lane_clif != int_lane {
+                    fx.bcx.ins().bitcast(int_lane, MemFlagsData::new(), ai)
+                } else {
+                    ai
+                };
+                let bi = if lane_clif != int_lane {
+                    fx.bcx.ins().bitcast(int_lane, MemFlagsData::new(), bi)
+                } else {
+                    bi
+                };
+
+                let and_ab = fx.bcx.ins().band(ai, bi);
+                let not_a = fx.bcx.ins().bnot(ai);
+                let and_nab = fx.bcx.ins().band(not_a, bi);
+
+                let (p, n) = if is_float {
+                    // Bit de sinal de cada elemento: o shift aritmético
+                    // propaga o sinal a todos os bits; != 0 = "sinal set".
+                    let s1 = fx.bcx.ins().sshr_imm(and_ab, sign_shift);
+                    let p = fx.bcx.ins().icmp_imm(IntCC::NotEqual, s1, 0);
+                    let s2 = fx.bcx.ins().sshr_imm(and_nab, sign_shift);
+                    let n = fx.bcx.ins().icmp_imm(IntCC::NotEqual, s2, 0);
+                    (p, n)
+                } else {
+                    (and_ab, and_nab)
+                };
+
+                prod_acc = Some(match prod_acc {
+                    None => p,
+                    Some(acc) => fx.bcx.ins().bor(acc, p),
+                });
+                not_acc = Some(match not_acc {
+                    None => n,
+                    Some(acc) => fx.bcx.ins().bor(acc, n),
+                });
+            }
+
+            let prod_acc = prod_acc.unwrap();
+            let not_acc = not_acc.unwrap();
+
+            let res = match kind {
+                // z devolve ZF = (acumulador de a&b == 0).
+                0 => fx
+                    .bcx
+                    .ins()
+                    .icmp_imm_u(IntCC::Equal, prod_acc, 0),
+                // c devolve CF = (acumulador de ~a&b == 0).
+                1 => fx
+                    .bcx
+                    .ins()
+                    .icmp_imm_u(IntCC::Equal, not_acc, 0),
+                // nzc devolve ZF=0 && CF=0.
+                _ => {
+                    let p = fx
+                        .bcx
+                        .ins()
+                        .icmp_imm_u(IntCC::NotEqual, prod_acc, 0);
+                    let nb = fx
+                        .bcx
+                        .ins()
+                        .icmp_imm_u(IntCC::NotEqual, not_acc, 0);
+                    fx.bcx.ins().band(p, nb)
+                }
+            };
+            let res = CValue::by_val(
+                fx.bcx.ins().uextend(types::I32, res),
+                fx.layout_of(fx.tcx.types.i32),
+            );
+            ret.write_cvalue(fx, res);
+        }
+
+        // VPERMILVAR (Project Ferrum, lote avx): permuta variável por
+        // lane. O LLVM baixa para vpermilps/vpermilpd (dst, src1=dados,
+        // src2=índice); as formas .256 são independentes por lane (split
+        // D-010). Operandos: a = dados (dst/src1, InOut), b = vetor de
+        // índice. A sobreposição dst == src1 é legal (leitura completa da
+        // lane antes da escrita).
+        "llvm.x86.avx.vpermilvar.ps"
+        | "llvm.x86.avx.vpermilvar.pd"
+        | "llvm.x86.avx.vpermilvar.ps.256"
+        | "llvm.x86.avx.vpermilvar.pd.256" => {
+            let mnemonic = if intrinsic.contains(".ps") {
+                "vpermilps"
+            } else {
+                "vpermilpd"
+            };
+            let is_256 = intrinsic.ends_with(".256");
+
+            fn emit_permil_128<'tcx>(
+                fx: &mut FunctionCx<'_, '_, 'tcx>,
+                data: Value,
+                index: Value,
+                mnemonic: &str,
+                out: CPlace<'tcx>,
+            ) {
+                codegen_inline_asm_inner(
+                    fx,
+                    &[InlineAsmTemplatePiece::String(
+                        format!("{mnemonic} xmm0, xmm0, xmm1").into(),
+                    )],
+                    &[
+                        CInlineAsmOperand::InOut {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm0,
+                            )),
+                            _late: true,
+                            in_value: data,
+                            out_place: Some(out),
+                        },
+                        CInlineAsmOperand::In {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm1,
+                            )),
+                            value: index,
+                        },
+                    ],
+                    InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+                );
+            }
+
+            intrinsic_args!(fx, args => (a, b); intrinsic);
+
+            if is_256 {
+                let (lane_count, lane_ty) = ret.layout().ty.simd_size_and_type(fx.tcx);
+                let half_lanes = lane_count / 2;
+                let half_clif_ty = fx
+                    .clif_type(lane_ty)
+                    .unwrap()
+                    .by(u32::try_from(half_lanes).unwrap())
+                    .unwrap();
+                let half_layout = fx.layout_of(fx.tcx.types.i128);
+
+                let (a_ptr, _) = a
+                    .try_to_ptr()
+                    .expect("vpermilvar 256-bit: a deve estar em memoria");
+                let (b_ptr, _) = b
+                    .try_to_ptr()
+                    .expect("vpermilvar 256-bit: b deve estar em memoria");
+
+                let a_lo =
+                    a_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+                let a_hi =
+                    a_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+                let b_lo =
+                    b_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+                let b_hi =
+                    b_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+
+                let ret_ptr = ret.to_ptr();
+                let hi_ptr = ret_ptr.offset_i64(fx, 16);
+
+                emit_permil_128(
+                    fx,
+                    a_lo,
+                    b_lo,
+                    mnemonic,
+                    CPlace::for_ptr(ret_ptr, half_layout),
+                );
+                emit_permil_128(
+                    fx,
+                    a_hi,
+                    b_hi,
+                    mnemonic,
+                    CPlace::for_ptr(hi_ptr, half_layout),
+                );
+            } else {
+                let a = a.load_scalar(fx);
+                let b = b.load_scalar(fx);
+                emit_permil_128(fx, a, b, mnemonic, ret);
+            }
+        }
+
+        // VDPPS 256-bit (Project Ferrum, lote avx): produto de punto por
+        // lane selecionado pelo imm8 (compartilhado entre as metades);
+        // lanes independentes (split D-010, espelhando o arm sse41 dpps:
+        // dst/src1 = a, src2 = b).
+        "llvm.x86.avx.dp.ps.256" => {
+            intrinsic_args!(fx, args => (a, b, _imm8); intrinsic);
+
+            let imm8 =
+                if let Some(imm8) = crate::constant::mir_operand_get_const_val(fx, &args[2].node) {
+                    imm8
+                } else {
+                    fx.tcx.dcx().span_fatal(
+                        span,
+                        "Index argument for `_mm256_dp_ps` is not a constant",
+                    );
+                };
+            let imm8 = imm8.to_u8();
+
+            fn emit_vdpps_128<'tcx>(
+                fx: &mut FunctionCx<'_, '_, 'tcx>,
+                a: Value,
+                b: Value,
+                imm8: u8,
+                out: CPlace<'tcx>,
+            ) {
+                codegen_inline_asm_inner(
+                    fx,
+                    &[InlineAsmTemplatePiece::String(
+                        format!("vdpPS xmm0, xmm0, xmm1, {imm8}").into(),
+                    )],
+                    &[
+                        CInlineAsmOperand::InOut {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm0,
+                            )),
+                            _late: true,
+                            in_value: a,
+                            out_place: Some(out),
+                        },
+                        CInlineAsmOperand::In {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm1,
+                            )),
+                            value: b,
+                        },
+                    ],
+                    InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+                );
+            }
+
+            let (lane_count, lane_ty) = ret.layout().ty.simd_size_and_type(fx.tcx);
+            let half_lanes = lane_count / 2;
+            let half_clif_ty = fx
+                .clif_type(lane_ty)
+                .unwrap()
+                .by(u32::try_from(half_lanes).unwrap())
+                .unwrap();
+            let half_layout = fx.layout_of(fx.tcx.types.i128);
+
+            let (a_ptr, _) = a
+                .try_to_ptr()
+                .expect("vdpps 256-bit: a deve estar em memoria");
+            let (b_ptr, _) = b
+                .try_to_ptr()
+                .expect("vdpps 256-bit: b deve estar em memoria");
+
+            let a_lo = a_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let a_hi = a_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let b_lo = b_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let b_hi = b_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+
+            let ret_ptr = ret.to_ptr();
+            let hi_ptr = ret_ptr.offset_i64(fx, 16);
+
+            emit_vdpps_128(
+                fx,
+                a_lo,
+                b_lo,
+                imm8,
+                CPlace::for_ptr(ret_ptr, half_layout),
+            );
+            emit_vdpps_128(
+                fx,
+                a_hi,
+                b_hi,
+                imm8,
+                CPlace::for_ptr(hi_ptr, half_layout),
+            );
+        }
+
+        // VRCP14PS/VRSQRTPS 256-bit (Project Ferrum, lote avx): aproximação
+        // por lane (split D-010, espelhando o arm sse.rcp.ps; mnemônicos
+        // VEX coerentes com os nomes `avx.*`).
+        "llvm.x86.avx.rcp.ps.256" | "llvm.x86.avx.rsqrt.ps.256" => {
+            let mnemonic = if intrinsic.contains("rcp") { "vrcpps" } else { "vrsqrtps" };
+
+            fn emit_recip_128<'tcx>(
+                fx: &mut FunctionCx<'_, '_, 'tcx>,
+                a: Value,
+                mnemonic: &str,
+                out: CPlace<'tcx>,
+            ) {
+                codegen_inline_asm_inner(
+                    fx,
+                    &[InlineAsmTemplatePiece::String(
+                        format!("{mnemonic} xmm0, xmm0").into(),
+                    )],
+                    &[
+                        CInlineAsmOperand::InOut {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm0,
+                            )),
+                            _late: true,
+                            in_value: a,
+                            out_place: Some(out),
+                        },
+                    ],
+                    InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+                );
+            }
+
+            intrinsic_args!(fx, args => (a); intrinsic);
+
+            let (lane_count, lane_ty) = ret.layout().ty.simd_size_and_type(fx.tcx);
+            let half_lanes = lane_count / 2;
+            let half_clif_ty = fx
+                .clif_type(lane_ty)
+                .unwrap()
+                .by(u32::try_from(half_lanes).unwrap())
+                .unwrap();
+            let half_layout = fx.layout_of(fx.tcx.types.i128);
+
+            let (a_ptr, _) = a
+                .try_to_ptr()
+                .expect("rcp/rsqrt 256-bit: o operando deve estar em memoria");
+            let a_lo = a_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let a_hi = a_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+
+            let ret_ptr = ret.to_ptr();
+            let hi_ptr = ret_ptr.offset_i64(fx, 16);
+
+            emit_recip_128(fx, a_lo, mnemonic, CPlace::for_ptr(ret_ptr, half_layout));
+            emit_recip_128(fx, a_hi, mnemonic, CPlace::for_ptr(hi_ptr, half_layout));
+        }
+
+        // VCVTPS2DQ/VCVTTTPS2DQ 256-bit (Project Ferrum, lote avx): 8
+        // floats → 8 dwords, por lane de 128 bits (cada lane ocupa 16B
+        // cheios — split D-010 simples, espelhando o arm sse2 cvtps2dq).
+        // VCVTPD2DQ/VCVTTTPD2DQ 256-bit: 4 doubles → 4 dwords; aqui o
+        // destino é 128 bits mesmo com origem de 256 (o intrinsic retorna
+        // i32x4): cada metade da origem converte 2 doubles em 2 dwords
+        // (8B inferiores de um resultado de 16B, superiores zerados).
+        // A metade 0 vai direto para ret (16B: d0,d1 + zeros); a metade 1
+        // vai para um slot de pilha e seus 8B inferiores (d2,d3) são
+        // copiados para ret+8.
+        "llvm.x86.avx.cvt.ps2dq.256"
+        | "llvm.x86.avx.cvtt.ps2dq.256"
+        | "llvm.x86.avx.cvt.pd2dq.256"
+        | "llvm.x86.avx.cvtt.pd2dq.256" => {
+            let is_ps = intrinsic.contains("ps2dq");
+            let truncate = intrinsic.contains("cvtt");
+            let mnemonic = match (is_ps, truncate) {
+                (true, false) => "vcvtps2dq",
+                (true, true) => "vcvttps2dq",
+                (false, false) => "vcvtpd2dq",
+                (false, true) => "vcvttpd2dq",
+            };
+
+            fn emit_cvt_128<'tcx>(
+                fx: &mut FunctionCx<'_, '_, 'tcx>,
+                a: Value,
+                mnemonic: &str,
+                out: CPlace<'tcx>,
+            ) {
+                codegen_inline_asm_inner(
+                    fx,
+                    &[InlineAsmTemplatePiece::String(
+                        format!("{mnemonic} xmm0, xmm0").into(),
+                    )],
+                    &[
+                        CInlineAsmOperand::InOut {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm0,
+                            )),
+                            _late: true,
+                            in_value: a,
+                            out_place: Some(out),
+                        },
+                    ],
+                    InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+                );
+            }
+
+            intrinsic_args!(fx, args => (a); intrinsic);
+
+            let (a_ptr, _) = a
+                .try_to_ptr()
+                .expect("cvt 256-bit: o operando deve estar em memoria");
+            let ret_ptr = ret.to_ptr();
+
+            if is_ps {
+                // f32x8 → i32x8: duas metades de 16B, cada uma convertida
+                // em lane independente e escrita em ret/ret+16.
+                let (lane_count, lane_ty) = ret.layout().ty.simd_size_and_type(fx.tcx);
+                let half_lanes = lane_count / 2;
+                let half_clif_ty = fx
+                    .clif_type(lane_ty)
+                    .unwrap()
+                    .by(u32::try_from(half_lanes).unwrap())
+                    .unwrap();
+                let half_layout = fx.layout_of(fx.tcx.types.i128);
+
+                let a_lo =
+                    a_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+                let a_hi =
+                    a_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+                let hi_ptr = ret_ptr.offset_i64(fx, 16);
+
+                emit_cvt_128(fx, a_lo, mnemonic, CPlace::for_ptr(ret_ptr, half_layout));
+                emit_cvt_128(fx, a_hi, mnemonic, CPlace::for_ptr(hi_ptr, half_layout));
+            } else {
+                // f64x4 (32B) → i32x4 (16B): metades da origem de 16B
+                // (f64x2); metade 0 → ret (16B); metade 1 → slot, depois
+                // copiamos os 8B inferiores (d2,d3) para ret+8.
+                let half_src_clif = fx.clif_type(fx.tcx.types.f64).unwrap().by(2).unwrap();
+                let half_layout = fx.layout_of(fx.tcx.types.i128);
+                let i64_clif = fx.clif_type(fx.tcx.types.i64).unwrap();
+
+                let a_lo = a_ptr.offset_i64(fx, 0).load(fx, half_src_clif, MemFlagsData::trusted());
+                let a_hi =
+                    a_ptr.offset_i64(fx, 16).load(fx, half_src_clif, MemFlagsData::trusted());
+
+                let slot = fx.create_stack_slot(16, 16);
+
+                emit_cvt_128(fx, a_lo, mnemonic, CPlace::for_ptr(ret_ptr, half_layout));
+                emit_cvt_128(fx, a_hi, mnemonic, CPlace::for_ptr(slot, half_layout));
+
+                let d23 = slot.load(fx, i64_clif, MemFlagsData::trusted());
+                ret_ptr.offset_i64(fx, 8).store(fx, d23, MemFlagsData::trusted());
+            }
+        }
+
         "llvm.x86.aesni.aeskeygenassist" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_aeskeygenassist_si128&ig_expand=261
             intrinsic_args!(fx, args => (a, _imm8); intrinsic);
