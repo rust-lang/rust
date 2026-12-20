@@ -450,7 +450,7 @@ fn make_format_args(
                 }
             }
             Name(name, span) => {
-                let name = Symbol::intern(name);
+                let name = rustc_parse::lexer::nfc_normalize(name);
                 if let Some((index, _)) = args.by_name(name) {
                     // Name found in `args`, so we resolve it to its index.
                     if index < args.explicit_args().len() {
