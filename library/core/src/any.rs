@@ -751,6 +751,7 @@ const impl PartialEq for TypeId {
 impl crate::marker::StructuralPartialEq for TypeId {}
 
 #[unstable(feature = "type_info", issue = "146922")]
+#[unstable_feature_bound(type_info)]
 impl crate::marker::ConstParamTy_ for TypeId {}
 
 impl TypeId {

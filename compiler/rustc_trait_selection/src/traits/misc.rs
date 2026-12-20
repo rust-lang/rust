@@ -22,6 +22,7 @@ pub enum CopyImplementationError<'tcx> {
 
 pub enum ConstParamTyImplementationError<'tcx> {
     UnsizedConstParamsFeatureRequired,
+    TypeInfoFeatureRequired,
     InvalidInnerTyOfBuiltinTy(Vec<(Ty<'tcx>, InfringingFieldsReason<'tcx>)>),
     InfrigingFields(Vec<(&'tcx ty::FieldDef, Ty<'tcx>, InfringingFieldsReason<'tcx>)>),
     NotAnAdtOrBuiltinAllowed,
@@ -119,7 +120,23 @@ pub fn type_allowed_to_implement_const_param_ty<'tcx>(
         // `str` morally acts like a newtype around `[u8]`
         ty::Tuple(inner_tys) => inner_tys.into_iter().collect(),
 
-        ty::Adt(adt, _) if tcx.is_lang_item(adt.did(), LangItem::TypeId) => return Ok(()),
+        ty::Adt(adt, _) if tcx.is_lang_item(adt.did(), LangItem::TypeId) => {
+            // Make sure `impl ConstParamTy_ for TypeId` is gated with `#[unstable_feature_bound(type_info)]`
+            let infcx = tcx.infer_ctxt().build(TypingMode::non_body_analysis());
+            let ocx = traits::ObligationCtxt::new_with_diagnostics(&infcx);
+            ocx.register_obligation(Obligation::new(
+                tcx,
+                parent_cause,
+                param_env,
+                ty::ClauseKind::UnstableFeature(sym::type_info),
+            ));
+
+            if !ocx.evaluate_obligations_error_on_ambiguity().no_errors() {
+                return Err(ConstParamTyImplementationError::TypeInfoFeatureRequired);
+            }
+
+            return Ok(());
+        }
 
         ty::Adt(adt, args) if adt.is_enum() || adt.is_struct() => {
             if !tcx.features().adt_const_params() {

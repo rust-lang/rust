@@ -884,6 +884,10 @@ fn check_param_wf(tcx: TyCtxt<'_>, param: &ty::GenericParamDef) -> Result<(), Er
                             ),
                         ])
                     }
+                    Err(ConstParamTyImplementationError::TypeInfoFeatureRequired) => Some(vec![(
+                        " `TypeId` as a const generic parameter".into(),
+                        sym::type_info,
+                    )]),
                     // May be able to implement `ConstParamTy`. Only emit the feature help
                     // if the type is local, since the user may be able to fix the local type.
                     Err(ConstParamTyImplementationError::InfrigingFields(..)) => {
