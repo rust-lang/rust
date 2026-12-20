@@ -42,13 +42,13 @@ target = [
 ]
 ```
 
-[relibc]: https://gitlab.redox-os.org/redox-os/relibc
+[relibc]: https://github.com/redox-os/relibc
 
 ## Building Rust programs and testing
 
 Rust does not yet ship pre-compiled artifacts for Redox OS except for x86_64-unknown-redox.
 
-The easiest way to build and test programs for Redox OS is using [redoxer](https://gitlab.redox-os.org/redox-os/redoxer) which sets up the required compiler toolchain for building as well as runs programs inside a Redox OS VM using QEMU.
+The easiest way to build and test programs for Redox OS is using [redoxer](https://crates.io/crates/redoxer) which sets up the required compiler toolchain for building as well as runs programs inside a Redox OS VM using QEMU.
 
 ## Cross-compilation toolchains and C code
 
