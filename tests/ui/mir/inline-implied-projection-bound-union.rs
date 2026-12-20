@@ -1,6 +1,8 @@
 //@ build-pass
 //@ compile-flags: -Copt-level=2 --crate-type=lib
 
+// Same as `inline-implied-projection-bound.rs`, but for unions.
+
 use std::mem::ManuallyDrop;
 
 pub fn caller<U, P: IntoIterator<IntoIter = U>>(v: U) {
