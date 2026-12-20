@@ -2371,10 +2371,10 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
                 let (p, n) = if is_float {
                     // Bit de sinal de cada elemento: o shift aritmético
                     // propaga o sinal a todos os bits; != 0 = "sinal set".
-                    let s1 = fx.bcx.ins().sshr_imm(and_ab, sign_shift);
-                    let p = fx.bcx.ins().icmp_imm(IntCC::NotEqual, s1, 0);
-                    let s2 = fx.bcx.ins().sshr_imm(and_nab, sign_shift);
-                    let n = fx.bcx.ins().icmp_imm(IntCC::NotEqual, s2, 0);
+                    let s1 = fx.bcx.ins().sshr_imm_u(and_ab, sign_shift);
+                    let p = fx.bcx.ins().icmp_imm_u(IntCC::NotEqual, s1, 0);
+                    let s2 = fx.bcx.ins().sshr_imm_u(and_nab, sign_shift);
+                    let n = fx.bcx.ins().icmp_imm_u(IntCC::NotEqual, s2, 0);
                     (p, n)
                 } else {
                     (and_ab, and_nab)
@@ -2764,6 +2764,146 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
 
                 let d23 = slot.load(fx, i64_clif, MemFlagsData::trusted());
                 ret_ptr.offset_i64(fx, 8).store(fx, d23, MemFlagsData::trusted());
+            }
+        }
+
+        // VMPSADBW 256-bit (Project Ferrum, lote avx2): soma de
+        // diferenças absolutas por lane. Semântica VEX.256 (verificada
+        // por diferencial com dados aleatórios, agrupando por offset):
+        // cada lane usa bits distintos do imm8 — lane inferior: offset =
+        // imm8[2:0]; lane superior: offset = imm8[5:3] (bits [7:6]
+        // ignorados). O GAS deste ambiente rejeita `vmpsadbw` (até na
+        // forma ymm), logo cada metade usa o `mpsadbw` legado (mesma
+        // semântica por lane, offset de 3 bits) com o imm8 respectivo.
+        // Operandos espelham o arm sse41 mpsadbw: InOut xmm0=a,
+        // In xmm1=b. Split D-010.
+        "llvm.x86.avx2.mpsadbw" => {
+            intrinsic_args!(fx, args => (a, b, _imm8); intrinsic);
+
+            let imm8 =
+                if let Some(imm8) = crate::constant::mir_operand_get_const_val(fx, &args[2].node) {
+                    imm8
+                } else {
+                    fx.tcx
+                        .dcx()
+                        .span_fatal(span, "Index argument for `_mm256_mpsadbw_epu8` is not a constant");
+                };
+            let imm8 = imm8.to_u8();
+
+            fn emit_mpsadbw_128<'tcx>(
+                fx: &mut FunctionCx<'_, '_, 'tcx>,
+                a: Value,
+                b: Value,
+                imm8: u8,
+                out: CPlace<'tcx>,
+            ) {
+                codegen_inline_asm_inner(
+                    fx,
+                    &[InlineAsmTemplatePiece::String(
+                        format!("mpsadbw xmm0, xmm1, {imm8}").into(),
+                    )],
+                    &[
+                        CInlineAsmOperand::InOut {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm0,
+                            )),
+                            _late: true,
+                            in_value: a,
+                            out_place: Some(out),
+                        },
+                        CInlineAsmOperand::In {
+                            reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(
+                                X86InlineAsmReg::xmm1,
+                            )),
+                            value: b,
+                        },
+                    ],
+                    InlineAsmOptions::NOSTACK | InlineAsmOptions::PURE | InlineAsmOptions::NOMEM,
+                );
+            }
+
+            let (lane_count, lane_ty) = ret.layout().ty.simd_size_and_type(fx.tcx);
+            let half_lanes = lane_count / 2;
+            let half_clif_ty = fx
+                .clif_type(lane_ty)
+                .unwrap()
+                .by(u32::try_from(half_lanes).unwrap())
+                .unwrap();
+            let half_layout = fx.layout_of(fx.tcx.types.i128);
+
+            let (a_ptr, _) = a
+                .try_to_ptr()
+                .expect("mpsadbw 256-bit: a deve estar em memoria");
+            let (b_ptr, _) = b
+                .try_to_ptr()
+                .expect("mpsadbw 256-bit: b deve estar em memoria");
+
+            let a_lo = a_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let a_hi = a_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let b_lo = b_ptr.offset_i64(fx, 0).load(fx, half_clif_ty, MemFlagsData::trusted());
+            let b_hi = b_ptr.offset_i64(fx, 16).load(fx, half_clif_ty, MemFlagsData::trusted());
+
+            let ret_ptr = ret.to_ptr();
+            let hi_ptr = ret_ptr.offset_i64(fx, 16);
+
+            emit_mpsadbw_128(
+                fx,
+                a_lo,
+                b_lo,
+                imm8 & 7,
+                CPlace::for_ptr(ret_ptr, half_layout),
+            );
+            emit_mpsadbw_128(
+                fx,
+                a_hi,
+                b_hi,
+                (imm8 >> 3) & 7,
+                CPlace::for_ptr(hi_ptr, half_layout),
+            );
+        }
+
+        // VPERMPS 256-bit (Project Ferrum, lote avx2): permuta
+        // INTER-lanes de 8 dwords. O diferencial determinístico (idx
+        // = [7,6,5,4,3,2,1,0] -> reversão completa; idx com bits altos
+        // mascarados por 3 bits) confirma dst[i] = src[idx[i] & 7] — a
+        // doc stdarch ("across lanes") estava correta e a hipótese
+        // per-lane (vpermilps por metade) foi refutada pelo oráculo.
+        // A instrução VPERMPS é ymm-only e operandos de inline asm não
+        // aceitam vetores > 128 bits (D-010), logo a permuta é emulada
+        // com operações escalares — movimento puro de dwords,
+        // independente do tipo (bits de float e inteiro idênticos).
+        // Offset da origem via Pointer::offset_value (runtime).
+        "llvm.x86.avx2.permps" => {
+            intrinsic_args!(fx, args => (a, b); intrinsic);
+
+            let (a_ptr, _) = a
+                .try_to_ptr()
+                .expect("permps: a deve estar em memoria");
+            let (b_ptr, _) = b
+                .try_to_ptr()
+                .expect("permps: b (indices) deve estar em memoria");
+            let ret_ptr = ret.to_ptr();
+
+            let i32_clif = fx.clif_type(fx.tcx.types.i32).unwrap();
+            let mask7 = fx.bcx.ins().iconst(types::I32, 7);
+            let four = fx.bcx.ins().iconst(types::I32, 4);
+
+            for i in 0..8i64 {
+                // idx_i = idx[i] (i32 no offset 4*i).
+                let idx_i = b_ptr
+                    .offset_i64(fx, 4 * i)
+                    .load(fx, i32_clif, MemFlagsData::trusted());
+                // Mascara de 3 bits (bits baixos do índice).
+                let masked = fx.bcx.ins().band(idx_i, mask7);
+                // Offset em bytes: masked * 4 (imul; ishl por 4 seria ×16).
+                let off = fx.bcx.ins().imul(masked, four);
+                let off64 = fx.bcx.ins().uextend(types::I64, off);
+                let src_i = a_ptr
+                    .offset_value(fx, off64)
+                    .load(fx, i32_clif, MemFlagsData::trusted());
+                ret_ptr
+                    .offset_i64(fx, 4 * i)
+                    .store(fx, src_i, MemFlagsData::trusted());
             }
         }
 
