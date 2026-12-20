@@ -1,4 +1,5 @@
 //@ compile-flags: -Zoffload=Host -Zunstable-options -C opt-level=3  -Clto=fat
+//@ filecheck-flags: --implicit-check-not=.rust_offload.
 //@ no-prefer-dynamic
 //@ needs-offload
 

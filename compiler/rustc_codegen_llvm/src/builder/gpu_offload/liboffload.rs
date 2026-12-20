@@ -1,6 +1,8 @@
 use llvm::Linkage::WeakAnyLinkage;
 use rustc_abi::{Align, Size};
-use rustc_codegen_ssa::traits::{BaseTypeCodegenMethods, BuilderMethods, ReturnSlot};
+use rustc_codegen_ssa::traits::{
+    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, ReturnSlot,
+};
 
 use super::{
     OffloadKernelDims, TgtOffloadEntry, add_global, declare_offload_fn, gen_offload_entry,
@@ -78,6 +80,7 @@ pub(crate) fn gen_call_handling<'ll>(
     symbol: &str,
     globals: &LibOffloadGlobals<'ll>,
     dims: &OffloadKernelDims<'ll>,
+    dyn_cache: Value<'ll>,
 ) {
     let cx = builder.cx;
     let region_id = gen_region_id(cx, symbol, globals);
@@ -85,7 +88,7 @@ pub(crate) fn gen_call_handling<'ll>(
     let align = builder.tcx.data_layout.pointer_align();
     let [queue, device, kernel] =
         [globals.queue, globals.device, region_id].map(|slot| builder.load(ptr, slot, align));
-    let size_args = gen_launch_size_args(builder, dims);
+    let size_args = gen_launch_size_args(builder, dims, dyn_cache);
     let null = cx.const_null(ptr);
 
     // No launch properties and no kernel arguments yet.
@@ -111,12 +114,27 @@ fn gen_region_id<'ll>(
     region_id
 }
 
-// FIXME(offload): fill this `ol_kernel_launch_size_args_t` (Kernel.td:13-21) from `dims`.
 fn gen_launch_size_args<'ll>(
     builder: &mut Builder<'_, 'll, '_>,
-    _dims: &OffloadKernelDims<'ll>,
+    dims: &OffloadKernelDims<'ll>,
+    dyn_cache: Value<'ll>,
 ) -> Value<'ll> {
-    builder.alloca(Size::from_bytes(40), Align::EIGHT)
+    let args = builder.alloca(Size::from_bytes(40), Align::EIGHT);
+    builder.store(builder.const_usize(3), args, Align::EIGHT);
+
+    let mut ptr = builder.inbounds_ptradd(args, builder.const_usize(8));
+    let stride = builder.const_usize(4);
+
+    for dim in dims.workgroup_dims.into_iter().chain(dims.thread_dims) {
+        builder.store(dim, ptr, Align::FOUR);
+        ptr = builder.inbounds_ptradd(ptr, stride);
+    }
+
+    let dync = builder.zext(dyn_cache, builder.type_isize());
+
+    builder.store(dync, ptr, Align::EIGHT);
+
+    args
 }
 
 fn call<'ll>(

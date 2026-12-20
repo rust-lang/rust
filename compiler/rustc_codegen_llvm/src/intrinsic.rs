@@ -34,7 +34,8 @@ use tracing::debug;
 use crate::abi::FnAbiLlvmExt;
 use crate::builder::Builder;
 use crate::builder::autodiff::{adjust_activity_to_abi, generate_enzyme_call};
-use crate::builder::gpu_offload::{self, OffloadKernelDims, declare_omp_get_num_devices};
+use crate::builder::gpu_offload::openmp::declare_omp_get_num_devices;
+use crate::builder::gpu_offload::{self, OffloadGlobals, OffloadKernelDims};
 use crate::context::CodegenCx;
 use crate::declare::declare_raw_fn;
 use crate::diagnostics::{
@@ -1912,27 +1913,36 @@ fn codegen_offload<'ll, 'tcx>(
         }
     }
 
-    let offload_globals_ref = cx.offload_globals.borrow();
-    let offload_globals = match offload_globals_ref.as_ref() {
-        Some(globals) => globals,
+    match cx.offload_globals.borrow().as_ref() {
+        Some(OffloadGlobals::OpenMp(globals)) => {
+            let offload_data =
+                gpu_offload::openmp::gen_define_handling(cx, &metadata, target_symbol, globals);
+            return gpu_offload::openmp::gen_call_handling(
+                bx,
+                &offload_data,
+                &args,
+                &types,
+                &metadata,
+                globals,
+                &offload_dims,
+                dyn_cache,
+                device_id,
+            );
+        }
+        Some(OffloadGlobals::LibOffload(globals)) => {
+            return gpu_offload::liboffload::gen_call_handling(
+                bx,
+                &target_symbol,
+                globals,
+                &offload_dims,
+                dyn_cache,
+            );
+        }
         None => {
             // Offload is not initialized, cannot continue
             return;
         }
     };
-    let offload_data =
-        gpu_offload::gen_define_handling(cx, &metadata, target_symbol, offload_globals);
-    gpu_offload::gen_call_handling(
-        bx,
-        &offload_data,
-        &args,
-        &types,
-        &metadata,
-        offload_globals,
-        &offload_dims,
-        dyn_cache,
-        device_id,
-    );
 }
 
 fn get_args_from_tuple<'ll, 'tcx>(
