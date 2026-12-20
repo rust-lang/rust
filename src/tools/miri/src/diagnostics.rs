@@ -159,6 +159,11 @@ pub enum NonHaltingDiagnostic {
     },
     FileModeIgnored,
     ProcessArg0Ignored,
+    ChangedStdFdIgnored,
+    NonCloexecIgnored {
+        fd_num: i32,
+        fd_kind: &'static str,
+    },
 }
 
 /// Level of Miri specific diagnostics
@@ -688,6 +693,8 @@ impl<'tcx> MiriMachine<'tcx> {
             UnknownTimezone { timezone } => format!("TZ environment variable is set to unknown timezone {timezone:?}"),
             FileModeIgnored => format!("mode for creating new files is ignored"),
             ProcessArg0Ignored => format!("non-standard argv[0] value ignored during process spawning"),
+            ChangedStdFdIgnored => format!("non-default standard file descriptor (FD 0/1/2) ignored during process spawning"),
+            NonCloexecIgnored { .. } => format!("non-CLOEXEC file descriptor not inherited during process spawning"),
         };
 
         let (main_span_label, diag_level) = match &e {
@@ -719,6 +726,13 @@ impl<'tcx> MiriMachine<'tcx> {
                 ("opening file with non-default file creation mode".to_string(), DiagLevel::Warning),
             ProcessArg0Ignored =>
                 ("spawning process with non-standard argv[0]".to_string(), DiagLevel::Warning),
+            ChangedStdFdIgnored =>
+                (
+                    "spawning process with non-default standard FD in place".to_string(),
+                    DiagLevel::Warning,
+                ),
+            NonCloexecIgnored { .. } =>
+                ("spawning process with non-CLOEXEC FD in place".to_string(), DiagLevel::Warning),
         };
 
         let extras = match &e {
@@ -845,6 +859,20 @@ impl<'tcx> MiriMachine<'tcx> {
                 vec![
                     note!(
                         "this process was supposed to be spawned with a value in argv[0] that's different from the program path, which is not supported on Windows hosts"
+                    ),
+                    note!("this warning is only shown once per program execution"),
+                ],
+            ChangedStdFdIgnored =>
+                vec![
+                    note!(
+                        "this process was supposed to inherit a non-default standard file descriptor (stdin/stdout/stderr), which is not supported by Miri"
+                    ),
+                    note!("this warning is only shown once per program execution"),
+                ],
+            NonCloexecIgnored { fd_num, fd_kind } =>
+                vec![
+                    note!(
+                        "this process was supposed to inherit non-CLOEXEC file descriptor {fd_num} (FD kind: {fd_kind}), which is not supported by Miri"
                     ),
                     note!("this warning is only shown once per program execution"),
                 ],

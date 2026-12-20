@@ -5,7 +5,7 @@ use std::io::ErrorKind;
 
 use crate::concurrency::VClock;
 use crate::helpers::Flags;
-use crate::shims::files::{FileDescription, FileDescriptionRef};
+use crate::shims::files::{FileDescription, FileDescriptionRef, FileDescriptorFlags};
 use crate::shims::unix::UnixFileDescription;
 use crate::*;
 
@@ -161,19 +161,20 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
         // Interpret the flags.
         let mut flags = Flags(flags);
         let is_nonblock = flags.take(ecx.eval_libc_i32("EFD_NONBLOCK"));
-        flags.take(ecx.eval_libc_i32("EFD_CLOEXEC")); // ignored because Miri does not support exec.
+        let is_cloexec = flags.take(ecx.eval_libc_i32("EFD_CLOEXEC"));
         flags.check_empty("`eventfd`")?;
 
         let fds = &mut ecx.machine.fds;
 
-        let Some(fd_value) = fds.insert_new(EventFd {
+        let fd = fds.new_ref(EventFd {
             counter: Cell::new(val.into()),
             is_nonblock,
             clock: RefCell::new(VClock::default()),
             blocked_read_tid: RefCell::new(Vec::new()),
             blocked_write_tid: RefCell::new(Vec::new()),
             watched: ReadinessWatched::default(),
-        }) else {
+        });
+        let Some(fd_value) = fds.insert(fd, FileDescriptorFlags { is_cloexec }) else {
             return ecx.set_errno_and_return_neg1(LibcError("EMFILE"), dest);
         };
 

@@ -1,8 +1,10 @@
 use std::borrow::Cow;
 use std::ffi::OsString;
 use std::process::Command;
+use std::sync::atomic;
 use std::vec::Vec;
 
+use crate::shims::files;
 use crate::shims::os_str::{PathConversion, bytes_to_os_str};
 use crate::*;
 
@@ -204,13 +206,37 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             return ecx.write_scalar(ecx.eval_libc("ENOENT"), dest);
         }
 
+        // The child will not inherit any FDs -- many FDs are entirely virtual, and all the "real"
+        // ones are marked CLOEXEC by the Rust standard library that we use on the host side.
+        // The child will also always get the native stdin/stdout/stderr.
+        // Determine whether that is correct, and emit a warning if not.
+        if ecx.machine.fds.get(0).is_none_or(|fd| fd.downcast::<files::Stdin>().is_none())
+            || ecx.machine.fds.get(1).is_none_or(|fd| fd.downcast::<files::Stdout>().is_none())
+            || ecx.machine.fds.get(2).is_none_or(|fd| fd.downcast::<files::Stderr>().is_none())
+        {
+            static DEDUP: atomic::AtomicBool = atomic::AtomicBool::new(false);
+            if !DEDUP.swap(true, atomic::Ordering::Relaxed) {
+                ecx.emit_diagnostic(NonHaltingDiagnostic::ChangedStdFdIgnored);
+            }
+        }
+        for (&fd_num, (fd_ref, fd_flags)) in ecx.machine.fds.iter() {
+            if fd_num > 2 && !fd_flags.is_cloexec {
+                static DEDUP: atomic::AtomicBool = atomic::AtomicBool::new(false);
+                if !DEDUP.swap(true, atomic::Ordering::Relaxed) {
+                    ecx.emit_diagnostic(NonHaltingDiagnostic::NonCloexecIgnored {
+                        fd_num,
+                        fd_kind: fd_ref.name(),
+                    });
+                }
+            }
+        }
+
         let path_host = ecx.convert_path(Cow::Borrowed(path), PathConversion::TargetToHost);
         // Create Command
         // `spawnp` is supposed to look up the binary in the PATH environment variable if
         // `path` does not contain a directory separator. That matches what `Command` does,
         // so we can just forward `path`.
         let mut command = Command::new(&*path_host);
-        // FIXME: file descriptor modifications done in Miri's environment are not seen by the spawned process
         let Some((arg0, args)) = argv.split_first() else {
             // POSIX does not say what happens here... and it's not worth the effort to find out.
             throw_unsup_format!("posix_spawn: empty argv is not supported")
@@ -223,7 +249,6 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
             _ => {
                 // if arg0 is unconventional, then warn that arg0 is ignored
                 if *arg0 != *path {
-                    use std::sync::atomic;
                     static DEDUP: atomic::AtomicBool = atomic::AtomicBool::new(false);
                     if !DEDUP.swap(true, atomic::Ordering::Relaxed) {
                         ecx.emit_diagnostic(NonHaltingDiagnostic::ProcessArg0Ignored);

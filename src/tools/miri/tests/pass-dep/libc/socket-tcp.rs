@@ -215,7 +215,7 @@ fn test_accept_connect() {
             assert_eq!(peeraddr.sin_len as usize, size_of::<libc::sockaddr_in>());
         }
 
-        let flags = unsafe { errno_result(libc::fcntl(peerfd, libc::F_GETFL, 0)).unwrap() };
+        let flags = unsafe { errno_result(libc::fcntl(peerfd, libc::F_GETFL)).unwrap() };
 
         // Ensure that peer socket is blocking.
         assert_eq!(flags & libc::O_NONBLOCK, 0);

@@ -5,7 +5,7 @@ use std::time::Duration;
 use rustc_abi::FieldIdx;
 
 use crate::helpers::Flags;
-use crate::shims::files::{FileDescription, FileDescriptionRef};
+use crate::shims::files::{FileDescription, FileDescriptionRef, FileDescriptorFlags};
 use crate::shims::unix::UnixFileDescription;
 use crate::*;
 
@@ -49,19 +49,12 @@ pub trait EvalContextExt<'tcx>: crate::MiriInterpCxExt<'tcx> {
 
         let flags = ecx.read_scalar(flags)?.to_i32()?;
 
-        let epoll_cloexec = ecx.eval_libc_i32("EPOLL_CLOEXEC");
+        let mut flags = Flags(flags);
+        let is_cloexec = flags.take(ecx.eval_libc_i32("EPOLL_CLOEXEC"));
+        flags.check_empty("epoll_create1")?;
 
-        // Miri does not support exec, so EPOLL_CLOEXEC flag has no effect.
-        if flags != epoll_cloexec && flags != 0 {
-            throw_unsup_format!(
-                "epoll_create1: flag {:#x} is unsupported, only 0 or EPOLL_CLOEXEC are allowed",
-                flags
-            );
-        }
-
-        let Some(fd) =
-            ecx.machine.fds.insert_new(Epoll { watcher: Rc::new(ReadinessWatcher::default()) })
-        else {
+        let fd = ecx.machine.fds.new_ref(Epoll { watcher: Rc::new(ReadinessWatcher::default()) });
+        let Some(fd) = ecx.machine.fds.insert(fd, FileDescriptorFlags { is_cloexec }) else {
             return ecx.set_errno_and_return_neg1_i32(LibcError("EMFILE"));
         };
         interp_ok(Scalar::from_i32(fd))
