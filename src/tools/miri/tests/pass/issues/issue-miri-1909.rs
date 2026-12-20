@@ -8,6 +8,8 @@ use std::alloc::System;
 /// # Safety
 /// `ptr` must be valid for writes of `len` bytes
 unsafe fn volatile_write_zeroize_mem(ptr: *mut u8, len: usize) {
+    // This is a convoluted implementation of write_bytes_volatile, but ensuring those convolutions
+    // work is the entire point of this test.
     for i in 0..len {
         // ptr as usize + i can't overflow because `ptr` is valid for writes of `len`
         let ptr_new: *mut u8 = ((ptr as usize) + i) as *mut u8;
