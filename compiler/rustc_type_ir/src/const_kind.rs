@@ -249,6 +249,10 @@ pub enum ValTreeKind<I: Interner> {
     ///
     /// ZST types are represented as an empty slice.
     Branch(I::Consts),
+
+    /// A `core::any::TypeId` value, storing the underlying `Ty` directly so
+    /// compile-time provenance and structural equality are preserved.
+    TypeId(I::Ty),
 }
 
 impl<I: Interner> ValTreeKind<I> {
@@ -258,7 +262,9 @@ impl<I: Interner> ValTreeKind<I> {
     pub fn to_leaf(&self) -> I::ScalarInt {
         match self {
             ValTreeKind::Leaf(s) => *s,
-            ValTreeKind::Branch(..) => panic!("expected leaf, got {:?}", self),
+            ValTreeKind::Branch(..) | ValTreeKind::TypeId(..) => {
+                panic!("expected leaf, got {:?}", self)
+            }
         }
     }
 
@@ -268,7 +274,21 @@ impl<I: Interner> ValTreeKind<I> {
     pub fn to_branch(&self) -> I::Consts {
         match self {
             ValTreeKind::Branch(branch) => *branch,
-            ValTreeKind::Leaf(..) => panic!("expected branch, got {:?}", self),
+            ValTreeKind::Leaf(..) | ValTreeKind::TypeId(..) => {
+                panic!("expected branch, got {:?}", self)
+            }
+        }
+    }
+
+    /// Converts to a `ValTreeKind::TypeId` value, `panic`'ing
+    /// if this valtree is some other kind.
+    #[inline]
+    pub fn to_type_id(&self) -> I::Ty {
+        match self {
+            ValTreeKind::TypeId(ty) => *ty,
+            ValTreeKind::Leaf(..) | ValTreeKind::Branch(..) => {
+                panic!("expected type id, got {:?}", self)
+            }
         }
     }
 
@@ -276,7 +296,7 @@ impl<I: Interner> ValTreeKind<I> {
     pub fn try_to_leaf(&self) -> Option<I::ScalarInt> {
         match self {
             ValTreeKind::Leaf(s) => Some(*s),
-            ValTreeKind::Branch(_) => None,
+            ValTreeKind::Branch(_) | ValTreeKind::TypeId(_) => None,
         }
     }
 
@@ -284,7 +304,15 @@ impl<I: Interner> ValTreeKind<I> {
     pub fn try_to_branch(&self) -> Option<I::Consts> {
         match self {
             ValTreeKind::Branch(branch) => Some(*branch),
-            ValTreeKind::Leaf(_) => None,
+            ValTreeKind::Leaf(_) | ValTreeKind::TypeId(_) => None,
+        }
+    }
+
+    /// Attempts to convert to a `ValTreeKind::TypeId` value.
+    pub fn try_to_type_id(&self) -> Option<I::Ty> {
+        match self {
+            ValTreeKind::TypeId(ty) => Some(*ty),
+            ValTreeKind::Leaf(_) | ValTreeKind::Branch(_) => None,
         }
     }
 }

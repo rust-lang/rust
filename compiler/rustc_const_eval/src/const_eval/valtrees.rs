@@ -1,4 +1,5 @@
 use rustc_abi::{BackendRepr, FieldIdx, VariantIdx};
+use rustc_attr_ir::lang_items::LangItem;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_middle::mir;
 use rustc_middle::mir::interpret::{EvalToValTreeResult, GlobalId, ValTreeCreationError};
@@ -170,6 +171,12 @@ fn const_to_valtree_inner<'tcx>(
             branches(ecx, place, elem_tys.len(), None, num_nodes, visited, settled)
         }
 
+        ty::Adt(def, _) if tcx.is_lang_item(def.did(), LangItem::TypeId) => {
+            let inner_ty = ecx.read_type_id(&place.clone().into()).report_err()?;
+            *num_nodes += 1;
+            Ok(ty::ValTree::from_type_id(tcx, inner_ty))
+        }
+
         ty::Adt(def, _) => {
             if def.is_union() {
                 Err(ValTreeCreationError::NonSupportedType(ty))
@@ -328,6 +335,17 @@ pub fn valtree_to_const_value<'tcx>(
             );
             op_to_const(&ecx, &imm.into(), /* for diagnostics */ false)
         }
+        ty::Adt(def, _) if tcx.is_lang_item(def.did(), LangItem::TypeId) => {
+            let inner_ty = cv.to_type_id();
+            let layout = tcx.layout_of(typing_env.as_query_input(cv.ty)).unwrap();
+            let mut ecx =
+                mk_eval_cx_to_read_const_val(tcx, DUMMY_SP, typing_env, CanAccessMutGlobal::No);
+            let place = ecx.allocate(layout, MemoryKind::Stack).unwrap();
+            ecx.write_type_id(inner_ty, &place).unwrap();
+            dump_place(&ecx, &place);
+            intern_const_alloc_recursive(&mut ecx, InternKind::Constant, &place).unwrap();
+            op_to_const(&ecx, &place.into(), /* for diagnostics */ false)
+        }
         ty::Tuple(_) | ty::Array(_, _) | ty::Adt(..) => {
             let layout = tcx.layout_of(typing_env.as_query_input(cv.ty)).unwrap();
             if layout.is_zst() {
@@ -431,6 +449,10 @@ fn valtree_into_mplace<'tcx>(
             let imm = valtree_to_ref(ecx, valtree, inner_ty);
             debug!(?imm);
             ecx.write_immediate(imm, place).unwrap();
+        }
+        ty::Adt(def, _) if ecx.tcx.is_lang_item(def.did(), LangItem::TypeId) => {
+            let inner_ty = valtree.to_type_id();
+            ecx.write_type_id(inner_ty, place).unwrap();
         }
         ty::Adt(_, _) | ty::Tuple(_) | ty::Array(_, _) | ty::Str | ty::Slice(_) => {
             let branches = valtree.to_branch();

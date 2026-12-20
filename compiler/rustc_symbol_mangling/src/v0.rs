@@ -890,6 +890,15 @@ impl<'tcx> Printer<'tcx> for V0SymbolMangler<'tcx> {
                     _ => unreachable!(),
                 }
             }
+            ty::Adt(def, args) if let ty::ValTreeKind::TypeId(inner_ty) = **valtree => {
+                self.push("V");
+                self.print_def_path(def.did(), args)?;
+                self.push("T");
+                let hash = self.tcx.type_id_hash(inner_ty).as_u128();
+                self.tcx.types.u128.print(self)?;
+                let _ = write!(self.out, "{hash:x}_");
+                self.push("E");
+            }
             ty::Adt(def, args) => {
                 let contents = cv.destructure_adt_const();
                 let fields = contents.fields.iter().copied();

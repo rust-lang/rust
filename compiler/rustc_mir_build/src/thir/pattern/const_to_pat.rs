@@ -359,7 +359,10 @@ impl<'tcx> ConstToPat<'tcx> {
             // Extremely important check for all ADTs!
             // Make sure they are eligible to be used in patterns (structural), and if not, emit an
             // error.
-            ty::Adt(adt_def, _) if !self.type_marked_structural(ty) => {
+            ty::Adt(adt_def, _)
+                if !self.type_marked_structural(ty)
+                    || tcx.is_lang_item(adt_def.did(), LangItem::TypeId) =>
+            {
                 return self.non_structural_err(ty, adt_def);
             }
             ty::Adt(adt_def, args) if adt_def.is_enum() => {

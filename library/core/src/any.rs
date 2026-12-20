@@ -747,6 +747,12 @@ const impl PartialEq for TypeId {
     }
 }
 
+#[unstable(feature = "structural_match", issue = "31434")]
+impl crate::marker::StructuralPartialEq for TypeId {}
+
+#[unstable(feature = "type_info", issue = "146922")]
+impl crate::marker::ConstParamTy_ for TypeId {}
+
 impl TypeId {
     /// Returns the `TypeId` of the generic type parameter.
     ///

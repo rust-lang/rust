@@ -831,6 +831,12 @@ fn check_param_wf(tcx: TyCtxt<'_>, param: &ty::GenericParamDef) -> Result<(), Er
                 };
                 let mut diag = match ty.kind() {
                     ty::Bool | ty::Char | ty::Int(_) | ty::Uint(_) | ty::Error(_) => return Ok(()),
+                    ty::Adt(adt, _)
+                        if tcx.features().type_info()
+                            && tcx.is_lang_item(adt.did(), LangItem::TypeId) =>
+                    {
+                        return Ok(());
+                    }
                     ty::FnPtr(..) => tcx.dcx().struct_span_err(
                         span(),
                         "using function pointers as const generic parameters is forbidden",

@@ -615,6 +615,9 @@ pub fn structurally_relate_consts<I: Interner, R: TypeRelation<I>>(
                         .zip(branches_b.iter())
                         .all(|(a, b)| relation.relate(a, b).is_ok())
                 }
+                (ty::ValTreeKind::TypeId(ty_a), ty::ValTreeKind::TypeId(ty_b)) => {
+                    relation.relate(ty_a, ty_b).is_ok()
+                }
                 _ => false,
             }
         }
