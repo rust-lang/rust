@@ -1327,6 +1327,107 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             ret.write_cvalue_transmute(fx, res);
         }
 
+        // RDRAND/RDSEED: hardware random number generation (Project Ferrum,
+        // backlog B16). The instruction writes the value to a register and
+        // sets CF (1 = valid data available). stdarch declares the result as
+        // a (value, success) tuple: u16/u32 + i32. Implemented with inline
+        // asm: `setc` + `movzx` materialize CF as 0/1 in edx. eax/edx are
+        // caller-clobbered under the SysV ABI, so the inline-asm wrapper does
+        // not need to save them.
+        "llvm.x86.rdrand.16" | "llvm.x86.rdrand.32"
+        | "llvm.x86.rdseed.16" | "llvm.x86.rdseed.32" => {
+            let mnemonic = if intrinsic.starts_with("llvm.x86.rdrand") {
+                "rdrand"
+            } else {
+                "rdseed"
+            };
+            let width16 = intrinsic.ends_with(".16");
+            let operand = if width16 { "ax" } else { "eax" };
+            let value_ty = if width16 {
+                fx.tcx.types.u16
+            } else {
+                fx.tcx.types.u32
+            };
+
+            let res_place = CPlace::new_stack_slot(
+                fx,
+                fx.layout_of(Ty::new_tup(fx.tcx, &[value_ty, fx.tcx.types.i32])),
+            );
+            let value_place = res_place.place_field(fx, FieldIdx::new(0));
+            let flag_place = res_place.place_field(fx, FieldIdx::new(1));
+
+            codegen_inline_asm_inner(
+                fx,
+                &[InlineAsmTemplatePiece::String(
+                    format!("{mnemonic} {operand}\n\tsetc dl\n\tmovzx edx, dl").into(),
+                )],
+                &[
+                    CInlineAsmOperand::Out {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::ax)),
+                        late: true,
+                        place: Some(value_place),
+                    },
+                    CInlineAsmOperand::Out {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::dx)),
+                        late: true,
+                        place: Some(flag_place),
+                    },
+                ],
+                InlineAsmOptions::NOSTACK | InlineAsmOptions::NOMEM,
+            );
+            let res = res_place.to_cvalue(fx);
+            ret.write_cvalue(fx, res);
+        }
+
+        // RDTSCP (Project Ferrum, backlog B16): TSC in edx:eax plus
+        // IA32_TSC_AUX in ecx (upper 32 bits of eax/edx/ecx cleared on
+        // Intel 64). stdarch declares (u64, u32).
+        "llvm.x86.rdtscp" => {
+            let tsc_pair = CPlace::new_stack_slot(
+                fx,
+                fx.layout_of(Ty::new_tup(fx.tcx, &[fx.tcx.types.u32, fx.tcx.types.u32])),
+            );
+            let aux_slot = CPlace::new_stack_slot(fx, fx.layout_of(fx.tcx.types.u32));
+            let eax_place = tsc_pair.place_field(fx, FieldIdx::new(0));
+            let edx_place = tsc_pair.place_field(fx, FieldIdx::new(1));
+            codegen_inline_asm_inner(
+                fx,
+                &[InlineAsmTemplatePiece::String("rdtscp".into())],
+                &[
+                    CInlineAsmOperand::Out {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::ax)),
+                        late: true,
+                        place: Some(eax_place),
+                    },
+                    CInlineAsmOperand::Out {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::dx)),
+                        late: true,
+                        place: Some(edx_place),
+                    },
+                    CInlineAsmOperand::Out {
+                        reg: InlineAsmRegOrRegClass::Reg(InlineAsmReg::X86(X86InlineAsmReg::cx)),
+                        late: true,
+                        place: Some(aux_slot),
+                    },
+                ],
+                InlineAsmOptions::NOSTACK | InlineAsmOptions::NOMEM,
+            );
+            let res_place = CPlace::new_stack_slot(
+                fx,
+                fx.layout_of(Ty::new_tup(fx.tcx, &[fx.tcx.types.u64, fx.tcx.types.u32])),
+            );
+            let tsc_value = tsc_pair.to_cvalue(fx);
+            res_place
+                .place_field(fx, FieldIdx::new(0))
+                .write_cvalue_transmute(fx, tsc_value);
+            let aux_value = aux_slot.to_cvalue(fx);
+            res_place
+                .place_field(fx, FieldIdx::new(1))
+                .write_cvalue(fx, aux_value);
+            let res = res_place.to_cvalue(fx);
+            ret.write_cvalue(fx, res);
+        }
+
         "llvm.x86.vcvtps2ph.128" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_cvtps_ph
             intrinsic_args!(fx, args => (a, _imm8); intrinsic);
