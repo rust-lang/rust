@@ -628,8 +628,18 @@ pub(super) fn codegen_x86_llvm_intrinsic_call<'tcx>(
             }
         }
 
-        "llvm.x86.ssse3.pmul.hr.sw.128" => {
+        "llvm.x86.ssse3.pmul.hr.sw.128" | "llvm.x86.avx2.pmul.hr.sw" => {
             // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_mulhrs_epi16&ig_expand=4782
+            // https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm256_mulhrs_epi16
+            // Per-lane semantics, identical for the 128-bit (PMULHRSW) and
+            // 256-bit (VPMULHRSW) forms:
+            //   result = (((a as i32) * (b as i32) + 16384) >> 15) as i16
+            // The arithmetic shift floors, and the result truncates to i16
+            // WITHOUT saturation. Verified against hardware on AMD EPYC 9355P
+            // (e.g. (-32768) * (-32768) yields -32768, not 32767).
+            // The ((x >> 14) + 1) >> 1 below is an unsigned-shift formulation
+            // of floor((x + 16384) / 32768) modulo 2^16, valid for the full
+            // i32 range of `x`.
             intrinsic_args!(fx, args => (a, b); intrinsic);
 
             assert_eq!(a.layout(), b.layout());
