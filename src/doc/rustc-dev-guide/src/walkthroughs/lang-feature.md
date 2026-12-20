@@ -129,10 +129,10 @@ Here are the three possible dispositions:
 
 - _Merge_: accept the feature.
   Here is the proposal to merge for our [`?` macro feature][rfcmerge].
-- _Close_: this feature in its current form is not a good fit for rust.
+- _Close_: this feature in its current form is not a good fit for Rust.
   Don't be discouraged if this happens to your RFC, and don't take it personally.
   This is not a reflection on you,
-  but rather a community decision that rust will go a different direction.
+  but rather a community decision that Rust will go a different direction.
 - _Postpone_: there is interest in going this direction but not at the moment.
   This happens most often because the appropriate Rust team doesn't have the
   bandwidth to shepherd the feature through the process to stabilization.
@@ -172,7 +172,8 @@ To make a change to the compiler, open a PR against the [rust-lang/rust] repo.
 [rust-lang/rust]: https://github.com/rust-lang/rust
 
 Depending on the feature/change/bug fix/improvement,
-implementation may be relatively-straightforward or it may be a major undertaking.
+implementation may be relatively-straightforward,
+or it may be a major undertaking.
 You can always ask for help or mentorship from more experienced compiler devs.
 Also, you don't have to be the one to implement your feature;
 but keep in mind that if you don't, it might be a while before someone else does.
