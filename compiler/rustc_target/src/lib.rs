@@ -191,9 +191,9 @@ macro_rules! target_spec_enum {
     };
 
     (@common_impls $Name:ident) => {
-        impl crate::json::ToJson for $Name {
-            fn to_json(&self) -> crate::json::Json {
-                self.desc().to_json()
+        impl serde::Serialize for $Name {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_str(self.desc())
             }
         }
 

@@ -60,7 +60,6 @@ use rustc_session::{EarlyDiagCtxt, Session, config};
 use rustc_span::def_id::LOCAL_CRATE;
 use rustc_span::{DUMMY_SP, FileName};
 use rustc_structures::CrateType;
-use rustc_target::json::ToJson;
 use rustc_target::spec::{Target, TargetTuple};
 use tracing::trace;
 
@@ -694,13 +693,9 @@ pub fn print_crate_info(
                 println_info!("{}", serde_json::to_string_pretty(&targets).unwrap());
             }
             TargetStandardLibrarySupport => {
-                println_info!(
-                    "{}",
-                    serde_json::to_string_pretty(
-                        &sess.target.metadata.standard_library_support.to_json()
-                    )
-                    .unwrap()
-                );
+                let support =
+                    serde_json::to_value(&sess.target.metadata.standard_library_support).unwrap();
+                println_info!("{}", serde_json::to_string_pretty(&support).unwrap());
             }
             FileNames => {
                 let Some(attrs) = attrs.as_ref() else {
