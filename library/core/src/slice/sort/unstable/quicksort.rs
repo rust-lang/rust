@@ -42,6 +42,7 @@ pub(crate) fn quicksort<'a, T, F>(
             // If too many bad pivot choices were made, switch to pivoting on the median of a sorted
             // prefix to guarantee an O(n log n) worst-case, where any k elements are compared with
             // each other at most O(k log n) times.
+            crate::hint::cold_path();
             let min_sorted_len = v.len() / 8;
             extend_sorted_prefix(v, sorted_len, min_sorted_len, is_less);
             sorted_len = sorted_len.max(min_sorted_len);
