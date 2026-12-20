@@ -1690,7 +1690,7 @@ intrinsic_dispatch_on_type! {
 #[rustc_intrinsic]
 #[rustc_nounwind]
 #[deprecated(
-    since = "CURRENT_RUSTC_VERSION",
+    since = "1.102.0",
     note = "will be removed; use stable `algebraic_add` instead"
 )]
 pub unsafe fn fadd_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
@@ -1702,7 +1702,7 @@ pub unsafe fn fadd_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 #[deprecated(
-    since = "CURRENT_RUSTC_VERSION",
+    since = "1.102.0",
     note = "will be removed; use stable `algebraic_sub` instead"
 )]
 pub unsafe fn fsub_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
@@ -1714,7 +1714,7 @@ pub unsafe fn fsub_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 #[deprecated(
-    since = "CURRENT_RUSTC_VERSION",
+    since = "1.102.0",
     note = "will be removed; use stable `algebraic_mul` instead"
 )]
 pub unsafe fn fmul_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
@@ -1726,7 +1726,7 @@ pub unsafe fn fmul_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 #[deprecated(
-    since = "CURRENT_RUSTC_VERSION",
+    since = "1.102.0",
     note = "will be removed; use stable `algebraic_div` instead"
 )]
 pub unsafe fn fdiv_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
@@ -1738,7 +1738,7 @@ pub unsafe fn fdiv_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 #[deprecated(
-    since = "CURRENT_RUSTC_VERSION",
+    since = "1.102.0",
     note = "will be removed; use stable `algebraic_rem` instead"
 )]
 pub unsafe fn frem_fast<T: bounds::FloatPrimitive>(a: T, b: T) -> T;
