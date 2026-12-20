@@ -9,6 +9,9 @@ use std::thread::sleep;
 use std::time::Duration;
 
 fn main() {
+    // Open a pipe, just to ensure that this does not trigger a non-CLOEXEC warning.
+    let _pipe = std::io::pipe().unwrap();
+
     test_pid_null();
     test_path_empty();
     test_path_wrong();

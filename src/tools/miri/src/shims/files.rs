@@ -732,6 +732,12 @@ impl FdTable {
         let fd = self.fds.get_mut(&fd_num)?;
         Some(&mut fd.1)
     }
+
+    pub fn iter(
+        &self,
+    ) -> impl Iterator<Item = (&FdNum, &(DynFileDescriptionRef, FileDescriptorFlags))> {
+        self.fds.iter()
+    }
 }
 
 impl<'tcx> EvalContextExt<'tcx> for crate::MiriInterpCx<'tcx> {}
